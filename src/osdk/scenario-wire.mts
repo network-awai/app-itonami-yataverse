@@ -1,9 +1,9 @@
 // Scenario request and identifier contract shared by the Worker and loopback.
+import { MAX_SCENARIO_AGE_MS } from './object-revisions.mts';
 import { StoreError } from './store.mts';
 
 export const SCENARIO_RID_PREFIX = 'ri.actions..scenario.';
 const scenarioRid = /^ri\.actions\.\.scenario\.[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-const defaultLifetimeMs = 31 * 24 * 60 * 60 * 1000;
 const timestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 export function isScenarioRid(value: unknown): value is string {
@@ -33,9 +33,9 @@ export function parseScenarioCreate(body: Record<string, unknown>, now: number):
     }
     branch = spec.branch;
   }
-  const expiresAt = expireAfter === undefined ? now + defaultLifetimeMs
+  const expiresAt = expireAfter === undefined ? now + MAX_SCENARIO_AGE_MS
     : typeof expireAfter === 'string' && timestamp.test(expireAfter) ? Date.parse(expireAfter) : Number.NaN;
-  if (!Number.isFinite(expiresAt) || expiresAt <= now || expiresAt > now + defaultLifetimeMs) {
+  if (!Number.isFinite(expiresAt) || expiresAt <= now || expiresAt > now + MAX_SCENARIO_AGE_MS) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidOntologyScenarioExpiration');
   }
   return { branch, expiresAt };

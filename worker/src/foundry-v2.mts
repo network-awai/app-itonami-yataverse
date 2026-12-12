@@ -92,7 +92,7 @@ import { loadBulkObjectLinks, loadObjectLinksPage, loadObjectsPage, objectListin
 import { metadataOptions, metadataSelection, ontologyFullMetadata, selectedQueryMetadata, type MetadataSelection } from '../../src/osdk/ontology-metadata.mts';
 import { fullMetadata, linkTypeSide, objectNotFoundParameters, objectTypeRid, objectTypeV2, ontologyV2, wireObject } from '../../src/osdk/object-wire.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, parseObjectRid, type EvalContext } from '../../src/osdk/query.mts';
-import { editsResponse, linkTypeMappings } from '../../src/osdk/actions.mts';
+import { editsResponse } from '../../src/osdk/actions.mts';
 import { CORS_ALLOW_METHODS, isAllowedOrigin } from '../../src/osdk/cors.mts';
 import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAction, listAwaiPublicResources, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
 
@@ -311,7 +311,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const scenarioRid = url.searchParams.get('scenarioRid');
   const scenarioPath = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/scenarios\/(?:create|([^/]+)\/(.+))$/.exec(url.pathname);
   const scenarioList = scenarioPath?.[3] && scenarioListing(scenarioPath[3]);
-  const scenarioRoute = scenarioPath && (scenarioList || !scenarioPath[3] || ['editedEntityTypes', 'rebase'].includes(scenarioPath[3]))
+  const scenarioRoute = scenarioPath && (scenarioList || !scenarioPath[3] || scenarioPath[3] === 'rebase')
     ? scenarioPath : undefined;
   const createScenario = scenarioRoute && scenarioRoute[2] === undefined;
   const rebaseScenario = scenarioRoute?.[3] === 'rebase';
@@ -1089,15 +1089,6 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
             return { context: carView(ontology, current).context, basisCid: current.snapshot.basisCid,
               revision: current.revision, objectRevisions: current.objectRevisions };
           }));
-        }
-        if (!createScenario && !rebaseScenario) {
-          const scope = await scopedScenario(scenarioRoute[2], undefined, env, scenarios, loadSnapshot);
-          requireUnrestrictedSnapshot(scope.snapshot);
-          const model = carObjectSetSchema(ontology, branchRegistry(scope.snapshot, scope.branch), MAX_INTERFACE_SCAN_ROWS).model;
-          return reply({
-            objectTypes: [...new Set((scope.scenarioEdits ?? []).map(edit => edit.objectType))].sort(),
-            linkTypes: linkTypeMappings(model, (scope.scenarioLinkEdits ?? []).map(edit => edit.relationRid)),
-          });
         }
         if (!hasOntologyWrite) {
           return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {

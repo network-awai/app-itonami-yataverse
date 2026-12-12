@@ -1033,7 +1033,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     };
 
     if (collection === 'scenarios') {
-      scenarioQueryParameters(url.searchParams, get);
+      const listing = get && b === 'objects' && !!c && ((e === undefined && (d === 'edited' || d === 'conflicting'))
+        || (d === 'links' && !!e && f === 'edited' && parts.length === 9));
+      scenarioQueryParameters(url.searchParams, listing);
       if (post && a === 'create' && b === undefined) {
         const body = await readJson(request);
         const view = viewOf(owner);
@@ -1057,17 +1059,23 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           scenario.store.type(c);
           return [200, { data: [] }];
         }
-        if (get && b === 'objects' && c && e === undefined) {
-          if (d === 'edited') return pagedList(scenarioChanges(scenario, c).map(edit => ({
-            __apiName: edit.objectType, __primaryKey: edit.primaryKey,
-          })));
-          if (d === 'conflicting') return pagedList(scenarios.conflicts(scenario, c, readScenarioBase).map(edit => ({
-            objectTypeApiName: edit.objectType, primaryKeyValue: edit.primaryKey,
-          })));
-        }
-        if (get && b === 'objects' && c && d === 'links' && e && f === 'edited' && parts.length === 9) {
-          findLink(scenario.store.model, c, e);
-          return pagedList([]);
+        if (listing) {
+          const size = url.searchParams.get('pageSize');
+          const token = url.searchParams.get('pageToken');
+          const context = [url.pathname, size, scenario.revision];
+          if (d === 'links') {
+            findLink(scenario.store.model, c, e);
+            return [200, page([], size, token, context)];
+          }
+          // The conflict page size counts examined candidates, including non-conflicts.
+          if (d === 'conflicting') context.push(String(owner.seq));
+          const selected = page(scenarioChanges(scenario, c), size, token, context);
+          const data = d === 'conflicting'
+            ? scenarios.conflicts(scenario, c, selected.data, readScenarioBase).map(edit => ({
+              objectTypeApiName: edit.objectType, primaryKeyValue: edit.primaryKey,
+            }))
+            : selected.data.map(edit => ({ __apiName: edit.objectType, __primaryKey: edit.primaryKey }));
+          return [200, { ...selected, data }];
         }
       }
       throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');

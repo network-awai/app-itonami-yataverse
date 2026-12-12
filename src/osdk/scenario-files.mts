@@ -12,6 +12,8 @@ export interface ScenarioFile {
   schema: string;
   branch?: string;
   expiresAt: number;
+  baseSeq?: number;
+  revision?: string;
   base: Rows;
   objects: Rows;
 }
@@ -124,6 +126,8 @@ export class ScenarioFiles {
       if (saved?.version !== 1 || `${saved.rid}.json` !== name || typeof saved.ontologyId !== 'string'
         || typeof saved.ontologyRid !== 'string' || typeof saved.schema !== 'string'
         || !Number.isSafeInteger(saved.expiresAt) || (saved.branch !== undefined && typeof saved.branch !== 'string')
+        || (saved.baseSeq !== undefined && (!Number.isSafeInteger(saved.baseSeq) || saved.baseSeq < 0))
+        || (saved.revision !== undefined && typeof saved.revision !== 'string')
         || !isRows(saved.base) || !isRows(saved.objects)) {
         throw new Error(`Invalid OSDK Scenario file ${name}`);
       }

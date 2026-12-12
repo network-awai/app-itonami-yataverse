@@ -408,3 +408,42 @@ test('the frozen legacy type lists cover every ontology registered before the fr
   }
   for (const id of beforeFreeze) assert.ok(loadModels([id]).length, `${id} is still registered`);
 });
+
+test('Scenario revisions survive journal replay and compaction without retaining deleted object keys', () => {
+  const dataDir = scratch();
+  try {
+    const store = new OntologyStore(deleteProbe(), dataDir);
+    store.replaceAll({});
+    const before = store.seq;
+    const id = 'temporary-removed-value';
+    store.commit([item(id), { type: 'deleteObject', objectType: 'ProbeItem', primaryKey: id }]);
+    const replay = new OntologyStore(deleteProbe(), dataDir);
+    assert.equal(replay.load({ readOnly: true }), true);
+    assert.equal(replay.editedSince('ProbeItem', id, before), true);
+    assert.equal(replay.editedSince('ProbeItem', id, replay.seq), false);
+    assert.equal(replay.editedSince('ProbeParent', id, before), false);
+    replay.snapshot();
+    const file = path.join(dataDir, 'delete-probe', 'objects.json');
+    const raw = readFileSync(file, 'utf8');
+    assert.ok(!raw.includes(id));
+    const saved = JSON.parse(raw);
+    const digest = Object.keys(saved.objectRevisions)[0];
+    const restore = () => {
+      const next = new OntologyStore(deleteProbe(), dataDir);
+      assert.ok(next.load({ readOnly: true }));
+      return next.editedSince('ProbeItem', id, before);
+    };
+    assert.equal(restore(), true);
+    saved.objectRevisions[digest].at = 0;
+    writeFileSync(file, JSON.stringify(saved));
+    assert.equal(restore(), false);
+    saved.objectRevisions[digest].seq = saved.seq + 1;
+    writeFileSync(file, JSON.stringify(saved));
+    assert.throws(restore, /Invalid object revision/);
+    delete saved.objectRevisions;
+    writeFileSync(file, JSON.stringify(saved));
+    assert.equal(restore(), false);
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});

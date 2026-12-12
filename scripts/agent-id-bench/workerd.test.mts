@@ -3468,6 +3468,13 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       assert.equal((await preEdit(item).fetchOne('a')).version, 0);
       assert.equal((await preEdit(item).fetchOne('b')).label, 'second');
       assert.equal((await client(read, branch)(item).fetchOne('a')).version, 7);
+      const undone = await createScenario(client(write));
+      for (const version of [27, 20]) {
+        await Actions.apply(platform, identifier, setVersion.apiName, { parameters: { device: 'a', version } },
+          { scenarioRid: undone.getScenarioReference() });
+      }
+      assert.deepEqual((await undone.getEditedObjects(item)).data, []);
+      assert.deepEqual(await undone.getEditedEntityTypes(), { objectTypes: [], linkTypes: [] });
       const afterEdit = await createScenario(client(write), { expireAfter: expiresAt });
       assert.equal((await afterEdit(item).fetchOne('a')).version, 20);
       assert.deepEqual(await afterEdit.getEditedEntityTypes(), { objectTypes: [], linkTypes: [] });
@@ -4022,6 +4029,20 @@ test('official SDK persists Worker link Actions and merges an explicit Scenario 
     { data: ['parents'] });
   const grouped = await createScenario(main);
   await grouped(add).applyAction([{ parent: 1, child: 'c1' }, { parent: 1, child: 'c2' }]);
+  const cancelled = await createScenario(main);
+  const cancelledRid = cancelled.getScenarioReference();
+  const requests = [1, 2].map(parent => ({ parameters: { parent, child: 'c1' } }));
+  const readLinks = (pageToken?: string) => OntologyScenarios.listScenarioEditedLinks(platform, ontology,
+    cancelledRid, 'Parent', 'children', { pageSize: 1, pageToken });
+  await Actions.applyBatch(platform, ontology, add.apiName, { requests }, { scenarioRid: cancelledRid });
+  const tokenPage = await readLinks();
+  assert.ok(tokenPage.nextPageToken);
+  const reverse = await OntologyScenarios.listScenarioEditedLinks(platform, ontology, cancelledRid, 'Child', 'parents');
+  assert.deepEqual(reverse.data[0].linkedObjects.map(link => link.targetObject.__primaryKey), [1, 2]);
+  await Actions.applyBatch(platform, ontology, drop.apiName, { requests }, { scenarioRid: cancelledRid });
+  await assert.rejects(readLinks(tokenPage.nextPageToken), { statusCode: 400, errorName: 'InvalidPageToken' });
+  assert.deepEqual((await readLinks()).data, []);
+  assert.deepEqual(await cancelled.getEditedEntityTypes(), { objectTypes: [], linkTypes: [] });
   const firstLinkPage = await grouped.getEditedLinks(parent, 'children', { pageSize: 1 });
   assert.deepEqual(firstLinkPage.data, [firstLink]);
   assert.ok(firstLinkPage.nextPageToken);

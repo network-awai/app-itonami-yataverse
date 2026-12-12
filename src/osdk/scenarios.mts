@@ -14,6 +14,8 @@ type Scenario = {
   branch?: string;
   expiresAt: number;
   schema: string;
+  baseSeq?: number;
+  revision: string;
   base: Rows;
 };
 
@@ -91,7 +93,7 @@ export class OntologyScenarios {
       const base = store.snapshotData();
       store.replaceAll(saved.objects);
       const { rid, branch, expiresAt, schema } = saved;
-      this.#entries.set(rid, { rid, owner, store, branch, expiresAt, schema, base });
+      this.#entries.set(rid, { rid, owner, store, branch, expiresAt, schema, base, baseSeq: saved.baseSeq, revision: saved.revision ?? randomUUID() });
     }
     return [...this.#entries.values()];
   }
@@ -101,16 +103,19 @@ export class OntologyScenarios {
     this.#files = undefined;
   }
 
-  #write(scenario: Scenario, base: Rows, objects: Rows): void {
+  #write(scenario: Scenario, base: Rows, objects: Rows, revision: string, baseSeq: number | undefined): void {
     this.#files?.write({
       version: 1, rid: scenario.rid, ontologyId: scenario.owner.model.id, ontologyRid: scenario.owner.model.rid,
-      schema: scenario.schema, branch: scenario.branch, expiresAt: scenario.expiresAt, base, objects,
+      schema: scenario.schema, branch: scenario.branch, expiresAt: scenario.expiresAt, base, objects, baseSeq, revision,
     });
   }
 
   commit(scenario: Scenario, edits: Edit[] | EditPlanner): Change[] {
-    const writeSnapshot = this.#files && ((objects: Rows) => this.#write(scenario, scenario.base, objects));
-    return scenario.store.commit(edits, { writeSnapshot });
+    const revision = randomUUID();
+    const writeSnapshot = this.#files && ((objects: Rows) => this.#write(scenario, scenario.base, objects, revision, scenario.baseSeq));
+    const changes = scenario.store.commit(edits, { writeSnapshot });
+    scenario.revision = revision;
+    return changes;
   }
 
   create(owner: OntologyStore, model: OntologyModel, body: Record<string, unknown>, readBase: ReadBase): Scenario {
@@ -127,8 +132,9 @@ export class OntologyScenarios {
     const store = new OntologyStore(model);
     store.replaceAll(readBase(owner, branch));
     const rid = SCENARIO_RID_PREFIX + randomUUID();
-    const scenario = { rid, owner, store, branch, expiresAt, schema: schemaDigest(model), base: store.snapshotData() };
-    this.#write(scenario, scenario.base, scenario.base);
+    const scenario = { rid, owner, store, branch, expiresAt, schema: schemaDigest(model), base: store.snapshotData(),
+      baseSeq: owner.seq, revision: randomUUID() };
+    this.#write(scenario, scenario.base, scenario.base, scenario.revision, scenario.baseSeq);
     this.#entries.set(rid, scenario);
     return scenario;
   }
@@ -163,21 +169,22 @@ export class OntologyScenarios {
     const next = new OntologyStore(scenario.store.model);
     next.replaceAll(Object.fromEntries(Object.entries(indexes).map(([name, index]) => [name, [...index.values()]])));
     const edits = changesFrom(scenario.store.snapshotData(), next).map(editForScenarioChange);
-    if (this.#files) {
-      scenario.store.commit(edits, { writeSnapshot: (objects) => {
-        this.#write(scenario, rebased, objects);
-        scenario.base = rebased;
-      } });
-    } else {
-      scenario.store.commit(edits);
-      scenario.base = rebased;
-    }
+    const revision = randomUUID();
+    const baseSeq = scenario.owner.seq;
+    const writeSnapshot = this.#files && ((objects: Rows) => this.#write(scenario, rebased, objects, revision, baseSeq));
+    scenario.store.commit(edits, { writeSnapshot });
+    scenario.base = rebased;
+    scenario.baseSeq = baseSeq;
+    scenario.revision = revision;
   }
 
-  conflicts(scenario: Scenario, objectType: string, readBase: ReadBase): Change[] {
+  conflicts(scenario: Scenario, objectType: string, candidates: Change[], readBase: ReadBase): Change[] {
     const { primaryKey } = scenario.store.type(objectType);
-    const latest = primaryKeyIndex(readBase(scenario.owner, scenario.branch)[objectType], primaryKey);
-    return scenarioChanges(scenario, objectType)
-      .filter(change => !isDeepStrictEqual(change.before, latest.get(pkKey(change.primaryKey))));
+    const branch = scenario.branch && primaryKeyIndex(readBase(scenario.owner, scenario.branch)[objectType], primaryKey);
+    return candidates.filter(change => {
+      if (scenario.baseSeq !== undefined && scenario.owner.editedSince(objectType, change.primaryKey, scenario.baseSeq)) return true;
+      const current = branch ? branch.get(pkKey(change.primaryKey)) : scenario.owner.get(objectType, change.primaryKey);
+      return !isDeepStrictEqual(change.before, current);
+    });
   }
 }

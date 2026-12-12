@@ -15,6 +15,7 @@ import { mediaReferenceFromWire } from './media-references.mts';
 // without stopping the server (see backup.mts).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { ObjectRevisions } from './object-revisions.mts';
 import { parseSqlTimestamp } from '../ontology-sql-datetime.mts';
 import { castDecimal, decimalType } from '../ontology-sql-decimal.mts';
 import { int64ToJson, parseInt64 } from '../ontology-sql-int64.mts';
@@ -175,6 +176,7 @@ export class OntologyStore {
   #receipts: ActionReceipt[] = [];
   #journalLines = 0;
   #seq = 0;
+  #revisions = new ObjectRevisions();
   version = 0;
 
   constructor(model: OntologyModel, dataDir?: string) {
@@ -215,6 +217,10 @@ export class OntologyStore {
   /** Sequence number of the last committed edit batch. */
   get seq(): number {
     return this.#seq;
+  }
+
+  editedSince(type: string, id: PrimaryKey, seq: number): boolean {
+    return this.#revisions.editedSince(type, id, seq);
   }
 
   count(): number {
@@ -347,6 +353,7 @@ export class OntologyStore {
       }
       if (completed) this.#receipts = completed;
       this.#seq += 1;
+      if (!writeSnapshot) this.#revisions.record(changes, this.#seq);
     }
     for (const [type, pending] of staged) applyChanges(this.#rows.get(type)!, pending);
     if (changes.length) {
@@ -366,6 +373,7 @@ export class OntologyStore {
   commitSnapshot(edits: Edit[]): Change[] {
     const changes = this.commit(edits, { persist: false });
     this.#seq += 1;
+    this.#revisions.record(changes, this.#seq);
     this.snapshot();
     return changes;
   }
@@ -382,6 +390,7 @@ export class OntologyStore {
       }
     }
     this.version += 1;
+    this.#revisions = new ObjectRevisions();
     this.#seq += 1;
     if (this.dir) this.snapshot();
   }
@@ -397,6 +406,7 @@ export class OntologyStore {
     const file = path.join(this.dir, 'objects.json');
     const temp = `${file}.${process.pid}.tmp`;
     writeFileSync(temp, JSON.stringify({ ontology: this.model.id, source: this.model.source?.sha256 ?? null, seq: this.#seq, objects: this.snapshotData(),
+      objectRevisions: this.#revisions.snapshot(),
       ...(this.#receipts.length ? { actionReceipts: this.#receipts } : {}) }));
     renameSync(temp, file);
     writeFileSync(path.join(this.dir, 'edits.jsonl'), '');
@@ -428,6 +438,7 @@ export class OntologyStore {
     this.#receipts = saved.actionReceipts ?? [];
     const legacy = typeof saved.seq !== 'number';
     this.#seq = legacy ? 0 : saved.seq;
+    this.#revisions.restore(saved.objectRevisions, this.#seq);
     let rewrite = legacy;
     const journal = path.join(this.dir, 'edits.jsonl');
     if (existsSync(journal)) {
@@ -456,8 +467,10 @@ export class OntologyStore {
           if (!next) throw new Error('Invalid Action receipt transition');
           this.#receipts = next;
         }
-        this.commit(entry.edits, { persist: false });
+        const changes = this.commit(entry.edits, { persist: false });
         this.#seq = typeof entry.seq === 'number' ? entry.seq : this.#seq + 1;
+        const at = Date.parse(entry.at);
+        this.#revisions.record(changes, this.#seq, Number.isFinite(at) ? at : undefined);
         this.#journalLines += 1;
       }
     }
