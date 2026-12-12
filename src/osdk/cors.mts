@@ -19,8 +19,7 @@ export function isAllowedOrigin(origin: string): boolean {
 export const CORS_ALLOW_METHODS = 'GET, POST';
 
 /**
- * Request headers a browser may send. @osdk/client adds Fetch-User-Agent to
- * every request (and @osdk/react-components registers component user agents
- * into it), so a preflight without it would fail for every call.
+ * Browser SDK requests (including fullMetadata before a subscription) can send
+ * both Fetch-User-Agent and X-OSDK-Request-Context. Keep the list explicit.
  */
-export const CORS_ALLOW_HEADERS = 'Authorization, Content-Type, Fetch-User-Agent';
+export const CORS_ALLOW_HEADERS = 'Authorization, Content-Type, Fetch-User-Agent, X-OSDK-Request-Context';

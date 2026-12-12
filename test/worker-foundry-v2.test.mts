@@ -1561,7 +1561,7 @@ test('authenticated Foundry worker exposes 7735HS release evidence and typed mea
 });
 
 test('loopback and Tauri WebView origins may read through the Worker; others get no ACAO (item 538)', async () => {
-  const preflight = (origin, method = 'GET', names = 'authorization, content-type, fetch-user-agent', path = '') =>
+  const preflight = (origin, method = 'GET', names = 'authorization, content-type, fetch-user-agent, x-osdk-request-context', path = '') =>
     handle(new Request(base + path, { method: 'OPTIONS', headers: {
       origin, 'access-control-request-method': method, 'access-control-request-headers': names,
     } }), env);
@@ -1575,6 +1575,7 @@ test('loopback and Tauri WebView origins may read through the Worker; others get
     assert.match(answered.headers.get('access-control-allow-headers'), /authorization/);
     assert.match(answered.headers.get('access-control-allow-headers'), /content-type/);
     assert.match(answered.headers.get('access-control-allow-headers'), /fetch-user-agent/);
+    assert.match(answered.headers.get('access-control-allow-headers'), /x-osdk-request-context/);
     const read = await handle(new Request(base, { headers: { origin, authorization: 'Bearer ' + bearer } }), env);
     assert.equal(read.status, 200, origin);
     assert.equal(read.headers.get('access-control-allow-origin'), origin);
