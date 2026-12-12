@@ -1,3 +1,4 @@
+import type { ActionParameterValidation, ParameterAllowedValues } from '@osdk/foundry.ontologies';
 import { datetimeFailures, validDatetimeBounds, type DatetimeConstraint } from './action-datetime.mts';
 import { RE2JS } from 're2js';
 import type { ActionParameterModel, WireDataType } from './model.mts';
@@ -27,9 +28,16 @@ function numeric(kind: string, value: unknown): value is number {
 export function checkActionConstraints(param: ActionParameterModel, earlier: ReadonlyMap<string, WireDataType>, path: string) {
   const fail = (): never => { throw new Error('invalid Action constraint at ' + path); };
   const type = param.dataType;
+  if (param.typeClasses !== undefined && (!Array.isArray(param.typeClasses)
+      || param.typeClasses.some(t => typeof t?.kind !== 'string' || typeof t?.name !== 'string'))) fail();
+  if (param.suggestedValues !== undefined && (param.allowedValues !== undefined || param.constraint !== undefined
+      || !Array.isArray(param.suggestedValues) || param.suggestedValues.some(v => !['string', 'boolean', 'number'].includes(typeof v)))) fail();
   const kind = type.type === 'array' ? (type.subType as WireDataType)?.type : type.type;
   if (param.conditionalOverrides !== undefined && !Array.isArray(param.conditionalOverrides)) fail();
   for (const block of [param, ...(param.conditionalOverrides ?? [])]) {
+    const options = block.allowedValues ?? (block === param ? param.suggestedValues : undefined);
+    if (block.optionLabels !== undefined && (!Array.isArray(block.optionLabels)
+        || block.optionLabels.length !== options?.length || block.optionLabels.some(label => typeof label !== 'string'))) fail();
     const c = block.constraint;
     if (c === undefined) continue;
     if (!c || block.allowedValues !== undefined) fail();
@@ -57,6 +65,36 @@ export function checkActionConstraints(param: ActionParameterModel, earlier: Rea
           && (lo.value > hi.value || (lo.value === hi.value && !(lo.inclusive && hi.inclusive)))) fail();
     } else fail();
   }
+}
+
+export function optionList(values: Array<string | number | boolean>, labels?: string[]) {
+  return values.map((value, i) => ({ displayName: labels?.[i] ?? String(value), value }));
+}
+
+// Project base validation only. Never expose prefills or conditional branches.
+export function parameterValidation(param: ActionParameterModel): { validation?: ActionParameterValidation } {
+  const c = param.constraint;
+  let allowedValues: ParameterAllowedValues;
+  if (c?.type === 'datetime') {
+    allowedValues = { type: 'datetime', ...c.bounds };
+  } else if (c?.type === 'text') {
+    const { minLength: gte, maxLength: lte, regex, configuredFailureMessage } = c;
+    allowedValues = { type: 'text', ...(gte !== undefined ? { gte } : {}), ...(lte !== undefined ? { lte } : {}),
+      ...(regex !== undefined ? { regex } : {}), ...(configuredFailureMessage !== undefined ? { configuredFailureMessage } : {}) };
+  } else if (c?.type === 'range') {
+    allowedValues = { type: 'range' };
+    for (const [op, bound] of [['gt', c.minimum], ['lt', c.maximum]] as const) {
+      if (!bound) continue;
+      const key = bound.inclusive ? (op === 'gt' ? 'gte' : 'lte') : op;
+      allowedValues[key] = 'value' in bound ? { type: 'static', value: bound.value }
+        : { type: 'parameterValue', parameterId: bound.parameterId };
+    }
+  } else {
+    const options = param.allowedValues ?? param.suggestedValues;
+    if (!options) return {};
+    allowedValues = { type: 'oneOf', options: optionList(options, param.optionLabels), otherValuesAllowed: !param.allowedValues };
+  }
+  return { validation: { defaultValidation: { allowedValues } } };
 }
 
 export function constraintFailures(c: ActionConstraint, value: unknown, earlier: (id: string) => unknown, now: string) {

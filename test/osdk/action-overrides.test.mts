@@ -10,6 +10,8 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { validateCarActionTypes } from '../../src/osdk/car-action-types.mts';
+import { validateIr } from '../../src/osdk/acceptance.mts';
+import { loadModels } from '../../src/osdk/models.mts';
 import { fromMakerIr } from '../../src/osdk/model.mts';
 import { admitAction, finishAction, interruptActions } from '../../src/osdk/action-receipts.mts';
 import { validateAction } from '../../src/osdk/actions.mts';
@@ -165,6 +167,63 @@ test('official SDK reads base datetime metadata and applies each batch item agai
 });
 
 const constrained = makerInput('constrained-action');
+
+test('official SDK returns only base validation, including labels, open choices and type classes', async t => {
+  const ir = structuredClone(constrained);
+  ir.ontology.actionTypes[name].actionType.metadata.parameters.code.displayMetadata.typeClasses = [
+    { kind: 'format', name: 'code' },
+  ];
+  const { zone, amount } = config(ir);
+  zone.defaultValidation.validation.allowedValues = { type: 'oneOf', oneOf: { type: 'oneOf', oneOf: {
+    labelledValues: [{ label: 'West region', value: { type: 'string', string: 'west' } }],
+    otherValueAllowed: { allowed: true },
+  } } };
+  amount.defaultValidation.validation.allowedValues.range.range.maximum = {
+    inclusive: false, value: { type: 'parameterId', parameterId: 'floor' },
+  };
+  const ontology = model(ir);
+  const [orders] = loadModels(['itonami-torihiki']);
+  const token = randomBytes(32).toString('hex');
+  const server = await startOsdkServer({ models: [ontology, orders], token, seed: false });
+  t.after(() => server.close());
+  const sdk = createPlatformClient(server.url, async () => token);
+  const { parameters: metadata } = await ActionTypesV2.get(sdk, ontology.rid, name);
+  assert.deepEqual(metadata.id.typeClasses, []);
+  assert.deepEqual(metadata.code.typeClasses, [{ kind: 'format', name: 'code' }]);
+  assert.deepEqual(metadata.code.validation?.defaultValidation.allowedValues, { type: 'text', lte: 1 });
+  assert.deepEqual(metadata.amount.validation?.defaultValidation.allowedValues, {
+    type: 'range', gte: { type: 'static', value: 1 }, lt: { type: 'parameterValue', parameterId: 'floor' },
+  });
+  assert.deepEqual(metadata.zone.validation?.defaultValidation.allowedValues, {
+    type: 'oneOf', options: [{ displayName: 'West region', value: 'west' }], otherValuesAllowed: true,
+  });
+  assert.doesNotMatch(JSON.stringify(metadata), /conditionalOverrides|prefill|defaultValue|east|regex/);
+  const preview = await Actions.apply(sdk, ontology.rid, name, {
+    parameters: { id: '1', zone: 'north', amount: 9 }, options: { mode: 'VALIDATE_ONLY' },
+  });
+  assert.equal(preview.validation?.result, 'VALID');
+  const action = 'preview-order-draft';
+  const { parameters } = await ActionTypesV2.get(sdk, orders.rid, action);
+  const side = { type: 'oneOf', otherValuesAllowed: false, options: [
+    { displayName: 'Buy', value: 'buy' }, { displayName: 'Sell', value: 'sell' },
+  ] };
+  assert.deepEqual(parameters.side.validation?.defaultValidation.allowedValues, side);
+  assert.deepEqual(parameters.draftId.validation?.defaultValidation.allowedValues,
+    { type: 'text', regex: '^fixture-[a-z0-9-]{1,32}$', configuredFailureMessage: 'Invalid input' });
+  const rejected = await Actions.apply(sdk, orders.rid, action, {
+    parameters: { draftId: 'fixture-test', side: 'hold', quantity: 1 }, options: { mode: 'VALIDATE_ONLY' },
+  });
+  assert.deepEqual(rejected.validation?.parameters.side.evaluatedConstraints, [side]);
+});
+
+test('acceptance warnings follow compiled validation and still flag unsupported constraints', () => {
+  const warnings = (ir: typeof input) => validateIr(ir, 'test').findings.filter(f => f.code === 'parameter-allowed-values');
+  assert.deepEqual(warnings(constrained), []);
+  assert.deepEqual(warnings(periods), []);
+  const ir = structuredClone(constrained);
+  config(ir).code.defaultValidation.validation.allowedValues = { type: 'unsupported', unsupported: { limit: 1 } };
+  assert.equal(warnings(ir).length, 1);
+});
 
 test('Maker text and numeric constraints replace base settings and use earlier coerced values', () => {
   const store = new OntologyStore(model(constrained));

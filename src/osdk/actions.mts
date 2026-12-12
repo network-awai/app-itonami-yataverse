@@ -6,7 +6,7 @@ import { isLinkActionRule, type ActionDefault, type ActionTypeModel, type ApplyS
   type LinkActionRuleModel, type OntologyModel, type ValueSource, type WireDataType } from './model.mts';
 import { type OntologyStore, StoreError, coerceValue, type Change, type Edit, type PrimaryKey, type Row } from './store.mts';
 import { validDatetime } from './action-datetime.mts';
-import { constraintFailures } from './action-constraints.mts';
+import { constraintFailures, optionList, parameterValidation } from './action-constraints.mts';
 import { attachmentCardinality, isAttachmentRid } from './attachment-values.mts';
 import { parseObjectRid } from './query.mts';
 import { isScenarioRid } from './scenario-wire.mts';
@@ -246,6 +246,7 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
     const param = action.parameters[name];
     let required = param.required;
     let allowedValues = param.allowedValues;
+    let labels = param.optionLabels;
     let constraint = param.constraint;
     const constraints: Json[] = [];
     let ok = true;
@@ -255,6 +256,7 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
       required = selected?.required ?? required;
       if (selected?.allowedValues !== undefined || selected?.constraint !== undefined) {
         allowedValues = selected.allowedValues ?? undefined;
+        labels = selected.optionLabels;
         constraint = selected.constraint;
       }
       let value = Object.hasOwn(raw, name) ? raw[name] : undefined;
@@ -292,7 +294,7 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
       const given = Array.isArray(values[name]) ? values[name] as unknown[] : [values[name]];
       if (!given.every((value) => allowedValues.includes(value as string | number | boolean))) {
         ok = false;
-        constraints.push({ type: 'oneOf', options: allowedValues.map((value) => ({ displayName: String(value), value })), otherValuesAllowed: false });
+        constraints.push({ type: 'oneOf', options: optionList(allowedValues, labels), otherValuesAllowed: false });
       }
     }
     if (ok && constraint && values[name] != null) {
@@ -460,9 +462,8 @@ export function actionTypeV2(model: OntologyModel, action: ActionTypeModel) {
       dataType: actionParameterDataType(param.dataType),
       required: param.required,
       displayName: param.displayName || name,
-      ...(param.constraint?.type === 'datetime' ? {
-        validation: { defaultValidation: { allowedValues: { type: 'datetime', ...param.constraint.bounds } } },
-      } : {}),
+      typeClasses: (param.typeClasses ?? []).map(({ kind, name }) => ({ kind, name })),
+      ...parameterValidation(param),
       ...(param.description ? { description: param.description } : {}),
     }])),
     rid: actionTypeRid(model, action.apiName),

@@ -23,7 +23,7 @@ import { execute as executeOntologyQuery } from '@osdk/foundry.ontologies/Query'
 import { get as getOntologyQueryType, getByRidBatch as getOntologyQueryTypeBatch, list as listOntologyQueryTypes } from '@osdk/foundry.ontologies/QueryType';
 import { aggregate as aggregateObjects, list as listObjects, loadLinks as loadLinksByType, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
-import { search as searchActionTypes } from '@osdk/foundry.ontologies/ActionTypeV2';
+import { get as getActionMetadata, search as searchActionTypes } from '@osdk/foundry.ontologies/ActionTypeV2';
 import { search as searchActionDetails } from '@osdk/foundry.ontologies/ActionTypeFullMetadata';
 import { streamPoints } from '@osdk/foundry.ontologies/TimeSeriesPropertyV2';
 import WebSocket from 'ws';
@@ -2993,6 +2993,11 @@ test('official Platform SDK applies generated value overrides only to authorized
   assert.equal((await entries.fetchPage()).data.length, 2);
   await Actions.applyBatchWithOverrides(sdk, identifier, name, { requests: [first, { parameters }] }, query);
   assert.equal((await entries.fetchOne('second')).copyId, 'second');
+  const meta = await getActionMetadata(sdk, identifier, 'update-entry');
+  assert.deepEqual(meta.parameters.copy.typeClasses, []);
+  assert.deepEqual(meta.parameters.copy.validation?.defaultValidation.allowedValues, { type: 'text', regex: '[A-Z]+' });
+  assert.deepEqual(meta.parameters.quantity.validation?.defaultValidation.allowedValues,
+    { type: 'range', gte: { type: 'static', value: 1 } });
   const invalidCopy = await Actions.apply(sdk, identifier, 'update-entry', {
     parameters: { target: 'second', copy: 'bad', quantity: 0 }, options: { mode: 'VALIDATE_ONLY' },
   }, { scenarioRid });

@@ -123,6 +123,10 @@
             "buy",
             "sell"
           ],
+          "optionLabels": [
+            "Buy",
+            "Sell"
+          ],
           "displayName": "Side"
         }
       },

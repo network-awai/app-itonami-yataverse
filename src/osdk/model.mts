@@ -91,6 +91,7 @@ export type ActionDefault =
   | { type: 'objectParameterPropertyValue'; parameterId: string; propertyTypeId: string };
 
 export interface ParameterOverride {
+  optionLabels?: string[];
   condition: IrCondition;
   defaultValue?: ActionDefault;
   required?: boolean;
@@ -101,6 +102,9 @@ export interface ParameterOverride {
 }
 
 export interface ActionParameterModel {
+  typeClasses?: Array<{ kind: string; name: string }>;
+  suggestedValues?: Array<string | number | boolean>;
+  optionLabels?: string[];
   constraint?: ActionConstraint;
   conditionalOverrides?: ParameterOverride[];
   defaultValue?: ActionDefault;
@@ -251,20 +255,33 @@ function sortRecord<T>(record: Record<string, T>): Record<string, T> {
   return Object.fromEntries(Object.entries(record).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
-/**
- * The closed value list of a maker `oneOf` allowedValues block
- * ({ type: 'oneOf', oneOf: { type: 'oneOf', oneOf: { labelledValues, otherValueAllowed } } }),
- * or undefined when there is none or other values are allowed.
- */
-export function oneOfValues(allowed: Json | undefined): Array<string | number | boolean> | undefined {
-  if (allowed?.type !== 'oneOf') return undefined;
+type Option = string | number | boolean;
+
+function oneOfSettings(allowed: Json | undefined): {
+  allowedValues?: Option[]; suggestedValues?: Option[]; optionLabels?: string[];
+} {
+  if (allowed?.type !== 'oneOf') return {};
   const body = allowed.oneOf?.oneOf ?? allowed.oneOf;
-  if (body?.otherValueAllowed?.allowed === true || !Array.isArray(body?.labelledValues)) return undefined;
-  const values = body.labelledValues.map((item: Json) => {
-    const value = item?.value;
-    return value && typeof value === 'object' && typeof value.type === 'string' ? value[value.type] : value;
-  }).filter((value: unknown) => ['string', 'number', 'boolean'].includes(typeof value));
-  return values.length ? values : undefined;
+  if (!Array.isArray(body?.labelledValues)) return {};
+  const values: Option[] = [];
+  const labels: string[] = [];
+  for (const item of body.labelledValues) {
+    const value = item?.value && typeof item.value === 'object' ? staticValue(item.value) : item?.value;
+    if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') continue;
+    values.push(value);
+    labels.push(typeof item.label === 'string' ? item.label : String(value));
+  }
+  const open = body.otherValueAllowed?.allowed === true;
+  if (!open && !values.length) return {};
+  return {
+    ...(open ? { suggestedValues: values } : { allowedValues: values }),
+    ...(labels.some((label, i) => label !== String(values[i])) ? { optionLabels: labels } : {}),
+  };
+}
+
+/** Only a closed list restricts submitted values. */
+export function oneOfValues(allowed: Json | undefined) {
+  return oneOfSettings(allowed).allowedValues;
 }
 
 // Maker also emits empty text/range bodies for unrestricted parameters.
@@ -355,11 +372,11 @@ function parameterOverride(entry: Json, type: WireDataType, earlier: ReadonlyMap
       }
       case 'allowedValues': {
         const allowed = block.allowedValues?.allowedValues;
-        const options = oneOfValues(allowed);
+        const options = oneOfSettings(allowed);
         const constraint = actionConstraint(allowed, type, path);
         if (constraint) override.constraint = constraint;
         else if (constraint === null) override.allowedValues = null;
-        else if (options) override.allowedValues = options;
+        else if (options.allowedValues) Object.assign(override, options);
         else if (allowed?.type === 'oneOf' && allowed.oneOf?.oneOf?.otherValueAllowed?.allowed === true) override.allowedValues = null;
         else throw new Error(`unsupported constraint override at ${path}`);
         break;
@@ -474,7 +491,7 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
         }
       }
       const required = validation?.required?.type === 'required';
-      const allowedValues = oneOfValues(validation?.allowedValues);
+      const typeClasses = param.displayMetadata?.typeClasses;
       const constraint = actionConstraint(validation?.allowedValues, dataType, path);
       parameters[id] = {
         dataType,
@@ -482,7 +499,8 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
         ...(defaultValue ? { defaultValue } : {}),
         ...(conditionalOverrides.length ? { conditionalOverrides } : {}),
         required,
-        ...(allowedValues ? { allowedValues } : {}),
+        ...oneOfSettings(validation?.allowedValues),
+        ...(typeClasses?.length ? { typeClasses } : {}),
         ...(param.displayMetadata?.displayName ? { displayName: param.displayMetadata.displayName } : {}),
         ...(param.displayMetadata?.description ? { description: param.displayMetadata.description } : {}),
       };
