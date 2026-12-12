@@ -36,7 +36,7 @@ import { prepareTextNeighbors, requestEmbeddings, requestEmbeddingTexts, type Qu
 import { adminUserPermissionError, adminUserRoute, readAdminUser } from './foundry-admin-users.mts';
 import { adminMarkingPermissionError, adminMarkingRoute, readAdminMarkings } from './foundry-admin-markings.mts';
 import { androidListingQuery, androidOntologyCatalogs, androidOntologyByIdentifier, androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
-import { carObjectSetSchema } from './foundry-car-object-sets.mts';
+import { carObjectSetSchema } from '../../src/osdk/car-object-sets.mts';
 import { mergeCarLinkEdits, projectCarLinkTables, wireCarLink } from './foundry-car-link-edits.mts';
 import { objectSetRead, queryObjectSet, readAggregateObjectsRequest, readBulkObjectLinksRequest, readCountObjectsRequest, readObjectSetRequest, readSearchObjectsRequest, resolveObjectSetReferences, supportsReadQuery, usesInterfaceObjectSet, validateSearchFields } from './foundry-object-sets.mts';
 import { workerTemporaryObjectSets } from './foundry-temporary-object-sets.mts';

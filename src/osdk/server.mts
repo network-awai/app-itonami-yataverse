@@ -1,4 +1,4 @@
-import { groupedEdges, pairSides, pairTable, wirePair, type GraphEdit, type GraphPlan, type PairEdit } from './link-pairs.mts';
+import { groupedEdges, pairSides, pairTable, wirePair, type GraphEdit, type GraphPlan, type LinkPair, type PairEdit } from './link-pairs.mts';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import {
@@ -32,7 +32,7 @@ import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { interfaceMetadata, interfaceScopes, requireInterface, requireInterfaceLink, type InterfaceDeclaration, type InterfaceScope } from './interface-sets.mts';
 import { projectResident, type ActionTypeModel, type OntologyModel, type ResidentActionMode } from './model.mts';
-import { OntologyStore, StoreError, pkKey, type Change, type PrimaryKey, type Row } from './store.mts';
+import { OntologyStore, StoreError, pkKey, type Change, type PrimaryKey, type Row, type Rows } from './store.mts';
 import { validateAggregateOptions } from './aggregation-validation.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
 import { ACTION_RUN_MS } from './action-receipts.mts';
@@ -111,6 +111,8 @@ export interface OsdkServerOptions {
   interfaces?: InterfaceDeclaration[];
   /** Optional named overlays for SQL, object reads and subscriptions. */
   branches?: Record<string, Json>;
+  /** Isolated in-memory graph, installed before listening and never merged with a data directory. */
+  initialGraph?: { modelId: string; rows: Rows; links: LinkPair[] };
   /** Verified series catalogs keyed by model ID, scoped to the rows served by this instance. */
   timeSeriesByModel?: ReadonlyMap<string, ReadonlyMap<string, PublishedSeries>>;
   log?: (entry: Json) => void;
@@ -204,6 +206,10 @@ function queryList(url: URL, name: string): string[] {
 
 export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkServer> {
   if (!options.token || options.token.length < 32) throw new Error('a bearer token of at least 32 characters is required');
+  if (options.initialGraph && (options.dataDir !== undefined || options.seed || options.models.length !== 1
+      || options.models[0].id !== options.initialGraph.modelId)) {
+    throw new Error('initial graph requires a matching isolated model');
+  }
   const scenarios = new OntologyScenarios(options.dataDir, options.profile);
   try {
     return await listenOsdkServer(options, scenarios);
@@ -221,7 +227,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   const stores = new Map<string, OntologyStore>();
   for (const model of options.models) {
     const store = new OntologyStore(model, options.dataDir);
-    if (!store.load()) {
+    if (options.initialGraph) store.replaceAll(options.initialGraph.rows, options.initialGraph.links);
+    else if (!store.load()) {
       if (options.seed !== false) store.replaceAll(syntheticRows(model));
       else store.snapshot(); // an empty store still gets objects.json, so it can be backed up
     }

@@ -1,9 +1,9 @@
-import { withModifiers, type PropertyModifiers } from '../../src/osdk/property-modifiers.mts';
-import { parseOntologyType } from '../../src/ontology-sql-types.mts';
-import { interfaceScopes, type InterfaceDeclaration } from '../../src/osdk/interface-sets.mts';
-import type { OntologyModel, LinkModel } from '../../src/osdk/model.mts';
-import { sqlObjectSetView, type SqlTable } from '../../src/osdk/sql-object-set-tables.mts';
-import { pkKey, StoreError, type PrimaryKey } from '../../src/osdk/store.mts';
+import { withModifiers, type PropertyModifiers } from './property-modifiers.mts';
+import { parseOntologyType } from '../ontology-sql-types.mts';
+import { interfaceScopes, type InterfaceDeclaration } from './interface-sets.mts';
+import type { OntologyModel, LinkModel } from './model.mts';
+import { sqlObjectSetView, type SqlTable } from './sql-object-set-tables.mts';
+import { pkKey, StoreError, type PrimaryKey } from './store.mts';
 
 export type Identity = Pick<OntologyModel, 'rid' | 'apiName' | 'displayName' | 'description'>;
 export type SnapshotRegistry = {
@@ -46,7 +46,8 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
   }));
   const links: LinkModel[] = [];
   const relationCols = new Map<LinkModel, { sourceColumn: string; targetColumn: string }>();
-  const addLink = (rid: string, source: string, target: string, apiName: string, sourceColumn: string, targetColumn: string) => {
+  const pairSides = new Map<LinkModel, 'A' | 'B'>();
+  const addLink = (side: 'A' | 'B', rid: string, source: string, target: string, apiName: string, sourceColumn: string, targetColumn: string) => {
     const src = objectTypes[source];
     const dst = objectTypes[target];
     if (!src || !dst) return;
@@ -55,6 +56,7 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
       cardinality: 'MANY', sourceKey: src.primaryKey, targetKey: dst.primaryKey, foreignKeyProperty: '',
     };
     links.push(link);
+    pairSides.set(link, side);
     relationCols.set(link, { sourceColumn, targetColumn });
   };
   for (const rel of registry.relations ?? []) {
@@ -62,12 +64,12 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
     const target = rel.targetObjectType;
     const sourceColumn = `${target}_${rel.targetRelationApiName}`;
     const targetColumn = `${source}_${rel.sourceRelationApiName}`;
-    addLink(rel.rid, source, target, rel.sourceRelationApiName, sourceColumn, targetColumn);
-    addLink(rel.rid, target, source, rel.targetRelationApiName, targetColumn, sourceColumn);
+    addLink('A', rel.rid, source, target, rel.sourceRelationApiName, sourceColumn, targetColumn);
+    addLink('B', rel.rid, target, source, rel.targetRelationApiName, targetColumn, sourceColumn);
   }
   const model: OntologyModel = { ...ontology, id: ontology.apiName, objectTypes, links, actionTypes: registry.actionTypes ?? {} };
 
-  const interfaces = interfaceScopes(model, (registry.interfaces ?? []).map(iface => {
+  const declarations = (registry.interfaces ?? []).map(iface => {
     const implementingTypes = registry.objectTypes.filter(type =>
       type.implements?.includes(iface.id) || (iface.rid && type.implements?.includes(iface.rid)));
     return {
@@ -79,7 +81,8 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
         type.id, type.linkMapping?.[iface.id] ?? (iface.rid ? type.linkMapping?.[iface.rid] : undefined) ?? {},
       ])),
     };
-  }));
+  });
+  const interfaces = interfaceScopes(model, declarations);
 
   function viewTables(tables: Map<string, SqlTable>, limitReads = false) {
     const view = sqlObjectSetView(model, tables, undefined, interfaces);
@@ -138,10 +141,13 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
       }
       const targets = index.get(pkKey(source[link.sourceKey]));
       if (!targets) return [];
-      return [...targets].flatMap(pk => view.context.store.get(link.targetType, pk) ?? []);
+      return [...targets].flatMap(pk => {
+        const row = view.context.store.get(link.targetType, pk);
+        return row ? [row] : [];
+      });
     };
     return view;
   }
 
-  return { model, interfaces, view: viewTables };
+  return { model, interfaces, declarations, pairSides, view: viewTables };
 }
