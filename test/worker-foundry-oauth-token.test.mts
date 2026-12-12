@@ -198,3 +198,88 @@ test('browser token exchange uses the Multipass issuer and only exposes issuer-a
   assert.equal(unapproved.status, 400);
   assert.equal(unapproved.headers.get('access-control-allow-origin'), null);
 });
+
+test('public refresh and revocation relay only to the canonical issuer paths', async () => {
+  const origin = 'https://example.org';
+  const revokePath = '/multipass/api/oauth2/revoke_token';
+  const refresh = { grant_type: 'refresh_token', client_id: 'browser-fixture', refresh_token: 'fixture-refresh' };
+  const revoke = { client_id: 'browser-fixture', token: 'fixture-access', token_type_hint: 'access_token' };
+
+  for (const [path, grant] of [[tokenPath, refresh], [revokePath, revoke]] as const) {
+    const request = new Request(base + path, {
+      method: 'POST', headers: { origin, cookie: 'fixture-session', 'content-type': contentType },
+      body: new URLSearchParams(grant),
+    });
+    let forwarded = 0;
+    const response = await handle(request, {}, {
+      fetchImpl: async (input, init) => {
+        ++forwarded;
+        assert.equal(input, 'https://auth.awai.network' + path);
+        assert.equal(init?.redirect, 'manual');
+        assert.deepEqual(Object.fromEntries(new Headers(init?.headers)), {
+          accept: 'application/json', 'content-type': contentType, origin,
+        });
+        assert.deepEqual(Object.fromEntries(init?.body as URLSearchParams), grant);
+        const headers = { 'access-control-allow-origin': origin, 'set-cookie': 'fixture=1' };
+        return path === revokePath ? new Response(null, { headers }) : Response.json({
+          access_token: 'new-access', refresh_token: 'rotated-refresh', expires_in: 300, token_type: 'Bearer',
+        }, { headers });
+      },
+    });
+    assert.equal(forwarded, 1);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(response.headers.get('set-cookie'), null);
+    assert.equal(response.headers.get('access-control-allow-origin'), origin);
+    if (path === revokePath) assert.equal(await response.text(), '');
+    else assert.equal((await response.json()).refresh_token, 'rotated-refresh');
+  }
+
+  const preflight = await handle(new Request(base + revokePath, {
+    method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'POST' },
+  }), {}, {
+    fetchImpl: async (input, init) => {
+      assert.equal(input, 'https://auth.awai.network' + revokePath);
+      assert.equal(init?.method, 'OPTIONS');
+      return new Response(null, { status: 204, headers: { 'access-control-allow-origin': origin } });
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), origin);
+
+  const foreignOrigin = 'https://unregistered.example';
+  const rejected = await handle(new Request(base + revokePath, {
+    method: 'POST', headers: { origin: foreignOrigin, 'content-type': contentType },
+    body: new URLSearchParams(revoke),
+  }), {}, {
+    fetchImpl: async (_input, init) => {
+      assert.equal(new Headers(init?.headers).get('origin'), foreignOrigin);
+      return Response.json({ error: 'invalid_request' }, { status: 400, headers: { 'access-control-allow-origin': origin } });
+    },
+  });
+  assert.equal(rejected.status, 400);
+  assert.equal(rejected.headers.get('access-control-allow-origin'), null);
+});
+
+test('ambiguous refresh and revocation requests do not reach the issuer', async () => {
+  const revokePath = '/multipass/api/oauth2/revoke_token';
+  const refresh = 'grant_type=refresh_token&client_id=fixture&refresh_token=fixture';
+  const revoke = 'client_id=fixture&token=fixture';
+  const unexpected: typeof fetch = async () => assert.fail('unexpected issuer request');
+  for (const [path, body, headers] of [
+    [tokenPath, refresh + '&refresh%5Ftoken=duplicated', {}],
+    [tokenPath, refresh + '&client_secret=unsupported', {}],
+    [tokenPath, 'grant_type=refresh_token&client_id=fixture', {}],
+    [tokenPath, refresh, { authorization }],
+    [revokePath, revoke + '&token=duplicated', {}],
+    [revokePath, revoke + '&grant_type=client_credentials', {}],
+    [revokePath, 'token=fixture', {}],
+    [revokePath, revoke, { authorization }],
+  ] as const) {
+    const response = await handle(new Request(base + path, {
+      method: 'POST', headers: { 'content-type': contentType, ...headers }, body,
+    }), {}, { fetchImpl: unexpected });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: 'invalid_request' });
+  }
+});

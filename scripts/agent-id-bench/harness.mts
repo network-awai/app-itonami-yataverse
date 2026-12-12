@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import { build } from 'esbuild';
-import { Miniflare } from 'miniflare';
+import { Miniflare, type WorkerOptions } from 'miniflare';
 import { RECEIPT_KEY } from '../../test/worker-fixtures.mts';
 import { TERMS, POLICY } from '../../test/agent-identity-fixtures.mts';
 
@@ -12,6 +12,15 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const parquetModule = 'parquet-wasm/esm/parquet_wasm_bg.wasm';
 const parquetWasm = readFile(fileURLToPath(import.meta.resolve(parquetModule)));
 const xzWasm = readFile(new URL('../../worker/src/avro-xz-decompress.wasm', import.meta.url));
+const videoDecoderWasm = readFile(new URL('../../worker/src/foundry-video-decoder.wasm', import.meta.url));
+const aacDecoderWasm = readFile(new URL('../../worker/src/foundry-aac-decoder.wasm', import.meta.url));
+const mp3EncoderWasm = readFile(new URL('../../worker/src/foundry-mp3-encoder.wasm', import.meta.url));
+const mpg123Wasm = readFile(new URL('../../worker/src/foundry-mpg123.wasm', import.meta.url));
+const pdfiumModule = '@embedpdf/pdfium/pdfium.wasm';
+const pdfiumWasm = readFile(fileURLToPath(import.meta.resolve(pdfiumModule)));
+const tesseractWasm = readFile(fileURLToPath(import.meta.resolve('tesseract.js-core/tesseract-core-lstm.wasm')));
+const englishModel = readFile(fileURLToPath(import.meta.resolve('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz')));
+const japaneseModel = readFile(fileURLToPath(import.meta.resolve('@tesseract.js-data/jpn/4.0.0_best_int/jpn.traineddata.gz')));
 let script = null;
 export async function workerScript() {
   if (script) return script;
@@ -23,9 +32,21 @@ export async function workerScript() {
         () => ({ path: './dataset-parquet.wasm', external: true }));
       build.onResolve({ filter: /avro-xz-decompress\.wasm$/ },
         () => ({ path: './avro-xz-decompress.wasm', external: true }));
+      build.onResolve({ filter: /foundry-video-decoder\.wasm$/ }, () => ({ path: './video-decoder.wasm', external: true }));
+      build.onResolve({ filter: /foundry-aac-decoder\.wasm$/ }, () => ({ path: './aac-decoder.wasm', external: true }));
+      build.onResolve({ filter: /foundry-mp3-encoder\.wasm$/ }, () => ({ path: './mp3-encoder.wasm', external: true }));
+      build.onResolve({ filter: /foundry-mpg123\.wasm$/ }, () => ({ path: './mpg123.wasm', external: true }));
+      build.onResolve({ filter: /^@embedpdf\/pdfium\/pdfium\.wasm$/ }, () => ({ path: './pdfium.wasm', external: true }));
+      build.onResolve({ filter: /^tesseract\.js-core\/tesseract-core-lstm\.wasm$/ },
+        () => ({ path: './tesseract-core-lstm.wasm', external: true }));
+      build.onResolve({ filter: /^@tesseract\.js-data\/eng\/4\.0\.0_best_int\/eng\.traineddata\.gz$/ },
+        () => ({ path: './eng.traineddata.gz', external: true }));
+      build.onResolve({ filter: /^@tesseract\.js-data\/jpn\/4\.0\.0_best_int\/jpn\.traineddata\.gz$/ },
+        () => ({ path: './jpn.traineddata.gz', external: true }));
     } }],
-    banner: { js: "import { Buffer } from 'node:buffer'; globalThis.Buffer ??= Buffer;" },
-    alias: { crypto: 'node:crypto', buffer: 'node:buffer', fs: 'node:fs' } });
+    banner: { js: "import { Buffer } from 'node:buffer'; import { createRequire } from 'node:module';" +
+      "globalThis.Buffer ??= Buffer; const require = createRequire('/bench-worker.js'); var __dirname = '/';" },
+    alias: { crypto: 'node:crypto', buffer: 'node:buffer', fs: 'node:fs', path: 'node:path', zlib: 'node:zlib' } });
   return (script = out.outputFiles[0].text);
 }
 
@@ -43,12 +64,20 @@ export function fakeB2() {
   return { objects, calls, outbound };
 }
 
-export async function start(extra = {}, b2 = fakeB2(), durableObjectsPersist?: string, directSocket = false) {
+export async function start(extra = {}, b2 = fakeB2(), durableObjectsPersist?: string, directSocket = false, r2Persist?: string, serviceBindings?: WorkerOptions['serviceBindings']) {
   const mf = new Miniflare({
     modules: [
       { type: 'ESModule', path: 'bench-worker.js', contents: await workerScript() },
       { type: 'CompiledWasm', path: 'dataset-parquet.wasm', contents: await parquetWasm },
       { type: 'CompiledWasm', path: 'avro-xz-decompress.wasm', contents: await xzWasm },
+      { type: 'CompiledWasm', path: 'video-decoder.wasm', contents: await videoDecoderWasm },
+      { type: 'CompiledWasm', path: 'aac-decoder.wasm', contents: await aacDecoderWasm },
+      { type: 'CompiledWasm', path: 'mp3-encoder.wasm', contents: await mp3EncoderWasm },
+      { type: 'CompiledWasm', path: 'mpg123.wasm', contents: await mpg123Wasm },
+      { type: 'CompiledWasm', path: 'pdfium.wasm', contents: await pdfiumWasm },
+      { type: 'CompiledWasm', path: 'tesseract-core-lstm.wasm', contents: await tesseractWasm },
+      { type: 'Data', path: 'eng.traineddata.gz', contents: await englishModel },
+      { type: 'Data', path: 'jpn.traineddata.gz', contents: await japaneseModel },
     ],
     compatibilityDate: '2026-08-06' /* newest this workerd supports; production uses 2026-11-01 */,
     compatibilityFlags: ['nodejs_compat', 'enable_request_signal'],
@@ -59,6 +88,10 @@ export async function start(extra = {}, b2 = fakeB2(), durableObjectsPersist?: s
       FOUNDRY_DATASET_REVISIONS: { className: 'FoundryDatasetRevision', useSQLite: true },
     },
     durableObjectsPersist,
+    r2Buckets: ['FOUNDRY_AGENT_SESSIONS', 'FOUNDRY_MEDIA_UPLOADS'],
+    images: { binding: 'FOUNDRY_MEDIA_IMAGES' },
+    r2Persist,
+    serviceBindings,
     ratelimits: { WRITE_REQUEST_LIMITER: { namespace_id: '9000001', simple: { limit: 1e9, period: 60 } },
                   WRITE_MIB_LIMITER: { namespace_id: '9000002', simple: { limit: 1e9, period: 60 } } },
     outboundService: b2.outbound,

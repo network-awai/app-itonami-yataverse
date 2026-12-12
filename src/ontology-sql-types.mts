@@ -1,10 +1,10 @@
 // SQL result types encoded natively by the Arrow transport.
-import { SqlTimestamp } from './ontology-sql-datetime.mts';
+import { isSqlTimestampType, SqlTimestamp, type SqlTimestampType } from './ontology-sql-datetime.mts';
 import { decimalAggregateType, decimalArithmeticType, decimalIntegralType, decimalType, isDecimalType, SqlDecimal, type DecimalType } from './ontology-sql-decimal.mts';
 import { vectorDimension, vectorMetric, type VectorMetric } from './ontology-vector-types.mts';
 
 export type ScalarArrowType = 'Null' | 'Utf8' | 'Binary' | 'Bool' | 'Int8' | 'Int16' | 'Int32' | 'Int64'
-  | 'Float32' | 'Float64' | 'Date32' | 'TimestampMicrosecond';
+  | 'Float32' | 'Float64' | 'Date32' | SqlTimestampType;
 
 type TypedField = { name: string; type: SqlArrowType };
 type MapArrowType = { kind: 'Map'; key: Exclude<ScalarArrowType, 'Binary'>; value: SqlArrowType };
@@ -22,7 +22,7 @@ const names = new Map<string, ScalarArrowType>([
   ['byte', 'Int8'], ['tinyint', 'Int8'], ['short', 'Int16'], ['smallint', 'Int16'],
   ['integer', 'Int32'], ['int', 'Int32'], ['long', 'Int64'], ['bigint', 'Int64'],
   ['float', 'Float32'], ['real', 'Float32'], ['double', 'Float64'],
-  ['date', 'Date32'], ['timestamp', 'TimestampMicrosecond'],
+  ['date', 'Date32'], ['timestamp', 'TimestampMicrosecond'], ['timestamp_ntz', 'TimestampMicrosecondNTZ'],
 ]);
 
 type WireStructField = { apiName: string; dataType: unknown; rid?: string; typeClasses?: unknown[] };
@@ -167,9 +167,9 @@ export function containsSqlInt64(type: SqlArrowType | undefined): boolean {
 }
 
 export function containsSqlTimestamp(type: SqlArrowType | undefined): boolean {
-  if (type === 'TimestampMicrosecond') return true;
+  if (isSqlTimestampType(type)) return true;
   if (typeof type !== 'object' || type.kind === 'Decimal') return false;
-  if (type.kind === 'Map') return type.key === 'TimestampMicrosecond' || containsSqlTimestamp(type.value);
+  if (type.kind === 'Map') return isSqlTimestampType(type.key) || containsSqlTimestamp(type.value);
   if (type.kind === 'List') return containsSqlTimestamp(type.element);
   return type.fields.some(field => containsSqlTimestamp(field.type));
 }
@@ -224,6 +224,7 @@ export function commonSqlType(left?: SqlArrowType, right?: SqlArrowType): SqlArr
   if (left === right) return left;
   if (left === 'Null') return right;
   if (right === 'Null') return left;
+  if (isSqlTimestampType(left) && isSqlTimestampType(right)) return 'TimestampMicrosecond';
   if (typeof left === 'object' && typeof right === 'object') {
     if (isDecimalType(left) && isDecimalType(right)) {
       const scale = Math.max(left.scale, right.scale);
@@ -278,10 +279,10 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
       const value = expr.value;
       if (value === null) return 'Null';
       if (value instanceof SqlDecimal) return value.type;
-      if (value instanceof SqlTimestamp) return 'TimestampMicrosecond';
+      if (value instanceof SqlTimestamp) return value.type;
       if (value instanceof Uint8Array) return 'Binary';
       if (typeof value === 'bigint') return 'Int64';
-      if (typeof value === 'string') return expr.arrowType === 'Date32' || expr.arrowType === 'TimestampMicrosecond' ? expr.arrowType : 'Utf8';
+      if (typeof value === 'string') return expr.arrowType === 'Date32' || isSqlTimestampType(expr.arrowType) ? expr.arrowType : 'Utf8';
       if (typeof value === 'boolean') return 'Bool';
       // Precision-qualified and other unresolved numerical literal types still use value inference.
       return expr.arrowType;
@@ -296,7 +297,7 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
       const { fn, args } = expr.spec;
       if (['ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NTILE'].includes(fn)) return 'Int32';
       const arg = typeOf(args[0]);
-      if (['FIRST_VALUE', 'LAST_VALUE', 'LAG', 'LEAD'].includes(fn)) return arg;
+      if (['FIRST_VALUE', 'LAST_VALUE', 'NTH_VALUE', 'LAG', 'LEAD'].includes(fn)) return arg;
       return aggregateSqlType(fn, arg);
     }
     case 'agg': return aggregateSqlType(expr.fn, typeOf(expr.arg));
@@ -304,6 +305,7 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
       ...expr.branches.map(branch => typeOf(branch.then)), expr.elseExpr ? typeOf(expr.elseExpr) : 'Null',
     ].reduce(commonSqlType, 'Null');
     case 'call':
+      if (expr.paginationType) return expr.paginationType;
       if (expr.decimalOutput) return expr.decimalOutput;
       if (expr.fn === 'CEIL' || expr.fn === 'CEILING' || expr.fn === 'FLOOR') {
         const input = typeOf(expr.args[0]);

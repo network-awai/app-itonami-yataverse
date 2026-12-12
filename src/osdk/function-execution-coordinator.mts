@@ -13,7 +13,7 @@ import {
 } from './function-execution-state.mts';
 
 const maxRequestBytes = maximumExecutionResultBytes + 8 * 1024;
-const routes = new Set(['submit', 'status', 'finish', 'cancel']);
+const routes = new Set(['submit', 'status', 'finish', 'cancel', 'restrictedStatus', 'restrictedCancel']);
 const keyPattern = /^[A-Za-z0-9_-]{43}$/;
 const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
@@ -26,9 +26,12 @@ type RequestBody = {
   owner: string;
   id?: string;
   identity?: FunctionExecutionIdentity;
+  functionRids?: string[];
   outcome?: FunctionExecutionOutcome;
   scope?: SavedSqlScope;
   sqlOutcome?: SavedSqlExecutionOutcome;
+  revision?: string | null;
+  envelope?: string;
 };
 
 async function bodyOf(request: IncomingMessage): Promise<RequestBody | undefined> {
@@ -53,7 +56,7 @@ function checkOutcome(value: FunctionExecutionOutcome | undefined): value is Fun
 function checkSqlScope(scope: SavedSqlScope | undefined): scope is SavedSqlScope {
   return Boolean(scope && typeof scope.basisCid === 'string' && scope.basisCid.length <= 128 && parseCid(scope.basisCid)
     && Object.keys(scope).every(key => ['basisCid', 'accessViewRevision', 'accessViewBranch', 'datasetInputs'].includes(key))
-    && (scope.datasetInputs === undefined || (Array.isArray(scope.datasetInputs) && scope.datasetInputs.length > 0
+    && (scope.datasetInputs === undefined || (Array.isArray(scope.datasetInputs)
       && scope.datasetInputs.length <= maxDatasetInputs && scope.datasetInputs.every(input => input
         && Object.keys(input).every(key => ['rid', 'branch', 'version', 'binding', 'source'].includes(key))
         && isDatasetRid(input.rid) && isDatasetBranch(input.branch) && typeof input.binding === 'string'
@@ -93,6 +96,14 @@ export async function startFunctionExecutionCoordinator(options: { directory: st
     + ' WHERE id=? AND owner=? AND deadline>' + databaseNow + ' AND outcome IS NULL',
   );
 
+  database.exec('CREATE TABLE IF NOT EXISTS aip_studio_state (owner TEXT PRIMARY KEY, revision TEXT NOT NULL, envelope TEXT NOT NULL, expires INTEGER NOT NULL)');
+  const studioGet = database.prepare('SELECT revision, envelope FROM aip_studio_state WHERE owner=? AND expires>?');
+  const studioInsert = database.prepare(
+    'INSERT INTO aip_studio_state(owner, revision, envelope, expires) VALUES (?, ?, ?, ?) '
+    + 'ON CONFLICT(owner) DO UPDATE SET revision=excluded.revision, envelope=excluded.envelope, expires=excluded.expires WHERE expires<=?',
+  );
+  const studioUpdate = database.prepare('UPDATE aip_studio_state SET revision=?, envelope=?, expires=? WHERE owner=? AND revision=? AND expires>?');
+  const studioExpire = database.prepare('DELETE FROM aip_studio_state WHERE expires<=?');
   const expected = Buffer.from('Bearer ' + options.key);
   const server = createServer(async (request, response) => {
     function reply(status: number, value: unknown) {
@@ -101,13 +112,32 @@ export async function startFunctionExecutionCoordinator(options: { directory: st
     }
     const route = request.url?.split('/').at(-1) ?? '';
     const sql = request.url === '/v1/saved-sql-executions/' + route;
-    if (!routes.has(route) || (!sql && request.url !== '/v1/function-executions/' + route)) return reply(404, {});
+    const restricted = route === 'restrictedStatus' || route === 'restrictedCancel';
+    const studio = request.url === '/v1/aip-studio-sessions/' + route && (route === 'get' || route === 'save');
+    if (!studio && (!routes.has(route) || (sql && restricted) || (!sql && request.url !== '/v1/function-executions/' + route))) {
+      return reply(404, {});
+    }
     if (request.method !== 'POST') return reply(405, {});
     const authorization = Buffer.from(request.headers.authorization ?? '');
     if (authorization.length !== expected.length || !timingSafeEqual(authorization, expected)) return reply(401, {});
     try {
       const body = await bodyOf(request);
       if (typeof body?.owner !== 'string' || !body.owner || body.owner.length > 4096) return reply(400, {});
+      if (studio) {
+        const owner = createHmac('sha256', options.key).update('\0aip-studio\0' + body.owner).digest('hex');
+        const now = Date.now();
+        if (route === 'get') return reply(200, studioGet.get(owner, now) ?? null);
+        if (typeof body.envelope !== 'string' || !body.envelope || body.envelope.length > maxRequestBytes - 8192
+            || (body.revision !== null && (typeof body.revision !== 'string' || !idPattern.test(body.revision)))) {
+          return reply(400, {});
+        }
+        const revision = randomUUID();
+        const expiresAt = now + 48 * 60 * 60 * 1000;
+        const saved = body.revision === null
+          ? studioInsert.run(owner, revision, body.envelope, expiresAt, now)
+          : studioUpdate.run(revision, body.envelope, expiresAt, owner, body.revision, now);
+        return reply(200, { saved: Number(saved.changes) === 1 });
+      }
       const owner = createHmac('sha256', options.key).update(sql ? '\0saved-sql\0' + body.owner : body.owner).digest('hex');
       const retention = sql ? savedSqlRetentionMs : executionRetentionMs;
       const now = Date.now();
@@ -140,7 +170,8 @@ export async function startFunctionExecutionCoordinator(options: { directory: st
       let job = select.get(id, owner, now) as Job | undefined;
       if (!job) return reply(404, {});
       const identity = JSON.parse(job.identity);
-      if (job.outcome === null && job.deadline > now && route !== 'status') {
+      if (restricted && (!Array.isArray(body.functionRids) || !body.functionRids.includes(identity.functionRid))) return reply(404, {});
+      if (job.outcome === null && job.deadline > now && route !== 'status' && route !== 'restrictedStatus') {
         let outcome;
         if (sql) {
           if (route === 'cancel') outcome = { type: 'canceled' };
@@ -149,7 +180,7 @@ export async function startFunctionExecutionCoordinator(options: { directory: st
             outcome = body.sqlOutcome;
           }
         } else {
-          outcome = route === 'cancel' ? canceledExecution(identity) : body.outcome;
+          outcome = route === 'cancel' || route === 'restrictedCancel' ? canceledExecution(identity) : body.outcome;
           if (!checkOutcome(outcome)) return reply(400, {});
         }
         complete.run(JSON.stringify(outcome), retention, id, owner);
@@ -175,7 +206,7 @@ export async function startFunctionExecutionCoordinator(options: { directory: st
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Execution coordinator did not bind a TCP port');
   const cleanup = setInterval(() => {
-    try { expire.run(Date.now()); }
+    try { expire.run(Date.now()); studioExpire.run(Date.now()); }
     catch { /* A subsequent interval or submission can retry cleanup. */ }
   }, 60_000).unref();
   let closing: Promise<void> | undefined;

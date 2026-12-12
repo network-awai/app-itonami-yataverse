@@ -50,15 +50,21 @@ function supportsOrdering(orderBy: unknown): boolean {
       && (entry.direction === undefined || ['ASC', 'DESC', 'asc', 'desc'].includes(entry.direction))));
 }
 
+function supportsReferenceSigning(options: unknown): boolean {
+  return options === undefined || (record(options)
+    && Object.keys(options).every(key => key === 'signMediaReferences')
+    && (options.signMediaReferences === undefined || typeof options.signMediaReferences === 'boolean'));
+}
+
 function supportsLoadOptions(body: Json, operation: ObjectSetOperation): boolean {
   return supportsProjection(body) && supportsOrdering(body.orderBy)
     && (body.snapshot === undefined || typeof body.snapshot === 'boolean')
     && (body.loadPropertySecurities === undefined || body.loadPropertySecurities === false
       || (body.loadPropertySecurities === true && (operation === 'loadObjects' || operation === 'loadObjectsMultipleObjectTypes')))
-    && body.defaultLoadLevel === undefined;
+    && body.defaultLoadLevel === undefined && supportsReferenceSigning(body.referenceSigningOptions);
 }
 
-function supportsGroup(spec: unknown): boolean {
+export function supportsGroup(spec: unknown): boolean {
   if (!record(spec) || !field(spec)) return false;
   switch (spec.type) {
     case 'exact': return (spec.defaultValue === undefined || scalar(spec.defaultValue))
@@ -99,13 +105,7 @@ const searchFields = new Set([
 const aggregateFields = new Set(['where', 'aggregation', 'groupBy', 'accuracy']);
 const aggregationTypes = ['count', 'exactDistinct', 'approximateDistinct', 'min', 'max', 'avg', 'sum', 'approximatePercentile'];
 
-function searchWhere(where: Json): Json {
-  if (where.type === 'and' || where.type === 'or') return { ...where, value: where.value.map(searchWhere) };
-  if (where.type === 'not') return { ...where, value: searchWhere(where.value) };
-  return where.type === 'startsWith' ? { ...where, type: 'containsAllTermsInOrderPrefixLastTerm' } : where;
-}
-
-function supportsMetric(metric: unknown, direct: boolean): boolean {
+export function supportsMetric(metric: unknown, direct: boolean): boolean {
   if (!record(metric) || !aggregationTypes.includes(metric.type) || (metric.type !== 'count' && !field(metric))
       || (metric.name !== undefined && typeof metric.name !== 'string')
       || (metric.direction !== undefined && !['ASC', 'DESC', 'asc', 'desc'].includes(metric.direction))) return false;
@@ -134,7 +134,7 @@ export async function readAggregateObjectsRequest(request: Request, url: URL, ob
   validateAggregateOptions(body, true);
   const base = { type: 'base', objectType };
   const { where, ...options } = body;
-  return { ...options, objectSet: where ? { type: 'filter', objectSet: base, where: searchWhere(where) } : base };
+  return { ...options, objectSet: where ? { type: 'filter', objectSet: base, where } : base };
 }
 
 export async function readCountObjectsRequest(request: Request, url: URL, objectType: string, readBody: ReadBody): Promise<Json> {
@@ -172,12 +172,12 @@ export async function readSearchObjectsRequest(request: Request, url: URL, objec
   const flags = ['loadOntologyDefinedDerivedProperties', 'excludeRid', 'snapshot'];
   if (flags.some(flag => body[flag] !== undefined && typeof body[flag] !== 'boolean')
       || (body.defaultLoadLevel !== undefined && (!record(body.defaultLoadLevel) || body.defaultLoadLevel.type !== 'noLoadLevel'))
-      || body.referenceSigningOptions !== undefined) {
+      || !supportsReferenceSigning(body.referenceSigningOptions)) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedSearchOption');
   }
   const base = { type: 'base', objectType };
   const { where, ...options } = body;
-  return { ...options, objectSet: where ? { type: 'filter', objectSet: base, where: searchWhere(where) } : base };
+  return { ...options, objectSet: where ? { type: 'filter', objectSet: base, where } : base };
 }
 
 export async function readObjectSetRequest(request: Request, url: URL, operation: ObjectSetOperation, readBody: ReadBody): Promise<Json> {

@@ -1,3 +1,5 @@
+import type { PublicMediaReference } from '../../src/osdk/media-references.mts';
+import { mediaNotFound, typedMediaReferences, validateStagedMedia } from './foundry-media-uploads.mts';
 import { actionEdits, editsResponse, relationDirections, validateAction } from '../../src/osdk/actions.mts';
 import { attachmentCardinality, isAttachmentRid, rowAttachmentRids } from '../../src/osdk/attachment-values.mts';
 import { isPrivateAttachmentRid } from './foundry-private-attachments.mts';
@@ -163,6 +165,7 @@ export async function planCarScenarioAction(
   readScenarioChanges: (rid: string) => Promise<ScenarioChanges>,
   canUseAttachment?: (rid: string) => Promise<boolean>,
   registered = false,
+  canUseMedia?: (reference: PublicMediaReference) => Promise<boolean>,
 ) {
   const base = context.store;
   const action = findCarAction(base, name);
@@ -184,6 +187,11 @@ export async function planCarScenarioAction(
   for (const [requestIndex, { parameters }] of requests.entries()) {
     if (parameters !== undefined && !record(parameters)) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidActionParameters');
     for (const [key, { dataType }] of Object.entries(action.parameters)) {
+      if (canUseMedia) {
+        for (const reference of typedMediaReferences(dataType, parameters?.[key])) {
+          if (!await canUseMedia(reference)) throw mediaNotFound();
+        }
+      }
       const cardinality = attachmentCardinality(dataType);
       if (!cardinality) continue;
       const value = parameters?.[key];
@@ -228,6 +236,7 @@ export async function planCarScenarioAction(
   }
   const { changes, edits, linkEdits, linkChanges } = stageCarScenarioEdits(base, planned, context, true);
   await validateStagedAttachments(base, changes, async rid => attachments.get(rid) ?? await canUseAttachment?.(rid) ?? false);
+  if (canUseMedia) await validateStagedMedia(base, changes, canUseMedia);
   if (validationOnly) return validationResult;
   const output = batch ? {} : { validation };
   const details = editsResponse(changes, options.returnEdits, linkChanges.map(edit => wireCarLink(base.model, edit)));

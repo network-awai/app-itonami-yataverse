@@ -1,3 +1,5 @@
+import { cipherChannel } from './cipher-text.mts';
+import { mediaReferenceFromWire } from './media-references.mts';
 // Object store for one ontology: in-memory rows, persisted as a snapshot plus
 // an append-only edit journal under <dataDir>/<ontologyId>/.
 //
@@ -65,6 +67,14 @@ export function coerceValue(dataType: WireDataType, value: unknown): unknown {
       const parsed = validGeoProperty(dataType.type, value);
       if (!parsed) throw new Error(`expected valid WGS 84 ${dataType.type} geometry`);
       return parsed;
+    }
+    case 'cipherText':
+      if (!cipherChannel(value)) throw new Error('expected an encrypted CipherText value');
+      return value;
+    case 'mediaReference': {
+      const reference = mediaReferenceFromWire(value);
+      if (!reference) throw new Error('expected a media reference');
+      return reference;
     }
     case 'attachment':
       if (!isAttachmentReference(value)) throw new Error('expected an attachment reference');

@@ -21,7 +21,7 @@ export function delay(ms: number, signal?: AbortSignal) {
 }
 
 export function executionCoordinatorRpc(
-  endpoint: unknown, secret: unknown, send: typeof fetch, service: 'function-executions' | 'saved-sql-executions',
+  endpoint: unknown, secret: unknown, send: typeof fetch, service: 'function-executions' | 'saved-sql-executions' | 'aip-studio-sessions',
 ) {
   const url = typeof endpoint === 'string' ? URL.parse(endpoint) : null;
   if (!url || url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash
@@ -53,8 +53,8 @@ export function remoteFunctionExecutions(
   endpoint: unknown, secret: unknown, send: typeof fetch = fetch,
 ): FunctionExecutionRegistry {
   const rpc = executionCoordinatorRpc(endpoint, secret, send, 'function-executions');
-  async function status(id: string, owner: string) {
-    return rpc<FunctionExecutionStatus>('status', { id, owner });
+  async function status(id: string, owner: string, functionRids?: readonly string[]) {
+    return rpc<FunctionExecutionStatus>(functionRids ? 'restrictedStatus' : 'status', { id, owner, functionRids });
   }
 
   return {
@@ -95,17 +95,17 @@ export function remoteFunctionExecutions(
       waitUntil?.(task);
       return accepted;
     },
-    async result(id, owner, timeoutMs) {
+    async result(id, owner, timeoutMs, functionRids) {
       const deadline = Date.now() + timeoutMs;
-      let current = await status(id, owner);
+      let current = await status(id, owner, functionRids);
       while (current.type === 'running' && Date.now() < deadline) {
         await delay(Math.min(statusIntervalMs, deadline - Date.now()));
-        current = await status(id, owner);
+        current = await status(id, owner, functionRids);
       }
       return exposeExecutionResult(current);
     },
-    async cancel(id, owner) {
-      await rpc('cancel', { id, owner });
+    async cancel(id, owner, functionRids) {
+      await rpc(functionRids ? 'restrictedCancel' : 'cancel', { id, owner, functionRids });
       return { id };
     },
   };

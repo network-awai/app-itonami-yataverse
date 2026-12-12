@@ -1,8 +1,6 @@
 // Reproductions of the spec gaps listed in docs/osdk-react-spec-gaps.md
-// (Yataverse item 538). Each case pins today's behavior of the loopback
-// server for a request that @osdk/react or @osdk/react-components makes. When
-// one of them starts to pass through, close the gap in the document and turn
-// the case into a conformance test.
+// (Yataverse item 538). The cases exercise current loopback behavior and
+// retain conformance checks for resolved gaps.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -16,7 +14,7 @@ import { handle } from '../../worker/src/index.mts';
 
 type Json = any;
 
-test('documented React spec gaps still reproduce (update docs/osdk-react-spec-gaps.md when one closes)', async () => {
+test('React OSDK routes reproduce documented restrictions and verify resolved gaps', async () => {
   const token = randomBytes(32).toString('base64url');
   const server = await startOsdkServer({ models: loadModels(['itonami-ui']), token, seed: false });
   server.stores.get('itonami-ui')!.replaceAll({ ItonamiReviewItem: [{ reviewId: 'r1', screenId: 's1', summary: 'one', recordedAt: '2026-12-03T00:00:00.000Z' }] });
@@ -57,7 +55,7 @@ test('documented React spec gaps still reproduce (update docs/osdk-react-spec-ga
     assert.equal(derived.status, 200);
     assert.deepEqual(derived.body.data.map(row => [row.reviewId, row.summaryCopy]), [['r1', 'one']]);
 
-    // G5: verify the daily bucket used by time histograms and the interval filter gap.
+    // G5: check daily histogram buckets and positional filters.
     const duration = await call('POST', '/objectSets/aggregate', {
       objectSet: set, aggregation: [{ type: 'count', name: 'count' }], groupBy: [{ type: 'duration', field: 'recordedAt', value: 1, unit: 'DAYS' }],
     });
@@ -65,8 +63,15 @@ test('documented React spec gaps still reproduce (update docs/osdk-react-spec-ga
     assert.deepEqual(duration.body, { accuracy: 'ACCURATE', data: [
       { group: { recordedAt: '2026-12-03T00:00:00.000Z' }, metrics: [{ name: 'count', value: 1 }] },
     ] });
-    const interval = await call('POST', '/objectSets/loadObjects', { objectSet: { type: 'filter', objectSet: set, where: { type: 'interval', field: 'summary', rule: {} } } });
-    assert.equal(interval.body.errorName, 'UnsupportedFilterType');
+    const interval = (rule: Json) => call('POST', '/objectSets/loadObjects', {
+      objectSet: { type: 'filter', objectSet: set, where: { type: 'interval', field: 'summary', rule } },
+    });
+    const valid = await interval({ type: 'match', query: 'one', ordered: true, maxGaps: 0 });
+    assert.equal(valid.status, 200);
+    assert.deepEqual(valid.body.data.map(row => row.reviewId), ['r1']);
+    const invalid = await interval({});
+    assert.equal(invalid.status, 400);
+    assert.equal(invalid.body.errorName, 'InvalidIntervalRule');
 
     // G7 (closed): upstream now builds each property spec with a factory, so
     // every property keeps its own display name. Kept here as a regression

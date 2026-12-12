@@ -15,12 +15,15 @@ import { ENV, NOW, RECEIPT_KEY, fakeStore } from './worker-fixtures.mts';
 import { createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks } from '@osdk/api/unstable';
 import { createAndFetchTempObjectSetRid, hydrateObjectSetFromRid } from '@osdk/client/internal';
-import { OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
+import { OntologiesV2, OntologyObjectSets, OntologyScenarios, ObjectTypesV2 } from '@osdk/foundry.ontologies';
 import * as LinkedObjectV2 from '@osdk/foundry.ontologies/v2/LinkedObjectV2';
 import { aggregate as aggregateObjects, count as countObjects, get as getObject, loadLinks as loadLinksByType, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
 import * as OntologyInterface from '@osdk/foundry.ontologies/OntologyInterface';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { assertSavedSqlFormats } from './foundry/saved-sql-fixture.mts';
+import { adminDirectoryFixture, adminReader, alternateAdminReader, assertAdminUsers } from './foundry/admin-users-fixture.mts';
+import { adminMarkingFixture, assertAdminMarkings } from './foundry/admin-markings-fixture.mts';
+import { assertLmsProtocol, lmsBackend, lmsConfiguration, lmsOrigin, lmsPath, lmsPrincipal, lmsScope, publicModel } from './foundry/chat-completions-fixture.mts';
 import { decodeArrowIpcStream } from '../src/ontology-flight-sql.mts';
 import { handle } from '../worker/src/index.mts';
 import type { WorkerStagedActionContext } from '../worker/src/foundry-staged-actions.mts';
@@ -51,8 +54,9 @@ async function token({
   key = privateKey,
   clientId = 'test-user',
   subject = 'test-user',
+  clientMode = undefined as string | undefined,
 } = {}) {
-  return new SignJWT({ scope, client_id: clientId })
+  return new SignJWT({ scope, client_id: clientId, ...(clientMode ? { client_mode: clientMode } : {}) })
     .setProtectedHeader({ alg: 'ES256', kid: 'test', typ })
     .setIssuer(issuer).setAudience(audience).setSubject(subject)
     .setIssuedAt().setExpirationTime(expiry).sign(key);
@@ -62,6 +66,193 @@ function get(path = '', bearer, bindings = env) {
   const headers = bearer ? { authorization: `Bearer ${bearer}` } : {};
   return handle(new Request(base + path, { headers }), bindings);
 }
+
+test('restricted application scopes require an exact public operation and preserve data authorization', async () => {
+  const current = '/api/v2/admin/users/getCurrent';
+  const list = '/api/v2/admin/users';
+  const ontology = '/api/v2/ontologies/' + rid;
+  const internal = '/ontology-metadata/api/ontology/ontology/ontologies/load/all';
+  const bulkLinks = '/object-set-service/api/bulk-links';
+  const sql = '/api/v2/sqlQueries/executeOntology';
+  const exact = [
+    { method: 'GET', path: current }, { method: 'GET', path: ontology },
+    { method: 'POST', path: sql },
+  ];
+  const clientId = adminReader.clientId;
+  const principal = { ...adminReader, subject: clientId };
+  const allowed = (operations: typeof exact) => JSON.stringify([{ clientId, operations }]);
+  const directory = adminDirectoryFixture();
+  directory.readers[0].subject = clientId;
+  const bindings = { ...env, FOUNDRY_ADMIN_USER_DIRECTORY: JSON.stringify(directory), FOUNDRY_RESTRICTED_CLIENT_OPERATIONS: allowed(exact) };
+  const issue = (scope: string, mode?: string) => token({ ...principal, scope, clientMode: mode });
+  const request = (path: string, bearer: string, method = 'GET', runtime = bindings) =>
+    handle(new Request('https://yataverse.com' + path, { method, headers: { authorization: 'Bearer ' + bearer } }), runtime);
+  const deny = async (response: Response) => {
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).errorName, 'ApiUsageDenied');
+  };
+  const adminScope = 'api:use-admin-read';
+  const readScope = 'api:use-ontologies-read';
+  const access = await issue(adminScope + ' ' + readScope, 'restricted');
+  assert.equal((await (await request(current, access)).json()).id, 'user-a');
+  assert.equal((await request(ontology, access)).status, 200);
+
+  for (const [path, method] of [[list, 'GET'], [internal, 'POST'], [bulkLinks, 'PUT'], [sql, 'POST'],
+    [ontology + '/objects/OntologySnapshot', 'GET']]) {
+    await deny(await request(path, access, method));
+  }
+  await deny(await request(current, await issue(readScope, 'restricted')));
+  await deny(await request(current, await issue(adminScope)));
+  await deny(await request(current, await issue('api:admin-read', 'restricted')));
+  await deny(await request(current, await token({ ...principal, scope: adminScope, clientMode: 'restricted', subject: 'other' })));
+  for (const policy of ['{', '[]', allowed([{ method: 'POST', path: current }]),
+    allowed([{ method: 'GET', path: '/api/v2/admin/users/*' }]), allowed([...exact, { method: 'POST', path: internal }]),
+    JSON.stringify([{ clientId: 'different-client', operations: exact }])]) {
+    await deny(await request(current, access, 'GET', { ...bindings, FOUNDRY_RESTRICTED_CLIENT_OPERATIONS: policy }));
+  }
+  assert.equal((await request(current, await issue('api:admin-read'))).status, 200);
+  assert.equal((await request(current, access, 'GET', { ...bindings, FOUNDRY_ADMIN_USER_DIRECTORY: undefined })).status, 503);
+});
+
+test('Foundry Admin Users verifies scopes and serves only the authorized directory view', async () => {
+  const directory = adminDirectoryFixture();
+  const bindings = { FOUNDRY_OAUTH_JWKS: env.FOUNDRY_OAUTH_JWKS, FOUNDRY_ADMIN_USER_DIRECTORY: JSON.stringify(directory) };
+  const scope = 'api:admin-read';
+  const access = await token({ ...adminReader, scope });
+  const alternate = await token({ ...alternateAdminReader, scope });
+  const ontologyOnly = await token({ ...adminReader, scope: 'api:ontologies-read' });
+  const noGrant = await token({ ...adminReader, subject: 'another-subject', scope });
+  const fetcher: typeof fetch = (input, init) => handle(new Request(input, init), bindings);
+  await assertAdminUsers(fetcher, access, alternate, ontologyOnly);
+
+  const url = 'https://yataverse.com/api/v2/admin/users/getCurrent';
+  const headers = { authorization: `Bearer ${access}`, origin: 'http://localhost:5173' };
+  const ok = await fetcher(url, { headers });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get('access-control-allow-origin'), headers.origin);
+  assert.equal(ok.headers.get('cache-control'), 'no-store');
+  const preflight = await fetcher(url, { method: 'OPTIONS', headers: {
+    origin: headers.origin, 'access-control-request-method': 'GET', 'access-control-request-headers': 'authorization',
+  } });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-methods'), 'GET');
+  const wrongVerb = await fetcher(url, { method: 'POST', headers });
+  assert.equal(wrongVerb.status, 405);
+  assert.equal(wrongVerb.headers.get('allow'), 'GET');
+  assert.equal((await fetcher(url, { headers: { ...headers, origin: 'https://example.invalid' } })).status, 403);
+  assert.equal((await fetcher(url)).status, 401);
+  assert.equal((await fetcher(url, { headers: { authorization: `Bearer ${noGrant}` } })).status, 403);
+  const badProjection = { ...directory, readers: [...directory.readers, directory.readers[0]] };
+  for (const data of [undefined, '{', JSON.stringify(badProjection)]) {
+    const response = await handle(new Request(url, { headers }), { ...bindings, FOUNDRY_ADMIN_USER_DIRECTORY: data });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).errorName, 'AdminApiUnavailable');
+  }
+  const listUrl = 'https://yataverse.com/api/v2/admin/users';
+  const firstPage = await (await fetcher(listUrl + '?pageSize=1', { headers })).json();
+  const updated = adminDirectoryFixture();
+  updated.readers[0].users = ['user-a', 'user-c'];
+  const stale = await handle(new Request(listUrl + '?pageSize=1&pageToken=' + firstPage.nextPageToken, { headers }), {
+    ...bindings, FOUNDRY_ADMIN_USER_DIRECTORY: JSON.stringify(updated),
+  });
+  assert.equal(stale.status, 400);
+  assert.equal((await stale.json()).errorName, 'InvalidPageToken');
+});
+
+test('Foundry Admin markings enforce category visibility and evaluate configured CBAC', async () => {
+  const directory = adminMarkingFixture();
+  const bindings = { FOUNDRY_OAUTH_JWKS: env.FOUNDRY_OAUTH_JWKS, FOUNDRY_ADMIN_USER_DIRECTORY: JSON.stringify(directory) };
+  const scope = 'api:admin-read';
+  const [bearer, alternate, ontologyOnly] = await Promise.all([
+    token({ ...adminReader, scope }), token({ ...alternateAdminReader, scope }),
+    token({ ...adminReader, scope: 'api:ontologies-read' }),
+  ]);
+  const fetcher: typeof fetch = (input, init) => handle(new Request(input, init), bindings);
+  await assertAdminMarkings(fetcher, bearer, alternate, ontologyOnly);
+
+  const path = 'https://yataverse.com/api/v2/admin/cbacBanner?markingIds=high&markingIds=release-a';
+  const headers = { authorization: `Bearer ${bearer}`, origin: 'http://localhost:5173' };
+  const banner = await fetcher(path, { headers });
+  assert.equal(banner.status, 200);
+  assert.equal(banner.headers.get('access-control-allow-origin'), headers.origin);
+  assert.equal(banner.headers.get('cache-control'), 'no-store');
+  assert.equal((await banner.json()).classificationString, 'H//A');
+
+  const { cbac, ...withoutCbac } = directory.markingDirectory;
+  const unconfigured = await handle(new Request(path, { headers }), {
+    ...bindings, FOUNDRY_ADMIN_USER_DIRECTORY: JSON.stringify({ ...directory, markingDirectory: withoutCbac }),
+  });
+  assert.equal(unconfigured.status, 400);
+  assert.equal((await unconfigured.json()).errorName, 'CbacUnavailable');
+
+  const broken = { ...withoutCbac, markings: [] };
+  const inconsistent = await handle(new Request(path, { headers }), {
+    ...bindings, FOUNDRY_ADMIN_USER_DIRECTORY: JSON.stringify({ ...directory, markingDirectory: broken }),
+  });
+  assert.equal(inconsistent.status, 503);
+  assert.equal((await inconsistent.json()).errorName, 'AdminApiUnavailable');
+
+  const usersOnly = await handle(new Request(path, { headers }), {
+    ...bindings, FOUNDRY_ADMIN_USER_DIRECTORY: JSON.stringify(adminDirectoryFixture()),
+  });
+  assert.equal(usersOnly.status, 403);
+  assert.equal((await usersOnly.json()).errorName, 'GetCbacBannerPermissionDenied');
+});
+
+test('Foundry Chat Completions scopes models and forwards JSON and event streams', async () => {
+  const backend = lmsBackend();
+  const bindings = {
+    FOUNDRY_OAUTH_JWKS: env.FOUNDRY_OAUTH_JWKS, FOUNDRY_LMS_ROUTES: lmsConfiguration,
+    FOUNDRY_LMS_UPSTREAM: { fetch: (input: string, init: RequestInit) => backend.fetch(new Request(input, init)) },
+    FOUNDRY_LMS_UPSTREAM_BEARER: 'fixture-upstream-service-secret',
+  };
+  const identity = { subject: lmsPrincipal.subject, clientId: lmsPrincipal.clientId, issuer: lmsPrincipal.issuer };
+  const [bearer, reader, unlisted, multipass] = await Promise.all([
+    token({ ...identity, scope: lmsScope }),
+    token(identity),
+    token({ ...identity, clientId: 'unlisted', scope: lmsScope }),
+    token({ ...identity, issuer: lmsOrigin + '/multipass', scope: lmsScope }),
+  ]);
+  await assertLmsProtocol((input, init) => handle(new Request(input, init), bindings), bearer, reader, unlisted, backend);
+
+  const url = lmsOrigin + lmsPath;
+  const preflight = await handle(new Request(url, { method: 'OPTIONS', headers: {
+    origin: 'http://localhost:5173', 'access-control-request-method': 'POST',
+    'access-control-request-headers': 'authorization,content-type,attribution,x-palantir-session-id',
+  } }), bindings);
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-methods'), 'POST');
+  const inbound = { model: publicModel, messages: [{ role: 'user', content: 'fixture' }], stream: true };
+  const send = (credential = bearer, signal?: AbortSignal) => new Request(url, {
+    method: 'POST', headers: { authorization: `Bearer ${credential}`, 'content-type': 'application/json' },
+    body: JSON.stringify(inbound), signal,
+  });
+  assert.equal((await handle(send(multipass), bindings)).status, 401);
+  assert.equal((await handle(send(), { ...bindings, FOUNDRY_LMS_UPSTREAM: undefined })).status, 503);
+
+  const controller = new AbortController();
+  let cancelled = false;
+  let forwarded: AbortSignal | undefined;
+  const stream = new ReadableStream({
+    start(out) { out.enqueue(new TextEncoder().encode('data: {"partial":true}\n\n')); },
+    cancel() { cancelled = true; },
+  });
+  const reply = await handle(send(bearer, controller.signal), {
+    ...bindings,
+    FOUNDRY_LMS_UPSTREAM: {
+      async fetch(_url: string, init: RequestInit) {
+        forwarded = init.signal ?? undefined;
+        return new Response(stream, { headers: { 'content-type': 'text/event-stream' } });
+      },
+    },
+  });
+  const received = reply.body!.getReader();
+  assert.match(new TextDecoder().decode((await received.read()).value), /partial/);
+  controller.abort();
+  assert.equal(forwarded?.aborted, true);
+  await received.cancel();
+  assert.equal(cancelled, true);
+});
 
 test('Worker staged Action keeps edits private and detects changes since the object was read', { timeout: 15_000 }, async t => {
   for (const conflict of [false, true]) {
@@ -451,7 +642,10 @@ test('stored Worker SQL results require the original OAuth client and a currentl
   const otherSubject = await token({ ...reader, subject: 'another-reader', scope: both });
   const sdk = (bearer: string) => createPlatformClient('https://yataverse.com', async () => bearer, undefined,
     (input, init) => handle(new Request(input, init), bindings, { fetchImpl: store.fetchImpl, now: NOW }));
-  await assertSavedSqlFormats(sdk(executeOnly), sdk(readOnly), "FROM Child WHERE id = 'old'");
+  await assertSavedSqlFormats(sdk(executeOnly), sdk(readOnly), "FROM Child WHERE id = 'old'", (id, accept) =>
+    handle(new Request(`https://yataverse.com/api/v2/sqlQueries/${id}/getResults`, {
+      headers: { authorization: `Bearer ${readOnly}`, accept },
+    }), bindings, { fetchImpl: store.fetchImpl, now: NOW }));
   const endpoint = 'https://yataverse.com/api/v2/sqlQueries';
   const dispatch = (path, bearer = owner, options: RequestInit = {}, active = bindings) =>
     handle(new Request(endpoint + path, {
@@ -757,6 +951,8 @@ test('generated OSDK reads verified snapshots and imports a CAR with write autho
   assert.equal(page.data.length, 1);
   assert.equal(page.data[0].basisCid, snapshot.basisCid);
   assert.equal(page.data[0].factCount, snapshot.stats.facts);
+  const emptySet = await client(OntologySnapshot).where({ basisCid: { $in: [] } }).fetchPage();
+  assert.deepEqual(emptySet.data.map(row => row.basisCid), [snapshot.basisCid]);
   const child = await client(OntologySnapshot).fetchOne(snapshot.basisCid);
   assert.equal(child.basisCid, snapshot.basisCid);
   const linked = await child.$link.parentSnapshot.fetchOne();
@@ -1163,7 +1359,7 @@ test('official SDK Worker Object Set reads paginate, project, aggregate, and tra
   assert.equal((await post('aggregate', {}, await token({ scope: 'other' }))).status, 403);
   const baseSet = { type: 'base', objectType: 'AndroidReleaseStage' };
   for (const body of [
-    { objectSet: { type: 'filter', objectSet: baseSet, where: { type: 'regex', field: 'stageId', value: 'a+' } } },
+    { objectSet: { type: 'filter', objectSet: baseSet, where: { type: 'regex', field: 'stageId', value: '[' } } },
     { objectSet: baseSet, snapshot: 'true' },
     { objectSet: baseSet, selectV2: [null] },
     { objectSet: baseSet, pageSize: '1' },
@@ -1766,6 +1962,427 @@ test('Platform SDK aggregates concrete CAR objects, including date and timestamp
     rid, 'Report', { branch, preview: true }), { statusCode: 451 });
 });
 
+test('official OSDK applies fuzzy term matching and validates text analyzer selection on the Worker', async (t) => {
+  const type = { type: 'object', apiName: 'FuzzyTermReport' } as any;
+  const labels = [
+    'engineer senior', 'engineer principal', 'designer senior', 'senior enginer', 'Michael Smith',
+    'Mihail Smitt', 'Miguel', 'bat', 'be', 'John', 'bee', 'form', '',
+  ];
+  const snapshot = buildOntologySnapshot({
+    id: 'worker-fuzzy-term-filters',
+    objectTypes: [{
+      id: type.apiName, key: ['id'],
+      attributes: { id: 'string', label: 'string', aliases: 'array<string>', count: 'integer' },
+    }],
+    connectors: [{ id: 'reports', objectType: type.apiName }],
+    facts: labels.map((label, index) => ({
+      connectorId: 'reports', id: String(index).padStart(2, '0'), label, count: index,
+      aliases: index === 0 ? ['engineer senior'] : index === 1 ? ['engineer', 'senior'] : [],
+    })),
+  });
+  const store = fakeStore();
+  for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  const bindings = { ...env, ...ENV, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid };
+  const origin = 'https://yataverse.com';
+  const authorization = await token();
+  const wire: { objectSet: { where: unknown } }[] = [];
+  const fetcher: typeof fetch = (input, init) => {
+    const request = new Request(input, init);
+    if (new URL(request.url).pathname.endsWith('/objectSets/loadObjects')) wire.push(JSON.parse(String(init?.body)));
+    return handle(request, bindings, { now: NOW, fetchImpl: store.fetchImpl });
+  };
+  const client = createClient(origin, rid, async () => authorization, undefined, fetcher);
+  const platform = createPlatformClient(origin, async () => authorization, undefined, fetcher);
+  const keys = async (where: any) => (await client(type).where(where)
+    .fetchPage({ $select: ['id'], $orderBy: { id: 'asc' } })).data.map(row => row.$primaryKey);
+  const any = (term: string, fuzzySearch = true) => ({ $containsAnyTerm: { term, fuzzySearch } });
+  const all = (term: string) => ({ $containsAllTerms: { term, fuzzySearch: true } });
+
+  await t.test('fuzzy any and all count edits per term', async () => {
+    assert.deepEqual(await keys({ label: any('enginer') }), ['00', '01', '03']);
+    assert.deepEqual(wire.at(-1)?.objectSet.where, { type: 'containsAnyTerm', field: 'label', value: 'enginer', fuzzy: true });
+    assert.deepEqual(await keys({ label: any('enginer', false) }), ['03']);
+    assert.deepEqual(await keys({ label: all('enginer senor') }), ['00', '03']);
+    assert.deepEqual(await keys({ aliases: { $contains: all('enginer senor') } }), ['00']);
+    assert.deepEqual(await keys({ label: any('Michael') }), ['04', '05']);
+    assert.deepEqual(await keys({ label: any('cat') }), ['07']);
+    assert.deepEqual(await keys({ label: any('be') }), ['08']);
+    assert.deepEqual(await keys({ label: any('from') }), ['11']);
+    assert.equal((await client(type).where({ label: all('enginer senor') }).aggregate({
+      $select: { $count: 'unordered' },
+    })).$count, 2);
+    const direct = await searchObjects(platform, rid, type.apiName, { select: ['id'], selectV2: [],
+      where: { type: 'containsAllTerms', field: 'label', value: 'enginer senor', fuzzy: true, analyzerSelection: 'BASE_ANALYZER' },
+    });
+    assert.deepEqual(direct.data.map(row => row.__primaryKey).sort(), ['00', '03']);
+  });
+
+  await t.test('the Worker refuses a phonetic analyzer on a catalog without a phonetic index', async () => {
+    const request = keys({ label: { $containsAnyTerm: { term: 'Jon', phoneticSearch: true } } });
+    await assert.rejects(request, { statusCode: 400, errorName: 'UnsupportedSearchAnalyzer' });
+    assert.deepEqual(wire.at(-1)?.objectSet.where, { type: 'containsAnyTerm', field: 'label', value: 'Jon',
+      fuzzy: false, analyzerSelection: 'PHONETIC_ANALYZER' });
+    await assert.rejects(keys({ label: { $startsWith: { term: 'Jon', phoneticSearch: true } } }),
+      { statusCode: 400, errorName: 'UnsupportedSearchAnalyzer' });
+    await assert.rejects(keys({ count: any('1') }), { statusCode: 400, errorName: 'InvalidFuzzySearchProperty' });
+    const malformed: Parameters<typeof searchObjects>[3] = { select: ['id'], selectV2: [], where: {
+      type: 'containsAnyTerm', field: 'label', value: 'Jon', fuzzy: true, analyzerSelection: 'PHONETIC_ANALYZER',
+    } };
+    await assert.rejects(searchObjects(platform, rid, type.apiName, malformed),
+      { statusCode: 400, errorName: 'UnsupportedSearchFilter' });
+  });
+});
+
+test('official OSDK applies typed scalar filters to individual array elements on the Worker', async (t) => {
+  const type = { type: 'object', apiName: 'ArrayFilterReport' } as any;
+  const instant = '2026-11-30T15:00:00.000001Z';
+  const attributes = {
+    id: 'string', scores: 'array<integer>', timestamps: 'array<timestamp>', weights: 'array<long>', labels: 'array<string>',
+  };
+  const facts = [
+    { id: 'a', scores: [2, 10], timestamps: [instant], weights: ['9007199254740992'], labels: ['senior staff engineering', 'red'] },
+    { id: 'b', scores: [5, 6], timestamps: ['2026-11-30T15:00:00.000002Z'], weights: ['9007199254740993'], labels: ['staff', 'engineering'] },
+    { id: 'c', scores: [], timestamps: [], weights: [], labels: [] },
+    { id: 'd', scores: null, timestamps: null, weights: null, labels: null },
+    { id: 'e', scores: [null], timestamps: [null], weights: [null], labels: ['intern'] },
+    { id: 'f', scores: [100], timestamps: [], weights: [], labels: ['consultant'] },
+  ];
+  const snapshot = buildOntologySnapshot({
+    id: 'worker-array-content-filters',
+    objectTypes: [{ id: type.apiName, key: ['id'], attributes }],
+    connectors: [{ id: 'reports', objectType: type.apiName }],
+    facts: facts.map(row => ({ connectorId: 'reports', ...row })),
+  });
+  const store = fakeStore();
+  for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  const bindings = { ...env, ...ENV, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid };
+  const origin = 'https://yataverse.com';
+  const authorization = await token();
+  const wire: { objectSet: { where: unknown } }[] = [];
+  const fetcher: typeof fetch = (input, init) => {
+    const request = new Request(input, init);
+    if (new URL(request.url).pathname.endsWith('/objectSets/loadObjects')) wire.push(JSON.parse(String(init?.body)));
+    return handle(request, bindings, { now: NOW, fetchImpl: store.fetchImpl });
+  };
+  const client = createClient(origin, rid, async () => authorization, undefined, fetcher);
+  const platform = createPlatformClient(origin, async () => authorization, undefined, fetcher);
+  const keys = async (where: any) => (await client(type).where(where)
+    .fetchPage({ $select: ['id'], $orderBy: { id: 'asc' } })).data.map(row => row.$primaryKey);
+
+  await t.test('numeric and timestamp comparisons use the element type', async () => {
+    const high = { scores: { $contains: { $gte: 10 } } };
+    assert.deepEqual(await keys(high), ['a', 'f']);
+    assert.deepEqual(wire.at(-1)?.objectSet.where, { type: 'gte', field: 'scores', value: 10 });
+    assert.deepEqual(await keys({ scores: { $contains: { $eq: 10 } } }), ['a']);
+    assert.deepEqual(await keys({ scores: { $contains: 10 } }), ['a']);
+    assert.deepEqual(await keys({ scores: { $contains: { $lt: 0 } } }), []);
+    assert.deepEqual(await keys({ weights: { $contains: { $gt: '9007199254740992' } } }), ['b']);
+    assert.deepEqual(await keys({ timestamps: { $contains: { $gt: '2026-12-01T00:00:00.000001+09:00' } } }), ['b']);
+    assert.equal((await client(type).where(high).aggregate({ $select: { $count: 'unordered' } })).$count, 2);
+    const direct = await searchObjects(platform, rid, type.apiName, { select: ['id'], selectV2: [],
+      where: { type: 'gte', field: 'scores', value: 10 },
+    });
+    assert.deepEqual(direct.data.map(row => row.__primaryKey).sort(), ['a', 'f']);
+  });
+
+  await t.test('set and text rules apply to one concrete array member', async () => {
+    assert.deepEqual(await keys({ scores: { $contains: { $in: [5, 10] } } }), ['a', 'b']);
+    assert.deepEqual(await keys({ scores: { $contains: { $in: [] } } }), ['a', 'b', 'f']);
+    assert.deepEqual(await keys({ labels: { $contains: { $startsWith: 'staff eng' } } }), ['a']);
+    assert.deepEqual(await keys({ labels: { $contains: { $interval: { $match: 'staff eng', $prefixOnLastTerm: true } } } }), ['a']);
+    assert.deepEqual(await keys({ labels: { $contains: { $matchesRegex: 'intern|consultant' } } }), ['e', 'f']);
+    assert.deepEqual(await keys({ $not: { scores: { $contains: { $eq: 10 } } } }), ['b', 'c', 'd', 'e', 'f']);
+    assert.deepEqual(await keys({ scores: { $isNull: true } }), ['d']);
+  });
+
+  await t.test('the installed SDK collapses the distinct array null and negation forms on the wire', async () => {
+    await keys({ scores: { $isNull: true } });
+    const propertyNull = wire.at(-1)?.objectSet.where;
+    await keys({ scores: { $contains: { $isNull: true } } });
+    assert.deepEqual(wire.at(-1)?.objectSet.where, propertyNull);
+    await keys({ $not: { scores: { $contains: { $eq: 10 } } } });
+    const complement = wire.at(-1)?.objectSet.where;
+    await keys({ scores: { $contains: { $ne: 10 } } });
+    assert.deepEqual(wire.at(-1)?.objectSet.where, complement);
+  });
+});
+
+test('official OSDK applies documented basic filter semantics on CAR-backed objects', async (t) => {
+  const type = { type: 'object', apiName: 'BasicFilterReport' } as any;
+  const utc = '2026-11-30T15:00:00.000001Z';
+  const offset = '2026-12-01T00:00:00.000001+09:00';
+  const types = { id: 'string', label: 'string', instant: 'timestamp' };
+  const repeated = 'a '.repeat(160) + 'bonus';
+  const labels = ['Ada Lovelace', 'Countess Ada Lovelace', 'Canada Lovelace', 'Ada brilliant Lovelace', 'Ada Loving', utc, offset, null, repeated];
+  const snapshot = buildOntologySnapshot({
+    id: 'worker-basic-filters',
+    objectTypes: [{ id: type.apiName, key: ['id'], attributes: types }],
+    connectors: [{ id: 'reports', objectType: type.apiName }],
+    facts: labels.map((label, index) => ({
+      connectorId: 'reports', id: index === 5 ? utc : String(index), label,
+      instant: index === 5 ? utc : index === 6 ? offset : null,
+    })),
+  });
+  const store = fakeStore();
+  for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  const bindings = { ...env, ...ENV, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid };
+  const origin = 'https://yataverse.com';
+  const authorization = await token();
+  const fetcher: typeof fetch = (input, init) => handle(new Request(input, init), bindings, { now: NOW, fetchImpl: store.fetchImpl });
+  const client = createClient(origin, rid, async () => authorization, undefined, fetcher);
+  const platform = createPlatformClient(origin, async () => authorization, undefined, fetcher);
+  const rows = (where: any) => client(type).where(where).fetchPage({ $select: ['label'], $orderBy: { id: 'asc' } });
+  const keys = async (where: any) => (await rows(where)).data.map(row => row.$primaryKey);
+
+  await t.test('startsWith matches an adjacent phrase anywhere and only prefixes the final term', async () => {
+    assert.deepEqual(await keys({ label: { $startsWith: 'ada lov' } }), ['0', '1', '4']);
+    assert.deepEqual(await keys({ label: { $startsWith: 'a '.repeat(130) + 'bon' } }), ['8']);
+    const result = await searchObjects(platform, rid, type.apiName, { select: ['id'], selectV2: [],
+      where: { type: 'startsWith', field: 'label', value: 'ada lov' },
+    });
+    assert.deepEqual(result.data.map(row => row.__primaryKey).sort(), ['0', '1', '4']);
+  });
+  await t.test('an empty in filter preserves the base set even when the property is absent', async () => {
+    assert.deepEqual(await keys({ label: { $in: [] } }), ['0', '1', '2', utc, '3', '4', '6', '7', '8']);
+    assert.deepEqual(await keys({ $not: { label: { $in: [] } } }), []);
+    assert.deepEqual(await keys({ $and: [{ label: { $in: [] } }, { id: '7' }] }), ['7']);
+    assert.deepEqual(await keys({ label: { $in: ['Ada Loving'] } }), ['4']);
+  });
+  await t.test('timestamp properties compare instants while string properties and keys compare literal text', async () => {
+    assert.deepEqual(await keys({ label: { $eq: offset } }), ['6']);
+    assert.deepEqual(await keys({ id: { $eq: offset } }), []);
+    assert.deepEqual(await keys({ instant: { $eq: offset } }), [utc, '6']);
+    const dates = { id: { $in: [utc, '6'] } };
+    assert.deepEqual(await keys({ $and: [dates, { label: { $lt: offset } }] }), [utc]);
+    assert.deepEqual(await keys({ $and: [dates, { instant: { $lt: offset } }] }), []);
+    assert.deepEqual((await client(type).where(dates).fetchPage({ $orderBy: { label: 'asc' } })).data.map(row => row.$primaryKey), [utc, '6']);
+  });
+});
+
+test('official TypeScript OSDK applies positional and fuzzy interval filters on the Worker', async () => {
+  const type = { type: 'object', apiName: 'IntervalReport' } as any;
+  const labels = [
+    'principal engineer', 'senior principal systems engineer',
+    'engineer principal', 'senior staff engineering', 'staff product engineering',
+    'receive', 'red red blue', 'red blue',
+    'principal systems engineer staff', 'principal systems engineer and staff',
+    'welcome hot water now', 'red x red blue', 'red blue red',
+  ];
+  const snapshot = buildOntologySnapshot({
+    id: 'worker-interval-search',
+    objectTypes: [{ id: type.apiName, key: ['id'], attributes: { id: 'string', title: 'string' } }],
+    connectors: [{ id: 'reports', objectType: type.apiName }],
+    facts: labels.map((title, index) => ({ connectorId: 'reports', id: String(index), title })),
+  });
+  const store = fakeStore();
+  for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  const bindings = { ...env, ...ENV, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid };
+  const origin = 'https://yataverse.com';
+  const authorization = await token();
+  const sent: { objectSet: { where: unknown } }[] = [];
+  const fetcher: typeof fetch = (input, init) => {
+    const request = new Request(input, init);
+    if (new URL(request.url).pathname.endsWith('/objectSets/loadObjects')) sent.push(JSON.parse(String(init?.body)));
+    return handle(request, bindings, { now: NOW, fetchImpl: store.fetchImpl });
+  };
+  const client = createClient(origin, rid, async () => authorization, undefined, fetcher);
+  const select = (rule: any) => client(type).where({ title: { $interval: rule } });
+  const ids = async (rule: any) => (await select(rule).fetchPage({ $orderBy: { id: 'asc' } })).data.map(row => row.$primaryKey);
+  assert.deepEqual(await ids({ $match: 'principal engineer', $ordered: true, $maxGaps: 0 }), ['0']);
+  assert.deepEqual(sent[0].objectSet.where, { type: 'interval', field: 'title',
+    rule: { type: 'match', query: 'principal engineer', ordered: true, maxGaps: 0 } });
+  assert.deepEqual(await ids({ $match: 'principal engineer', $ordered: true, $maxGaps: 1 }), ['0', '1', '8', '9']);
+  assert.deepEqual(await ids({ $match: 'principal engineer', $ordered: false, $maxGaps: 0 }), ['0', '2']);
+  assert.deepEqual(await ids({ $match: 'staff eng', $prefixOnLastTerm: true }), ['3']);
+  assert.deepEqual(await ids({ $match: 'red red', $ordered: false }), ['11', '12', '6']);
+  assert.deepEqual(await ids({ $match: 'red red blue', $ordered: false, $maxGaps: 0 }), ['12', '6']);
+  assert.deepEqual(await ids({ $fuzzy: 'recieve', $fuzziness: 1 }), ['5']);
+  assert.deepEqual(await ids({ $fuzzy: 'recieve', $fuzziness: 0 }), []);
+  const nested = { $and: [
+    { $match: 'principal engineer', $ordered: true, $maxGaps: 1 },
+    { $or: [{ $match: 'staff', $ordered: true }, { $match: 'architect', $ordered: true }] },
+  ], $ordered: true, $maxGaps: 0 };
+  assert.deepEqual(await ids(nested), ['8']);
+  assert.deepEqual(await ids({ $and: [
+    { $match: 'welcome', $ordered: true },
+    { $or: [{ $match: 'hot', $ordered: true }, { $match: 'hot water', $ordered: true, $maxGaps: 0 }] },
+    { $match: 'now', $ordered: true },
+  ], $ordered: true, $maxGaps: 0 }), ['10']);
+  assert.equal((await select(nested).aggregate({ $select: { $count: 'unordered' } })).$count, 1);
+  await assert.rejects(ids({ $fuzzy: 'recieve', $fuzziness: 3 }), { statusCode: 400, errorName: 'UnsupportedObjectSet' });
+  await assert.rejects(ids({ $and: [], $ordered: true }), { statusCode: 400, errorName: 'UnsupportedObjectSet' });
+  const alternatives = Array.from({ length: 8 }, () => ({
+    $or: [{ $match: 'one', $ordered: true }, { $match: 'two', $ordered: true }],
+  }));
+  await assert.rejects(ids({ $and: alternatives, $ordered: true }), { statusCode: 400, errorName: 'UnsupportedObjectSet' });
+  const platform = createPlatformClient(origin, async () => authorization, undefined, fetcher);
+  const direct = await searchObjects(platform, rid, type.apiName, { select: ['id'], selectV2: [],
+    where: { type: 'interval', field: 'title', rule: { type: 'prefixOnLastToken', query: 'staff eng' } },
+  });
+  assert.deepEqual(direct.data.map(row => row.__primaryKey), ['3']);
+});
+
+test('official TypeScript OSDK filters Struct and Struct-array fields on CAR-backed objects', async () => {
+  const report = { type: 'object', apiName: 'StructReport' } as any;
+  const attributes = {
+    id: 'string', event: 'struct<status:string, recordTime:timestamp>',
+    people: 'array<struct<firstName:string, lastName:string>>',
+  };
+  const snapshot = buildOntologySnapshot({
+    id: 'worker-struct-search',
+    objectTypes: [{ id: report.apiName, key: ['id'], attributes }],
+    connectors: [{ id: 'reports', objectType: report.apiName }],
+    facts: [
+      { connectorId: 'reports', id: 'a', event: { status: 'ready', recordTime: '2026-11-30T15:00:00.000001Z' },
+        people: [{ firstName: 'Ada', lastName: 'Chen' }, { firstName: 'Blake', lastName: 'Moreau' }] },
+      { connectorId: 'reports', id: 'b', event: { status: 'other', recordTime: '2026-11-30T15:00:00.000002Z' },
+        people: [{ firstName: 'Ada', lastName: null }] },
+      { connectorId: 'reports', id: 'c', event: { status: null, recordTime: null }, people: [] },
+      { connectorId: 'reports', id: 'd', event: null, people: null },
+    ],
+  });
+  const store = fakeStore();
+  for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  const bindings = { ...env, ...ENV, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid };
+  const authorization = await token();
+  const origin = 'https://yataverse.com';
+  const requests: { objectSet: { where: unknown } }[] = [];
+  const fetcher: typeof fetch = (input, init) => {
+    const request = new Request(input, init);
+    if (new URL(request.url).pathname.endsWith('/objectSets/loadObjects')) requests.push(JSON.parse(String(init?.body)));
+    return handle(request, bindings, { now: NOW, fetchImpl: store.fetchImpl });
+  };
+  const client = createClient(origin, rid, async () => authorization, undefined, fetcher);
+  const keys = async (where: object) => (await client(report).where(where).fetchPage({ $orderBy: { id: 'asc' } })).data.map(row => row.$primaryKey);
+  const after = { event: { recordTime: { $gte: '2026-12-01T00:00:00.000002+09:00' } } };
+  assert.deepEqual(await keys(after), ['b']);
+  assert.deepEqual(requests[0].objectSet.where, { type: 'gte', value: '2026-12-01T00:00:00.000002+09:00',
+    propertyIdentifier: { type: 'structField', propertyApiName: 'event', structFieldApiName: 'recordTime' } });
+  assert.deepEqual(await keys({ event: { status: 'ready' } }), ['a']);
+  assert.deepEqual(await keys({ event: { status: { $isNull: true } } }), ['c', 'd']);
+  assert.deepEqual(await keys({ people: { $contains: { lastName: { $isNull: true } } } }), ['b', 'c', 'd']);
+  const across = { $and: [
+    { people: { $contains: { firstName: 'Ada' } } },
+    { people: { $contains: { lastName: 'Moreau' } } },
+  ] };
+  assert.deepEqual(await keys(across), ['a']);
+  assert.deepEqual(await keys({ $not: { people: { $contains: { lastName: 'Moreau' } } } }), ['b', 'c', 'd']);
+  assert.equal((await client(report).where(across).aggregate({ $select: { $count: 'unordered' } })).$count, 1);
+  await assert.rejects(keys({ event: { nonexistent: 'invalid' } }), { statusCode: 400, errorName: 'StructFieldNotFound' });
+  await assert.rejects(keys({ id: { nonexistent: 'invalid' } }), { statusCode: 400, errorName: 'InvalidStructProperty' });
+  const platform = createPlatformClient(origin, async () => authorization, undefined, fetcher);
+  const direct = await searchObjects(platform, rid, report.apiName, {
+    where: { type: 'eq', value: 'Moreau', propertyIdentifier: {
+      type: 'structField', propertyApiName: 'people', structFieldApiName: 'lastName',
+    } }, select: ['id'], selectV2: [],
+  });
+  assert.deepEqual(direct.data.map(row => row.__primaryKey), ['a']);
+});
+
+test('official TypeScript OSDK filters string properties with Foundry regex syntax on the Worker', async () => {
+  const report = { type: 'object', apiName: 'RegexReport' } as any;
+  const labels = ['cat', 'concatenate', 'Cat', 'v2.0', 'v2X0', 'dog', '555-1234', '灰💡', '^caret$', 'cat\n', ''];
+  const snapshot = buildOntologySnapshot({
+    id: 'worker-regex-search',
+    objectTypes: [{ id: report.apiName, key: ['id'], attributes: { id: 'string', label: 'string', amount: 'integer' } }],
+    connectors: [{ id: 'reports', objectType: report.apiName }],
+    facts: labels.map((label, index) => ({ connectorId: 'reports', id: String(index).padStart(2, '0'), label, amount: index })),
+  });
+  const store = fakeStore();
+  for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  const bindings = { ...env, ...ENV, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid };
+  const authorization = await token();
+  const origin = 'https://yataverse.com';
+  const fetcher: typeof fetch = (input, init) => handle(new Request(input, init), bindings, { now: NOW, fetchImpl: store.fetchImpl });
+  const client = createClient(origin, rid, async () => authorization, undefined, fetcher);
+  const select = (pattern: string) => client(report).where({ label: { $matchesRegex: pattern } });
+  const matching = async (pattern: string) => (await select(pattern).fetchPage({ $select: ['label'], $orderBy: { id: 'asc' } })).data.map(row => row.label);
+  assert.deepEqual(await matching('cat'), ['cat']);
+  assert.deepEqual(await matching('.*cat.*'), ['cat', 'concatenate', 'cat\n']);
+  assert.deepEqual(await matching('cat|dog'), ['cat', 'dog']);
+  assert.deepEqual(await matching('"v2.0"'), ['v2.0']);
+  assert.deepEqual(await matching('v2.0'), ['v2.0', 'v2X0']);
+  assert.deepEqual(await matching(String.raw`\d{3}-[0-9]{4}`), ['555-1234']);
+  assert.deepEqual(await matching('灰.'), ['灰💡']);
+  assert.deepEqual(await matching('^caret$'), ['^caret$']);
+  assert.deepEqual(await matching(''), ['']);
+  assert.equal((await select('cat|dog').aggregate({ $select: { $count: 'unordered' } })).$count, 2);
+  await assert.rejects(select('[').fetchPage(), { statusCode: 400, errorName: 'UnsupportedObjectSet' });
+  await assert.rejects(client(report).where({ amount: { $matchesRegex: '.*' } }).fetchPage(),
+    { statusCode: 400, errorName: 'InvalidRegexProperty' });
+  const platform = createPlatformClient(origin, async () => authorization, undefined, fetcher);
+  const wire = await searchObjects(platform, rid, report.apiName, {
+    where: { type: 'regex', field: 'label', value: '(cat|dog)' }, select: ['label'], selectV2: [],
+  });
+  assert.deepEqual(wire.data.map(row => row.label).sort(), ['cat', 'dog']);
+});
+
+test('official Platform SDK reads outgoing link type metadata on Worker catalogs and branches', async () => {
+  const sourceType = 'Source';
+  const targetType = 'Target';
+  const branch = 'ri.branch..branch.link-metadata';
+  const snapshot = buildOntologySnapshot({
+    id: 'worker-outgoing-links',
+    objectTypes: [sourceType, targetType].map(id => ({ id, key: ['id'], attributes: { id: 'string' } })),
+    connectors: [{ id: 'sources', objectType: sourceType }, { id: 'targets', objectType: targetType }],
+    facts: [{ connectorId: 'sources', id: 's' }, { connectorId: 'targets', id: 't' }],
+    relations: ['second', 'first'].map(name => ({
+      sourceObjectType: sourceType, sourceRelationApiName: name,
+      targetObjectType: targetType, targetRelationApiName: name + 'Sources', links: [{ source: 's', target: 't' }],
+    })),
+    branches: { lab: { rid: branch } },
+  });
+  const store = fakeStore();
+  for (const [cid, bytes] of snapshot.blocks) store.objects.set('ipld/' + cid, bytes);
+  const bindings = { ...env, ...ENV, MAX_BLOCK_BYTES: '16777216', FOUNDRY_SNAPSHOT_CID: snapshot.basisCid };
+  const authorization = await token();
+  const origin = 'https://yataverse.com';
+  const fetcher: typeof fetch = (input, init) => handle(new Request(input, init), bindings, { now: NOW, fetchImpl: store.fetchImpl });
+  const platform = createPlatformClient(origin, async () => authorization, undefined, fetcher);
+  const first = await ObjectTypesV2.listOutgoingLinkTypes(platform, rid, sourceType, { pageSize: 1, branch });
+  assert.deepEqual(first.data.map(link => link.apiName), ['first']);
+  assert.ok(first.nextPageToken);
+  const continuation = { pageSize: 1, pageToken: first.nextPageToken };
+  const second = await ObjectTypesV2.listOutgoingLinkTypes(platform, rid, sourceType, { ...continuation, branch });
+  assert.deepEqual(second.data.map(link => link.apiName), ['second']);
+  assert.equal(second.nextPageToken, undefined);
+  const detail = await ObjectTypesV2.getOutgoingLinkType(platform, rid, sourceType, 'first', { branch });
+  assert.deepEqual(detail, first.data[0]);
+  assert.equal(detail.objectTypeApiName, targetType);
+  await assert.rejects(ObjectTypesV2.listOutgoingLinkTypes(platform, rid, sourceType, continuation),
+    { statusCode: 400, errorName: 'InvalidPageToken' });
+  await assert.rejects(ObjectTypesV2.getOutgoingLinkType(platform, rid, sourceType, 'missing', { branch }),
+    { statusCode: 404, errorName: 'LinkTypeNotFound' });
+  await assert.rejects(ObjectTypesV2.listOutgoingLinkTypes(platform, rid, 'Missing', {}),
+    { statusCode: 404, errorName: 'ObjectTypeNotFound' });
+  await assert.rejects(ObjectTypesV2.getOutgoingLinkType(platform, rid, sourceType, 'first', { branch: 'missing' }),
+    { statusCode: 404, errorName: 'OntologyBranchNotFound' });
+
+  const snapshotLinks = await ObjectTypesV2.listOutgoingLinkTypes(platform, 'yataverse', 'OntologySnapshot', {});
+  assert.equal(snapshotLinks.data.length, 1);
+  assert.deepEqual(await ObjectTypesV2.getOutgoingLinkType(platform, rid, 'OntologySnapshot', 'parentSnapshot', {}),
+    snapshotLinks.data[0]);
+
+  await assert.rejects(ObjectTypesV2.listOutgoingLinkTypes(platform, rid, 'OntologySnapshot', { pageToken: 'invalid' }),
+    { statusCode: 400, errorName: 'InvalidPageToken' });
+
+  const android = 'ri.ontology.yataverse.ontology.awai-7735hs-distribution';
+  const catalogTypes = await ObjectTypesV2.list(platform, android, {});
+  const types = await Promise.all(catalogTypes.data.map(type => ObjectTypesV2.getFullMetadata(platform, android, type.apiName, { preview: true })));
+  const type = types.find(type => type.linkTypes.length > 0);
+  assert.ok(type);
+  const catalogLinks = await ObjectTypesV2.listOutgoingLinkTypes(platform, android, type.objectType.apiName, {});
+  assert.deepEqual(catalogLinks.data, type.linkTypes.toSorted((a, b) => a.apiName.localeCompare(b.apiName)));
+  assert.deepEqual(await ObjectTypesV2.getOutgoingLinkType(platform, android, type.objectType.apiName,
+    catalogLinks.data[0].apiName, {}), catalogLinks.data[0]);
+
+  const path = origin + '/api/v2/ontologies/' + rid + '/objectTypes/Source/outgoingLinkTypes';
+  const anonymous = await fetcher(path);
+  assert.equal(anonymous.status, 401);
+  const denied = await fetcher(path, { headers: { authorization: 'Bearer ' + await token({ scope: 'other' }) } });
+  assert.equal(denied.status, 403);
+});
+
 test('official SDKs read CAR links through Object Sets, link pages and a pinned Worker Scenario', async () => {
   const device = { type: 'object', apiName: 'Device' } as const;
   const source = 'a/source';
@@ -2199,12 +2816,14 @@ test('official SDK creates encrypted Worker Scenarios and reads a pinned CAR bra
   await assert.rejects(scoped.getEditedObjects(device), { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
 });
 
-test('the Multipass browser issuer accepts only the ontology read scope', async () => {
+test('the Multipass browser issuer rejects writes and requires a tracked grant for SQL', async () => {
   const issuer = 'https://yataverse.com/multipass';
   const read = await get('', await token({ issuer }));
   assert.equal(read.status, 200);
   const broad = await get('', await token({ issuer, scope: 'api:ontologies-read api:ontologies-write' }));
   assert.equal(broad.status, 401);
+  const untracked = await get('', await token({ issuer, scope: 'api:ontologies-read api:sql-queries-execute' }));
+  assert.equal(untracked.status, 401);
   const foreign = await get('', await token({ issuer: issuer + '/unknown' }));
   assert.equal(foreign.status, 401);
 });

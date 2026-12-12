@@ -15,8 +15,8 @@ type SubmittedExecution = { type: 'submitted'; executionId: string };
 export interface FunctionExecutionRegistry {
   submit(owner: string, identity: FunctionExecutionIdentity, execute: (signal: AbortSignal) => Promise<unknown>,
     waitUntil?: (task: Promise<void>) => void): SubmittedExecution | Promise<SubmittedExecution>;
-  result(id: string, owner: string, timeoutMs: number): Promise<{ type: 'running' } | { type: 'succeeded'; value: unknown }>;
-  cancel(id: string, owner: string): { id: string } | Promise<{ id: string }>;
+  result(id: string, owner: string, timeoutMs: number, functionRids?: readonly string[]): Promise<{ type: 'running' } | { type: 'succeeded'; value: unknown }>;
+  cancel(id: string, owner: string, functionRids?: readonly string[]): { id: string } | Promise<{ id: string }>;
 }
 
 export function executionNotFound(id: string) {

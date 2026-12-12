@@ -65,6 +65,7 @@ import {
 } from './temporary-object-set.mts';
 import { DEFAULT_SQL_LIMITS, executeSql, executeOntologySqlFunction, defineOntologySqlFunction, ontologySqlFunctionMetadata, sqlJsonRows, SqlError } from '../ontology-sql.mts';
 import { savedSqlFormat, serializeSavedSql, validateSavedSqlFormat, type SavedSqlFormat } from '../foundry-saved-sql.mts';
+import { foundrySqlContentType } from '../foundry-sql-media.mts';
 import {
   executeFoundryOntologySql, ONTOLOGY_SQL_CONTENT_TYPE, parseOntologySqlRequest, requireOntologySqlPreview,
 } from '../foundry-ontology-sql.mts';
@@ -819,7 +820,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           }
           : undefined;
         const arrow = executeFoundryOntologySql(buildSqlSnapshot(store, sqlRequest.dryRun), effectiveRequest, undefined, providers);
-        return [200, { __rawBody: arrow, __contentType: ONTOLOGY_SQL_CONTENT_TYPE }];
+        return [200, { __rawBody: arrow,
+          __contentType: foundrySqlContentType(request.headers.accept, ONTOLOGY_SQL_CONTENT_TYPE), __varyAccept: true }];
       }
       if (parts.length === 2 && parts[1] === 'execute') {
         if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
@@ -921,7 +923,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           }
           if (url.searchParams.get('format') !== 'json') {
             const { bytes, contentType } = serializeSavedSql(entry.serializationFormat, entry);
-            return [200, { __rawBody: bytes, __contentType: contentType }];
+            return [200, { __rawBody: bytes,
+              __contentType: foundrySqlContentType(request.headers.accept, contentType), __varyAccept: true }];
           }
           const rows = sqlJsonRows(entry.rows);
           return [200, {
@@ -1487,6 +1490,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           'x-content-type-options': 'nosniff',
           ...(body.__download ? { 'content-disposition': 'attachment', 'content-security-policy': 'sandbox' } : {}),
           ...cors,
+          ...(body.__varyAccept ? { vary: 'Origin, Accept' } : {}),
         });
         response.end(body.__rawBody);
       } else {

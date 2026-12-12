@@ -7,7 +7,7 @@
 
 import { compareCodeUnits, FORBIDDEN_OBJECT_KEYS } from './ontology.mts';
 import { commonSqlType, containsSqlDecimal, containsSqlInt64, containsSqlTimestamp, encodeSqlBinary, expressionSqlType, listElementType, needsSqlValueDecoding } from './ontology-sql-types.mts';
-import { compareSqlTimestamps, SqlTimestamp } from './ontology-sql-datetime.mts';
+import { compareSqlTimestamps, isSqlTimestampType, SqlTimestamp } from './ontology-sql-datetime.mts';
 import { fitsInt64, isSqlIntegerType, parseInt64 } from './ontology-sql-int64.mts';
 import { castDecimal, compareDecimals, decimalAggregateType, decimalArithmeticType, decimalFromLiteral, decimalRoundType, decimalType, isDecimalType, numericLiteralText, SqlDecimal } from './ontology-sql-decimal.mts';
 
@@ -16,6 +16,10 @@ export const MAX_SECONDARY_INDEXES_PER_TABLE = 16;
 export const TOP_N_HEAP_MIN_ROWS = 16;
 
 const NUMERIC_STRING_RE = /^-?\d+(\.\d+)?$/;
+const INTEGER_PAGINATION_FUNCTIONS = new Set([
+  'DAY', 'DAYOFMONTH', 'DAYOFWEEK', 'DAYOFYEAR', 'HOUR', 'MINUTE', 'SECOND', 'MONTH', 'YEAR',
+  'DATEDIFF', 'DATE_DIFF', 'WEEKOFYEAR', 'INSTR',
+]);
 
 // --- Bounded LRU Cache for Parsed SQL ASTs ---
 
@@ -574,9 +578,11 @@ function ensureColumnMap(table) {
 
 function resolveUnqualifiedInScope(colLower, scope) {
   const matches = [];
-  for (let i = 0; i < scope.tables.length; i++) {
-    const canonical = scope.tables[i].columnMap.get(colLower);
-    if (canonical) matches.push({ slot: i, key: canonical });
+  const count = scope.visibleSlots?.length ?? scope.tables.length;
+  for (let index = 0; index < count; index++) {
+    const slot = scope.visibleSlots?.[index] ?? index;
+    const canonical = scope.tables[slot].columnMap.get(colLower);
+    if (canonical) matches.push({ slot, key: canonical });
   }
   return matches;
 }
@@ -724,11 +730,17 @@ export function compileExpr(expr, scope, ErrorCtor, {
   const subOpts = { singleTableSlot, projectedAliases, inlineAliasExprs, outerScope, windowSpecs };
   switch (expr.kind) {
     case 'literal':
+      if (scope.paginationExpression && expr.arrowType === undefined && typeof expr.value === 'number') {
+        const integer = Number.isInteger(expr.value) && expr.value >= -2147483648 && expr.value <= 2147483647;
+        return { ...expr, arrowType: integer ? 'Int32' : 'Float64' };
+      }
+      return expr;
     case 'star':
       return expr;
     case 'column': {
       const missingColumn = () => {
-        if (scope.strictColumns) {
+        const hiddenColumn = scope.hiddenSlots?.some(slot => scope.tables[slot].columnMap.has(expr.column.toLowerCase()));
+        if (scope.strictColumns || hiddenColumn) {
           throw new ErrorCtor('sql-unknown-column', expr.table ? `${expr.table}.${expr.column}` : expr.column);
         }
         return { kind: 'col_null' };
@@ -869,12 +881,15 @@ export function compileExpr(expr, scope, ErrorCtor, {
         field: expr.field,
         expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
       };
-    case 'unary':
+    case 'unary': {
+      const child = compileExpr(expr.expr, scope, ErrorCtor, subOpts);
       return {
         kind: 'unary',
         op: expr.op,
-        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+        expr: child,
+        checkedIntegerType: scope.paginationExpression ? expressionSqlType(child, scope.tables) : undefined,
       };
+    }
     case 'not':
       return {
         kind: 'not',
@@ -1017,6 +1032,14 @@ export function compileExpr(expr, scope, ErrorCtor, {
           return { ...expr, args, sourceElementType: scope.dialect === 'palantir' ? element : undefined };
         }
       }
+      if (scope.paginationExpression) {
+        if (INTEGER_PAGINATION_FUNCTIONS.has(fn)) return { ...expr, args, paginationType: 'Int32' };
+        if (fn === 'ABS' || fn === 'GREATEST' || fn === 'LEAST') {
+          const types = args.map(arg => expressionSqlType(arg, scope.tables));
+          const paginationType = types.reduce(commonSqlType, 'Null');
+          return { ...expr, args, paginationType };
+        }
+      }
       return { ...expr, args };
     }
     case 'agg': {
@@ -1046,6 +1069,53 @@ export function compileExpr(expr, scope, ErrorCtor, {
       }));
       const inputType = expressionSqlType(args[0], sources);
       const rangeOrderType = expressionSqlType(orderBy[0]?.expr, sources);
+      const fn = expr.fn;
+      let ignoreNulls = expr.ignoreNulls ?? false;
+      let nthOffset;
+      let relativeOffset;
+      let nullMode;
+      const palantir = scope.dialect === 'palantir';
+      const readOffset = minimum => {
+        const references = collectReferencedSlots(expr.args[1], scope, ErrorCtor, undefined, outerScope);
+        if (references.slots.size || references.hasSubquery || references.hasOuterRef || references.hasAmbiguous) {
+          throw new ErrorCtor('sql-syntax-error', `${fn} offset must be constant`);
+        }
+        const constant = extractConstant(args[1]);
+        const value = constant.ok ? constant.value : scope.evaluateConstant?.(args[1]);
+        const offset = typeof value === 'bigint' ? Number(value) : value;
+        if (!Number.isInteger(offset) || offset < minimum || offset > 2147483647) {
+          const requirement = minimum > 0 ? 'a positive 32-bit integer' : 'a signed 32-bit integer';
+          throw new ErrorCtor('sql-syntax-error', `${fn} offset must be ${requirement} constant`);
+        }
+        return offset;
+      };
+
+      if (fn === 'NTH_VALUE') {
+        if (args.length < 2 || args.length > 3) {
+          throw new ErrorCtor('sql-syntax-error', 'NTH_VALUE requires a value, an offset and an optional boolean');
+        }
+        if (orderBy.length === 0) throw new ErrorCtor('sql-syntax-error', 'NTH_VALUE requires ORDER BY in its window');
+        nthOffset = readOffset(1);
+        nullMode = args[2];
+      } else if (palantir && (fn === 'FIRST_VALUE' || fn === 'LAST_VALUE')) {
+        if (args.length < 1 || args.length > 2) {
+          throw new ErrorCtor('sql-syntax-error', `${fn} requires a value and an optional boolean`);
+        }
+        nullMode = args[1];
+      } else if (palantir && (fn === 'LAG' || fn === 'LEAD')) {
+        if (args.length < 1 || args.length > 4) {
+          throw new ErrorCtor('sql-syntax-error', `${fn} requires a value, with optional offset, default and boolean`);
+        }
+        if (orderBy.length === 0) throw new ErrorCtor('sql-syntax-error', `${fn} requires ORDER BY in its window`);
+        relativeOffset = args.length >= 2 ? readOffset(-2147483648) : 1;
+        nullMode = args[3];
+      }
+      if (nullMode) {
+        if (nullMode.kind !== 'literal' || typeof nullMode.value !== 'boolean') {
+          throw new ErrorCtor('sql-syntax-error', `${fn} null mode must be a boolean literal`);
+        }
+        ignoreNulls = palantir ? ignoreNulls || nullMode.value : expr.ignoreNulls ?? nullMode.value;
+      }
       let frame = expr.frame ?? null;
       if (frame?.mode === 'RANGE' && [frame.start, frame.end].some(bound => bound.offset !== undefined)) {
         if (rangeOrderType && !isDecimalType(rangeOrderType)
@@ -1081,6 +1151,9 @@ export function compileExpr(expr, scope, ErrorCtor, {
         orderBy,
         rangeOrderType,
         frame,
+        ignoreNulls,
+        nthOffset,
+        relativeOffset,
       };
       if (windowSpecs) windowSpecs.push(spec);
       return { kind: 'window', winId: spec.winId, spec };
@@ -1108,6 +1181,7 @@ export function compileExpr(expr, scope, ErrorCtor, {
       const commonType = commonSqlType(leftType, rightType);
       const numericType = ['+', '-', '*', '/', '%'].includes(expr.op)
         ? commonType === 'Int64' || commonType === 'Float32' || commonType === 'Float64'
+          || (scope.paginationExpression && isSqlIntegerType(commonType))
           ? expr.op === '/' ? 'Float64' : commonType
           : undefined
         : undefined;
@@ -1447,7 +1521,7 @@ function extractEquiKeysAndResidual(predAsts, leftSlotsSet, rightSlot, scope, Er
         const rightType = expressionSqlType(rightCompiled, [rightEntry]);
         // Two declared BIGINT columns use decoded keys without a raw-value index.
         const typedInt64Pair = leftCompiled.valueType === 'Int64' && rightCompiled.valueType === 'Int64';
-        const typedTimestampPair = leftType === 'TimestampMicrosecond' && rightType === 'TimestampMicrosecond';
+        const typedTimestampPair = isSqlTimestampType(leftType) && isSqlTimestampType(rightType);
         const rawCompatible = !containsSqlDecimal(leftType) && !containsSqlDecimal(rightType)
           && !containsSqlInt64(leftType) && !containsSqlInt64(rightType)
           && !containsSqlTimestamp(leftType) && !containsSqlTimestamp(rightType);
@@ -1560,7 +1634,7 @@ export function compileQueryPlan(
       tableName,
       alias,
       aliasLower,
-      joinKind, // 'base' | 'inner' | 'left' | 'right' | 'full' | 'cross'
+      joinKind,
       table,
       columnMap: ensureColumnMap(table),
     };
@@ -1581,6 +1655,8 @@ export function compileQueryPlan(
     );
   }
 
+  const existenceSlots = tables.filter(table => table.joinKind === 'semi' || table.joinKind === 'anti')
+    .map(table => table.slot);
   const scope = {
     tables,
     aliasToSlot,
@@ -1592,10 +1668,32 @@ export function compileQueryPlan(
     evaluateConstant,
   };
 
-  // Identify leading contiguous INNER JOIN prefix (slot 0 .. innerPrefixEnd inclusive)
+  const joinScopes = new Map();
+  const projectTables = tables.filter(table => !existenceSlots.includes(table.slot));
+  if (existenceSlots.length > 0) {
+    const withVisibility = (entries, hiddenSlots = existenceSlots) => ({
+      ...scope,
+      aliasToSlot: new Map(entries.map(({ aliasLower, slot }) => [aliasLower, slot])),
+      visibleSlots: entries.map(({ slot }) => slot),
+      hiddenSlots,
+    });
+    const visible = [tables[0]];
+    const hidden = [];
+    for (const table of tables.slice(1)) {
+      joinScopes.set(table.slot, withVisibility([...visible, table], [...hidden]));
+      if (existenceSlots.includes(table.slot)) hidden.push(table.slot);
+      else visible.push(table);
+    }
+    Object.assign(scope, withVisibility(projectTables));
+  }
+
+  // Keep the lexical ON scope for joins when a prior semi/anti join can remove
+  // a table from visibility. Ordinary inner-join prefixes keep their optimizer.
   let innerPrefixEnd = 0;
-  while (innerPrefixEnd + 1 < tables.length && tables[innerPrefixEnd + 1].joinKind === 'inner') {
-    innerPrefixEnd += 1;
+  if (existenceSlots.length === 0) {
+    while (innerPrefixEnd + 1 < tables.length && tables[innerPrefixEnd + 1].joinKind === 'inner') {
+      innerPrefixEnd += 1;
+    }
   }
 
   // Nullable slots: never push WHERE predicates onto nullable sides of OUTER joins
@@ -1666,6 +1764,7 @@ export function compileQueryPlan(
   for (let j = innerPrefixEnd; j < ast.joins.length; j++) {
     const rightSlot = j + 1;
     const joinKind = ast.joins[j].kind;
+    const onScope = joinScopes.get(rightSlot) ?? scope;
     if (joinKind === 'cross') {
       postPrefixJoinOnConjuncts.set(rightSlot, []);
       continue;
@@ -1674,11 +1773,11 @@ export function compileQueryPlan(
     const keptOn = [];
     for (let k = 0; k < onConjuncts.length; k++) {
       const pred = onConjuncts[k];
-      const ref = collectReferencedSlots(pred, scope, ErrorCtor, undefined, outerScope);
+      const ref = collectReferencedSlots(pred, onScope, ErrorCtor, undefined, outerScope);
       // Push single-table ON predicates referencing ONLY rightSlot onto rightSlot's scan
-      // ONLY for INNER / LEFT joins (NEVER for RIGHT / FULL joins, where unmatched right rows must be emitted!)
+      // Right-only ON predicates can move to the scan when this join cannot emit unmatched right rows.
       if (
-        (joinKind === 'inner' || joinKind === 'left')
+        (joinKind === 'inner' || joinKind === 'left' || joinKind === 'semi' || joinKind === 'anti')
         && !ref.hasSubquery
         && !ref.hasOuterRef
         && !ref.hasAmbiguous
@@ -1694,7 +1793,7 @@ export function compileQueryPlan(
   }
 
   // 4. Plan AccessPath for every table
-  const scanBySlot = tables.map((entry, s) => planTableAccessPath(entry, pushedPredsBySlot[s], scope, ErrorCtor));
+  const scanBySlot = tables.map((entry, s) => planTableAccessPath(entry, pushedPredsBySlot[s], joinScopes.get(s) ?? scope, ErrorCtor));
 
   // 5. Cardinality-Aware Join Ordering for leading INNER JOIN prefix
   let baseSlot = 0;
@@ -1857,7 +1956,7 @@ export function compileQueryPlan(
         onPreds,
         placedSoFar,
         rightSlot,
-        scope,
+        joinScopes.get(rightSlot) ?? scope,
         ErrorCtor,
       );
       joinSteps.push({
@@ -1871,7 +1970,7 @@ export function compileQueryPlan(
         reordered: false,
       });
     }
-    placedSoFar.add(rightSlot);
+    if (!existenceSlots.includes(rightSlot)) placedSoFar.add(rightSlot);
   }
 
   // 6. Compile residual WHERE, SELECT, GROUP BY, HAVING, ORDER BY
@@ -2035,6 +2134,8 @@ export function compileQueryPlan(
     baseSlot,
     baseScan,
     scanBySlot,
+    projectTables,
+    joinScopes,
     joins: joinSteps,
     residualWhere: residualWhereCompiled,
     isAggregate,
@@ -2110,7 +2211,7 @@ function buildExplainSummary({
           && baseScan.estimatedRows * 8 < j.rightScan.table.rows.length
           && j.rightScan.table.rows.length >= 64;
         if (canPkProbe || canSecProbe) probeMode = 'index-probe';
-        else if (j.kind === 'left') probeMode = 'build-right';
+        else if (j.kind === 'left' || j.kind === 'semi' || j.kind === 'anti') probeMode = 'build-right';
         else probeMode = j.rightScan.estimatedRows <= baseScan.estimatedRows ? 'build-right' : 'build-left';
       }
     }

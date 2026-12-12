@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import type { ExecuteOntologySqlQueryRequest, ParameterValue } from '@osdk/foundry.sqlqueries';
-import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
+import { ARROW_IPC_MIME, decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
+import { FOUNDRY_SQL_BINARY_MIME } from '../../src/foundry-sql-media.mts';
 
 type Bindings = Omit<ExecuteOntologySqlQueryRequest, 'query'>;
 type Call = (query: string, options: Bindings) => Promise<Response>;
@@ -30,8 +31,11 @@ export async function assertOntologySqlParameterTransport(call: Call) {
   ];
   const query = 'SELECT ? AS small, ? AS whole, ? AS amount, ? AS calendar, ? AS empty, ? AS clock, ? AS entry, ? AS lookup, ? AS nested';
   const positional: Bindings = { parameters: { type: 'unnamedParameterValues', values } };
-  const read = async (query: string, options: Bindings) =>
-    decodeArrowIpcStream(new Uint8Array(await (await call(query, options)).arrayBuffer()), { strictTypes: true });
+  const read = async (query: string, options: Bindings) => {
+    const response = await call(query, options);
+    assert.equal(response.headers.get('content-type'), FOUNDRY_SQL_BINARY_MIME);
+    return decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()), { strictTypes: true });
+  };
   const result = await read(query, positional);
   assert.deepEqual(result.schema.map(field => field.type), ['Int16', 'Int32', 'Decimal', 'Date32', 'List', 'List', 'Struct', 'Map', 'List']);
   assert.deepEqual(result.rows, [{
@@ -56,11 +60,168 @@ export async function assertOntologySqlParameterTransport(call: Call) {
   assert.deepEqual(projected.rows, [{ total: '90071992547409931234.2500', smallest: '-9223372036854775808' }]);
   assert.equal((await read(sql, { ...named, dryRun: true })).rowCount, 0);
 
+  const identity: Bindings = { parameters: { type: 'namedParameterMapping', mapping: {
+    Key: { type: 'integer', value: 11 }, key: { type: 'integer', value: 22 },
+    'two words': { type: 'string', value: 'quoted value' },
+  } } };
+  const identities = await read("SELECT :Key AS a, :key AS b, :`two words` AS quoted, :Key AS again, ':Key ?' AS literal", identity);
+  assert.deepEqual(identities.schema.map(field => field.type), ['Int32', 'Int32', 'Utf8', 'Int32', 'Utf8']);
+  assert.deepEqual(identities.rows, [{ a: 11, b: 22, quoted: 'quoted value', again: 11, literal: ':Key ?' }]);
+  assert.deepEqual((await read(
+    'DECLARE @local INT = :Key; SELECT @LOCAL AS localValue, :key AS marker', identity,
+  )).rows, [{ localValue: 11, marker: 22 }]);
+  assert.deepEqual((await read('SELECT :Key AS n LIMIT ALL OFFSET :skip', {
+    parameters: { type: 'namedParameterMapping', mapping: {
+      Key: { type: 'integer', value: 11 }, skip: { type: 'integer', value: 0 },
+    } },
+  })).rows, [{ n: 11 }]);
+  assert.deepEqual((await read('WITH sample AS (SELECT ? AS one) SELECT one, ? AS two FROM sample /* :unused */', {
+    parameters: { type: 'unnamedParameterValues', values: [{ type: 'integer', value: 10 }, { type: 'integer', value: 20 }] },
+  })).rows, [{ one: 10, two: 20 }]);
+
+  const unboundOrMixed: [string, Bindings][] = [
+    ['SELECT :KEY', identity],
+    ['SELECT :missing', {}],
+    ['SELECT ?, ?', { parameters: { type: 'unnamedParameterValues', values: [{ type: 'integer', value: 1 }] } }],
+    ['SELECT :Key, ?', identity],
+  ];
+  for (const [query, options] of unboundOrMixed) {
+    await assert.rejects(call(query, options), { statusCode: 400, errorName: 'QueryParseError' });
+  }
+  await assert.rejects(call('SELECT ?', {
+    parameters: { type: 'namedParameterMapping', mapping: { ['\0' + '0']: { type: 'integer', value: 1 } } },
+  }), { statusCode: 400, errorName: 'InvalidSqlQueryParameter' });
+
+  const invalidPagination: ParameterValue[] = [
+    { type: 'null' }, { type: 'boolean', value: true }, { type: 'string', value: '1' },
+    { type: 'short', value: 1 }, { type: 'long', value: '1' }, { type: 'double', value: 1 },
+    { type: 'integer', value: -1 },
+  ];
+  for (const value of invalidPagination) {
+    const parameters: Bindings['parameters'] = { type: 'unnamedParameterValues', values: [value] };
+    await assert.rejects(call('SELECT 1 LIMIT ?', { parameters }), { statusCode: 400, errorName: 'QueryParseError' });
+    await assert.rejects(call('SELECT 1 OFFSET ?', { parameters, dryRun: true }), {
+      statusCode: 400, errorName: 'QueryParseError',
+    });
+  }
+
+  const sequence = `WITH sequence AS (
+    SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5
+  ) SELECT n FROM sequence ORDER BY n`;
+  const computed = await read(sequence + " OFFSET (:skip + LENGTH('🍎')) LIMIT (CAST(:take AS INT) + 1)", {
+    parameters: { type: 'namedParameterMapping', mapping: {
+      skip: { type: 'integer', value: 1 }, take: { type: 'short', value: 1 },
+    } },
+  });
+  assert.deepEqual(computed.rows, [{ n: 2 }, { n: 3 }]);
+  assert.equal(computed.schema[0].type, 'Int32');
+  assert.deepEqual((await read(sequence + " LIMIT LENGTH('SPARK')", {})).rows.map(row => row.n), [0, 1, 2, 3, 4]);
+  assert.deepEqual((await read(sequence + ' LIMIT CASE WHEN 2 > 1 THEN COALESCE(CAST(NULL AS INT), 2) ELSE 4 END', {})).rows,
+    [{ n: 0 }, { n: 1 }]);
+  assert.deepEqual((await read(sequence + " LIMIT ABS(-3) - 1 OFFSET MONTH(DATE '2024-02-01')", {})).rows,
+    [{ n: 2 }, { n: 3 }]);
+  assert.deepEqual((await read('SELECT 1 AS n UNION ALL SELECT 2 ORDER BY n OFFSET (1 + 0) LIMIT (2 - 1)', {})).rows,
+    [{ n: 2 }]);
+  assert.deepEqual((await read('DECLARE @pad INT = :base; SELECT 1 AS n LIMIT @PAD + 1', {
+    parameters: { type: 'namedParameterMapping', mapping: { base: { type: 'integer', value: 1 } } },
+  })).rows, [{ n: 1 }]);
+  assert.deepEqual((await read(sequence + ' LIMIT (1 + ?) OFFSET ?', {
+    parameters: { type: 'unnamedParameterValues', values: [{ type: 'integer', value: 1 }, { type: 'integer', value: 2 }] },
+  })).rows, [{ n: 2 }, { n: 3 }]);
+
+  const invalidExpressions = [
+    sequence + ' LIMIT ABS(n)',
+    sequence + ' OFFSET (SELECT 1)',
+    'SELECT 1 LIMIT (2 - 3)',
+    'SELECT 1 LIMIT CAST(NULL AS INT)',
+    'SELECT 1 LIMIT 1L + 1',
+    'SELECT 1 LIMIT (1 / 1)',
+    'SELECT 1 LIMIT (2147483647 + 1) - 2147483647',
+    'SELECT 1 LIMIT ABS(-2147483648) - 2147483647',
+    'SELECT 1 OFFSET (4500 * 2) LIMIT (1000 + 1000)',
+  ];
+  for (const dryRun of [true, false]) {
+    for (const query of invalidExpressions) {
+      await assert.rejects(call(query, { rowLimit: 1, dryRun }), { statusCode: 400, errorName: 'QueryParseError' });
+    }
+  }
+  const validation = await read(sequence + ' LIMIT (2 * 2) OFFSET (3 - 2)', { dryRun: true });
+  assert.equal(validation.rowCount, 0);
+
   const exact = await read('SELECT ? AS values', { parameters: { type: 'unnamedParameterValues', values: [{
     type: 'list', elementType: { type: 'decimal', precision: 8, scale: 3 },
     values: [{ type: 'decimal', value: '1.2' }],
   }] } });
   assert.deepEqual(exact.rows, [{ values: ['1.200'] }]);
+
+  const windowQuery = `
+    WITH samples AS (
+      SELECT 1 AS id, CAST(11 AS SMALLINT) AS value
+      UNION ALL SELECT 2, CAST(NULL AS SMALLINT)
+      UNION ALL SELECT 3, CAST(33 AS SMALLINT)
+      UNION ALL SELECT 4, CAST(44 AS SMALLINT)
+    )
+    SELECT id,
+      NTH_VALUE(value, :position) RESPECT NULLS OVER (ORDER BY id) AS respecting,
+      NTH_VALUE(value, :position) IGNORE NULLS OVER (ORDER BY id) AS ignoring,
+      NTH_VALUE(value, 1 + 1, TRUE) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING) AS moving,
+      NTH_VALUE(value, 2) OVER (ORDER BY id ROWS BETWEEN 1 FOLLOWING AND 2 FOLLOWING) AS following
+    FROM samples ORDER BY id`;
+  const windowOptions: Bindings = { parameters: {
+    type: 'namedParameterMapping', mapping: { position: { type: 'integer', value: 2 } },
+  } };
+  const windowed = await read(windowQuery, windowOptions);
+  assert.deepEqual(windowed.schema.slice(1).map(field => field.type), ['Int16', 'Int16', 'Int16', 'Int16']);
+  assert.deepEqual(windowed.rows, [
+    { id: 1, respecting: null, ignoring: null, moving: null, following: 33 },
+    { id: 2, respecting: null, ignoring: null, moving: 33, following: 44 },
+    { id: 3, respecting: null, ignoring: 33, moving: 44, following: null },
+    { id: 4, respecting: null, ignoring: 33, moving: 44, following: null },
+  ]);
+  assert.equal((await read(windowQuery, { ...windowOptions, dryRun: true })).rowCount, 0);
+  await assert.rejects(call('SELECT NTH_VALUE(1, :position) OVER (ORDER BY 1)', {
+    dryRun: true, parameters: { type: 'namedParameterMapping', mapping: { position: { type: 'integer', value: 0 } } },
+  }), { errorName: 'QueryParseError', statusCode: 400 });
+
+  const zoneLess = await read(`
+    SELECT TIMESTAMP_NTZ '1969-12-31 23:59:59.999999' AS civil,
+      TIMESTAMP '1969-12-31 23:59:59.999999Z' AS instant,
+      CAST('2024-03-10 02:30:00.123400+09:00' AS TIMESTAMP_NTZ) AS wall,
+      CAST(CAST(? AS TIMESTAMP) AS TIMESTAMP_NTZ) AS projected,
+      TRY_CAST('2024-02-30 00:00:00' AS TIMESTAMP_NTZ) AS invalid,
+      CAST(TIMESTAMP_NTZ '2024-03-10 02:30:00.123400' AS STRING) AS rendered,
+      CAST(HOUR(TIMESTAMP_NTZ '2024-03-10 02:30:00') AS INT) AS hour,
+      ARRAY(TIMESTAMP_NTZ '1970-01-01 00:00:00.000001', NULL) AS nested`, {
+    parameters: { type: 'unnamedParameterValues', values: [{ type: 'timestamp', value: '2024-03-10T02:30:00.123400+09:00' }] },
+  });
+  assert.deepEqual(zoneLess.schema.map(field => field.type), [
+    'TimestampMicrosecondNTZ', 'TimestampMicrosecond', 'TimestampMicrosecondNTZ', 'TimestampMicrosecondNTZ',
+    'TimestampMicrosecondNTZ', 'Utf8', 'Int32', 'List',
+  ]);
+  assert.equal(zoneLess.schema[7].children[0].type, 'TimestampMicrosecondNTZ');
+  assert.deepEqual(zoneLess.rows, [{
+    civil: '1969-12-31T23:59:59.999999', instant: '1969-12-31T23:59:59.999999Z', wall: '2024-03-10T02:30:00.123400',
+    projected: '2024-03-09T17:30:00.123400', invalid: null, rendered: '2024-03-10 02:30:00.1234', hour: 2,
+    nested: ['1970-01-01T00:00:00.000001', null],
+  }]);
+
+  const orderedZoneLess = await read(`
+    WITH sample AS (
+      SELECT 1 AS id, TIMESTAMP_NTZ '1970-01-01 00:00:00.000002' AS local_time
+      UNION ALL SELECT 2, TIMESTAMP_NTZ '1969-12-31 23:59:59.999999+01:00'
+      UNION ALL SELECT 3, TIMESTAMP_NTZ '1970-01-01 00:00:00.000001'
+    )
+    SELECT id, local_time FROM sample
+    WHERE local_time <= TIMESTAMP_NTZ '1970-01-01 00:00:00.000001' ORDER BY local_time
+  `, {});
+  assert.deepEqual(orderedZoneLess.rows, [
+    { id: 2, local_time: '1969-12-31T23:59:59.999999' },
+    { id: 3, local_time: '1970-01-01T00:00:00.000001' },
+  ]);
+  assert.equal(orderedZoneLess.schema[1].type, 'TimestampMicrosecondNTZ');
+  assert.equal((await read("SELECT TIMESTAMP_NTZ '1970-01-01 00:00:00.000001' AS ntz WHERE FALSE", {})).schema[0].type,
+    'TimestampMicrosecondNTZ');
+  await assert.rejects(call("SELECT TIMESTAMP_NTZ '2024-02-30 00:00:00'", { dryRun: true }), { errorName: 'QueryParseError' });
 
   const invalid: ParameterValue[] = [
     { type: 'date', value: '2023-02-29' },
@@ -75,4 +236,38 @@ export async function assertOntologySqlParameterTransport(call: Call) {
   for (const item of invalid) await assert.rejects(call('SELECT ?', {
     parameters: { type: 'unnamedParameterValues', values: [item] },
   }), { errorName: 'InvalidSqlQueryParameter' });
+}
+
+export async function assertOntologySqlMediaNegotiation(
+  call: (accept: string | undefined, query: string) => Promise<Response>,
+) {
+  const cases: [string | undefined, string][] = [
+    [undefined, ARROW_IPC_MIME],
+    ['*/*', ARROW_IPC_MIME],
+    ['application/json', ARROW_IPC_MIME],
+    [ARROW_IPC_MIME, ARROW_IPC_MIME],
+    ['Application/Octet-Stream', FOUNDRY_SQL_BINARY_MIME],
+    ['application/octet-stream;q=0.4, application/*;q=0.7', ARROW_IPC_MIME],
+    [ARROW_IPC_MIME + ';q=0, */*;q=0.5', FOUNDRY_SQL_BINARY_MIME],
+    [ARROW_IPC_MIME + ';q=0.4, application/octet-stream;q=0.8', FOUNDRY_SQL_BINARY_MIME],
+    ['application/octet-stream;version="a,b;c", ' + ARROW_IPC_MIME, ARROW_IPC_MIME],
+  ];
+  let reference: Uint8Array | undefined;
+  for (const [accept, mime] of cases) {
+    const response = await call(accept, 'SELECT 41 AS value');
+    assert.equal(response.status, 200, accept);
+    assert.equal(response.headers.get('content-type'), mime, accept);
+    assert.match(response.headers.get('vary') ?? '', /\bAccept\b/i);
+    assert.match(response.headers.get('vary') ?? '', /\bOrigin\b/i);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    reference ??= bytes;
+    assert.deepEqual(bytes, reference);
+    assert.deepEqual(decodeArrowIpcStream(bytes).rows, [{ value: 41 }]);
+  }
+
+  const error = await call(FOUNDRY_SQL_BINARY_MIME, 'SELECT 1 + ');
+  assert.equal(error.status, 400);
+  assert.match(error.headers.get('content-type') ?? '', /^application\/json/);
+  assert.equal((await error.json()).errorName, 'QueryParseError');
 }

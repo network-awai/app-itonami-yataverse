@@ -62,12 +62,13 @@ function diff(before: Map<string, Member>, after: Map<string, Member>) {
 }
 
 export function serveScenarioSubscriptions({
-  protocol, urlScope, urlBranch, mainScope, expiresAt, now, linkStream, readView, resolveObjectSet, connect,
+  protocol, urlScope, urlBranch, mainScope, expiresAt, now, linkStream, readView, resolveObjectSet, connect, verifyActivity,
 }: {
   protocol?: string; urlScope: string | null; urlBranch: string | null;
   mainScope: string;
   expiresAt: number; now: () => Date; linkStream: boolean; readView: ReadView;
   resolveObjectSet: (objectSet: Json) => Promise<Json>; connect: RevisionFeed;
+  verifyActivity?: () => Promise<boolean>;
 }): Response {
   const { 0: client, 1: socket } = new WebSocketPair();
   const feeds = new Map<string, WebSocket>();
@@ -106,11 +107,19 @@ export function serveScenarioSubscriptions({
         close(1008, 'Access token expired');
         return;
       }
+      if (verifyActivity && !await stillAuthorized()) return;
       await work();
     }).catch(() => close(1013, 'Subscription resynchronization required'));
   }
 
-  function send(message: Json) {
+  async function stillAuthorized() {
+    if (await verifyActivity!()) return true;
+    close(1008, 'Access token revoked');
+    return false;
+  }
+
+  async function send(message: Json) {
+    if (verifyActivity && !await stillAuthorized()) return;
     if (closed || socket.readyState !== 1) return;
     if (now().getTime() >= expiresAt) {
       close(1008, 'Access token expired');
@@ -133,7 +142,7 @@ export function serveScenarioSubscriptions({
         if (sub.rid !== rid || closed) continue;
         try {
           const updates = await sub.refresh();
-          if (updates.length) send({ type: linkStream ? 'updates' : 'objectSetChanged', id: sub.id, updates });
+          if (updates.length) await send({ type: linkStream ? 'updates' : 'objectSetChanged', id: sub.id, updates });
         } catch (failure) {
           if (!(failure instanceof StoreError)) throw failure;
           if (failure.errorName === 'SubscriptionViewChanged') {
@@ -142,7 +151,7 @@ export function serveScenarioSubscriptions({
           }
           if (![403, 404, 451].includes(failure.status)) throw failure;
           subscriptions = subscriptions.filter(active => active !== sub);
-          send({ type: 'subscriptionClosed', id: sub.id, cause: { type: 'error', error: failure.errorName, args: [] } });
+          await send({ type: 'subscriptionClosed', id: sub.id, cause: { type: 'error', error: failure.errorName, args: [] } });
         }
       }
       const feed = feeds.get(rid);
@@ -229,9 +238,9 @@ export function serveScenarioSubscriptions({
     const previous = subscriptions;
     subscriptions = next;
     for (const [rid, feed] of feeds) if (!activeRids.has(rid)) disconnectFeed(rid, feed);
-    send({ type: 'subscribeResponses', id: message.id, responses });
+    await send({ type: 'subscribeResponses', id: message.id, responses });
     for (const sub of previous) {
-      if (!activeKeys.has(sub.key)) send({ type: 'subscriptionClosed', id: sub.id, cause: { type: 'reason', reason: 'USER_CLOSED' } });
+      if (!activeKeys.has(sub.key)) await send({ type: 'subscriptionClosed', id: sub.id, cause: { type: 'reason', reason: 'USER_CLOSED' } });
     }
   }
 

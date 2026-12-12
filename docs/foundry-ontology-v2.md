@@ -93,6 +93,212 @@ the one-time PKCE code exchange for the configured application origin. The
 callback and the access token use the issuer `https://yataverse.com/multipass`.
 Refresh tokens and token revocation require additional support.
 
+## Restricted Developer Console clients
+
+For a public browser client, use the same restricted operation policy with
+the client ID registered in Authn's `YATAVERSE_OAUTH_RESTRICTED_BROWSER_CLIENTS`
+registry. Configure its origin for browser requests. The browser may request
+Ontology, Admin and Dataset read scopes through the Multipass S256 flow.
+It may also request `api:use-sql-queries-execute` with Ontology read.
+Yataverse checks the signed client and the live Authn grant on each API
+request, then applies the existing data permissions of the signed-in user.
+
+Authn can issue restricted client-credentials tokens for
+`api:use-ontologies-read`, `api:use-ontologies-write`, `api:use-admin-read`
+and `api:use-datasets-read`, along with the SQL scopes below. The Worker verifies the signed restricted client
+claim and matches the request against the same client's
+`FOUNDRY_RESTRICTED_CLIENT_OPERATIONS` binding. For example:
+
+```json
+[
+  {
+    "clientId": "orders-reader",
+    "operations": [
+      { "method": "GET", "path": "/api/v2/admin/users/getCurrent" },
+      { "method": "GET", "path": "/api/v2/ontologies/pilot/objectTypes/Order/fullMetadata" },
+      { "method": "POST", "path": "/api/v2/ontologies/pilot/objectSets/loadObjects" },
+      { "method": "GET", "path": "/api/v2/datasets/ri.foundry.main.dataset.00000000-0000-4000-8000-000000000001" }
+    ]
+  }
+]
+```
+
+Use the exact method and concrete pathname the SDK sends, including any
+metadata operation the SDK uses to resolve a type before querying it. The
+policy covers supported public Ontology metadata, object and Object Set reads,
+Admin reads, and Dataset detail and schema reads. The existing snapshot,
+Dataset and Admin grants still determine which data the authenticated client
+can see. A missing operation grant, cross-namespace scope, Conjure call or
+WebSocket subscription returns `ApiUsageDenied`. Scope and grant denials
+are independent of the resource permissions. Use a fresh client ID when
+configuring this mode.
+
+Ontology Actions require both Ontology scopes, plus the exact
+`POST /api/v2/ontologies/{ontology}/actions/{action}/apply` or `applyBatch`
+path in the restricted policy. Main writeback also requires the configured
+main-writer identity. Scenario operations still check Scenario ownership and
+snapshot permissions. Scenario creation and rebase require both scopes.
+For Scenario reads and rebase, a grant can use `{scenarioRid}` as one path
+segment immediately after `/scenarios/`. Each remaining segment identifies
+the operation and any concrete resource names. The same checks apply to
+validation-only requests.
+
+SQL operations use the following restricted scopes and separate operation
+grants. For `getStatus`, `getResults` and `cancel`, use `{sqlQueryId}` in the
+position shown to grant the operation across submitted queries.
+
+| Operation | Method and path | Scope |
+| --- | --- | --- |
+| Ontology SQL | `POST /api/v2/sqlQueries/executeOntology` | `api:use-ontologies-read` and `api:use-sql-queries-execute` |
+| Submit Dataset SQL | `POST /api/v2/sqlQueries/execute` | `api:use-sql-queries-execute` |
+| Query status | `GET /api/v2/sqlQueries/{sqlQueryId}/getStatus` | `api:use-sql-queries-read` |
+| Query results | `GET /api/v2/sqlQueries/{sqlQueryId}/getResults` | `api:use-sql-queries-read` |
+| Cancel a query | `POST /api/v2/sqlQueries/{sqlQueryId}/cancel` | `api:use-sql-queries-execute` |
+
+Browser grants can use synchronous Ontology SQL. Saved Dataset queries use
+confidential credentials. They support Dataset inputs and SELECTs with no
+inputs. The Worker applies ownership and rechecks all referenced Dataset
+inputs before releasing a saved result. Deploy the updated execution
+coordinator alongside the Worker when async SQL is enabled. Its scope
+validator accepts an empty Dataset input list for source-free queries.
+
+### Function resource grants
+
+For a restricted application, add `functionRids` to its operation policy
+entry. A function is visible or executable only if its selected RID appears
+in this list. The policy filters named metadata, RID lookups, batches,
+Ontology Query Type listings and the Query Types in full Ontology metadata.
+The same RID check applies to built-in, hosted and published SQL functions.
+Value Type metadata retains its exact path and Functions read scope.
+
+Use `api:use-functions-read` for Functions metadata and
+`api:use-functions-execute` for synchronous, asynchronous and streaming
+execution. Explicitly grant each method and path the SDK calls. Generated
+OSDK clients can load `/api/v2/ontologies/{ontology}/queryTypes/{queryApiName}`
+before executing a query. Ontology Query routes use
+`api:use-ontologies-read` and the same Function RID grant. Browser grants
+can use this Ontology Query path.
+
+For asynchronous result retrieval and cancellation, configure
+`POST /api/v2/functions/executions/{executionId}/getResult` and
+`POST /api/v2/functions/executions/{executionId}/cancel`.
+Yataverse checks the execution owner and current Function RID grant.
+Deploy the updated execution coordinator alongside the Worker when using
+remote Function executions. The new coordinator RPCs enforce RID access
+before returning status or canceling an execution.
+
+### Generated Agent and model permissions
+
+Restricted confidential clients can use `api:use-agents-read` for Agent
+definition versions, session metadata and state. Session creation and event
+delivery require `api:use-agents-write`. Add each Agent API name to
+`agentApiNames` in the client's operation policy. The name is scoped to the
+Worker's configured Ontology, and existing Agent readers and writers grant
+access to the authenticated identity. The Worker checks the policy again
+when accessing a stored session. Grant a dynamic session path through the
+single `{agentSessionId}` segment in the operation policy.
+
+For `api:use-language-models-execute`, grant the exact
+`POST /api/v2/llm/proxy/openai/v1/chat/completions` operation. The Worker
+also matches the authenticated caller and model in `FOUNDRY_LMS_ROUTES`
+and checks project attribution before forwarding the request. Standalone
+LMS callers continue to use their configured model grants. Model selection
+and attribution are governed by the same model registry for both modes.
+
+## Platform Admin user reads
+
+The Worker recognizes these Foundry SDK routes under `/api/v2/admin/users`:
+
+- `GET /getCurrent` returns the caller's current user.
+- `GET /{userId}` returns a visible user of the requested status.
+- `GET /api/v2/admin/users` lists visible users and accepts `include`, `pageSize` and `pageToken`.
+- `GET /{userId}/getMarkings` returns the configured membership view for an authorized user.
+
+Each request requires a verified access token with `api:admin-read` and an exact
+issuer, subject and client ID match in the operator's directory projection.
+Supply that projection via the private Worker binding
+`FOUNDRY_ADMIN_USER_DIRECTORY`. Its `users` array contains entries with a
+Foundry-shaped `profile` and optional `markings` array. Each profile supplies
+`id`, `username`, `realm`, `status` and `attributes` using authoritative
+directory values. A `readers` entry contains `issuer`, `subject`, `clientId`,
+optional `currentUserId`, visible user IDs in `users`, and the user IDs whose
+membership can be read in `markingUsers`. Empty membership requires an
+explicit empty `markings` array in the corresponding user entry.
+
+Listing tokens are scoped to the caller, request and directory revision.
+An unavailable or invalid projection returns `AdminApiUnavailable`. An
+explicitly registered Multipass browser client can request Admin read with the
+ontology read scope after consent when Authn enables
+`YATAVERSE_OAUTH_BROWSER_ALLOW_ADMIN=true`. Register the browser issuer
+`https://yataverse.com/multipass`, the Authn-issued subject and the public
+client ID together in the directory view. The Worker verifies grant status
+before serving Admin reads. App integrations continue to use the shared
+operation consent broker.
+
+[Foundry Admin Users API](https://www.palantir.com/docs/foundry/api/admin-v2-resources/users/get-current-user)
+
+## Platform Admin markings and CBAC
+
+The same Worker binding can contain a `markingDirectory` with Foundry-shaped
+`categories` and `markings` arrays. In each reader grant, `markingCategories`
+lists the categories visible to that issuer, subject and client. A category's
+`markings` array must match the member records in the directory. Both list
+routes support marking type, deleted-record filtering and caller-bound
+pagination with a maximum page size of 100.
+
+For CBAC, a reader needs `cbac: true` and visibility of the applicable
+categories. A directory's `cbac` object supplies:
+
+- `implications`, a map from a classification marking ID to the markings it implies.
+- `restrictions`, a list of rules with `whenAll` marking IDs, `disallow` marking
+  IDs and `requireAny` groups. An active group requires at least one of its IDs
+  in the request.
+- `banners`, keyed by `PORTION_MARKING` or `BANNER_LINE`. Each layout has ordered
+  `groups`, a layout `join` string, an `emptyLabel` and ordered `styles`. A group
+  supplies `categoryId`, a map of marking IDs to `labels` in display order,
+  `join` and optional `prefix` and `suffix`. A style supplies `whenAll`,
+  `textColor` and `backgroundColors`. The first matching style is used.
+
+The restrictions endpoint needs `preview=true` and an explicit membership
+list for the caller's current user. It evaluates conjunctions across
+categories and disjunctions within the categories configured for OR. The
+response reports classification validity and caller membership separately.
+Configure rules and rendering from the institution's policy. An absent
+CBAC policy returns `CbacUnavailable`. The Admin API rejects classifications
+that would disclose markings outside the caller's catalog view.
+
+[Foundry Markings](https://www.palantir.com/docs/foundry/api/admin-v2-resources/markings/list-markings)
+· [Foundry CBAC banner](https://www.palantir.com/docs/foundry/api/admin-v2-resources/cbac-banners/get-cbac-banner)
+· [Foundry CBAC restrictions](https://www.palantir.com/docs/foundry/api/admin-v2-resources/cbac-marking-restrictions-objects/get-cbac-marking-restrictions)
+
+## AIP Chat Completions
+
+Official AIP `generateText` and `streamText` use
+`POST /api/v2/llm/proxy/openai/v1/chat/completions`. Yataverse requires a
+verified access token with `api:use-language-models-execute`. Supply the private
+`FOUNDRY_LMS_ROUTES` array with entries containing the API-facing `model`,
+`upstreamModel`, and a `grants` array. Each grant names an `issuer`,
+`subject`, and `clientId`. Its optional `attribution` array names the project
+RIDs the caller can use. Model API names and registered model RIDs are matched
+exactly against the configured entries.
+
+Bind `FOUNDRY_LMS_UPSTREAM` to the authorized OpenAI-compatible inference
+service. The binding receives requests at
+`https://api.murakumo.cloud/v1/chat/completions`. An optional
+`FOUNDRY_LMS_UPSTREAM_BEARER` secret supplies the downstream service's own
+credential. Yataverse sends the authorized request fields and maps the model
+identifier. JSON responses and server-sent events pass through with cache
+control set to `no-store`. Request and response lifetimes follow the caller's
+connection. Request JSON is bounded to 16 MiB.
+
+The existing Authn registration needs a grant for the LMS scope, and the
+deployment needs a separately provisioned and authorized inference service
+binding and model catalog. End-user app integrations use the shared
+operation consent broker.
+
+[Foundry Chat Completions API](https://www.palantir.com/docs/foundry/api/v1/llm-apis/models/openai-chat-completions-proxy)
+· [Kotoba end-user app environment](https://github.com/kotoba-lang/kotoba/blob/main/lib/kotoba.wasmWebcomponent/docs/app-environment-contract.md)
+
 ## Additional OAuth snapshot
 
 An operator can publish reviewed public CARs by listing their exact CIDs in
@@ -1226,3 +1432,233 @@ With both settings absent, newly submitted executions use the local registry.
 Configure both values together to enable the shared registry. A configured but
 unreachable coordinator returns a service error. Select the shared registry
 before serving new submissions through multiple instances.
+
+## AIP Chatbot Studio sessions
+
+The preview session API uses `@osdk/foundry.aipagents` and the
+`/api/v2/aipAgents/agents/{agentRid}/sessions` prefix. The current
+implementation accepts the following requests with `preview=true`:
+
+| Method | Suffix | Operation |
+| --- | --- | --- |
+| GET | | List the caller's sessions |
+| POST | | Create a session for a configured agent version |
+| GET | `/{sessionRid}` | Read session metadata |
+| DELETE | `/{sessionRid}` | Delete the caller's session |
+| GET | `/{sessionRid}/content` | Read completed exchanges in order |
+| PUT | `/{sessionRid}/updateTitle` | Set a custom title |
+| POST | `/{sessionRid}/blockingContinue` | Generate a complete Markdown reply |
+| POST | `/{sessionRid}/streamingContinue` | Stream Markdown as UTF-8 bytes |
+| POST | `/{sessionRid}/cancel` | Remove or replace an in-flight exchange |
+| PUT | `/{sessionRid}/ragContext` | Retrieve relevant context through configured query Functions |
+| GET | `/{sessionRid}/sessionTraces/{sessionTraceId}` | Poll a trace and its retrieved context |
+
+The catalogue operations use `GET /api/v2/aipAgents/agents/{agentRid}`,
+`GET /api/v2/aipAgents/agents/{agentRid}/agentVersions`, and
+`GET /api/v2/aipAgents/agents/{agentRid}/agentVersions/{agentVersionString}`.
+The list at `GET /api/v2/aipAgents/agents/allSessions` requires the write
+scope and returns only the caller's sessions for agents the caller can read.
+
+Register confidential clients with `api:aip-agents-read` and
+`api:aip-agents-write` as needed. Restricted confidential clients use
+`api:use-aip-agents-read` and `api:use-aip-agents-write`. In the restricted
+operation list, use the exact configured agent RID in the path. Session
+routes accept the literal `{sessionRid}`, version detail supports
+`{agentVersionString}`, and the trace route also accepts `{sessionTraceId}`.
+Allow `/api/v2/aipAgents/agents/allSessions` as its own operation.
+
+Configure `FOUNDRY_AIP_STUDIO_AGENTS` as a JSON array of entries with
+`rid`, `latestVersion`, `versions`, `readers`, and `writers`. Each version
+has a `major.minor` version string, a `model` from `FOUNDRY_LMS_ROUTES`,
+and optional `instructions` and `metadata`. Agent-level metadata supplies
+defaults for versions. Metadata contains `displayName`, `suggestedPrompts`,
+and optionally `description` and `inputPlaceholder`. Principal entries identify `issuer`, `subject`, and
+`clientId`. A model call also requires that principal's existing model
+grant and the existing upstream model configuration.
+
+Enable the node execution coordinator described above and upgrade it with
+the Worker. Set `FOUNDRY_AIP_STUDIO_SESSION_KEY` to a dedicated 32-byte
+base64url secret shared by the Workers that serve those sessions. The
+Worker encrypts each caller's session records before it sends them to the
+node's SQLite store. Session access is partitioned by agent, issuer, user,
+and OAuth client. Session records expire after 24 hours of inactivity.
+The coordinator uses a revision check to prevent concurrent updates from
+overwriting one another.
+
+A version can declare `READ_ONLY` and `READ_WRITE` parameters of type
+`string` or `objectSet`. String variables can have defaults. Declare the
+allowed object types in `expectedObjectTypes` for an object-set variable.
+A source may set `outputParameter` to a writable variable of the matching
+type. Context Functions produce string outputs, and Ontology sources
+produce object-set outputs.
+
+List parameters in the version's `updateVariables` array to let the model
+call the application variable update tool. This tool accepts a new string
+or a list of RIDs of the allowed types from the current Ontology context.
+The model receives the tool result and continues the conversation. Successful
+updates are returned in `parameterUpdates` when the exchange completes.
+For a streaming request, read the completed exchange through `Contents.get`.
+The session trace records tool calls and outcomes. A read of the context
+endpoint, canceled exchange, or failed model response publishes no updates.
+
+Object-set output is a temporary Object Set RID bound to the issuer,
+subject, OAuth client, and Ontology. The restriction policy can explicitly
+permit `GET /api/v2/ontologies/{ontology}/objectSets/{objectSetRid}`. The
+definition and subsequent Object Sets loading apply current Ontology access.
+
+For Ontology context, add `objectSources` entries with `objectType` and
+optional `objectSet`, `properties`, `limit`, and `parameter`. A source
+starts with the whole type or its configured Object Set. If it names an
+object-set variable, the source intersects that input with the configured
+set. The caller supplies the active Ontology RID or API name in the
+variable. The result uses the caller's authorized default-branch snapshot.
+Restricted clients also need the Ontology read scope and permission for the
+corresponding `POST /api/v2/ontologies/{ontology}/objectSets/loadObjects`
+operation. The session records object and property RIDs. History and trace
+requests check current access before returning those RIDs.
+
+For Function-backed context, add `contextFunctions` entries with `apiName`,
+`functionRid`, and `functionVersion`. Register the exact function in the
+Worker entry point through `createWorker({ functions })`. The function
+receives `userInput` (text), `parameterInputs` (typed variables), and
+`caller` (verified issuer, subject, and OAuth client). Use the caller to
+enforce access to source records when retrieving context. The function
+returns the retrieved prompt as a string, with the empty string for no
+match. Restricted clients must also have each context Function RID in
+their `functionRids` grant.
+
+The model adapter automatically runs configured retrieval. It accepts
+`functionRetrievedContext` overrides for permitted Function versions and
+`objectContext` overrides for objects and properties still allowed by the
+configured source and current grants. It sends selected property values
+to the model and stores their RIDs with the exchange. Client-supplied
+object-set selectors are evaluated by the Ontology and the model receives
+the authorized projection.
+
+For semantic retrieval, add `semanticSearch: { property, similarityThreshold? }`
+to the source. It ranks the authorized, filtered Object Set using that vector
+property and returns up to the source's `limit` results. Only the user
+message is sent for embedding. Context overrides and history recheck the
+allowed objects without generating another embedding.
+
+### Embedding service
+
+The public endpoint is `POST /api/v2/llm/proxy/openai/v1/embeddings`.
+It forwards OpenAI-compatible embedding requests through the
+`FOUNDRY_LMS_EMBEDDING_UPSTREAM` service binding, which must handle
+`/v1/embeddings`. Set the per-model upstream name and principal grants in
+`FOUNDRY_LMS_EMBEDDING_ROUTES`. If the binding requires server-side
+authentication, use `FOUNDRY_LMS_EMBEDDING_UPSTREAM_BEARER`. Clients of
+the public proxy need `api:use-language-models-execute`. A restricted
+client must also be allowed to invoke the specific proxy path.
+
+The CAR Object Set routes also accept OSDK `nearestNeighbors()` with a
+text query. For each vector property, configure a
+`FOUNDRY_VECTOR_EMBEDDING_MODELS` entry with `objectType`, `property`,
+and the public `model` RID. It must identify the same embedding model
+used to generate the stored vectors. If the property declares a model
+RID, the explicit configuration must agree. Internal search also checks
+the caller's model grant. It validates the returned vector dimension
+before running the same metric and relevance ordering as numeric queries.
+
+### PDF document context
+
+Set the agent version's `documentContext.documents` to a list of
+`{ mediaSetRid, mediaItemRid }` references to native PDFs. Use
+`mode: fullText` to supply all embedded page text, or
+`mode: relevantChunks` with `embeddingModel` to rank page chunks by
+similarity to the user's message. Chunk settings are `chunkSize`,
+`overlap`, and `limit`. They default to 4,096 characters, 512 characters
+of overlap, and five passages. The Worker keeps page boundaries for
+citations. It accepts up to eight PDFs, 8 MiB and 128 pages per PDF,
+and 64 candidate chunks.
+
+The Worker opens each document through the existing Media Set content
+operation using the caller's identity. A standalone client needs
+`api:mediasets-read`. A restricted confidential client needs
+`api:use-mediasets-read` and the exact GET content operation for each
+document. Every source must pass authorization before the Worker sends
+any document passage to the embedding model. Each exchange reads the
+source again.
+
+Continuations send selected passages to the model with
+`mediaSetKey`, `mediaItemKey`, and page citations. The published RAG
+response and context override types carry Ontology and Function contexts.
+Document passages go to generation directly, while any citations the model
+generates are preserved in its Markdown response.
+
+### Function tools
+
+Configure `functionTools` on an agent version. Each entry identifies a
+hosted Function registered through `createWorker({ functions })` by
+`apiName` and `functionRid`. Set `functionVersion` to pin the release, or
+omit it to select the latest semantic version. Set `ontology` to the
+configured Ontology RID or API name for an ontology-scoped query. For
+example:
+
+```json
+{
+  "apiName": "quoteOrder",
+  "functionRid": "ri.function-registry.main.function.quote-order",
+  "functionVersion": "1.0.0",
+  "parametersFromVariables": { "orderId": "selectedOrder" }
+}
+```
+
+Native model tool calls use the published Function's input declaration.
+The Worker accepts scalar and bounded array or set arguments and validates
+them before execution. `parametersFromVariables` binds an existing string
+application variable without letting the model replace that argument.
+Function tool results can share a trace group with application variable
+updates. The SDK trace returns string inputs and outputs using the
+documented `FUNCTION` tool metadata. The model receives the result for
+the next generation round. Tool arguments and results are each capped at
+8 KiB. Failures supply a correction without the underlying exception.
+
+A caller needs the existing Function execution permission. Global
+Functions use `POST /api/v2/functions/queries/{apiName}/execute` and the
+Functions execute scope. Ontology-scoped Functions use
+`POST /api/v2/ontologies/{ontology}/queries/{apiName}/execute` and the
+Ontology read scope. Restricted clients need permission for the exact
+operation in addition to the Studio continuation and scope. Applicable
+Function RID grants must permit the resource. A caller lacking permission
+will not receive the Function as a model tool. Trace readback rechecks
+access to the executed Function version for each recorded call.
+
+See [Palantir Studio tools](https://www.palantir.com/docs/foundry/chatbot-studio/tools)
+and [application variables](https://www.palantir.com/docs/foundry/chatbot-studio/application-state).
+
+
+### Object Query tools
+
+Configure `objectQuery.sources` on an agent version. A source declares its
+`objectType`, the list of exposed `properties`, and optional outbound
+`links`. The model can filter and project those properties, apply Foundry
+aggregations and groupings, or follow a configured link to another configured
+object type. Each traversal hop may have its own filter. The Worker evaluates
+the query against the caller's authorized Ontology view, including object,
+property, and link access. It supports up to three link hops, eight metrics,
+and three grouping expressions per tool call. A listing returns up to the
+source's `limit` of 1–32 objects (default 10).
+
+A restricted caller needs the Ontology read scope and the corresponding
+`POST /api/v2/ontologies/{ontology}/objectSets/loadObjects` or
+`POST /api/v2/ontologies/{ontology}/objectSets/aggregate` operation grant.
+Listing and aggregation require their own operation permissions. The model
+can only receive options for permitted operations.
+
+Set a source's `outputParameter` to a `READ_WRITE` object-set variable
+that accepts its object type. A successful listing, including the result
+of a traversal to that source, records the returned set. If a response
+contains multiple listings for the same variable, the last successful
+listing in the order of model tool calls determines that variable's
+value. The variable is published when generation completes. Reading the
+temporary Object Set applies current visibility. Aggregations do not set
+the object-set variable.
+
+The Studio SDK trace records `OBJECT_QUERY`, the operation, and a
+success result, a correction, or the temporary set RID for a mapped query.
+It omits row payloads, filter values, and aggregate values. The Worker
+rechecks the relevant operation permission when the SDK reads the trace.
+See [Palantir Studio tools](https://www.palantir.com/docs/foundry/chatbot-studio/tools)
+and [application variables](https://www.palantir.com/docs/foundry/chatbot-studio/application-state).

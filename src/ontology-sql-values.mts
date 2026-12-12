@@ -1,0 +1,91 @@
+import { castValue } from './ontology-sql-functions.mts';
+import { isSqlTimestampType } from './ontology-sql-datetime.mts';
+import { decimalType, isDecimalType } from './ontology-sql-decimal.mts';
+import { makeSqlMap } from './ontology-sql-map.mts';
+import { commonSqlType, mapOf, type ScalarArrowType, type SqlArrowType } from './ontology-sql-types.mts';
+
+type ErrorCtor = new (code: string, message: string) => Error;
+const integerPrecision = new Map<SqlArrowType, number>([['Int8', 3], ['Int16', 5], ['Int32', 10], ['Int64', 20]]);
+const castNames: Record<Exclude<ScalarArrowType, 'Null'>, string> = {
+  Utf8: 'STRING', Binary: 'BINARY', Bool: 'BOOLEAN', Int8: 'TINYINT', Int16: 'SMALLINT', Int32: 'INT',
+  Int64: 'BIGINT', Float32: 'FLOAT', Float64: 'DOUBLE', Date32: 'DATE',
+  TimestampMicrosecond: 'TIMESTAMP', TimestampMicrosecondNTZ: 'TIMESTAMP_NTZ',
+};
+
+export function commonInlineType(left: SqlArrowType, right: SqlArrowType): SqlArrowType | undefined {
+  if (left === right) return left;
+  if (left === 'Null') return right;
+  if (right === 'Null') return left;
+
+  if (left === 'Utf8' || right === 'Utf8') {
+    const other = left === 'Utf8' ? right : left;
+    if (integerPrecision.has(other)) return 'Int64';
+    if (isDecimalType(other) || other === 'Float32' || other === 'Float64') return 'Float64';
+    if (other === 'Binary' || other === 'Bool' || other === 'Date32' || isSqlTimestampType(other)) return other;
+    return undefined;
+  }
+  if ((left === 'Float32' && right === 'Int32') || (left === 'Int32' && right === 'Float32')) return 'Float64';
+  if (isDecimalType(left) || isDecimalType(right)) {
+    const other = isDecimalType(left) ? right : left;
+    if (other === 'Float32' || other === 'Float64') return 'Float64';
+    const precision = integerPrecision.get(other);
+    if (precision !== undefined) {
+      return commonSqlType(isDecimalType(left) ? left : right, decimalType(precision, 0));
+    }
+  }
+  if (left === 'Date32' && isSqlTimestampType(right)) return right;
+  if (right === 'Date32' && isSqlTimestampType(left)) return left;
+
+  if (typeof left === 'object' && typeof right === 'object') {
+    if (left.kind === 'List' && right.kind === 'List') {
+      const element = commonInlineType(left.element, right.element);
+      return element ? { kind: 'List', element } : undefined;
+    }
+    if (left.kind === 'Map' && right.kind === 'Map') {
+      return mapOf(commonInlineType(left.key, right.key), commonInlineType(left.value, right.value));
+    }
+    if (left.kind === 'Struct' && right.kind === 'Struct' && left.fields.length === right.fields.length) {
+      const fields = [];
+      for (const [index, field] of left.fields.entries()) {
+        const other = right.fields[index];
+        if (field.name.toLowerCase() !== other.name.toLowerCase()) return undefined;
+        const type = commonInlineType(field.type, other.type);
+        if (type === undefined) return undefined;
+        fields.push({ name: field.name, type });
+      }
+      return { kind: 'Struct', fields };
+    }
+  }
+  return commonSqlType(left, right);
+}
+
+export function castInlineValue(value: unknown, source: SqlArrowType | undefined, target: SqlArrowType, Error: ErrorCtor): unknown {
+  if (value == null || target === 'Null') return value ?? null;
+  if (typeof target === 'string') {
+    const converted = castValue(value, castNames[target], false, Error, source);
+    return target === 'Float32' ? Math.fround(converted) : converted;
+  }
+  if (target.kind === 'Decimal') {
+    return castValue(value, 'DECIMAL(' + target.precision + ',' + target.scale + ')', false, Error, source);
+  }
+  if (target.kind === 'List' && Array.isArray(value)) {
+    return value.map(item => castInlineValue(item, typeof source === 'object' && source.kind === 'List' ? source.element : undefined,
+      target.element, Error));
+  }
+  if (target.kind === 'Map' && value instanceof Map) {
+    const input = typeof source === 'object' && source.kind === 'Map' ? source : undefined;
+    return makeSqlMap(Array.from(value, ([key, item]) => [
+      castInlineValue(key, input?.key, target.key, Error),
+      castInlineValue(item, input?.value, target.value, Error),
+    ]), Error);
+  }
+  if (target.kind === 'Struct' && typeof value === 'object' && !Array.isArray(value)) {
+    const record = value as Record<string, unknown>;
+    const input = typeof source === 'object' && source.kind === 'Struct' ? source : undefined;
+    return Object.fromEntries(target.fields.map((field, index) => {
+      const original = input?.fields[index];
+      return [field.name, castInlineValue(record[original?.name ?? field.name], original?.type, field.type, Error)];
+    }));
+  }
+  throw new Error('sql-cast-error', 'could not convert an inline table value to its column type');
+}

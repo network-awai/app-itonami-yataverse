@@ -3,7 +3,7 @@
 
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { commonSqlType, mapOf, MAX_ARROW_NESTING, validStructFieldNames, type SqlArrowType } from './ontology-sql-types.mts';
-import { parseSqlTimestamp, SqlTimestamp } from './ontology-sql-datetime.mts';
+import { isSqlTimestampType, parseSqlTimestamp, SqlTimestamp } from './ontology-sql-datetime.mts';
 import { castDecimal, decimalType, SqlDecimal } from './ontology-sql-decimal.mts';
 import { checkSqlMapKey, sqlMapEntries, type SqlMapKey } from './ontology-sql-map.mts';
 import { stringifySqlJson } from './ontology-sql-int64.mts';
@@ -42,7 +42,7 @@ const MILLIS_PER_DAY = 86_400_000;
 const integerBits = new Map([['Int8', 8], ['Int16', 16], ['Int32', 32], ['Int64', 64]]);
 const fixedWidths = new Map([
   ['Int8', 1], ['Int16', 2], ['Int32', 4], ['Int64', 8],
-  ['Decimal', 16], ['Float32', 4], ['Float64', 8], ['Date32', 4], ['TimestampMicrosecond', 8],
+  ['Decimal', 16], ['Float32', 4], ['Float64', 8], ['Date32', 4], ['TimestampMicrosecond', 8], ['TimestampMicrosecondNTZ', 8],
 ]);
 
 const textEncoder = new TextEncoder();
@@ -310,7 +310,7 @@ function inferMapComponent(value: unknown, depth: number): SqlArrowType | undefi
   if (typeof value === 'boolean') return 'Bool';
   if (typeof value === 'bigint') return 'Int64';
   if (value instanceof SqlDecimal) return value.type;
-  if (value instanceof SqlTimestamp) return 'TimestampMicrosecond';
+  if (value instanceof SqlTimestamp) return value.type;
   if (typeof value === 'number') return Number.isSafeInteger(value) ? 'Int64' : 'Float64';
   if (value instanceof Map) {
     let key: SqlArrowType | undefined = 'Null';
@@ -448,12 +448,12 @@ function encodeSchemaMessageBytes(schemaFields) {
       b.startObject(1);
       b.addFieldInt16(0, 0, 1); // DateUnit.DAY, whose default is MILLISECOND
       typeTableOff = b.endObject();
-    } else if (f.type === 'TimestampMicrosecond') {
+    } else if (isSqlTimestampType(f.type)) {
       typeEnum = ARROW_TYPE_TIMESTAMP;
-      const timezone = b.createString('UTC');
+      const timezone = f.type === 'TimestampMicrosecond' ? b.createString('UTC') : null;
       b.startObject(2);
       b.addFieldInt16(0, TIME_UNIT_MICROSECOND, 0);
-      b.addFieldOffset(1, timezone);
+      if (timezone !== null) b.addFieldOffset(1, timezone);
       typeTableOff = b.endObject();
     } else if (f.type === 'List') {
       typeEnum = ARROW_TYPE_LIST;
@@ -559,8 +559,8 @@ function writeFixedValue(view, offset, field, value) {
     view.setInt32(offset, days, true);
     return;
   }
-  if (type === 'TimestampMicrosecond') {
-    const timestamp = parseSqlTimestamp(value);
+  if (isSqlTimestampType(type)) {
+    const timestamp = parseSqlTimestamp(value, type);
     if (!timestamp) throw new SqlError('sql-arrow-invalid-timestamp', 'result value is not a timestamp');
     view.setBigInt64(offset, timestamp.microsSinceEpoch, true);
     return;
@@ -590,7 +590,8 @@ function readFixedValue(view, offset, field) {
     case 'Float32': return view.getFloat32(offset, true);
     case 'Float64': return view.getFloat64(offset, true);
     case 'Date32': return new Date(view.getInt32(offset, true) * MILLIS_PER_DAY).toISOString().split('T', 1)[0];
-    case 'TimestampMicrosecond': {
+    case 'TimestampMicrosecond':
+    case 'TimestampMicrosecondNTZ': {
       const raw = view.getBigInt64(offset, true);
       const unit = field.timestampUnit ?? TIME_UNIT_MICROSECOND;
       if (unit === 3 && raw % 1_000n !== 0n) throw new Error('Arrow timestamp cannot be represented in microseconds');
@@ -598,7 +599,8 @@ function readFixedValue(view, offset, field) {
       const remainder = (micros % 1_000_000n + 1_000_000n) % 1_000_000n;
       const second = new Date(Number((micros - remainder) / 1_000n)).toISOString();
       const digits = remainder.toString().padStart(6, '0');
-      return `${second.slice(0, -4)}${digits.endsWith('000') ? digits.slice(0, 3) : digits}Z`;
+      const suffix = field.type === 'TimestampMicrosecondNTZ' ? '' : 'Z';
+      return `${second.slice(0, -4)}${digits.endsWith('000') ? digits.slice(0, 3) : digits}${suffix}`;
     }
   }
 }
@@ -654,7 +656,7 @@ function encodeRecordBatchMessage(schemaFields, rows) {
       const view = new DataView(offsets.buffer);
       const elements = [];
       const map = field.type === 'Map' ? mapFields(field.children) : undefined;
-      const timestamp = map?.key.type === 'TimestampMicrosecond' ? new DataView(new ArrayBuffer(8)) : undefined;
+      const timestamp = isSqlTimestampType(map?.key.type) ? new DataView(new ArrayBuffer(8)) : undefined;
       for (let i = 0; i < length; i++) {
         const value = get(i);
         if (value != null && map) {
@@ -905,7 +907,7 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true, strictTyp
           const unit = r.readInt16(typePos, 0, 0);
           if (!timestampUnits.has(unit) && unit !== 3) throw new Error('Unsupported Arrow timestamp unit');
           if (unit !== TIME_UNIT_MICROSECOND) timestamp = { timestampUnit: unit };
-          type = 'TimestampMicrosecond';
+          type = r.readString(typePos, 1) ? 'TimestampMicrosecond' : 'TimestampMicrosecondNTZ';
         } else if (typeEnum === ARROW_TYPE_LIST) {
           type = 'List';
         } else if (typeEnum === ARROW_TYPE_MAP) {
