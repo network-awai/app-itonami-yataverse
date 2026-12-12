@@ -15,14 +15,14 @@ const defaults = (prefill: unknown, required = false) => ({
   defaultValidation: { display: { prefill }, validation: { required: { type: required ? 'required' : 'optional' } } },
 });
 
-function fixture(label: unknown = reference) {
+function fixture(label: unknown = reference, conditionalOverrides: unknown[] = []) {
   const parameters = {
     target: { type: { type: 'objectReference', objectReference: { objectTypeId: 'Item' } } },
     label: field('string'), count: field('integer'), enabled: field('boolean'), tags: field('stringList'),
     note: field('string'), extra: field('stringList'),
   };
   const parameterValidations = {
-    target: defaults(undefined, true), label: defaults(label), count: defaults(literal('integer', 0), true),
+    target: defaults(undefined, true), label: { ...defaults(label), conditionalOverrides }, count: defaults(literal('integer', 0), true),
     enabled: defaults(literal('boolean', false)), tags: defaults(literal('stringList', { strings: ['new'] })),
   };
   const propertyValues = Object.fromEntries(['label', 'count', 'enabled', 'tags', 'note'].map(key => [key, source(key)]));
@@ -132,4 +132,27 @@ test('invalid default types, property names and unsupported sources fail closed'
     assert.throws(() => fixture({ ...reference, objectParameterPropertyValue: { parameterId: 'target', propertyTypeId } }),
       /invalid default property/);
   }
+});
+
+test('a conditional property default uses the current row and preserves an omitted self-copy', async () => {
+  const self = { ...reference, objectParameterPropertyValue: { parameterId: 'target', propertyTypeId: 'label' } };
+  const condition = { type: 'comparison', comparison: {
+    operator: 'EQUALS', left: reference, right: literal('string', 'first'),
+  } };
+  const selected = (prefill: unknown) => [{ condition, parameterBlockOverrides: [{ type: 'prefill', prefill: { prefill } }] }];
+  const plan = async (store: OntologyStore, ...requests: object[]) => planCarScenarioAction({ store, temporary: new Map() }, 'update',
+    { requests: requests.map(parameters => ({ parameters })) }, true, async () => { throw new Error('unexpected scenario access'); });
+  const store = new OntologyStore(fixture(self, selected(reference)));
+  seed(store);
+  const params = { target: 'a' };
+  assert.equal((await plan(store, params)).changes[0].after?.label, 'first');
+  store.commit([{ type: 'modifyObject', objectType: 'Item', primaryKey: 'a', values: { original: 'changed' } }]);
+  assert.equal((await plan(store, params)).changes[0].after?.label, 'old');
+  const other = new OntologyStore(fixture(reference, selected(self)));
+  seed(other);
+  const batch = await plan(other, { ...params, label: 'new' }, params);
+  assert.equal(batch.changes.at(-1)?.after?.label, 'new');
+  assert.throws(() => fixture(self, selected({ ...reference,
+    objectParameterPropertyValue: { parameterId: 'target', propertyTypeId: 'unknown' },
+  })), /invalid default property/);
 });

@@ -86,7 +86,17 @@ export type ActionDefault =
   | { type: 'staticValue'; value: unknown }
   | { type: 'objectParameterPropertyValue'; parameterId: string; propertyTypeId: string };
 
+export interface ParameterOverride {
+  condition: IrCondition;
+  defaultValue?: ActionDefault;
+  required?: boolean;
+  /** null removes a closed oneOf restriction. */
+  allowedValues?: Array<string | number | boolean> | null;
+  visibility?: 'editable' | 'disabled' | 'hidden';
+}
+
 export interface ActionParameterModel {
+  conditionalOverrides?: ParameterOverride[];
   defaultValue?: ActionDefault;
   dataType: WireDataType;
   required: boolean;
@@ -244,6 +254,72 @@ export function oneOfValues(allowed: Json | undefined): Array<string | number | 
   return values.length ? values : undefined;
 }
 
+/** Validate dependencies at import, including branches short-circuited at runtime. */
+function checkOverrideCondition(condition: Json, earlier: ReadonlySet<string>, path: string): void {
+  const body = condition?.[condition?.type];
+  switch (condition?.type) {
+    case 'true': case 'false': return;
+    case 'and': case 'or':
+      if (!Array.isArray(body?.conditions) || !body.conditions.length) break;
+      for (const part of body.conditions) checkOverrideCondition(part, earlier, path);
+      return;
+    case 'not':
+      checkOverrideCondition(body?.condition ?? body, earlier, path);
+      return;
+    case 'comparison':
+      if (!body?.operator) break;
+      for (const side of [body.left, body.right]) {
+        if (side?.type === 'staticValue' && staticValue(side.staticValue) !== undefined) continue;
+        const id = side?.type === 'parameterId' ? side.parameterId
+          : side?.type === 'objectParameterPropertyValue' ? side.objectParameterPropertyValue?.parameterId : undefined;
+        if (!earlier.has(id)) throw new Error(`expected earlier parameter in condition at ${path}`);
+      }
+      return;
+  }
+  throw new Error(`unsupported override condition at ${path}`);
+}
+
+function parameterOverride(entry: Json, type: WireDataType, earlier: ReadonlySet<string>, path: string): ParameterOverride {
+  checkOverrideCondition(entry?.condition, earlier, path);
+  const override: ParameterOverride = { condition: entry.condition };
+  const seen = new Set<string>();
+  if (!Array.isArray(entry.parameterBlockOverrides) || !entry.parameterBlockOverrides.length) {
+    throw new Error(`empty parameter override at ${path}`);
+  }
+  for (const block of entry.parameterBlockOverrides) {
+    if (seen.has(block.type)) throw new Error(`duplicate parameter override at ${path}`);
+    seen.add(block.type);
+    switch (block.type) {
+      case 'prefill':
+        override.defaultValue = actionDefault(block.prefill?.prefill, type, path);
+        break;
+      case 'parameterRequired': {
+        const required = block.parameterRequired?.required?.type;
+        if (required !== 'required' && required !== 'notRequired') throw new Error(`unsupported required override at ${path}`);
+        override.required = required === 'required';
+        break;
+      }
+      case 'allowedValues': {
+        const allowed = block.allowedValues?.allowedValues;
+        const options = oneOfValues(allowed);
+        if (options) override.allowedValues = options;
+        else if (allowed?.type === 'oneOf' && allowed.oneOf?.oneOf?.otherValueAllowed?.allowed === true) override.allowedValues = null;
+        else throw new Error(`unsupported constraint override at ${path}`);
+        break;
+      }
+      case 'visibility': {
+        // A form-only block still participates in first-match selection.
+        const visibility = block.visibility?.visibility?.type;
+        if (!['editable', 'disabled', 'hidden'].includes(visibility)) throw new Error(`invalid visibility at ${path}`);
+        override.visibility = visibility;
+        break;
+      }
+      default: throw new Error(`unsupported parameter override at ${path}`);
+    }
+  }
+  return override;
+}
+
 export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; description: string; source?: OntologySourceReceipt }): OntologyModel {
   const ontology = ir.ontology ?? ir;
   const objectTypes: Record<string, ObjectTypeModel> = {};
@@ -311,20 +387,42 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     const at = block.actionType;
     const validations = at.actionTypeLogic?.validation ?? {};
     const parameters: Record<string, ActionParameterModel> = {};
-    for (const [id, param] of Object.entries<Json>(at.metadata.parameters ?? {})) {
+    const declared = at.metadata.parameters ?? {};
+    const ids = Object.keys(declared);
+    const order: string[] = at.metadata.parameterOrdering ?? ids;
+    const earlier = new Set<string>();
+    if (!Array.isArray(order) || new Set(order).size !== order.length || order.length !== ids.length
+        || order.some(id => typeof id !== 'string' || !Object.hasOwn(declared, id))) {
+      throw new Error(`action ${apiName}: invalid parameter ordering`);
+    }
+    const kind = (t: WireDataType) => t.type === 'array' ? (t.subType as WireDataType).type + 'List' : t.type;
+    for (const id of order) {
+      const param = declared[id];
       const definition = validations.parameterValidations?.[id];
       const validation = definition?.defaultValidation?.validation;
       const prefill = definition?.defaultValidation?.display?.prefill;
       const path = `${meta.id}.actions.${apiName}.${id}`;
       const dataType = wireType(param.type, path);
-      if (definition?.conditionalOverrides?.some((entry: Json) => entry.parameterBlockOverrides?.some((block: Json) => block.type === 'prefill'))) {
-        throw new Error(`unsupported conditional default at ${path}`);
+      const conditionalOverrides: ParameterOverride[] = (definition?.conditionalOverrides ?? []).map((entry: Json) =>
+        parameterOverride(entry, dataType, earlier, path));
+      const defaultValue = prefill === undefined ? undefined : actionDefault(prefill, dataType, path);
+      for (const ref of [defaultValue, ...conditionalOverrides.map(entry => entry.defaultValue)]) {
+        if (ref?.type !== 'objectParameterPropertyValue') continue;
+        if (!earlier.has(ref.parameterId)) throw new Error(`expected earlier parameter in default at ${path}`);
+        const target = parameters[ref.parameterId].dataType;
+        const type = target.type === 'object' ? objectTypes[String(target.objectTypeApiName)] : undefined;
+        if (!type?.properties || !Object.hasOwn(type.properties, ref.propertyTypeId)
+            || kind(type.properties[ref.propertyTypeId].dataType) !== kind(dataType)) {
+          throw new Error(`action ${apiName}: invalid default property for ${id}`);
+        }
       }
+      earlier.add(id);
       const required = validation?.required?.type === 'required';
       const allowedValues = oneOfValues(validation?.allowedValues);
       parameters[id] = {
         dataType,
-        ...(prefill === undefined ? {} : { defaultValue: actionDefault(prefill, dataType, path) }),
+        ...(defaultValue ? { defaultValue } : {}),
+        ...(conditionalOverrides.length ? { conditionalOverrides } : {}),
         required,
         ...(allowedValues ? { allowedValues } : {}),
         ...(param.displayMetadata?.displayName ? { displayName: param.displayMetadata.displayName } : {}),
@@ -337,16 +435,6 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
       if (typeof name !== 'string') throw new Error(`action ${apiName}: parameter ${id} is not an object reference`);
       return name;
     };
-    for (const [id, param] of Object.entries(parameters)) {
-      const ref = param.defaultValue;
-      if (ref?.type !== 'objectParameterPropertyValue') continue;
-      const type = objectTypes[objectTypeOfParameter(ref.parameterId)];
-      const property = type?.properties[ref.propertyTypeId];
-      const kind = (t: WireDataType) => t.type === 'array' ? (t.subType as WireDataType).type + 'List' : t.type;
-      if (!property || !Object.hasOwn(type.properties, ref.propertyTypeId) || kind(property.dataType) !== kind(param.dataType)) {
-        throw new Error(`action ${apiName}: invalid default property for ${id}`);
-      }
-    }
     const rules: ActionRuleModel[] = (at.actionTypeLogic?.logic?.rules ?? []).map((rule: Json) => {
       const body = rule[rule.type];
       if (rule.type === 'scenarioRule') {
@@ -383,7 +471,7 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
       apiName,
       displayName: at.metadata.displayMetadata?.displayName ?? apiName,
       ...(at.metadata.displayMetadata?.description ? { description: at.metadata.displayMetadata.description } : {}),
-      parameterOrdering: at.metadata.parameterOrdering ?? Object.keys(parameters),
+      parameterOrdering: order,
       parameters: sortRecord(parameters),
       rules,
       criteria,
