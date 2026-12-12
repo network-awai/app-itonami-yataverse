@@ -17,6 +17,7 @@ import {
 } from '../../src/osdk/streaming-query.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology, type ConjureView } from '../../src/osdk/conjure-links.mts';
 import { base64url, createLocalJWKSet, jwtVerify } from 'jose';
+import { FOUNDRY_OAUTH_ISSUER } from './foundry-oauth-token.mts';
 import { androidListingQuery, androidOntologyCatalogs, androidOntologyByIdentifier, androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
 import { carObjectSetSchema } from './foundry-car-object-sets.mts';
 import { mergeCarLinkEdits, projectCarLinkTables, wireCarLink } from './foundry-car-link-edits.mts';
@@ -341,10 +342,11 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   let claims;
   try {
     ({ payload: claims } = await jwtVerify(authorization.slice(7), keys, {
-      issuer, audience, algorithms, typ: 'at+jwt',
+      issuer: [issuer, FOUNDRY_OAUTH_ISSUER], audience, algorithms, typ: 'at+jwt',
       requiredClaims: ['exp', 'iat', 'sub'],
     }));
     if (typeof claims.sub !== 'string' || !claims.sub) throw new Error('Missing subject');
+    if (claims.iss === FOUNDRY_OAUTH_ISSUER && claims.scope !== readScope) throw new Error('Invalid browser scope');
   } catch {
     return error(401, 'UNAUTHORIZED', 'Unauthorized', { 'www-authenticate': 'Bearer error="invalid_token"' });
   }
