@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { createClient, createPlatformClient } from '@osdk/client';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
+import { executeFoundryOntologySql, parseOntologySqlRequest } from '../../src/foundry-ontology-sql.mts';
 import { decodeArrowIpcStream, encodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { executeSql } from '../../src/ontology-sql.mts';
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
@@ -1069,4 +1070,25 @@ test('Ontology SQL preserves the official SDK parameter types over loopback HTTP
   const platform = createPlatformClient(server.url, async () => token);
   await assertOntologySqlParameterTransport((query, options) =>
     SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...options }, { preview: true }));
+});
+
+test('Ontology SQL allows execution before 20 seconds and classifies deadline exhaustion', t => {
+  let now = 1_000;
+  t.mock.method(performance, 'now', () => now);
+  const snapshot = { basisCid: 'deadline-fixture', tables: new Map() };
+  const request = parseOntologySqlRequest({ query: 'SELECT 42 AS value' });
+  const run = (elapsed: number) => executeFoundryOntologySql(snapshot, request, undefined, tables => {
+    now += elapsed;
+    return tables;
+  });
+
+  assert.deepEqual(decodeArrowIpcStream(run(19_999)).rows, [{ value: 42 }]);
+  assert.throws(() => run(20_000), {
+    status: 500, errorCode: 'INTERNAL', errorName: 'NotEnoughSparkResources',
+  });
+  assert.deepEqual(decodeArrowIpcStream(run(0)).rows, [{ value: 42 }]);
+
+  assert.throws(() => executeFoundryOntologySql(snapshot, parseOntologySqlRequest({ query: 'SELECT (' })), {
+    status: 400, errorCode: 'INVALID_ARGUMENT', errorName: 'QueryParseError',
+  });
 });
