@@ -5405,17 +5405,20 @@ test('official OSDK renders PDF and handles multilingual OCR and text extraction
 
   for (const format of ['text', 'hocr'] as const) {
     const parameters = { $outputFormat: format === 'text' ? { $text: {} } : { $hocr: {} }, $languages: [{ $language: 'ENG' as const }] };
-    const outputs = [
-      await client(transformAndWait).transformAndWait({
+    const transforms = [
+      () => client(transformAndWait).transformAndWait({
         media: scanMedia, transformation: { $documentToText: {
           $operation: { $ocrOnPage: { $pageNumber: 0, $parameters: parameters } },
         } },
       }),
-      await client(transformAndWait).transformAndWait({
+      () => client(transformAndWait).transformAndWait({
         media: imageMedia, transformation: { $imageToText: { $operation: { $ocr: { $parameters: parameters } } } },
       }),
     ];
-    for (const output of outputs) {
+    // Consume each response before dispatching the next transform through Miniflare.
+    for (const transform of transforms) {
+      const output = await transform();
+      assert.equal(output.bodyUsed, false);
       assert.equal(output.status, 200);
       assert.match(output.headers.get('cache-control') ?? '', /no-store/);
       const body = await output.text();
