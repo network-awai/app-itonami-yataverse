@@ -32,6 +32,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { interfaceMetadata, interfaceScopes, requireInterface, requireInterfaceLink, type InterfaceDeclaration, type InterfaceScope } from './interface-sets.mts';
 import { projectResident, type ActionTypeModel, type OntologyModel, type ResidentActionMode } from './model.mts';
 import { OntologyStore, StoreError, pkKey, type Change, type EditPlanner, type PrimaryKey, type Row } from './store.mts';
+import { validateAggregateOptions } from './aggregation-validation.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
 import { ACTION_RUN_MS } from './action-receipts.mts';
 import { actionEdits, actionRequest, editsResponse, validateAction, type ActionArguments } from './actions.mts';
@@ -1214,6 +1215,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
       if (post && c === undefined && b === 'aggregate') {
         const body = await readJson(request);
+        validateAggregateOptions(body, true);
         refreshScope();
         const objectSet = body.where ? { type: 'filter', objectSet: { type: 'base', objectType: a }, where: body.where } : { type: 'base', objectType: a };
         return [200, aggregate(evaluate(store, objectSet), model, body)];
@@ -1294,6 +1296,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         case 'loadObjects': case 'loadObjectsMultipleObjectTypes': case 'loadObjectsOrInterfaces':
           return [200, await loadObjectPage(body, a)];
         case 'aggregate': {
+          validateAggregateOptions(body);
           return [200, aggregate(evaluate(store, body.objectSet), model, body)];
         }
         case 'createTemporary': {

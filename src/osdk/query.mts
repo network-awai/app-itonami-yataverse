@@ -592,7 +592,7 @@ function aggregationField(spec: Json, type: ObjectTypeModel): string {
 export function propertyMetric(spec: Json, rows: Row[], type: ObjectTypeModel): unknown {
   if (spec.type === 'count') return rows.length;
   const field = aggregationField(spec, type);
-  const values = rows.map((row) => row[field]).filter((value) => value !== undefined);
+  const values = rows.map((row) => row[field]).filter((value) => value != null);
   const kind = type.properties[field].dataType.type;
   switch (spec.type) {
     case 'exactDistinct': case 'approximateDistinct':
@@ -657,26 +657,45 @@ function durationBucket(spec: Json, value: unknown, isDate: boolean): string | u
   return isDate ? iso.split('T')[0] : iso;
 }
 
+// Compute the lower bound in decimal units so a boundary such as 0.3 / 0.1
+// does not fall into the preceding bucket due to binary rounding.
+function fixedWidthStart(value: number, width: number): number {
+  if (!Number.isFinite(value) || !Number.isFinite(width) || width <= 0) throw bad('UnsupportedAggregation');
+  if (Number.isSafeInteger(value) && Number.isSafeInteger(width)) return Math.floor(value / width) * width;
+  const decimal = (n: number) => {
+    const [digits, exp] = n.toString().split('e');
+    const fraction = digits.split('.')[1]?.length ?? 0;
+    return { units: BigInt(digits.replace('.', '')), power: Number(exp ?? 0) - fraction };
+  };
+  const x = decimal(value);
+  const w = decimal(width);
+  const power = Math.min(x.power, w.power);
+  const numerator = x.units * 10n ** BigInt(x.power - power);
+  const step = w.units * 10n ** BigInt(w.power - power);
+  const index = numerator / step - (numerator % step < 0n ? 1n : 0n);
+  const start = Number(String(index * step) + 'e' + power);
+  if (!Number.isFinite(start)) throw bad('UnsupportedAggregation');
+  return start;
+}
+
 function groupKey(spec: Json, row: Row, type: ObjectTypeModel): { skip: boolean; value: unknown } {
   const field = aggregationField(spec, type);
   const value = row[field];
   const kind = type.properties[field].dataType.type;
   switch (spec.type) {
     case 'exact':
-      if (value === undefined) return spec.includeNullValues ? { skip: false, value: null } : spec.defaultValue !== undefined ? { skip: false, value: spec.defaultValue } : { skip: true, value };
+      if (value == null) return spec.includeNullValues ? { skip: false, value: null } : spec.defaultValue !== undefined ? { skip: false, value: spec.defaultValue } : { skip: true, value };
       return { skip: false, value: kind === 'timestamp' ? parseSqlTimestamp(value)?.toString() ?? value : value };
     case 'fixedWidth': {
       if (typeof value !== 'number') return { skip: true, value };
-      const width = Number(spec.fixedWidth);
-      const start = Math.floor(value / width) * width;
-      return { skip: false, value: { startValue: start, endValue: start + width } };
+      return { skip: false, value: fixedWidthStart(value, spec.fixedWidth) };
     }
     case 'duration': {
       const bucket = durationBucket(spec, value, type.properties[field].dataType.type === 'date');
       return { skip: bucket === undefined, value: bucket };
     }
     case 'ranges': {
-      if (value === undefined) return { skip: true, value };
+      if (value == null) return { skip: true, value };
       for (const range of spec.ranges ?? []) {
         const lo = range.startValue;
         const hi = range.endValue;
@@ -711,14 +730,14 @@ export function aggregate(result: ObjectSetResult, model: OntologyModel, body: J
       }
     }
   }
-  if (!hits.length && (aggregations.some((spec) => spec.type !== 'count') || groupBy.length)) {
-    // Keep one count row for an ungrouped request, and omit undefined metrics.
+  const names = aggregations.map((spec, i) => spec.name ?? (spec.type === 'count' ? 'count' : `${spec.field ?? i}.${spec.type}`));
+  if (!hits.length) {
     if (groupBy.length) return { accuracy: 'ACCURATE', data: [] };
-    return { accuracy: 'ACCURATE', data: [{ group: {}, metrics: aggregations.filter(spec => spec.type === 'count')
-      .map(spec => ({ name: spec.name ?? 'count', value: 0 })) }] };
+    const metrics = aggregations.flatMap((spec, i) =>
+      ['count', 'exactDistinct', 'approximateDistinct'].includes(spec.type) ? [{ name: names[i], value: 0 }] : []);
+    return { accuracy: 'ACCURATE', data: [{ group: {}, metrics }] };
   }
   const rowsOf = hits.map(hit => objectSetRow(hit, scope));
-  const names = aggregations.map((spec, i) => spec.name ?? (spec.type === 'count' ? 'count' : `${spec.field ?? i}.${spec.type}`));
   const buckets = new Map<string, { group: Json; rows: Row[] }>();
   if (!groupBy.length) buckets.set('', { group: {}, rows: rowsOf });
   else {
@@ -736,13 +755,8 @@ export function aggregate(result: ObjectSetResult, model: OntologyModel, body: J
       buckets.get(id)!.rows.push(row);
     }
   }
-  const limit = Math.min(...groupBy.map((spec) => Number(spec.maxGroupCount ?? Infinity)));
-  const accuracy = Number.isFinite(limit) && buckets.size > limit ? 'APPROXIMATE' : 'ACCURATE';
-  if (accuracy === 'APPROXIMATE' && body.accuracy === 'REQUIRE_ACCURATE') {
-    throw bad('AggregationAccuracyNotSupported');
-  }
   let data = [...buckets.values()].map(({ group, rows }) => ({
-    group,
+    group, size: rows.length,
     metrics: aggregations.map((spec, i) => ({ name: names[i], value: type ? propertyMetric(spec, rows, type) : rows.length })),
   }));
   const ordered = aggregations.findIndex((spec) => spec.direction);
@@ -756,9 +770,35 @@ export function aggregate(result: ObjectSetResult, model: OntologyModel, body: J
   } else {
     data.sort((a, b) => (JSON.stringify(a.group) < JSON.stringify(b.group) ? -1 : 1));
   }
-  if (Number.isFinite(limit)) data = data.slice(0, limit);
+  // A limit belongs to an exact grouping, within each preceding group.
+  // Apply it to distinct values after ordering. Keep every child of a
+  // retained value and count excluded objects only once across all levels.
+  let excludedItems = 0;
+  const fields = groupBy.map(spec => fieldOf(spec, type!));
+  for (const [level, spec] of groupBy.entries()) {
+    if (spec.type !== 'exact') continue;
+    const limit = spec.maxGroupCount ?? 10_000;
+    if (data.length <= limit) continue;
+    const parents = new Map<string, Set<string>>();
+    const prefix = fields.slice(0, level);
+    data = data.filter(({ group, size }) => {
+      const parent = JSON.stringify(prefix.map(field => group[field]));
+      const key = JSON.stringify(group[fields[level]]);
+      let selected = parents.get(parent);
+      if (!selected) parents.set(parent, selected = new Set());
+      if (selected.has(key)) return true;
+      if (selected.size < limit) {
+        selected.add(key);
+        return true;
+      }
+      if (body.accuracy === 'REQUIRE_ACCURATE') throw bad('AggregationAccuracyNotSupported');
+      excludedItems += size;
+      return false;
+    });
+  }
   return {
-    accuracy,
+    accuracy: excludedItems ? 'APPROXIMATE' : 'ACCURATE',
+    ...(excludedItems ? { excludedItems } : {}),
     data: data.map((entry) => ({ group: entry.group, metrics: entry.metrics.filter((m) => m.value !== undefined) })),
   };
 }

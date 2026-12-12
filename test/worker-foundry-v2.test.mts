@@ -1922,7 +1922,7 @@ test('Platform SDK aggregates concrete CAR objects, including date and timestamp
   const fixed = await aggregateObjects(platform, rid, 'Report', {
     ...options, groupBy: [{ type: 'fixedWidth', field: 'score', fixedWidth: 2 }],
   });
-  assert.deepEqual(fixed.data, [bucket({ score: { startValue: 0, endValue: 2 } }, 1, 1), bucket({ score: { startValue: 2, endValue: 4 } }, 2, 5)]);
+  assert.deepEqual(fixed.data, [bucket({ score: 0 }, 1, 1), bucket({ score: 2 }, 2, 5)]);
   const ranges = await aggregateObjects(platform, rid, 'Report', {
     ...options, groupBy: [{ type: 'ranges', field: 'score', ranges: [{ startValue: 1, endValue: 3 }, { startValue: 3, endValue: 4 }] }],
   });

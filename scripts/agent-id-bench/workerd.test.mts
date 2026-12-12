@@ -42,6 +42,7 @@ import { page } from '../../src/osdk/query.mts';
 import { assertAsyncFunctionsV2, assertFunctionsV2, assertGeneratedQuerySdk, assertOntologyQueryCatalog, assertOntologyQueryVersions, branchRid, deferredName, Execution, globalName, preview, Query, sqlName, sqlPriceFunction } from '../../test/foundry/functions-query-fixture.mts';
 import { assertFunctionValueTypes, ValueType, VersionId } from '../../test/foundry/function-value-types-fixture.mts';
 import { previousValueType, valueTypeCatalog, valueTypeRid } from '../../test/foundry/function-value-types-model.mts';
+import { assertGroupedItems, groupedItems } from '../../test/foundry/grouped-items.mts';
 import { fakeB2, start } from './harness.mts';
 import { assertPrivateCarRoutes, carReader, privateCarFixture } from '../../test/foundry/private-ontology-car-fixture.mts';
 import { accessScopes, assertPrivateAccessView, privateAccessFixture, restrictedReader } from '../../test/foundry/private-access-view-fixture.mts';
@@ -2434,6 +2435,34 @@ test('workerd streams hosted Function batches to the official SDK and cancels di
     await delay(50);
   }
   assert.fail('workerd did not cancel the active Function producer after the HTTP client aborted: ' + JSON.stringify(status));
+});
+
+test('official SDK groups Object Sets and reports exclusions across Workerd CAR reads', async t => {
+  const snapshot = buildOntologySnapshot({
+    id: 'grouped-probes',
+    objectTypes: [{ id: 'ProbeItem', key: ['itemId'],
+      attributes: { itemId: 'string', parentId: 'string', label: 'string', weight: 'integer' } }],
+    connectors: [{ id: 'items', objectType: 'ProbeItem' }],
+    facts: groupedItems.map(row => ({ connectorId: 'items', ...row })),
+  });
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const ontology = 'ri.ontology.main.ontology.58f7f206-d0f6-41df-9606-5e649bde00f7';
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const bearer = await new SignJWT({ scope: 'api:ontologies-read' })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'grouped-items' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject('group-reader').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const { mf } = await start({
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'grouped-items' }] }),
+  }, b2);
+  t.after(() => mf.dispose());
+  const platform = createPlatformClient('https://yataverse.com', async () => bearer, undefined, async (input, init) => {
+    const res = await mf.dispatchFetch(input, init);
+    return new Response(await res.arrayBuffer(), { status: res.status, headers: Object.fromEntries(res.headers) });
+  });
+  await assertGroupedItems(platform, ontology);
 });
 
 test('official Ontology SQL SDK enforces final pagination without truncating input rows', async t => {
