@@ -88,6 +88,9 @@ export function executeFoundryOntologySql(
     return arrow;
   } catch (err) {
     if (!(err instanceof SqlError)) throw err;
+    if (err.code === 'sql-timeout') {
+      throw new StoreError(500, 'INTERNAL', 'NotEnoughSparkResources', { errorMessage: err.message });
+    }
     const { tableName, scannedRows, maxScanRows } = err.parameters ?? {};
     if (err.code === 'sql-unknown-table' && isOntologySqlObjectTypeRid(tableName)) {
       throw new StoreError(404, 'NOT_FOUND', 'OntologyObjectTypeNotFound', { objectTypeRid: tableName });

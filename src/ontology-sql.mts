@@ -4260,11 +4260,19 @@ export function sqlJsonRows(rows: Record<string, unknown>[]): Record<string, unk
 export function executeSql(snapshot, sql, opts = {}) {
   const { limits, dialect } = resolveLimitsAndValidate(snapshot, opts);
   const rawAst = parseSql(sql, { maxQueryBytes: limits.maxQueryBytes, dialect });
+  const deadline = performance.now() + limits.timeoutMs;
+  const checkTimeoutNow = () => {
+    if (performance.now() >= deadline) {
+      bad('sql-timeout', `query exceeded timeoutMs=${limits.timeoutMs}`);
+    }
+  };
   const tablesMap = resolveTablesForQuery(snapshot, opts);
+  checkTimeoutNow();
   const { ast, virtualTables } = resolveDeclaresAndBindings(rawAst, tablesMap, opts);
 
   if (ast.explain) {
     const exp = explainSql(snapshot, sql, opts);
+    checkTimeoutNow();
     return {
       basisCid: snapshot.basisCid,
       query: sql,
@@ -4279,17 +4287,9 @@ export function executeSql(snapshot, sql, opts = {}) {
   }
 
   const visible = buildVisibilityFilter(opts);
-  const deadline = performance.now() + limits.timeoutMs;
   let opCount = 0;
   const checkTimeout = () => {
-    if ((++opCount & 1023) === 0 && performance.now() > deadline) {
-      bad('sql-timeout', `query exceeded timeoutMs=${limits.timeoutMs}`);
-    }
-  };
-  const checkTimeoutNow = () => {
-    if (performance.now() > deadline) {
-      bad('sql-timeout', `query exceeded timeoutMs=${limits.timeoutMs}`);
-    }
+    if ((++opCount & 1023) === 0) checkTimeoutNow();
   };
 
   let scannedRows = 0;
@@ -4322,8 +4322,10 @@ export function executeSql(snapshot, sql, opts = {}) {
     limit: Math.min(ast.limit ?? Infinity, opts.resultRowLimit, Math.max(0, limits.maxResultRows - (ast.offset ?? 0))),
   };
   const { columns, rows, columnTypes } = executeQueryNode(cappedAst, ctx);
+  checkTimeoutNow();
 
   const outputBytes = Buffer.byteLength(stringifySqlJson(rows), 'utf8');
+  checkTimeoutNow();
   if (outputBytes > limits.maxOutputBytes) {
     bad('output-size-exceeded', `result size ${outputBytes} exceeds maxOutputBytes=${limits.maxOutputBytes}`);
   }

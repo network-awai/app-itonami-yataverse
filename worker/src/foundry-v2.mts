@@ -105,7 +105,6 @@ const WORKER_FOUNDRY_SQL_LIMITS = Object.freeze({
   maxScanRows: 50_000,
   maxResultRows: 10_000,
   maxOutputBytes: 4 * 1024 * 1024,
-  timeoutMs: 15_000,
 });
 const sqlQueryCache = new Map();
 
