@@ -47,6 +47,19 @@ export function subscriptionFrames(message: Json, maxBytes: number, bufferedByte
   return frames;
 }
 
+// Group by the wire definition or the snapshot shared by a set of listeners.
+// Preserve registration order within each group for positional SDK replies.
+export function groupSubscriptions<T, K>(listeners: Iterable<T>, keyOf: (listener: T) => K) {
+  const groups = new Map<K, T[]>();
+  for (const listener of listeners) {
+    const key = keyOf(listener);
+    const group = groups.get(key);
+    if (group) group.push(listener);
+    else groups.set(key, [listener]);
+  }
+  return groups;
+}
+
 export function subscriptionKey(value: unknown): string {
   return JSON.stringify(value, (_key, entry) => {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return entry;

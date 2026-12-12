@@ -58,7 +58,7 @@ import { createLinkSubscription, type LinkSubscription } from './link-subscripti
 import { TIME_SERIES_ROUTE, readTimeSeries } from './time-series-reads.mts';
 import type { PublishedSeries } from './time-series.mts';
 import { subscriptionUrl } from './branch-route.mts';
-import { captureObjectMembership, diffObjectMembership, subscriptionError, subscriptionFields, subscriptionFrames, subscriptionKey } from './subscription-wire.mts';
+import { captureObjectMembership, diffObjectMembership, groupSubscriptions, subscriptionError, subscriptionFields, subscriptionFrames, subscriptionKey } from './subscription-wire.mts';
 import { OntologyScenarios, scenarioChanges, scenarioLinkChanges, scenarioMergeEdits } from './scenarios.mts';
 import { scenarioQueryParameters } from './scenario-wire.mts';
 import { attachmentCardinality, attachmentReferences, rowAttachmentRids } from './attachment-values.mts';
@@ -1682,43 +1682,32 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       return views.get(branch)!;
     }
     for (const [socket, subs] of sockets) {
-      for (const sub of subs.values()) {
+      for (const peers of groupSubscriptions(subs.values(), sub => sub.requestKey).values()) {
+        const sub = peers[0];
         if (sub.store !== store || socket.readyState !== 1) continue;
-        if (sub.kind === 'links') {
-          let updates: ReturnType<LinkSubscription['changes']>;
-          try {
-            updates = sub.changes(changes, current(sub.branch));
-          } catch {
-            socket.close(1013, 'Link subscription requires resynchronization');
-            continue;
-          }
-          if (updates.length) {
-            const frames = subscriptionFrames({ type: 'updates', id: sub.id, updates }, MAX_BODY_BYTES, socket.bufferedAmount);
-            if (frames === undefined) {
-              socket.close(1013, 'Link subscription requires resynchronization');
-            } else {
-              for (const frame of frames) socket.send(frame);
-            }
-          }
-          continue;
-        }
-        let next: ObjectSubscription['members'];
+        const reason = sub.kind === 'links' ? 'Link subscription requires resynchronization' : 'Object subscription requires resynchronization';
+        let change: Json | undefined;
         try {
-          const result = evaluate(store, sub.objectSet, false, current(sub.branch));
-          next = membership(store, result, sub.fields);
+          if (sub.kind === 'links') {
+            const updates = sub.changes(changes, current(sub.branch));
+            if (updates.length) change = { type: 'updates', updates };
+          } else {
+            const result = evaluate(store, sub.objectSet, false, current(sub.branch));
+            const next = membership(store, result, sub.fields);
+            change = diffObjectMembership(sub.members, next);
+            for (const peer of peers) if (peer.kind === 'objects') peer.members = next;
+          }
         } catch {
-          socket.close(1013, 'Object subscription requires resynchronization');
+          socket.close(1013, reason);
           continue;
         }
-        // Compare committed snapshots just like the Worker. An edit may
-        // repeat the old value or be undone by a later edit in the same batch.
-        const change = diffObjectMembership(sub.members, next);
-        sub.members = next;
         if (!change) continue;
-        const frames = subscriptionFrames({ ...change, id: sub.id }, MAX_BODY_BYTES, socket.bufferedAmount);
-        if (frames === undefined) {
-          socket.close(1013, 'Object subscription requires resynchronization');
-        } else {
+        for (const { id } of peers) {
+          const frames = subscriptionFrames({ ...change, id }, MAX_BODY_BYTES, socket.bufferedAmount);
+          if (frames === undefined) {
+            socket.close(1013, reason);
+            break;
+          }
           for (const frame of frames) socket.send(frame);
         }
       }
@@ -1763,8 +1752,19 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         try { message = JSON.parse(String(data)); } catch { ws.close(1003, 'invalid json'); return; }
         if (!Array.isArray(message?.requests)) return;
         // Match repeated definitions one-for-one in previous request order.
-        const existing = Map.groupBy([...subs.values()].reverse(), sub => sub.requestKey);
+        const existing = groupSubscriptions([...subs.values()].reverse(), sub => sub.requestKey);
         const next = new Map<string, Subscription>();
+        // Reuse one membership snapshot (or stateful link watcher) within
+        // this socket. The SDK still routes notifications by listener ID.
+        const watches = new Map<string, Subscription>();
+        function register(key: string, open: (prior?: Subscription) => Subscription) {
+          const retained = existing.get(key)?.pop();
+          const watch = watches.get(key) ?? open(retained);
+          watches.set(key, watch);
+          const id = retained?.id ?? (next.has(watch.id) ? randomUUID() : watch.id);
+          next.set(id, id === watch.id ? watch : { ...watch, id });
+          return { type: 'success', id };
+        }
         const responses = message.requests.map((item: Json) => {
           try {
             const hasSelector = Object.hasOwn(item, 'scenarioRid');
@@ -1786,30 +1786,23 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
                 throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidLinkSubscription');
               }
               const requestKey = subscriptionKey([selector, selected, item.selectedObjects, [...new Set(item.linkTypes)].sort()]);
-              const retained = existing.get(requestKey)?.pop();
-              const sub = retained ?? {
+              return register(requestKey, prior => prior ?? ({
                 ...createLinkSubscription(randomUUID(), scopedStore, viewOf(scopedStore).model, item, ctxFor(scopedStore, branch)),
                 requestKey, branch,
-              };
-              next.set(sub.id, sub);
-              return { type: 'success', id: sub.id };
+              }));
             }
             const fields = subscriptionFields(item);
             const requestKey = subscriptionKey([
               selector ?? null, selected, item.objectSet, fields, item.objectLoadingResponseOptions?.includePropertySecurities === true,
             ]);
-            const result = evaluate(scopedStore, item.objectSet, false, ctxFor(scopedStore, branch));
-            const retained = existing.get(requestKey)?.pop();
-            if (retained) {
-              next.set(retained.id, retained);
-              return { type: 'success', id: retained.id };
-            }
-            const id = randomUUID();
-            next.set(id, {
-              kind: 'objects', id, requestKey, branch, store: scopedStore, objectSet: item.objectSet,
-              fields, members: membership(scopedStore, result, fields),
+            return register(requestKey, prior => {
+              // Recheck access for retained sets on every SDK request.
+              const result = evaluate(scopedStore, item.objectSet, false, ctxFor(scopedStore, branch));
+              return prior ?? {
+                kind: 'objects', id: randomUUID(), requestKey, branch, store: scopedStore, objectSet: item.objectSet,
+                fields, members: membership(scopedStore, result, fields),
+              };
             });
-            return { type: 'success', id };
           } catch (error) {
             const e = error as StoreError;
             return subscriptionError(e.errorName ?? 'InvalidSubscription');

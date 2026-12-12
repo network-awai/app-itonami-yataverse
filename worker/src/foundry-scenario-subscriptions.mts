@@ -3,7 +3,7 @@ import { record, supportsObjectSet } from '../../src/osdk/object-set-validation.
 import { evaluateObjectSet, type EvalContext } from '../../src/osdk/query.mts';
 import { isScenarioRid } from '../../src/osdk/scenario-wire.mts';
 import { StoreError } from '../../src/osdk/store.mts';
-import { captureObjectMembership, diffObjectMembership, subscriptionError, subscriptionFields, subscriptionFrames, subscriptionKey } from '../../src/osdk/subscription-wire.mts';
+import { captureObjectMembership, diffObjectMembership, groupSubscriptions, subscriptionError, subscriptionFields, subscriptionFrames, subscriptionKey } from '../../src/osdk/subscription-wire.mts';
 import type { PublishedSeries } from '../../src/osdk/time-series.mts';
 
 type Json = Record<string, any>;
@@ -12,17 +12,33 @@ type ReadView = <T>(rid: string, branch: string | undefined, read: (
 ) => T | Promise<T>) => Promise<T>;
 type RevisionFeed = (rid: string) => Promise<WebSocket>;
 
-interface Subscription {
-  id: string;
+type Snapshot =
+  | { kind: 'links'; members: ReturnType<typeof captureLinkMembership> }
+  | { kind: 'objects'; members: ReturnType<typeof captureObjectMembership> };
+
+interface Watch {
   key: string;
   rid: string;
-  refresh: () => Promise<Json | undefined>;
+  capture: () => Promise<Snapshot>;
 }
 
-const MAX_SUBSCRIPTIONS = 16;
-// Bound preflight work independently of reads. Allow one full set of
-// additions alongside the current set, still within the 32 KiB frame cap.
-const MAX_REQUESTS = 2 * MAX_SUBSCRIPTIONS;
+interface Subscription {
+  id: string;
+  watch: Watch;
+  before: Snapshot;
+}
+
+function changes(before: Snapshot, after: Snapshot): Json | undefined {
+  if (before.kind === 'objects' && after.kind === 'objects') return diffObjectMembership(before.members, after.members);
+  if (before.kind === 'links' && after.kind === 'links') {
+    const updates = diffLinkMembership(before.members, after.members);
+    return updates.length ? { type: 'updates', updates } : undefined;
+  }
+  throw new Error('Subscription stream changed');
+}
+
+const MAX_WATCHES = 16;
+const MAX_REQUESTS = 32;
 const MAX_MEMBERS = 10_000;
 const MAX_FRAME_BYTES = 1024 * 1024;
 const SUBSCRIPTION_LIMITS = { maxMembers: MAX_MEMBERS, maxBytes: MAX_FRAME_BYTES };
@@ -106,11 +122,19 @@ export function serveScenarioSubscriptions({
     refreshing.add(rid);
     enqueue(async () => {
       refreshing.delete(rid);
-      for (const sub of subscriptions) {
-        if (sub.rid !== rid || closed) continue;
+      for (const [watch, listeners] of groupSubscriptions(subscriptions, sub => sub.watch)) {
+        if (watch.rid !== rid || closed) continue;
         try {
-          const change = await sub.refresh();
-          if (change) await send({ ...change, id: sub.id });
+          const after = await watch.capture();
+          // Listeners joining during a commit can have a newer baseline.
+          // Diff once per baseline, then converge on the same snapshot.
+          for (const [before, peers] of groupSubscriptions(listeners, sub => sub.before)) {
+            const change = changes(before, after);
+            for (const sub of peers) {
+              sub.before = after;
+              if (change) await send({ ...change, id: sub.id });
+            }
+          }
         } catch (failure) {
           if (!(failure instanceof StoreError)) throw failure;
           if (failure.errorName === 'SubscriptionViewChanged') {
@@ -118,12 +142,14 @@ export function serveScenarioSubscriptions({
             continue;
           }
           if (![403, 404, 451].includes(failure.status)) throw failure;
-          subscriptions = subscriptions.filter(active => active !== sub);
-          await send({ type: 'subscriptionClosed', id: sub.id, cause: { type: 'error', error: failure.errorName, args: [] } });
+          subscriptions = subscriptions.filter(active => active.watch !== watch);
+          for (const sub of listeners) {
+            await send({ type: 'subscriptionClosed', id: sub.id, cause: { type: 'error', error: failure.errorName, args: [] } });
+          }
         }
       }
       const feed = feeds.get(rid);
-      if (feed && !subscriptions.some(sub => sub.rid === rid)) disconnectFeed(rid, feed);
+      if (feed && !subscriptions.some(sub => sub.watch.rid === rid)) disconnectFeed(rid, feed);
     });
   }
 
@@ -147,7 +173,7 @@ export function serveScenarioSubscriptions({
     refreshSoon(rid);
   }
 
-  function prepare(request: unknown) {
+  function prepare(request: unknown): Watch {
     if (!record(request)) throw bad(linkStream ? 'InvalidLinkSubscription' : 'UnsupportedObjectSet');
     const scenarioRid = request.scenarioRid ?? urlScope;
     if ((Object.hasOwn(request, 'scenarioRid') && !isScenarioRid(request.scenarioRid))
@@ -164,10 +190,7 @@ export function serveScenarioSubscriptions({
       }
       const key = subscriptionKey([rid, branch, request.selectedObjects, [...new Set(request.linkTypes)].sort()]);
       const capture = () => readView(rid, branch, context => captureLinkMembership(context, request, SUBSCRIPTION_LIMITS));
-      return { rid, key, start: async () => watch(await capture(), capture, (before, after) => {
-        const updates = diffLinkMembership(before, after);
-        return updates.length ? { type: 'updates', updates } : undefined;
-      }) };
+      return { rid, key, capture: async () => ({ kind: 'links', members: await capture() }) };
     }
     if (!supportsObjectSet(request.objectSet)) throw bad('UnsupportedObjectSet');
     const fields = subscriptionFields(request);
@@ -177,61 +200,64 @@ export function serveScenarioSubscriptions({
       const result = evaluateObjectSet(resolved, { ...context, allowDerivedProperties: false });
       return captureObjectMembership(context.store.model, result, fields, catalog, SUBSCRIPTION_LIMITS);
     });
-    return { rid, key, start: async () => watch(await capture(), capture, diffObjectMembership) };
+    return { rid, key, capture: async () => ({ kind: 'objects', members: await capture() }) };
   }
 
   async function reconcile(message: Json) {
-    // SDKs replay the whole list on reconnect. Closing the socket for one
-    // excess listener would disconnect its peers and repeat the same request.
-    // Reserve matching slots one-to-one before admitting new requests in order.
-    const existing = Map.groupBy([...subscriptions].reverse(), sub => sub.key);
-    let available = MAX_SUBSCRIPTIONS;
-    const requests = message.requests.map((request: unknown) => {
+    // The SDK replaces the full request list on each change. Preserve
+    // positional responses and distinct IDs, even for equivalent requests.
+    const groups = new Map<string, { watch: Watch; indexes: number[] }>();
+    const responses: Json[] = [];
+    const slots: Subscription[] = [];
+    for (const [index, request] of message.requests.entries()) {
       try {
-        const prepared = prepare(request);
-        const retained = existing.get(prepared.key)?.pop();
-        if (retained) available--;
-        return { prepared, retained };
+        const watch = prepare(request);
+        const group = groups.get(watch.key);
+        if (group) group.indexes.push(index);
+        else groups.set(watch.key, { watch, indexes: [index] });
       } catch (failure) {
-        return { failure };
+        responses[index] = subscriptionError(failure instanceof StoreError ? failure.errorName : 'SubscriptionUnavailable');
       }
-    });
-    const next: Subscription[] = [];
-    const responses = [];
-    for (const entry of requests) {
+    }
+
+    // Reserve existing watches first, regardless of request order. A
+    // failed read still consumes one slot in this reconciliation.
+    const existing = groupSubscriptions(subscriptions, sub => sub.watch.key);
+    let available = MAX_WATCHES;
+    for (const key of groups.keys()) if (existing.has(key)) available--;
+    for (const { watch, indexes } of groups.values()) {
+      const retained = existing.get(watch.key) ?? [];
       try {
-        if ('failure' in entry) throw entry.failure;
-        const { prepared: { rid, key, start }, retained } = entry;
-        if (!retained) {
+        if (!retained.length) {
           if (!available) throw bad('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
           available--;
         }
-        // Revalidate even retained subscriptions, without replacing their
-        // delivery baseline. Failed reads also count against the work budget.
-        const refresh = await start();
-        if (retained) {
-          next.push(retained);
-          responses.push({ type: 'success', id: retained.id });
-          continue;
+        // Always reauthorize. Retained listeners still need changes since
+        // their previous delivery, while new listeners start at this read.
+        let initial = await watch.capture();
+        await ensureFeed(watch.rid);
+        const baseline = retained[0]?.before;
+        if (indexes.length > retained.length && baseline && !changes(baseline, initial)) initial = baseline;
+        for (const [position, index] of indexes.entries()) {
+          const id = retained[position]?.id ?? crypto.randomUUID();
+          slots[index] = { id, watch, before: retained[position]?.before ?? initial };
+          responses[index] = { type: 'success', id };
         }
-        await ensureFeed(rid);
-        const id = crypto.randomUUID();
-        next.push({ id, key, rid, refresh });
-        responses.push({ type: 'success', id });
       } catch (failure) {
         const name = failure instanceof StoreError ? failure.errorName : 'SubscriptionUnavailable';
-        responses.push(subscriptionError(name));
+        for (const index of indexes) responses[index] = subscriptionError(name);
       }
     }
+    const next = slots.filter(Boolean);
     if (closed) return;
-    const activeKeys = new Set(next.map(sub => sub.key));
-    const activeRids = new Set(next.map(sub => sub.rid));
+    const activeKeys = new Set(next.map(sub => sub.watch.key));
+    const activeRids = new Set(next.map(sub => sub.watch.rid));
     const previous = subscriptions;
     subscriptions = next;
     for (const [rid, feed] of feeds) if (!activeRids.has(rid)) disconnectFeed(rid, feed);
     await send({ type: 'subscribeResponses', id: message.id, responses });
     for (const sub of previous) {
-      if (!activeKeys.has(sub.key)) await send({ type: 'subscriptionClosed', id: sub.id, cause: { type: 'reason', reason: 'USER_CLOSED' } });
+      if (!activeKeys.has(sub.watch.key)) await send({ type: 'subscriptionClosed', id: sub.id, cause: { type: 'reason', reason: 'USER_CLOSED' } });
     }
   }
 
@@ -259,14 +285,4 @@ export function serveScenarioSubscriptions({
     headers: { 'cache-control': 'no-store', ...(protocol ? { 'sec-websocket-protocol': protocol } : {}) },
     webSocket: client,
   });
-}
-
-function watch<T>(initial: T, capture: () => Promise<T>, compare: (before: T, after: T) => Json | undefined) {
-  let before = initial;
-  return async () => {
-    const after = await capture();
-    const updates = compare(before, after);
-    before = after;
-    return updates;
-  };
 }

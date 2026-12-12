@@ -4257,16 +4257,24 @@ test('subscription capacity errors preserve object and link IDs across reorderin
   for (const stream of ['streamSubscriptions', 'linkTypeSubscriptions']) {
     const wire = await watchWire((await mf.ready).origin, ontology, token, stream);
     const request = (id: string) => stream === 'streamSubscriptions'
-      ? { objectSet: { type: 'base', objectType: 'Child' }, propertySet: [id === 'a' ? 'label' : 'id'] }
+      ? { objectSet: { type: 'filter', objectSet: { type: 'base', objectType: 'Child' },
+        where: { type: 'eq', field: 'id', value: id } }, propertySet: ['label'] }
       : { selectedObjects: [{ objectType: 'Parent', primaryKey: { id } }], linkTypes: ['children'] };
-    const full = Array(16).fill(request('a'));
-    const more = Array(16).fill(request('b'));
+    const full = Array.from({ length: 16 }, (_, i) => request('a' + i));
+    const more = Array.from({ length: 16 }, (_, i) => request('b' + i));
     try {
       wire.send('full', full);
       const { responses } = await wire.next();
       assert.equal(responses.length, 16);
       assert.ok(responses.every((r: any) => r.type === 'success'));
       assert.equal(new Set(responses.map((r: any) => r.id)).size, 16);
+      // Every query has two listeners, each addressed by a separate wire
+      // ID. Releasing the duplicates keeps the first set of IDs active.
+      wire.send('aliases', [...full, ...full]);
+      const { responses: aliases } = await wire.next();
+      assert.deepEqual(aliases.slice(0, 16), responses);
+      assert.ok(aliases.every((r: any) => r.type === 'success'));
+      assert.equal(new Set(aliases.map((r: any) => r.id)).size, 32);
       wire.send('prepend', [...more, ...full]);
       const denied = { type: 'error', errors: [{ error: 'SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED', args: [] }] };
       assert.deepEqual(await wire.next(), {
@@ -4276,8 +4284,11 @@ test('subscription capacity errors preserve object and link IDs across reorderin
       const { responses: replaced } = await wire.next();
       assert.equal(replaced[0].type, 'success');
       assert.ok(responses.every((r: any) => r.id !== replaced[0].id));
-      assert.deepEqual(replaced.slice(1), responses.slice(0, 15));
-      wire.send('replay', [...full.slice(1), request('b'), request('b')]);
+      assert.deepEqual(replaced.slice(1), responses.slice(1));
+      assert.deepEqual(await wire.next(), {
+        type: 'subscriptionClosed', id: responses[0].id, cause: { type: 'reason', reason: 'USER_CLOSED' },
+      });
+      wire.send('replay', [...full.slice(1), request('b'), request('a0')]);
       assert.deepEqual(await wire.next(), {
         type: 'subscribeResponses', id: 'replay', responses: [...replaced.slice(1), replaced[0], denied],
       });
@@ -4533,19 +4544,24 @@ test('authorized CAR publication updates live SDK subscriptions and preserves de
   assert.equal((await scenario(child).fetchOne('common')).label, 'scenario edit');
   await assert.rejects(sdk(write)(child).fetchPage(scenarioNext), { errorName: 'InvalidPageToken' });
   const listeners = sdk(read, (await mf.ready).origin);
-  const objectReady = Promise.withResolvers<void>();
+  function watchChild() {
+    const ready = Promise.withResolvers<void>();
+    const changed = Promise.withResolvers<void>();
+    const events: Array<[string, unknown]> = [];
+    let open = false;
+    const subscription = listeners(child).subscribe({
+      onSuccessfulSubscription() { open = true; ready.resolve(); },
+      onChange(event) { if (events.push([event.state, event.object.$primaryKey]) === 2) changed.resolve(); },
+      onError(error) { (open ? changed : ready).reject(error); },
+    });
+    return { subscription, events, ready: ready.promise, changed: changed.promise };
+  }
+  const firstChild = watchChild();
+  const objects = firstChild.events;
   const linkReady = Promise.withResolvers<void>();
-  const objectChanged = Promise.withResolvers<void>();
   const linkChanged = Promise.withResolvers<void>();
-  const objects: Array<[string, unknown]> = [];
   const links: Array<[string, unknown]> = [];
-  let objectOpen = false;
   let linkOpen = false;
-  const objectWatch = listeners(child).subscribe({
-    onSuccessfulSubscription() { objectOpen = true; objectReady.resolve(); },
-    onChange(event) { if (objects.push([event.state, event.object.$primaryKey]) === 2) objectChanged.resolve(); },
-    onError(error) { (objectOpen ? objectChanged : objectReady).reject(error); },
-  });
   const linkWatch = listeners(__EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions).subscribeToLinks(parent, {
     links: ['children'], objects: ['p'], listener: {
       onSuccessfulSubscription() { linkOpen = true; linkReady.resolve(); },
@@ -4573,21 +4589,28 @@ test('authorized CAR publication updates live SDK subscriptions and preserves de
   const labWatch = watchLinks(adapted, parent, ['p'], 'children', 'ADDED', 'new');
   const branchLinks = await watchWire((await mf.ready).origin, ontology, read, 'linkTypeSubscriptions', { branch });
   let publication;
+  let alias: typeof firstChild | undefined;
   try {
     branchLinks.send('conflict', [{ branch: 'main', linkTypes: ['children'], selectedObjects: [{ objectType: 'Parent', primaryKey: { id: 'p' } }] }]);
     assert.deepEqual((await branchLinks.next()).responses[0].errors, [{ error: 'InvalidScenarioSubscription', args: [] }]);
-    branchLinks.send('lab', [{ linkTypes: ['children'], selectedObjects: [{ objectType: 'Parent', primaryKey: { id: 'p' } }] }]);
-    const [ack] = (await branchLinks.next()).responses;
+    const linkRequest = { linkTypes: ['children'], selectedObjects: [{ objectType: 'Parent', primaryKey: { id: 'p' } }] };
+    branchLinks.send('lab', [linkRequest, linkRequest]);
+    const [ack, other] = (await branchLinks.next()).responses;
     assert.equal(ack.type, 'success');
-    await Promise.all([objectReady.promise, linkReady.promise, branchReady.promise, labWatch.ready]);
+    assert.equal(other.type, 'success');
+    assert.notEqual(other.id, ack.id);
+    await Promise.all([firstChild.ready, linkReady.promise, branchReady.promise, labWatch.ready]);
+    alias = watchChild();
+    await alias.ready;
     const attempts = await Promise.all([put(replacement.basisCid, null), put(replacement.basisCid, null)]);
     assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409]);
     publication = await attempts.find(r => r.ok)!.json();
-    await Promise.all([objectChanged.promise, linkChanged.promise]);
+    await Promise.all([firstChild.changed, alias.changed, linkChanged.promise]);
     await Promise.all([branchChanged.promise, labWatch.done]);
     assert.deepEqual(labWatch.events, [['ADDED', 'p', 'new']]);
     const update = await branchLinks.next();
     assert.equal(update.id, ack.id);
+    assert.deepEqual(await branchLinks.next(), { ...update, id: other.id });
     assert.deepEqual(update.updates.map(edge => [edge.state, edge.linkedSide.primaryKey.id]), [['ADDED', 'new']]);
     assert.deepEqual(branchEvents, [['ADDED_OR_UPDATED', 'new', 'changed on lab']]);
     assert.deepEqual(objects, [['REMOVED', 'old'], ['ADDED_OR_UPDATED', 'new']]);
@@ -4595,12 +4618,14 @@ test('authorized CAR publication updates live SDK subscriptions and preserves de
     assert.deepEqual(await put(replacement.basisCid, publication.revision).then(r => r.json()), publication);
     assert.equal(publication.basisCid, replacement.basisCid);
     assert.equal(objects.length, 2);
+    assert.deepEqual(alias.events, objects);
     assert.equal(links.length, 2);
   } finally {
     branchLinks.socket.terminate();
+    await alias?.subscription.unsubscribe();
     await labWatch.subscription.unsubscribe();
     await branchWatch.unsubscribe();
-    await objectWatch.unsubscribe();
+    await firstChild.subscription.unsubscribe();
     await linkWatch.unsubscribe();
   }
   assert.equal((await sdk(read)(child).fetchOne('new')).label, 'new');
