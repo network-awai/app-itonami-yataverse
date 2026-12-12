@@ -1,3 +1,4 @@
+import { withModifiers, type PropertyModifiers } from '../../src/osdk/property-modifiers.mts';
 import { parseOntologyType } from '../../src/ontology-sql-types.mts';
 import { interfaceScopes, type InterfaceDeclaration } from '../../src/osdk/interface-sets.mts';
 import type { OntologyModel, LinkModel } from '../../src/osdk/model.mts';
@@ -9,6 +10,7 @@ export type SnapshotRegistry = {
   objectTypes: Array<{
     id: string; name: string; key: string[];
     attributes?: Record<string, string>; derivedProperties?: Record<string, unknown>;
+    propertyModifiers?: Record<string, PropertyModifiers>;
     implements?: string[]; propertyMapping?: Record<string, Record<string, string>>;
     linkMapping?: Record<string, Record<string, string[]>>;
   }>;
@@ -31,7 +33,11 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
       entries.push([key, declared]);
     }
     if (!Object.hasOwn(type.attributes ?? {}, primaryKey)) entries.push([primaryKey, 'string']);
-    const properties = Object.fromEntries(entries.map(([key, type]) => [key, { dataType: parseOntologyType(type) }]));
+    const properties = Object.fromEntries(entries.map(([key, declared]) => {
+      const dataType = parseOntologyType(declared);
+      const config = type.propertyModifiers && Object.hasOwn(type.propertyModifiers, key) ? type.propertyModifiers[key] : undefined;
+      return [key, { dataType: config === undefined ? dataType : withModifiers(dataType, config) }];
+    }));
     return [[type.id, {
       apiName: type.id, displayName: type.name, pluralDisplayName: type.name,
       primaryKey, titleProperty: Object.hasOwn(properties, 'name') ? 'name' : primaryKey,

@@ -11,6 +11,7 @@ import { cipherChannel } from './osdk/cipher-text.mts';
 
 import { isDatasetFilePath } from './foundry-dataset-reference.mts';
 import { normalizeDatasetTables } from './foundry-dataset-tables.mts';
+import { withModifiers } from './osdk/property-modifiers.mts';
 import { declaredColumnTypes, parseOntologyType } from './ontology-sql-types.mts';
 import { parseInt64 } from './ontology-sql-int64.mts';
 import { cidFor, cidToBytes, cidFromBytes, parseCid, CODEC_DAG_CBOR, SHA2_256 } from './cid.mts';
@@ -222,6 +223,16 @@ function normalizeObjectType(raw) {
     })
     : [];
   const out = { id, name, attributes: attrs, key };
+  if (raw.propertyModifiers !== undefined) {
+    const configs = raw.propertyModifiers;
+    if (!configs || typeof configs !== 'object' || Array.isArray(configs)) bad('invalid-property-modifiers', id);
+    for (const [name, config] of Object.entries(configs)) {
+      if (!Object.hasOwn(attrs, name) || key.includes(name)) bad('invalid-property-modifiers', id + '.' + name);
+      try { withModifiers(parseOntologyType(attrs[name]), config); }
+      catch { bad('invalid-property-modifiers', id + '.' + name); }
+    }
+    Object.assign(out, { propertyModifiers: configs });
+  }
   if (raw.rid !== undefined && raw.rid !== null) {
     if (typeof raw.rid !== 'string' || !IDENTIFIER_128_RE.test(raw.rid.trim())) {
       bad('invalid-object-type-rid', String(raw.rid));

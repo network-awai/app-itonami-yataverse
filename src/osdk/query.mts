@@ -96,7 +96,7 @@ function fieldOf(clause: Json, type: ObjectTypeModel): string {
   throw bad('MissingFilterField', { type: clause.type });
 }
 
-function comparable(a: unknown, b: unknown, dataType?: string): [number | string | bigint, number | string | bigint] {
+export function comparable(a: unknown, b: unknown, dataType?: string): [number | string | bigint, number | string | bigint] {
   if (dataType === 'timestamp') {
     const lhs = parseSqlTimestamp(a);
     const rhs = parseSqlTimestamp(b);

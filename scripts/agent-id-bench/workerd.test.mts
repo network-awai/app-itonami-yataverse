@@ -7350,3 +7350,114 @@ test('official OSDK redeems media read tokens for only the authorized principal 
   assert.equal(unavailable.status, 503);
   assert.equal((await unavailable.json()).errorName, 'MediaReferenceSigningUnavailable');
 });
+
+test('official Object Set projections and modifiers preserve typed identities and pagination', { timeout: 30000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.4355861a-8d09-4878-9292-8c32fdb4f552';
+  const parent = { type: 'base', objectType: 'Parent' } as const;
+  const child = { type: 'base', objectType: 'Child' } as const;
+  const union = { type: 'union' as const, objectSets: [parent, child, parent] };
+  const car = buildOntologySnapshot({
+    id: 'worker-set-projections',
+    objectTypes: [
+      { id: 'Parent', key: ['id'], attributes: { id: 'string', name: 'string', note: 'string',
+        scores: 'array<long>', ranked: 'array<struct<rank:integer,label:string>>', entry: 'struct<rank:integer,label:string>' },
+        propertyModifiers: {
+          scores: { reducers: [{ direction: 'ASCENDING_NULLS_LAST' }] },
+          ranked: { reducers: [{ field: 'rank', direction: 'DESCENDING_NULLS_LAST' }], mainValue: { fields: ['label'] } },
+          entry: { mainValue: { fields: ['label'] } },
+        } },
+      { id: 'Child', key: ['code'], attributes: { code: 'string', note: 'string' } },
+      { id: 'Assignment', key: ['id'], attributes: { id: 'string', parentId: 'string', childId: 'string' } },
+    ],
+    connectors: [
+      { id: 'parents', objectType: 'Parent' }, { id: 'children', objectType: 'Child' },
+      { id: 'assignments', objectType: 'Assignment' },
+    ],
+    facts: [
+      ...Array.from({ length: 1001 }, (_, i) => ({ connectorId: 'parents', id: String(i), name: 'P' + i, note: 'parent only',
+        ...(i ? { scores: [], ranked: [], entry: { rank: 0, label: 'other' } } : { scores: ['9007199254740993', '9007199254740992'], entry: { rank: 2, label: 'single' },
+          ranked: [{ rank: null, label: 'missing' }, { rank: 1, label: 'one' }, { rank: 3, label: 'three' }] }) })),
+      { connectorId: 'children', code: '0', note: 'child only' },
+      { connectorId: 'assignments', id: 'a', parentId: '0', childId: '0' },
+      { connectorId: 'assignments', id: 'b', parentId: '999', childId: '0' },
+    ],
+    relations: [{
+      sourceObjectType: 'Parent', targetObjectType: 'Child', sourceRelationApiName: 'children', targetRelationApiName: 'parents',
+      backingObjectType: 'Assignment', sourceKeyColumn: 'parentId', targetKeyColumn: 'childId',
+    }],
+  });
+  const b2 = fakeB2();
+  for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (scope: string, client = 'sets', subject = 'reader') => new SignJWT({ scope, client_id: client })
+    .setProtectedHeader({ alg: 'ES256', kid: 'sets', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const read = await issue('api:ontologies-read');
+  const write = await issue('api:ontologies-read api:ontologies-write');
+  const other = await issue('api:ontologies-read', 'other');
+  const { mf } = await start({
+    MAX_BLOCK_BYTES: '16777216', FOUNDRY_ONTOLOGY_RID: ontology, FOUNDRY_SNAPSHOT_CID: car.basisCid,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'sets' }] }),
+    FOUNDRY_TEMPORARY_OBJECT_SET_KEY: randomBytes(32).toString('base64url'),
+  }, b2);
+  const host = 'https://yataverse.com';
+  const preview = { preview: true } as const;
+
+  t.after(() => mf.dispose());
+  const fetcher = ((url, init) => mf.dispatchFetch(url, init)) as unknown as typeof fetch;
+  const platform = (token: string) => createPlatformClient(host, async () => token, undefined, fetcher);
+  const sets = OntologyObjectSets;
+  const ref = await sets.createTemporary(platform(write), ontology, { objectSet: union }, preview);
+  const query = { objectSet: { type: 'reference' as const, reference: ref.objectSetRid }, select: [], selectV2: [], pageSize: 333 };
+  await assert.rejects(sets.createTemporary(platform(read), ontology, { objectSet: parent }, preview), { statusCode: 403 });
+  assert.equal((await sets.loadMultipleObjectTypes(platform(other), ontology, query, preview)).data.length, 333);
+  const stranger = await issue('api:ontologies-read', 'sets', 'another-reader');
+  await assert.rejects(sets.loadMultipleObjectTypes(platform(stranger), ontology, query, preview), { statusCode: 404 });
+  for (const selector of [{ type: 'titleProperty' }, { type: 'primaryKeyProperty' }] as const) {
+    let pageToken: string | undefined;
+    const seen = new Set<string>();
+    const sizes = [];
+    do {
+      const result = await sets.loadMultipleObjectTypes(platform(read), ontology, {
+        ...query, pageToken, selectV2: [selector], snapshot: selector.type === 'primaryKeyProperty',
+      }, preview);
+      sizes.push(result.data.length);
+      assert.equal(result.totalCount, '1002');
+      assert.ok(sizes.length <= 4);
+      for (const row of result.data) {
+        seen.add(row.$apiName + ':' + row.$primaryKey);
+        const keys = row.$apiName === 'Child' ? ['code'] : selector.type === 'titleProperty' ? ['id', 'name'] : ['id'];
+        assert.deepEqual(Object.keys(row).filter(key => !key.startsWith('$')).sort(), keys);
+        if (keys.includes('name')) assert.equal(row.name, 'P' + row.$primaryKey);
+      }
+      pageToken = result.nextPageToken;
+    } while (pageToken);
+    assert.deepEqual(sizes, [333, 333, 333, 3]);
+    assert.equal(seen.size, 1002);
+    assert.ok(seen.has('Parent:0') && seen.has('Child:0'));
+  }
+  const links = (pageToken?: string) => sets.loadLinks(platform(read), ontology, { objectSet: parent, links: ['children'], pageToken }, preview);
+  const first = await links();
+  assert.ok(first.nextPageToken);
+  const last = await links(first.nextPageToken);
+  assert.deepEqual([first.data.length, last.data.length, last.nextPageToken], [1000, 1, undefined]);
+  const sources = [...first.data, ...last.data];
+  assert.equal(new Set(sources.map(row => row.sourceObject.__primaryKey)).size, 1001);
+  assert.deepEqual(sources.filter(row => row.linkedObjects.length).map(row => row.sourceObject.__primaryKey).sort(), ['0', '999']);
+  const load = (body: object) => sets.load(platform(read), ontology, { objectSet: parent, select: [], selectV2: [], pageSize: 1, ...body });
+  const level = (apiName: string, type: string) => ({
+    type: 'propertyWithLoadLevel', propertyIdentifier: { type: 'property', apiName }, loadLevel: { type },
+  });
+  const modified = await load({ defaultLoadLevel: { type: 'applyReducersAndExtractMainValue' },
+    selectV2: [level('scores', 'applyReducers'), level('entry', 'extractMainValue'), { type: 'property', apiName: 'ranked' }] });
+  assert.equal(modified.data[0].scores, '9007199254740992');
+  assert.equal(modified.data[0].entry, 'single');
+  assert.equal(modified.data[0].ranked, 'three');
+  const original = await load({ defaultLoadLevel: { type: 'applyReducers' }, selectV2: [level('ranked', 'noLoadLevel')] });
+  assert.deepEqual(original.data[0].ranked, [{ rank: null, label: 'missing' }, { rank: 1, label: 'one' }, { rank: 3, label: 'three' }]);
+  await assert.rejects(load({ selectV2: [level('ranked', 'unknown')] }), { statusCode: 400 });
+  await assert.rejects(load({ selectV2: [{ type: 'propertyWithLoadLevel', loadLevel: { type: 'applyReducers' } }] }), { statusCode: 400 });
+  await assert.rejects(load({ defaultLoadLevel: { type: 'unknown' } }), { statusCode: 400 });
+  await assert.rejects(load({ pageToken: modified.nextPageToken, select: ['name'] }), { statusCode: 400 });
+});
