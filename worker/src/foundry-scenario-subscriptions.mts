@@ -46,6 +46,9 @@ const scopeKey = (watch: Watch) => subscriptionKey([watch.rid, watch.branch]);
 const MAX_VIEWS = 16;
 const MAX_SUBSCRIPTIONS = 32;
 const MAX_REQUEST_BYTES = 32 * 1024;
+const MAX_PENDING_BATCHES = 8;
+const MAX_PENDING_REPLIES = 2 * MAX_SUBSCRIPTIONS;
+
 // A valid object or link request takes more than 32 bytes. Bound the
 // positional error array even for frames full of malformed tiny entries.
 const MAX_REQUEST_ENTRIES = MAX_REQUEST_BYTES / 32;
@@ -54,6 +57,28 @@ const MAX_FRAME_BYTES = 1024 * 1024;
 const SUBSCRIPTION_LIMITS = { maxMembers: MAX_MEMBERS, maxBytes: MAX_FRAME_BYTES };
 const encoder = new TextEncoder();
 const bad = (name: string) => new StoreError(400, 'INVALID_ARGUMENT', name);
+
+interface RegistrationBatch {
+  requests: unknown[];
+  replies: { id: string; count: number }[];
+  idBytes: number;
+  positions: number;
+}
+
+// The SDK sends complete lists. Only identical lists and exact extensions
+// within one scope can share a capture. In particular, a removal followed
+// by re-adding the same request must allocate a fresh subscription ID.
+function requestSequence(requests: unknown[]): string[] | undefined {
+  const first = requests[0];
+  if (!requests.length) return [];
+  if (!record(first)) return;
+  const keys: string[] = [];
+  for (const request of requests) {
+    if (!record(request) || request.branch !== first.branch || request.scenarioRid !== first.scenarioRid) return;
+    try { keys.push(JSON.stringify(request)); } catch { return; }
+  }
+  return keys;
+}
 
 export function serveScenarioSubscriptions({
   protocol, urlScope, urlBranch, mainScope, expiresAt, now, linkStream, readView, resolveObjectSet, connect, verifyActivity,
@@ -69,7 +94,10 @@ export function serveScenarioSubscriptions({
   const refreshing = new Set<string>();
   let subscriptions: Subscription[] = [];
   let queue = Promise.resolve();
-  let pendingRequests = 0;
+  let pendingBatches = 0;
+  let pendingReplies = 0;
+  let previousSequence: string[] | undefined = [];
+  let tail: RegistrationBatch | undefined;
   let closed = false;
 
   const expiry = setTimeout(() => close(1008, 'Access token expired'),
@@ -86,6 +114,8 @@ export function serveScenarioSubscriptions({
     closed = true;
     clearTimeout(expiry);
     subscriptions = [];
+    previousSequence = undefined;
+    tail = undefined;
     for (const [rid, feed] of feeds) disconnectFeed(rid, feed);
   }
 
@@ -179,6 +209,8 @@ export function serveScenarioSubscriptions({
   }
 
   function refreshSoon(rid: string) {
+    // Never move an acknowledgement across a revision notification.
+    tail = undefined;
     if (closed || refreshing.has(rid)) return;
     refreshing.add(rid);
     enqueue(async () => {
@@ -267,7 +299,7 @@ export function serveScenarioSubscriptions({
     } };
   }
 
-  async function reconcile(message: Json) {
+  async function reconcile(batch: RegistrationBatch) {
     // The SDK replaces the full request list on each change. Preserve
     // positional responses and distinct IDs, even for equivalent requests.
     const existing = groupSubscriptions(subscriptions, sub => sub.watch.key);
@@ -276,7 +308,7 @@ export function serveScenarioSubscriptions({
     let remaining = MAX_SUBSCRIPTIONS;
     const responses: Json[] = [];
     const slots: Subscription[] = [];
-    for (const [index, request] of message.requests.entries()) {
+    for (const [index, request] of batch.requests.entries()) {
       try {
         const watch = prepare(request);
         const group = groups.get(watch.key);
@@ -352,14 +384,19 @@ export function serveScenarioSubscriptions({
     const previous = subscriptions;
     subscriptions = next;
     for (const [rid, feed] of feeds) if (!activeRids.has(rid)) disconnectFeed(rid, feed);
-    await send({ type: 'subscribeResponses', id: message.id, responses });
+    for (const { id, count } of batch.replies) {
+      if (closed) return;
+      await send({ type: 'subscribeResponses', id, responses: responses.slice(0, count) });
+    }
     for (const sub of previous) {
       if (!activeKeys.has(sub.watch.key)) await send({ type: 'subscriptionClosed', id: sub.id, cause: { type: 'reason', reason: 'USER_CLOSED' } });
     }
   }
 
   socket.addEventListener('message', ({ data }) => {
-    if (typeof data !== 'string' || encoder.encode(data).byteLength > MAX_REQUEST_BYTES) {
+    if (closed) return;
+    const bytes = typeof data === 'string' ? encoder.encode(data).byteLength : Infinity;
+    if (typeof data !== 'string' || bytes > MAX_REQUEST_BYTES) {
       close(1009, 'Subscription request too large');
       return;
     }
@@ -369,9 +406,37 @@ export function serveScenarioSubscriptions({
       close(1008, 'Invalid subscription request');
       return;
     }
-    if (++pendingRequests > 8) { close(1013, 'Too many queued subscription requests'); return; }
+    if (pendingReplies >= MAX_PENDING_REPLIES) { close(1013, 'Too many queued subscription requests'); return; }
+    const { id, requests } = value;
+    const sequence = requestSequence(requests);
+    const extendsPrevious = sequence && previousSequence?.every((key, index) => sequence[index] === key);
+    previousSequence = sequence;
+    const reply = { id, count: requests.length };
+    const idBytes = encoder.encode(JSON.stringify(id)).byteLength;
+    pendingReplies++;
+    // Keep just the largest list plus the earlier acknowledgement IDs.
+    // A running read is immutable. Its successor gets a fresh view.
+    // Excess positions still need individual errors. Limit total reply
+    // entries to the same bound as one maximal unbatched frame.
+    if (tail && extendsPrevious && tail.idBytes + bytes <= MAX_REQUEST_BYTES
+        && tail.positions + reply.count <= MAX_REQUEST_ENTRIES && tail.replies.length < MAX_SUBSCRIPTIONS) {
+      tail.requests = requests;
+      tail.replies.push(reply);
+      tail.idBytes += idBytes;
+      tail.positions += reply.count;
+      return;
+    }
+    if (++pendingBatches > MAX_PENDING_BATCHES) { close(1013, 'Too many queued subscription requests'); return; }
+    const batch: RegistrationBatch = { requests, replies: [reply], idBytes, positions: reply.count };
+    tail = extendsPrevious && requests.length ? batch : undefined;
     enqueue(async () => {
-      try { await reconcile(value); } finally { pendingRequests--; }
+      if (tail === batch) tail = undefined;
+      try {
+        await reconcile(batch);
+      } finally {
+        pendingBatches--;
+        pendingReplies -= batch.replies.length;
+      }
     });
   });
   socket.addEventListener('close', cleanup);

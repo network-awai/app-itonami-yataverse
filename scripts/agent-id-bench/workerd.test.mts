@@ -4264,8 +4264,33 @@ test('32 distinct object and link subscriptions preserve IDs across reordering a
     const full = Array.from({ length: 16 }, (_, i) => request('a' + i));
     const more = Array.from({ length: 16 }, (_, i) => request('b' + i));
     try {
+      // Official Object subscriptions grow by one entry per send. Link
+      // subscriptions can send the final list repeatedly within one turn.
+      wire.send('first', full.slice(0, 1));
+      const first = await wire.next();
+      for (let i = 2; i <= 32; i++) {
+        const length = stream === 'streamSubscriptions' ? i : 32;
+        wire.send('burst-' + i, [...full, ...more].slice(0, length));
+      }
+      let prior = first.responses;
+      for (let i = 2; i <= 32; i++) {
+        const ack = await wire.next();
+        assert.equal(ack.type, 'subscribeResponses');
+        assert.equal(ack.id, 'burst-' + i);
+        assert.deepEqual(ack.responses.slice(0, prior.length), prior);
+        assert.equal(ack.responses.length, stream === 'streamSubscriptions' ? i : 32);
+        assert.ok(ack.responses.every((r: any) => r.type === 'success'));
+        prior = ack.responses;
+      }
+      assert.equal(new Set(prior.map((r: any) => r.id)).size, 32);
       wire.send('full', full);
       const { responses } = await wire.next();
+      assert.deepEqual(responses, prior.slice(0, 16));
+      for (const { id } of prior.slice(16)) {
+        assert.deepEqual(await wire.next(), {
+          type: 'subscriptionClosed', id, cause: { type: 'reason', reason: 'USER_CLOSED' },
+        });
+      }
       assert.equal(responses.length, 16);
       assert.ok(responses.every((r: any) => r.type === 'success'));
       assert.equal(new Set(responses.map((r: any) => r.id)).size, 16);

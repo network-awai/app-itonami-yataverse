@@ -20,7 +20,7 @@ class Endpoint extends EventTarget {
 
 // Exercise the Worker's real queue, captures and diffing with a controlled
 // revision race. Only the socket transport and backing view are synthetic.
-function fixture(t: TestContext, linkStream = false) {
+function fixture(t: TestContext, linkStream = false, verifyActivity?: () => Promise<boolean>) {
   const socket = new Endpoint();
   const feeds = new Map<string, Endpoint>();
   const reads: string[] = [];
@@ -40,7 +40,7 @@ function fixture(t: TestContext, linkStream = false) {
   populate();
   const race = { once: false };
   serveScenarioSubscriptions({
-    urlScope: null, urlBranch: null, mainScope: 'main', linkStream,
+    urlScope: null, urlBranch: null, mainScope: 'main', linkStream, verifyActivity,
     expiresAt: Date.now() + 60_000, now: () => new Date(), resolveObjectSet: async set => { resolved.push(set); return set; },
     connect: async rid => {
       const feed = new Endpoint();
@@ -157,4 +157,84 @@ test('invalid entries do not consume slots and tiny malformed lists remain bound
   assert.equal(socket.closeCode, 1008);
   assert.deepEqual(reads, []);
   assert.deepEqual(socket.messages, []);
+});
+
+test('unstarted prefixes share one view with ordered, individually addressed replies', async t => {
+  const { subscribe, socket, reads, resolved } = fixture(t);
+  const requests = Array.from({ length: 32 }, (_, i) => objects(i));
+  const [first] = await subscribe(requests.slice(0, 1));
+  reads.length = resolved.length = 0;
+  await Promise.all(requests.map((_, i) => socket.signal({ id: String(i), requests: requests.slice(0, i + 1) })));
+  assert.deepEqual(reads, ['main/']);
+  assert.equal(resolved.length, 32);
+  assert.equal(socket.messages.length, 32);
+  const final = socket.messages.at(-1)!.responses;
+  assert.deepEqual(final[0], first);
+  for (const [i, message] of socket.messages.entries()) {
+    assert.deepEqual(message, { type: 'subscribeResponses', id: String(i), responses: final.slice(0, i + 1) });
+  }
+});
+
+test('removal, re-addition and feed changes break queued prefix sharing', async t => {
+  const { subscribe, socket, feeds, populate } = fixture(t);
+  const requests = [objects(1), objects(2)];
+  const [first, second] = await subscribe(requests);
+  await Promise.all([
+    socket.signal({ id: 'remove', requests: [requests[0]] }),
+    socket.signal({ id: 'add', requests }),
+  ]);
+  const [remove, closed, add] = socket.messages.splice(0);
+  assert.deepEqual(remove, { type: 'subscribeResponses', id: 'remove', responses: [first] });
+  assert.deepEqual(closed, { type: 'subscriptionClosed', id: second.id, cause: { type: 'reason', reason: 'USER_CLOSED' } });
+  assert.equal(add.id, 'add');
+  assert.notEqual(add.responses[1].id, second.id);
+  populate('changed');
+  await Promise.all([
+    socket.signal({ id: 'before', requests }),
+    feeds.get('main')!.signal(),
+    socket.signal({ id: 'after', requests: [...requests, objects(3)] }),
+  ]);
+  assert.deepEqual(socket.messages.map(m => m.id), ['before', first.id, add.responses[1].id, 'after']);
+  assert.deepEqual(socket.messages[3].responses.slice(0, 2), add.responses);
+});
+
+test('revocation between burst acknowledgements stops delivery and releases the feed', async t => {
+  const f = fixture(t, false, async () => f.socket.messages.length === 0);
+  await Promise.all(['one', 'two', 'three'].map(id => f.socket.signal({ id, requests: [objects(1)] })));
+  assert.deepEqual(f.socket.messages.map(m => m.id), ['one']);
+  assert.equal(f.socket.closeCode, 1008);
+  assert.equal(f.feeds.get('main')!.readyState, 3);
+});
+
+test('unrelated lists, large request IDs and excessive repeated replies still have bounded queues', async t => {
+  for (const [label, count] of [['unrelated', 9], ['large', 9], ['repeated', 65]] as const) {
+    await t.test(label, async t => {
+      const { socket, reads } = fixture(t);
+      await Promise.all(Array.from({ length: count }, (_, i) => socket.signal({
+        id: (label === 'large' ? 'x'.repeat(17_000) : '') + i, requests: [objects(label === 'unrelated' ? i : 0)],
+      })));
+      assert.equal(socket.closeCode, 1013);
+      assert.deepEqual(reads, []);
+      assert.deepEqual(socket.messages, []);
+    });
+  }
+});
+
+test('repeated oversized lists keep the first 32 IDs and bound response fan-out per read', async t => {
+  const { subscribe, socket, reads } = fixture(t, true);
+  const requests = Array.from({ length: 33 }, (_, i) => ({
+    selectedObjects: [{ objectType: 'ProbeParent', primaryKey: { parentId: String(i) } }], linkTypes: ['items'],
+  }));
+  const [first] = await subscribe(requests.slice(0, 1));
+  reads.length = 0;
+  await Promise.all(Array.from({ length: 32 }, (_, i) => socket.signal({ id: String(i), requests })));
+  assert.equal(socket.messages.length, 32);
+  assert.equal(reads.length, 2); // 31 × 33 = 1023 entries, then another batch.
+  const responses = socket.messages[0].responses;
+  assert.deepEqual(responses[0], first);
+  assert.equal(new Set(responses.slice(0, 32).map((r: any) => r.id)).size, 32);
+  assert.deepEqual(responses[32], capacity);
+  for (const [i, message] of socket.messages.entries()) {
+    assert.deepEqual(message, { type: 'subscribeResponses', id: String(i), responses });
+  }
 });
