@@ -1,0 +1,1578 @@
+{
+  "id": "life-context-2026-12-12-v1",
+  "createdAt": "2026-12-12T00:00:00Z",
+  "includeDefaults": false,
+  "baseIri": "https://yataverse.com/ontology/life-context#",
+  "objectTypes": [
+    {
+      "id": "life_source",
+      "name": "Life ToC · source",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "title": "string",
+        "url": "string",
+        "checked": "string"
+      }
+    },
+    {
+      "id": "life_condition",
+      "name": "Life ToC · condition",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "name": "string"
+      }
+    },
+    {
+      "id": "life_norm",
+      "name": "Life ToC · norm",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "domain": "string",
+        "authority": "string",
+        "source_key": "string",
+        "section": "string",
+        "statement": "string",
+        "exception": "string"
+      }
+    },
+    {
+      "id": "life_prerequisite",
+      "name": "Life ToC · prerequisite",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "rule_key": "string",
+        "condition_key": "string"
+      }
+    },
+    {
+      "id": "life_premise",
+      "name": "Life ToC · premise",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "rule_key": "string",
+        "status": "string",
+        "assumption": "string",
+        "question": "string"
+      }
+    },
+    {
+      "id": "life_topic",
+      "name": "Life ToC · topic",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "rule_key": "string",
+        "name": "string"
+      }
+    },
+    {
+      "id": "life_method",
+      "name": "Life ToC · method",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "description": "string"
+      }
+    },
+    {
+      "id": "life_simulation",
+      "name": "Life ToC · simulation",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "kind": "string",
+        "topic": "string",
+        "value": "string",
+        "rule_key": "string",
+        "evidence": "string",
+        "path": "string"
+      }
+    },
+    {
+      "id": "life_result",
+      "name": "Life ToC · result",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "rule_key": "string",
+        "case_type": "string",
+        "overlap_pct": "string",
+        "influence_pct": "string",
+        "denominator": "string",
+        "conditions": "string",
+        "direct": "string",
+        "downstream": "string"
+      }
+    }
+  ],
+  "connectors": [
+    {
+      "id": "spirit.life.source",
+      "name": "Life ToC source",
+      "objectType": "life_source",
+      "status": "implemented"
+    },
+    {
+      "id": "spirit.life.condition",
+      "name": "Life ToC condition",
+      "objectType": "life_condition",
+      "status": "implemented"
+    },
+    {
+      "id": "spirit.life.norm",
+      "name": "Life ToC norm",
+      "objectType": "life_norm",
+      "status": "implemented"
+    },
+    {
+      "id": "spirit.life.prerequisite",
+      "name": "Life ToC prerequisite",
+      "objectType": "life_prerequisite",
+      "status": "implemented"
+    },
+    {
+      "id": "spirit.life.premise",
+      "name": "Life ToC premise",
+      "objectType": "life_premise",
+      "status": "implemented"
+    },
+    {
+      "id": "spirit.life.topic",
+      "name": "Life ToC topic",
+      "objectType": "life_topic",
+      "status": "implemented"
+    },
+    {
+      "id": "spirit.life.method",
+      "name": "Life ToC method",
+      "objectType": "life_method",
+      "status": "implemented"
+    },
+    {
+      "id": "spirit.life.simulation",
+      "name": "Life ToC simulation",
+      "objectType": "life_simulation",
+      "status": "implemented"
+    },
+    {
+      "id": "spirit.life.result",
+      "name": "Life ToC result",
+      "objectType": "life_result",
+      "status": "implemented"
+    }
+  ],
+  "joinMappings": [
+    {
+      "name": "norm_source",
+      "leftType": "life_norm",
+      "rightType": "life_source",
+      "leftKey": "source_key",
+      "rightKey": "code",
+      "kind": "inner"
+    },
+    {
+      "name": "prerequisite_condition",
+      "leftType": "life_prerequisite",
+      "rightType": "life_condition",
+      "leftKey": "condition_key",
+      "rightKey": "code",
+      "kind": "inner"
+    },
+    {
+      "name": "prerequisite_norm",
+      "leftType": "life_prerequisite",
+      "rightType": "life_norm",
+      "leftKey": "rule_key",
+      "rightKey": "code",
+      "kind": "inner"
+    },
+    {
+      "name": "premise_norm",
+      "leftType": "life_premise",
+      "rightType": "life_norm",
+      "leftKey": "rule_key",
+      "rightKey": "code",
+      "kind": "inner"
+    },
+    {
+      "name": "topic_norm",
+      "leftType": "life_topic",
+      "rightType": "life_norm",
+      "leftKey": "rule_key",
+      "rightKey": "code",
+      "kind": "inner"
+    },
+    {
+      "name": "simulation_norm",
+      "leftType": "life_simulation",
+      "rightType": "life_norm",
+      "leftKey": "rule_key",
+      "rightKey": "code",
+      "kind": "inner"
+    },
+    {
+      "name": "result_norm",
+      "leftType": "life_result",
+      "rightType": "life_norm",
+      "leftKey": "rule_key",
+      "rightKey": "code",
+      "kind": "inner"
+    }
+  ],
+  "facts": [
+    {
+      "code": "labour",
+      "title": "厚生労働省｜労働基準法",
+      "url": "https://www.mhlw.go.jp/web/t_doc?dataId=73022000&dataType=0",
+      "checked": "2026-12-12",
+      "id": "source-labour",
+      "connectorId": "spirit.life.source"
+    },
+    {
+      "code": "care",
+      "title": "厚生労働省｜育児と時間外労働",
+      "url": "https://www.mhlw.go.jp/seisakunitsuite/bunya/koyou_roudou/koyoukintou/ryouritsu/ikuji/overtimework/",
+      "checked": "2026-12-12",
+      "id": "source-care",
+      "connectorId": "spirit.life.source"
+    },
+    {
+      "code": "civil",
+      "title": "法務省｜民法 第三編",
+      "url": "https://www.japaneselawtranslation.go.jp/ja/laws/download/4848/04/m29Aa000890504ja15.0_r3A37.pdf#page=98",
+      "checked": "2026-12-12",
+      "id": "source-civil",
+      "connectorId": "spirit.life.source"
+    },
+    {
+      "code": "constitution",
+      "title": "衆議院｜日本国憲法",
+      "url": "https://www.shugiin.go.jp/Internet/itdb_annai.nsf/html/statics/shiryo/dl-constitution.htm",
+      "checked": "2026-12-12",
+      "id": "source-constitution",
+      "connectorId": "spirit.life.source"
+    },
+    {
+      "code": "local",
+      "title": "世田谷区｜資源・ごみ収集日",
+      "url": "https://www.city.setagaya.lg.jp/02241/416.html",
+      "checked": "2026-12-12",
+      "id": "source-local",
+      "connectorId": "spirit.life.source"
+    },
+    {
+      "code": "roles",
+      "title": "内閣府｜令和7年版男女共同参画白書",
+      "url": "https://www.gender.go.jp/about_danjo/whitepaper/r07/zentai/pdf/r07_05.pdf#page=57",
+      "checked": "2026-12-12",
+      "id": "source-roles",
+      "connectorId": "spirit.life.source"
+    },
+    {
+      "code": "rights",
+      "title": "国連｜世界人権宣言",
+      "url": "https://www.un.org/en/about-us/universal-declaration-of-human-rights",
+      "checked": "2026-12-12",
+      "id": "source-rights",
+      "connectorId": "spirit.life.source"
+    },
+    {
+      "code": "canon",
+      "title": "Vatican｜Code of Canon Law",
+      "url": "https://www.vatican.va/archive/cod-iuris-canonici/eng/documents/cic_lib4-cann1244-1253_en.html",
+      "checked": "2026-12-12",
+      "id": "source-canon",
+      "connectorId": "spirit.life.source"
+    },
+    {
+      "code": "quran",
+      "title": "Quran.com｜クルアーン",
+      "url": "https://quran.com/al-baqarah/185",
+      "checked": "2026-12-12",
+      "id": "source-quran",
+      "connectorId": "spirit.life.source"
+    },
+    {
+      "code": "precept",
+      "title": "Access to Insight｜五戒",
+      "url": "https://accesstoinsight.org/ptf/dhamma/sila/pancasila.html",
+      "checked": "2026-12-12",
+      "id": "source-precept",
+      "connectorId": "spirit.life.source"
+    },
+    {
+      "code": "team",
+      "title": "GitLab Handbook｜Communication",
+      "url": "https://handbook.gitlab.com/handbook/communication/",
+      "checked": "2026-12-12",
+      "id": "source-team",
+      "connectorId": "spirit.life.source"
+    },
+    {
+      "code": "social",
+      "title": "Stanford Encyclopedia of Philosophy｜Contemporary Approaches to the Social Contract",
+      "url": "https://plato.stanford.edu/entries/contractarianism-contemporary/",
+      "checked": "2026-12-12",
+      "id": "source-social",
+      "connectorId": "spirit.life.source"
+    },
+    {
+      "code": "promise",
+      "title": "Stanford Encyclopedia of Philosophy｜Promises",
+      "url": "https://plato.stanford.edu/archives/fall2023/entries/promises/",
+      "checked": "2026-12-12",
+      "id": "source-promise",
+      "connectorId": "spirit.life.source"
+    },
+    {
+      "code": "habits",
+      "title": "NHS｜Reframing unhelpful thoughts",
+      "url": "https://www.nhs.uk/every-mind-matters/mental-wellbeing-tips/self-help-cbt-techniques/reframing-unhelpful-thoughts/",
+      "checked": "2026-12-12",
+      "id": "source-habits",
+      "connectorId": "spirit.life.source"
+    },
+    {
+      "code": "choice",
+      "title": "SAMHSA｜Trauma-Informed Approaches and Programs",
+      "url": "https://www.samhsa.gov/mental-health/trauma-violence/trauma-informed-approaches-programs",
+      "checked": "2026-12-12",
+      "id": "source-choice",
+      "connectorId": "spirit.life.source"
+    },
+    {
+      "code": "jpWork",
+      "name": "日本の労働基準法が関係する勤務",
+      "id": "condition-jpWork",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "longShift",
+      "name": "実働が6時間超8時間以下",
+      "id": "condition-longShift",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "extended",
+      "name": "実働が8時間超",
+      "id": "condition-extended",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "under18",
+      "name": "対象者は18歳未満",
+      "id": "condition-under18",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "night",
+      "name": "22時から翌5時にかかる勤務",
+      "id": "condition-night",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "jpCare",
+      "name": "日本の育児に関する労働時間制度が関係する勤務",
+      "id": "condition-jpCare",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "preschool",
+      "name": "就学前の子を養育",
+      "id": "condition-preschool",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "requested",
+      "name": "時間外労働制限の請求期間内",
+      "id": "condition-requested",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "jpCivil",
+      "name": "日本の民法が関係する取引",
+      "id": "condition-jpCivil",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "offer",
+      "name": "申込みと承諾が問題になっている",
+      "id": "condition-offer",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "jpRights",
+      "name": "日本での権利についての場面",
+      "id": "condition-jpRights",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "ritual",
+      "name": "宗教行事への参加を求められた",
+      "id": "condition-ritual",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "ward",
+      "name": "世田谷区で区の収集を利用",
+      "id": "condition-ward",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "collection",
+      "name": "自分が担当する収集日",
+      "id": "condition-collection",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "roles",
+      "name": "性別を理由に家族内の役割を期待された",
+      "id": "condition-roles",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "sunday",
+      "name": "自分が採用するカトリックの主日習慣",
+      "id": "condition-sunday",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "mass",
+      "name": "主日ミサの予定がある",
+      "id": "condition-mass",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "fasting",
+      "name": "自分がラマダーンの断食を実践する期間",
+      "id": "condition-fasting",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "precept",
+      "name": "自分が不飲酒の戒を採用",
+      "id": "condition-precept",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "invitation",
+      "name": "飲酒を伴う誘い",
+      "id": "condition-invitation",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "handbook",
+      "name": "該当する GitLab の連絡方針が自分に適用される",
+      "id": "condition-handbook",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "off",
+      "name": "予定勤務時間の外",
+      "id": "condition-off",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "common",
+      "name": "集団で当然とされる慣行がある",
+      "id": "condition-common",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "promised",
+      "name": "自分が具体的な約束を引き受けた",
+      "id": "condition-promised",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "rest",
+      "name": "休息を守ることを自分の基準にした",
+      "id": "condition-rest",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "belief",
+      "name": "自分の信条をめぐる選択",
+      "id": "condition-belief",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "thinking",
+      "name": "自分で白黒思考に気づいた",
+      "id": "condition-thinking",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "boundary",
+      "name": "理由を話さずに守りたい境界がある",
+      "id": "condition-boundary",
+      "connectorId": "spirit.life.condition"
+    },
+    {
+      "code": "break45",
+      "domain": "労働",
+      "authority": "法令",
+      "source_key": "labour",
+      "section": "第34条1項・41条等",
+      "statement": "使用者は原則、勤務の途中に45分以上の休憩を設ける。",
+      "exception": "適用除外や特例がある",
+      "id": "norm-break45",
+      "connectorId": "spirit.life.norm"
+    },
+    {
+      "code": "break60",
+      "domain": "労働",
+      "authority": "法令",
+      "source_key": "labour",
+      "section": "第34条1項・41条等",
+      "statement": "使用者は原則、勤務の途中に60分以上の休憩を設ける。",
+      "exception": "適用除外や特例がある",
+      "id": "norm-break60",
+      "connectorId": "spirit.life.norm"
+    },
+    {
+      "code": "night",
+      "domain": "年齢と勤務",
+      "authority": "法令",
+      "source_key": "labour",
+      "section": "第61条",
+      "statement": "使用者による18歳未満の深夜使用には原則として制限がある。",
+      "exception": "交替制の年齢・性別要件、許可、業務・時間帯などの特例がある",
+      "id": "norm-night",
+      "connectorId": "spirit.life.norm"
+    },
+    {
+      "code": "care",
+      "domain": "家族と勤務",
+      "authority": "制度",
+      "source_key": "care",
+      "section": "対象・申出・制限期間",
+      "statement": "対象者の請求により時間外労働に月24時間・年150時間の上限がある。",
+      "exception": "対象外の雇用条件、事業の正常な運営を妨げる場合など",
+      "id": "norm-care",
+      "connectorId": "spirit.life.norm"
+    },
+    {
+      "code": "contract",
+      "domain": "契約",
+      "authority": "法令",
+      "source_key": "civil",
+      "section": "第522条",
+      "statement": "一般に申込みと承諾で成立し、必ず書面を要するとは限らない。",
+      "exception": "方式を要求する特別の法令などがある",
+      "id": "norm-contract",
+      "connectorId": "spirit.life.norm"
+    },
+    {
+      "code": "ritual",
+      "domain": "信条と参加",
+      "authority": "憲法上の保障",
+      "source_key": "constitution",
+      "section": "第20条1・2項",
+      "statement": "信教の自由を保障し、宗教上の行為等への参加強制を禁じる。",
+      "exception": "主張の根拠や相手との法律関係に個別の検討が必要",
+      "id": "norm-ritual",
+      "connectorId": "spirit.life.norm"
+    },
+    {
+      "code": "ward",
+      "domain": "地域",
+      "authority": "自治体の案内",
+      "source_key": "local",
+      "section": "資源・ごみ収集日一覧の注意",
+      "statement": "区は収集日の朝8時までに出すよう案内している。",
+      "exception": "別の収集方式、施設運用、臨時変更などがある",
+      "id": "norm-ward",
+      "connectorId": "spirit.life.norm"
+    },
+    {
+      "code": "roles",
+      "domain": "家族と性別",
+      "authority": "調査で扱われた期待",
+      "source_key": "roles",
+      "section": "特集 図表 特−35",
+      "statement": "地域や職場での固定的な役割意識が調査の対象になっている。個人に義務を課さない。",
+      "exception": "その期待がすでに撤回された",
+      "id": "norm-roles",
+      "connectorId": "spirit.life.norm"
+    },
+    {
+      "code": "mass",
+      "domain": "信仰実践",
+      "authority": "カトリック教会法",
+      "source_key": "canon",
+      "section": "1247–1248",
+      "statement": "主日のミサ参加や礼拝と休養の時間を守る規定がある。",
+      "exception": "免除、参加が困難な重大な理由、前晩に果たした場合など",
+      "id": "norm-mass",
+      "connectorId": "spirit.life.norm"
+    },
+    {
+      "code": "ramadan",
+      "domain": "信仰実践",
+      "authority": "宗教文献",
+      "source_key": "quran",
+      "section": "2章185節",
+      "statement": "ラマダーンの断食と病気・旅などでの別日の扱いに言及する。",
+      "exception": "病気・旅などの事情、本人が採る別の解釈や免除がある",
+      "id": "norm-ramadan",
+      "connectorId": "spirit.life.norm"
+    },
+    {
+      "code": "precept",
+      "domain": "信仰実践",
+      "authority": "仏教の戒の一例",
+      "source_key": "precept",
+      "section": "第五戒",
+      "statement": "酩酊を招くものを避ける学びの一例。",
+      "exception": "その場面では本人がこの実践を採用しない",
+      "id": "norm-precept",
+      "connectorId": "spirit.life.norm"
+    },
+    {
+      "code": "async",
+      "domain": "会社",
+      "authority": "公開された社内方針",
+      "source_key": "team",
+      "section": "勤務時間外のメッセージ",
+      "statement": "予定勤務時間の外に返答を期待しないという方針がある。",
+      "exception": "当番や特別な合意が別にある",
+      "id": "norm-async",
+      "connectorId": "spirit.life.norm"
+    },
+    {
+      "code": "custom",
+      "domain": "社会契約",
+      "authority": "哲学上の議論",
+      "source_key": "social",
+      "section": "合意のモデル",
+      "statement": "仮想的な合意による正当化と実際の承諾は区別できる。",
+      "exception": "具体的な規約や契約として確認できる",
+      "id": "norm-custom",
+      "connectorId": "spirit.life.norm"
+    },
+    {
+      "code": "promise",
+      "domain": "約束",
+      "authority": "哲学上の議論",
+      "source_key": "promise",
+      "section": "約束と義務",
+      "statement": "約束は相手への責任を生むとする議論がある。法的効力の判定は別途必要。",
+      "exception": "約束が解除・履行・変更された",
+      "id": "norm-promise",
+      "connectorId": "spirit.life.norm"
+    },
+    {
+      "code": "rest",
+      "domain": "社会的権利",
+      "authority": "国際宣言",
+      "source_key": "rights",
+      "section": "第24条",
+      "statement": "休息と余暇、労働時間の合理的な制限を掲げる。",
+      "exception": "今回の判断には本人が用いない",
+      "id": "norm-rest",
+      "connectorId": "spirit.life.norm"
+    },
+    {
+      "code": "belief",
+      "domain": "信条",
+      "authority": "国際宣言",
+      "source_key": "rights",
+      "section": "第18条",
+      "statement": "思想・良心・宗教についての自由を掲げる。",
+      "exception": "今回の判断には本人が用いない",
+      "id": "norm-belief",
+      "connectorId": "spirit.life.norm"
+    },
+    {
+      "code": "habit",
+      "domain": "思考の癖",
+      "authority": "振り返りの手法",
+      "source_key": "habits",
+      "section": "考えを捉え直す",
+      "statement": "自分の考えを捉え、その根拠や別の見方を検討する方法がある。",
+      "exception": "本人が今は検討を望まない",
+      "id": "norm-habit",
+      "connectorId": "spirit.life.norm"
+    },
+    {
+      "code": "safety",
+      "domain": "過去の体験と境界",
+      "authority": "支援の原則",
+      "source_key": "choice",
+      "section": "Empowerment, Voice and Choice",
+      "statement": "本人の発言権と選択を尊重する。体験の内容や診断は前提にしない。",
+      "exception": "本人がこの手がかりの利用を撤回した",
+      "id": "norm-safety",
+      "connectorId": "spirit.life.norm"
+    },
+    {
+      "code": "break45-jpWork",
+      "rule_key": "break45",
+      "condition_key": "jpWork",
+      "id": "prerequisite-break45-jpWork",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "break45-longShift",
+      "rule_key": "break45",
+      "condition_key": "longShift",
+      "id": "prerequisite-break45-longShift",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "break60-jpWork",
+      "rule_key": "break60",
+      "condition_key": "jpWork",
+      "id": "prerequisite-break60-jpWork",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "break60-extended",
+      "rule_key": "break60",
+      "condition_key": "extended",
+      "id": "prerequisite-break60-extended",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "night-jpWork",
+      "rule_key": "night",
+      "condition_key": "jpWork",
+      "id": "prerequisite-night-jpWork",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "night-under18",
+      "rule_key": "night",
+      "condition_key": "under18",
+      "id": "prerequisite-night-under18",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "night-night",
+      "rule_key": "night",
+      "condition_key": "night",
+      "id": "prerequisite-night-night",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "care-jpCare",
+      "rule_key": "care",
+      "condition_key": "jpCare",
+      "id": "prerequisite-care-jpCare",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "care-preschool",
+      "rule_key": "care",
+      "condition_key": "preschool",
+      "id": "prerequisite-care-preschool",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "care-requested",
+      "rule_key": "care",
+      "condition_key": "requested",
+      "id": "prerequisite-care-requested",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "contract-jpCivil",
+      "rule_key": "contract",
+      "condition_key": "jpCivil",
+      "id": "prerequisite-contract-jpCivil",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "contract-offer",
+      "rule_key": "contract",
+      "condition_key": "offer",
+      "id": "prerequisite-contract-offer",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "ritual-jpRights",
+      "rule_key": "ritual",
+      "condition_key": "jpRights",
+      "id": "prerequisite-ritual-jpRights",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "ritual-ritual",
+      "rule_key": "ritual",
+      "condition_key": "ritual",
+      "id": "prerequisite-ritual-ritual",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "ward-ward",
+      "rule_key": "ward",
+      "condition_key": "ward",
+      "id": "prerequisite-ward-ward",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "ward-collection",
+      "rule_key": "ward",
+      "condition_key": "collection",
+      "id": "prerequisite-ward-collection",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "roles-roles",
+      "rule_key": "roles",
+      "condition_key": "roles",
+      "id": "prerequisite-roles-roles",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "mass-sunday",
+      "rule_key": "mass",
+      "condition_key": "sunday",
+      "id": "prerequisite-mass-sunday",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "mass-mass",
+      "rule_key": "mass",
+      "condition_key": "mass",
+      "id": "prerequisite-mass-mass",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "ramadan-fasting",
+      "rule_key": "ramadan",
+      "condition_key": "fasting",
+      "id": "prerequisite-ramadan-fasting",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "precept-precept",
+      "rule_key": "precept",
+      "condition_key": "precept",
+      "id": "prerequisite-precept-precept",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "precept-invitation",
+      "rule_key": "precept",
+      "condition_key": "invitation",
+      "id": "prerequisite-precept-invitation",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "async-handbook",
+      "rule_key": "async",
+      "condition_key": "handbook",
+      "id": "prerequisite-async-handbook",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "async-off",
+      "rule_key": "async",
+      "condition_key": "off",
+      "id": "prerequisite-async-off",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "custom-common",
+      "rule_key": "custom",
+      "condition_key": "common",
+      "id": "prerequisite-custom-common",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "promise-promised",
+      "rule_key": "promise",
+      "condition_key": "promised",
+      "id": "prerequisite-promise-promised",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "rest-rest",
+      "rule_key": "rest",
+      "condition_key": "rest",
+      "id": "prerequisite-rest-rest",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "belief-belief",
+      "rule_key": "belief",
+      "condition_key": "belief",
+      "id": "prerequisite-belief-belief",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "habit-thinking",
+      "rule_key": "habit",
+      "condition_key": "thinking",
+      "id": "prerequisite-habit-thinking",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "safety-boundary",
+      "rule_key": "safety",
+      "condition_key": "boundary",
+      "id": "prerequisite-safety-boundary",
+      "connectorId": "spirit.life.prerequisite"
+    },
+    {
+      "code": "hyp-break45",
+      "rule_key": "break45",
+      "status": "hypothesis",
+      "assumption": "忙しいと休息を削るしかないと感じるかもしれない。",
+      "question": "仕事の途中に守る休憩を先に予定に入れられる？",
+      "id": "premise-hyp-break45",
+      "connectorId": "spirit.life.premise"
+    },
+    {
+      "code": "hyp-break60",
+      "rule_key": "break60",
+      "status": "hypothesis",
+      "assumption": "長い勤務ほど休息を後回しにしているかもしれない。",
+      "question": "勤務のどこに休息の余地を確保できる？",
+      "id": "premise-hyp-break60",
+      "connectorId": "spirit.life.premise"
+    },
+    {
+      "code": "hyp-night",
+      "rule_key": "night",
+      "status": "hypothesis",
+      "assumption": "頼まれた時間を断れないと感じるかもしれない。",
+      "question": "その時間帯を引き受ける前に、適用条件を誰と確認できる？",
+      "id": "premise-hyp-night",
+      "connectorId": "spirit.life.premise"
+    },
+    {
+      "code": "hyp-care",
+      "rule_key": "care",
+      "status": "hypothesis",
+      "assumption": "育児と残業の調整を一人で負うと感じるかもしれない。",
+      "question": "家族の予定と勤務時間を一緒に調整できる相手はいる？",
+      "id": "premise-hyp-care",
+      "connectorId": "spirit.life.premise"
+    },
+    {
+      "code": "hyp-contract",
+      "rule_key": "contract",
+      "status": "hypothesis",
+      "assumption": "口頭のやり取りは全部無効、または全部拘束的だと思っているかもしれない。",
+      "question": "合意した内容と、まだ期待にとどまることを分けられる？",
+      "id": "premise-hyp-contract",
+      "connectorId": "spirit.life.premise"
+    },
+    {
+      "code": "hyp-ritual",
+      "rule_key": "ritual",
+      "status": "hypothesis",
+      "assumption": "参加しないと関係を失うと考えているかもしれない。",
+      "question": "本人が望む参加と周りの期待は同じ？",
+      "id": "premise-hyp-ritual",
+      "connectorId": "spirit.life.premise"
+    },
+    {
+      "code": "hyp-ward",
+      "rule_key": "ward",
+      "status": "hypothesis",
+      "assumption": "朝の用事を自分一人で担う前提かもしれない。",
+      "question": "時間を守りながら担当を交代できる？",
+      "id": "premise-hyp-ward",
+      "connectorId": "spirit.life.premise"
+    },
+    {
+      "code": "hyp-roles",
+      "rule_key": "roles",
+      "status": "hypothesis",
+      "assumption": "周囲の期待を本人の希望と思い込んでいるかもしれない。",
+      "question": "性別による期待を外しても同じ分担を選ぶ？",
+      "id": "premise-hyp-roles",
+      "connectorId": "spirit.life.premise"
+    },
+    {
+      "code": "hyp-mass",
+      "rule_key": "mass",
+      "status": "hypothesis",
+      "assumption": "仕事と礼拝は二者択一だと感じるかもしれない。",
+      "question": "本人の大切な時間を守る予定の組み方はある？",
+      "id": "premise-hyp-mass",
+      "connectorId": "spirit.life.premise"
+    },
+    {
+      "code": "hyp-ramadan",
+      "rule_key": "ramadan",
+      "status": "hypothesis",
+      "assumption": "普段の予定を変えてはいけないと感じるかもしれない。",
+      "question": "大切な実践と日程をどう両立したい？",
+      "id": "premise-hyp-ramadan",
+      "connectorId": "spirit.life.premise"
+    },
+    {
+      "code": "hyp-precept",
+      "rule_key": "precept",
+      "status": "hypothesis",
+      "assumption": "断ると仲間でいられないと感じるかもしれない。",
+      "question": "大事な基準を守ったまま参加する形はある？",
+      "id": "premise-hyp-precept",
+      "connectorId": "spirit.life.premise"
+    },
+    {
+      "code": "hyp-async",
+      "rule_key": "async",
+      "status": "hypothesis",
+      "assumption": "即答が信頼の条件だと捉えているかもしれない。",
+      "question": "実際の期限と、自分が感じる期限はいつ？",
+      "id": "premise-hyp-async",
+      "connectorId": "spirit.life.premise"
+    },
+    {
+      "code": "hyp-custom",
+      "rule_key": "custom",
+      "status": "hypothesis",
+      "assumption": "全員が従う慣行を自分も承諾したと感じるかもしれない。",
+      "question": "どこまでが慣行で、どこからが合意？",
+      "id": "premise-hyp-custom",
+      "connectorId": "spirit.life.premise"
+    },
+    {
+      "code": "hyp-promise",
+      "rule_key": "promise",
+      "status": "hypothesis",
+      "assumption": "変更を相談するだけで信用を失うと思うかもしれない。",
+      "question": "相手が必要とする結果と、変更できる手段を分けられる？",
+      "id": "premise-hyp-promise",
+      "connectorId": "spirit.life.premise"
+    },
+    {
+      "code": "hyp-rest",
+      "rule_key": "rest",
+      "status": "hypothesis",
+      "assumption": "休むと周囲に迷惑がかかると感じるかもしれない。",
+      "question": "休息を守るなら何を調整したい？",
+      "id": "premise-hyp-rest",
+      "connectorId": "spirit.life.premise"
+    },
+    {
+      "code": "hyp-belief",
+      "rule_key": "belief",
+      "status": "hypothesis",
+      "assumption": "周囲と異なる考えを表明できないと感じるかもしれない。",
+      "question": "周りの期待をいったん脇に置くと何を選ぶ？",
+      "id": "premise-hyp-belief",
+      "connectorId": "spirit.life.premise"
+    },
+    {
+      "code": "hyp-habit",
+      "rule_key": "habit",
+      "status": "hypothesis",
+      "assumption": "二択に見えているだけかもしれない。",
+      "question": "二つの選択肢の間に、小さく試せることはある？",
+      "id": "premise-hyp-habit",
+      "connectorId": "spirit.life.premise"
+    },
+    {
+      "code": "hyp-safety",
+      "rule_key": "safety",
+      "status": "hypothesis",
+      "assumption": "説明しないと断れないと感じるかもしれない。",
+      "question": "理由や体験の詳細を聞かず、保留や中止も選べる形で提案する。",
+      "id": "premise-hyp-safety",
+      "connectorId": "spirit.life.premise"
+    },
+    {
+      "code": "break45-0",
+      "rule_key": "break45",
+      "name": "仕事",
+      "id": "topic-break45-0",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "break45-1",
+      "rule_key": "break45",
+      "name": "休息",
+      "id": "topic-break45-1",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "break45-2",
+      "rule_key": "break45",
+      "name": "時間",
+      "id": "topic-break45-2",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "break60-0",
+      "rule_key": "break60",
+      "name": "仕事",
+      "id": "topic-break60-0",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "break60-1",
+      "rule_key": "break60",
+      "name": "休息",
+      "id": "topic-break60-1",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "break60-2",
+      "rule_key": "break60",
+      "name": "時間",
+      "id": "topic-break60-2",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "night-0",
+      "rule_key": "night",
+      "name": "仕事",
+      "id": "topic-night-0",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "night-1",
+      "rule_key": "night",
+      "name": "予定",
+      "id": "topic-night-1",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "night-2",
+      "rule_key": "night",
+      "name": "休息",
+      "id": "topic-night-2",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "care-0",
+      "rule_key": "care",
+      "name": "家族",
+      "id": "topic-care-0",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "care-1",
+      "rule_key": "care",
+      "name": "仕事",
+      "id": "topic-care-1",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "care-2",
+      "rule_key": "care",
+      "name": "時間",
+      "id": "topic-care-2",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "contract-0",
+      "rule_key": "contract",
+      "name": "約束",
+      "id": "topic-contract-0",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "contract-1",
+      "rule_key": "contract",
+      "name": "契約",
+      "id": "topic-contract-1",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "contract-2",
+      "rule_key": "contract",
+      "name": "仕事",
+      "id": "topic-contract-2",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "ritual-0",
+      "rule_key": "ritual",
+      "name": "信条",
+      "id": "topic-ritual-0",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "ritual-1",
+      "rule_key": "ritual",
+      "name": "家族",
+      "id": "topic-ritual-1",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "ritual-2",
+      "rule_key": "ritual",
+      "name": "約束",
+      "id": "topic-ritual-2",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "ward-0",
+      "rule_key": "ward",
+      "name": "予定",
+      "id": "topic-ward-0",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "ward-1",
+      "rule_key": "ward",
+      "name": "家族",
+      "id": "topic-ward-1",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "ward-2",
+      "rule_key": "ward",
+      "name": "時間",
+      "id": "topic-ward-2",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "roles-0",
+      "rule_key": "roles",
+      "name": "家族",
+      "id": "topic-roles-0",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "roles-1",
+      "rule_key": "roles",
+      "name": "仕事",
+      "id": "topic-roles-1",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "roles-2",
+      "rule_key": "roles",
+      "name": "休息",
+      "id": "topic-roles-2",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "mass-0",
+      "rule_key": "mass",
+      "name": "信条",
+      "id": "topic-mass-0",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "mass-1",
+      "rule_key": "mass",
+      "name": "予定",
+      "id": "topic-mass-1",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "mass-2",
+      "rule_key": "mass",
+      "name": "休息",
+      "id": "topic-mass-2",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "ramadan-0",
+      "rule_key": "ramadan",
+      "name": "信条",
+      "id": "topic-ramadan-0",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "ramadan-1",
+      "rule_key": "ramadan",
+      "name": "予定",
+      "id": "topic-ramadan-1",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "ramadan-2",
+      "rule_key": "ramadan",
+      "name": "休息",
+      "id": "topic-ramadan-2",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "precept-0",
+      "rule_key": "precept",
+      "name": "信条",
+      "id": "topic-precept-0",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "precept-1",
+      "rule_key": "precept",
+      "name": "約束",
+      "id": "topic-precept-1",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "precept-2",
+      "rule_key": "precept",
+      "name": "仕事",
+      "id": "topic-precept-2",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "async-0",
+      "rule_key": "async",
+      "name": "即答",
+      "id": "topic-async-0",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "async-1",
+      "rule_key": "async",
+      "name": "仕事",
+      "id": "topic-async-1",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "async-2",
+      "rule_key": "async",
+      "name": "休息",
+      "id": "topic-async-2",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "custom-0",
+      "rule_key": "custom",
+      "name": "約束",
+      "id": "topic-custom-0",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "custom-1",
+      "rule_key": "custom",
+      "name": "信条",
+      "id": "topic-custom-1",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "custom-2",
+      "rule_key": "custom",
+      "name": "仕事",
+      "id": "topic-custom-2",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "custom-3",
+      "rule_key": "custom",
+      "name": "家族",
+      "id": "topic-custom-3",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "promise-0",
+      "rule_key": "promise",
+      "name": "約束",
+      "id": "topic-promise-0",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "promise-1",
+      "rule_key": "promise",
+      "name": "予定",
+      "id": "topic-promise-1",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "promise-2",
+      "rule_key": "promise",
+      "name": "即答",
+      "id": "topic-promise-2",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "rest-0",
+      "rule_key": "rest",
+      "name": "休息",
+      "id": "topic-rest-0",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "rest-1",
+      "rule_key": "rest",
+      "name": "時間",
+      "id": "topic-rest-1",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "rest-2",
+      "rule_key": "rest",
+      "name": "仕事",
+      "id": "topic-rest-2",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "belief-0",
+      "rule_key": "belief",
+      "name": "信条",
+      "id": "topic-belief-0",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "belief-1",
+      "rule_key": "belief",
+      "name": "家族",
+      "id": "topic-belief-1",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "belief-2",
+      "rule_key": "belief",
+      "name": "約束",
+      "id": "topic-belief-2",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "habit-0",
+      "rule_key": "habit",
+      "name": "反応",
+      "id": "topic-habit-0",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "habit-1",
+      "rule_key": "habit",
+      "name": "即答",
+      "id": "topic-habit-1",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "habit-2",
+      "rule_key": "habit",
+      "name": "選択",
+      "id": "topic-habit-2",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "safety-0",
+      "rule_key": "safety",
+      "name": "反応",
+      "id": "topic-safety-0",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "safety-1",
+      "rule_key": "safety",
+      "name": "約束",
+      "id": "topic-safety-1",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "safety-2",
+      "rule_key": "safety",
+      "name": "選択",
+      "id": "topic-safety-2",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "safety-3",
+      "rule_key": "safety",
+      "name": "休息",
+      "id": "topic-safety-3",
+      "connectorId": "spirit.life.topic"
+    },
+    {
+      "code": "overlap",
+      "description": "同一場面の重複を除いた本人の枝のうち、規範の話題に端点が一致する割合。適用の確率ではない。",
+      "id": "method-overlap",
+      "connectorId": "spirit.life.method"
+    },
+    {
+      "code": "influence",
+      "description": "本人が支え・制約と結び付けた枝と、そこから明示された原因→結果をたどれる枝の和集合の割合。直接の確認と下流の仮説を区別する。因果効果の推定ではない。",
+      "id": "method-influence",
+      "connectorId": "spirit.life.method"
+    },
+    {
+      "code": "unknown",
+      "description": "未確認、条件不足、例外、分母なしは影響度不明。該当する全枝を影響なしと確認した場合だけ0%。未回答が残る場合の値は確認済みの起点だけで算出する。",
+      "id": "method-unknown",
+      "connectorId": "spirit.life.method"
+    },
+    {
+      "code": "scope",
+      "description": "比較単位は項目または会話と UTC 日。枝の同一性は種類・両端・分数。異なる規範の得点は合計しない。",
+      "id": "method-scope",
+      "connectorId": "spirit.life.method"
+    },
+    {
+      "code": "a",
+      "kind": "cause",
+      "topic": "休息",
+      "value": "仕事",
+      "rule_key": "rest",
+      "evidence": "synthetic-support",
+      "path": "direct",
+      "id": "simulation-a",
+      "connectorId": "spirit.life.simulation"
+    },
+    {
+      "code": "b",
+      "kind": "cause",
+      "topic": "集中",
+      "value": "休息",
+      "rule_key": "rest",
+      "evidence": "synthetic",
+      "path": "reachable",
+      "id": "simulation-b",
+      "connectorId": "spirit.life.simulation"
+    },
+    {
+      "code": "c",
+      "kind": "cause",
+      "topic": "約束",
+      "value": "集中",
+      "rule_key": "rest",
+      "evidence": "synthetic",
+      "path": "reachable",
+      "id": "simulation-c",
+      "connectorId": "spirit.life.simulation"
+    },
+    {
+      "code": "d",
+      "kind": "choice",
+      "topic": "選択",
+      "value": "家族",
+      "rule_key": "rest",
+      "evidence": "synthetic",
+      "path": "unconnected",
+      "id": "simulation-d",
+      "connectorId": "spirit.life.simulation"
+    },
+    {
+      "code": "synthetic-rest",
+      "rule_key": "rest",
+      "case_type": "synthetic",
+      "overlap_pct": "50",
+      "influence_pct": "75",
+      "denominator": "4",
+      "conditions": "rest=true, exception=false",
+      "direct": "a",
+      "downstream": "b,c",
+      "id": "result-synthetic-rest",
+      "connectorId": "spirit.life.result"
+    }
+  ]
+}
