@@ -350,12 +350,13 @@ export function* actionEdits<ScenarioEdits = Edit>(
     }
     const assigned: Row = {};
     for (const [prop, source] of Object.entries(rule.propertyValues)) {
-      if (rule.type === 'modifyObject' && source.type === 'parameterId' && omitted.has(source.parameterId)) {
-        // Retain partial updates. Reapplying an implicit self-copy would restore
-        // a stale value over an earlier edit to this object in the same batch.
+      if (rule.type === 'modifyObject' && source.type === 'parameterId') {
+        // Every mapped parameter writes its resolved value, including null and [].
+        // A configured copy from this same property is an identity operation on
+        // the current row, even when an earlier batch item just changed it.
         const fallback = omitted.get(source.parameterId);
-        if (!fallback || (fallback.type === 'objectParameterPropertyValue'
-            && fallback.parameterId === rule.objectParameter && fallback.propertyTypeId === prop)) continue;
+        if (fallback?.type === 'objectParameterPropertyValue'
+            && fallback.parameterId === rule.objectParameter && fallback.propertyTypeId === prop) continue;
       }
       const value = resolve(source);
       if (value !== undefined && (value !== null || rule.type === 'modifyObject')) assigned[prop] = value;

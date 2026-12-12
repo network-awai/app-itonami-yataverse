@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { createPlatformClient } from '@osdk/client';
+import { Actions } from '@osdk/foundry.ontologies';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { fromMakerIr } from '../../src/osdk/model.mts';
@@ -25,7 +27,7 @@ function fixture(label: unknown = reference, conditionalOverrides: unknown[] = [
     target: defaults(undefined, true), label: { ...defaults(label), conditionalOverrides }, count: defaults(literal('integer', 0), true),
     enabled: defaults(literal('boolean', false)), tags: defaults(literal('stringList', { strings: ['new'] })),
   };
-  const propertyValues = Object.fromEntries(['label', 'count', 'enabled', 'tags', 'note'].map(key => [key, source(key)]));
+  const propertyValues = Object.fromEntries(['label', 'count', 'enabled', 'tags', 'note', 'extra'].map(key => [key, source(key)]));
   const actionType = {
     metadata: { parameters, parameterOrdering: Object.keys(parameters) },
     actionTypeLogic: {
@@ -37,6 +39,7 @@ function fixture(label: unknown = reference, conditionalOverrides: unknown[] = [
     objectTypes: { Item: { objectType: { primaryKeys: ['id'], propertyTypes: {
       id: field('string'), original: field('string'), label: field('string'), count: field('integer'),
       enabled: field('boolean'), tags: { type: { type: 'array', array: { subtype: { type: 'string' } } } }, note: field('string'),
+      extra: { type: { type: 'array', array: { subtype: { type: 'string' } } } },
     } } } },
     actionTypes: { update: { actionType } },
   }, { id: 'defaults', displayName: 'Defaults', description: '' });
@@ -44,7 +47,7 @@ function fixture(label: unknown = reference, conditionalOverrides: unknown[] = [
 
 function seed(store: OntologyStore) {
   store.commit([{ type: 'addObject', objectType: 'Item', row: {
-    id: 'a', original: 'first', label: 'old', count: 1, enabled: true, note: 'preserved',
+    id: 'a', original: 'first', label: 'old', count: 1, enabled: true, note: 'previous', extra: ['previous'],
   } }]);
 }
 
@@ -84,14 +87,16 @@ test('CAR plans validate the current row, distinguish explicit null and reject a
   store.commit([{ type: 'modifyObject', objectType: 'Item', primaryKey: 'a', values: { original: 'current' } }]);
   const change = (await plan({ parameters })).changes[0];
   assert.equal(change.after?.label, 'current');
-  assert.equal(change.after?.note, 'preserved');
+  assert.equal(Object.hasOwn(change.after!, 'note'), false);
+  assert.deepEqual(change.after?.extra, []);
+  assert.equal(change.after?.original, 'current'); // no assignment in the rule
   assert.equal(Object.hasOwn((await plan({ parameters: { ...parameters, label: null } })).changes[0].after!, 'label'), false);
   await assert.rejects(plan({ requests: [{ parameters }, { parameters: { ...parameters, count: null } }] }, true),
     { errorName: 'ActionValidationFailed', parameters: { actionType: 'update', requestIndex: 1 } });
   assert.equal(store.get('Item', 'a')?.label, 'old');
 });
 
-test('loopback apply and applyBatch store resolved values and keep legacy partial updates intact', async () => {
+test('loopback apply and applyBatch write resolved values only to properties mapped by the rule', async () => {
   const model = fixture(literal('string', 'automatic'));
   const token = randomBytes(32).toString('hex');
   const server = await startOsdkServer({ models: [model], token, seed: false });
@@ -109,10 +114,22 @@ test('loopback apply and applyBatch store resolved values and keep legacy partia
     assert.equal((await send({ parameters, options: { mode: 'VALIDATE_ONLY' } })).validation?.result, 'VALID');
     assert.equal(store.get('Item', 'a')?.label, 'old');
     await send({ parameters, options: { mode: 'VALIDATE_AND_EXECUTE' } });
-    assert.deepEqual(store.get('Item', 'a'), { id: 'a', original: 'first', label: 'automatic', count: 0, enabled: false, tags: ['new'], note: 'preserved' });
+    assert.deepEqual(store.get('Item', 'a'), { id: 'a', original: 'first', label: 'automatic', count: 0, enabled: false, tags: ['new'], extra: [] });
+    store.commit([{ type: 'modifyObject', objectType: 'Item', primaryKey: 'a', values: { note: 'again', extra: ['again'] } }]);
     await send({ requests: [{ parameters: { ...parameters, label: null } }] }, 'applyBatch');
     assert.equal(Object.hasOwn(store.get('Item', 'a')!, 'label'), false);
-    assert.equal(store.get('Item', 'a')?.note, 'preserved');
+    assert.equal(Object.hasOwn(store.get('Item', 'a')!, 'note'), false);
+    assert.deepEqual(store.get('Item', 'a')?.extra, []);
+    const sdk = createPlatformClient(server.url, async () => token);
+    await Actions.apply(sdk, model.rid, 'update', { parameters: { target: 'a', note: 'again', extra: ['again'] } });
+    const { operationId } = await Actions.applyAsync(sdk, model.rid, 'update', { parameters }, { preview: true });
+    for (let i = 0; i < 100 && store.actionStatus(operationId) === 'running'; i++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.equal(store.actionStatus(operationId), 'succeeded');
+    assert.equal(Object.hasOwn(store.get('Item', 'a')!, 'note'), false);
+    assert.deepEqual(store.get('Item', 'a')?.extra, []);
+    assert.equal(store.get('Item', 'a')?.original, 'first');
   } finally { await server.close(); }
 });
 

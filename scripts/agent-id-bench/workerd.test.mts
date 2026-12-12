@@ -2929,6 +2929,13 @@ test('official Platform SDK applies generated value overrides only to authorized
       rules: [{ type: 'addObject', objectType: 'Entry', propertyValues: {
         id: uid, copyId: uid, created: { type: 'currentTime' }, label: { type: 'parameterId', parameterId: 'label' },
       } }],
+    }, 'update-entry': { apiName: 'update-entry', displayName: 'Update', criteria: [],
+      parameters: {
+        target: { dataType: { type: 'object', objectTypeApiName: 'Entry' }, required: true },
+        copy: { dataType: { type: 'string' }, required: false },
+      }, parameterOrdering: ['target', 'copy'],
+      rules: [{ type: 'modifyObject', objectType: 'Entry', objectParameter: 'target',
+        propertyValues: { copyId: { type: 'parameterId', parameterId: 'copy' } } }],
     } },
   });
   for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
@@ -2972,6 +2979,10 @@ test('official Platform SDK applies generated value overrides only to authorized
   assert.equal((await entries.fetchPage()).data.length, 2);
   await Actions.applyBatchWithOverrides(sdk, identifier, name, { requests: [first, { parameters }] }, query);
   assert.equal((await entries.fetchOne('second')).copyId, 'second');
+  await Actions.apply(sdk, identifier, 'update-entry', { parameters: { target: 'second' } }, { scenarioRid });
+  const updated = await entries.fetchOne('second');
+  assert.equal(updated.copyId, undefined);
+  assert.equal(updated.label, 'event');
   assert.equal((await entries.fetchPage()).data.length, 4);
 });
 
