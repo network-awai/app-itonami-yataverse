@@ -1,4 +1,4 @@
-import { groupedEdges, pairTable, wirePair, type GraphEdit, type GraphPlan, type PairEdit } from './link-pairs.mts';
+import { groupedEdges, pairSides, pairTable, wirePair, type GraphEdit, type GraphPlan, type PairEdit } from './link-pairs.mts';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import {
@@ -1374,7 +1374,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             }));
             for (const edit of edits) {
               if ('relationRid' in edit) {
-                if (execution) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedTransactionLink');
+                if (execution) {
+                  const { forward } = pairSides(model, edit.relationRid);
+                  allowStagedLink(execution.binding, forward.sourceType, forward.apiName);
+                }
                 yield edit;
                 continue;
               }
@@ -1395,12 +1398,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           // fails, their existing object references still govern access.
           if (existingRids.size) attachments.markLinked(existingRids);
         };
-        if (transaction && !validateOnly) return transaction.stage(function* (read) {
-          for (const edit of plan(read)) {
-            if ('relationRid' in edit) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedTransactionLink');
-            yield edit;
-          }
-        });
+        if (transaction && !validateOnly) return transaction.stage(plan, linkChanges);
         return scenario && !validateOnly ? scenarios.commit(scenario, plan, linkChanges) : store.commit(plan, { validateOnly, operationId, linkChanges });
       };
       const applyOne = async (operationId?: string): Promise<[number, Json]> => {

@@ -6,7 +6,7 @@ export type PairEdit = LinkPair & { type: 'addLink' | 'deleteLink' };
 export type GraphEdit = Edit | PairEdit;
 export type GraphPlan = (read: ReadStagedRow) => Iterable<GraphEdit>;
 
-function identity(edge: LinkPair) {
+export function pairKey(edge: LinkPair) {
   return JSON.stringify([edge.relationRid, edge.sourceKey, edge.targetKey]);
 }
 
@@ -55,7 +55,7 @@ export class LinkPairs {
   #targets?: Map<string, PrimaryKey[]>;
 
   constructor(pairs: readonly LinkPair[] = []) {
-    for (const pair of pairs) this.#pairs.set(identity(pair), pair);
+    for (const pair of pairs) this.#pairs.set(pairKey(pair), pair);
   }
 
   rows(): LinkPair[] {
@@ -82,15 +82,30 @@ export class LinkPairs {
   apply(model: OntologyModel, edit: PairEdit, read: ReadStagedRow) {
     const { relationRid, sourceKey, targetKey } = edit;
     const { forward } = pairSides(model, relationRid);
-    const key = identity(edit);
     if (edit.type === 'addLink') {
       for (const [objectType, primaryKey] of [[forward.sourceType, sourceKey], [forward.targetType, targetKey]] as const) {
         if (!read(objectType, primaryKey)) throw new StoreError(404, 'NOT_FOUND', 'ObjectNotFound', { objectType, primaryKey });
       }
+    }
+    this.#write(edit);
+  }
+
+  #write(edit: PairEdit) {
+    const { relationRid, sourceKey, targetKey } = edit;
+    const key = pairKey(edit);
+    if (edit.type === 'addLink') {
       this.#pairs.set(key, { relationRid, sourceKey, targetKey });
     } else if (edit.type === 'deleteLink') this.#pairs.delete(key);
     else throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidLinkEdit');
     this.#targets = undefined;
+  }
+
+  /** Replay already validated changes onto a refreshed transaction view, in edit order. */
+  overlay(model: OntologyModel, journal: readonly GraphEdit[]) {
+    for (const edit of journal) {
+      if ('relationRid' in edit) this.#write(edit);
+      else if (edit.type === 'deleteObject') this.removeIncident(model, edit.objectType, edit.primaryKey);
+    }
   }
 
   removeIncident(model: OntologyModel, type: string, id: PrimaryKey) {
@@ -98,7 +113,7 @@ export class LinkPairs {
       if (!link.pairSide || link.sourceType !== type) continue;
       for (const other of this.targets(link, id)) {
         const [sourceKey, targetKey] = link.pairSide === 'A' ? [id, other] : [other, id];
-        this.#pairs.delete(identity({ relationRid: link.linkTypeId, sourceKey, targetKey }));
+        this.#pairs.delete(pairKey({ relationRid: link.linkTypeId, sourceKey, targetKey }));
       }
     }
     this.#targets = undefined;

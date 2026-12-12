@@ -173,7 +173,7 @@ export class OntologyStore {
   readonly model: OntologyModel;
   readonly dir: string | undefined;
   #rows = new Map<string, Map<string, Row>>();
-  #listeners = new Set<(changes: Change[]) => void>();
+  #listeners = new Set<(changes: Change[], links: readonly PairEdit[]) => void>();
   #receipts: ActionReceipt[] = [];
   #journalLines = 0;
   #seq = 0;
@@ -246,7 +246,7 @@ export class OntologyStore {
     return n;
   }
 
-  onChange(listener: (changes: Change[]) => void): () => void {
+  onChange(listener: (changes: Change[], links: readonly PairEdit[]) => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
   }
@@ -391,7 +391,7 @@ export class OntologyStore {
     if (changes.length || pairChanges.length) {
       this.version += 1;
       for (const listener of this.#listeners) {
-        try { listener(changes); } catch { /* a listener failure must not undo a commit */ }
+        try { listener(changes, pairChanges); } catch { /* a listener failure must not undo a commit */ }
       }
     }
     return changes;

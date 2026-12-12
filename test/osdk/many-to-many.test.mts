@@ -6,13 +6,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { defineLink, defineObject, defineOntology } from '@osdk/maker';
 import { createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
-import { Actions, OntologyScenarios } from '@osdk/foundry.ontologies';
+import { Actions, OntologyScenarios, OntologyTransactions, type PostTransactionEditsRequest } from '@osdk/foundry.ontologies';
 import { listLinkedObjects } from '@osdk/foundry.ontologies/LinkedObjectV2';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { stateDigest } from '../../src/osdk/backup.mts';
 import { fromMakerIr } from '../../src/osdk/model.mts';
-import { startOsdkServer } from '../../src/osdk/server.mts';
+import { createWriteableClient, flushEdits } from '@osdk/functions/unstable-do-not-use';
+import { startOsdkServer, type StagedAction, type StagedActionContext } from '../../src/osdk/server.mts';
 import { OntologyStore } from '../../src/osdk/store.mts';
 
 const ir = await defineOntology('', () => {
@@ -144,4 +145,181 @@ test('scenario pair edits share a view across SDK, SQL, restart, rebase and scop
   assert.equal(live().linkPairs().length, 3);
   await Actions.apply(platform(), model.rid, 'remove-employee', { parameters: { employee: 'x' } });
   assert.deepEqual(live().linkPairs(), [{ ...pair, sourceKey: 2, targetKey: 'y' }]);
+});
+
+const stagedAction = 'stage-members';
+const stageModel = {
+  ...model, actionTypes: { ...model.actionTypes, [stagedAction]: {
+    apiName: stagedAction, displayName: 'Stage members', rules: [], criteria: [], parameters: {}, parameterOrdering: [],
+  } },
+};
+const members = { objectType: 'Project', linkType: 'members' };
+const projects = { objectType: 'Employee', linkType: 'projects' };
+const addMember = { type: 'addLink' as const, ...members, primaryKey: 1, linkedObjectPrimaryKey: 'x' };
+const inverse = { type: 'addLink' as const, ...projects, primaryKey: 'x', linkedObjectPrimaryKey: 1 };
+const stagedClient = (ctx: StagedActionContext) => createPlatformClient(ctx.baseUrl, async () => ctx.token);
+const post = (ctx: StagedActionContext, edits: PostTransactionEditsRequest['edits']) =>
+  OntologyTransactions.postEdits(stagedClient(ctx), model.rid, ctx.transactionId, { edits }, { preview: true });
+
+async function stagedServer(execute: StagedAction['execute'], editLinks = [members], dataDir?: string) {
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [stageModel], token, seed: false, dataDir, stagedActions: [{
+    ontology: model.rid, actionType: stagedAction, editObjectTypes: ['Employee'], editLinks,
+    invokeActions: ['add-member', 'drop-member'], execute,
+  }] });
+  const platform = createPlatformClient(server.url, async () => token);
+  const store = server.stores.get(model.id)!;
+  const run = () => Actions.apply(platform, model.rid, stagedAction, { parameters: {}, options: { returnEdits: 'ALL' } });
+  return { server, run, store };
+}
+
+test('official staged link edits stay private, refresh over new commits and persist the net edits', async t => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'yataverse-staged-links-'));
+  const ready = Promise.withResolvers<StagedActionContext>();
+  const finish = Promise.withResolvers<void>();
+  const stage = await stagedServer(async ctx => {
+    const client = createWriteableClient<any>(ctx.transactionId, ctx.baseUrl, ctx.ontologyRid, async () => ctx.token);
+    const project = { type: 'object', apiName: 'Project' } as any;
+    const employee = { type: 'object', apiName: 'Employee' } as any;
+    const one = await client(project).fetchOne(1);
+    const x = await client(employee).fetchOne('x');
+    const y = await client(employee).fetchOne('y');
+    await client.link(one, 'members', [x, y]);
+    await client.unlink(y, 'projects', one);
+    await flushEdits(client);
+    const ids = async () => (await client(project).where({ id: 1 }).pivotTo('members').fetchPage())
+      .data.map(row => row.$primaryKey).sort();
+    assert.deepEqual(await ids(), ['x']);
+    ready.resolve(ctx);
+    await finish.promise;
+    assert.deepEqual(await ids(), ['1', 'x']);
+    assert.equal((await client(employee).fetchOne('x')).label, 'new');
+  }, [members, projects], dir);
+  t.after(async () => {
+    finish.resolve();
+    await stage.server.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  stage.store.replaceAll(rows);
+  const pending = stage.run();
+  const ctx = await Promise.race([ready.promise, pending.then(() => assert.fail('early commit'))]);
+  assert.deepEqual(stage.store.linkPairs(), []);
+  stage.store.commit([{ ...add, targetKey: '1' },
+    { type: 'modifyObject', objectType: 'Employee', primaryKey: 'x', values: { label: 'new' } }]);
+  finish.resolve();
+  const { edits } = await pending;
+  assert.equal(edits?.type, 'edits');
+  assert.equal(edits.addedLinksCount, 1);
+  assert.equal(edits.deletedLinksCount, 0);
+  assert.deepEqual(edits.edits, [{
+    type: 'addLink', linkTypeApiNameAtoB: 'members', linkTypeApiNameBtoA: 'projects',
+    aSideObject: { objectType: 'Project', primaryKey: 1 }, bSideObject: { objectType: 'Employee', primaryKey: 'x' },
+  }]);
+  await assert.rejects(post(ctx, [addMember]), { statusCode: 401 });
+  await stage.server.close();
+  const restored = new OntologyStore(model, dir);
+  assert.equal(restored.load(), true);
+  assert.deepEqual(restored.linkPairs(), [{ ...pair, targetKey: '1' }, pair]);
+});
+
+test('transaction permissions follow the submitted direction, including nested Action rules', async t => {
+  const stage = await stagedServer(async ctx => {
+    const denied = { statusCode: 403, errorName: 'TransactionEditNotPermitted' };
+    await assert.rejects(post(ctx, [inverse, addMember]), denied);
+    await assert.rejects(Actions.apply(stagedClient(ctx), model.rid, 'add-member',
+      { parameters: { project: 1, employee: 'x' } }), denied);
+    await assert.rejects(post(ctx, [inverse, { ...inverse, linkedObjectPrimaryKey: 99 }]),
+      { statusCode: 404, errorName: 'LinkedObjectNotFound' });
+    await post(ctx, [{ ...inverse, primaryKey: 'y' }]);
+  }, [projects]);
+  t.after(() => stage.server.close());
+  stage.store.replaceAll(rows);
+  await stage.run();
+  assert.deepEqual(stage.store.linkPairs(), [{ ...pair, targetKey: 'y' }]);
+});
+
+test('nested Actions share staged rows and pair writes, including rollback on failure', async t => {
+  let fail = true;
+  const stage = await stagedServer(async ctx => {
+    await post(ctx, [
+      { type: 'addObject', objectType: 'Employee', properties: { id: 'new', label: 'New' } },
+      { ...addMember, linkedObjectPrimaryKey: 'new' },
+    ]);
+    const nested = await Actions.apply(stagedClient(ctx), model.rid, 'drop-member',
+      { parameters: { project: 1, employee: 'new' }, options: { returnEdits: 'ALL' } });
+    assert.equal(nested.edits?.type, 'edits');
+    assert.equal(nested.edits.deletedLinksCount, 1);
+    await Actions.apply(stagedClient(ctx), model.rid, 'add-member', { parameters: { project: 2, employee: 'new' } });
+    if (fail) throw new Error('roll back the staged graph');
+  });
+  t.after(() => stage.server.close());
+  stage.store.replaceAll(rows);
+  await assert.rejects(stage.run(), { statusCode: 500, errorName: 'StagedActionExecutionFailed' });
+  assert.equal(stage.store.get('Employee', 'new'), undefined);
+  assert.deepEqual(stage.store.linkPairs(), []);
+  fail = false;
+  const { edits } = await stage.run();
+  assert.equal(edits?.type, 'edits');
+  assert.equal(edits.addedObjectCount, 1);
+  assert.equal(edits.addedLinksCount, 1);
+  assert.equal(edits.deletedLinksCount, 0);
+  assert.deepEqual(stage.store.linkPairs(), [{ ...pair, sourceKey: 2, targetKey: 'new' }]);
+});
+
+test('a concurrent write to the same pair, endpoint deletion or new incident link aborts the batch', async t => {
+  for (const kind of ['same pair', 'delete target', 'add incident']) {
+    const ready = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const stage = await stagedServer(async ctx => {
+      await post(ctx, [
+        { type: 'addObject', objectType: 'Employee', properties: { id: 'private', label: 'Private' } },
+        kind === 'add incident' ? { type: 'deleteObject', objectType: 'Employee', primaryKey: 'x' } : addMember,
+      ]);
+      ready.resolve();
+      await finish.promise;
+    });
+    t.after(async () => { finish.resolve(); await stage.server.close(); });
+    stage.store.replaceAll(rows);
+    const pending = stage.run();
+    await Promise.race([ready.promise, pending.then(() => assert.fail('early commit'))]);
+    if (kind === 'delete target') stage.store.commit([{ type: 'deleteObject', objectType: 'Employee', primaryKey: 'x' }]);
+    else stage.store.commit([add]);
+    if (kind === 'same pair') stage.store.commit([{ ...pair, type: 'deleteLink' }]);
+    const committed = stateDigest(stage.store);
+    finish.resolve();
+    await assert.rejects(pending, { statusCode: 409, errorName: 'OntologyTransactionConflict' });
+    assert.deepEqual(stateDigest(stage.store), committed);
+    assert.equal(stage.store.get('Employee', 'private'), undefined);
+  }
+});
+
+test('pair conflicts start at link read, not an unrelated object read', async t => {
+  for (const readLink of [false, true]) {
+    const ready = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const stage = await stagedServer(async ctx => {
+      const client = createWriteableClient<any>(ctx.transactionId, ctx.baseUrl, ctx.ontologyRid, async () => ctx.token);
+      const project = { type: 'object', apiName: 'Project' } as any;
+      await client(project).fetchOne(1);
+      if (readLink) await client(project).where({ id: 1 }).pivotTo('members').fetchPage();
+      ready.resolve();
+      await finish.promise;
+      await post(ctx, [{ ...addMember, type: 'removeLink' }]);
+    });
+    t.after(async () => { finish.resolve(); await stage.server.close(); });
+    stage.store.replaceAll(rows);
+    const pending = stage.run();
+    await Promise.race([ready.promise, pending.then(() => assert.fail('early commit'))]);
+    stage.store.commit([add]);
+    finish.resolve();
+    if (readLink) {
+      await assert.rejects(pending, { statusCode: 409, errorName: 'OntologyTransactionConflict' });
+      assert.deepEqual(stage.store.linkPairs(), [pair]);
+    } else {
+      const { edits } = await pending;
+      assert.equal(edits?.type, 'edits');
+      assert.equal(edits.deletedLinksCount, 1);
+      assert.deepEqual(stage.store.linkPairs(), []);
+    }
+  }
 });
