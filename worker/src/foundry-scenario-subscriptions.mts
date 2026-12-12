@@ -19,7 +19,10 @@ interface Subscription {
   refresh: () => Promise<Json | undefined>;
 }
 
-const MAX_REQUESTS = 16;
+const MAX_SUBSCRIPTIONS = 16;
+// Bound preflight work independently of reads. Allow one full set of
+// additions alongside the current set, still within the 32 KiB frame cap.
+const MAX_REQUESTS = 2 * MAX_SUBSCRIPTIONS;
 const MAX_MEMBERS = 10_000;
 const MAX_FRAME_BYTES = 1024 * 1024;
 const SUBSCRIPTION_LIMITS = { maxMembers: MAX_MEMBERS, maxBytes: MAX_FRAME_BYTES };
@@ -144,44 +147,68 @@ export function serveScenarioSubscriptions({
     refreshSoon(rid);
   }
 
+  function prepare(request: unknown) {
+    if (!record(request)) throw bad(linkStream ? 'InvalidLinkSubscription' : 'UnsupportedObjectSet');
+    const scenarioRid = request.scenarioRid ?? urlScope;
+    if ((Object.hasOwn(request, 'scenarioRid') && !isScenarioRid(request.scenarioRid))
+        || (urlScope && scenarioRid !== urlScope)) {
+      throw bad('InvalidScenarioSubscription');
+    }
+    const rid = scenarioRid ?? mainScope;
+    const branch = Object.hasOwn(request, 'branch') ? request.branch : urlBranch ?? undefined;
+    if ((branch !== undefined && (typeof branch !== 'string' || !branch))
+        || (urlBranch !== null && branch !== urlBranch)) throw bad('InvalidScenarioSubscription');
+    if (linkStream) {
+      if (!Array.isArray(request.linkTypes) || request.linkTypes.some(name => typeof name !== 'string')) {
+        throw bad('InvalidLinkSubscription');
+      }
+      const key = subscriptionKey([rid, branch, request.selectedObjects, [...new Set(request.linkTypes)].sort()]);
+      const capture = () => readView(rid, branch, context => captureLinkMembership(context, request, SUBSCRIPTION_LIMITS));
+      return { rid, key, start: async () => watch(await capture(), capture, (before, after) => {
+        const updates = diffLinkMembership(before, after);
+        return updates.length ? { type: 'updates', updates } : undefined;
+      }) };
+    }
+    if (!supportsObjectSet(request.objectSet)) throw bad('UnsupportedObjectSet');
+    const fields = subscriptionFields(request);
+    const key = subscriptionKey([rid, branch, request.objectSet, fields]);
+    const capture = () => readView(rid, branch, async (context, catalog) => {
+      const resolved = await resolveObjectSet(request.objectSet);
+      const result = evaluateObjectSet(resolved, { ...context, allowDerivedProperties: false });
+      return captureObjectMembership(context.store.model, result, fields, catalog, SUBSCRIPTION_LIMITS);
+    });
+    return { rid, key, start: async () => watch(await capture(), capture, diffObjectMembership) };
+  }
+
   async function reconcile(message: Json) {
+    // SDKs replay the whole list on reconnect. Closing the socket for one
+    // excess listener would disconnect its peers and repeat the same request.
+    // Reserve matching slots one-to-one before admitting new requests in order.
     const existing = Map.groupBy([...subscriptions].reverse(), sub => sub.key);
+    let available = MAX_SUBSCRIPTIONS;
+    const requests = message.requests.map((request: unknown) => {
+      try {
+        const prepared = prepare(request);
+        const retained = existing.get(prepared.key)?.pop();
+        if (retained) available--;
+        return { prepared, retained };
+      } catch (failure) {
+        return { failure };
+      }
+    });
     const next: Subscription[] = [];
     const responses = [];
-    for (const request of message.requests) {
+    for (const entry of requests) {
       try {
-        if (!record(request)) throw bad(linkStream ? 'InvalidLinkSubscription' : 'UnsupportedObjectSet');
-        const scenarioRid = request.scenarioRid ?? urlScope;
-        if ((Object.hasOwn(request, 'scenarioRid') && !isScenarioRid(request.scenarioRid))
-            || (urlScope && scenarioRid !== urlScope)) {
-          throw bad('InvalidScenarioSubscription');
+        if ('failure' in entry) throw entry.failure;
+        const { prepared: { rid, key, start }, retained } = entry;
+        if (!retained) {
+          if (!available) throw bad('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
+          available--;
         }
-        const rid = scenarioRid ?? mainScope;
-        const branch = Object.hasOwn(request, 'branch') ? request.branch : urlBranch ?? undefined;
-        if ((branch !== undefined && (typeof branch !== 'string' || !branch))
-            || (urlBranch !== null && branch !== urlBranch)) throw bad('InvalidScenarioSubscription');
-        let key: string;
-        let refresh: Subscription['refresh'];
-        if (linkStream) {
-          const capture = () => readView(rid, branch, context => captureLinkMembership(context, request, SUBSCRIPTION_LIMITS));
-          const initial = await capture();
-          key = subscriptionKey([rid, branch, request.selectedObjects, [...new Set(request.linkTypes)].sort()]);
-          refresh = watch(initial, capture, (before, after) => {
-            const updates = diffLinkMembership(before, after);
-            return updates.length ? { type: 'updates', updates } : undefined;
-          });
-        } else {
-          if (!supportsObjectSet(request.objectSet)) throw bad('UnsupportedObjectSet');
-          const fields = subscriptionFields(request);
-          key = subscriptionKey([rid, branch, request.objectSet, fields]);
-          const capture = () => readView(rid, branch, async (context, catalog) => {
-            const resolved = await resolveObjectSet(request.objectSet);
-            const result = evaluateObjectSet(resolved, { ...context, allowDerivedProperties: false });
-            return captureObjectMembership(context.store.model, result, fields, catalog, SUBSCRIPTION_LIMITS);
-          });
-          refresh = watch(await capture(), capture, diffObjectMembership);
-        }
-        const retained = existing.get(key)?.pop();
+        // Revalidate even retained subscriptions, without replacing their
+        // delivery baseline. Failed reads also count against the work budget.
+        const refresh = await start();
         if (retained) {
           next.push(retained);
           responses.push({ type: 'success', id: retained.id });

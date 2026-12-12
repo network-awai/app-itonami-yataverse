@@ -4228,6 +4228,68 @@ async function publicationRefresh(t: import('node:test').TestContext, kind: 'lin
   assert.equal(oldItem.log.length, 2);
 }
 
+test('subscription capacity errors preserve object and link IDs across reordering and slot reuse', { timeout: 15000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.12f62109-7717-4a30-80b1-13a7bc0ff66f';
+  const snapshot = buildOntologySnapshot({
+    id: 'subscription-capacity',
+    objectTypes: [
+      { id: 'Parent', key: ['id'], attributes: { id: 'string' } },
+      { id: 'Child', key: ['id'], attributes: { id: 'string', label: 'string' } },
+    ],
+    connectors: [{ id: 'parents', objectType: 'Parent' }, { id: 'children', objectType: 'Child' }],
+    facts: [{ connectorId: 'parents', id: 'a' }, { connectorId: 'parents', id: 'b' },
+      { connectorId: 'children', id: 'c', label: 'test' }],
+    relations: [{ sourceObjectType: 'Parent', targetObjectType: 'Child', sourceRelationApiName: 'children',
+      targetRelationApiName: 'parents', links: [{ source: 'a', target: 'c' }] }],
+  });
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const token = await new SignJWT({ scope: 'api:ontologies-read' })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'capacity' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject('capacity-reader').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const { mf } = await start({
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid, FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'capacity' }] }),
+  }, b2);
+  t.after(() => mf.dispose());
+  for (const stream of ['streamSubscriptions', 'linkTypeSubscriptions']) {
+    const wire = await watchWire((await mf.ready).origin, ontology, token, stream);
+    const request = (id: string) => stream === 'streamSubscriptions'
+      ? { objectSet: { type: 'base', objectType: 'Child' }, propertySet: [id === 'a' ? 'label' : 'id'] }
+      : { selectedObjects: [{ objectType: 'Parent', primaryKey: { id } }], linkTypes: ['children'] };
+    const full = Array(16).fill(request('a'));
+    const more = Array(16).fill(request('b'));
+    try {
+      wire.send('full', full);
+      const { responses } = await wire.next();
+      assert.equal(responses.length, 16);
+      assert.ok(responses.every((r: any) => r.type === 'success'));
+      assert.equal(new Set(responses.map((r: any) => r.id)).size, 16);
+      wire.send('prepend', [...more, ...full]);
+      const denied = { type: 'error', errors: [{ error: 'SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED', args: [] }] };
+      assert.deepEqual(await wire.next(), {
+        type: 'subscribeResponses', id: 'prepend', responses: [...Array(16).fill(denied), ...responses],
+      });
+      wire.send('replace', [request('b'), ...full.slice(1)]);
+      const { responses: replaced } = await wire.next();
+      assert.equal(replaced[0].type, 'success');
+      assert.ok(responses.every((r: any) => r.id !== replaced[0].id));
+      assert.deepEqual(replaced.slice(1), responses.slice(0, 15));
+      wire.send('replay', [...full.slice(1), request('b'), request('b')]);
+      assert.deepEqual(await wire.next(), {
+        type: 'subscribeResponses', id: 'replay', responses: [...replaced.slice(1), replaced[0], denied],
+      });
+      const closed = once(wire.socket, 'close');
+      wire.send('oversized', [...full, ...more, request('b')]);
+      assert.equal((await closed)[0], 1008);
+    } finally {
+      wire.socket.close();
+    }
+  }
+});
+
 test('authorized CAR publication updates live SDK subscriptions and preserves delivery after recovery', { timeout: 18000 }, async (t) => {
   const output = fileURLToPath(new URL('../../.agent-output/', import.meta.url));
   await mkdir(output, { recursive: true });
