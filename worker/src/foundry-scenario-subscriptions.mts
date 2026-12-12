@@ -44,7 +44,11 @@ function changes(before: Snapshot, after: Snapshot): Json | undefined {
 
 const scopeKey = (watch: Watch) => subscriptionKey([watch.rid, watch.branch]);
 const MAX_VIEWS = 16;
-const MAX_REQUESTS = 32;
+const MAX_SUBSCRIPTIONS = 32;
+const MAX_REQUEST_BYTES = 32 * 1024;
+// A valid object or link request takes more than 32 bytes. Bound the
+// positional error array even for frames full of malformed tiny entries.
+const MAX_REQUEST_ENTRIES = MAX_REQUEST_BYTES / 32;
 const MAX_MEMBERS = 10_000;
 const MAX_FRAME_BYTES = 1024 * 1024;
 const SUBSCRIPTION_LIMITS = { maxMembers: MAX_MEMBERS, maxBytes: MAX_FRAME_BYTES };
@@ -266,13 +270,20 @@ export function serveScenarioSubscriptions({
   async function reconcile(message: Json) {
     // The SDK replaces the full request list on each change. Preserve
     // positional responses and distinct IDs, even for equivalent requests.
+    const existing = groupSubscriptions(subscriptions, sub => sub.watch.key);
     const groups = new Map<string, { watch: Watch; indexes: number[] }>();
+    const additions: number[] = [];
+    let remaining = MAX_SUBSCRIPTIONS;
     const responses: Json[] = [];
     const slots: Subscription[] = [];
     for (const [index, request] of message.requests.entries()) {
       try {
         const watch = prepare(request);
         const group = groups.get(watch.key);
+        // Match each previous listener at most once. Extra occurrences of
+        // an existing key compete with other additions in wire order.
+        if ((group?.indexes.length ?? 0) < (existing.get(watch.key)?.length ?? 0)) remaining--;
+        else additions.push(index);
         if (group) group.indexes.push(index);
         else groups.set(watch.key, { watch, indexes: [index] });
       } catch (failure) {
@@ -280,7 +291,16 @@ export function serveScenarioSubscriptions({
       }
     }
 
-    const existing = groupSubscriptions(subscriptions, sub => sub.watch.key);
+    // Reject only excess positions, before resolving references, reading
+    // views or opening feeds. Previously admitted IDs survive a prepend.
+    if (additions.length > remaining) {
+      for (const index of additions.slice(remaining)) responses[index] = subscriptionError('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
+      for (const [key, group] of groups) {
+        group.indexes = group.indexes.filter(index => !responses[index]);
+        if (!group.indexes.length) groups.delete(key);
+      }
+    }
+
     const reserved: Subscription[] = [];
     const registration = new Map<Watch, Registration>();
     const activeScopes = new Set<string>();
@@ -339,13 +359,13 @@ export function serveScenarioSubscriptions({
   }
 
   socket.addEventListener('message', ({ data }) => {
-    if (typeof data !== 'string' || encoder.encode(data).byteLength > 32 * 1024) {
+    if (typeof data !== 'string' || encoder.encode(data).byteLength > MAX_REQUEST_BYTES) {
       close(1009, 'Subscription request too large');
       return;
     }
     let value;
     try { value = JSON.parse(data); } catch { close(1007, 'Invalid JSON'); return; }
-    if (!record(value) || typeof value.id !== 'string' || !Array.isArray(value.requests) || value.requests.length > MAX_REQUESTS) {
+    if (!record(value) || typeof value.id !== 'string' || !Array.isArray(value.requests) || value.requests.length > MAX_REQUEST_ENTRIES) {
       close(1008, 'Invalid subscription request');
       return;
     }

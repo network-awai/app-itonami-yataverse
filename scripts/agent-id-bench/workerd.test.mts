@@ -4292,9 +4292,29 @@ test('32 distinct object and link subscriptions preserve IDs across reordering a
       assert.deepEqual(replay.slice(0, 31), [...responses.slice(1), ...distinct.slice(0, 16)]);
       assert.equal(replay[31].type, 'success');
       assert.ok(distinct.every((r: any) => r.id !== replay[31].id));
+      const excess = { type: 'error', errors: [{ error: 'SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED', args: [] }] };
+      const current = [...full.slice(1), ...more, full[0]];
+      wire.send('overflow', [request('b'), ...current, full[0]]);
+      assert.deepEqual(await wire.next(), {
+        type: 'subscribeResponses', id: 'overflow', responses: [excess, ...replay, excess],
+      });
+      // Release exactly one ID. The first new entry gets its slot, even
+      // though the second one aliases an existing watch.
+      wire.send('reuse', [request('b'), ...current.slice(1), full[0]]);
+      const { responses: reuse } = await wire.next();
+      assert.equal(reuse[0].type, 'success');
+      assert.ok(replay.every((r: any) => r.id !== reuse[0].id));
+      assert.deepEqual(reuse.slice(1), [...replay.slice(1), excess]);
+      assert.deepEqual(await wire.next(), {
+        type: 'subscriptionClosed', id: replay[0].id, cause: { type: 'reason', reason: 'USER_CLOSED' },
+      });
+      wire.send('retry', [request('b'), ...current.slice(1)]);
+      assert.deepEqual(await wire.next(), {
+        type: 'subscribeResponses', id: 'retry', responses: reuse.slice(0, 32),
+      });
       const closed = once(wire.socket, 'close');
-      wire.send('oversized', [...full, ...more, request('b')]);
-      assert.equal((await closed)[0], 1008);
+      wire.send('oversized', [request('x'.repeat(32 * 1024))]);
+      assert.equal((await closed)[0], 1009);
     } finally {
       wire.socket.close();
     }

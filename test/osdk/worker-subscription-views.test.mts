@@ -9,7 +9,8 @@ class Endpoint extends EventTarget {
   readyState = 1;
   messages: Record<string, any>[] = [];
   accept() {}
-  close() { this.readyState = 3; this.dispatchEvent(new Event('close')); }
+  closeCode?: number;
+  close(code?: number) { this.closeCode = code; this.readyState = 3; this.dispatchEvent(new Event('close')); }
   send(frame: string) { this.messages.push(JSON.parse(frame)); }
   async signal(message = {}) {
     this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
@@ -23,6 +24,7 @@ function fixture(t: TestContext, linkStream = false) {
   const socket = new Endpoint();
   const feeds = new Map<string, Endpoint>();
   const reads: string[] = [];
+  const resolved: unknown[] = [];
   const store = new OntologyStore(deleteProbe());
   const original = globalThis.Response;
   Object.assign(globalThis, { Response: class {}, WebSocketPair: class { 0 = {}; 1 = socket; } });
@@ -39,7 +41,7 @@ function fixture(t: TestContext, linkStream = false) {
   const race = { once: false };
   serveScenarioSubscriptions({
     urlScope: null, urlBranch: null, mainScope: 'main', linkStream,
-    expiresAt: Date.now() + 60_000, now: () => new Date(), resolveObjectSet: async set => set,
+    expiresAt: Date.now() + 60_000, now: () => new Date(), resolveObjectSet: async set => { resolved.push(set); return set; },
     connect: async rid => {
       const feed = new Endpoint();
       feeds.set(rid, feed);
@@ -60,7 +62,7 @@ function fixture(t: TestContext, linkStream = false) {
     await socket.signal({ id: 'register', requests });
     return socket.messages.shift()!.responses as Record<string, any>[];
   }
-  return { subscribe, socket, feeds, reads, race, populate };
+  return { subscribe, socket, feeds, reads, resolved, race, populate };
 }
 
 const objects = (i: number) => ({
@@ -118,4 +120,41 @@ test('aggregate byte budget counts shared baselines once and isolates oversized 
     assert.equal(msg.cause.error, 'SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
   }
   assert.deepEqual(await subscribe([small]), [first[18]]);
+});
+
+test('overflow reserves retained occurrences before additions, without resolving rejected queries', async t => {
+  const { subscribe, socket, feeds, reads, resolved, populate } = fixture(t);
+  const same = objects(1);
+  const copies = Array(31).fill(same);
+  const first = await subscribe([...copies, objects(2), same, objects(3)]);
+  assert.equal(new Set(first.slice(0, 32).map(r => r.id)).size, 32);
+  assert.deepEqual(first.slice(32), [capacity, capacity]);
+  assert.equal(resolved.length, 4); // Two watches, initial capture plus catch-up.
+  reads.length = resolved.length = 0;
+  const other = { ...objects(4), scenarioRid: 'ri.actions..scenario.' + crypto.randomUUID() };
+  const excess = { objectSet: { type: 'reference', reference: 'unused' } };
+  const kept = [first[31], ...first.slice(0, 31)];
+  const next = await subscribe([other, objects(2), ...copies, excess, same]);
+  assert.deepEqual(next, [capacity, ...kept, capacity, capacity]);
+  assert.deepEqual(reads, ['main/']);
+  assert.deepEqual([...feeds.keys()], ['main']);
+  assert.deepEqual(resolved, [objects(2).objectSet, same.objectSet]);
+  populate('after overflow');
+  await feeds.get('main')!.signal();
+  assert.deepEqual(socket.messages.map(m => m.id).sort(), kept.map(r => r.id).sort());
+  assert.ok(socket.messages.every(m => m.updates[0].object.label === 'after overflow'));
+});
+
+test('invalid entries do not consume slots and tiny malformed lists remain bounded', async t => {
+  const { subscribe, socket, reads } = fixture(t);
+  const invalid = { type: 'error', errors: [{ error: 'UnsupportedObjectSet', args: [] }] };
+  const results = await subscribe([null, ...Array(32).fill(objects(0)), null, objects(1)]);
+  assert.deepEqual(results[0], invalid);
+  assert.ok(results.slice(1, 33).every(r => r.type === 'success'));
+  assert.deepEqual(results.slice(33), [invalid, capacity]);
+  reads.length = 0;
+  await socket.signal({ id: 'malformed', requests: Array(1025).fill(0) });
+  assert.equal(socket.closeCode, 1008);
+  assert.deepEqual(reads, []);
+  assert.deepEqual(socket.messages, []);
 });
