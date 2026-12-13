@@ -22,8 +22,18 @@ const unavailable = () => new StoreError(503, 'UNAVAILABLE', 'SnapshotPagination
 // The projected JSON for an admitted CAR may exceed its stored size.
 // Bound the full result independently of the per-record write limit.
 export const MAX_CAR_PAGE_RESULT_BYTES = 8 * MAX_SNAPSHOT_PAGE_BYTES;
-// A separate work limit bounds the number of bytes projected for one cursor.
+// Streamed CAR rows repeat two wire identity keys on every object. Count
+// only those ASCII names separately, up to one additional record per cursor.
+// Values, punctuation and all other fields still consume the payload budget.
+// The page, segment and stored-byte limits always use the entire wire row.
 const MAX_CAR_EXPANDED_BYTES = 2 * MAX_CAR_PAGE_RESULT_BYTES;
+function identityNameBytes(row: Part['data'][number]) {
+  const present = (name: string) => Object.prototype.propertyIsEnumerable.call(row, name) && row[name] != null;
+  if (present('__apiName') && present('__primaryKey')) return '__apiName'.length + '__primaryKey'.length;
+  if (present('$apiName') && present('$primaryKey')) return '$apiName'.length + '$primaryKey'.length;
+  return 0;
+}
+
 const packedPartType = 'yataverse.snapshot-page.part.deflate.v1';
 const manifestType = 'yataverse.snapshot-page.manifest.v1';
 const partType = 'yataverse.snapshot-page.part.v1';
@@ -136,7 +146,7 @@ export function workerSnapshotPages(
       const ends: number[] = [];
       const capacity = MAX_SNAPSHOT_PAGE_BYTES - 1024;
       let start = 0, count = 0, used = 0, expanded = 0, stored = 0;
-      let pageBytes = 0;
+      let pageBytes = 0, identityBytes = 0;
       let rows: Part['data'] = [];
       function flush() {
         const raw = encoder.encode(JSON.stringify({ id: entry.id, nonce: entry.nonce, start, data: rows }));
@@ -155,7 +165,10 @@ export function workerSnapshotPages(
       for (const row of source.rows) {
         const size = Buffer.byteLength(JSON.stringify(row)) + 1;
         expanded += size;
-        if (size > capacity || expanded > MAX_CAR_EXPANDED_BYTES || count >= source.length) throw staleSnapshot();
+        identityBytes = Math.min(MAX_SNAPSHOT_PAGE_BYTES, identityBytes + identityNameBytes(row));
+        if (size > capacity || expanded - identityBytes > MAX_CAR_EXPANDED_BYTES || count >= source.length) {
+          throw staleSnapshot();
+        }
         // Page size is bound to the request key. Enforce the same limit on later pages.
         if (count % firstEnd === 0) pageBytes = 0;
         pageBytes += size;

@@ -891,6 +891,50 @@ test('CAR cursor storage preflights exact UTF-8 bytes before writing any encrypt
   assert.ok(charged.every(n => n <= 4 * Math.ceil(MAX_SNAPSHOT_PAGE_BYTES / 3) + 1024));
 });
 
+test('projected CAR cursor counts identity field names separately and bounds aggregate wire bytes', async () => {
+  const { workerSnapshotPages, MAX_CAR_PAGE_RESULT_BYTES } = await import('../worker/src/foundry-snapshot-pages.mts');
+  const { MAX_SNAPSHOT_PAGE_BYTES } = await import('../src/osdk/object-set-snapshot.mts');
+  let writes = 0;
+  const store = workerSnapshotPages(() => ({
+    async putTemporaryObjectSet() {
+      writes++;
+      return new Response(null, { status: 201 });
+    },
+    async getTemporaryObjectSet() { throw new Error('no read'); },
+  }), Buffer.alloc(32, 4).toString('base64url'), async () => null, async () => {});
+  const entry = {
+    id: 'test', nonce: 'nonce', expiresAt: 20, requestKey: 'key', cids: ['cid'], result: { data: [] },
+  };
+  const base = 2 * MAX_CAR_PAGE_RESULT_BYTES;
+  async function send(count: number, bytes: number, fields: Record<string, string>) {
+    writes = 0;
+    const width = Math.floor(bytes / count);
+    const remaining = bytes % count;
+    const overhead = Buffer.byteLength(JSON.stringify({ ...fields, label: '' })) + 1;
+    const label = 'x'.repeat(width - overhead);
+    const small = { ...fields, label }, large = { ...fields, label: label + 'x' };
+    function* rows() {
+      for (let i = 0; i < count; i++) yield i < remaining ? large : small;
+    }
+    return store.saveProjected!(entry, { rows: rows(), length: count }, 1);
+  }
+  for (const prefix of ['__', '$']) {
+    const identity = { [prefix + 'apiName']: 'Screen', [prefix + 'primaryKey']: '001' };
+    const size = base + Object.keys(identity).join('').length * 100;
+    assert.equal((await send(100, size, identity)).length, 1);
+    assert.ok(writes > 1);
+    await assert.rejects(send(100, size + 1, identity), { errorName: 'ConsistentSnapshotError' });
+    assert.equal(writes, 0);
+  }
+  await assert.rejects(send(100, base + 1, { __apiName: 'Screen' }), { errorName: 'ConsistentSnapshotError' });
+  assert.equal(writes, 0);
+  const many = { __apiName: 'Screen', __primaryKey: '001' };
+  assert.equal((await send(210_000, base + MAX_SNAPSHOT_PAGE_BYTES, many)).length, 1);
+  assert.ok(writes > 1);
+  await assert.rejects(send(210_000, base + MAX_SNAPSHOT_PAGE_BYTES + 1, many), { errorName: 'ConsistentSnapshotError' });
+  assert.equal(writes, 0);
+});
+
 test('streamed CAR projections pin wide rows, preflight quotas and never publish an incomplete cursor', async () => {
   const { workerSnapshotPages } = await import('../worker/src/foundry-snapshot-pages.mts');
   const { readSnapshotPage, snapshotProjection, SNAPSHOT_PAGE_TTL_MS } = await import('../src/osdk/object-set-snapshot.mts');
