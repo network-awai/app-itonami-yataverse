@@ -8335,7 +8335,8 @@ test('official Object Set projections and modifiers preserve typed identities an
   await assert.rejects(load({ pageToken: modified.nextPageToken, select: ['name'] }), { statusCode: 400 });
 });
 
-test('authenticated object iteration crosses 10,000 base facts without widening public or Dataset limits', { timeout: 30000 }, async t => {
+for (const count of [10_001, 20_001]) test(`authenticated object iteration reads ${count} base facts without widening public or Dataset limits`, { timeout: 30000 }, async t => {
+  const { FOUNDRY_SNAPSHOT_LIMITS: limits } = await import('../../worker/src/ontology.mts');
   const ontology = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
   const origin = 'https://yataverse.com';
   const { privateKey, publicKey } = await generateKeyPair('ES256');
@@ -8343,13 +8344,13 @@ test('authenticated object iteration crosses 10,000 base facts without widening 
     .setProtectedHeader({ alg: 'ES256', kid: 'pages', typ: 'at+jwt' })
     .setIssuer('https://auth.awai.network').setAudience(origin)
     .setSubject(carReader.subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
-  const ids = Array.from({ length: 10_001 }, (_, i) => String(i + 1).padStart(5, '0'));
+  const ids = Array.from({ length: count }, (_, i) => String(i + 1).padStart(5, '0'));
   const snapshot = buildOntologySnapshot({
-    id: 'pages',
+    id: 'pages', ...(count > 20_000 ? { baseIri: 'urn:p:' } : {}),
     connectors: [{ id: 's', objectType: 'Screen' }],
-    objectTypes: [{ id: 'Screen', key: ['id'], attributes: { id: 'string', label: 'string' } }],
-    facts: ids.map(id => ({ connectorId: 's', id, label: 'item' })),
-  });
+    objectTypes: [{ id: 'Screen', key: ['id'], attributes: count > 20_000 ? { id: 'string' } : { id: 'string', label: 'string' } }],
+    facts: ids.map(id => ({ connectorId: 's', id, ...(count > 20_000 ? { iri: 'urn:' + id } : { label: 'item' }) })),
+  }, { limits });
   assert.ok(snapshot.stats.quads > 50_000);
   assert.ok(snapshot.carBytes.length > 8 * 1024 * 1024);
   const settings = {
@@ -8416,6 +8417,7 @@ test('authenticated object iteration crosses 10,000 base facts without widening 
     await encrypted.dispose();
   }
 
+  if (count !== 10_001) return;
   for (const fields of [
     { datasetTables: { data: { columns: [{ name: 'id', type: 'string' }], rows: ids.map(id => ({ id })) } } },
     { datasetFileChanges: { data: ids.map(path => ({ path, deleted: true })) } },

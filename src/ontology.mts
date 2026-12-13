@@ -1021,7 +1021,7 @@ function expandIri(value, ctx, { vocab = false, depth = 0, seen = null } = {}) {
  * Ingest a JSON-LD document into canonical RDF quads.
  * Remote `@context` URLs are refused unless explicitly supplied in `pinnedContexts`.
  */
-export function ingestJsonLd(input, { pinnedContexts = {}, defaultGraph = null, maxQuads = DEFAULT_LIMITS.maxQuads } = {}) {
+export function ingestJsonLd(input, { pinnedContexts = {}, defaultGraph = null, maxQuads = Number(DEFAULT_LIMITS.maxQuads) } = {}) {
   let doc = input;
   if (typeof input === 'string') {
     try { doc = JSON.parse(input); }
@@ -2133,8 +2133,8 @@ function verifySnapshotPropertyReferences(registry, facts, branches, attachments
 }
 
 // Dataset rows and file changes continue to use maxFacts independently.
-export function checkOntologyFacts(count: number, limits: { maxFacts: number; maxOntologyFacts?: number }) {
-  const maximum = limits.maxOntologyFacts ?? limits.maxFacts;
+export function checkOntologyFacts(count: number, limits: { maxFacts: number; maxOntologyFacts?: number }, budget?: PayloadBudget) {
+  const maximum = budget?.maxOntologyFacts ?? limits.maxOntologyFacts ?? limits.maxFacts;
   if (count > maximum) bad('limit-exceeded', `maxFacts (${maximum})`);
 }
 
@@ -2203,7 +2203,8 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   if (registry.connectors.length > limits.maxConnectors) bad('limit-exceeded', 'maxConnectors');
 
   const rawFacts = Array.isArray(input.facts) ? input.facts : [];
-  checkOntologyFacts(rawFacts.length, limits);
+  const budget = snapshotPayloadBudget(limits, input);
+  checkOntologyFacts(rawFacts.length, limits, budget);
 
   const normalizedFacts = [];
   const factQuads = [];
@@ -2248,12 +2249,12 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   }
   const jsonLdDocs = input.jsonLd === undefined ? [] : (Array.isArray(input.jsonLd) ? input.jsonLd : [input.jsonLd]);
   for (const doc of jsonLdDocs) {
-    const ingested = ingestJsonLd(doc, { pinnedContexts: input.pinnedContexts ?? {}, maxQuads: limits.maxQuads });
+    const ingested = ingestJsonLd(doc, { pinnedContexts: input.pinnedContexts ?? {}, maxQuads: budget.maxQuads });
     explicitQuads.push(...ingested);
   }
 
   const allQuads = dedupeAndSortQuads(explicitQuads.length ? [...factQuads, ...explicitQuads] : factQuads);
-  if (allQuads.length > limits.maxQuads) bad('limit-exceeded', `maxQuads (${limits.maxQuads})`);
+  checkSnapshotBudget(budget, 0, allQuads.length);
 
   const rawJoins = Array.isArray(input.joinMappings) ? input.joinMappings : [];
   if (rawJoins.length > limits.maxJoins) bad('limit-exceeded', `maxJoins (${limits.maxJoins})`);
@@ -2377,7 +2378,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     }
   }
   if (blocks.size > limits.maxBlocks) bad('limit-exceeded', `maxBlocks (${limits.maxBlocks})`);
-  if (totalBytes > limits.maxBytes) bad('limit-exceeded', `maxBytes (${limits.maxBytes})`);
+  checkSnapshotBudget(budget, totalBytes, allQuads.length);
 
   const blockList = [...blocks.entries()].map(([cid, bytes]) => ({ cid, bytes }));
   const snapshot = {
@@ -2458,7 +2459,7 @@ export function ontologySnapshotRootLinks(root) {
   return { children, parentBasisCid };
 }
 
-type PayloadBudget = { maxBytes: number; maxQuads: number; framingBytes?: number };
+type PayloadBudget = { maxBytes: number; maxQuads: number; maxOntologyFacts?: number; framingBytes?: number };
 type ReadBudget = PayloadBudget & { objectPayload?: PayloadBudget & { framingBytes: number } };
 
 /** The caller sets these limits. Never select the wider profile from snapshot metadata alone. */
@@ -2478,6 +2479,24 @@ export function snapshotCarLimit(limits: ReadBudget): number {
 export function checkSnapshotBudget(budget: PayloadBudget, bytes: number, quads: number) {
   if (bytes > budget.maxBytes) bad('limit-exceeded', `maxBytes (${budget.maxBytes})`);
   if (quads > budget.maxQuads) bad('limit-exceeded', `maxQuads (${budget.maxQuads})`);
+}
+
+// A large source should never need both a full array of DAG-CBOR Maps and
+// its normalized facts. Check the declared length before visiting any rows.
+function verifyFactsBlock(cid: string, bytes: Uint8Array, limits: { maxFacts: number }, budget: PayloadBudget) {
+  const facts: unknown[] = [];
+  let seenArray = false;
+  const entry = verifyWritableBlock(cid, bytes, {
+    field: 'facts',
+    checkLength(length) {
+      checkOntologyFacts(length, limits, budget);
+      seenArray = true;
+    },
+    visit(value) { facts.push(fromDagCborSafe(value, 2)); },
+  });
+  if (entry.error) bad('invalid-block', cid + ': ' + entry.error);
+  if (!seenArray) return bad('invalid-facts-block', cid);
+  return { entry, facts };
 }
 
 // Validate each RDF term even when a private request only needs the count.
@@ -2603,10 +2622,18 @@ export function verifyOntologySnapshot(
     const maximum = budget === limits ? limits.maxBytes : totalBytes + (budget.framingBytes ?? 0);
     if (carLength > maximum) bad('limit-exceeded', `maxBytes (${maximum})`);
   }
+  const dedicatedBlock = (cid: string) => cid !== resolvedRoot
+    && Object.values(links.children).filter(child => child === cid).length === 1;
+  const streamFacts = budget !== limits && dedicatedBlock(factsCid) && !preverified?.has(factsCid);
+  let streamedFacts: unknown[] | undefined;
   // Only decrypted CAR readers opt in. Never accept a validation result from
   // caller-supplied preverified entries or apply it to another block role.
   const reusable = reuseVerifiedQuads && carLength > 0 && !preverified && budget !== limits
-    && quadsCid !== resolvedRoot && Object.values(links.children).filter(cid => cid === quadsCid).length === 1;
+    && dedicatedBlock(quadsCid);
+  // On a block-store read we still validate every term and link, but
+  // authenticated object pages do not need the RDF table in the LRU.
+  const deferQuads = reusable || (!carLength && budget !== limits && dedicatedBlock(quadsCid)
+    && !preverified?.has(quadsCid));
   const prior = reusable && lastVerifiedQuads?.cid === quadsCid ? lastVerifiedQuads : undefined;
   for (const [cid, bytes] of blocks) {
     if (cid === resolvedRoot) continue;
@@ -2615,7 +2642,13 @@ export function verifyOntologySnapshot(
       checkSnapshotBudget(budget, totalBytes, prior.count);
       continue;
     }
-    verifyEntry(cid, bytes, cid === quadsCid ? budget : undefined, reusable);
+    if (streamFacts && cid === factsCid) {
+      const result = verifyFactsBlock(cid, bytes, limits, budget);
+      verifiedBlocks.set(cid, result.entry);
+      streamedFacts = result.facts;
+      continue;
+    }
+    verifyEntry(cid, bytes, cid === quadsCid ? budget : undefined, deferQuads);
   }
   const expectedChildCids = new Set([resolvedRoot, ...Object.values(links.children)]);
   for (const needed of expectedChildCids) {
@@ -2667,7 +2700,8 @@ export function verifyOntologySnapshot(
   if (factsDoc?.schema !== ONTOLOGY_FACTS_SCHEMA || factsDoc.version !== 1 || !Array.isArray(factsDoc.facts)) {
     bad('invalid-facts-block', factsCid);
   }
-  checkOntologyFacts(factsDoc.facts.length, limits);
+  if (streamedFacts) factsDoc.facts = streamedFacts;
+  checkOntologyFacts(factsDoc.facts.length, limits, budget);
   for (let i = 0; i < factsDoc.facts.length; i++) {
     const f = factsDoc.facts[i];
     const source = normalizeKeyword(f?.['ontology/source']);
@@ -2797,9 +2831,9 @@ export function verifyOntologySnapshot(
       joins: joinMappings.length,
     },
   };
-  if (reusable) deferQuadBlock(snapshot, quadsCid, blocks.get(quadsCid), budget);
+  if (deferQuads) deferQuadBlock(snapshot, quadsCid, blocks.get(quadsCid), budget);
   defineLazyCarBytes(snapshot, resolvedRoot, blockList);
-  const tables = projectTables(snapshot, { maxJoinedRows: limits.maxJoinedRows, deferQuadRows: reusable });
+  const tables = projectTables(snapshot, { maxJoinedRows: limits.maxJoinedRows, deferQuadRows: deferQuads });
   if (reusable && !prior && verifiedBlocks.get(quadsCid).links?.length === 0) {
     lastVerifiedQuads = { cid: quadsCid, count: quadCount };
   }

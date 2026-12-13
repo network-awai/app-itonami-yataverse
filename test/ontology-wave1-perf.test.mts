@@ -538,3 +538,89 @@ test('deferred private reads validate new quads immediately and follow every CID
   assert.throws(() => verifyOntologySnapshot(car({ quads: [false] }, false), options), /invalid-quad/);
   assert.throws(() => verifyOntologySnapshot(car({ quads: 'invalid' }, false), options), /invalid-quads-block/);
 });
+
+test('object admission follows the verified payload type, independent of Dataset and public caps', async () => {
+  const { FOUNDRY_SNAPSHOT_LIMITS: foundry } = await import('../worker/src/ontology.mts');
+  const limits = {
+    ...foundry, maxFacts: 1, maxOntologyFacts: 2,
+    objectPayload: { ...foundry.objectPayload, maxOntologyFacts: 3 },
+  };
+  const input = {
+    id: 'object-budget',
+    connectors: [{ id: 's', objectType: 'Screen' }],
+    objectTypes: [{ id: 'Screen', key: ['id'], attributes: { id: 'string' } }],
+    facts: ['a', 'b', 'c'].map(id => ({ id, connectorId: 's' })),
+  };
+  const snapshot = buildOntologySnapshot(input, { limits });
+  const read = verifyOntologySnapshot(snapshot.carBytes, { limits });
+  assert.deepEqual(read.facts, snapshot.facts);
+  assert.deepEqual(read.quads, snapshot.quads);
+  assert.equal(read.tables.get('screen').rows.length, 3);
+  assert.throws(() => verifyOntologySnapshot(snapshot.carBytes, { limits: { maxFacts: 1 } }), /maxFacts/);
+  const above = buildOntologySnapshot({ ...input, facts: [...input.facts, { id: 'd', connectorId: 's' }] });
+  assert.throws(() => verifyOntologySnapshot(above.carBytes, { limits }), /maxFacts/);
+  const mixed = { ...input, datasetFileChanges: { data: [{ path: 'a', deleted: true }] } };
+  assert.throws(() => buildOntologySnapshot(mixed, { limits }), /maxFacts/);
+  const backup = buildOntologySnapshot(mixed);
+  assert.throws(() => verifyOntologySnapshot(backup.carBytes, { limits }), /maxFacts/);
+  const two = buildOntologySnapshot({ ...mixed, facts: input.facts.slice(0, 2) }, { limits });
+  assert.equal(verifyOntologySnapshot(two.carBytes, { limits }).stats.facts, 2);
+});
+
+test('object cache hits respect narrower fact and quad limits without materializing the RDF table', async () => {
+  const { FOUNDRY_SNAPSHOT_LIMITS: limits, loadSnapshotFromStore } = await import('../worker/src/ontology.mts');
+  const snapshot = buildOntologySnapshot({
+    id: 'strict-hit',
+    connectors: [{ id: 's', objectType: 'Screen' }],
+    objectTypes: [{ id: 'Screen', key: ['id'], attributes: { id: 'string' } }],
+    facts: [{ connectorId: 's', id: 'screen' }],
+  });
+  let reads = 0;
+  const store = {
+    hasStore: true, storeScope: 'strict-hit', readDenied: () => undefined,
+    async readPublicBlock(cid: string) { reads++; return { bytes: snapshot.blocks.get(cid) }; },
+  };
+  const load = (overrides: { maxOntologyFacts?: number; maxQuads?: number }) => {
+    const profile = { ...limits, objectPayload: { ...limits.objectPayload, ...overrides } };
+    return loadSnapshotFromStore(snapshot.basisCid, store, profile);
+  };
+  const cached = await load({});
+  assert.equal(reads, snapshot.blocks.size);
+  await assert.rejects(load({ maxOntologyFacts: 0 }), /maxFacts/);
+  await assert.rejects(load({ maxQuads: 0 }), /maxQuads/);
+  assert.equal(reads, snapshot.blocks.size);
+  assert.equal(typeof Object.getOwnPropertyDescriptor(cached, 'quads')?.get, 'function');
+  assert.deepEqual(cached.tables.get('ontology_quads').rows, snapshot.tables.get('ontology_quads').rows);
+  assert.deepEqual(cached.quads, snapshot.quads);
+});
+
+test('incremental object admission checks the complete source before exposing any page', async () => {
+  const { FOUNDRY_SNAPSHOT_LIMITS: limits } = await import('../worker/src/ontology.mts');
+  const { encodeCarV1 } = await import('../src/car.mts');
+  const source = buildOntologySnapshot({
+    id: 'validate-every-row', connectors: [{ id: 's', objectType: 'Screen' }],
+    objectTypes: [{ id: 'Screen', key: ['id'], attributes: { id: 'string' } }],
+    facts: [{ connectorId: 's', id: 'first' }],
+  });
+  const withFacts = (facts: unknown) => {
+    const doc = decodeDagCbor(source.blocks.get(source.blockCids.facts)).value;
+    const root = decodeDagCbor(source.blocks.get(source.basisCid)).value;
+    assert.ok(doc instanceof Map && root instanceof Map);
+    doc.set('facts', facts);
+    const bytes = encodeDagCbor(doc);
+    const cid = cidFor(bytes, CODEC_DAG_CBOR);
+    root.set('facts', { cid: cidToBytes(cid) });
+    const rootBytes = encodeDagCbor(root);
+    const rootCid = cidFor(rootBytes, CODEC_DAG_CBOR);
+    return encodeCarV1([rootCid], [
+      { cid: rootCid, bytes: rootBytes }, { cid, bytes },
+      ...source.blockList.filter(b => b.cid !== source.basisCid && b.cid !== source.blockCids.facts),
+    ]);
+  };
+  const invalid = withFacts([source.facts[0], { ...source.facts[0], 'ontology/source': 'unknown' }]);
+  assert.throws(() => verifyOntologySnapshot(invalid, { limits }), /fact-provenance-invalid/);
+  assert.throws(() => verifyOntologySnapshot(invalid, {
+    limits: { ...limits, objectPayload: { ...limits.objectPayload, maxOntologyFacts: 1 } },
+  }), /maxFacts/);
+  assert.throws(() => verifyOntologySnapshot(withFacts('bad'), { limits }), /invalid-facts-block/);
+});

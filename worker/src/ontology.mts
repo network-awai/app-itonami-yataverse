@@ -21,6 +21,7 @@
 
 import crypto from 'node:crypto';
 import { parseCid, CODEC_DAG_CBOR, SHA2_256 } from '../../src/cid.mts';
+import { MAX_INTERFACE_SCAN_ROWS } from './foundry-saved-links.mts';
 import { verifyWritableBlock } from '../../src/block.mts';
 import { DagCborError } from '../../src/dag-cbor.mts';
 import { CarError } from '../../src/car.mts';
@@ -81,6 +82,9 @@ export const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({
   // Deployment-pinned object snapshots may carry a large RDF projection.
   // The block budget excludes bounded CAR framing for encrypted reads.
   objectPayload: Object.freeze({
+    // Source rows and per-page size are independent. Do not admit more
+    // objects than the authenticated Foundry scan can traverse.
+    maxOntologyFacts: MAX_INTERFACE_SCAN_ROWS,
     maxBytes: ONTOLOGY_LIMITS.maxBytes,
     maxQuads: ONTOLOGY_LIMITS.maxQuads,
     framingBytes: 4096,
@@ -243,8 +247,9 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
     assertCidsAllowed(cached.allCids, storeCtx);
     // Recheck admission limits for this route so
     // public and Foundry reads can share verified blocks without sharing limits.
-    checkSnapshotBudget(snapshotPayloadBudget(limits, cached.snapshot.blockCids), cached.bytes, cached.snapshot.quads.length);
-    checkOntologyFacts(cached.snapshot.facts.length, limits);
+    const budget = snapshotPayloadBudget(limits, cached.snapshot.blockCids);
+    checkSnapshotBudget(budget, cached.bytes, cached.quadCount);
+    checkOntologyFacts(cached.snapshot.facts.length, limits, budget);
     if (metaOut) metaOut.cache = 'hit';
     return cached.snapshot;
   }
@@ -294,8 +299,9 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
     const b = await fetchOne(childCid, false, budget.maxBytes, totalBytes);
     totalBytes += b.length;
     blocks.set(childCid, b);
-    // The snapshot verifier consumes the quad block incrementally.
-    if (childCid !== children.quads) preverified.set(childCid, verify(childCid, b));
+    // Leave the large arrays to the verifier's incremental decoder.
+    if (childCid === children.quads || (budget !== limits && childCid === children.facts)) continue;
+    preverified.set(childCid, verify(childCid, b));
   }
   const snapshot = verifyOntologySnapshot(blocks, {
     rootCid: cid,
@@ -305,6 +311,7 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
   });
   cacheSet(cacheKey, {
     snapshot,
+    quadCount: snapshot.stats.quads,
     bytes: totalBytes,
     allCids: [cid, ...deniedCheckCids],
   });
