@@ -630,14 +630,19 @@ test('generated interface short selections reach unmodified OSDK subscriptions',
   }
 });
 
-test('generated SDK casts preserve partial selections across two types on a branch', async t => {
+test('generated SDK casts and Action references preserve concrete object identity', async t => {
   const { assertInterfaceCasts, branches, component, mappings, itemRow, parentRow } = await import('../foundry/interface-casts.mts');
   const model = deleteProbe();
+  const { itemOnly, recordComponent } = await import('../foundry/interface-actions.mts');
+  model.actionTypes[recordComponent.apiName] = recordComponent;
   for (const name of ['aux', 'extra']) model.objectTypes.ProbeParent.properties[name] = { dataType: { type: 'string' } };
   const token = randomBytes(32).toString('base64url');
   const server = await startOsdkServer({
     models: [model], token, seed: false, branches,
-    interfaces: [{ ...component, implementingTypes: Object.keys(mappings), propertyMapping: mappings }],
+    interfaces: [
+      { ...component, implementingTypes: Object.keys(mappings), propertyMapping: mappings },
+      { ...itemOnly, implementingTypes: ['ProbeItem'] },
+    ],
   });
   t.after(() => server.close());
   server.stores.get(model.id)!.replaceAll({ ProbeItem: [itemRow], ProbeParent: [parentRow] });

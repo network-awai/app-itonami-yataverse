@@ -1474,7 +1474,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         return scenario && !validateOnly ? scenarios.commit(scenario, plan, linkChanges) : store.commit(plan, { validateOnly, operationId, linkChanges });
       };
       const applyOne = async (operationId?: string): Promise<[number, Json]> => {
-        const checked = validateAction(store, action, body.parameters ?? {}, canReadAttachment, body.overrides);
+        const checked = validateAction(store, action, body.parameters ?? {}, canReadAttachment, body.overrides, view.interfaces);
         const { validation, values } = checked;
         // A value outside a closed oneOf set is refused with 400 when the
         // caller asked to execute (Spec Gap #3); VALIDATE_ONLY still answers
@@ -1528,7 +1528,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const requests: Json[] = Array.isArray(body.requests) ? body.requests : [];
       if (!requests.length || requests.length > 20) throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidBatchSize');
       const validated = requests.map((item, index) => {
-        const checked = validateAction(store, action, item.parameters ?? {}, canReadAttachment, item.overrides);
+        const checked = validateAction(store, action, item.parameters ?? {}, canReadAttachment, item.overrides, view.interfaces);
         const { validation } = checked;
         if (validation.result === 'INVALID') throw new HttpError(400, 'INVALID_ARGUMENT', 'ActionValidationFailed', { actionType: a, requestIndex: index, validation });
         return checked;

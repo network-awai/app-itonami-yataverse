@@ -207,7 +207,7 @@ export async function planCarScenarioAction(
         }
       }
     }
-    const item = validateAction(base, action, parameters ?? {}, rid => attachments.get(rid) === true, overrides);
+    const item = validateAction(base, action, parameters ?? {}, rid => attachments.get(rid) === true, overrides, context.interfaces);
     const { validation } = item;
     if (validation.result === 'INVALID' && (batch || (options.mode !== 'VALIDATE_ONLY'
         && Object.values(validation.parameters).some(param => param.evaluatedConstraints.some(constraint => constraint.type === 'oneOf'))))) {

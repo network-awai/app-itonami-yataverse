@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { build } from 'esbuild';
+import { actionTypeTest, assertInterfaceActions } from './interface-actions.mts';
 import { generateCheckedSdk } from '../../src/osdk/generate-sdk.mts';
 
 const root = join(import.meta.dirname, '../..');
@@ -64,7 +65,7 @@ export async function assertInterfaceCasts(url: string, rid: string, token: stri
     await generateCheckedSdk(metadata, 'casts', sdk);
     assert.deepEqual(metadata, original);
     const source = join(dir, 'types.mts');
-    await writeFile(source, typeTest);
+    await writeFile(source, typeTest + actionTypeTest);
     await promisify(execFile)(join(root, 'node_modules/.bin/tsc'), [
       '--noEmit', '--pretty', 'false', '--module', 'nodenext', '--target', 'esnext', '--strict', '--skipLibCheck', source,
     ]).catch(error => { throw new Error(error.stdout || error.message); });
@@ -111,6 +112,7 @@ export async function assertInterfaceCasts(url: string, rid: string, token: stri
       assert.deepEqual(values.sort(), [8, 'more']);
       await assert.rejects(filtered.fetchPage({ $select: ['name'] }), { errorName: 'PropertiesNotFound' });
     }
+    await assertInterfaceActions(url, rid, token, fetcher, pathToFileURL(bundle).href);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

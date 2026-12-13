@@ -8,6 +8,8 @@ import { type OntologyStore, StoreError, coerceValue, type Change, type Edit, ty
 import { validDatetime } from './action-datetime.mts';
 import { constraintFailures, optionList, parameterValidation } from './action-constraints.mts';
 import { attachmentCardinality, isAttachmentRid } from './attachment-values.mts';
+import { interfaceFieldName } from './interface-field.mts';
+import { requireInterface, type InterfaceScope } from './interface-sets.mts';
 import { parseObjectRid } from './query.mts';
 import { isScenarioRid } from './scenario-wire.mts';
 
@@ -26,8 +28,36 @@ export interface ValidationResult {
   parameters: Record<string, ParameterResult>;
 }
 
+type InterfaceReference = { objectTypeApiName: string; primaryKeyValue: PrimaryKey };
+
+function actionInterface(interfaces: readonly InterfaceScope[], dataType: WireDataType) {
+  const name = dataType.interfaceTypeApiName;
+  if (typeof name !== 'string' || !name) throw new Error('missing interface type');
+  return requireInterface(interfaces, name);
+}
+
+function isInterfaceReference(value: unknown): value is InterfaceReference {
+  return record(value) && Object.hasOwn(value, 'objectTypeApiName') && Object.hasOwn(value, 'primaryKeyValue')
+    && Object.keys(value).length === 2 && typeof value.objectTypeApiName === 'string'
+    && ['string', 'number', 'boolean'].includes(typeof value.primaryKeyValue);
+}
+
+// Concrete primary keys need not be unique across implementations. Keep the
+// pair for staged handlers and conditions, and only look up visible types.
+function interfaceReference(store: ActionReadStore, scope: InterfaceScope, value: unknown): InterfaceReference {
+  if (!isInterfaceReference(value) || !scope.mappings.has(value.objectTypeApiName)) {
+    throw new Error('expected an implementing object reference');
+  }
+  const objectTypeApiName = value.objectTypeApiName;
+  const primaryKeyValue = store.primaryKey(objectTypeApiName, value.primaryKeyValue);
+  if (!store.get(objectTypeApiName, primaryKeyValue)) throw new Error('interface object not found');
+  return { objectTypeApiName, primaryKeyValue };
+}
+
 /** Turn a wire parameter value into its stored form; throws a message on mismatch. */
-function parameterValue(store: ActionReadStore, dataType: WireDataType, value: unknown, attachmentAllowed?: (rid: string) => boolean): unknown {
+function parameterValue(store: ActionReadStore, dataType: WireDataType, value: unknown,
+  interfaces: readonly InterfaceScope[], attachmentAllowed?: (rid: string) => boolean): unknown {
+  if (dataType.type === 'interfaceObject') return interfaceReference(store, actionInterface(interfaces, dataType), value);
   if (value === null || value === undefined) return undefined;
   if (dataType.type === 'scenarioReference') {
     if (!isScenarioRid(value)) {
@@ -64,7 +94,7 @@ function parameterValue(store: ActionReadStore, dataType: WireDataType, value: u
   if (dataType.type === 'array') {
     if (!Array.isArray(value)) throw new Error('expected an array');
     if (attachmentCardinality(dataType) === 'multiple' && !value.every(isAttachmentRid)) throw new Error('expected attachment RIDs');
-    return value.map((item) => parameterValue(store, dataType.subType as WireDataType, item, attachmentAllowed));
+    return value.map((item) => parameterValue(store, dataType.subType as WireDataType, item, interfaces, attachmentAllowed));
   }
   return coerceValue(dataType, value);
 }
@@ -119,6 +149,8 @@ function compare(operator: string, left: unknown, right: unknown): boolean {
       const a = Array.isArray(left) ? left : [left];
       const b = Array.isArray(right) ? right : [right];
       return a.some(item => b.some(other => item === other || Object.is(item, other)
+        || (isInterfaceReference(item) && isInterfaceReference(other)
+          && item.objectTypeApiName === other.objectTypeApiName && item.primaryKeyValue === other.primaryKeyValue)
         || ((item instanceof SqlTimestamp || other instanceof SqlTimestamp) && compareSqlTimestamps(item, other) === 0)));
     }
     case 'MATCHES':
@@ -219,7 +251,8 @@ export interface ActionArguments {
 }
 
 export function validateAction(store: ActionReadStore, action: ActionTypeModel, raw: Record<string, unknown>,
-  attachmentAllowed?: (rid: string) => boolean, overrides?: unknown): ActionArguments & { validation: ValidationResult } {
+  attachmentAllowed?: (rid: string) => boolean, overrides?: unknown,
+  interfaces: readonly InterfaceScope[] = []): ActionArguments & { validation: ValidationResult } {
   const generated: GeneratedValues = generatedValues(action, overrides) ?? { ids: new Map() };
   const now = generated.time ??= new Date().toISOString();
   const omitted = new Map<string, ActionDefault | undefined>();
@@ -233,6 +266,18 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
   }
   const readProperty: ObjectPropertyReader = (parameterId, propertyTypeId) => {
     const dataType = action.parameters[parameterId]?.dataType;
+    if (dataType?.type === 'interfaceObject') {
+      const scope = actionInterface(interfaces, dataType);
+      const name = interfaceFieldName(propertyTypeId, scope.type);
+      if (!Object.hasOwn(scope.type.properties, name)) throw new Error('unknown interface property');
+      const ref = values[parameterId] as InterfaceReference | null | undefined;
+      if (!ref) return undefined;
+      const mapping = scope.mappings.get(ref.objectTypeApiName);
+      if (!mapping || !Object.hasOwn(mapping, name)) return undefined;
+      const row = store.get(ref.objectTypeApiName, ref.primaryKeyValue);
+      const value = row && Object.hasOwn(row, mapping[name]) ? row[mapping[name]] : undefined;
+      return scope.type.properties[name].dataType.type === 'timestamp' ? parseSqlTimestamp(value) ?? value : value;
+    }
     if (dataType?.type !== 'object') throw new Error(`${parameterId} is not an object parameter`);
     const typeName = String(dataType.objectTypeApiName);
     const type = store.type(typeName);
@@ -290,7 +335,7 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
         const items = Array.isArray(value) ? value : [value];
         if (items.some(item => !validDatetime(kind, item))) throw new Error('invalid ' + kind);
       }
-      values[name] = value == null ? null : parameterValue(store, param.dataType, value, attachmentAllowed);
+      values[name] = value == null ? null : parameterValue(store, param.dataType, value, interfaces, attachmentAllowed);
     } catch (error) {
       ok = false;
       constraints.push({ type: 'parameterType', reason: (error as Error).message ?? 'invalid' });

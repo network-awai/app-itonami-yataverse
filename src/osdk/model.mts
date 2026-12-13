@@ -200,6 +200,14 @@ function wireType(irType: Json, path: string): WireDataType {
         }),
       };
     }
+    case 'interfaceReference':
+    case 'interfaceReferenceList': {
+      // Maker writes the interface API name into interfaceTypeRid.
+      const interfaceTypeApiName = irType[kind]?.interfaceTypeRid;
+      if (typeof interfaceTypeApiName !== 'string' || !interfaceTypeApiName) throw new Error('missing interface type at ' + path);
+      const ref = { type: 'interfaceObject', interfaceTypeApiName };
+      return kind === 'interfaceReferenceList' ? { type: 'array', subType: ref } : ref;
+    }
     case 'objectReference':
       return { type: 'object', objectApiName: irType.objectReference.objectTypeId, objectTypeApiName: irType.objectReference.objectTypeId };
     case 'objectReferenceList':
