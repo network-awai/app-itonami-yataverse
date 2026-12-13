@@ -27,3 +27,5 @@ export function createObjectClient(...args: Args) {
     return [url, ['Bearer-' + token]];
   }), ...args);
 }
+
+export { subscriptionLifecycle } from './subscription-connection.mts';

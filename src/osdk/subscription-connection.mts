@@ -6,6 +6,36 @@ import type { StreamMessage } from '@osdk/foundry.ontologies';
 type Pending = { id: string; count: number };
 type Prepare = (active: () => boolean) => Promise<ConstructorParameters<typeof WebSocket> | undefined>;
 
+type Lifecycle = {
+  readonly onOpen?: () => void;
+  readonly onError?: (event: { readonly type: string }) => void;
+  readonly onClose?: (event: { readonly code: number; readonly reason: string; readonly wasClean: boolean }) => void;
+};
+
+// @osdk/client 2.105 calls the lifecycle hooks synchronously from its open
+// listener. Scope the marker to that dispatch, never to later async work.
+let localFailure = false;
+
+/**
+ * Use for EXPERIMENTAL__websocketLifecycleCbs with this module's Node
+ * transport. A local rejection drain is an abnormal connection failure,
+ * not a peer handshake. The subscription's own terminal error follows.
+ */
+export function subscriptionLifecycle(callbacks: Lifecycle): Lifecycle {
+  return {
+    onOpen() {
+      if (!localFailure) return callbacks.onOpen?.();
+      try {
+        callbacks.onError?.({ type: 'error' });
+      } finally {
+        callbacks.onClose?.({ code: 1006, reason: '', wasClean: false });
+      }
+    },
+    onError(event) { callbacks.onError?.(event); },
+    onClose(event) { callbacks.onClose?.(event); },
+  };
+}
+
 // The SDK can create competing candidates and close the losers while they
 // are still CONNECTING. Only the selected candidate receives listeners.
 export class SubscriptionConnection extends EventTarget implements SdkConnection {
@@ -74,8 +104,14 @@ export class SubscriptionConnection extends EventTarget implements SdkConnection
   #open() {
     clearTimeout(this.#timer);
     this.readyState = WebSocket.OPEN;
-    this.dispatchEvent(new Event('open'));
-    setMaxListeners(this.#limit, this);
+    const previous = localFailure;
+    localFailure = this.#failedRequests !== undefined;
+    try {
+      this.dispatchEvent(new Event('open'));
+    } finally {
+      localFailure = previous;
+      setMaxListeners(this.#limit, this);
+    }
   }
 
   // SDK reconnects are fire-and-forget. Rejecting the factory or its open
