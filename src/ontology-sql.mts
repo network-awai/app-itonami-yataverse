@@ -2288,11 +2288,11 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       }
       if (op === '+' || op === '-' || op === '*' || op === '/' || op === '%') {
         if (l === null || r === null || l === undefined || r === undefined) return null;
+        if ((op === '/' || op === '%') && (r instanceof SqlDecimal ? r.coefficient === 0n : r === 0 || r === 0n)) {
+          if (expr.failOnZeroDivisor) bad('sql-divide-by-zero', `operator ${op} requires a nonzero divisor`);
+          return null;
+        }
         if (isDecimalType(expr.arithmeticType)) {
-          if ((op === '/' || op === '%') && (r instanceof SqlDecimal ? r.coefficient === 0n : r === 0 || r === 0n)) {
-            if (expr.failOnDecimalRemainderByZero) bad('sql-divide-by-zero', 'DECIMAL remainder divisor must be nonzero');
-            return null;
-          }
           const result = calculateDecimal(op, l, r, expr.arithmeticType);
           if (!result) bad('sql-decimal-overflow', `operator ${op} exceeds its DECIMAL precision`);
           return result;

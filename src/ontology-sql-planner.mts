@@ -900,11 +900,13 @@ export function compileExpr(expr, scope, ErrorCtor, {
       };
     case 'unary': {
       const child = compileExpr(expr.expr, scope, ErrorCtor, subOpts);
+      const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
       return {
         kind: 'unary',
         op: expr.op,
         expr: child,
-        checkedIntegerType: scope.paginationExpression ? expressionSqlType(child, scope.tables) : undefined,
+        checkedIntegerType: scope.paginationExpression || scope.dialect === 'palantir'
+          ? expressionSqlType(child, sources) : undefined,
       };
     }
     case 'not':
@@ -1222,17 +1224,22 @@ export function compileExpr(expr, scope, ErrorCtor, {
         leftType = decimalRemainderOperandType(left, leftType);
         rightType = decimalRemainderOperandType(right, rightType);
       }
-      const commonType = commonSqlType(leftType, rightType);
+      const palantir = scope.dialect === 'palantir';
+      // ANSI arithmetic promotes mixed integral and FLOAT operands to DOUBLE
+      // before evaluation. Rounding the integer to FLOAT first loses low bits.
+      const mixedFloat = (leftType === 'Float32' && isSqlIntegerType(rightType))
+        || (rightType === 'Float32' && isSqlIntegerType(leftType));
+      const commonType = palantir && mixedFloat ? 'Float64' : commonSqlType(leftType, rightType);
       const numericType = ['+', '-', '*', '/', '%'].includes(expr.op)
         ? commonType === 'Int64' || commonType === 'Float32' || commonType === 'Float64'
-          || ((scope.paginationExpression || (expr.op === '%' && scope.dialect === 'palantir')) && isSqlIntegerType(commonType))
+          || ((scope.paginationExpression || palantir) && isSqlIntegerType(commonType))
           ? expr.op === '/' ? 'Float64' : commonType
           : undefined
         : undefined;
       return {
         kind: 'binary', op: expr.op, left, right,
         arithmeticType: decimalArithmeticType(expr.op, leftType, rightType) ?? numericType,
-        failOnDecimalRemainderByZero: expr.op === '%' && scope.dialect === 'palantir',
+        failOnZeroDivisor: palantir && (expr.op === '/' || expr.op === '%'),
       };
     }
     default:

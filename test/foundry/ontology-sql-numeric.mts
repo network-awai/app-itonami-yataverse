@@ -11,6 +11,26 @@ export async function assertOntologySqlNumeric(call: Call) {
     const { schema, rows } = decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
     return { types: schema.map(field => field.type), rows };
   };
+  // Arrow types follow the expression even for NULLs and empty results.
+  const arithmetic = `SELECT 2Y + 3Y AS tiny, 3S - 1Y AS small, ? * 5 AS product,
+    2147483647 + 1L AS wide, 5 / 2 AS quotient, 16777217 + 0F AS precise,
+    2F + 3F AS single, CAST(NULL AS INT) % 0 AS absent, 3 + NULL AS missing,
+    CASE WHEN FALSE THEN 2 / 0 ELSE 1D END AS guarded`;
+  const params: Bindings = { parameters: { type: 'unnamedParameterValues', values: [{ type: 'integer', value: 7 }] } };
+  const widths = ['Int8', 'Int16', 'Int32', 'Int64', 'Float64', 'Float64', 'Float32', 'Int32', 'Int32', 'Float64'];
+  assert.deepEqual(await read(arithmetic, params), {
+    types: widths, rows: [{ tiny: 5, small: 2, product: 35, wide: 2147483648, quotient: 2.5,
+      precise: 16777217, single: 5, absent: null, missing: null, guarded: 1 }],
+  });
+  assert.deepEqual(await read(arithmetic + ' WHERE FALSE', params), { types: widths, rows: [] });
+  // Check each operation before an outer expression can hide an overflow.
+  for (const expr of ['(127Y + 1Y) - 1Y', '-32768S - 1S', '50000 * 50000',
+    '-(-2147483648) - 1', '1 / 0', '5L % 0L', 'MOD(3,0)', '1D / -0D', '3F % 0F',
+    'CAST(42 AS DECIMAL(4,1)) / CAST(0 AS DECIMAL(4,1))']) {
+    const query = 'SELECT ' + expr + ' AS result';
+    assert.deepEqual((await read(query, { dryRun: true })).rows, []);
+    await assert.rejects(call(query, {}), { statusCode: 500, errorName: 'OntologyQueryFailed' }, expr);
+  }
   // For two distinct observations the population deviation is half
   // their distance. The sample deviation is sqrt(2) times that value.
   const deviation = 'SELECT stddev(x) AS sd, stddev_samp(x) AS sample, stddev_pop(x) AS pop FROM ';
