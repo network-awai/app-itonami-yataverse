@@ -236,7 +236,9 @@ test('official SDKs isolate private branch rows, cells and markings through work
   await assertPrivateBranches(fetcher, fixture.ontologyRid, await issue(restrictedReader.clientId), await issue(carReader.clientId));
 });
 
-test('official SDK reauthorizes the selected private Scenario revision through workerd', { timeout: 18000 }, async t => {
+for (const packed of [false, true]) test(
+  'official SDK reauthorizes the selected private Scenario revision through workerd' + (packed ? ' with packed facts and RDF' : ''),
+  { timeout: 18000 }, async t => {
   const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'private-scenario-'));
   const { privateKey, publicKey } = await generateKeyPair('ES256');
   const issue = ({ clientId, subject }: { clientId: string; subject: string }) =>
@@ -248,7 +250,7 @@ test('official SDK reauthorizes the selected private Scenario revision through w
   const restricted = await issue(restrictedReader);
   const otherClient = await issue(scenarioOtherClient);
   const otherSubject = await issue(scenarioOtherSubject);
-  const fixture = await privateScenarioFixture('ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222');
+  const fixture = await privateScenarioFixture('ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222', packed);
   const b2 = fakeB2();
   b2.objects.set('/bucket/ipld/' + fixture.storeKey, fixture.encrypted);
   const initial = {

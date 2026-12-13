@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { OntologyObjectSets } from '@osdk/foundry.ontologies';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
+import { FOUNDRY_SNAPSHOT_LIMITS as foundry } from '../../src/osdk/snapshot-limits.mts';
 import { buildOntologySnapshot } from '../../src/ontology.mts';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { privateCarFixture, carReader } from './private-ontology-car-fixture.mts';
@@ -19,7 +20,12 @@ export const scenarioOtherSubject = { ...restrictedReader, subject: 'scenario-ot
 const add = { type: 'action', apiName: 'add-lab-link' } as const;
 const drop = { type: 'action', apiName: 'drop-lab-link' } as const;
 
-export async function privateScenarioFixture(ontologyRid: string) {
+export async function privateScenarioFixture(ontologyRid: string, packed = false) {
+  // Force packed blocks on a small fixture without altering reader limits.
+  const limits = packed ? { ...foundry, objectPayload: {
+    ...foundry.objectPayload, factFrames: { ...foundry.objectPayload.factFrames, thresholdBytes: 1 },
+    packed: { ...foundry.objectPayload.packed, maxLegacyQuads: 1 },
+  } } : undefined;
   const object = (objectTypeApiName: string) => ({ dataType: { type: 'object', objectTypeApiName }, required: true });
   const params = { parent: object('Parent'), child: object('Child') };
   const action = (apiName: string, type: 'addLink' | 'deleteLink') => ({
@@ -49,8 +55,9 @@ export async function privateScenarioFixture(ontologyRid: string) {
       [setLabel.apiName]: stagedSnapshot().registry.actionTypes[setLabel.apiName],
       [add.apiName]: action(add.apiName, 'addLink'), [drop.apiName]: action(drop.apiName, 'deleteLink'),
     },
-  });
-  const fixture = await privateCarFixture(ontologyRid, snapshot);
+  }, limits ? { limits } : {});
+  if (packed) assert.ok(snapshot.packedFacts && snapshot.packedRdf);
+  const fixture = await privateCarFixture(ontologyRid, snapshot, undefined, packed ? foundry : undefined);
   const view = { rows: [{ objectType: 'Child', primaryKey: 'shared', properties: ['label'] }] };
   const config = (rid?: string, revision?: string | null) => JSON.stringify({
     [snapshot.basisCid]: [

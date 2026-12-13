@@ -1599,3 +1599,65 @@ test('restricted packed views keep source arrays lazy and only replay the grante
   Object.assign(source.facts[0], { id: 'c' });
   assert.throws(() => restrict(source, [grant]), /Ambiguous access row/);
 });
+
+test('packed overlays keep ordered row lifetimes, grants and table positions without expanding source arrays', async () => {
+  const { applyOntologyOverlay, applyOverlayToTables } = await import('../src/ontology.mts');
+  const { parsePrivateAccessView, projectPrivateAccessView } = await import('../worker/src/foundry-private-access-view.mts');
+  const { input, limits: base } = packedFixture();
+  const limits = { ...base, objectPayload: {
+    ...base.objectPayload, factFrames: { ...base.objectPayload.factFrames, thresholdBytes: 1 },
+  } };
+  const data = {
+    ...input,
+    objectTypes: [{ id: 'Screen', key: ['code'], attributes: { code: 'string', label: 'string', detail: 'string' } }],
+    facts: ['a', 'b', 'c', 'd'].map(code => ({
+      connectorId: 's', id: 'original-' + code, code, label: code.repeat(300), detail: 'hidden-' + code,
+    })),
+  };
+  const packed = buildOntologySnapshot(data, { limits });
+  const source = verifyOntologySnapshot(packed.carBytes, { limits, reuseVerifiedQuads: true });
+  const eager = verifyOntologySnapshot(buildOntologySnapshot(data).carBytes);
+  const lazy = (s: object, field: string) => assert.equal(typeof Object.getOwnPropertyDescriptor(s, field)?.get, 'function', field);
+  const create = (code: string) => ({ type: 'addObject', objectType: 'Screen', row: { code, label: 'new-' + code } });
+  const edits = [
+    { type: 'deleteObject', objectType: 'Screen', primaryKey: 'a' },
+    { type: 'modify', objectType: 'screen', primaryKey: 'b', properties: { code: 'renamed' } },
+    { type: 'modifyObject', objectType: 'Screen', primaryKey: 'renamed', values: { label: 'changed'.repeat(40) } },
+    { type: 'modify', objectType: 'Screen', id: 'original-d', properties: { detail: 'secret' } },
+    create('a'), create('e'),
+    { type: 'delete', objectType: 'Screen', primaryKey: 'e' },
+    create('e'),
+    { type: 'update', objectType: 'Screen', primaryKey: 'e', values: { label: 'last' } },
+  ];
+  const view = parsePrivateAccessView({ rows: ['a', 'renamed', 'c', 'e'].map(primaryKey =>
+    ({ objectType: 'Screen', primaryKey, properties: ['label'] })) });
+  const branch = applyOntologyOverlay(source, { edits });
+  const reference = applyOntologyOverlay(eager, { edits });
+  const project = (snap: typeof source) => projectPrivateAccessView(snap, view, 'r', limits);
+  const visible = project(branch);
+  const expected = project(reference);
+  assert.deepEqual(visible.facts, expected.facts);
+  assert.deepEqual(visible.quads, expected.quads);
+  assert.deepEqual(visible.facts.map(row => [row.code, row.label, row.detail]), [
+    ['renamed', 'changed'.repeat(40), null], ['c', 'c'.repeat(300), null], ['a', 'new-a', null], ['e', 'last', null],
+  ]);
+  assert.throws(() => project(applyOntologyOverlay(source, { edits: [...edits, create('a')] })), /Ambiguous access row/);
+  for (const overlay of [{ edits }, { edits: [] }]) {
+    const tables = applyOverlayToTables(source, overlay);
+    const control = applyOverlayToTables(eager, overlay);
+    const rows = tables.get('screen').rows;
+    const unchanged = rows.find((row: { code: string }) => row.code === 'c');
+    lazy(unchanged, 'label');
+    assert.deepEqual(rows, control.get('screen').rows);
+    assert.deepEqual(tables.get('ontology_facts').rows, control.get('ontology_facts').rows);
+    lazy(tables.get('ontology_quads'), 'rows');
+  }
+  lazy(source, 'facts');
+  lazy(source, 'quads');
+  lazy(branch, 'facts');
+  assert.deepEqual(branch.facts, reference.facts);
+  branch.facts[0].label = 'local';
+  assert.equal(project(branch).facts[0].label, 'local');
+  assert.equal(source.tables.get('screen').rows[1].label, 'b'.repeat(300));
+  assert.deepEqual(branch.quads, reference.quads);
+});

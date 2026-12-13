@@ -1785,7 +1785,15 @@ function projectVerifiedTables(
 /** Apply an overlay to facts and schema before projecting derived values or tables. */
 export function applyOntologyOverlay(snapshot, overlay) {
   if (!overlay || typeof overlay !== 'object') return snapshot;
-  const facts = snapshot.facts.map((f) => ({ ...f }));
+  const source = lazySource(snapshot);
+  // Each edit acts independently on every matching row. Remember where
+  // created rows enter the sequence so earlier deletes cannot touch them.
+  const created: { fact: Record<string, unknown>; start: number }[] = [];
+  const changes: {
+    typeId: string; pkCol: string | null; targetPk: unknown; targetId: unknown;
+    fields?: [string, unknown][];
+  }[] = [];
+  const targets = new Map<string, { pkCol: string | null; keys: Set<string> }>();
   const registry = snapshot.registry;
 
   const findTypeDef = (objectType) => {
@@ -1849,32 +1857,62 @@ export function applyOntologyOverlay(snapshot, overlay) {
       const idVal = clean.id ?? edit.id ?? (pkCol && clean[pkCol] !== undefined ? String(clean[pkCol]) : `overlay-${++synthCounter}`);
       const connId = normalizeKeyword(clean.connectorId ?? clean['ontology/source']) ?? defaultConnectorFor(typeId) ?? 'overlay';
       delete clean.connectorId;
-      facts.push({
+      created.push({ start: changes.length, fact: {
         ...clean,
         id: pkCol === 'id' ? idVal : String(idVal),
         'ontology/type': typeId,
         'ontology/source': connId,
-      });
-    } else if (rawKind === 'modify' || rawKind === 'modifyobject' || rawKind === 'update') {
-      const props = edit.properties ?? edit.values ?? {};
-      const targetPk = edit.primaryKey ?? (pkCol ? props[pkCol] : undefined);
-      const targetId = edit.id;
-      for (let i = 0; i < facts.length; i++) {
-        if (matchFact(facts[i], typeId, pkCol, targetPk, targetId)) {
-          for (const [k, v] of Object.entries(props)) {
-            assertSafeKey(k, 'overlay.modify');
-            if (v !== undefined) facts[i][k] = v;
-          }
-        }
+      } });
+      continue;
+    }
+    const modify = rawKind === 'modify' || rawKind === 'modifyobject' || rawKind === 'update';
+    if (!modify && rawKind !== 'delete' && rawKind !== 'deleteobject' && rawKind !== 'remove') continue;
+    const props = edit.properties ?? edit.values ?? {};
+    const targetPk = modify ? edit.primaryKey ?? (pkCol ? props[pkCol] : undefined) : edit.primaryKey;
+    const targetId = edit.id;
+    if (targetPk == null && targetId == null) continue;
+    const target = targets.get(typeId) ?? { pkCol, keys: new Set<string>() };
+    target.keys.add(String(targetPk ?? targetId));
+    targets.set(typeId, target);
+    const fields = modify ? Object.entries(props) : undefined;
+    if (fields) for (const [key] of fields) assertSafeKey(key, 'overlay.modify');
+    changes.push({ typeId, pkCol, targetPk, targetId, fields });
+  }
+
+  function replay(entry: ReplayRow, start: number): ReplayRow | undefined {
+    const { fact } = entry;
+    const target = targets.get(fact['ontology/type']);
+    // Fast rejection only. After the first match the identity can change,
+    // so compare subsequent edits against the updated row in input order.
+    if (!target || (!target.keys.has(String(fact.id))
+      && !(target.pkCol && target.keys.has(String(fact[target.pkCol]))))) return entry;
+    let row = fact;
+    for (let i = start; i < changes.length; i++) {
+      const { typeId, pkCol, targetPk, targetId, fields } = changes[i];
+      if (!matchFact(row, typeId, pkCol, targetPk, targetId)) continue;
+      if (!fields) return undefined;
+      if (row === fact) row = { ...fact };
+      for (const [key, value] of fields) if (value !== undefined) row[key] = value;
+    }
+    // A modified row no longer corresponds to the original stored columns.
+    return row === fact ? entry : { fact: row };
+  }
+
+  function* rows(): Generator<ReplayRow> {
+    if (source) {
+      for (const entry of source.rows()) {
+        const result = replay(entry, 0);
+        if (result) yield result;
       }
-    } else if (rawKind === 'delete' || rawKind === 'deleteobject' || rawKind === 'remove') {
-      const targetPk = edit.primaryKey;
-      const targetId = edit.id;
-      for (let i = facts.length - 1; i >= 0; i--) {
-        if (matchFact(facts[i], typeId, pkCol, targetPk, targetId)) {
-          facts.splice(i, 1);
-        }
+    } else {
+      for (const fact of snapshot.facts) {
+        const result = replay({ fact: { ...fact } }, 0);
+        if (result) yield result;
       }
+    }
+    for (const { fact, start } of created) {
+      const result = replay({ fact: { ...fact } }, start);
+      if (result) yield result;
     }
   }
 
@@ -1886,7 +1924,16 @@ export function applyOntologyOverlay(snapshot, overlay) {
     };
   }
 
-  return { ...snapshot, registry: overlaidRegistry, facts };
+  const materialize = () => Array.from(rows(), entry => entry.fact);
+  if (!source) return { ...snapshot, registry: overlaidRegistry, facts: materialize() };
+
+  // Do not invoke the original facts and RDF getters just to copy metadata.
+  const { facts: _facts, registry: _registry, quads, ...metadata } = Object.getOwnPropertyDescriptors(snapshot);
+  const result = Object.defineProperties({ registry: overlaidRegistry }, metadata);
+  if (quads.get) defineLazyValue(result, 'quads', quads.get);
+  else Object.defineProperty(result, 'quads', quads);
+  defineLazyFacts(result, materialize, rows, source.bind);
+  return result;
 }
 
 /** Project a branch or scenario overlay without mutating the original snapshot. */
@@ -1896,7 +1943,21 @@ export function applyOverlayToTables(
   { maxJoinedRows = DEFAULT_LIMITS.maxJoinedRows, derivedEvaluator = registeredDerivedEvaluator } = {},
 ) {
   const overlaid = applyOntologyOverlay(snapshot, overlay);
-  return overlaid === snapshot ? snapshot.tables : projectTables(overlaid, { maxJoinedRows, derivedEvaluator });
+  if (overlaid === snapshot) return snapshot.tables;
+  const source = lazySource(overlaid);
+  if (!source) return projectTables(overlaid, { maxJoinedRows, derivedEvaluator });
+  let current: ReplayRow;
+  return projectVerifiedTables(overlaid, { maxJoinedRows, derivedEvaluator, deferQuadRows: true }, {
+    scan(append) {
+      for (current of source.rows()) append(current.fact);
+    },
+    bind(row, column, key) {
+      // Deletes shift result indices. Use the position from the verified
+      // source, never the position in the projected table.
+      if (current.position !== undefined) source.bind(row, column, key, current.position);
+      else Reflect.set(row, column, current.fact[key]);
+    },
+  });
 }
 
 const BRANCH_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/;
@@ -2871,8 +2932,8 @@ function packedFactSource(raw: ReturnType<typeof unpackFrames>, limits: { maxFac
   }
   const position = Symbol('packed fact position');
   const getters = new Map<string, PropertyDescriptor>();
-  function bind(row: object, column: string, key: string) {
-    if (!Object.hasOwn(row, position)) Object.defineProperty(row, position, { value: index });
+  function bind(row: object, column: string, key: string, at = index) {
+    if (!Object.hasOwn(row, position)) Object.defineProperty(row, position, { value: at });
     let descriptor = getters.get(key);
     if (!descriptor) {
       descriptor = {
@@ -2897,7 +2958,7 @@ function packedFactSource(raw: ReturnType<typeof unpackFrames>, limits: { maxFac
       // Do not share a mutable object with subsequent column lookups.
       rowNumber = -1;
       last = undefined;
-      yield row;
+      yield { fact: row, position: i };
     }
   }
   return { scan, bind, materialize, rows };
@@ -2905,17 +2966,31 @@ function packedFactSource(raw: ReturnType<typeof unpackFrames>, limits: { maxFac
 
 // Bind replay to the original verified object and its unmodified lazy
 // property. Copies, restricted views and overlays must use their own facts.
-const lazyFactRows = new WeakMap<object, {
+type ReplayRow = { fact: any; position?: number };
+type FactReplay = {
   getter: () => unknown;
-  rows: ReturnType<typeof packedFactSource>['rows'];
-}>();
+  rows: () => Iterable<ReplayRow>;
+  bind: ReturnType<typeof packedFactSource>['bind'];
+};
+const lazyFactRows = new WeakMap<object, FactReplay>();
 
-export function snapshotFactRows<T>(snapshot: { facts: T[] }): Iterable<T> {
+function defineLazyFacts(snapshot: object, load: () => unknown, rows: FactReplay['rows'], bind: FactReplay['bind']) {
+  defineLazyValue(snapshot, 'facts', load);
+  lazyFactRows.set(snapshot, { getter: Object.getOwnPropertyDescriptor(snapshot, 'facts')!.get!, rows, bind });
+}
+
+function lazySource(snapshot: object) {
   const source = lazyFactRows.get(snapshot);
-  if (source && Object.getOwnPropertyDescriptor(snapshot, 'facts')?.get === source.getter) {
-    return source.rows();
+  if (source && Object.getOwnPropertyDescriptor(snapshot, 'facts')?.get === source.getter) return source;
+}
+
+export function* snapshotFactRows<T>(snapshot: { facts: T[] }): Generator<T> {
+  const source = lazySource(snapshot);
+  if (source) {
+    for (const row of source.rows()) yield row.fact;
+  } else {
+    yield* snapshot.facts;
   }
-  return snapshot.facts;
 }
 
 // A large source should never need both a full array of DAG-CBOR Maps and
@@ -3315,13 +3390,7 @@ export function verifyOntologySnapshot(
         });
       },
     });
-  if (source) {
-    defineLazyValue(snapshot, 'facts', source.materialize);
-    lazyFactRows.set(snapshot, {
-      getter: Object.getOwnPropertyDescriptor(snapshot, 'facts')!.get!,
-      rows: source.rows,
-    });
-  }
+  if (source) defineLazyFacts(snapshot, source.materialize, source.rows, source.bind);
   if (reusable && !prior && verifiedBlocks.get(quadsCid).links?.length === 0) {
     lastVerifiedQuads = { cid: quadsCid, count: quadCount, packedRdf };
   }
