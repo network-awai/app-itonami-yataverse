@@ -1,4 +1,12 @@
-import { DEFAULT_LIMITS as ONTOLOGY_LIMITS } from '../ontology.mts';
+import { DEFAULT_LIMITS as ONTOLOGY_LIMITS, iriTerm } from '../ontology.mts';
+import { encodeDagCbor } from '../dag-cbor.mts';
+
+// Even the smallest normalized row needs three nonempty one-byte IRIs.
+// Bound untrusted array lengths by what can fit in the expanded byte budget.
+// The decoder still charges actual bytes and validates every row.
+const expandedBytes = 256 * 1024 * 1024;
+const term = iriTerm('x');
+const minimumRowBytes = encodeDagCbor({ subject: term, predicate: term, object: term }).length;
 
 /** Hard upper bounds for unauthenticated public Worker requests (callers can only tighten). */
 export const WORKER_SNAPSHOT_LIMITS = Object.freeze({
@@ -26,10 +34,8 @@ export const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({
     // Bound decoded source facts independently of per-query work.
     maxOntologyFacts: 100_000,
     maxBytes: ONTOLOGY_LIMITS.maxBytes,
-    maxQuads: 400_000,
-    // Bound total decode work to 256 one-MiB frames. Stored bytes, scalar
-    // size and row count are independently bounded.
-    packed: Object.freeze({ maxBytes: 256 * 1024 * 1024, maxLegacyQuads: ONTOLOGY_LIMITS.maxQuads }),
+    maxQuads: Math.floor(expandedBytes / minimumRowBytes),
+    packed: Object.freeze({ maxBytes: expandedBytes, maxLegacyQuads: ONTOLOGY_LIMITS.maxQuads }),
     framingBytes: 4096,
   }),
 });

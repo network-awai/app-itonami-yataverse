@@ -319,7 +319,7 @@ export function encodeDagCbor(value) {
 
 type ChunkSink = {
   write: (bytes: Uint8Array) => void;
-  array: readonly unknown[];
+  array: Iterable<unknown> & { readonly length: number };
   prepare: (row: unknown) => unknown;
   maxRowBytes?: number;
 };
@@ -463,18 +463,24 @@ function encodeInternal(value: unknown, sink?: ChunkSink) {
     }
     if (typeof v === 'string') { writeString(v); return; }
     if (v instanceof Uint8Array) { writeHeadNum(2, v.length); writeBytes(v); return; }
+    if (sink && v === sink.array) {
+      const len = sink.array.length;
+      if (!Number.isSafeInteger(len) || len < 0) bad('invalid-array-length');
+      writeHeadNum(4, len);
+      let count = 0;
+      for (const row of sink.array) {
+        if (++count > len) bad('invalid-array-length');
+        const start = emitted + pos;
+        item(sink.prepare(row), depth + 1);
+        if (sink.maxRowBytes !== undefined && emitted + pos - start > sink.maxRowBytes) bad('value-too-large');
+      }
+      if (count !== len) bad('invalid-array-length');
+      return;
+    }
     if (Array.isArray(v)) {
       const len = v.length;
       writeHeadNum(4, len);
-      if (sink && v === sink.array) {
-        for (const row of v) {
-          const start = emitted + pos;
-          item(sink.prepare(row), depth + 1);
-          if (sink.maxRowBytes !== undefined && emitted + pos - start > sink.maxRowBytes) bad('value-too-large');
-        }
-      } else {
-        for (let i = 0; i < len; i++) item(v[i], depth + 1);
-      }
+      for (let i = 0; i < len; i++) item(v[i], depth + 1);
       return;
     }
     if (v && typeof v === 'object') {

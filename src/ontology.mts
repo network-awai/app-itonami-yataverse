@@ -1199,6 +1199,50 @@ function dedupeAndSortQuads(quads) {
   return [...seen.entries()].sort((a, b) => compareCodeUnits(a[0], b[0])).map(([, q]) => q);
 }
 
+type Quad = ReturnType<typeof normalizeQuad>;
+type QuadSequence = Iterable<Quad> & { readonly length: number };
+
+// All rows projected from a fact share one subject. Keep one descriptor per
+// input, then sort and deduplicate only the rows whose key ranges overlap.
+// Count first for the canonical CBOR array header, then replay into the encoder.
+function orderedQuadSource(facts: object[], explicit: Quad[], baseIri: string, maximum: number): QuadSequence {
+  type Source = { prefix: string; ordinal: number } & ({ fact: object } | { quad: Quad });
+  const sources: Source[] = [];
+  for (const fact of facts) {
+    const subject = iriTerm(factSubjectIri(normalizeFactKeys(fact), baseIri));
+    sources.push({ prefix: rdfTermKey(subject) + '|', ordinal: sources.length, fact });
+  }
+  for (const quad of explicit) {
+    sources.push({ prefix: rdfTermKey(quad.subject) + '|', ordinal: sources.length, quad });
+  }
+  sources.sort((a, b) => compareCodeUnits(a.prefix, b.prefix));
+
+  function* rows(): Generator<Quad> {
+    for (let start = 0; start < sources.length;) {
+      const first = sources[start];
+      let end = start + 1;
+      // The existing key format permits '|' in an IRI. Include all nested
+      // prefixes and restore input order so the first equal key still wins.
+      while (end < sources.length && sources[end].prefix.startsWith(first.prefix)) end++;
+      const group = end === start + 1 ? [first] : sources.slice(start, end).sort((a, b) => a.ordinal - b.ordinal);
+      function* project() {
+        for (const source of group) {
+          if ('fact' in source) yield* factToQuads(source.fact, { baseIri });
+          else yield source.quad;
+        }
+      }
+      yield* dedupeAndSortQuads(project());
+      start = end;
+    }
+  }
+
+  let length = 0;
+  for (const _ of rows()) {
+    if (++length > maximum) bad('limit-exceeded', `maxQuads (${maximum})`);
+  }
+  return { length, [Symbol.iterator]: rows };
+}
+
 export function attachProvenance(row, sources, jurisdictions) {
   Object.defineProperty(row, ROW_PROVENANCE, {
     value: Object.freeze({ sources, jurisdictions }),
@@ -2237,13 +2281,8 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
       bad('fact-does-not-conform', `fact[${i}] (${tagged.id}) does not conform to objectType "${tagged['ontology/type']}"`);
     }
     normalizedFacts.push(tagged);
-    factQuads.push(...factToQuads(tagged, { baseIri }));
+    if (!budget.packed) for (const quad of factToQuads(tagged, { baseIri })) factQuads.push(quad);
   }
-
-  normalizedFacts.sort((a, b) => {
-    const t = compareCodeUnits(a['ontology/type'], b['ontology/type']);
-    return t !== 0 ? t : compareCodeUnits(a.id, b.id);
-  });
 
   const explicitQuads = [];
   if (Array.isArray(input.quads)) {
@@ -2252,10 +2291,16 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   const jsonLdDocs = input.jsonLd === undefined ? [] : (Array.isArray(input.jsonLd) ? input.jsonLd : [input.jsonLd]);
   for (const doc of jsonLdDocs) {
     const ingested = ingestJsonLd(doc, { pinnedContexts: input.pinnedContexts ?? {}, maxQuads: budget.maxQuads });
-    explicitQuads.push(...ingested);
+    for (const quad of ingested) explicitQuads.push(quad);
   }
 
-  const allQuads = dedupeAndSortQuads(explicitQuads.length ? [...factQuads, ...explicitQuads] : factQuads);
+  const allQuads = budget.packed
+    ? orderedQuadSource(normalizedFacts, explicitQuads, baseIri, budget.maxQuads)
+    : dedupeAndSortQuads(explicitQuads.length ? [...factQuads, ...explicitQuads] : factQuads);
+  normalizedFacts.sort((a, b) => {
+    const t = compareCodeUnits(a['ontology/type'], b['ontology/type']);
+    return t !== 0 ? t : compareCodeUnits(a.id, b.id);
+  });
   if (allQuads.length > budget.maxQuads) bad('limit-exceeded', `maxQuads (${budget.maxQuads})`);
 
   const rawJoins = Array.isArray(input.joinMappings) ? input.joinMappings : [];
@@ -2410,7 +2455,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     blockList,
     registry,
     facts: normalizedFacts,
-    quads: allQuads,
+    quads: Array.isArray(allQuads) ? allQuads : [],
     joinMappings,
     ...(branchesBlock ? { branches } : {}),
     ...(attachmentsBlock ? { attachments } : {}),
@@ -2424,7 +2469,9 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     ...(packedRdf ? { packedRdf } : {}),
   };
   defineLazyCarBytes(snapshot, rootBlock.cid, blockList);
-  return Object.assign(snapshot, { tables: projectTables(snapshot, { maxJoinedRows: limits.maxJoinedRows }) });
+  const deferQuadRows = !Array.isArray(allQuads);
+  if (deferQuadRows) deferQuadBlock(snapshot, quadsBlock.cid, quadsBlock.bytes, budget);
+  return Object.assign(snapshot, { tables: projectTables(snapshot, { maxJoinedRows: limits.maxJoinedRows, deferQuadRows }) });
 }
 
 export function extractLinkCid(val, fieldName, { requireDagCbor = true } = {}) {
@@ -2503,7 +2550,7 @@ function containsQuadLink(value: unknown): boolean {
 
 // All root child links use the same fixed-width CID format. Size the root
 // once with a placeholder, then commit the actual RDF CID before publication.
-function encodeQuadBlock(quads: unknown[], budget: PayloadBudget, available: number) {
+function encodeQuadBlock(quads: QuadSequence, budget: PayloadBudget, available: number) {
   const doc = { schema: ONTOLOGY_QUADS_SCHEMA, version: 1, quads };
   const policy = budget.packed;
   if (!policy) return { block: encodeBlock(doc), packedRdf: undefined };
@@ -2529,10 +2576,14 @@ function encodeQuadBlock(quads: unknown[], budget: PayloadBudget, available: num
     used = 0;
   }
 
+  let linked = false;
   encodeDagCborChunks(doc, {
     array: quads,
     maxRowBytes: MAX_QUAD_ROW_BYTES,
-    prepare: row => toDagCborSafe(row, 2),
+    prepare(row) {
+      linked ||= containsQuadLink(row);
+      return toDagCborSafe(row, 2);
+    },
     write(chunk) {
       size += chunk.length;
       if (!pack && size > available) {
@@ -2562,7 +2613,7 @@ function encodeQuadBlock(quads: unknown[], budget: PayloadBudget, available: num
     for (const part of pending) { bytes.set(part, at); at += part.length; }
     return { block: { cid, bytes }, packedRdf: undefined };
   }
-  if (quads.some(containsQuadLink)) bad('invalid-quads-block', 'cannot pack linked RDF');
+  if (linked) bad('invalid-quads-block', 'cannot pack linked RDF');
   const packedRdf = { size, contentCid: cid };
   const block = encodeBlock({ schema: PACKED_QUADS_SCHEMA, version: 1, ...packedRdf, frames });
   return { block, packedRdf };
@@ -2631,7 +2682,7 @@ function verifyFactsBlock(cid: string, bytes: Uint8Array, limits: { maxFacts: nu
 
 // Validate each RDF term even when a private request only needs the count.
 // Rows requested later are decoded from the current request's verified bytes.
-function verifyQuadBlock(cid: string, bytes: Uint8Array, budget: PayloadBudget, retain: boolean) {
+function verifyQuadBlock(cid: string, bytes: Uint8Array, budget: PayloadBudget, retain: boolean | 'unpacked') {
   let packedRdf: PackedRdf | undefined;
   const rows: ReturnType<typeof normalizeQuad>[] = [];
   let count: number | undefined;
@@ -2643,7 +2694,7 @@ function verifyQuadBlock(cid: string, bytes: Uint8Array, budget: PayloadBudget, 
     },
     visit(value) {
       const quad = normalizeQuad(fromDagCborSafe(value, 2));
-      if (retain) rows.push(quad);
+      if (retain === true || (retain === 'unpacked' && !packedRdf)) rows.push(quad);
     },
   };
   let entry = verifyWritableBlock(cid, bytes, visitor);
@@ -2730,14 +2781,14 @@ export function verifyOntologySnapshot(
   const verifiedBlocks = new Map();
   if (!blocks.has(resolvedRoot)) bad('root-block-missing', resolvedRoot);
   let decoded: ReturnType<typeof verifyQuadBlock> | undefined;
-  const verifyEntry = (cid: string, bytes: Uint8Array, quadBudget?: PayloadBudget, defer = false) => {
+  const verifyEntry = (cid: string, bytes: Uint8Array, quadBudget?: PayloadBudget, retain: boolean | 'unpacked' = true) => {
     const cached = preverified instanceof Map ? preverified.get(cid) : null;
     if (!quadBudget && cached && cached.bytes === bytes && cached.error === null) {
       verifiedBlocks.set(cid, cached);
       return;
     }
     if (quadBudget) {
-      decoded = verifyQuadBlock(cid, bytes, quadBudget, !defer);
+      decoded = verifyQuadBlock(cid, bytes, quadBudget, retain);
       verifiedBlocks.set(cid, decoded.entry);
       return;
     }
@@ -2778,10 +2829,10 @@ export function verifyOntologySnapshot(
   // caller-supplied preverified entries or apply it to another block role.
   const reusable = reuseVerifiedQuads && carLength > 0 && !preverified && budget !== limits
     && dedicatedBlock(quadsCid);
-  // On a block-store read we still validate every term and link, but
-  // authenticated object pages do not need the RDF table in the LRU.
-  const deferQuads = reusable || (!carLength && budget !== limits && dedicatedBlock(quadsCid)
-    && !preverified?.has(quadsCid));
+  // Keep eager rows for ordinary uncompressed CARs. Sealers can validate
+  // packed inputs without retaining the whole expanded projection.
+  const canDefer = budget !== limits && dedicatedBlock(quadsCid) && !preverified?.has(quadsCid);
+  const retain = !canDefer ? true : carLength && !reusable ? 'unpacked' : false;
   const prior = reusable && lastVerifiedQuads?.cid === quadsCid ? lastVerifiedQuads : undefined;
   for (const [cid, bytes] of blocks) {
     if (cid === resolvedRoot) continue;
@@ -2796,7 +2847,7 @@ export function verifyOntologySnapshot(
       streamedFacts = result.facts;
       continue;
     }
-    verifyEntry(cid, bytes, cid === quadsCid ? budget : undefined, deferQuads);
+    verifyEntry(cid, bytes, cid === quadsCid ? budget : undefined, retain);
   }
   const expectedChildCids = new Set([resolvedRoot, ...Object.values(links.children)]);
   for (const needed of expectedChildCids) {
@@ -2981,6 +3032,7 @@ export function verifyOntologySnapshot(
       joins: joinMappings.length,
     },
   };
+  const deferQuads = retain === false || (retain === 'unpacked' && !!packedRdf);
   if (deferQuads) deferQuadBlock(snapshot, quadsCid, blocks.get(quadsCid), budget);
   defineLazyCarBytes(snapshot, resolvedRoot, blockList);
   const tables = projectTables(snapshot, { maxJoinedRows: limits.maxJoinedRows, deferQuadRows: deferQuads });

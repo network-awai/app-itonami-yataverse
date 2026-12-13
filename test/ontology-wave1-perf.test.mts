@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   encodeDagCbor,
+  encodeDagCborChunks,
   decodeDagCbor,
   decodeDagCborWithLinks,
   linksIn,
@@ -785,6 +786,43 @@ test('encrypted snapshot pages only open authorized ranges and publish the manif
   await assert.rejects(fetchPage(), { errorName: 'SnapshotPaginationUnavailable' });
   assert.equal(writes, 2);
   assert.deepEqual([...records.keys()].map(key => key.split('/').length), [3]);
+});
+
+test('streamed DAG-CBOR arrays require the exact declared row count', () => {
+  for (const length of [-1, 0, 1.5, 2, NaN, Infinity]) {
+    const array = { length, *[Symbol.iterator]() { yield 1; } };
+    assert.throws(() => encodeDagCborChunks({ array }, {
+      array, prepare: x => x, write() {},
+    }), /invalid-array-length/);
+  }
+});
+
+test('subject ordering preserves overlapping prefixes, duplicates and original ties', () => {
+  const { input, limits } = packedFixture();
+  const mixed = {
+    ...input,
+    facts: ['urn:z', 'urn:a|I:urn:p', 'urn:a', 'urn:a', 'urn:aa'].map((iri, i) => ({
+      id: String(99 - i), iri, connectorId: 's',
+    })),
+    quads: [
+      { s: 'urn:a|I:urn:p', p: 'urn:q', o: 'urn:r' },
+      { s: 'urn:a', p: 'urn:p|I:urn:q', o: 'urn:r' },
+      { s: '_:b', p: 'urn:q', o: 'urn:r' },
+      ...input.quads, ...input.quads,
+    ],
+  };
+  const original = buildOntologySnapshot(mixed);
+  const streamed = buildOntologySnapshot(mixed, { limits });
+  assert.equal(streamed.packedRdf?.contentCid, original.blockCids.quads);
+  assert.equal(streamed.stats.quads, original.stats.quads);
+  assert.equal(typeof Object.getOwnPropertyDescriptor(streamed, 'quads')?.get, 'function');
+  assert.deepEqual(streamed.quads, original.quads);
+  const checked = verifyOntologySnapshot(streamed.carBytes, { limits });
+  assert.equal(typeof Object.getOwnPropertyDescriptor(checked, 'quads')?.get, 'function');
+  assert.deepEqual(checked.tables.get('ontology_quads').rows, original.tables.get('ontology_quads').rows);
+  assert.throws(() => buildOntologySnapshot(mixed, {
+    limits: { ...limits, objectPayload: { ...limits.objectPayload, maxQuads: original.stats.quads - 1 } },
+  }), /maxQuads/);
 });
 
 function packedFixture() {
