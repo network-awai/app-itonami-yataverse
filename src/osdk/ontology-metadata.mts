@@ -71,7 +71,7 @@ export function ontologyFullMetadata(
   const objectTypes = {
     ...Object.fromEntries(Object.values(model.objectTypes)
       .filter(type => includes('objectTypes', type.apiName) || linkSources.has(type.apiName))
-      .map(type => [type.apiName, fullMetadata(model, type, interfaces)])),
+      .map(type => [type.apiName, fullMetadata(model, type, interfaces, { bulk: true })])),
     ...extras.objects,
   };
   if (selection) {

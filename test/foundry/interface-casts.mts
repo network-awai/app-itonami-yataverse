@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { generateClientSdkVersionTwoPointZero } from '@osdk/generator';
 import { build } from 'esbuild';
 import { actionTypeTest, assertInterfaceActions } from './interface-actions.mts';
 import { checkInheritance, checkInheritedMetadata, inheritanceTypes } from './inheritance.mts';
@@ -81,6 +82,21 @@ export async function assertInterfaceCasts(url: string, rid: string, token: stri
   assert.deepEqual(metadata.actionTypesFullMetadata['remove-component'].fullLogicRules,
     [{ type: 'deleteObject', objectToDelete: 'objectToDeleteParameter' }]);
   checkInheritedMetadata(metadata);
+  const implementation = metadata.objectTypes.ProbeItem.implementsInterfaces2[component.id].propertiesV2;
+  assert.equal(implementation.name.propertyApiName, 'label');
+  assert.deepEqual(implementation.name, implementation['ops.test.name']);
+  assert.equal(implementation['child.key'].propertyApiName, 'parentId');
+  assert.deepEqual(implementation['child.key'], implementation['ops.test.child.key']);
+  const selected = await fetcher(new URL('/api/v2/ontologies/' + rid + '/metadata', url).href, {
+    method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify({ objectTypes: ['ProbeItem'], interfaceTypes: [component.id], actionTypes: [], linkTypes: [], queryTypes: [] }),
+  });
+  assert.equal(selected.status, 200);
+  const subset = await selected.json();
+  assert.deepEqual(Object.keys(subset.objectTypes), ['ProbeItem']);
+  assert.deepEqual(Object.keys(subset.interfaceTypes), [component.id]);
+  assert.deepEqual(subset.objectTypes.ProbeItem.implementsInterfaces2[component.id].propertiesV2, implementation);
+  assert.deepEqual(Object.keys(subset.interfaceTypes[component.id].allPropertiesV2).sort(), Object.keys(component.properties).sort());
   const original = structuredClone(metadata);
   const scratch = join(root, '.agent-output');
   await mkdir(scratch, { recursive: true });
@@ -89,20 +105,39 @@ export async function assertInterfaceCasts(url: string, rid: string, token: stri
     const sdk = join(dir, 'sdk');
     await generateCheckedSdk(metadata, 'casts', sdk);
     assert.deepEqual(metadata, original);
+    // Compile the same projections using the unmodified official generator.
+    // The checked path alone can mask a missing wire mapping.
+    const stock = join(dir, 'stock');
+    await generateClientSdkVersionTwoPointZero(metadata, 'stock', {
+      writeFile, readdir, async mkdir(path, options) { await mkdir(path, options); },
+    }, stock, 'module');
+    const plain = join(dir, 'stock.mts');
+    await writeFile(plain, typeTest.replace('./sdk/', './stock/'));
     const source = join(dir, 'types.mts');
     await writeFile(source, typeTest + actionTypeTest + inheritanceTypes);
     await promisify(execFile)(join(root, 'node_modules/.bin/tsc'), [
-      '--noEmit', '--pretty', 'false', '--module', 'nodenext', '--target', 'esnext', '--strict', '--skipLibCheck', source,
+      '--noEmit', '--pretty', 'false', '--module', 'nodenext', '--target', 'esnext', '--strict', '--skipLibCheck', source, plain,
     ]).catch(error => { throw new Error(error.stdout || error.message); });
 
     const bundle = join(dir, 'bundle.js');
     await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
+    const direct = join(dir, 'stock.js');
+    await build({ entryPoints: [join(stock, 'index.ts')], outfile: direct, bundle: true, format: 'esm', platform: 'node' });
+    const raw = await import(pathToFileURL(direct).href);
     const { Component, ProbeItem, ProbeParent } = await import(pathToFileURL(bundle).href);
     for (const pkg of ['osdk-client-295', '@osdk/client', 'osdk-client-2105']) {
       const { createClient } = await import(pkg);
       let requests = 0;
       const client = createClient(url, rid, async () => token, { UNSTABLE_DO_NOT_USE_BRANCH: branch },
         (...args: Parameters<typeof fetch>) => { requests++; return fetcher(...args); });
+      const stockRows = await client(raw.Component).fetchPage({ $select: ['name'] });
+      assert.equal(stockRows.data.length, 2);
+      for (const row of stockRows.data) {
+        const item = row.$objectType === 'ProbeItem';
+        const value = row.$as(item ? raw.ProbeItem : raw.ProbeParent);
+        assert.equal(value.label, item ? 'Branch' : 'Parent');
+        assert.equal(value[item ? 'parentId' : 'aux'], undefined);
+      }
       const parts = client(Component);
       const partial = await parts.fetchPage({ $select: ['name'] });
       assert.equal(partial.data.length, 2);

@@ -2412,7 +2412,7 @@ async function readCarMetadata(ontology, cid, loadSnapshot, url, {
           linksFrom(model, objectName).map(link => linkTypeSide(model, link)), [cid, branchName]);
       }
       return fullObject
-        ? reply(fullMetadata(model, type, interfaces, fetchUserAgent), 200, { vary: 'Fetch-User-Agent' })
+        ? reply(fullMetadata(model, type, interfaces, { fetchUserAgent }), 200, { vary: 'Fetch-User-Agent' })
         : reply(objectTypeV2(model, type));
     }
     const scope = interfaceName ? requireInterface(interfaces, interfaceName) : undefined;

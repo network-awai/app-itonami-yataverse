@@ -1204,7 +1204,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       if (a === undefined) return pagedList(Object.values(model.objectTypes).map((type) => objectTypeV2(model, type)));
       const type = typeIn(view, store, a);
       if (b === undefined) return [200, objectTypeV2(model, type)];
-      if (b === 'fullMetadata' && c === undefined) return [200, fullMetadata(model, type, view.interfaces, request.headers['fetch-user-agent']), 'Fetch-User-Agent'];
+      if (b === 'fullMetadata' && c === undefined) return [200, fullMetadata(model, type, view.interfaces, { fetchUserAgent: request.headers['fetch-user-agent'] }), 'Fetch-User-Agent'];
       if (b === 'outgoingLinkTypes') {
         if (c === undefined) return pagedList(linksFrom(model, type.apiName).map((link) => linkTypeSide(model, link)));
         if (d === undefined) return [200, linkTypeSide(model, findLink(model, type.apiName, c))];

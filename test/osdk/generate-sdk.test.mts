@@ -45,6 +45,9 @@ test('SDK generation stops before writing ambiguous keys, preserving the Platfor
   for (const [a, b, reason, key] of cases) {
     for (const fields of [[a, b], [b, a]]) {
       const schema = await metadata(local, fields);
+      const keys = schema.objectTypes.ProbeItem.implementsInterfaces2[local].propertiesV2;
+      assert.equal(keys[fields[0]].propertyApiName, 'label');
+      assert.equal(keys[fields[1]].propertyApiName, 'itemId');
       const conflicts = interfaceKeyConflicts(schema);
       assert.equal(conflicts.length, 1);
       assert.equal(conflicts[0].reason, reason);
@@ -95,9 +98,15 @@ test('SDK casts map legacy implementations once and reject conflicting implement
   const schema = await metadata(local, ['ops.test.name', 'ops.test.child.key', 'other.key']);
   const impl = schema.objectTypes.ProbeItem.implementsInterfaces2[local];
   const fields = impl.propertiesV2;
+  assert.deepEqual(fields.name, fields['ops.test.name']);
+  assert.deepEqual(fields['child.key'], fields['ops.test.child.key']);
+  assert.equal(fields.key, undefined);
+  assert.equal(fields['other.key'].propertyApiName, 'parentId');
   fields.name = { ...fields['ops.test.name'], propertyApiName: 'weight' };
   await assert.rejects(generateCheckedSdk(schema, 'fixture', dir), /Unsafe interface implementation key/);
   assert.deepEqual(await fs.readdir(dir), []);
+  fields.name = { ...fields['ops.test.name'], extra: true };
+  await assert.rejects(generateCheckedSdk(schema, 'fixture', dir), /Unsafe interface implementation key/);
   impl.propertiesV2 = {};
   impl.properties = { 'ops.test.name': 'label', 'ops.test.child.key': 'itemId', 'other.key': 'parentId' };
   const original = structuredClone(schema);

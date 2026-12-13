@@ -1,4 +1,5 @@
 import * as fs from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { generateClientSdkVersionTwoPointZero, type WireOntologyDefinition } from '@osdk/generator';
 
 import { interfaceKeyConflicts, interfaceProperties } from './interface-field.mts';
@@ -24,10 +25,16 @@ function forGeneratedCasts(metadata: WireOntologyDefinition): WireOntologyDefini
 
   // Work on copies only. Do not rename concrete properties, link types,
   // foreign namespaces, or keys not declared by this interface.
-  function remap<T>(values: Record<string, T>, fields: Map<string, string>, apiName: string) {
+  function remap<T>(values: Record<string, T>, fields: Map<string, string>, apiName: string, acceptAlias = false) {
     return Object.fromEntries(Object.entries(values).map(([name, value]) => {
       const key = fields.get(name) ?? name;
-      if (key !== name && (Object.hasOwn(values, key) || key === '__proto__')) {
+      if (key === name) return [name, value];
+      // Bulk metadata can carry both names for the same V2 implementation.
+      // Only an identical local mapping may share a key after normalization.
+      const same = acceptAlias && value != null && typeof value === 'object' && 'type' in value
+        && value.type === 'localPropertyImplementation' && 'propertyApiName' in value
+        && typeof value.propertyApiName === 'string' && isDeepStrictEqual(value, values[key]);
+      if (key === '__proto__' || (Object.hasOwn(values, key) && !same)) {
         throw new Error('Unsafe interface implementation key: ' + apiName + '.' + key);
       }
       return [key, value];
@@ -43,7 +50,7 @@ function forGeneratedCasts(metadata: WireOntologyDefinition): WireOntologyDefini
       // The SDK converter prefers nonempty V2 implementations and falls
       // back to legacy shared property mappings.
       if (impl.propertiesV2 && Object.keys(impl.propertiesV2).length) {
-        implementations[apiName] = { ...impl, propertiesV2: remap(impl.propertiesV2, fields, apiName) };
+        implementations[apiName] = { ...impl, propertiesV2: remap(impl.propertiesV2, fields, apiName, true) };
       } else if (impl.properties) {
         implementations[apiName] = { ...impl, properties: remap(impl.properties, fields, apiName) };
       }

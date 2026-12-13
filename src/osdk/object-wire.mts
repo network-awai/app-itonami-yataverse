@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { interfacePropertyMappings, runtimeInterfaceFields, type InterfaceScope } from './interface-sets.mts';
+import { interfacePropertyMappings, runtimeInterfaceFields, withInterfaceAliases, type InterfaceScope } from './interface-sets.mts';
 import { geoPropertyValue, isGeoProperty } from './geo-filters.mts';
 import type { LinkModel, ObjectTypeModel, OntologyModel } from './model.mts';
 import { linksFrom, objectRid } from './query.mts';
@@ -78,7 +78,7 @@ export function linkTypeSide(model: OntologyModel, link: LinkModel): Json {
 }
 
 export function fullMetadata(model: OntologyModel, type: ObjectTypeModel, interfaces: readonly InterfaceScope[] = [],
-  fetchUserAgent?: string | string[] | null): Json {
+  options: { bulk: true } | { bulk?: false; fetchUserAgent?: unknown } = {}): Json {
   const implementations = interfaces.filter(scope => scope.mappings.has(type.apiName));
   return {
     objectType: objectTypeV2(model, type),
@@ -86,7 +86,11 @@ export function fullMetadata(model: OntologyModel, type: ObjectTypeModel, interf
     implementsInterfaces: implementations.map(scope => scope.type.apiName),
     implementsInterfaces2: Object.fromEntries(implementations.map(scope => [scope.type.apiName, {
       apiName: scope.type.apiName, rid: scope.rid, properties: { ...scope.legacyBindings?.[type.apiName] },
-      propertiesV2: runtimeInterfaceFields(scope, interfacePropertyMappings(scope, type.apiName), fetchUserAgent),
+      // The stock generator copies implementation keys literally. Its
+      // generated $as types look up the relative interface property names.
+      propertiesV2: options.bulk
+        ? withInterfaceAliases(scope, interfacePropertyMappings(scope, type.apiName))
+        : runtimeInterfaceFields(scope, interfacePropertyMappings(scope, type.apiName), options.fetchUserAgent),
       links: Object.fromEntries([...scope.linkMappings].flatMap(([name, byType]) => {
         const links = byType.get(type.apiName);
         return links ? [[name, links.map(link => link.apiName)]] : [];
