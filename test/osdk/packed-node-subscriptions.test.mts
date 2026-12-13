@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { cp, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
+import { access, cp, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
+import { build } from 'esbuild';
+import { startOsdkServer } from '../../src/osdk/server.mts';
+import { deleteProbe } from './load.mts';
+
 const run = promisify(execFile);
 
-test('the packed Node preload works under node_modules before either SDK build loads', { timeout: 45000 }, async t => {
+test('the packed browser adapter and Node preload work with installed SDK builds', { timeout: 45000 }, async t => {
   // Pack in isolation so the test neither writes a bundle to the checkout nor
   // succeeds because of an old bundle left by an earlier pack.
   const root = join(import.meta.dirname, '../..');
@@ -20,6 +26,7 @@ test('the packed Node preload works under node_modules before either SDK build l
   await mkdir(installed, { recursive: true });
   await mkdir(join(stage, 'worker/src'), { recursive: true });
   for (const name of ['package.json', '.gitignore', 'scripts/prepare-foundry-codecs.mts',
+    'interface-subscriptions.d.ts', 'src/osdk/interface-subscriptions.mts',
     'src/osdk/node-subscriptions.mts', 'src/osdk/subscription-connection.mts']) {
     await cp(join(root, name), join(stage, name));
   }
@@ -27,6 +34,61 @@ test('the packed Node preload works under node_modules before either SDK build l
   const archive = join(dir, 'yataverse.tgz');
   await run('pnpm', ['pack', '--out', archive], { cwd: stage });
   await run('tar', ['-xzf', archive, '--strip-components=1', '-C', installed]);
+
+  // Import the same published entry a browser bundler resolves, without the
+  // Node preload. Bundling must not require polyfills or another SDK instance.
+  const browserEntry = '@kotoba-lang/yataverse/interface-subscriptions.js';
+  const result = await build({
+    absWorkingDir: dir, entryPoints: [browserEntry], bundle: true, platform: 'browser', format: 'esm',
+    write: false, metafile: true,
+  });
+  assert.equal(Object.keys(result.metafile.inputs).length, 1);
+  assert.deepEqual(Object.values(result.metafile.outputs)[0].imports, []);
+  await access(join(installed, 'interface-subscriptions.d.ts'));
+  const { withInterfaceSubscriptions } = await import(pathToFileURL(join(installed, 'interface-subscriptions.js')).href);
+  const model = deleteProbe();
+  const token = randomBytes(32).toString('base64url');
+  const part = { type: 'interface', apiName: 'ops.test.Part' } as const;
+  const server = await startOsdkServer({
+    models: [model], token, seed: false, interfaces: [{
+      id: part.apiName, implementingTypes: ['ProbeItem'],
+      properties: { 'ops.test.name': 'string', 'ops.test.quantity': 'integer' },
+      propertyMapping: { ProbeItem: { 'ops.test.name': 'label', 'ops.test.quantity': 'weight' } },
+    }],
+  });
+  t.after(() => server.close());
+  const store = server.stores.get(model.id)!;
+  store.replaceAll({ ProbeItem: [{ itemId: 'k', label: 'Label', weight: 0 }] });
+  let weight = 0;
+  for (const pkg of ['osdk-client-295', '@osdk/client', 'osdk-client-2105']) {
+    const sdk = await import(pkg);
+    const original = sdk.createClient(server.url, model.rid, async () => token);
+    const client = withInterfaceSubscriptions(original);
+    const base = client(part);
+    const filtered = base.where({ name: 'Label' });
+    assert.ok(sdk.isObjectSet(filtered));
+    assert.deepEqual(sdk.getWireObjectSet(base.union(filtered)).objectSets, [
+      sdk.getWireObjectSet(base), sdk.getWireObjectSet(filtered),
+    ]);
+    for (const selection of [['quantity'], ['name', 'ops.test.quantity']]) {
+      const ready = Promise.withResolvers<void>();
+      const changed = Promise.withResolvers<Record<string, unknown>>();
+      const sub = filtered.subscribe({
+        onSuccessfulSubscription: () => ready.resolve(),
+        onError: (event: unknown) => ready.reject(event),
+        onChange: ({ object }: { object: Record<string, unknown> }) => changed.resolve(object),
+      }, Object.freeze({ properties: Object.freeze(selection) }));
+      try {
+        await ready.promise;
+        store.commit([{ type: 'modifyObject', objectType: 'ProbeItem', primaryKey: 'k', values: { weight: ++weight } }]);
+        const row = await changed.promise;
+        assert.equal(row.quantity, weight);
+        assert.equal(row.name, selection.includes('name') ? 'Label' : undefined);
+      } finally {
+        await sub.unsubscribe();
+      }
+    }
+  }
 
   // Resolve the bare package name from a consumer, with no TypeScript loader.
   const entry = '@kotoba-lang/yataverse/node-subscriptions.js';

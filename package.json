@@ -14,11 +14,13 @@
     "bin",
     "src",
     "node-subscriptions.js",
+    "interface-subscriptions.js",
+    "interface-subscriptions.d.ts",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "prepack": "esbuild src/osdk/node-subscriptions.mts --bundle --platform=node --target=node22.18 --format=esm --outfile=node-subscriptions.js",
+    "prepack": "esbuild src/osdk/node-subscriptions.mts --bundle --platform=node --target=node22.18 --format=esm --outfile=node-subscriptions.js && esbuild src/osdk/interface-subscriptions.mts --bundle --platform=browser --target=es2022 --format=esm --outfile=interface-subscriptions.js",
     "prepare": "node scripts/prepare-foundry-codecs.mts",
     "test": "node --test test/*.test.mts test/osdk/*.test.mts",
     "agent-docs": "node scripts/gen-agent-docs.mts",
