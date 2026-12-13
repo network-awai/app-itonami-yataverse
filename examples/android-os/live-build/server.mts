@@ -4,7 +4,7 @@ import * as fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createClient } from '@osdk/client';
-import { generateClientSdkVersionTwoPointZero } from '@osdk/generator';
+import { generateCheckedSdk } from '../../../src/osdk/generate-sdk.mts';
 import { build } from 'esbuild';
 import { startAndroidCatalog } from '../build.mts';
 import { shipmentModel } from '../shipment.mts';
@@ -117,8 +117,8 @@ const metadataUrl = new URL(`/api/v2/ontologies/${model.rid}/fullMetadata`, onto
 const metadataResponse = await fetch(metadataUrl, { headers: { authorization: `Bearer ${ontology.token}` } });
 if (!metadataResponse.ok) throw new Error('OSDK metadata unavailable');
 const sdk = join(session, 'sdk');
-await generateClientSdkVersionTwoPointZero({ ...await metadataResponse.json(), actionTypesFullMetadata: {} },
-  model.id, fs, sdk, 'module');
+await generateCheckedSdk({ ...await metadataResponse.json(), actionTypesFullMetadata: {} },
+  model.id, sdk);
 const bundle = join(session, 'sdk.mjs');
 await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
 const { AndroidBuildPulse, AndroidBuildRunEvent, AndroidReleaseAttempt, AndroidReleaseStage, AndroidSource } = await import(pathToFileURL(bundle).href);

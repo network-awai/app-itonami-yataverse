@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
-import { generateClientSdkVersionTwoPointZero, type WireOntologyDefinition } from '@osdk/generator';
+import { generateCheckedSdk, type WireOntologyDefinition } from '../../../src/osdk/generate-sdk.mts';
 import { model, startModuleControl } from '../server.mts';
 
 const output = resolve(process.argv[2] || '.agent-output/awai-desktop-view');
@@ -31,7 +31,7 @@ try {
   })));
   const sdk = join(workspace, 'sdk');
   const archive = join(workspace, 'archive.json');
-  await generateClientSdkVersionTwoPointZero(metadata, model.id, fs, sdk, 'module');
+  await generateCheckedSdk(metadata, model.id, sdk);
   await fs.writeFile(archive, JSON.stringify({ ontology: metadata.ontology, objectTypes: metadata.objectTypes, objects, revision: model.source?.sha256 }));
   const { outputFiles } = await build({
     entryPoints: [join(import.meta.dirname, 'view.tsx')],
