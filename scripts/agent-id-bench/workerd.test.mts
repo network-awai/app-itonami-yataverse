@@ -3204,7 +3204,7 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       await assert.rejects(createScenario(client(write, branch), { expireAfter }),
         { statusCode: 400, errorName: 'InvalidOntologyScenarioExpiration' });
     }
-    // The Platform API documents preview=true. The high-level SDK currently omits it.
+    // Keep the legacy preview form working alongside the current SDK request below.
     const previewResponse = await fetcher(`https://yataverse.com/api/v2/ontologies/${identifier}/scenarios/create?preview=true`, {
       method: 'POST', headers: { authorization: `Bearer ${write}`, 'content-type': 'application/json' },
       body: JSON.stringify({ expireAfter: expiresAt.toISOString() }),
@@ -3217,6 +3217,12 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
     const created = await createScenario(client(write, branch), { expireAfter: expiresAt });
     const rid = created.getScenarioReference();
     const scoped = token => withScenario(client(token), rid);
+    const writeOnly = scoped(noRead);
+    await assert.rejects(writeOnly.getEditedEntityTypes(), denied);
+    await assert.rejects(writeOnly.getEditedObjects(item), denied);
+    await assert.rejects(writeOnly.EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item), denied);
+    await assert.rejects(writeOnly.EXPERIMENTAL_DO_NOT_USE_rebase(), denied);
+    assert.deepEqual(await scoped(read).getEditedEntityTypes(), { objectTypes: [], linkTypes: [] });
     const region = { point: { $within: [-180, -2, -175, 2] } };
     const branchPoint = await scoped(read)(item).where(region).fetchPage({ $select: ['point'] });
     assert.deepEqual(branchPoint.data.map(row => [row.$primaryKey, row.point]), [['a', { type: 'Point', coordinates: [-179, 0] }]]);
@@ -4033,10 +4039,12 @@ test('official SDK persists Worker link Actions and merges an explicit Scenario 
     for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
   }
   const { privateKey, publicKey } = await generateKeyPair('ES256');
-  const auth = await new SignJWT({ scope: 'api:ontologies-read api:ontologies-write api:sql-queries-execute', client_id: writer })
+  const issue = (scope: string) => new SignJWT({ scope, client_id: writer })
     .setProtectedHeader({ alg: 'ES256', kid: 'direct-link', typ: 'at+jwt' })
     .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
     .setSubject(writer).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const auth = await issue('api:ontologies-read api:ontologies-write api:sql-queries-execute');
+  const writeOnly = await issue('api:ontologies-write');
   const config = {
     FOUNDRY_ONTOLOGY_RID: ontology,
     FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'direct-link' }] }),
@@ -4048,7 +4056,8 @@ test('official SDK persists Worker link Actions and merges an explicit Scenario 
   let { mf } = await start(config, b2, dir);
   t.after(async () => { await mf.dispose(); await rm(dir, { recursive: true, force: true }); });
   const fetcher = (input, init) => mf.dispatchFetch(input, init);
-  const main = createClient('https://yataverse.com', ontology, async () => auth, undefined, fetcher);
+  const client = (credential: string) => createClient('https://yataverse.com', ontology, async () => credential, undefined, fetcher);
+  const main = client(auth);
   const platform = createPlatformClient('https://yataverse.com', async () => auth, undefined, fetcher);
   const headers = { authorization: `Bearer ${auth}` };
   const endpoint = `https://yataverse.com/api/v2/ontologies/${ontology}`;
@@ -4070,8 +4079,8 @@ test('official SDK persists Worker link Actions and merges an explicit Scenario 
   const source = await createScenario(main);
   const target = await createScenario(main);
   await source(add).applyAction({ parent: 1, child: 'c1' });
-  const parent = { type: 'object', apiName: 'Parent' } as const;
-  const child = { type: 'object', apiName: 'Child' } as const;
+  const parent: ObjectTypeDefinition = { type: 'object', apiName: 'Parent' };
+  const child: ObjectTypeDefinition = { type: 'object', apiName: 'Child' };
   const definition = { childCount: base => base.pivotTo('children').aggregate('$count') };
   const scopedCount = await source(parent).withProperties(definition).where({ childCount: { $gt: 0 } })
     .fetchPage({ $select: ['childCount'] });
@@ -4104,6 +4113,11 @@ test('official SDK persists Worker link Actions and merges an explicit Scenario 
   const firstLinkPage = await grouped.getEditedLinks(parent, 'children', { pageSize: 1 });
   assert.deepEqual(firstLinkPage.data, [firstLink]);
   assert.ok(firstLinkPage.nextPageToken);
+  const deniedView = withScenario(client(writeOnly), grouped.getScenarioReference());
+  await assert.rejects(deniedView.getEditedLinks(parent, 'children', { pageSize: 1, pageToken: firstLinkPage.nextPageToken }),
+    { statusCode: 403, errorName: 'PermissionDenied' });
+  await assert.rejects(source.getEditedLinks(parent, 'children', { pageSize: 1, pageToken: firstLinkPage.nextPageToken }),
+    { statusCode: 400, errorName: 'InvalidPageToken' });
   assert.deepEqual((await grouped.getEditedLinks(parent, 'children', { pageSize: 1, pageToken: firstLinkPage.nextPageToken })).data,
     [{ ...firstLink, target: { $apiName: 'Child', $primaryKey: 'c2' } }]);
   const wireLinks = await OntologyScenarios.listScenarioEditedLinks(platform, ontology, grouped.getScenarioReference(), 'Parent', 'children');
@@ -4112,6 +4126,8 @@ test('official SDK persists Worker link Actions and merges an explicit Scenario 
     linkedObjects: ['c1', 'c2'].map(id => ({ targetObject: { __apiName: 'Child', __primaryKey: id }, linkType: 'children' })),
   }]);
   await grouped(drop).applyAction({ parent: 1, child: 'c2' });
+  await assert.rejects(grouped.getEditedLinks(parent, 'children', { pageSize: 1, pageToken: firstLinkPage.nextPageToken }),
+    { statusCode: 400, errorName: 'InvalidPageToken' });
   assert.deepEqual((await grouped.getEditedLinks(parent, 'children')).data, [firstLink]);
   assert.deepEqual(await source.getEditedEntityTypes(), {
     objectTypes: [], linkTypes: [{ objectTypeApiName: 'Parent', linkTypes: ['children'] }],
