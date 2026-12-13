@@ -8342,3 +8342,45 @@ test('static RID reads retain fully qualified CAR types and distinct objects acr
   assert.equal(await post({ type: 'base', objectType: batchType.apiName }, padding), 413);
   assert.equal(await post(large, padding), 413);
 });
+
+test('generated SDK casts retain projected Worker branch values across types with the same key', async t => {
+  const { assertInterfaceCasts, branches, component, mappings, itemRow, parentRow } =
+    await import('../../test/foundry/interface-casts.mts');
+  const rid = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const token = await new SignJWT({ scope: 'api:ontologies-read' })
+    .setProtectedHeader({ alg: 'ES256', kid: 'cast', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject('owner').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const car = buildOntologySnapshot({
+    id: 'casts', branches, interfaces: [component],
+    connectors: Object.keys(mappings).map(id => ({ id, objectType: id })),
+    objectTypes: [{
+      id: 'ProbeItem', name: 'Item', key: ['itemId'],
+      attributes: { itemId: 'string', label: 'string', weight: 'integer', parentId: 'string' },
+      implements: [component.id], propertyMapping: { [component.id]: mappings.ProbeItem },
+    }, {
+      id: 'ProbeParent', name: 'Parent', key: ['parentId'],
+      attributes: { parentId: 'string', label: 'string', aux: 'string', extra: 'string' },
+      implements: [component.id], propertyMapping: { [component.id]: mappings.ProbeParent },
+    }],
+    facts: [{ connectorId: 'ProbeItem', ...itemRow }, { connectorId: 'ProbeParent', ...parentRow }],
+  });
+  const b2 = fakeB2();
+  for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { mf } = await start({
+    FOUNDRY_ONTOLOGY_RID: rid, FOUNDRY_SNAPSHOT_CID: car.basisCid,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'cast' }] }),
+  }, b2);
+  t.after(() => mf.dispose());
+  await assertInterfaceCasts('https://yataverse.com', rid, token, async (input, init) => {
+    const request = new Request(input, init);
+    const result = await mf.dispatchFetch(request.url, {
+      method: request.method, headers: Object.fromEntries(request.headers),
+      body: request.body ? await request.text() : undefined,
+    });
+    return new Response(await result.arrayBuffer(), {
+      status: result.status, headers: Object.fromEntries(result.headers),
+    });
+  });
+});

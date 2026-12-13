@@ -32,19 +32,25 @@ export interface InterfaceKeyConflict {
   reason: 'duplicate-generated-key' | 'shadows-declaration' | 'runtime-strips-namespace';
 }
 
+export function interfaceProperties(iface: InterfaceSchema['interfaceTypes'][string]): object {
+  const interfaceType = iface.apiName;
+  // Match the generator converter's preference for inherited V2 properties.
+  const properties = iface.allPropertiesV2 && Object.keys(iface.allPropertiesV2).length
+    ? iface.allPropertiesV2 : iface.allProperties ?? iface.properties;
+  if (typeof interfaceType !== 'string' || !interfaceType || !properties
+      || typeof properties !== 'object' || Array.isArray(properties)) {
+    throw new TypeError('Invalid interface metadata');
+  }
+  return properties;
+}
+
 // Only apply to generated SDK keys. CARs and Platform API clients use the
 // original property names and may legitimately distinguish the same fields.
 export function interfaceKeyConflicts(metadata: InterfaceSchema): InterfaceKeyConflict[] {
   const conflicts: InterfaceKeyConflict[] = [];
   for (const iface of Object.values(metadata.interfaceTypes)) {
     const interfaceType = iface.apiName;
-    // Match the generator converter's preference for inherited V2 properties.
-    const properties = iface.allPropertiesV2 && Object.keys(iface.allPropertiesV2).length
-      ? iface.allPropertiesV2 : iface.allProperties ?? iface.properties;
-    if (typeof interfaceType !== 'string' || !interfaceType || !properties
-        || typeof properties !== 'object' || Array.isArray(properties)) {
-      throw new TypeError('Invalid interface metadata');
-    }
+    const properties = interfaceProperties(iface);
     const prefix = interfaceType.slice(0, interfaceType.lastIndexOf('.') + 1);
     if (!prefix) continue;
 

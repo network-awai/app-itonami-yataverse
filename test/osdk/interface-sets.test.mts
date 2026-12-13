@@ -629,3 +629,17 @@ test('generated interface short selections reach unmodified OSDK subscriptions',
     }
   }
 });
+
+test('generated SDK casts preserve partial selections across two types on a branch', async t => {
+  const { assertInterfaceCasts, branches, component, mappings, itemRow, parentRow } = await import('../foundry/interface-casts.mts');
+  const model = deleteProbe();
+  for (const name of ['aux', 'extra']) model.objectTypes.ProbeParent.properties[name] = { dataType: { type: 'string' } };
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({
+    models: [model], token, seed: false, branches,
+    interfaces: [{ ...component, implementingTypes: Object.keys(mappings), propertyMapping: mappings }],
+  });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({ ProbeItem: [itemRow], ProbeParent: [parentRow] });
+  await assertInterfaceCasts(server.url, model.rid, token, fetch);
+});

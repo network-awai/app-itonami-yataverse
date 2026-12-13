@@ -86,3 +86,25 @@ test('interface preflight preserves other namespaces, legacy and inherited metad
   assert.equal(malformed.status, 2);
   assert.doesNotMatch(malformed.stderr, /private-input/);
 });
+
+test('SDK casts map legacy implementations once and reject conflicting implementation keys before any writes', async t => {
+  const scratch = join(root, '.agent-output');
+  await fs.mkdir(scratch, { recursive: true });
+  const dir = await fs.mkdtemp(join(scratch, 'cast-mappings-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const schema = await metadata(local, ['ops.test.name', 'ops.test.child.key', 'other.key']);
+  const impl = schema.objectTypes.ProbeItem.implementsInterfaces2[local];
+  const fields = impl.propertiesV2;
+  fields.name = { ...fields['ops.test.name'], propertyApiName: 'weight' };
+  await assert.rejects(generateCheckedSdk(schema, 'fixture', dir), /Unsafe interface implementation key/);
+  assert.deepEqual(await fs.readdir(dir), []);
+  impl.propertiesV2 = {};
+  impl.properties = { 'ops.test.name': 'label', 'ops.test.child.key': 'itemId', 'other.key': 'parentId' };
+  const original = structuredClone(schema);
+  await generateCheckedSdk(schema, 'fixture', dir);
+  assert.deepEqual(schema, original);
+  const generated = await fs.readFile(join(dir, 'ontology/objects/ProbeItem.ts'), 'utf8');
+  assert.match(generated, /name: 'label'/);
+  assert.match(generated, /'child\.key': 'itemId'/);
+  assert.match(generated, /'other\.key': 'parentId'/);
+});

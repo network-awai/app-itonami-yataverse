@@ -185,6 +185,9 @@ importers:
       snappyjs:
         specifier: 0.7.0
         version: 0.7.0
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
 
 packages:
 

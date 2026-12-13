@@ -118,6 +118,7 @@
     "osdk-client-295": "npm:@osdk/client@2.95.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "snappyjs": "0.7.0"
+    "snappyjs": "0.7.0",
+    "typescript": "7.0.2"
   }
 }
