@@ -6,7 +6,8 @@
 
 import type { ParameterArraySize } from '@osdk/foundry.ontologies';
 import type { InterfaceDeclaration } from './interface-sets.mts';
-import { interfaceHierarchy, inheritImplementations } from './interface-inheritance.mts';
+import { bindMakerLinks } from './maker-links.mts';
+import { interfaceHierarchy } from './interface-inheritance.mts';
 import { checkSharedType, sharedTypeClasses, type SharedCatalog } from './shared-properties.mts';
 import { interfaceFieldName } from './interface-field.mts';
 import { datetimeConstraint } from './action-datetime.mts';
@@ -520,7 +521,7 @@ function makerCatalog(input: Json | undefined): SharedCatalog {
   return sortRecord(Object.fromEntries(entries));
 }
 
-function makerInterfaces(ontology: Json, objectTypes: Record<string, ObjectTypeModel>, catalog: SharedCatalog): InterfaceDeclaration[] {
+function makerInterfaces(ontology: Json, objectTypes: Record<string, ObjectTypeModel>, catalog: SharedCatalog, links: LinkModel[]): InterfaceDeclaration[] {
   const descriptions = new Map<string, Record<string, PropertyModel & { requireImplementation: boolean }>>();
   const declarations = Object.entries<Json>(ontology.interfaceTypes ?? {}).flatMap(([id, block]) => {
     const definition = block.interfaceType;
@@ -610,13 +611,13 @@ function makerInterfaces(ontology: Json, objectTypes: Record<string, ObjectTypeM
       byInterface.set(id, mappings);
     }
   }
-  return inheritImplementations(declarations.map(item => {
+  return bindMakerLinks(ontology, declarations.map(item => {
     const mappings = byInterface.get(item.id);
     return {
       ...(legacy.has(item.id) ? { legacyBindings: Object.fromEntries(legacy.get(item.id)!) } : {}),
       ...item, implementingTypes: [...(mappings?.keys() ?? [])].sort(), propertyMapping: Object.fromEntries(mappings ?? []),
     };
-  }), hierarchy);
+  }), objectTypes, links);
 }
 
 export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; description: string; source?: OntologySourceReceipt }): OntologyModel {
@@ -853,7 +854,7 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     };
   }
 
-  const interfaces = makerInterfaces(ontology, objectTypes, catalog);
+  const interfaces = makerInterfaces(ontology, objectTypes, catalog, links);
   return {
     ...(Object.keys(catalog).length ? { sharedPropertyTypes: catalog } : {}),
     ...(interfaces.length ? { interfaces } : {}),

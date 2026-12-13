@@ -38,6 +38,9 @@ if (process.argv[2] === '--child') {
   const maker = await import('@osdk/maker');
   await maker.default(['node', 'maker', '-i', input, '-o', output, '-s', path.join(path.dirname(output), 'snapshots'),
     ...(apiNamespace ? ['--apiNamespace=' + apiNamespace] : [])]);
+  const { preserveMakerLinks } = await import('./preserve-maker-links.mts');
+  const ir = JSON.parse(readFileSync(output, 'utf8'));
+  if (preserveMakerLinks(ir.ontology)) writeFileSync(output, JSON.stringify(ir, null, 2) + '\n');
   process.exit(0);
 }
 

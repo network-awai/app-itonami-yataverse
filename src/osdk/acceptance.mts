@@ -260,9 +260,8 @@ export function validateIr(ir: unknown, id: string, apiNamespace?: string): { fi
   try {
     model = fromMakerIr(ir as Json, { id, displayName: id, description: id });
     const imported = new Set(model.interfaces?.map(iface => iface.id));
-    for (const [name, block] of Object.entries<Json>(ontology.interfaceTypes ?? {})) {
+    for (const name of Object.keys(ontology.interfaceTypes ?? {})) {
       if (!imported.has(name)) warn('ir-unsupported', `interface ${name} has no supported local implementation`);
-      else if (block.interfaceType?.links?.length) warn('ir-unsupported', `interface links on ${name} require explicit configuration`);
     }
     for (const { apiName, param, kind } of declared) {
       const p = model.actionTypes[apiName]?.parameters[param];
