@@ -618,7 +618,7 @@ function pageWindow(rawSize: unknown, token: unknown, context: unknown, previous
   if (!Number.isInteger(size) || size < 1 || size > MAX_PAGE_SIZE) throw bad('InvalidPageSize', { pageSize: rawSize });
   let offset = 0;
   if (token !== undefined && token !== null && token !== '') {
-    const match = /^y1\.(\d{1,9})\.([\w-]{32})$/.exec(String(token));
+    const match = typeof token === 'string' ? /^y1\.([1-9]\d{0,8})\.([\w-]{32})$/.exec(token) : null;
     offset = Number(match?.[1]);
     if (!match || (match[2] !== tokenDigest(context, offset)
       && (previousContext === undefined || match[2] !== tokenDigest(previousContext, offset)))) {

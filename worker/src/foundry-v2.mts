@@ -1158,10 +1158,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       remaining.searchParams.delete('select');
       const flags = listing ? ['excludeRid', 'loadOntologyDefinedDerivedProperties', 'snapshot']
         : ['excludeRid', 'loadOntologyDefinedDerivedProperties'];
+      const body = objectListingQuery(query.url);
       const allowed = listing ? [...flags, 'pageSize', 'pageToken', 'orderBy'] : flags;
       if (!supportsReadQuery(remaining, allowed) || flags.some(key => remaining.searchParams.has(key)
           && !['true', 'false'].includes(remaining.searchParams.get(key)))) return unsupportedQuery();
-      const body = objectListingQuery(query.url);
       if (staged && wantsSnapshotPage(body)) return unsupportedQuery();
       const scenarioScope = scenarioRid === null ? undefined
         : await scopedScenario(scenarioRid, query.branch, env, scenarios, loadSnapshot);

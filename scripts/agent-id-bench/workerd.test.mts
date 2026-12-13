@@ -4716,6 +4716,10 @@ test('authorized CAR publication updates live SDK subscriptions and preserves de
     assert.equal(page.totalCount, '2');
     assert.match(page.nextPageToken!, /^ys1\./);
   }
+  for (const readPage of [getObjects, getLinks]) {
+    await assert.rejects(readPage({ ...getOptions, pageToken: '' }), { statusCode: 400, errorName: 'InvalidPageToken' });
+    await assert.rejects(readPage({ ...getOptions, pageSize: '1e0' }), { statusCode: 400, errorName: 'InvalidPageSize' });
+  }
   const getNext = { ...getOptions, pageToken: getFirst.nextPageToken };
   const linkNext = { ...getOptions, pageToken: linkFirst.nextPageToken };
   const delegatedPlatform = createPlatformClient('https://yataverse.com', async () => delegated, undefined, fetcher);
@@ -4752,6 +4756,14 @@ test('authorized CAR publication updates live SDK subscriptions and preserves de
     assert.deepEqual(response.data.map(row => row.label), ['unchanged']);
     assert.equal(response.totalCount, '2');
     assert.ok(response.nextPageToken);
+  }
+  for (const options of [liveSetOptions[0], pinnedSetOptions[0]]) {
+    for (const pageToken of ['', null, [options.pageToken], options.pageToken!.replace('y1.1.', 'y1.01.')]) {
+      await assert.rejects(load[0]({ ...options, pageToken }), { statusCode: 400, errorName: 'InvalidPageToken' });
+    }
+    for (const pageSize of ['1', true, [1], null]) {
+      await assert.rejects(load[0]({ ...options, pageSize }), { statusCode: 400, errorName: 'InvalidPageSize' });
+    }
   }
   await assert.rejects(load[0](liveSetOptions[0], otherClient), { errorName: 'InvalidPageToken' });
   await assert.rejects(load[1](liveSetOptions[0]), { errorName: 'InvalidPageToken' });

@@ -54,7 +54,7 @@ import { StagedOntologyTransaction, planDirectedLink, type LinkEdit } from './st
 import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
 import { metadataOptions, metadataSelection, ontologyFullMetadata, selectedQueryMetadata } from './ontology-metadata.mts';
 import { fullMetadata, linkTypeSide, objectNotFoundParameters, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
-import { selection, loadObjectsPage, loadBulkObjectLinks, loadObjectLinksPage, objectListingQuery, parseBulkObjectLinks } from './object-set-reads.mts';
+import { selection, loadObjectsPage, loadBulkObjectLinks, loadObjectLinksPage, objectListingQuery, parseBulkObjectLinks, validatePageOptions } from './object-set-reads.mts';
 import { localSnapshotPages, projectSnapshotRows, readSnapshotPage, wantsSnapshotPage } from './object-set-snapshot.mts';
 import { createLinkSubscription, type LinkSubscription } from './link-subscriptions.mts';
 import { TIME_SERIES_ROUTE, readTimeSeries } from './time-series-reads.mts';
@@ -1163,6 +1163,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       return ctxFor(store, scenario ? undefined : branchQuery ?? undefined);
     }
     function loadObjectPage(body: Json, operation: Parameters<typeof loadObjectsPage>[4], context = readContext()) {
+      validatePageOptions(body);
       const load = (materialize: boolean) => loadObjectsPage(model, evaluate(store, body.objectSet, context), body, pagePath, operation, materialize);
       if (!wantsSnapshotPage(body)) return load(false);
       return readSnapshotPage({
@@ -1403,6 +1404,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           return [200, { objectSetRid: rid }];
         }
         case 'loadLinks': {
+          validatePageOptions(body);
           const result = evaluate(store, body.objectSet, context);
           if (result.scope) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');
           return [200, loadObjectLinksPage(model, context.store, result.hits, body, pagePath, context.followLink)];

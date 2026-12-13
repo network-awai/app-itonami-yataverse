@@ -215,6 +215,8 @@ test('direct object and link reads use one branch view and bind both kinds of cu
       const next = { ...page, pageToken: first.nextPageToken };
       await assert.rejects(read({ ...next, branch: 'main' }), invalid);
       await assert.rejects(read({ ...next, excludeRid: false }), invalid);
+      await assert.rejects(read({ ...page, pageToken: '' }), invalid);
+      await assert.rejects(read({ ...page, pageToken: first.nextPageToken.replace('y1.1.', 'y1.01.') }), invalid);
       const last = await read(next);
       assert.deepEqual(last.data.map(row => row.label), ['c']);
       assert.equal(last.nextPageToken, undefined);
@@ -223,6 +225,14 @@ test('direct object and link reads use one branch view and bind both kinds of cu
     const first = await search(...items, body, { branch });
     assert.ok(first.nextPageToken);
     await assert.rejects(search(...items, { ...body, pageToken: first.nextPageToken }), invalid);
+    for (const pageToken of ['', null, [first.nextPageToken], first.nextPageToken.replace('y1.1.', 'y1.01.')]) {
+      await assert.rejects(search(...items, { ...body, pageToken: pageToken as string }, { branch }), invalid);
+    }
+    for (const pageSize of ['1', true, [1], null]) {
+      await assert.rejects(search(...items, { ...body, pageSize: pageSize as unknown as number }, { branch }),
+        { statusCode: 400, errorName: 'InvalidPageSize' });
+    }
+    assert.equal((await search(...items, { ...body, pageToken: first.nextPageToken }, { branch })).data.length, 1);
   }
   assert.equal((await get(...items, 'b', projection)).label, 'b');
 });

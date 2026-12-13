@@ -25,9 +25,25 @@ export function orderByFromQuery(url: URL): Json | undefined {
   };
 }
 
+/** JSON fields must retain their wire types. GET parameters arrive as strings. */
+export function validatePageOptions(body: Json): void {
+  if (body.pageSize !== undefined && (!Number.isInteger(body.pageSize) || body.pageSize < 1 || body.pageSize > MAX_PAGE_SIZE)) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageSize');
+  }
+  if (body.pageToken !== undefined && (typeof body.pageToken !== 'string' || !body.pageToken)) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageToken');
+  }
+}
+
 export function objectListingQuery(url: URL) {
   const params = url.searchParams;
   const snapshot = params.get('snapshot');
+  if (params.getAll('pageToken').length > 1 || params.get('pageToken') === '') {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageToken');
+  }
+  if (params.getAll('pageSize').length > 1 || (params.has('pageSize') && !/^\d+$/.test(params.get('pageSize')!))) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageSize');
+  }
   if (params.getAll('snapshot').length > 1 || (snapshot !== null && snapshot !== 'true' && snapshot !== 'false')) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidSnapshotOption');
   }
@@ -219,12 +235,7 @@ export function parseBulkObjectLinks(body: unknown, url: URL): BulkObjectLinksRe
       || body.links.some(name => typeof name !== 'string' || !name)) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidLinkTypes');
   }
-  if (body.pageSize !== undefined && (!Number.isInteger(body.pageSize) || body.pageSize < 1 || body.pageSize > MAX_PAGE_SIZE)) {
-    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageSize');
-  }
-  if (body.pageToken !== undefined && (typeof body.pageToken !== 'string' || !body.pageToken)) {
-    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageToken');
-  }
+  validatePageOptions(body);
   return { primaryKeys: body.primaryKeys, links: body.links, pageSize: body.pageSize, pageToken: body.pageToken };
 }
 

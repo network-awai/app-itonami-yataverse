@@ -1,5 +1,5 @@
 import { supportsProjection } from '../../src/osdk/property-load.mts';
-import { loadBulkObjectLinks, loadObjectLinksPage, loadObjectsPage, parseBulkObjectLinks, type ObjectSetPagination } from '../../src/osdk/object-set-reads.mts';
+import { loadBulkObjectLinks, loadObjectLinksPage, loadObjectsPage, parseBulkObjectLinks, validatePageOptions, type ObjectSetPagination } from '../../src/osdk/object-set-reads.mts';
 import { aggregate, evaluateObjectSet, MAX_PAGE_SIZE, validateFilterFields, type ReadOntologyStore } from '../../src/osdk/query.mts';
 import { validateAggregateOptions } from '../../src/osdk/aggregation-validation.mts';
 export { supportsGroup, supportsMetric } from '../../src/osdk/aggregation-validation.mts';
@@ -84,15 +84,6 @@ async function readObjectSetJson(request: Request, readBody: ReadBody, mode?: 'b
     if (bytes.length - extra > objectSetBytes) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
   }
   return body;
-}
-
-function validatePageOptions(body: Json) {
-  if (body.pageSize !== undefined && (!Number.isInteger(body.pageSize) || body.pageSize < 1 || body.pageSize > 10_000)) {
-    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageSize');
-  }
-  if (body.pageToken !== undefined && typeof body.pageToken !== 'string') {
-    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageToken');
-  }
 }
 
 const searchFields = new Set([
