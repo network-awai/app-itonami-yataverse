@@ -8405,8 +8405,14 @@ test('generated interface link Actions update an explicit CAR foreign key in wor
 test('old CAR link revisions reconcile in SQL, scenarios and main without rewriting on validation', t =>
   workerLinkTest(t, true, true, true));
 
-async function workerLinkTest(t: import('node:test').TestContext, edit: boolean, backed = false, legacy = false) {
-  const { assertLinkPivots, assertLinkActions, compileLinkActions, employee, task, linkModel, rows } = await import('../../test/foundry/maker-links.mts');
+test('generated interface Actions retain decimal long keys in workerd', t =>
+  workerLinkTest(t, true, true, false, 'long'));
+
+async function workerLinkTest(
+  t: import('node:test').TestContext, edit: boolean, backed = false, legacy = false, keyType = 'string',
+) {
+  const { assertLinkPivots, assertLinkActions, compileLinkActions, employee, task, linkModel, rows: stringRows, longRows } = await import('../../test/foundry/maker-links.mts');
+  const rows = keyType === 'long' ? longRows : stringRows;
   const model = linkModel(edit ? compileLinkActions() : undefined);
   const rid = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
   const { privateKey, publicKey } = await generateKeyPair('ES256');
@@ -8422,7 +8428,7 @@ async function workerLinkTest(t: import('node:test').TestContext, edit: boolean,
       const iface = model.interfaces!.find(item => item.implementingTypes!.includes(id))!;
       return {
         id, name: id.split('.').at(-1)!, key: ['id'],
-        attributes: Object.fromEntries(Object.keys(rows[id][0]).map(key => [key, 'string'])),
+        attributes: Object.fromEntries(Object.keys(rows[id][0]).map(key => [key, key === 'label' ? 'string' : keyType])),
         implements: [iface.id], propertyMapping: { [iface.id]: iface.propertyMapping![id] },
         linkMapping: { [iface.id]: iface.linkMapping![id] },
       };
@@ -8503,6 +8509,6 @@ async function workerLinkTest(t: import('node:test').TestContext, edit: boolean,
     return;
   }
   const check = edit ? (url: string, rid: string, token: string, fetcher: typeof fetch) =>
-    assertLinkActions(url, rid, token, fetcher, backed) : assertLinkPivots;
+    assertLinkActions(url, rid, token, fetcher, backed, rows) : assertLinkPivots;
   await check('https://yataverse.com', rid, token, fetcher);
 }

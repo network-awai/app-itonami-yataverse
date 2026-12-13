@@ -1,3 +1,4 @@
+import { wirePrimaryKey } from './wire-values.mts';
 import type { LinkModel, OntologyModel } from './model.mts';
 import { StoreError, type Edit, type PrimaryKey, type Rows, type ReadStagedRow } from './store.mts';
 
@@ -127,9 +128,10 @@ export class LinkPairs {
   }
 }
 
-const locator = (type: string, key: PrimaryKey) => ({ __apiName: type, __primaryKey: key });
-
-export function groupedEdges(edges: LinkPair[], forward: boolean, sourceType: string, targetType: string, linkType: string) {
+export function groupedEdges(
+  model: OntologyModel, edges: LinkPair[], forward: boolean, sourceType: string, targetType: string, linkType: string,
+) {
+  const locator = (type: string, key: PrimaryKey) => ({ __apiName: type, __primaryKey: wirePrimaryKey(model, type, key) });
   const groups = new Map<PrimaryKey, {
     sourceObject: ReturnType<typeof locator>;
     linkedObjects: Array<{ targetObject: ReturnType<typeof locator>; linkType: string }>;

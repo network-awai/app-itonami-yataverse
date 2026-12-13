@@ -316,7 +316,7 @@ export async function planCarScenarioAction(
   if (canUseMedia) await validateStagedMedia(base, changes, canUseMedia);
   if (validationOnly) return validationResult;
   const output = batch ? {} : { validation };
-  const details = editsResponse(changes, options.returnEdits, linkChanges.map(edit => wireCarLink(base.model, edit)));
+  const details = editsResponse(base.model, changes, options.returnEdits, linkChanges.map(edit => wireCarLink(base.model, edit)));
   return { output: details ? { ...output, edits: details } : output, values: checked[0].values, edits, changes, linkEdits };
 }
 

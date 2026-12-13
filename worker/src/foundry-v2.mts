@@ -2190,7 +2190,7 @@ async function runWorkerStagedAction({ binding, bindings, operationId, body, ini
         if (failure instanceof StoreError && failure.errorName === 'OntologyWritebackRevisionConflict') continue;
         throw failure;
       }
-      const edits = editsResponse(prepared.changes, body.options?.returnEdits,
+      const edits = editsResponse(context.store.model, prepared.changes, body.options?.returnEdits,
         prepared.linkChanges.map(edit => wireCarLink(context.store.model, edit)));
       return reply(edits ? { ...output, edits } : output);
     }

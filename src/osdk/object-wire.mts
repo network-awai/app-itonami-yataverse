@@ -1,3 +1,4 @@
+import { wirePrimaryKey, wireProperty } from './wire-values.mts';
 import { createHash } from 'node:crypto';
 import { interfacePropertyMappings, runtimeInterfaceFields, withInterfaceAliases, type InterfaceScope } from './interface-sets.mts';
 import { geoPropertyValue, isGeoProperty } from './geo-filters.mts';
@@ -105,7 +106,7 @@ export function wireObject(model: OntologyModel, typeName: string, row: Row, sel
   const type = model.objectTypes[typeName];
   const pk = row[type.primaryKey] as PrimaryKey;
   const props = select?.length ? select : Object.keys(type.properties).filter(name => type.properties[name].dataType.type !== 'vector');
-  const out: Json = { __apiName: typeName, __primaryKey: pk };
+  const out: Json = { __apiName: typeName, __primaryKey: wirePrimaryKey(model, typeName, pk) };
   if (!excludeRid) out.__rid = objectRid(model, typeName, pk);
   const title = row[type.titleProperty];
   if (title !== undefined) out.__title = String(title);
@@ -113,9 +114,9 @@ export function wireObject(model: OntologyModel, typeName: string, row: Row, sel
     if (row[name] === undefined) continue;
     const propertyType = type.properties[name]?.dataType.type;
     const value = propertyType && isGeoProperty(propertyType) ? geoPropertyValue(propertyType, row[name]) : row[name];
-    if (value !== undefined) out[name] = value;
+    if (value !== undefined) out[name] = wireProperty(type.properties[name]?.dataType, value);
   }
   // The primary key property is always present.
-  out[type.primaryKey] = pk;
+  out[type.primaryKey] = out.__primaryKey;
   return out;
 }

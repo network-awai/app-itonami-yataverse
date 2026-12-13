@@ -1,3 +1,4 @@
+import { wirePrimaryKey } from './wire-values.mts';
 import type { LinksMessage, ObjectSetSubscribeResponse, StreamMessage } from '@osdk/foundry.ontologies';
 import type { InterfaceScope } from './interface-sets.mts';
 import type { OntologyModel } from './model.mts';
@@ -176,13 +177,14 @@ export function captureObjectMembership(
   let bytes = 0;
   for (const { type, row } of result.hits) {
     const pk = model.objectTypes[type].primaryKey;
+    const wireKey = wirePrimaryKey(model, type, row[pk] as PrimaryKey);
     const key = `${type}\0${pkKey(row[pk])}`;
     // Bypass wireObject for explicit empty selections. It expands [] and
     // also supplies a title even when the title property was not selected.
     const projected = fields.emptyPropertySet ? undefined
       : wireObject(model, type, row, subscriptionSelection(model, type, properties, result.scope), !includeRids);
     const locator: Json = { __apiName: type,
-      ...(fields.identityOnly ? {} : { __primaryKey: row[pk], [pk]: row[pk] }),
+      ...(fields.identityOnly ? {} : { __primaryKey: wireKey, [pk]: wireKey }),
       ...(includeRids ? { __rid: projected?.__rid ?? objectRid(model, type, row[pk] as PrimaryKey) } : {}) };
     const object = projected ?? locator;
     const refs: Member['references'] = new Map();
@@ -192,7 +194,7 @@ export function captureObjectMembership(
       if (!ref) continue;
       const point = seriesForProperty('geotimeSeriesReference', ref, catalog)?.points.at(-1);
       const update = point && typeof point.value === 'object' ? {
-        type: 'reference', objectType: type, primaryKey: { [pk]: row[pk] }, property,
+        type: 'reference', objectType: type, primaryKey: { [pk]: wireKey }, property,
         value: { type: 'geotimeSeriesValue', timestamp: point.time, position: point.value.coordinates },
       } : undefined;
       const signature = subscriptionKey([ref, update]);

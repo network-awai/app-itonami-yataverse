@@ -1,3 +1,4 @@
+import { wirePrimaryKey } from '../../src/osdk/wire-values.mts';
 import { groupedEdges } from '../../src/osdk/link-pairs.mts';
 import { isDeepStrictEqual } from 'node:util';
 import { linkTypeMappings, relationDirections } from '../../src/osdk/actions.mts';
@@ -67,10 +68,10 @@ export async function readScenarioListing(
     const { forward } = relationDirections(model, link.linkTypeId);
     const edges = links.filter(edge => edge.relationRid === link.linkTypeId);
     const selected = page(edges, size, token, cursor);
-    return { ...selected, data: groupedEdges(selected.data, link === forward, link.sourceType, link.targetType, link.apiName) };
+    return { ...selected, data: groupedEdges(model, selected.data, link === forward, link.sourceType, link.targetType, link.apiName) };
   }
   const objects = edited.filter(change => change.objectType === apiName);
-  if (listing.kind === 'objects') return page(objects.map(change => locator(apiName, change.primaryKey)), size, token, cursor);
+  if (listing.kind === 'objects') return page(objects.map(change => locator(apiName, wirePrimaryKey(model, apiName, change.primaryKey))), size, token, cursor);
 
   const latest = await currentBasis();
   const selected = page(objects, size, token, [...cursor, latest.basisCid, latest.revision]);
@@ -82,6 +83,6 @@ export async function readScenarioListing(
     const store = latest.context.store;
     const row = Object.hasOwn(store.model.objectTypes, apiName) ? store.get(apiName, primaryKey) : undefined;
     return !isDeepStrictEqual(base.store.get(apiName, primaryKey), row);
-  }).map(({ primaryKey }) => ({ objectTypeApiName: apiName, primaryKeyValue: primaryKey }));
+  }).map(({ primaryKey }) => ({ objectTypeApiName: apiName, primaryKeyValue: wirePrimaryKey(model, apiName, primaryKey) }));
   return { ...selected, data };
 }

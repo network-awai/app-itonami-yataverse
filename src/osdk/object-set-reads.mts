@@ -4,9 +4,10 @@ import { interfacePropertyMappings, interfaceRow } from './interface-sets.mts';
 import { projectSnapshotRows } from './object-set-snapshot.mts';
 import { objectPropertySecurityTable, type PropertyMarkingLookup } from './property-security.mts';
 import type { OntologyModel, PropertyModel } from './model.mts';
+import { wirePrimaryKey, wireProperty } from './wire-values.mts';
 import { wireObject } from './object-wire.mts';
 import { findLink, MAX_PAGE_SIZE, order, page, pageIterable, traverse, type EvalContext, type Hit, type ObjectSetResult, type ReadOntologyStore } from './query.mts';
-import { pkKey, StoreError } from './store.mts';
+import { pkKey, type PrimaryKey, StoreError } from './store.mts';
 import { record } from './object-set-validation.mts';
 
 type Json = Record<string, any>;
@@ -109,7 +110,10 @@ export function loadObjectsPage(
   const project = (hit: Hit, indices?: Map<string, number>): Json => {
     const { select, apply } = projections.get(hit.type)!;
     const derived = hit.derived && Object.fromEntries(Object.entries(hit.derived).filter(([name]) => !select || select.includes(name)));
-    if (derived && derivedProperties) apply(derived, derivedProperties);
+    if (derived && derivedProperties) {
+      for (const name of Object.keys(derived)) derived[name] = wireProperty(derivedProperties[name]?.dataType, derived[name]);
+      apply(derived, derivedProperties);
+    }
     const mapping = scope?.mappings.get(hit.type);
     const interfaceSelection = scope && (select ?? Object.keys(scope.type.properties)
       .filter(name => scope.type.properties[name].dataType.type !== 'vector'));
@@ -125,7 +129,10 @@ export function loadObjectsPage(
     const properties = useInterface
       ? Object.fromEntries(Object.entries(interfaceRow(scope, hit.type, hit.row)).filter(([name]) => interfaceSelection!.includes(name)))
       : concreteSelection?.length === 0 ? { [model.objectTypes[hit.type].primaryKey]: __primaryKey } : concrete;
-    if (useInterface) apply(properties, scope.type.properties);
+    if (useInterface) {
+      for (const name of Object.keys(properties)) properties[name] = wireProperty(scope.type.properties[name]?.dataType, properties[name]);
+      apply(properties, scope.type.properties);
+    }
     return {
       ...properties, ...derived, $apiName: __apiName, $primaryKey: __primaryKey,
       ...(includeScore && hit.score !== undefined ? { $score: hit.score } : {}),
@@ -167,7 +174,7 @@ export function loadObjectLinksPage(
     if (linksRemaining === 0) break;
     const sourceObject = {
       __apiName: hit.type,
-      __primaryKey: hit.row[model.objectTypes[hit.type].primaryKey],
+      __primaryKey: wirePrimaryKey(model, hit.type, hit.row[model.objectTypes[hit.type].primaryKey] as PrimaryKey),
     };
     const linkedObjects = [];
     for (const name of linkTypes) {
@@ -175,7 +182,7 @@ export function loadObjectLinksPage(
       const link = findLink(model, hit.type, name);
       const pk = model.objectTypes[link.targetType].primaryKey;
       for (const row of followLink ? followLink(link, hit.row) : traverse(store, link, hit.row)) {
-        linkedObjects.push({ linkType: name, targetObject: { __apiName: link.targetType, __primaryKey: row[pk] } });
+        linkedObjects.push({ linkType: name, targetObject: { __apiName: link.targetType, __primaryKey: wirePrimaryKey(model, link.targetType, row[pk] as PrimaryKey) } });
         if (--linksRemaining === 0) break;
       }
     }
@@ -239,11 +246,11 @@ export function loadBulkObjectLinks(
       if (sourceKeys && !sourceKeys.has(id)) continue;
       const row = store.get(typeName, key);
       if (!row) continue;
-      const sourceObject = { __apiName: typeName, __primaryKey: row[type.primaryKey] };
+      const sourceObject = { __apiName: typeName, __primaryKey: wirePrimaryKey(model, typeName, row[type.primaryKey] as PrimaryKey) };
       for (const link of links) {
         const pk = model.objectTypes[link.targetType].primaryKey;
         for (const target of followLink ? followLink(link, row) : traverse(store, link, row)) {
-          yield { sourceObject, linkType: link.apiName, targetObject: { __apiName: link.targetType, __primaryKey: target[pk] } };
+          yield { sourceObject, linkType: link.apiName, targetObject: { __apiName: link.targetType, __primaryKey: wirePrimaryKey(model, link.targetType, target[pk] as PrimaryKey) } };
         }
       }
     }

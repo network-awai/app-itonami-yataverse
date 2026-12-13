@@ -1,3 +1,4 @@
+import { wirePrimaryKey } from './wire-values.mts';
 import { groupedEdges, pairSides, pairTable, wirePair, type GraphEdit, type GraphPlan, type LinkPair, type PairEdit } from './link-pairs.mts';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -1122,16 +1123,16 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             const side = findLink(scenario.store.model, c, e);
             const edits = scenarioLinkChanges(scenario).filter(edit => edit.relationRid === side.linkTypeId);
             const selected = page(edits, size, token, context);
-            return [200, { ...selected, data: groupedEdges(selected.data, side.pairSide === 'A', c, side.targetType, e) }];
+            return [200, { ...selected, data: groupedEdges(scenario.store.model, selected.data, side.pairSide === 'A', c, side.targetType, e) }];
           }
           // The conflict page size counts examined candidates, including non-conflicts.
           if (d === 'conflicting') context.push(String(owner.seq));
           const selected = page(scenarioChanges(scenario, c), size, token, context);
           const data = d === 'conflicting'
             ? scenarios.conflicts(scenario, c, selected.data, readScenarioBase).map(edit => ({
-              objectTypeApiName: edit.objectType, primaryKeyValue: edit.primaryKey,
+              objectTypeApiName: edit.objectType, primaryKeyValue: wirePrimaryKey(scenario.store.model, edit.objectType, edit.primaryKey),
             }))
-            : selected.data.map(edit => ({ __apiName: edit.objectType, __primaryKey: edit.primaryKey }));
+            : selected.data.map(edit => ({ __apiName: edit.objectType, __primaryKey: wirePrimaryKey(scenario.store.model, edit.objectType, edit.primaryKey) }));
           return [200, { ...selected, data }];
         }
       }
@@ -1502,7 +1503,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           activeTransactions.add(run);
           try {
             const returnValue = await invokeStagedAction(staged, run, values, operationId !== undefined);
-            const edits = editsResponse(run.commit(operationId), body.options?.returnEdits, run.linkEdits);
+            const edits = editsResponse(model, run.commit(operationId), body.options?.returnEdits, run.linkEdits);
             return [200, { validation, returnValue, ...(edits ? { edits } : {}) }];
           } finally {
             run.close();
@@ -1511,7 +1512,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           }
         }
         const changes = executeActions([checked], false, operationId);
-        const edits = editsResponse(changes, body.options?.returnEdits, returnedLinks());
+        const edits = editsResponse(model, changes, body.options?.returnEdits, returnedLinks());
         return [200, { validation, ...(edits ? { edits } : {}) }];
       };
       if (asyncAction) {
@@ -1540,7 +1541,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         return checked;
       });
       const changes = executeActions(validated);
-      const edits = editsResponse(changes, body.options?.returnEdits, returnedLinks());
+      const edits = editsResponse(model, changes, body.options?.returnEdits, returnedLinks());
       return [200, edits ? { edits } : {}];
     }
     throw new HttpError(get || post ? 404 : 405, get || post ? 'NOT_FOUND' : 'METHOD_NOT_ALLOWED', get || post ? 'RouteNotFound' : 'MethodNotAllowed');

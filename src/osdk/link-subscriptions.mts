@@ -1,4 +1,5 @@
 import type { MembershipLimits } from './subscription-wire.mts';
+import { wirePrimaryKey } from './wire-values.mts';
 import type { LinkModel, OntologyModel } from './model.mts';
 import { findLink, traverse, type EvalContext, type ReadOntologyStore } from './query.mts';
 import { StoreError, type Change, type OntologyStore, type PrimaryKey } from './store.mts';
@@ -52,7 +53,7 @@ function selectLinks(store: ReadOntologyStore, visible: OntologyModel, request: 
     const pk = visible.objectTypes[type].primaryKey;
     if (!Object.hasOwn(selected.primaryKey, pk) || Object.keys(selected.primaryKey).length !== 1) throw bad();
     const sourceKey = store.primaryKey(type, selected.primaryKey[pk]);
-    const source: Locator = { objectType: type, primaryKey: { [pk]: sourceKey } };
+    const source: Locator = { objectType: type, primaryKey: { [pk]: wirePrimaryKey(visible, type, sourceKey) } };
     for (const name of names) {
       const link = findLink(visible, type, name);
       if (!Object.hasOwn(visible.objectTypes, link.targetType)) {
@@ -81,7 +82,7 @@ function membership(
       if (edges.has(key)) continue;
       const edge = {
         selectedSide: source,
-        linkedSide: { objectType: link.targetType, primaryKey: { [targetPk]: targetKey } },
+        linkedSide: { objectType: link.targetType, primaryKey: { [targetPk]: wirePrimaryKey(visible, link.targetType, targetKey) } },
         linkType: link.apiName,
       };
       bytes += encoder.encode(key).byteLength + encoder.encode(JSON.stringify(edge)).byteLength;

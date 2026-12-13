@@ -1,6 +1,7 @@
 // applyAction for maker-defined action types: parameter validation,
 // submission criteria (ontology IR conditions plus optional loopback
 // overlays), and create / modify / delete object edits.
+import { wirePrimaryKey } from './wire-values.mts';
 import { compareSqlTimestamps, parseSqlTimestamp, SqlTimestamp } from '../ontology-sql-datetime.mts';
 import { actionInterfaceName, isInterfaceActionRule, type InterfaceActionRuleModel, isLinkActionRule, type ActionDefault,
   type ActionTypeModel, type ApplyScenarioRuleModel, type IrCondition, type LinkActionRuleModel, type OntologyModel, type ValueSource, type WireDataType } from './model.mts';
@@ -692,16 +693,20 @@ export function actionTypeFullMetadata(model: OntologyModel, action: ActionTypeM
   return { actionType: actionTypeV2(model, action), fullLogicRules };
 }
 
-export function editsResponse(changes: Change[], returnEdits: string | undefined, links: Json[] = []): Json | undefined {
+export function editsResponse(model: OntologyModel, changes: Change[], returnEdits: string | undefined, links: Json[] = []): Json | undefined {
   if (!returnEdits || returnEdits === 'NONE') return undefined;
   const edits = changes.map(change => ({
     type: change.before === undefined ? 'addObject' : change.after === undefined ? 'deleteObject' : 'modifyObject',
-    primaryKey: change.primaryKey,
+    primaryKey: wirePrimaryKey(model, change.objectType, change.primaryKey),
     objectType: change.objectType,
+  }));
+  const endpoint = (side: Json) => ({ ...side, primaryKey: wirePrimaryKey(model, side.objectType, side.primaryKey) });
+  const linkEdits = links.map(link => ({
+    ...link, aSideObject: endpoint(link.aSideObject), bSideObject: endpoint(link.bSideObject),
   }));
   return {
     type: 'edits',
-    edits: [...edits, ...links],
+    edits: [...edits, ...linkEdits],
     addedObjectCount: edits.filter(edit => edit.type === 'addObject').length,
     modifiedObjectsCount: edits.filter(edit => edit.type === 'modifyObject').length,
     deletedObjectsCount: edits.filter(edit => edit.type === 'deleteObject').length,
