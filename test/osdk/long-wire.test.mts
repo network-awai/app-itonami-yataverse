@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
+import { createClient } from '@osdk/client';
+import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks } from '@osdk/api/unstable';
 import { groupedEdges } from '../../src/osdk/link-pairs.mts';
 import { captureLinkMembership } from '../../src/osdk/link-subscriptions.mts';
 import { loadBulkObjectLinks, loadObjectLinksPage } from '../../src/osdk/object-set-reads.mts';
@@ -28,6 +30,31 @@ test('generated SDKs read decimal long keys, traverse and edit FK links without 
   assert.equal(store.get(employee, 0)?.id, 0);
   assert.equal(store.get(task, 1)?.employeeId, 0);
   assert.equal(store.get(task, 3)?.employeeId, '9007199254740993');
+});
+
+test('Conjure bulk links expose decimal long keys on both sides without changing stored IDs', async t => {
+  const model = longModel();
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  const store = server.stores.get(model.id)!;
+  store.replaceAll(longRows);
+  const client = createClient(server.url, model.rid, async () => token);
+  const links = client(getBulkLinks).getBulkLinks;
+  async function pairs(apiName: string, linkName: string) {
+    const objects = [];
+    for await (const row of client({ type: 'object', apiName } as any).asyncIter()) objects.push(row);
+    const result = [];
+    for await (const entry of links(objects, [linkName])) {
+      result.push([entry.object.$primaryKey, entry.otherObjectPk]);
+    }
+    return result.sort();
+  }
+  const expected = [['1', '0'], ['2', '0'], ['3', '9007199254740993']];
+  assert.deepEqual(await pairs(task, 'assignee'), expected);
+  assert.deepEqual(await pairs(employee, 'tasks'), expected.map(([id, owner]) => [owner, id]));
+  assert.equal(store.get(employee, 0)?.id, 0);
+  assert.equal(store.get(task, 1)?.id, 1);
 });
 
 test('long keys agree across link pages, scenario groups and object and link subscriptions', () => {
