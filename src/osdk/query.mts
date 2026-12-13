@@ -112,6 +112,16 @@ function localFieldName(name: string, type: ObjectTypeModel): string {
   return name.includes('.') && !Object.hasOwn(type.properties, name) ? name.split('.').pop()! : name;
 }
 
+// OSDK qualifies interface order fields, but sends short names for aggregation.
+// Resolve only within this interface's namespace, keeping explicit names intact.
+function interfaceFieldName(name: string, type: ObjectTypeModel): string {
+  const end = type.apiName.lastIndexOf('.');
+  if (end < 0) return localFieldName(name, type);
+  if (name.includes('.') || Object.hasOwn(type.properties, name)) return name;
+  const qualified = type.apiName.slice(0, end + 1) + name;
+  return Object.hasOwn(type.properties, qualified) ? qualified : name;
+}
+
 function fieldOf(clause: Json, type: ObjectTypeModel): string {
   const id = clause.propertyIdentifier;
   if (id) {
@@ -530,6 +540,10 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
 
 export function order(hits: Hit[], model: OntologyModel, orderBy: Json | undefined, scope?: InterfaceScope): Hit[] {
   const fields: Array<{ field: string; direction?: string }> = orderBy?.fields ?? [];
+  const keys = fields.map(({ field, direction }) => ({
+    name: scope ? interfaceFieldName(field, scope.type) : field.slice(field.lastIndexOf('.') + 1),
+    direction,
+  }));
   const projected = scope || hits.some(hit => hit.derived)
     ? new Map(hits.map(hit => [hit, objectSetRow(hit, scope)])) : undefined;
   const sorted = [...hits];
@@ -539,8 +553,7 @@ export function order(hits: Hit[], model: OntologyModel, orderBy: Json | undefin
       if (b.score === undefined) return -1;
       return b.score - a.score;
     }
-    for (const { field, direction } of fields) {
-      const name = field.includes('.') ? field.split('.').pop()! : field;
+    for (const { name, direction } of keys) {
       const x = (projected?.get(a) ?? a.row)[name];
       const y = (projected?.get(b) ?? b.row)[name];
       if (x === y) continue;
@@ -752,8 +765,15 @@ export function aggregate(result: ObjectSetResult, model: OntologyModel, body: J
   const typeName = scope ? undefined : single(hits, 'aggregate') ?? (types.size === 1 ? [...types][0] : undefined);
   const inputType = scope?.type ?? (typeName ? model.objectTypes[typeName] : undefined);
   const type = inputType && objectSetType(inputType, result);
-  const aggregations: Json[] = body.aggregation ?? [];
-  const groupBy: Json[] = body.groupBy ?? [];
+  // Preserve the original labels in metrics and groups. An explicit identifier
+  // also prevents the legacy dotted-field fallback from crossing namespaces.
+  function resolve(spec: Json): Json {
+    if (!scope || !type || spec.propertyIdentifier || typeof spec.field !== 'string') return spec;
+    return { ...spec, propertyIdentifier: { type: 'property', apiName: interfaceFieldName(spec.field, type) } };
+  }
+  const aggregations: Json[] = (body.aggregation ?? []).map(resolve);
+  const requestedGroups: Json[] = body.groupBy ?? [];
+  const groupBy = requestedGroups.map(resolve);
   if (type) {
     for (const spec of aggregations) if (spec.type !== 'count') aggregationField(spec, type);
     for (const spec of groupBy) {
@@ -774,6 +794,7 @@ export function aggregate(result: ObjectSetResult, model: OntologyModel, body: J
       ['count', 'exactDistinct', 'approximateDistinct'].includes(spec.type) ? [{ name: names[i], value: 0 }] : []);
     return { accuracy: 'ACCURATE', data: [{ group: {}, metrics }] };
   }
+  const fields = requestedGroups.map(spec => fieldOf(spec, type!));
   const rowsOf = hits.map(hit => objectSetRow(hit, scope));
   const buckets = new Map<string, { group: Json; rows: Row[] }>();
   if (!groupBy.length) buckets.set('', { group: {}, rows: rowsOf });
@@ -781,10 +802,10 @@ export function aggregate(result: ObjectSetResult, model: OntologyModel, body: J
     for (const row of rowsOf) {
       const group: Json = {};
       let skip = false;
-      for (const spec of groupBy) {
+      for (const [index, spec] of groupBy.entries()) {
         const key = groupKey(spec, row, type!);
         if (key.skip) { skip = true; break; }
-        group[fieldOf(spec, type!)] = key.value;
+        group[fields[index]] = key.value;
       }
       if (skip) continue;
       const id = JSON.stringify(group);
@@ -811,7 +832,6 @@ export function aggregate(result: ObjectSetResult, model: OntologyModel, body: J
   // Apply it to distinct values after ordering. Keep every child of a
   // retained value and count excluded objects only once across all levels.
   let excludedItems = 0;
-  const fields = groupBy.map(spec => fieldOf(spec, type!));
   for (const [level, spec] of groupBy.entries()) {
     if (spec.type !== 'exact') continue;
     const limit = spec.maxGroupCount ?? 10_000;

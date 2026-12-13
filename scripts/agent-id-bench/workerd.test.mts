@@ -3176,9 +3176,16 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       objectTypes: [{
         id: item.apiName, name: 'Device', key: ['id'],
         attributes: { id: 'string', label: 'string', version: 'integer', embedding: 'vector<2,EUCLIDEAN_DISTANCE>', point: 'geopoint' },
-        implements: ['VersionedDevice'], propertyMapping: { VersionedDevice: { revisionNumber: 'version' } },
+        implements: ['VersionedDevice', 'ops.test.Revision'],
+        propertyMapping: {
+          VersionedDevice: { revisionNumber: 'version' },
+          'ops.test.Revision': { 'ops.test.number': 'version' },
+        },
       }],
-      interfaces: [{ id: 'VersionedDevice', properties: { revisionNumber: 'integer' } }],
+      interfaces: [
+        { id: 'VersionedDevice', properties: { revisionNumber: 'integer' } },
+        { id: 'ops.test.Revision', properties: { 'ops.test.number': 'integer' } },
+      ],
       facts: [
         ...(includeFirst ? [{ connectorId: 'devices', id: 'a', label, version: 0, embedding: [1, 0], point: '0,179' }] : []),
         { connectorId: 'devices', id: 'b', label: 'second', version: 0, embedding: [0.5, 0], point: '0,0' },
@@ -3230,6 +3237,13 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       { statusCode: 404, errorName: 'InterfaceTypeNotFound', parameters: { interfaceType: 'MissingInterface' } });
     assert.equal((await client(read).fetchMetadata(setVersion)).apiName, setVersion.apiName);
     assert.equal((await client(read).fetchMetadata(versioned)).apiName, versioned.apiName);
+    const revisions = client(read, branch)({ type: 'interface', apiName: 'ops.test.Revision' } as const);
+    const ordered = await revisions.fetchPage({ $orderBy: { number: 'asc' } });
+    assert.deepEqual(ordered.data.map(row => Reflect.get(row, 'number')), [0, 7]);
+    assert.ok('aggregate' in revisions && typeof revisions.aggregate === 'function');
+    assert.deepEqual(await revisions.aggregate({ $select: { 'number:avg': 'unordered' } }), { number: { avg: 3.5 } });
+    assert.deepEqual(await revisions.aggregate({ $select: { $count: 'unordered' }, $groupBy: { number: 'exact' } }),
+      [0, 7].map(number => ({ $group: { number }, $count: 1 })));
     for (const token of [read, noRead]) {
       await assert.rejects(createScenario(client(token, branch), { expireAfter: expiresAt }), denied);
     }

@@ -406,3 +406,44 @@ test('Interface subscriptions use concrete payloads and the official OSDK maps p
     ['ADDED_OR_UPDATED', 'Component', 'p', undefined],
   ]);
 });
+
+for (const sdk of ['osdk-client-295', '@osdk/client', 'osdk-client-2105']) {
+  test(`${sdk} orders and aggregates mapped properties in the interface namespace`, async t => {
+    const token = randomBytes(32).toString('base64url');
+    const model = deleteProbe();
+    const part = { type: 'interface', apiName: 'ops.test.Component' } as const;
+    const server = await startOsdkServer({
+      models: [model], token, seed: false, interfaces: [{
+        id: part.apiName, implementingTypes: ['ProbeItem'],
+        properties: { 'ops.test.name': 'string', 'ops.test.quantity': 'integer', 'other.name': 'string' },
+        propertyMapping: { ProbeItem: { 'ops.test.name': 'label', 'ops.test.quantity': 'weight', 'other.name': 'itemId' } },
+      }],
+    });
+    t.after(() => server.close());
+    server.stores.get(model.id)!.replaceAll({ ProbeItem: [
+      { itemId: 'a', label: 'Zulu', weight: 7 }, { itemId: 'b', label: 'Alpha', weight: 1 },
+      { itemId: 'c', label: 'Bravo', weight: 4 },
+    ] });
+    const { createClient } = await import(sdk);
+    const parts = createClient(server.url, model.rid, async () => token)(part);
+    const options = { $select: ['name'], $orderBy: { name: 'asc' }, $pageSize: 2 };
+    const first = await parts.fetchPage(options);
+    assert.ok(first.nextPageToken);
+    const last = await parts.fetchPage({ ...options, $nextPageToken: first.nextPageToken });
+    assert.deepEqual([...first.data, ...last.data].map(row => row.name), ['Alpha', 'Bravo', 'Zulu']);
+    const desc = await parts.fetchPage({ $orderBy: { name: 'desc' } });
+    assert.deepEqual(desc.data.map((row: { name: string }) => row.name), ['Zulu', 'Bravo', 'Alpha']);
+    assert.deepEqual(await parts.aggregate({ $select: { 'quantity:avg': 'unordered' } }), { quantity: { avg: 4 } });
+    assert.deepEqual(await parts.aggregate({ $select: { $count: 'unordered' }, $groupBy: { name: 'exact' } }),
+      ['Alpha', 'Bravo', 'Zulu'].map(name => ({ $group: { name }, $count: 1 })));
+    const objectSet = { type: 'interfaceBase', interfaceType: part.apiName } as const;
+    const platform = createPlatformClient(server.url, async () => token);
+    const direct = await OntologyObjectSets.aggregate(platform, model.rid, {
+      objectSet, aggregation: [{ type: 'count', name: 'count' }], groupBy: [{ type: 'exact', field: 'other.name' }],
+    });
+    assert.deepEqual(direct.data.map(entry => entry.group), ['a', 'b', 'c'].map(id => ({ 'other.name': id })));
+    await assert.rejects(OntologyObjectSets.aggregate(platform, model.rid, {
+      objectSet, groupBy: [], aggregation: [{ type: 'avg', field: 'missing.quantity', name: 'avg' }],
+    }), { errorName: 'PropertyNotFound' });
+  });
+}
