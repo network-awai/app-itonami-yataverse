@@ -6,6 +6,7 @@ import { StoreError } from '../../src/osdk/store.mts';
 import { readDenied } from './read-deny.mts';
 import { accessViewRevision, parsePrivateAccessView, projectPrivateAccessView, restrictedOntologySnapshot,
   type PrivateAccessView } from './foundry-private-access-view.mts';
+import { restoreScenarioLinks } from './foundry-saved-links.mts';
 import { isMainBranch } from './foundry-main-writeback.mts';
 import type { ScenarioBasis } from './foundry-scenarios.mts';
 import type { WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
@@ -132,7 +133,6 @@ export async function readPrivateOntologySnapshot(env: PrivateSnapshotSettings, 
     : undefined;
   if (!main && canonicalName === undefined) throw restrictedOntologySnapshot();
   let view = main ? grant.view : canonicalName ? grant.branches?.get(canonicalName) : undefined;
-  let effectiveOverlay = overlay;
   if (scenario) {
     const authorization = grant.scenarios?.get(scenario.rid);
     if (!authorization || scenario.state.basisCid !== cid || authorization.revision !== scenario.state.revision) {
@@ -144,13 +144,19 @@ export async function readPrivateOntologySnapshot(env: PrivateSnapshotSettings, 
       if (!sameBranch) throw new StoreError(400, 'INVALID_ARGUMENT', 'ScenarioBranchMismatch', { branch: scenario.requestedBranch });
     }
     view = authorization.view;
-    effectiveOverlay = { ...overlay, edits: [...(overlay?.edits ?? []), ...(scenario.state.baseEdits ?? []), ...(scenario.state.edits ?? [])] };
   }
   if (!view) throw restrictedOntologySnapshot();
   try {
     const branchIdentity = canonicalName ? { name: canonicalName, rid: overlay.rid } : undefined;
     const scenarioIdentity = scenario ? { rid: scenario.rid, revision: scenario.state.revision } : undefined;
-    return projectPrivateAccessView(applyOntologyOverlay(snapshot, effectiveOverlay), view, revision, limits, branchIdentity, scenarioIdentity);
+    // Apply legacy FK edits before redaction, never reattach their edges to
+    // filtered tables when a property or an endpoint was not granted.
+    const saved = scenario && restoreScenarioLinks(snapshot, overlay, scenario.state);
+    const effectiveOverlay = saved ? {
+      ...overlay, edits: [...(overlay?.edits ?? []), ...(saved.baseEdits ?? []), ...(saved.edits ?? [])],
+    } : overlay;
+    const projected = projectPrivateAccessView(applyOntologyOverlay(snapshot, effectiveOverlay), view, revision, limits, branchIdentity, scenarioIdentity);
+    return saved ? { ...projected, accessViewLinkEdits: [...(saved.baseLinkEdits ?? []), ...(saved.linkEdits ?? [])] } : projected;
   } catch {
     throw unavailable();
   }

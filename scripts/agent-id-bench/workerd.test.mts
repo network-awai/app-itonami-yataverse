@@ -8402,12 +8402,15 @@ test('generated interface link Actions edit CAR edges atomically in workerd', t 
 
 test('generated interface link Actions update an explicit CAR foreign key in workerd', t => workerLinkTest(t, true, true));
 
-async function workerLinkTest(t: import('node:test').TestContext, edit: boolean, backed = false) {
+test('old CAR link revisions reconcile in SQL, scenarios and main without rewriting on validation', t =>
+  workerLinkTest(t, true, true, true));
+
+async function workerLinkTest(t: import('node:test').TestContext, edit: boolean, backed = false, legacy = false) {
   const { assertLinkPivots, assertLinkActions, compileLinkActions, employee, task, linkModel, rows } = await import('../../test/foundry/maker-links.mts');
   const model = linkModel(edit ? compileLinkActions() : undefined);
   const rid = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
   const { privateKey, publicKey } = await generateKeyPair('ES256');
-  const token = await new SignJWT({ client_id: 'owner', scope: edit ? 'api:ontologies-read api:ontologies-write' : 'api:ontologies-read' })
+  const token = await new SignJWT({ client_id: 'owner', scope: edit ? 'api:ontologies-read api:ontologies-write api:sql-queries-execute' : 'api:ontologies-read' })
     .setProtectedHeader({ alg: 'ES256', kid: 'links', typ: 'at+jwt' })
     .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
     .setSubject('owner').setIssuedAt().setExpirationTime('5m').sign(privateKey);
@@ -8433,21 +8436,73 @@ async function workerLinkTest(t: import('node:test').TestContext, edit: boolean,
   });
   const b2 = fakeB2();
   for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const key = randomBytes(32).toString('base64url');
   const { mf } = await start({
-    ...(edit ? { FOUNDRY_MAIN_WRITER_CLIENT_ID: 'owner', FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
+    ...(edit ? { FOUNDRY_MAIN_WRITER_CLIENT_ID: 'owner', FOUNDRY_MAIN_WRITE_KEY: key,
       FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url') } : {}),
     FOUNDRY_SNAPSHOT_CID: car.basisCid, FOUNDRY_ONTOLOGY_RID: rid,
     FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'links' }] }),
   }, b2);
   t.after(() => mf.dispose());
-  const check = edit ? (url: string, rid: string, token: string, fetcher: typeof fetch) =>
-    assertLinkActions(url, rid, token, fetcher, backed) : assertLinkPivots;
-  await check('https://yataverse.com', rid, token, async (input, init) => {
+  const fetcher: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
     const result = await mf.dispatchFetch(request.url, {
       method: request.method, headers: Object.fromEntries(request.headers),
       body: request.body ? await request.text() : undefined,
     });
     return new Response(await result.arrayBuffer(), { status: result.status, headers: Object.fromEntries(result.headers) });
-  });
+  };
+  if (legacy) {
+    const { workerMainWriteback } = await import('../../worker/src/foundry-main-writeback.mts');
+    type Revisions = import('../../worker/src/foundry-scenarios.mts').ScenarioRevisions;
+    const namespace = await mf.getDurableObjectNamespace('FOUNDRY_SCENARIO_REVISIONS') as unknown as {
+      idFromName(name: string): unknown;
+      get(id: unknown): ReturnType<Revisions['getByName']>;
+    };
+    const revisions = { getByName: (name: string) => namespace.get(namespace.idFromName(name)) };
+    const writer = workerMainWriteback(rid, key, revisions, true);
+    const relationRid = car.registry.relations[0].rid;
+    const move = [
+      { type: 'deleteLink' as const, relationRid, sourceKey: 'e2', targetKey: 't3' },
+      { type: 'addLink' as const, relationRid, sourceKey: 'e1', targetKey: 't3' },
+    ];
+    await writer.commit(await writer.load(), [], [], move);
+    const before = await writer.load();
+    const url = 'https://yataverse.com';
+    const sdk = createPlatformClient(url, async () => token, undefined, fetcher);
+    const client = createClient(url, rid, async () => token, undefined, fetcher);
+    const scenario = await createScenario(client, { expireAfter: new Date(Date.now() + 120000) });
+    const branch = scenario.getScenarioReference();
+    async function checkOwner(id: string, scenarioRid?: string) {
+      const arrow = await SqlQueries.executeOntology(sdk, {
+        ontologyIdentifier: rid, scenarioRid, query: "SELECT employeeId FROM selected WHERE id = 't3'",
+        tableProviders: { selected: { type: 'base', objectType: task } },
+      }, { preview: true });
+      assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await arrow.arrayBuffer())).rows, [{ employeeId: id }]);
+      const query = { select: ['id'], scenarioRid };
+      const page = await listLinkedObjects(sdk, rid, task, 't3', 'assignee', query);
+      assert.deepEqual(page.data.map(row => row.__primaryKey), [id]);
+    }
+    const parameters = { source: { objectTypeApiName: task, primaryKeyValue: 't3' },
+      target: { objectTypeApiName: employee, primaryKeyValue: 'e2' } };
+    const name = 'team.people.new-owner';
+    await checkOwner('e1');
+    await checkOwner('e1', branch);
+    await Actions.apply(sdk, rid, name, { parameters }, { scenarioRid: branch });
+    await checkOwner('e2', branch);
+    await checkOwner('e1');
+    await Actions.apply(sdk, rid, name, { parameters, options: { mode: 'VALIDATE_ONLY' } });
+    assert.deepEqual(await writer.load(), before);
+    await Actions.apply(sdk, rid, name, { parameters });
+    await checkOwner('e2');
+    const saved = await writer.load();
+    assert.equal(saved.edits.length, 1);
+    assert.deepEqual(saved.linkEdits ?? [], []);
+    await writer.commit(saved, [], [], [move[1], { ...move[0], type: 'addLink' }]);
+    await assert.rejects(checkOwner('e1'), { statusCode: 409, errorName: 'OntologyLinkAssignmentConflict' });
+    return;
+  }
+  const check = edit ? (url: string, rid: string, token: string, fetcher: typeof fetch) =>
+    assertLinkActions(url, rid, token, fetcher, backed) : assertLinkPivots;
+  await check('https://yataverse.com', rid, token, fetcher);
 }

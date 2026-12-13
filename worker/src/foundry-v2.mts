@@ -1,3 +1,4 @@
+import { MAX_INTERFACE_SCAN_ROWS, restoreSavedLinks, restoreScenarioLinks } from './foundry-saved-links.mts';
 import { actionRequest } from '../../src/osdk/actions.mts';
 import { invalidMediaReadToken, mediaReadTokens } from './foundry-media-read-token.mts';
 import { CIPHER_TEXT_ROUTE, decryptCipherText } from './foundry-cipher-text.mts';
@@ -120,7 +121,6 @@ const directObjectReads = {
   loadLinks: { operation: 'loadLinksByType', read: readBulkObjectLinksRequest },
 } as const;
 const MAX_CACHED_SQL_QUERIES = 64;
-const MAX_INTERFACE_SCAN_ROWS = 50_000;
 const WORKER_FOUNDRY_SQL_LIMITS = Object.freeze({
   maxQueryBytes: 32 * 1024,
   maxScanRows: 50_000,
@@ -1091,7 +1091,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
           const { context } = carView(ontology, { ...scope, edits: scope.baseEdits, linkEdits: scope.baseLinkEdits });
           const cursor = [url.pathname, claims.sub, claims.client_id, ontology.rid, saved.revision,
             scope.snapshot.basisCid, saved.baseRevision, url.searchParams.get('pageSize')];
-          return reply(await readScenarioListing(scenarioList, url, context, saved, cursor, async () => {
+          return reply(await readScenarioListing(scenarioList, url, context, {
+            ...saved, edits: scope.scenarioEdits, linkEdits: scope.scenarioLinkEdits,
+          }, cursor, async () => {
             const current = await publishedCarScope(env, saved.branch, loadSnapshot, ontology);
             return { context: carView(ontology, current).context, basisCid: current.snapshot.basisCid,
               revision: current.revision, objectRevisions: current.objectRevisions };
@@ -1111,7 +1113,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
                 && (base.basisCid !== basis.basisCid || base.baseRevision !== basis.baseRevision)) {
               try {
                 const { context } = carView(ontology, scope);
-                stageCarScenarioEdits(context.store, [...(basis.edits ?? []), ...(basis.linkEdits ?? [])], context);
+                const restored = restoreScenarioLinks(scope.snapshot, scope.branch, { ...basis, ...base });
+                stageCarScenarioEdits(context.store, [...(restored.edits ?? []), ...(restored.linkEdits ?? [])], context);
               } catch (failure) {
                 if (!(failure instanceof StoreError)) throw failure;
                 throw new StoreError(409, 'CONFLICT', 'OntologyScenarioRebaseConflict', {
@@ -1418,7 +1421,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
             });
           }
           const { output, edits, changes, linkEdits } = await plan(scope);
-          if (edits.length || linkEdits.length) await writeback.commit(state, edits, changes, linkEdits, operationId);
+          if (edits.length || linkEdits.length) await writeback.commit(commitBasis(scope, state, edits), edits, changes, linkEdits, operationId);
           return reply(output);
         };
         if (action[3] === 'applyAsync') {
@@ -1435,7 +1438,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         return {
           output, next: {
             ...basis, edits: [...(basis.edits ?? []), ...edits],
-            linkEdits: linkEdits.length ? mergeCarLinkEdits(basis.linkEdits ?? [], linkEdits) : basis.linkEdits,
+            linkEdits: mergeCarLinkEdits(commitBasis(scope, basis, edits).linkEdits ?? [], linkEdits),
           },
         };
       });
@@ -1852,18 +1855,20 @@ async function scenarioCarScope(rid, requestedBranch, env, saved, loadSnapshot, 
   const snapshot = await loadApprovedCar(cid, loadSnapshot, undefined, selection);
   if (snapshot.accessViewScenario) {
     return { snapshot, branchName: snapshot.accessViewBranch?.name, revision: snapshot.accessViewScenario.revision,
-      linkEdits: [...(saved.baseLinkEdits ?? []), ...(saved.linkEdits ?? [])] };
+      linkEdits: snapshot.accessViewLinkEdits };
   }
   requireUnrestrictedSnapshot(snapshot);
   const branch = scenarioBranch(snapshot, saved.branch);
   if (requestedBranch !== undefined && scenarioBranch(snapshot, requestedBranch) !== branch) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'ScenarioBranchMismatch', { branch: requestedBranch });
   }
+  saved = restoreScenarioLinks(snapshot, branch, saved);
   const edits = [...(saved.baseEdits ?? []), ...(saved.edits ?? [])];
   const linkEdits = [...(saved.baseLinkEdits ?? []), ...(saved.linkEdits ?? [])];
   return { snapshot, branch, branchName: branch ? saved.branch : undefined, edits,
     linkEdits, baseEdits: saved.baseEdits, scenarioEdits: saved.edits,
-    baseLinkEdits: saved.baseLinkEdits, scenarioLinkEdits: saved.linkEdits, revision: saved.revision };
+    baseLinkEdits: saved.baseLinkEdits, scenarioLinkEdits: saved.linkEdits, revision: saved.revision,
+    retainedAfter: saved.retainedAfter };
 }
 
 function mainWriteback(env, ontology) {
@@ -1967,13 +1972,22 @@ async function publishedCarScope(env, branchName, loadSnapshot, ontology?, state
   const saved = state ?? await mainWriteback(env, ontology).load();
   if (saved.revision === null) return { ...scope, objectRevisions: {} };
   requireUnrestrictedSnapshot(snapshot);
+  const { store } = carView(ontology, scope).context;
+  const edits = projectMainEdits(store, saved);
+  const restored = restoreSavedLinks(store.model, saved.linkEdits ?? [],
+    () => edits.length ? carView(ontology, { ...scope, edits }).context.store : store);
   return {
     ...scope,
-    edits: projectMainEdits(carView(ontology, scope).context.store, saved),
-    linkEdits: saved.linkEdits,
+    edits: [...edits, ...restored.edits],
+    linkEdits: restored.links,
+    retainedAfter: restored.retainedAfter,
     revision: saved.revision,
     objectRevisions: mainObjectRevisions(saved),
   };
+}
+
+function commitBasis(scope, saved, edits) {
+  return scope.retainedAfter ? { ...saved, linkEdits: scope.retainedAfter(edits) } : saved;
 }
 
 function branchRegistry(snapshot, branch) {
@@ -2170,7 +2184,8 @@ async function runWorkerStagedAction({ binding, bindings, operationId, body, ini
       const { context } = carView(ontology, scope);
       const prepared = transaction.prepareCommit(context, saved);
       try {
-        await writeback.commit(saved, prepared.edits, prepared.changes, prepared.linkEdits, operationId);
+        await writeback.commit(commitBasis(scope, saved, prepared.edits),
+          prepared.edits, prepared.changes, prepared.linkEdits, operationId);
       } catch (failure) {
         if (failure instanceof StoreError && failure.errorName === 'OntologyWritebackRevisionConflict') continue;
         throw failure;
