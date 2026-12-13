@@ -2891,7 +2891,31 @@ function packedFactSource(raw: ReturnType<typeof unpackFrames>, limits: { maxFac
     last = undefined;
     return facts;
   }
-  return { scan, bind, materialize };
+  function* rows() {
+    for (let i = 0; i < index; i++) {
+      const row = rowAt(i);
+      // Do not share a mutable object with subsequent column lookups.
+      rowNumber = -1;
+      last = undefined;
+      yield row;
+    }
+  }
+  return { scan, bind, materialize, rows };
+}
+
+// Bind replay to the original verified object and its unmodified lazy
+// property. Copies, restricted views and overlays must use their own facts.
+const lazyFactRows = new WeakMap<object, {
+  getter: () => unknown;
+  rows: ReturnType<typeof packedFactSource>['rows'];
+}>();
+
+export function snapshotFactRows<T>(snapshot: { facts: T[] }): Iterable<T> {
+  const source = lazyFactRows.get(snapshot);
+  if (source && Object.getOwnPropertyDescriptor(snapshot, 'facts')?.get === source.getter) {
+    return source.rows();
+  }
+  return snapshot.facts;
 }
 
 // A large source should never need both a full array of DAG-CBOR Maps and
@@ -3291,7 +3315,13 @@ export function verifyOntologySnapshot(
         });
       },
     });
-  if (source) defineLazyValue(snapshot, 'facts', source.materialize);
+  if (source) {
+    defineLazyValue(snapshot, 'facts', source.materialize);
+    lazyFactRows.set(snapshot, {
+      getter: Object.getOwnPropertyDescriptor(snapshot, 'facts')!.get!,
+      rows: source.rows,
+    });
+  }
   if (reusable && !prior && verifiedBlocks.get(quadsCid).links?.length === 0) {
     lastVerifiedQuads = { cid: quadsCid, count: quadCount, packedRdf };
   }

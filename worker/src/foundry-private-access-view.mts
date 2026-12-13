@@ -1,6 +1,6 @@
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
-import { factToQuads, projectTables, ROW_AUTO_ID, snapshotPayloadBudget } from '../../src/ontology.mts';
+import { factToQuads, projectTables, ROW_AUTO_ID, snapshotFactRows, snapshotPayloadBudget } from '../../src/ontology.mts';
 import { parseOntologyType } from '../../src/ontology-sql-types.mts';
 import { mediaItemKey, referencedMediaItem } from '../../src/osdk/media-references.mts';
 import { StoreError, pkKey, type PrimaryKey } from '../../src/osdk/store.mts';
@@ -51,7 +51,7 @@ export function projectPrivateAccessView(snapshot: Snapshot, view: PrivateAccess
   const facts: Snapshot['facts'] = [];
   const quads: Snapshot['quads'] = [];
   const mediaItems = new Map();
-  for (const fact of snapshot.facts) {
+  for (const fact of snapshotFactRows(snapshot)) {
     const type = types.get(fact['ontology/type']);
     if (!type || type.key.length !== 1) continue;
     const primaryKey = type.key[0];
@@ -94,8 +94,12 @@ export function projectPrivateAccessView(snapshot: Snapshot, view: PrivateAccess
     ? (objectType: string, primaryKey: unknown, property: string, element?: number) =>
       lookupCellMarkings(markingsByObject.get(pkKey([objectType, primaryKey])), property, element)
     : undefined;
+  // Spreading the original snapshot would eagerly load the source RDF
+  // and facts just to overwrite both. Copy only the other descriptors.
+  const { facts: _facts, quads: _quads, ...metadata } = Object.getOwnPropertyDescriptors(snapshot);
+  const retained = Object.defineProperties({}, metadata) as Omit<Snapshot, 'facts' | 'quads'>;
   const scoped = {
-    ...snapshot, facts, quads, mediaItems, branches: [], datasetTables: undefined, datasetFileChanges: undefined,
+    ...retained, facts, quads, mediaItems, branches: [], datasetTables: undefined, datasetFileChanges: undefined,
     accessViewRevision: revision, accessViewBranch, accessViewScenario, propertyMarkings,
     stats: { ...snapshot.stats, facts: facts.length, quads: quads.length },
   };

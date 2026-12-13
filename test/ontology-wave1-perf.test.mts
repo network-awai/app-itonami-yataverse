@@ -17,6 +17,7 @@ import { cidFor, cidToBytes, cidFromBytes, CODEC_DAG_CBOR } from '../src/cid.mts
 import {
   buildOntologySnapshot,
   ROW_PROVENANCE,
+  snapshotFactRows,
   verifyOntologySnapshot,
   toDagCborSafe,
   fromDagCborSafe,
@@ -1535,4 +1536,66 @@ for (const kind of ['facts', 'quads'] as const) test(`packed ${kind} validates m
     for (let i = 0; i < 2; i++) assert.throws(() => verifyOntologySnapshot(bad, options), expected);
   }
   assert.deepEqual(verifyOntologySnapshot(source.carBytes, options)[kind], baseline[kind]);
+});
+
+test('restricted packed views keep source arrays lazy and only replay the granted projection', async () => {
+  const { parsePrivateAccessView, projectPrivateAccessView } = await import('../worker/src/foundry-private-access-view.mts');
+  const { input, limits: base } = packedFixture();
+  const limits = { ...base, objectPayload: {
+    ...base.objectPayload, factFrames: { ...base.objectPayload.factFrames, thresholdBytes: 1 },
+  } };
+  const data = {
+    ...input,
+    objectTypes: [{ id: 'Screen', key: ['id'], attributes: { id: 'string', label: 'string', detail: 'string' } }],
+    facts: ['a', 'b', 'c'].map(id => ({
+      connectorId: 's', id, label: id === 'b' ? '語'.repeat(400000) : id, detail: 'secret-' + id,
+    })),
+  };
+  const packed = buildOntologySnapshot(data, { limits });
+  const source = verifyOntologySnapshot(packed.carBytes, { limits, reuseVerifiedQuads: true });
+  const eager = buildOntologySnapshot(data);
+  const assertLazy = () => {
+    for (const field of ['facts', 'quads']) assert.equal(typeof Object.getOwnPropertyDescriptor(source, field)?.get, 'function', field);
+  };
+  const grant = { objectType: 'Screen', primaryKey: 'c', properties: ['label'] };
+  const disjunction = [{ conjunctive: ['test-mark'] }];
+  const rows = [{ ...grant, markings: { label: { disjunction } } }, { ...grant, primaryKey: 'a', properties: [] }];
+  const restrict = (snapshot: Parameters<typeof projectPrivateAccessView>[0], allowed: unknown[]) =>
+    projectPrivateAccessView(snapshot, parsePrivateAccessView({ rows: allowed }), 'r1', limits);
+  assertLazy();
+  const empty = restrict(source, []);
+  assert.equal(empty.facts.length, 0);
+  assert.equal(empty.quads.length, 0);
+  assertLazy();
+  const view = restrict(source, rows);
+  const expected = restrict(verifyOntologySnapshot(eager.carBytes), rows);
+  assert.deepEqual(view.facts, expected.facts);
+  assert.deepEqual(view.quads, expected.quads);
+  assert.deepEqual(view.tables.get('screen').rows, expected.tables.get('screen').rows);
+  assert.deepEqual(view.facts.map(row => [row.id, row.label, row.detail]), [['a', null, null], ['c', 'c', null]]);
+  assert.deepEqual(view.propertyMarkings?.('Screen', 'c', 'label'), disjunction);
+  assert.equal(JSON.stringify(view.quads).includes('secret-'), false);
+  assert.deepEqual([...snapshotFactRows(view)], view.facts);
+  assert.throws(() => restrict({ ...view, branches: undefined }, [{ ...grant, primaryKey: 'b' }]), /Unknown access row/);
+  assert.throws(() => restrict(source, [{ ...grant, primaryKey: 'missing' }]), /Unknown access row/);
+  assert.throws(() => restrict(source, [{ ...grant, properties: ['missing'] }]), /Unknown access property/);
+  assert.throws(() => restrict(source, [{ ...grant, markings: { detail: { disjunction } } }]), /requires read permission/);
+  assertLazy();
+  const wide = restrict(source, [{ ...grant, primaryKey: 'b' }]);
+  assert.equal(Reflect.get(wide.facts[0], 'label'), data.facts[1].label);
+  assertLazy();
+
+  const replaced = verifyOntologySnapshot(packed.carBytes, { limits });
+  Object.defineProperty(replaced, 'facts', { get: () => [] });
+  assert.throws(() => restrict(replaced, [grant]), /Unknown access row/);
+  const duplicate = buildOntologySnapshot({ ...data, facts: [...data.facts, data.facts[2]] }, { limits });
+  const repeated = verifyOntologySnapshot(duplicate.carBytes, { limits });
+  assert.throws(() => restrict(repeated, [grant]), /Ambiguous access row/);
+  assert.equal(typeof Object.getOwnPropertyDescriptor(repeated, 'facts')?.get, 'function');
+  // An explicit consumer can edit materialized facts. Never recover the old
+  // source through a cached iterator, even with the very same basis CID.
+  Object.assign(source.facts[2], { label: 'changed' });
+  assert.equal(Reflect.get(restrict(source, [grant]).facts[0], 'label'), 'changed');
+  Object.assign(source.facts[0], { id: 'c' });
+  assert.throws(() => restrict(source, [grant]), /Ambiguous access row/);
 });
