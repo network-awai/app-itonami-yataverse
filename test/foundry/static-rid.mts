@@ -49,3 +49,37 @@ export async function assertRidReads(client: Client) {
   } while (token);
   assert.deepEqual(actual.sort(), expected.sort());
 }
+
+export const batchType = { type: 'object', apiName: 'Batch' } as const;
+export const batchRows = Array.from({ length: 513 }, (_, i) => ({
+  itemId: 'batch.' + i.toString().padStart(4, '0'), label: 'Row ' + i,
+}));
+
+export async function assertBatchReads(client: Client) {
+  const source = await client(batchType).fetchPage({ $includeRid: true, $pageSize: batchRows.length });
+  const ids = source.data.map(row => row.$rid!);
+  assert.equal(new Set(ids).size, batchRows.length);
+  assert.ok(JSON.stringify(ids).length > 32 * 1024);
+  for (const size of [128, 129, ids.length]) {
+    const selected = ids.slice(0, size);
+    for (const typed of [true, false]) {
+      const load = (token?: string) => {
+        const options = { $includeRid: true, $pageSize: 128, $nextPageToken: token } as const;
+        return typed ? client(page).fetchPageByRid(batchType, selected, options)
+          : client(page).fetchPageByRidNoType(selected, options);
+      };
+      const seen: string[] = [];
+      let token: string | undefined;
+      do {
+        const result = await load(token);
+        assert.equal(Number(result.totalCount), size);
+        assert.equal(result.data.length, Math.min(128, size - seen.length));
+        seen.push(...result.data.map(row => row.$rid!));
+        token = result.nextPageToken;
+        assert.equal(Boolean(token), seen.length < size);
+      } while (token);
+      assert.deepEqual(seen, selected);
+    }
+  }
+  return ids;
+}

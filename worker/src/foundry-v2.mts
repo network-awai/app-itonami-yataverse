@@ -36,6 +36,7 @@ import { prepareTextNeighbors, requestEmbeddings, requestEmbeddingTexts, type Qu
 import { adminUserPermissionError, adminUserRoute, readAdminUser } from './foundry-admin-users.mts';
 import { adminMarkingPermissionError, adminMarkingRoute, readAdminMarkings } from './foundry-admin-markings.mts';
 import { androidListingQuery, androidOntologyCatalogs, androidOntologyByIdentifier, androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
+import { supportsObjectSet } from '../../src/osdk/object-set-validation.mts';
 import { carObjectSetSchema } from '../../src/osdk/car-object-sets.mts';
 import { mergeCarLinkEdits, projectCarLinkTables, wireCarLink } from './foundry-car-link-edits.mts';
 import { objectSetRead, queryObjectSet, readAggregateObjectsRequest, readBulkObjectLinksRequest, readCountObjectsRequest, readObjectSetRequest, readSearchObjectsRequest, resolveObjectSetReferences, supportsReadQuery, usesInterfaceObjectSet, validateSearchFields } from './foundry-object-sets.mts';
@@ -1216,6 +1217,11 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       if (staged && wantsSnapshotPage(body)) return unsupportedQuery();
       const readOperation = createTemporary ? 'loadObjectsMultipleObjectTypes' : loadOperation;
       const catalog = !androidOntology && usesSnapshotMetadata(objectSet, snapshotModel(ontology), ontologySnapshot.apiName);
+      // Snapshot metadata can require a separate block read per RID.
+      // Preserve its fan-out bound and the Android catalog's existing limit.
+      if ((catalog || androidOntology) && body.objectSet.type === 'static' && !supportsObjectSet(body.objectSet)) {
+        throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSet');
+      }
       if (catalog && !scope && query.branch !== undefined && query.branch !== 'main' && query.branch !== 'master') return unsupportedQuery();
       const cids = new Set<string>();
       const paginated = !createTemporary && !['aggregate', 'aggregateObjects', 'countObjects', 'loadLinks', 'loadLinksByType'].includes(readOperation);

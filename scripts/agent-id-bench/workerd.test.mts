@@ -19,7 +19,7 @@ import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
 import type { Attachment, AttachmentUpload, CipherText, GeotimeSeriesProperty, Media, MediaUpload, ObjectTypeDefinition, QueryDefinition, TimeSeriesProperty } from '@osdk/api';
 import { assertSubscriptionReplay } from '../../test/foundry/subscription-replay.mts';
 import { assertRidSubscription } from '../../test/foundry/rid-subscription.mts';
-import { assertRidReads, ridRows, ridTypes } from '../../test/foundry/static-rid.mts';
+import { assertBatchReads, assertRidReads, batchRows, batchType, ridRows, ridTypes } from '../../test/foundry/static-rid.mts';
 import { assertLinkRefresh, childIds, largeParent } from '../../test/foundry/link-refresh.mts';
 import { createObjectClient } from '../../src/osdk/object-client.mts';
 import { watchItem } from '../../test/foundry/object-client.mts';
@@ -8175,11 +8175,12 @@ test('official Object Set projections and modifiers preserve typed identities an
 
 test('static RID reads retain fully qualified CAR types and distinct objects across pages', { timeout: 15000 }, async t => {
   const ontology = 'ri.ontology.main.ontology.3d52d69a-f7f3-49a9-a777-cbabf37c0cfe';
+  const names = [...ridTypes, batchType.apiName];
   const snapshot = buildOntologySnapshot({
     id: 'static-rid',
-    objectTypes: ridTypes.map(id => ({ id, key: ['itemId'], attributes: { itemId: 'string', label: 'string' } })),
-    connectors: ridTypes.map((objectType, i) => ({ id: 'items' + i, objectType })),
-    facts: ridTypes.flatMap((name, i) => ridRows(name).map(row => ({ connectorId: 'items' + i, ...row }))),
+    objectTypes: names.map(id => ({ id, key: ['itemId'], attributes: { itemId: 'string', label: 'string' } })),
+    connectors: names.map((objectType, i) => ({ id: 'items' + i, objectType })),
+    facts: names.flatMap((name, i) => (name === batchType.apiName ? batchRows : ridRows(name)).map(row => ({ connectorId: 'items' + i, ...row }))),
   });
   const b2 = fakeB2();
   for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
@@ -8193,5 +8194,30 @@ test('static RID reads retain fully qualified CAR types and distinct objects acr
     FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'rid' }] }),
   }, b2);
   t.after(() => mf.dispose());
-  await assertRidReads(createClient((await mf.ready).origin, ontology, async () => token));
+  const origin = (await mf.ready).origin;
+  const client = createClient(origin, ontology, async () => token);
+  await assertRidReads(client);
+  const ids = await assertBatchReads(client);
+  const post = async (objectSet: unknown, extra = {}) => {
+    const response = await mf.dispatchFetch(origin + '/api/v2/ontologies/' + ontology + '/objectSets/loadObjects', {
+      method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify({ objectSet, select: [], selectV2: [], ...extra }),
+    });
+    await response.arrayBuffer();
+    return response.status;
+  };
+  const large = { type: 'static', objects: ids.slice(0, 129) };
+  assert.equal(await post({ type: 'static', objects: [...large.objects, null] }), 400);
+  assert.equal(await post({ type: 'union', objectSets: [large] }), 400);
+  assert.equal(await post({ type: 'static', objects: ['x'.repeat(1024 * 1024)] }), 413);
+  const repeated = (rid: string, count: number) => ({ type: 'static', objects: Array(count).fill(rid) });
+  assert.equal(await post(repeated(ids[0], 10_000)), 200);
+  assert.equal(await post(repeated(ids[0], 10_001)), 413);
+  const catalog = await client({ type: 'object', apiName: 'OntologySnapshot' } as const).fetchPage({ $includeRid: true });
+  const catalogId = catalog.data[0]?.$rid;
+  assert.ok(catalogId);
+  assert.equal(await post(repeated(catalogId, 129)), 400);
+  const padding = { padding: 'x'.repeat(32 * 1024) };
+  assert.equal(await post({ type: 'base', objectType: batchType.apiName }, padding), 413);
+  assert.equal(await post(large, padding), 413);
 });

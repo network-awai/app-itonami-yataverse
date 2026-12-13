@@ -4,18 +4,21 @@ import test from 'node:test';
 import { createClient } from '@osdk/client';
 import { objectRid, parseObjectRid } from '../../src/osdk/query.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
-import { assertRidReads, ridRows, ridTypes } from '../foundry/static-rid.mts';
+import { assertBatchReads, assertRidReads, batchRows, batchType, ridRows, ridTypes } from '../foundry/static-rid.mts';
 import { deleteProbe } from './load.mts';
 
 test('static RID reads retain fully qualified types and distinct objects across pages', { timeout: 8000 }, async t => {
   const token = randomBytes(32).toString('base64url');
   const base = deleteProbe();
-  const objectTypes = Object.fromEntries(ridTypes.map(apiName => [apiName, { ...base.objectTypes.ProbeItem, apiName }]));
+  const names = [...ridTypes, batchType.apiName];
+  const objectTypes = Object.fromEntries(names.map(apiName => [apiName, { ...base.objectTypes.ProbeItem, apiName }]));
   const model = { ...base, objectTypes, actionTypes: {}, links: [] };
   const server = await startOsdkServer({ models: [model], token, seed: false });
   t.after(() => server.close());
-  server.stores.get(model.id)!.replaceAll(Object.fromEntries(ridTypes.map(name => [name, ridRows(name)])));
-  await assertRidReads(createClient(server.url, model.rid, async () => token));
+  server.stores.get(model.id)!.replaceAll(Object.fromEntries(names.map(name => [name, name === batchType.apiName ? batchRows : ridRows(name)])));
+  const client = createClient(server.url, model.rid, async () => token);
+  await assertRidReads(client);
+  await assertBatchReads(client);
 });
 
 test('RID parsing keeps dots in scalar keys and rejects malformed or foreign identities', () => {

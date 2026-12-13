@@ -1,6 +1,6 @@
 import { supportsProjection } from '../../src/osdk/property-load.mts';
 import { loadBulkObjectLinks, loadObjectLinksPage, loadObjectsPage, parseBulkObjectLinks, type ObjectSetPagination } from '../../src/osdk/object-set-reads.mts';
-import { aggregate, evaluateObjectSet, validateFilterFields, type ReadOntologyStore } from '../../src/osdk/query.mts';
+import { aggregate, evaluateObjectSet, MAX_PAGE_SIZE, validateFilterFields, type ReadOntologyStore } from '../../src/osdk/query.mts';
 import { validateAggregateOptions } from '../../src/osdk/aggregation-validation.mts';
 export { supportsGroup, supportsMetric } from '../../src/osdk/aggregation-validation.mts';
 import { record, supportsObjectSet, supportsWhere } from '../../src/osdk/object-set-validation.mts';
@@ -58,14 +58,32 @@ function supportsLoadOptions(body: Json, operation: ObjectSetOperation): boolean
     && supportsReferenceSigning(body.referenceSigningOptions);
 }
 
-async function readObjectSetJson(request: Request, readBody: ReadBody, limit = 32 * 1024): Promise<unknown> {
+const objectSetBytes = 32 * 1024;
+const bulkBytes = 1024 * 1024;
+
+function directStaticLoad(set: unknown): set is { type: 'static'; objects: string[] } {
+  return record(set) && set.type === 'static' && Array.isArray(set.objects)
+    && set.objects.length <= MAX_PAGE_SIZE && set.objects.every((id: unknown) => typeof id === 'string');
+}
+
+async function readObjectSetJson(request: Request, readBody: ReadBody, mode?: 'bulkLinks' | 'load'): Promise<unknown> {
+  const limit = mode ? bulkBytes : objectSetBytes;
   const bytes = await readBody(request, limit);
   if (!bytes) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
+  let body: unknown;
   try {
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
   }
+  if (mode === 'load' && bytes.length > objectSetBytes) {
+    // Only the direct RID array gets the larger budget. Count the original
+    // bytes outside that array, including padding and unrecognized options.
+    const set = record(body) ? body.objectSet : undefined;
+    const extra = directStaticLoad(set) ? new TextEncoder().encode(JSON.stringify(set.objects)).length - 2 : 0;
+    if (bytes.length - extra > objectSetBytes) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
+  }
+  return body;
 }
 
 function validatePageOptions(body: Json) {
@@ -107,7 +125,7 @@ export async function readCountObjectsRequest(request: Request, url: URL, object
 }
 
 export async function readBulkObjectLinksRequest(request: Request, url: URL, objectType: string, readBody: ReadBody) {
-  const bulkLinks = parseBulkObjectLinks(await readObjectSetJson(request, readBody, 1024 * 1024), url);
+  const bulkLinks = parseBulkObjectLinks(await readObjectSetJson(request, readBody, 'bulkLinks'), url);
   return { bulkLinks, objectSet: { type: 'base', objectType } };
 }
 
@@ -144,8 +162,11 @@ export async function readObjectSetRequest(request: Request, url: URL, operation
   if (operation !== 'createTemporary' && !supportsReadQuery(url)) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
   }
-  const body = await readObjectSetJson(request, readBody);
-  if (!record(body) || !supportsObjectSet(body.objectSet)) {
+  // A flat load resolves in the authorized view. Keep the usual per-node
+  // limit for composed expressions, links, saved definitions and aggregates.
+  const load = operation === 'loadObjects' || operation === 'loadObjectsMultipleObjectTypes';
+  const body = await readObjectSetJson(request, readBody, load ? 'load' : undefined);
+  if (!record(body) || !(supportsObjectSet(body.objectSet) || (load && directStaticLoad(body.objectSet)))) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSet');
   }
   if (operation === 'createTemporary') return body;
