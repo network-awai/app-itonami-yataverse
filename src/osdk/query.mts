@@ -2,6 +2,8 @@
 // pagination for the Foundry Ontology API v2 request shapes that
 // @osdk/client 2.x sends.
 import { createHash } from 'node:crypto';
+import { compareDecimals } from '../ontology-sql-decimal.mts';
+import { longMetric, longOperand, metricValue } from './long-calculations.mts';
 import { parseSqlTimestamp } from '../ontology-sql-datetime.mts';
 import { int64ToJson, parseInt64 } from '../ontology-sql-int64.mts';
 import { withDerivedProperties } from './derived-properties.mts';
@@ -644,6 +646,9 @@ export function propertyMetric(spec: Json, rows: Row[], type: ObjectTypeModel): 
   const field = aggregationField(spec, type);
   const values = rows.map((row) => row[field]).filter((value) => value != null);
   const kind = type.properties[field].dataType.type;
+  if (kind === 'long' && spec.type !== 'exactDistinct' && spec.type !== 'approximateDistinct') {
+    return longMetric(spec.type, values, spec.approximatePercentile);
+  }
   switch (spec.type) {
     case 'exactDistinct': case 'approximateDistinct':
       return new Set(values.map(value => pkKey(kind === 'timestamp' ? parseSqlTimestamp(value)?.toString() ?? value : value))).size;
@@ -709,10 +714,14 @@ function durationBucket(spec: Json, value: unknown, isDate: boolean): string | u
 
 // Compute the lower bound in decimal units so a boundary such as 0.3 / 0.1
 // does not fall into the preceding bucket due to binary rounding.
-function fixedWidthStart(value: number, width: number): number {
-  if (!Number.isFinite(value) || !Number.isFinite(width) || width <= 0) throw bad('UnsupportedAggregation');
-  if (Number.isSafeInteger(value) && Number.isSafeInteger(width)) return Math.floor(value / width) * width;
-  const decimal = (n: number) => {
+function fixedWidthStart(value: number | bigint, width: number): number | string {
+  if ((typeof value === 'number' && !Number.isFinite(value)) || !Number.isFinite(width) || width <= 0) {
+    throw bad('UnsupportedAggregation');
+  }
+  if (typeof value === 'number' && Number.isSafeInteger(value) && Number.isSafeInteger(width)) {
+    return Math.floor(value / width) * width;
+  }
+  const decimal = (n: number | bigint) => {
     const [digits, exp] = n.toString().split('e');
     const fraction = digits.split('.')[1]?.length ?? 0;
     return { units: BigInt(digits.replace('.', '')), power: Number(exp ?? 0) - fraction };
@@ -723,6 +732,13 @@ function fixedWidthStart(value: number, width: number): number {
   const numerator = x.units * 10n ** BigInt(x.power - power);
   const step = w.units * 10n ** BigInt(w.power - power);
   const index = numerator / step - (numerator % step < 0n ? 1n : 0n);
+  if (typeof value === 'bigint') {
+    const units = index * step;
+    if (power === 0) return String(units);
+    const digits = String(units < 0n ? -units : units).padStart(1 - power, '0');
+    const fraction = digits.slice(power).replace(/0+$/, '');
+    return (units < 0n ? '-' : '') + digits.slice(0, power) + (fraction ? '.' + fraction : '');
+  }
   const start = Number(String(index * step) + 'e' + power);
   if (!Number.isFinite(start)) throw bad('UnsupportedAggregation');
   return start;
@@ -734,9 +750,14 @@ function groupKey(spec: Json, row: Row, type: ObjectTypeModel): { skip: boolean;
   const kind = type.properties[field].dataType.type;
   switch (spec.type) {
     case 'exact':
+      if (kind === 'long') {
+        const key = value ?? (spec.includeNullValues ? null : spec.defaultValue);
+        if (key != null) return { skip: false, value: String(longOperand(key)) };
+      }
       if (value == null) return spec.includeNullValues ? { skip: false, value: null } : spec.defaultValue !== undefined ? { skip: false, value: spec.defaultValue } : { skip: true, value };
       return { skip: false, value: kind === 'timestamp' ? parseSqlTimestamp(value)?.toString() ?? value : value };
     case 'fixedWidth': {
+      if (kind === 'long' && value != null) return { skip: false, value: fixedWidthStart(longOperand(value), spec.fixedWidth) };
       if (typeof value !== 'number') return { skip: true, value };
       return { skip: false, value: fixedWidthStart(value, spec.fixedWidth) };
     }
@@ -824,8 +845,11 @@ export function aggregate(result: ObjectSetResult, model: OntologyModel, body: J
   if (ordered >= 0) {
     const direction = String(aggregations[ordered].direction).toUpperCase() === 'DESC' ? -1 : 1;
     data.sort((a, b) => {
-      const x = a.metrics[ordered].value as number;
-      const y = b.metrics[ordered].value as number;
+      const x = a.metrics[ordered].value;
+      const y = b.metrics[ordered].value;
+      if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+      const decimal = compareDecimals(x, y);
+      if (decimal !== undefined) return decimal * direction;
       return x === y ? 0 : (x < y ? -1 : 1) * direction;
     });
   } else {
@@ -859,6 +883,7 @@ export function aggregate(result: ObjectSetResult, model: OntologyModel, body: J
   return {
     accuracy: excludedItems ? 'APPROXIMATE' : 'ACCURATE',
     ...(excludedItems ? { excludedItems } : {}),
-    data: data.map((entry) => ({ group: entry.group, metrics: entry.metrics.filter((m) => m.value !== undefined) })),
+    data: data.map((entry) => ({ group: entry.group, metrics: entry.metrics
+      .filter(m => m.value !== undefined).map(({ name, value }) => ({ name, value: metricValue(value) })) })),
   };
 }

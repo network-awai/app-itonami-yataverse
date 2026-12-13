@@ -3,12 +3,12 @@ import type { createPlatformClient } from '@osdk/client';
 import { OntologyObjectSets, type AggregateObjectSetRequestV2 } from '@osdk/foundry.ontologies';
 
 export const groupedItems = [
-  { itemId: 'a', parentId: 'A', label: 'x', weight: 1 },
-  { itemId: 'b', parentId: 'A', label: 'x', weight: 2 },
-  { itemId: 'c', parentId: 'A', label: 'y', weight: 1 },
-  { itemId: 'd', parentId: 'B', label: 'x', weight: -1 },
-  { itemId: 'e', parentId: 'B', label: 'y', weight: 4 },
-  { itemId: 'f', parentId: 'B', label: 'y', weight: 4 },
+  { itemId: 'a', units: '9007199254740993', parentId: 'A', label: 'x', weight: 1 },
+  { itemId: 'b', units: '2', parentId: 'A', label: 'x', weight: 2 },
+  { itemId: 'c', units: '-9007199254740992', parentId: 'A', label: 'y', weight: 1 },
+  { itemId: 'd', units: '10', parentId: 'B', label: 'x', weight: -1 },
+  { itemId: 'e', units: '20', parentId: 'B', label: 'y', weight: 4 },
+  { itemId: 'f', units: '30', parentId: 'B', label: 'y', weight: 4 },
 ];
 
 export async function assertGroupedItems(platform: ReturnType<typeof createPlatformClient>, ontology: string) {
@@ -19,6 +19,20 @@ export async function assertGroupedItems(platform: ReturnType<typeof createPlatf
   const run = (groupBy: AggregateObjectSetRequestV2['groupBy'], accuracy: AggregateObjectSetRequestV2['accuracy'] = 'ALLOW_APPROXIMATE') =>
     OntologyObjectSets.aggregate(platform, ontology, { objectSet, groupBy, aggregation: [count], accuracy });
 
+  const metrics = await OntologyObjectSets.aggregate(platform, ontology, {
+    objectSet, groupBy: [parent], aggregation: [
+      { type: 'sum', name: 'sum', field: 'units' },
+      { type: 'avg', name: 'mean', field: 'units' },
+      { type: 'min', name: 'min', field: 'units' },
+      { type: 'max', name: 'max', field: 'units' },
+    ],
+  });
+  assert.deepEqual(metrics.data.map(row => row.metrics.map(metric => metric.value)), [
+    ['3', '1', '-9007199254740992', '9007199254740993'], ['60', '20', '10', '30'],
+  ]);
+  const buckets = await run([{ type: 'fixedWidth', field: 'units', fixedWidth: 10 }]);
+  assert.deepEqual(buckets.data.map(row => row.group.units).sort(),
+    ['-9007199254741000', '0', '10', '20', '30', '9007199254740990']);
   const full = await run([parent, { ...label, maxGroupCount: 2 }], 'REQUIRE_ACCURATE');
   assert.equal(full.accuracy, 'ACCURATE');
   assert.equal(full.excludedItems ?? 0, 0);

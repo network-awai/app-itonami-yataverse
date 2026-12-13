@@ -2466,7 +2466,7 @@ test('official SDK groups Object Sets and reports exclusions across Workerd CAR 
   const snapshot = buildOntologySnapshot({
     id: 'grouped-probes',
     objectTypes: [{ id: 'ProbeItem', key: ['itemId'],
-      attributes: { itemId: 'string', parentId: 'string', label: 'string', weight: 'integer' } }],
+      attributes: { itemId: 'string', parentId: 'string', label: 'string', weight: 'integer', units: 'long' } }],
     connectors: [{ id: 'items', objectType: 'ProbeItem' }],
     facts: groupedItems.map(row => ({ connectorId: 'items', ...row })),
   });
