@@ -121,6 +121,7 @@ export async function readPrivateOntologySnapshot(env: PrivateSnapshotSettings, 
     throw unavailable();
   }
   for (const blockCid of snapshot.blocks.keys()) assertReadable(blockCid, env);
+  if (snapshot.packedRdf) assertReadable(snapshot.packedRdf.contentCid, env);
   if (snapshot.parentBasisCid) assertReadable(snapshot.parentBasisCid, env);
   if (!grant.view) return snapshot;
   const revision = accessViewRevision(env.FOUNDRY_PRIVATE_SNAPSHOTS)!;

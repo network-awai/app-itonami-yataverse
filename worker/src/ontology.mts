@@ -19,13 +19,13 @@
 // closure matching verifyOntologySnapshot), enforces READ_DENY_CIDS 451 / 503 fail-closed
 // across every route (including seeded & stateless CARs), and enforces strict DoS bounds.
 
+import { WORKER_SNAPSHOT_LIMITS } from '../../src/osdk/snapshot-limits.mts';
 import crypto from 'node:crypto';
 import { parseCid, CODEC_DAG_CBOR, SHA2_256 } from '../../src/cid.mts';
 import { verifyWritableBlock } from '../../src/block.mts';
 import { DagCborError } from '../../src/dag-cbor.mts';
 import { CarError } from '../../src/car.mts';
 import {
-  DEFAULT_LIMITS as ONTOLOGY_LIMITS,
   ONTOLOGY_SNAPSHOT_SCHEMA,
   checkOntologyFacts,
   checkSnapshotBudget,
@@ -58,36 +58,7 @@ export const SNAPSHOT_CACHE_MAX_ENTRIES = 8;
 export const SNAPSHOT_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 const DAG_CBOR_CT = 'application/vnd.ipld.dag-cbor';
 
-/** Hard upper bounds for unauthenticated public Worker requests (callers can only tighten). */
-export const WORKER_SNAPSHOT_LIMITS = Object.freeze({
-  maxObjectTypes: 128,
-  maxConnectors: 128,
-  maxFacts: 10_000,
-  maxQuads: 50_000,
-  maxJoins: 64,
-  maxJoinedRows: 25_000,
-  maxBranches: 32,
-  maxBranchEdits: 512,
-  maxBlocks: 64,
-  maxBytes: 8 * 1024 * 1024,
-});
-
-// Foundry reads resolve deployment-pinned CIDs and enforce their source's access boundary.
-// Permit multiple 10,000-object pages within the ontology format limits.
-// Keep public reads, Dataset rows and file changes at their existing limits.
-export const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({
-  ...WORKER_SNAPSHOT_LIMITS,
-  maxOntologyFacts: ONTOLOGY_LIMITS.maxFacts,
-  // Deployment-pinned object snapshots may carry a large RDF projection.
-  // The block budget excludes bounded CAR framing for encrypted reads.
-  objectPayload: Object.freeze({
-    // Bound decoded source facts independently of per-query work.
-    maxOntologyFacts: 100_000,
-    maxBytes: ONTOLOGY_LIMITS.maxBytes,
-    maxQuads: ONTOLOGY_LIMITS.maxQuads,
-    framingBytes: 4096,
-  }),
-});
+export { FOUNDRY_SNAPSHOT_LIMITS, WORKER_SNAPSHOT_LIMITS } from '../../src/osdk/snapshot-limits.mts';
 
 export const WORKER_SQL_LIMITS = Object.freeze({
   maxQueryBytes: 8 * 1024,
@@ -246,7 +217,7 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
     // Recheck admission limits for this route so
     // public and Foundry reads can share verified blocks without sharing limits.
     const budget = snapshotPayloadBudget(limits, cached.snapshot.blockCids);
-    checkSnapshotBudget(budget, cached.bytes, cached.quadCount);
+    checkSnapshotBudget(budget, cached.bytes, cached.quadCount, cached.packedRdf);
     checkOntologyFacts(cached.snapshot.facts.length, limits, budget);
     if (metaOut) metaOut.cache = 'hit';
     return cached.snapshot;
@@ -307,8 +278,13 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
     limits,
     preverified,
   });
+  const packedRdf = snapshot.packedRdf && { ...snapshot.packedRdf };
+  if (packedRdf) {
+    assertCidsAllowed([packedRdf.contentCid], storeCtx);
+    deniedCheckCids.push(packedRdf.contentCid);
+  }
   cacheSet(cacheKey, {
-    snapshot,
+    snapshot, packedRdf,
     quadCount: snapshot.stats.quads,
     bytes: totalBytes,
     allCids: [cid, ...deniedCheckCids],

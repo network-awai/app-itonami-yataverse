@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { sealPrivateOntologyCar } from '../../src/osdk/private-ontology-car.mts';
-import { FOUNDRY_SNAPSHOT_LIMITS } from '../../worker/src/ontology.mts';
+import { FOUNDRY_SNAPSHOT_LIMITS } from '../../src/osdk/snapshot-limits.mts';
 
 const [ontologyRid, input, output] = process.argv.slice(2);
 if (!ontologyRid || !input || !output || process.argv.length !== 5) {

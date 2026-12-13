@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { FOUNDRY_SNAPSHOT_LIMITS } from './osdk/snapshot-limits.mts';
 import path from 'node:path';
 import readline from 'node:readline';
 import { createHash } from 'node:crypto';
@@ -88,19 +89,19 @@ const USAGE = `yataverse — CLI for the yataverse bytes plane (formerly kotobas
   yataverse asset-did-index <jsonl|-> [--domain host] [--summary file]
                                        stream unique CID DIDs and bind input/index hashes
   yataverse ontology schema            print Semantic UI noun.verb ontology operation catalog & schemas
-  yataverse ontology build <spec.json|-> [-o snapshot.car]
+  yataverse ontology build <spec.json|-> [-o snapshot.car] [--foundry]
                                        build & verify canonical DAG-CBOR IPLD ontology snapshot (CARv1)
-  yataverse ontology verify <snapshot.car|-> [--basis <cid>]
+  yataverse ontology verify <snapshot.car|-> [--basis <cid>] [--foundry]
                                        verify CAR ontology snapshot CIDs, DAG-CBOR, closure & provenance
-  yataverse ontology inspect <snapshot.car|-> [--basis <cid>]
+  yataverse ontology inspect <snapshot.car|-> [--basis <cid>] [--foundry]
                                        inspect object types, connectors, tables, joins & CID links
-  yataverse ontology graph <snapshot.car|-> [--format json|dag-cbor] [-o out] [--basis <cid>]
+  yataverse ontology graph <snapshot.car|-> [--format json|dag-cbor] [-o out] [--basis <cid>] [--foundry]
                                        export canonical layered graph (nodes, edges, layers, joins, coverage)
-  yataverse ontology sql <snapshot.car|-> --query "<SQL>" [--basis <cid>] [--jurisdiction J] [--max-scan N] [--max-rows N]
+  yataverse ontology sql <snapshot.car|-> --query "<SQL>" [--basis <cid>] [--jurisdiction J] [--max-scan N] [--max-rows N] [--foundry]
                                        run bounded read-only SQL SELECT on a pinned ontology snapshot
-  yataverse ontology sparql <snapshot.car|-> (--query "<SPARQL>" | --algebra-edn "<EDN>") [--basis <cid>] [--jurisdiction J]
+  yataverse ontology sparql <snapshot.car|-> (--query "<SPARQL>" | --algebra-edn "<EDN>") [--basis <cid>] [--jurisdiction J] [--foundry]
                                        run bounded read-only SPARQL query/EDN algebra on a pinned snapshot
-  yataverse ontology view <snapshot.car|-> [--format html|svg|json] [-o out] [--basis <cid>]
+  yataverse ontology view <snapshot.car|-> [--format html|svg|json] [-o out] [--basis <cid>] [--foundry]
                                        render Semantic UI Ontology Viewer (HTML, SVG, or JSON viewModel)
   yataverse status                     how this machine is configured (names only, no secrets)
   yataverse config init [--url U] [--read-url U] [--prefix P] [--tenant-id t_..] [--storage S]
@@ -272,7 +273,7 @@ async function publishRun(client, leaseEnv, statusEnv, evidenceBytes) {
 }
 
 function flags(argv) {
-  const out = { _: [] };
+  const out = { _: [], foundry: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '-o') out.o = argv[++i];
@@ -280,6 +281,7 @@ function flags(argv) {
     else if (a === '--allow-bearer-token' || a === '--allow-bearer') out.allowBearerToken = true
     else if (a === '--print') out.print = true
     else if (a === '--yes') out.yes = true;
+    else if (a === '--foundry') out.foundry = true;
     else if (a.startsWith('--')) out[a.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = argv[++i];
     else out._.push(a);
   }
@@ -327,13 +329,14 @@ export async function main(argv, { stdout = process.stdout, stderr = process.std
       }
       case 'ontology': {
         const [sub, target] = f._;
+        const snapshotOptions = f.foundry ? { limits: FOUNDRY_SNAPSHOT_LIMITS } : {};
         if (sub === 'schema') {
           out(getOntologySchema());
           return 0;
         }
         if (sub === 'build') {
           const spec = JSON.parse(readInput(target).toString('utf8'));
-          const snap = buildOntologySnapshot(spec);
+          const snap = buildOntologySnapshot(spec, snapshotOptions);
           if (f.o) fs.writeFileSync(f.o, snap.carBytes);
           out({
             basisCid: snap.basisCid,
@@ -348,14 +351,14 @@ export async function main(argv, { stdout = process.stdout, stderr = process.std
         }
         if (sub === 'verify') {
           const carBytes = readInput(target);
-          const snap = verifyOntologySnapshot(carBytes, { expectedBasisCid: f.basis ?? null });
+          const snap = verifyOntologySnapshot(carBytes, { ...snapshotOptions, expectedBasisCid: f.basis ?? null });
           const res = await invokeOntologyOperation('ontology.verify', { basisCid: snap.basisCid }, { snapshot: snap });
           out(res);
           return 0;
         }
         if (sub === 'inspect') {
           const carBytes = readInput(target);
-          const snap = verifyOntologySnapshot(carBytes, { expectedBasisCid: f.basis ?? null });
+          const snap = verifyOntologySnapshot(carBytes, { ...snapshotOptions, expectedBasisCid: f.basis ?? null });
           const res = await invokeOntologyOperation('ontology.inspect', { basisCid: snap.basisCid }, { snapshot: snap });
           out(res);
           return 0;
@@ -363,7 +366,7 @@ export async function main(argv, { stdout = process.stdout, stderr = process.std
         if (sub === 'graph') {
           const format = f.format ?? 'json';
           const carBytes = readInput(target);
-          const snap = verifyOntologySnapshot(carBytes, { expectedBasisCid: f.basis ?? null });
+          const snap = verifyOntologySnapshot(carBytes, { ...snapshotOptions, expectedBasisCid: f.basis ?? null });
           if (format === 'dag-cbor') {
             const graph = buildOntologyGraph(snap);
             const { cid, bytes } = encodeOntologyGraphDagCbor(graph);
@@ -402,7 +405,7 @@ export async function main(argv, { stdout = process.stdout, stderr = process.std
         if (sub === 'sql') {
           if (!f.query) { stderr.write('yataverse: ontology sql needs --query "<SQL>"\n'); return 2; }
           const carBytes = readInput(target);
-          const snap = verifyOntologySnapshot(carBytes, { expectedBasisCid: f.basis ?? null });
+          const snap = verifyOntologySnapshot(carBytes, { ...snapshotOptions, expectedBasisCid: f.basis ?? null });
           const limits = {};
           const maxScan = parsePositiveIntFlag(f.maxScan, '--max-scan');
           const maxRows = parsePositiveIntFlag(f.maxRows, '--max-rows');
@@ -424,7 +427,7 @@ export async function main(argv, { stdout = process.stdout, stderr = process.std
             return 2;
           }
           const carBytes = readInput(target);
-          const snap = verifyOntologySnapshot(carBytes, { expectedBasisCid: f.basis ?? null });
+          const snap = verifyOntologySnapshot(carBytes, { ...snapshotOptions, expectedBasisCid: f.basis ?? null });
           const limits = {};
           const maxScan = parsePositiveIntFlag(f.maxScan, '--max-scan');
           const maxRows = parsePositiveIntFlag(f.maxRows, '--max-rows');
@@ -443,7 +446,7 @@ export async function main(argv, { stdout = process.stdout, stderr = process.std
         if (sub === 'view') {
           const format = f.format ?? 'html';
           const carBytes = readInput(target);
-          const snap = verifyOntologySnapshot(carBytes, { expectedBasisCid: f.basis ?? null });
+          const snap = verifyOntologySnapshot(carBytes, { ...snapshotOptions, expectedBasisCid: f.basis ?? null });
           const res = await invokeOntologyOperation('ontology.view', {
             basisCid: f.basis ?? snap.basisCid,
             format,

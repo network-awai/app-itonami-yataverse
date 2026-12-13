@@ -1,3 +1,4 @@
+import { FOUNDRY_SNAPSHOT_LIMITS as foundryLimits } from '../src/osdk/snapshot-limits.mts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -784,4 +785,97 @@ test('encrypted snapshot pages only open authorized ranges and publish the manif
   await assert.rejects(fetchPage(), { errorName: 'SnapshotPaginationUnavailable' });
   assert.equal(writes, 2);
   assert.deepEqual([...records.keys()].map(key => key.split('/').length), [3]);
+});
+
+function packedFixture() {
+  const limits = { ...foundryLimits, objectPayload: {
+    ...foundryLimits.objectPayload, maxQuads: Number(foundryLimits.objectPayload.maxQuads),
+    packed: { ...foundryLimits.objectPayload.packed, maxLegacyQuads: 1 },
+  } };
+  const input = {
+    id: 'rdf-source', connectors: [{ id: 's', objectType: 'Screen' }],
+    objectTypes: [{ id: 'Screen', key: ['id'], attributes: { id: 'string' } }],
+    facts: [{ connectorId: 's', id: 'x' }],
+    quads: [{ subject: 'urn:extra', predicate: 'urn:test', object: { '@value': 'ことば', '@language': 'ja' }, graph: 'urn:graph' }],
+    jsonLd: { '@id': 'urn:jsonld', 'urn:score': 13.42 },
+  };
+  return { limits, input, source: buildOntologySnapshot(input, { limits }), original: buildOntologySnapshot(input) };
+}
+
+test('packed RDF preserves the canonical block and checks read policy even on cache hits', async () => {
+  const { loadSnapshotFromStore } = await import('../worker/src/ontology.mts');
+  const { limits, input, source, original } = packedFixture();
+  assert.equal(buildOntologySnapshot(input, { limits: foundryLimits }).basisCid, original.basisCid);
+  assert.equal(source.packedRdf?.contentCid, original.blockCids.quads);
+  assert.equal(source.stats.quads, 6);
+  assert.throws(() => verifyOntologySnapshot(source.carBytes), /invalid-quads-block/);
+  const mixed = buildOntologySnapshot({ ...input, datasetFileChanges: { data: [{ path: 'a', deleted: true }] } }, { limits });
+  assert.equal(mixed.packedRdf, undefined);
+  const verify = (profile: typeof limits) => verifyOntologySnapshot(source.carBytes, { limits: profile, reuseVerifiedQuads: true });
+  const checked = verify(limits);
+  assert.deepEqual(checked.quads, original.quads);
+  assert.deepEqual(verify(limits).tables.get('ontology_quads').rows, original.tables.get('ontology_quads').rows);
+  const fewer = { ...limits, objectPayload: { ...limits.objectPayload, maxQuads: 5 } };
+  const smaller = { ...limits, objectPayload: { ...limits.objectPayload, packed: { ...limits.objectPayload.packed, maxBytes: 1 } } };
+  assert.throws(() => verify(fewer), /maxQuads/);
+  assert.throws(() => verify(smaller), /expanded RDF bytes/);
+  assert.throws(() => buildOntologySnapshot(input, { limits: smaller }), /expanded RDF bytes/);
+  let denied = true;
+  let reads = 0;
+  const store = {
+    hasStore: true, storeScope: 'packed-rdf',
+    readDenied: (cid: string) => denied && cid === original.blockCids.quads ? [451, 'rdf-denied'] : undefined,
+    async readPublicBlock(cid: string) { reads++; return { bytes: source.blocks.get(cid) }; },
+  };
+  const load = (profile = limits) => loadSnapshotFromStore(source.basisCid, store, profile);
+  await assert.rejects(load(), /rdf-denied/);
+  denied = false;
+  assert.deepEqual((await load()).quads, original.quads);
+  const before = reads;
+  await assert.rejects(load(fewer), /maxQuads/);
+  await assert.rejects(load(smaller), /expanded RDF bytes/);
+  denied = true;
+  await assert.rejects(load(), /rdf-denied/);
+  assert.equal(reads, before);
+});
+
+test('packed RDF rejects malformed frames and invalid inner blocks even with recomputed outer CIDs', async () => {
+  const { encodeCarV1 } = await import('../src/car.mts');
+  const { deflateRawSync } = await import('node:zlib');
+  const { limits, source, original } = packedFixture();
+  function modified(edit: (doc: Map<string, unknown>) => void) {
+    const doc = decodeDagCbor(source.blocks.get(source.blockCids.quads)).value;
+    const root = decodeDagCbor(source.blocks.get(source.basisCid)).value;
+    assert.ok(doc instanceof Map && root instanceof Map);
+    edit(doc);
+    const bytes = encodeDagCbor(doc);
+    const cid = cidFor(bytes, CODEC_DAG_CBOR);
+    root.set('quads', { cid: cidToBytes(cid) });
+    const rootBytes = encodeDagCbor(root);
+    const rootCid = cidFor(rootBytes, CODEC_DAG_CBOR);
+    return encodeCarV1([rootCid], [
+      { cid: rootCid, bytes: rootBytes }, { cid, bytes },
+      ...source.blockList.filter(b => b.cid !== source.basisCid && b.cid !== source.blockCids.quads),
+    ]);
+  }
+  for (const [field, value] of [
+    ['schema', 'unknown'], ['version', 2n], ['size', 1n], ['size', 0n],
+    ['frames', []], ['frames', [new Uint8Array([255])]], ['frames', ['bad']],
+    ['contentCid', original.blockCids.facts], ['extra', { cid: cidToBytes(original.blockCids.facts) }],
+  ] as const) {
+    assert.throws(() => verifyOntologySnapshot(modified(doc => doc.set(field, value)), { limits }), /invalid-quads-block/);
+  }
+  for (const key of ['bad-row', 'hidden-link', 'nested']) {
+    const inner = decodeDagCbor(original.blocks.get(original.blockCids.quads)).value;
+    assert.ok(inner instanceof Map);
+    if (key === 'bad-row') inner.get('quads').push(null);
+    if (key === 'hidden-link') inner.set('other', { cid: cidToBytes(original.blockCids.facts) });
+    const raw = key === 'nested' ? source.blocks.get(source.blockCids.quads) : encodeDagCbor(inner);
+    const car = modified(doc => {
+      doc.set('size', BigInt(raw.length));
+      doc.set('frames', [deflateRawSync(raw)]);
+      doc.set('contentCid', cidFor(raw, CODEC_DAG_CBOR));
+    });
+    assert.throws(() => verifyOntologySnapshot(car, { limits }), /invalid-quad/);
+  }
 });

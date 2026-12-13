@@ -8337,7 +8337,7 @@ test('official Object Set projections and modifiers preserve typed identities an
 
 // Share the RDF subject in the 50,001-case to isolate the query limit
 // from byte and quad limits. OSDK primary keys remain distinct.
-for (const count of [10_001, 20_001, 50_001]) test(`authenticated object iteration reads ${count} base facts without widening public or Dataset limits`, { timeout: 60000 }, async t => {
+for (const count of [10_001, 20_001, 60_000]) test(`authenticated object iteration reads ${count} base facts without widening public or Dataset limits`, { timeout: 60000 }, async t => {
   const { FOUNDRY_SNAPSHOT_LIMITS: limits } = await import('../../worker/src/ontology.mts');
   const ontology = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
   const origin = 'https://yataverse.com';
@@ -8351,10 +8351,16 @@ for (const count of [10_001, 20_001, 50_001]) test(`authenticated object iterati
     id: 'pages', ...(count > 20_000 ? { baseIri: 'urn:p:' } : {}),
     connectors: [{ id: 's', objectType: 'Screen' }],
     objectTypes: [{ id: 'Screen', key: ['id'], attributes: count > 20_000 ? { id: 'string' } : { id: 'string', label: 'string' } }],
-    facts: ids.map(id => ({ connectorId: 's', id, ...(count > 20_000 ? { iri: count > 50_000 ? 'urn:group' : 'urn:' + id } : { label: 'item' }) })),
+    facts: ids.map(id => ({ connectorId: 's', id, ...(count > 20_000 ? { iri: 'urn:' + id } : { label: 'item' }) })),
   }, { limits });
   assert.ok(snapshot.stats.quads > 50_000);
-  assert.ok(snapshot.carBytes.length > 8 * 1024 * 1024);
+  if (count > 50_000) {
+    assert.equal(snapshot.stats.quads, count * 4);
+    assert.ok(snapshot.packedRdf && snapshot.packedRdf.size > limits.objectPayload.maxBytes);
+    assert.ok(snapshot.carBytes.length < limits.objectPayload.maxBytes);
+  } else {
+    assert.ok(snapshot.carBytes.length > 8 * 1024 * 1024);
+  }
   const settings = {
     MAX_BLOCK_BYTES: String(16 * 1024 * 1024), FOUNDRY_ONTOLOGY_RID: ontology,
     FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'pages' }] }),
