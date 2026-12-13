@@ -38,6 +38,12 @@ export const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({
     // One section for all source blocks, another only for the dedicated
     // packed RDF block. A raw snapshot still fits in a single section.
     maxSectionBytes: Number(ONTOLOGY_LIMITS.maxBytes),
+    // Use independent frames only for sources that could not previously
+    // be published. Never inflate the whole facts block into a buffer.
+    factFrames: Object.freeze({
+      thresholdBytes: Number(ONTOLOGY_LIMITS.maxBytes),
+      maxBytes: 2 * ONTOLOGY_LIMITS.maxBytes,
+    }),
     maxBytes: 2 * ONTOLOGY_LIMITS.maxBytes,
     maxQuads: Math.floor(expandedBytes / minimumRowBytes),
     packed: Object.freeze({ maxBytes: expandedBytes, maxLegacyQuads: ONTOLOGY_LIMITS.maxQuads }),

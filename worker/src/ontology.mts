@@ -29,6 +29,7 @@ import {
   ONTOLOGY_SNAPSHOT_SCHEMA,
   checkOntologyFacts,
   checkSnapshotBudget,
+  checkPackedFacts,
   checkSnapshotStorage,
   snapshotPayloadBudget,
   fromDagCborSafe,
@@ -107,23 +108,25 @@ function cacheGet(key) {
 }
 
 function cacheSet(key, entry) {
-  if (entry.bytes > SNAPSHOT_CACHE_MAX_BYTES) return;
+  // Charge the logical source as well as the retained compressed bytes.
+  entry.weight = entry.bytes + (entry.packedFacts?.size ?? 0);
+  if (entry.weight > SNAPSHOT_CACHE_MAX_BYTES) return;
   const existing = snapshotCache.get(key);
   if (existing) {
-    snapshotCacheBytes -= existing.bytes;
+    snapshotCacheBytes -= existing.weight;
     snapshotCache.delete(key);
   }
   while (
     snapshotCache.size > 0
-    && (snapshotCache.size >= SNAPSHOT_CACHE_MAX_ENTRIES || snapshotCacheBytes + entry.bytes > SNAPSHOT_CACHE_MAX_BYTES)
+    && (snapshotCache.size >= SNAPSHOT_CACHE_MAX_ENTRIES || snapshotCacheBytes + entry.weight > SNAPSHOT_CACHE_MAX_BYTES)
   ) {
     const oldestKey = snapshotCache.keys().next().value;
     const oldest = snapshotCache.get(oldestKey);
     snapshotCache.delete(oldestKey);
-    snapshotCacheBytes -= oldest.bytes;
+    snapshotCacheBytes -= oldest.weight;
   }
   snapshotCache.set(key, entry);
-  snapshotCacheBytes += entry.bytes;
+  snapshotCacheBytes += entry.weight;
 }
 
 export function clearSnapshotCache() {
@@ -220,6 +223,7 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
     const budget = snapshotPayloadBudget(limits, cached.snapshot.blockCids);
     checkSnapshotStorage(budget, cached.bytes, cached.projectionBytes);
     checkSnapshotBudget(budget, cached.bytes, cached.quadCount, cached.packedRdf);
+    checkPackedFacts(budget, cached.packedFacts);
     checkOntologyFacts(cached.snapshot.facts.length, limits, budget);
     if (metaOut) metaOut.cache = 'hit';
     return cached.snapshot;
@@ -284,13 +288,18 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
     limits,
     preverified,
   });
+  const packedFacts = snapshot.packedFacts && { ...snapshot.packedFacts };
+  if (packedFacts) {
+    assertCidsAllowed([packedFacts.contentCid], storeCtx);
+    deniedCheckCids.push(packedFacts.contentCid);
+  }
   const packedRdf = snapshot.packedRdf && { ...snapshot.packedRdf };
   if (packedRdf) {
     assertCidsAllowed([packedRdf.contentCid], storeCtx);
     deniedCheckCids.push(packedRdf.contentCid);
   }
   cacheSet(cacheKey, {
-    snapshot, packedRdf,
+    snapshot, packedRdf, packedFacts,
     projectionBytes: packedRdf ? projectionBytes : 0,
     quadCount: snapshot.stats.quads,
     bytes: totalBytes,

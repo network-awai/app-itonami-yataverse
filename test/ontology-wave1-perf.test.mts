@@ -1118,20 +1118,74 @@ test('packed RDF rejects malformed frames and invalid inner blocks even with rec
   }
 });
 
-test('packed RDF streams a multi-frame term and verifies the final frame before cache admission', async () => {
+test('large sources preserve canonical facts, cache charges and inner CID policy', async () => {
+  const { loadSnapshotFromStore } = await import('../worker/src/ontology.mts');
+  const { limits, input } = packedFixture();
+  const data = { ...input, facts: [{ ...input.facts[0], label: 's'.repeat(8192) }] };
+  const legacy = buildOntologySnapshot(data, { limits });
+  const raw = legacy.blocks.get(legacy.blockCids.facts).length;
+  const section = [...legacy.blocks].reduce((n, [cid, b]) => n + (cid === legacy.blockCids.quads ? 0 : b.length), 0);
+  const profile = (thresholdBytes: number, maxBytes = raw) => ({
+    ...limits, objectPayload: { ...limits.objectPayload, factFrames: { thresholdBytes, maxBytes } },
+  });
+  assert.deepEqual(buildOntologySnapshot(data, { limits: profile(section) }).carBytes, legacy.carBytes);
+  const exact = profile(section - 1);
+  const saved = buildOntologySnapshot(data, { limits: exact });
+  assert.equal(saved.packedFacts?.contentCid, legacy.blockCids.facts);
+  assert.equal(saved.packedFacts?.size, raw);
+  assert.ok(saved.blocks.get(saved.blockCids.facts).length < raw);
+  assert.deepEqual(verifyOntologySnapshot(legacy.carBytes, { limits: exact }).facts, legacy.facts);
+  const restored = verifyOntologySnapshot(saved.carBytes, { limits: exact });
+  assert.deepEqual(restored.facts, legacy.facts);
+  assert.deepEqual(restored.quads, legacy.quads);
+  assert.throws(() => verifyOntologySnapshot(saved.carBytes), /invalid-facts-block|invalid-quads-block/);
+  const short = profile(section - 1, raw - 1);
+  assert.throws(() => buildOntologySnapshot(data, { limits: short }), /expanded facts bytes/);
+  assert.throws(() => verifyOntologySnapshot(saved.carBytes, { limits: short }), /expanded facts bytes/);
+  const mixed = buildOntologySnapshot({ ...data, datasetTables: {} }, { limits: exact });
+  assert.equal(mixed.packedFacts, undefined);
+  let denied = true;
+  let reads = 0;
+  const store = {
+    hasStore: true, storeScope: 'packed-facts',
+    readDenied: (cid: string) => denied && cid === legacy.blockCids.facts ? [451, 'facts-denied'] : undefined,
+    async readPublicBlock(cid: string) { reads++; return { bytes: saved.blocks.get(cid) }; },
+  };
+  const load = (policy = exact) => loadSnapshotFromStore(saved.basisCid, store, policy);
+  clearSnapshotCache();
+  await assert.rejects(load(), /facts-denied/);
+  denied = false;
+  await assert.rejects(load(short), /expanded facts bytes/);
+  assert.equal(getSnapshotCacheStats().entries, 0);
+  assert.deepEqual((await load()).facts, legacy.facts);
+  assert.equal(getSnapshotCacheStats().bytes, [...saved.blocks.values()].reduce((n, b) => n + b.length, raw));
+  const before = reads;
+  await assert.rejects(load(short), /expanded facts bytes/);
+  denied = true;
+  await assert.rejects(load(), /facts-denied/);
+  assert.equal(reads, before);
+  clearSnapshotCache();
+});
+
+for (const kind of ['facts', 'quads'] as const) test(`packed ${kind} validates multi-frame values and final frames before cache admission`, async () => {
   const { encodeCarV1 } = await import('../src/car.mts');
   const { deflateRawSync } = await import('node:zlib');
-  const { input, limits } = packedFixture();
+  const { input, limits: base } = packedFixture();
+  const limits = { ...base, objectPayload: {
+    ...base.objectPayload, factFrames: { ...base.objectPayload.factFrames, thresholdBytes: 1 },
+  } };
   const text = 'あ🦊'.repeat(310_000);
-  const data = { ...input, quads: [{ subject: 'urn:large', predicate: 'urn:text', object: { '@value': text, '@language': 'ja' } }] };
+  const data = kind === 'facts' ? { ...input, facts: [{ ...input.facts[0], label: text }, { ...input.facts[0], id: 'last' }] }
+    : { ...input, quads: [{ subject: 'urn:large', predicate: 'urn:text', object: { '@value': text, '@language': 'ja' } }] };
   const source = buildOntologySnapshot(data, { limits });
   const baseline = buildOntologySnapshot(data);
-  assert.equal(source.packedRdf?.contentCid, baseline.blockCids.quads);
+  const packed = kind === 'facts' ? source.packedFacts : source.packedRdf;
+  assert.equal(packed?.contentCid, baseline.blockCids[kind]);
   const options = { limits, reuseVerifiedQuads: true };
   const valid = verifyOntologySnapshot(source.carBytes, options);
-  assert.deepEqual(valid.quads, baseline.quads);
+  assert.deepEqual(valid[kind], baseline[kind]);
   function changed(mode: 'tail' | 'hash' | 'row' | 'links' | 'length' | 'short' | 'oversize') {
-    const doc = decodeDagCbor(source.blocks.get(source.blockCids.quads)).value;
+    const doc = decodeDagCbor(source.blocks.get(source.blockCids[kind])).value;
     const root = decodeDagCbor(source.blocks.get(source.basisCid)).value;
     assert.ok(doc instanceof Map && root instanceof Map);
     const frames = doc.get('frames');
@@ -1140,13 +1194,14 @@ test('packed RDF streams a multi-frame term and verifies the final frame before 
     if (mode === 'length') doc.set('size', doc.get('size') + 1n);
     if (mode === 'short') doc.set('size', doc.get('size') - 1n);
     if (mode === 'oversize') frames[0] = deflateRawSync(new Uint8Array(1024 * 1024 + 1));
-    if (mode === 'hash') doc.set('contentCid', baseline.blockCids.facts);
+    if (mode === 'hash') doc.set('contentCid', baseline.blockCids.registry);
     if (mode === 'row' || mode === 'links') {
-      const inner = decodeDagCbor(baseline.blocks.get(baseline.blockCids.quads)).value;
+      const inner = decodeDagCbor(baseline.blocks.get(baseline.blockCids[kind])).value;
       assert.ok(inner instanceof Map);
-      const rows = inner.get('quads');
-      if (mode === 'row') rows.push(null);
-      else rows.push(new Map([...rows[0], ['extra', { cid: cidToBytes(baseline.blockCids.facts) }]]));
+      const rows = inner.get(kind);
+      if (mode === 'row' && kind === 'facts') rows.at(-1).set('ontology/source', 'unregistered');
+      else if (mode === 'row') rows.push(null);
+      else rows.push(new Map([...rows[0], ['extra', { cid: cidToBytes(baseline.blockCids.registry) }]]));
       const raw = encodeDagCbor(inner);
       doc.set('size', BigInt(raw.length));
       doc.set('contentCid', cidFor(raw, CODEC_DAG_CBOR));
@@ -1156,17 +1211,19 @@ test('packed RDF streams a multi-frame term and verifies the final frame before 
     }
     const bytes = encodeDagCbor(doc);
     const cid = cidFor(bytes, CODEC_DAG_CBOR);
-    root.set('quads', { cid: cidToBytes(cid) });
+    root.set(kind, { cid: cidToBytes(cid) });
     const rootBytes = encodeDagCbor(root);
     const rootCid = cidFor(rootBytes, CODEC_DAG_CBOR);
     return encodeCarV1([rootCid], [
       { cid: rootCid, bytes: rootBytes }, { cid, bytes },
-      ...source.blockList.filter(b => b.cid !== source.basisCid && b.cid !== source.blockCids.quads),
+      ...source.blockList.filter(b => b.cid !== source.basisCid && b.cid !== source.blockCids[kind]),
     ]);
   }
   for (const mode of ['tail', 'hash', 'row', 'links', 'length', 'short', 'oversize'] as const) {
     const bad = changed(mode);
-    for (let i = 0; i < 2; i++) assert.throws(() => verifyOntologySnapshot(bad, options), /invalid-quad/);
+    const expected = kind === 'quads' ? /invalid-quad/
+      : mode === 'row' ? /fact-provenance-invalid/ : /invalid-facts-block/;
+    for (let i = 0; i < 2; i++) assert.throws(() => verifyOntologySnapshot(bad, options), expected);
   }
-  assert.deepEqual(verifyOntologySnapshot(source.carBytes, options).quads, baseline.quads);
+  assert.deepEqual(verifyOntologySnapshot(source.carBytes, options)[kind], baseline[kind]);
 });

@@ -2244,29 +2244,14 @@ function encodeBlock(payload) {
   return { cid, bytes };
 }
 
-// Keep only one DAG-CBOR-safe row at a time for object-only snapshots.
-// The canonical fact block remains uncompressed and byte-identical.
-function encodeFactsBlock(facts: object[], budget: PayloadBudget) {
+// Keep the existing CID whenever the original source section fits. The
+// writer threshold is independent of any tighter caller admission limits.
+function encodeFactsBlock(facts: object[], budget: PayloadBudget, overhead: number) {
   const doc = { schema: ONTOLOGY_FACTS_SCHEMA, version: 1, facts };
-  if (!budget.packed) return encodeBlock(doc);
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  encodeDagCborChunks(doc, {
-    array: facts,
-    prepare: row => toDagCborSafe(row, 2),
-    write(chunk) {
-      size += chunk.length;
-      checkSnapshotStorage(budget, size);
-      chunks.push(chunk.slice());
-    },
-  });
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return { cid: cidFor(bytes, CODEC_DAG_CBOR), bytes };
+  if (!budget.packed) return { block: encodeBlock(doc), packed: undefined };
+  const policy = budget.factFrames;
+  return encodeFrames(doc, facts, budget, 'facts',
+    policy ? policy.thresholdBytes - overhead : Infinity, false, policy?.maxBytes ?? sectionLimit(budget));
 }
 
 function defineLazyValue(target: object, name: string, load: () => unknown) {
@@ -2409,7 +2394,6 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   if (registry.sharedPropertyTypes) Object.assign(registryPayload, { sharedPropertyTypes: registry.sharedPropertyTypes });
   if (registry.actionTypes) registryPayload.actionTypes = registry.actionTypes;
   const registryBlock = encodeBlock(registryPayload);
-  const factsBlock = encodeFactsBlock(normalizedFacts, budget);
   const joinsBlock = encodeBlock({
     schema: ONTOLOGY_JOINS_SCHEMA,
     version: 1,
@@ -2458,8 +2442,9 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     id,
     baseIri,
     registry: { cid: cidToBytes(registryBlock.cid) },
-    facts: { cid: cidToBytes(factsBlock.cid) },
-    quads: { cid: cidToBytes(factsBlock.cid) }, // size placeholder only
+    // All DAG-CBOR child CIDs have the same width. Replace these after sizing.
+    facts: { cid: cidToBytes(registryBlock.cid) },
+    quads: { cid: cidToBytes(registryBlock.cid) },
     joins: { cid: cidToBytes(joinsBlock.cid) },
     stats,
   };
@@ -2485,8 +2470,11 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   if (sqlFunctionsBlock) blockListRaw.push(sqlFunctionsBlock);
   if (datasetTablesBlock) blockListRaw.push(datasetTablesBlock);
   if (datasetFilesBlock) blockListRaw.push(datasetFilesBlock);
-  const fixed = registryBlock.bytes.length + factsBlock.bytes.length + encodeBlock(rootPayload).bytes.length
+  const overhead = registryBlock.bytes.length + encodeBlock(rootPayload).bytes.length
     + blockListRaw.reduce((sum, block) => sum + block.bytes.length, 0);
+  const { block: factsBlock, packed: packedFacts } = encodeFactsBlock(normalizedFacts, budget, overhead);
+  rootPayload.facts = { cid: cidToBytes(factsBlock.cid) };
+  const fixed = overhead + factsBlock.bytes.length;
   // Keep the old raw-to-packed threshold and therefore existing CIDs.
   // Final accounting below uses distinct CIDs, not the size estimate.
   const { block: quadsBlock, packedRdf } = encodeQuadBlock(allQuads, budget, sectionLimit(budget) - fixed);
@@ -2545,6 +2533,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     ...(datasetFilesBlock ? { datasetFileChanges } : {}),
     stats,
     ...(packedRdf ? { packedRdf } : {}),
+    ...(packedFacts ? { packedFacts } : {}),
   };
   defineLazyCarBytes(snapshot, rootBlock.cid, blockList);
   const deferQuadRows = !Array.isArray(allQuads);
@@ -2589,6 +2578,7 @@ export function ontologySnapshotRootLinks(root) {
 
 type PayloadBudget = {
   maxBytes: number; maxQuads: number; maxOntologyFacts?: number; framingBytes?: number; maxSectionBytes?: number;
+  factFrames?: { maxBytes: number; thresholdBytes: number };
   packed?: { maxBytes: number; maxLegacyQuads: number };
 };
 type ReadBudget = PayloadBudget & { objectPayload?: PayloadBudget & { framingBytes: number } };
@@ -2625,7 +2615,7 @@ export function snapshotCarLimit(limits: ReadBudget): number {
   return Math.min(objects.maxBytes, sections * sectionLimit(objects)) + objects.framingBytes;
 }
 
-export function checkSnapshotBudget(budget: PayloadBudget, bytes: number, quads: number, packed?: PackedRdf) {
+export function checkSnapshotBudget(budget: PayloadBudget, bytes: number, quads: number, packed?: PackedBlock) {
   if (bytes > budget.maxBytes) bad('limit-exceeded', `maxBytes (${budget.maxBytes})`);
   if (packed && (!budget.packed || packed.size > budget.packed.maxBytes)) bad('limit-exceeded', 'expanded RDF bytes');
   const maximum = !packed && budget.packed ? Math.min(budget.maxQuads, budget.packed.maxLegacyQuads) : budget.maxQuads;
@@ -2634,14 +2624,15 @@ export function checkSnapshotBudget(budget: PayloadBudget, bytes: number, quads:
 
 // Store the original canonical block, including explicit quads and JSON-LD.
 // The inner CID is an integrity commitment, not an external DAG link.
+const PACKED_FACTS_SCHEMA = 'yataverse.ontology.facts.deflate/v1';
 const PACKED_QUADS_SCHEMA = 'yataverse.ontology.quads.deflate/v1';
-const QUAD_FRAME_BYTES = 1024 * 1024;
-const MAX_QUAD_ROW_BYTES = 64 * QUAD_FRAME_BYTES;
-type PackedRdf = { contentCid: string; size: number };
+const BLOCK_FRAME_BYTES = 1024 * 1024;
+const MAX_QUAD_ROW_BYTES = 64 * BLOCK_FRAME_BYTES;
+type PackedBlock = { contentCid: string; size: number };
 
-function containsQuadLink(value: unknown): boolean {
+function containsBlockLink(value: unknown): boolean {
   if (!value || typeof value !== 'object' || value instanceof Uint8Array) return false;
-  return ('cid' in value && value.cid instanceof Uint8Array) || Object.values(value).some(containsQuadLink);
+  return ('cid' in value && value.cid instanceof Uint8Array) || Object.values(value).some(containsBlockLink);
 }
 
 // All root child links use the same fixed-width CID format. Size the root
@@ -2650,19 +2641,26 @@ function encodeQuadBlock(quads: QuadSequence, budget: PayloadBudget, available: 
   const doc = { schema: ONTOLOGY_QUADS_SCHEMA, version: 1, quads };
   const policy = budget.packed;
   if (!policy) return { block: encodeBlock(doc), packedRdf: undefined };
+  const { block, packed } = encodeFrames(doc, quads, budget, 'quads', available,
+    quads.length > policy.maxLegacyQuads, policy.maxBytes);
+  return { block, packedRdf: packed };
+}
 
+function encodeFrames(doc: object, rows: Iterable<unknown> & { length: number }, budget: PayloadBudget,
+  kind: 'facts' | 'quads', available: number, force: boolean, maximum: number) {
+  const rdf = kind === 'quads';
   const hash = createHash('sha256');
   const frames: Uint8Array[] = [];
   const pending: Uint8Array[] = [];
-  let frame = new Uint8Array(QUAD_FRAME_BYTES);
+  let frame = new Uint8Array(BLOCK_FRAME_BYTES);
   let used = 0;
   let size = 0;
   let compressed = 0;
-  let pack = quads.length > policy.maxLegacyQuads;
+  let pack = force;
   function compress(bytes: Uint8Array) {
     const part = deflateRawSync(bytes, { level: 6 });
     compressed += part.length;
-    checkSnapshotStorage(budget, compressed, compressed);
+    checkSnapshotStorage(budget, compressed, rdf ? compressed : 0);
     frames.push(part);
   }
   function flush() {
@@ -2674,11 +2672,12 @@ function encodeQuadBlock(quads: QuadSequence, budget: PayloadBudget, available: 
 
   let linked = false;
   encodeDagCborChunks(doc, {
-    array: quads,
-    maxRowBytes: MAX_QUAD_ROW_BYTES,
+    array: rows,
+    maxRowBytes: rdf ? MAX_QUAD_ROW_BYTES : DEFAULT_LIMITS.maxBytes,
     prepare(row) {
-      linked ||= containsQuadLink(row);
-      return toDagCborSafe(row, 2);
+      const prepared = toDagCborSafe(row, 2);
+      linked ||= containsBlockLink(prepared);
+      return prepared;
     },
     write(chunk) {
       size += chunk.length;
@@ -2687,7 +2686,7 @@ function encodeQuadBlock(quads: QuadSequence, budget: PayloadBudget, available: 
         for (const bytes of pending) compress(bytes);
         pending.length = 0;
       }
-      if (pack && size > policy.maxBytes) bad('limit-exceeded', 'expanded RDF bytes');
+      if ((pack || !rdf) && size > maximum) bad('limit-exceeded', rdf ? 'expanded RDF bytes' : 'expanded facts bytes');
       hash.update(chunk);
       for (let start = 0; start < chunk.length;) {
         const n = Math.min(frame.length - used, chunk.length - start);
@@ -2696,7 +2695,7 @@ function encodeQuadBlock(quads: QuadSequence, budget: PayloadBudget, available: 
         start += n;
         if (used === frame.length) {
           flush();
-          if (!pack) frame = new Uint8Array(QUAD_FRAME_BYTES);
+          if (!pack) frame = new Uint8Array(BLOCK_FRAME_BYTES);
         }
       }
     },
@@ -2707,55 +2706,78 @@ function encodeQuadBlock(quads: QuadSequence, budget: PayloadBudget, available: 
     const bytes = new Uint8Array(size);
     let at = 0;
     for (const part of pending) { bytes.set(part, at); at += part.length; }
-    return { block: { cid, bytes }, packedRdf: undefined };
+    return { block: { cid, bytes }, packed: undefined };
   }
-  if (linked) bad('invalid-quads-block', 'cannot pack linked RDF');
-  const packedRdf = { size, contentCid: cid };
-  const block = encodeBlock({ schema: PACKED_QUADS_SCHEMA, version: 1, ...packedRdf, frames });
-  return { block, packedRdf };
+  if (linked) bad(rdf ? 'invalid-quads-block' : 'invalid-facts-block', 'cannot pack linked content');
+  const packed = { size, contentCid: cid };
+  const block = encodeBlock({ schema: rdf ? PACKED_QUADS_SCHEMA : PACKED_FACTS_SCHEMA, version: 1, ...packed, frames });
+  return { block, packed };
 }
 
-function unpackQuadBlock(value: unknown, budget: PayloadBudget) {
-  if (!budget.packed || !(value instanceof Map) || value.get('schema') !== PACKED_QUADS_SCHEMA
-      || value.get('version') !== 1n || value.size !== 5) return bad('invalid-quads-block', 'expected RDF block');
+export function checkPackedFacts(budget: PayloadBudget, packed?: PackedBlock) {
+  if (packed && (!budget.packed || !budget.factFrames || packed.size > budget.factFrames.maxBytes)) {
+    bad('limit-exceeded', 'expanded facts bytes');
+  }
+}
+
+function unpackFrames(value: unknown, budget: PayloadBudget, kind: 'facts' | 'quads') {
+  const rdf = kind === 'quads';
+  const code = rdf ? 'invalid-quads-block' : 'invalid-facts-block';
+  if (!budget.packed || !(value instanceof Map) || value.get('schema') !== (rdf ? PACKED_QUADS_SCHEMA : PACKED_FACTS_SCHEMA)
+      || value.get('version') !== 1n || value.size !== 5) return bad(code, 'unexpected packed block');
   const size = Number(value.get('size'));
   const contentCid = value.get('contentCid');
   const frames = value.get('frames');
   if (typeof value.get('size') !== 'bigint' || typeof contentCid !== 'string'
       || !Number.isSafeInteger(size) || size < 1 || !Array.isArray(frames)
-      || frames.length !== Math.ceil(size / QUAD_FRAME_BYTES)) return bad('invalid-quads-block', 'invalid framing');
-  const packed: PackedRdf = Object.freeze({ size, contentCid });
-  checkSnapshotBudget(budget, 0, 0, packed);
+      || frames.length !== Math.ceil(size / BLOCK_FRAME_BYTES)) return bad(code, 'invalid framing');
+  const packed: PackedBlock = Object.freeze({ size, contentCid });
+  if (rdf) checkSnapshotBudget(budget, 0, 0, packed);
+  else checkPackedFacts(budget, packed);
   const hash = createHash('sha256');
   let index = 0;
   const source = {
     size,
     // Keep the old whole-block ceiling for a single row or metadata.
-    maxValueBytes: MAX_QUAD_ROW_BYTES,
+    maxValueBytes: rdf ? MAX_QUAD_ROW_BYTES : DEFAULT_LIMITS.maxBytes,
     rejectLinks: true,
     next(): Uint8Array {
-      const expected = Math.min(QUAD_FRAME_BYTES, size - index * QUAD_FRAME_BYTES);
+      const expected = Math.min(BLOCK_FRAME_BYTES, size - index * BLOCK_FRAME_BYTES);
       const frame = frames[index++];
-      if (!(frame instanceof Uint8Array)) throw new OntologyError('invalid-quads-block', 'expected compressed bytes');
+      if (!(frame instanceof Uint8Array)) throw new OntologyError(code, 'expected compressed bytes');
       try {
         // workerd can reject a valid partial frame when the zlib ceiling
         // equals its exact length (e.g. 339,769 bytes). Bound inflation to
         // one frame, then require the exact declared size before hashing.
-        const decoded = inflateRawSync(frame, { maxOutputLength: QUAD_FRAME_BYTES });
+        const decoded = inflateRawSync(frame, { maxOutputLength: BLOCK_FRAME_BYTES });
         if (decoded.length !== expected) throw new Error('incorrect frame size');
         hash.update(decoded);
         return decoded;
       } catch {
-        throw new OntologyError('invalid-quads-block', 'invalid compressed frame');
+        throw new OntologyError(code, 'invalid compressed frame');
       }
     },
   };
   function finish() {
     if (index !== frames.length || cidForDigest(hash.digest(), CODEC_DAG_CBOR) !== contentCid) {
-      bad('invalid-quads-block', 'invalid RDF content');
+      bad(code, 'invalid packed content');
     }
   }
   return { source, packed, finish };
+}
+
+function verifyFrameContent(raw: ReturnType<typeof unpackFrames>, visitor: ArrayVisitor, code: string) {
+  // Exactly one layer. The canonical inner block must have the declared
+  // digest and no hidden graph edges. Always validate even the final row.
+  try {
+    const decoded = decodeDagCborChunks(raw.source, visitor);
+    raw.finish();
+    if (decoded.links?.length) bad(code, 'unexpected inner links');
+    return { error: null, codec: CODEC_DAG_CBOR, value: decoded.value, links: [] };
+  } catch (e) {
+    if (e instanceof DagCborError) bad(code, e.message);
+    throw e;
+  }
 }
 
 // A large source should never need both a full array of DAG-CBOR Maps and
@@ -2763,23 +2785,31 @@ function unpackQuadBlock(value: unknown, budget: PayloadBudget) {
 function verifyFactsBlock(cid: string, bytes: Uint8Array, limits: { maxFacts: number }, budget: PayloadBudget) {
   const facts: unknown[] = [];
   let seenArray = false;
-  const entry = verifyWritableBlock(cid, bytes, {
+  const visitor: ArrayVisitor = {
     field: 'facts',
     checkLength(length) {
       checkOntologyFacts(length, limits, budget);
       seenArray = true;
     },
     visit(value) { facts.push(fromDagCborSafe(value, 2)); },
-  });
+  };
+  let entry = verifyWritableBlock(cid, bytes, visitor);
   if (entry.error) bad('invalid-block', cid + ': ' + entry.error);
+  let packedFacts: PackedBlock | undefined;
+  if (!seenArray && budget.factFrames) {
+    if (entry.links?.length) return bad('invalid-facts-block', 'unexpected frame links');
+    const raw = unpackFrames(entry.value, budget, 'facts');
+    packedFacts = raw.packed;
+    entry = verifyFrameContent(raw, visitor, 'invalid-facts-block');
+  }
   if (!seenArray) return bad('invalid-facts-block', cid);
-  return { entry, facts };
+  return { entry, facts, packedFacts };
 }
 
 // Validate each RDF term even when a private request only needs the count.
 // Rows requested later are decoded from the current request's verified bytes.
 function verifyQuadBlock(cid: string, bytes: Uint8Array, budget: PayloadBudget, retain: boolean | 'unpacked') {
-  let packedRdf: PackedRdf | undefined;
+  let packedRdf: PackedBlock | undefined;
   const rows: ReturnType<typeof normalizeQuad>[] = [];
   let count: number | undefined;
   const visitor: ArrayVisitor = {
@@ -2797,19 +2827,9 @@ function verifyQuadBlock(cid: string, bytes: Uint8Array, budget: PayloadBudget, 
   if (entry.error) bad('invalid-block', cid + ': ' + entry.error);
   if (count === undefined && budget.packed) {
     if (entry.links?.length) return bad('invalid-quads-block', 'unexpected frame links');
-    const raw = unpackQuadBlock(entry.value, budget);
+    const raw = unpackFrames(entry.value, budget, 'quads');
     packedRdf = raw.packed;
-    // Exactly one layer. The canonical inner block must have the declared
-    // digest and no hidden graph edges. Always validate even the final row.
-    try {
-      const decoded = decodeDagCborChunks(raw.source, visitor);
-      raw.finish();
-      if (decoded.links?.length) bad('invalid-quads-block', 'unexpected inner links');
-      entry = { error: null, codec: CODEC_DAG_CBOR, value: decoded.value, links: [] };
-    } catch (e) {
-      if (e instanceof DagCborError) bad('invalid-quads-block', e.message);
-      throw e;
-    }
+    entry = verifyFrameContent(raw, visitor, 'invalid-quads-block');
   }
   if (count === undefined) return bad('invalid-quads-block', cid);
   return { entry, rows, count, packedRdf };
@@ -2822,7 +2842,7 @@ function deferQuadBlock(snapshot: object, cid: string, bytes: Uint8Array, budget
 
 // One validation result per isolate. A CID identifies immutable bytes, never an
 // authorization decision. Retain no decrypted rows, block buffers or key material.
-let lastVerifiedQuads: { cid: string; count: number; packedRdf?: PackedRdf } | undefined;
+let lastVerifiedQuads: { cid: string; count: number; packedRdf?: PackedBlock } | undefined;
 
 /**
  * Verify an IPLD DAG-CBOR ontology snapshot from a CARv1/CARv2 buffer, a Map<cid, bytes>, or [{cid, bytes}].
@@ -2922,6 +2942,7 @@ export function verifyOntologySnapshot(
   }
   const streamFacts = budget !== limits && dedicatedBlock(factsCid) && !preverified?.has(factsCid);
   let streamedFacts: unknown[] | undefined;
+  let packedFacts: PackedBlock | undefined;
   // Only decrypted CAR readers opt in. Never accept a validation result from
   // caller-supplied preverified entries or apply it to another block role.
   const reusable = reuseVerifiedQuads && carLength > 0 && !preverified && budget !== limits
@@ -2942,6 +2963,7 @@ export function verifyOntologySnapshot(
       const result = verifyFactsBlock(cid, bytes, limits, budget);
       verifiedBlocks.set(cid, result.entry);
       streamedFacts = result.facts;
+      packedFacts = result.packedFacts;
       continue;
     }
     verifyEntry(cid, bytes, cid === quadsCid ? budget : undefined, retain);
@@ -3116,6 +3138,7 @@ export function verifyOntologySnapshot(
     facts: factsDoc.facts,
     quads,
     ...(packedRdf ? { packedRdf } : {}),
+    ...(packedFacts ? { packedFacts } : {}),
     joinMappings,
     ...(branches ? { branches } : {}),
     ...(attachments ? { attachments } : {}),
