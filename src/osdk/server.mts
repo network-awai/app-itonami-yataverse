@@ -48,7 +48,8 @@ import {
   ontologyQueryExecution, parseStreamingQueryRequest, queryNotFound, requireStreamingQueryPreview,
   selectOntologyQueryVersion, selectStreamingQuery, type OntologyQuerySelection,
 } from './streaming-query.mts';
-import { StagedOntologyTransaction } from './staged-transaction.mts';
+import { isInterfaceLinkRule } from './interface-link-actions.mts';
+import { StagedOntologyTransaction, planDirectedLink, type LinkEdit } from './staged-transaction.mts';
 import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
 import { metadataOptions, metadataSelection, ontologyFullMetadata, selectedQueryMetadata } from './ontology-metadata.mts';
 import { fullMetadata, linkTypeSide, objectNotFoundParameters, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
@@ -1427,6 +1428,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedStagedActionScope');
       }
       const linkChanges: PairEdit[] = [];
+      const foreignLinks: LinkEdit[] = [];
+      const returnedLinks = () => [...linkChanges.map(edit => wirePair(model, edit)), ...foreignLinks];
       const executeActions = (requests: ActionArguments[], validateOnly = false, operationId?: string) => {
         const plan: GraphPlan = function* (read) {
           const existingRids = new Set<string>();
@@ -1443,7 +1446,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             }, (rule, values) => ({
               type: rule.type, relationRid: rule.relationRid,
               sourceKey: values[rule.sourceParameter] as PrimaryKey, targetKey: values[rule.targetParameter] as PrimaryKey,
-            }));
+            }), ({ link, sourceKey, targetKey, type }) => {
+              if (execution) allowStagedLink(execution.binding, link.sourceType, link.apiName);
+              return planDirectedLink(store, read, link, sourceKey, targetKey, type === 'addLink', foreignLinks);
+            });
             for (const edit of edits) {
               if ('relationRid' in edit) {
                 if (execution) {
@@ -1484,7 +1490,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         }
         if (validation.result === 'INVALID') return [200, { validation }];
         if (body.options?.mode === 'VALIDATE_ONLY') {
-          if (action.rules.some(rule => rule.type === 'applyScenario' || rule.type === 'addLink' || rule.type === 'deleteLink')) executeActions([checked], true);
+          if (action.rules.some(rule => isInterfaceLinkRule(rule) || rule.type === 'applyScenario' || rule.type === 'addLink' || rule.type === 'deleteLink')) executeActions([checked], true);
           return [200, { validation }];
         }
         if (staged) {
@@ -1505,7 +1511,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           }
         }
         const changes = executeActions([checked], false, operationId);
-        const edits = editsResponse(changes, body.options?.returnEdits, linkChanges.map(edit => wirePair(model, edit)));
+        const edits = editsResponse(changes, body.options?.returnEdits, returnedLinks());
         return [200, { validation, ...(edits ? { edits } : {}) }];
       };
       if (asyncAction) {
@@ -1534,7 +1540,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         return checked;
       });
       const changes = executeActions(validated);
-      const edits = editsResponse(changes, body.options?.returnEdits, linkChanges.map(edit => wirePair(model, edit)));
+      const edits = editsResponse(changes, body.options?.returnEdits, returnedLinks());
       return [200, edits ? { edits } : {}];
     }
     throw new HttpError(get || post ? 404 : 405, get || post ? 'NOT_FOUND' : 'METHOD_NOT_ALLOWED', get || post ? 'RouteNotFound' : 'MethodNotAllowed');

@@ -38,6 +38,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { CLOUD_ITONAMI_ORG, checkNamespace, crossOntologyOverlaps, importClosure, operationMapEntries, residentFindings, validateIr, type Finding } from '../../src/osdk/acceptance.mts';
+import { isInterfaceLinkRule } from '../../src/osdk/interface-link-actions.mts';
+import { interfaceScopes } from '../../src/osdk/interface-sets.mts';
+import { traverse } from '../../src/osdk/query.mts';
+import type { OntologyStore } from '../../src/osdk/store.mts';
 import { makerNamespace } from '../../src/osdk/maker-namespace.mts';
 import { backupStores } from '../../src/osdk/backup.mts';
 import { actionInterfaceName, parseResidentProfile, projectResident, type OntologyModel, type ResidentProfile } from '../../src/osdk/model.mts';
@@ -230,9 +234,39 @@ function paramsFor(model: OntologyModel, actionName: string, objects: Map<string
   return params;
 }
 
-interface SmokeOptions { model: OntologyModel; baseUrl: string; token: string; execute: boolean; count: () => Promise<Record<string, number>> }
+// A successful no-op does not demonstrate persistence. Select a real
+// transition on synthetic rows using the graph left by previous actions.
+function sampleLinkChange(store: OntologyStore, name: string, params: Json) {
+  const { model } = store;
+  const action = model.actionTypes[name];
+  const rule = action.rules[0];
+  if (action.rules.length !== 1 || !isInterfaceLinkRule(rule)) return;
+  const scope = interfaceScopes(model, model.interfaces ?? []).find(item => item.type.apiName === rule.interfaceType);
+  const mappings = scope?.linkMappings.get(rule.interfaceLink);
+  const target = action.parameters[rule.targetParameter];
+  for (const [from, sides] of mappings ?? []) {
+    const allowed = action.parameters[rule.sourceParameter].allowedValues;
+    if (allowed && !allowed.includes(from)) continue;
+    for (const link of sides) {
+      const to = link.targetType;
+      if ((target.allowedValues && !target.allowedValues.includes(to)) || sides.filter(side => side.targetType === to).length !== 1) continue;
+      const key = model.objectTypes[to].primaryKey;
+      for (const row of store.all(from)) {
+        const present = new Set(traverse(store, link, row).map(peer => peer[key]));
+        const peer = store.all(to).find(other => present.has(other[key]) === (rule.type === 'deleteInterfaceLink'));
+        if (!peer) continue;
+        params[rule.sourceParameter] = { objectTypeApiName: from, primaryKeyValue: row[model.objectTypes[from].primaryKey] };
+        const ref = { objectTypeApiName: to, primaryKeyValue: peer[key] };
+        params[rule.targetParameter] = target.dataType.type === 'array' ? [ref] : ref;
+        return;
+      }
+    }
+  }
+}
 
-async function smoke({ model, baseUrl, token, execute, count }: SmokeOptions) {
+interface SmokeOptions { synthetic?: OntologyStore; model: OntologyModel; baseUrl: string; token: string; execute: boolean; count: () => Promise<Record<string, number>> }
+
+async function smoke({ synthetic, model, baseUrl, token, execute, count }: SmokeOptions) {
   const client = createClient(baseUrl, model.rid, async () => token);
   const objects = new Map<string, Json[]>();
   const listed: Record<string, number> = {};
@@ -246,6 +280,7 @@ async function smoke({ model, baseUrl, token, execute, count }: SmokeOptions) {
   const unique = randomBytes(4).toString('hex');
   for (const name of Object.keys(model.actionTypes)) {
     const params = paramsFor(model, name, objects, allowed[name] ?? {}, `${unique}-${name}`);
+    if (synthetic) sampleLinkChange(synthetic, name, params);
     const meta: Json = await (await fetch(new URL(`api/v2/ontologies/${model.rid}/actionTypes/${name}`, baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`), { headers: { authorization: `Bearer ${token}` } })).json();
     const result: Json = { action: name, rid: meta.rid, params: Object.keys(params) };
     const before = await count();
@@ -296,7 +331,7 @@ async function inProcessSmoke(model: OntologyModel) {
   const token = randomBytes(32).toString('hex');
   const server = await startOsdkServer({ models: [model], token, dataDir, seed: true, port: 0, profile: 'full' });
   try {
-    return await smoke({ model, baseUrl: server.url, token, execute: true, count: storeCount(model, server.stores.get(model.id)!) });
+    return await smoke({ model, synthetic: server.stores.get(model.id)!, baseUrl: server.url, token, execute: true, count: storeCount(model, server.stores.get(model.id)!) });
   } finally {
     await server.close();
     rmSync(dataDir, { recursive: true, force: true });

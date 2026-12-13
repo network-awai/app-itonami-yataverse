@@ -1,3 +1,4 @@
+import { isInterfaceLinkRule } from './interface-link-actions.mts';
 import { isInterfaceActionRule, isLinkActionRule, type ActionTypeModel, type OntologyModel, type WireDataType } from './model.mts';
 import { linkTypeRid, objectTypeRid } from './object-wire.mts';
 import { record } from './object-set-validation.mts';
@@ -130,7 +131,7 @@ function compileWhere(where: unknown, model: OntologyModel | undefined, fuzzy: b
         return ({ action }) => {
           if (!apiName || !action) return 0;
           const affects = action.rules.some(rule => rule.type === 'applyScenario' ? rule.objectTypes.includes(apiName)
-            : !isInterfaceActionRule(rule) && !isLinkActionRule(rule) && rule.objectType === apiName);
+            : !isInterfaceActionRule(rule) && !isLinkActionRule(rule) && !isInterfaceLinkRule(rule) && rule.objectType === apiName);
           return Number(affects || (type === 'inputObjectTypeRid'
             && Object.values(action.parameters).some(parameter => referencesType(parameter.dataType, apiName))));
         };

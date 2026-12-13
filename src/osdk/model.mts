@@ -7,7 +7,8 @@
 import type { ParameterArraySize } from '@osdk/foundry.ontologies';
 import type { InterfaceDeclaration } from './interface-sets.mts';
 import { bindMakerLinks } from './maker-links.mts';
-import { interfaceHierarchy } from './interface-inheritance.mts';
+import { makerLinkRule, type InterfaceLinkRule } from './interface-link-actions.mts';
+import { inheritedMembers, interfaceHierarchy } from './interface-inheritance.mts';
 import { checkSharedType, sharedTypeClasses, type SharedCatalog } from './shared-properties.mts';
 import { interfaceFieldName } from './interface-field.mts';
 import { datetimeConstraint } from './action-datetime.mts';
@@ -109,7 +110,7 @@ export function actionInterfaceName(type: WireDataType | undefined): string | un
     ? element.interfaceTypeApiName : undefined;
 }
 
-export type ActionRuleModel = ObjectActionRuleModel | InterfaceActionRuleModel | ApplyScenarioRuleModel | LinkActionRuleModel;
+export type ActionRuleModel = ObjectActionRuleModel | InterfaceActionRuleModel | ApplyScenarioRuleModel | LinkActionRuleModel | InterfaceLinkRule;
 
 export function isLinkActionRule(rule: ActionRuleModel): rule is LinkActionRuleModel {
   return rule.type === 'addLink' || rule.type === 'deleteLink';
@@ -728,6 +729,8 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
   const pairs = new Map(links.filter(link => link.pairSide === 'A').map(link => [link.linkTypeId, link]));
   links.sort((a, b) => (a.sourceType + '\0' + a.apiName < b.sourceType + '\0' + b.apiName ? -1 : 1));
 
+  const interfaces = makerInterfaces(ontology, objectTypes, catalog, links);
+  const linkCatalog = new Map(inheritedMembers(interfaces).map(item => [item.id, item]));
   const actionTypes: Record<string, ActionTypeModel> = {};
   for (const [apiName, block] of Object.entries<Json>(ontology.actionTypes ?? {})) {
     const at = block.actionType;
@@ -795,6 +798,9 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
       const body = rule[rule.type];
       if (rule.type === 'modifyInterfaceRule') return interfaceRule('modifyInterface', body, parameters, apiName);
       if (rule.type === 'addInterfaceRule') return interfaceRule('addInterface', body, parameters, apiName);
+      if (rule.type === 'addInterfaceLinkRuleV2' || rule.type === 'deleteInterfaceLinkRule') {
+        return makerLinkRule(rule.type === 'addInterfaceLinkRuleV2', body, parameters, linkCatalog, apiName);
+      }
       if (rule.type === 'addLinkRule' || rule.type === 'deleteLinkRule') {
         const pair = pairs.get(body?.linkTypeId);
         if (!pair || objectTypeOfParameter(body.sourceObject) !== pair.sourceType
@@ -854,7 +860,6 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     };
   }
 
-  const interfaces = makerInterfaces(ontology, objectTypes, catalog, links);
   return {
     ...(Object.keys(catalog).length ? { sharedPropertyTypes: catalog } : {}),
     ...(interfaces.length ? { interfaces } : {}),

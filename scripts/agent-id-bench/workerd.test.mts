@@ -8397,18 +8397,21 @@ test('generated SDK casts and Action references keep Worker types with the same 
   });
 });
 
-test('generated SDK pivots both ways using Maker IR bindings in a Worker snapshot', async t => {
-  const { assertLinkPivots, employee, task, linkModel, rows } = await import('../../test/foundry/maker-links.mts');
-  const model = linkModel();
+test('generated SDK pivots both ways using Maker IR bindings in a Worker snapshot', t => workerLinkTest(t, false));
+test('generated interface link Actions edit CAR edges atomically in workerd', t => workerLinkTest(t, true));
+
+async function workerLinkTest(t: import('node:test').TestContext, edit: boolean) {
+  const { assertLinkPivots, assertLinkActions, compileLinkActions, employee, task, linkModel, rows } = await import('../../test/foundry/maker-links.mts');
+  const model = linkModel(edit ? compileLinkActions() : undefined);
   const rid = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
   const { privateKey, publicKey } = await generateKeyPair('ES256');
-  const token = await new SignJWT({ client_id: 'owner', scope: 'api:ontologies-read' })
+  const token = await new SignJWT({ client_id: 'owner', scope: edit ? 'api:ontologies-read api:ontologies-write' : 'api:ontologies-read' })
     .setProtectedHeader({ alg: 'ES256', kid: 'links', typ: 'at+jwt' })
     .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
     .setSubject('owner').setIssuedAt().setExpirationTime('5m').sign(privateKey);
   const types = [employee, task] as const;
   const car = buildOntologySnapshot({
-    id: model.id, connectors: types.map(id => ({ id, objectType: id })),
+    id: model.id, actionTypes: model.actionTypes, connectors: types.map(id => ({ id, objectType: id })),
     interfaces: model.interfaces!.map(({ id, name, links }) => ({ id, name, properties: { title: 'string' }, links })),
     objectTypes: types.map(id => {
       const iface = model.interfaces!.find(item => item.implementingTypes!.includes(id))!;
@@ -8428,11 +8431,13 @@ test('generated SDK pivots both ways using Maker IR bindings in a Worker snapsho
   const b2 = fakeB2();
   for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
   const { mf } = await start({
+    ...(edit ? { FOUNDRY_MAIN_WRITER_CLIENT_ID: 'owner', FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
+      FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url') } : {}),
     FOUNDRY_SNAPSHOT_CID: car.basisCid, FOUNDRY_ONTOLOGY_RID: rid,
     FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'links' }] }),
   }, b2);
   t.after(() => mf.dispose());
-  await assertLinkPivots('https://yataverse.com', rid, token, async (input, init) => {
+  await (edit ? assertLinkActions : assertLinkPivots)('https://yataverse.com', rid, token, async (input, init) => {
     const request = new Request(input, init);
     const result = await mf.dispatchFetch(request.url, {
       method: request.method, headers: Object.fromEntries(request.headers),
@@ -8440,4 +8445,4 @@ test('generated SDK pivots both ways using Maker IR bindings in a Worker snapsho
     });
     return new Response(await result.arrayBuffer(), { status: result.status, headers: Object.fromEntries(result.headers) });
   });
-});
+}

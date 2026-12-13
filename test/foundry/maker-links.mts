@@ -73,6 +73,81 @@ export function linkModel(ir = compileLinks()) {
   return model;
 }
 
+export function compileLinkActions(transform = (text: string) => text) {
+  return compileLinks(text => transform(text + `
+import { defineCreateInterfaceLinkAction, defineDeleteInterfaceLinkAction } from '@osdk/maker';
+defineCreateInterfaceLinkAction({ apiName: 'create-assignment', from: person, interfaceLink: 'assignedTasks' });
+defineDeleteInterfaceLinkAction({ apiName: 'delete-assignment', from: person, interfaceLink: 'assignedTasks' });
+defineCreateInterfaceLinkAction({ apiName: 'new-owner', from: work, interfaceLink: 'assigneePerson' });
+defineDeleteInterfaceLinkAction({ apiName: 'remove-owner', from: work, interfaceLink: 'assigneePerson' });
+`));
+}
+
+export async function assertLinkActions(url: string, rid: string, token: string, fetcher: typeof fetch) {
+  const response = await fetcher(new URL('/api/v2/ontologies/' + rid + '/fullMetadata?includeActionTypeFullMetadata=true', url).href,
+    { headers: { authorization: 'Bearer ' + token } });
+  assert.equal(response.status, 200);
+  const metadata = await response.json();
+  for (const [name, type] of [['create-assignment', 'createInterfaceLink'], ['delete-assignment', 'deleteInterfaceLink']]) {
+    assert.deepEqual(metadata.actionTypesFullMetadata['team.people.' + name].fullLogicRules, [{
+      type, interfaceTypeApiName: person, interfaceLinkTypeApiName: forward, sourceObject: 'source', targetObject: 'target',
+    }]);
+  }
+  const dir = mkdtempSync(join(scratch, 'link-actions-'));
+  try {
+    const sdk = join(dir, 'sdk');
+    await generateClientSdkVersionTwoPointZero(metadata, 'links', {
+      writeFile, readdir, async mkdir(path, options) { await mkdir(path, options); },
+    }, sdk, 'module');
+    const bundle = join(dir, 'bundle.js');
+    await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
+    const { Person, Work, createAssignment, deleteAssignment, newOwner, removeOwner } = await import(pathToFileURL(bundle).href);
+    const worker = (id: string) => ({ $objectType: employee, $primaryKey: id });
+    const job = (id: string) => ({ $objectType: task, $primaryKey: id });
+    const initial = [['t1', 't2'], ['t3'], ['e2']];
+    const moved = [['t1', 't2', 't3'], [], ['e1']];
+    const free = [['t1', 't2'], [], []];
+    for (const pkg of ['osdk-client-295', '@osdk/client', 'osdk-client-2105']) {
+      const { createClient } = await import(pkg);
+      const client = createClient(url, rid, async () => token, {}, fetcher);
+      const keys = async (iface: object, title: string, name: string) =>
+        (await client(iface).where({ title }).pivotTo(name).fetchPage()).data.map((row: any) => row.$primaryKey).sort();
+      const read = () => Promise.all([keys(Person, 'Taylor', forward), keys(Person, 'Sam', forward), keys(Work, 'Third', reverse)]);
+      const create = client(createAssignment);
+      const valid = { source: worker('e1'), target: [job('t3')] };
+      const invalid = { ...valid, target: [job('t3'), job('missing')] };
+      assert.equal((await create.applyAction(invalid, { $validateOnly: true })).result, 'INVALID');
+      await assert.rejects(create.batchApplyAction([valid, invalid]), (e: any) => e.errorName === 'ActionValidationFailed');
+      assert.deepEqual(await read(), initial);
+      async function apply(action: object, params: object, expected: string[][], added: number, deleted: number) {
+        const before = await read();
+        const request = client(action);
+        assert.equal((await request.applyAction(params, { $validateOnly: true })).result, 'VALID');
+        assert.deepEqual(await read(), before);
+        const changes = await request.applyAction(params, { $returnEdits: true });
+        assert.equal(changes.addedLinks.length, added);
+        assert.equal(changes.deletedLinksCount, deleted);
+        for (const edge of changes.addedLinks) {
+          assert.equal(edge.linkTypeApiNameAtoB, 'tasks');
+          assert.equal(edge.linkTypeApiNameBtoA, 'assignee');
+          assert.equal(edge.bSideObject.primaryKey, 't3');
+        }
+        assert.deepEqual(await read(), expected);
+      }
+      await apply(createAssignment, valid, moved, 1, 1);
+      await apply(deleteAssignment, { source: worker('e2'), target: job('t3') }, moved, 0, 0);
+      await apply(deleteAssignment, { source: worker('e1'), target: job('t3') }, free, 0, 1);
+      await apply(newOwner, { source: job('t3'), target: worker('e1') }, moved, 1, 0);
+      await apply(removeOwner, { source: job('t3'), target: worker('e1') }, free, 0, 1);
+      await apply(newOwner, { source: job('t3'), target: worker('e2') }, initial, 1, 0);
+      await create.batchApplyAction([valid, { source: worker('e2'), target: [job('t3')] }]);
+      assert.deepEqual(await read(), initial);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 export async function assertLinkPivots(url: string, rid: string, token: string, fetcher: typeof fetch) {
   const response = await fetcher(new URL('/api/v2/ontologies/' + rid + '/fullMetadata', url).href,
     { headers: { authorization: 'Bearer ' + token } });

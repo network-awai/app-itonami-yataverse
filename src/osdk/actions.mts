@@ -8,6 +8,7 @@ import { type OntologyStore, StoreError, coerceValue, type Change, type Edit, ty
 import { validDatetime } from './action-datetime.mts';
 import { constraintFailures, optionList, parameterValidation } from './action-constraints.mts';
 import { attachmentCardinality, isAttachmentRid } from './attachment-values.mts';
+import { isInterfaceLinkRule, resolveLinks, type InterfaceLinkRule, type ResolvedLink } from './interface-link-actions.mts';
 import { interfaceFieldName } from './interface-field.mts';
 import { requireInterface, type InterfaceScope } from './interface-sets.mts';
 import { parseObjectRid } from './query.mts';
@@ -232,7 +233,7 @@ function generatedValues(action: ActionTypeModel, overrides: unknown): Generated
       || Object.keys(overrides).some(key => key !== 'uniqueIdentifierLinkIdValues' && key !== 'actionExecutionTime')) throw invalid();
   const links = new Set<string>();
   for (const rule of action.rules) {
-    if (rule.type === 'applyScenario' || isLinkActionRule(rule)) continue;
+    if (rule.type === 'applyScenario' || isLinkActionRule(rule) || isInterfaceLinkRule(rule)) continue;
     for (const source of Object.values(rule.propertyValues)) {
       if (source.type === 'uniqueIdentifier') links.add(source.linkId);
     }
@@ -289,6 +290,7 @@ function interfaceTargets(store: ActionReadStore, interfaces: readonly Interface
 }
 
 export interface ActionArguments {
+  links?: ReadonlyMap<InterfaceLinkRule, ResolvedLink[]>;
   targets?: ReadonlyMap<InterfaceActionRuleModel, InterfaceTarget[]>;
   generated?: GeneratedValues;
   values: Record<string, unknown>;
@@ -335,6 +337,7 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
     return property.dataType.type === 'timestamp' ? parseSqlTimestamp(value) ?? value : value;
   };
   // Maker conditions refer to earlier form parameters, not sorted model keys.
+  const links = new Map<InterfaceLinkRule, ResolvedLink[]>();
   const targets = new Map<InterfaceActionRuleModel, InterfaceTarget[]>();
   const criterionValues: Record<string, unknown> = {};
   const names = new Set([...(action.parameterOrdering ?? []), ...Object.keys(action.parameters)]);
@@ -435,6 +438,22 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
     parameters[name] = { result: ok ? 'VALID' : 'INVALID', evaluatedConstraints: constraints, required };
     criterionValues[name] = param.dataType.type === 'timestamp' ? parseSqlTimestamp(values[name]) ?? values[name] : values[name];
   }
+  // Resolve the pair after both references have been checked, regardless of
+  // argument order. Never choose a relation by name alone.
+  for (const rule of action.rules) {
+    if (!isInterfaceLinkRule(rule)) continue;
+    const { sourceParameter: from, targetParameter: to } = rule;
+    if (parameters[from]?.result !== 'VALID' || parameters[to]?.result !== 'VALID') continue;
+    try {
+      const scope = requireInterface(interfaces, rule.interfaceType);
+      links.set(rule, resolveLinks(rule, scope, values[from] as InterfaceReference,
+        values[to] as InterfaceReference | InterfaceReference[] | null));
+    } catch {
+      valid = false;
+      parameters[to] = { ...parameters[to], result: 'INVALID',
+        evaluatedConstraints: [{ type: 'parameterType', reason: 'invalid interface link endpoints' }] };
+    }
+  }
   // Creation needs a primary key even when the maker definition left it optional.
   for (const rule of action.rules) {
     if (rule.type === 'applyScenario') {
@@ -467,13 +486,14 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
     if (!ok) valid = false;
     return { ...(criterion.failureMessage ? { configuredFailureMessage: criterion.failureMessage } : {}), result: ok ? 'VALID' as const : 'INVALID' as const };
   });
-  return { validation: { result: valid ? 'VALID' : 'INVALID', submissionCriteria, parameters }, values, omitted, generated, ...(targets.size ? { targets } : {}) };
+  return { validation: { result: valid ? 'VALID' : 'INVALID', submissionCriteria, parameters }, values, omitted, generated, ...(links.size ? { links } : {}), ...(targets.size ? { targets } : {}) };
 }
 
 export function* actionEdits<ScenarioEdits = Edit>(
-  action: ActionTypeModel, { values, omitted, generated, targets }: ActionArguments,
+  action: ActionTypeModel, { values, omitted, generated, targets, links }: ActionArguments,
   planScenario?: (rule: ApplyScenarioRuleModel, scenarioRid: string) => Iterable<ScenarioEdits>,
   planLink?: (rule: LinkActionRuleModel, values: Record<string, unknown>) => ScenarioEdits,
+  planInterfaceLink?: (edge: ResolvedLink) => Iterable<ScenarioEdits>,
 ): Iterable<Edit | ScenarioEdits> {
   // Scope generated values to one Action item across all of its object rules.
   const ids = new Map(generated?.ids);
@@ -495,6 +515,14 @@ export function* actionEdits<ScenarioEdits = Edit>(
         throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidOntologyScenarioMerge', { actionType: action.apiName });
       }
       yield* planScenario(rule, rid);
+      continue;
+    }
+    if (isInterfaceLinkRule(rule)) {
+      const resolved = links?.get(rule);
+      if (!resolved || !planInterfaceLink) {
+        throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedLinkAction', { actionType: action.apiName });
+      }
+      for (const edge of resolved) yield* planInterfaceLink(edge);
       continue;
     }
     if (isLinkActionRule(rule)) {
@@ -571,7 +599,9 @@ export function linkTypeMappings(model: OntologyModel, relationRids: readonly st
 }
 
 export function operations(action: ActionTypeModel, model: OntologyModel): Json[] {
-  return action.rules.map(rule => {
+  // The public LogicRule union has no interface link operation. Its
+  // parameterized form belongs in fullLogicRules, not a guessed concrete link.
+  return action.rules.filter(rule => !isInterfaceLinkRule(rule)).map(rule => {
     if (rule.type === 'applyScenario') {
       return {
         type: rule.type, scenarioParameter: rule.scenarioParameter, objectTypeApiNames: rule.objectTypes,
@@ -633,6 +663,11 @@ export function actionTypeV2(model: OntologyModel, action: ActionTypeModel) {
 
 export function actionTypeFullMetadata(model: OntologyModel, action: ActionTypeModel) {
   const fullLogicRules = action.rules.map(rule => {
+    if (isInterfaceLinkRule(rule)) return {
+      type: rule.type === 'addInterfaceLink' ? 'createInterfaceLink' : 'deleteInterfaceLink',
+      interfaceTypeApiName: rule.interfaceType, interfaceLinkTypeApiName: rule.interfaceLink,
+      sourceObject: rule.sourceParameter, targetObject: rule.targetParameter,
+    };
     if (rule.type === 'applyScenario') {
       return { type: rule.type, scenarioParameter: rule.scenarioParameter, objectTypeApiNames: rule.objectTypes,
         linkTypes: linkTypeMappings(model, rule.linkTypes ?? []) };

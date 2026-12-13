@@ -1,4 +1,6 @@
 import { checkActionConstraints } from './action-constraints.mts';
+import { checkInterfaceLinkRule, isInterfaceLinkRule } from './interface-link-actions.mts';
+import type { InterfaceLinkDeclaration } from './interface-sets.mts';
 import { interfaceFieldName } from './interface-field.mts';
 import { actionInterfaceName, isInterfaceActionRule, isLinkActionRule, type WireDataType, type ActionRuleModel, type ActionTypeModel } from './model.mts';
 import { parseOntologyType } from '../ontology-sql-types.mts';
@@ -13,7 +15,7 @@ const safeName = (name: unknown): name is string => typeof name === 'string'
 /** Validate the compiled OSDK Action model against the types declared in this CAR. */
 export function validateCarActionTypes(input: unknown, objectTypes: ReadonlyMap<string, CarObjectType>,
   relations: ReadonlyMap<string, CarRelation>,
-  interfaces: ReadonlyMap<string, { properties: Record<string, string> }> = new Map()): Record<string, ActionTypeModel> {
+  interfaces: ReadonlyMap<string, { properties: Record<string, string>; links?: Record<string, InterfaceLinkDeclaration> }> = new Map()): Record<string, ActionTypeModel> {
   if (input === undefined) return {};
   if (!record(input) || Object.keys(input).length > 128) throw new Error('expected at most 128 action definitions');
   return Object.fromEntries(Object.entries(input).map(([name, action]) => {
@@ -72,6 +74,10 @@ export function validateCarActionTypes(input: unknown, objectTypes: ReadonlyMap<
             || Object.keys(rule).some(key => !['type', 'scenarioParameter', 'objectTypes', 'linkTypes'].includes(key))) {
           throw new Error(`invalid Apply Scenario rule in ${name}`);
         }
+        continue;
+      }
+      if (isInterfaceLinkRule(rule)) {
+        checkInterfaceLinkRule(rule, action.parameters, interfaces.get(rule.interfaceType), name);
         continue;
       }
       if (isLinkActionRule(rule)) {

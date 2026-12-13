@@ -3,6 +3,7 @@ import { mediaNotFound, typedMediaReferences, validateStagedMedia } from './foun
 import { actionEdits, editsResponse, relationDirections, validateAction } from '../../src/osdk/actions.mts';
 import { attachmentCardinality, isAttachmentRid, rowAttachmentRids } from '../../src/osdk/attachment-values.mts';
 import { isPrivateAttachmentRid } from './foundry-private-attachments.mts';
+import { isInterfaceLinkRule, type ResolvedLink } from '../../src/osdk/interface-link-actions.mts';
 import { isLinkActionRule } from '../../src/osdk/model.mts';
 import type { EvalContext } from '../../src/osdk/query.mts';
 import { mergeScenarioChanges } from '../../src/osdk/scenario-merge.mts';
@@ -164,6 +165,42 @@ export function carScenarioChanges(base: EvalContext, scenarioEdits: Edit[], lin
   return { changes: [...objects.values()], links: linkChanges };
 }
 
+// CAR relations are stored in the registry's A-to-B direction. A single
+// interface end acts like a foreign key: replace its previous edge, including
+// one added earlier in this same batch, before adding the new edge.
+function* planInterfaceEdge(context: EvalContext, edge: ResolvedLink, pending: PlannedEdit[]): Iterable<CarLinkEdit> {
+  const { link, type } = edge;
+  const relationRid = link.linkTypeId;
+  const { forward, reverse } = relationDirections(context.store.model, relationRid);
+  if (link !== forward && link !== reverse) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidLinkType');
+  const sourceKey = link === forward ? edge.sourceKey : edge.targetKey;
+  const targetKey = link === forward ? edge.targetKey : edge.sourceKey;
+  if (type === 'addLink') {
+    for (const side of [forward, reverse]) {
+      const single = context.interfaces?.some(scope => [...scope.links].some(([name, def]) =>
+        def.cardinality === 'ONE' && scope.linkMappings.get(name)?.get(side.sourceType)?.includes(side)));
+      if (!single) continue;
+      const from = side === forward ? sourceKey : targetKey;
+      const to = side === forward ? targetKey : sourceKey;
+      const row = context.store.get(side.sourceType, from);
+      if (!row || !context.followLink) throw new StoreError(404, 'NOT_FOUND', 'LinkedObjectNotFound');
+      const previous = new Set(context.followLink(side, row).map(peer => peer[side.targetKey] as PrimaryKey));
+      for (const edit of pending) {
+        if (edit.type === 'applyScenario' || !isCarLinkEdit(edit) || edit.relationRid !== relationRid) continue;
+        if ((side === forward ? edit.sourceKey : edit.targetKey) !== from) continue;
+        const key = side === forward ? edit.targetKey : edit.sourceKey;
+        if (edit.type === 'addLink') previous.add(key);
+        else previous.delete(key);
+      }
+      for (const key of previous) {
+        if (key !== to) yield { type: 'deleteLink', relationRid,
+          sourceKey: side === forward ? from : key, targetKey: side === forward ? key : from };
+      }
+    }
+  }
+  yield { type, relationRid, sourceKey, targetKey };
+}
+
 export async function planCarScenarioAction(
   context: EvalContext, name: string, body: Json, batch: boolean,
   readScenarioChanges: (rid: string) => Promise<ScenarioChanges>,
@@ -221,7 +258,7 @@ export async function planCarScenarioAction(
   const validationOnly = options.mode === 'VALIDATE_ONLY';
   const mergeRules = action.rules.filter(rule => rule.type === 'applyScenario');
   const validationResult = { output: { validation }, values: checked[0].values, edits: [], changes: [], linkEdits: [] };
-  if (validation.result === 'INVALID' || (validationOnly && !mergeRules.length && !action.rules.some(isLinkActionRule))) return validationResult;
+  if (validation.result === 'INVALID' || (validationOnly && !mergeRules.length && !action.rules.some(rule => isLinkActionRule(rule) || isInterfaceLinkRule(rule)))) return validationResult;
   const sources = new Map<string, ScenarioChanges>();
   const planned: PlannedEdit[] = [];
   for (const item of checked) {
@@ -232,14 +269,15 @@ export async function planCarScenarioAction(
       if (sources.size >= MAX_SCENARIO_SOURCES) throw new StoreError(400, 'INVALID_ARGUMENT', 'TooManyOntologyScenarioSources');
       sources.set(rid, await readScenarioChanges(rid));
     }
-    planned.push(...actionEdits<ScenarioMerge | CarLinkEdit>(action, item, (rule, rid) => [{
+    const edits = actionEdits<ScenarioMerge | CarLinkEdit>(action, item, (rule, rid) => [{
       type: 'applyScenario', rid,
       changes: sources.get(rid)!.changes.filter(change => rule.objectTypes.includes(change.objectType)),
       links: sources.get(rid)!.links.filter(edit => rule.linkTypes?.includes(edit.relationRid)),
     }], (rule, params) => ({
       type: rule.type, relationRid: rule.relationRid, sourceKey: params[rule.sourceParameter] as PrimaryKey,
       targetKey: params[rule.targetParameter] as PrimaryKey,
-    })));
+    }), edge => planInterfaceEdge(context, edge, planned));
+    for (const edit of edits) planned.push(edit);
   }
   // Inspect every requested rule before staging can collapse edits or discard no-ops.
   if (requireEdit) {

@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import type { LinkModel, OntologyModel } from './model.mts';
 import { record, scalar } from './object-set-validation.mts';
 import { findLink } from './query.mts';
-import { OntologyStore, StoreError, pkKey, type Change, type PrimaryKey, type Row } from './store.mts';
+import { OntologyStore, StoreError, pkKey, type Change, type ReadStagedRow, type PrimaryKey, type Row } from './store.mts';
 
 function objectKey(type: string, key: PrimaryKey): string {
   return JSON.stringify([type, key]);
@@ -25,7 +25,7 @@ interface TransactionEditPolicy {
   validateProperties(type: string, properties: Row): void;
 }
 
-interface LinkEdit {
+export interface LinkEdit {
   type: 'addLink' | 'deleteLink';
   linkTypeApiNameAtoB: string;
   linkTypeApiNameBtoA?: string;
@@ -274,39 +274,45 @@ function transactionEdits(
         allowLink(objectType, link.apiName);
         const sourceKey = store.primaryKey(objectType, raw.primaryKey);
         const linkedKey = store.primaryKey(link.targetType, raw.linkedObjectPrimaryKey);
-        if (!read(objectType, sourceKey) || !read(link.targetType, linkedKey)) {
-          throw new StoreError(404, 'NOT_FOUND', 'LinkedObjectNotFound', { objectType, linkType: link.apiName });
-        }
-        if (link.pairSide) {
-          const forward = link.pairSide === 'A';
-          yield {
-            type: raw.type === 'addLink' ? 'addLink' : 'deleteLink', relationRid: link.linkTypeId,
-            sourceKey: forward ? sourceKey : linkedKey, targetKey: forward ? linkedKey : sourceKey,
-          };
-          continue;
-        }
-        const linkedType = link.cardinality === 'ONE' ? objectType : link.targetType;
-        const foreignKey = link.cardinality === 'ONE' ? sourceKey : linkedKey;
-        const foreignValue = link.cardinality === 'ONE' ? linkedKey : sourceKey;
-        if (!link.foreignKeyProperty || link.foreignKeyProperty === store.type(linkedType).primaryKey) {
-          invalidTransactionEdit('UnsupportedTransactionLink');
-        }
-        const previous = read(linkedType, foreignKey)?.[link.foreignKeyProperty] as PrimaryKey | undefined;
-        const adding = raw.type === 'addLink';
-        if (adding ? previous === foreignValue : previous !== foreignValue) continue;
-        yield { type: 'modifyObject', objectType: linkedType, primaryKey: foreignKey,
-          values: { [link.foreignKeyProperty]: adding ? foreignValue : null } };
-        if (previous !== undefined) {
-          const from = link.cardinality === 'ONE' ? sourceKey : previous;
-          const to = link.cardinality === 'ONE' ? previous : linkedKey;
-          links.push(linkEdit(transaction.model, link, 'deleteLink', from, to));
-        }
-        if (adding) links.push(linkEdit(transaction.model, link, 'addLink', sourceKey, linkedKey));
+        yield* planDirectedLink(store, read, link, sourceKey, linkedKey, raw.type === 'addLink', links);
       } else invalidTransactionEdit();
     }
   };
 }
 
+
+/** Read staged rows so repeated link edits in a batch see earlier assignments. */
+export function* planDirectedLink(store: OntologyStore, read: ReadStagedRow, link: LinkModel,
+  sourceKey: PrimaryKey, linkedKey: PrimaryKey, adding: boolean, links: LinkEdit[]): Iterable<GraphEdit> {
+  const objectType = link.sourceType;
+  if (!read(objectType, sourceKey) || !read(link.targetType, linkedKey)) {
+    throw new StoreError(404, 'NOT_FOUND', 'LinkedObjectNotFound', { objectType, linkType: link.apiName });
+  }
+  if (link.pairSide) {
+    const forward = link.pairSide === 'A';
+    yield {
+      type: adding ? 'addLink' : 'deleteLink', relationRid: link.linkTypeId,
+      sourceKey: forward ? sourceKey : linkedKey, targetKey: forward ? linkedKey : sourceKey,
+    };
+    return;
+  }
+  const linkedType = link.cardinality === 'ONE' ? objectType : link.targetType;
+  const foreignKey = link.cardinality === 'ONE' ? sourceKey : linkedKey;
+  const foreignValue = link.cardinality === 'ONE' ? linkedKey : sourceKey;
+  if (!link.foreignKeyProperty || link.foreignKeyProperty === store.type(linkedType).primaryKey) {
+    invalidTransactionEdit('UnsupportedTransactionLink');
+  }
+  const previous = read(linkedType, foreignKey)?.[link.foreignKeyProperty] as PrimaryKey | undefined;
+  if (adding ? previous === foreignValue : previous !== foreignValue) return;
+  yield { type: 'modifyObject', objectType: linkedType, primaryKey: foreignKey,
+    values: { [link.foreignKeyProperty]: adding ? foreignValue : null } };
+  if (previous !== undefined) {
+    const from = link.cardinality === 'ONE' ? sourceKey : previous;
+    const to = link.cardinality === 'ONE' ? previous : linkedKey;
+    links.push(linkEdit(store.model, link, 'deleteLink', from, to));
+  }
+  if (adding) links.push(linkEdit(store.model, link, 'addLink', sourceKey, linkedKey));
+}
 
 function linkEdit(model: OntologyModel, link: LinkModel, type: LinkEdit['type'], from: PrimaryKey, to: PrimaryKey): LinkEdit {
   const inverse = model.links.find(other => other !== link && other.linkTypeId === link.linkTypeId
