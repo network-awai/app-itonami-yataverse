@@ -486,8 +486,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const allowedFunctions = functionRids === undefined ? undefined : new Set(functionRids);
   const allowsFunction = (rid: string) => allowedFunctions === undefined || allowedFunctions.has(rid);
   // Restricted clients already checked both use-scopes and their operation grant above.
-  // Report both OAuth scopes before loading scenario storage, even if only one is missing.
-  const oauthScopes = scenarioWrite ? [readScope, writeScope] : requiredScopes;
+  // Include both OAuth scopes in the challenge even if only one is missing.
+  const oauthScopes = scenarioWrite || scenarioAction || mainAction ? [readScope, writeScope] : requiredScopes;
   if (!restricted && (browserSavedSql || oauthScopes.some(scope => !scopes.includes(scope)))) {
     const name = mediaUpload ? 'UploadMediaPermissionDenied' : mediaTransform ? (startTransform ? 'TransformMediaItemPermissionDenied'
       : mediaTransform.result ? 'GetTransformationJobResultPermissionDenied' : 'GetTransformationJobStatusPermissionDenied')
@@ -1340,11 +1340,6 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     try {
       const query = carReadQuery(url);
       if (!supportsReadQuery(query.url)) return unsupportedQuery();
-      if (!hasOntologyWrite) {
-        return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
-          'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope} ${writeScope}"`,
-        });
-      }
       if (mainAction) {
         if (claims.client_id !== env.FOUNDRY_MAIN_WRITER_CLIENT_ID || claims.sub !== claims.client_id) {
           return error(403, 'PERMISSION_DENIED', 'PermissionDenied');

@@ -16,7 +16,7 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, StandardFonts, d
 import { decode as decodePng, encode as encodePng } from 'fast-png';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
   __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
-import type { Attachment, AttachmentUpload, GeotimeSeriesProperty, ObjectTypeDefinition, QueryDefinition, TimeSeriesProperty } from '@osdk/api';
+import type { Attachment, AttachmentUpload, CipherText, GeotimeSeriesProperty, Media, MediaUpload, ObjectTypeDefinition, QueryDefinition, TimeSeriesProperty } from '@osdk/api';
 import { assertSubscriptionReplay } from '../../test/foundry/subscription-replay.mts';
 import { assertLinkRefresh, childIds, largeParent } from '../../test/foundry/link-refresh.mts';
 import { createObjectClient } from '../../src/osdk/object-client.mts';
@@ -3203,8 +3203,8 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       running = await start(bindings, b2, root);
     };
     const fetcher = (input, init) => running.mf.dispatchFetch(input, init);
-    const client = (token, branchOption?: string) => createClient(
-      'https://yataverse.com', identifier, async () => token,
+    const client = (token: string | (() => string), branchOption?: string) => createClient(
+      'https://yataverse.com', identifier, async () => typeof token === 'string' ? token : token(),
       { UNSTABLE_DO_NOT_USE_BRANCH: branchOption }, fetcher,
     );
     await use(initial);
@@ -3266,6 +3266,18 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       $loadPropertySecurityMetadata: true, $pageSize: 1, $select: ['revisionNumber'],
       $orderBy: { revisionNumber: 'desc' },
     } as const;
+    // Cache the interface and action metadata before switching to a write-only token.
+    let grant = read;
+    const changing = withScenario(client(() => grant), rid);
+    await changing.fetchMetadata(versioned);
+    await changing.fetchMetadata(addDevice);
+    const action = changing(addDevice) as { applyAction(parameters: { id: string; label: string }[]): Promise<unknown> };
+    const batch = () => action.applyAction([{ id: 'forbidden', label: 'Denied' }]);
+    await assert.rejects(batch(), denied);
+    grant = noRead;
+    await assert.rejects(batch(), denied);
+    await assert.rejects(changing(versioned).fetchPage(), denied);
+    assert.deepEqual(await scoped(read).getEditedEntityTypes(), { objectTypes: [], linkTypes: [] });
     const views = scoped(read)({ type: 'interface', apiName: 'VersionedDevice' } as const);
     const firstSecure = await views.fetchPage(securePage);
     assert.equal(firstSecure.data[0].revisionNumber, 7);
@@ -5222,11 +5234,30 @@ test('official SDK reads media references from verified Worker CARs', async (t) 
   t.after(() => mf.dispose());
   const host = 'https://yataverse.com';
   const dispatch = (url, init) => mf.dispatchFetch(url, init);
-  const sdk = (token: string, branch?: string) => createClient(host, ontology, async () => token,
-    { UNSTABLE_DO_NOT_USE_BRANCH: branch }, dispatch);
+  const sdk = (token: string | (() => string), branch?: string) => createClient(host, ontology,
+    async () => typeof token === 'string' ? token : token(), { UNSTABLE_DO_NOT_USE_BRANCH: branch }, dispatch);
   const get = (path: string, token: string, headers = {}) => dispatch(host + path, {
     headers: { authorization: 'Bearer ' + token, ...headers },
   });
+  // A property and its underlying Media Set item use different read scopes.
+  let grant = both;
+  const rotating = sdk(() => grant);
+  const { media } = await rotating(type).fetchOne(key) as unknown as { media: Media };
+  const byReference = createMediaFromReference(rotating, media.getMediaReference());
+  const forbidden = { statusCode: 403, errorName: 'PermissionDenied' };
+  grant = read;
+  await assert.rejects(byReference.fetchMetadata(), forbidden);
+  await assert.rejects(byReference.fetchContents(), forbidden);
+  assert.ok(media.fetchFullMetadata);
+  await assert.rejects(media.fetchFullMetadata(), forbidden);
+  assert.equal((await media.fetchMetadata()).path, main.path);
+  grant = sets;
+  await assert.rejects(media.fetchContents(), forbidden);
+  await assert.rejects(media.fetchMetadata(), forbidden);
+  assert.deepEqual(new Uint8Array(await (await byReference.fetchContents()).arrayBuffer()), main.bytes);
+  grant = both;
+  assert.deepEqual(new Uint8Array(await (await media.fetchContents()).arrayBuffer()), main.bytes);
+
   const report = await sdk(both)(type).fetchOne(key);
   assert.deepEqual(report.media.getMediaReference(), reference(main));
   const directMedia = createMediaFromReference(sdk(sets), report.media.getMediaReference());
@@ -6504,13 +6535,16 @@ test('official OSDK transforms authorized Media Set images and reopens results a
   t.after(() => mf.dispose());
   const item = (name: string) => '/api/v2/mediasets/' + mediaSetRid + '/items/' + itemRid(name);
   const calls: { path: string; json?: { jobId: string; status: string } }[] = [];
-  const sdk = createClient(origin, ontology, async () => token, undefined, async (input, init) => {
+  let grant = token;
+  let revokeAfterStart = false;
+  const sdk = createClient(origin, ontology, async () => grant, undefined, async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
     const response = await mf.dispatchFetch(url, {
       method: request.method, headers: Object.fromEntries(request.headers),
       ...(request.method === 'POST' ? { body: await request.text() } : {}),
     });
+    if (revokeAfterStart && response.ok && url.pathname.endsWith('/transform')) grant = readOnly;
     calls.push({
       path: url.pathname, ...(url.pathname.endsWith('/transform') ? { json: await response.clone().json() } : {}),
     });
@@ -6532,10 +6566,18 @@ test('official OSDK transforms authorized Media Set images and reopens results a
   assert.equal(unsupported.status, 400);
   assert.equal((await unsupported.json()).errorName, 'UnsupportedMediaTransformation');
 
-  const result = await sdk(transformAndWait).transformAndWait({
-    media: createMediaFromReference(sdk, reference('source')),
+  const transform = (name: string) => sdk(transformAndWait).transformAndWait({
+    media: createMediaFromReference(sdk, reference(name)),
     transformation: { $image: { $encoding: 'png', $operations: [{ $resize: { $width: 2, $height: 3 } }] } },
   });
+  for (const limited of [readOnly, transformOnly]) {
+    grant = limited;
+    await assert.rejects(transform('source'), { statusCode: 403, errorName: 'TransformMediaItemPermissionDenied' });
+    assert.deepEqual(calls.splice(0).map(call => call.path), [startPath]);
+    assert.equal(signedWrites.length, 0);
+  }
+  grant = token;
+  const result = await transform('source');
   assert.equal(result.headers.get('content-type'), 'image/png');
   assert.match(result.headers.get('cache-control') ?? '', /no-store/);
   const bytes = Buffer.from(await result.arrayBuffer());
@@ -6552,6 +6594,24 @@ test('official OSDK transforms authorized Media Set images and reopens results a
   assert.equal((await raw(statusPath, otherToken)).status, 404);
   assert.equal((await raw(statusPath + '/result', restrictedToken)).status, 404);
   assert.equal((await raw(statusPath.replace(itemRid('source'), itemRid('corrupt')) + '/result', token)).status, 404);
+
+  // A completed job goes straight to /result. The failed image triggers a status read.
+  revokeAfterStart = true;
+  for (const [name, status, suffix, errorName] of [
+    ['source', 'SUCCESSFUL', '/result', 'GetTransformationJobResultPermissionDenied'],
+    ['corrupt', 'FAILED', '', 'GetTransformationJobStatusPermissionDenied'],
+  ] as const) {
+    grant = token;
+    const before = calls.length;
+    await assert.rejects(transform(name), { statusCode: 403, errorName });
+    const job = calls[before].json!;
+    assert.equal(job.status, status);
+    const jobPath = item(name) + '/transformationJobs/' + job.jobId;
+    assert.deepEqual(calls.slice(before).map(call => call.path), [item(name) + '/transform', jobPath + suffix]);
+    assert.deepEqual(await (await raw(jobPath, transformOnly)).json(), job);
+  }
+  revokeAfterStart = false;
+  grant = token;
 
   const failure = await (await raw(item('corrupt') + '/transform', token, image)).json();
   assert.equal(failure.status, 'FAILED');
@@ -7053,6 +7113,17 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
     const { mediaSetRid, mediaItemRid } = parts(reference);
     return '/api/v2/mediasets/' + mediaSetRid + '/items/' + mediaItemRid + '/content';
   };
+  const bucket = await mf.getR2Bucket('FOUNDRY_MEDIA_UPLOADS');
+  const uploadAction = sdk(reader)(add) as { applyAction(args: { id: string; media: MediaUpload }): Promise<unknown> };
+  const uploads = bucket as unknown as { list(): Promise<{ objects: { key: string }[] }> };
+  assert.deepEqual((await uploads.list()).objects, []);
+  await assert.rejects(uploadAction.applyAction({
+    id: 'denied-upload', media: { fileName: 'denied.png', data: new Blob([bytes]) },
+  }), { statusCode: 403, errorName: 'UploadMediaPermissionDenied' });
+  assert.ok(paths.includes(uploadPath));
+  assert.ok(!paths.some(path => path.endsWith('/actions/add-picture/apply')));
+  assert.deepEqual((await uploads.list()).objects, []);
+
   assert.equal((await upload(reader, 'denied.png')).status, 403);
   assert.equal((await upload(writer, 'browser.png', undefined, { origin: 'http://localhost:5173' })).status, 403);
   assert.equal((await upload(writer, '../bad.png')).status, 400);
@@ -7081,7 +7152,6 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
   assert.deepEqual(new Uint8Array(await (await picture.media.fetchContents()).arrayBuffer()), bytes);
 
   const { sealedR2 } = await import('../../worker/src/foundry-r2-envelope.mts');
-  const bucket = await mf.getR2Bucket('FOUNDRY_MEDIA_UPLOADS');
   const scope = ontology.split('.').at(-1);
   const records = sealedR2<Record<string, unknown>>(bucket, uploadKey, {
     prefix: 'media/uploads/' + scope + '/', type: 'yataverse-media-upload-v1', limit: 12 * 1024 * 1024,
@@ -7697,7 +7767,8 @@ test('official OSDK decrypts CipherText through the licensed key holder and resp
   const [token, denied, masked, missingScope] = await Promise.all([
     issue(carReader), issue(noLicense), issue(hidden), issue(carReader, 'api:mediasets-read'),
   ]);
-  const sdk = (bearer: string, branch?: string) => createClient(origin, ontology, async () => bearer,
+  const sdk = (bearer: string | (() => string), branch?: string) => createClient(origin, ontology,
+    async () => typeof bearer === 'string' ? bearer : bearer(),
     { UNSTABLE_DO_NOT_USE_BRANCH: branch }, (input, init) => mf.dispatchFetch(input, init));
   const raw = (credential?: string, id = 'é/read', property = 'secure', query = '') => mf.dispatchFetch(
     origin + '/api/v2/ontologies/' + ontology + '/objects/' + object.apiName + '/' + encodeURIComponent(id)
@@ -7711,6 +7782,12 @@ test('official OSDK decrypts CipherText through the licensed key holder and resp
   assert.equal((await raw(token, 'empty')).status, 404);
   assert.equal((await raw(masked)).status, 404);
   assert.equal((await raw(masked, 'copied')).status, 404);
+  assert.equal(calls.length, 0);
+
+  let grant = token;
+  const { secure } = await sdk(() => grant)(object).fetchOne('é/read') as unknown as { secure: CipherText };
+  grant = missingScope;
+  await assert.rejects(secure.decrypt(), { statusCode: 403, errorName: 'PermissionDenied' });
   assert.equal(calls.length, 0);
 
   const row = await sdk(token)(object).fetchOne('é/read');
@@ -8047,6 +8124,7 @@ test('official Object Set projections and modifiers preserve typed identities an
   credential = writeOnly;
   await assert.rejects(temporary(), denied);
   await assert.rejects(count(), denied);
+  await assert.rejects(parents.fetchPage(), denied);
   const linksAttempt = parents.experimental_asyncIterLinks(['children']);
   await assert.rejects(linksAttempt[Symbol.asyncIterator]().next(), denied);
   assert.equal(b2.calls.put, before);

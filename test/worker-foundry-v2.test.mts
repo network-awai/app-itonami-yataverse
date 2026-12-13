@@ -291,6 +291,29 @@ async function stagedWorker(stages: ReturnType<typeof hostedStagedActions>, { le
   return { client, bearer, fetcher, revision: () => persisted };
 }
 
+test('Worker reports both required scopes for main and scenario Actions before writing', async () => {
+  const { fetcher, revision } = await stagedWorker(hostedStagedActions(async () => assert.fail('unexpected execution')));
+  const scenario = '?scenarioRid=ri.actions..scenario.' + crypto.randomUUID();
+  const writer = 'staged-writer';
+  for (const scope of ['api:ontologies-read', 'api:ontologies-write']) {
+    const access = await token({ clientId: writer, subject: writer, scope });
+    for (const suffix of ['', scenario]) {
+      for (const operation of ['apply', 'applyBatch']) {
+        const parameters = { id: 'old', label: 'denied' };
+        const response = await fetcher(`${base}/yataverse/actions/${setLabel.apiName}/${operation}${suffix}`, {
+          method: 'POST', headers: { authorization: 'Bearer ' + access, 'content-type': 'application/json' },
+          body: JSON.stringify(operation === 'apply' ? { parameters } : { requests: [{ parameters }] }),
+        });
+        assert.equal(response.status, 403);
+        assert.equal((await response.json()).errorName, 'PermissionDenied');
+        assert.equal(response.headers.get('www-authenticate'),
+          'Bearer error="insufficient_scope", scope="api:ontologies-read api:ontologies-write"');
+        assert.equal(revision(), undefined);
+      }
+    }
+  }
+});
+
 test('Worker staged Action keeps edits private and detects changes since the object was read', { timeout: 15_000 }, async t => {
   for (const conflict of [false, true]) {
     await t.test(conflict ? 'a concurrent change and revert still conflicts' : 'an unrelated latest commit survives', async t => {
