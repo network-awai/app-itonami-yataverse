@@ -37,7 +37,18 @@ function identityNameBytes(row: Part['data'][number]) {
 const packedPartType = 'yataverse.snapshot-page.part.deflate.v1';
 const manifestType = 'yataverse.snapshot-page.manifest.v1';
 const partType = 'yataverse.snapshot-page.part.v1';
-type Manifest = PageSnapshot & { ends: number[] };
+const fragmentType = 'yataverse.snapshot-page.fragment.v1';
+const packedFragmentType = 'yataverse.snapshot-page.fragment.deflate.v1';
+const fragmentBytes = MAX_SNAPSHOT_PAGE_BYTES - 1024;
+type Manifest = PageSnapshot & { ends: number[]; fragments?: Record<number, number> };
+
+// Store the identity inside the authenticated payload, not in a public
+// header. A fragment from a different row, cursor or position cannot match.
+function fragmentPrefix(entry: PageSnapshot, start: number, index: number, length: number) {
+  const prefix = encoder.encode(JSON.stringify([entry.id, entry.nonce, start, index, length]) + '\n');
+  if (prefix.length >= MAX_SNAPSHOT_PAGE_BYTES - fragmentBytes) throw staleSnapshot();
+  return prefix;
+}
 type Part = Pick<PageSnapshot, 'id' | 'nonce'> & { start: number; data: PageSnapshot['result']['data'] };
 
 function split(entry: PageSnapshot): Manifest | undefined {
@@ -122,6 +133,12 @@ export function workerSnapshotPages(
         keyManagementAlgorithms: ['dir'], contentEncryptionAlgorithms: ['A256GCM'],
       });
       if (plaintext.byteLength > MAX_SNAPSHOT_PAGE_BYTES) throw unavailable();
+      if (protectedHeader.typ === fragmentType || protectedHeader.typ === packedFragmentType) {
+        const raw = protectedHeader.typ === packedFragmentType
+          ? inflateRawSync(plaintext, { maxOutputLength: MAX_SNAPSHOT_PAGE_BYTES }) : plaintext;
+        if (raw.length >= MAX_SNAPSHOT_PAGE_BYTES) throw unavailable();
+        return { typ: fragmentType, record: raw };
+      }
       if (protectedHeader.typ === packedPartType) {
         const raw = inflateRawSync(plaintext, { maxOutputLength: MAX_SNAPSHOT_PAGE_BYTES });
         if (raw.length >= MAX_SNAPSHOT_PAGE_BYTES) throw unavailable();
@@ -133,53 +150,91 @@ export function workerSnapshotPages(
     }
   }
 
+  async function readLargeRow(path: string, entry: PageSnapshot, start: number, length: number) {
+    const json = new Uint8Array(length);
+    for (let offset = 0, i = 0; offset < length; offset += fragmentBytes, i++) {
+      const piece = await get(`${path}/${start}.${i}`);
+      if (!piece) throw staleSnapshot();
+      const prefix = fragmentPrefix(entry, start, i, length);
+      const size = Math.min(fragmentBytes, length - offset);
+      if (piece.typ !== fragmentType || !(piece.record instanceof Uint8Array)
+          || piece.record.length !== prefix.length + size
+          || !prefix.every((byte, j) => byte === piece.record[j])) throw unavailable();
+      json.set(piece.record.subarray(prefix.length), offset);
+    }
+    try {
+      return JSON.parse(decoder.decode(json));
+    } catch {
+      throw unavailable();
+    }
+  }
+
   return {
     async saveProjected(entry, source, firstEnd) {
       // Stage bounded segments before charging or writing anything. Retain
       // only the requested first page as objects, never the full projection.
       const path = `pages/${entry.id}`;
-      if (!Number.isSafeInteger(firstEnd) || firstEnd < 1 || firstEnd >= source.length || entry.result.data.length) {
+      if (!Number.isSafeInteger(firstEnd) || firstEnd < 1 || firstEnd > source.length || entry.result.data.length) {
         throw staleSnapshot();
       }
       const first: Part['data'] = [];
-      const parts: { start: number; bytes: Uint8Array; typ: string }[] = [];
+      const parts: { suffix: string; bytes: Uint8Array; typ: string }[] = [];
+      const fragments: Record<number, number> = {};
       const ends: number[] = [];
       const capacity = MAX_SNAPSHOT_PAGE_BYTES - 1024;
       let start = 0, count = 0, used = 0, expanded = 0, stored = 0;
       let pageBytes = 0, identityBytes = 0;
       let rows: Part['data'] = [];
-      function flush() {
-        const raw = encoder.encode(JSON.stringify({ id: entry.id, nonce: entry.nonce, start, data: rows }));
+      function stage(suffix: string, raw: Uint8Array, plainType: string, compressedType: string) {
         if (raw.length >= MAX_SNAPSHOT_PAGE_BYTES) throw staleSnapshot();
         const compressed = deflateRawSync(raw, { level: 1 });
         const packed = compressed.length < raw.length;
         const bytes = packed ? compressed : raw;
         stored += bytes.length;
         if (stored > MAX_CAR_PAGE_RESULT_BYTES) throw staleSnapshot();
-        parts.push({ start, bytes, typ: packed ? packedPartType : partType });
+        parts.push({ suffix, bytes, typ: packed ? compressedType : plainType });
+      }
+      function flush() {
+        if (!rows.length) return;
+        const raw = encoder.encode(JSON.stringify({ id: entry.id, nonce: entry.nonce, start, data: rows }));
+        stage(String(start), raw, partType, packedPartType);
         ends.push(count);
         start = count;
         rows = [];
         used = 0;
       }
       for (const row of source.rows) {
-        const size = Buffer.byteLength(JSON.stringify(row)) + 1;
+        const json = JSON.stringify(row);
+        const size = Buffer.byteLength(json) + 1;
         expanded += size;
         identityBytes = Math.min(MAX_SNAPSHOT_PAGE_BYTES, identityBytes + identityNameBytes(row));
-        if (size > capacity || expanded - identityBytes > MAX_CAR_EXPANDED_BYTES || count >= source.length) {
+        if (size > MAX_CAR_PAGE_RESULT_BYTES || expanded - identityBytes > MAX_CAR_EXPANDED_BYTES || count >= source.length) {
           throw staleSnapshot();
         }
-        // Page size is bound to the request key. Enforce the same limit on later pages.
-        if (count % firstEnd === 0) pageBytes = 0;
-        pageBytes += size;
-        if (pageBytes > MAX_CAR_PAGE_RESULT_BYTES) throw staleSnapshot();
-        if (count < firstEnd) first.push(row);
+        // Only a contiguous prefix can be returned. A small row after an
+        // omitted wide row belongs to a later page too.
+        if (count === first.length && count < firstEnd && pageBytes + size <= MAX_CAR_PAGE_RESULT_BYTES) {
+          pageBytes += size;
+          first.push(row);
+        }
         if (used + size > capacity) flush();
+        if (size > capacity) {
+          const raw = encoder.encode(json);
+          fragments[start] = raw.length;
+          for (let offset = 0, i = 0; offset < raw.length; offset += fragmentBytes, i++) {
+            const prefix = fragmentPrefix(entry, start, i, raw.length);
+            const piece = raw.subarray(offset, offset + fragmentBytes);
+            stage(`${start}.${i}`, Buffer.concat([prefix, piece]), fragmentType, packedFragmentType);
+          }
+          ends.push(++count);
+          start = count;
+          continue;
+        }
         rows.push(row);
         used += size;
         count++;
       }
-      if (count !== source.length || !rows.length) throw staleSnapshot();
+      if (count !== source.length || first.length === count) throw staleSnapshot();
       // Security metadata may grow as the projection runs. Freeze it only now.
       if (!parts.length && Buffer.byteLength(JSON.stringify(entry)) + used - 1 <= MAX_SNAPSHOT_PAGE_BYTES) {
         const full = { ...entry, result: { ...entry.result, data: rows } };
@@ -187,11 +242,13 @@ export function workerSnapshotPages(
         return first;
       }
       flush();
-      const manifest = encoder.encode(JSON.stringify({ ...entry, ends }));
+      const manifest = encoder.encode(JSON.stringify({
+        ...entry, ends, ...(Object.keys(fragments).length ? { fragments } : {}),
+      }));
       if (manifest.length > MAX_SNAPSHOT_PAGE_BYTES || stored + manifest.length > MAX_CAR_PAGE_RESULT_BYTES) {
         throw staleSnapshot();
       }
-      for (const part of parts) await put(`${path}/${part.start}`, part.bytes, part.typ);
+      for (const part of parts) await put(`${path}/${part.suffix}`, part.bytes, part.typ);
       await put(path, manifest, manifestType);
       return first;
     },
@@ -213,17 +270,27 @@ export function workerSnapshotPages(
       if (!stored) return undefined;
       if (stored.typ === contentType) return stored.record as PageSnapshot;
       if (stored.typ !== manifestType) throw unavailable();
-      const { ends, ...entry } = stored.record as Manifest;
+      const { ends, fragments, ...entry } = stored.record as Manifest;
       return {
         ...entry,
         segments: {
           length: ends[ends.length - 1],
           async read(offset, end) {
             const rows: Part['data'] = [];
-            let start = 0;
+            let start = 0, pageBytes = 0;
             for (const stop of ends) {
               if (start >= end) break;
               if (stop > offset) {
+                const length = fragments?.[start];
+                if (length !== undefined) {
+                  if (!Number.isSafeInteger(length) || length < fragmentBytes
+                      || length >= MAX_CAR_PAGE_RESULT_BYTES || stop !== start + 1) throw unavailable();
+                  pageBytes += length + 1;
+                  if (pageBytes > MAX_CAR_PAGE_RESULT_BYTES) return rows;
+                  rows.push(await readLargeRow(path, entry, start, length));
+                  start = stop;
+                  continue;
+                }
                 const segment = await get(`${path}/${start}`);
                 if (!segment) throw staleSnapshot();
                 const part = segment.record as Part;
@@ -231,7 +298,12 @@ export function workerSnapshotPages(
                     || part.start !== start || !Array.isArray(part.data) || part.data.length !== stop - start) {
                   throw unavailable();
                 }
-                for (let i = Math.max(offset, start); i < Math.min(stop, end); i++) rows.push(part.data[i - start]);
+                for (let i = Math.max(offset, start); i < Math.min(stop, end); i++) {
+                  const row = part.data[i - start];
+                  pageBytes += Buffer.byteLength(JSON.stringify(row)) + 1;
+                  if (pageBytes > MAX_CAR_PAGE_RESULT_BYTES) return rows;
+                  rows.push(row);
+                }
               }
               start = stop;
             }

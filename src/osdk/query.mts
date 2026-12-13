@@ -628,10 +628,15 @@ function pageWindow(rawSize: unknown, token: unknown, context: unknown, previous
   return { offset, size };
 }
 
+/** Bind the continuation to the first row not returned, even on a short page. */
+export function continuationToken(length: number, end: number, context: unknown) {
+  return end < length ? `y1.${end}.${tokenDigest(context, end)}` : undefined;
+}
+
 export function pageRange(length: number, rawSize: unknown, token: unknown, context: unknown, previousContext?: unknown) {
   const { offset, size } = pageWindow(rawSize, token, context, previousContext);
   const end = Math.min(offset + size, length);
-  const nextPageToken = end < length ? `y1.${end}.${tokenDigest(context, end)}` : undefined;
+  const nextPageToken = continuationToken(length, end, context);
   return { offset, end, nextPageToken };
 }
 

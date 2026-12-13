@@ -1,12 +1,12 @@
 import { interfaceFieldName } from './interface-field.mts';
 import { projection, supportsProjection } from './property-load.mts';
 import { interfacePropertyMappings, interfaceRow } from './interface-sets.mts';
-import { projectSnapshotRows, snapshotProjection, type SnapshotProjection } from './object-set-snapshot.mts';
-import { objectPropertySecurityTable, type PropertyMarkingLookup } from './property-security.mts';
+import { projectSnapshotRows, snapshotProjection, staleSnapshot, type SnapshotProjection } from './object-set-snapshot.mts';
+import { objectPropertySecurityTable, remapPropertySecurities, type PropertyMarkingLookup } from './property-security.mts';
 import type { OntologyModel, PropertyModel } from './model.mts';
 import { wirePrimaryKey, wireProperty } from './wire-values.mts';
 import { wireObject } from './object-wire.mts';
-import { findLink, MAX_PAGE_SIZE, order, page, pageIterable, pageRange, traverse, type EvalContext, type Hit, type ObjectSetResult, type ReadOntologyStore } from './query.mts';
+import { continuationToken, findLink, MAX_PAGE_SIZE, order, page, pageIterable, pageRange, traverse, type EvalContext, type Hit, type ObjectSetResult, type ReadOntologyStore } from './query.mts';
 import { pkKey, type PrimaryKey, StoreError } from './store.mts';
 import { record } from './object-set-validation.mts';
 
@@ -74,7 +74,11 @@ export function selection(model: OntologyModel, types: Iterable<string>, body: J
 }
 
 /** A source whose primary keys and requested order have already been checked. */
-export type OrderedHits = Iterable<Hit> & { length: number; slice(start: number, end: number): Hit[] };
+export type OrderedHits = Iterable<Hit> & {
+  length: number;
+  range(start: number, end: number): Iterable<Hit>;
+  slice(start: number, end: number): Hit[];
+};
 type PageInput = Omit<ObjectSetResult, 'hits'> & { hits: Hit[] | OrderedHits };
 
 export function loadObjectsPage(
@@ -124,8 +128,10 @@ export function loadObjectsPage(
     previousContext.push(body.selectV2 ?? [], body.defaultLoadLevel ?? null);
   }
   const context = live ? ['objectSet', pagination.requestKey] : previousContext;
-  const result = materialize ? { data: sorted, nextPageToken: undefined }
-    : page(sorted, body.pageSize, body.pageToken, context, live ? previousContext : undefined);
+  const range = pageRange(sorted.length, body.pageSize, materialize ? undefined : body.pageToken,
+    context, live ? previousContext : undefined);
+  const hitsForPage = materialize ? sorted : Array.isArray(sorted)
+    ? sorted.slice(range.offset, range.end) : sorted.range(range.offset, range.end);
   const excludeRid = body.excludeRid === true;
   const project = (hit: Hit, indices?: Map<string, number>): Json => {
     const { select, apply } = projections.get(hit.type)!;
@@ -166,17 +172,49 @@ export function loadObjectsPage(
     const sourceIndices = new Map<string, number>();
     return security.secure(project(hit, sourceIndices), hit, type.primaryKey, type.titleProperty, sourceIndices);
   } : project;
-  const stream = materialize && snapshot?.stream && pageRange(sorted.length, body.pageSize, undefined, context).nextPageToken;
-  const data = stream ? [] : projectSnapshotRows(result.data, render, materialize, snapshot?.maxBytes);
-  const out: Json & { data: Json[]; [snapshotProjection]?: SnapshotProjection } = { data, totalCount: String(sorted.length) };
-  if (stream) {
-    function* rows() {
-      for (const hit of sorted) yield render(hit);
-    }
-    out[snapshotProjection] = { length: sorted.length, rows: rows() };
-  }
-  if (result.nextPageToken) out.nextPageToken = result.nextPageToken;
+  const out: Json & { data: Json[]; [snapshotProjection]?: SnapshotProjection } = {
+    data: [], totalCount: String(sorted.length),
+  };
   if (carriesPropertySecurities) out.propertySecurities = security?.securities ?? [];
+  if (!materialize && range.nextPageToken) out.nextPageToken = range.nextPageToken;
+  if (!snapshot?.stream) {
+    out.data = projectSnapshotRows(hitsForPage, render, materialize, snapshot?.maxBytes);
+  } else {
+    // Stream large snapshots to storage. A request for the whole set may
+    // still need a cursor if its wire representation exceeds one page.
+    function* projected() {
+      for (const hit of hitsForPage) yield render(hit);
+    }
+    const rows = projected();
+    if (materialize && range.nextPageToken) {
+      out[snapshotProjection] = { length: sorted.length, rows };
+    } else {
+      let bytes = 0;
+      for (let item = rows.next(); !item.done; item = rows.next()) {
+        bytes += Buffer.byteLength(JSON.stringify(item.value)) + 1;
+        if (bytes > snapshot.maxBytes) {
+          if (!out.data.length) throw staleSnapshot();
+          if (materialize) {
+            // Replay only the already rendered prefix, then resume the
+            // original iterator. Markings must not be evaluated twice.
+            const prefix = out.data;
+            prefix.push(item.value);
+            out.data = [];
+            out[snapshotProjection] = { length: sorted.length, rows: (function* () {
+              yield* prefix;
+              yield* rows;
+            })() };
+          } else {
+            out.nextPageToken = continuationToken(sorted.length, range.offset + out.data.length, context);
+            // Drop any security metadata for the first omitted row.
+            if (security) Object.assign(out, remapPropertySecurities(out.data, security.securities));
+          }
+          break;
+        }
+        out.data.push(item.value);
+      }
+    }
+  }
   if (operation === 'loadObjectsMultipleObjectTypes') {
     out.interfaceToObjectTypeMappings = {};
     out.interfaceToObjectTypeMappingsV2 = scope ? {

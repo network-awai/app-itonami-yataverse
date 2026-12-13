@@ -8507,6 +8507,53 @@ for (const [count, shape] of [
   }
 });
 
+test('official SDK resumes byte-limited pages across split UTF-8 objects in workerd', { timeout: 90_000 }, async t => {
+  const { FOUNDRY_SNAPSHOT_LIMITS: limits } = await import('../../worker/src/ontology.mts');
+  const ontology = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
+  const origin = 'https://yataverse.com';
+  const ids = Array.from({ length: 10 }, (_, i) => String(i + 1).padStart(5, '0'));
+  const label = (id: string) => id + '語'.repeat(1_600_000);
+  const snapshot = buildOntologySnapshot({
+    id: 'wide-page', baseIri: 'urn:p:', connectors: [{ id: 's', objectType: 'Screen' }],
+    objectTypes: [{ id: 'Screen', key: ['id'], attributes: { id: 'string', label: 'string' } }],
+    facts: ids.map(id => ({ id, label: label(id), iri: 'urn:' + id, connectorId: 's' })),
+  }, { limits });
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const token = await new SignJWT({ client_id: 'wide-reader', scope: 'api:ontologies-read' })
+    .setProtectedHeader({ alg: 'ES256', kid: 'page', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience(origin)
+    .setSubject('wide-reader').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { mf } = await start({
+    FOUNDRY_ONTOLOGY_RID: ontology, FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'page' }] }),
+    FOUNDRY_TEMPORARY_OBJECT_SET_KEY: randomBytes(32).toString('base64url'),
+  }, b2);
+  t.after(() => mf.dispose());
+  const client = createClient((await mf.ready).origin, ontology, async () => token);
+  const type: ObjectTypeDefinition = { type: 'object', apiName: 'Screen' };
+  for (const snapshotMode of [false, true]) {
+    const seen = [];
+    const counts = [];
+    let next: string | undefined;
+    do {
+      const page = await client(type).fetchPage({
+        $snapshot: snapshotMode, $pageSize: 100, $orderBy: { id: 'asc' }, $nextPageToken: next,
+      });
+      counts.push(page.data.length);
+      for (const row of page.data) {
+        assert.ok(Reflect.get(row, 'label') === label(ids[seen.length]));
+        seen.push(row.$primaryKey);
+      }
+      next = page.nextPageToken;
+      assert.ok(seen.length <= ids.length && page.data.length > 0);
+    } while (next);
+    assert.deepEqual(counts, [6, 4]);
+    assert.deepEqual(seen, ids);
+  }
+});
+
 test('static RID reads retain fully qualified CAR types and distinct objects across pages', { timeout: 15000 }, async t => {
   const ontology = 'ri.ontology.main.ontology.3d52d69a-f7f3-49a9-a777-cbabf37c0cfe';
   const names = [...ridTypes, batchType.apiName];

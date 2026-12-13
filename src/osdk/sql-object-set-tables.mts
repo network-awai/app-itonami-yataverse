@@ -98,6 +98,7 @@ export function sqlObjectSetView(
     }
     return {
       length: rows.length,
+      range,
       slice: (start, end) => Array.from(range(start, end)),
       [Symbol.iterator]: () => range(0, rows.length),
     };

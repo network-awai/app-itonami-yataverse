@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { pageRange } from './query.mts';
+import { continuationToken, pageRange } from './query.mts';
 import { remapPropertySecurities } from './property-security.mts';
 import { StoreError } from './store.mts';
 
@@ -71,17 +71,21 @@ export function pageRequestKey(scope: readonly unknown[], body: Json): string {
 
 async function snapshotPage(entry: StoredSnapshot, pageSize: unknown, cursor?: string,
   authorize?: SnapshotOptions['authorize']): Promise<SnapshotResult> {
-  const range = pageRange(entry.segments?.length ?? entry.result.data.length, pageSize, cursor,
-    [entry.id, entry.nonce, entry.requestKey]);
+  const length = entry.segments?.length ?? entry.result.data.length;
+  const context = [entry.id, entry.nonce, entry.requestKey];
+  const range = pageRange(length, pageSize, cursor, context);
   await authorize?.(entry.cids);
   const data = entry.segments ? await entry.segments.read(range.offset, range.end)
     : entry.result.data.slice(range.offset, range.end);
+  const end = range.offset + data.length;
+  if (end > range.end || (end < length && !data.length)) throw staleSnapshot();
+  const next = end === range.end ? range.nextPageToken : continuationToken(length, end, context);
   const storedSecurities = entry.result.propertySecurities;
   const projected = Array.isArray(storedSecurities) && storedSecurities.length
     ? remapPropertySecurities(data, storedSecurities) : { data };
   return {
     ...entry.result, ...projected,
-    ...(range.nextPageToken ? { nextPageToken: `ys1.${entry.id}.${range.nextPageToken}` } : {}),
+    ...(next ? { nextPageToken: `ys1.${entry.id}.${next}` } : {}),
   };
 }
 
@@ -101,10 +105,12 @@ export async function readSnapshotPage({ body, scope, now, store, materialize, a
     id: randomUUID(), nonce: randomUUID(), requestKey: key, expiresAt: now() + SNAPSHOT_PAGE_TTL_MS, cids, result,
   };
   if (source) {
-    const { end, nextPageToken } = pageRange(source.length, body.pageSize, undefined, [entry.id, entry.nonce, key]);
-    if (!nextPageToken || !store.saveProjected) throw staleSnapshot();
+    // Even when the requested count covers the set, the byte limit can
+    // require a cursor. The store returns the actual first page.
+    const { end } = pageRange(source.length, body.pageSize, undefined, [entry.id, entry.nonce, key]);
+    if (!store.saveProjected) throw staleSnapshot();
     const first = await store.saveProjected(entry, source, end);
-    if (first.length !== end || entry.expiresAt <= now()) throw staleSnapshot();
+    if (!first.length || first.length > end || first.length >= source.length || entry.expiresAt <= now()) throw staleSnapshot();
     return snapshotPage({ ...entry, segments: { length: source.length, read: async () => first } }, body.pageSize);
   }
   const response = await snapshotPage(entry, body.pageSize);

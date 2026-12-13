@@ -755,6 +755,28 @@ test('ordered CAR pages validate off-page keys and only project requested rows',
   assert.equal(projections, 3 * perRow);
   assert.throws(() => read('invalid'), { errorName: 'InvalidPageToken' });
   assert.equal(projections, 3 * perRow);
+  // A lookahead row can require a new security entry. Never return its
+  // markings or advance the request token past a row that did not fit.
+  const limited = (maxBytes: number, pageToken?: string) => loadObjectsPage(schema.model, result, {
+    objectSet: { type: 'base', objectType: 'Screen' }, orderBy, pageSize: 3, pageToken,
+    excludeRid: true, loadPropertySecurities: true,
+  }, '/limited', 'loadObjects', false, hit => [{ conjunctive: [String(hit.row.id)] }], { maxBytes, stream: true });
+  const all = limited(4096);
+  const size = Buffer.byteLength(JSON.stringify(all.data[0])) + 1;
+  const before = projections;
+  const short = limited(size);
+  assert.equal(projections - before, 2 * perRow);
+  assert.deepEqual(short.data, all.data.slice(0, 1));
+  assert.deepEqual(short.propertySecurities, all.propertySecurities.slice(0, 1));
+  assert.equal(short.totalCount, '3');
+  assert.ok(short.nextPageToken);
+  const next = limited(size, short.nextPageToken);
+  assert.equal(next.data[0].label.value, 'B');
+  assert.deepEqual(next.propertySecurities, all.propertySecurities.slice(1, 2));
+  assert.ok(next.nextPageToken);
+  const last = limited(size, next.nextPageToken);
+  assert.equal(last.data[0].label.value, 'A');
+  assert.equal(last.nextPageToken, undefined);
   assert.equal(view.orderedBase('Screen', { fields: [{ field: 'label' }] }), undefined);
   assert.throws(() => schema.view(tables, true).orderedBase('Screen'), { errorName: 'ObjectSetScanLimitExceeded' });
   assert.equal(schema.view(tables, true, 3).context.store.all('Screen').length, 3);
@@ -981,13 +1003,72 @@ test('streamed CAR projections pin wide rows, preflight quotas and never publish
   await assert.rejects(fetchPage(undefined, 1001, 1000), { errorName: 'ConsistentSnapshotError' });
   assert.equal(written, 0);
   assert.equal(records.size, 0);
-  // The per-page budget also applies to continuations, before any writes.
-  const tiny = { id: 'edge', nonce: 'test', requestKey: 'key', expiresAt: 1, cids: [], result: { data: [] } };
-  const wide = 'x'.repeat(3_800_000);
-  const source = [...Array(10).fill({ value: 'small' }), ...Array(10).fill({ value: wide })];
-  await assert.rejects(store.saveProjected!(tiny, { length: 20, rows: source }, 10),
-    { errorName: 'ConsistentSnapshotError' });
-  assert.equal(written, 0);
+  // A wide second page must neither abort the first nor advance past
+  // the first omitted row. Reauthorize shortened pages on every read.
+  const wide = '語'.repeat(1_200_000);
+  const source = Array.from({ length: 20 }, (_, i) => ({ i, value: i < 10 ? 'small' : wide }));
+  const adaptive = (pageSize: number, pageToken?: string) => readSnapshotPage({
+    scope: ['adaptive'], body: { pageSize, pageToken }, store, now: () => now,
+    authorize: async () => { if (denied) throw new Error('revoked'); },
+    materialize: () => ({
+      result: { data: [], [snapshotProjection]: { length: source.length, rows: source } }, cids: [],
+    }),
+  });
+  const initial = await adaptive(10);
+  assert.equal(initial.data.length, 10);
+  assert.ok(initial.nextPageToken);
+  const shorter = await adaptive(10, initial.nextPageToken);
+  assert.equal(shorter.data.length, 9);
+  assert.ok(shorter.nextPageToken);
+  await assert.rejects(adaptive(9, shorter.nextPageToken), { errorName: 'InvalidPageToken' });
+  denied = true;
+  await assert.rejects(adaptive(10, shorter.nextPageToken), /revoked/);
+  denied = false;
+  const final = await adaptive(10, shorter.nextPageToken);
+  assert.equal(final.nextPageToken, undefined);
+  assert.deepEqual([...initial.data, ...shorter.data, ...final.data].map(row => row.i), source.map(row => row.i));
+  assert.equal(final.data[0].value, wide);
+  records.clear();
+  reads.length = written = 0;
+  // A single wire object can span multiple independently encrypted
+  // storage records. Decode UTF-8 only after authenticating every piece.
+  const largeValue = '語'.repeat(1_600_000);
+  const mixed = [{ i: 0 }, { i: 1, value: largeValue }, { i: 2 }, { i: 3, value: largeValue + 'x' }];
+  const fragmented = (pageToken?: string) => readSnapshotPage({
+    scope: ['fragments'], body: { pageSize: 1, pageToken }, store, now: () => now,
+    authorize: async () => { if (denied) throw new Error('revoked'); },
+    materialize: () => ({
+      result: { data: [], [snapshotProjection]: { length: mixed.length, rows: mixed } }, cids: [],
+    }),
+  });
+  const a = await fragmented();
+  assert.deepEqual(a.data, [mixed[0]]);
+  const saved = [...records.keys()];
+  const root = saved.at(-1)!;
+  const fragment = (i: number, n: number) => root + '/' + i + '.' + n;
+  assert.ok(saved.every(path => records.get(path)!.length <= 4 * Math.ceil(4194304 / 3) + 1024));
+  denied = true;
+  await assert.rejects(fragmented(a.nextPageToken), /revoked/);
+  assert.deepEqual(reads.splice(0), [root]);
+  denied = false;
+  const b = await fragmented(a.nextPageToken);
+  assert.deepEqual(reads.splice(0), [root, fragment(1, 0), fragment(1, 1)]);
+  assert.equal(b.data[0].value, largeValue);
+  const c = await fragmented(b.nextPageToken);
+  assert.deepEqual(c.data, [mixed[2]]);
+  const d = await fragmented(c.nextPageToken);
+  assert.equal(d.data[0].value, largeValue + 'x');
+  assert.equal(d.nextPageToken, undefined);
+  const key = fragment(1, 1);
+  const original = records.get(key)!;
+  for (const substitute of [records.get(fragment(1, 0))!, records.get(fragment(3, 1))!, original.slice(1)]) {
+    records.set(key, substitute);
+    await assert.rejects(fragmented(a.nextPageToken), { errorName: 'SnapshotPaginationUnavailable' });
+  }
+  records.delete(key);
+  await assert.rejects(fragmented(a.nextPageToken), { errorName: 'ConsistentSnapshotError' });
+  records.clear();
+  reads.length = written = 0;
   const properties: { disjunction: string[] }[] = [];
   function* marked() {
     for (const value of ['a', 'b']) {
