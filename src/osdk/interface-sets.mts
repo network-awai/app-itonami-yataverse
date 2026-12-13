@@ -20,6 +20,8 @@ export interface InterfaceDeclaration {
   ontology?: string;
   properties: string[] | Record<string, string>;
   implementingTypes?: string[];
+  /** Maker's propertiesV2 map is exhaustive, including when empty. */
+  explicitProperties?: boolean;
   propertyMapping?: Record<string, Record<string, string>>;
   links?: Record<string, InterfaceLinkDeclaration>;
   linkMapping?: Record<string, Record<string, string[]>>;
@@ -37,7 +39,7 @@ export interface InterfaceScope {
 
 export function interfaceScopes(model: OntologyModel, declarations: InterfaceDeclaration[]): InterfaceScope[] {
   const scopes = new Map<string, InterfaceScope>();
-  for (const { id, rid, name, properties, implementingTypes, propertyMapping } of declarations) {
+  for (const { id, rid, name, properties, implementingTypes, propertyMapping, explicitProperties } of declarations) {
     const declared = Array.isArray(properties) ? properties.map(key => [key, undefined] as const) : Object.entries(properties);
     const mappings = new Map<string, Record<string, string>>();
     const types = new Map<string, PropertyModel['dataType']>();
@@ -46,6 +48,7 @@ export function interfaceScopes(model: OntologyModel, declarations: InterfaceDec
       const objectType = model.objectTypes[apiName];
       const mapping = propertyMapping?.[apiName];
       const entries = declared.flatMap(([property]) => {
+        if (explicitProperties && (!mapping || !Object.hasOwn(mapping, property))) return [];
         const local = mapping && Object.hasOwn(mapping, property) ? mapping[property] : property;
         if (!Object.hasOwn(objectType.properties, local)) return [];
         if (!types.has(property)) types.set(property, objectType.properties[local].dataType);

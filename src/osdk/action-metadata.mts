@@ -73,7 +73,7 @@ function affects(model: OntologyModel, action: ActionTypeModel, types: ReadonlyS
   return action.rules.some(rule => {
     if (rule.type === 'applyScenario') return rule.objectTypes.some(type => types.has(type)) || linkTouchesType(rule.linkTypes ?? []);
     if (isLinkActionRule(rule)) return linkTouchesType([rule.relationRid]);
-    return types.has(rule.objectType);
+    return rule.type !== 'modifyInterface' && types.has(rule.objectType);
   });
 }
 

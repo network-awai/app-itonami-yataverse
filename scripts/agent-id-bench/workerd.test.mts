@@ -8347,6 +8347,7 @@ test('generated SDK casts and Action references keep Worker types with the same 
   const { assertInterfaceCasts, branches, component, mappings, itemRow, parentRow } =
     await import('../../test/foundry/interface-casts.mts');
   const { itemOnly, recordComponent } = await import('../../test/foundry/interface-actions.mts');
+  const { editable, editMappings, renameActions } = await import('../../test/foundry/modify-interface.mts');
   const rid = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
   const { privateKey, publicKey } = await generateKeyPair('ES256');
   const token = await new SignJWT({ client_id: 'owner', scope: 'api:ontologies-read api:ontologies-write' })
@@ -8354,16 +8355,19 @@ test('generated SDK casts and Action references keep Worker types with the same 
     .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
     .setSubject('owner').setIssuedAt().setExpirationTime('5m').sign(privateKey);
   const car = buildOntologySnapshot({
-    id: 'casts', branches, interfaces: [component, itemOnly], actionTypes: { [recordComponent.apiName]: recordComponent },
+    id: 'casts', branches, interfaces: [component, itemOnly, editable],
+    actionTypes: { [recordComponent.apiName]: recordComponent, ...await renameActions() },
     connectors: Object.keys(mappings).map(id => ({ id, objectType: id })),
     objectTypes: [{
       id: 'ProbeItem', name: 'Item', key: ['itemId'],
       attributes: { itemId: 'string', label: 'string', weight: 'integer', parentId: 'string' },
-      implements: [component.id, itemOnly.id], propertyMapping: { [component.id]: mappings.ProbeItem },
+      implements: [component.id, itemOnly.id, editable.id],
+      propertyMapping: { [component.id]: mappings.ProbeItem, [editable.id]: editMappings.ProbeItem },
     }, {
       id: 'ProbeParent', name: 'Parent', key: ['parentId'],
       attributes: { parentId: 'string', label: 'string', aux: 'string', extra: 'string' },
-      implements: [component.id], propertyMapping: { [component.id]: mappings.ProbeParent },
+      implements: [component.id, editable.id],
+      propertyMapping: { [component.id]: mappings.ProbeParent, [editable.id]: editMappings.ProbeParent },
     }],
     facts: [{ connectorId: 'ProbeItem', ...itemRow }, { connectorId: 'ProbeParent', ...parentRow }],
   });

@@ -543,7 +543,7 @@ export function createRegistry({
   validateInterfaceLinks(typeMap, interfaceMap, relationMap);
   let actions;
   try {
-    actions = validateCarActionTypes(actionTypes, typeMap, relationMap);
+    actions = validateCarActionTypes(actionTypes, typeMap, relationMap, interfaceMap);
   } catch (failure) {
     bad('invalid-action-types', failure.message);
   }

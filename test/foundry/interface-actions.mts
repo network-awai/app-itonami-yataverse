@@ -25,9 +25,11 @@ export const recordComponent: ActionTypeModel = {
 };
 
 export const actionTypeTest = `
-import { recordComponent } from './sdk/index.js';
+import { recordComponent, renameComponent, renameComponents } from './sdk/index.js';
 const subject = { $objectType: 'ProbeParent', $primaryKey: 'a' } as const;
 const items = [{ $objectType: 'ProbeItem', $primaryKey: 'a' }] as const;
+void c(renameComponent).applyAction({ interfaceObjectToModifyParameter: subject, name: 'A' }, { $validateOnly: true });
+void c(renameComponents).applyAction({ interfaceObjectToModifyParameter: [...items, subject], name: 'B' }, { $validateOnly: true });
 void c(recordComponent).applyAction({ id: 'one', subject, items: [...items], expected: 'Parent' }, { $validateOnly: true });
 `;
 
@@ -35,6 +37,7 @@ export async function assertInterfaceActions(
   url: string, rid: string, token: string, fetcher: typeof fetch, bundle: string,
 ) {
   const { Component, ProbeItem, recordComponent: action } = await import(bundle);
+  const { ProbeParent, renameComponent, renameComponents, renameItem } = await import(bundle);
   for (const [index, pkg] of ['osdk-client-295', '@osdk/client', 'osdk-client-2105'].entries()) {
     const { createClient, createScenario, withScenario } = await import(pkg);
     const main = createClient(url, rid, async () => token, {}, fetcher);
@@ -80,6 +83,48 @@ export async function assertInterfaceActions(
         assert.ok(!published.some((row: { itemId: string }) => row.itemId.startsWith(id)));
       }
       assert.deepEqual(await receipts(), [[id, 'Parent'], [id + '-a', 'Item'], [id + '-b', 'Parent']]);
+
+      // The same key resolves to different columns in each implementation.
+      const read = async (c: typeof client) => {
+        const i = await c(ProbeItem).fetchOne('a');
+        const p = await c(ProbeParent).fetchOne('a');
+        return [i.label, p.extra, p.label];
+      };
+      const one = client(renameComponent);
+      const many = client(renameComponents);
+      const single = { interfaceObjectToModifyParameter: parent, name: id };
+      const list = { interfaceObjectToModifyParameter: [item, parent], name: id + '-both' };
+      const check = { $validateOnly: true };
+      const unchanged = ['Item', 'more', 'Parent'];
+      assert.deepEqual(await read(client), unchanged);
+      const restricted = client(renameItem);
+      const denied = await restricted.applyAction(single, check);
+      assert.equal(denied.parameters.interfaceObjectToModifyParameter.result, 'INVALID');
+      await assert.rejects(restricted.applyAction(single), { errorName: 'ActionValidationFailed' });
+      const allowed = { ...single, interfaceObjectToModifyParameter: item };
+      assert.equal((await restricted.applyAction(allowed, check)).result, 'VALID');
+      assert.equal((await one.applyAction(single, check)).result, 'VALID');
+      assert.equal((await many.applyAction(list, check)).result, 'VALID');
+      const missing = { ...parent, $primaryKey: 'absent' };
+      for (const refs of [[], [item, missing], [item, item, item, parent]]) {
+        const bad = { ...list, interfaceObjectToModifyParameter: refs };
+        assert.equal((await many.applyAction(bad, check)).result, 'INVALID');
+        await assert.rejects(many.applyAction(bad), { name: 'ActionValidationError' });
+      }
+      await assert.rejects(one.batchApplyAction([single, { ...single, interfaceObjectToModifyParameter: missing }]),
+        { errorName: 'ActionValidationFailed' });
+      assert.deepEqual(await read(client), unchanged);
+      await one.applyAction(single);
+      assert.deepEqual(await read(client), ['Item', id, 'Parent']);
+      await restricted.applyAction(allowed);
+      assert.deepEqual(await read(client), [id, id, 'Parent']);
+      await many.applyAction(list);
+      assert.deepEqual(await read(client), [list.name, list.name, 'Parent']);
+      if (scenario) assert.deepEqual(await read(main), unchanged);
+      const restore = [{ interfaceObjectToModifyParameter: item, name: 'Item' }, { interfaceObjectToModifyParameter: parent, name: 'more' }];
+      for (const entry of restore) assert.equal((await one.applyAction(entry, check)).result, 'VALID');
+      await one.batchApplyAction(restore);
+      assert.deepEqual(await read(client), unchanged);
     }
   }
 }

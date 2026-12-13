@@ -130,7 +130,7 @@ function compileWhere(where: unknown, model: OntologyModel | undefined, fuzzy: b
         return ({ action }) => {
           if (!apiName || !action) return 0;
           const affects = action.rules.some(rule => rule.type === 'applyScenario' ? rule.objectTypes.includes(apiName)
-            : !isLinkActionRule(rule) && rule.objectType === apiName);
+            : rule.type !== 'modifyInterface' && !isLinkActionRule(rule) && rule.objectType === apiName);
           return Number(affects || (type === 'inputObjectTypeRid'
             && Object.values(action.parameters).some(parameter => referencesType(parameter.dataType, apiName))));
         };

@@ -52,10 +52,19 @@ void parts.where({ name: 'Item' }).narrowToType(ProbeItem).where({ weight: 5 });
 `;
 
 export async function assertInterfaceCasts(url: string, rid: string, token: string, fetcher: typeof fetch) {
-  const response = await fetcher(new URL('/api/v2/ontologies/' + rid + '/fullMetadata', url).href,
+  const response = await fetcher(new URL('/api/v2/ontologies/' + rid + '/fullMetadata?includeActionTypeFullMetadata=true', url).href,
     { headers: { authorization: 'Bearer ' + token } });
   assert.equal(response.status, 200);
   const metadata = await response.json();
+  for (const name of ['rename-component', 'rename-components', 'rename-item']) {
+    assert.deepEqual(metadata.actionTypes[name].operations, [
+      { type: 'modifyInterfaceObject', interfaceTypeApiName: 'ops.test.Editable' },
+    ]);
+    assert.deepEqual(metadata.actionTypesFullMetadata[name].fullLogicRules, [{
+      type: 'modifyInterface', interfaceObjectToModify: 'interfaceObjectToModifyParameter',
+      sharedPropertyArguments: { name: { type: 'parameterId', parameterId: 'name' } }, structPropertyArguments: {},
+    }]);
+  }
   const original = structuredClone(metadata);
   const scratch = join(root, '.agent-output');
   await mkdir(scratch, { recursive: true });

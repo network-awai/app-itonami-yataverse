@@ -5,6 +5,8 @@
 // from the same IR and compared byte for byte.
 
 import type { ParameterArraySize } from '@osdk/foundry.ontologies';
+import type { InterfaceDeclaration } from './interface-sets.mts';
+import { interfaceFieldName } from './interface-field.mts';
 import { datetimeConstraint } from './action-datetime.mts';
 import { checkActionConstraints, type ActionConstraint } from './action-constraints.mts';
 import { validStructFieldNames } from '../ontology-sql-types.mts';
@@ -83,7 +85,21 @@ export interface LinkActionRuleModel {
   targetParameter: string;
 }
 
-export type ActionRuleModel = ObjectActionRuleModel | ApplyScenarioRuleModel | LinkActionRuleModel;
+export interface ModifyInterfaceRuleModel {
+  type: 'modifyInterface';
+  interfaceType: string;
+  objectParameter: string;
+  propertyValues: Record<string, ValueSource>;
+}
+
+/** Maker supports both an individual implementation and a list of implementations. */
+export function actionInterfaceName(type: WireDataType | undefined): string | undefined {
+  const element = type?.type === 'array' ? type.subType as WireDataType : type;
+  return element?.type === 'interfaceObject' && typeof element.interfaceTypeApiName === 'string'
+    ? element.interfaceTypeApiName : undefined;
+}
+
+export type ActionRuleModel = ObjectActionRuleModel | ModifyInterfaceRuleModel | ApplyScenarioRuleModel | LinkActionRuleModel;
 
 export function isLinkActionRule(rule: ActionRuleModel): rule is LinkActionRuleModel {
   return rule.type === 'addLink' || rule.type === 'deleteLink';
@@ -163,6 +179,7 @@ export interface OntologyModel {
   source?: OntologySourceReceipt;
   /** Resident profile from the registry entry (attached at load time, never compiled into the model file). */
   resident?: ResidentProfile;
+  interfaces?: InterfaceDeclaration[];
   objectTypes: Record<string, ObjectTypeModel>;
   links: LinkModel[];
   actionTypes: Record<string, ActionTypeModel>;
@@ -264,22 +281,59 @@ function valueSource(value: Json): ValueSource {
   throw new Error(`unsupported logic rule value ${JSON.stringify(value)}`);
 }
 
+function modifyInterfaceRule(body: Json, parameters: Record<string, ActionParameterModel>, action: string): ModifyInterfaceRuleModel {
+  const objectParameter = body?.interfaceObjectToModifyParameter;
+  const interfaceType = actionInterfaceName(parameters[objectParameter]?.dataType);
+  if (!interfaceType || !Object.hasOwn(parameters, objectParameter) || typeof objectParameter !== 'string'
+      || (body.interfaceApiName !== undefined && body.interfaceApiName !== interfaceType)) {
+    throw new Error(`action ${action}: invalid interface target`);
+  }
+  // The maker writes shared properties to both the legacy and current maps.
+  // Accept a duplicate only when both encode the same assignment.
+  const assignments = new Map<string, ValueSource>();
+  for (const [wrapped, fields] of [[false, body.sharedPropertyValues], [true, body.interfacePropertyValues]] as const) {
+    if (fields === undefined) continue;
+    if (!fields || typeof fields !== 'object' || Array.isArray(fields)) throw new Error('invalid interface property map');
+    for (const [name, value] of Object.entries<Json>(fields)) {
+      if (wrapped && value?.type !== 'logicRuleValue') throw new Error('unsupported interface property mapping');
+      const source = valueSource(wrapped ? value.logicRuleValue : value);
+      if (source.type === 'parameterId' && (typeof source.parameterId !== 'string' || !Object.hasOwn(parameters, source.parameterId))) {
+        throw new Error(`action ${action}: unknown interface assignment parameter`);
+      }
+      if (assignments.has(name) && JSON.stringify(assignments.get(name)) !== JSON.stringify(source)) {
+        throw new Error(`action ${action}: conflicting interface assignments`);
+      }
+      assignments.set(name, source);
+    }
+  }
+  if (!assignments.size) throw new Error(`action ${action}: missing interface assignments`);
+  return { type: 'modifyInterface', interfaceType, objectParameter, propertyValues: Object.fromEntries(assignments) };
+}
+
 function sortRecord<T>(record: Record<string, T>): Record<string, T> {
   return Object.fromEntries(Object.entries(record).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
 type Option = string | number | boolean;
 
-function oneOfSettings(allowed: Json | undefined): {
+function oneOfSettings(allowed: Json | undefined, type?: WireDataType): {
   allowedValues?: Option[]; suggestedValues?: Option[]; optionLabels?: string[];
 } {
   if (allowed?.type !== 'oneOf') return {};
   const body = allowed.oneOf?.oneOf ?? allowed.oneOf;
+  const interfaceName = actionInterfaceName(type);
+  if (interfaceName && (!Array.isArray(body?.labelledValues) || !body.labelledValues.length)) {
+    throw new Error('invalid allowed implementations for ' + interfaceName);
+  }
   if (!Array.isArray(body?.labelledValues)) return {};
   const values: Option[] = [];
   const labels: string[] = [];
   for (const item of body.labelledValues) {
-    const value = item?.value && typeof item.value === 'object' ? staticValue(item.value) : item?.value;
+    const value = interfaceName ? item?.value?.objectType?.objectTypeId
+      : item?.value && typeof item.value === 'object' ? staticValue(item.value) : item?.value;
+    if (interfaceName && (item?.value?.type !== 'objectType' || typeof value !== 'string' || !value)) {
+      throw new Error('invalid allowed implementation for ' + interfaceName);
+    }
     if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') continue;
     values.push(value);
     labels.push(typeof item.label === 'string' ? item.label : String(value));
@@ -404,7 +458,7 @@ function parameterOverride(entry: Json, type: WireDataType, earlier: ReadonlyMap
       }
       case 'allowedValues': {
         const allowed = block.allowedValues?.allowedValues;
-        const options = oneOfSettings(allowed);
+        const options = oneOfSettings(allowed, type);
         const constraint = actionConstraint(allowed, type, path);
         if (constraint) override.constraint = constraint;
         else if (constraint === null) override.allowedValues = null;
@@ -424,6 +478,48 @@ function parameterOverride(entry: Json, type: WireDataType, earlier: ReadonlyMap
     }
   }
   return override;
+}
+
+// Maker supplies explicit property RIDs. An omitted optional mapping must
+// never become a same-named column merely because it exists on the object.
+function makerInterfaces(ontology: Json, objectTypes: Record<string, ObjectTypeModel>): InterfaceDeclaration[] {
+  const byInterface = new Map<string, Map<string, Record<string, string>>>();
+  for (const [type, block] of Object.entries<Json>(ontology.objectTypes ?? {})) {
+    for (const impl of block.objectType.implementsInterfaces2 ?? []) {
+      const id = impl.interfaceTypeApiName;
+      const definition = ontology.interfaceTypes?.[id]?.interfaceType;
+      if (!definition?.propertiesV3 || definition.extendsInterfaces?.length) continue;
+      const mappings = byInterface.get(id) ?? new Map<string, Record<string, string>>();
+      if (mappings.has(type)) throw new Error(`duplicate implementation of ${id} on ${type}`);
+      const properties = definition.propertiesV3;
+      const entries = new Map<string, string>();
+      for (const [key, mapping] of Object.entries<Json>(impl.propertiesV2 ?? {})) {
+        const name = interfaceFieldName(key, { apiName: id, properties });
+        const dest = mapping?.propertyTypeRid;
+        if (!Object.hasOwn(properties, name) || entries.has(name) || mapping?.type !== 'propertyTypeRid'
+            || typeof dest !== 'string' || !Object.hasOwn(objectTypes[type].properties, dest)) {
+          throw new Error(`invalid interface mapping ${type}.${key}`);
+        }
+        const field = properties[name];
+        const source = field.interfaceDefinedPropertyType ?? field.sharedPropertyBasedPropertyType?.sharedPropertyType;
+        const actual = objectTypes[type].properties[dest].dataType;
+        if (!source?.type || JSON.stringify(wireType(source.type, id + '.' + name)) !== JSON.stringify(actual)) {
+          throw new Error(`invalid interface field type ${type}.${key}`);
+        }
+        entries.set(name, dest);
+      }
+      mappings.set(type, Object.fromEntries(entries));
+      byInterface.set(id, mappings);
+    }
+  }
+  return Array.from(byInterface, ([id, mappings]) => {
+    const definition = ontology.interfaceTypes[id].interfaceType;
+    return {
+      id, name: definition.displayMetadata?.displayName ?? id,
+      properties: Object.keys(definition.propertiesV3), explicitProperties: true,
+      implementingTypes: Array.from(mappings.keys()).sort(), propertyMapping: Object.fromEntries(mappings),
+    };
+  });
 }
 
 export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; description: string; source?: OntologySourceReceipt }): OntologyModel {
@@ -563,7 +659,7 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
         ...(defaultValue ? { defaultValue } : {}),
         ...(conditionalOverrides.length ? { conditionalOverrides } : {}),
         ...parameterRequirement(validation?.required, dataType, path),
-        ...oneOfSettings(validation?.allowedValues),
+        ...oneOfSettings(validation?.allowedValues, dataType),
         ...(typeClasses?.length ? { typeClasses } : {}),
         ...(param.displayMetadata?.displayName ? { displayName: param.displayMetadata.displayName } : {}),
         ...(param.displayMetadata?.description ? { description: param.displayMetadata.description } : {}),
@@ -579,6 +675,7 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     };
     const rules: ActionRuleModel[] = (at.actionTypeLogic?.logic?.rules ?? []).map((rule: Json) => {
       const body = rule[rule.type];
+      if (rule.type === 'modifyInterfaceRule') return modifyInterfaceRule(body, parameters, apiName);
       if (rule.type === 'addLinkRule' || rule.type === 'deleteLinkRule') {
         const pair = pairs.get(body?.linkTypeId);
         if (!pair || objectTypeOfParameter(body.sourceObject) !== pair.sourceType
@@ -630,7 +727,9 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     };
   }
 
+  const interfaces = makerInterfaces(ontology, objectTypes);
   return {
+    ...(interfaces.length ? { interfaces } : {}),
     id: meta.id,
     apiName: meta.id,
     rid: `ri.ontology.yataverse.ontology.${meta.id}`,

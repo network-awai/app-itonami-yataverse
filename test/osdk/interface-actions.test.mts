@@ -1,3 +1,10 @@
+import { randomBytes } from 'node:crypto';
+import { createPlatformClient } from '@osdk/client';
+import { Actions, ActionTypesV2 } from '@osdk/foundry.ontologies';
+import { startOsdkServer } from '../../src/osdk/server.mts';
+import { validateIr } from '../../src/osdk/acceptance.mts';
+import { validateCarActionTypes } from '../../src/osdk/car-action-types.mts';
+import { editable, renameIr } from '../foundry/modify-interface.mts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { actionTypeV2, validateAction } from '../../src/osdk/actions.mts';
@@ -62,4 +69,64 @@ test('INTERSECTS compares interface references by concrete type and key across s
     assert.equal(validation.parameters.items.result, 'VALID');
     assert.equal(validation.result, objectTypeApiName === 'ProbeItem' ? 'VALID' : 'INVALID');
   }
+});
+
+test('the platform client applies Maker interface edits without a manually supplied interface declaration', async t => {
+  const { model, findings } = validateIr(await renameIr(), 'rename');
+  assert.deepEqual(findings, []);
+  assert.ok(model);
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  const store = server.stores.get(model.id)!;
+  store.replaceAll({ ProbeItem: [{ itemId: 'a', label: 'Item' }], ProbeParent: [{ parentId: 'a', label: 'Parent', extra: 'more' }] });
+  const platform = createPlatformClient(server.url, async () => token);
+  const { operations } = await ActionTypesV2.get(platform, model.rid, 'rename-components');
+  assert.deepEqual(operations, [{ type: 'modifyInterfaceObject', interfaceTypeApiName: editable.id }]);
+  const refs = ['ProbeParent', 'ProbeItem'].map(objectTypeApiName => ({ objectTypeApiName, primaryKeyValue: 'a' }));
+  const parameters = { name: 'Updated', interfaceObjectToModifyParameter: refs };
+  const preview = await Actions.apply(platform, model.rid, 'rename-components', { parameters, options: { mode: 'VALIDATE_ONLY' } });
+  assert.equal(preview.validation?.result, 'VALID');
+  assert.equal(store.get('ProbeParent', 'a')?.extra, 'more');
+  await Actions.apply(platform, model.rid, 'rename-components', { parameters, options: { mode: 'VALIDATE_AND_EXECUTE' } });
+  assert.equal(store.get('ProbeItem', 'a')?.label, 'Updated');
+  assert.equal(store.get('ProbeParent', 'a')?.extra, 'Updated');
+  assert.equal(store.get('ProbeParent', 'a')?.label, 'Parent');
+});
+
+test('interface edits refuse missing mappings, primary keys, conflicting sources and undeclared CAR properties', async () => {
+  const { model } = validateIr(await renameIr(), 'rename');
+  assert.ok(model?.interfaces);
+  const store = new OntologyStore(model);
+  store.replaceAll({ ProbeItem: [{ itemId: 'a', label: 'Item' }] });
+  const action = model.actionTypes['rename-component'];
+  const request = { name: 'New', interfaceObjectToModifyParameter: { objectTypeApiName: 'ProbeItem', primaryKeyValue: 'a' } };
+  const iface = model.interfaces[0];
+  const invalidMappings: Record<string, string>[] = [{}, { name: 'itemId' }, { name: 'unknown' }];
+  for (const mapping of invalidMappings) {
+    const scopes = interfaceScopes(model, [{ ...iface, propertyMapping: { ProbeItem: mapping } }]);
+    assert.equal(validateAction(store, action, request, undefined, undefined, scopes).validation.result, 'INVALID');
+  }
+  const scope = interfaceScopes(model, [{ ...iface, properties: ['label'], propertyMapping: { ProbeItem: {} } }])[0];
+  assert.deepEqual(scope.mappings.get('ProbeItem'), {});
+  assert.throws(() => validateCarActionTypes(model.actionTypes, new Map(), new Map()), /invalid interface Action target/);
+  const wrong = new Map([[editable.id, { properties: { unexpected: 'string' } }]]);
+  assert.throws(() => validateCarActionTypes(model.actionTypes, new Map(), new Map(), wrong), /invalid interface Action property/);
+  const parameter = (parameterId: string) => ({ type: 'parameterId', parameterId });
+  const rule = {
+    interfaceApiName: id, interfaceObjectToModifyParameter: 'subject',
+    interfacePropertyValues: { name: { type: 'logicRuleValue', logicRuleValue: parameter('value') } },
+    sharedPropertyValues: { name: parameter('value') },
+  };
+  const compile = (modifyInterfaceRule: object) => fromMakerIr({ actionTypes: { assign: { actionType: {
+    metadata: { parameters: {
+      subject: { type: { type: 'interfaceReference', interfaceReference: { interfaceTypeRid: id } } },
+      value: { type: { type: 'string' } },
+    } },
+    actionTypeLogic: { logic: { rules: [{ type: 'modifyInterfaceRule', modifyInterfaceRule }] } },
+  } } } }, { id: 'assign', displayName: 'Assign', description: '' });
+  assert.equal(compile(rule).actionTypes.assign.rules.length, 1);
+  assert.throws(() => compile({ ...rule, sharedPropertyValues: { name: parameter('subject') } }), /conflicting/);
+  assert.throws(() => compile({ ...rule, interfaceApiName: 'Different' }), /invalid interface target/);
+  assert.throws(() => compile({ ...rule, sharedPropertyValues: { name: parameter('missing') } }), /unknown interface/);
 });

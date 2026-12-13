@@ -172,6 +172,8 @@ function scalarOf(type: Json): string | undefined {
     case 'doubleList': return 'double';
     case 'booleanList': return 'boolean';
     case 'timestampList': return 'timestamp';
+    case 'interfaceReference':
+    case 'interfaceReferenceList':
     case 'objectReference':
     case 'objectReferenceList': return 'object';
     default: return type.type;
@@ -196,7 +198,7 @@ export function validateIr(ir: unknown, id: string): { findings: Finding[]; mode
   const actionTypes = ontology.actionTypes ?? {};
   if (typeof objectTypes !== 'object' || typeof actionTypes !== 'object') error('ir-shape', 'ontology.objectTypes and ontology.actionTypes must be objects');
   if (!Object.keys(objectTypes).length) error('ir-empty', 'the ontology defines no object types');
-  for (const unsupported of ['interfaceTypes', 'sharedPropertyTypes', 'valueTypes', 'importedTypes']) {
+  for (const unsupported of ['sharedPropertyTypes', 'valueTypes', 'importedTypes']) {
     const value = ontology[unsupported] ?? (ir as Json)[unsupported];
     const count = Array.isArray(value) ? value.length : value && typeof value === 'object' ? Object.keys(value).filter((key) => {
       const inner = value[key];
@@ -249,6 +251,11 @@ export function validateIr(ir: unknown, id: string): { findings: Finding[]; mode
   let model: OntologyModel | undefined;
   try {
     model = fromMakerIr(ir as Json, { id, displayName: id, description: id });
+    const imported = new Set(model.interfaces?.map(iface => iface.id));
+    for (const [name, block] of Object.entries<Json>(ontology.interfaceTypes ?? {})) {
+      if (!imported.has(name)) warn('ir-unsupported', `interface ${name} has no supported local implementation`);
+      else if (block.interfaceType?.links?.length) warn('ir-unsupported', `interface links on ${name} require explicit configuration`);
+    }
     for (const { apiName, param, kind } of declared) {
       const p = model.actionTypes[apiName]?.parameters[param];
       if (!p?.constraint && !p?.allowedValues && !p?.suggestedValues) {
