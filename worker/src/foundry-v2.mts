@@ -383,8 +383,13 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     }
     authorization ||= wsAuthorization ?? '';
   }
+  // Foundry v2 distinguishes a missing header from a rejected credential.
+  // Keep the WebSocket handshake and non-v2 protocols on their own contract.
+  const credentialError = !stream && url.pathname.startsWith('/api/v2/')
+    ? (request.headers.has('authorization') ? 'Default:Unauthorized' : 'MissingCredentials')
+    : 'Unauthorized';
   if (authorization.length > 8192 || !/^Bearer [A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2}$/i.test(authorization)) {
-    return error(401, 'UNAUTHORIZED', 'Unauthorized', { 'www-authenticate': 'Bearer' });
+    return error(401, 'UNAUTHORIZED', credentialError, { 'www-authenticate': 'Bearer' });
   }
 
   let keys;
@@ -415,14 +420,14 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       }
     }
   } catch {
-    return error(401, 'UNAUTHORIZED', 'Unauthorized', { 'www-authenticate': 'Bearer error="invalid_token"' });
+    return error(401, 'UNAUTHORIZED', credentialError, { 'www-authenticate': 'Bearer error="invalid_token"' });
   }
   // Multipass JWTs issued before grant tracking have their original short expiry.
   const verifyActivity = claims.iss === FOUNDRY_OAUTH_ISSUER && claims.sid !== undefined
     ? () => browserAccessIsActive(authorization.slice(7), fetchImpl) : undefined;
   if (verifyActivity) {
     try {
-      if (!await verifyActivity()) return error(401, 'UNAUTHORIZED', 'Unauthorized', { 'www-authenticate': 'Bearer error="invalid_token"' });
+      if (!await verifyActivity()) return error(401, 'UNAUTHORIZED', credentialError, { 'www-authenticate': 'Bearer error="invalid_token"' });
     } catch {
       return error(503, 'UNAVAILABLE', 'OntologyApiUnavailable');
     }

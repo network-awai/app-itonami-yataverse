@@ -1909,7 +1909,7 @@ test('official Platform SDK reads Dataset metadata, branches, schemas and tables
   csvQuery.search = 'format=CSV&columns=units%2Csku&rowLimit=1';
   const anonymous = await mf.dispatchFetch(csvQuery.href);
   assert.equal(anonymous.status, 401);
-  assert.equal((await anonymous.json()).errorName, 'Unauthorized');
+  assert.equal((await anonymous.json()).errorName, 'MissingCredentials');
   const requestHeaders = { authorization: 'Bearer ' + owner, origin: 'http://localhost:3000' };
   const wire = await mf.dispatchFetch(csvQuery.href, { headers: requestHeaders });
   assert.equal(wire.headers.get('access-control-allow-origin'), requestHeaders.origin);
@@ -5924,7 +5924,7 @@ test('official OSDK loads a published Agent version with subject and client isol
     });
   const query = '?preview=true&ontology=' + ontology;
   for (const [response, status, errorName] of [
-    [await fetchVersion(query), 401, 'Unauthorized'],
+    [await fetchVersion(query), 401, 'MissingCredentials'],
     [await fetchVersion(query, await issue(undefined, undefined, 'api:ontologies-read')), 403, 'GetAgentDefinitionVersionPermissionDenied'],
     [await fetchVersion(query, await issue('other-subject')), 404, 'AgentDefinitionNotFound'],
     [await fetchVersion(query, await issue(undefined, 'other-client')), 404, 'AgentDefinitionNotFound'],

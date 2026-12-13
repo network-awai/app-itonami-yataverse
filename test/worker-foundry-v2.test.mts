@@ -1018,13 +1018,23 @@ test('Foundry v2 challenges unauthenticated clients and rejects invalid OAuth ac
   assert.equal(response.headers.get('www-authenticate'), 'Bearer');
   const body = await response.json();
   assert.equal(body.errorCode, 'UNAUTHORIZED');
+  assert.equal(body.errorName, 'MissingCredentials');
   assert.ok(body.errorInstanceId);
+  const malformed = await get('', 'not-a-jwt');
+  assert.equal(malformed.status, 401);
+  assert.equal(malformed.headers.get('www-authenticate'), 'Bearer');
+  assert.equal((await malformed.json()).errorName, 'Default:Unauthorized');
   const { privateKey: untrustedKey } = await generateKeyPair('ES256');
   for (const invalid of [
     { audience: 'https://other.example' }, { issuer: 'https://other.example' },
     { typ: 'JWT' }, { expiry: '0s' }, { key: untrustedKey },
   ]) {
-    assert.equal((await get('', await token(invalid))).status, 401);
+    const rejected = await get('', await token(invalid));
+    assert.equal(rejected.status, 401);
+    assert.equal(rejected.headers.get('www-authenticate'), 'Bearer error="invalid_token"');
+    const error = await rejected.json();
+    assert.equal(error.errorName, 'Default:Unauthorized');
+    assert.deepEqual(error.parameters, {});
   }
   assert.equal((await get('', await token({ scope: 'other' }))).status, 403);
   assert.equal((await get('', await token(), {})).status, 503);

@@ -1605,7 +1605,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const token = bearer(request);
       const execution = token ? stagedCredentials.get(token) : undefined;
       if (!tokenMatches(expected, token) && (!execution || origin !== undefined || conjure)) {
-        send(401, { errorCode: 'UNAUTHORIZED', errorName: 'MissingCredentials', parameters: {} });
+        const publicApi = pathname.startsWith('/api/v2/');
+        const errorName = publicApi && request.headers.authorization !== undefined
+          ? 'Default:Unauthorized' : 'MissingCredentials';
+        send(401, { errorCode: 'UNAUTHORIZED', errorName, parameters: {},
+          ...(publicApi ? { errorInstanceId: randomUUID() } : {}) });
         return;
       }
       if (conjure) {

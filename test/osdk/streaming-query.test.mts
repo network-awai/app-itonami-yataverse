@@ -86,10 +86,17 @@ test('official OSDK consumes SQL Function SSE with versioned output and a termin
     [await fetchSse({ branch: 'missing-branch' }), 404, 'OntologyBranchNotFound'],
     [await fetchSse({}, new URL(endpoint.pathname, server.url)), 400, 'PreviewModeRequired'],
     [await fetchSse({}, transaction), 404, 'OntologyTransactionNotFound'],
-    [await fetchSse({}, endpoint, 'untrusted'), 401, 'MissingCredentials'],
+    [await fetch(endpoint, { method: 'POST' }), 401, 'MissingCredentials'],
+    [await fetchSse({}, endpoint, 'untrusted'), 401, 'Default:Unauthorized'],
   ] as const) {
     assert.equal(response.status, status, name);
-    assert.equal((await response.json()).errorName, name);
+    const error = await response.json();
+    assert.equal(error.errorName, name);
+    if (status === 401) {
+      assert.equal(error.errorCode, 'UNAUTHORIZED');
+      assert.ok(error.errorInstanceId);
+      assert.deepEqual(error.parameters, {});
+    }
   }
 });
 
