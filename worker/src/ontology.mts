@@ -26,6 +26,7 @@ import { DagCborError } from '../../src/dag-cbor.mts';
 import { CarError } from '../../src/car.mts';
 import {
   ONTOLOGY_SNAPSHOT_SCHEMA,
+  checkOntologyFacts,
   fromDagCborSafe,
   ontologySnapshotRootLinks,
   verifyOntologySnapshot,
@@ -222,6 +223,9 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
   const cached = cacheGet(cacheKey);
   if (cached) {
     assertCidsAllowed(cached.allCids, storeCtx);
+    // maxOntologyFacts affects admission only. Recheck it for this route so
+    // public and Foundry reads can share verified blocks without sharing limits.
+    checkOntologyFacts(cached.snapshot.facts.length, limits);
     if (metaOut) metaOut.cache = 'hit';
     return cached.snapshot;
   }

@@ -2128,6 +2128,12 @@ function verifySnapshotPropertyReferences(registry, facts, branches, attachments
   }
 }
 
+// Dataset rows and file changes continue to use maxFacts independently.
+export function checkOntologyFacts(count: number, limits: { maxFacts: number; maxOntologyFacts?: number }) {
+  const maximum = limits.maxOntologyFacts ?? limits.maxFacts;
+  if (count > maximum) bad('limit-exceeded', `maxFacts (${maximum})`);
+}
+
 function encodeBlock(payload) {
   const bytes = encodeDagCbor(toDagCborSafe(payload));
   const cid = cidFor(bytes, CODEC_DAG_CBOR);
@@ -2180,7 +2186,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   if (registry.connectors.length > limits.maxConnectors) bad('limit-exceeded', 'maxConnectors');
 
   const rawFacts = Array.isArray(input.facts) ? input.facts : [];
-  if (rawFacts.length > limits.maxFacts) bad('limit-exceeded', `maxFacts (${limits.maxFacts})`);
+  checkOntologyFacts(rawFacts.length, limits);
 
   const normalizedFacts = [];
   const factQuads = [];
@@ -2554,7 +2560,7 @@ export function verifyOntologySnapshot(
   if (factsDoc?.schema !== ONTOLOGY_FACTS_SCHEMA || factsDoc.version !== 1 || !Array.isArray(factsDoc.facts)) {
     bad('invalid-facts-block', factsCid);
   }
-  if (factsDoc.facts.length > limits.maxFacts) bad('limit-exceeded', `maxFacts (${limits.maxFacts})`);
+  checkOntologyFacts(factsDoc.facts.length, limits);
   for (let i = 0; i < factsDoc.facts.length; i++) {
     const f = factsDoc.facts[i];
     const source = normalizeKeyword(f?.['ontology/source']);

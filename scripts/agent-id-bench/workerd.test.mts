@@ -8306,6 +8306,73 @@ test('official Object Set projections and modifiers preserve typed identities an
   await assert.rejects(load({ pageToken: modified.nextPageToken, select: ['name'] }), { statusCode: 400 });
 });
 
+test('authenticated object iteration crosses 10,000 base facts without widening public or Dataset limits', { timeout: 30000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
+  const origin = 'https://yataverse.com';
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const token = await new SignJWT({ client_id: 'pages', scope: 'api:ontologies-read api:sql-queries-execute' })
+    .setProtectedHeader({ alg: 'ES256', kid: 'pages', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience(origin)
+    .setSubject('reader').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const ids = Array.from({ length: 10_001 }, (_, i) => String(i + 1).padStart(5, '0'));
+  const snapshot = buildOntologySnapshot({
+    id: 'pages', baseIri: 'urn:p:',
+    connectors: [{ id: 's', objectType: 'Screen' }],
+    objectTypes: [{ id: 'Screen', key: ['id'], attributes: { id: 'string' } }],
+    facts: ids.map(id => ({ connectorId: 's', id, iri: 'urn:' + id })),
+  });
+  const settings = {
+    MAX_BLOCK_BYTES: String(16 * 1024 * 1024), FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'pages' }] }),
+    FOUNDRY_TEMPORARY_OBJECT_SET_KEY: randomBytes(32).toString('base64url'),
+  };
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { mf } = await start({ ...settings, FOUNDRY_SNAPSHOT_CID: snapshot.basisCid }, b2);
+  t.after(() => mf.dispose());
+  const metadata = origin + '/api/v2/ontologies/' + ontology + '/fullMetadata';
+  assert.equal((await mf.dispatchFetch(metadata)).status, 401);
+  const url = (await mf.ready).origin;
+  const client = createClient(url, ontology, async () => token);
+  const type: ObjectTypeDefinition = { type: 'object', apiName: 'Screen' };
+  const screens = client(type);
+  const actual = [];
+  for await (const screen of screens.asyncIter({ $orderBy: { id: 'asc' } })) actual.push(screen.$primaryKey);
+  assert.deepEqual(actual, ids);
+  const platform = createPlatformClient(url, async () => token);
+  const sql = await SqlQueries.executeOntology(platform, {
+    ontologyIdentifier: ontology, query: 'SELECT COUNT(*) AS total FROM Screen',
+  }, { preview: true });
+  const result = decodeArrowIpcStream(new Uint8Array(await sql.arrayBuffer()));
+  assert.equal(Number(result.rows[0].total), ids.length);
+
+  // The same content ID now has a warm authenticated cache entry.
+  const reads = b2.calls.get;
+  const publicRead = await mf.dispatchFetch(origin + '/ontology/v1/inspect/' + snapshot.basisCid);
+  assert.equal(publicRead.status, 422);
+  assert.partialDeepStrictEqual(await publicRead.json(), { error: 'limit-exceeded' });
+  assert.equal(b2.calls.get, reads);
+  const headers = { authorization: 'Bearer ' + token };
+  assert.equal((await mf.dispatchFetch(metadata, { headers })).status, 200);
+
+  for (const fields of [
+    { datasetTables: { data: { columns: [{ name: 'id', type: 'string' }], rows: ids.map(id => ({ id })) } } },
+    { datasetFileChanges: { data: ids.map(path => ({ path, deleted: true })) } },
+  ]) {
+    const large = buildOntologySnapshot({ id: 'dataset', ...fields });
+    const store = fakeB2();
+    for (const [cid, bytes] of large.blocks) store.objects.set('/bucket/ipld/' + cid, bytes);
+    const { mf: dataset } = await start({ ...settings, FOUNDRY_SNAPSHOT_CID: large.basisCid }, store);
+    try {
+      const response = await dataset.dispatchFetch(metadata, { headers });
+      assert.equal(response.status, 503);
+      assert.partialDeepStrictEqual(await response.json(), { errorName: 'SnapshotUnavailable' });
+    } finally {
+      await dataset.dispose();
+    }
+  }
+});
+
 test('static RID reads retain fully qualified CAR types and distinct objects across pages', { timeout: 15000 }, async t => {
   const ontology = 'ri.ontology.main.ontology.3d52d69a-f7f3-49a9-a777-cbabf37c0cfe';
   const names = [...ridTypes, batchType.apiName];
