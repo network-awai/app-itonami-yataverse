@@ -124,7 +124,9 @@ const WRITE_OR_DDL_KEYWORDS = new Set([
 const ONTOLOGY_SINGLE_INPUT_AGGREGATES = new Set([
   'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'STDDEV', 'STDDEV_SAMP', 'STDDEV_POP',
 ]);
-const PALANTIR_STRING_ARITY = new Map([
+const PALANTIR_FIXED_ARITY = new Map([
+  ['ABS', 1], ['CEIL', 1], ['CEILING', 1], ['FLOOR', 1], ['SQRT', 1], ['POWER', 2],
+  ['MOD', 2], ['NULLIF', 2], ['IF', 3],
   ['LOWER', 1], ['UPPER', 1], ['LENGTH', 1], ['CHAR_LENGTH', 1], ['CHARACTER_LENGTH', 1],
   ['CONTAINS', 2], ['STARTSWITH', 2], ['REGEXP_REPLACE', 3],
 ]);
@@ -880,12 +882,13 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
             if (fn === 'REGEXP_EXTRACT' && args.length === 2) {
               return { kind: 'call', fn, args, matchWithoutCaptures: true };
             }
-            if (fn === 'MOD' && args.length !== 2) bad('sql-syntax-error', 'MOD() requires exactly 2 arguments');
+            if ((fn === 'GREATEST' || fn === 'LEAST') && args.length < 2) bad('sql-syntax-error', fn + ' requires at least 2 arguments');
+            if (fn === 'COALESCE' && !args.length) bad('sql-syntax-error', 'COALESCE requires at least 1 argument');
             if (fn === 'ROUND' && (args.length < 1 || args.length > 2)) {
               bad('sql-syntax-error', 'ROUND() requires 1 or 2 arguments');
             }
           }
-          const arity = CALENDAR_ARITY.get(fn) ?? (dialect === 'palantir' ? PALANTIR_STRING_ARITY.get(fn) : undefined);
+          const arity = CALENDAR_ARITY.get(fn) ?? (dialect === 'palantir' ? PALANTIR_FIXED_ARITY.get(fn) : undefined);
           if (arity !== undefined && arity !== args.length) {
             bad('sql-syntax-error', fn + '() requires exactly ' + arity + (arity === 1 ? ' argument' : ' arguments'));
           }
@@ -2062,7 +2065,8 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       const value = evalScalarFunction(expr.fn, evalArgs, compareValues, SqlError,
         ctx?.limits?.maxOutputBytes ?? DEFAULT_SQL_LIMITS.maxOutputBytes, expr.sourceType ?? expr.sourceElementType,
         expr.matchWithoutCaptures);
-      return checkSqlInteger(value, expr.paginationType, expr.fn);
+      if (expr.numericInput === 'Float32' && value != null) return Math.fround(value);
+      return checkSqlInteger(value, expr.paginationType ?? expr.numericInput, expr.fn);
     }
     case 'agg': {
       if (!groupRows) bad('sql-aggregate-not-allowed-here', expr.fn);

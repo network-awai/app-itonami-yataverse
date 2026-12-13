@@ -998,26 +998,30 @@ export function compileExpr(expr, scope, ErrorCtor, {
         const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
         return { ...expr, args, sourceType: expressionSqlType(args[0], sources) };
       }
+      if (fn === 'ABS' && scope.dialect === 'palantir' && !scope.paginationExpression) {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        return { ...expr, args, numericInput: expressionSqlType(args[0], sources) };
+      }
       if (fn === 'ROUND' && scope.dialect === 'palantir') {
         const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
         const input = expressionSqlType(args[0], sources);
-        if (isDecimalType(input)) {
-          if (args.length === 1) return { ...expr, args, decimalOutput: decimalRoundType(input, 0) };
+        let scale = 0;
+        if (args.length === 2) {
           const references = collectReferencedSlots(expr.args[1], scope, ErrorCtor, undefined, outerScope);
           if (references.slots.size || references.hasSubquery || references.hasOuterRef || references.hasAmbiguous) {
             throw new ErrorCtor('sql-invalid-argument', 'ROUND scale must be constant');
           }
           const constant = extractConstant(args[1]);
           const places = constant.ok ? constant.value : scope.evaluateConstant?.(args[1]);
-          const scale = typeof places === 'bigint' ? Number(places) : places;
+          scale = typeof places === 'bigint' ? Number(places) : places;
           if (scale !== null && (!Number.isInteger(scale) || scale < -2147483648 || scale > 2147483647)) {
             throw new ErrorCtor('sql-invalid-argument', 'ROUND scale must be a 32-bit integer constant');
           }
-          return {
-            ...expr, args: [args[0], { kind: 'literal', value: scale }],
-            decimalOutput: decimalRoundType(input, scale ?? 0),
-          };
         }
+        return {
+          ...expr, args: [args[0], { kind: 'literal', value: scale }], numericInput: input,
+          decimalOutput: isDecimalType(input) ? decimalRoundType(input, scale ?? 0) : undefined,
+        };
       }
       if (fn === 'GET' || fn === 'ARRAY_SIZE' || fn === 'ARRAY_JOIN') {
         const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
@@ -1194,7 +1198,7 @@ export function compileExpr(expr, scope, ErrorCtor, {
       const commonType = commonSqlType(leftType, rightType);
       const numericType = ['+', '-', '*', '/', '%'].includes(expr.op)
         ? commonType === 'Int64' || commonType === 'Float32' || commonType === 'Float64'
-          || (scope.paginationExpression && isSqlIntegerType(commonType))
+          || ((scope.paginationExpression || (expr.op === '%' && scope.dialect === 'palantir')) && isSqlIntegerType(commonType))
           ? expr.op === '/' ? 'Float64' : commonType
           : undefined
         : undefined;

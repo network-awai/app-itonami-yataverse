@@ -42,6 +42,7 @@ import { SqlQueries, type ExecuteOntologySqlQueryRequest } from '@osdk/foundry.s
 import { Branches, Datasets, Files, Transactions } from '@osdk/foundry.datasets';
 import { assertOntologySqlCalendar } from '../../test/foundry/ontology-sql-calendar.mts';
 import { assertOntologySqlStrings } from '../../test/foundry/ontology-sql-strings.mts';
+import { assertOntologySqlNumeric } from '../../test/foundry/ontology-sql-numeric.mts';
 import { assertOntologySqlMediaNegotiation, assertOntologySqlParameterTransport } from '../../test/foundry/ontology-sql-parameter-fixture.mts';
 import { assertSavedSqlFormats } from '../../test/foundry/saved-sql-fixture.mts';
 import { adminDirectoryFixture, adminReader, alternateAdminReader, assertAdminUsers } from '../../test/foundry/admin-users-fixture.mts';
@@ -2739,6 +2740,8 @@ test('Worker preserves typed SQL scalars from a verified CAR and Foundry paramet
   await assertOntologySqlCalendar((query, options) =>
     SqlQueries.executeOntology(platform, { query, ontologyIdentifier: ontology, ...options }, { preview: true }));
   await assertOntologySqlStrings((query, options) =>
+    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: ontology, ...options }, { preview: true }));
+  await assertOntologySqlNumeric((query, options) =>
     SqlQueries.executeOntology(platform, { query, ontologyIdentifier: ontology, ...options }, { preview: true }));
   await assertOntologySqlMediaNegotiation((accept, query) =>
     mf.dispatchFetch('https://yataverse.com/api/v2/sqlQueries/executeOntology?preview=true', {

@@ -313,13 +313,18 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
     case 'call':
       if (expr.paginationType) return expr.paginationType;
       if (expr.decimalOutput) return expr.decimalOutput;
+      if (expr.fn === 'POWER' || expr.fn === 'SQRT') return 'Float64';
+      if (expr.fn === 'NULLIF') return typeOf(expr.args[0]);
+      if (expr.fn === 'IF') return commonSqlType(typeOf(expr.args[1]), typeOf(expr.args[2]));
+      if (expr.fn === 'GREATEST' || expr.fn === 'LEAST') return expr.args.map(typeOf).reduce(commonSqlType, 'Null');
       if (expr.fn === 'CEIL' || expr.fn === 'CEILING' || expr.fn === 'FLOOR') {
         const input = typeOf(expr.args[0]);
         if (isDecimalType(input)) return decimalIntegralType(input);
+        if (numeric.some(type => type === input)) return 'Int64';
       }
-      if (expr.fn === 'ABS') {
+      if (expr.fn === 'ABS' || expr.fn === 'ROUND') {
         const input = typeOf(expr.args[0]);
-        if (isDecimalType(input) || input === 'Int64' || input === 'Float32' || input === 'Float64') return input;
+        if (numeric.some(type => type === input) || (expr.fn === 'ABS' && isDecimalType(input))) return input;
       }
       if (expr.fn === 'MOD' && expr.args.some(arg => typeOf(arg) === 'Int64')) {
         return commonSqlType(typeOf(expr.args[0]), typeOf(expr.args[1]));

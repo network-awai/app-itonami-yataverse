@@ -3,7 +3,7 @@
 //
 // Zero external dependencies. Fail-closed on ReDoS-prone regex patterns and invalid casts.
 
-import { castDecimal, decimalIntegral, parseDecimalType, roundDecimal, SqlDecimal } from './ontology-sql-decimal.mts';
+import { castDecimal, decimalIntegral, parseDecimalType, roundDecimal, roundPrimitive, SqlDecimal } from './ontology-sql-decimal.mts';
 import { formatSqlCalendar, isSqlTimestampType, parseSqlCalendar, parseSqlTimestamp, SqlTimestamp } from './ontology-sql-datetime.mts';
 import { fitsInt64, parseInt64, stringifySqlJson } from './ontology-sql-int64.mts';
 import { listElementType, ontologyTypeName, parseOntologyType, validStructFieldNames, type SqlArrowType } from './ontology-sql-types.mts';
@@ -794,26 +794,27 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
       return Number.isFinite(v) ? Math.abs(v) : null;
     }
     case 'ROUND': {
+      if (args[0] == null || (n >= 2 && args[1] == null)) return null;
+      const places = n >= 2 ? Number(args[1]) : 0;
+      if (!Number.isInteger(places) || places < -2147483648 || places > 2147483647) {
+        throw new ErrorCtor('sql-invalid-argument', 'ROUND scale must be a 32-bit integer');
+      }
       if (args[0] instanceof SqlDecimal) {
-        if (n >= 2 && args[1] == null) return null;
-        const places = n >= 2 ? Number(args[1]) : 0;
-        if (!Number.isInteger(places) || places < -2147483648 || places > 2147483647) {
-          throw new ErrorCtor('sql-invalid-argument', 'ROUND scale must be a 32-bit integer');
-        }
         const result = roundDecimal(args[0], places);
         if (!result) throw new ErrorCtor('sql-decimal-overflow', 'ROUND exceeds its DECIMAL precision');
         return result;
       }
-      const v = toFiniteNumber(args[0]);
-      if (!Number.isFinite(v)) return null;
-      const scale = n >= 2 && args[1] != null ? Math.trunc(Number(args[1])) : 0;
-      if (!Number.isFinite(scale)) return null;
-      const factor = 10 ** scale;
-      const res = Math.round((v + Number.EPSILON * Math.sign(v)) * factor) / factor;
-      return Object.is(res, -0) ? 0 : res;
+      const v = typeof args[0] === 'bigint' ? args[0] : toFiniteNumber(args[0]);
+      if (typeof v !== 'bigint' && !Number.isFinite(v)) return null;
+      const result = roundPrimitive(v, places);
+      if (typeof result === 'bigint' && !fitsInt64(result)) {
+        throw new ErrorCtor('sql-int64-overflow', 'ROUND exceeds BIGINT');
+      }
+      return result;
     }
     case 'CEIL':
     case 'CEILING': {
+      if (typeof args[0] === 'bigint') return args[0];
       if (args[0] instanceof SqlDecimal) return decimalIntegral(args[0], true);
       const v = toFiniteNumber(args[0]);
       if (!Number.isFinite(v)) return null;
@@ -821,6 +822,7 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
       return Object.is(r, -0) ? 0 : r;
     }
     case 'FLOOR': {
+      if (typeof args[0] === 'bigint') return args[0];
       if (args[0] instanceof SqlDecimal) return decimalIntegral(args[0], false);
       const v = toFiniteNumber(args[0]);
       if (!Number.isFinite(v)) return null;

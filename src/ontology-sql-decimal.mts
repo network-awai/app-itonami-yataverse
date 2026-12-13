@@ -75,6 +75,27 @@ export function roundDecimal(value: SqlDecimal, places: number): SqlDecimal | un
   return fitDecimal(roundRatio(value.coefficient, pow10(discarded)) * pow10(-places), type);
 }
 
+// HALF_UP operates on decimal digits. Bound the divisor by the significant
+// digits before exponentiation, including for INT_MIN and INT_MAX scales.
+export function roundPrimitive(value: number | bigint, places: number): number | bigint {
+  if (typeof value === 'bigint') {
+    if (places >= 0) return value;
+    if (places < -19) return 0n;
+    const unit = pow10(-places);
+    return roundRatio(value, unit) * unit;
+  }
+  if (value === 0) return 0;
+  const [mantissa, exponent] = Math.abs(value).toExponential().split('e');
+  const digits = mantissa.replace('.', '');
+  const keep = Number(exponent) + 1 + places;
+  if (keep >= digits.length) return value;
+  if (keep < 0) return 0;
+  const coefficient = roundRatio(BigInt(digits), pow10(digits.length - keep));
+  if (coefficient === 0n) return 0;
+  const result = Number(String(coefficient) + 'e' + String(-places));
+  return value < 0 ? -result : result;
+}
+
 export function decimalIntegralType(type: DecimalType): DecimalType {
   return type.scale === 0 ? type : decimalType(type.precision - type.scale + 1, 0)!;
 }
