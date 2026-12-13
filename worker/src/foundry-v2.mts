@@ -315,6 +315,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     ? scenarioPath : undefined;
   const createScenario = scenarioRoute && scenarioRoute[2] === undefined;
   const rebaseScenario = scenarioRoute?.[3] === 'rebase';
+  const scenarioWrite = createScenario || rebaseScenario;
   const androidOntology = androidOntologyPath(url.pathname);
   const detail = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)$/.exec(url.pathname);
   const objects = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot(?:\/([a-z0-9]+))?$/.exec(url.pathname);
@@ -455,7 +456,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     const publicScopes = isSqlRoute || functionScope || lms || agentVersion || agentSession || studio ? requiredScopes
       : publicReadScope && requiredScopes.every(scope => scope === publicReadScope)
         ? [publicReadScope] : undefined;
-    const requiresOntologyWrite = actionWrite || createScenario || rebaseScenario;
+    const requiresOntologyWrite = actionWrite || scenarioWrite;
     const scenarioOperation = scenarioRoute && isScenarioRid(scenarioRoute[2])
       ? `${FOUNDRY_ONTOLOGIES}/${scenarioRoute[1]}/scenarios/{scenarioRid}/${scenarioRoute[3]}` : undefined;
     const sqlOperation = sqlStatus ? 'getStatus' : sqlResults ? 'getResults' : sqlCancel ? 'cancel' : undefined;
@@ -482,7 +483,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const functionRids = grant?.functionRids;
   const allowedFunctions = functionRids === undefined ? undefined : new Set(functionRids);
   const allowsFunction = (rid: string) => allowedFunctions === undefined || allowedFunctions.has(rid);
-  if (!restricted && (browserSavedSql || requiredScopes.some(scope => !scopes.includes(scope)))) {
+  // Restricted clients already checked both use-scopes and their operation grant above.
+  // Report both OAuth scopes before loading scenario storage, even if only one is missing.
+  const oauthScopes = scenarioWrite ? [readScope, writeScope] : requiredScopes;
+  if (!restricted && (browserSavedSql || oauthScopes.some(scope => !scopes.includes(scope)))) {
     const name = mediaUpload ? 'UploadMediaPermissionDenied' : mediaTransform ? (startTransform ? 'TransformMediaItemPermissionDenied'
       : mediaTransform.result ? 'GetTransformationJobResultPermissionDenied' : 'GetTransformationJobStatusPermissionDenied')
       : url.pathname === CHAT_COMPLETIONS_PATH ? LMS_PERMISSION_DENIED
@@ -520,7 +524,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       if (datasetUpload || datasetDelete) writeParameters = fileContentPermissionParameters(datasetUpload ?? datasetDelete!);
     } catch { /* malformed paths disclose no parameters */ }
     return error(403, 'PERMISSION_DENIED', name, {
-      'www-authenticate': `Bearer error="insufficient_scope", scope="${requiredScopes.join(' ')}"`,
+      'www-authenticate': `Bearer error="insufficient_scope", scope="${oauthScopes.join(' ')}"`,
     }, streamingQuery ? { queryApiName: streamingQuery[1] } : executingFunction ? { queryApiName: functionRoute.apiName }
       : functionExecution ? { executionId: functionExecution.id } : datasetRead ? { datasetRid: datasetRead[1] }
       : datasetWriting ? writeParameters : datasetTransactions ? datasetHistoryPermissionParameters(datasetTransactions)
@@ -1089,11 +1093,6 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
             return { context: carView(ontology, current).context, basisCid: current.snapshot.basisCid,
               revision: current.revision, objectRevisions: current.objectRevisions };
           }));
-        }
-        if (!hasOntologyWrite) {
-          return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
-            'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope} ${writeScope}"`,
-          });
         }
         const limited = await admitWriteRequest(request, env);
         if (limited) return scenarioWriteLimit(limited);

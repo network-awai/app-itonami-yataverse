@@ -2829,13 +2829,30 @@ test('official SDK creates encrypted Worker Scenarios and reads a pinned CAR bra
     method: 'POST', headers: { authorization: `Bearer ${writerToken}`, 'content-type': 'application/json' }, body: '{}',
   });
 
+  const writeOnly = await token({ scope: 'api:ontologies-write' });
+  const expectScopeChallenge = async (operation: string) => {
+    const before = existingWrites();
+    for (const bearer of [readToken, writeOnly]) {
+      const response = await fetcher(`${base}/yataverse/scenarios/${operation}?preview=true`, {
+        method: 'POST', headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
+        ...(operation === 'create' ? { body: '{}' } : {}),
+      });
+      assert.equal(response.status, 403);
+      assert.equal((await response.json()).errorName, 'PermissionDenied');
+      assert.equal(response.headers.get('www-authenticate'),
+        'Bearer error="insufficient_scope", scope="api:ontologies-read api:ontologies-write"');
+    }
+    assert.equal(existingWrites(), before);
+  };
+  await expectScopeChallenge('create');
   await assert.rejects(createScenario(reader()), { statusCode: 403, errorName: 'PermissionDenied' });
   await assert.rejects(OntologyScenarios.createScenario(platform(), 'yataverse', {
     base: { type: 'branch', branch: 'missing' },
-  }, { preview: true }), { statusCode: 404, errorName: 'OntologyBranchNotFound' });
+  }), { statusCode: 404, errorName: 'OntologyBranchNotFound' });
   await assert.rejects(createScenario(reader(writerToken), { expireAfter: new Date(NOW().getTime() - 1) }),
     { statusCode: 400, errorName: 'InvalidOntologyScenarioExpiration' });
   bindings = { ...initial, FOUNDRY_SCENARIO_KEY: '' };
+  await expectScopeChallenge('create');
   const unavailable = await createRequest();
   assert.equal(unavailable.status, 503);
   assert.equal((await unavailable.json()).errorName, 'OntologyScenariosUnavailable');
@@ -2859,6 +2876,7 @@ test('official SDK creates encrypted Worker Scenarios and reads a pinned CAR bra
   const branchScenario = await createScenario(branchClient, { expireAfter });
   const scenarioRid = branchScenario.getScenarioReference();
   assert.equal(existingWrites(), 2);
+  await expectScopeChallenge(scenarioRid + '/rebase');
   const key = 'ipld/foundry-scenarios/' + scenarioRid.split('.').at(-1);
   const ciphertext = store.objects.get(key);
   assert.ok(ciphertext);

@@ -3186,6 +3186,34 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
     );
     await use(initial);
     const expiresAt = new Date(Date.now() + 120_000);
+    const noRead = await issue('owner', 'api:ontologies-write');
+    const denied = { statusCode: 403, errorName: 'PermissionDenied' };
+    const versioned = { type: 'interface', apiName: 'VersionedDevice' } as const;
+    await assert.rejects(client(noRead).fetchMetadata(setVersion), denied);
+    await assert.rejects(client(noRead).fetchMetadata(versioned), denied);
+    await assert.rejects(client(read).fetchMetadata({ ...setVersion, apiName: 'missing-action' }),
+      { statusCode: 404, errorName: 'ActionTypeNotFound', parameters: { actionType: 'missing-action' } });
+    await assert.rejects(client(read).fetchMetadata({ ...versioned, apiName: 'MissingInterface' }),
+      { statusCode: 404, errorName: 'InterfaceTypeNotFound', parameters: { interfaceType: 'MissingInterface' } });
+    assert.equal((await client(read).fetchMetadata(setVersion)).apiName, setVersion.apiName);
+    assert.equal((await client(read).fetchMetadata(versioned)).apiName, versioned.apiName);
+    for (const token of [read, noRead]) {
+      await assert.rejects(createScenario(client(token, branch), { expireAfter: expiresAt }), denied);
+    }
+    for (const expireAfter of [new Date(0), new Date(Date.now() + 32 * 86_400_000)]) {
+      await assert.rejects(createScenario(client(write, branch), { expireAfter }),
+        { statusCode: 400, errorName: 'InvalidOntologyScenarioExpiration' });
+    }
+    // The Platform API documents preview=true. The high-level SDK currently omits it.
+    const previewResponse = await fetcher(`https://yataverse.com/api/v2/ontologies/${identifier}/scenarios/create?preview=true`, {
+      method: 'POST', headers: { authorization: `Bearer ${write}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ expireAfter: expiresAt.toISOString() }),
+    });
+    assert.equal(previewResponse.status, 200);
+    const previewScenario = await previewResponse.json() as { scenarioRid: string };
+    assert.match(previewScenario.scenarioRid, /^ri\.actions\.\.scenario\./);
+    assert.deepEqual(await withScenario(client(read), previewScenario.scenarioRid).getEditedEntityTypes(),
+      { objectTypes: [], linkTypes: [] });
     const created = await createScenario(client(write, branch), { expireAfter: expiresAt });
     const rid = created.getScenarioReference();
     const scoped = token => withScenario(client(token), rid);
@@ -5347,8 +5375,13 @@ test('official SDK reads and streams time series across approved Worker CAR publ
     station.temperature.getAllPoints(), labStation.track.getAllValues(),
   ]), [points.at(-1), records[1].points[0], records[1].points[0], records[1].points, points, []]);
   seriesToken = noRead;
-  await assert.rejects(labStation.temperature.getLastPoint(), { statusCode: 403 });
+  const scopeDenied = { statusCode: 403, errorName: 'PermissionDenied' };
+  await assert.rejects(labStation.temperature.getFirstPoint(), scopeDenied);
+  await assert.rejects(labStation.temperature.getLastPoint(), scopeDenied);
+  await assert.rejects(labStation.track.getLatestValue(), scopeDenied);
   seriesToken = read;
+  assert.deepEqual(await labStation.temperature.getFirstPoint(), records[1].points[0]);
+  assert.equal(await labStation.track.getLatestValue(), undefined);
   assert.deepEqual(await labStation.temperature.getLastPoint(), records[1].points[0]);
 
   const root = `${host}/api/v2/ontologies/${ontology}`;
