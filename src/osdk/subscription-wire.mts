@@ -3,7 +3,8 @@ import type { InterfaceScope } from './interface-sets.mts';
 import type { OntologyModel } from './model.mts';
 import { record } from './object-set-validation.mts';
 import { wireObject } from './object-wire.mts';
-import { interfaceFieldName, objectRid, type ObjectSetResult } from './query.mts';
+import { interfaceFieldName } from './interface-field.mts';
+import { objectRid, type ObjectSetResult } from './query.mts';
 import { pkKey, type PrimaryKey, StoreError } from './store.mts';
 import { geotimeReference, seriesForProperty, type PublishedSeries } from './time-series.mts';
 

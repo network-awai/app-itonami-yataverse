@@ -481,3 +481,49 @@ test('interface subscription resolves short names without mixing namespaces or r
   const { object } = update.updates[0];
   assert.deepEqual([object.itemId, object.weight, object.label], ['new', 4, undefined]);
 });
+
+for (const sdk of ['osdk-client-295', '@osdk/client', 'osdk-client-2105']) {
+  test(`${sdk} maps qualified fields to short declarations only in the interface namespace`, async t => {
+    const token = randomBytes(32).toString('base64url');
+    const model = deleteProbe();
+    const part = { type: 'interface', apiName: 'ops.test.Part' } as const;
+    const server = await startOsdkServer({
+      models: [model], token, seed: false, interfaces: [{
+        id: part.apiName, implementingTypes: ['ProbeItem'],
+        properties: { name: 'string', quantity: 'integer', 'other.name': 'string' },
+        propertyMapping: { ProbeItem: { name: 'label', quantity: 'weight', 'other.name': 'itemId' } },
+      }],
+    });
+    t.after(() => server.close());
+    const store = server.stores.get(model.id)!;
+    store.replaceAll({ ProbeItem: [
+      { itemId: 'a', label: 'Zulu', weight: 7 }, { itemId: 'b', label: 'Alpha', weight: 1 },
+      { itemId: 'c', label: 'Bravo', weight: 4 },
+    ] });
+    const { createClient } = await import(sdk);
+    const parts = createClient(server.url, model.rid, async () => token)(part);
+    const options = { $select: ['name'], $orderBy: { name: 'asc' }, $pageSize: 2 };
+    const first = await parts.fetchPage(options);
+    assert.ok(first.nextPageToken);
+    const last = await parts.fetchPage({ ...options, $nextPageToken: first.nextPageToken });
+    assert.deepEqual([...first.data, ...last.data].map(row => [row.name, row.quantity]),
+      [['Alpha', undefined], ['Bravo', undefined], ['Zulu', undefined]]);
+    const desc = await parts.fetchPage({ $orderBy: { name: 'desc' } });
+    assert.deepEqual(desc.data.map((row: { name: string }) => row.name), ['Zulu', 'Bravo', 'Alpha']);
+    const filtered = await parts.where({ name: 'Alpha', 'other.name': 'b' }).fetchPage();
+    assert.deepEqual(filtered.data.map((row: { quantity: number }) => row.quantity), [1]);
+    await assert.rejects(parts.where({ 'wrong.name': 'Alpha' }).fetchPage(), { errorName: 'PropertyNotFound' });
+    await assert.rejects(parts.fetchPage({ $select: ['ops.test.nested.name'] }), { errorName: 'PropertiesNotFound' });
+    await assert.rejects(parts.fetchPage({ $orderBy: { 'wrong.name': 'asc' } }), { errorName: 'PropertyNotFound' });
+    assert.deepEqual(await parts.aggregate({ $select: { 'quantity:avg': 'unordered' } }), { quantity: { avg: 4 } });
+    const objectSet = { type: 'interfaceBase', interfaceType: part.apiName } as const;
+    const platform = createPlatformClient(server.url, async () => token);
+    const projected = await OntologyObjectSets.loadObjectsOrInterfaces(platform, model.rid, {
+      objectSet, select: ['other.name'], selectV2: [{ type: 'property', apiName: 'ops.test.quantity' }], excludeRid: true,
+    }, { preview: true });
+    assert.deepEqual(projected.data.map(row => [row['other.name'], row.quantity, row.name]),
+      [['a', 7, undefined], ['b', 1, undefined], ['c', 4, undefined]]);
+    store.replaceAll({ ProbeItem: [] });
+    await assert.rejects(parts.where({ 'wrong.name': 'Alpha' }).fetchPage(), { errorName: 'PropertyNotFound' });
+  });
+}

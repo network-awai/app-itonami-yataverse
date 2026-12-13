@@ -59,16 +59,17 @@ function transform(value: unknown, type: WireDataType, level: string, key: strin
   return main.fields.length === 1 ? read(main.fields[0]) : Object.fromEntries(main.fields.map(key => [key, read(key)]));
 }
 
-export function projection(body: Json, type?: ObjectTypeModel) {
-  const names: string[] = [...(body.select ?? [])];
+export function projection(body: Json, type?: ObjectTypeModel, resolve = (name: string) => name) {
+  const names: string[] = (body.select ?? []).map(resolve);
   const overrides = new Map<string, string>();
   for (const entry of body.selectV2 ?? []) {
     const wrapped = entry.type === 'propertyWithLoadLevel';
     const id = wrapped ? entry.propertyIdentifier : entry;
     const name = id.type === 'property' ? id.apiName : id.type === 'titleProperty' ? type?.titleProperty : type?.primaryKey;
     if (!name) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedPropertyIdentifier');
-    names.push(name);
-    if (wrapped) overrides.set(name, entry.loadLevel.type);
+    const key = resolve(name);
+    names.push(key);
+    if (wrapped) overrides.set(key, entry.loadLevel.type);
   }
   function apply(row: Json, properties: Record<string, PropertyModel>, mapping?: Record<string, string>, indices?: Map<string, number>) {
     if (!overrides.size && !body.defaultLoadLevel) return;

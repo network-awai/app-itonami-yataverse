@@ -1,3 +1,5 @@
+import { interfaceFieldName } from './interface-field.mts';
+
 // Preserve the SDK's ObjectSet identity: it uses a WeakMap to serialize
 // operands of union/intersect/subtract. Only wrap subscription entry points
 // and the public methods returning a fresh set, never the set itself.
@@ -14,15 +16,14 @@ function projectSubscription(
 ) {
   let cancelled = false;
   const requested = [...properties];
-  const prefix = apiName.slice(0, apiName.lastIndexOf('.') + 1);
   let active: ReturnType<typeof subscribe> | undefined;
   void (async () => {
     let error = 'SubscriptionConnectionFailed';
     try {
       const definition = await metadata();
       if (cancelled) return;
-      const names = requested.map(name =>
-        name.includes('.') || Object.hasOwn(definition.properties, name) ? name : prefix + name);
+      const type = { apiName, properties: definition.properties };
+      const names = requested.map(name => interfaceFieldName(name, type));
       if (names.every(name => Object.hasOwn(definition.properties, name))) {
         active = subscribe([...new Set(names)]);
         return;

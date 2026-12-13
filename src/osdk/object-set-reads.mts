@@ -1,3 +1,4 @@
+import { interfaceFieldName } from './interface-field.mts';
 import { projection, supportsProjection } from './property-load.mts';
 import { interfacePropertyMappings, interfaceRow } from './interface-sets.mts';
 import { projectSnapshotRows } from './object-set-snapshot.mts';
@@ -72,7 +73,8 @@ export function loadObjectsPage(
   // Resolve title and primary key against each concrete type, including types with no hits.
   const projections = new Map<string, ReturnType<typeof projection>>();
   if (scope) {
-    const plan = projection(body);
+    const plan = projection(body, undefined, name => derivedProperties && Object.hasOwn(derivedProperties, name)
+      ? name : interfaceFieldName(name, scope.type));
     const missing = plan.select?.filter(name => !Object.hasOwn(scope.type.properties, name)
       && !(derivedProperties && Object.hasOwn(derivedProperties, name)));
     if (missing?.length) throw new StoreError(400, 'INVALID_ARGUMENT', 'PropertiesNotFound', {
@@ -90,7 +92,7 @@ export function loadObjectsPage(
     }
   }
   const includeScore = hasRelevance && body.orderBy?.orderType === 'relevance' && !body.orderBy?.fields?.length;
-  const sorted = order(hits, model, body.orderBy?.orderType === 'relevance' && !includeScore ? undefined : body.orderBy, scope);
+  const sorted = order(hits, model, body.orderBy?.orderType === 'relevance' && !includeScore ? undefined : body.orderBy, scope, derivedProperties);
   const live = typeof pagination !== 'string';
   const path = live ? pagination.previousPath : pagination;
   const select = projections.values().next().value?.select;

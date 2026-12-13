@@ -10,6 +10,7 @@ import { compileGeoFilter, geoPropertyValue, isGeoFilter, isGeoProperty } from '
 import { compileRegexFilter } from './regex-filter.mts';
 import { compileIntervalFilter } from './interval-filter.mts';
 import { isTermSearch, matchesTextTerms, searchTerms as terms, supportsTermSearch } from './search-terms.mts';
+import { interfaceFieldName } from './interface-field.mts';
 import { interfaceRow, requireInterface, requireInterfaceLink, type InterfaceScope } from './interface-sets.mts';
 import type { LinkModel, ObjectTypeModel, OntologyModel, PropertyModel, WireDataType } from './model.mts';
 import { type OntologyStore, StoreError, pkKey, type PrimaryKey, type Row } from './store.mts';
@@ -30,7 +31,7 @@ export function objectSetRow(hit: Hit, scope?: InterfaceScope): Row {
   return hit.derived ? { ...row, ...hit.derived } : row;
 }
 
-function objectSetType(type: ObjectTypeModel, result: ObjectSetResult): ObjectTypeModel {
+function objectSetType(type: ObjectTypeModel, result: Pick<ObjectSetResult, 'derivedProperties'>): ObjectTypeModel {
   return result.derivedProperties ? { ...type, properties: { ...type.properties, ...result.derivedProperties } } : type;
 }
 
@@ -112,25 +113,15 @@ function localFieldName(name: string, type: ObjectTypeModel): string {
   return name.includes('.') && !Object.hasOwn(type.properties, name) ? name.split('.').pop()! : name;
 }
 
-// OSDK qualifies interface order fields, but sends short names for aggregation.
-// Resolve only within this interface's namespace, keeping explicit names intact.
-export function interfaceFieldName(name: string, type: ObjectTypeModel): string {
-  const end = type.apiName.lastIndexOf('.');
-  if (end < 0) return localFieldName(name, type);
-  if (name.includes('.') || Object.hasOwn(type.properties, name)) return name;
-  const qualified = type.apiName.slice(0, end + 1) + name;
-  return Object.hasOwn(type.properties, qualified) ? qualified : name;
-}
-
-function fieldOf(clause: Json, type: ObjectTypeModel): string {
+function fieldOf(clause: Json, type: ObjectTypeModel, resolve?: typeof localFieldName): string {
   const id = clause.propertyIdentifier;
   if (id) {
     if (id.type === 'primaryKeyProperty') return type.primaryKey;
     if (id.type === 'titleProperty') return type.titleProperty;
-    if (id.type === 'property') return id.apiName;
+    if (id.type === 'property') return resolve ? resolve(id.apiName, type) : id.apiName;
     throw bad('UnsupportedPropertyIdentifier', { propertyIdentifier: id.type });
   }
-  if (typeof clause.field === 'string') return localFieldName(clause.field, type);
+  if (typeof clause.field === 'string') return (resolve ?? localFieldName)(clause.field, type);
   throw bad('MissingFilterField', { type: clause.type });
 }
 
@@ -164,16 +155,16 @@ function same(a: unknown, b: unknown, dataType?: string): boolean {
   return x === y;
 }
 
-export function matches(where: Json | undefined, row: Row, type: ObjectTypeModel): boolean {
+export function matches(where: Json | undefined, row: Row, type: ObjectTypeModel, resolve?: typeof localFieldName): boolean {
   if (!where) return true;
   switch (where.type) {
-    case 'and': return (where.value as Json[]).every((item) => matches(item, row, type));
-    case 'or': return (where.value as Json[]).some((item) => matches(item, row, type));
-    case 'not': return !matches(where.value, row, type);
+    case 'and': return (where.value as Json[]).every((item) => matches(item, row, type, resolve));
+    case 'or': return (where.value as Json[]).some((item) => matches(item, row, type, resolve));
+    case 'not': return !matches(where.value, row, type, resolve);
   }
   const selector = where.propertyIdentifier;
-  if (selector?.type === 'structField') return matchesStructField(where, row, type, selector);
-  const field = fieldOf(where, type);
+  if (selector?.type === 'structField') return matchesStructField(where, row, type, selector, resolve ?? localFieldName);
+  const field = fieldOf(where, type, resolve);
   if (!Object.hasOwn(type.properties, field)) throw bad('PropertyNotFound', { objectType: type.apiName, property: field });
   return matchesPropertyValue(where, row[field], type.properties[field].dataType, type.apiName, field);
 }
@@ -182,10 +173,10 @@ function isEmptyInFilter(where: Json): boolean {
   return where.type === 'in' && Array.isArray(where.value) && where.value.length === 0;
 }
 
-function matchesStructField(where: Json, row: Row, type: ObjectTypeModel, selector: Json): boolean {
+function matchesStructField(where: Json, row: Row, type: ObjectTypeModel, selector: Json, resolve: typeof localFieldName): boolean {
   const { propertyApiName, structFieldApiName } = selector;
   if (typeof propertyApiName !== 'string' || typeof structFieldApiName !== 'string') throw bad('InvalidStructFieldSelector');
-  const field = localFieldName(propertyApiName, type);
+  const field = resolve(propertyApiName, type);
   const params = { objectType: type.apiName, property: field, structField: structFieldApiName };
   if (!Object.hasOwn(type.properties, field)) throw bad('PropertyNotFound', params);
   const property = type.properties[field].dataType;
@@ -357,12 +348,12 @@ function tryPkFastPath(
   };
 }
 
-export function validateFilterFields(where: Json, type: ObjectTypeModel): void {
+export function validateFilterFields(where: Json, type: ObjectTypeModel, resolve?: typeof localFieldName): void {
   if (where.type === 'and' || where.type === 'or') {
-    for (const child of where.value) validateFilterFields(child, type);
+    for (const child of where.value) validateFilterFields(child, type, resolve);
   } else if (where.type === 'not') {
-    validateFilterFields(where.value, type);
-  } else matches(where, {}, type);
+    validateFilterFields(where.value, type, resolve);
+  } else matches(where, {}, type, resolve);
 }
 
 function requiresFilterTypeValidation(where: Json | undefined, depth = 0): boolean {
@@ -452,7 +443,7 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
       }
       const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
       const scope = inner.scope;
-      if (scope) validateFilterFields(objectSet.where, objectSetType(scope.type, inner));
+      if (scope) validateFilterFields(objectSet.where, objectSetType(scope.type, inner), interfaceFieldName);
       else if (validateTypes || ctx.validateFilterSchema || inner.derivedProperties) {
         for (const type of inner.types) validateFilterFields(objectSet.where, objectSetType(store.type(type), inner));
       }
@@ -463,7 +454,7 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
           type = objectSetType(scope?.type ?? store.model.objectTypes[hit.type], inner);
           filterTypes.set(hit.type, type);
         }
-        return matches(objectSet.where, objectSetRow(hit, scope), type);
+        return matches(objectSet.where, objectSetRow(hit, scope), type, scope ? interfaceFieldName : undefined);
       }) };
     }
     case 'withProperties': {
@@ -538,12 +529,21 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
 
 // ---------------------------------------------------------------- ordering & paging
 
-export function order(hits: Hit[], model: OntologyModel, orderBy: Json | undefined, scope?: InterfaceScope): Hit[] {
+export function order(hits: Hit[], model: OntologyModel, orderBy: Json | undefined, scope?: InterfaceScope,
+  derivedProperties?: ObjectSetResult['derivedProperties']): Hit[] {
+  const type = scope && objectSetType(scope.type, { derivedProperties });
   const fields: Array<{ field: string; direction?: string }> = orderBy?.fields ?? [];
   const keys = fields.map(({ field, direction }) => ({
-    name: scope ? interfaceFieldName(field, scope.type) : field.slice(field.lastIndexOf('.') + 1),
+    name: type ? interfaceFieldName(field, type) : field.slice(field.lastIndexOf('.') + 1),
     direction,
   }));
+  if (type) {
+    for (const { name } of keys) {
+      if (!Object.hasOwn(type.properties, name)) {
+        throw bad('PropertyNotFound', { objectType: type.apiName, property: name });
+      }
+    }
+  }
   const projected = scope || hits.some(hit => hit.derived)
     ? new Map(hits.map(hit => [hit, objectSetRow(hit, scope)])) : undefined;
   const sorted = [...hits];
@@ -768,7 +768,10 @@ export function aggregate(result: ObjectSetResult, model: OntologyModel, body: J
   // Preserve the original labels in metrics and groups. An explicit identifier
   // also prevents the legacy dotted-field fallback from crossing namespaces.
   function resolve(spec: Json): Json {
-    if (!scope || !type || spec.propertyIdentifier || typeof spec.field !== 'string') return spec;
+    if (!scope || !type) return spec;
+    const id = spec.propertyIdentifier;
+    if (id?.type === 'property') return { ...spec, propertyIdentifier: { ...id, apiName: interfaceFieldName(id.apiName, type) } };
+    if (id || typeof spec.field !== 'string') return spec;
     return { ...spec, propertyIdentifier: { type: 'property', apiName: interfaceFieldName(spec.field, type) } };
   }
   const aggregations: Json[] = (body.aggregation ?? []).map(resolve);
@@ -794,7 +797,7 @@ export function aggregate(result: ObjectSetResult, model: OntologyModel, body: J
       ['count', 'exactDistinct', 'approximateDistinct'].includes(spec.type) ? [{ name: names[i], value: 0 }] : []);
     return { accuracy: 'ACCURATE', data: [{ group: {}, metrics }] };
   }
-  const fields = requestedGroups.map(spec => fieldOf(spec, type!));
+  const fields = requestedGroups.map(spec => scope && !spec.propertyIdentifier ? spec.field : fieldOf(spec, type!));
   const rowsOf = hits.map(hit => objectSetRow(hit, scope));
   const buckets = new Map<string, { group: Json; rows: Row[] }>();
   if (!groupBy.length) buckets.set('', { group: {}, rows: rowsOf });

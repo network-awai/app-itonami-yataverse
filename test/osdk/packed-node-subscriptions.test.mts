@@ -26,7 +26,7 @@ test('the packed browser adapter and Node preload work with installed SDK builds
   await mkdir(installed, { recursive: true });
   await mkdir(join(stage, 'worker/src'), { recursive: true });
   for (const name of ['package.json', '.gitignore', 'scripts/prepare-foundry-codecs.mts',
-    'interface-subscriptions.d.ts', 'src/osdk/interface-subscriptions.mts',
+    'interface-subscriptions.d.ts', 'src/osdk/interface-subscriptions.mts', 'src/osdk/interface-field.mts',
     'src/osdk/node-subscriptions.mts', 'src/osdk/subscription-connection.mts']) {
     await cp(join(root, name), join(stage, name));
   }
@@ -52,8 +52,8 @@ test('the packed browser adapter and Node preload work with installed SDK builds
   const server = await startOsdkServer({
     models: [model], token, seed: false, interfaces: [{
       id: part.apiName, implementingTypes: ['ProbeItem'],
-      properties: { 'ops.test.name': 'string', 'ops.test.quantity': 'integer' },
-      propertyMapping: { ProbeItem: { 'ops.test.name': 'label', 'ops.test.quantity': 'weight' } },
+      properties: { 'ops.test.name': 'string', 'ops.test.quantity': 'integer', key: 'string' },
+      propertyMapping: { ProbeItem: { 'ops.test.name': 'label', 'ops.test.quantity': 'weight', key: 'itemId' } },
     }],
   });
   t.after(() => server.close());
@@ -70,7 +70,7 @@ test('the packed browser adapter and Node preload work with installed SDK builds
     assert.deepEqual(sdk.getWireObjectSet(base.union(filtered)).objectSets, [
       sdk.getWireObjectSet(base), sdk.getWireObjectSet(filtered),
     ]);
-    for (const selection of [['quantity'], ['name', 'ops.test.quantity']]) {
+    for (const selection of [['quantity'], ['name', 'ops.test.quantity'], ['ops.test.key', 'quantity']]) {
       const ready = Promise.withResolvers<void>();
       const changed = Promise.withResolvers<Record<string, unknown>>();
       const sub = filtered.subscribe({
@@ -83,6 +83,7 @@ test('the packed browser adapter and Node preload work with installed SDK builds
         store.commit([{ type: 'modifyObject', objectType: 'ProbeItem', primaryKey: 'k', values: { weight: ++weight } }]);
         const row = await changed.promise;
         assert.equal(row.quantity, weight);
+        if (selection.includes('ops.test.key')) assert.equal(row.key, 'k');
         assert.equal(row.name, selection.includes('name') ? 'Label' : undefined);
       } finally {
         await sub.unsubscribe();

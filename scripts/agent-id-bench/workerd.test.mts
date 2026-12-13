@@ -18,7 +18,7 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, StandardFonts, d
 import { decode as decodePng, encode as encodePng } from 'fast-png';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
   __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
-import type { Attachment, AttachmentUpload, CipherText, GeotimeSeriesProperty, Media, MediaUpload, ObjectTypeDefinition, QueryDefinition, TimeSeriesProperty } from '@osdk/api';
+import type { Attachment, AttachmentUpload, CipherText, GeotimeSeriesProperty, InterfaceDefinition, Media, MediaUpload, ObjectTypeDefinition, QueryDefinition, TimeSeriesProperty } from '@osdk/api';
 import { assertSubscriptionReplay } from '../../test/foundry/subscription-replay.mts';
 import { assertRidSubscription } from '../../test/foundry/rid-subscription.mts';
 import { assertBatchReads, assertRidReads, batchRows, batchType, ridRows, ridTypes } from '../../test/foundry/static-rid.mts';
@@ -3179,12 +3179,12 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
         implements: ['VersionedDevice', 'ops.test.Revision'],
         propertyMapping: {
           VersionedDevice: { revisionNumber: 'version' },
-          'ops.test.Revision': { 'ops.test.number': 'version' },
+          'ops.test.Revision': { 'ops.test.number': 'version', label: 'label' },
         },
       }],
       interfaces: [
         { id: 'VersionedDevice', properties: { revisionNumber: 'integer' } },
-        { id: 'ops.test.Revision', properties: { 'ops.test.number': 'integer' } },
+        { id: 'ops.test.Revision', properties: { 'ops.test.number': 'integer', label: 'string' } },
       ],
       facts: [
         ...(includeFirst ? [{ connectorId: 'devices', id: 'a', label, version: 0, embedding: [1, 0], point: '0,179' }] : []),
@@ -3237,7 +3237,12 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       { statusCode: 404, errorName: 'InterfaceTypeNotFound', parameters: { interfaceType: 'MissingInterface' } });
     assert.equal((await client(read).fetchMetadata(setVersion)).apiName, setVersion.apiName);
     assert.equal((await client(read).fetchMetadata(versioned)).apiName, versioned.apiName);
-    const revisions = client(read, branch)({ type: 'interface', apiName: 'ops.test.Revision' } as const);
+    const revisionType: InterfaceDefinition = { type: 'interface', apiName: 'ops.test.Revision' };
+    const revisions = client(read, branch)(revisionType);
+    const labels = await revisions.fetchPage({ $select: ['label'], $orderBy: { label: 'desc' } });
+    assert.deepEqual(labels.data.map(row => [Reflect.get(row, 'label'), Reflect.get(row, 'number')]),
+      [['second', undefined], ['old', undefined]]);
+    await assert.rejects(revisions.where({ 'other.label': 'old' }).fetchPage(), { errorName: 'PropertyNotFound' });
     const ordered = await revisions.fetchPage({ $orderBy: { number: 'asc' } });
     assert.deepEqual(ordered.data.map(row => Reflect.get(row, 'number')), [0, 7]);
     assert.ok('aggregate' in revisions && typeof revisions.aggregate === 'function');
