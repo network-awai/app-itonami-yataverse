@@ -720,6 +720,34 @@ loaded modules, browser bundles and installed files are unchanged. For those
 builds, use separate processes or read links from a filtered object set with
 `experimental_asyncIterLinks` when its result shape fits.
 
+### Bundling bulk links for browser clients
+
+For browser apps built with esbuild, use the plugin from the packed Yataverse
+package in the Node build script. Keep one SDK client per identity and origin.
+The normal `createClient` and `getBulkLinks` calls stay the same.
+
+```ts
+import { build } from 'esbuild';
+import { writeFile } from 'node:fs/promises';
+import { bulkLinksPlugin } from '@kotoba-lang/yataverse/bulk-links-plugin.js';
+
+const result = await build({
+  entryPoints: ['src/main.ts'], bundle: true, platform: 'browser',
+  format: 'esm', write: false, plugins: [bulkLinksPlugin()],
+});
+await writeFile('app.js', result.outputFiles[0].contents);
+```
+
+The plugin runs at build time. It scopes the verified SDK module's list
+lookup to the individual metadata client and leaves the installed files
+untouched. It checks the package name, SDK version and SHA-256 against the
+same releases as the Node preload. A recognized SDK path with an unknown
+version or digest fails the build. A build with no verified module also
+reports an error. Use the plugin on entries that bundle the SDK from disk,
+before plugins that replace SDK modules. Publish output only after the build
+succeeds. External SDK scripts and already bundled copies are outside its
+scope. No loader is needed in the browser.
+
 ## Test
 
 The [CI workflow](.github/workflows/ci-node22-24.yml) runs the full suite on

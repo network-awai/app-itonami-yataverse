@@ -27,6 +27,7 @@ test('the packed browser adapter and Node preload work with installed SDK builds
   await mkdir(join(stage, 'worker/src'), { recursive: true });
   for (const name of ['package.json', '.gitignore', 'scripts/prepare-foundry-codecs.mts',
     'interface-subscriptions.d.ts', 'src/osdk/interface-subscriptions.mts', 'src/osdk/interface-field.mts',
+    'bulk-links-plugin.d.ts', 'src/osdk/bulk-links-plugin.mts', 'src/osdk/bulk-links-source.mts',
     'src/osdk/node-bulk-links.mts', 'src/osdk/node-subscriptions.mts', 'src/osdk/subscription-connection.mts']) {
     await cp(join(root, name), join(stage, name));
   }
@@ -37,6 +38,14 @@ test('the packed browser adapter and Node preload work with installed SDK builds
 
   // Import the same published entry a browser bundler resolves, without the
   // Node preload. Bundling must not require polyfills or another SDK instance.
+  await access(join(installed, 'bulk-links-plugin.d.ts'));
+  const { bulkLinksPlugin } = await import(pathToFileURL(join(installed, 'bulk-links-plugin.js')).href);
+  const bulk = await build({
+    stdin: { contents: 'export { createClient } from "@osdk/client"', resolveDir: root },
+    platform: 'browser', format: 'esm', bundle: true, plugins: [bulkLinksPlugin()], write: false,
+  });
+  assert.doesNotMatch(bulk.outputFiles[0].text, /cachedAllOntologies \?\?=/);
+
   const browserEntry = '@kotoba-lang/yataverse/interface-subscriptions.js';
   const result = await build({
     absWorkingDir: dir, entryPoints: [browserEntry], bundle: true, platform: 'browser', format: 'esm',
