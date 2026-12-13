@@ -2,12 +2,16 @@
 // before either SDK build, just as --import would do for an application.
 import '../../src/osdk/node-subscriptions.mts';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import { createRequire } from 'node:module';
 import test, { type TestContext } from 'node:test';
 import type { Client, ObjectTypeDefinition } from '@osdk/client';
-import { __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions as links } from '@osdk/api/unstable';
+import {
+  __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions as links,
+  __EXPERIMENTAL__NOT_SUPPORTED_YET__subscribeToNoTypeObjectSet as untyped,
+} from '@osdk/api/unstable';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { watchItem } from '../foundry/object-client.mts';
 import { deleteProbe } from './load.mts';
@@ -136,3 +140,145 @@ test('link upgrade denial closes the pending listeners without delivering data',
   }
   assert.deepEqual(sockets, []);
 });
+
+const probe: import('osdk-client-2105').ObjectTypeDefinition = { type: 'object', apiName: 'ProbeItem' };
+
+for (const [format, sdk] of [
+  ['ESM', await import('osdk-client-2105')],
+  ['CommonJS', require('osdk-client-2105') as typeof import('osdk-client-2105')],
+] as const) {
+  test(format + ' keeps the SDK entry and object set identity through set operations', () => {
+    const path = format === 'ESM' ? new URL(import.meta.resolve('osdk-client-2105')) : require.resolve('osdk-client-2105');
+    assert.ok(existsSync(path));
+    const client = sdk.createClient('http://127.0.0.1', 'ri.example', async () => 'unused');
+    const item = client(probe);
+    const a = item.where({ itemId: { $eq: 'a' } });
+    const b = item.where({ itemId: { $eq: 'b' } });
+    assert.equal(sdk.isObjectSet(a), true);
+    for (const key of ['union', 'intersect', 'subtract'] as const) {
+      const result = a[key](b);
+      assert.equal(sdk.isObjectSet(result), true);
+      assert.deepEqual(sdk.getWireObjectSet(result), {
+        type: key, objectSets: [sdk.getWireObjectSet(a), sdk.getWireObjectSet(b)],
+      });
+    }
+    assert.equal(typeof client.fetchMetadata, 'function');
+  });
+
+  test(format + ' untyped RID subscription reports rejection and retries without metadata', { timeout: 10000 }, async t => {
+    const { server, model, token, sockets } = await fixture(t);
+    let credential = token;
+    const client = sdk.createClient(server.url, model.rid, async () => credential);
+    const internal = format === 'ESM'
+      ? await import('osdk-client-2105/internal')
+      : require('osdk-client-2105/internal') as typeof import('osdk-client-2105/internal');
+    const item = client(probe);
+    const rid = await internal.createAndFetchTempObjectSetRid(client, item.union(item));
+    const log: unknown[] = [];
+    const ready = Promise.withResolvers<void>();
+    const failed = Promise.withResolvers<void>();
+    const listener = Object.freeze({
+      EXPERIMENTAL__websocketLifecycleCbs: {
+        onOpen() { log.push('open'); },
+        onError() { log.push('error'); },
+        onClose(event: { code: number }) { log.push(event.code); },
+      },
+      onError(event: { subscriptionClosed: boolean }) { log.push(event.subscriptionClosed); failed.resolve(); },
+      onSuccessfulSubscription() { log.push('ready'); ready.resolve(); },
+    });
+    credential = 'denied';
+    const rejected = client(untyped).subscribeToNoTypeObjectSet(rid, listener);
+    t.after(() => rejected.unsubscribe());
+    await failed.promise;
+    assert.deepEqual(sockets, []);
+    assert.deepEqual(log, ['error', 1006, true]);
+    credential = token;
+    const retried = client(untyped).subscribeToNoTypeObjectSet(rid, listener, { includeRid: true });
+    t.after(() => retried.unsubscribe());
+    await ready.promise;
+    assert.deepEqual(log, ['error', 1006, true, 'open', 'ready']);
+    assert.deepEqual(sockets, ['streamSubscriptions']);
+  });
+
+  test(format + ' scenario clients keep the original scenario and suppress failed opens', { timeout: 12000 }, async t => {
+    const { server, model, token, sockets } = await fixture(t);
+    let credential = token;
+    const base = sdk.createClient(server.url, model.rid, async () => credential);
+    const created = await sdk.createScenario(base);
+    const rid = created.getScenarioReference();
+    const attached = sdk.withScenario(base, rid);
+    for (const client of [created, attached]) {
+      assert.equal(client.getScenarioReference(), rid);
+      await client.fetchMetadata(probe);
+      credential = 'denied';
+      const log: unknown[] = [];
+      const failed = Promise.withResolvers<void>();
+      const listener = {
+        EXPERIMENTAL__websocketLifecycleCbs: {
+          onOpen() { log.push('open'); },
+          onError() { log.push('error'); },
+          onClose(event: { code: number }) { log.push(event.code); },
+        },
+        onError(event: { subscriptionClosed: boolean }) { log.push(event.subscriptionClosed); failed.resolve(); },
+      };
+      const sub = client(probe).subscribe(listener);
+      t.after(() => sub.unsubscribe());
+      await failed.promise;
+      assert.deepEqual(log, ['error', 1006, true]);
+      credential = token;
+    }
+    assert.deepEqual(sockets, []);
+  });
+
+  for (const reconnect of [false, true]) {
+    test(format + (reconnect ? ' reconnect' : ' initial') + ' denial never reports a peer open', { timeout: 15000 }, async t => {
+      const first = await fixture(t);
+      let credential = reconnect ? first.token : 'denied';
+      let calls = 0;
+      const client = sdk.createClient(first.server.url, first.model.rid, async () => ++calls === 1 ? first.token : credential);
+      const item = client(probe);
+      function watch(key: string) {
+        const log: unknown[] = [];
+        const ready = Promise.withResolvers<void>();
+        const failed = Promise.withResolvers<void>();
+        const listener = Object.freeze({
+          EXPERIMENTAL__websocketLifecycleCbs: Object.freeze({
+            onOpen() { log.push('open'); },
+            onError(event: { type: string }) { log.push(event.type); },
+            onClose(event: { code: number }) { log.push(event.code); },
+          }),
+          onError(event: { subscriptionClosed: boolean }) { log.push(event.subscriptionClosed); failed.resolve(); },
+          onSuccessfulSubscription() { log.push('ready'); ready.resolve(); },
+          onOutOfDate() { log.push('refresh'); },
+        });
+        const sub = item.where({ itemId: { $eq: key } }).subscribe(listener);
+        t.after(() => sub.unsubscribe());
+        return { log, sub, ready: ready.promise, failed: failed.promise };
+      }
+      const a = watch('a');
+      const b = watch('b');
+      const cancelled = watch('cancel');
+      await cancelled.sub.unsubscribe();
+      let current = first;
+      if (reconnect) {
+        await Promise.all([a.ready, b.ready]);
+        assert.deepEqual(first.sockets, ['streamSubscriptions']);
+        credential = 'denied';
+        await first.server.close();
+        current = await fixture(t, first.server.port);
+      }
+      await Promise.all([a.failed, b.failed]);
+      assert.deepEqual(current.sockets, []);
+      for (const { log } of [a, b]) {
+        assert.deepEqual(log.slice(-3), ['error', 1006, true]);
+        assert.deepEqual(log.filter(x => typeof x === 'string'), reconnect ? ['open', 'ready', 'error'] : ['error']);
+      }
+      credential = current.token;
+      const retry = watch('retry');
+      await retry.ready;
+      assert.deepEqual(retry.log, ['open', 'ready']);
+      assert.deepEqual(cancelled.log, []);
+      assert.deepEqual(current.sockets, ['streamSubscriptions']);
+    });
+  }
+}

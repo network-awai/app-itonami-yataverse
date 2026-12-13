@@ -6,6 +6,7 @@
 // This affects every matching client loaded in this process, including aliases.
 import { SubscriptionConnection } from './subscription-connection.mts';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { registerHooks } from 'node:module';
 
 if (typeof globalThis.WebSocket !== 'function') throw new Error('OSDK subscriptions need the Node WebSocket API');
@@ -43,11 +44,68 @@ function subscriptionModule(parent: string): boolean {
   }
 }
 
+// Only 2.105.0 has been checked for synchronous lifecycle callbacks.
+// Keep both public entry paths resolvable on disk. The wrapper re-exports
+// the original SDK from the same directory with its own dependency graph.
+const originals = new Map<string, string>();
+const adapter = new URL('./subscription-connection.mts', import.meta.url);
+function lifecycleFacade(url: string) {
+  const cjs = url.endsWith('/build/cjs/index.cjs');
+  if (!cjs && !url.endsWith('/build/esm/index.js')) return;
+  if (!url.startsWith('file:')) return;
+  try {
+    const pkg = JSON.parse(readFileSync(new URL('../../package.json', url), 'utf8'));
+    if (pkg.name !== '@osdk/client' || pkg.version !== '2.105.0') return;
+  } catch {
+    return;
+  }
+  if (cjs) {
+    return {
+      format: 'commonjs',
+      source: `
+        const sdk = require('yataverse:original-client');
+        const { withSubscriptionLifecycle } = require(${JSON.stringify(fileURLToPath(adapter))});
+        const properties = Object.getOwnPropertyDescriptors(sdk);
+        for (const key of ['createClient', 'withScenario']) {
+          properties[key] = { enumerable: true, value: (...args) => withSubscriptionLifecycle(sdk[key](...args)) };
+        }
+        properties.createScenario = {
+          enumerable: true, value: async (...args) => withSubscriptionLifecycle(await sdk.createScenario(...args)),
+        };
+        module.exports = Object.defineProperties({}, properties);
+      `,
+    };
+  }
+  return {
+    format: 'module',
+    source: `
+      export * from 'yataverse:original-client';
+      import * as sdk from 'yataverse:original-client';
+      import { withSubscriptionLifecycle } from ${JSON.stringify(adapter.href)};
+      export const createClient = (...args) => withSubscriptionLifecycle(sdk.createClient(...args));
+      export const withScenario = (...args) => withSubscriptionLifecycle(sdk.withScenario(...args));
+      export const createScenario = async (...args) => withSubscriptionLifecycle(await sdk.createScenario(...args));
+    `,
+  };
+}
+
 registerHooks({
   resolve(name, context, next) {
     if (name === 'isomorphic-ws' && context.parentURL && subscriptionModule(context.parentURL)) {
       return { shortCircuit: true, url: import.meta.url };
     }
+    if (name === 'yataverse:original-client' && context.parentURL) {
+      const url = context.parentURL.replace(/\/index\.(c?js)$/, '/yataverse-original.$1');
+      if (originals.get(url) === context.parentURL) return { shortCircuit: true, url };
+    }
     return next(name, context);
+  },
+  load(url, context, next) {
+    const original = originals.get(url);
+    if (original) return next(original, context);
+    const facade = lifecycleFacade(url);
+    if (!facade) return next(url, context);
+    originals.set(url.replace(/\/index\.(c?js)$/, '/yataverse-original.$1'), url);
+    return { shortCircuit: true, ...facade };
   },
 });

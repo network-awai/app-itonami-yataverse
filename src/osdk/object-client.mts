@@ -1,6 +1,6 @@
 import type { createClient } from '@osdk/client';
 import { createClientWithSubscriptionConnection } from '@osdk/client/unstable-do-not-use';
-import { SubscriptionConnection } from './subscription-connection.mts';
+import { SubscriptionConnection, withSubscriptionLifecycle } from './subscription-connection.mts';
 
 type Args = Parameters<typeof createClient>;
 const ontologyRid = /^ri\.[A-Za-z0-9._-]+$/;
@@ -16,7 +16,7 @@ export function createObjectClient(...args: Args) {
     throw new TypeError('Expected an HTTPS or loopback HTTP stack URL without credentials, query or fragment');
   }
   if (!base.pathname.endsWith('/')) base.pathname += '/';
-  return createClientWithSubscriptionConnection(() => new SubscriptionConnection(async active => {
+  return withSubscriptionLifecycle(createClientWithSubscriptionConnection(() => new SubscriptionConnection(async active => {
     const rid = await ontology;
     if (!ontologyRid.test(rid)) throw new Error();
     if (!active()) return;
@@ -25,7 +25,7 @@ export function createObjectClient(...args: Args) {
     const token = await tokenProvider();
     if (!token) throw new Error();
     return [url, ['Bearer-' + token]];
-  }), ...args);
+  }), ...args));
 }
 
 export { subscriptionLifecycle } from './subscription-connection.mts';

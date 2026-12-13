@@ -36,6 +36,65 @@ export function subscriptionLifecycle(callbacks: Lifecycle): Lifecycle {
   };
 }
 
+// Preserve the SDK's ObjectSet identity: it uses a WeakMap to serialize
+// operands of union/intersect/subtract. Only wrap subscription entry points
+// and the public methods returning a fresh set, never the set itself.
+const setBuilders = [
+  'where', 'pivotTo', 'union', 'intersect', 'subtract', 'nearestNeighbors', 'withProperties', 'narrowToType',
+] as const;
+
+function listenerWithLifecycle(listener: { EXPERIMENTAL__websocketLifecycleCbs?: Lifecycle }) {
+  const callbacks = listener?.EXPERIMENTAL__websocketLifecycleCbs;
+  if (!callbacks) return listener;
+  // Delegate to the caller's listener, including class methods. Frozen
+  // listeners are valid and can be reused with a different client.
+  const lifecycle = subscriptionLifecycle(callbacks);
+  return new Proxy({}, {
+    get(_, key) {
+      return key === 'EXPERIMENTAL__websocketLifecycleCbs' ? lifecycle : Reflect.get(listener, key);
+    },
+  });
+}
+
+/** Keep the SDK client callable and its metadata/context properties intact. */
+export function withSubscriptionLifecycle<T extends (...args: never[]) => unknown>(client: T): T {
+  const seen = new WeakSet<object>();
+  function decorate(value: unknown) {
+    if (!value || typeof value !== 'object' || seen.has(value)) return value;
+    seen.add(value);
+    if ('subscribeToNoTypeObjectSet' in value && typeof value.subscribeToNoTypeObjectSet === 'function') {
+      value.subscribeToNoTypeObjectSet = new Proxy(value.subscribeToNoTypeObjectSet, {
+        apply(target, receiver, args) {
+          args[1] = listenerWithLifecycle(args[1]);
+          return Reflect.apply(target, receiver, args);
+        },
+      });
+    }
+    if (!('subscribe' in value) || typeof value.subscribe !== 'function') return value;
+    value.subscribe = new Proxy(value.subscribe, {
+      apply(target, receiver, args) {
+        args[0] = listenerWithLifecycle(args[0]);
+        return Reflect.apply(target, receiver, args);
+      },
+    });
+    for (const key of setBuilders) {
+      const method = Reflect.get(value, key);
+      if (typeof method !== 'function') continue;
+      Reflect.set(value, key, new Proxy(method, {
+        apply(target, receiver, args) {
+          return decorate(Reflect.apply(target, receiver, args));
+        },
+      }));
+    }
+    return value;
+  }
+  return new Proxy(client, {
+    apply(target, receiver, args) {
+      return decorate(Reflect.apply(target, receiver, args));
+    },
+  });
+}
+
 // The SDK can create competing candidates and close the losers while they
 // are still CONNECTING. Only the selected candidate receives listeners.
 export class SubscriptionConnection extends EventTarget implements SdkConnection {

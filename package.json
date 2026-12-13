@@ -111,6 +111,7 @@
     "classnames": "2.5.1",
     "esbuild": "0.28.2",
     "happy-dom": "21.0.4",
+    "osdk-client-2105": "npm:@osdk/client@2.105.0",
     "osdk-client-295": "npm:@osdk/client@2.95.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
