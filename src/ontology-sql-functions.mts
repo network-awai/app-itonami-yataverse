@@ -44,7 +44,10 @@ export const WINDOW_ONLY_FUNC_NAMES = new Set([
   'NTH_VALUE',
 ]);
 
+export const WINDOW_DEVIATIONS = new Set(['STDDEV', 'STDDEV_POP', 'STDDEV_SAMP']);
+
 export const WINDOW_AGGREGATE_FUNC_NAMES = new Set([
+  ...WINDOW_DEVIATIONS,
   'COUNT',
   'SUM',
   'AVG',
@@ -1022,6 +1025,80 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
 export function valueDedupeKey(v: unknown) {
   if (v !== null && typeof v === 'object') return `o:${stringifySqlJson(v)}`;
   return `${typeof v}:${String(v)}`;
+}
+
+// A moving frame can lose all its variance when a large outlier leaves.
+// Keep both moments exact in units of 1 / (10^places * 2^bits). The scale
+// grows only when an input needs more precision, never with the row count.
+export function windowDeviation(values: unknown[], population: boolean, checkTimeout: () => void) {
+  const view = new DataView(new ArrayBuffer(8));
+  let bits = 0, places = 0;
+  let sum = 0n, squares = 0n, count = 0n;
+  let start = 0, end = 0;
+
+  function update(value: unknown, sign: bigint) {
+    checkTimeout();
+    if (value == null) return;
+    let coefficient: bigint;
+    let decimalPlaces = 0, binaryPlaces = 0;
+    if (value instanceof SqlDecimal) {
+      coefficient = value.coefficient;
+      decimalPlaces = value.type.scale;
+    } else if (typeof value === 'bigint') {
+      coefficient = value;
+    } else {
+      const x = Number(value);
+      if (!Number.isFinite(x)) return;
+      if (Number.isInteger(x)) {
+        coefficient = BigInt(x);
+      } else {
+        // Binary64 has 52 fraction bits and an exponent bias of 1023.
+        // Subnormals share the first normal exponent but lack its leading bit.
+        view.setFloat64(0, Math.abs(x));
+        const exponent = view.getUint16(0) >> 4;
+        const leading = 1n << 52n;
+        coefficient = view.getBigUint64(0) & (leading - 1n);
+        if (exponent) coefficient += leading;
+        if (x < 0) coefficient = -coefficient;
+        binaryPlaces = 52 + 1023 - Math.max(1, exponent);
+      }
+    }
+    if (decimalPlaces > places || binaryPlaces > bits) {
+      const factor = 10n ** BigInt(Math.max(0, decimalPlaces - places)) << BigInt(Math.max(0, binaryPlaces - bits));
+      sum *= factor;
+      squares *= factor * factor;
+      places = Math.max(places, decimalPlaces);
+      bits = Math.max(bits, binaryPlaces);
+    }
+    const scaled = coefficient * 10n ** BigInt(places - decimalPlaces) << BigInt(bits - binaryPlaces);
+    count += sign;
+    sum += sign * scaled;
+    squares += sign * scaled * scaled;
+  }
+
+  // Unordered partitions and RANGE peers share the entire calculation.
+  let previous: number | null = null;
+  return (lo: number, hi: number) => {
+    if (lo === start && hi + 1 === end) return previous;
+    if (lo < start || hi + 1 < end || lo >= end) {
+      start = end = lo;
+      sum = squares = count = 0n;
+      bits = places = 0;
+    }
+    while (start < lo) update(values[start++], -1n);
+    while (end <= hi) update(values[end++], 1n);
+    previous = null;
+    if (!count || (!population && count === 1n)) return null;
+
+    const numerator = count * squares - sum * sum;
+    const divisor = count * (population ? count : count - 1n) * 10n ** BigInt(2 * places);
+    // The variance may overflow a double even when its square root fits.
+    // Remove an even power of two and restore half of it after sqrt.
+    const shift = numerator >= (1n << 1023n) ? Math.floor(numerator.toString(2).length / 2) - 500 : 0;
+    const variance = Number(numerator >> BigInt(2 * shift)) / Number(divisor);
+    previous = Math.sqrt(variance) * 2 ** (shift - bits);
+    return previous;
+  };
 }
 
 // For DECIMAL and integer inputs, keep the variance numerator exact. The

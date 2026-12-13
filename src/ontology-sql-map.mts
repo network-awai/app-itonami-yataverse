@@ -73,6 +73,14 @@ export function readTypedSqlValue(value: unknown, type: SqlArrowType | undefined
     if (!timestamp) throw new Error('sql-invalid-timestamp', 'stored value is not a timestamp');
     return timestamp;
   }
+  if (type === 'Int8' || type === 'Int16' || type === 'Int32') {
+    const integer = parseInt64(value);
+    const bound = type === 'Int8' ? 128n : type === 'Int16' ? 32768n : 2147483648n;
+    if (integer === undefined || integer < -bound || integer >= bound) {
+      throw new Error('sql-integer-out-of-range', `stored value does not fit ${type}`);
+    }
+    return Number(integer);
+  }
   if (type === 'Int64') {
     const integer = parseInt64(value);
     if (integer === undefined) throw new Error('sql-int64-out-of-range', 'stored value does not fit BIGINT');

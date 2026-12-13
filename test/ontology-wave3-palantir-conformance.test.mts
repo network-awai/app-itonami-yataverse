@@ -621,6 +621,73 @@ test('Foundry aggregates reject ignored arguments and standard deviations always
   assert.deepEqual(arrow.rows, []);
 });
 
+test('Foundry uses the declared integer id before ordering, framing and joining stored facts', () => {
+  const make = (type: string, ids: number[]) => buildOntologySnapshot({
+    id: 'stored-ids',
+    objectTypes: [{ id: 'sample', key: ['id'], attributes: { id: type } }],
+    connectors: [{ id: 'samples', objectType: 'sample' }],
+    facts: ids.map(id => ({ connectorId: 'samples', id })),
+  });
+  for (const type of ['byte', 'short', 'integer']) {
+    const snap = make(type, [10, 2, 1, -2, -10]);
+    const run = (query: string, describeResult = false) => executeSql(snap, query, { dialect: 'palantir', describeResult }).rows;
+    const ids = [-10, -2, 1, 2, 10].map(id => ({ id }));
+    assert.deepEqual(run('SELECT id FROM sample ORDER BY id'), ids);
+    assert.deepEqual(run('SELECT * FROM sample ORDER BY id'), ids);
+    assert.deepEqual(run('SELECT s.* FROM sample s ORDER BY id', true), ids);
+    assert.deepEqual(run('SELECT id FROM sample WHERE id >= 2 ORDER BY id LIMIT 2'), ids.slice(-2));
+    assert.deepEqual(run('SELECT s.id FROM sample s JOIN sample t ON s.id=t.id WHERE t.id = 10'), [{ id: 10 }]);
+    assert.deepEqual(run(`SELECT id, STDDEV_POP(id) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS s
+      FROM sample ORDER BY id`), ids.map(({ id }, i) => ({ id, s: [0,4,1.5,0.5,4][i] })));
+    assert.deepEqual(executeSql(snap, 'SELECT id FROM sample ORDER BY id').rows,
+      ['-10','-2','1','10','2'].map(id => ({ id })));
+  }
+  const invalid = make('byte', [128]);
+  assert.throws(() => executeSql(invalid, 'SELECT id FROM sample', { dialect: 'palantir' }), { code: 'sql-integer-out-of-range' });
+});
+
+test('Foundry standard deviation windows handle peers, empty frames and partition boundaries', () => {
+  const snapshot = makeEnterpriseSnapshot();
+  const options = { dialect: 'palantir', describeResult: true } as const;
+  const from = ' FROM VALUES (1,1,1),(1,2,NULL),(1,2,3),(1,4,5),(2,1,NULL),(2,2,7) AS v(g,k,x)';
+  const sql = `SELECT
+    STDDEV(x) OVER w AS sample,
+    STDDEV_SAMP(x) OVER w AS alias,
+    STDDEV_POP(x) OVER (PARTITION BY g) AS population,
+    STDDEV_POP(x) OVER (PARTITION BY g ORDER BY k RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS sliding
+    ${from} WINDOW w AS (PARTITION BY g ORDER BY k) ORDER BY g,k`;
+  const result = executeSql(snapshot, sql, options);
+  const rows: Record<string, number | null>[] = result.rows;
+  assert.deepEqual(rows.map(r => r.sample), [null, Math.SQRT2, Math.SQRT2, 2, null, null]);
+  assert.deepEqual(rows.map(r => r.alias), rows.map(r => r.sample));
+  assert.deepEqual(rows.map(r => r.sliding), [0, 1, 1, 0, null, 0]);
+  const sigma = Math.sqrt(8 / 3);
+  assert.deepEqual(rows.map(r => r.population), [sigma, sigma, sigma, sigma, 0, 0]);
+
+  const empty = executeSql(snapshot, 'SELECT STDDEV(x) OVER () AS s' + from + ' WHERE FALSE', options);
+  assert.deepEqual(empty.rows, []);
+  assert.throws(() => executeSql(snapshot, 'SELECT STDDEV(x) OVER ()' + from), { code: 'sql-unsupported-construct' });
+});
+
+test('sliding deviations preserve adjacent BIGINTs, decimals and small differences after an outlier leaves', () => {
+  const snapshot = makeEnterpriseSnapshot();
+  for (const [type, values, expected] of [
+    ['BIGINT', ['9223372036854775805', '9223372036854775806', '9223372036854775807'], [0, 0.5, 0.5]],
+    ['DECIMAL(38,3)', ['0.01', '99999999999999999999.125', '99999999999999999999.127'], [0, 5e19, 0.001]],
+    ['DOUBLE', ['1e300', '0.25', '0.75'], [0, 5e299, 0.25]],
+    ['DOUBLE', ['-1e300', '1e300', '1e300'], [0, 1e300, 0]],
+    ['DOUBLE', ['1e-300', '3e-300', '3e-300'], [0, 1e-300, 0]],
+  ] as const) {
+    const rows = values.map((value, i) => `(${i}, CAST('${value}' AS ${type}))`).join(',');
+    const sql = `SELECT STDDEV_POP(x) OVER (ORDER BY i ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS s
+      FROM VALUES ${rows} AS v(i,x) ORDER BY i`;
+    const result = executeSql(snapshot, sql, { dialect: 'palantir' });
+    for (const [i, row] of result.rows.entries()) {
+      assert.ok(Math.abs(row.s - expected[i]) <= expected[i] * 1e-14, `${type} row ${i}: ${row.s}`);
+    }
+  }
+});
+
 test('Foundry inline VALUES supports aliases, SELECT ALL, ANSI types and conditional CROSS JOIN', () => {
   const snapshot = makeEnterpriseSnapshot();
   const options = { dialect: 'palantir', describeResult: true } as const;

@@ -63,6 +63,8 @@ import {
   AGGREGATE_FUNC_NAMES,
   WINDOW_ONLY_FUNC_NAMES,
   WINDOW_AGGREGATE_FUNC_NAMES,
+  WINDOW_DEVIATIONS,
+  windowDeviation,
   GENERATOR_FUNC_NAMES,
   SCALAR_FUNC_NAMES,
   CAST_TYPE_NAMES,
@@ -841,7 +843,8 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
           expectPunc(')');
           const ignoreNulls = parseWindowNullMode(fn);
           if (eatWord('OVER')) {
-            if (!WINDOW_AGGREGATE_FUNC_NAMES.has(fn)) {
+            if (WINDOW_DEVIATIONS.has(fn) && distinct) bad('sql-unsupported-construct', `DISTINCT ${fn} windows are not supported`);
+            if (!WINDOW_AGGREGATE_FUNC_NAMES.has(fn) || (dialect !== 'palantir' && WINDOW_DEVIATIONS.has(fn))) {
               bad('sql-unsupported-construct', `${fn}() is not supported as a window function`);
             }
             return parseWindowExpression({ kind: 'window', fn, distinct, args: [arg, ...extraArgs] }, depth + 1);
@@ -3384,7 +3387,9 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
             default: return i;
           }
         };
-        const exactAggregate = exactWindowAggregate(vals, spec, checkTimeout);
+        const exactAggregate = WINDOW_DEVIATIONS.has(fn)
+          ? windowDeviation(vals, fn === 'STDDEV_POP', checkTimeout)
+          : exactWindowAggregate(vals, spec, checkTimeout);
         const distinctCounts = fn === 'COUNT' && spec.distinct ? windowDistinctCounts(vals, checkTimeout) : null;
 
         for (let i = 0; i < m; i++) {
@@ -3752,8 +3757,13 @@ function validateProjectionOrder(orderBy, labels: string[]) {
   }
 }
 
-function readStarValue(value: unknown, type?: SqlArrowType) {
-  return containsSqlInt64(type) ? readTypedSqlValue(value, type, SqlError) : value;
+function readStarValue(value: unknown, source: {
+  table: { columnTypes?: ReadonlyMap<string, SqlArrowType> };
+  integerId?: boolean;
+}, key: string) {
+  const type = source.table.columnTypes?.get(key);
+  return containsSqlInt64(type) || (source.integerId && key === 'id')
+    ? readTypedSqlValue(value, type, SqlError) : value;
 }
 
 function projectRow(plan, rowOrTuple, groupRows, colSet, checkTimeout, ctx = null) {
@@ -3762,7 +3772,7 @@ function projectRow(plan, rowOrTuple, groupRows, colSet, checkTimeout, ctx = nul
     for (const column of plan.resultProjection) {
       const value = column.slot === undefined
         ? evalCompiled(column.expr, rowOrTuple, null, groupRows, checkTimeout, 0, ctx)
-        : readStarValue((plan.isSingleTable ? rowOrTuple : rowOrTuple[column.slot])?.[column.key] ?? null, column.type);
+        : readStarValue((plan.isSingleTable ? rowOrTuple : rowOrTuple[column.slot])?.[column.key] ?? null, plan.scope.tables[column.slot], column.key);
       setSafeProp(projected, column.name, value);
       colSet?.add(column.name);
     }
@@ -3783,7 +3793,7 @@ function projectRow(plan, rowOrTuple, groupRows, colSet, checkTimeout, ctx = nul
         for (let k = 0; k < keys.length; k++) {
           const key = keys[k];
           if (!shouldIncludeStarKey(key, tObj, tEntry, dialect)) continue;
-          setSafeProp(projected, key, readStarValue(tObj[key], tEntry.table.columnTypes?.get(key)));
+          setSafeProp(projected, key, readStarValue(tObj[key], tEntry, key));
           if (colSet) colSet.add(key);
         }
       } else if (plan.isSingleTable) {
@@ -3792,7 +3802,7 @@ function projectRow(plan, rowOrTuple, groupRows, colSet, checkTimeout, ctx = nul
         for (let k = 0; k < keys.length; k++) {
           const key = keys[k];
           if (!shouldIncludeStarKey(key, rowOrTuple, tEntry, dialect)) continue;
-          setSafeProp(projected, key, readStarValue(rowOrTuple[key], tEntry.table.columnTypes?.get(key)));
+          setSafeProp(projected, key, readStarValue(rowOrTuple[key], tEntry, key));
           if (colSet) colSet.add(key);
         }
       } else {
@@ -3805,7 +3815,7 @@ function projectRow(plan, rowOrTuple, groupRows, colSet, checkTimeout, ctx = nul
             const rawKey = keys[k];
             if (!shouldIncludeStarKey(rawKey, tObj, tEntry, dialect)) continue;
             const outKey = Object.hasOwn(projected, rawKey) ? `${alias}_${rawKey}` : rawKey;
-            setSafeProp(projected, outKey, readStarValue(tObj[rawKey], tEntry.table.columnTypes?.get(rawKey)));
+            setSafeProp(projected, outKey, readStarValue(tObj[rawKey], tEntry, rawKey));
             if (colSet) colSet.add(outKey);
           }
         }

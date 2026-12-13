@@ -154,6 +154,34 @@ export async function assertOntologySqlParameterTransport(call: Call) {
   }] } });
   assert.deepEqual(exact.rows, [{ values: ['1.200'] }]);
 
+  const deviations = `SELECT id,
+    STDDEV(value) OVER w AS sample,
+    STDDEV_SAMP(value) OVER w AS alias,
+    STDDEV_POP(value) OVER (ORDER BY id ROWS BETWEEN 1 FOLLOWING AND 2 FOLLOWING) AS future
+    FROM VALUES (1,1),(2,NULL),(3,:v),(4,5) AS data(id,value)
+    WINDOW w AS (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW)
+    ORDER BY id`;
+  const bindings: Bindings = { parameters: {
+    type: 'namedParameterMapping', mapping: { v: { type: 'integer', value: 3 } },
+  } };
+  const emptyStats = await read(deviations.replace('WINDOW w', 'WHERE FALSE WINDOW w'), bindings);
+  assert.deepEqual(emptyStats.schema.slice(1).map(field => field.type), ['Float64', 'Float64', 'Float64']);
+  assert.deepEqual(emptyStats.rows, []);
+  const stats = await read(deviations, bindings);
+  assert.deepEqual(stats.schema.slice(1).map(field => field.type), ['Float64', 'Float64', 'Float64']);
+  assert.deepEqual(stats.rows, [
+    { id: 1, sample: null, alias: null, future: 0 },
+    { id: 2, sample: null, alias: null, future: 1 },
+    { id: 3, sample: Math.SQRT2, alias: Math.SQRT2, future: 0 },
+    { id: 4, sample: Math.SQRT2, alias: Math.SQRT2, future: null },
+  ]);
+  assert.equal((await read(deviations, { ...bindings, dryRun: true })).rowCount, 0);
+  for (const dryRun of [true, false]) {
+    for (const arg of ['*', '1, 2', 'DISTINCT 1']) {
+      await assert.rejects(call(`SELECT STDDEV(${arg}) OVER ()`, { dryRun }), { statusCode: 400, errorName: 'QueryParseError' });
+    }
+  }
+
   const windowQuery = `
     WITH samples AS (
       SELECT 1 AS id, CAST(11 AS SMALLINT) AS value

@@ -708,7 +708,8 @@ function collectReferencedSlots(
 
 function bindTypedColumn(column, tableScope) {
   const valueType = tableScope.table.columnTypes?.get(column.key);
-  return needsSqlValueDecoding(valueType) ? { ...column, valueType } : column;
+  return needsSqlValueDecoding(valueType) || (tableScope.integerId && column.key === 'id')
+    ? { ...column, valueType } : column;
 }
 
 function decimalRemainderOperandType(expr, type) {
@@ -1221,6 +1222,7 @@ function resolveSingleTableColumn(expr, tableEntry, aliasLower) {
   const canonical = tableEntry.columnMap.get(expr.column.toLowerCase()) ?? null;
   // Raw JSON indexes cannot compare canonical numeric values stored as strings.
   const type = canonical ? tableEntry.table.columnTypes?.get(canonical) : undefined;
+  if (canonical === 'id' && tableEntry.integerId) return null;
   return containsSqlDecimal(type) || containsSqlInt64(type) || containsSqlTimestamp(type) ? null : canonical;
 }
 
@@ -1654,6 +1656,8 @@ export function compileQueryPlan(
       joinKind,
       table,
       columnMap: ensureColumnMap(table),
+      // Snapshot identities are stored as strings even for declared integer properties.
+      integerId: dialect === 'palantir' && table.tableKind === 'ontology' && isSqlIntegerType(table.columnTypes?.get('id')),
     };
     tables.push(entry);
     aliasToSlot.set(aliasLower, slot);
@@ -2108,7 +2112,7 @@ export function compileQueryPlan(
       && ast.limit !== null
     ) {
       const ordExpr = compiledOrderBy[0].expr;
-      if (ordExpr.kind === 'col_single' && !needsSqlValueDecoding(ordExpr.valueType)) {
+      if (ordExpr.kind === 'col_single' && !ordExpr.valueType) {
         const existingRange = getExistingRangeIndex(baseScan.table, ordExpr.key);
         if (existingRange && existingRange.valueType !== 'mixed') {
           sortStrategy = 'index-order';
