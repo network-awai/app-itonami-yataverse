@@ -1236,7 +1236,7 @@ function buildColumnMap(rows, seedColumns = []) {
  */
 export function projectTables(
   snapshot,
-  { maxJoinedRows = DEFAULT_LIMITS.maxJoinedRows, derivedEvaluator = registeredDerivedEvaluator, requireVisibleLinkEndpoints = false } = {},
+  { maxJoinedRows = Number(DEFAULT_LIMITS.maxJoinedRows), derivedEvaluator = registeredDerivedEvaluator, requireVisibleLinkEndpoints = false } = {},
 ) {
   const tables = new Map();
   const addTable = (
@@ -2140,8 +2140,10 @@ function encodeBlock(payload) {
   return { cid, bytes };
 }
 
-function defineLazyCarBytes(target, rootCid, blockList) {
-  let cached = null;
+function defineLazyCarBytes<T extends object>(
+  target: T, rootCid: string, blockList: { cid: string; bytes: Uint8Array }[],
+): asserts target is T & { readonly carBytes: Uint8Array } {
+  let cached: Uint8Array | null = null;
   Object.defineProperty(target, 'carBytes', {
     enumerable: true,
     configurable: false,
@@ -2403,8 +2405,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     stats,
   };
   defineLazyCarBytes(snapshot, rootBlock.cid, blockList);
-  snapshot.tables = projectTables(snapshot, { maxJoinedRows: limits.maxJoinedRows });
-  return snapshot;
+  return Object.assign(snapshot, { tables: projectTables(snapshot, { maxJoinedRows: limits.maxJoinedRows }) });
 }
 
 export function extractLinkCid(val, fieldName, { requireDagCbor = true } = {}) {
@@ -2412,7 +2413,7 @@ export function extractLinkCid(val, fieldName, { requireDagCbor = true } = {}) {
     bad('missing-cid-link', fieldName);
   }
   const cid = cidFromBytes(val.cid);
-  if (!cid) bad('invalid-cid-link', fieldName);
+  if (!cid) return bad('invalid-cid-link', fieldName);
   const parsed = parseCid(cid);
   if (!parsed || parsed.version !== 1 || parsed.hashCode !== SHA2_256) {
     bad('invalid-cid-link', fieldName);
@@ -2425,7 +2426,7 @@ export function extractLinkCid(val, fieldName, { requireDagCbor = true } = {}) {
 
 export function ontologySnapshotRootLinks(root) {
   const requireDagCbor = { requireDagCbor: true };
-  const children = {
+  const children: Record<string, string> = {
     registry: extractLinkCid(root.registry, 'registry', requireDagCbor),
     facts: extractLinkCid(root.facts, 'facts', requireDagCbor),
     quads: extractLinkCid(root.quads, 'quads', requireDagCbor),
@@ -2442,20 +2443,50 @@ export function ontologySnapshotRootLinks(root) {
   return { children, parentBasisCid };
 }
 
+type PayloadBudget = { maxBytes: number; maxQuads: number; framingBytes?: number };
+type ReadBudget = PayloadBudget & { objectPayload?: PayloadBudget & { framingBytes: number } };
+
+/** The caller sets these limits. Never select the wider profile from snapshot metadata alone. */
+export function snapshotPayloadBudget(limits: ReadBudget, children: object): PayloadBudget {
+  const objects = limits.objectPayload;
+  if (!objects || ['datasetTables', 'datasetFileChanges', 'mediaItems', 'attachments', 'timeSeries']
+    .some(field => Object.hasOwn(children, field))) return limits;
+  return objects;
+}
+
+/** Bound input before parsing. Recheck the actual block sum and root kind after decoding. */
+export function snapshotCarLimit(limits: ReadBudget): number {
+  const objects = limits.objectPayload;
+  return objects ? objects.maxBytes + objects.framingBytes : limits.maxBytes;
+}
+
+export function checkSnapshotBudget(budget: PayloadBudget, bytes: number, quads: number) {
+  if (bytes > budget.maxBytes) bad('limit-exceeded', `maxBytes (${budget.maxBytes})`);
+  if (quads > budget.maxQuads) bad('limit-exceeded', `maxQuads (${budget.maxQuads})`);
+}
+
 /**
  * Verify an IPLD DAG-CBOR ontology snapshot from a CARv1/CARv2 buffer, a Map<cid, bytes>, or [{cid, bytes}].
  * Checks CIDv1 sha2-256 digests, canonical DAG-CBOR, complete closure, bounds, schema, and provenance conformance.
  */
 export function verifyOntologySnapshot(
   blocksOrCar,
-  { expectedBasisCid = null, rootCid = null, limits: customLimits = {}, preverified = null } = {},
+  { expectedBasisCid = null, rootCid = null, limits: customLimits = {}, preverified = null }: {
+    expectedBasisCid?: string | null;
+    rootCid?: string | null;
+    limits?: Partial<Record<keyof typeof DEFAULT_LIMITS, number>> & Pick<ReadBudget, 'objectPayload'> & { maxOntologyFacts?: number };
+    preverified?: ReadonlyMap<string, ReturnType<typeof verifyWritableBlock> & { bytes: Uint8Array; decodedSafe?: unknown }> | null;
+  } = {},
 ) {
   const limits = { ...DEFAULT_LIMITS, ...customLimits };
   const blocks = new Map();
   let resolvedRoot = rootCid;
+  let carLength = 0;
 
   if (blocksOrCar instanceof Uint8Array || Buffer.isBuffer(blocksOrCar)) {
-    if (blocksOrCar.length > limits.maxBytes) bad('limit-exceeded', `maxBytes (${limits.maxBytes})`);
+    carLength = blocksOrCar.length;
+    const maximum = snapshotCarLimit(limits);
+    if (carLength > maximum) bad('limit-exceeded', `maxBytes (${maximum})`);
     let car;
     try { car = parseCar(blocksOrCar, { maxBlocks: limits.maxBlocks }); }
     catch (e) { if (e instanceof CarError) bad(`car-${e.code}`, e.message); throw e; }
@@ -2471,7 +2502,7 @@ export function verifyOntologySnapshot(
     bad('invalid-snapshot-input', 'expected CAR bytes, Map, or block list');
   }
 
-  if (!resolvedRoot) bad('missing-root-cid', 'rootCid is required when input is not a CAR');
+  if (!resolvedRoot) return bad('missing-root-cid', 'rootCid is required when input is not a CAR');
   if (expectedBasisCid && resolvedRoot !== expectedBasisCid) {
     bad('basis-cid-mismatch', `expected ${expectedBasisCid}, got ${resolvedRoot}`);
   }
@@ -2484,20 +2515,31 @@ export function verifyOntologySnapshot(
 
   // Single-pass verify + decode + link extraction per block (1x SHA-256, 1x DAG-CBOR decode).
   const verifiedBlocks = new Map();
-  let totalBytes = 0;
-  for (const [cid, bytes] of blocks.entries()) {
-    totalBytes += bytes.length;
-    if (totalBytes > limits.maxBytes) bad('limit-exceeded', `maxBytes (${limits.maxBytes})`);
+  if (!blocks.has(resolvedRoot)) bad('root-block-missing', resolvedRoot);
+  let decodedQuads: ReturnType<typeof normalizeQuad>[] | undefined;
+  const verifyEntry = (cid: string, bytes: Uint8Array, quadBudget?: PayloadBudget) => {
     const cached = preverified instanceof Map ? preverified.get(cid) : null;
     if (cached && cached.bytes === bytes && cached.error === null) {
       verifiedBlocks.set(cid, cached);
-      continue;
+      return;
     }
-    const res = verifyWritableBlock(cid, bytes);
+    // Avoid retaining all decoded Maps, safe objects and normalized RDF terms
+    // simultaneously. Keep the DAG-CBOR depth, link and schema checks intact.
+    const res = verifyWritableBlock(cid, bytes, quadBudget ? {
+      field: 'quads',
+      checkLength(length) {
+        checkSnapshotBudget(quadBudget, 0, length);
+        decodedQuads = [];
+      },
+      visit(value) { decodedQuads!.push(normalizeQuad(fromDagCborSafe(value, 2))); },
+    } : undefined);
     if (res.error) bad('invalid-block', `${cid}: ${res.error}`);
     verifiedBlocks.set(cid, res);
-  }
-  if (!blocks.has(resolvedRoot)) bad('root-block-missing', resolvedRoot);
+  };
+  // Verify the root first even if the CAR lists its children before it.
+  const rootBytes = blocks.get(resolvedRoot);
+  checkSnapshotBudget(limits, rootBytes.length, 0);
+  verifyEntry(resolvedRoot, rootBytes);
 
   const rootEntry = verifiedBlocks.get(resolvedRoot);
   const rootDecoded = rootEntry.decodedSafe ?? fromDagCborSafe(rootEntry.value);
@@ -2511,6 +2553,17 @@ export function verifyOntologySnapshot(
     datasetTables: datasetTablesCid, datasetFileChanges: datasetFilesCid } = links.children;
   const parentBasisCid = links.parentBasisCid;
 
+  const budget = snapshotPayloadBudget(limits, links.children);
+  let totalBytes = 0;
+  for (const bytes of blocks.values()) totalBytes += bytes.length;
+  checkSnapshotBudget(budget, totalBytes, 0);
+  if (carLength) {
+    const maximum = budget === limits ? limits.maxBytes : totalBytes + (budget.framingBytes ?? 0);
+    if (carLength > maximum) bad('limit-exceeded', `maxBytes (${maximum})`);
+  }
+  for (const [cid, bytes] of blocks) {
+    if (cid !== resolvedRoot) verifyEntry(cid, bytes, cid === quadsCid ? budget : undefined);
+  }
   const expectedChildCids = new Set([resolvedRoot, ...Object.values(links.children)]);
   for (const needed of expectedChildCids) {
     if (!blocks.has(needed)) bad('closure-incomplete', needed);
@@ -2573,8 +2626,8 @@ export function verifyOntologySnapshot(
   if (quadsDoc?.schema !== ONTOLOGY_QUADS_SCHEMA || quadsDoc.version !== 1 || !Array.isArray(quadsDoc.quads)) {
     bad('invalid-quads-block', quadsCid);
   }
-  if (quadsDoc.quads.length > limits.maxQuads) bad('limit-exceeded', `maxQuads (${limits.maxQuads})`);
-  const quads = quadsDoc.quads.map(normalizeQuad);
+  checkSnapshotBudget(budget, totalBytes, quadsDoc.quads.length);
+  const quads = decodedQuads ?? quadsDoc.quads.map(normalizeQuad);
 
   const joinsDoc = fromDagCborSafe(verifiedBlocks.get(joinsCid).value);
   if (joinsDoc?.schema !== ONTOLOGY_JOINS_SCHEMA || joinsDoc.version !== 1 || !Array.isArray(joinsDoc.joinMappings)) {
@@ -2687,8 +2740,7 @@ export function verifyOntologySnapshot(
     },
   };
   defineLazyCarBytes(snapshot, resolvedRoot, blockList);
-  snapshot.tables = projectTables(snapshot, { maxJoinedRows: limits.maxJoinedRows });
-  return snapshot;
+  return Object.assign(snapshot, { tables: projectTables(snapshot, { maxJoinedRows: limits.maxJoinedRows }) });
 }
 
 /**

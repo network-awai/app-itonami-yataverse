@@ -25,8 +25,11 @@ import { verifyWritableBlock } from '../../src/block.mts';
 import { DagCborError } from '../../src/dag-cbor.mts';
 import { CarError } from '../../src/car.mts';
 import {
+  DEFAULT_LIMITS as ONTOLOGY_LIMITS,
   ONTOLOGY_SNAPSHOT_SCHEMA,
   checkOntologyFacts,
+  checkSnapshotBudget,
+  snapshotPayloadBudget,
   fromDagCborSafe,
   ontologySnapshotRootLinks,
   verifyOntologySnapshot,
@@ -67,6 +70,21 @@ export const WORKER_SNAPSHOT_LIMITS = Object.freeze({
   maxBranchEdits: 512,
   maxBlocks: 64,
   maxBytes: 8 * 1024 * 1024,
+});
+
+// Foundry reads resolve deployment-pinned CIDs and enforce their source's access boundary.
+// Permit multiple 10,000-object pages within the ontology format limits.
+// Keep public reads, Dataset rows and file changes at their existing limits.
+export const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({
+  ...WORKER_SNAPSHOT_LIMITS,
+  maxOntologyFacts: ONTOLOGY_LIMITS.maxFacts,
+  // Deployment-pinned object snapshots may carry a large RDF projection.
+  // The block budget excludes bounded CAR framing for encrypted reads.
+  objectPayload: Object.freeze({
+    maxBytes: ONTOLOGY_LIMITS.maxBytes,
+    maxQuads: ONTOLOGY_LIMITS.maxQuads,
+    framingBytes: 4096,
+  }),
 });
 
 export const WORKER_SQL_LIMITS = Object.freeze({
@@ -223,8 +241,9 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
   const cached = cacheGet(cacheKey);
   if (cached) {
     assertCidsAllowed(cached.allCids, storeCtx);
-    // maxOntologyFacts affects admission only. Recheck it for this route so
+    // Recheck admission limits for this route so
     // public and Foundry reads can share verified blocks without sharing limits.
+    checkSnapshotBudget(snapshotPayloadBudget(limits, cached.snapshot.blockCids), cached.bytes, cached.snapshot.quads.length);
     checkOntologyFacts(cached.snapshot.facts.length, limits);
     if (metaOut) metaOut.cache = 'hit';
     return cached.snapshot;
@@ -232,19 +251,24 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
   snapshotCacheMisses += 1;
   if (metaOut) metaOut.cache = 'miss';
 
-  const fetchOne = async (targetCid, isRoot) => {
+  const fetchOne = async (targetCid: string, isRoot: boolean, maximum: number, used = 0) => {
     const r = await storeCtx.readPublicBlock(targetCid);
     if (r.denied) throw new LoaderHttpError(r.error[0], r.error[1], storeCtx.denyHeaders);
     if (r.error) throw new LoaderHttpError(r.error[0], r.error[1]);
     if (r.absent) {
       throw new LoaderHttpError(isRoot ? 404 : 502, isRoot ? 'ontology-snapshot-not-found' : `closure-incomplete:${targetCid}`);
     }
-    const verified = verifyWritableBlock(targetCid, r.bytes);
+    if (used + r.bytes.length > maximum) throw new OntologyError('limit-exceeded', `maxBytes (${maximum})`);
+    return r.bytes;
+  };
+  const verify = (targetCid: string, bytes: Uint8Array) => {
+    const verified = verifyWritableBlock(targetCid, bytes);
     if (verified.error) throw new LoaderHttpError(400, `invalid-block:${verified.error}`);
-    return { bytes: r.bytes, verified };
+    return { ...verified, bytes };
   };
 
-  const { bytes: rootBytes, verified: rootVerified } = await fetchOne(cid, true);
+  const rootBytes = await fetchOne(cid, true, limits.maxBytes);
+  const rootVerified = verify(cid, rootBytes);
   let rootDecoded;
   try { rootDecoded = fromDagCborSafe(rootVerified.value); }
   catch (e) {
@@ -261,17 +285,17 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
   assertCidsAllowed(deniedCheckCids, storeCtx);
 
   const blocks = new Map([[cid, rootBytes]]);
-  const preverified = new Map([[cid, { ...rootVerified, bytes: rootBytes, decodedSafe: rootDecoded }]]);
+  const preverified = new Map<string, ReturnType<typeof verify> & { decodedSafe?: unknown }>();
+  preverified.set(cid, { ...rootVerified, decodedSafe: rootDecoded });
+  const budget = snapshotPayloadBudget(limits, children);
   let totalBytes = rootBytes.length;
   for (const childCid of childCids) {
     if (blocks.has(childCid)) continue;
-    const { bytes: b, verified } = await fetchOne(childCid, false);
+    const b = await fetchOne(childCid, false, budget.maxBytes, totalBytes);
     totalBytes += b.length;
-    if (totalBytes > limits.maxBytes) {
-      throw new OntologyError('limit-exceeded', `maxBytes (${limits.maxBytes})`);
-    }
     blocks.set(childCid, b);
-    preverified.set(childCid, { ...verified, bytes: b });
+    // The snapshot verifier consumes the quad block incrementally.
+    if (childCid !== children.quads) preverified.set(childCid, verify(childCid, b));
   }
   const snapshot = verifyOntologySnapshot(blocks, {
     rootCid: cid,

@@ -92,8 +92,7 @@ import {
 } from './x402-pay.mts';
 import { agentIdentityConfig, erasureServiceOpen, operatorAllowed, isAgentSiwe, isDenied, verifyAgentSiwe, ledgerFor, networkKeys, requesterHexes, requesterHmacs, ERASE_RESOURCE, DISCLOSE_RESOURCE, erasureAcceptance, erasureStatusText } from './agent-identity.mts';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
-import { DEFAULT_LIMITS as ONTOLOGY_LIMITS } from '../../src/ontology.mts';
-import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
+import { handleOntology, isOntologyRoute, loadSnapshotFromStore, FOUNDRY_SNAPSHOT_LIMITS } from './ontology.mts';
 import { subscriptionUrl } from '../../src/osdk/branch-route.mts';
 import { conjureLinksRoute } from '../../src/osdk/conjure-links.mts';
 import { STREAMING_QUERY_ROUTE } from '../../src/osdk/streaming-query.mts';
@@ -114,14 +113,6 @@ import { FOUNDRY_MEDIA_SETS } from './foundry-media.mts';
 import { byteRange } from './byte-range.mts';
 import { errorLogFields } from './log-redact.mts';
 import { LLMS_TXT, LLMS_FULL_TXT } from './agent-docs.generated.mts';
-
-// Foundry reads resolve deployment-pinned CIDs and enforce their source's access boundary.
-// Permit multiple 10,000-object pages within the Worker byte and quad budgets.
-// Keep public reads, Dataset rows and file changes at their existing limits.
-const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({
-  ...WORKER_SNAPSHOT_LIMITS,
-  maxOntologyFacts: ONTOLOGY_LIMITS.maxFacts,
-});
 
 const DEFAULT_FETCH_IMPL = (input, init) => fetch(input, init);
 const fetchScopeIds = new WeakMap();

@@ -418,3 +418,53 @@ test('Wave 1A.5: projectTables builds pkColumn, pkIndex (when unique), and lower
   const sqlRes = executeSql(snap, "SELECT id FROM tender WHERE status = 'open' ORDER BY id ASC");
   assert.deepEqual(sqlRes.rows, [{ id: 't1' }, { id: 't2' }]);
 });
+
+test('incremental quad decoding preserves links, canonical validation, bounds and document order', () => {
+  const cid = cidFor(encodeDagCbor({ id: 1 }), CODEC_DAG_CBOR);
+  const nested = { quads: ['nested'] };
+  const input = encodeDagCbor({ quads: [{ cid: cidToBytes(cid) }, nested], extra: nested });
+  const rows: unknown[] = [];
+  const lengths: number[] = [];
+  const visitor = { field: 'quads', checkLength: (n: number) => lengths.push(n), visit: (row: unknown) => rows.push(row) };
+  const all = decodeDagCborWithLinks(input);
+  const streamed = decodeDagCborWithLinks(input, { visitor });
+  assert.deepEqual(lengths, [2]);
+  assert.deepEqual(streamed.links, all.links);
+  assert.equal(cidFromBytes(streamed.links[0]), cid);
+  assert.ok(all.value instanceof Map && streamed.value instanceof Map);
+  assert.deepEqual(rows, all.value.get('quads'));
+  assert.deepEqual(streamed.value.get('quads'), []);
+  assert.deepEqual(streamed.value.get('extra'), all.value.get('extra'));
+  assert.throws(() => decodeDagCborWithLinks(Buffer.concat([input, h('00')]), { visitor }), /trailing-bytes/);
+  assert.throws(() => decodeDagCborWithLinks(h('a1657175616473811817'), { visitor }), /integer-not-minimal/);
+
+  const quad = { subject: 'urn:a', predicate: 'urn:b', object: 'literal' };
+  const snapshot = buildOntologySnapshot({ quads: [quad] });
+  const reversed = new Map([...snapshot.blocks].reverse());
+  const options = { rootCid: snapshot.basisCid };
+  const verified = verifyOntologySnapshot(reversed, options);
+  assert.deepEqual(verified.quads, snapshot.quads);
+  assert.deepEqual(verified.tables.get('ontology_quads').rows, snapshot.tables.get('ontology_quads').rows);
+  assert.throws(() => verifyOntologySnapshot(reversed, { ...options, limits: { maxQuads: 0 } }), /maxQuads/);
+});
+
+test('CAR framing allowance is bounded and never extends mixed or public payloads', () => {
+  const plain = buildOntologySnapshot({ id: 'plain' });
+  const mixed = buildOntologySnapshot({ id: 'mixed', datasetTables: { data: {
+    columns: [{ name: 'a', type: 'long' }], rows: [{ a: 1 }],
+  } } });
+  const size = (blocks: Map<string, Uint8Array>) => [...blocks.values()].reduce((n, bytes) => n + bytes.length, 0);
+  const maxBytes = size(plain.blocks);
+  const framingBytes = plain.carBytes.length - maxBytes;
+  const limits = { ...WORKER_SNAPSHOT_LIMITS, maxBytes, objectPayload: { maxBytes, framingBytes, maxQuads: 100_000 } };
+  assert.equal(verifyOntologySnapshot(plain.carBytes, { limits }).basisCid, plain.basisCid);
+  assert.throws(() => verifyOntologySnapshot(plain.carBytes, { limits: { maxBytes } }), /maxBytes/);
+  for (const change of [{ maxBytes: maxBytes - 1 }, { framingBytes: framingBytes - 1 }]) {
+    assert.throws(() => verifyOntologySnapshot(plain.carBytes, {
+      limits: { ...limits, objectPayload: { ...limits.objectPayload, ...change } },
+    }), /maxBytes/);
+  }
+  const mixedLimits = { ...limits, maxBytes: size(mixed.blocks) - 1, objectPayload: { ...limits.objectPayload, maxBytes: mixed.carBytes.length } };
+  assert.throws(() => verifyOntologySnapshot(mixed.blocks, { rootCid: mixed.basisCid, limits: mixedLimits }), /maxBytes/);
+  assert.throws(() => verifyOntologySnapshot(mixed.carBytes, { limits: mixedLimits }), /maxBytes/);
+});

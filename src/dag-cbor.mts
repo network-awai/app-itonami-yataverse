@@ -101,7 +101,15 @@ function compareKeyedEntries(a, b) {
   return compareKeys(a[0], b[0]);
 }
 
-function decodeInternal(input, offset, whole, links) {
+/** Consume one root map field row by row. The returned map retains an empty
+ * array for that field. Discard all emitted rows if decoding later fails. */
+export type ArrayVisitor = {
+  field: string;
+  checkLength: (length: number) => void;
+  visit: (value: unknown) => void;
+};
+
+function decodeInternal(input, offset, whole, links, visitor?: ArrayVisitor) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let pos = offset;
@@ -123,7 +131,7 @@ function decodeInternal(input, offset, whole, links) {
     return Number(n);
   }
 
-  function item(depth) {
+  function item(depth, field?: unknown) {
     if (depth > MAX_DEPTH) bad('too-deep');
     need(1);
     const ib = bytes[pos++];
@@ -141,6 +149,11 @@ function decodeInternal(input, offset, whole, links) {
         const n = argument(info);
         if (n > BigInt(bytes.length - pos)) bad('length-exceeds-block');   // each element is >= 1 byte
         const len = Number(n);
+        if (visitor && depth === 1 && field === visitor.field) {
+          visitor.checkLength(len);
+          for (let i = 0; i < len; i++) visitor.visit(item(depth + 1));
+          return [];
+        }
         const out = new Array(len);
         for (let i = 0; i < len; i++) out[i] = item(depth + 1);
         return out;
@@ -159,7 +172,7 @@ function decodeInternal(input, offset, whole, links) {
             if (c > 0) bad('map-keys-not-sorted');
           }
           prev = raw;
-          out.set(key, item(depth + 1));
+          out.set(key, item(depth + 1, key));
         }
         return out;
       }
@@ -206,8 +219,10 @@ export function decodeDagCbor(input, { offset = 0, whole = true } = {}) {
  * Single-pass strict canonical DAG-CBOR decode that also collects every tag-42 binary CID link
  * in encounter order. Returns { value, links, end }. Throws DagCborError.
  */
-export function decodeDagCborWithLinks(input, { offset = 0, whole = true } = {}) {
-  return decodeInternal(input, offset, whole, []);
+export function decodeDagCborWithLinks(input, { offset = 0, whole = true, visitor }: {
+  offset?: number; whole?: boolean; visitor?: ArrayVisitor;
+} = {}) {
+  return decodeInternal(input, offset, whole, [], visitor);
 }
 
 /** -> null when `bytes` is one canonical DAG-CBOR item, else an error code. */

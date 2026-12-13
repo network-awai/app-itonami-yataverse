@@ -1,6 +1,6 @@
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
-import { factToQuads, projectTables, ROW_AUTO_ID } from '../../src/ontology.mts';
+import { factToQuads, projectTables, ROW_AUTO_ID, snapshotPayloadBudget } from '../../src/ontology.mts';
 import { parseOntologyType } from '../../src/ontology-sql-types.mts';
 import { mediaItemKey, referencedMediaItem } from '../../src/osdk/media-references.mts';
 import { StoreError, pkKey, type PrimaryKey } from '../../src/osdk/store.mts';
@@ -43,6 +43,7 @@ export function parsePrivateAccessView(value: unknown): PrivateAccessView {
 
 export function projectPrivateAccessView(snapshot: Snapshot, view: PrivateAccessView, revision: string,
   limits: typeof WORKER_SNAPSHOT_LIMITS, accessViewBranch?: PrivateAccessBranch, accessViewScenario?: PrivateAccessScenario) {
+  const { maxQuads } = snapshotPayloadBudget(limits, snapshot.blockCids);
   const types = new Map(snapshot.registry.objectTypes.map(type => [type.id, type]));
   const grants = new Map(view.rows.map(row => [pkKey([row.objectType, row.primaryKey]), row]));
   const unmatched = new Set(grants.keys());
@@ -84,7 +85,7 @@ export function projectPrivateAccessView(snapshot: Snapshot, view: PrivateAccess
     // A fact needs an RDF subject even when its separate internal id is hidden.
     const rdfFact = projected.id === null ? { ...projected, id: String(fact[primaryKey]) } : projected;
     for (const quad of factToQuads(rdfFact, { baseIri: snapshot.baseIri })) {
-      if (quads.length >= limits.maxQuads) throw new Error('Access view exceeds quad limit');
+      if (quads.length >= maxQuads) throw new Error('Access view exceeds quad limit');
       quads.push(quad);
     }
   }

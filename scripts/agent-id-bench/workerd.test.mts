@@ -8310,17 +8310,19 @@ test('authenticated object iteration crosses 10,000 base facts without widening 
   const ontology = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
   const origin = 'https://yataverse.com';
   const { privateKey, publicKey } = await generateKeyPair('ES256');
-  const token = await new SignJWT({ client_id: 'pages', scope: 'api:ontologies-read api:sql-queries-execute' })
+  const token = await new SignJWT({ client_id: carReader.clientId, scope: 'api:ontologies-read api:sql-queries-execute' })
     .setProtectedHeader({ alg: 'ES256', kid: 'pages', typ: 'at+jwt' })
     .setIssuer('https://auth.awai.network').setAudience(origin)
-    .setSubject('reader').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+    .setSubject(carReader.subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
   const ids = Array.from({ length: 10_001 }, (_, i) => String(i + 1).padStart(5, '0'));
   const snapshot = buildOntologySnapshot({
-    id: 'pages', baseIri: 'urn:p:',
+    id: 'pages',
     connectors: [{ id: 's', objectType: 'Screen' }],
-    objectTypes: [{ id: 'Screen', key: ['id'], attributes: { id: 'string' } }],
-    facts: ids.map(id => ({ connectorId: 's', id, iri: 'urn:' + id })),
+    objectTypes: [{ id: 'Screen', key: ['id'], attributes: { id: 'string', label: 'string' } }],
+    facts: ids.map(id => ({ connectorId: 's', id, label: 'item' })),
   });
+  assert.ok(snapshot.stats.quads > 50_000);
+  assert.ok(snapshot.carBytes.length > 8 * 1024 * 1024);
   const settings = {
     MAX_BLOCK_BYTES: String(16 * 1024 * 1024), FOUNDRY_ONTOLOGY_RID: ontology,
     FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'pages' }] }),
@@ -8354,6 +8356,36 @@ test('authenticated object iteration crosses 10,000 base facts without widening 
   assert.equal(b2.calls.get, reads);
   const headers = { authorization: 'Bearer ' + token };
   assert.equal((await mf.dispatchFetch(metadata, { headers })).status, 200);
+
+  // Use the shipped sealer so the CLI cannot silently retain stricter public limits.
+  await mkdir(join(process.cwd(), '.agent-output'), { recursive: true });
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'large-private-car-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const key = randomBytes(32).toString('base64url');
+  const input = join(directory, 'source.car');
+  const output = join(directory, 'sealed.jwe');
+  await writeFile(input, snapshot.carBytes);
+  const sealer = fileURLToPath(new URL('../osdk/seal-private-ontology-car.mts', import.meta.url));
+  const { stdout } = await promisify(execFile)(process.execPath, [sealer, ontology, input, output], {
+    env: { ...process.env, FOUNDRY_PRIVATE_SNAPSHOT_KEY: key },
+  });
+  const sealed = JSON.parse(stdout);
+  assert.equal(sealed.basisCid, snapshot.basisCid);
+  const privateB2 = fakeB2();
+  privateB2.objects.set('/bucket/ipld/' + sealed.storeKey, await readFile(output));
+  const { mf: encrypted } = await start({
+    ...settings, FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify({ [snapshot.basisCid]: [carReader] }),
+    FOUNDRY_PRIVATE_SNAPSHOT_KEY: key,
+  }, privateB2);
+  try {
+    const privateClient = createClient((await encrypted.ready).origin, ontology, async () => token);
+    const keys = [];
+    for await (const screen of privateClient(type).asyncIter({ $orderBy: { id: 'asc' } })) keys.push(screen.$primaryKey);
+    assert.deepEqual(keys, ids);
+  } finally {
+    await encrypted.dispose();
+  }
 
   for (const fields of [
     { datasetTables: { data: { columns: [{ name: 'id', type: 'string' }], rows: ids.map(id => ({ id })) } } },

@@ -1,5 +1,5 @@
 import { CODEC_DAG_CBOR, parseCid } from '../../src/cid.mts';
-import { applyOntologyOverlay, findOntologyBranch, firstOntologyFallbackBranch } from '../../src/ontology.mts';
+import { snapshotCarLimit, applyOntologyOverlay, findOntologyBranch, firstOntologyFallbackBranch } from '../../src/ontology.mts';
 import { openPrivateOntologyCar } from '../../src/osdk/private-ontology-car.mts';
 import { isScenarioRid } from '../../src/osdk/scenario-wire.mts';
 import { StoreError } from '../../src/osdk/store.mts';
@@ -114,7 +114,7 @@ export async function readPrivateOntologySnapshot(env: PrivateSnapshotSettings, 
       await response.body?.cancel();
       throw unavailable();
     }
-    const envelope = await read(response, Math.ceil(limits.maxBytes * 4 / 3) + 4096);
+    const envelope = await read(response, Math.ceil(snapshotCarLimit(limits) * 4 / 3) + 4096);
     if (!envelope) throw unavailable();
     snapshot = await openPrivateOntologyCar(envelope, reader.ontologyRid, cid, env.FOUNDRY_PRIVATE_SNAPSHOT_KEY, limits);
   } catch {
