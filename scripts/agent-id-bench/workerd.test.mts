@@ -8339,7 +8339,10 @@ test('official Object Set projections and modifiers preserve typed identities an
 for (const [count, shape] of [
   [10_001, 'base'], [20_001, 'base'], [60_000, 'base'], [60_000, 'long IRI'], [80_000, 'labelled'],
   [80_001, 'labelled'], [100_000, 'with JSON-LD'], [100_001, 'labelled'], [170_000, 'labelled'], [210_000, 'labelled'],
-] as const) test(`authenticated object iteration reads ${count} ${shape} facts without widening public or Dataset limits`, { timeout: count >= 80_000 ? 120_000 : 60_000 }, async t => {
+] as const) test(`authenticated object iteration reads ${count} ${shape} facts without widening public or Dataset limits`, {
+  // The largest case covers both stores and CLI sealing under a single five-minute test token.
+  timeout: count === 210_000 ? 240_000 : count >= 80_000 ? 120_000 : 60_000,
+}, async t => {
   const long = shape === 'long IRI';
   const labelled = shape === 'labelled';
   const extra = shape === 'with JSON-LD';
