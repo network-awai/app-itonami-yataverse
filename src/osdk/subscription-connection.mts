@@ -40,8 +40,10 @@ export class SubscriptionConnection extends EventTarget implements SdkConnection
       const args = await prepare(() => this.readyState === WebSocket.CONNECTING);
       if (!args || this.readyState !== WebSocket.CONNECTING) return;
       const socket = this.#socket = new WebSocket(...args);
+      let established = false;
       socket.addEventListener('open', () => {
         if (this.readyState !== WebSocket.CONNECTING) return;
+        established = true;
         this.#open();
       });
       socket.addEventListener('message', event => {
@@ -50,10 +52,20 @@ export class SubscriptionConnection extends EventTarget implements SdkConnection
         }
       });
       socket.addEventListener('error', () => this.#fail('SubscriptionConnectionFailed'));
-      socket.addEventListener('close', () => {
-        if (this.readyState === WebSocket.CONNECTING) this.#fail('SubscriptionConnectionFailed');
-        else if (this.readyState === WebSocket.OPEN && !this.#failedRequests) this.#end();
-      });
+      socket.addEventListener('close', ({ code, reason, wasClean }) => {
+        if (!established) {
+          this.#fail('SubscriptionConnectionFailed');
+          return;
+        }
+        // The SDK keeps the close listener when it retires a socket locally.
+        // Deliver the actual handshake result on our own event target.
+        if (this.readyState !== WebSocket.CLOSED) this.close();
+        const details = { code, reason, wasClean };
+        // Some Node releases expose WebSocket without a global CloseEvent.
+        this.dispatchEvent(typeof CloseEvent === 'function'
+          ? new CloseEvent('close', details)
+          : Object.assign(new Event('close'), details));
+      }, { once: true });
     } catch {
       this.#fail('SubscriptionConnectionFailed');
     }
@@ -99,12 +111,6 @@ export class SubscriptionConnection extends EventTarget implements SdkConnection
     } else {
       this.#socket?.send(data);
     }
-  }
-
-  #end() {
-    if (this.readyState === WebSocket.CLOSED) return;
-    this.close();
-    this.dispatchEvent(new Event('close'));
   }
 
   close() {
