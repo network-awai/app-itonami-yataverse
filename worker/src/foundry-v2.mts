@@ -1214,12 +1214,15 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       if (!createTemporary && body.referenceSigningOptions?.signMediaReferences === true && !readTokens) {
         return error(503, 'UNAVAILABLE', 'MediaReferenceSigningUnavailable');
       }
+      const metadataModel = androidOntology ? undefined : snapshotModel(ontology);
+      const usesSnapshot = metadataModel && ((set: Record<string, unknown>) =>
+        usesSnapshotMetadata(set, metadataModel, ontologySnapshot.apiName));
       const objectSet = objectRead ? body.objectSet
-        : await resolveObjectSetReferences(body.objectSet, sets.get, androidOntology ? undefined : ontologySnapshot.apiName);
+        : await resolveObjectSetReferences(body.objectSet, sets.get, usesSnapshot);
       const resolved = createTemporary ? { objectSet, pageSize: 1 } : { ...body, objectSet };
       if (staged && wantsSnapshotPage(body)) return unsupportedQuery();
       const readOperation = createTemporary ? 'loadObjectsMultipleObjectTypes' : loadOperation;
-      const catalog = !androidOntology && usesSnapshotMetadata(objectSet, snapshotModel(ontology), ontologySnapshot.apiName);
+      const catalog = usesSnapshot?.(objectSet);
       // Snapshot metadata can require a separate block read per RID.
       // Preserve its fan-out bound and the Android catalog's existing limit.
       if ((catalog || androidOntology) && body.objectSet.type === 'static' && !supportsObjectSet(body.objectSet)) {
@@ -2683,9 +2686,11 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
       }
       const metadataModel = snapshotModel(ontology);
       const metadataType = metadataModel.objectTypes[ontologySnapshot.apiName];
+      const usesSnapshot = catalog ? undefined : (set: Record<string, unknown>) =>
+        usesSnapshotMetadata(set, metadataModel, metadataType.apiName);
       for (const [name, definition] of sqlRequest.tableProviders) {
-        const resolved = await resolveObjectSetReferences(definition, loadReference, catalog ? undefined : metadataType.apiName);
-        if (!catalog && usesSnapshotMetadata(resolved, metadataModel, metadataType.apiName)) {
+        const resolved = await resolveObjectSetReferences(definition, loadReference, usesSnapshot);
+        if (usesSnapshot?.(resolved)) {
           const metadataSchema = evaluateObjectSet(resolved, {
             store: new OntologyStore(metadataModel), temporary: new Map(), validateFilterSchema: true,
           }).derivedProperties;

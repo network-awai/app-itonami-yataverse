@@ -1968,6 +1968,64 @@ test('official OSDK follows CAR Interface link mappings in the Worker', async ()
   assert.ok(store.log.every(entry => entry.method === 'GET'));
 });
 
+test('Worker preserves the SDK type intersection across saved CAR and snapshot sets in REST and SQL', async () => {
+  const fixture = await privateCarFixture(rid);
+  const store = fakeStore();
+  store.objects.set('ipld/' + fixture.storeKey, fixture.encrypted);
+  const bindings = { ...ENV, ...env, ...fixture.configuration,
+    FOUNDRY_TEMPORARY_OBJECT_SET_KEY: randomBytes(32).toString('base64url') };
+  const fetcher: typeof fetch = (input, init) =>
+    handle(new Request(input, init), bindings, { fetchImpl: store.fetchImpl, now: NOW });
+  const scope = 'api:ontologies-read api:ontologies-write api:sql-queries-execute';
+  const access = await token({ ...carReader, scope });
+  const origin = 'https://yataverse.com';
+  const client = createClient(origin, rid, async () => access, undefined, fetcher);
+  const platform = createPlatformClient(origin, async () => access, undefined, fetcher);
+  const snapshot = { type: 'object', apiName: 'OntologySnapshot' } as any;
+  const children = await createAndFetchTempObjectSetRid(client, client(stagedChild).where({ label: 'before' }));
+  const snapshots = await createAndFetchTempObjectSetRid(client, client(snapshot));
+  for (const [target, reference, column] of [
+    [snapshot, children, 'basisCid'], [stagedChild, snapshots, 'label'],
+  ] as const) {
+    const restored = hydrateObjectSetFromRid(client, target, reference);
+    assert.deepEqual((await restored.fetchPage()).data, []);
+    assert.equal((await restored.aggregate({ $select: { $count: 'unordered' } })).$count, 0);
+    const arrow = await SqlQueries.executeOntology(platform, {
+      ontologyIdentifier: rid,
+      query: 'SELECT ' + column + ' FROM saved',
+      tableProviders: { saved: { type: 'intersect', objectSets: [
+        { type: 'base', objectType: target.apiName }, { type: 'reference', reference },
+      ] } },
+    }, { preview: true });
+    const result = decodeArrowIpcStream(new Uint8Array(await arrow.arrayBuffer()));
+    assert.deepEqual(result.schema.map(field => field.name), [column]);
+    assert.deepEqual(result.rows, []);
+  }
+  const same = hydrateObjectSetFromRid(client, stagedChild, children);
+  assert.deepEqual((await same.fetchPage()).data.map(row => row.$primaryKey), ['old']);
+  const linked = client(stagedChild).withProperties({
+    parentCount: base => base.pivotTo('parents').aggregate('$count'),
+  }).where({ parentCount: { $gt: 0 } });
+  const linkedRid = await createAndFetchTempObjectSetRid(client, linked);
+  const restored = hydrateObjectSetFromRid(client, stagedChild, linkedRid);
+  assert.deepEqual((await restored.fetchPage()).data.map(row => [row.$primaryKey, 'parentCount' in row]), [['old', false]]);
+  assert.equal((await restored.aggregate({ $select: { $count: 'unordered' } })).$count, 1);
+  const base = { type: 'base', objectType: 'Child' } as const;
+  const reference = { type: 'reference', reference: linkedRid } as const;
+  for (const objectSet of [
+    { type: 'union', objectSets: [base, reference] },
+    { type: 'intersect', objectSets: [reference, base] },
+  ] as const) {
+    await assert.rejects(OntologyObjectSets.load(platform, rid, {
+      objectSet: { type: objectSet.type, objectSets: [...objectSet.objectSets] }, select: [], selectV2: [],
+    }), { errorName: 'UnsupportedDerivedPropertySetOperation' });
+  }
+  const other = await token({ ...carReader, subject: 'other-user', scope });
+  const outsider = createClient(origin, rid, async () => other, undefined, fetcher);
+  await assert.rejects(hydrateObjectSetFromRid(outsider, snapshot, children).fetchPage(),
+    { statusCode: 404, errorName: 'ObjectSetNotFound' });
+});
+
 test('restricted temporary sets require both use scopes, the exact create grant and independent read grants', async () => {
   const ontology = 'awai-7735hs-distribution';
   const prefix = '/api/v2/ontologies/' + ontology + '/objectSets/';

@@ -510,7 +510,12 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
     case 'union': case 'intersect': case 'subtract': {
       const parts = (objectSet.objectSets as Json[]).map((item) => evaluateObjectSet(item, ctx, depth + 1));
       if (!parts.length) return { types: new Set(), hits: [] };
-      if (parts.some(part => part.derivedProperties && Object.keys(part.derivedProperties).length)) {
+      // SDK hydration intersects a declared base with a saved set. The right
+      // side supplies identities only, so its derived filters need no column merge.
+      const membership = objectSet.type === 'intersect' && parts.length === 2
+        && ['base', 'interfaceBase'].includes(objectSet.objectSets[0].type);
+      if (parts.some((part, index) => !(membership && index === 1)
+          && part.derivedProperties && Object.keys(part.derivedProperties).length)) {
         throw bad('UnsupportedDerivedPropertySetOperation');
       }
       const key = (hit: Hit) => `${hit.type}\0${pkKey(hit.row[store.model.objectTypes[hit.type].primaryKey])}`;

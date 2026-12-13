@@ -199,7 +199,7 @@ export function queryObjectSet(store: OntologyStore, operation: ObjectSetRead, b
 }
 
 export async function resolveObjectSetReferences(
-  objectSet: Json, load: (rid: unknown) => Promise<Json>, onlyObjectType?: string,
+  objectSet: Json, load: (rid: unknown) => Promise<Json>, usesSnapshot?: (set: Json) => boolean,
 ): Promise<Json> {
   const references = new Map<string, Json>();
   let visited = 0;
@@ -222,17 +222,21 @@ export async function resolveObjectSetReferences(
         return inner === set.objectSet ? set : { ...set, objectSet: inner };
       }
       case 'union': case 'intersect': case 'subtract': {
-        const [base, reference] = set.objectSets;
-        if (onlyObjectType && set.type === 'intersect' && set.objectSets.length === 2
-            && base.type === 'base' && base.objectType === onlyObjectType && reference.type === 'reference') {
-          // hydrateObjectSetFromRid uses this intersection to constrain the result type.
-          // The snapshot catalog has just this type, including explicitly published roots.
-          const resolved = await resolve(reference, depth + 1);
-          // Interface sets use the CAR's object types, outside the snapshot metadata catalog.
-          return usesInterfaceObjectSet(resolved) ? { ...set, objectSets: [base, resolved] } : resolved;
-        }
         const objectSets = [];
         for (const child of set.objectSets) objectSets.push(await resolve(child, depth + 1));
+        const [base, resolved] = objectSets;
+        if (usesSnapshot && set.type === 'intersect' && set.objectSets.length === 2
+            && set.objectSets[0].type === 'base'
+            && set.objectSets[1].type === 'reference' && !usesInterfaceObjectSet(resolved)) {
+          const snapshotBase = usesSnapshot(base);
+          if (snapshotBase !== usesSnapshot(resolved)) {
+            // The snapshot catalog and concrete CAR types are disjoint. Keep the
+            // requested base for schema checks, aggregation and SQL column types.
+            return { ...set, objectSets: [base, { type: 'static', objects: [] }] };
+          }
+          // A saved snapshot selector can include published roots beyond the primary.
+          if (snapshotBase) return resolved;
+        }
         return { ...set, objectSets };
       }
       default: return set;
