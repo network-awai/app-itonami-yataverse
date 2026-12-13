@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { makerNamespace } from './maker-namespace.mts';
 import { parseResidentProfile, type ResidentProfile } from './model.mts';
 
 // The @osdk/maker definitions this server serves, from src/osdk/registry.json.
@@ -11,7 +12,9 @@ import { parseResidentProfile, type ResidentProfile } from './model.mts';
 // 538), so CI can reproduce its model without any other workspace; "source"
 // then names the upstream folder that scripts/osdk/vendor-ontology.mts
 // copies from.
+
 export interface OntologySource {
+  apiNamespace?: string;
   id: string;
   label: string;
   path: string;
@@ -32,6 +35,8 @@ export interface GitUpstream {
 }
 
 export interface RegistryEntry {
+  /** Explicit Maker prefix, separate from the registry id and workspace prefix. */
+  apiNamespace?: string;
   id: string;
   /** Folder under the workspaces root that holds ontology.mts (upstream, for vendored entries). */
   source: string;
@@ -78,6 +83,9 @@ export function parseRegistry(document: unknown): RegistryEntry[] {
     if (entry.entry !== undefined && (!entry.vendored || !relative(entry.entry) || !/\.(m?ts|m?js|json)$/.test(entry.entry))) {
       throw new Error(`registry entry ${entry.id}: entry must be a relative .mts/.ts/.mjs/.js/.json path inside a vendored folder`);
     }
+    if (entry.apiNamespace !== undefined && entry.entry?.endsWith('.json')) {
+      throw new Error('apiNamespace requires a Maker source, not compiled IR');
+    }
     if (entry.upstream !== undefined) {
       const up = entry.upstream;
       if (!entry.vendored) throw new Error(`registry entry ${entry.id}: upstream needs a vendored copy`);
@@ -94,6 +102,7 @@ export function parseRegistry(document: unknown): RegistryEntry[] {
       seen.add(name);
     }
     return {
+      ...(entry.apiNamespace !== undefined ? { apiNamespace: makerNamespace(entry.apiNamespace) } : {}),
       id: entry.id, source: entry.source, ...(entry.vendored ? { vendored: entry.vendored } : {}),
       ...(entry.entry ? { entry: entry.entry } : {}),
       ...(entry.upstream ? { upstream: { repo: entry.upstream.repo, commit: entry.upstream.commit, path: entry.upstream.path } } : {}),
@@ -115,6 +124,7 @@ export const upstreamPath = (entry: RegistryEntry) => `${WORKSPACES}/${entry.sou
 export const SOURCES: OntologySource[] = REGISTRY.map((entry) => ({
   id: entry.id,
   label: entry.source,
+  ...(entry.apiNamespace ? { apiNamespace: entry.apiNamespace } : {}),
   path: entry.vendored ? path.join(repoRoot, entry.vendored, entry.entry ?? 'ontology.mts') : upstreamPath(entry),
   ...(entry.vendored ? { vendoredRoot: path.join(repoRoot, entry.vendored) } : {}),
   displayName: entry.displayName,

@@ -23,13 +23,17 @@ With `@osdk/client` 2.95.0 against an in-process server on a synthetic store, ev
 
 `test/osdk/acceptance.test.mts` repeats this on every run, together with a missing-parameter dry run that returns `INVALID` and writes nothing.
 
+## Maker API namespaces
+
+For source definitions compiled with Maker's `--apiNamespace`, pass the same namespace to `osdk:accept stage --api-namespace team.people`. The trailing dot is optional. The registry and provenance record the normalized prefix. Recompilation and `--update` reuse it. Changing it on an existing registration is refused because it changes the identity of stored types. Use qualified names such as `team.people.Employee` and `team.people.change-name` in the resident profile. The separate `--prefix` option still checks the workspace ontology id.
+
 ## Rules an incoming ontology must meet
 
 | Check | Rule | On failure |
 | --- | --- | --- |
 | Pinned source | `--git <owner/repo>@<40-char sha>:<path>` is read with `gh api` (tree and blobs at that commit; nothing is cloned or written upstream). `--workspace <folder>` is read under `~/github/workspaces` | refused |
 | Import closure | Relative imports are followed and vendored byte for byte, and a `.js` specifier falls back to the `.ts` file. Bare imports other than `@osdk/maker` (for example `node:fs` or a network client), imports that leave the repository, missing files and non-literal dynamic imports are refused. The definition runs inside maker at compile time, so it may not reach anything else | refused |
-| apiName format | ontology `^[a-z][a-z0-9-]{0,62}$`, object types UpperCamelCase, properties lowerCamelCase, actions kebab-case | refused |
+| apiName format | ontology `^[a-z][a-z0-9-]{0,62}$`, object types UpperCamelCase, properties lowerCamelCase, actions kebab-case. With `stage --api-namespace team.people`, the object and action rules apply to the local name after the exact `team.people.` prefix. The default still requires unqualified names | refused |
 | Namespace | for `cloud-itonami/<repo>`, the apiName is the repo name without `app-` and starts with `itonami-` (`app-itonami-browser` → `itonami-browser`, `itonami-lib` → `itonami-lib`). `--prefix` sets a prefix for workspace sources | refused |
 | apiName collision | the apiName is already registered (pass `--update` to refresh the same source), or the same source is already served under another apiName (its rows would split across two stores) | refused |
 | IR schema | `ontology.objectTypes` / `actionTypes` exist. Each type has a single primary key and a title property. Every property and parameter type is one the server stores (`string`, `integer`, `short`, `byte`, `long`, `double`, `float`, `decimal`, `boolean`, `timestamp`, `date`, arrays of those, object references). Rules are `addObject`, `modifyObject` or `deleteObject`. The IR converts with `fromMakerIr` | refused |

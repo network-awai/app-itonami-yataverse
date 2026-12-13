@@ -9,6 +9,7 @@
 // scripts/osdk/accept-ontology.mts.
 import path from 'node:path';
 import { fromMakerIr, projectResident, type OntologyModel, type ResidentProfile } from './model.mts';
+import { makerNamespace } from './maker-namespace.mts';
 import type { RegistryEntry } from './sources.mts';
 
 type Json = Record<string, any>;
@@ -186,10 +187,15 @@ function scalarOf(type: Json): string | undefined {
  * shape and features the loopback server implements. Returns the compiled
  * model when the IR converts.
  */
-export function validateIr(ir: unknown, id: string): { findings: Finding[]; model?: OntologyModel } {
+export function validateIr(ir: unknown, id: string, apiNamespace?: string): { findings: Finding[]; model?: OntologyModel } {
   const findings: Finding[] = [];
   const error = (code: string, message: string) => findings.push({ level: 'error', code, message });
   const warn = (code: string, message: string) => findings.push({ level: 'warning', code, message });
+  // Validate only the local name after an explicitly bound prefix. A qualified
+  // name from a different namespace must never pass by its last segment.
+  const prefix = apiNamespace === undefined ? '' : makerNamespace(apiNamespace);
+  const local = (name: string) => name.startsWith(prefix) ? name.slice(prefix.length) : '';
+  const expected = prefix ? 'begin with ' + prefix + ' followed by a local name in' : 'be';
   const ontology = (ir as Json)?.ontology;
   if (!ontology || typeof ontology !== 'object') {
     error('ir-shape', 'IR has no "ontology" object');
@@ -212,7 +218,7 @@ export function validateIr(ir: unknown, id: string): { findings: Finding[]; mode
     const ot = block?.objectType;
     if (!ot) { error('ir-shape', `object type ${apiName} has no objectType block`); continue; }
     if (ot.apiName !== apiName) error('ir-shape', `object type key ${apiName} differs from its apiName ${ot.apiName}`);
-    if (!OBJECT_API_NAME.test(apiName)) error('object-api-name', `object type ${apiName} must be UpperCamelCase (${OBJECT_API_NAME})`);
+    if (!OBJECT_API_NAME.test(local(apiName))) error('object-api-name', `object type ${apiName} must ${expected} UpperCamelCase (${OBJECT_API_NAME})`);
     const props: Record<string, Json> = ot.propertyTypes ?? {};
     const pk = ot.primaryKeys?.[0];
     if (!pk || !props[pk]) error('primary-key', `object type ${apiName} has no primary key property`);
@@ -229,7 +235,8 @@ export function validateIr(ir: unknown, id: string): { findings: Finding[]; mode
   for (const [apiName, block] of Object.entries<Json>(actionTypes)) {
     const at = block?.actionType;
     if (!at?.metadata) { error('ir-shape', `action ${apiName} has no actionType.metadata`); continue; }
-    if (!ACTION_API_NAME.test(apiName)) error('action-api-name', `action ${apiName} must be kebab-case (${ACTION_API_NAME})`);
+    if (prefix && at.metadata.apiName !== apiName) error('ir-shape', `action key ${apiName} differs from its apiName ${at.metadata.apiName}`);
+    if (!ACTION_API_NAME.test(local(apiName))) error('action-api-name', `action ${apiName} must ${expected} kebab-case (${ACTION_API_NAME})`);
     for (const [param, def] of Object.entries<Json>(at.metadata.parameters ?? {})) {
       const scalar = scalarOf(def?.type);
       if (!scalar || (scalar !== 'object' && !SUPPORTED_SCALARS.has(scalar))) error('parameter-type', `${apiName}.${param} has type ${JSON.stringify(def?.type?.type)}, which the server cannot validate`);
