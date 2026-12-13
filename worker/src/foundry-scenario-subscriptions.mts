@@ -18,7 +18,7 @@ type Membership =
 
 type Snapshot = Membership & { bytes: number };
 type Registration = { baseline?: Snapshot; added: boolean };
-type ReadResult = { snapshot: Snapshot; denyNew?: boolean } | { failure: unknown };
+type ReadResult = { snapshot: Snapshot; denyNew?: boolean } | { failure: unknown; retryAfterRelease?: boolean };
 
 interface Watch {
   key: string;
@@ -233,7 +233,10 @@ export function serveScenarioSubscriptions({
               continue;
             }
             if (bytes > bytesLeft || snapshot.members.size > membersLeft) {
-              if (!baseline) throw bad('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
+              if (!baseline) {
+                results.set(watch, { failure: bad('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED'), retryAfterRelease: true });
+                continue;
+              }
               // A late alias may need a different baseline during a commit.
               // Refusing that extra allocation must not evict its peers.
               results.set(watch, { snapshot: baseline, denyNew: true });
@@ -357,7 +360,8 @@ export function serveScenarioSubscriptions({
     } };
   }
 
-  async function reconcile(batch: RegistrationBatch) {
+  type Pending = Pick<RegistrationBatch, 'requests' | 'replies'>;
+  async function reconcile(batch: Pending): Promise<Pending | undefined> {
     // The SDK replaces the full request list on each change. Preserve
     // positional responses and distinct IDs, even for equivalent requests.
     const existing = groupSubscriptions(subscriptions, sub => sub.watch.key);
@@ -367,6 +371,7 @@ export function serveScenarioSubscriptions({
     let remaining = MAX_LISTENERS;
     const responses: Json[] = [];
     const slots: Subscription[] = [];
+    const retryAfterRelease = new Set<number>();
     for (const [index, request] of batch.requests.entries()) {
       try {
         const watch = prepare(request);
@@ -429,10 +434,14 @@ export function serveScenarioSubscriptions({
         const { indexes } = groups.get(watch.key)!;
         const retained = existing.get(watch.key) ?? [];
         try {
-          if ('failure' in result) throw result.failure;
+          if ('failure' in result) {
+            if (result.retryAfterRelease) for (const index of indexes) retryAfterRelease.add(index);
+            throw result.failure;
+          }
           await ensureFeed(watch.rid);
           for (const [position, index] of indexes.entries()) {
             if (!retained[position] && result.denyNew) {
+              retryAfterRelease.add(index);
               responses[index] = subscriptionError('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
               continue;
             }
@@ -450,9 +459,18 @@ export function serveScenarioSubscriptions({
       }
     }
     let positions: number[] = [];
-    for (const { id, count, keep } of batch.replies) {
+    for (const [offset, { id, count, keep }] of batch.replies.entries()) {
       if (closed) return;
       positions = keep ? selectRetained(positions, keep, slots) : Array.from({ length: count }, (_, i) => i);
+      // A smaller list can free snapshot bytes or members. A cached refusal
+      // for a surviving request would disagree with processing it separately.
+      // Restart at this reply only, keeping later offsets relative to it.
+      if (keep && positions.some(i => retryAfterRelease.has(i))) {
+        return {
+          requests: positions.map(i => batch.requests[i]),
+          replies: [{ id, count }, ...batch.replies.slice(offset + 1)],
+        };
+      }
       const previous = subscriptions;
       subscriptions = positions.map(i => slots[i]).filter(Boolean);
       const activeKeys = new Set(subscriptions.map(sub => sub.watch.key));
@@ -513,7 +531,8 @@ export function serveScenarioSubscriptions({
     enqueue(async () => {
       if (tail === batch) tail = undefined;
       try {
-        await reconcile(batch);
+        let pending: Pending | undefined = batch;
+        while (pending && !closed) pending = await reconcile(pending);
       } finally {
         pendingBatches--;
         pendingReplies -= batch.replies.length;

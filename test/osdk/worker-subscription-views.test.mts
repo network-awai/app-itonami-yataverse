@@ -123,6 +123,42 @@ test('aggregate byte budget counts shared baselines once and isolates oversized 
   assert.deepEqual(await subscribe([small]), [first[18]]);
 });
 
+for (const lateAlias of [false, true]) {
+  const kind = lateAlias ? 'a late alias' : 'a distinct watch';
+  test(`a shrinking burst rechecks snapshot capacity for ${kind} after a release`, async t => {
+    const { subscribe, socket, populate, reads } = fixture(t);
+    populate('x'.repeat(340_000));
+    const full = Array.from({ length: 16 }, (_, i) => objects(i));
+    const small = { objectSet: { type: 'base', objectType: 'ProbeParent' } };
+    const initial = await subscribe([...full, small]);
+    assert.ok(initial.every(r => r.type === 'success'));
+    // A listener joining after the edit needs a separate baseline until the next revision.
+    if (lateAlias) populate('y'.repeat(340_000));
+    const requests = [...full, lateAlias ? full[3] : objects(16)];
+    const denied = [...initial.slice(0, 16), capacity];
+    assert.deepEqual(await subscribe([...requests, small]), [...denied, initial[16]]);
+    reads.length = 0;
+    await Promise.all([
+      socket.signal({ id: 'drop-small', requests }),
+      socket.signal({ id: 'drop-large', requests: requests.slice(1) }),
+      socket.signal({ id: 'drop-next', requests: requests.slice(2) }),
+    ]);
+    assert.deepEqual(reads, ['main/', 'main/']);
+    const replies = socket.messages.filter(m => m.type === 'subscribeResponses');
+    assert.deepEqual(replies[0], { type: 'subscribeResponses', id: 'drop-small', responses: denied });
+    const accepted = replies[1].responses;
+    assert.deepEqual(accepted.slice(0, 15), initial.slice(1, 16));
+    assert.equal(accepted[15].type, 'success');
+    assert.equal(new Set(accepted.map((r: any) => r.id)).size, 16);
+    assert.deepEqual(replies[2].responses, accepted.slice(1));
+    assert.deepEqual(socket.messages.map(m => m.id), [
+      'drop-small', initial[16].id, 'drop-large', initial[0].id, 'drop-next', initial[1].id,
+    ]);
+    socket.messages.length = 0;
+    assert.deepEqual(await subscribe(requests.slice(2)), accepted.slice(1));
+  });
+}
+
 test('overflow reserves retained occurrences before additions, without resolving rejected queries', async t => {
   const { subscribe, socket, feeds, reads, resolved, populate } = fixture(t);
   const same = objects(1);
