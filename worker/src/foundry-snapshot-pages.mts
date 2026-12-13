@@ -24,8 +24,9 @@ const unavailable = () => new StoreError(503, 'UNAVAILABLE', 'SnapshotPagination
 export const MAX_CAR_PAGE_RESULT_BYTES = 8 * MAX_SNAPSHOT_PAGE_BYTES;
 // Streamed CAR rows repeat two wire identity keys on every object. Count
 // only those ASCII names separately, up to one additional record per cursor.
-// Values, punctuation and all other fields still consume the payload budget.
-// The page, segment and stored-byte limits always use the entire wire row.
+// Charge all stored values, punctuation and other fields. A generated RID
+// may be encoded once per segment on overflow. Pages and segments are
+// bounded using full wire rows, including RIDs, even in that case.
 const MAX_CAR_EXPANDED_BYTES = 2 * MAX_CAR_PAGE_RESULT_BYTES;
 function identityNameBytes(row: Part['data'][number]) {
   const present = (name: string) => Object.prototype.propertyIsEnumerable.call(row, name) && row[name] != null;
@@ -50,6 +51,68 @@ function fragmentPrefix(entry: PageSnapshot, start: number, index: number, lengt
   return prefix;
 }
 type Part = Pick<PageSnapshot, 'id' | 'nonce'> & { start: number; data: PageSnapshot['result']['data'] };
+
+// Only when plain cursor segments exhaust the aggregate budget, store a
+// common generated RID prefix once per segment. The complete wire row
+// still determines page and segment sizes. Older records remain readable.
+const ridPartType = 'yataverse.snapshot-page.part.rid.deflate.v1';
+const ridStem = 'ri.phonograph2-objects.yataverse.object.';
+// Permit at most three records of net expansion across a cursor for
+// reconstructed IDs. No extra space for input properties or stored bytes.
+const maxRestoredRidBytes = 3 * MAX_SNAPSHOT_PAGE_BYTES;
+type Staged = { suffix: string; bytes: Uint8Array; typ: string };
+
+function ridSuffix(row: Part['data'][number]) {
+  const key = row.__primaryKey;
+  if (typeof key === 'string' && key.length > 1024) return;
+  if (typeof key !== 'string' && typeof key !== 'number' && typeof key !== 'boolean') return;
+  return encodeURIComponent(JSON.stringify(key));
+}
+
+function packRids(part: Staged) {
+  if (part.typ !== packedPartType && part.typ !== partType) return;
+  const raw = part.typ === packedPartType
+    ? inflateRawSync(part.bytes, { maxOutputLength: MAX_SNAPSHOT_PAGE_BYTES }) : part.bytes;
+  const record: Part = JSON.parse(decoder.decode(raw));
+  const first = record.data[0];
+  if (!first || typeof first.__apiName !== 'string' || typeof first.__rid !== 'string' || !first.__rid.startsWith(ridStem)) return;
+  const suffix = ridSuffix(first);
+  if (!suffix || !first.__rid.endsWith(suffix)) return;
+  const prefix = first.__rid.slice(0, -suffix.length);
+  if (prefix.length > 512 || !prefix.endsWith('.' + first.__apiName + '.')) return;
+  const position = Object.keys(first).indexOf('__rid');
+  for (const row of record.data) {
+    const key = ridSuffix(row);
+    if (!key || row.__apiName !== first.__apiName || row.__rid !== prefix + key) return;
+    if (Object.keys(row)[position] !== '__rid') return;
+    delete row.__rid;
+  }
+  const compact = encoder.encode(JSON.stringify({ ...record, prefix, position }));
+  if (compact.length >= raw.length) return;
+  const bytes = deflateRawSync(compact, { level: 1 });
+  if (bytes.length > part.bytes.length) return;
+  return { bytes, saved: raw.length - compact.length };
+}
+
+function restoreRids(raw: Uint8Array) {
+  const { prefix, position, ...part }: Part & { prefix: string; position: number } = JSON.parse(decoder.decode(raw));
+  if (!Number.isSafeInteger(position) || position < 0 || typeof prefix !== 'string' || prefix.length > 512 || !prefix.startsWith(ridStem)
+    || !Array.isArray(part.data) || !part.data.length) throw unavailable();
+  let size = Buffer.byteLength(JSON.stringify(part));
+  for (const [index, row] of part.data.entries()) {
+    const suffix = ridSuffix(row);
+    if (!suffix || Object.hasOwn(row, '__rid') || typeof row.__apiName !== 'string'
+        || !prefix.endsWith('.' + row.__apiName + '.')) throw unavailable();
+    const rid = prefix + suffix;
+    size += Buffer.byteLength(JSON.stringify({ __rid: rid })) - 1;
+    if (size >= MAX_SNAPSHOT_PAGE_BYTES) throw unavailable();
+    const fields = Object.entries(row);
+    if (position > fields.length) throw unavailable();
+    fields.splice(position, 0, ['__rid', rid]);
+    part.data[index] = Object.fromEntries(fields);
+  }
+  return part;
+}
 
 function split(entry: PageSnapshot): Manifest | undefined {
   const ends: number[] = [];
@@ -139,6 +202,11 @@ export function workerSnapshotPages(
         if (raw.length >= MAX_SNAPSHOT_PAGE_BYTES) throw unavailable();
         return { typ: fragmentType, record: raw };
       }
+      if (protectedHeader.typ === ridPartType) {
+        const raw = inflateRawSync(plaintext, { maxOutputLength: MAX_SNAPSHOT_PAGE_BYTES });
+        if (raw.length >= MAX_SNAPSHOT_PAGE_BYTES) throw unavailable();
+        return { typ: partType, record: restoreRids(raw) };
+      }
       if (protectedHeader.typ === packedPartType) {
         const raw = inflateRawSync(plaintext, { maxOutputLength: MAX_SNAPSHOT_PAGE_BYTES });
         if (raw.length >= MAX_SNAPSHOT_PAGE_BYTES) throw unavailable();
@@ -178,12 +246,13 @@ export function workerSnapshotPages(
         throw staleSnapshot();
       }
       const first: Part['data'] = [];
-      const parts: { suffix: string; bytes: Uint8Array; typ: string }[] = [];
+      const parts: Staged[] = [];
       const fragments: Record<number, number> = {};
       const ends: number[] = [];
       const capacity = MAX_SNAPSHOT_PAGE_BYTES - 1024;
       let start = 0, count = 0, used = 0, expanded = 0, stored = 0;
       let pageBytes = 0, identityBytes = 0;
+      let nextPart = 0, restored = 0;
       let rows: Part['data'] = [];
       function stage(suffix: string, raw: Uint8Array, plainType: string, compressedType: string) {
         if (raw.length >= MAX_SNAPSHOT_PAGE_BYTES) throw staleSnapshot();
@@ -208,8 +277,20 @@ export function workerSnapshotPages(
         const size = Buffer.byteLength(json) + 1;
         expanded += size;
         identityBytes = Math.min(MAX_SNAPSHOT_PAGE_BYTES, identityBytes + identityNameBytes(row));
-        if (size > MAX_CAR_PAGE_RESULT_BYTES || expanded - identityBytes > MAX_CAR_EXPANDED_BYTES || count >= source.length) {
-          throw staleSnapshot();
+        if (size > MAX_CAR_PAGE_RESULT_BYTES || count >= source.length) throw staleSnapshot();
+        while (expanded - identityBytes > MAX_CAR_EXPANDED_BYTES) {
+          // Retry each completed segment at most once, never reread source
+          // rows, and never credit more than actually removed from the segment JSON.
+          if (nextPart >= parts.length) throw staleSnapshot();
+          const part = parts[nextPart++];
+          const packed = packRids(part);
+          if (!packed) continue;
+          restored += packed.saved;
+          if (restored > maxRestoredRidBytes) throw staleSnapshot();
+          stored += packed.bytes.length - part.bytes.length;
+          part.bytes = packed.bytes;
+          part.typ = ridPartType;
+          expanded -= packed.saved;
         }
         // Only a contiguous prefix can be returned. A small row after an
         // omitted wide row belongs to a later page too.

@@ -1726,3 +1726,93 @@ test('private RDF captures only granted terms and origins while SQL schema and o
   const tiny = { ...limits, objectPayload: { ...limits.objectPayload, maxQuads: expected.length - 1 } };
   assert.throws(() => projectPrivateAccessView(source, grants, 'view2', tiny), /quad limit/);
 });
+
+test('wide snapshot pages preserve exact generated RIDs, legacy parts and reauthorization across restart', async () => {
+  const { workerSnapshotPages } = await import('../worker/src/foundry-snapshot-pages.mts');
+  const { readSnapshotPage, snapshotProjection } = await import('../src/osdk/object-set-snapshot.mts');
+  const { decodeProtectedHeader } = await import('jose');
+  const records = new Map<string, Uint8Array>();
+  const open = () => workerSnapshotPages(() => ({
+    async putTemporaryObjectSet(id, bytes) {
+      records.set(id, bytes);
+      return new Response(null, { status: 201 });
+    },
+    async getTemporaryObjectSet(id) {
+      const bytes = records.get(id);
+      return bytes ? new Response(new Uint8Array(bytes)) : new Response(null, { status: 404 });
+    },
+  }), Buffer.alloc(32, 4).toString('base64url'), async (response, max) => {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return bytes.length <= max ? bytes : null;
+  }, async () => {});
+  const label = '語'.repeat(197);
+  const count = 100_000;
+  function row(i: number, valid = true) {
+    const pk = i % 997 === 1 ? '語 /"%' + i : String(i).padStart(6, '0');
+    const suffix = encodeURIComponent(JSON.stringify(pk));
+    return {
+      __apiName: 'Screen', __primaryKey: pk,
+      __rid: 'ri.phonograph2-objects.yataverse.object.yataverse.Screen.' + suffix + (valid ? '' : '-custom'),
+      __title: pk, id: pk, label,
+    };
+  }
+  function* rows(length: number, valid: boolean) {
+    for (let i = 0; i < length; i++) yield row(i, valid);
+  }
+  let revoked = false, calls = 0;
+  const page = (pageToken?: string, length = count, valid = true) => readSnapshotPage({
+    scope: ['authorized-view'], body: { pageSize: 10_000, pageToken }, store: open(), now: () => 0,
+    authorize: async cids => {
+      assert.deepEqual(cids, ['cid']);
+      if (revoked) throw new Error('revoked');
+    },
+    materialize: () => {
+      calls++;
+      return { result: { data: [], [snapshotProjection]: { length, rows: rows(length, valid) } }, cids: ['cid'] };
+    },
+  });
+  const type = (bytes: Uint8Array) => decodeProtectedHeader(new TextDecoder().decode(bytes)).typ;
+  const compact = 'yataverse.snapshot-page.part.rid.deflate.v1';
+  const old = await page(undefined, 12_000);
+  assert.ok(old.nextPageToken);
+  assert.equal([...records.values()].some(bytes => type(bytes) === compact), false);
+  assert.deepEqual((await page(old.nextPageToken)).data[0], row(10_000));
+  records.clear();
+  await assert.rejects(page(undefined, count, false), { errorName: 'ConsistentSnapshotError' });
+  assert.equal(records.size, 0);
+  // Even fully reconstructible RIDs have a bounded total expansion. The
+  // remaining fields alone would fit once every RID was removed.
+  const prefix = 'ri.phonograph2-objects.yataverse.object.' + 'z'.repeat(190) + '.Screen.';
+  function* longIds() {
+    for (let i = 0; i < count; i++) {
+      const item = row(i);
+      item.__rid = prefix + encodeURIComponent(JSON.stringify(item.__primaryKey));
+      yield item;
+    }
+  }
+  await assert.rejects(open().saveProjected!({
+    id: 'bounded', nonce: 'nonce', expiresAt: 20, requestKey: 'q', cids: [], result: { data: [] },
+  }, { rows: longIds(), length: count }, 2), { errorName: 'ConsistentSnapshotError' });
+  assert.equal(records.size, 0);
+  const first = await page();
+  assert.equal(calls, 3);
+  const packed = [...records].filter(([, bytes]) => type(bytes) === compact);
+  assert.ok(packed.length > 2);
+  revoked = true;
+  await assert.rejects(page(first.nextPageToken), /revoked/);
+  revoked = false;
+  // An authenticated part copied to a different offset still cannot be used.
+  const [path, bytes] = packed[1];
+  records.set(path, packed[0][1]);
+  await assert.rejects(page(first.nextPageToken), { errorName: 'SnapshotPaginationUnavailable' });
+  records.set(path, bytes);
+  let offset = 0, current = first;
+  for (;;) {
+    assert.ok(current.data.length > 0);
+    for (const item of current.data) assert.equal(JSON.stringify(item), JSON.stringify(row(offset++)));
+    if (!current.nextPageToken) break;
+    current = await page(current.nextPageToken);
+  }
+  assert.equal(offset, count);
+  assert.equal(calls, 3);
+});
