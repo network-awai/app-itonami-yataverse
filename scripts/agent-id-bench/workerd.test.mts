@@ -4,10 +4,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { on, once } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
 import { request as requestHttp } from 'node:http';
@@ -4230,35 +4232,10 @@ test('large link delta across published CARs keeps the other subscription live',
 test('large object delta across published CARs keeps the other subscription live', { timeout: 30000 },
   t => publicationRefresh(t, 'object'));
 
-async function publicationRefresh(t: import('node:test').TestContext, kind: 'link' | 'object') {
-  const ontology = 'ri.ontology.main.ontology.2409efb4-57fd-458e-84ed-b570a4173236';
-  const snapshot = (phase: 'initial' | 'replace' | 'remove', basisCid?: string) => {
-    const makeIds = kind === 'object' ? objectIds : childIds;
-    const ids = phase === 'initial' ? makeIds('old') : makeIds('new').slice(phase === 'remove' ? 1 : 0);
-    const parents = kind === 'link' ? [largeParent, 'q'] : phase === 'initial' ? ['p'] : ['p', 'q'];
-    const items = kind === 'link' ? [...ids, 'peer'] : ids;
-    const peer = phase === 'initial' ? [] : [{ source: 'q', target: 'peer' }];
-    return buildOntologySnapshot({
-      id: kind + '-refresh', basisCid,
-      objectTypes: [
-        { id: 'ProbeParent', name: 'ProbeParent', key: ['parentId'], attributes: { parentId: 'string' } },
-        { id: 'ProbeItem', name: 'ProbeItem', key: ['itemId'], attributes: { itemId: 'string' } },
-      ],
-      connectors: [{ id: 'parents', objectType: 'ProbeParent' }, { id: 'items', objectType: 'ProbeItem' }],
-      facts: [
-        ...parents.map(parentId => ({ connectorId: 'parents', parentId })),
-        ...items.map(itemId => ({ connectorId: 'items', itemId })),
-      ],
-      relations: kind === 'object' ? [] : [{
-        sourceObjectType: 'ProbeParent', targetObjectType: 'ProbeItem',
-        sourceRelationApiName: 'items', targetRelationApiName: 'parent',
-        links: [...ids.map(target => ({ source: largeParent, target })), ...peer],
-      }],
-    });
-  };
-  const initial = snapshot('initial');
-  const replacement = snapshot('replace', initial.basisCid);
-  const removal = snapshot('remove', replacement.basisCid);
+type PublicationSnapshot = ReturnType<typeof buildOntologySnapshot>;
+
+async function publicationFixture(t: import('node:test').TestContext, ontology: string,
+  initial: PublicationSnapshot, replacement: PublicationSnapshot, removal: PublicationSnapshot) {
   const b2 = fakeB2();
   for (const car of [initial, replacement, removal]) {
     for (const [cid, bytes] of car.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
@@ -4288,6 +4265,100 @@ async function publicationRefresh(t: import('node:test').TestContext, kind: 'lin
     expectedRevision = (await response.json() as { revision: string }).revision;
   };
   const origin = (await mf.ready).origin;
+  return { origin, read, put };
+}
+
+for (const format of ['esm', 'cjs']) {
+  test('native ' + format + ' SDK starts object and link subscriptions together across CAR changes', { timeout: 20000 }, async t => {
+    const root = fileURLToPath(new URL('../../', import.meta.url));
+    const output = join(root, '.agent-output');
+    await mkdir(output, { recursive: true });
+    const dir = await mkdtemp(join(output, 'native-subscriptions-'));
+    t.after(() => rm(dir, { force: true, recursive: true }));
+    const entry = join(dir, format === 'esm' ? 'client.js' : 'client.cjs');
+    const { stdout } = await promisify(execFile)(process.execPath,
+      ['scripts/osdk/build-native-subscriptions.mts', format], { cwd: root, maxBuffer: 4 * 1024 * 1024 });
+    await writeFile(entry, stdout);
+    const sdk: Pick<typeof import('@osdk/client'), 'createClient'> = await import(pathToFileURL(entry).href);
+    const ontology = 'ri.ontology.main.ontology.6d7d579f-17d2-4dbb-b00b-856adc9d0be3';
+    const snapshot = (prefix: string, basisCid?: string) => buildOntologySnapshot({
+      id: 'native-subscriptions', basisCid,
+      objectTypes: [
+        { id: 'ProbeParent', key: ['parentId'], attributes: { parentId: 'string' } },
+        { id: 'ProbeItem', key: ['itemId'], attributes: { itemId: 'string' } },
+      ],
+      connectors: [{ id: 'parents', objectType: 'ProbeParent' }, { id: 'items', objectType: 'ProbeItem' }],
+      facts: ['p', 'q'].flatMap(id => [
+        { connectorId: 'parents', parentId: id }, { connectorId: 'items', itemId: prefix + id },
+      ]),
+      relations: [{
+        sourceObjectType: 'ProbeParent', targetObjectType: 'ProbeItem',
+        sourceRelationApiName: 'items', targetRelationApiName: 'parent',
+        links: ['p', 'q'].map(source => ({ source, target: prefix + source })),
+      }],
+    });
+    const a = snapshot('a');
+    const b = snapshot('b', a.basisCid);
+    const c = snapshot('c', b.basisCid);
+    const { origin, read, put } = await publicationFixture(t, ontology, a, b, c);
+    const client = sdk.createClient(origin, ontology, async () => read);
+    const parent = { type: 'object', apiName: 'ProbeParent' } as const;
+    // Register all four before waiting for any acknowledgements.
+    const p = watchItem(t, client, 'bp');
+    const q = watchItem(t, client, 'bq');
+    const left = watchLinks(client, parent, ['p'], 'items', 'ADDED', 'bp');
+    const right = watchLinks(client, parent, ['q'], 'items', 'ADDED', 'cq');
+    try {
+      await Promise.all([p.wait(1), q.wait(1), left.ready, right.ready]);
+      await put(b.basisCid);
+      await Promise.all([p.wait(2), q.wait(2), left.done]);
+      await Promise.all([p.subscription.unsubscribe(), left.subscription.unsubscribe()]);
+      await put(c.basisCid);
+      await Promise.all([q.wait(3), right.done]);
+      assert.deepEqual(p.log, [['ready'], ['ADDED_OR_UPDATED', 'bp']]);
+      assert.deepEqual(q.log, [['ready'], ['ADDED_OR_UPDATED', 'bq'], ['REMOVED', 'bq']]);
+      assert.deepEqual(left.events, [['REMOVED', 'p', 'ap'], ['ADDED', 'p', 'bp']]);
+      assert.deepEqual(right.events, [
+        ['REMOVED', 'q', 'aq'], ['ADDED', 'q', 'bq'], ['REMOVED', 'q', 'bq'], ['ADDED', 'q', 'cq'],
+      ]);
+    } finally {
+      // Release object watches before the Worker shuts down, so the SDK
+      // does not reconnect to a disposed server during test cleanup.
+      await Promise.all([p, q, left, right].map(watch => watch.subscription.unsubscribe()));
+    }
+  });
+}
+
+async function publicationRefresh(t: import('node:test').TestContext, kind: 'link' | 'object') {
+  const ontology = 'ri.ontology.main.ontology.2409efb4-57fd-458e-84ed-b570a4173236';
+  const snapshot = (phase: 'initial' | 'replace' | 'remove', basisCid?: string) => {
+    const makeIds = kind === 'object' ? objectIds : childIds;
+    const ids = phase === 'initial' ? makeIds('old') : makeIds('new').slice(phase === 'remove' ? 1 : 0);
+    const parents = kind === 'link' ? [largeParent, 'q'] : phase === 'initial' ? ['p'] : ['p', 'q'];
+    const items = kind === 'link' ? [...ids, 'peer'] : ids;
+    const peer = phase === 'initial' ? [] : [{ source: 'q', target: 'peer' }];
+    return buildOntologySnapshot({
+      id: kind + '-refresh', basisCid,
+      objectTypes: [
+        { id: 'ProbeParent', name: 'ProbeParent', key: ['parentId'], attributes: { parentId: 'string' } },
+        { id: 'ProbeItem', name: 'ProbeItem', key: ['itemId'], attributes: { itemId: 'string' } },
+      ],
+      connectors: [{ id: 'parents', objectType: 'ProbeParent' }, { id: 'items', objectType: 'ProbeItem' }],
+      facts: [
+        ...parents.map(parentId => ({ connectorId: 'parents', parentId })),
+        ...items.map(itemId => ({ connectorId: 'items', itemId })),
+      ],
+      relations: kind === 'object' ? [] : [{
+        sourceObjectType: 'ProbeParent', targetObjectType: 'ProbeItem',
+        sourceRelationApiName: 'items', targetRelationApiName: 'parent',
+        links: [...ids.map(target => ({ source: largeParent, target })), ...peer],
+      }],
+    });
+  };
+  const initial = snapshot('initial');
+  const replacement = snapshot('replace', initial.basisCid);
+  const removal = snapshot('remove', replacement.basisCid);
+  const { origin, read, put } = await publicationFixture(t, ontology, initial, replacement, removal);
   const endpoint = kind === 'object' ? 'streamSubscriptions' : 'linkTypeSubscriptions';
   const verify = kind === 'object' ? assertObjectRefresh : assertLinkRefresh;
   const socket = new WebSocket(origin.replace(/^http/, 'ws') +
