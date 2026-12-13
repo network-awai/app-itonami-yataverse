@@ -2,8 +2,8 @@ import type { LinksMessage, ObjectSetSubscribeResponse, StreamMessage } from '@o
 import type { InterfaceScope } from './interface-sets.mts';
 import type { OntologyModel } from './model.mts';
 import { wireObject } from './object-wire.mts';
-import type { ObjectSetResult } from './query.mts';
-import { pkKey, StoreError } from './store.mts';
+import { objectRid, type ObjectSetResult } from './query.mts';
+import { pkKey, type PrimaryKey, StoreError } from './store.mts';
 import { geotimeReference, seriesForProperty, type PublishedSeries } from './time-series.mts';
 
 type Json = Record<string, any>;
@@ -89,6 +89,10 @@ export function subscriptionFields(request: Json) {
   if (!names(references) || references.some(name => unique.has(name))) throw invalid('UnsupportedReferenceSet');
   return {
     properties: [...unique].sort(), references: [...new Set(references)].sort(),
+    // subscribeToNoTypeObjectSet sends an explicit empty pair for a RID.
+    // Omitted fields and typed sets keep their existing default selection.
+    identityOnly: request.objectSet?.type === 'reference' && request.propertySet?.length === 0
+      && request.referenceSet?.length === 0,
     referencesOnly: references.length > 0 && request.propertySet?.length === 0,
     includeRids: request.objectLoadingResponseOptions?.shouldLoadObjectRids === true,
   };
@@ -135,9 +139,13 @@ export function captureObjectMembership(
     // An empty propertySet with an explicit referenceSet requests only the references.
     const select = fields.referencesOnly ? [pk]
       : subscriptionSelection(model, type, properties, result.scope);
-    const object = wireObject(model, type, row, select, !includeRids);
+    // Keep row changes in the signature even when both wire projections
+    // carry only the type and (if requested) the object RID.
+    const object: Json = fields.identityOnly
+      ? { __apiName: type, ...(includeRids ? { __rid: objectRid(model, type, row[pk] as PrimaryKey) } : {}) }
+      : wireObject(model, type, row, select, !includeRids);
     if (fields.referencesOnly) delete object.__title;
-    const locator = { __apiName: type, __primaryKey: row[pk], [pk]: row[pk],
+    const locator = fields.identityOnly ? object : { __apiName: type, __primaryKey: row[pk], [pk]: row[pk],
       ...(includeRids ? { __rid: object.__rid } : {}) };
     const refs: Member['references'] = new Map();
     for (const property of mappings.get(type) ?? []) {

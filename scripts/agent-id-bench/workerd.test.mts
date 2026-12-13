@@ -18,6 +18,7 @@ import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
   __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
 import type { Attachment, AttachmentUpload, CipherText, GeotimeSeriesProperty, Media, MediaUpload, ObjectTypeDefinition, QueryDefinition, TimeSeriesProperty } from '@osdk/api';
 import { assertSubscriptionReplay } from '../../test/foundry/subscription-replay.mts';
+import { assertRidSubscription } from '../../test/foundry/rid-subscription.mts';
 import { assertLinkRefresh, childIds, largeParent } from '../../test/foundry/link-refresh.mts';
 import { createObjectClient } from '../../src/osdk/object-client.mts';
 import { watchItem } from '../../test/foundry/object-client.mts';
@@ -4887,6 +4888,9 @@ test('authorized CAR publication updates live SDK subscriptions and preserves de
     await Actions.applyBatch(writer, ontology, edit.apiName, {
       requests: labels.map(label => ({ parameters: { object, label } })),
     });
+  });
+  await assertRidSubscription(sdk(write, originAfterRecovery), originAfterRecovery, ontology, write, child, async label => {
+    await Actions.applyBatch(writer, ontology, edit.apiName, { requests: [{ parameters: { object: 'common', label } }] });
   });
 });
 

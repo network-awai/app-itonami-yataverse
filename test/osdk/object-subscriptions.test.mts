@@ -9,6 +9,7 @@ import test from 'node:test';
 import { createClient, createScenario } from '@osdk/client';
 import { subscriptionFrames } from '../../src/osdk/subscription-wire.mts';
 import { assertSubscriptionReplay } from '../foundry/subscription-replay.mts';
+import { assertRidSubscription } from '../foundry/rid-subscription.mts';
 import { assertLinkRefresh, childIds, largeParent } from '../foundry/link-refresh.mts';
 import { assertObjectRefresh, objectIds } from '../foundry/object-refresh.mts';
 import { watchLinks } from '../foundry/watch-links.mts';
@@ -517,4 +518,17 @@ test('geotime references persist and emit the latest point separately from ordin
   } finally {
     await observer.unsubscribe();
   }
+});
+
+test('RID-only reference subscription projects identity across entry, edit and exit', { timeout: 8000 }, async t => {
+  const token = randomBytes(32).toString('base64url');
+  const model = deleteProbe();
+  const server = await startOsdkServer({ models: [model], token, seed: false });
+  t.after(() => server.close());
+  const store = server.stores.get(model.id)!;
+  store.replaceAll({ ProbeItem: [{ itemId: 'common', label: 'initial' }] });
+  const client = createClient(server.url, model.rid, async () => token);
+  await assertRidSubscription(client, server.url, model.rid, token, item, async label => {
+    store.commit([{ type: 'modifyObject', objectType: item.apiName, primaryKey: 'common', values: { label } }]);
+  });
 });
