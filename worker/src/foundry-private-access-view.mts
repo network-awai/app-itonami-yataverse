@@ -41,6 +41,35 @@ export function parsePrivateAccessView(value: unknown): PrivateAccessView {
   return { rows };
 }
 
+// Never lend a mutable source property to a caller or a subsequent read.
+function copyValue<T>(value: T): T {
+  return value !== null && typeof value === 'object' ? structuredClone(value) : value;
+}
+
+// Keep only the inputs needed to reproduce the *authorized* RDF. Neither
+// the source nor the caller's mutable facts may be consulted on first read.
+function privateRdf(baseIri: string, maxQuads: number) {
+  const inputs: Record<string, unknown>[] = [];
+  let count = 0;
+  function capture(fact: Record<string, unknown>) {
+    // Preserve eager term validation and the quota even for object-only reads.
+    count += factToQuads(fact, { baseIri }).length;
+    if (count > maxQuads) throw new Error('Access view exceeds quad limit');
+    const nested = Object.values(fact).some(v => v !== null && typeof v === 'object');
+    inputs.push(nested ? structuredClone(fact) : { ...fact });
+  }
+  function* terms() {
+    for (const fact of inputs) {
+      for (const term of factToQuads(fact, { baseIri })) {
+        // JSON-LD literals can themselves have a structured value.
+        if (term.object && typeof term.object.value === 'object') term.object.value = copyValue(term.object.value);
+        yield term;
+      }
+    }
+  }
+  return { capture, terms, get count() { return count; } };
+}
+
 export function projectPrivateAccessView(snapshot: Snapshot, view: PrivateAccessView, revision: string,
   limits: typeof WORKER_SNAPSHOT_LIMITS, accessViewBranch?: PrivateAccessBranch, accessViewScenario?: PrivateAccessScenario) {
   const { maxQuads } = snapshotPayloadBudget(limits, snapshot.blockCids);
@@ -49,7 +78,7 @@ export function projectPrivateAccessView(snapshot: Snapshot, view: PrivateAccess
   const unmatched = new Set(grants.keys());
   const markingsByObject = new Map<string, RowMarkings>();
   const facts: Snapshot['facts'] = [];
-  const quads: Snapshot['quads'] = [];
+  const rdf = privateRdf(snapshot.baseIri, maxQuads);
   const mediaItems = new Map();
   for (const fact of snapshotFactRows(snapshot)) {
     const type = types.get(fact['ontology/type']);
@@ -68,11 +97,11 @@ export function projectPrivateAccessView(snapshot: Snapshot, view: PrivateAccess
       markingsByObject.set(identity, grant.markings);
     }
     const projected = {
-      ...Object.fromEntries(Object.keys(type.attributes ?? {}).map(field => [field, fields.has(field) ? fact[field] ?? null : null])),
-      id: fields.has('id') ? fact.id : null,
+      ...Object.fromEntries(Object.keys(type.attributes ?? {}).map(field => [field, fields.has(field) ? copyValue(fact[field] ?? null) : null])),
+      id: fields.has('id') ? copyValue(fact.id) : null,
       'ontology/type': type.id,
       'ontology/source': null,
-      [primaryKey]: fact[primaryKey],
+      [primaryKey]: copyValue(fact[primaryKey]),
     };
     if (fact[ROW_AUTO_ID]) Object.defineProperty(projected, ROW_AUTO_ID, { value: true });
     facts.push(projected);
@@ -84,10 +113,7 @@ export function projectPrivateAccessView(snapshot: Snapshot, view: PrivateAccess
     }
     // A fact needs an RDF subject even when its separate internal id is hidden.
     const rdfFact = projected.id === null ? { ...projected, id: String(fact[primaryKey]) } : projected;
-    for (const quad of factToQuads(rdfFact, { baseIri: snapshot.baseIri })) {
-      if (quads.length >= maxQuads) throw new Error('Access view exceeds quad limit');
-      quads.push(quad);
-    }
+    rdf.capture(rdfFact);
   }
   if (unmatched.size) throw new Error('Unknown access row');
   const propertyMarkings = markingsByObject.size
@@ -99,11 +125,23 @@ export function projectPrivateAccessView(snapshot: Snapshot, view: PrivateAccess
   const { facts: _facts, quads: _quads, ...metadata } = Object.getOwnPropertyDescriptors(snapshot);
   const retained = Object.defineProperties({}, metadata) as Omit<Snapshot, 'facts' | 'quads'>;
   const scoped = {
-    ...retained, facts, quads, mediaItems, branches: [], datasetTables: undefined, datasetFileChanges: undefined,
+    ...retained, facts, mediaItems, branches: [], datasetTables: undefined, datasetFileChanges: undefined,
     accessViewRevision: revision, accessViewBranch, accessViewScenario, propertyMarkings,
-    stats: { ...snapshot.stats, facts: facts.length, quads: quads.length },
+    stats: { ...snapshot.stats, facts: facts.length, quads: rdf.count },
   };
-  return { ...scoped, tables: projectTables(scoped, { maxJoinedRows: limits.maxJoinedRows, requireVisibleLinkEndpoints: true }) };
+  // SQL consumes an independent iterator. It cannot see changes to the
+  // public quad array and does not require both arrays to fit in memory.
+  const tables = projectTables({ ...scoped, quads: { [Symbol.iterator]: rdf.terms } }, {
+    maxJoinedRows: limits.maxJoinedRows, requireVisibleLinkEndpoints: true, deferQuadRows: true,
+  });
+  return {
+    ...scoped, tables,
+    get quads() {
+      const value = Array.from(rdf.terms());
+      Object.defineProperty(this, 'quads', { value, enumerable: true, configurable: true, writable: true });
+      return value;
+    },
+  };
 }
 
 export function matchingPrivateAccessBranch(snapshot: { accessViewBranch?: PrivateAccessBranch } | null | undefined,

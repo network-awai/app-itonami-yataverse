@@ -4550,6 +4550,14 @@ function resolveLimitsAndValidate(snapshot, opts) {
   return { limits, dialect, verifiedSourceRows };
 }
 
+// Replacing a table catalog must not evaluate the facts or RDF getters.
+export function withOntologySqlTables<T extends { tables: unknown }>(snapshot: T, tables: T['tables']): T {
+  return Object.defineProperties({}, {
+    ...Object.getOwnPropertyDescriptors(snapshot),
+    tables: { value: tables, writable: true, enumerable: true, configurable: true },
+  }) as T;
+}
+
 /**
  * Reuse the pinned snapshot's column metadata. Only relation declarations can
  * change a branch's schema, so projecting them never needs the overlay's facts.
@@ -4557,14 +4565,19 @@ function resolveLimitsAndValidate(snapshot, opts) {
 export function ontologySqlSchemaTables(snapshot, overlay?) {
   const tables = new Map(snapshot.tables);
   if (overlay?.relations?.length) {
-    const relations = applyOverlayToTables({ ...snapshot, facts: [] }, { relations: overlay.relations });
+    const schema = { registry: snapshot.registry, baseIri: snapshot.baseIri, joinMappings: [], facts: [], quads: [] };
+    const relations = applyOverlayToTables(schema, { relations: overlay.relations });
     for (const [name, table] of relations) {
       if (table.ontologyKind === 'relation') tables.set(name, table);
     }
   }
-  return new Map([...tables].map(([name, table]) => [
-    name, { ...table, rows: [], pkIndex: null, columnMap: table.columnMap ?? new Map() },
-  ]));
+  return new Map([...tables].map(([name, table]) => {
+    // A schema-only query must never pull a deferred row set into memory.
+    const { rows: _rows, pkIndex: _index, columnMap: _columns, ...schema } = Object.getOwnPropertyDescriptors(table);
+    return [name, Object.assign(Object.defineProperties({}, schema), {
+      rows: [], pkIndex: null, columnMap: table.columnMap ?? new Map(),
+    })];
+  }));
 }
 
 function resolveTablesForQuery(snapshot, opts, schemaOnly = false) {
@@ -4580,13 +4593,13 @@ function resolveTablesForQuery(snapshot, opts, schemaOnly = false) {
     ? undefined : findOntologyBranch(snapshot.branches, requestedBranch);
   if (opts.branchOverlay) {
     tables = applyOverlay(workingSnap, opts.branchOverlay);
-    workingSnap = { ...workingSnap, tables };
+    workingSnap = withOntologySqlTables(workingSnap, tables);
   } else if (requestedBranch && requestedBranch !== 'main' && requestedBranch !== 'master') {
     if (!branchOverlay) {
       if (opts.branch) bad('sql-unknown-branch', `unknown branch "${requestedBranch}"`);
     } else {
       tables = applyOverlay(workingSnap, branchOverlay);
-      workingSnap = { ...workingSnap, tables };
+      workingSnap = withOntologySqlTables(workingSnap, tables);
     }
   }
 

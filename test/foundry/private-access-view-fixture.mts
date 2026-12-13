@@ -115,6 +115,12 @@ export async function assertPrivateAccessView(fetcher: typeof fetch, rid: string
   assert.equal(query.type, 'succeeded');
   const result = await SqlQueries.getResults(platform, query.queryId);
   assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await result.arrayBuffer())).rows, [{ id: 'second', label: 'visible-property' }]);
+  const visibleQuads = await SqlQueries.execute(platform, {
+    query: "SELECT object FROM ontology_quads WHERE object = 'visible-property'",
+  });
+  assert.equal(visibleQuads.type, 'succeeded');
+  const visibleTerms = await SqlQueries.getResults(platform, visibleQuads.queryId);
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await visibleTerms.arrayBuffer())).rows, [{ object: 'visible-property' }]);
   const quads = await SqlQueries.execute(platform, {
     query: "SELECT COUNT(*) AS n FROM ontology_quads WHERE object IN ('hidden-property', 'hidden-row')",
   });

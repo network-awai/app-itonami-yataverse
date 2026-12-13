@@ -100,7 +100,7 @@ import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAc
 
 import uiPolicy from '../../ontology/awai-vm-ui.json' with { type: 'json' };
 import { forecastAwaiVm } from '../../src/awai-vm-forecast.mts';
-import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, ontologySqlFunctionMetadata, ontologySqlSchemaTables, parseSql, sqlJsonRows, SqlError } from '../../src/ontology-sql.mts';
+import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, ontologySqlFunctionMetadata, ontologySqlSchemaTables, withOntologySqlTables, parseSql, sqlJsonRows, SqlError } from '../../src/ontology-sql.mts';
 import {
   savedSqlFormat, SAVED_SQL_READ_SCOPE, serializeSavedSql, validateSavedSqlFormat,
 } from '../../src/foundry-saved-sql.mts';
@@ -2731,10 +2731,8 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
       }
     }
     if (scope) {
-      snapshot = {
-        ...snapshot,
-        tables: sqlRequest.dryRun ? ontologySqlSchemaTables(snapshot, scope.branch) : carTables(ontology, scope),
-      };
+      snapshot = withOntologySqlTables(snapshot,
+        sqlRequest.dryRun ? ontologySqlSchemaTables(snapshot, scope.branch) : carTables(ontology, scope));
     }
     const arrow = executeFoundryOntologySql(snapshot, sqlRequest, WORKER_FOUNDRY_SQL_LIMITS, providers,
       catalog || providers ? undefined : snapshot.stats.facts);

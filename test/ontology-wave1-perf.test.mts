@@ -1661,3 +1661,68 @@ test('packed overlays keep ordered row lifetimes, grants and table positions wit
   assert.equal(source.tables.get('screen').rows[1].label, 'b'.repeat(300));
   assert.deepEqual(branch.quads, reference.quads);
 });
+
+test('private RDF captures only granted terms and origins while SQL schema and object reads stay lazy', async () => {
+  const { parsePrivateAccessView, projectPrivateAccessView } = await import('../worker/src/foundry-private-access-view.mts');
+  const { ontologySqlSchemaTables, withOntologySqlTables } = await import('../src/ontology-sql.mts');
+  const { projectTables, factToQuads } = await import('../src/ontology.mts');
+  const { input, limits } = packedFixture();
+  const attributes = { id: 'string', label: 'string', jurisdiction: 'string', scores: 'array<integer>' };
+  const built = buildOntologySnapshot({
+    ...input, objectTypes: [{ id: 'Screen', key: ['id'], attributes }],
+    facts: ['a', 'b', 'c'].map(id => ({ id, connectorId: 's', label: 'text-' + id,
+      jurisdiction: 'place-' + id, scores: [1, 2, 1] })),
+  }, { limits });
+  const source = verifyOntologySnapshot(built.carBytes, { limits });
+  const disjunction = [{ conjunctive: ['m'] }];
+  const grants = parsePrivateAccessView({ rows: [
+    { objectType: 'Screen', primaryKey: 'a', properties: ['label', 'jurisdiction', 'scores'],
+      markings: { scores: { elements: [null, { disjunction }, null] } } },
+    { objectType: 'Screen', primaryKey: 'c', properties: [] },
+  ] });
+  const restrict = () => projectPrivateAccessView(source, grants, 'view1', limits);
+  const view = restrict();
+  const expected = view.facts.flatMap(f => factToQuads(f, { baseIri: source.baseIri }));
+  const eager = projectTables({ ...source, facts: view.facts, quads: expected }).get('ontology_quads').rows;
+  const lazy = (o: object, key: string) => assert.equal(typeof Object.getOwnPropertyDescriptor(o, key)?.get, 'function', key);
+  const table = view.tables.get('ontology_quads');
+  lazy(view, 'quads');
+  lazy(table, 'rows');
+  assert.equal(view.stats.quads, expected.length);
+  assert.deepEqual(view.propertyMarkings?.('Screen', 'a', 'scores', 1), disjunction);
+  assert.equal(view.tables.get('screen').rows[1].label, null);
+  const schema = ontologySqlSchemaTables(view, { relations: [{
+    apiName: 'siblings', sourceObjectType: 'Screen', targetObjectType: 'Screen',
+    sourceRelationApiName: 'next', targetRelationApiName: 'previous',
+  }] });
+  assert.deepEqual(schema.get('ontology_quads')!.rows, []);
+  assert.deepEqual(schema.get('siblings')!.rows, []);
+  const dryRun = withOntologySqlTables(view, schema);
+  lazy(dryRun, 'quads');
+  assert.equal(dryRun.tables, schema);
+  lazy(table, 'rows');
+  lazy(view, 'quads');
+  // A consumer can mutate projected data. Its changes must not alter either
+  // the grant-time RDF or the provenance used for SQL visibility.
+  Object.assign(view.facts[0], { jurisdiction: 'replaced', label: 'forged' });
+  Reflect.get(view.facts[0], 'scores')[0] = 77;
+  Object.assign(view.tables.get('screen').rows[1], { label: 'injected' });
+  assert.deepEqual(view.quads, expected);
+  assert.equal(view.quads, view.quads);
+  view.quads.length = 0;
+  lazy(table, 'rows');
+  assert.deepEqual(table.rows, eager);
+  assert.equal(table.rows, table.rows);
+  assert.ok(eager.some((row: { [ROW_PROVENANCE]: { jurisdictions: unknown[] } }) => row[ROW_PROVENANCE].jurisdictions[0] === 'place-a'));
+  for (const [index, row] of table.rows.entries()) {
+    assert.deepEqual(row[ROW_PROVENANCE], eager[index][ROW_PROVENANCE]);
+    assert.equal(Object.getOwnPropertyDescriptor(row, ROW_PROVENANCE)?.enumerable, false);
+  }
+  assert.doesNotMatch(JSON.stringify(table.rows), /text-[bc]|place-[bc]|forged|injected|replaced/);
+  const reverse = restrict();
+  assert.deepEqual(reverse.tables.get('ontology_quads').rows, eager);
+  lazy(reverse, 'quads');
+  assert.deepEqual(reverse.quads, expected);
+  const tiny = { ...limits, objectPayload: { ...limits.objectPayload, maxQuads: expected.length - 1 } };
+  assert.throws(() => projectPrivateAccessView(source, grants, 'view2', tiny), /quad limit/);
+});

@@ -188,7 +188,10 @@ export async function readPrivateOntologySnapshot(env: PrivateSnapshotSettings, 
       ...overlay, edits: [...(overlay?.edits ?? []), ...(saved.baseEdits ?? []), ...(saved.edits ?? [])],
     } : overlay;
     const projected = projectPrivateAccessView(applyOntologyOverlay(snapshot, effectiveOverlay), view, revision, limits, branchIdentity, scenarioIdentity);
-    return saved ? { ...projected, accessViewLinkEdits: [...(saved.baseLinkEdits ?? []), ...(saved.linkEdits ?? [])] } : projected;
+    // The projection is new for this request. Spreading it would load its RDF.
+    return saved ? Object.assign(projected, {
+      accessViewLinkEdits: [...(saved.baseLinkEdits ?? []), ...(saved.linkEdits ?? [])],
+    }) : projected;
   } catch {
     throw unavailable();
   }

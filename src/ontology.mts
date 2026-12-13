@@ -1674,7 +1674,12 @@ function projectVerifiedTables(
   const quadSeedCols = ['subject', 'subject_type', 'predicate', 'object', 'object_type', 'datatype', 'language', 'graph'];
   const quadRows = () => {
     const bySubject = deferred?.index() ?? subjectProvenance;
-    return snapshot.quads.map((q) => {
+    // Private views replay only granted terms, without a second full array.
+    type Term = { value: string; rdfType: string; datatype?: string; language?: string };
+    const terms: Iterable<{
+      subject: Term; predicate: Term; object: Omit<Term, 'value'> & { value: unknown }; graph?: Term;
+    }> = snapshot.quads;
+    return Array.from(terms, q => {
       const prov = bySubject.get(q.subject.value);
       const row = {
         subject: q.subject.value,
