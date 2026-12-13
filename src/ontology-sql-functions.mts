@@ -311,9 +311,25 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
   if (decimal) return castDecimal(val, decimal) ?? fail('invalid decimal or precision exceeded');
   if (t.startsWith('ARRAY<') && t.endsWith('>')) {
     if (!Array.isArray(val)) return fail('expected an array');
-    const element = t.slice(6, -1);
+    // Nested STRUCT field names are case-sensitive in the Arrow schema.
+    const element = String(targetType).slice(6, -1);
     const sourceElement = listElementType(sourceType);
     return val.map(value => castValue(value, element, tryCast, ErrorCtor, sourceElement));
+  }
+  if (t.startsWith('STRUCT<') && t.endsWith('>')) {
+    const fields = parseOntologyType(String(targetType)).structFieldTypes;
+    if (!fields || typeof val !== 'object' || Array.isArray(val) || val instanceof Map
+        || val instanceof Uint8Array || val instanceof SqlDecimal || val instanceof SqlTimestamp) {
+      return fail('expected a struct');
+    }
+    const source = typeof sourceType === 'object' && sourceType.kind === 'Struct' ? sourceType.fields : undefined;
+    const names = source?.map(field => field.name) ?? Object.keys(val);
+    if (names.length !== fields.length) return fail('struct field count mismatch');
+    // Spark converts struct fields by ordinal, using the target names for the result.
+    return Object.fromEntries(fields.map(({ apiName, dataType }, i): [string, unknown] => {
+      const input = Object.hasOwn(val, names[i]) ? val[names[i]] : null;
+      return [apiName, castValue(input, ontologyTypeName(dataType), tryCast, ErrorCtor, source?.[i].type)];
+    }));
   }
   if (t.startsWith('MAP<') && t.endsWith('>')) {
     const map = parseOntologyType(String(targetType));
@@ -352,6 +368,7 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
 
     case 'INT':
     case 'INTEGER':
+    case 'SHORT':
     case 'SMALLINT':
     case 'TINYINT':
     case 'BIGINT':
@@ -363,7 +380,7 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
       else if (typeof val === 'string' && /^[+-]?\d+(?:\.\d+)?$/.test(val.trim())) n = parseInt64(val.trim().split('.')[0]);
       else if (typeof val === 'bigint') n = val;
       else return fail('invalid integer literal');
-      const bits = t === 'TINYINT' ? 8 : t === 'SMALLINT' ? 16 : t === 'INT' || t === 'INTEGER' ? 32 : 64;
+      const bits = t === 'TINYINT' ? 8 : (t === 'SMALLINT' || t === 'SHORT') ? 16 : t === 'INT' || t === 'INTEGER' ? 32 : 64;
       const bound = 1n << BigInt(bits - 1);
       if (n === undefined || n < -bound || n >= bound) return fail('integer out of range');
       return bits === 64 ? n : Number(n);

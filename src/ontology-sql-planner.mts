@@ -6,7 +6,7 @@
 // and sort strategy planning (index-order / top-n-heap / full-sort) from execution.
 
 import { compareCodeUnits, FORBIDDEN_OBJECT_KEYS } from './ontology.mts';
-import { commonSqlType, containsSqlDecimal, containsSqlInt64, containsSqlMap, containsSqlTimestamp, encodeSqlBinary, expressionSqlType, listElementType, needsSqlValueDecoding } from './ontology-sql-types.mts';
+import { commonSqlType, containsSqlDecimal, containsSqlInt64, containsSqlMap, containsSqlTimestamp, encodeSqlBinary, expressionSqlType, listElementType, nativeSqlType, needsSqlValueDecoding, type SqlArrowType } from './ontology-sql-types.mts';
 import { compareSqlTimestamps, isSqlTimestampType, SqlTimestamp } from './ontology-sql-datetime.mts';
 import { fitsInt64, isSqlIntegerType, parseInt64 } from './ontology-sql-int64.mts';
 import { castDecimal, compareDecimals, decimalAggregateType, decimalArithmeticType, decimalFromLiteral, decimalRoundType, decimalType, isDecimalType, numericLiteralText, SqlDecimal } from './ontology-sql-decimal.mts';
@@ -720,6 +720,18 @@ function decimalRemainderOperandType(expr, type) {
   return decimalType(digits, 0) ?? type;
 }
 
+// Validate the declared shape even on dryRun and empty inputs, before reading any values.
+function compatibleStructFields(source?: SqlArrowType, target?: SqlArrowType): boolean {
+  if (source === undefined || source === 'Null' || typeof target !== 'object') return true;
+  if (target.kind === 'List') {
+    return typeof source === 'object' && source.kind === 'List' && compatibleStructFields(source.element, target.element);
+  }
+  if (target.kind !== 'Struct') return true;
+  return typeof source === 'object' && source.kind === 'Struct'
+    && source.fields.length === target.fields.length
+    && target.fields.every((field, i) => compatibleStructFields(source.fields[i].type, field.type));
+}
+
 export function compileExpr(expr, scope, ErrorCtor, {
   singleTableSlot = null,
   projectedAliases = null,
@@ -868,12 +880,16 @@ export function compileExpr(expr, scope, ErrorCtor, {
     case 'cast': {
       const input = compileExpr(expr.expr, scope, ErrorCtor, subOpts);
       const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+      const sourceType = scope.dialect === 'palantir' ? expressionSqlType(input, sources) : undefined;
+      if (expr.targetType.includes('STRUCT<') && !compatibleStructFields(sourceType, nativeSqlType(expr.targetType))) {
+        throw new ErrorCtor('sql-syntax-error', 'CAST to STRUCT requires a struct with the same field count');
+      }
       return {
         kind: 'cast',
         expr: input,
         targetType: expr.targetType,
         tryCast: Boolean(expr.tryCast),
-        sourceType: scope.dialect === 'palantir' ? expressionSqlType(input, sources) : undefined,
+        sourceType,
       };
     }
     case 'extract':

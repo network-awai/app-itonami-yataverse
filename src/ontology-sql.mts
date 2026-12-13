@@ -21,7 +21,7 @@
 // non-leading or duplicate DECLARE, unallowlisted functions, deep nesting, prototype-polluting
 // identifiers, caller limit escalation, timeouts, and scans/results exceeding bounds.
 
-import { commonSqlType, containsSqlInt64, containsSqlMap, containsSqlTimestamp, encodeSqlBinary, expressionSqlType, listElementType, MAX_ARROW_NESTING, nativeSqlType, type SqlArrowType } from './ontology-sql-types.mts';
+import { commonSqlType, containsSqlInt64, containsSqlMap, containsSqlTimestamp, encodeSqlBinary, expressionSqlType, listElementType, MAX_ARROW_NESTING, nativeSqlType, validStructFieldNames, type SqlArrowType } from './ontology-sql-types.mts';
 import { parseSqlCalendar, parseSqlTimestamp, sqlCalendarText, SqlTimestamp } from './ontology-sql-datetime.mts';
 import { datasetSqlTableKey, isDatasetBranch, isDatasetPath, isDatasetRid, isDatasetTransactionRid,
   type DatasetSqlReference } from './foundry-dataset-reference.mts';
@@ -175,7 +175,6 @@ function tokenize(sql, dialect) {
   const tokens = [];
   const sparkSuffix = /(?:BD|[LSYDF])(?![a-z0-9_])/iy;
   let positionalParameter = 0;
-  let namedParameter = false;
   let i = 0;
   const n = sql.length;
 
@@ -237,8 +236,7 @@ function tokenize(sql, dialect) {
       }
       if (!closed || !val) bad('sql-syntax-error', 'invalid backtick-quoted identifier');
       if (quotedMarker) {
-        namedParameter = true;
-        tokens.push({ type: 'var', value: assertSafeSqlIdent(val), marker: 'named' });
+        tokens.push({ type: 'var', value: assertSafeSqlIdent(val), marker: 'named', quoted: true });
       } else {
         tokens.push({ type: 'ident', value: val, quoted: true, quoteStyle: '`' });
       }
@@ -260,7 +258,6 @@ function tokenize(sql, dialect) {
       if (!VAR_NAME_RE.test(name)) bad('sql-syntax-error', `invalid variable name "@${name}"`);
       assertSafeSqlIdent(name);
       const marker = dialect === 'palantir' && ch === ':' ? 'named' : undefined;
-      if (marker) namedParameter = true;
       tokens.push({ type: 'var', value: name, marker });
       continue;
     }
@@ -300,7 +297,7 @@ function tokenize(sql, dialect) {
       i += 2;
       continue;
     }
-    if ('=<>+-*/%()[],.;'.includes(ch)) {
+    if ('=<>+-*/%()[],.;'.includes(ch) || (dialect === 'palantir' && ch === ':')) {
       tokens.push({ type: 'punc', value: ch });
       i += 1;
       continue;
@@ -323,9 +320,6 @@ function tokenize(sql, dialect) {
     bad('sql-syntax-error', `unexpected character "${ch}" at position ${i}`);
   }
   tokens.push({ type: 'eof', value: null });
-  if (namedParameter && positionalParameter > 0) {
-    bad('sql-syntax-error', 'Cannot mix named and positional SQL parameter markers');
-  }
   return tokens;
 }
 
@@ -386,6 +380,7 @@ const ONTOLOGY_UNSUPPORTED_FUNCTIONS = new Set([
 
 function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false) {
   const tokens = tokenize(sql, dialect);
+  let parameterStyle: string | undefined;
   let pos = 0;
 
   const peek = (offset = 0) => tokens[pos + offset] ?? { type: 'eof', value: null };
@@ -437,10 +432,32 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
     return null;
   }
 
-  function parseTypeSpec(depth = 0) {
+  function parseTypeSpec(depth = 0, afterField = false) {
+    // With no space after the colon, the tokenizer emits one named-marker token.
+    const compact = afterField && peek().marker === 'named' && !peek().quoted;
+    if (afterField && !compact) expectPunc(':');
     const t = peek();
-    if (t.type !== 'word') bad('sql-syntax-error', `expected type name, got ${t.value ?? 'EOF'}`);
-    const typeName = t.upper;
+    if (!compact && t.type !== 'word') bad('sql-syntax-error', `expected type name, got ${t.value ?? 'EOF'}`);
+    const typeName = compact ? t.value.toUpperCase() : t.upper;
+    if (ontologyFunctions && (typeName === 'MAP' || typeName === 'BINARY')) {
+      bad('sql-unsupported-type', typeName + ' is unsupported in Ontology SQL');
+    }
+    if (dialect === 'palantir' && typeName === 'STRUCT') {
+      if (depth >= MAX_ARROW_NESTING) bad('sql-expression-too-deep', 'struct nesting exceeds the supported limit');
+      next();
+      expectPunc('<');
+      const names: string[] = [];
+      const fields: string[] = [];
+      do {
+        const name = parseIdent();
+        names.push(name);
+        const type = parseTypeSpec(depth + 1, true);
+        fields.push('`' + name.replaceAll('`', '``') + '`:' + type);
+      } while (isPunc(',') && next());
+      expectPunc('>');
+      if (!validStructFieldNames(names)) bad('sql-syntax-error', 'invalid or duplicate struct field name');
+      return 'STRUCT<' + fields.join(',') + '>';
+    }
     if (typeName === 'ARRAY' || typeName === 'MAP') {
       if (depth >= MAX_ARROW_NESTING) bad('sql-expression-too-deep', 'collection type nesting exceeds the supported limit');
       next();
@@ -695,7 +712,15 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
       return literal;
     }
     if (t.type === 'string') { next(); return { kind: 'literal', value: t.value }; }
-    if (t.type === 'var') { next(); return { kind: 'var', name: t.value, marker: t.marker }; }
+    if (t.type === 'var') {
+      // Count actual markers here. The colon in STRUCT<field:INT> is a type separator.
+      if (t.marker && parameterStyle && t.marker !== parameterStyle) {
+        bad('sql-syntax-error', 'Cannot mix named and positional SQL parameter markers');
+      }
+      if (t.marker) parameterStyle = t.marker;
+      next();
+      return { kind: 'var', name: t.value, marker: t.marker };
+    }
     if (t.type === 'word' && t.upper === 'TRUE') { next(); return { kind: 'literal', value: true }; }
     if (t.type === 'word' && t.upper === 'FALSE') { next(); return { kind: 'literal', value: false }; }
     if (t.type === 'word' && t.upper === 'NULL') { next(); return { kind: 'literal', value: null }; }
@@ -1030,6 +1055,7 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
       return { kind: 'like', expr: left, pattern, escape, negated, caseInsensitive };
     }
     if (eatWord('RLIKE') || eatWord('REGEXP')) {
+      if (ontologyFunctions) bad('sql-unsupported-function', 'RLIKE and REGEXP operators are unsupported in Ontology SQL');
       const pattern = parseAddSub(depth + 1);
       return { kind: 'rlike', expr: left, pattern, negated };
     }
@@ -1412,7 +1438,8 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
       } else if (typeTok.type === 'ident' || typeTok.type === 'rid') {
         const objectType = parseIdent(true);
         declares.push({ kind: 'objectSet', name, objectType });
-      } else if (typeTok.type === 'word' && DECLARE_SCALAR_TYPES.has(typeTok.upper)) {
+      } else if (typeTok.type === 'word' && (DECLARE_SCALAR_TYPES.has(typeTok.upper)
+          || (dialect === 'palantir' && ['STRUCT', 'ARRAY', 'MAP'].includes(typeTok.upper) && isPunc('<', 1)))) {
         const dataType = parseTypeSpec();
         let defaultExpr = null;
         if (isPunc('=')) {

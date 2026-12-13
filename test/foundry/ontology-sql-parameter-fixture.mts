@@ -68,6 +68,55 @@ export async function assertOntologySqlParameterTransport(call: Call, extensions
     const arrays = await read('SELECT SIZE(ARRAY(1,2)) AS n, CARDINALITY(ARRAY(3)) AS m', {});
     assert.deepEqual(arrays.rows, [{ n: 2, m: 1 }]);
   }
+  const limits = await read('SELECT CAST(-32768 AS SHORT) AS low, 32767::SHORT AS high, CAST(NULL AS SHORT) AS empty', {});
+  assert.deepEqual(limits.schema.map(field => field.type), ['Int16', 'Int16', 'Int16']);
+  assert.deepEqual(limits.rows, [{ low: -32768, high: 32767, empty: null }]);
+  for (const value of [-32769, 32768]) {
+    await assert.rejects(call(`SELECT CAST(${value} AS SHORT)`, {}), { errorName: 'OntologyQueryFailed' });
+  }
+
+  const typed = 'STRUCT<Total:DECIMAL(24,4), `At UTC`: TIMESTAMP, Samples:ARRAY<SHORT>>';
+  const structSql = `SELECT CAST(? AS ${typed}) AS result, CAST(NULL AS ${typed}) AS empty`;
+  const binding: Bindings = { parameters: { type: 'unnamedParameterValues', values: [structure] } };
+  const converted = await read(structSql, binding);
+  assert.deepEqual(converted.rows, [{ result: { Total: amount, 'At UTC': timestamp, Samples: [7, null] }, empty: null }]);
+  for (const field of converted.schema) {
+    assert.equal(field.type, 'Struct');
+    assert.deepEqual(field.children.map(({ name, type }: { name: string; type: string }) => [name, type]), [
+      ['Total', 'Decimal'], ['At UTC', 'TimestampMicrosecond'], ['Samples', 'List'],
+    ]);
+    assert.equal(field.children[2].children[0].type, 'Int16');
+  }
+  assert.equal((await read(structSql, { ...binding, dryRun: true })).rowCount, 0);
+  const deeper = await read("SELECT CAST(NAMED_STRUCT('v', NAMED_STRUCT('s', '123')) AS STRUCT<X:STRUCT<Y:SHORT>>) AS item", {});
+  assert.deepEqual(deeper.rows, [{ item: { X: { Y: 123 } } }]);
+  await assert.rejects(call("SELECT CAST(NAMED_STRUCT('n', '32768') AS STRUCT<n:SHORT>)", {}),
+    { errorName: 'OntologyQueryFailed' });
+  const nested = await read(`SELECT CAST(ARRAY(:entry, NULL) AS ARRAY<${typed}>) AS items`, named);
+  assert.deepEqual(nested.rows, [{ items: [converted.rows[0].result, null] }]);
+  const rename = await read("SELECT CAST(NAMED_STRUCT('a', '7', 'b', 'hi') AS STRUCT<n:SHORT, txt: STRING>) AS pair", {});
+  assert.deepEqual(rename.rows, [{ pair: { n: 7, txt: 'hi' } }]);
+  for (const dryRun of [false, true]) {
+    for (const target of ['STRUCT<x:INT>', 'STRUCT<x:INT,X:INT,v:INT>', 'STRUCT<Bad INT>', 'STRUCT<>']) {
+      await assert.rejects(call(`SELECT CAST(:entry AS ${target})`, { ...named, dryRun }), { statusCode: 400 }, target);
+    }
+    await assert.rejects(call('SELECT CAST(ARRAY(:entry) AS ARRAY<STRUCT<Only:SHORT>>)', { ...named, dryRun }),
+      { statusCode: 400 });
+    await assert.rejects(call('SELECT CAST(? AS STRUCT<a:INT,b:INT,c:INT>), :other', { ...binding, dryRun }),
+      { errorName: 'QueryParseError' });
+    if (!extensions) {
+      for (const sql of [
+        "SELECT 'a' RLIKE 'a'", "SELECT 'a' NOT REGEXP 'x'", "SELECT 'a' REGEXP 'a'", "SELECT 'a' NOT RLIKE 'x'",
+        "SELECT CAST('a' AS BINARY)", 'SELECT NULL::MAP<STRING,INT>',
+        'SELECT CAST(NULL AS STRUCT<entry:ARRAY<BINARY>>)', 'SELECT CAST(NULL AS ARRAY<MAP<INT,INT>>)',
+      ]) await assert.rejects(call(sql, { dryRun }), { errorName: 'OntologyQueryFailed' }, sql);
+    }
+  }
+  if (extensions) {
+    const regexp = await read("SELECT 'ab' RLIKE '^a' AS yes, 'ab' NOT REGEXP '^a' AS no, LENGTH(CAST('abc' AS BINARY)) AS n", {});
+    assert.deepEqual(regexp.rows, [{ yes: true, no: false, n: 3 }]);
+  }
+
   const lookup = extensions ? "ELEMENT_AT(:lookup, 'entry')" : ":lookup['entry']";
   const sql = `SELECT (:entry).amount + 0.1250 AS total, ${lookup} AS smallest`;
   const projected = await read(sql, named);
