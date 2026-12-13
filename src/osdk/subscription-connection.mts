@@ -216,3 +216,33 @@ export class SubscriptionConnection extends EventTarget implements SdkConnection
     this.#socket?.close();
   }
 }
+
+const ontologyRid = /^ri\.[A-Za-z0-9._-]+$/;
+
+export function subscriptionBase(baseUrl: string, ontology: string | Promise<string>) {
+  const base = new URL(baseUrl);
+  const local = ['127.0.0.1', '[::1]', 'localhost'].includes(base.hostname);
+  if (typeof ontology === 'string' && !ontologyRid.test(ontology)) throw new TypeError('Invalid ontology RID');
+  if (base.username || base.password || base.search || base.hash ||
+      !(base.protocol === 'https:' || (local && base.protocol === 'http:'))) {
+    throw new TypeError('Expected an HTTPS or loopback HTTP stack URL without credentials, query or fragment');
+  }
+  if (!base.pathname.endsWith('/')) base.pathname += '/';
+  return base;
+}
+
+// Acquire a token only for the selected candidate. In 2.105.0 a rejection
+// before the socket is constructed escapes the SDK's reconnect promise.
+export function objectConnection(baseUrl: string, ontology: string | Promise<string>, tokenProvider: () => Promise<string>) {
+  return new SubscriptionConnection(async active => {
+    const base = subscriptionBase(baseUrl, ontology);
+    const rid = await ontology;
+    if (!ontologyRid.test(rid)) throw new Error();
+    if (!active()) return;
+    const url = new URL('api/v2/ontologySubscriptions/ontologies/' + rid + '/streamSubscriptions', base);
+    url.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:';
+    const token = await tokenProvider();
+    if (!token) throw new Error();
+    return [url, ['Bearer-' + token]];
+  });
+}

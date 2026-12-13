@@ -291,15 +291,20 @@ for (const [format, sdk] of [
     assert.deepEqual(sockets, []);
   });
 
-  for (const reconnect of [false, true]) {
-    test(format + (reconnect ? ' reconnect' : ' initial') + ' denial never reports a peer open', { timeout: 15000 }, async t => {
+  for (const reconnect of [false, true]) for (const fault of ['denial', 'provider rejection']) {
+    test(format + (reconnect ? ' reconnect' : ' initial') + ' ' + fault + ' never reports a peer open', { timeout: 15000 }, async t => {
       const first = await fixture(t);
       let credential = reconnect ? first.token : 'denied';
       let calls = 0;
-      const client = sdk.createClient(first.server.url, first.model.rid, async () => ++calls === 1 ? first.token : credential);
+      const client = sdk.createClient(first.server.url, first.model.rid, async () => {
+        if (++calls === 1) return first.token; // object metadata
+        if (fault === 'provider rejection' && credential === 'denied') throw new Error('private token details');
+        return credential;
+      });
       const item = client(probe);
       function watch(key: string) {
         const log: unknown[] = [];
+        const failures: unknown[] = [];
         const ready = Promise.withResolvers<void>();
         const failed = Promise.withResolvers<void>();
         const listener = Object.freeze({
@@ -308,13 +313,17 @@ for (const [format, sdk] of [
             onError(event: { type: string }) { log.push(event.type); },
             onClose(event: { code: number }) { log.push(event.code); },
           }),
-          onError(event: { subscriptionClosed: boolean }) { log.push(event.subscriptionClosed); failed.resolve(); },
+          onError(event: { subscriptionClosed: boolean; error: unknown }) {
+            failures.push(event.error);
+            log.push(event.subscriptionClosed);
+            failed.resolve();
+          },
           onSuccessfulSubscription() { log.push('ready'); ready.resolve(); },
           onOutOfDate() { log.push('refresh'); },
         });
         const sub = item.where({ itemId: { $eq: key } }).subscribe(listener);
         t.after(() => sub.unsubscribe());
-        return { log, sub, ready: ready.promise, failed: failed.promise };
+        return { log, failures, sub, ready: ready.promise, failed: failed.promise };
       }
       const a = watch('a');
       const b = watch('b');
@@ -330,7 +339,8 @@ for (const [format, sdk] of [
       }
       await Promise.all([a.failed, b.failed]);
       assert.deepEqual(current.sockets, []);
-      for (const { log } of [a, b]) {
+      for (const { log, failures } of [a, b]) {
+        assert.deepEqual(failures, [[{ error: 'SubscriptionConnectionFailed', args: [] }]]);
         assert.deepEqual(log.slice(-3), ['error', 1006, true]);
         assert.deepEqual(log.filter(x => typeof x === 'string'), reconnect ? ['open', 'ready', 'error'] : ['error']);
       }
@@ -338,6 +348,7 @@ for (const [format, sdk] of [
       const retry = watch('retry');
       await retry.ready;
       assert.deepEqual(retry.log, ['open', 'ready']);
+      assert.equal(a.failures.length + b.failures.length, 2);
       assert.deepEqual(cancelled.log, []);
       assert.deepEqual(current.sockets, ['streamSubscriptions']);
     });

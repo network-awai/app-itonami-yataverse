@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 
-test('the packed Node preload works under node_modules before either SDK build loads', { timeout: 30000 }, async t => {
+test('the packed Node preload works under node_modules before either SDK build loads', { timeout: 45000 }, async t => {
   // Pack in isolation so the test neither writes a bundle to the checkout nor
   // succeeds because of an old bundle left by an earlier pack.
   const root = join(import.meta.dirname, '../..');
@@ -42,5 +42,32 @@ test('the packed Node preload works under node_modules before either SDK build l
     assert.equal(transport, (await import('${entry}')).default);
     const outside = createRequire(sdk.resolve('isomorphic-ws/package.json'));
     assert.equal(outside('isomorphic-ws'), outside('ws'));
+
+    // 2.105.0 uses a lifecycle facade as well as the transport. Neither the
+    // facade nor its connection factory may load TypeScript from node_modules.
+    const { __EXPERIMENTAL__NOT_SUPPORTED_YET__subscribeToNoTypeObjectSet: untyped } = await import('@osdk/api/unstable');
+    for (const sdk of [await import('osdk-client-2105'), require('osdk-client-2105')]) {
+      let calls = 0;
+      const client = sdk.createClient('http://127.0.0.1', 'ri.example', async () => {
+        calls++;
+        throw new Error('private token details');
+      });
+      const log = [];
+      const failed = Promise.withResolvers();
+      const sub = client(untyped).subscribeToNoTypeObjectSet('ri.example.set', {
+        EXPERIMENTAL__websocketLifecycleCbs: {
+          onOpen() { log.push('open'); },
+          onError() { log.push('error'); },
+          onClose(event) { log.push(event.code); },
+        },
+        onError(event) { failed.resolve(event); },
+      });
+      assert.deepEqual(await failed.promise, {
+        subscriptionClosed: true, error: [{ error: 'SubscriptionConnectionFailed', args: [] }],
+      });
+      await sub.unsubscribe();
+      assert.deepEqual(log, ['error', 1006]);
+      assert.equal(calls, 1);
+    }
   `], { cwd: dir });
 });

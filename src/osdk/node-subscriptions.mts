@@ -4,7 +4,7 @@
 // while CONNECTING emits an unhandled 'error' in ws. Use Node's WebSocket
 // (the browser transport contract) for subscription modules in ESM and the SDK's CJS build.
 // This affects every matching client loaded in this process, including aliases.
-import { SubscriptionConnection } from './subscription-connection.mts';
+import { objectConnection, SubscriptionConnection, withSubscriptionLifecycle } from './subscription-connection.mts';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { registerHooks } from 'node:module';
@@ -14,6 +14,10 @@ if (typeof globalThis.WebSocket !== 'function') throw new Error('OSDK subscripti
 // The SDK only needs the ready-state constants, events, send and close.
 // Defer network I/O until it has chosen a candidate and attached listeners.
 class SubscriptionSocket extends SubscriptionConnection {
+  // The generated SDK facades load this same constructor in source and
+  // single-file packages, including when require() uses module.exports.
+  static readonly withSubscriptionLifecycle = withSubscriptionLifecycle;
+  static readonly objectConnection = objectConnection;
   static readonly CONNECTING = WebSocket.CONNECTING;
   static readonly OPEN = WebSocket.OPEN;
   static readonly CLOSING = WebSocket.CLOSING;
@@ -48,7 +52,7 @@ function subscriptionModule(parent: string): boolean {
 // Keep both public entry paths resolvable on disk. The wrapper re-exports
 // the original SDK from the same directory with its own dependency graph.
 const originals = new Map<string, string>();
-const adapter = new URL('./subscription-connection.mts', import.meta.url);
+const adapter = new URL(import.meta.url);
 function originalUrl(url: string) {
   return url.replace(/\/(?:index|internal)\.(c?js)$/, '/yataverse-original.$1');
 }
@@ -67,11 +71,14 @@ function lifecycleFacade(url: string) {
   }
   // The hydration functions return a set directly, bypassing client(type).
   // Wrap the functions so their return values keep the SDK's set identity.
+  // Resolve the factory from the caller's own 2.105.0 installation. It
+  // shares the original object-set registry even for aliased SDK packages.
+  const factory = './public/unstable-do-not-use.' + entry[2];
   const wrappers = internal ? [
     ['hydrateObjectSetFromRid', 'withSubscriptionLifecycle(sdk.hydrateObjectSetFromRid)'],
     ['hydrateObjectSetFromObjectRids', 'withSubscriptionLifecycle(sdk.hydrateObjectSetFromObjectRids)'],
   ] : [
-    ['createClient', '(...args) => withSubscriptionLifecycle(sdk.createClient(...args))'],
+    ['createClient', '(...args) => withSubscriptionLifecycle(createClientWithSubscriptionConnection(() => objectConnection(...args), ...args))'],
     ['withScenario', '(...args) => withSubscriptionLifecycle(sdk.withScenario(...args))'],
     ['createScenario', 'async (...args) => withSubscriptionLifecycle(await sdk.createScenario(...args))'],
   ];
@@ -82,7 +89,8 @@ function lifecycleFacade(url: string) {
       format: 'commonjs',
       source: `
         const sdk = require('yataverse:original-client');
-        const { withSubscriptionLifecycle } = require(${JSON.stringify(fileURLToPath(adapter))});
+        ${internal ? '' : "const { createClientWithSubscriptionConnection } = require(" + JSON.stringify(factory) + ");"}
+        const { withSubscriptionLifecycle, objectConnection } = require(${JSON.stringify(fileURLToPath(adapter))});
         const properties = Object.getOwnPropertyDescriptors(sdk);
         ${overrides}
         module.exports = Object.defineProperties({}, properties);
@@ -95,7 +103,9 @@ function lifecycleFacade(url: string) {
     source: `
       export * from 'yataverse:original-client';
       import * as sdk from 'yataverse:original-client';
-      import { withSubscriptionLifecycle } from ${JSON.stringify(adapter.href)};
+      ${internal ? '' : "import { createClientWithSubscriptionConnection } from " + JSON.stringify(factory) + ";"}
+      import Socket from ${JSON.stringify(adapter.href)};
+      const { withSubscriptionLifecycle, objectConnection } = Socket;
       ${exports}
     `,
   };
