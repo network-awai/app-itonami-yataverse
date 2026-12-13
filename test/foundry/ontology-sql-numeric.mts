@@ -11,6 +11,45 @@ export async function assertOntologySqlNumeric(call: Call) {
     const { schema, rows } = decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
     return { types: schema.map(field => field.type), rows };
   };
+  // For two distinct observations the population deviation is half
+  // their distance. The sample deviation is sqrt(2) times that value.
+  const deviation = 'SELECT stddev(x) AS sd, stddev_samp(x) AS sample, stddev_pop(x) AS pop FROM ';
+  const doubles = ['Float64', 'Float64', 'Float64'];
+  const pair = async (source: string, expected: number, options?: Bindings) => {
+    const { types, rows } = await read(deviation + source, options);
+    assert.deepEqual(types, doubles);
+    assert.equal(rows.length, 1);
+    for (const [key, factor] of [['sd', Math.SQRT2], ['sample', Math.SQRT2], ['pop', 1]] as const) {
+      const value = rows[0][key];
+      assert.ok(typeof value === 'number' && Math.abs(value - expected * factor) <= 4 * Number.EPSILON * expected,
+        key + ' expected ' + expected * factor + ', got ' + String(value));
+    }
+  };
+  await pair('VALUES (?), (?), (NULL) AS t(x)', 0.5, {
+    parameters: { type: 'unnamedParameterValues', values: [
+      { type: 'long', value: '9223372036854775806' }, { type: 'long', value: '9223372036854775807' },
+    ] },
+  });
+  await pair(`VALUES (CAST('99999999999999999999.000000000000000001' AS DECIMAL(38,18))),
+    (CAST('99999999999999999999.000000000000000003' AS DECIMAL(38,18))) AS t(x)`, 1e-18);
+  for (const [x, y, expected] of [
+    ['10000000000000000', '10000000000000002', 1],
+    ['-1e300', '1e300', 1e300], ['-1e-300', '1e-300', 1e-300], ['1e308', '1e308', 0],
+  ] as const) {
+    await pair(`VALUES (CAST('${x}' AS DOUBLE)), (CAST('${y}' AS DOUBLE)) AS t(x)`, expected);
+  }
+  const grouped = `VALUES (1, CAST('9007199254740992' AS BIGINT)), (1, CAST('9007199254740993' AS BIGINT)),
+    (1, CAST('9007199254740993' AS BIGINT)), (1, NULL), (2, 0), (3, NULL) AS v(k,x)`;
+  assert.deepEqual(await read(deviation.replaceAll('(x)', '(DISTINCT x)') + grouped + ' GROUP BY k ORDER BY k'), {
+    types: doubles, rows: [
+      { sd: Math.SQRT1_2, sample: Math.SQRT1_2, pop: 0.5 },
+      { sd: null, sample: null, pop: 0 }, { sd: null, sample: null, pop: null },
+    ],
+  });
+  assert.deepEqual(await read(deviation + grouped + ' WHERE FALSE'), {
+    types: doubles, rows: [{ sd: null, sample: null, pop: null }],
+  });
+
   const next = '9007199254740993';
   assert.deepEqual(await read(`SELECT round(?, 0) AS exact, ceil(?) AS ceiling, floor(-?) AS floored,
     round(CAST(-25 AS BIGINT), -1) AS tens, round(-2.5D, 0) AS halves, round(-12.35D, 1) AS negative,

@@ -1024,6 +1024,60 @@ export function valueDedupeKey(v: unknown) {
   return `${typeof v}:${String(v)}`;
 }
 
+// For DECIMAL and integer inputs, keep the variance numerator exact. The
+// difference between adjacent BIGINTs can disappear in a double conversion.
+function deviation(values: unknown[], population: boolean, stddev: boolean): number | null {
+  const present = values.filter(v => v != null);
+  if (present.length === 0 || (!population && present.length < 2)) return null;
+  if (present.every(v => v instanceof SqlDecimal || typeof v === 'bigint' || Number.isSafeInteger(v))) {
+    let scale = 0;
+    for (const value of present) {
+      if (value instanceof SqlDecimal) scale = Math.max(scale, value.type.scale);
+    }
+    let sum = 0n;
+    let squares = 0n;
+    for (const value of present) {
+      const coefficient = value instanceof SqlDecimal ? value.coefficient : BigInt(value as number | bigint);
+      const places = scale - (value instanceof SqlDecimal ? value.type.scale : 0);
+      const x = places ? coefficient * 10n ** BigInt(places) : coefficient;
+      sum += x;
+      squares += x * x;
+    }
+    const count = BigInt(present.length);
+    const numerator = count * squares - sum * sum;
+    const denominator = count * (population ? count : count - 1n) * 10n ** BigInt(2 * scale);
+    const variance = Number(numerator) / Number(denominator);
+    return stddev ? Math.sqrt(variance) : variance;
+  }
+
+  // Center before summation, then work in units of the spread. For inputs
+  // spanning zero even max - min can overflow, so use zero as the origin.
+  const numbers: number[] = [];
+  let low = Infinity;
+  let high = -Infinity;
+  for (const value of present) {
+    const x = Number(value);
+    if (!Number.isFinite(x)) continue;
+    numbers.push(x);
+    low = Math.min(low, x);
+    high = Math.max(high, x);
+  }
+  if (!numbers.length || (!population && numbers.length < 2)) return null;
+  if (low === high) return 0;
+  const origin = low < 0 && high > 0 ? 0 : low;
+  const spread = Math.max(origin - low, high - origin);
+  let sum = 0;
+  for (let i = 0; i < numbers.length; i++) {
+    numbers[i] = (numbers[i] - origin) / spread;
+    sum += numbers[i];
+  }
+  const mean = sum / numbers.length;
+  let squares = 0;
+  for (const x of numbers) squares += (x - mean) ** 2;
+  const variance = squares / (population ? numbers.length : numbers.length - 1);
+  return stddev ? Math.sqrt(variance) * spread : variance * spread * spread;
+}
+
 export function evalExtendedAggregate(fn, values, distinct, extraArgs, compareValues, ErrorCtor) {
   let vals = values;
   if (distinct) {
@@ -1066,31 +1120,8 @@ export function evalExtendedAggregate(fn, values, distinct, extraArgs, compareVa
     case 'STDDEV_POP':
     case 'VARIANCE':
     case 'VAR_SAMP':
-    case 'VAR_POP': {
-      const nums = [];
-      let sum = 0;
-      for (let i = 0; i < vals.length; i++) {
-        const v = vals[i];
-        if (v === null || v === undefined) continue;
-        const num = typeof v === 'number' ? v : Number(v);
-        if (Number.isFinite(num)) {
-          nums.push(num);
-          sum += num;
-        }
-      }
-      const isPop = fn === 'STDDEV_POP' || fn === 'VAR_POP';
-      const isStd = fn === 'STDDEV' || fn === 'STDDEV_SAMP' || fn === 'STDDEV_POP';
-      if (nums.length === 0) return null;
-      if (!isPop && nums.length < 2) return null;
-      const mean = sum / nums.length;
-      let sumSq = 0;
-      for (let i = 0; i < nums.length; i++) {
-        const d = nums[i] - mean;
-        sumSq += d * d;
-      }
-      const variance = sumSq / (isPop ? nums.length : nums.length - 1);
-      return isStd ? Math.sqrt(variance) : variance;
-    }
+    case 'VAR_POP':
+      return deviation(vals, fn === 'STDDEV_POP' || fn === 'VAR_POP', fn.startsWith('STDDEV'));
     case 'PERCENTILE':
     case 'APPROX_PERCENTILE': {
       const nums = [];
