@@ -13,6 +13,7 @@ import { datasetSqlTable } from '../../src/foundry-dataset-tables.mts';
 import { fromMakerIr } from '../../src/osdk/model.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { assertOntologySqlCalendar } from '../foundry/ontology-sql-calendar.mts';
+import { assertOntologySqlStrings } from '../foundry/ontology-sql-strings.mts';
 import { assertOntologySqlMediaNegotiation, assertOntologySqlParameterTransport } from '../foundry/ontology-sql-parameter-fixture.mts';
 import { deleteProbe } from './load.mts';
 
@@ -1067,6 +1068,14 @@ test('Dataset SQL compares and groups independently stored binary values by cont
     [{ bytes: 3, text: '夏' }]);
 });
 
+test('Ontology SQL keeps no-capture regex defaults separate across cached dialects', () => {
+  const snapshot = buildOntologySnapshot({ id: 'regex-dialect', objectTypes: [], connectors: [], facts: [] });
+  const sql = "SELECT regexp_extract('hello123', '[0-9]+') AS digits, regexp_extract('hello123', '[0-9]+', 1) AS explicitGroup";
+  assert.deepEqual(executeSql(snapshot, sql).rows, [{ digits: '', explicitGroup: '' }]);
+  assert.deepEqual(executeSql(snapshot, sql, { dialect: 'palantir' }).rows, [{ digits: '123', explicitGroup: '' }]);
+  assert.deepEqual(executeSql(snapshot, sql).rows, [{ digits: '', explicitGroup: '' }]);
+});
+
 test('Ontology SQL preserves the official SDK parameter types over loopback HTTP', async t => {
   const model = deleteProbe();
   const token = randomBytes(32).toString('base64url');
@@ -1076,6 +1085,8 @@ test('Ontology SQL preserves the official SDK parameter types over loopback HTTP
   await assertOntologySqlParameterTransport((query, options) =>
     SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...options }, { preview: true }));
   await assertOntologySqlCalendar((query, options) =>
+    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...options }, { preview: true }));
+  await assertOntologySqlStrings((query, options) =>
     SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...options }, { preview: true }));
   await assertOntologySqlMediaNegotiation((accept, query) => fetch(`${server.url}api/v2/sqlQueries/executeOntology?preview=true`, {
     method: 'POST',

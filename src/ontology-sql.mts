@@ -124,6 +124,10 @@ const WRITE_OR_DDL_KEYWORDS = new Set([
 const ONTOLOGY_SINGLE_INPUT_AGGREGATES = new Set([
   'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'STDDEV', 'STDDEV_SAMP', 'STDDEV_POP',
 ]);
+const PALANTIR_STRING_ARITY = new Map([
+  ['LOWER', 1], ['UPPER', 1], ['LENGTH', 1], ['CHAR_LENGTH', 1], ['CHARACTER_LENGTH', 1],
+  ['CONTAINS', 2], ['STARTSWITH', 2], ['REGEXP_REPLACE', 3],
+]);
 const CALENDAR_ARITY = new Map([
   ['CURRENT_TIMESTAMP', 0], ['CURRENT_DATE', 0],
   ['YEAR', 1], ['MONTH', 1], ['DAY', 1], ['QUARTER', 1],
@@ -870,12 +874,18 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
             bad('sql-syntax-error', `${fn}() requires exactly 1 argument`);
           }
           if (dialect === 'palantir') {
+            if ((fn === 'REPLACE' || fn === 'REGEXP_EXTRACT') && (args.length < 2 || args.length > 3)) {
+              bad('sql-syntax-error', fn + '() requires 2 or 3 arguments');
+            }
+            if (fn === 'REGEXP_EXTRACT' && args.length === 2) {
+              return { kind: 'call', fn, args, matchWithoutCaptures: true };
+            }
             if (fn === 'MOD' && args.length !== 2) bad('sql-syntax-error', 'MOD() requires exactly 2 arguments');
             if (fn === 'ROUND' && (args.length < 1 || args.length > 2)) {
               bad('sql-syntax-error', 'ROUND() requires 1 or 2 arguments');
             }
           }
-          const arity = CALENDAR_ARITY.get(fn);
+          const arity = CALENDAR_ARITY.get(fn) ?? (dialect === 'palantir' ? PALANTIR_STRING_ARITY.get(fn) : undefined);
           if (arity !== undefined && arity !== args.length) {
             bad('sql-syntax-error', fn + '() requires exactly ' + arity + (arity === 1 ? ' argument' : ' arguments'));
           }
@@ -2050,7 +2060,8 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
         evalArgs[i] = value;
       }
       const value = evalScalarFunction(expr.fn, evalArgs, compareValues, SqlError,
-        ctx?.limits?.maxOutputBytes ?? DEFAULT_SQL_LIMITS.maxOutputBytes, expr.sourceType ?? expr.sourceElementType);
+        ctx?.limits?.maxOutputBytes ?? DEFAULT_SQL_LIMITS.maxOutputBytes, expr.sourceType ?? expr.sourceElementType,
+        expr.matchWithoutCaptures);
       return checkSqlInteger(value, expr.paginationType, expr.fn);
     }
     case 'agg': {

@@ -445,7 +445,8 @@ function toFiniteNumber(v) {
 
 // --- Scalar Function Evaluator ---
 
-export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutputBytes, sourceType?: SqlArrowType) {
+export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutputBytes, sourceType?: SqlArrowType,
+  matchWithoutCaptures = false) {
   const n = args.length;
   switch (fn) {
     // --- General / Null handling ---
@@ -649,6 +650,9 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
       const re = compileBoundedRegex(String(args[1]), ErrorCtor);
       const match = re.exec(String(args[0]));
       if (!match) return '';
+      // Foundry documents regexp_extract('hello123', '[0-9]+') without a capture.
+      // A group that did not participate still occupies a slot and must stay empty.
+      if (matchWithoutCaptures && match.length === 1) return match[0];
       return idx < match.length && match[idx] !== undefined ? match[idx] : '';
     }
     case 'REGEXP_REPLACE': {
