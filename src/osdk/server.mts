@@ -144,6 +144,9 @@ export interface OsdkServer {
 }
 
 const MAX_BODY_BYTES = 1024 * 1024;
+// Local snapshot budget, separate from the wire limit. A snapshot can hold
+// both the original row and its projection even for a refreshable delta.
+const SUBSCRIPTION_LIMITS = { maxMembers: 10_000, maxBytes: 2 * MAX_BODY_BYTES };
 const LOOPBACK = '127.0.0.1';
 const API = '/api/v2/';
 
@@ -1672,7 +1675,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   const sockets = new Map<WebSocket, Map<string, Subscription>>();
 
   const membership = (store: OntologyStore, result: ReturnType<typeof evaluate>, fields: ReturnType<typeof subscriptionFields>) =>
-    captureObjectMembership(viewOf(store).model, result, fields, options.timeSeriesByModel?.get(store.model.id));
+    captureObjectMembership(viewOf(store).model, result, fields, options.timeSeriesByModel?.get(store.model.id), SUBSCRIPTION_LIMITS);
 
   function broadcastChanges(store: OntologyStore, changes: Change[]): void {
     // A branch follows the latest commit. Share its projection only within this broadcast.
@@ -1697,9 +1700,14 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             change = diffObjectMembership(sub.members, next);
             for (const peer of peers) if (peer.kind === 'objects') peer.members = next;
           }
-        } catch {
-          socket.close(1013, reason);
-          continue;
+        } catch (error) {
+          if (!(error instanceof StoreError) || error.errorName !== 'SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED') {
+            socket.close(1013, reason);
+            continue;
+          }
+          // Duplicate listeners share a snapshot, but each has a distinct ID.
+          for (const peer of peers) subs.delete(peer.id);
+          change = { type: 'subscriptionClosed', cause: { type: 'error', error: error.errorName, args: [] } };
         }
         if (!change) continue;
         for (const { id } of peers) {
@@ -1787,7 +1795,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
               }
               const requestKey = subscriptionKey([selector, selected, item.selectedObjects, [...new Set(item.linkTypes)].sort()]);
               return register(requestKey, prior => prior ?? ({
-                ...createLinkSubscription(randomUUID(), scopedStore, viewOf(scopedStore).model, item, ctxFor(scopedStore, branch)),
+                ...createLinkSubscription(randomUUID(), scopedStore, viewOf(scopedStore).model, item, ctxFor(scopedStore, branch), SUBSCRIPTION_LIMITS),
                 requestKey, branch,
               }));
             }

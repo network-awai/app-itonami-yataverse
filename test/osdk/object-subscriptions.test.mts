@@ -543,3 +543,100 @@ test('RID-only reference subscription projects identity across entry, edit and e
     store.commit([{ type: 'modifyObject', objectType: item.apiName, primaryKey: 'common', values: { label } }]);
   });
 });
+
+const capacityError = { error: 'SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED', args: [] };
+
+for (const stream of ['streamSubscriptions', 'linkTypeSubscriptions']) {
+  test(stream + ' isolates subscription memory overflow and permits recovery', { timeout: 10000 }, async t => {
+    const { server, model, token, store } = await branchFixture();
+    t.after(() => server.close());
+    const url = 'ws://127.0.0.1:' + server.port + '/api/v2/ontologySubscriptions/ontologies/' + model.rid + '/' + stream;
+    const socket = new WebSocket(url, ['Bearer-' + token]);
+    t.after(() => socket.terminate());
+    const messages = on(socket, 'message', { close: ['close'] });
+    const receive = async () => JSON.parse(String((await messages.next()).value?.[0]));
+    await once(socket, 'open');
+    const request = (parentId: string) => stream === 'linkTypeSubscriptions'
+      ? { selectedObjects: [{ objectType: 'ProbeParent', primaryKey: { parentId } }], linkTypes: ['items'] }
+      : { objectSet: { type: 'filter', objectSet: { type: 'base', objectType: item.apiName },
+        where: { type: 'eq', field: 'parentId', value: parentId } } };
+    const subscribe = async (...parents: string[]) => {
+      const id = randomUUID();
+      socket.send(JSON.stringify({ id, requests: parents.map(request) }));
+      const response = await receive();
+      assert.equal(response.type, 'subscribeResponses');
+      assert.equal(response.id, id);
+      return response.responses;
+    };
+    const [first, second, peer] = await subscribe('p', 'p', 'q');
+    for (const response of [first, second, peer]) assert.equal(response.type, 'success');
+    assert.notEqual(first.id, second.id);
+    const objectType = item.apiName;
+    // The UTF-8 bytes cross the budget even though the character count fits.
+    const keys = Array.from({ length: 600 }, (_, index) => '界'.repeat(640) + index);
+    store.commit([
+      ...keys.map(itemId => ({ type: 'addObject' as const, objectType, row: { itemId, parentId: 'p' } })),
+      { type: 'addObject', objectType, row: { itemId: 'ok', parentId: 'q' } },
+    ]);
+    for (const { id } of [first, second]) {
+      const closed = await receive();
+      assert.equal(closed.type, 'subscriptionClosed');
+      assert.deepEqual(closed, { type: 'subscriptionClosed', id, cause: { type: 'error', ...capacityError } });
+    }
+    const change = await receive();
+    assert.equal(change.type, stream === 'linkTypeSubscriptions' ? 'updates' : 'objectSetChanged');
+    assert.equal(change.id, peer.id);
+    assert.equal(change.updates.length, 1);
+    assert.deepEqual(await subscribe('p', 'q'), [{ type: 'error', errors: [capacityError] }, peer]);
+    store.commit(keys.map(primaryKey => ({ type: 'deleteObject' as const, objectType, primaryKey })));
+    const [resumed, retained] = await subscribe('p', 'q');
+    assert.deepEqual(retained, peer);
+    assert.equal(resumed.type, 'success');
+    assert.ok(![first.id, second.id, peer.id].includes(resumed.id));
+  });
+}
+
+test('stock OSDK receives a terminal subscription memory error after activation', { timeout: 8000 }, async t => {
+  const { server, model, token, store } = await branchFixture();
+  t.after(() => server.close());
+  const sdk = await import('osdk-client-2105');
+  const client = sdk.createClient(server.url, model.rid, async () => token);
+  const ready = Promise.withResolvers<void>();
+  const event = Promise.withResolvers<unknown>();
+  const watch = client(item).subscribe({
+    onSuccessfulSubscription: ready.resolve,
+    onChange: () => event.resolve('update'),
+    onOutOfDate: () => event.resolve('outOfDate'),
+    onError: error => { ready.reject(error); event.resolve(error); },
+  });
+  try {
+    await ready.promise;
+    store.commit([{ type: 'modifyObject', objectType: item.apiName, primaryKey: 'a', values: { label: '界'.repeat(370000) } }]);
+    assert.deepEqual(await event.promise, { subscriptionClosed: true, error: { type: 'error', ...capacityError } });
+  } finally {
+    await watch.unsubscribe();
+  }
+});
+
+test('subscription memory accepts 10000 members and rejects 10001 even with small keys', { timeout: 10000 }, async t => {
+  const { server, model, token, store } = await branchFixture();
+  t.after(() => server.close());
+  const objectType = item.apiName;
+  store.replaceAll({ ProbeItem: Array.from({ length: 10_000 }, (_, index) => ({ itemId: String(index) })) });
+  const url = 'ws://127.0.0.1:' + server.port + '/api/v2/ontologySubscriptions/ontologies/' + model.rid + '/streamSubscriptions';
+  const socket = new WebSocket(url, ['Bearer-' + token]);
+  t.after(() => socket.terminate());
+  const messages = on(socket, 'message', { close: ['close'] });
+  const receive = async () => JSON.parse(String((await messages.next()).value?.[0]));
+  await once(socket, 'open');
+  const send = () => socket.send(JSON.stringify({
+    id: randomUUID(), requests: [{ objectSet: { type: 'base', objectType }, propertySet: [] }],
+  }));
+  send();
+  const [accepted] = (await receive()).responses;
+  assert.equal(accepted.type, 'success');
+  store.commit([{ type: 'addObject', objectType, row: { itemId: 'next' } }]);
+  assert.deepEqual(await receive(), { type: 'subscriptionClosed', id: accepted.id, cause: { type: 'error', ...capacityError } });
+  send();
+  assert.deepEqual((await receive()).responses, [{ type: 'error', errors: [capacityError] }]);
+});

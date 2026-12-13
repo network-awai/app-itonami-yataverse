@@ -34,7 +34,7 @@ const bad = () => new StoreError(400, 'INVALID_ARGUMENT', 'InvalidLinkSubscripti
 const tooLarge = () => new StoreError(400, 'INVALID_ARGUMENT', 'SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
 const encoder = new TextEncoder();
 
-function selectLinks(store: ReadOntologyStore, visible: OntologyModel, request: Record<string, unknown>, max = Infinity) {
+function selectLinks(store: ReadOntologyStore, visible: OntologyModel, request: Record<string, unknown>, max: number) {
   if (!Array.isArray(request?.selectedObjects) || request.selectedObjects.length === 0
       || !Array.isArray(request.linkTypes) || request.linkTypes.length === 0
       || request.linkTypes.some((name) => typeof name !== 'string')) throw bad();
@@ -67,7 +67,7 @@ function selectLinks(store: ReadOntologyStore, visible: OntologyModel, request: 
 
 function membership(
   { store, followLink }: Pick<EvalContext, 'store' | 'followLink'>, visible: OntologyModel, selections: Selection[],
-  limits?: MembershipLimits,
+  limits: MembershipLimits,
 ): LinkMembership {
   const edges: LinkMembership = new Map();
   let bytes = 0;
@@ -84,14 +84,12 @@ function membership(
         linkedSide: { objectType: link.targetType, primaryKey: { [targetPk]: targetKey } },
         linkType: link.apiName,
       };
-      if (limits) {
-        bytes += encoder.encode(key).byteLength + encoder.encode(JSON.stringify(edge)).byteLength;
-        if (edges.size >= limits.maxMembers || bytes > limits.maxBytes) throw tooLarge();
-      }
+      bytes += encoder.encode(key).byteLength + encoder.encode(JSON.stringify(edge)).byteLength;
+      if (edges.size >= limits.maxMembers || bytes > limits.maxBytes) throw tooLarge();
       edges.set(key, edge);
     }
   }
-  limits?.onBytes?.(bytes);
+  limits.onBytes?.(bytes);
   return edges;
 }
 
@@ -112,18 +110,19 @@ export function diffLinkMembership(previous: LinkMembership, next: LinkMembershi
 
 export function createLinkSubscription(
   id: string, store: OntologyStore, visible: OntologyModel, request: Record<string, unknown>, context: EvalContext,
+  limits: MembershipLimits,
 ): LinkSubscription {
-  const selections = selectLinks(store, visible, request);
+  const selections = selectLinks(store, visible, request, limits.maxMembers);
   const independent = selections.some(({ link }) => link.pairSide);
   const observedTypes = new Set(selections.flatMap(({ link }) => [link.sourceType, link.targetType]));
-  let previous = membership(context, visible, selections);
+  let previous = membership(context, visible, selections, limits);
   return {
     kind: 'links',
     id,
     store,
     changes(changes, current) {
       if (!independent && !changes.some((change) => observedTypes.has(change.objectType))) return [];
-      const next = membership(current, visible, selections);
+      const next = membership(current, visible, selections, limits);
       const updates = diffLinkMembership(previous, next);
       previous = next;
       return updates;
