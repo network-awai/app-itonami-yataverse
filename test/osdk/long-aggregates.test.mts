@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { aggregate } from '../../src/osdk/query.mts';
+import { aggregate, evaluateObjectSet, validateFilterFields } from '../../src/osdk/query.mts';
 import { longExpression } from '../../src/osdk/long-calculations.mts';
+import { OntologyStore } from '../../src/osdk/store.mts';
 import { deleteProbe } from './load.mts';
 
 const type = 'ProbeItem';
@@ -44,6 +45,65 @@ test('long groups use numeric metric order before limiting and exact floor for n
   assert.deepEqual(fixed([max, min], 10), ['-9223372036854775810', '9223372036854775800']);
   assert.deepEqual(fixed([-1, 0, 1, null], 0.3), ['-1.2', '0', '0.9']);
   assert.deepEqual(fixed([bigger, '-' + bigger], 0.5), ['-' + bigger, bigger]);
+});
+
+test('long predicates validate the whole condition before PK lookup, including misses', () => {
+  const schema = deleteProbe();
+  const item = schema.objectTypes[type];
+  item.properties.itemId.dataType = { type: 'long' };
+  item.properties.weight.dataType = { type: 'long' };
+  const store = new OntologyStore(schema);
+  store.replaceAll({ ProbeItem: [{ itemId: bigger, weight: smaller, label: 'one', parentId: 'a' }] });
+  let scans = 0;
+  const all = store.all.bind(store);
+  store.all = name => { scans++; return all(name); };
+  const load = (where: object) => evaluateObjectSet({
+    type: 'filter', objectSet: { type: 'base', objectType: type }, where,
+  }, { store, temporary: new Map() }).hits;
+  const eq = (value: string | number) => ({ type: 'eq', field: 'itemId', value });
+  const invalid = { status: 400, errorCode: 'INVALID_ARGUMENT', errorName: 'InvalidPropertyFilterValue' };
+  assert.equal(load(eq(bigger)).length, 1);
+  assert.equal(load(eq(smaller)).length, 0);
+  for (const value of [2 ** 53, -(2 ** 53), '9223372036854775808', '-9223372036854775809', '1e10', 'abc']) {
+    assert.throws(() => load(eq(value)), invalid);
+    assert.throws(() => load({ type: 'and', value: [eq(0), { type: 'gt', field: 'weight', value }] }), invalid);
+  }
+  assert.equal(scans, 0);
+  assert.throws(() => load({ type: 'or', value: [eq(bigger), eq(2 ** 53)] }), invalid);
+  assert.throws(() => load({ type: 'not', value: eq(2 ** 53) }), invalid);
+  assert.throws(() => load({ type: 'in', field: 'weight', value: [smaller, 2 ** 53] }), invalid);
+  assert.equal(load({ type: 'in', field: 'weight', value: [] }).length, 1);
+  assert.equal(load({ type: 'gt', field: 'weight', value: 99.5 }).length, 1);
+  store.replaceAll({ ProbeItem: [] });
+  assert.throws(() => load({ type: 'lte', field: 'weight', value: 2 ** 53 }), invalid);
+});
+
+test('collection and struct filters validate long operands against the element type', () => {
+  const item = deleteProbe().objectTypes[type];
+  const long = { type: 'long' };
+  item.properties.ids = { dataType: { type: 'array', subType: long } };
+  item.properties.address = { dataType: { type: 'struct', structFieldTypes: [{ apiName: 'code', rid: 'code', typeClasses: [], dataType: long }] } };
+  for (const clause of [
+    { type: 'contains', field: 'ids' }, { type: 'eq', field: 'ids' },
+    { type: 'gte', propertyIdentifier: { type: 'structField', propertyApiName: 'address', structFieldApiName: 'code' } },
+  ]) {
+    validateFilterFields({ ...clause, value: max }, item);
+    assert.throws(() => validateFilterFields({ ...clause, value: 2 ** 53 }, item),
+      { errorName: 'InvalidPropertyFilterValue' });
+  }
+  validateFilterFields({ type: 'eq', field: 'label', value: '99999999999999999999' }, item);
+  item.properties.weight.dataType = { type: 'double' };
+  validateFilterFields({ type: 'gt', field: 'weight', value: 2 ** 53 }, item);
+});
+
+test('long range bounds are checked even for empty input and unreachable buckets', () => {
+  const ranges = (values: unknown[], startValue: unknown) => run(values, [{ type: 'count' }],
+    [{ type: 'ranges', field: 'weight', ranges: [{ endValue: 0 }, { startValue }] }]);
+  for (const values of [[], [-1], [bigger]]) {
+    assert.throws(() => ranges(values, 2 ** 53), { errorName: 'InvalidPropertyFilterValue' });
+  }
+  assert.equal(ranges([smaller, bigger], bigger).data[0].metrics[0].value, 1);
+  assert.equal(ranges([smaller, bigger], 99.5).data[0].metrics[0].value, 2);
 });
 
 test('derived long operations stay in range or fail explicitly', () => {

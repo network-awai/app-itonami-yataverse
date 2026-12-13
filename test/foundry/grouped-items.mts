@@ -39,6 +39,15 @@ export async function assertGroupedItems(platform: ReturnType<typeof createPlatf
     }
   }
 
+  for (const value of [2 ** 53, '9223372036854775808']) {
+    await assert.rejects(OntologyObjectSets.load(platform, ontology, {
+      objectSet: { type: 'filter', objectSet, where: { type: 'in', field: 'units', value: ['2', value] } },
+      select: ['itemId'], selectV2: [],
+    }), { statusCode: 400, errorName: 'InvalidPropertyFilterValue' });
+    await assert.rejects(run([{ type: 'ranges', field: 'units', ranges: [{ startValue: value, endValue: '9223372036854775807' }] }]),
+      { statusCode: 400, errorName: 'InvalidPropertyFilterValue' });
+  }
+
   const metrics = await OntologyObjectSets.aggregate(platform, ontology, {
     objectSet, groupBy: [parent], aggregation: [
       { type: 'sum', name: 'sum', field: 'units' },

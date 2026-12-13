@@ -127,6 +127,19 @@ function fieldOf(clause: Json, type: ObjectTypeModel, resolve?: typeof localFiel
   throw bad('MissingFilterField', { type: clause.type });
 }
 
+// Fractional numeric cutoffs (e.g. id > 2.5) can be compared directly to
+// bigint. Unsafe integer numbers, however, may already identify another row.
+function longBound(value: unknown): bigint | number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value)) return value;
+  return parseInt64(value);
+}
+
+function validateLongBound(value: unknown, property: string, propertyFilter: string): void {
+  if (value != null && longBound(value) === undefined) {
+    throw bad('InvalidPropertyFilterValue', { property, propertyFilter, propertyFilterValue: value, expectedType: 'long' });
+  }
+}
+
 export function comparable(a: unknown, b: unknown, dataType?: string): [number | string | bigint, number | string | bigint] {
   if (dataType === 'timestamp') {
     const lhs = parseSqlTimestamp(a);
@@ -135,8 +148,9 @@ export function comparable(a: unknown, b: unknown, dataType?: string): [number |
   }
   if (dataType === 'long') {
     const lhs = parseInt64(a);
-    const rhs = parseInt64(b);
+    const rhs = longBound(b);
     if (lhs !== undefined && rhs !== undefined) return [lhs, rhs];
+    if (a != null && b != null) throw bad('InvalidPropertyValue', { expectedType: 'long' });
   }
   if (typeof a === 'number' && typeof b === 'number') return [a, b];
   if (typeof a === 'string' && typeof b === 'string') {
@@ -215,6 +229,16 @@ function matchesPropertyValue(where: Json, actual: unknown, dataType: WireDataTy
     return false;
   }
   const value = where.value;
+  // Schema validation calls this with an empty row. Check every operand
+  // before an IN match, a boolean short circuit or a missing PK can hide it.
+  if (actual === undefined) {
+    if (propertyType === 'long' && where.type === 'in' && Array.isArray(value)) {
+      for (const operand of value) validateLongBound(operand, field, where.type);
+    } else if ((propertyType === 'long' && ['eq', 'gt', 'gte', 'lt', 'lte'].includes(where.type))
+        || (propertyType === 'array' && where.type === 'contains' && (dataType.subType as WireDataType | undefined)?.type === 'long')) {
+      validateLongBound(value, field, where.type);
+    }
+  }
   if (isTermSearch(where.type)) {
     const analyzer = where.analyzerSelection;
     if (analyzer !== undefined && analyzer !== 'BASE_ANALYZER') {
@@ -312,7 +336,8 @@ function tryPkFastPath(
 ): { types: Set<string>; hits: Hit[] } | null {
   const type = store.type(typeName);
   const extracted = extractPkEqValue(where, type);
-  if (!extracted.found) return null;
+  if (!extracted.found || !where) return null;
+  validateFilterFields(where, type);
   const rawVal = extracted.value;
   if (rawVal === undefined) return { types: new Set([typeName]), hits: [] };
   const pkProp = type.properties[type.primaryKey];
@@ -355,7 +380,7 @@ export function validateFilterFields(where: Json, type: ObjectTypeModel, resolve
     for (const child of where.value) validateFilterFields(child, type, resolve);
   } else if (where.type === 'not') {
     validateFilterFields(where.value, type, resolve);
-  } else matches(where, {}, type, resolve);
+  } else matches(where, Object.create(null), type, resolve);
 }
 
 function requiresFilterTypeValidation(where: Json | undefined, depth = 0): boolean {
@@ -446,7 +471,7 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
       const inner = evaluateObjectSet(objectSet.objectSet, ctx, depth + 1);
       const scope = inner.scope;
       if (scope) validateFilterFields(objectSet.where, objectSetType(scope.type, inner), interfaceFieldName);
-      else if (validateTypes || ctx.validateFilterSchema || inner.derivedProperties) {
+      else {
         for (const type of inner.types) validateFilterFields(objectSet.where, objectSetType(store.type(type), inner));
       }
       const filterTypes = new Map<string, ObjectTypeModel>();
@@ -804,6 +829,12 @@ export function aggregate(result: ObjectSetResult, model: OntologyModel, body: J
     for (const spec of aggregations) if (spec.type !== 'count') aggregationField(spec, type);
     for (const spec of groupBy) {
       const property = aggregationField(spec, type);
+      if (spec.type === 'ranges' && type.properties[property].dataType.type === 'long') {
+        for (const range of spec.ranges ?? []) {
+          validateLongBound(range.startValue, property, 'ranges');
+          validateLongBound(range.endValue, property, 'ranges');
+        }
+      }
       if (spec.type === 'duration') {
         if (!validAggregationDuration(spec)) throw bad('InvalidAggregationDuration', { property });
         const kind = type.properties[property].dataType.type;
