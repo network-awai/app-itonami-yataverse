@@ -21,7 +21,6 @@
 
 import crypto from 'node:crypto';
 import { parseCid, CODEC_DAG_CBOR, SHA2_256 } from '../../src/cid.mts';
-import { MAX_INTERFACE_SCAN_ROWS } from './foundry-saved-links.mts';
 import { verifyWritableBlock } from '../../src/block.mts';
 import { DagCborError } from '../../src/dag-cbor.mts';
 import { CarError } from '../../src/car.mts';
@@ -82,9 +81,8 @@ export const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({
   // Deployment-pinned object snapshots may carry a large RDF projection.
   // The block budget excludes bounded CAR framing for encrypted reads.
   objectPayload: Object.freeze({
-    // Source rows and per-page size are independent. Do not admit more
-    // objects than the authenticated Foundry scan can traverse.
-    maxOntologyFacts: MAX_INTERFACE_SCAN_ROWS,
+    // Bound decoded source facts independently of per-query work.
+    maxOntologyFacts: 100_000,
     maxBytes: ONTOLOGY_LIMITS.maxBytes,
     maxQuads: ONTOLOGY_LIMITS.maxQuads,
     framingBytes: 4096,

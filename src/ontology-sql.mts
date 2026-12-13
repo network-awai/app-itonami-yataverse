@@ -4085,6 +4085,14 @@ function executeSelectNode(ast, ctx, preserveColumnPositions: boolean) {
     return finish([], []);
   }
 
+  // Only a top-level physical object table can use the pinned source
+  // allowance. CTEs, joins, repeated probes and row expansion stay metered.
+  const sourceScan = ast === ctx.rootSelect && plan.isSingleTable && !hasDerived
+    && !ast.ctes?.length && plan.baseScan.table.ontologyKind === 'objectType'
+    && plan.baseScan.table.rows.length > limits.maxScanRows
+    && plan.baseScan.table.rows.length <= ctx.verifiedSourceRows;
+  const tickBase = sourceScan ? ctx.sourceMeter(plan.baseScan.table.rows.length) : tickScan;
+
   // --- Fast Path: Index-Order Scan for unfiltered single-table ORDER BY col LIMIT K ---
   if (plan.sort.strategy === 'index-order') {
     const orderedRows = executeIndexOrderScan(
@@ -4094,7 +4102,7 @@ function executeSelectNode(ast, ctx, preserveColumnPositions: boolean) {
       plan.limit,
       plan.offset,
       visible,
-      tickScan,
+      tickBase,
       checkTimeout,
     );
     if (orderedRows !== null) {
@@ -4120,7 +4128,7 @@ function executeSelectNode(ast, ctx, preserveColumnPositions: boolean) {
     && plan.limit !== null;
   const baseMaxCollect = canEarlyLimit ? (plan.limit + plan.offset) : Infinity;
 
-  const baseRows = executeTableScan(plan.baseScan, visible, tickScan, checkTimeout, baseMaxCollect, evalCtx);
+  const baseRows = executeTableScan(plan.baseScan, visible, tickBase, checkTimeout, baseMaxCollect, evalCtx);
   checkTimeoutNow();
 
   let working;
@@ -4535,7 +4543,11 @@ function resolveLimitsAndValidate(snapshot, opts) {
   if (opts.timeoutMs !== undefined) {
     limits.timeoutMs = clampLimit(opts.timeoutMs, limits.timeoutMs, hardCaps.timeoutMs, 'timeoutMs', SqlError);
   }
-  return { limits, dialect };
+  // Only the Foundry adapter supplies this bound after verifying the CAR.
+  const verifiedSourceRows = dialect === 'palantir' && opts.maxScanRows === undefined
+    && opts.limits?.maxScanRows === undefined && !opts.materializeTableProviders
+    && Number.isSafeInteger(opts.verifiedSourceRows) ? opts.verifiedSourceRows : 0;
+  return { limits, dialect, verifiedSourceRows };
 }
 
 /**
@@ -4681,7 +4693,7 @@ export function sqlJsonRows(rows: Record<string, unknown>[]): Record<string, unk
  */
 export function executeSql(snapshot, sql, opts = {}) {
   const statementTime = new Date();
-  const { limits, dialect } = resolveLimitsAndValidate(snapshot, opts);
+  const { limits, dialect, verifiedSourceRows } = resolveLimitsAndValidate(snapshot, opts);
   const rawAst = parseSql(sql, { maxQueryBytes: limits.maxQueryBytes, dialect });
   const deadline = performance.now() + limits.timeoutMs;
   const checkTimeoutNow = () => {
@@ -4751,7 +4763,17 @@ export function executeSql(snapshot, sql, opts = {}) {
     ...ast,
     limit: Math.min(ast.limit ?? Infinity, opts.resultRowLimit, Math.max(0, limits.maxResultRows - (ast.offset ?? 0))),
   };
-  const { columns, rows, columnTypes } = executeQueryNode(cappedAst, ctx);
+  // Never derive this allowance from the SQL request or from an untrusted
+  // table provider. Keep caller-specified scan limits authoritative.
+  let sourceScanned = 0;
+  const sourceMeter = (size: number) => (count = 1) => {
+    const fromSource = Math.min(count, size - sourceScanned);
+    sourceScanned += fromSource;
+    if (count > fromSource) tickScan(count - fromSource);
+  };
+  const { columns, rows, columnTypes } = executeQueryNode(cappedAst, {
+    ...ctx, rootSelect: cappedAst, sourceMeter, verifiedSourceRows,
+  });
   checkTimeoutNow();
 
   const outputBytes = Buffer.byteLength(stringifySqlJson(rows), 'utf8');
@@ -4767,7 +4789,7 @@ export function executeSql(snapshot, sql, opts = {}) {
     rows: opts.describeResult || opts.preserveBigInt ? rows : sqlJsonRows(rows),
     ...((opts.describeResult || opts.preserveBigInt) && columnTypes ? { columnTypes } : {}),
     rowCount: rows.length,
-    scannedRows,
+    scannedRows: scannedRows + sourceScanned,
     readOnly: true,
     limits,
   };

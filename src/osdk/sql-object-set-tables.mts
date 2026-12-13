@@ -1,3 +1,4 @@
+import type { OrderedHits } from './object-set-reads.mts';
 import { LinkPairs, pairTable, type LinkPair } from './link-pairs.mts';
 import { declaredColumnTypes, type SqlArrowType } from '../ontology-sql-types.mts';
 import { interfaceRow, type InterfaceScope } from './interface-sets.mts';
@@ -39,6 +40,7 @@ export function sqlObjectSetView(
   context: EvalContext;
   sourceTable: (type: string) => SqlTable;
   sqlRow: (row: Row) => Row;
+  orderedBase: (name: string, orderBy?: { fields?: { field: string; direction?: string }[] }) => OrderedHits | undefined;
 } {
   const modelStore = new OntologyStore(model);
   const index = new Map<string, Map<string, Row>>();
@@ -52,18 +54,62 @@ export function sqlObjectSetView(
     return table;
   };
 
-  function load(typeName: string): Map<string, Row> {
-    let rows = index.get(typeName);
-    if (rows) return rows;
+  function projector(typeName: string) {
     const type = modelStore.type(typeName);
     const table = sourceTable(typeName);
     const columns = Object.keys(type.properties).map((key) => [
       key, table.columnMap.get(key.toLowerCase()) ?? table.columnMap.get(key.replace(/[./-]/g, '_').toLowerCase()),
     ] as const);
+    function project(row: Row): Row {
+      const projected = Object.fromEntries(columns.flatMap(([key, column]) => {
+        const value = column && Object.hasOwn(row, column) ? row[column] : undefined;
+        return value == null ? [] : [[key, value]];
+      }));
+      originals.set(projected, row);
+      return projected;
+    }
+    return { type, table, project };
+  }
+
+  // Unfiltered concrete types are commonly stored in string primary-key
+  // order. Check the entire key sequence, including off-page rows, before
+  // using offsets. Overlays, invalid keys and alternate orders fall back
+  // to the normal typed store and sort.
+  const orderedBase: ReturnType<typeof sqlObjectSetView>['orderedBase'] = (name, orderBy) => {
+    const { type, table, project } = projector(name);
+    const key = type.primaryKey;
+    const column = table.columnMap.get(key.toLowerCase()) ?? table.columnMap.get(key.replace(/[./-]/g, '_').toLowerCase());
+    const fields = orderBy?.fields ?? [];
+    if (!column || column !== table.pkColumn || type.properties[key]?.dataType.type !== 'string'
+        || fields.length > 1 || (fields.length && fields[0].field.split('.').pop() !== key)) return;
+    const { rows } = table;
+    let previous: string | undefined;
+    for (const row of rows) {
+      const value = row[column];
+      if (!Object.hasOwn(row, column) || typeof value !== 'string'
+          || (previous !== undefined && value <= previous)) return;
+      previous = value;
+    }
+    const descending = String(fields[0]?.direction).toLowerCase() === 'desc';
+    function *range(start: number, end: number) {
+      for (let i = start; i < end && i < rows.length; i++) {
+        yield { type: name, row: project(rows[descending ? rows.length - 1 - i : i]) };
+      }
+    }
+    return {
+      length: rows.length,
+      slice: (start, end) => Array.from(range(start, end)),
+      [Symbol.iterator]: () => range(0, rows.length),
+    };
+  };
+
+  function load(typeName: string): Map<string, Row> {
+    let rows = index.get(typeName);
+    if (rows) return rows;
+    const { type, table, project } = projector(typeName);
     rows = new Map();
     for (const row of table.rows) {
-      const projected = Object.fromEntries(columns.flatMap(([key, column]) =>
-        column && Object.hasOwn(row, column) && row[column] != null ? [[key, row[column]]] : []));
+      const projected = project(row);
       // CAR fact identifiers are serialized as strings. Read the key in the declared OSDK type.
       let key: unknown;
       try { key = modelStore.primaryKey(typeName, projected[type.primaryKey]); } catch { /* invalid stored key */ }
@@ -73,7 +119,6 @@ export function sqlObjectSetView(
       }
       projected[type.primaryKey] = key;
       rows.set(id, projected);
-      originals.set(projected, row);
     }
     index.set(typeName, rows);
     return rows;
@@ -105,7 +150,7 @@ export function sqlObjectSetView(
         get: (type, pk) => load(type).get(pkKey(pk)),
       },
     },
-    sourceTable,
+    sourceTable, orderedBase,
     sqlRow: row => originals.get(row)!,
   };
 }

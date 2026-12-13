@@ -73,9 +73,13 @@ export function selection(model: OntologyModel, types: Iterable<string>, body: J
   return names;
 }
 
+/** A source whose primary keys and requested order have already been checked. */
+export type OrderedHits = Iterable<Hit> & { length: number; slice(start: number, end: number): Hit[] };
+type PageInput = Omit<ObjectSetResult, 'hits'> & { hits: Hit[] | OrderedHits };
+
 export function loadObjectsPage(
-  model: OntologyModel, { types, hits, scope, includeAllBaseObjectProperties, derivedProperties, hasRelevance }: ObjectSetResult,
-  body: Json, pagination: ObjectSetPagination, operation: ObjectSetPage, materialize = false, lookupMarkings?: PropertyMarkingLookup,
+  model: OntologyModel, { types, hits, scope, includeAllBaseObjectProperties, derivedProperties, hasRelevance }: PageInput,
+  body: Json, pagination: ObjectSetPagination, operation: ObjectSetPage, materialize = false, lookupMarkings?: PropertyMarkingLookup, snapshotByteLimit?: number,
 ): Json & { data: Json[] } {
   const carriesPropertySecurities = operation === 'loadObjects' || operation === 'loadObjectsMultipleObjectTypes';
   const loadSecurities = body.loadPropertySecurities === true;
@@ -109,7 +113,7 @@ export function loadObjectsPage(
     }
   }
   const includeScore = hasRelevance && body.orderBy?.orderType === 'relevance' && !body.orderBy?.fields?.length;
-  const sorted = order(hits, model, body.orderBy?.orderType === 'relevance' && !includeScore ? undefined : body.orderBy, scope, derivedProperties);
+  const sorted = !Array.isArray(hits) ? hits : order(hits, model, body.orderBy?.orderType === 'relevance' && !includeScore ? undefined : body.orderBy, scope, derivedProperties);
   const live = typeof pagination !== 'string';
   const path = live ? pagination.previousPath : pagination;
   const select = projections.values().next().value?.select;
@@ -120,7 +124,7 @@ export function loadObjectsPage(
     previousContext.push(body.selectV2 ?? [], body.defaultLoadLevel ?? null);
   }
   const context = live ? ['objectSet', pagination.requestKey] : previousContext;
-  const result = materialize ? { data: sorted }
+  const result = materialize ? { data: sorted, nextPageToken: undefined }
     : page(sorted, body.pageSize, body.pageToken, context, live ? previousContext : undefined);
   const excludeRid = body.excludeRid === true;
   const project = (hit: Hit, indices?: Map<string, number>): Json => {
@@ -161,7 +165,7 @@ export function loadObjectsPage(
     const type = model.objectTypes[hit.type];
     const sourceIndices = new Map<string, number>();
     return security.secure(project(hit, sourceIndices), hit, type.primaryKey, type.titleProperty, sourceIndices);
-  } : project, materialize);
+  } : project, materialize, snapshotByteLimit);
   const out: Json & { data: Json[] } = { data, totalCount: String(sorted.length) };
   if (result.nextPageToken) out.nextPageToken = result.nextPageToken;
   if (carriesPropertySecurities) out.propertySecurities = security?.securities ?? [];

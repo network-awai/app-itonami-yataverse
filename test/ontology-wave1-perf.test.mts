@@ -624,3 +624,164 @@ test('incremental object admission checks the complete source before exposing an
   }), /maxFacts/);
   assert.throws(() => verifyOntologySnapshot(withFacts('bad'), { limits }), /invalid-facts-block/);
 });
+
+function scanFixture() {
+  return buildOntologySnapshot({
+    id: 'source-scan', connectors: [{ id: 's', objectType: 'Screen' }],
+    objectTypes: [{ id: 'Screen', key: ['id'], attributes: { id: 'string', label: 'string' } }],
+    facts: ['b', 'c', 'a'].map(id => ({ connectorId: 's', id, label: id.toUpperCase() })),
+  });
+}
+
+test('one verified source scan keeps SQL visibility, filters, nested and requested budgets', () => {
+  const snapshot = scanFixture();
+  const query = 'SELECT COUNT(*) AS n FROM Screen';
+  const opts = { dialect: 'palantir', hardLimits: { maxScanRows: 2 }, verifiedSourceRows: 3 };
+  const run = (sql = query, input = opts) => executeSql(snapshot, sql, input);
+  const failure = { code: 'scan-limit-exceeded' };
+  assert.throws(() => run(query, { ...opts, verifiedSourceRows: 2 }), failure);
+  assert.throws(() => executeSql(snapshot, query, { ...opts, maxScanRows: 2 }), failure);
+  assert.throws(() => executeSql(snapshot, query, { ...opts, limits: { maxScanRows: 2 } }), failure);
+  assert.throws(() => run(query, { ...opts, dialect: 'yataverse' }), failure);
+  assert.throws(() => run('SELECT COUNT(*) AS n FROM Screen a CROSS JOIN Screen b'), failure);
+  assert.throws(() => run('WITH src AS (SELECT id FROM Screen) SELECT COUNT(*) AS n FROM src'), failure);
+  const result = run();
+  assert.equal(result.scannedRows, 3);
+  assert.equal(Number(result.rows[0].n), 3);
+  assert.equal(Number(run(query + " WHERE label <> 'B'").rows[0].n), 2);
+  assert.equal(Number(executeSql(snapshot, query, { ...opts, allowedSources: [] }).rows[0].n), 0);
+  assert.deepEqual(run('SELECT id FROM Screen ORDER BY id DESC LIMIT 2').rows, [{ id: 'c' }, { id: 'b' }]);
+});
+
+test('ordered CAR pages validate off-page keys and only project requested rows', async () => {
+  const { carObjectSetSchema } = await import('../src/osdk/car-object-sets.mts');
+  const { loadObjectsPage } = await import('../src/osdk/object-set-reads.mts');
+  const snapshot = scanFixture();
+  const schema = carObjectSetSchema({
+    apiName: 'Scan', displayName: 'Scan', description: '', rid: 'ri.ontology.main.ontology.scan',
+  }, snapshot.registry, 2);
+  const tables = snapshot.tables;
+  const table = tables.get('screen');
+  assert.ok(table);
+  const view = schema.view(tables, true, 3);
+  let projections = 0;
+  for (const row of table.rows) {
+    const label = row.label;
+    Object.defineProperty(row, 'label', { enumerable: true, get() { projections++; return label; } });
+  }
+  const orderBy = { fields: [{ field: 'id', direction: 'desc' }] };
+  const hits = view.orderedBase('Screen', orderBy);
+  assert.ok(hits);
+  assert.equal(projections, 0);
+  const result = { types: new Set(['Screen']), hits };
+  const read = (pageToken?: string) => loadObjectsPage(schema.model, result, {
+    objectSet: { type: 'base', objectType: 'Screen' }, orderBy, pageSize: 1, pageToken, excludeRid: true,
+  }, '/page', 'loadObjects');
+  const first = read();
+  assert.equal(first.totalCount, '3');
+  assert.equal(first.data[0].label, 'C');
+  assert.ok(first.nextPageToken);
+  const perRow = projections;
+  assert.equal(perRow, 1);
+  const middle = read(first.nextPageToken);
+  assert.equal(middle.data[0].label, 'B');
+  assert.equal(projections, 2 * perRow);
+  assert.equal(read(middle.nextPageToken).data[0].label, 'A');
+  assert.equal(projections, 3 * perRow);
+  assert.throws(() => read('invalid'), { errorName: 'InvalidPageToken' });
+  assert.equal(projections, 3 * perRow);
+  assert.equal(view.orderedBase('Screen', { fields: [{ field: 'label' }] }), undefined);
+  assert.throws(() => schema.view(tables, true).orderedBase('Screen'), { errorName: 'ObjectSetScanLimitExceeded' });
+  assert.equal(schema.view(tables, true, 3).context.store.all('Screen').length, 3);
+  assert.throws(() => view.context.store.all('Screen'), { errorName: 'ObjectSetScanLimitExceeded' });
+  assert.throws(() => schema.view(tables, true).context.store.all('Screen'), { errorName: 'ObjectSetScanLimitExceeded' });
+  table.rows.reverse();
+  assert.equal(view.orderedBase('Screen'), undefined);
+  table.rows.reverse();
+  table.rows[2].id = 'b';
+  assert.equal(view.orderedBase('Screen'), undefined);
+  assert.throws(() => schema.view(tables, true, 3).context.store.all('Screen'), {
+    errorName: 'InvalidSqlObjectSetPrimaryKey',
+  });
+});
+
+test('encrypted snapshot pages only open authorized ranges and publish the manifest last', async () => {
+  const { workerSnapshotPages } = await import('../worker/src/foundry-snapshot-pages.mts');
+  const { readSnapshotPage, SNAPSHOT_PAGE_TTL_MS } = await import('../src/osdk/object-set-snapshot.mts');
+  const records = new Map<string, Uint8Array>();
+  const gets: string[] = [];
+  const charged: number[] = [];
+  const storage = {
+    async getTemporaryObjectSet(path: string) {
+      gets.push(path);
+      const data = records.get(path);
+      return data ? new Response(new Uint8Array(data)) : new Response(null, { status: 404 });
+    },
+    async putTemporaryObjectSet(path: string, data: Uint8Array) {
+      records.set(path, data);
+      return new Response(null, { status: 201 });
+    },
+  };
+  const open = () => workerSnapshotPages(() => storage, Buffer.alloc(32, 7).toString('base64url'),
+    async (source, limit) => {
+      const bytes = new Uint8Array(await source.arrayBuffer());
+      return bytes.length <= limit ? bytes : null;
+    }, async bytes => { charged.push(bytes); });
+  const payload = '密'.repeat(16 * 1024);
+  const data = Array.from({ length: 128 }, (_, id) => ({ id, payload }));
+  let now = 1;
+  let allowed = true;
+  let builds = 0;
+  const fetchPage = (pageToken?: string, user = 'reader') => readSnapshotPage({
+    body: { pageSize: 36, pageToken, snapshot: true }, scope: [user], now: () => now, store: open(),
+    materialize() { builds++; return { result: { data, totalCount: '128' }, cids: ['pinned'] }; },
+    async authorize(cids) {
+      assert.deepEqual(cids, ['pinned']);
+      if (!allowed) throw new Error('revoked');
+    },
+  });
+  const first = await fetchPage();
+  assert.deepEqual(first.data, data.slice(0, 36));
+  const [partA, partB, manifest] = records.keys();
+  assert.equal(records.size, 3);
+  assert.equal(partA, manifest + '/0');
+  assert.ok(partB.startsWith(manifest + '/'));
+  assert.deepEqual(charged, [...records.values()].map(bytes => bytes.length));
+  assert.ok(charged.every(size => size < 6 * 1024 * 1024));
+  const token = first.nextPageToken;
+  assert.ok(token);
+  allowed = false;
+  await assert.rejects(fetchPage(token), /revoked/);
+  await assert.rejects(fetchPage(token, 'other'), { errorName: 'InvalidPageToken' });
+  assert.deepEqual(gets.splice(0), [manifest, manifest]);
+  allowed = true;
+  const second = await fetchPage(token);
+  assert.deepEqual(gets.splice(0), [manifest, partA]);
+  assert.deepEqual(second.data, data.slice(36, 72));
+  const third = await fetchPage(second.nextPageToken);
+  assert.deepEqual(gets.splice(0), [manifest, partA, partB]);
+  assert.deepEqual(third.data, data.slice(72, 108));
+  const last = await fetchPage(third.nextPageToken);
+  assert.deepEqual(gets.splice(0), [manifest, partB]);
+  assert.equal(last.nextPageToken, undefined);
+  assert.deepEqual(last.data, data.slice(108));
+  const original = records.get(partB)!;
+  records.set(partB, records.get(partA)!);
+  await assert.rejects(fetchPage(third.nextPageToken), { errorName: 'SnapshotPaginationUnavailable' });
+  records.delete(partB);
+  await assert.rejects(fetchPage(third.nextPageToken), { errorName: 'ConsistentSnapshotError' });
+  records.set(partB, original);
+  now += SNAPSHOT_PAGE_TTL_MS;
+  await assert.rejects(fetchPage(token), { errorName: 'ConsistentSnapshotError' });
+  assert.equal(builds, 1);
+  records.clear();
+  let writes = 0;
+  const put = storage.putTemporaryObjectSet;
+  storage.putTemporaryObjectSet = async (key, bytes) => {
+    if (++writes === 2) return new Response(null, { status: 503 });
+    return put(key, bytes);
+  };
+  await assert.rejects(fetchPage(), { errorName: 'SnapshotPaginationUnavailable' });
+  assert.equal(writes, 2);
+  assert.deepEqual([...records.keys()].map(key => key.split('/').length), [3]);
+});

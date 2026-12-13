@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { page } from './query.mts';
+import { pageRange } from './query.mts';
 import { remapPropertySecurities } from './property-security.mts';
 import { StoreError } from './store.mts';
 
@@ -13,8 +13,11 @@ export type PageSnapshot = {
   cids: string[];
   result: SnapshotResult;
 };
+type StoredSnapshot = PageSnapshot & {
+  segments?: { length: number; read(start: number, end: number): Promise<Json[]> };
+};
 export type PageSnapshotStore = {
-  get: (id: string) => Promise<PageSnapshot | undefined>;
+  get: (id: string) => Promise<StoredSnapshot | undefined>;
   save: (entry: PageSnapshot) => Promise<void>;
 };
 type SnapshotOptions = {
@@ -36,11 +39,11 @@ export function staleSnapshot() {
   return new StoreError(409, 'CONFLICT', 'ConsistentSnapshotError');
 }
 
-export function projectSnapshotRows<T>(items: T[], project: (item: T) => Json, bounded: boolean): Json[] {
+export function projectSnapshotRows<T>(items: Iterable<T>, project: (item: T) => Json, bounded: boolean, maximum = MAX_SNAPSHOT_PAGE_BYTES): Json[] {
   let bytes = 0;
-  return items.map(item => {
+  return Array.from(items, item => {
     const row = project(item);
-    if (bounded && (bytes += Buffer.byteLength(JSON.stringify(row)) + 1) > MAX_SNAPSHOT_PAGE_BYTES) {
+    if (bounded && (bytes += Buffer.byteLength(JSON.stringify(row)) + 1) > maximum) {
       throw staleSnapshot();
     }
     return row;
@@ -62,14 +65,19 @@ export function pageRequestKey(scope: readonly unknown[], body: Json): string {
   return createHash('sha256').update(canonical).digest('base64url');
 }
 
-function snapshotPage(entry: PageSnapshot, pageSize: unknown, cursor?: string): SnapshotResult {
-  const result = page(entry.result.data, pageSize, cursor, [entry.id, entry.nonce, entry.requestKey]);
+async function snapshotPage(entry: StoredSnapshot, pageSize: unknown, cursor?: string,
+  authorize?: SnapshotOptions['authorize']): Promise<SnapshotResult> {
+  const range = pageRange(entry.segments?.length ?? entry.result.data.length, pageSize, cursor,
+    [entry.id, entry.nonce, entry.requestKey]);
+  await authorize?.(entry.cids);
+  const data = entry.segments ? await entry.segments.read(range.offset, range.end)
+    : entry.result.data.slice(range.offset, range.end);
   const storedSecurities = entry.result.propertySecurities;
   const projected = Array.isArray(storedSecurities) && storedSecurities.length
-    ? remapPropertySecurities(result.data, storedSecurities) : { data: result.data };
+    ? remapPropertySecurities(data, storedSecurities) : { data };
   return {
     ...entry.result, ...projected,
-    ...(result.nextPageToken ? { nextPageToken: `ys1.${entry.id}.${result.nextPageToken}` } : {}),
+    ...(range.nextPageToken ? { nextPageToken: `ys1.${entry.id}.${range.nextPageToken}` } : {}),
   };
 }
 
@@ -82,15 +90,13 @@ export async function readSnapshotPage({ body, scope, now, store, materialize, a
     const entry = await store.get(id);
     if (!entry || entry.id !== id || entry.expiresAt <= now()) throw staleSnapshot();
     if (entry.requestKey !== key) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageToken');
-    const response = snapshotPage(entry, body.pageSize, cursor);
-    await authorize?.(entry.cids);
-    return response;
+    return snapshotPage(entry, body.pageSize, cursor, authorize);
   }
   const { cids, result } = await materialize();
   const entry = {
     id: randomUUID(), nonce: randomUUID(), requestKey: key, expiresAt: now() + SNAPSHOT_PAGE_TTL_MS, cids, result,
   };
-  const response = snapshotPage(entry, body.pageSize);
+  const response = await snapshotPage(entry, body.pageSize);
   if (response.nextPageToken) await store.save(entry);
   return response;
 }

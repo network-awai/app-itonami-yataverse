@@ -57,7 +57,7 @@ export function parseOntologySqlRequest(body: unknown) {
 
 export function executeFoundryOntologySql(
   snapshot: Snapshot, request: ReturnType<typeof parseOntologySqlRequest>, hardLimits?: SqlLimits,
-  materializeTableProviders?: MaterializeSqlProviders,
+  materializeTableProviders?: MaterializeSqlProviders, verifiedSourceRows?: number,
 ): Uint8Array {
   if (request.scenarioRid !== undefined) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'scenarioRid' });
@@ -71,7 +71,7 @@ export function executeFoundryOntologySql(
     parameterTypes: request.parameterTypes,
     branch: request.branch,
     resultRowLimit: request.rowLimit ?? PALANTIR_MAX_RESULT_ROWS,
-    hardLimits,
+    hardLimits, verifiedSourceRows,
     materializeTableProviders,
     describeResult: true,
   };

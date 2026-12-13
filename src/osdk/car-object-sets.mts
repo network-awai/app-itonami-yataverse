@@ -117,7 +117,7 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
   const declarations = registryInterfaces(registry);
   const interfaces = interfaceScopes(model, declarations);
 
-  function viewTables(tables: Map<string, SqlTable>, limitReads = false) {
+  function viewTables(tables: Map<string, SqlTable>, limitReads = false, sourceRows = 0) {
     const view = sqlObjectSetView(model, tables, undefined, interfaces);
     let scannedRows = 0;
     function chargeRows(count: number) {
@@ -128,16 +128,28 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
     if (limitReads) {
       const { all, get } = view.context.store;
       const checkedTypes = new Set<string>();
-      view.context.store.all = type => {
-        chargeRows(view.sourceTable(type).rows.length);
+      // A verified CAR bounds its own source. Give each object table one
+      // pass, sharing the actual number of facts across all concrete types.
+      // Repeated reads and link traversal still spend the query budget.
+      let remaining = sourceRows > maxRows ? sourceRows : 0;
+      function readSource(type: string) {
+        const count = view.sourceTable(type).rows.length;
+        if (!checkedTypes.has(type) && count <= remaining) remaining -= count;
+        else chargeRows(count);
         checkedTypes.add(type);
+      }
+      const orderedBase = view.orderedBase;
+      view.orderedBase = (type, orderBy) => {
+        const hits = orderedBase(type, orderBy);
+        if (hits) readSource(type);
+        return hits;
+      };
+      view.context.store.all = type => {
+        readSource(type);
         return all(type);
       };
       view.context.store.get = (type, pk) => {
-        if (!checkedTypes.has(type)) {
-          chargeRows(view.sourceTable(type).rows.length);
-          checkedTypes.add(type);
-        }
+        if (!checkedTypes.has(type)) readSource(type);
         chargeRows(1);
         return get(type, pk);
       };

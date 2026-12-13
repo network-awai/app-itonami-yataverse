@@ -42,7 +42,7 @@ import { carObjectSetSchema } from '../../src/osdk/car-object-sets.mts';
 import { mergeCarLinkEdits, projectCarLinkTables, wireCarLink } from './foundry-car-link-edits.mts';
 import { objectSetRead, queryObjectSet, readAggregateObjectsRequest, readBulkObjectLinksRequest, readCountObjectsRequest, readObjectSetRequest, readSearchObjectsRequest, resolveObjectSetReferences, supportsReadQuery, usesInterfaceObjectSet, validateSearchFields } from './foundry-object-sets.mts';
 import { workerTemporaryObjectSets } from './foundry-temporary-object-sets.mts';
-import { workerSnapshotPages } from './foundry-snapshot-pages.mts';
+import { MAX_CAR_PAGE_RESULT_BYTES, workerSnapshotPages } from './foundry-snapshot-pages.mts';
 import { requirePrivateSnapshotReader, type SnapshotBranchSelection, type SnapshotScenarioSelection } from './foundry-private-snapshots.mts';
 import { accessViewRevision, matchingPrivateAccessBranch, requireUnrestrictedSnapshot } from './foundry-private-access-view.mts';
 import { SCENARIO_REVISION_FEED_PATH, workerScenarios } from './foundry-scenarios.mts';
@@ -2022,7 +2022,7 @@ function visibleSetObjects({ store }: EvalContext, objects: string[]) {
 
 function carView(ontology, scope) {
   const schema = carObjectSetSchema(ontology, branchRegistry(scope.snapshot, scope.branch), MAX_INTERFACE_SCAN_ROWS);
-  const view = schema.view(carTables(ontology, scope, schema), true);
+  const view = schema.view(carTables(ontology, scope, schema), true, scope.snapshot.facts.length);
   return scope.observe ? { ...view, context: scope.observe(view.context) } : view;
 }
 
@@ -2256,12 +2256,24 @@ function readCarObject(ontology, scope, url, pathParts, scenarioRid, body, princ
 
 async function readCarObjectSet(ontology, scope, operation, body, pagination, materialize: boolean,
   embed: QueryEmbedding, signal: AbortSignal) {
-  const { context, sourceTable, sqlRow } = carView(ontology, scope);
+  const { context, sourceTable, sqlRow, orderedBase } = carView(ontology, scope);
   const { store } = context;
   if (operation === 'loadLinksByType') {
     return loadBulkObjectLinks(store.model, store, body.objectSet.objectType, body.bulkLinks, pagination, context.followLink);
   }
   if (operation === 'searchObjects' || operation === 'aggregateObjects') validateSearchFields(store, body.objectSet);
+  const markings = scope.snapshot.propertyMarkings;
+  const pageFor = (result: Parameters<typeof loadObjectsPage>[1]) => loadObjectsPage(store.model, result, body, pagination, operation, materialize, markings && ((hit, property, element) => {
+    const column = sourceTable(hit.type).pkColumn;
+    const original = sqlRow(hit.row);
+    return column && original ? markings(hit.type, original[column], property, element) : undefined;
+  }), MAX_CAR_PAGE_RESULT_BYTES);
+  if (!scope.observe && body.objectSet.type === 'base'
+      && (operation === 'loadObjects' || operation === 'loadObjectsMultipleObjectTypes' || operation === 'loadObjectsOrInterfaces')) {
+    const name = body.objectSet.objectType;
+    const hits = orderedBase(name, body.orderBy);
+    if (hits) return pageFor({ types: new Set([name]), hits });
+  }
   await prepareTextNeighbors(body.objectSet, context, embed, signal);
   const result = evaluateObjectSet(body.objectSet, context);
   if (operation === 'countObjects') return { count: result.hits.length };
@@ -2278,12 +2290,7 @@ async function readCarObjectSet(ontology, scope, operation, body, pagination, ma
       select: Object.entries(store.model.objectTypes[typeName].properties)
         .filter(([name, property]) => !Object.hasOwn(derived, name) && property.dataType.type !== 'vector').map(([name]) => name) };
   }
-  const markings = scope.snapshot.propertyMarkings;
-  return loadObjectsPage(store.model, result, body, pagination, operation, materialize, markings && ((hit, property, element) => {
-    const column = sourceTable(hit.type).pkColumn;
-    const original = sqlRow(hit.row);
-    return column && original ? markings(hit.type, original[column], property, element) : undefined;
-  }));
+  return pageFor(result);
 }
 
 function queryTypeBranchOverlay(branch, snapshot, hasHostedQueries) {
@@ -2729,7 +2736,8 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
         tables: sqlRequest.dryRun ? ontologySqlSchemaTables(snapshot, scope.branch) : carTables(ontology, scope),
       };
     }
-    const arrow = executeFoundryOntologySql(snapshot, sqlRequest, WORKER_FOUNDRY_SQL_LIMITS, providers);
+    const arrow = executeFoundryOntologySql(snapshot, sqlRequest, WORKER_FOUNDRY_SQL_LIMITS, providers,
+      catalog || providers ? undefined : snapshot.facts.length);
     return new Response(arrow, {
       headers: {
         'content-type': foundrySqlContentType(request.headers.get('accept'), ONTOLOGY_SQL_CONTENT_TYPE),

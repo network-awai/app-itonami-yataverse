@@ -628,14 +628,21 @@ function pageWindow(rawSize: unknown, token: unknown, context: unknown, previous
   return { offset, size };
 }
 
+export function pageRange(length: number, rawSize: unknown, token: unknown, context: unknown, previousContext?: unknown) {
+  const { offset, size } = pageWindow(rawSize, token, context, previousContext);
+  const end = Math.min(offset + size, length);
+  const nextPageToken = end < length ? `y1.${end}.${tokenDigest(context, end)}` : undefined;
+  return { offset, end, nextPageToken };
+}
+
 /** Offset pagination whose tokens are bound to the request (minus the token). */
 export function page<T>(
-  items: T[], rawSize: unknown, token: unknown, context: unknown, previousContext?: unknown,
+  items: T[] | { length: number; slice(start: number, end: number): T[] },
+  rawSize: unknown, token: unknown, context: unknown, previousContext?: unknown,
 ): { data: T[]; nextPageToken?: string } {
-  const { offset, size } = pageWindow(rawSize, token, context, previousContext);
-  const data = items.slice(offset, offset + size);
-  const next = offset + size;
-  return next < items.length ? { data, nextPageToken: `y1.${next}.${tokenDigest(context, next)}` } : { data };
+  const { offset, end, nextPageToken } = pageRange(items.length, rawSize, token, context, previousContext);
+  const data = items.slice(offset, end);
+  return nextPageToken ? { data, nextPageToken } : { data };
 }
 
 /** Materialize only the requested page, including when a group spans pages. */
