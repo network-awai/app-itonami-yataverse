@@ -25,11 +25,14 @@ export const recordComponent: ActionTypeModel = {
 };
 
 export const actionTypeTest = `
-import { recordComponent, renameComponent, renameComponents } from './sdk/index.js';
+import { recordComponent, renameComponent, renameComponents, createComponent, createItem, removeComponent } from './sdk/index.js';
 const subject = { $objectType: 'ProbeParent', $primaryKey: 'a' } as const;
 const items = [{ $objectType: 'ProbeItem', $primaryKey: 'a' }] as const;
 void c(renameComponent).applyAction({ interfaceObjectToModifyParameter: subject, name: 'A' }, { $validateOnly: true });
 void c(renameComponents).applyAction({ interfaceObjectToModifyParameter: [...items, subject], name: 'B' }, { $validateOnly: true });
+void c(createComponent).applyAction({ objectTypeParameter: 'ProbeParent', key: 'a', title: 'A' }, { $validateOnly: true });
+void c(createItem).applyAction({ objectTypeParameter: 'ProbeItem', key: 'b', title: 'B' }, { $validateOnly: true });
+void c(removeComponent).applyAction({ objectToDeleteParameter: subject }, { $validateOnly: true });
 void c(recordComponent).applyAction({ id: 'one', subject, items: [...items], expected: 'Parent' }, { $validateOnly: true });
 `;
 

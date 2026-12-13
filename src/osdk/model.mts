@@ -85,21 +85,27 @@ export interface LinkActionRuleModel {
   targetParameter: string;
 }
 
-export interface ModifyInterfaceRuleModel {
-  type: 'modifyInterface';
+export interface InterfaceActionRuleModel {
+  type: 'addInterface' | 'modifyInterface' | 'deleteInterface';
   interfaceType: string;
   objectParameter: string;
   propertyValues: Record<string, ValueSource>;
 }
 
-/** Maker supports both an individual implementation and a list of implementations. */
+export type ModifyInterfaceRuleModel = InterfaceActionRuleModel & { type: 'modifyInterface' };
+
+export function isInterfaceActionRule(rule: ActionRuleModel): rule is InterfaceActionRuleModel {
+  return rule.type === 'modifyInterface' || rule.type === 'addInterface' || rule.type === 'deleteInterface';
+}
+
+/** Creation selects a type. Existing objects are referenced by typed keys. */
 export function actionInterfaceName(type: WireDataType | undefined): string | undefined {
   const element = type?.type === 'array' ? type.subType as WireDataType : type;
-  return element?.type === 'interfaceObject' && typeof element.interfaceTypeApiName === 'string'
+  return (element?.type === 'interfaceObject' || type?.type === 'objectType') && typeof element?.interfaceTypeApiName === 'string'
     ? element.interfaceTypeApiName : undefined;
 }
 
-export type ActionRuleModel = ObjectActionRuleModel | ModifyInterfaceRuleModel | ApplyScenarioRuleModel | LinkActionRuleModel;
+export type ActionRuleModel = ObjectActionRuleModel | InterfaceActionRuleModel | ApplyScenarioRuleModel | LinkActionRuleModel;
 
 export function isLinkActionRule(rule: ActionRuleModel): rule is LinkActionRuleModel {
   return rule.type === 'addLink' || rule.type === 'deleteLink';
@@ -217,6 +223,13 @@ function wireType(irType: Json, path: string): WireDataType {
         }),
       };
     }
+    case 'objectTypeReference': {
+      const names = irType.objectTypeReference?.interfaceTypeRids;
+      if (!Array.isArray(names) || names.length !== 1 || typeof names[0] !== 'string' || !names[0]) {
+        throw new Error('expected one interface for object type selection at ' + path);
+      }
+      return { type: 'objectType', interfaceTypeApiName: names[0] };
+    }
     case 'interfaceReference':
     case 'interfaceReferenceList': {
       // Maker writes the interface API name into interfaceTypeRid.
@@ -281,10 +294,13 @@ function valueSource(value: Json): ValueSource {
   throw new Error(`unsupported logic rule value ${JSON.stringify(value)}`);
 }
 
-function modifyInterfaceRule(body: Json, parameters: Record<string, ActionParameterModel>, action: string): ModifyInterfaceRuleModel {
-  const objectParameter = body?.interfaceObjectToModifyParameter;
-  const interfaceType = actionInterfaceName(parameters[objectParameter]?.dataType);
-  if (!interfaceType || !Object.hasOwn(parameters, objectParameter) || typeof objectParameter !== 'string'
+function interfaceRule(type: 'addInterface' | 'modifyInterface', body: Json,
+  parameters: Record<string, ActionParameterModel>, action: string): InterfaceActionRuleModel {
+  const objectParameter = type === 'addInterface' ? body?.objectTypeParameter : body?.interfaceObjectToModifyParameter;
+  const target = parameters[objectParameter]?.dataType;
+  const interfaceType = actionInterfaceName(target);
+  if (!interfaceType || (type === 'addInterface') !== (target?.type === 'objectType')
+      || !Object.hasOwn(parameters, objectParameter) || typeof objectParameter !== 'string'
       || (body.interfaceApiName !== undefined && body.interfaceApiName !== interfaceType)) {
     throw new Error(`action ${action}: invalid interface target`);
   }
@@ -307,7 +323,7 @@ function modifyInterfaceRule(body: Json, parameters: Record<string, ActionParame
     }
   }
   if (!assignments.size) throw new Error(`action ${action}: missing interface assignments`);
-  return { type: 'modifyInterface', interfaceType, objectParameter, propertyValues: Object.fromEntries(assignments) };
+  return { type, interfaceType, objectParameter, propertyValues: Object.fromEntries(assignments) };
 }
 
 function sortRecord<T>(record: Record<string, T>): Record<string, T> {
@@ -652,6 +668,13 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
         }
       }
       const typeClasses = param.displayMetadata?.typeClasses;
+      if (dataType.type === 'objectType' && validation?.allowedValues?.type === 'objectTypeReference') {
+        const allowed = validation.allowedValues.objectTypeReference;
+        const names = (allowed?.objectTypeReference ?? allowed)?.interfaceTypeRids;
+        if (!Array.isArray(names) || names.length !== 1 || names[0] !== dataType.interfaceTypeApiName) {
+          throw new Error('conflicting object type constraint at ' + path);
+        }
+      }
       const constraint = actionConstraint(validation?.allowedValues, dataType, path);
       parameters[id] = {
         dataType,
@@ -675,7 +698,8 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     };
     const rules: ActionRuleModel[] = (at.actionTypeLogic?.logic?.rules ?? []).map((rule: Json) => {
       const body = rule[rule.type];
-      if (rule.type === 'modifyInterfaceRule') return modifyInterfaceRule(body, parameters, apiName);
+      if (rule.type === 'modifyInterfaceRule') return interfaceRule('modifyInterface', body, parameters, apiName);
+      if (rule.type === 'addInterfaceRule') return interfaceRule('addInterface', body, parameters, apiName);
       if (rule.type === 'addLinkRule' || rule.type === 'deleteLinkRule') {
         const pair = pairs.get(body?.linkTypeId);
         if (!pair || objectTypeOfParameter(body.sourceObject) !== pair.sourceType
@@ -705,8 +729,16 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
           return { type: 'addObject', objectType: body.objectTypeId, propertyValues };
         case 'modifyObjectRule':
           return { type: 'modifyObject', objectType: objectTypeOfParameter(body.objectToModify), objectParameter: body.objectToModify, propertyValues };
-        case 'deleteObjectRule':
-          return { type: 'deleteObject', objectType: objectTypeOfParameter(body.objectToDelete), objectParameter: body.objectToDelete, propertyValues: {} };
+        case 'deleteObjectRule': {
+          const objectParameter = body.objectToDelete;
+          const target = parameters[objectParameter]?.dataType;
+          const interfaceType = actionInterfaceName(target);
+          if (interfaceType && target.type !== 'objectType' && typeof objectParameter === 'string' && Object.hasOwn(parameters, objectParameter)) {
+            if (Object.keys(propertyValues).length) throw new Error(`action ${apiName}: assignments on interface deletion`);
+            return { type: 'deleteInterface', interfaceType, objectParameter, propertyValues: {} };
+          }
+          return { type: 'deleteObject', objectType: objectTypeOfParameter(objectParameter), objectParameter, propertyValues: {} };
+        }
         default:
           throw new Error(`action ${apiName}: unsupported logic rule ${rule.type}`);
       }

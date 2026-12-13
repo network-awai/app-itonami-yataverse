@@ -4,6 +4,7 @@ import { Actions, ActionTypesV2 } from '@osdk/foundry.ontologies';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { validateIr } from '../../src/osdk/acceptance.mts';
 import { validateCarActionTypes } from '../../src/osdk/car-action-types.mts';
+import { creatable, lifecycleIr, lifecycleModel } from '../foundry/interface-lifecycle.mts';
 import { editable, renameIr } from '../foundry/modify-interface.mts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -129,4 +130,86 @@ test('interface edits refuse missing mappings, primary keys, conflicting sources
   assert.throws(() => compile({ ...rule, sharedPropertyValues: { name: parameter('subject') } }), /conflicting/);
   assert.throws(() => compile({ ...rule, interfaceApiName: 'Different' }), /invalid interface target/);
   assert.throws(() => compile({ ...rule, sharedPropertyValues: { name: parameter('missing') } }), /unknown interface/);
+});
+
+test('Maker type selection respects the resident view for creation and deletion, even with the same stored key', async t => {
+  const { findings, model } = validateIr(await lifecycleIr(), 'lifecycle');
+  assert.deepEqual(findings, []);
+  assert.ok(model);
+  model.resident = { objectTypes: ['ProbeItem'], actions: { 'create-component': 'validate-only', 'remove-component': 'validate-only' } };
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [model], token, seed: false, profile: 'resident' });
+  t.after(() => server.close());
+  const store = server.stores.get(model.id)!;
+  store.replaceAll({ ProbeItem: [{ itemId: 'a', label: 'Item' }], ProbeParent: [{ parentId: 'a', extra: 'Parent' }] });
+  const sdk = createPlatformClient(server.url, async () => token);
+  const options = { mode: 'VALIDATE_ONLY' } as const;
+  const action = await ActionTypesV2.get(sdk, model.rid, 'create-component');
+  assert.deepEqual(action.parameters.objectTypeParameter.dataType, { type: 'objectType' });
+  for (const [type, expected] of [['ProbeItem', 'VALID'], ['ProbeParent', 'INVALID'], ['Unknown', 'INVALID']]) {
+    const create = await Actions.apply(sdk, model.rid, 'create-component', {
+      parameters: { objectTypeParameter: type, key: 'new', title: 'Title' }, options,
+    });
+    const remove = await Actions.apply(sdk, model.rid, 'remove-component', {
+      parameters: { objectToDeleteParameter: { objectTypeApiName: type, primaryKeyValue: 'a' } }, options,
+    });
+    assert.equal(create.validation?.result, expected);
+    assert.equal(remove.validation?.result, expected);
+  }
+  assert.equal(store.get('ProbeItem', 'new'), undefined);
+  assert.equal(store.get('ProbeItem', 'a')?.label, 'Item');
+  assert.equal(store.get('ProbeParent', 'a')?.extra, 'Parent');
+});
+
+test('Maker creation requires a visible implementing type and an actual mapped primary key', async () => {
+  const model = await lifecycleModel();
+  const store = new OntologyStore(model);
+  const declarations = model.interfaces!;
+  const scopes = interfaceScopes(model, declarations);
+  const create = model.actionTypes['create-component'];
+  const input = { objectTypeParameter: 'ProbeItem', key: 'a', title: 'Item' };
+  const check = (parameters: Record<string, unknown>) =>
+    validateAction(store, create, parameters, undefined, undefined, scopes).validation;
+  assert.equal(check(input).result, 'VALID');
+  for (const objectTypeParameter of [null, 42, ['ProbeItem'], { objectTypeApiName: 'ProbeItem' }, '__proto__', 'Unknown']) {
+    assert.equal(check({ ...input, objectTypeParameter }).result, 'INVALID');
+  }
+  create.parameters.key.required = false;
+  assert.equal(check({ ...input, key: null }).parameters.key.result, 'INVALID');
+  const incomplete = interfaceScopes(model, [{ ...declarations[0], propertyMapping: { ProbeItem: { title: 'label' } } }]);
+  assert.equal(validateAction(store, create, input, undefined, undefined, incomplete).validation.result, 'INVALID');
+  const rule = create.rules[0];
+  assert.ok(rule.type === 'addInterface');
+  delete rule.propertyValues.key;
+  assert.equal(check(input).parameters.objectTypeParameter.result, 'INVALID');
+  const types = new Map([['ProbeItem', { key: ['itemId'] }]]);
+  const interfaces = new Map([[creatable.id, creatable]]);
+  const car = () => validateCarActionTypes(model.actionTypes, types, new Map(), interfaces);
+  rule.objectParameter = 'key';
+  assert.throws(car, /invalid interface Action target/);
+  rule.objectParameter = 'objectTypeParameter';
+  const deletion = model.actionTypes['remove-component'].rules[0];
+  assert.ok(deletion.type === 'deleteInterface');
+  deletion.propertyValues.title = { type: 'staticValue', value: 'unexpected' };
+  assert.throws(car, /invalid interface Action target/);
+});
+
+test('Maker creation refuses conflicting type restrictions and deletion cannot assign properties', async () => {
+  const ir = JSON.parse(JSON.stringify(await lifecycleIr()));
+  const actions = ir.ontology.actionTypes;
+  const convert = () => fromMakerIr(ir, { id: 'types', displayName: 'Types', description: '' });
+  const create = actions['create-component'].actionType;
+  const target = create.metadata.parameters.objectTypeParameter.type.objectTypeReference;
+  target.interfaceTypeRids = ['Other'];
+  assert.throws(convert, /conflicting object type constraint/);
+  target.interfaceTypeRids = [];
+  assert.throws(convert, /expected one interface/);
+  target.interfaceTypeRids = [creatable.id];
+  const addition = create.actionTypeLogic.logic.rules[0].addInterfaceRule;
+  addition.objectTypeParameter = 'key';
+  assert.throws(convert, /invalid interface target/);
+  addition.objectTypeParameter = 'objectTypeParameter';
+  const deletion = actions['remove-component'].actionType.actionTypeLogic.logic.rules[0].deleteObjectRule;
+  deletion.propertyValues = { title: { type: 'parameterId', parameterId: 'objectToDeleteParameter' } };
+  assert.throws(convert, /assignments on interface deletion/);
 });

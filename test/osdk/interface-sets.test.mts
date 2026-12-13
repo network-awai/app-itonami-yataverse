@@ -635,7 +635,8 @@ test('generated SDK casts and Action references preserve concrete object identit
   const model = deleteProbe();
   const { itemOnly, recordComponent } = await import('../foundry/interface-actions.mts');
   const { editable, editMappings, renameActions } = await import('../foundry/modify-interface.mts');
-  Object.assign(model.actionTypes, await renameActions());
+  const { creatable, createMappings, lifecycleModel } = await import('../foundry/interface-lifecycle.mts');
+  Object.assign(model.actionTypes, await renameActions(), (await lifecycleModel()).actionTypes);
   model.actionTypes[recordComponent.apiName] = recordComponent;
   for (const name of ['aux', 'extra']) model.objectTypes.ProbeParent.properties[name] = { dataType: { type: 'string' } };
   const token = randomBytes(32).toString('base64url');
@@ -645,6 +646,7 @@ test('generated SDK casts and Action references preserve concrete object identit
       { ...component, implementingTypes: Object.keys(mappings), propertyMapping: mappings },
       { ...itemOnly, implementingTypes: ['ProbeItem'] },
       { ...editable, implementingTypes: Object.keys(editMappings), propertyMapping: editMappings },
+      { ...creatable, implementingTypes: Object.keys(createMappings), propertyMapping: createMappings },
     ],
   });
   t.after(() => server.close());

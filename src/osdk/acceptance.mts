@@ -172,6 +172,7 @@ function scalarOf(type: Json): string | undefined {
     case 'doubleList': return 'double';
     case 'booleanList': return 'boolean';
     case 'timestampList': return 'timestamp';
+    case 'objectTypeReference':
     case 'interfaceReference':
     case 'interfaceReferenceList':
     case 'objectReference':
@@ -236,7 +237,7 @@ export function validateIr(ir: unknown, id: string): { findings: Finding[]; mode
       // text/boolean/range/objectQuery with an empty body are maker's unconstrained defaults.
       const body = constraint?.[constraint?.type]?.[constraint?.type] ?? constraint?.[constraint?.type];
       const constrained = constraint?.type === 'oneOf' || (body && typeof body === 'object' && Object.keys(body).length > 0);
-      if (constrained) declared.push({ apiName, param, kind: constraint.type });
+      if (constrained && !(def.type?.type === 'objectTypeReference' && constraint.type === 'objectTypeReference')) declared.push({ apiName, param, kind: constraint.type });
     }
     for (const rule of at.actionTypeLogic?.logic?.rules ?? []) {
       const body = rule?.[rule?.type] ?? {};

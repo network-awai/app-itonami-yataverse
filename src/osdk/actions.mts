@@ -2,8 +2,8 @@
 // submission criteria (ontology IR conditions plus optional loopback
 // overlays), and create / modify / delete object edits.
 import { compareSqlTimestamps, parseSqlTimestamp, SqlTimestamp } from '../ontology-sql-datetime.mts';
-import { actionInterfaceName, type ModifyInterfaceRuleModel, isLinkActionRule, type ActionDefault, type ActionTypeModel, type ApplyScenarioRuleModel, type IrCondition,
-  type LinkActionRuleModel, type OntologyModel, type ValueSource, type WireDataType } from './model.mts';
+import { actionInterfaceName, isInterfaceActionRule, type InterfaceActionRuleModel, isLinkActionRule, type ActionDefault,
+  type ActionTypeModel, type ApplyScenarioRuleModel, type IrCondition, type LinkActionRuleModel, type OntologyModel, type ValueSource, type WireDataType } from './model.mts';
 import { type OntologyStore, StoreError, coerceValue, type Change, type Edit, type PrimaryKey, type Row } from './store.mts';
 import { validDatetime } from './action-datetime.mts';
 import { constraintFailures, optionList, parameterValidation } from './action-constraints.mts';
@@ -57,6 +57,12 @@ function interfaceReference(store: ActionReadStore, scope: InterfaceScope, value
 /** Turn a wire parameter value into its stored form; throws a message on mismatch. */
 function parameterValue(store: ActionReadStore, dataType: WireDataType, value: unknown,
   interfaces: readonly InterfaceScope[], attachmentAllowed?: (rid: string) => boolean): unknown {
+  if (dataType.type === 'objectType') {
+    if (typeof value !== 'string' || !actionInterface(interfaces, dataType).mappings.has(value)) {
+      throw new Error('expected an implementing object type');
+    }
+    return value;
+  }
   if (dataType.type === 'interfaceObject') return interfaceReference(store, actionInterface(interfaces, dataType), value);
   if (value === null || value === undefined) return undefined;
   if (dataType.type === 'scenarioReference') {
@@ -243,33 +249,47 @@ function generatedValues(action: ActionTypeModel, overrides: unknown): Generated
   return { ids, time };
 }
 
-type InterfaceTarget = InterfaceReference & { properties: Map<string, ValueSource> };
+type InterfaceTarget = { properties: Map<string, ValueSource> } & (
+  | { type: 'addObject'; objectTypeApiName: string; primaryKey: string }
+  | ({ type: 'modifyObject' | 'deleteObject' } & InterfaceReference)
+);
 
 // Resolve every target before edits can be staged. Never fall back to a
 // concrete property of the same name when a mapping is missing.
-function interfaceTargets(store: ActionReadStore, interfaces: readonly InterfaceScope[], rule: ModifyInterfaceRuleModel,
+function interfaceTargets(store: ActionReadStore, interfaces: readonly InterfaceScope[], rule: InterfaceActionRuleModel,
   dataType: WireDataType, value: unknown): InterfaceTarget[] {
-  if (actionInterfaceName(dataType) !== rule.interfaceType) throw new Error('invalid interface target');
+  const create = rule.type === 'addInterface';
+  if (actionInterfaceName(dataType) !== rule.interfaceType || create !== (dataType.type === 'objectType')) {
+    throw new Error('invalid interface target');
+  }
   const scope = requireInterface(interfaces, rule.interfaceType);
   return (Array.isArray(value) ? value : [value]).map(ref => {
-    if (!isInterfaceReference(ref)) throw new Error('missing interface target');
-    const mapping = scope.mappings.get(ref.objectTypeApiName);
+    const existing = !create && isInterfaceReference(ref) ? ref : undefined;
+    const objectTypeApiName = create && typeof ref === 'string' ? ref : existing?.objectTypeApiName;
+    if (!objectTypeApiName) throw new Error('missing interface target');
+    const mapping = scope.mappings.get(objectTypeApiName);
     if (!mapping) throw new Error('invalid interface implementation');
-    const type = store.type(ref.objectTypeApiName);
+    const type = store.type(objectTypeApiName);
     const properties = new Map<string, ValueSource>();
     for (const [key, source] of Object.entries(rule.propertyValues)) {
       const name = interfaceFieldName(key, scope.type);
       const dest = mapping[name];
-      if (!Object.hasOwn(mapping, name) || !Object.hasOwn(type.properties, dest) || dest === type.primaryKey
+      if (!Object.hasOwn(mapping, name) || !Object.hasOwn(type.properties, dest) || (!create && dest === type.primaryKey)
           || dest === 'connectorId' || properties.has(dest)) throw new Error('invalid interface property assignment');
       properties.set(dest, source);
     }
-    return { ...ref, properties };
+    if (create) {
+      const key = properties.get(type.primaryKey);
+      if (!key || (key.type === 'staticValue' && key.value == null)) throw new Error('missing primary key assignment');
+      return { type: 'addObject', objectTypeApiName, primaryKey: type.primaryKey, properties };
+    }
+    if (!existing) throw new Error('missing interface target');
+    return { ...existing, type: rule.type === 'deleteInterface' ? 'deleteObject' : 'modifyObject', properties };
   });
 }
 
 export interface ActionArguments {
-  targets?: ReadonlyMap<ModifyInterfaceRuleModel, InterfaceTarget[]>;
+  targets?: ReadonlyMap<InterfaceActionRuleModel, InterfaceTarget[]>;
   generated?: GeneratedValues;
   values: Record<string, unknown>;
   /** The actual default selected for each omitted argument, including self-copies. */
@@ -315,7 +335,7 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
     return property.dataType.type === 'timestamp' ? parseSqlTimestamp(value) ?? value : value;
   };
   // Maker conditions refer to earlier form parameters, not sorted model keys.
-  const targets = new Map<ModifyInterfaceRuleModel, InterfaceTarget[]>();
+  const targets = new Map<InterfaceActionRuleModel, InterfaceTarget[]>();
   const criterionValues: Record<string, unknown> = {};
   const names = new Set([...(action.parameterOrdering ?? []), ...Object.keys(action.parameters)]);
   for (const name of names) {
@@ -368,7 +388,9 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
       if (interfaceName && allowedValues && value != null) {
         const refs = Array.isArray(value) ? value : [value];
         const permitted = allowedValues;
-        if (refs.some(ref => isInterfaceReference(ref) && !permitted.includes(ref.objectTypeApiName))) {
+        if (refs.some(ref => param.dataType.type === 'objectType'
+          ? typeof ref === 'string' && !permitted.includes(ref)
+          : isInterfaceReference(ref) && !permitted.includes(ref.objectTypeApiName))) {
           ok = false;
           constraints.push({ type: 'oneOf', options: optionList(allowedValues, labels), otherValuesAllowed: false });
         }
@@ -376,7 +398,7 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
       if (ok) values[name] = value == null ? null : parameterValue(store, param.dataType, value, interfaces, attachmentAllowed);
       if (ok && interfaceName) {
         for (const rule of action.rules) {
-          if (rule.type === 'modifyInterface' && rule.objectParameter === name) {
+          if (isInterfaceActionRule(rule) && rule.objectParameter === name) {
             targets.set(rule, interfaceTargets(store, interfaces, rule, param.dataType, values[name]));
           }
         }
@@ -423,9 +445,13 @@ export function validateAction(store: ActionReadStore, action: ActionTypeModel, 
       }
       continue;
     }
-    if (rule.type !== 'addObject') continue;
-    const pk = store.model.objectTypes[rule.objectType].primaryKey;
-    const source = rule.propertyValues[pk];
+    let source: ValueSource | undefined;
+    if (rule.type === 'addObject') {
+      source = rule.propertyValues[store.model.objectTypes[rule.objectType].primaryKey];
+    } else if (rule.type === 'addInterface') {
+      const target = targets.get(rule)?.[0];
+      if (target?.type === 'addObject') source = target.properties.get(target.primaryKey);
+    }
     if (source?.type === 'parameterId' && values[source.parameterId] == null && parameters[source.parameterId]?.result === 'VALID') {
       valid = false;
       parameters[source.parameterId] = { result: 'INVALID', evaluatedConstraints: [{ type: 'required', reason: 'primary key of the created object' }], required: true };
@@ -476,12 +502,22 @@ export function* actionEdits<ScenarioEdits = Edit>(
       yield planLink(rule, values);
       continue;
     }
-    if (rule.type === 'modifyInterface') {
+    if (isInterfaceActionRule(rule)) {
       const resolved = targets?.get(rule);
       if (!resolved) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidInterfaceTarget');
       for (const target of resolved) {
-        const assigned = Object.fromEntries(Array.from(target.properties, ([key, source]) => [key, resolve(source)]));
-        yield { type: 'modifyObject', objectType: target.objectTypeApiName, primaryKey: target.primaryKeyValue, values: assigned };
+        const objectType = target.objectTypeApiName;
+        if (target.type === 'deleteObject') {
+          yield { type: 'deleteObject', objectType, primaryKey: target.primaryKeyValue };
+          continue;
+        }
+        const assigned: Row = Object.create(null);
+        for (const [key, source] of target.properties) {
+          const value = resolve(source);
+          if (value !== undefined && (value !== null || target.type === 'modifyObject')) assigned[key] = value;
+        }
+        if (target.type === 'addObject') yield { type: 'addObject', objectType, row: assigned };
+        else yield { type: 'modifyObject', objectType, primaryKey: target.primaryKeyValue, values: assigned };
       }
       continue;
     }
@@ -550,7 +586,11 @@ export function operations(action: ActionTypeModel, model: OntologyModel): Json[
         aSideObjectTypeApiName: forward.sourceType, bSideObjectTypeApiName: forward.targetType,
       };
     }
-    if (rule.type === 'modifyInterface') return { type: 'modifyInterfaceObject', interfaceTypeApiName: rule.interfaceType };
+    if (isInterfaceActionRule(rule)) return {
+      type: rule.type === 'addInterface' ? 'createInterfaceObject'
+        : rule.type === 'deleteInterface' ? 'deleteInterfaceObject' : 'modifyInterfaceObject',
+      interfaceTypeApiName: rule.interfaceType,
+    };
     return { type: rule.type === 'addObject' ? 'createObject' : rule.type, objectTypeApiName: rule.objectType };
   });
 }
@@ -560,6 +600,7 @@ export function actionTypeRid(model: Pick<OntologyModel, 'id'>, name: string): s
 }
 
 function actionParameterDataType(dataType: WireDataType): WireDataType {
+  if (dataType.type === 'objectType') return { type: 'objectType' };
   if (dataType.type === 'object') {
     const { objectApiName, objectTypeApiName } = dataType;
     return { ...dataType, objectApiName: objectApiName ?? objectTypeApiName,
@@ -601,10 +642,13 @@ export function actionTypeFullMetadata(model: OntologyModel, action: ActionTypeM
         linkTypeApiName: relationDirections(model, rule.relationRid).forward.apiName,
         sourceObject: rule.sourceParameter, targetObject: rule.targetParameter };
     }
-    if (rule.type === 'modifyInterface') return {
-      type: 'modifyInterface', interfaceObjectToModify: rule.objectParameter,
-      sharedPropertyArguments: rule.propertyValues, structPropertyArguments: {},
-    };
+    if (isInterfaceActionRule(rule)) {
+      if (rule.type === 'deleteInterface') return { type: 'deleteObject', objectToDelete: rule.objectParameter };
+      const args = { sharedPropertyArguments: rule.propertyValues, structPropertyArguments: {} };
+      return rule.type === 'addInterface'
+        ? { type: 'createInterface', interfaceTypeApiName: rule.interfaceType, objectType: rule.objectParameter, ...args }
+        : { type: 'modifyInterface', interfaceObjectToModify: rule.objectParameter, ...args };
+    }
     if (rule.type === 'deleteObject') return { type: rule.type, objectToDelete: rule.objectParameter };
     const args = { propertyArguments: rule.propertyValues, structPropertyArguments: {} };
     if (rule.type === 'modifyObject') return { type: rule.type, objectToModify: rule.objectParameter, ...args };

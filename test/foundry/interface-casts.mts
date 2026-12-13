@@ -65,6 +65,20 @@ export async function assertInterfaceCasts(url: string, rid: string, token: stri
       sharedPropertyArguments: { name: { type: 'parameterId', parameterId: 'name' } }, structPropertyArguments: {},
     }]);
   }
+  for (const name of ['create-component', 'create-item']) {
+    const entry = metadata.actionTypes[name];
+    assert.deepEqual(entry.parameters.objectTypeParameter.dataType, { type: 'objectType' });
+    assert.deepEqual(entry.operations, [{ type: 'createInterfaceObject', interfaceTypeApiName: 'ops.test.Creatable' }]);
+    assert.deepEqual(metadata.actionTypesFullMetadata[name].fullLogicRules, [{
+      type: 'createInterface', interfaceTypeApiName: 'ops.test.Creatable', objectType: 'objectTypeParameter',
+      sharedPropertyArguments: { key: { type: 'parameterId', parameterId: 'key' }, title: { type: 'parameterId', parameterId: 'title' } },
+      structPropertyArguments: {},
+    }]);
+  }
+  assert.deepEqual(metadata.actionTypes['remove-component'].operations,
+    [{ type: 'deleteInterfaceObject', interfaceTypeApiName: 'ops.test.Creatable' }]);
+  assert.deepEqual(metadata.actionTypesFullMetadata['remove-component'].fullLogicRules,
+    [{ type: 'deleteObject', objectToDelete: 'objectToDeleteParameter' }]);
   const original = structuredClone(metadata);
   const scratch = join(root, '.agent-output');
   await mkdir(scratch, { recursive: true });
@@ -122,6 +136,8 @@ export async function assertInterfaceCasts(url: string, rid: string, token: stri
       await assert.rejects(filtered.fetchPage({ $select: ['name'] }), { errorName: 'PropertiesNotFound' });
     }
     await assertInterfaceActions(url, rid, token, fetcher, pathToFileURL(bundle).href);
+    const { assertLifecycle } = await import('./interface-lifecycle.mts');
+    await assertLifecycle(url, rid, token, fetcher, pathToFileURL(bundle).href);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

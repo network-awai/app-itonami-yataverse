@@ -1,6 +1,6 @@
 import { actionTypeFullMetadata, actionTypeRid, actionTypeV2 } from './actions.mts';
 import { searchActionTypes, type ActionSearchMetadata } from './action-search.mts';
-import { isLinkActionRule, type ActionTypeModel, type OntologyModel } from './model.mts';
+import { isInterfaceActionRule, isLinkActionRule, type ActionTypeModel, type OntologyModel } from './model.mts';
 import { record } from './object-set-validation.mts';
 import { page } from './query.mts';
 import { StoreError } from './store.mts';
@@ -73,7 +73,7 @@ function affects(model: OntologyModel, action: ActionTypeModel, types: ReadonlyS
   return action.rules.some(rule => {
     if (rule.type === 'applyScenario') return rule.objectTypes.some(type => types.has(type)) || linkTouchesType(rule.linkTypes ?? []);
     if (isLinkActionRule(rule)) return linkTouchesType([rule.relationRid]);
-    return rule.type !== 'modifyInterface' && types.has(rule.objectType);
+    return !isInterfaceActionRule(rule) && types.has(rule.objectType);
   });
 }
 

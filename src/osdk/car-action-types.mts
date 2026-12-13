@@ -1,6 +1,6 @@
 import { checkActionConstraints } from './action-constraints.mts';
 import { interfaceFieldName } from './interface-field.mts';
-import { actionInterfaceName, isLinkActionRule, type WireDataType, type ActionRuleModel, type ActionTypeModel } from './model.mts';
+import { actionInterfaceName, isInterfaceActionRule, isLinkActionRule, type WireDataType, type ActionRuleModel, type ActionTypeModel } from './model.mts';
 import { parseOntologyType } from '../ontology-sql-types.mts';
 
 type CarObjectType = { key: string[]; attributes?: Record<string, unknown> };
@@ -83,11 +83,12 @@ export function validateCarActionTypes(input: unknown, objectTypes: ReadonlyMap<
         }
         continue;
       }
-      if (rule.type === 'modifyInterface') {
+      if (isInterfaceActionRule(rule)) {
         const target = parameter(rule.objectParameter);
         const iface = interfaces.get(rule.interfaceType);
         if (!iface || !target || actionInterfaceName(target.dataType) !== rule.interfaceType
-            || !record(rule.propertyValues) || !Object.keys(rule.propertyValues).length
+            || (rule.type === 'addInterface') !== (target.dataType.type === 'objectType')
+            || !record(rule.propertyValues) || (rule.type === 'deleteInterface') !== (Object.keys(rule.propertyValues).length === 0)
             || Object.keys(rule).some(key => !['type', 'interfaceType', 'objectParameter', 'propertyValues'].includes(key))) {
           throw new Error(`invalid interface Action target in ${name}`);
         }
