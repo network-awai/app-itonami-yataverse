@@ -10,7 +10,7 @@ import { pkKey, StoreError, type PrimaryKey } from './store.mts';
 export type Identity = Pick<OntologyModel, 'rid' | 'apiName' | 'displayName' | 'description'>;
 export type SnapshotRegistry = {
   objectTypes: Array<{
-    id: string; name: string; key: string[];
+    id: string; name: string; key: string[]; titleProperty?: string;
     attributes?: Record<string, string>; derivedProperties?: Record<string, unknown>;
     propertyModifiers?: Record<string, PropertyModifiers>;
     sharedPropertyTypeMapping?: Record<string, string>;
@@ -32,6 +32,12 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
   const objectTypes: OntologyModel['objectTypes'] = Object.fromEntries(registry.objectTypes.flatMap(type => {
     if (type.key.length !== 1) return [];
     const [primaryKey] = type.key;
+    // A caller may supply a registry directly, without snapshot normalization.
+    const title = type.titleProperty;
+    if (title !== undefined && (typeof title !== 'string' || !title
+        || (title !== primaryKey && !Object.hasOwn(type.attributes ?? {}, title)))) {
+      throw new Error('Invalid title property for ' + type.id);
+    }
     const entries = Object.entries(type.attributes ?? {});
     for (const [key, derived] of Object.entries(type.derivedProperties ?? {})) {
       const declared = derived && typeof derived === 'object' && 'type' in derived && typeof derived.type === 'string'
@@ -47,7 +53,7 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
     return [[type.id, {
       ...(type.sharedPropertyTypeMapping ? { sharedPropertyTypeMapping: type.sharedPropertyTypeMapping } : {}),
       apiName: type.id, displayName: type.name, pluralDisplayName: type.name,
-      primaryKey, titleProperty: Object.hasOwn(properties, 'name') ? 'name' : primaryKey,
+      primaryKey, titleProperty: title ?? (Object.hasOwn(properties, 'name') ? 'name' : primaryKey),
       status: 'ACTIVE', visibility: 'NORMAL', properties,
     }]];
   }));

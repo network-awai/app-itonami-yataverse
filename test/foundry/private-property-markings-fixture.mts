@@ -21,7 +21,7 @@ export async function privateMarkingsFixture(ontologyRid: string) {
   const snapshot = buildOntologySnapshot({
     id: 'private-property-markings',
     objectTypes: [{
-      id: 'Child', key: ['id'],
+      id: 'Child', key: ['id'], titleProperty: 'label',
       attributes: { id: 'string', label: 'string', note: 'string', tags: 'array<string>', details: 'struct<text:string>' },
       derivedProperties: { labelDescription: { expression: "COALESCE(label, 'redacted')", type: 'string' } },
       implements: ['ReadableChild'], propertyMapping: { ReadableChild: { text: 'label' } },
@@ -61,6 +61,8 @@ export async function assertPrivateMarkings(fetcher: typeof fetch, ontologyRid: 
   const options = { $loadPropertySecurityMetadata: true, $select: ['label', 'tags', 'note', 'details'] } as const;
   const first = await sdk(child).fetchOne('first', options);
   assert.equal(first.label ?? null, null);
+  assert.equal(first.$title ?? null, null);
+  assert.equal((await unrestricted(child).fetchOne('first')).$title, 'denied');
   assert.deepEqual(first.tags, ['a']);
   assert.deepEqual(first.$propertySecurities.id.map(({ type, conjunctive }) => ({ type, conjunctive })),
     [{ type: 'propertyMarkings', conjunctive: [firstMark] }]);
@@ -69,6 +71,7 @@ export async function assertPrivateMarkings(fetcher: typeof fetch, ontologyRid: 
 
   const second = await sdk(child).fetchOne('second', options);
   assert.equal(second.label, 'readable');
+  assert.equal(second.$title, 'readable');
   assert.deepEqual(second.$propertySecurities.label[0], { type: 'propertyMarkings', ...labelMarkings });
   assert.deepEqual(second.$propertySecurities.label[1].conjunctive, [arrayMark]);
   assert.deepEqual(second.tags, ['b', 'c', 'd']);
@@ -87,6 +90,8 @@ export async function assertPrivateMarkings(fetcher: typeof fetch, ontologyRid: 
   const interfaceRows = await interfaceSet.fetchPage({ $loadPropertySecurityMetadata: true, $select: ['text'] });
   const markedInterface = interfaceRows.data.find(row => row.$primaryKey === 'second');
   assert.equal(markedInterface?.text, 'readable');
+  assert.equal(markedInterface?.$title, 'readable');
+  assert.equal(interfaceRows.data.find(row => row.$primaryKey === 'first')?.$title ?? null, null);
   assert.deepEqual(markedInterface?.$propertySecurities.text?.[0], { type: 'propertyMarkings', ...labelMarkings });
   assert.deepEqual((await unrestricted(child).fetchOne('second', options)).$propertySecurities.label, unknown);
   assert.equal((await sdk(child).fetchOne('second')).$propertySecurities, undefined);
@@ -109,12 +114,14 @@ export async function assertPrivateMarkings(fetcher: typeof fetch, ontologyRid: 
   for (const snapshot of [false, true]) {
     const page = await OntologyObjectSets.load(platform, ontologyRid, { ...body, snapshot });
     assert.equal(page.data.length, 1);
+    assert.equal(Object.hasOwn(page.data[0], '__title'), false);
     assert.ok(page.nextPageToken);
     assert.match(JSON.stringify(page.propertySecurities), new RegExp(firstMark));
     assert.equal(JSON.stringify(page).includes(secondMark), false);
     assert.equal(JSON.stringify(page).includes(arrayMark), false);
     const continuation = await OntologyObjectSets.load(platform, ontologyRid, { ...body, snapshot, pageToken: page.nextPageToken });
     assert.equal(continuation.data.length, 1);
+    assert.deepEqual(continuation.data[0].__title, continuation.data[0].label);
     assert.match(JSON.stringify(continuation.propertySecurities), new RegExp(secondMark));
     assert.equal(JSON.stringify(continuation).includes(firstMark), false);
     assert.equal(Object.hasOwn(continuation.data[0], 'tags'), false);

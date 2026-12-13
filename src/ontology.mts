@@ -225,6 +225,13 @@ function normalizeObjectType(raw) {
     })
     : [];
   const out = { id, name, attributes: attrs, key };
+  if (raw.titleProperty !== undefined) {
+    const titleProperty = normalizeKeyword(raw.titleProperty);
+    if (!titleProperty || (!Object.hasOwn(attrs, titleProperty) && !key.includes(titleProperty))) {
+      bad('invalid-title-property', id);
+    }
+    Object.assign(out, { titleProperty });
+  }
   if (raw.propertyModifiers !== undefined) {
     const configs = raw.propertyModifiers;
     if (!configs || typeof configs !== 'object' || Array.isArray(configs)) bad('invalid-property-modifiers', id);

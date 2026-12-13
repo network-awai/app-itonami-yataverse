@@ -8427,7 +8427,7 @@ async function workerLinkTest(
     objectTypes: types.map(id => {
       const iface = model.interfaces!.find(item => item.implementingTypes!.includes(id))!;
       return {
-        id, name: id.split('.').at(-1)!, key: ['id'],
+        id, name: id.split('.').at(-1)!, key: ['id'], titleProperty: model.objectTypes[id].titleProperty,
         attributes: Object.fromEntries(Object.keys(rows[id][0]).map(key => [key, key === 'label' ? 'string' : keyType])),
         implements: [iface.id], propertyMapping: { [iface.id]: iface.propertyMapping![id] },
         linkMapping: { [iface.id]: iface.linkMapping![id] },

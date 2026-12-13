@@ -99,6 +99,7 @@ export async function assertLinkActions(url: string, rid: string, token: string,
     { headers: { authorization: 'Bearer ' + token } });
   assert.equal(response.status, 200);
   const metadata = await response.json();
+  for (const name of [employee, task]) assert.equal(metadata.objectTypes[name].objectType.titleProperty, 'label');
   for (const [name, type] of [['create-assignment', 'createInterfaceLink'], ['delete-assignment', 'deleteInterfaceLink']]) {
     assert.deepEqual(metadata.actionTypesFullMetadata['team.people.' + name].fullLogicRules, [{
       type, interfaceTypeApiName: person, interfaceLinkTypeApiName: forward, sourceObject: 'source', targetObject: 'target',
@@ -112,15 +113,26 @@ export async function assertLinkActions(url: string, rid: string, token: string,
     }, sdk, 'module');
     const bundle = join(dir, 'bundle.js');
     await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-    const { Person, Work, Task, createAssignment, deleteAssignment, newOwner, removeOwner } = await import(pathToFileURL(bundle).href);
-    const worker = (id: string) => ({ $objectType: employee, $primaryKey: id });
-    const job = (id: string) => ({ $objectType: task, $primaryKey: id });
+    const { Employee, Person, Work, Task, createAssignment, deleteAssignment, newOwner, removeOwner } = await import(pathToFileURL(bundle).href);
     const initial = [[t1, t2], [t3], [e2]];
     const moved = [[t1, t2, t3], [], [e1]];
     const free = [[t1, t2], [], []];
     for (const pkg of ['osdk-client-295', '@osdk/client', 'osdk-client-2105']) {
       const { createClient } = await import(pkg);
       const client = createClient(url, rid, async () => token, {}, fetcher);
+      // An interface Action needs both identifiers. Passing the whole SDK
+      // instance here would serialize just the primary key.
+      const owners = (await client(Person).fetchPage()).data;
+      const jobs = (await client(Work).fetchPage()).data;
+      const reference = (items: { $objectType: string; $primaryKey: string | number }[], id: string, apiName: string) => {
+        const row = items.find(item => item.$objectType === apiName && item.$primaryKey === id);
+        assert.ok(row);
+        return { $objectType: apiName, $primaryKey: row.$primaryKey };
+      };
+      const worker = (id: string) => reference(owners, id, Employee.apiName);
+      const job = (id: string) => reference(jobs, id, Task.apiName);
+      assert.equal(owners.find((row: any) => row.$primaryKey === e1)?.$title, 'Taylor');
+      assert.equal(jobs.find((row: any) => row.$primaryKey === t3)?.$title, 'Third');
       const keys = async (iface: object, title: string, name: string) =>
         (await client(iface).where({ title }).pivotTo(name).fetchPage()).data.map((row: any) => row.$primaryKey).sort();
       async function read() {
@@ -129,12 +141,13 @@ export async function assertLinkActions(url: string, rid: string, token: string,
         assert.equal(result.data.length, 1);
         assert.equal(result.data[0].$primaryKey, t3);
         assert.equal(result.data[0].id, t3);
+        assert.equal(result.data[0].$title, 'Third');
         assert.equal(result.data[0].employeeId ?? null, backed ? pivots[2][0] ?? null : e2);
         return pivots;
       }
       const create = client(createAssignment);
       const valid = { source: worker(e1), target: [job(t3)] };
-      const invalid = { ...valid, target: [job(t3), job('404')] };
+      const invalid = { ...valid, target: [job(t3), { $objectType: task, $primaryKey: '404' }] };
       assert.equal((await create.applyAction(invalid, { $validateOnly: true })).result, 'INVALID');
       await assert.rejects(create.batchApplyAction([valid, invalid]), (e: any) => e.errorName === 'ActionValidationFailed');
       assert.deepEqual(await read(), initial);

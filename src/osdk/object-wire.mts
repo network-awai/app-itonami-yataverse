@@ -109,7 +109,7 @@ export function wireObject(model: OntologyModel, typeName: string, row: Row, sel
   const out: Json = { __apiName: typeName, __primaryKey: wirePrimaryKey(model, typeName, pk) };
   if (!excludeRid) out.__rid = objectRid(model, typeName, pk);
   const title = row[type.titleProperty];
-  if (title !== undefined) out.__title = String(title);
+  if (title != null) out.__title = String(title);
   for (const name of props) {
     if (row[name] === undefined) continue;
     const propertyType = type.properties[name]?.dataType.type;
