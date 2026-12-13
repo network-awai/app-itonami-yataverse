@@ -1,8 +1,8 @@
 // Opt in at startup: node --import ./src/osdk/node-subscriptions.mts app.mts
 // In the Node build of @osdk/client, two cold subscriptions can construct
 // sockets before either has registered listeners. Closing the unused candidate
-// while CONNECTING emits an unhandled 'error' in ws. Use Node's WebSocket
-// (the browser transport contract) for subscription modules in ESM and the SDK's CJS build.
+// while CONNECTING emits an unhandled 'error' in ws. Only start the chosen
+// transport, after the SDK has registered its listeners.
 // This affects every matching client loaded in this process, including aliases.
 import { objectConnection, SubscriptionConnection, withSubscriptionLifecycle } from './subscription-connection.mts';
 import { readFileSync } from 'node:fs';

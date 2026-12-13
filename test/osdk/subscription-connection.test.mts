@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
 import { once } from 'node:events';
 import test, { type TestContext } from 'node:test';
 import { createRequire } from 'node:module';
@@ -97,4 +99,56 @@ test('a rejected connection does not change another lifecycle after dispatch', {
   await peerClosed;
   other.onError!({ type: 'network' });
   assert.deepEqual(observed, ['failed', 'peer', 'peer', 1013, 'network']);
+});
+
+test('a denied subscription sends the credential once and never follows a redirect', { timeout: 5000 }, async t => {
+  const attempts: string[] = [];
+  const server = createServer();
+  const credential = 'Bearer-' + randomUUID();
+  server.on('upgrade', (request, socket) => {
+    assert.ok(request.headers['sec-websocket-protocol'] === credential);
+    attempts.push(request.url!);
+    const status = request.url === '/redirect'
+      ? '307 Temporary Redirect\r\nLocation: /unexpected' : '401 Unauthorized';
+    socket.end('HTTP/1.1 ' + status + '\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+  });
+  server.listen(0, '127.0.0.1');
+  t.after(() => { server.close(); });
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  for (const path of ['/redirect', '/denied']) {
+    const connection = new SubscriptionConnection(async () => ['ws://127.0.0.1:' + address.port + path, [credential]]);
+    const events: string[] = [];
+    const lifecycle = subscriptionLifecycle({
+      onOpen() { events.push('peer'); },
+      onError() { events.push('error'); },
+      onClose() { events.push('closed'); },
+    });
+    connection.addEventListener('open', () => lifecycle.onOpen!());
+    await once(connection, 'close');
+    assert.deepEqual(events, ['error', 'closed']);
+  }
+  assert.deepEqual(attempts, ['/redirect', '/denied']);
+});
+
+test('cancelling during the upgrade leaves no peer open or error', { timeout: 5000 }, async t => {
+  const server = createServer();
+  server.listen(0, '127.0.0.1');
+  t.after(() => { server.close(); });
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const socketSeen = once(server, 'upgrade');
+  const connection = new SubscriptionConnection(async () => ['ws://127.0.0.1:' + address.port]);
+  const events: string[] = [];
+  for (const type of ['open', 'error', 'close']) connection.addEventListener(type, () => events.push(type));
+  const [, socket] = await socketSeen;
+  const disconnected = once(socket, 'end');
+  socket.resume();
+  connection.close();
+  await disconnected;
+  socket.destroy();
+  assert.equal(connection.readyState, WebSocket.CLOSED);
+  assert.deepEqual(events, []);
 });

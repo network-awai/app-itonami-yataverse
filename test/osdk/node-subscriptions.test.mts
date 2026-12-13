@@ -47,13 +47,17 @@ async function fixture(t: TestContext, port?: number) {
   const model = deleteProbe();
   const token = randomBytes(32).toString('base64url');
   const sockets: string[] = [];
+  const denied: string[] = [];
   const server = await startOsdkServer({ models: [model], token, seed: false, port, log(entry) {
-    if (entry.method === 'WS' && entry.status === 101) sockets.push(entry.path.split('/').at(-1)!);
+    if (entry.method !== 'WS') return;
+    const stream = entry.path.split('/').at(-1)!;
+    if (entry.status === 101) sockets.push(stream);
+    if (entry.status === 401) denied.push(stream);
   } });
   t.after(() => server.close());
   const store = server.stores.get(model.id)!;
   store.replaceAll({ ProbeParent: [{ parentId: 'p' }, { parentId: 'q' }], ProbeItem: [] });
-  return { server, store, token, model, sockets };
+  return { server, store, token, model, sockets, denied };
 }
 
 for (const [format, sdk] of [
@@ -131,7 +135,7 @@ test('object and link sockets renew credentials after a server restart', { timeo
 });
 
 test('link upgrade denial closes the pending listeners without delivering data', { timeout: 8000 }, async t => {
-  const { server, token, model, sockets } = await fixture(t);
+  const { server, token, model, sockets, denied } = await fixture(t);
   const { createClient } = await import('@osdk/client');
   let calls = 0;
   const client = createClient(server.url, model.rid, async () => ++calls === 1 ? token : 'invalid');
@@ -140,6 +144,7 @@ test('link upgrade denial closes the pending listeners without delivering data',
     assert.deepEqual(await w.wait(1), [['error', [{ error: 'SubscriptionConnectionFailed', args: [] }], true]]);
   }
   assert.deepEqual(sockets, []);
+  assert.deepEqual(denied, ['linkTypeSubscriptions']);
 });
 
 const probe: import('osdk-client-2105').ObjectTypeDefinition = { type: 'object', apiName: 'ProbeItem' };
@@ -339,6 +344,7 @@ for (const [format, sdk] of [
       }
       await Promise.all([a.failed, b.failed]);
       assert.deepEqual(current.sockets, []);
+      assert.deepEqual(current.denied, fault === 'denial' ? ['streamSubscriptions'] : []);
       for (const { log, failures } of [a, b]) {
         assert.deepEqual(failures, [[{ error: 'SubscriptionConnectionFailed', args: [] }]]);
         assert.deepEqual(log.slice(-3), ['error', 1006, true]);

@@ -1,7 +1,12 @@
 import { getMaxListeners, setMaxListeners } from 'node:events';
+import { createRequire } from 'node:module';
 import { setImmediate } from 'node:timers';
 import type { SubscriptionConnection as SdkConnection } from '@osdk/client/unstable-do-not-use';
 import type { StreamMessage } from '@osdk/foundry.ontologies';
+
+// Node's built-in WebSocket retries a 401 with the same bearer subprotocol.
+// Use ws only after candidate selection and leave retries to the SDK.
+const Socket: typeof WebSocket = createRequire(import.meta.url)('ws');
 
 type Pending = { id: string; count: number };
 type Prepare = (active: () => boolean) => Promise<ConstructorParameters<typeof WebSocket> | undefined>;
@@ -128,7 +133,13 @@ export class SubscriptionConnection extends EventTarget implements SdkConnection
     try {
       const args = await prepare(() => this.readyState === WebSocket.CONNECTING);
       if (!args || this.readyState !== WebSocket.CONNECTING) return;
-      const socket = this.#socket = new WebSocket(...args);
+      // Keep the WebSocket URL restrictions even though ws also supports
+      // Unix-domain sockets and credentials embedded in a URL.
+      const url = new URL(args[0]);
+      if (!['ws:', 'wss:', 'http:', 'https:'].includes(url.protocol) || url.username || url.password || url.hash) {
+        throw new TypeError('Invalid subscription URL');
+      }
+      const socket = this.#socket = new Socket(...args);
       let established = false;
       socket.addEventListener('open', () => {
         if (this.readyState !== WebSocket.CONNECTING) return;

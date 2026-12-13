@@ -35,6 +35,9 @@ test('the packed Node preload works under node_modules before either SDK build l
     import { createRequire } from 'node:module';
     import { createClient } from '@osdk/client';
     const require = createRequire(import.meta.url);
+    const runtime = createRequire(require.resolve('${entry}'));
+    assert.ok(runtime('./package.json').dependencies.ws);
+    assert.equal(typeof runtime('ws'), 'function');
     const sdk = createRequire(require.resolve('@osdk/client'));
     assert.equal(typeof createClient, 'function');
     assert.equal(typeof require('@osdk/client').createClient, 'function');

@@ -103,6 +103,9 @@ importers:
       wasm-media-encoders:
         specifier: 0.7.0
         version: 0.7.0
+      ws:
+        specifier: 8.23.1
+        version: 8.23.1
       xlsx-republish:
         specifier: 0.20.3
         version: 0.20.3
@@ -182,9 +185,6 @@ importers:
       snappyjs:
         specifier: 0.7.0
         version: 0.7.0
-      ws:
-        specifier: 8.23.1
-        version: 8.23.1
 
 packages:
 
