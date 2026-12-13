@@ -31,6 +31,25 @@ export async function assertOntologySqlNumeric(call: Call) {
     assert.deepEqual((await read(query, { dryRun: true })).rows, []);
     await assert.rejects(call(query, {}), { statusCode: 500, errorName: 'OntologyQueryFailed' }, expr);
   }
+  // A literal multiplier must not consume the precision of an entire INT column.
+  const decimals = `SELECT x * 2 AS product, -2L * x AS reversed, x * CAST(2 AS INT) AS explicitInt,
+    x * n AS fromColumn, d * 2Y AS byteProduct, d / 2S AS divided, 2 + d AS added,
+    d + NULL AS absent, NULL * d AS missing, d / NULL AS nullDivisor, NULL / d AS nullDividend,
+    MOD(d, 2Y) AS remainder FROM (VALUES (CAST('1.234567891234567890' AS DECIMAL(38,18)),
+    2, CAST(1.25 AS DECIMAL(4,2)))) AS inputs(x, n, d)`;
+  for (const empty of [false, true]) {
+    const response = await call(decimals + (empty ? ' WHERE FALSE' : ''), {});
+    const { schema, rows } = decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()), { strictTypes: true });
+    assert.deepEqual(schema.map(f => f.type === 'Decimal' ? [f.precision, f.scale, f.bitWidth] : f.type), [
+      [38, 16, 128], [38, 16, 128], [38, 7, 128], [38, 7, 128], [8, 2, 128], [8, 6, 128],
+      [5, 2, 128], [5, 2, 128], [9, 4, 128], [11, 7, 128], 'Float64', [4, 2, 128],
+    ]);
+    assert.deepEqual(rows, empty ? [] : [{
+      product: '2.4691357824691358', reversed: '-2.4691357824691358', explicitInt: '2.4691358',
+      fromColumn: '2.4691358', byteProduct: '2.50', divided: '0.625000', added: '3.25',
+      absent: null, missing: null, nullDivisor: null, nullDividend: null, remainder: '1.25',
+    }]);
+  }
   // For two distinct observations the population deviation is half
   // their distance. The sample deviation is sqrt(2) times that value.
   const deviation = 'SELECT stddev(x) AS sd, stddev_samp(x) AS sample, stddev_pop(x) AS pop FROM ';

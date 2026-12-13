@@ -712,8 +712,10 @@ function bindTypedColumn(column, tableScope) {
     ? { ...column, valueType } : column;
 }
 
-function decimalRemainderOperandType(expr, type) {
-  if (!isSqlIntegerType(type) || numericLiteralText(expr) === undefined) return type;
+// Spark's DataTypeUtils.fromLiteral narrows SHORT, INT and LONG, but
+// keeps BYTE at precision 3. Columns and explicit casts keep their width.
+function decimalArithmeticOperandType(expr, type) {
+  if (!isSqlIntegerType(type) || type === 'Int8' || numericLiteralText(expr) === undefined) return type;
   const literal = extractConstant(expr);
   if (!literal.ok) return type;
   const digits = String(literal.value).replace(/^-/, '').length;
@@ -1219,18 +1221,22 @@ export function compileExpr(expr, scope, ErrorCtor, {
         const value = decimalFromLiteral(left);
         if (value) { left = { kind: 'literal', value }; leftType = value.type; }
       }
-      if (expr.op === '%' && scope.dialect === 'palantir' && (isDecimalType(leftType) || isDecimalType(rightType))) {
-        // Spark narrows integer literal precision when finding a decimal remainder type.
-        leftType = decimalRemainderOperandType(left, leftType);
-        rightType = decimalRemainderOperandType(right, rightType);
-      }
       const palantir = scope.dialect === 'palantir';
+      const arithmetic = ['+', '-', '*', '/', '%'].includes(expr.op);
+      if (palantir && arithmetic && (isDecimalType(leftType) || isDecimalType(rightType))) {
+        leftType = decimalArithmeticOperandType(left, leftType);
+        rightType = decimalArithmeticOperandType(right, rightType);
+        // Spark resolves division before implicit NULL casts. An untyped
+        // NULL dividend takes the double path, a DECIMAL dividend keeps its type.
+        if (leftType === 'Null') leftType = expr.op === '/' ? 'Float64' : rightType;
+        if (rightType === 'Null') rightType = leftType;
+      }
       // ANSI arithmetic promotes mixed integral and FLOAT operands to DOUBLE
       // before evaluation. Rounding the integer to FLOAT first loses low bits.
       const mixedFloat = (leftType === 'Float32' && isSqlIntegerType(rightType))
         || (rightType === 'Float32' && isSqlIntegerType(leftType));
       const commonType = palantir && mixedFloat ? 'Float64' : commonSqlType(leftType, rightType);
-      const numericType = ['+', '-', '*', '/', '%'].includes(expr.op)
+      const numericType = arithmetic
         ? commonType === 'Int64' || commonType === 'Float32' || commonType === 'Float64'
           || ((scope.paginationExpression || palantir) && isSqlIntegerType(commonType))
           ? expr.op === '/' ? 'Float64' : commonType
