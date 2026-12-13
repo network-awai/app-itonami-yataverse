@@ -19,6 +19,7 @@ import { encodeDagCbor, decodeDagCborWithLinks } from './dag-cbor.mts';
 import { verifyWritableBlock } from './block.mts';
 import { encodeCarV1, parseCar, CarError } from './car.mts';
 import { linksOf, linksFromDagCborRaw } from './dag.mts';
+import { inheritedMembers, registryInterfaces } from './osdk/interface-inheritance.mts';
 import { validateCarActionTypes } from './osdk/car-action-types.mts';
 import { attachmentCardinality, attachmentReferences, isAttachmentRid } from './osdk/attachment-values.mts';
 import { isMediaRid, isMediaType, mediaItemKey, referencedMediaItem } from './osdk/media-references.mts';
@@ -390,6 +391,11 @@ function normalizeInterface(raw) {
     }
   }
   const out = { id, name, properties: props };
+  if (raw.extendsInterfaces !== undefined) {
+    if (!Array.isArray(raw.extendsInterfaces) || raw.extendsInterfaces.some((parent: unknown) =>
+      typeof parent !== 'string' || !IDENTIFIER_128_RE.test(parent))) bad('invalid-interface-inheritance', id);
+    if (raw.extendsInterfaces.length) Object.assign(out, { extendsInterfaces: [...raw.extendsInterfaces] });
+  }
   if (raw.rid !== undefined && raw.rid !== null) {
     if (typeof raw.rid !== 'string' || !IDENTIFIER_128_RE.test(raw.rid.trim())) {
       bad('invalid-interface-rid', String(raw.rid));
@@ -464,7 +470,8 @@ function validateInterfaceLinks(typeMap, interfaceMap, relationMap) {
           if (targets?.size !== 1) bad('invalid-interface-link-mapping', `${type.id}.${key}.${apiName} -> ${name}`);
           const [linkedType] = targets;
           const matches = target.type === 'objectTypeApiName' ? linkedType === target.apiName
-            : typeMap.get(linkedType).implements?.some(id => interfaces.get(id) === interfaceMap.get(target.apiName));
+            : interfaceMap.get(target.apiName)?.implementingTypes?.includes(linkedType)
+              || typeMap.get(linkedType).implements?.some(id => interfaces.get(id) === interfaceMap.get(target.apiName));
           if (!matches) bad('invalid-interface-link-mapping', `${type.id}.${key}.${apiName} -> ${name}`);
         }
       }
@@ -540,10 +547,21 @@ export function createRegistry({
     const ni = normalizeInterface(iface);
     interfaceMap.set(ni.id, ni);
   }
-  validateInterfaceLinks(typeMap, interfaceMap, relationMap);
+  // Keep direct declarations in the CAR. Validation and projection must see
+  // the same resolved fields and implementations as the OSDK server.
+  let effective = interfaceMap;
+  if ([...interfaceMap.values()].some(item => item.extendsInterfaces)) {
+    try {
+      const declarations = registryInterfaces({ objectTypes: [...typeMap.values()], interfaces: [...interfaceMap.values()] });
+      effective = new Map(inheritedMembers(declarations).map(item => [item.id, item]));
+    } catch (failure) {
+      bad('invalid-interface-inheritance', failure instanceof Error ? failure.message : String(failure));
+    }
+  }
+  validateInterfaceLinks(typeMap, effective, relationMap);
   let actions;
   try {
-    actions = validateCarActionTypes(actionTypes, typeMap, relationMap, interfaceMap);
+    actions = validateCarActionTypes(actionTypes, typeMap, relationMap, effective);
   } catch (failure) {
     bad('invalid-action-types', failure.message);
   }
@@ -1469,13 +1487,13 @@ export function projectTables(
 
   // Project Interfaces (union of all implementing object types projected onto shared interface properties)
   const interfaces = Array.isArray(snapshot.registry.interfaces) ? snapshot.registry.interfaces : [];
-  for (const iface of interfaces) {
+  const projected = inheritedMembers(registryInterfaces({ interfaces, objectTypes: snapshot.registry.objectTypes }));
+  for (const iface of projected) {
     const propNames = Object.keys(iface.properties ?? {});
     const ifaceRows = [];
     for (const t of snapshot.registry.objectTypes) {
-      const impls = t.implements ?? [];
-      if (!impls.includes(iface.id) && (!iface.rid || !impls.includes(iface.rid))) continue;
-      const mapping = t.propertyMapping?.[iface.id] ?? (iface.rid ? t.propertyMapping?.[iface.rid] : null) ?? null;
+      if (!iface.implementingTypes?.includes(t.id)) continue;
+      const mapping = iface.propertyMapping?.[t.id];
       const srcRows = factsByType.get(t.id) ?? [];
       for (let i = 0; i < srcRows.length; i++) {
         const sRow = srcRows[i];

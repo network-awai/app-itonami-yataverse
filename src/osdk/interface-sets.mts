@@ -1,3 +1,4 @@
+import { inheritedMembers } from './interface-inheritance.mts';
 import { parseOntologyType } from '../ontology-sql-types.mts';
 import { geoPropertyValue, isGeoProperty } from './geo-filters.mts';
 import type { LinkModel, ObjectTypeModel, OntologyModel, PropertyModel } from './model.mts';
@@ -22,6 +23,8 @@ export interface InterfaceDeclaration {
   implementingTypes?: string[];
   /** Maker's propertiesV2 map is exhaustive, including when empty. */
   explicitProperties?: boolean;
+  extendsInterfaces?: string[];
+  propertyDefinitions?: Record<string, PropertyModel & { requireImplementation: boolean }>;
   propertyMapping?: Record<string, Record<string, string>>;
   links?: Record<string, InterfaceLinkDeclaration>;
   linkMapping?: Record<string, Record<string, string[]>>;
@@ -31,6 +34,11 @@ type InterfaceLink = InterfaceLinkDeclaration & { apiName: string; rid: string; 
 
 export interface InterfaceScope {
   type: ObjectTypeModel;
+  requiredProperties?: ReadonlySet<string>;
+  inheritance?: {
+    parents: string[]; ancestors: string[];
+    fields: Map<string, string>; links: Map<string, string>;
+  };
   rid: string;
   mappings: ReadonlyMap<string, Record<string, string>>;
   links: Map<string, InterfaceLink>;
@@ -39,8 +47,12 @@ export interface InterfaceScope {
 
 export function interfaceScopes(model: OntologyModel, declarations: InterfaceDeclaration[]): InterfaceScope[] {
   const scopes = new Map<string, InterfaceScope>();
-  for (const { id, rid, name, properties, implementingTypes, propertyMapping, explicitProperties } of declarations) {
-    const declared = Array.isArray(properties) ? properties.map(key => [key, undefined] as const) : Object.entries(properties);
+  const expanded = inheritedMembers(declarations);
+  const definitions = new Map(declarations.map(item => [item.id, item.propertyDefinitions]));
+  const rids = new Map(declarations.map(item => [item.id, item.rid ?? `ri.ontology.yataverse.interface-type.${model.id}.${item.id}`]));
+  for (const { id, name, properties, implementingTypes, propertyMapping, explicitProperties, extendsInterfaces, lineage } of expanded) {
+    const declared = Object.entries(properties);
+    const members = new Map([...lineage.fields].map(([key, owner]) => [key, definitions.get(owner)?.[key]]));
     const mappings = new Map<string, Record<string, string>>();
     const types = new Map<string, PropertyModel['dataType']>();
     for (const apiName of new Set(implementingTypes)) {
@@ -57,7 +69,13 @@ export function interfaceScopes(model: OntologyModel, declarations: InterfaceDec
       mappings.set(apiName, Object.fromEntries(entries));
     }
     scopes.set(id, {
-      rid: rid ?? `ri.ontology.yataverse.interface-type.${model.id}.${id}`,
+      rid: rids.get(id)!,
+      requiredProperties: new Set(declared.filter(([key]) => members.get(key)?.requireImplementation).map(([key]) => key)),
+      ...(extendsInterfaces?.length ? { inheritance: {
+        ...lineage, parents: extendsInterfaces,
+        fields: new Map([...lineage.fields].map(([key, owner]) => [key, rids.get(owner)!])),
+        links: new Map([...lineage.links].map(([key, owner]) => [key, rids.get(owner)!])),
+      } } : {}),
       mappings,
       links: new Map(),
       linkMappings: new Map(),
@@ -65,19 +83,19 @@ export function interfaceScopes(model: OntologyModel, declarations: InterfaceDec
         apiName: id, displayName: name ?? id, pluralDisplayName: name ?? id,
         primaryKey: '', titleProperty: '', status: 'ACTIVE', visibility: 'NORMAL',
         properties: Object.fromEntries(declared.map(([key, dataType]) => [
-          key, { dataType: dataType ? parseOntologyType(dataType) : types.get(key) ?? { type: 'string' } },
+          key, members.get(key) ?? { dataType: dataType ? parseOntologyType(dataType) : types.get(key) ?? { type: 'string' } },
         ])),
       },
     });
   }
-  for (const declaration of declarations) {
+  for (const declaration of expanded) {
     const scope = scopes.get(declaration.id)!;
     for (const [apiName, definition] of Object.entries(declaration.links ?? {})) {
       const target = definition.linkedEntityApiName;
       const targetScope = target.type === 'interfaceTypeApiName' ? scopes.get(target.apiName) : undefined;
       if (target.type === 'interfaceTypeApiName' ? !targetScope : !Object.hasOwn(model.objectTypes, target.apiName)) continue;
       scope.links.set(apiName, {
-        ...definition, apiName, rid: definition.rid ?? `${scope.rid}.link.${apiName}`,
+        ...definition, apiName, rid: definition.rid ?? `${scope.inheritance?.links.get(apiName) ?? scope.rid}.link.${apiName}`,
         displayName: definition.displayName ?? apiName, required: definition.required ?? false,
       });
       const byType = new Map<string, LinkModel[]>();
@@ -127,18 +145,22 @@ export function interfacePropertyMappings(scope: InterfaceScope, type: string) {
 }
 
 export function interfaceMetadata(scope: InterfaceScope) {
-  const { type, rid } = scope;
+  const { type, rid, inheritance } = scope;
   const propertiesV2 = Object.fromEntries(Object.entries(type.properties).map(([apiName, property]) => [
-    apiName, { apiName, rid: `${rid}.property.${apiName}`, displayName: apiName, dataType: timeSeriesMetadataType(property.dataType), requireImplementation: false },
+    apiName, { apiName, rid: `${inheritance?.fields.get(apiName) ?? rid}.property.${apiName}`, displayName: property.displayName ?? apiName,
+      ...(property.description ? { description: property.description } : {}),
+      dataType: timeSeriesMetadataType(property.dataType), requireImplementation: scope.requiredProperties?.has(apiName) ?? false },
   ]));
-  const links = Object.fromEntries(scope.links);
+  const own = Object.entries(propertiesV2).filter(([name]) => !inheritance || inheritance.fields.get(name) === rid);
+  const links = Object.fromEntries([...scope.links].filter(([name]) => !inheritance || inheritance.links.get(name) === rid));
   return {
     apiName: type.apiName, rid, displayName: type.displayName,
-    properties: {}, allProperties: {}, propertiesV2: Object.fromEntries(Object.entries(propertiesV2).map(([name, definition]) => [
+    properties: {}, allProperties: {}, propertiesV2: Object.fromEntries(own.map(([name, definition]) => [
       name, { ...definition, type: 'interfaceDefinedPropertyType' },
     ])),
     allPropertiesV2: propertiesV2,
-    extendsInterfaces: [], allExtendsInterfaces: [], links, allLinks: links,
+    extendsInterfaces: inheritance?.parents ?? [], allExtendsInterfaces: inheritance?.ancestors ?? [],
+    links, allLinks: Object.fromEntries(scope.links),
     implementedByObjectTypes: [...scope.mappings.keys()],
   };
 }

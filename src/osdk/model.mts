@@ -6,6 +6,7 @@
 
 import type { ParameterArraySize } from '@osdk/foundry.ontologies';
 import type { InterfaceDeclaration } from './interface-sets.mts';
+import { interfaceHierarchy, inheritImplementations } from './interface-inheritance.mts';
 import { interfaceFieldName } from './interface-field.mts';
 import { datetimeConstraint } from './action-datetime.mts';
 import { checkActionConstraints, type ActionConstraint } from './action-constraints.mts';
@@ -499,15 +500,39 @@ function parameterOverride(entry: Json, type: WireDataType, earlier: ReadonlyMap
 // Maker supplies explicit property RIDs. An omitted optional mapping must
 // never become a same-named column merely because it exists on the object.
 function makerInterfaces(ontology: Json, objectTypes: Record<string, ObjectTypeModel>): InterfaceDeclaration[] {
+  const descriptions = new Map<string, Record<string, PropertyModel & { requireImplementation: boolean }>>();
+  const declarations = Object.entries<Json>(ontology.interfaceTypes ?? {}).flatMap(([id, block]) => {
+    const definition = block.interfaceType;
+    if (!definition?.propertiesV3) return [];
+    const members = Object.fromEntries(Object.entries<Json>(definition.propertiesV3).map(([key, field]) => {
+      const shared = field.sharedPropertyBasedPropertyType;
+      const source = field.interfaceDefinedPropertyType ?? shared?.sharedPropertyType;
+      if (!source?.type) throw new Error(`invalid interface field type ${id}.${key}`);
+      return [key, {
+        dataType: wireType(source.type, id + '.' + key),
+        displayName: source.displayMetadata?.displayName ?? key,
+        ...(source.displayMetadata?.description ? { description: source.displayMetadata.description } : {}),
+        requireImplementation: (source.constraints?.requireImplementation ?? shared?.requireImplementation) === true,
+      }];
+    }));
+    descriptions.set(id, members);
+    return [{
+      id, name: definition.displayMetadata?.displayName ?? id,
+      properties: Object.keys(members), propertyDefinitions: members, explicitProperties: true,
+      ...(definition.extendsInterfaces?.length ? { extendsInterfaces: definition.extendsInterfaces } : {}),
+    }];
+  });
+  const hierarchy = interfaceHierarchy(declarations);
   const byInterface = new Map<string, Map<string, Record<string, string>>>();
   for (const [type, block] of Object.entries<Json>(ontology.objectTypes ?? {})) {
     for (const impl of block.objectType.implementsInterfaces2 ?? []) {
       const id = impl.interfaceTypeApiName;
-      const definition = ontology.interfaceTypes?.[id]?.interfaceType;
-      if (!definition?.propertiesV3 || definition.extendsInterfaces?.length) continue;
+      const lineage = hierarchy.get(id);
+      if (!lineage) continue;
       const mappings = byInterface.get(id) ?? new Map<string, Record<string, string>>();
       if (mappings.has(type)) throw new Error(`duplicate implementation of ${id} on ${type}`);
-      const properties = definition.propertiesV3;
+      const properties = Object.fromEntries([...lineage.fields].map(([key, owner]) =>
+        [key, descriptions.get(owner)![key]]));
       const entries = new Map<string, string>();
       for (const [key, mapping] of Object.entries<Json>(impl.propertiesV2 ?? {})) {
         const name = interfaceFieldName(key, { apiName: id, properties });
@@ -516,26 +541,25 @@ function makerInterfaces(ontology: Json, objectTypes: Record<string, ObjectTypeM
             || typeof dest !== 'string' || !Object.hasOwn(objectTypes[type].properties, dest)) {
           throw new Error(`invalid interface mapping ${type}.${key}`);
         }
-        const field = properties[name];
-        const source = field.interfaceDefinedPropertyType ?? field.sharedPropertyBasedPropertyType?.sharedPropertyType;
         const actual = objectTypes[type].properties[dest].dataType;
-        if (!source?.type || JSON.stringify(wireType(source.type, id + '.' + name)) !== JSON.stringify(actual)) {
+        if (JSON.stringify(properties[name].dataType) !== JSON.stringify(actual)) {
           throw new Error(`invalid interface field type ${type}.${key}`);
         }
         entries.set(name, dest);
+      }
+      for (const [name, property] of Object.entries(properties)) {
+        if (property.requireImplementation && !entries.has(name)) throw new Error(`missing required interface mapping ${type}.${name}`);
       }
       mappings.set(type, Object.fromEntries(entries));
       byInterface.set(id, mappings);
     }
   }
-  return Array.from(byInterface, ([id, mappings]) => {
-    const definition = ontology.interfaceTypes[id].interfaceType;
+  return inheritImplementations(declarations.map(item => {
+    const mappings = byInterface.get(item.id);
     return {
-      id, name: definition.displayMetadata?.displayName ?? id,
-      properties: Object.keys(definition.propertiesV3), explicitProperties: true,
-      implementingTypes: Array.from(mappings.keys()).sort(), propertyMapping: Object.fromEntries(mappings),
+      ...item, implementingTypes: [...(mappings?.keys() ?? [])].sort(), propertyMapping: Object.fromEntries(mappings ?? []),
     };
-  });
+  }), hierarchy).filter(item => item.implementingTypes?.length);
 }
 
 export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; description: string; source?: OntologySourceReceipt }): OntologyModel {

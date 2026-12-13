@@ -1,5 +1,6 @@
 import { withModifiers, type PropertyModifiers } from './property-modifiers.mts';
 import { parseOntologyType } from '../ontology-sql-types.mts';
+import { registryInterfaces } from './interface-inheritance.mts';
 import { interfaceScopes, type InterfaceDeclaration } from './interface-sets.mts';
 import type { OntologyModel, LinkModel } from './model.mts';
 import { sqlObjectSetView, type SqlTable } from './sql-object-set-tables.mts';
@@ -69,19 +70,7 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
   }
   const model: OntologyModel = { ...ontology, id: ontology.apiName, objectTypes, links, actionTypes: registry.actionTypes ?? {} };
 
-  const declarations = (registry.interfaces ?? []).map(iface => {
-    const implementingTypes = registry.objectTypes.filter(type =>
-      type.implements?.includes(iface.id) || (iface.rid && type.implements?.includes(iface.rid)));
-    return {
-      ...iface, implementingTypes: implementingTypes.map(type => type.id),
-      propertyMapping: Object.fromEntries(implementingTypes.map(type => [
-        type.id, type.propertyMapping?.[iface.id] ?? (iface.rid ? type.propertyMapping?.[iface.rid] : undefined) ?? {},
-      ])),
-      linkMapping: Object.fromEntries(implementingTypes.map(type => [
-        type.id, type.linkMapping?.[iface.id] ?? (iface.rid ? type.linkMapping?.[iface.rid] : undefined) ?? {},
-      ])),
-    };
-  });
+  const declarations = registryInterfaces(registry);
   const interfaces = interfaceScopes(model, declarations);
 
   function viewTables(tables: Map<string, SqlTable>, limitReads = false) {

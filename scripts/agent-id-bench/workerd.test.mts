@@ -8347,28 +8347,30 @@ test('generated SDK casts and Action references keep Worker types with the same 
   const { assertInterfaceCasts, branches, component, mappings, itemRow, parentRow } =
     await import('../../test/foundry/interface-casts.mts');
   const { itemOnly, recordComponent } = await import('../../test/foundry/interface-actions.mts');
+  const { inheritedModel, captioned, tagged, detailed, inheritedItem, captionParent } =
+    await import('../../test/foundry/inheritance.mts');
   const { creatable, createMappings, lifecycleModel } = await import('../../test/foundry/interface-lifecycle.mts');
   const { editable, editMappings, renameActions } = await import('../../test/foundry/modify-interface.mts');
   const rid = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
   const { privateKey, publicKey } = await generateKeyPair('ES256');
-  const token = await new SignJWT({ client_id: 'owner', scope: 'api:ontologies-read api:ontologies-write' })
+  const token = await new SignJWT({ client_id: 'owner', scope: 'api:ontologies-read api:ontologies-write api:sql-queries-execute' })
     .setProtectedHeader({ alg: 'ES256', kid: 'cast', typ: 'at+jwt' })
     .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
     .setSubject('owner').setIssuedAt().setExpirationTime('5m').sign(privateKey);
   const car = buildOntologySnapshot({
-    id: 'casts', branches, interfaces: [component, itemOnly, editable, creatable],
-    actionTypes: { [recordComponent.apiName]: recordComponent, ...await renameActions(), ...(await lifecycleModel()).actionTypes },
+    id: 'casts', branches, interfaces: [component, itemOnly, editable, creatable, captioned, tagged, detailed],
+    actionTypes: { [recordComponent.apiName]: recordComponent, ...(await inheritedModel()).actionTypes, ...await renameActions(), ...(await lifecycleModel()).actionTypes },
     connectors: Object.keys(mappings).map(id => ({ id, objectType: id })),
     objectTypes: [{
       id: 'ProbeItem', name: 'Item', key: ['itemId'],
       attributes: { itemId: 'string', label: 'string', weight: 'integer', parentId: 'string' },
-      implements: [component.id, itemOnly.id, editable.id, creatable.id],
-      propertyMapping: { [component.id]: mappings.ProbeItem, [editable.id]: editMappings.ProbeItem, [creatable.id]: createMappings.ProbeItem },
+      implements: [component.id, itemOnly.id, editable.id, creatable.id, detailed.id],
+      propertyMapping: { [component.id]: mappings.ProbeItem, [editable.id]: editMappings.ProbeItem, [creatable.id]: createMappings.ProbeItem, [detailed.id]: inheritedItem },
     }, {
       id: 'ProbeParent', name: 'Parent', key: ['parentId'],
       attributes: { parentId: 'string', label: 'string', aux: 'string', extra: 'string' },
-      implements: [component.id, editable.id, creatable.id],
-      propertyMapping: { [component.id]: mappings.ProbeParent, [editable.id]: editMappings.ProbeParent, [creatable.id]: createMappings.ProbeParent },
+      implements: [component.id, editable.id, creatable.id, captioned.id],
+      propertyMapping: { [component.id]: mappings.ProbeParent, [editable.id]: editMappings.ProbeParent, [creatable.id]: createMappings.ProbeParent, [captioned.id]: captionParent },
     }],
     facts: [{ connectorId: 'ProbeItem', ...itemRow }, { connectorId: 'ProbeParent', ...parentRow }],
   });
