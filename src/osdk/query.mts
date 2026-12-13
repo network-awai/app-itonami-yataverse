@@ -114,7 +114,7 @@ function localFieldName(name: string, type: ObjectTypeModel): string {
 
 // OSDK qualifies interface order fields, but sends short names for aggregation.
 // Resolve only within this interface's namespace, keeping explicit names intact.
-function interfaceFieldName(name: string, type: ObjectTypeModel): string {
+export function interfaceFieldName(name: string, type: ObjectTypeModel): string {
   const end = type.apiName.lastIndexOf('.');
   if (end < 0) return localFieldName(name, type);
   if (name.includes('.') || Object.hasOwn(type.properties, name)) return name;

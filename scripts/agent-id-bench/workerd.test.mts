@@ -3386,14 +3386,18 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       await Promise.all([once(raw, 'open'), once(unauthorized, 'open')]);
       subscribe(unauthorized, 'other', [request]);
       assert.deepEqual((await next(incomingOther)).responses, [{ type: 'error', errors: [{ error: 'OntologyScenarioNotFound', args: [] }] }]);
-      subscribe(raw, 'first', [request, iface]);
+      const revision = { ...iface, objectSet: { type: 'interfaceBase', interfaceType: 'ops.test.Revision' }, propertySet: ['number'] };
+      subscribe(raw, 'first', [request, iface, revision, { ...revision, propertySet: ['other.number'] }]);
       const first = await next(incoming);
       assert.equal(first.responses[0].type, 'success');
       const subId = first.responses[0].id;
       assert.equal(first.responses[1].type, 'success');
       const interfaceId = first.responses[1].id;
-      subscribe(raw, 'retained', [request, iface]);
-      assert.deepEqual((await next(incoming)).responses, [{ type: 'success', id: subId }, { type: 'success', id: interfaceId }]);
+      assert.equal(first.responses[2].type, 'success');
+      const revisionId = first.responses[2].id;
+      assert.deepEqual(first.responses[3], { type: 'error', errors: [{ error: 'PropertiesNotFound', args: [] }] });
+      subscribe(raw, 'retained', [request, iface, revision]);
+      assert.deepEqual((await next(incoming)).responses, [subId, interfaceId, revisionId].map(id => ({ type: 'success', id })));
       await assert.rejects(scoped(write)(addDevice).applyAction([{ id: 'rolled-back', label: 'No' }, { id: 'a', label: 'Duplicate' }]),
         { statusCode: 409, errorName: 'ObjectAlreadyExists' });
       await scoped(write)(setVersion).applyAction({ device: 'a', version: 17 });
@@ -3408,12 +3412,16 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       assert.deepEqual(interfaceUpdate.updates.map(entry => [entry.object.__apiName, entry.object.id, entry.object.version,
         entry.object.revisionNumber, entry.object.label, typeof entry.object.__rid]),
       [['Device', 'a', 17, undefined, undefined, 'string']]);
+      const revisionUpdate = await next(incoming);
+      assert.equal(revisionUpdate.id, revisionId);
+      assert.deepEqual(revisionUpdate.updates.map(({ object }: { object: Record<string, unknown> }) => [object.version, object.label]), [[17, undefined]]);
       subscribe(unauthorized, 'still-empty', []);
       assert.deepEqual(await next(incomingOther), { type: 'subscribeResponses', id: 'still-empty', responses: [] });
       subscribe(raw, 'empty', []);
       assert.deepEqual((await next(incoming)).responses, []);
       assert.deepEqual(await next(incoming), { type: 'subscriptionClosed', id: subId, cause: { type: 'reason', reason: 'USER_CLOSED' } });
       assert.deepEqual(await next(incoming), { type: 'subscriptionClosed', id: interfaceId, cause: { type: 'reason', reason: 'USER_CLOSED' } });
+      assert.deepEqual(await next(incoming), { type: 'subscriptionClosed', id: revisionId, cause: { type: 'reason', reason: 'USER_CLOSED' } });
     } finally {
       raw.terminate();
       unauthorized.terminate();

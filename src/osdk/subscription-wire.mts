@@ -3,7 +3,7 @@ import type { InterfaceScope } from './interface-sets.mts';
 import type { OntologyModel } from './model.mts';
 import { record } from './object-set-validation.mts';
 import { wireObject } from './object-wire.mts';
-import { objectRid, type ObjectSetResult } from './query.mts';
+import { interfaceFieldName, objectRid, type ObjectSetResult } from './query.mts';
 import { pkKey, type PrimaryKey, StoreError } from './store.mts';
 import { geotimeReference, seriesForProperty, type PublishedSeries } from './time-series.mts';
 
@@ -140,7 +140,21 @@ export function captureObjectMembership(
   model: OntologyModel, result: ObjectSetResult, fields: ReturnType<typeof subscriptionFields>,
   catalog?: ReadonlyMap<string, PublishedSeries>, limits?: MembershipLimits,
 ) {
-  const { properties, references, includeRids } = fields;
+  const { includeRids } = fields;
+  let { properties, references } = fields;
+  const iface = result.scope?.type;
+  if (iface?.apiName.includes('.')) {
+    // Resolve both lists once, including subscriptions whose current set is
+    // empty. Never resolve a qualified field against another namespace.
+    const resolve = (names: string[]) => [...new Set(names.map(name => interfaceFieldName(name, iface)))];
+    properties = resolve(properties);
+    references = resolve(references);
+    if (properties.some(name => !Object.hasOwn(iface.properties, name))) throw invalid('PropertiesNotFound');
+    const selected = new Set(properties);
+    if (references.some(name => !Object.hasOwn(iface.properties, name) || selected.has(name))) {
+      throw invalid('UnsupportedReferenceSet');
+    }
+  }
   if (limits && result.hits.length > limits.maxMembers) throw invalid('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
   const mappings = new Map<string, string[]>();
   for (const type of result.types) {

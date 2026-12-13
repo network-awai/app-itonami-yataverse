@@ -62,10 +62,12 @@ function lifecycleFacade(url: string) {
   const entry = /\/build\/(?:cjs|esm)\/(index|public\/internal)\.(c?js)$/.exec(url);
   if (!entry) return;
   const internal = entry[1] === 'public/internal';
+  let lifecycle: boolean;
   try {
     const manifest = new URL(internal ? '../../../package.json' : '../../package.json', url);
     const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
-    if (pkg.name !== '@osdk/client' || pkg.version !== '2.105.0') return;
+    if (pkg.name !== '@osdk/client' || !['2.95.0', '2.96.0', '2.105.0'].includes(pkg.version)) return;
+    lifecycle = pkg.version === '2.105.0';
   } catch {
     return;
   }
@@ -74,13 +76,16 @@ function lifecycleFacade(url: string) {
   // Resolve the factory from the caller's own 2.105.0 installation. It
   // shares the original object-set registry even for aliased SDK packages.
   const factory = './public/unstable-do-not-use.' + entry[2];
+  // Older releases retain their SDK connection and callback implementation.
+  const wrap = (value: string) => 'withSubscriptionLifecycle(' + value + ', ' + lifecycle + ')';
   const wrappers = internal ? [
-    ['hydrateObjectSetFromRid', 'withSubscriptionLifecycle(sdk.hydrateObjectSetFromRid)'],
-    ['hydrateObjectSetFromObjectRids', 'withSubscriptionLifecycle(sdk.hydrateObjectSetFromObjectRids)'],
+    ['hydrateObjectSetFromRid', wrap('sdk.hydrateObjectSetFromRid')],
+    ['hydrateObjectSetFromObjectRids', wrap('sdk.hydrateObjectSetFromObjectRids')],
   ] : [
-    ['createClient', '(...args) => withSubscriptionLifecycle(createClientWithSubscriptionConnection(() => objectConnection(...args), ...args))'],
-    ['withScenario', '(...args) => withSubscriptionLifecycle(sdk.withScenario(...args))'],
-    ['createScenario', 'async (...args) => withSubscriptionLifecycle(await sdk.createScenario(...args))'],
+    ['createClient', '(...args) => ' + wrap(lifecycle
+      ? 'createClientWithSubscriptionConnection(() => objectConnection(...args), ...args)' : 'sdk.createClient(...args)')],
+    ['withScenario', '(...args) => ' + wrap('sdk.withScenario(...args)')],
+    ['createScenario', 'async (...args) => ' + wrap('await sdk.createScenario(...args)')],
   ];
   if (entry[2] === 'cjs') {
     const overrides = wrappers.map(([key, value]) =>
@@ -89,7 +94,7 @@ function lifecycleFacade(url: string) {
       format: 'commonjs',
       source: `
         const sdk = require('yataverse:original-client');
-        ${internal ? '' : "const { createClientWithSubscriptionConnection } = require(" + JSON.stringify(factory) + ");"}
+        ${internal || !lifecycle ? '' : "const { createClientWithSubscriptionConnection } = require(" + JSON.stringify(factory) + ");"}
         const { withSubscriptionLifecycle, objectConnection } = require(${JSON.stringify(fileURLToPath(adapter))});
         const properties = Object.getOwnPropertyDescriptors(sdk);
         ${overrides}
@@ -103,7 +108,7 @@ function lifecycleFacade(url: string) {
     source: `
       export * from 'yataverse:original-client';
       import * as sdk from 'yataverse:original-client';
-      ${internal ? '' : "import { createClientWithSubscriptionConnection } from " + JSON.stringify(factory) + ";"}
+      ${internal || !lifecycle ? '' : "import { createClientWithSubscriptionConnection } from " + JSON.stringify(factory) + ";"}
       import Socket from ${JSON.stringify(adapter.href)};
       const { withSubscriptionLifecycle, objectConnection } = Socket;
       ${exports}

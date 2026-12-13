@@ -360,3 +360,62 @@ for (const [format, sdk] of [
     });
   }
 }
+
+for (const pkg of ['osdk-client-295', '@osdk/client', 'osdk-client-2105']) {
+  for (const format of ['ESM', 'CommonJS']) {
+    test(`${pkg} ${format} projects namespaced interface subscriptions before the SDK filters names`, { timeout: 8000 }, async t => {
+      const sdk = format === 'ESM' ? await import(pkg) : require(pkg);
+      const token = randomBytes(32).toString('base64url');
+      const model = deleteProbe();
+      const part = { type: 'interface', apiName: 'ops.test.Part' };
+      const sockets: string[] = [];
+      const server = await startOsdkServer({
+        models: [model], token, seed: false, interfaces: [{
+          id: part.apiName, implementingTypes: ['ProbeItem'],
+          properties: { 'ops.test.name': 'string', 'ops.test.quantity': 'integer', 'other.code': 'string' },
+          propertyMapping: { ProbeItem: { 'ops.test.name': 'label', 'ops.test.quantity': 'weight', 'other.code': 'parentId' } },
+        }],
+        log(entry) { if (entry.method === 'WS') sockets.push(entry.method); },
+      });
+      t.after(() => server.close());
+      const store = server.stores.get(model.id)!;
+      store.replaceAll({ ProbeItem: [{ itemId: 'i', label: 'Item', weight: 1, parentId: 'p' }] });
+      const client = sdk.createClient(server.url, model.rid, async () => token);
+      const set = client(part).where({ name: 'Item' });
+      const cancelled: string[] = [];
+      const pending = set.subscribe({
+        onSuccessfulSubscription: () => cancelled.push('ready'), onError: () => cancelled.push('error'),
+      }, { properties: ['quantity'] });
+      await pending.unsubscribe();
+      const error = Promise.withResolvers<unknown>();
+      const invalid = set.subscribe({
+        onSuccessfulSubscription: () => error.resolve('ready'), onError: (e: unknown) => error.resolve(e),
+      }, { properties: ['quantity', 'absent.quantity'] });
+      t.after(() => invalid.unsubscribe());
+      assert.deepEqual(await error.promise, { subscriptionClosed: true, error: [{ error: 'PropertiesNotFound', args: [] }] });
+      assert.deepEqual(sockets, []);
+      let weight = 1;
+      for (const properties of [['quantity'], ['ops.test.quantity'], ['name', 'ops.test.quantity'], ['other.code'], []]) {
+        const ready = Promise.withResolvers<void>();
+        const change = Promise.withResolvers<Record<string, unknown>>();
+        const options = Object.freeze({ properties: Object.freeze(properties) });
+        const sub = set.subscribe({
+          onSuccessfulSubscription: () => ready.resolve(), onError: (e: unknown) => ready.reject(e),
+          onChange: ({ object }: { object: Record<string, unknown> }) => change.resolve(object),
+        }, options);
+        try {
+          await ready.promise;
+          store.commit([{ type: 'modifyObject', objectType: 'ProbeItem', primaryKey: 'i', values: { weight: ++weight } }]);
+          const row = await change.promise;
+          assert.equal(row.$primaryKey, 'i');
+          assert.equal(row.name, !properties.length || properties.includes('name') ? 'Item' : undefined);
+          assert.equal(row.quantity, properties.includes('other.code') ? undefined : weight);
+          assert.equal(row['other.code'], !properties.length || properties.includes('other.code') ? 'p' : undefined);
+        } finally {
+          await sub.unsubscribe();
+        }
+      }
+      assert.deepEqual(cancelled, []);
+    });
+  }
+}

@@ -447,3 +447,37 @@ for (const sdk of ['osdk-client-295', '@osdk/client', 'osdk-client-2105']) {
     }), { errorName: 'PropertyNotFound' });
   });
 }
+
+test('interface subscription resolves short names without mixing namespaces or reference sets', { timeout: 5000 }, async t => {
+  const token = randomBytes(32).toString('base64url');
+  const model = deleteProbe();
+  const objectSet = { type: 'interfaceBase', interfaceType: 'ops.test.Part' };
+  const server = await startOsdkServer({
+    models: [model], token, seed: false, interfaces: [{
+      id: objectSet.interfaceType, implementingTypes: ['ProbeItem'],
+      properties: { 'ops.test.name': 'integer', 'other.name': 'string' },
+      propertyMapping: { ProbeItem: { 'ops.test.name': 'weight', 'other.name': 'label' } },
+    }],
+  });
+  t.after(() => server.close());
+  const socket = new WebSocket(`ws://127.0.0.1:${server.port}/api/v2/ontologySubscriptions/ontologies/${model.rid}/streamSubscriptions`, [`Bearer-${token}`]);
+  t.after(() => socket.terminate());
+  await once(socket, 'open');
+  const response = once(socket, 'message');
+  socket.send(JSON.stringify({ id: 'selections', requests: [
+    { objectSet, propertySet: ['name', 'ops.test.name'] },
+    { objectSet, propertySet: ['missing.name'] },
+    { objectSet, propertySet: ['name'], referenceSet: ['ops.test.name'] },
+  ] }));
+  const { responses } = JSON.parse(String((await response)[0]));
+  assert.equal(responses[0].type, 'success');
+  assert.deepEqual(responses.slice(1).map((entry: { errors: { error: string }[] }) => entry.errors[0].error), ['PropertiesNotFound', 'UnsupportedReferenceSet']);
+  const changed = once(socket, 'message');
+  server.stores.get(model.id)!.commit([{
+    type: 'addObject', objectType: 'ProbeItem', row: { itemId: 'new', label: 'Other', weight: 4 },
+  }]);
+  const update = JSON.parse(String((await changed)[0]));
+  assert.equal(update.id, responses[0].id);
+  const { object } = update.updates[0];
+  assert.deepEqual([object.itemId, object.weight, object.label], ['new', 4, undefined]);
+});
