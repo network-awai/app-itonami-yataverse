@@ -42,7 +42,8 @@ export const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({
     // be published. Never inflate the whole facts block into a buffer.
     factFrames: Object.freeze({
       thresholdBytes: Number(ONTOLOGY_LIMITS.maxBytes),
-      maxBytes: 2 * ONTOLOGY_LIMITS.maxBytes,
+      // Bound total decoding separately from the section and single-value caps.
+      maxBytes: 4 * ONTOLOGY_LIMITS.maxBytes,
     }),
     maxBytes: 2 * ONTOLOGY_LIMITS.maxBytes,
     maxQuads: Math.floor(expandedBytes / minimumRowBytes),

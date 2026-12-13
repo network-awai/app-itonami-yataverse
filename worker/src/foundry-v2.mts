@@ -2022,7 +2022,7 @@ function visibleSetObjects({ store }: EvalContext, objects: string[]) {
 
 function carView(ontology, scope) {
   const schema = carObjectSetSchema(ontology, branchRegistry(scope.snapshot, scope.branch), MAX_INTERFACE_SCAN_ROWS);
-  const view = schema.view(carTables(ontology, scope, schema), true, scope.snapshot.facts.length);
+  const view = schema.view(carTables(ontology, scope, schema), true, scope.snapshot.stats.facts);
   return scope.observe ? { ...view, context: scope.observe(view.context) } : view;
 }
 
@@ -2737,7 +2737,7 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
       };
     }
     const arrow = executeFoundryOntologySql(snapshot, sqlRequest, WORKER_FOUNDRY_SQL_LIMITS, providers,
-      catalog || providers ? undefined : snapshot.facts.length);
+      catalog || providers ? undefined : snapshot.stats.facts);
     return new Response(arrow, {
       headers: {
         'content-type': foundrySqlContentType(request.headers.get('accept'), ONTOLOGY_SQL_CONTENT_TYPE),

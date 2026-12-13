@@ -224,7 +224,7 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
     checkSnapshotStorage(budget, cached.bytes, cached.projectionBytes);
     checkSnapshotBudget(budget, cached.bytes, cached.quadCount, cached.packedRdf);
     checkPackedFacts(budget, cached.packedFacts);
-    checkOntologyFacts(cached.snapshot.facts.length, limits, budget);
+    checkOntologyFacts(cached.factCount, limits, budget);
     if (metaOut) metaOut.cache = 'hit';
     return cached.snapshot;
   }
@@ -301,7 +301,7 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
   cacheSet(cacheKey, {
     snapshot, packedRdf, packedFacts,
     projectionBytes: packedRdf ? projectionBytes : 0,
-    quadCount: snapshot.stats.quads,
+    factCount: snapshot.stats.facts, quadCount: snapshot.stats.quads,
     bytes: totalBytes,
     allCids: [cid, ...deniedCheckCids],
   });

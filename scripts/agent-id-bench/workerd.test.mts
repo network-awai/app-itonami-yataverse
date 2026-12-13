@@ -8337,14 +8337,16 @@ test('official Object Set projections and modifiers preserve typed identities an
 
 // Distinct subjects exercise the source and packed RDF budgets together.
 for (const [count, shape] of [
-  [10_001, 'base'], [20_001, 'base'], [60_000, 'base'], [60_000, 'long IRI'], [80_000, 'labelled'],
+  [10_001, 'base'], [20_001, 'base'], [60_000, 'base'], [60_000, 'long IRI'], [60_000, 'wide labels'], [80_000, 'labelled'],
   [80_001, 'labelled'], [100_000, 'with JSON-LD'], [100_001, 'labelled'], [170_000, 'labelled'], [210_000, 'labelled'],
 ] as const) test(`authenticated object iteration reads ${count} ${shape} facts without widening public or Dataset limits`, {
-  // The largest case covers both stores and CLI sealing under a single five-minute test token.
-  timeout: count === 210_000 ? 240_000 : count >= 80_000 ? 120_000 : 60_000,
+  // The largest cases cover both stores and CLI sealing under a single five-minute test token.
+  timeout: count === 210_000 || shape === 'wide labels' ? 240_000 : count >= 80_000 ? 120_000 : 60_000,
 }, async t => {
   const long = shape === 'long IRI';
-  const labelled = shape === 'labelled';
+  const wide = shape === 'wide labels';
+  const labelFor = (id: string) => wide ? id + '語'.repeat(182) + id : 'standard';
+  const labelled = wide || shape === 'labelled';
   const extra = shape === 'with JSON-LD';
   const { FOUNDRY_SNAPSHOT_LIMITS: limits } = await import('../../worker/src/ontology.mts');
   const ontology = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
@@ -8364,7 +8366,7 @@ for (const [count, shape] of [
     facts: ids.map(id => ({
       connectorId: 's', id,
       ...(count > 20_000 ? { iri: prefix + id } : { label: 'item' }),
-      ...(labelled ? { label: 'standard' } : {}),
+      ...(labelled ? { label: labelFor(id) } : {}),
     })),
   }, { limits });
   assert.ok(snapshot.stats.quads > 50_000);
@@ -8381,6 +8383,15 @@ for (const [count, shape] of [
     // This valid tail fails with workerd's exact-size zlib output limit.
     if (count === 80_000) assert.equal(snapshot.packedRdf.size % (1024 * 1024), 339_769);
     assert.ok(snapshot.carBytes.length < limits.objectPayload.maxBytes);
+    if (wide) {
+      assert.ok(snapshot.packedFacts && snapshot.packedFacts.size > 32 * 1024 * 1024);
+      const { verifyOntologySnapshot } = await import('../../src/ontology.mts');
+      assert.throws(() => verifyOntologySnapshot(snapshot.carBytes, { limits: {
+        ...limits, objectPayload: { ...limits.objectPayload, factFrames: {
+          ...limits.objectPayload.factFrames, maxBytes: 32 * 1024 * 1024,
+        } },
+      } }), /expanded facts bytes/);
+    }
     if (count === 210_000) {
       assert.ok(snapshot.packedFacts && snapshot.packedFacts.size > limits.objectPayload.maxSectionBytes);
       assert.ok(snapshot.blocks.get(snapshot.blockCids.facts).length <= limits.objectPayload.maxSectionBytes);
@@ -8416,7 +8427,10 @@ for (const [count, shape] of [
   const type: ObjectTypeDefinition = { type: 'object', apiName: 'Screen' };
   const screens = client(type);
   const actual = [];
-  for await (const screen of screens.asyncIter({ $orderBy: { id: 'asc' } })) actual.push(screen.$primaryKey);
+  for await (const screen of screens.asyncIter({ $orderBy: { id: 'asc' } })) {
+    if (wide) assert.equal(Reflect.get(screen, 'label'), labelFor(ids[actual.length]));
+    actual.push(screen.$primaryKey);
+  }
   assert.deepEqual(actual, ids);
   const platform = createPlatformClient(url, async () => token, undefined, freshFetch);
   const sql = await SqlQueries.executeOntology(platform, {
@@ -8425,12 +8439,19 @@ for (const [count, shape] of [
   const result = decodeArrowIpcStream(new Uint8Array(await sql.arrayBuffer()));
   assert.equal(Number(result.rows[0].total), ids.length);
 
-  // The same content ID now has a warm authenticated cache entry.
+  // The wide case exceeds the cache budget. Verify public denial on both paths.
   const reads = b2.calls.get;
   const publicRead = await mf.dispatchFetch(origin + '/ontology/v1/inspect/' + snapshot.basisCid);
-  assert.equal(publicRead.status, 422);
-  assert.partialDeepStrictEqual(await publicRead.json(), { error: 'limit-exceeded' });
-  assert.equal(b2.calls.get, reads);
+  if (wide) {
+    // A cold public reader rejects the packed RDF format during verification.
+    assert.ok(b2.calls.get > reads);
+    assert.equal(publicRead.status, 400);
+    assert.partialDeepStrictEqual(await publicRead.json(), { error: 'invalid-quads-block' });
+  } else {
+    assert.equal(publicRead.status, 422);
+    assert.partialDeepStrictEqual(await publicRead.json(), { error: 'limit-exceeded' });
+    assert.equal(b2.calls.get, reads);
+  }
   const headers = { authorization: 'Bearer ' + token };
   assert.equal((await mf.dispatchFetch(metadata, { headers })).status, 200);
 
@@ -8458,7 +8479,10 @@ for (const [count, shape] of [
   try {
     const privateClient = createClient((await encrypted.ready).origin, ontology, async () => token, undefined, freshFetch);
     const keys = [];
-    for await (const screen of privateClient(type).asyncIter({ $orderBy: { id: 'asc' } })) keys.push(screen.$primaryKey);
+    for await (const screen of privateClient(type).asyncIter({ $orderBy: { id: 'asc' } })) {
+      if (wide) assert.equal(Reflect.get(screen, 'label'), labelFor(ids[keys.length]));
+      keys.push(screen.$primaryKey);
+    }
     assert.deepEqual(keys, ids);
   } finally {
     await encrypted.dispose();

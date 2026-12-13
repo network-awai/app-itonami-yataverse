@@ -106,7 +106,7 @@ function compareKeyedEntries(a, b) {
 export type ArrayVisitor = {
   field: string;
   checkLength: (length: number) => void;
-  visit: (value: unknown) => void;
+  visit: (value: unknown, start: number, end: number) => void;
 };
 
 type ChunkSource = { size: number; next: () => Uint8Array; maxValueBytes: number; rejectLinks?: boolean };
@@ -200,7 +200,9 @@ function decodeInternal(input, offset, whole, links, visitor?: ArrayVisitor, sou
           const previous = limit;
           for (let i = 0; i < len; i++) {
             if (source) limit = base + pos + source.maxValueBytes;
-            visitor.visit(item(depth + 1));
+            const rowStart = base + pos;
+            const value = item(depth + 1);
+            visitor.visit(value, rowStart, base + pos);
           }
           limit = previous + base + pos - start;
           return [];

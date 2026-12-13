@@ -16,6 +16,7 @@ import { verifyWritableBlock, checkWritableBlock } from '../src/block.mts';
 import { cidFor, cidToBytes, cidFromBytes, CODEC_DAG_CBOR } from '../src/cid.mts';
 import {
   buildOntologySnapshot,
+  ROW_PROVENANCE,
   verifyOntologySnapshot,
   toDagCborSafe,
   fromDagCborSafe,
@@ -1275,6 +1276,79 @@ test('large sources preserve canonical facts, cache charges and inner CID policy
   await assert.rejects(load(), /facts-denied/);
   assert.equal(reads, before);
   clearSnapshotCache();
+});
+
+test('packed source rows replay wide Unicode fields from verified bytes without materializing the original array', () => {
+  const { input, limits: base } = packedFixture();
+  const limits = { ...base, objectPayload: {
+    ...base.objectPayload, factFrames: { ...base.objectPayload.factFrames, thresholdBytes: 1 },
+  } };
+  const data = {
+    ...input,
+    objectTypes: [{ id: 'Screen', key: ['id'], attributes: { id: 'string', label: 'string', detail: 'string' } }],
+    facts: Array.from({ length: 4200 }, (_, i) => ({
+      id: String(i).padStart(5, '0'), connectorId: 's',
+      label: '語'.repeat(i === 2051 ? 800000 : 141) + i,
+      detail: i + '🦊'.repeat(100),
+    })),
+  };
+  const built = buildOntologySnapshot(data, { limits });
+  const eager = buildOntologySnapshot(data, { limits: base });
+  assert.equal(built.packedFacts?.contentCid, eager.blockCids.facts);
+  const bytes = new Uint8Array(built.carBytes);
+  const saved = verifyOntologySnapshot(bytes, { limits });
+  const table = saved.tables.get('screen');
+  assert.equal(saved.stats.facts, data.facts.length);
+  assert.equal(table.rows.length, data.facts.length);
+  assert.equal(typeof Object.getOwnPropertyDescriptor(saved, 'facts')?.get, 'function');
+  assert.equal(typeof Object.getOwnPropertyDescriptor(table.rows[0], 'label')?.get, 'function');
+  // Neither later CAR mutation nor the public block Map can redirect a replay.
+  bytes.fill(0);
+  saved.blocks.get(built.blockCids.facts).fill(0);
+  for (let i = data.facts.length - 1; i >= 0; i--) {
+    const expected = data.facts[i];
+    const row = table.pkIndex.get(expected.id);
+    assert.equal(row.label, expected.label);
+    assert.equal(row.detail, expected.detail);
+    assert.equal(row[ROW_PROVENANCE].sources[0], 's');
+    assert.equal(row, table.rows[i]);
+  }
+  assert.equal(typeof Object.getOwnPropertyDescriptor(saved, 'facts')?.get, 'function');
+  assert.deepEqual(saved.facts, eager.facts);
+  assert.equal(Object.getOwnPropertyDescriptor(saved, 'facts')?.get, undefined);
+  Object.assign(saved.facts[0], { label: 'edited' });
+  assert.equal(table.rows[0].label, data.facts[0].label);
+  table.rows[0].label = 'overlay';
+  assert.equal(table.rows[0].label, 'overlay');
+  assert.equal(table.rows[1].label, data.facts[1].label);
+  assert.equal(Reflect.get(saved.facts[0], 'label'), 'edited');
+});
+
+test('packed fact cache rechecks the verified count without forcing raw rows', async () => {
+  const { loadSnapshotFromStore } = await import('../worker/src/ontology.mts');
+  const { input, limits: base } = packedFixture();
+  const limits = { ...base, objectPayload: {
+    ...base.objectPayload, factFrames: { ...base.objectPayload.factFrames, thresholdBytes: 1 },
+  } };
+  const saved = buildOntologySnapshot(input, { limits });
+  let reads = 0;
+  const store = {
+    hasStore: true, storeScope: 'packed-fact-count', readDenied: () => undefined,
+    async readPublicBlock(cid: string) { reads++; return { bytes: saved.blocks.get(cid) }; },
+  };
+  clearSnapshotCache();
+  try {
+    const snapshot = await loadSnapshotFromStore(saved.basisCid, store, limits);
+    const before = reads;
+    assert.equal(typeof Object.getOwnPropertyDescriptor(snapshot, 'facts')?.get, 'function');
+    assert.equal(await loadSnapshotFromStore(saved.basisCid, store, limits), snapshot);
+    const stricter = { ...limits, objectPayload: { ...limits.objectPayload, maxOntologyFacts: 0 } };
+    await assert.rejects(loadSnapshotFromStore(saved.basisCid, store, stricter), /maxFacts/);
+    assert.equal(reads, before);
+    assert.equal(typeof Object.getOwnPropertyDescriptor(snapshot, 'facts')?.get, 'function');
+  } finally {
+    clearSnapshotCache();
+  }
 });
 
 for (const kind of ['facts', 'quads'] as const) test(`packed ${kind} validates multi-frame values and final frames before cache admission`, async () => {
