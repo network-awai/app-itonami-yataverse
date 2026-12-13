@@ -640,3 +640,66 @@ test('subscription memory accepts 10000 members and rejects 10001 even with smal
   send();
   assert.deepEqual((await receive()).responses, [{ type: 'error', errors: [capacityError] }]);
 });
+
+test('explicit empty property sets keep typed identifiers across reorder, edit and removal', { timeout: 5000 }, async t => {
+  const token = randomBytes(32).toString('base64url');
+  const model = deleteProbe();
+  const objectType = item.apiName;
+  const interfaceType = 'ops.test.Item';
+  model.objectTypes[objectType].titleProperty = 'label';
+  const server = await startOsdkServer({
+    models: [model], token, seed: false, interfaces: [{
+      id: interfaceType, implementingTypes: [objectType], properties: { name: 'string', quantity: 'integer' },
+      propertyMapping: { ProbeItem: { name: 'label', quantity: 'weight' } },
+    }],
+  });
+  t.after(() => server.close());
+  const socket = new WebSocket(`ws://127.0.0.1:${server.port}/api/v2/ontologySubscriptions/ontologies/${model.rid}/streamSubscriptions`, [`Bearer-${token}`]);
+  t.after(() => socket.terminate());
+  const messages = on(socket, 'message', { close: ['close'] });
+  const receive = async () => JSON.parse(String((await messages.next()).value?.[0]));
+  await once(socket, 'open');
+  const base = { type: 'base', objectType };
+  const iface = { type: 'interfaceBase', interfaceType };
+  const requests = [base, iface].flatMap(objectSet => [
+    { objectSet }, { objectSet, propertySet: [] },
+    { objectSet, propertySet: [], referenceSet: [], objectLoadingResponseOptions: { shouldLoadObjectRids: true } },
+  ]);
+  socket.send(JSON.stringify({ id: 'open', requests: [...requests, { objectSet: base, propertySet: null }] }));
+  const { responses } = await receive();
+  assert.deepEqual(responses.pop(), { type: 'error', errors: [{ error: 'InvalidPropertySet', args: [] }] });
+  const ids: string[] = responses.map((entry: { id: string }) => entry.id);
+  assert.equal(new Set(ids).size, requests.length);
+  socket.send(JSON.stringify({ id: 'reversed', requests: [...requests].reverse() }));
+  assert.deepEqual((await receive()).responses, [...responses].reverse());
+
+  const store = server.stores.get(model.id)!;
+  const primaryKey = 'a';
+  const identity = { __apiName: objectType, __primaryKey: primaryKey, itemId: primaryKey };
+  const check = async (weight?: number) => {
+    const seen = new Set<number>();
+    for (const _ of ids) {
+      const frame = await receive();
+      const index = ids.indexOf(frame.id);
+      assert.ok(index >= 0 && !seen.has(index));
+      seen.add(index);
+      assert.equal(frame.updates.length, 1);
+      const { state, object } = frame.updates[0];
+      assert.equal(state, weight === undefined ? 'REMOVED' : 'ADDED_OR_UPDATED');
+      if (index % 3 === 2) {
+        assert.equal(typeof object.__rid, 'string');
+        assert.deepEqual(object, { ...identity, __rid: object.__rid });
+      } else if (weight === undefined || index % 3 === 1) {
+        assert.deepEqual(object, identity);
+      } else {
+        assert.deepEqual(object, { ...identity, __title: 'Title', label: 'Title', weight });
+      }
+    }
+  };
+  store.commit([{ type: 'addObject', objectType, row: { itemId: primaryKey, label: 'Title', weight: 1 } }]);
+  await check(1);
+  store.commit([{ type: 'modifyObject', objectType, primaryKey, values: { weight: 2 } }]);
+  await check(2);
+  store.commit([{ type: 'deleteObject', objectType, primaryKey }]);
+  await check();
+});

@@ -106,7 +106,7 @@ const invalid = (name: string) => new StoreError(400, 'INVALID_ARGUMENT', name);
 const encoder = new TextEncoder();
 
 export function subscriptionFields(request: Json) {
-  const properties = request.propertySet ?? [];
+  const properties = request.propertySet === undefined ? [] : request.propertySet;
   const references = request.referenceSet === undefined ? [] : request.referenceSet;
   const names = (values: unknown): values is string[] =>
     Array.isArray(values) && values.every(name => typeof name === 'string' && !!name);
@@ -115,11 +115,12 @@ export function subscriptionFields(request: Json) {
   if (!names(references) || references.some(name => unique.has(name))) throw invalid('UnsupportedReferenceSet');
   return {
     properties: [...unique].sort(), references: [...new Set(references)].sort(),
+    // Omission selects the defaults. The SDK expands its own default list
+    // before filtering, so no keys may survive a nonempty caller selection.
+    emptyPropertySet: request.propertySet?.length === 0,
     // subscribeToNoTypeObjectSet sends an explicit empty pair for a RID.
-    // Omitted fields and typed sets keep their existing default selection.
     identityOnly: request.objectSet?.type === 'reference' && request.propertySet?.length === 0
       && request.referenceSet?.length === 0,
-    referencesOnly: references.length > 0 && request.propertySet?.length === 0,
     includeRids: request.objectLoadingResponseOptions?.shouldLoadObjectRids === true,
   };
 }
@@ -176,17 +177,14 @@ export function captureObjectMembership(
   for (const { type, row } of result.hits) {
     const pk = model.objectTypes[type].primaryKey;
     const key = `${type}\0${pkKey(row[pk])}`;
-    // An empty propertySet with an explicit referenceSet requests only the references.
-    const select = fields.referencesOnly ? [pk]
-      : subscriptionSelection(model, type, properties, result.scope);
-    // Keep row changes in the signature even when both wire projections
-    // carry only the type and (if requested) the object RID.
-    const object: Json = fields.identityOnly
-      ? { __apiName: type, ...(includeRids ? { __rid: objectRid(model, type, row[pk] as PrimaryKey) } : {}) }
-      : wireObject(model, type, row, select, !includeRids);
-    if (fields.referencesOnly) delete object.__title;
-    const locator = fields.identityOnly ? object : { __apiName: type, __primaryKey: row[pk], [pk]: row[pk],
-      ...(includeRids ? { __rid: object.__rid } : {}) };
+    // Bypass wireObject for explicit empty selections. It expands [] and
+    // also supplies a title even when the title property was not selected.
+    const projected = fields.emptyPropertySet ? undefined
+      : wireObject(model, type, row, subscriptionSelection(model, type, properties, result.scope), !includeRids);
+    const locator: Json = { __apiName: type,
+      ...(fields.identityOnly ? {} : { __primaryKey: row[pk], [pk]: row[pk] }),
+      ...(includeRids ? { __rid: projected?.__rid ?? objectRid(model, type, row[pk] as PrimaryKey) } : {}) };
+    const object = projected ?? locator;
     const refs: Member['references'] = new Map();
     for (const property of mappings.get(type) ?? []) {
       delete object[property];

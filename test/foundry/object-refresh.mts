@@ -3,7 +3,7 @@ import { on, once, EventEmitter } from 'node:events';
 import type { Client } from '@osdk/client';
 
 // Each snapshot fits the test harness's 1 MiB block limit. With object RIDs,
-// removing and adding these rows in a single delta exceeds the frame limit.
+// the full delta exceeds the frame limit. The identifiers alone fit.
 export const objectIds = (prefix: string) => Array.from({ length: 285 }, (_, i) => prefix + '-'.repeat(510) + i);
 
 export async function assertObjectRefresh(
@@ -17,15 +17,16 @@ export async function assertObjectRefresh(
     return JSON.parse(String(frame.value[0]));
   };
   await once(socket, 'open');
-  const requests = ['ProbeItem', 'ProbeParent'].map(objectType => ({
+  const [itemsOnly, parentsOnly] = ['ProbeItem', 'ProbeParent'].map(objectType => ({
     objectSet: { type: 'base', objectType }, propertySet: [], referenceSet: [],
     objectLoadingResponseOptions: { shouldLoadObjectRids: true },
   }));
+  const requests = [{ ...itemsOnly, propertySet: undefined }, parentsOnly, itemsOnly];
   socket.send(JSON.stringify({ id: 'start', requests }));
   const { responses } = await next();
-  assert.deepEqual(responses.map((r: { type: string }) => r.type), ['success', 'success'], JSON.stringify(responses));
-  const [large, peer] = responses;
-  assert.notEqual(large.id, peer.id);
+  assert.deepEqual(responses.map((r: { type: string }) => r.type), requests.map(() => 'success'), JSON.stringify(responses));
+  const [large, peer, compact] = responses;
+  assert.equal(new Set([large.id, peer.id, compact.id]).size, 3);
   const watch = (apiName: string) => {
     const events = new EventEmitter();
     const received = on(events, 'callback');
@@ -46,7 +47,20 @@ export async function assertObjectRefresh(
     parents = watch('ProbeParent');
     assert.deepEqual(await parents.next(), ['ready']);
     await replace();
-    const frames = [await next(), await next()];
+    const frames = [await next(), await next(), await next()];
+    const delta = frames.find(f => f.id === compact.id);
+    assert.equal(delta.type, 'objectSetChanged');
+    const removed = new Set(objectIds('old'));
+    const added = new Set(objectIds('new'));
+    assert.equal(delta.updates.length, removed.size + added.size);
+    for (const { state, object } of delta.updates) {
+      assert.ok(state === 'REMOVED' || state === 'ADDED_OR_UPDATED');
+      assert.ok((state === 'REMOVED' ? removed : added).delete(object.itemId));
+      assert.equal(typeof object.__rid, 'string');
+      assert.deepEqual(object, {
+        __apiName: 'ProbeItem', __primaryKey: object.itemId, itemId: object.itemId, __rid: object.__rid,
+      });
+    }
     assert.deepEqual(frames.find(f => f.id === large.id),
       { type: 'refreshObjectSet', id: large.id, objectType: 'ProbeItem' });
     const checkSingle = (
@@ -65,7 +79,8 @@ export async function assertObjectRefresh(
     assert.deepEqual(await parents.next(), ['ADDED_OR_UPDATED', 'q']);
     assert.equal((await items.objects.fetchOne(first)).$primaryKey, first);
     await removeOne();
-    checkSingle(await next(), large.id, 'REMOVED', first);
+    const removals = [await next(), await next()];
+    for (const { id } of [large, compact]) checkSingle(removals.find(f => f.id === id), id, 'REMOVED', first);
     assert.deepEqual(await items.next(), ['REMOVED', first]);
     socket.send(JSON.stringify({ id: 'again', requests }));
     assert.deepEqual(await next(), { id: 'again', type: 'subscribeResponses', responses });

@@ -3392,7 +3392,10 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       subscribe(unauthorized, 'other', [request]);
       assert.deepEqual((await next(incomingOther)).responses, [{ type: 'error', errors: [{ error: 'OntologyScenarioNotFound', args: [] }] }]);
       const revision = { ...iface, objectSet: { type: 'interfaceBase', interfaceType: 'ops.test.Revision' }, propertySet: ['number'] };
-      subscribe(raw, 'first', [request, iface, revision, { ...revision, propertySet: ['other.number'] }]);
+      const empty = { ...revision, propertySet: [], referenceSet: [] };
+      const defaults = { ...revision, propertySet: undefined };
+      subscribe(raw, 'first', [request, iface, revision, { ...revision, propertySet: ['other.number'] },
+        empty, defaults, { ...revision, propertySet: null }]);
       const first = await next(incoming);
       assert.equal(first.responses[0].type, 'success');
       const subId = first.responses[0].id;
@@ -3401,8 +3404,13 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       assert.equal(first.responses[2].type, 'success');
       const revisionId = first.responses[2].id;
       assert.deepEqual(first.responses[3], { type: 'error', errors: [{ error: 'PropertiesNotFound', args: [] }] });
-      subscribe(raw, 'retained', [request, iface, revision]);
-      assert.deepEqual((await next(incoming)).responses, [subId, interfaceId, revisionId].map(id => ({ type: 'success', id })));
+      const emptyId = first.responses[4].id;
+      const defaultId = first.responses[5].id;
+      assert.notEqual(emptyId, defaultId);
+      assert.deepEqual(first.responses[6], { type: 'error', errors: [{ error: 'InvalidPropertySet', args: [] }] });
+      subscribe(raw, 'retained', [request, iface, revision, empty, defaults]);
+      assert.deepEqual((await next(incoming)).responses,
+        [subId, interfaceId, revisionId, emptyId, defaultId].map(id => ({ type: 'success', id })));
       await assert.rejects(scoped(write)(addDevice).applyAction([{ id: 'rolled-back', label: 'No' }, { id: 'a', label: 'Duplicate' }]),
         { statusCode: 409, errorName: 'ObjectAlreadyExists' });
       await scoped(write)(setVersion).applyAction({ device: 'a', version: 17 });
@@ -3420,13 +3428,24 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       const revisionUpdate = await next(incoming);
       assert.equal(revisionUpdate.id, revisionId);
       assert.deepEqual(revisionUpdate.updates.map(({ object }: { object: Record<string, unknown> }) => [object.version, object.label]), [[17, undefined]]);
+      const emptyUpdate = await next(incoming);
+      assert.equal(emptyUpdate.id, emptyId);
+      const identity = emptyUpdate.updates[0].object;
+      assert.equal(typeof identity.__rid, 'string');
+      assert.deepEqual(identity, { __apiName: 'Device', __primaryKey: 'a', id: 'a', __rid: identity.__rid });
+      const allUpdate = await next(incoming);
+      assert.equal(allUpdate.id, defaultId);
+      assert.equal(allUpdate.updates[0].object.label, 'old');
+      assert.equal(allUpdate.updates[0].object.version, 17);
       subscribe(unauthorized, 'still-empty', []);
       assert.deepEqual(await next(incomingOther), { type: 'subscribeResponses', id: 'still-empty', responses: [] });
       subscribe(raw, 'empty', []);
       assert.deepEqual((await next(incoming)).responses, []);
       assert.deepEqual(await next(incoming), { type: 'subscriptionClosed', id: subId, cause: { type: 'reason', reason: 'USER_CLOSED' } });
       assert.deepEqual(await next(incoming), { type: 'subscriptionClosed', id: interfaceId, cause: { type: 'reason', reason: 'USER_CLOSED' } });
-      assert.deepEqual(await next(incoming), { type: 'subscriptionClosed', id: revisionId, cause: { type: 'reason', reason: 'USER_CLOSED' } });
+      for (const id of [revisionId, emptyId, defaultId]) {
+        assert.deepEqual(await next(incoming), { type: 'subscriptionClosed', id, cause: { type: 'reason', reason: 'USER_CLOSED' } });
+      }
     } finally {
       raw.terminate();
       unauthorized.terminate();
