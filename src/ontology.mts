@@ -1244,13 +1244,58 @@ function orderedQuadSource(facts: object[], explicit: Quad[], baseIri: string, m
 }
 
 export function attachProvenance(row, sources, jurisdictions) {
+  return bindRowProvenance(row, Object.freeze({ sources, jurisdictions }));
+}
+
+function bindRowProvenance<T>(row: T, provenance: object): T {
   Object.defineProperty(row, ROW_PROVENANCE, {
-    value: Object.freeze({ sources, jurisdictions }),
+    value: provenance,
     enumerable: false,
     configurable: false,
     writable: false,
   });
   return row;
+}
+
+type Origin = string | null;
+
+function singleOrigin(source: Origin, jurisdiction: Origin) {
+  return Object.freeze({
+    src: source, jur: jurisdiction,
+    provenance: Object.freeze({
+      sources: Object.freeze([source]),
+      jurisdictions: Object.freeze([jurisdiction]),
+    }),
+  });
+}
+
+// Capture the identity and permission inputs during projection. Construct the
+// lookup only if a caller asks for RDF. Re-reading a mutable fact or table on
+// first use could associate a subject with a different connector or jurisdiction.
+function deferredOrigins() {
+  const subjects: string[] = [];
+  const origins: ReturnType<typeof singleOrigin>[] = [];
+  let last: ReturnType<typeof singleOrigin> | undefined;
+  return {
+    capture(subject: string, src: Origin, jur: Origin) {
+      if (!last || last.src !== src || last.jur !== jur) {
+        last = singleOrigin(src, jur);
+      }
+      // Last fact wins for a shared subject, exactly as in the eager Map.
+      if (subjects.length && subjects[subjects.length - 1] === subject) {
+        origins[origins.length - 1] = last;
+      } else {
+        subjects.push(subject);
+        origins.push(last);
+      }
+      return last.provenance;
+    },
+    index() {
+      const bySubject = new Map<string, ReturnType<typeof singleOrigin>>();
+      for (let i = 0; i < subjects.length; i++) bySubject.set(subjects[i], origins[i]);
+      return bySubject;
+    },
+  };
 }
 
 function buildColumnMap(rows, seedColumns = []) {
@@ -1325,7 +1370,8 @@ export function projectTables(
   const factsByType = new Map();
   const typeMeta = new Map();
   const typeDefsById = new Map();
-  const subjectProvenance = new Map();
+  const deferred = deferQuadRows ? deferredOrigins() : null;
+  const subjectProvenance = new Map<string, { src: Origin; jur: Origin }>();
   for (const t of snapshot.registry.objectTypes) {
     factsByType.set(t.id, []);
     typeDefsById.set(t.id, t);
@@ -1362,7 +1408,7 @@ export function projectTables(
     const jur = f.jurisdiction !== undefined && f.jurisdiction !== null
       ? (normalizeKeyword(String(f.jurisdiction)) ?? String(f.jurisdiction))
       : null;
-    subjectProvenance.set(factSubjectIri(f, baseIri), { src, jur });
+    const subject = factSubjectIri(f, baseIri);
 
     const row = {
       id: f.id,
@@ -1399,7 +1445,12 @@ export function projectTables(
         if (!allFactCols.has(lower)) allFactCols.set(lower, col);
       }
     }
-    attachProvenance(row, [src], [jur]);
+    if (deferred) {
+      bindRowProvenance(row, deferred.capture(subject, src, jur));
+    } else {
+      subjectProvenance.set(subject, { src, jur });
+      attachProvenance(row, [src], [jur]);
+    }
     allFactRows.push(row);
     const list = factsByType.get(typeId) ?? [];
     list.push(row);
@@ -1600,20 +1651,23 @@ export function projectTables(
 
   addTable('ontology_facts', allFactRows, { columnMap: allFactCols, tableKind: 'dataset' });
   const quadSeedCols = ['subject', 'subject_type', 'predicate', 'object', 'object_type', 'datatype', 'language', 'graph'];
-  const quadRows = () => snapshot.quads.map((q) => {
-    const prov = subjectProvenance.get(q.subject.value);
-    const row = {
-      subject: q.subject.value,
-      subject_type: q.subject.rdfType,
-      predicate: q.predicate.value,
-      object: q.object.value,
-      object_type: q.object.rdfType,
-      datatype: q.object.datatype ?? null,
-      language: q.object.language ?? null,
-      graph: q.graph?.value ?? null,
-    };
-    return attachProvenance(row, [prov?.src ?? null], [prov?.jur ?? null]);
-  });
+  const quadRows = () => {
+    const bySubject = deferred?.index() ?? subjectProvenance;
+    return snapshot.quads.map((q) => {
+      const prov = bySubject.get(q.subject.value);
+      const row = {
+        subject: q.subject.value,
+        subject_type: q.subject.rdfType,
+        predicate: q.predicate.value,
+        object: q.object.value,
+        object_type: q.object.rdfType,
+        datatype: q.object.datatype ?? null,
+        language: q.object.language ?? null,
+        graph: q.graph?.value ?? null,
+      };
+      return attachProvenance(row, [prov?.src ?? null], [prov?.jur ?? null]);
+    });
+  };
   const quadTable = addTable('ontology_quads', deferQuadRows ? [] : quadRows(), {
     columnMap: buildColumnMap([], quadSeedCols), tableKind: 'dataset',
   });
@@ -2190,6 +2244,31 @@ function encodeBlock(payload) {
   return { cid, bytes };
 }
 
+// Keep only one DAG-CBOR-safe row at a time for object-only snapshots.
+// The canonical fact block remains uncompressed and byte-identical.
+function encodeFactsBlock(facts: object[], budget: PayloadBudget) {
+  const doc = { schema: ONTOLOGY_FACTS_SCHEMA, version: 1, facts };
+  if (!budget.packed) return encodeBlock(doc);
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  encodeDagCborChunks(doc, {
+    array: facts,
+    prepare: row => toDagCborSafe(row, 2),
+    write(chunk) {
+      size += chunk.length;
+      checkSnapshotBudget(budget, size, 0);
+      chunks.push(chunk.slice());
+    },
+  });
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return { cid: cidFor(bytes, CODEC_DAG_CBOR), bytes };
+}
+
 function defineLazyValue(target: object, name: string, load: () => unknown) {
   Object.defineProperty(target, name, {
     enumerable: true, configurable: true,
@@ -2330,11 +2409,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   if (registry.sharedPropertyTypes) Object.assign(registryPayload, { sharedPropertyTypes: registry.sharedPropertyTypes });
   if (registry.actionTypes) registryPayload.actionTypes = registry.actionTypes;
   const registryBlock = encodeBlock(registryPayload);
-  const factsBlock = encodeBlock({
-    schema: ONTOLOGY_FACTS_SCHEMA,
-    version: 1,
-    facts: normalizedFacts,
-  });
+  const factsBlock = encodeFactsBlock(normalizedFacts, budget);
   const joinsBlock = encodeBlock({
     schema: ONTOLOGY_JOINS_SCHEMA,
     version: 1,

@@ -596,6 +596,68 @@ test('object cache hits respect narrower fact and quad limits without materializ
   assert.deepEqual(cached.quads, snapshot.quads);
 });
 
+test('deferred RDF lookup preserves the captured connector and jurisdiction, including ties', async () => {
+  const { buildVisibilityFilter, ROW_PROVENANCE } = await import('../src/ontology.mts');
+  const input = {
+    id: 'origin-ties',
+    connectors: [{ id: 'a', objectType: 'Screen' }, { id: 'b', objectType: 'Screen' }],
+    objectTypes: [{ id: 'Screen', key: ['id'], attributes: { id: 'string' } }],
+    facts: [
+      { id: '1', iri: 'urn:tie', connectorId: 'a', jurisdiction: 'US' },
+      { id: '2', iri: 'urn:other', connectorId: 'a', jurisdiction: 'US' },
+      { id: '3', iri: 'urn:tie', connectorId: 'b', jurisdiction: 'JP' },
+      { id: '4', iri: 'urn:tie', connectorId: 'a', jurisdiction: 'EU' },
+      { id: '5', iri: 'urn:last', connectorId: 'a', jurisdiction: 'EU' },
+    ],
+    quads: [{ s: 'urn:unknown', p: 'urn:p', o: 'value' }],
+  };
+  const original = buildOntologySnapshot(input);
+  const limits = foundryLimits;
+  const saved = buildOntologySnapshot(input, { limits });
+  assert.deepEqual(saved.carBytes, original.carBytes);
+  const allowed = buildVisibilityFilter({ allowedSources: ['a'], jurisdiction: 'EU' });
+  const denied = buildVisibilityFilter({ allowedSources: ['b'], jurisdiction: 'JP' });
+  for (const data of [saved, verifyOntologySnapshot(saved.blocks, { rootCid: saved.basisCid, limits })]) {
+    const rows = data.tables.get('screen').rows;
+    const metadata = rows[3][ROW_PROVENANCE];
+    assert.equal(metadata, rows[4][ROW_PROVENANCE]);
+    assert.throws(() => { metadata.sources[0] = 'b'; }, TypeError);
+    assert.throws(() => { metadata.jurisdictions[0] = 'JP'; }, TypeError);
+    assert.ok(allowed(rows[3]));
+    assert.ok(!allowed(rows[2]));
+    const table = data.tables.get('ontology_quads');
+    assert.equal(typeof Object.getOwnPropertyDescriptor(table, 'rows')?.get, 'function');
+    // An unrelated consumer may reorder or edit exposed facts before the
+    // lazy table is requested. Its authorization inputs must not change.
+    Object.assign(data.facts[3], { iri: 'urn:other', jurisdiction: 'JP', 'ontology/source': 'b' });
+    data.facts.reverse();
+    rows.reverse();
+    assert.deepEqual(table.rows, original.tables.get('ontology_quads').rows);
+    assert.deepEqual(new Set(table.rows.filter(allowed).map((q: { subject: string }) => q.subject)), new Set(['urn:tie', 'urn:last']));
+    assert.equal(table.rows.filter(denied).length, 0);
+    assert.equal(table.rows, table.rows);
+  }
+});
+
+test('object source encoding preserves canonical values and charges stored bytes', () => {
+  const limits = foundryLimits;
+  const input = {
+    id: 'source-bytes', connectors: [{ id: 's', objectType: 'Screen' }],
+    objectTypes: [{ id: 'Screen', key: ['id'], attributes: { id: 'string' } }],
+    facts: Array.from({ length: 80 }, (_, i) => ({
+      id: String(i), connectorId: 's', label: '𠮷'.repeat(350),
+      score: 0.25, nested: { data: [1, true] }, vector: new Float32Array([2, 3]),
+    })),
+  };
+  const saved = buildOntologySnapshot(input, { limits });
+  assert.deepEqual(saved.carBytes, buildOntologySnapshot(input).carBytes);
+  const bytes = saved.blocks.get(saved.blockCids.facts).length;
+  assert.ok(bytes > 65536);
+  const narrow = { ...limits, objectPayload: { ...limits.objectPayload, maxBytes: bytes - 1 } };
+  assert.throws(() => buildOntologySnapshot(input, { limits: narrow }), /maxBytes/);
+  assert.throws(() => verifyOntologySnapshot(saved.blocks, { rootCid: saved.basisCid, limits: narrow }), /maxBytes/);
+});
+
 test('incremental object admission checks the complete source before exposing any page', async () => {
   const { FOUNDRY_SNAPSHOT_LIMITS: limits } = await import('../worker/src/ontology.mts');
   const { encodeCarV1 } = await import('../src/car.mts');

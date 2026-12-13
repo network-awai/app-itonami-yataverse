@@ -8339,7 +8339,7 @@ test('official Object Set projections and modifiers preserve typed identities an
 // from byte and quad limits. OSDK primary keys remain distinct.
 for (const [count, shape] of [
   [10_001, 'base'], [20_001, 'base'], [60_000, 'base'], [60_000, 'long IRI'], [80_000, 'labelled'],
-  [80_001, 'labelled'], [100_000, 'with JSON-LD'],
+  [80_001, 'labelled'], [100_000, 'with JSON-LD'], [100_001, 'labelled'],
 ] as const) test(`authenticated object iteration reads ${count} ${shape} facts without widening public or Dataset limits`, { timeout: count >= 80_000 ? 120_000 : 60_000 }, async t => {
   const long = shape === 'long IRI';
   const labelled = shape === 'labelled';
@@ -8366,6 +8366,12 @@ for (const [count, shape] of [
     })),
   }, { limits });
   assert.ok(snapshot.stats.quads > 50_000);
+  if (count > 100_000) {
+    const { verifyOntologySnapshot } = await import('../../src/ontology.mts');
+    assert.throws(() => verifyOntologySnapshot(snapshot.carBytes, {
+      limits: { ...limits, objectPayload: { ...limits.objectPayload, maxOntologyFacts: 100_000 } },
+    }), /maxFacts/);
+  }
   if (count > 50_000) {
     assert.equal(snapshot.stats.quads, count * (labelled ? 5 : 4) + Number(extra));
     assert.ok(snapshot.packedRdf && snapshot.packedRdf.size > limits.objectPayload.maxBytes);

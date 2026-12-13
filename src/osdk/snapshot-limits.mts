@@ -1,10 +1,11 @@
 import { DEFAULT_LIMITS as ONTOLOGY_LIMITS, iriTerm } from '../ontology.mts';
 import { encodeDagCbor } from '../dag-cbor.mts';
 
-// Even the smallest normalized row needs three nonempty one-byte IRIs.
-// Bound untrusted array lengths by what can fit in the expanded byte budget.
-// The decoder still charges actual bytes and validates every row.
+// Every admitted source fact has a registered, nonempty type and connector.
+// Even a fact with no attributes has to encode both provenance fields.
+const minimumFactBytes = encodeDagCbor({ 'ontology/type': 'x', 'ontology/source': 's' }).length;
 const expandedBytes = 256 * 1024 * 1024;
+// The smallest normalized quad needs three nonempty one-byte IRIs.
 const term = iriTerm('x');
 const minimumRowBytes = encodeDagCbor({ subject: term, predicate: term, object: term }).length;
 
@@ -31,8 +32,9 @@ export const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({
   // Deployment-pinned object snapshots may carry a large RDF projection.
   // The block budget excludes bounded CAR framing for encrypted reads.
   objectPayload: Object.freeze({
-    // Bound decoded source facts independently of per-query work.
-    maxOntologyFacts: 100_000,
+    // Reject impossible array lengths before decoding. Stored and expanded
+    // bytes are checked independently, including on warm reads.
+    maxOntologyFacts: Math.floor(ONTOLOGY_LIMITS.maxBytes / minimumFactBytes),
     maxBytes: ONTOLOGY_LIMITS.maxBytes,
     maxQuads: Math.floor(expandedBytes / minimumRowBytes),
     packed: Object.freeze({ maxBytes: expandedBytes, maxLegacyQuads: ONTOLOGY_LIMITS.maxQuads }),
