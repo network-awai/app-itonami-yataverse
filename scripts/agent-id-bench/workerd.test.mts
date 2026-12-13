@@ -8337,7 +8337,7 @@ test('official Object Set projections and modifiers preserve typed identities an
 
 // Share the RDF subject in the 50,001-case to isolate the query limit
 // from byte and quad limits. OSDK primary keys remain distinct.
-for (const count of [10_001, 20_001, 60_000]) test(`authenticated object iteration reads ${count} base facts without widening public or Dataset limits`, { timeout: 60000 }, async t => {
+for (const [count, long] of [[10_001, false], [20_001, false], [60_000, false], [60_000, true]] as const) test(`authenticated object iteration reads ${count} ${long ? 'long IRI' : 'base'} facts without widening public or Dataset limits`, { timeout: 60000 }, async t => {
   const { FOUNDRY_SNAPSHOT_LIMITS: limits } = await import('../../worker/src/ontology.mts');
   const ontology = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
   const origin = 'https://yataverse.com';
@@ -8347,16 +8347,18 @@ for (const count of [10_001, 20_001, 60_000]) test(`authenticated object iterati
     .setIssuer('https://auth.awai.network').setAudience(origin)
     .setSubject(carReader.subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
   const ids = Array.from({ length: count }, (_, i) => String(i + 1).padStart(5, '0'));
+  const prefix = long ? 'https://ontology.example.org/business/snapshots/2026/12/13/digital/objects/distribution/unique/items/supplier/warehouse/line/' : 'urn:';
   const snapshot = buildOntologySnapshot({
     id: 'pages', ...(count > 20_000 ? { baseIri: 'urn:p:' } : {}),
     connectors: [{ id: 's', objectType: 'Screen' }],
     objectTypes: [{ id: 'Screen', key: ['id'], attributes: count > 20_000 ? { id: 'string' } : { id: 'string', label: 'string' } }],
-    facts: ids.map(id => ({ connectorId: 's', id, ...(count > 20_000 ? { iri: 'urn:' + id } : { label: 'item' }) })),
+    facts: ids.map(id => ({ connectorId: 's', id, ...(count > 20_000 ? { iri: prefix + id } : { label: 'item' }) })),
   }, { limits });
   assert.ok(snapshot.stats.quads > 50_000);
   if (count > 50_000) {
     assert.equal(snapshot.stats.quads, count * 4);
     assert.ok(snapshot.packedRdf && snapshot.packedRdf.size > limits.objectPayload.maxBytes);
+    if (long) assert.ok(snapshot.packedRdf.size > 64 * 1024 * 1024);
     assert.ok(snapshot.carBytes.length < limits.objectPayload.maxBytes);
   } else {
     assert.ok(snapshot.carBytes.length > 8 * 1024 * 1024);

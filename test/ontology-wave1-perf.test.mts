@@ -879,3 +879,54 @@ test('packed RDF rejects malformed frames and invalid inner blocks even with rec
     assert.throws(() => verifyOntologySnapshot(car, { limits }), /invalid-quad/);
   }
 });
+
+test('packed RDF streams a multi-frame term and verifies the final frame before cache admission', async () => {
+  const { encodeCarV1 } = await import('../src/car.mts');
+  const { deflateRawSync } = await import('node:zlib');
+  const { input, limits } = packedFixture();
+  const text = 'あ🦊'.repeat(310_000);
+  const data = { ...input, quads: [{ subject: 'urn:large', predicate: 'urn:text', object: { '@value': text, '@language': 'ja' } }] };
+  const source = buildOntologySnapshot(data, { limits });
+  const baseline = buildOntologySnapshot(data);
+  assert.equal(source.packedRdf?.contentCid, baseline.blockCids.quads);
+  const options = { limits, reuseVerifiedQuads: true };
+  const valid = verifyOntologySnapshot(source.carBytes, options);
+  assert.deepEqual(valid.quads, baseline.quads);
+  function changed(mode: 'tail' | 'hash' | 'row' | 'links' | 'length') {
+    const doc = decodeDagCbor(source.blocks.get(source.blockCids.quads)).value;
+    const root = decodeDagCbor(source.blocks.get(source.basisCid)).value;
+    assert.ok(doc instanceof Map && root instanceof Map);
+    const frames = doc.get('frames');
+    assert.ok(frames.length >= 3);
+    if (mode === 'tail') frames[frames.length - 1] = new Uint8Array([255]);
+    if (mode === 'length') doc.set('size', doc.get('size') + 1n);
+    if (mode === 'hash') doc.set('contentCid', baseline.blockCids.facts);
+    if (mode === 'row' || mode === 'links') {
+      const inner = decodeDagCbor(baseline.blocks.get(baseline.blockCids.quads)).value;
+      assert.ok(inner instanceof Map);
+      const rows = inner.get('quads');
+      if (mode === 'row') rows.push(null);
+      else rows.push(new Map([...rows[0], ['extra', { cid: cidToBytes(baseline.blockCids.facts) }]]));
+      const raw = encodeDagCbor(inner);
+      doc.set('size', BigInt(raw.length));
+      doc.set('contentCid', cidFor(raw, CODEC_DAG_CBOR));
+      frames.length = 0;
+      const step = 1024 * 1024;
+      for (let i = 0; i < raw.length; i += step) frames.push(deflateRawSync(raw.subarray(i, i + step)));
+    }
+    const bytes = encodeDagCbor(doc);
+    const cid = cidFor(bytes, CODEC_DAG_CBOR);
+    root.set('quads', { cid: cidToBytes(cid) });
+    const rootBytes = encodeDagCbor(root);
+    const rootCid = cidFor(rootBytes, CODEC_DAG_CBOR);
+    return encodeCarV1([rootCid], [
+      { cid: rootCid, bytes: rootBytes }, { cid, bytes },
+      ...source.blockList.filter(b => b.cid !== source.basisCid && b.cid !== source.blockCids.quads),
+    ]);
+  }
+  for (const mode of ['tail', 'hash', 'row', 'links', 'length'] as const) {
+    const bad = changed(mode);
+    for (let i = 0; i < 2; i++) assert.throws(() => verifyOntologySnapshot(bad, options), /invalid-quad/);
+  }
+  assert.deepEqual(verifyOntologySnapshot(source.carBytes, options).quads, baseline.quads);
+});

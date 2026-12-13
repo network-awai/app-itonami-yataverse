@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { cipherChannel } from './osdk/cipher-text.mts';
 // Pure IPLD / DAG-CBOR ontology snapshot store, vocabulary/provenance registry,
@@ -15,8 +16,8 @@ import { normalizeDatasetTables } from './foundry-dataset-tables.mts';
 import { withModifiers } from './osdk/property-modifiers.mts';
 import { declaredColumnTypes, parseOntologyType } from './ontology-sql-types.mts';
 import { parseInt64 } from './ontology-sql-int64.mts';
-import { cidFor, cidToBytes, cidFromBytes, parseCid, verifyBlock, CODEC_DAG_CBOR, SHA2_256 } from './cid.mts';
-import { encodeDagCbor, decodeDagCborWithLinks } from './dag-cbor.mts';
+import { cidFor, cidForDigest, cidToBytes, cidFromBytes, parseCid, verifyBlock, CODEC_DAG_CBOR, SHA2_256 } from './cid.mts';
+import { encodeDagCbor, encodeDagCborChunks, decodeDagCborWithLinks, decodeDagCborChunks, DagCborError, type ArrayVisitor } from './dag-cbor.mts';
 import { verifyWritableBlock } from './block.mts';
 import { encodeCarV1, parseCar, CarError } from './car.mts';
 import { linksOf, linksFromDagCborRaw } from './dag.mts';
@@ -2289,11 +2290,6 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     version: 1,
     facts: normalizedFacts,
   });
-  let quadsBlock = encodeBlock({
-    schema: ONTOLOGY_QUADS_SCHEMA,
-    version: 1,
-    quads: allQuads,
-  });
   const joinsBlock = encodeBlock({
     schema: ONTOLOGY_JOINS_SCHEMA,
     version: 1,
@@ -2343,7 +2339,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     baseIri,
     registry: { cid: cidToBytes(registryBlock.cid) },
     facts: { cid: cidToBytes(factsBlock.cid) },
-    quads: { cid: cidToBytes(quadsBlock.cid) },
+    quads: { cid: cidToBytes(factsBlock.cid) }, // size placeholder only
     joins: { cid: cidToBytes(joinsBlock.cid) },
     stats,
   };
@@ -2361,8 +2357,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   if (sqlFunctionsBlock) rootPayload.sqlFunctions = { cid: cidToBytes(sqlFunctionsBlock.cid) };
   if (datasetTablesBlock) rootPayload.datasetTables = { cid: cidToBytes(datasetTablesBlock.cid) };
   if (datasetFilesBlock) rootPayload.datasetFileChanges = { cid: cidToBytes(datasetFilesBlock.cid) };
-  let rootBlock = encodeBlock(rootPayload);
-  const blockListRaw = [rootBlock, registryBlock, factsBlock, quadsBlock, joinsBlock];
+  const blockListRaw = [joinsBlock];
   if (branchesBlock) blockListRaw.push(branchesBlock);
   if (attachmentsBlock) blockListRaw.push(attachmentsBlock);
   if (mediaBlock) blockListRaw.push(mediaBlock);
@@ -2370,18 +2365,12 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   if (sqlFunctionsBlock) blockListRaw.push(sqlFunctionsBlock);
   if (datasetTablesBlock) blockListRaw.push(datasetTablesBlock);
   if (datasetFilesBlock) blockListRaw.push(datasetFilesBlock);
-  // Keep legacy CIDs byte-for-byte whenever the ordinary profile fits.
-  let packedRdf: PackedRdf | undefined;
-  if (budget.packed && (allQuads.length > budget.packed.maxLegacyQuads
-      || blockListRaw.reduce((sum, block) => sum + block.bytes.length, 0) > budget.maxBytes)) {
-    if (allQuads.some(containsQuadLink)) bad('invalid-quads-block', 'cannot pack linked RDF');
-    packedRdf = { contentCid: quadsBlock.cid, size: quadsBlock.bytes.length };
-    quadsBlock = packQuadBlock(quadsBlock, budget, allQuads.length);
-    rootPayload.quads = { cid: cidToBytes(quadsBlock.cid) };
-    rootBlock = encodeBlock(rootPayload);
-    blockListRaw[0] = rootBlock;
-    blockListRaw[3] = quadsBlock;
-  }
+  const fixed = registryBlock.bytes.length + factsBlock.bytes.length + encodeBlock(rootPayload).bytes.length
+    + blockListRaw.reduce((sum, block) => sum + block.bytes.length, 0);
+  const { block: quadsBlock, packedRdf } = encodeQuadBlock(allQuads, budget, budget.maxBytes - fixed);
+  rootPayload.quads = { cid: cidToBytes(quadsBlock.cid) };
+  const rootBlock = encodeBlock(rootPayload);
+  blockListRaw.unshift(rootBlock, registryBlock, factsBlock, quadsBlock);
   const blocks = new Map();
   let totalBytes = 0;
   for (const b of blockListRaw) {
@@ -2504,6 +2493,7 @@ export function checkSnapshotBudget(budget: PayloadBudget, bytes: number, quads:
 // The inner CID is an integrity commitment, not an external DAG link.
 const PACKED_QUADS_SCHEMA = 'yataverse.ontology.quads.deflate/v1';
 const QUAD_FRAME_BYTES = 1024 * 1024;
+const MAX_QUAD_ROW_BYTES = 64 * QUAD_FRAME_BYTES;
 type PackedRdf = { contentCid: string; size: number };
 
 function containsQuadLink(value: unknown): boolean {
@@ -2511,14 +2501,71 @@ function containsQuadLink(value: unknown): boolean {
   return ('cid' in value && value.cid instanceof Uint8Array) || Object.values(value).some(containsQuadLink);
 }
 
-function packQuadBlock(block: { bytes: Uint8Array; cid: string }, budget: PayloadBudget, count: number) {
-  const packed = { size: block.bytes.length, contentCid: block.cid };
-  checkSnapshotBudget(budget, 0, count, packed);
+// All root child links use the same fixed-width CID format. Size the root
+// once with a placeholder, then commit the actual RDF CID before publication.
+function encodeQuadBlock(quads: unknown[], budget: PayloadBudget, available: number) {
+  const doc = { schema: ONTOLOGY_QUADS_SCHEMA, version: 1, quads };
+  const policy = budget.packed;
+  if (!policy) return { block: encodeBlock(doc), packedRdf: undefined };
+
+  const hash = createHash('sha256');
   const frames: Uint8Array[] = [];
-  for (let start = 0; start < packed.size; start += QUAD_FRAME_BYTES) {
-    frames.push(deflateRawSync(block.bytes.subarray(start, start + QUAD_FRAME_BYTES), { level: 6 }));
+  const pending: Uint8Array[] = [];
+  let frame = new Uint8Array(QUAD_FRAME_BYTES);
+  let used = 0;
+  let size = 0;
+  let compressed = 0;
+  let pack = quads.length > policy.maxLegacyQuads;
+  function compress(bytes: Uint8Array) {
+    const part = deflateRawSync(bytes, { level: 6 });
+    compressed += part.length;
+    checkSnapshotBudget(budget, compressed, 0);
+    frames.push(part);
   }
-  return encodeBlock({ schema: PACKED_QUADS_SCHEMA, version: 1, ...packed, frames });
+  function flush() {
+    const bytes = frame.subarray(0, used);
+    if (pack) compress(bytes);
+    else pending.push(bytes);
+    used = 0;
+  }
+
+  encodeDagCborChunks(doc, {
+    array: quads,
+    maxRowBytes: MAX_QUAD_ROW_BYTES,
+    prepare: row => toDagCborSafe(row, 2),
+    write(chunk) {
+      size += chunk.length;
+      if (!pack && size > available) {
+        pack = true;
+        for (const bytes of pending) compress(bytes);
+        pending.length = 0;
+      }
+      if (pack && size > policy.maxBytes) bad('limit-exceeded', 'expanded RDF bytes');
+      hash.update(chunk);
+      for (let start = 0; start < chunk.length;) {
+        const n = Math.min(frame.length - used, chunk.length - start);
+        frame.set(chunk.subarray(start, start + n), used);
+        used += n;
+        start += n;
+        if (used === frame.length) {
+          flush();
+          if (!pack) frame = new Uint8Array(QUAD_FRAME_BYTES);
+        }
+      }
+    },
+  });
+  if (used) flush();
+  const cid = cidForDigest(hash.digest(), CODEC_DAG_CBOR);
+  if (!pack) {
+    const bytes = new Uint8Array(size);
+    let at = 0;
+    for (const part of pending) { bytes.set(part, at); at += part.length; }
+    return { block: { cid, bytes }, packedRdf: undefined };
+  }
+  if (quads.some(containsQuadLink)) bad('invalid-quads-block', 'cannot pack linked RDF');
+  const packedRdf = { size, contentCid: cid };
+  const block = encodeBlock({ schema: PACKED_QUADS_SCHEMA, version: 1, ...packedRdf, frames });
+  return { block, packedRdf };
 }
 
 function unpackQuadBlock(value: unknown, budget: PayloadBudget) {
@@ -2532,21 +2579,33 @@ function unpackQuadBlock(value: unknown, budget: PayloadBudget) {
       || frames.length !== Math.ceil(size / QUAD_FRAME_BYTES)) return bad('invalid-quads-block', 'invalid framing');
   const packed: PackedRdf = Object.freeze({ size, contentCid });
   checkSnapshotBudget(budget, 0, 0, packed);
-  const bytes = new Uint8Array(size);
-  for (let i = 0; i < frames.length; i++) {
-    const start = i * QUAD_FRAME_BYTES;
-    const expected = Math.min(QUAD_FRAME_BYTES, size - start);
-    const frame = frames[i];
-    if (!(frame instanceof Uint8Array)) return bad('invalid-quads-block', 'expected compressed bytes');
-    try {
-      const decoded = inflateRawSync(frame, { maxOutputLength: expected });
-      if (decoded.length !== expected) return bad('invalid-quads-block', 'incorrect frame size');
-      bytes.set(decoded, start);
-    } catch {
-      return bad('invalid-quads-block', 'invalid compressed frame');
+  const hash = createHash('sha256');
+  let index = 0;
+  const source = {
+    size,
+    // Keep the old whole-block ceiling for a single row or metadata.
+    maxValueBytes: MAX_QUAD_ROW_BYTES,
+    rejectLinks: true,
+    next(): Uint8Array {
+      const expected = Math.min(QUAD_FRAME_BYTES, size - index * QUAD_FRAME_BYTES);
+      const frame = frames[index++];
+      if (!(frame instanceof Uint8Array)) throw new OntologyError('invalid-quads-block', 'expected compressed bytes');
+      try {
+        const decoded = inflateRawSync(frame, { maxOutputLength: expected });
+        if (decoded.length !== expected) throw new Error('incorrect frame size');
+        hash.update(decoded);
+        return decoded;
+      } catch {
+        throw new OntologyError('invalid-quads-block', 'invalid compressed frame');
+      }
+    },
+  };
+  function finish() {
+    if (index !== frames.length || cidForDigest(hash.digest(), CODEC_DAG_CBOR) !== contentCid) {
+      bad('invalid-quads-block', 'invalid RDF content');
     }
   }
-  return { bytes, packed };
+  return { source, packed, finish };
 }
 
 // A large source should never need both a full array of DAG-CBOR Maps and
@@ -2573,7 +2632,7 @@ function verifyQuadBlock(cid: string, bytes: Uint8Array, budget: PayloadBudget, 
   let packedRdf: PackedRdf | undefined;
   const rows: ReturnType<typeof normalizeQuad>[] = [];
   let count: number | undefined;
-  const visit = (target: string, block: Uint8Array) => verifyWritableBlock(target, block, {
+  const visitor: ArrayVisitor = {
     field: 'quads',
     checkLength(length) {
       checkSnapshotBudget(budget, 0, length, packedRdf);
@@ -2583,8 +2642,8 @@ function verifyQuadBlock(cid: string, bytes: Uint8Array, budget: PayloadBudget, 
       const quad = normalizeQuad(fromDagCborSafe(value, 2));
       if (retain) rows.push(quad);
     },
-  });
-  let entry = visit(cid, bytes);
+  };
+  let entry = verifyWritableBlock(cid, bytes, visitor);
   if (entry.error) bad('invalid-block', cid + ': ' + entry.error);
   if (count === undefined && budget.packed) {
     if (entry.links?.length) return bad('invalid-quads-block', 'unexpected frame links');
@@ -2592,8 +2651,15 @@ function verifyQuadBlock(cid: string, bytes: Uint8Array, budget: PayloadBudget, 
     packedRdf = raw.packed;
     // Exactly one layer. The canonical inner block must have the declared
     // digest and no hidden graph edges. Always validate even the final row.
-    entry = visit(packedRdf.contentCid, raw.bytes);
-    if (entry.error || entry.links?.length) return bad('invalid-quads-block', 'invalid RDF content or links');
+    try {
+      const decoded = decodeDagCborChunks(raw.source, visitor);
+      raw.finish();
+      if (decoded.links?.length) bad('invalid-quads-block', 'unexpected inner links');
+      entry = { error: null, codec: CODEC_DAG_CBOR, value: decoded.value, links: [] };
+    } catch (e) {
+      if (e instanceof DagCborError) bad('invalid-quads-block', e.message);
+      throw e;
+    }
   }
   if (count === undefined) return bad('invalid-quads-block', cid);
   return { entry, rows, count, packedRdf };

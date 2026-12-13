@@ -27,8 +27,9 @@ export const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({
     maxOntologyFacts: 100_000,
     maxBytes: ONTOLOGY_LIMITS.maxBytes,
     maxQuads: 400_000,
-    // Expanded RDF is validated before use. This does not increase stored bytes.
-    packed: Object.freeze({ maxBytes: 64 * 1024 * 1024, maxLegacyQuads: ONTOLOGY_LIMITS.maxQuads }),
+    // Bound total decode work to 256 one-MiB frames. Stored bytes, scalar
+    // size and row count are independently bounded.
+    packed: Object.freeze({ maxBytes: 256 * 1024 * 1024, maxLegacyQuads: ONTOLOGY_LIMITS.maxQuads }),
     framingBytes: 4096,
   }),
 });
