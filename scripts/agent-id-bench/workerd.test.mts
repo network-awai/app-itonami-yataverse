@@ -5594,17 +5594,19 @@ test('network cap under concurrency: many IDs from one network stop exactly at t
 
 test('global cap under concurrency: many IDs and networks stop exactly at the cap, by writes and by bytes', async () => {
   const w = await start();
+  const chargedAt = Date.now();
   try {
     const byWrites = { ...DEFAULT_LIMITS, allWrites: 75 };
-    const r = await many(600, (i) => w.post('/bench/charge', { requesterHex: `id${i}`, netHex: `net${i}`, bytes: 100, nowMs: now, limits: byWrites }));
+    const r = await many(600, (i) => w.post('/bench/charge', { requesterHex: `id${i}`, netHex: `net${i}`, bytes: 100, nowMs: chargedAt, limits: byWrites }));
     assert.equal(r.filter((x) => x.ok).length, 75);
     const byBytes = { ...DEFAULT_LIMITS, allBytes: 75 * 100 + 50 };
     const w2 = await start();
     try {
-      const r2 = await many(600, (i) => w2.post('/bench/charge', { requesterHex: `id${i}`, netHex: `net${i}`, bytes: 100, nowMs: now, limits: byBytes }));
+      const r2 = await many(600, (i) => w2.post('/bench/charge', { requesterHex: `id${i}`, netHex: `net${i}`, bytes: 100, nowMs: chargedAt, limits: byBytes }));
       assert.equal(r2.filter((x) => x.ok).length, 75);
     } finally { await w2.mf.dispose(); }
-    const m = await w.get('/bench/metrics');
+    // Use the charge timestamp even if the test crosses midnight UTC.
+    const m = await w.post('/bench/metrics', { nowMs: chargedAt });
     assert.equal(m.today.writes, 75); assert.equal(m.today.capReached, true);
   } finally { await w.mf.dispose(); }
 });
@@ -5712,7 +5714,11 @@ test('official OSDK creates and resumes persisted Agent sessions and sends event
   const name = { name: 'name', dataType: string, requirement: { type: 'required' } };
   const version = {
     version: agent.version, createdTime: '2026-12-12T00:00:00Z', createdBy: 'fixture-author',
-    argumentDefinitions: [name], agentStateType: { type: 'struct', fields: [name, { name: 'count', dataType: integer }] },
+    argumentDefinitions: [name, {
+      name: 'snapshot', requirement: { type: 'optional' },
+      dataType: { type: 'object', ontologyApiName: 'yataverse', objectTypeApiName: 'OntologySnapshot' },
+    }],
+    agentStateType: { type: 'struct', fields: [name, { name: 'count', dataType: integer }] },
     eventDefinitions: [{ eventType: 'add', payloadType: integer }, { eventType: 'complete', payloadType: { type: 'nullable', wrappedType: integer } }],
     contextItemDefinitions: [{ contextItemType: 'increment', dataType: integer }],
   };
@@ -5851,6 +5857,40 @@ test('official OSDK creates and resumes persisted Agent sessions and sends event
   const rejected = await raw(eventPath, token, event('after-completion', 1));
   assert.equal(rejected.status, 409);
   assert.equal((await rejected.json()).errorName, 'AgentSessionNotLive');
+
+  await t.test('typed Agent arguments resolve ontology metadata only with read access', async t => {
+    const snapshot = buildOntologySnapshot({
+      id: 'agent-object-argument',
+      objectTypes: [{ id: 'Item', key: ['id'], attributes: { id: 'string' } }],
+      connectors: [{ id: 'items', objectType: 'Item' }],
+      facts: [{ connectorId: 'items', id: 'sample' }],
+    });
+    const storage = fakeB2();
+    for (const [cid, bytes] of snapshot.blocks) storage.objects.set('/bucket/ipld/' + cid, bytes);
+    const worker = await start({ ...bindings, FOUNDRY_SNAPSHOT_CID: snapshot.basisCid }, storage);
+    t.after(() => worker.mf.dispose());
+    // The SDK resolves the ontology and primary key before creating a session
+    // with an object argument. Agent permissions alone must not grant that read.
+    const args = { name: 'linked', snapshot: snapshot.basisCid };
+    const references: unknown[] = [];
+    const dispatch = worker.mf.dispatchFetch.bind(worker.mf) as unknown as typeof fetch;
+    const withReference = (access: string) => createClient(origin, ontology, async () => access, undefined, async (input, init) => {
+      const request = new Request(input, init);
+      if (request.method === 'POST' && new URL(request.url).pathname === '/api/v2/agents/agentSessions') {
+        const body = await request.clone().json() as { arguments: { snapshot: unknown } };
+        references.push(body.arguments.snapshot);
+      }
+      return dispatch(input, init);
+    })(agent);
+    await assert.rejects(withReference(token).experimental_createSession(args), { statusCode: 403 });
+    assert.equal(references.length, 0);
+    const combined = await issue(carReader, 'api:agents-read api:agents-write api:ontologies-read');
+    const linked = await withReference(combined).experimental_createSession(args);
+    assert.match(linked.id, /^[a-f0-9-]{36}$/);
+    assert.deepEqual(references, [{
+      ontologyRid: ontology, objectTypeApiName: 'OntologySnapshot', primaryKey: { basisCid: args.snapshot },
+    }]);
+  });
 });
 
 test('official OSDK renders PDF and handles multilingual OCR and text extraction', { timeout: 20000 }, async t => {
@@ -7870,6 +7910,22 @@ test('official Object Set projections and modifiers preserve typed identities an
   await assert.rejects(sets.loadLinks(platform(read), ontology, { ...next, objectSet: selection }, preview), invalid);
   const last = await links(first.nextPageToken);
   assert.deepEqual([first.data.length, last.data.length, last.nextPageToken], [1000, 1, undefined]);
+  // Exercise the typed SDK iterator as well as the lower-level pages. It
+  // must continue past empty rows and flatten locators across both pages.
+  let pages = 0;
+  const client = createClient(host, ontology, async () => read, undefined, (input, init) => {
+    if (new URL(input instanceof Request ? input.url : String(input)).pathname.endsWith('/objectSets/loadLinks')) pages++;
+    return fetcher(input, init);
+  });
+  const parentType: ObjectTypeDefinition = { type: 'object', apiName: 'Parent' };
+  const edges = [];
+  for await (const edge of client(parentType).experimental_asyncIterLinks(['children'])) edges.push(edge);
+  assert.equal(pages, 2);
+  assert.deepEqual(edges, ['0', '999'].map(id => ({
+    source: { $apiName: 'Parent', $primaryKey: id },
+    target: { $apiName: 'Child', $primaryKey: '0' },
+    linkType: 'children',
+  })));
   const sources = [...first.data, ...last.data];
   assert.equal(new Set(sources.map(row => row.sourceObject.__primaryKey)).size, 1001);
   assert.deepEqual(sources.filter(row => row.linkedObjects.length).map(row => row.sourceObject.__primaryKey).sort(), ['0', '999']);

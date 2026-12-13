@@ -117,7 +117,7 @@ export default {
       case '/bench/charge-many': return Response.json(await stub(env).chargeMany(body.list));
       case '/bench/function-canceled': return Response.json(functionCancelCount);
       case '/bench/stream-canceled': return Response.json(streamStatus);
-      case '/bench/metrics': return Response.json(await stub(env).metrics(Date.now()));
+      case '/bench/metrics': return Response.json(await stub(env).metrics(body.nowMs ?? Date.now()));
       default: return entry.fetch(request, env, ctx);
     }
   },
