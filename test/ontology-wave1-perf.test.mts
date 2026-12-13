@@ -890,6 +890,116 @@ test('CAR cursor storage preflights exact UTF-8 bytes before writing any encrypt
   assert.ok(charged.every(n => n <= 4 * Math.ceil(MAX_SNAPSHOT_PAGE_BYTES / 3) + 1024));
 });
 
+test('streamed CAR projections pin wide rows, preflight quotas and never publish an incomplete cursor', async () => {
+  const { workerSnapshotPages } = await import('../worker/src/foundry-snapshot-pages.mts');
+  const { readSnapshotPage, snapshotProjection, SNAPSHOT_PAGE_TTL_MS } = await import('../src/osdk/object-set-snapshot.mts');
+  const records = new Map<string, Uint8Array>();
+  const reads: string[] = [];
+  let now = 0, written = 0, seen = 0, rejectAt = 0;
+  let denied = false;
+  const store = workerSnapshotPages(() => ({
+    async putTemporaryObjectSet(id, bytes) {
+      records.set(id, bytes);
+      return new Response(null, { status: 201 });
+    },
+    async getTemporaryObjectSet(id) {
+      reads.push(id);
+      const bytes = records.get(id);
+      return bytes ? new Response(new Uint8Array(bytes)) : new Response(null, { status: 404 });
+    },
+  }), Buffer.alloc(32, 4).toString('base64url'), async (response, max) => {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return bytes.length <= max ? bytes : null;
+  }, async bytes => {
+    if (rejectAt && records.size === rejectAt) throw new Error('quota');
+    written += bytes;
+  });
+  const label = '語'.repeat(1700);
+  function* rows(length: number) {
+    for (let i = 0; i < length; ++i) {
+      seen++;
+      yield { i, label };
+    }
+  }
+  const fetchPage = (pageToken?: string, length = 6800, declared = length) => readSnapshotPage({
+    scope: ['test'], body: { pageSize: 500, pageToken }, store, now: () => now,
+    authorize: async cids => {
+      assert.deepEqual(cids, ['cid']);
+      if (denied) throw new Error('revoked');
+    },
+    materialize: () => ({
+      result: { data: [], [snapshotProjection]: { length: declared, rows: rows(length) } }, cids: ['cid'],
+    }),
+  });
+  await assert.rejects(fetchPage(undefined, 15000), { errorName: 'ConsistentSnapshotError' });
+  await assert.rejects(fetchPage(undefined, 1000, 1001), { errorName: 'ConsistentSnapshotError' });
+  await assert.rejects(fetchPage(undefined, 1001, 1000), { errorName: 'ConsistentSnapshotError' });
+  assert.equal(written, 0);
+  assert.equal(records.size, 0);
+  // The per-page budget also applies to continuations, before any writes.
+  const tiny = { id: 'edge', nonce: 'test', requestKey: 'key', expiresAt: 1, cids: [], result: { data: [] } };
+  const wide = 'x'.repeat(3_800_000);
+  const source = [...Array(10).fill({ value: 'small' }), ...Array(10).fill({ value: wide })];
+  await assert.rejects(store.saveProjected!(tiny, { length: 20, rows: source }, 10),
+    { errorName: 'ConsistentSnapshotError' });
+  assert.equal(written, 0);
+  const properties: { disjunction: string[] }[] = [];
+  function* marked() {
+    for (const value of ['a', 'b']) {
+      properties.push({ disjunction: [value] });
+      yield { column: { value, propertySecurityIndex: properties.length - 1 } };
+    }
+  }
+  const small = (pageToken?: string) => readSnapshotPage({
+    scope: ['marked'], body: { pageSize: 1, pageToken }, store, now: () => now,
+    materialize: () => ({
+      result: { data: [], propertySecurities: properties, [snapshotProjection]: { length: 2, rows: marked() } }, cids: [],
+    }),
+  });
+  const head = await small();
+  assert.deepEqual(head.propertySecurities, [{ disjunction: ['a'] }]);
+  const tail = await small(head.nextPageToken);
+  assert.deepEqual(tail.propertySecurities, [{ disjunction: ['b'] }]);
+  assert.deepEqual(tail.data, [{ column: { value: 'b', propertySecurityIndex: 0 } }]);
+  assert.equal(records.size, 1);
+  records.clear();
+  reads.length = written = 0;
+  seen = 0;
+  const first = await fetchPage();
+  assert.equal(first.data.length, 500);
+  assert.equal(seen, 6800);
+  assert.equal(Object.getOwnPropertySymbols(first).length, 0);
+  assert.deepEqual(first.data[499], { i: 499, label });
+  const keys = [...records.keys()];
+  assert.ok(keys.length > 8);
+  const manifest = keys.at(-1)!;
+  assert.equal(manifest.split('/').length, 2);
+  assert.ok(written < 1024 * 1024);
+  denied = true;
+  await assert.rejects(fetchPage(first.nextPageToken), /revoked/);
+  assert.deepEqual(reads, [manifest]);
+  denied = false;
+  reads.length = 0;
+  const second = await fetchPage(first.nextPageToken);
+  assert.deepEqual(reads, [manifest, keys[0], keys[1]]);
+  assert.equal(seen, 6800);
+  assert.deepEqual(second.data.map(row => row.i), Array.from({ length: 500 }, (_, i) => i + 500));
+  assert.equal(second.data[499].label, label);
+  records.set(keys[1], records.get(keys[0])!);
+  await assert.rejects(fetchPage(first.nextPageToken), { errorName: 'SnapshotPaginationUnavailable' });
+  records.delete(keys[1]);
+  await assert.rejects(fetchPage(first.nextPageToken), { errorName: 'ConsistentSnapshotError' });
+  now += SNAPSHOT_PAGE_TTL_MS;
+  reads.length = 0;
+  await assert.rejects(fetchPage(first.nextPageToken), { errorName: 'ConsistentSnapshotError' });
+  assert.deepEqual(reads, [manifest]);
+  records.clear();
+  rejectAt = 1;
+  await assert.rejects(fetchPage(), /quota/);
+  assert.equal(records.size, 1);
+  assert.equal([...records.keys()][0].split('/').length, 3);
+});
+
 test('streamed DAG-CBOR arrays require the exact declared row count', () => {
   for (const length of [-1, 0, 1.5, 2, NaN, Infinity]) {
     const array = { length, *[Symbol.iterator]() { yield 1; } };

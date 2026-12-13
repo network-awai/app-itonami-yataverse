@@ -4,7 +4,10 @@ import { remapPropertySecurities } from './property-security.mts';
 import { StoreError } from './store.mts';
 
 type Json = Record<string, any>;
-type SnapshotResult = Json & { data: Json[] };
+// A single pass over the original, authorized view. Never serialize the iterator.
+export const snapshotProjection = Symbol('snapshotProjection');
+export type SnapshotProjection = { length: number; rows: Iterable<Json> };
+type SnapshotResult = Json & { data: Json[]; [snapshotProjection]?: SnapshotProjection };
 export type PageSnapshot = {
   id: string;
   nonce: string;
@@ -19,6 +22,7 @@ type StoredSnapshot = PageSnapshot & {
 export type PageSnapshotStore = {
   get: (id: string) => Promise<StoredSnapshot | undefined>;
   save: (entry: PageSnapshot) => Promise<void>;
+  saveProjected?: (entry: PageSnapshot, source: SnapshotProjection, firstEnd: number) => Promise<Json[]>;
 };
 type SnapshotOptions = {
   body: Json;
@@ -92,10 +96,17 @@ export async function readSnapshotPage({ body, scope, now, store, materialize, a
     if (entry.requestKey !== key) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageToken');
     return snapshotPage(entry, body.pageSize, cursor, authorize);
   }
-  const { cids, result } = await materialize();
+  const { cids, result: { [snapshotProjection]: source, ...result } } = await materialize();
   const entry = {
     id: randomUUID(), nonce: randomUUID(), requestKey: key, expiresAt: now() + SNAPSHOT_PAGE_TTL_MS, cids, result,
   };
+  if (source) {
+    const { end, nextPageToken } = pageRange(source.length, body.pageSize, undefined, [entry.id, entry.nonce, key]);
+    if (!nextPageToken || !store.saveProjected) throw staleSnapshot();
+    const first = await store.saveProjected(entry, source, end);
+    if (first.length !== end || entry.expiresAt <= now()) throw staleSnapshot();
+    return snapshotPage({ ...entry, segments: { length: source.length, read: async () => first } }, body.pageSize);
+  }
   const response = await snapshotPage(entry, body.pageSize);
   if (response.nextPageToken) await store.save(entry);
   return response;

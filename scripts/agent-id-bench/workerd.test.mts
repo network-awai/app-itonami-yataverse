@@ -8405,13 +8405,20 @@ for (const [count, shape] of [
   const metadata = origin + '/api/v2/ontologies/' + ontology + '/fullMetadata';
   assert.equal((await mf.dispatchFetch(metadata)).status, 401);
   const url = (await mf.ready).origin;
-  const client = createClient(url, ontology, async () => token);
+  // Slow initial CAR reads can leave the metadata connection idle for
+  // several seconds. Isolate each SDK request on loopback without retries.
+  const freshFetch: typeof fetch = (input, init) => {
+    const request = new Request(input, init);
+    request.headers.set('connection', 'close');
+    return fetch(request);
+  };
+  const client = createClient(url, ontology, async () => token, undefined, freshFetch);
   const type: ObjectTypeDefinition = { type: 'object', apiName: 'Screen' };
   const screens = client(type);
   const actual = [];
   for await (const screen of screens.asyncIter({ $orderBy: { id: 'asc' } })) actual.push(screen.$primaryKey);
   assert.deepEqual(actual, ids);
-  const platform = createPlatformClient(url, async () => token);
+  const platform = createPlatformClient(url, async () => token, undefined, freshFetch);
   const sql = await SqlQueries.executeOntology(platform, {
     ontologyIdentifier: ontology, query: 'SELECT COUNT(*) AS total FROM Screen',
   }, { preview: true });
@@ -8449,7 +8456,7 @@ for (const [count, shape] of [
     FOUNDRY_PRIVATE_SNAPSHOT_KEY: key,
   }, privateB2);
   try {
-    const privateClient = createClient((await encrypted.ready).origin, ontology, async () => token);
+    const privateClient = createClient((await encrypted.ready).origin, ontology, async () => token, undefined, freshFetch);
     const keys = [];
     for await (const screen of privateClient(type).asyncIter({ $orderBy: { id: 'asc' } })) keys.push(screen.$primaryKey);
     assert.deepEqual(keys, ids);

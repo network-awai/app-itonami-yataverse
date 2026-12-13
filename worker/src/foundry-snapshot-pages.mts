@@ -1,3 +1,4 @@
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { base64url, CompactEncrypt, compactDecrypt } from 'jose';
 import {
   MAX_SNAPSHOT_PAGE_BYTES, staleSnapshot, type PageSnapshot, type PageSnapshotStore,
@@ -21,6 +22,9 @@ const unavailable = () => new StoreError(503, 'UNAVAILABLE', 'SnapshotPagination
 // The projected JSON for an admitted CAR may exceed its stored size.
 // Bound the full result independently of the per-record write limit.
 export const MAX_CAR_PAGE_RESULT_BYTES = 8 * MAX_SNAPSHOT_PAGE_BYTES;
+// A separate work limit bounds the number of bytes projected for one cursor.
+const MAX_CAR_EXPANDED_BYTES = 2 * MAX_CAR_PAGE_RESULT_BYTES;
+const packedPartType = 'yataverse.snapshot-page.part.deflate.v1';
 const manifestType = 'yataverse.snapshot-page.manifest.v1';
 const partType = 'yataverse.snapshot-page.part.v1';
 type Manifest = PageSnapshot & { ends: number[] };
@@ -108,6 +112,11 @@ export function workerSnapshotPages(
         keyManagementAlgorithms: ['dir'], contentEncryptionAlgorithms: ['A256GCM'],
       });
       if (plaintext.byteLength > MAX_SNAPSHOT_PAGE_BYTES) throw unavailable();
+      if (protectedHeader.typ === packedPartType) {
+        const raw = inflateRawSync(plaintext, { maxOutputLength: MAX_SNAPSHOT_PAGE_BYTES });
+        if (raw.length >= MAX_SNAPSHOT_PAGE_BYTES) throw unavailable();
+        return { typ: partType, record: JSON.parse(decoder.decode(raw)) };
+      }
       return { typ: protectedHeader.typ, record: JSON.parse(decoder.decode(plaintext)) };
     } catch {
       throw unavailable();
@@ -115,6 +124,64 @@ export function workerSnapshotPages(
   }
 
   return {
+    async saveProjected(entry, source, firstEnd) {
+      // Stage bounded segments before charging or writing anything. Retain
+      // only the requested first page as objects, never the full projection.
+      const path = `pages/${entry.id}`;
+      if (!Number.isSafeInteger(firstEnd) || firstEnd < 1 || firstEnd >= source.length || entry.result.data.length) {
+        throw staleSnapshot();
+      }
+      const first: Part['data'] = [];
+      const parts: { start: number; bytes: Uint8Array; typ: string }[] = [];
+      const ends: number[] = [];
+      const capacity = MAX_SNAPSHOT_PAGE_BYTES - 1024;
+      let start = 0, count = 0, used = 0, expanded = 0, stored = 0;
+      let pageBytes = 0;
+      let rows: Part['data'] = [];
+      function flush() {
+        const raw = encoder.encode(JSON.stringify({ id: entry.id, nonce: entry.nonce, start, data: rows }));
+        if (raw.length >= MAX_SNAPSHOT_PAGE_BYTES) throw staleSnapshot();
+        const compressed = deflateRawSync(raw, { level: 1 });
+        const packed = compressed.length < raw.length;
+        const bytes = packed ? compressed : raw;
+        stored += bytes.length;
+        if (stored > MAX_CAR_PAGE_RESULT_BYTES) throw staleSnapshot();
+        parts.push({ start, bytes, typ: packed ? packedPartType : partType });
+        ends.push(count);
+        start = count;
+        rows = [];
+        used = 0;
+      }
+      for (const row of source.rows) {
+        const size = Buffer.byteLength(JSON.stringify(row)) + 1;
+        expanded += size;
+        if (size > capacity || expanded > MAX_CAR_EXPANDED_BYTES || count >= source.length) throw staleSnapshot();
+        // Page size is bound to the request key. Enforce the same limit on later pages.
+        if (count % firstEnd === 0) pageBytes = 0;
+        pageBytes += size;
+        if (pageBytes > MAX_CAR_PAGE_RESULT_BYTES) throw staleSnapshot();
+        if (count < firstEnd) first.push(row);
+        if (used + size > capacity) flush();
+        rows.push(row);
+        used += size;
+        count++;
+      }
+      if (count !== source.length || !rows.length) throw staleSnapshot();
+      // Security metadata may grow as the projection runs. Freeze it only now.
+      if (!parts.length && Buffer.byteLength(JSON.stringify(entry)) + used - 1 <= MAX_SNAPSHOT_PAGE_BYTES) {
+        const full = { ...entry, result: { ...entry.result, data: rows } };
+        await put(path, encoder.encode(JSON.stringify(full)), contentType);
+        return first;
+      }
+      flush();
+      const manifest = encoder.encode(JSON.stringify({ ...entry, ends }));
+      if (manifest.length > MAX_SNAPSHOT_PAGE_BYTES || stored + manifest.length > MAX_CAR_PAGE_RESULT_BYTES) {
+        throw staleSnapshot();
+      }
+      for (const part of parts) await put(`${path}/${part.start}`, part.bytes, part.typ);
+      await put(path, manifest, manifestType);
+      return first;
+    },
     async save(entry) {
       const path = `pages/${entry.id}`;
       const manifest = split(entry);

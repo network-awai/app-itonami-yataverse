@@ -1,12 +1,12 @@
 import { interfaceFieldName } from './interface-field.mts';
 import { projection, supportsProjection } from './property-load.mts';
 import { interfacePropertyMappings, interfaceRow } from './interface-sets.mts';
-import { projectSnapshotRows } from './object-set-snapshot.mts';
+import { projectSnapshotRows, snapshotProjection, type SnapshotProjection } from './object-set-snapshot.mts';
 import { objectPropertySecurityTable, type PropertyMarkingLookup } from './property-security.mts';
 import type { OntologyModel, PropertyModel } from './model.mts';
 import { wirePrimaryKey, wireProperty } from './wire-values.mts';
 import { wireObject } from './object-wire.mts';
-import { findLink, MAX_PAGE_SIZE, order, page, pageIterable, traverse, type EvalContext, type Hit, type ObjectSetResult, type ReadOntologyStore } from './query.mts';
+import { findLink, MAX_PAGE_SIZE, order, page, pageIterable, pageRange, traverse, type EvalContext, type Hit, type ObjectSetResult, type ReadOntologyStore } from './query.mts';
 import { pkKey, type PrimaryKey, StoreError } from './store.mts';
 import { record } from './object-set-validation.mts';
 
@@ -79,7 +79,7 @@ type PageInput = Omit<ObjectSetResult, 'hits'> & { hits: Hit[] | OrderedHits };
 
 export function loadObjectsPage(
   model: OntologyModel, { types, hits, scope, includeAllBaseObjectProperties, derivedProperties, hasRelevance }: PageInput,
-  body: Json, pagination: ObjectSetPagination, operation: ObjectSetPage, materialize = false, lookupMarkings?: PropertyMarkingLookup, snapshotByteLimit?: number,
+  body: Json, pagination: ObjectSetPagination, operation: ObjectSetPage, materialize = false, lookupMarkings?: PropertyMarkingLookup, snapshot?: { maxBytes: number; stream: boolean },
 ): Json & { data: Json[] } {
   const carriesPropertySecurities = operation === 'loadObjects' || operation === 'loadObjectsMultipleObjectTypes';
   const loadSecurities = body.loadPropertySecurities === true;
@@ -161,12 +161,20 @@ export function loadObjectsPage(
     };
   };
   const security = loadSecurities ? objectPropertySecurityTable(lookupMarkings) : undefined;
-  const data = projectSnapshotRows(result.data, security ? hit => {
+  const render = security ? (hit: Hit) => {
     const type = model.objectTypes[hit.type];
     const sourceIndices = new Map<string, number>();
     return security.secure(project(hit, sourceIndices), hit, type.primaryKey, type.titleProperty, sourceIndices);
-  } : project, materialize, snapshotByteLimit);
-  const out: Json & { data: Json[] } = { data, totalCount: String(sorted.length) };
+  } : project;
+  const stream = materialize && snapshot?.stream && pageRange(sorted.length, body.pageSize, undefined, context).nextPageToken;
+  const data = stream ? [] : projectSnapshotRows(result.data, render, materialize, snapshot?.maxBytes);
+  const out: Json & { data: Json[]; [snapshotProjection]?: SnapshotProjection } = { data, totalCount: String(sorted.length) };
+  if (stream) {
+    function* rows() {
+      for (const hit of sorted) yield render(hit);
+    }
+    out[snapshotProjection] = { length: sorted.length, rows: rows() };
+  }
   if (result.nextPageToken) out.nextPageToken = result.nextPageToken;
   if (carriesPropertySecurities) out.propertySecurities = security?.securities ?? [];
   if (operation === 'loadObjectsMultipleObjectTypes') {
