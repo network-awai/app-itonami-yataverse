@@ -23,6 +23,8 @@ export type SnapshotRegistry = {
   relations: Array<{
     rid: string; sourceObjectType: string; targetObjectType: string;
     sourceRelationApiName: string; targetRelationApiName: string;
+    backingObjectType?: string; sourceKeyColumn?: string; targetKeyColumn?: string;
+    links?: readonly unknown[];
   }>;
 };
 
@@ -63,14 +65,45 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
     links.push(link);
     pairSides.set(link, side);
     relationCols.set(link, { sourceColumn, targetColumn });
+    return link;
   };
+  // A join table, static edges, or an implicit column name is not authority to
+  // write an endpoint. Only bind a unique, explicitly declared scalar FK.
+  const backing = new Map<string, { one: LinkModel; many: LinkModel; field: string }[]>();
+  const counts = new Map<string, number>();
+  const declarationsByType = new Map(registry.objectTypes.map(type => [type.id, type]));
   for (const rel of registry.relations ?? []) {
+    counts.set(rel.rid, (counts.get(rel.rid) ?? 0) + 1);
     const source = rel.sourceObjectType;
     const target = rel.targetObjectType;
     const sourceColumn = `${target}_${rel.targetRelationApiName}`;
     const targetColumn = `${source}_${rel.sourceRelationApiName}`;
-    addLink('A', rel.rid, source, target, rel.sourceRelationApiName, sourceColumn, targetColumn);
-    addLink('B', rel.rid, target, source, rel.targetRelationApiName, targetColumn, sourceColumn);
+    const a = addLink('A', rel.rid, source, target, rel.sourceRelationApiName, sourceColumn, targetColumn);
+    const b = addLink('B', rel.rid, target, source, rel.targetRelationApiName, targetColumn, sourceColumn);
+    if (!a || !b || !rel.backingObjectType || rel.links?.length) continue;
+    for (const [one, many, key, field] of [
+      [a, b, rel.sourceKeyColumn, rel.targetKeyColumn],
+      [b, a, rel.targetKeyColumn, rel.sourceKeyColumn],
+    ] as const) {
+      if (one.sourceType !== rel.backingObjectType || key !== one.sourceKey || !field
+          || field === key || field === 'connectorId') continue;
+      const owner = declarationsByType.get(one.sourceType)!;
+      if (!Object.hasOwn(owner.attributes ?? {}, field) || Object.hasOwn(owner.derivedProperties ?? {}, field)) continue;
+      const type = objectTypes[one.sourceType].properties[field].dataType.type;
+      if (!['string', 'boolean', 'byte', 'short', 'integer', 'long', 'date', 'timestamp'].includes(type)
+          || type !== objectTypes[one.targetType].properties[one.targetKey].dataType.type) continue;
+      const column = JSON.stringify([one.sourceType, field]);
+      const candidates = backing.get(column) ?? [];
+      candidates.push({ one, many, field });
+      backing.set(column, candidates);
+    }
+  }
+  for (const candidates of backing.values()) {
+    if (candidates.length !== 1) continue;
+    const [{ one, many, field }] = candidates;
+    if (counts.get(one.linkTypeId) !== 1) continue;
+    one.cardinality = 'ONE';
+    one.foreignKeyProperty = many.foreignKeyProperty = field;
   }
   const model: OntologyModel = { ...ontology, id: ontology.apiName, objectTypes, links, actionTypes: registry.actionTypes ?? {} };
 

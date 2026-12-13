@@ -46,6 +46,7 @@ export function requireNestedEdit(context: EvalContext, binding: WorkerStagedAct
   if ('relationRid' in edit) {
     const { forward } = relationDirections(context.store.model, edit.relationRid);
     requireEdit(binding, forward.sourceType, forward.apiName);
+    if (forward.foreignKeyProperty) requireEdit(binding, forward.cardinality === 'ONE' ? forward.sourceType : forward.targetType);
   } else {
     requireEdit(binding, edit.objectType);
   }
@@ -61,6 +62,7 @@ export function transactionEdits(context: EvalContext, binding: WorkerStagedActi
       if (typeof raw.linkType !== 'string') throw invalid();
       const link = findLink(store.model, objectType, raw.linkType);
       requireEdit(binding, objectType, link.apiName);
+      if (link.foreignKeyProperty) requireEdit(binding, link.cardinality === 'ONE' ? objectType : link.targetType);
       const from = store.primaryKey(objectType, raw.primaryKey);
       const to = store.primaryKey(link.targetType, raw.linkedObjectPrimaryKey);
       const { forward } = relationDirections(store.model, link.linkTypeId);

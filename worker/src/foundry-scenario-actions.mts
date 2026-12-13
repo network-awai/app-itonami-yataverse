@@ -5,6 +5,7 @@ import { attachmentCardinality, isAttachmentRid, rowAttachmentRids } from '../..
 import { isPrivateAttachmentRid } from './foundry-private-attachments.mts';
 import { isInterfaceLinkRule, type ResolvedLink } from '../../src/osdk/interface-link-actions.mts';
 import { isLinkActionRule } from '../../src/osdk/model.mts';
+import { planDirectedLink, type LinkEdit } from '../../src/osdk/staged-transaction.mts';
 import type { EvalContext } from '../../src/osdk/query.mts';
 import { mergeScenarioChanges } from '../../src/osdk/scenario-merge.mts';
 import { OntologyStore, pkKey, StoreError, type Change, type Edit, type PrimaryKey, type Row } from '../../src/osdk/store.mts';
@@ -82,6 +83,7 @@ export function stageCarScenarioEdits(
   store.replaceAll(Object.fromEntries([...initialRows].map(([type, rows]) => [type, [...rows.values()]])));
   const edits: Edit[] = [];
   const links = new Map<string, { before: boolean; edit: CarLinkEdit }>();
+  const projected: CarLinkEdit[] = [];
   const changes = store.commit(function* (read) {
     const readTarget = (type: string, pk: PrimaryKey) => read(type, store.primaryKey(type, pk));
 
@@ -106,11 +108,34 @@ export function stageCarScenarioEdits(
       links.set(key, { before, edit });
     }
 
+    // Reprojection reads the FK from the overlaid object. Report the logical
+    // edges, but never persist an independent override for the same relation.
+    function* stageEdge(input: PlannedLink, strict: boolean, merge = false): Iterable<Edit> {
+      const { forward } = relationDirections(base.model, input.relationRid);
+      if (!forward.foreignKeyProperty) {
+        stageLink(input, strict, merge);
+        return;
+      }
+      const reported: LinkEdit[] = [];
+      for (const edit of planDirectedLink(store, read, forward, input.sourceKey, input.targetKey,
+        input.type === 'addLink', reported)) {
+        if (edit.type !== 'modifyObject') throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidLinkType');
+        edits.push(edit);
+        yield edit;
+      }
+      // planDirectedLink reports MANY -> ONE. CAR stores registry A -> B.
+      for (const edge of reported) {
+        const [a, b] = forward.cardinality === 'ONE'
+          ? [edge.bSideObject, edge.aSideObject] : [edge.aSideObject, edge.bSideObject];
+        projected.push({ type: edge.type, relationRid: input.relationRid, sourceKey: a.primaryKey, targetKey: b.primaryKey });
+      }
+    }
+
     function removeIncidentLinks(objectType: string, key: PrimaryKey) {
       if (!linkContext?.followLink) return;
       const source = base.get(objectType, key);
       for (const link of base.model.links) {
-        if (link.sourceType !== objectType) continue;
+        if (link.sourceType !== objectType || link.foreignKeyProperty) continue;
         const { forward } = relationDirections(base.model, link.linkTypeId);
         if (source) {
           for (const target of linkContext.followLink(link, source)) {
@@ -131,7 +156,7 @@ export function stageCarScenarioEdits(
 
     for (const entry of prepared) {
       if (entry.type !== 'applyScenario' && isCarLinkEdit(entry)) {
-        stageLink(entry, strictLinkDeletes);
+        yield* stageEdge(entry, strictLinkDeletes);
         continue;
       }
       const planned = entry.type === 'applyScenario' ? mergeScenarioChanges(entry.rid, entry.changes, readTarget) : [entry];
@@ -142,7 +167,7 @@ export function stageCarScenarioEdits(
         yield next;
       }
       if (entry.type === 'applyScenario') {
-        for (const edit of entry.links) stageLink(edit, false, true);
+        for (const edit of entry.links) yield* stageEdge(edit, false, true);
       }
     }
   }, { persist: false });
@@ -150,7 +175,7 @@ export function stageCarScenarioEdits(
   return {
     changes, edits,
     linkEdits: linkResults.map(({ edit }) => edit),
-    linkChanges: linkResults.filter(({ before, edit }) => before !== (edit.type === 'addLink')).map(({ edit }) => edit),
+    linkChanges: projected.concat(linkResults.filter(({ before, edit }) => before !== (edit.type === 'addLink')).map(({ edit }) => edit)),
   };
 }
 
@@ -175,7 +200,7 @@ function* planInterfaceEdge(context: EvalContext, edge: ResolvedLink, pending: P
   if (link !== forward && link !== reverse) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidLinkType');
   const sourceKey = link === forward ? edge.sourceKey : edge.targetKey;
   const targetKey = link === forward ? edge.targetKey : edge.sourceKey;
-  if (type === 'addLink') {
+  if (type === 'addLink' && !forward.foreignKeyProperty) {
     for (const side of [forward, reverse]) {
       const single = context.interfaces?.some(scope => [...scope.links].some(([name, def]) =>
         def.cardinality === 'ONE' && scope.linkMappings.get(name)?.get(side.sourceType)?.includes(side)));

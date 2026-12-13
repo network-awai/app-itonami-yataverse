@@ -8400,7 +8400,9 @@ test('generated SDK casts and Action references keep Worker types with the same 
 test('generated SDK pivots both ways using Maker IR bindings in a Worker snapshot', t => workerLinkTest(t, false));
 test('generated interface link Actions edit CAR edges atomically in workerd', t => workerLinkTest(t, true));
 
-async function workerLinkTest(t: import('node:test').TestContext, edit: boolean) {
+test('generated interface link Actions update an explicit CAR foreign key in workerd', t => workerLinkTest(t, true, true));
+
+async function workerLinkTest(t: import('node:test').TestContext, edit: boolean, backed = false) {
   const { assertLinkPivots, assertLinkActions, compileLinkActions, employee, task, linkModel, rows } = await import('../../test/foundry/maker-links.mts');
   const model = linkModel(edit ? compileLinkActions() : undefined);
   const rid = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
@@ -8424,7 +8426,8 @@ async function workerLinkTest(t: import('node:test').TestContext, edit: boolean)
     }),
     relations: [{
       sourceObjectType: employee, sourceRelationApiName: 'tasks', targetObjectType: task, targetRelationApiName: 'assignee',
-      links: rows[task].map(row => ({ source: row.employeeId, target: row.id })),
+      ...(backed ? { backingObjectType: task, sourceKeyColumn: 'employeeId', targetKeyColumn: 'id' }
+        : { links: rows[task].map(row => ({ source: row.employeeId, target: row.id })) }),
     }],
     facts: types.flatMap(id => rows[id].map(row => ({ connectorId: id, ...row }))),
   });
@@ -8437,7 +8440,9 @@ async function workerLinkTest(t: import('node:test').TestContext, edit: boolean)
     FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'links' }] }),
   }, b2);
   t.after(() => mf.dispose());
-  await (edit ? assertLinkActions : assertLinkPivots)('https://yataverse.com', rid, token, async (input, init) => {
+  const check = edit ? (url: string, rid: string, token: string, fetcher: typeof fetch) =>
+    assertLinkActions(url, rid, token, fetcher, backed) : assertLinkPivots;
+  await check('https://yataverse.com', rid, token, async (input, init) => {
     const request = new Request(input, init);
     const result = await mf.dispatchFetch(request.url, {
       method: request.method, headers: Object.fromEntries(request.headers),

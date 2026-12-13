@@ -83,7 +83,7 @@ defineDeleteInterfaceLinkAction({ apiName: 'remove-owner', from: work, interface
 `));
 }
 
-export async function assertLinkActions(url: string, rid: string, token: string, fetcher: typeof fetch) {
+export async function assertLinkActions(url: string, rid: string, token: string, fetcher: typeof fetch, backed = true) {
   const response = await fetcher(new URL('/api/v2/ontologies/' + rid + '/fullMetadata?includeActionTypeFullMetadata=true', url).href,
     { headers: { authorization: 'Bearer ' + token } });
   assert.equal(response.status, 200);
@@ -101,7 +101,7 @@ export async function assertLinkActions(url: string, rid: string, token: string,
     }, sdk, 'module');
     const bundle = join(dir, 'bundle.js');
     await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
-    const { Person, Work, createAssignment, deleteAssignment, newOwner, removeOwner } = await import(pathToFileURL(bundle).href);
+    const { Person, Work, Task, createAssignment, deleteAssignment, newOwner, removeOwner } = await import(pathToFileURL(bundle).href);
     const worker = (id: string) => ({ $objectType: employee, $primaryKey: id });
     const job = (id: string) => ({ $objectType: task, $primaryKey: id });
     const initial = [['t1', 't2'], ['t3'], ['e2']];
@@ -112,7 +112,13 @@ export async function assertLinkActions(url: string, rid: string, token: string,
       const client = createClient(url, rid, async () => token, {}, fetcher);
       const keys = async (iface: object, title: string, name: string) =>
         (await client(iface).where({ title }).pivotTo(name).fetchPage()).data.map((row: any) => row.$primaryKey).sort();
-      const read = () => Promise.all([keys(Person, 'Taylor', forward), keys(Person, 'Sam', forward), keys(Work, 'Third', reverse)]);
+      async function read() {
+        const pivots = await Promise.all([keys(Person, 'Taylor', forward), keys(Person, 'Sam', forward), keys(Work, 'Third', reverse)]);
+        const result = await client(Task).where({ id: 't3' }).fetchPage();
+        assert.equal(result.data.length, 1);
+        assert.equal(result.data[0].employeeId ?? null, backed ? pivots[2][0] ?? null : 'e2');
+        return pivots;
+      }
       const create = client(createAssignment);
       const valid = { source: worker('e1'), target: [job('t3')] };
       const invalid = { ...valid, target: [job('t3'), job('missing')] };
@@ -125,6 +131,7 @@ export async function assertLinkActions(url: string, rid: string, token: string,
         assert.equal((await request.applyAction(params, { $validateOnly: true })).result, 'VALID');
         assert.deepEqual(await read(), before);
         const changes = await request.applyAction(params, { $returnEdits: true });
+        assert.deepEqual(changes.modifiedObjects, backed && (added || deleted) ? [{ objectType: task, primaryKey: 't3' }] : []);
         assert.equal(changes.addedLinks.length, added);
         assert.equal(changes.deletedLinksCount, deleted);
         for (const edge of changes.addedLinks) {
