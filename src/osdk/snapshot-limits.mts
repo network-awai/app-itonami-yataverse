@@ -5,6 +5,10 @@ import { encodeDagCbor } from '../dag-cbor.mts';
 // Even a fact with no attributes has to encode both provenance fields.
 const minimumFactBytes = encodeDagCbor({ 'ontology/type': 'x', 'ontology/source': 's' }).length;
 const expandedBytes = 256 * 1024 * 1024;
+const storedBytes = 2 * ONTOLOGY_LIMITS.maxBytes;
+// Preserve the previous sum of source, RDF and stored block limits.
+// A wider source can only consume capacity left unused by the other two.
+const maxStoredAndExpandedBytes = storedBytes + expandedBytes + 4 * ONTOLOGY_LIMITS.maxBytes;
 // The smallest normalized quad needs three nonempty one-byte IRIs.
 const term = iriTerm('x');
 const minimumRowBytes = encodeDagCbor({ subject: term, predicate: term, object: term }).length;
@@ -43,9 +47,10 @@ export const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({
     factFrames: Object.freeze({
       thresholdBytes: Number(ONTOLOGY_LIMITS.maxBytes),
       // Bound total decoding separately from the section and single-value caps.
-      maxBytes: 4 * ONTOLOGY_LIMITS.maxBytes,
+      maxBytes: 8 * ONTOLOGY_LIMITS.maxBytes,
     }),
-    maxBytes: 2 * ONTOLOGY_LIMITS.maxBytes,
+    maxBytes: storedBytes,
+    maxStoredAndExpandedBytes,
     maxQuads: Math.floor(expandedBytes / minimumRowBytes),
     packed: Object.freeze({ maxBytes: expandedBytes, maxLegacyQuads: ONTOLOGY_LIMITS.maxQuads }),
     framingBytes: 4096,

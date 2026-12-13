@@ -83,7 +83,7 @@ type PageInput = Omit<ObjectSetResult, 'hits'> & { hits: Hit[] | OrderedHits };
 
 export function loadObjectsPage(
   model: OntologyModel, { types, hits, scope, includeAllBaseObjectProperties, derivedProperties, hasRelevance }: PageInput,
-  body: Json, pagination: ObjectSetPagination, operation: ObjectSetPage, materialize = false, lookupMarkings?: PropertyMarkingLookup, snapshot?: { maxBytes: number; stream: boolean },
+  body: Json, pagination: ObjectSetPagination, operation: ObjectSetPage, materialize = false, lookupMarkings?: PropertyMarkingLookup, snapshot?: { maxBytes: number; stream: boolean; verifiedFactBytes?: number },
 ): Json & { data: Json[] } {
   const carriesPropertySecurities = operation === 'loadObjects' || operation === 'loadObjectsMultipleObjectTypes';
   const loadSecurities = body.loadPropertySecurities === true;
@@ -215,6 +215,8 @@ export function loadObjectsPage(
       }
     }
   }
+  const projectedRows = out[snapshotProjection];
+  if (projectedRows && snapshot?.verifiedFactBytes !== undefined) projectedRows.verifiedFactBytes = snapshot.verifiedFactBytes;
   if (operation === 'loadObjectsMultipleObjectTypes') {
     out.interfaceToObjectTypeMappings = {};
     out.interfaceToObjectTypeMappingsV2 = scope ? {

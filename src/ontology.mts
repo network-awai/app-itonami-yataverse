@@ -2583,7 +2583,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   }
   if (blocks.size > limits.maxBlocks) bad('limit-exceeded', `maxBlocks (${limits.maxBlocks})`);
   checkSnapshotStorage(budget, totalBytes, packedRdf ? quadsBlock.bytes.length : 0);
-  checkSnapshotBudget(budget, totalBytes, allQuads.length, packedRdf);
+  checkSnapshotBudget(budget, totalBytes, allQuads.length, packedRdf, packedFacts);
 
   const blockList = [...blocks.entries()].map(([cid, bytes]) => ({ cid, bytes }));
   const snapshot = {
@@ -2670,6 +2670,7 @@ export function ontologySnapshotRootLinks(root) {
 
 type PayloadBudget = {
   maxBytes: number; maxQuads: number; maxOntologyFacts?: number; framingBytes?: number; maxSectionBytes?: number;
+  maxStoredAndExpandedBytes?: number;
   factFrames?: { maxBytes: number; thresholdBytes: number };
   packed?: { maxBytes: number; maxLegacyQuads: number };
 };
@@ -2707,7 +2708,12 @@ export function snapshotCarLimit(limits: ReadBudget): number {
   return Math.min(objects.maxBytes, sections * sectionLimit(objects)) + objects.framingBytes;
 }
 
-export function checkSnapshotBudget(budget: PayloadBudget, bytes: number, quads: number, packed?: PackedBlock) {
+export function checkSnapshotBudget(budget: PayloadBudget, bytes: number, quads: number, packed?: PackedBlock, facts?: PackedBlock) {
+  const combined = budget.maxStoredAndExpandedBytes;
+  if (combined !== undefined && (!Number.isSafeInteger(combined)
+      || bytes + (packed?.size ?? 0) + (facts?.size ?? 0) > combined)) {
+    bad('limit-exceeded', 'stored and expanded bytes');
+  }
   if (bytes > budget.maxBytes) bad('limit-exceeded', `maxBytes (${budget.maxBytes})`);
   if (packed && (!budget.packed || packed.size > budget.packed.maxBytes)) bad('limit-exceeded', 'expanded RDF bytes');
   const maximum = !packed && budget.packed ? Math.min(budget.maxQuads, budget.packed.maxLegacyQuads) : budget.maxQuads;
@@ -3190,6 +3196,9 @@ export function verifyOntologySnapshot(
   // A root link by itself never proves that the referenced bytes were
   // packed. This also covers repeated private reads using the verified CID.
   if (!(prior?.packedRdf ?? decoded?.packedRdf)) checkSnapshotStorage(budget, totalBytes);
+  // Both headers are known regardless of CAR order. The packed facts have
+  // not yet been inflated. Reused RDF still consumes its full allowance.
+  checkSnapshotBudget(budget, totalBytes, 0, prior?.packedRdf ?? decoded?.packedRdf, packedFacts);
   const expectedChildCids = new Set([resolvedRoot, ...Object.values(links.children)]);
   for (const needed of expectedChildCids) {
     if (!blocks.has(needed)) bad('closure-incomplete', needed);

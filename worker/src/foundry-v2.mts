@@ -2267,7 +2267,7 @@ async function readCarObjectSet(ontology, scope, operation, body, pagination, ma
     const column = sourceTable(hit.type).pkColumn;
     const original = sqlRow(hit.row);
     return column && original ? markings(hit.type, original[column], property, element) : undefined;
-  }), { maxBytes: MAX_CAR_PAGE_RESULT_BYTES, stream: true });
+  }), { maxBytes: MAX_CAR_PAGE_RESULT_BYTES, stream: true, verifiedFactBytes: scope.snapshot.packedFacts?.size });
   if (!scope.observe && body.objectSet.type === 'base'
       && (operation === 'loadObjects' || operation === 'loadObjectsMultipleObjectTypes' || operation === 'loadObjectsOrInterfaces')) {
     const name = body.objectSet.objectType;

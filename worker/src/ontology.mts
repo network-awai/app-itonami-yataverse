@@ -222,7 +222,7 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
     // public and Foundry reads can share verified blocks without sharing limits.
     const budget = snapshotPayloadBudget(limits, cached.snapshot.blockCids);
     checkSnapshotStorage(budget, cached.bytes, cached.projectionBytes);
-    checkSnapshotBudget(budget, cached.bytes, cached.quadCount, cached.packedRdf);
+    checkSnapshotBudget(budget, cached.bytes, cached.quadCount, cached.packedRdf, cached.packedFacts);
     checkPackedFacts(budget, cached.packedFacts);
     checkOntologyFacts(cached.factCount, limits, budget);
     if (metaOut) metaOut.cache = 'hit';

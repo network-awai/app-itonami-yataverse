@@ -6,7 +6,12 @@ import { StoreError } from './store.mts';
 type Json = Record<string, any>;
 // A single pass over the original, authorized view. Never serialize the iterator.
 export const snapshotProjection = Symbol('snapshotProjection');
-export type SnapshotProjection = { length: number; rows: Iterable<Json> };
+export type SnapshotProjection = {
+  length: number;
+  rows: Iterable<Json>;
+  /** Internal verified source size, never taken from a page request. */
+  verifiedFactBytes?: number;
+};
 type SnapshotResult = Json & { data: Json[]; [snapshotProjection]?: SnapshotProjection };
 export type PageSnapshot = {
   id: string;

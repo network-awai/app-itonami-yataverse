@@ -1760,7 +1760,7 @@ test('wide snapshot pages preserve exact generated RIDs, legacy parts and reauth
     for (let i = 0; i < length; i++) yield row(i, valid);
   }
   let revoked = false, calls = 0;
-  const page = (pageToken?: string, length = count, valid = true) => readSnapshotPage({
+  const page = (pageToken?: string, length = count, valid = true, verifiedFactBytes?: number) => readSnapshotPage({
     scope: ['authorized-view'], body: { pageSize: 10_000, pageToken }, store: open(), now: () => 0,
     authorize: async cids => {
       assert.deepEqual(cids, ['cid']);
@@ -1768,7 +1768,7 @@ test('wide snapshot pages preserve exact generated RIDs, legacy parts and reauth
     },
     materialize: () => {
       calls++;
-      return { result: { data: [], [snapshotProjection]: { length, rows: rows(length, valid) } }, cids: ['cid'] };
+      return { result: { data: [], [snapshotProjection]: { length, rows: rows(length, valid), verifiedFactBytes } }, cids: ['cid'] };
     },
   });
   const type = (bytes: Uint8Array) => decodeProtectedHeader(new TextDecoder().decode(bytes)).typ;
@@ -1815,6 +1815,13 @@ test('wide snapshot pages preserve exact generated RIDs, legacy parts and reauth
   }
   assert.equal(offset, count);
   assert.equal(calls, 3);
+  // Verified fact sources can keep the original deflate representation
+  // when it already saves at least the exact generated-RID overhead.
+  records.clear();
+  const compatible = await page(undefined, count, true, 64 * 1024 * 1024);
+  assert.ok(compatible.nextPageToken);
+  assert.equal([...records.values()].some(bytes => type(bytes) === compact), false);
+  assert.deepEqual((await page(compatible.nextPageToken)).data[0], row(10_000));
 });
 
 test('wide secured snapshots keep exact property indexes, existing encrypted records and aggregate bounds', async () => {
@@ -1901,4 +1908,81 @@ test('wide secured snapshots keep exact property indexes, existing encrypted rec
     }
   }
   assert.equal(calls, 3);
+});
+
+test('packed facts share the stored and expanded budget across order, RDF reuse and Worker cache hits', async () => {
+  const { loadSnapshotFromStore } = await import('../worker/src/ontology.mts');
+  const { input, limits } = packedFixture();
+  const data = { ...input, facts: [{ ...input.facts[0], label: '界'.repeat(8192) }] };
+  const profile = (maxStoredAndExpandedBytes: number) => ({
+    ...limits, objectPayload: {
+      ...limits.objectPayload, maxStoredAndExpandedBytes,
+      factFrames: { ...limits.objectPayload.factFrames, thresholdBytes: 1 },
+    },
+  });
+  const saved = buildOntologySnapshot(data, { limits: profile(1_000_000) });
+  assert.ok(saved.packedRdf && saved.packedFacts);
+  const stored = [...saved.blocks.values()].reduce((n, block) => n + block.length, 0);
+  const total = stored + saved.packedFacts.size + saved.packedRdf.size;
+  const exact = profile(total);
+  const short = profile(total - 1);
+  const over = /stored and expanded bytes/;
+  assert.throws(() => buildOntologySnapshot(data, { limits: short }), over);
+  assert.deepEqual(buildOntologySnapshot(data, { limits: exact }).carBytes, saved.carBytes);
+  assert.throws(() => verifyOntologySnapshot(saved.carBytes, { limits: short }), over);
+  const reversed = new Map([...saved.blocks].reverse());
+  assert.throws(() => verifyOntologySnapshot(reversed, { rootCid: saved.basisCid, limits: short }), over);
+  const read = (limits: typeof exact) => verifyOntologySnapshot(saved.carBytes, { limits, reuseVerifiedQuads: true });
+  assert.deepEqual(read(exact).facts, saved.facts);
+  assert.throws(() => read(short), over);
+  let reads = 0;
+  const store = {
+    hasStore: true, storeScope: 'combined-frames',
+    readDenied: () => undefined,
+    async readPublicBlock(cid: string) { reads++; return { bytes: saved.blocks.get(cid) }; },
+  };
+  clearSnapshotCache();
+  await assert.rejects(loadSnapshotFromStore(saved.basisCid, store, short), over);
+  assert.equal(getSnapshotCacheStats().entries, 0);
+  const cached = await loadSnapshotFromStore(saved.basisCid, store, exact);
+  assert.deepEqual(cached.facts, saved.facts);
+  const before = reads;
+  await assert.rejects(loadSnapshotFromStore(saved.basisCid, store, short), over);
+  assert.equal(reads, before);
+  clearSnapshotCache();
+  const mib = 1024 * 1024;
+  assert.equal(foundryLimits.objectPayload.maxStoredAndExpandedBytes, 352 * mib);
+  assert.equal(foundryLimits.objectPayload.factFrames.maxBytes, 128 * mib);
+  assert.equal(foundryLimits.objectPayload.packed.maxBytes, 256 * mib);
+  assert.equal(foundryLimits.objectPayload.maxBytes, 32 * mib);
+});
+
+test('only verified fact bytes can extend a projected cursor, within the independent storage and page limits', async () => {
+  const { workerSnapshotPages, MAX_CAR_PAGE_RESULT_BYTES } = await import('../worker/src/foundry-snapshot-pages.mts');
+  let writes = 0;
+  const store = workerSnapshotPages(() => ({
+    async putTemporaryObjectSet() { writes++; return new Response(null, { status: 201 }); },
+    async getTemporaryObjectSet() { throw new Error('unused'); },
+  }), Buffer.alloc(32, 5).toString('base64url'), async () => null, async () => {});
+  const entry = {
+    id: 'wide', nonce: 'n', expiresAt: 20, requestKey: 'key', cids: ['cid'], result: { data: [] },
+  };
+  const maximum = 2 * MAX_CAR_PAGE_RESULT_BYTES;
+  const rowBytes = 1024 * 1024;
+  const overhead = Buffer.byteLength(JSON.stringify({ label: '' })) + 1;
+  const label = 'a'.repeat(rowBytes - overhead);
+  async function save(verifiedFactBytes?: number) {
+    writes = 0;
+    function* rows() {
+      for (let i = 0; i < 64; i++) yield { label: i ? label : label + 'x' };
+    }
+    return store.saveProjected!(entry, { length: 64, rows: rows(), verifiedFactBytes }, 63);
+  }
+  const denied = { errorName: 'ConsistentSnapshotError' };
+  for (const bytes of [undefined, maximum, Number.NaN, 128 * 1024 * 1024 + 1]) {
+    await assert.rejects(save(bytes), denied);
+    assert.equal(writes, 0);
+  }
+  assert.equal((await save(maximum + 1)).length, 31);
+  assert.ok(writes > 1);
 });

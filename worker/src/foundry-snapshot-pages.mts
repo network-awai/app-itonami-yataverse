@@ -3,6 +3,7 @@ import { base64url, CompactEncrypt, compactDecrypt } from 'jose';
 import {
   MAX_SNAPSHOT_PAGE_BYTES, staleSnapshot, type PageSnapshot, type PageSnapshotStore,
 } from '../../src/osdk/object-set-snapshot.mts';
+import { FOUNDRY_SNAPSHOT_LIMITS } from '../../src/osdk/snapshot-limits.mts';
 import { StoreError } from '../../src/osdk/store.mts';
 
 type ReadBody = (source: Request | Response, limit: number) => Promise<Uint8Array | null>;
@@ -28,7 +29,12 @@ export const MAX_CAR_PAGE_RESULT_BYTES = 8 * MAX_SNAPSHOT_PAGE_BYTES;
 // repeated security metadata separately on compressed records. A generated RID
 // may be encoded once per segment on overflow. Pages and segments are
 // bounded using full wire rows, including RIDs, even in that case.
-const MAX_CAR_EXPANDED_BYTES = 2 * MAX_CAR_PAGE_RESULT_BYTES;
+const baseExpandedBytes = 2 * MAX_CAR_PAGE_RESULT_BYTES;
+function projectionLimit(verifiedBytes = 0) {
+  if (!Number.isSafeInteger(verifiedBytes) || verifiedBytes < 0
+      || verifiedBytes > FOUNDRY_SNAPSHOT_LIMITS.objectPayload.factFrames.maxBytes) throw staleSnapshot();
+  return Math.max(baseExpandedBytes, verifiedBytes);
+}
 function identityNameBytes(row: Part['data'][number]) {
   const present = (name: string) => Object.prototype.propertyIsEnumerable.call(row, name) && row[name] != null;
   if (present('__apiName') && present('__primaryKey')) return '__apiName'.length + '__primaryKey'.length;
@@ -103,7 +109,7 @@ function markedOverhead(rows: Part['data'], securityCount: number) {
   return { syntax, rids };
 }
 
-function compactPart(part: Staged, securityCount: number) {
+function compactPart(part: Staged, securityCount: number, verifiedSource: boolean) {
   if (part.typ !== packedPartType && part.typ !== partType) return;
   const raw = part.typ === packedPartType
     ? inflateRawSync(part.bytes, { maxOutputLength: MAX_SNAPSHOT_PAGE_BYTES }) : part.bytes;
@@ -129,9 +135,16 @@ function compactPart(part: Staged, securityCount: number) {
   }
   const compact = encoder.encode(JSON.stringify({ ...record, prefix, position }));
   if (compact.length >= raw.length) return;
+  // With a verified source size, prefer the legacy representation if its
+  // real deflate savings already cover the measured RID reduction. Keeping
+  // this payload unchanged also preserves the field order on older readers.
+  const saved = raw.length - compact.length;
+  if (verifiedSource && part.typ === packedPartType && part.bytes.length <= compact.length) {
+    return { bytes: part.bytes, saved, typ: part.typ };
+  }
   const bytes = deflateRawSync(compact, { level: 1 });
   if (bytes.length > part.bytes.length) return;
-  return { bytes, saved: raw.length - compact.length };
+  return { bytes, saved, typ: ridPartType };
 }
 
 function restoreRids(raw: Uint8Array) {
@@ -294,6 +307,9 @@ export function workerSnapshotPages(
       let pageBytes = 0, identityBytes = 0;
       let nextPart = 0, restored = 0, securityBytes = 0;
       const securities = entry.result.propertySecurities;
+      // Only an already verified, larger object source can extend this
+      // aggregate. Stored, per-row, per-page and per-record limits stay fixed.
+      const maxExpanded = projectionLimit(source.verifiedFactBytes);
       let rows: Part['data'] = [];
       function stage(suffix: string, raw: Uint8Array, plainType: string, compressedType: string) {
         if (raw.length >= MAX_SNAPSHOT_PAGE_BYTES) throw staleSnapshot();
@@ -314,12 +330,12 @@ export function workerSnapshotPages(
         used = 0;
       }
       function checkBudget(pending: number) {
-        while (expanded - identityBytes - pending > MAX_CAR_EXPANDED_BYTES) {
+        while (expanded - identityBytes - pending > maxExpanded) {
           // Retry each completed segment at most once, never reread source
           // rows, and never credit more than actually removed from the segment JSON.
           if (nextPart >= parts.length) throw staleSnapshot();
           const part = parts[nextPart++];
-          const packed = compactPart(part, Array.isArray(securities) ? securities.length : 0);
+          const packed = compactPart(part, Array.isArray(securities) ? securities.length : 0, !!source.verifiedFactBytes);
           if (!packed) continue;
           if (packed.marked) {
             const syntax = Math.min(packed.marked.syntax, maxSecurityMetadataBytes - securityBytes, packed.saved);
@@ -333,7 +349,7 @@ export function workerSnapshotPages(
           if (restored > maxRestoredRidBytes) throw staleSnapshot();
           stored += packed.bytes.length - part.bytes.length;
           part.bytes = packed.bytes;
-          part.typ = ridPartType;
+          part.typ = packed.typ;
           expanded -= packed.saved;
         }
       }
@@ -343,10 +359,10 @@ export function workerSnapshotPages(
         expanded += size;
         identityBytes = Math.min(MAX_SNAPSHOT_PAGE_BYTES, identityBytes + identityNameBytes(row));
         if (size > MAX_CAR_PAGE_RESULT_BYTES || count >= source.length) throw staleSnapshot();
-        // A marked segment needs to finish compressing before its savings
+        // A marked or wide segment must finish compressing before its savings
         // are known. Settle all pending bytes before any durable write.
         const pending = used + (size <= capacity ? size : 0);
-        checkBudget(Array.isArray(securities) && securities.length ? pending : 0);
+        checkBudget(maxExpanded > baseExpandedBytes || (Array.isArray(securities) && securities.length) ? pending : 0);
         // Only a contiguous prefix can be returned. A small row after an
         // omitted wide row belongs to a later page too.
         if (count === first.length && count < firstEnd && pageBytes + size <= MAX_CAR_PAGE_RESULT_BYTES) {
