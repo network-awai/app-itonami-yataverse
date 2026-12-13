@@ -416,16 +416,16 @@ export function serveScenarioSubscriptions({
     }
     // Reserve retained scopes first, even when the SDK prepends new requests.
     const watches = Array.from(groups.values(), group => group.watch);
-    for (const [scope, batch] of groupSubscriptions(watches, scopeKey)) {
+    for (const [scope, scoped] of groupSubscriptions(watches, scopeKey)) {
       if (closed) return;
       if (!activeScopes.has(scope) && activeScopes.size >= MAX_VIEWS) {
-        for (const watch of batch) {
+        for (const watch of scoped) {
           for (const index of groups.get(watch.key)!.indexes) responses[index] = subscriptionError('SUBSCRIPTION_MEMORY_LIMIT_EXCEEDED');
         }
         continue;
       }
       activeScopes.add(scope);
-      for (const [watch, result] of await readBatch(batch, reserved, registration)) {
+      for (const [watch, result] of await readBatch(scoped, reserved, registration)) {
         const { indexes } = groups.get(watch.key)!;
         const retained = existing.get(watch.key) ?? [];
         try {
@@ -442,8 +442,10 @@ export function serveScenarioSubscriptions({
             responses[index] = { type: 'success', id };
           }
         } catch (failure) {
-          const name = failure instanceof StoreError ? failure.errorName : 'SubscriptionUnavailable';
-          for (const index of indexes) responses[index] = subscriptionError(name);
+          const error = failure instanceof StoreError ? failure : 'SubscriptionUnavailable';
+          for (const index of indexes) {
+            responses[index] = subscriptionError(error, linkStream ? undefined : batch.requests[index]);
+          }
         }
       }
     }

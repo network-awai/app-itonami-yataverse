@@ -40,6 +40,18 @@ export async function assertRidSubscription(
     assert.deepEqual(responses.map((r: { type: string }) => r.type), requests.map(() => 'success'));
     const [bare, typed, noRid, defaults] = responses;
     assert.equal(new Set(responses.map((r: { id: string }) => r.id)).size, requests.length);
+    // Foundry WebSocket diagnostics are positional. A duplicate invalid
+    // request must not consume the ID or the slot of a retained watch.
+    const invalid = { objectSet: { type: 'base', objectType: 'InvalidType' } };
+    const filtered = { objectSet: { type: 'filter', objectSet: invalid.objectSet,
+      where: { type: 'eq', field: 'label', value: 'not-an-error-argument' } } };
+    const failure = { type: 'error', errors: [
+      { error: 'INVALID_OBJECT_TYPE', args: [{ name: 'objectType', value: 'InvalidType' }] },
+    ] };
+    socket.send(JSON.stringify({ id: 'mixed', requests: [invalid, ...requests, filtered, invalid] }));
+    assert.deepEqual(await receive(), {
+      type: 'subscribeResponses', id: 'mixed', responses: [failure, ...responses, failure, failure],
+    });
     stop = client(untyped).subscribeToNoTypeObjectSet(rid, {
       onSuccessfulSubscription() { events.emit('event', 'ready'); },
       onChange({ state, object }) {

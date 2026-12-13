@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import type { PublishedSeries } from '../../src/osdk/time-series.mts';
 import test from 'node:test';
 import { createClient, createScenario } from '@osdk/client';
-import { subscriptionFrames } from '../../src/osdk/subscription-wire.mts';
+import { StoreError } from '../../src/osdk/store.mts';
+import { subscriptionError, subscriptionFrames } from '../../src/osdk/subscription-wire.mts';
 import { assertSubscriptionReplay } from '../foundry/subscription-replay.mts';
 import { assertRidSubscription } from '../foundry/rid-subscription.mts';
 import { assertLinkRefresh, childIds, largeParent } from '../foundry/link-refresh.mts';
@@ -20,6 +21,16 @@ import { deleteProbe } from './load.mts';
 
 const item = { type: 'object', apiName: 'ProbeItem' } as const;
 const createItem = { type: 'action', apiName: 'create-probe-item' } as const;
+
+test('subscription diagnostics never disclose names from references or unrelated request fields', () => {
+  const error = new StoreError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: 'Hidden', other: 'private' });
+  const expected = { type: 'error', errors: [{ error: 'ObjectTypeNotFound', args: [] }] };
+  assert.deepEqual(subscriptionError(error), expected);
+  assert.deepEqual(subscriptionError(error, { objectSet: { type: 'reference', reference: 'saved' } }), expected);
+  assert.deepEqual(subscriptionError(error, { objectSet: { type: 'filter',
+    objectSet: { type: 'base', objectType: 'Visible' }, where: { type: 'eq', field: 'label', value: 'Hidden' },
+  } }), expected);
+});
 
 test('Object Set subscriptions retain IDs by scope and options and acknowledge removals', { timeout: 5000 }, async (t) => {
   const token = randomBytes(32).toString('base64url');

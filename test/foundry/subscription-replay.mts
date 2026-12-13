@@ -41,6 +41,22 @@ export async function assertSubscriptionReplay(
   try {
     const first = await watch('first', 'common', 'one');
     const peer = await watch('peer', 'old', 'done');
+    // The outer type is known to the SDK. A stale nested type must reach
+    // the server and fail only that subscription, leaving both peers live.
+    const missing: ObjectTypeDefinition = { type: 'object', apiName: 'catalog.InvalidType' };
+    const rejected: unknown[] = [];
+    const invalid = client(type).intersect(client(missing)).subscribe({
+      onSuccessfulSubscription() { fail(new Error('unexpected success')); },
+      onChange() { fail(new Error('unexpected change')); },
+      onError(error) { rejected.push(error); events.emit('entry'); },
+    });
+    active.add(invalid);
+    await waitFor(() => rejected.length > 0);
+    assert.deepEqual(rejected, [{ subscriptionClosed: true,
+      error: [{ error: 'INVALID_OBJECT_TYPE', args: [{ name: 'objectType', value: missing.apiName }] }],
+    }]);
+    await invalid.unsubscribe();
+    active.delete(invalid);
     await commit('common', 'retained');
     await commit('common', 'intermediate', 'retained');
     await commit('common', 'one');
@@ -54,6 +70,7 @@ export async function assertSubscriptionReplay(
     await waitFor(peer.delivered);
     // SDK 2.95 repeats success on retained subscriptions. Check deliveries independently.
     assert.deepEqual([...new Set(ready)], ['first', 'peer', 'replacement']);
+    assert.equal(rejected.length, 1);
     assert.deepEqual(changes, [
       ['first', 'ADDED_OR_UPDATED', 'common', 'one'],
       ['replacement', 'ADDED_OR_UPDATED', 'common', 'two'],

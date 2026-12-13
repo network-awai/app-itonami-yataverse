@@ -1804,8 +1804,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
               };
             });
           } catch (error) {
-            const e = error as StoreError;
-            return subscriptionError(e.errorName ?? 'InvalidSubscription');
+            return subscriptionError(error instanceof StoreError ? error : 'InvalidSubscription', linkStream ? undefined : item);
           }
         });
         const previous = subs;

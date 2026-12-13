@@ -1,6 +1,7 @@
 import type { LinksMessage, ObjectSetSubscribeResponse, StreamMessage } from '@osdk/foundry.ontologies';
 import type { InterfaceScope } from './interface-sets.mts';
 import type { OntologyModel } from './model.mts';
+import { record } from './object-set-validation.mts';
 import { wireObject } from './object-wire.mts';
 import { objectRid, type ObjectSetResult } from './query.mts';
 import { pkKey, type PrimaryKey, StoreError } from './store.mts';
@@ -8,8 +9,32 @@ import { geotimeReference, seriesForProperty, type PublishedSeries } from './tim
 
 type Json = Record<string, any>;
 
+// Only echo names from the submitted set. In particular, do not expose
+// types from a resolved reference, a link target or any filter values.
+function namesBaseType(set: unknown, name: string, depth = 0): boolean {
+  if (depth > 32 || !record(set)) return false;
+  switch (set.type) {
+    case 'base': return set.objectType === name;
+    case 'filter': case 'asType': case 'asBaseObjectTypes': case 'nearestNeighbors':
+      return namesBaseType(set.objectSet, name, depth + 1);
+    case 'union': case 'intersect': case 'subtract':
+      return Array.isArray(set.objectSets) && set.objectSets.some((s: unknown) => namesBaseType(s, name, depth + 1));
+    default: return false;
+  }
+}
+
 // The SDK passes this array directly to the listener, unlike an HTTP error.
-export function subscriptionError(error: string) {
+// https://www.palantir.com/docs/foundry/ontology-sdk/websocket-subscriptions
+export function subscriptionError(failure: string | StoreError, request?: unknown) {
+  const error = typeof failure === 'string' ? failure : failure.errorName;
+  if (failure instanceof StoreError && error === 'ObjectTypeNotFound' && record(request)) {
+    const name = failure.parameters.objectType;
+    if (typeof name === 'string' && namesBaseType(request.objectSet, name)) {
+      return { type: 'error', errors: [
+        { error: 'INVALID_OBJECT_TYPE', args: [{ name: 'objectType', value: name }] },
+      ] } satisfies ObjectSetSubscribeResponse;
+    }
+  }
   return { type: 'error', errors: [{ error, args: [] }] } satisfies ObjectSetSubscribeResponse;
 }
 
