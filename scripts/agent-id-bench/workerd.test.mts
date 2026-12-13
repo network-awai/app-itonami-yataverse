@@ -8359,12 +8359,14 @@ test('generated SDK casts and Action references keep Worker types with the same 
     .setSubject('owner').setIssuedAt().setExpirationTime('5m').sign(privateKey);
   const car = buildOntologySnapshot({
     id: 'casts', branches, interfaces: [component, itemOnly, editable, creatable, captioned, tagged, detailed],
+    sharedPropertyTypes: { caption: { type: 'string', displayName: 'Caption' } },
     actionTypes: { [recordComponent.apiName]: recordComponent, ...(await inheritedModel()).actionTypes, ...await renameActions(), ...(await lifecycleModel()).actionTypes },
     connectors: Object.keys(mappings).map(id => ({ id, objectType: id })),
     objectTypes: [{
       id: 'ProbeItem', name: 'Item', key: ['itemId'],
       attributes: { itemId: 'string', label: 'string', weight: 'integer', parentId: 'string' },
       implements: [component.id, itemOnly.id, editable.id, creatable.id, detailed.id],
+      sharedPropertyTypeMapping: { caption: 'label' },
       propertyMapping: { [component.id]: mappings.ProbeItem, [editable.id]: editMappings.ProbeItem, [creatable.id]: createMappings.ProbeItem, [detailed.id]: inheritedItem },
     }, {
       id: 'ProbeParent', name: 'Parent', key: ['parentId'],

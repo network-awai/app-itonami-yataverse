@@ -61,8 +61,13 @@ test('Maker rejects invalid ancestors and type mismatches in a property declared
   assert.throws(convert, /unknown parent/);
   base.extendsInterfaces = [];
   const field = base.propertiesV3.caption;
-  if (field.type !== 'interfaceDefinedPropertyType') throw new Error('unexpected property type');
-  field.interfaceDefinedPropertyType.type = { type: 'integer', integer: {} };
+  if (field.type !== 'sharedPropertyBasedPropertyType') throw new Error('unexpected property type');
+  const original = field.sharedPropertyBasedPropertyType.sharedPropertyType.type;
+  field.sharedPropertyBasedPropertyType.sharedPropertyType.type = { type: 'integer', integer: {} };
+  assert.throws(convert, /incompatible shared property/);
+  field.sharedPropertyBasedPropertyType.sharedPropertyType.type = original;
+  const property = ir.ontology.objectTypes.ProbeParent.objectType.propertyTypes.extra;
+  property.type = { type: 'integer', integer: {} };
   assert.throws(convert, /invalid interface field type/);
 });
 

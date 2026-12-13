@@ -289,10 +289,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   for (const store of stores.values()) {
     const profile = options.profile === 'resident' ? store.model.resident : undefined;
     const model = profile ? projectResident(store.model, profile) : store.model;
-    const imported = model.interfaces?.filter(item => item.implementingTypes?.some(type => Object.hasOwn(model.objectTypes, type)));
-    const declarations = (options.interfaces ?? imported ?? []).filter(item => item.ontology
+    const declarations = options.interfaces?.filter(item => item.ontology
       ? item.ontology === model.apiName || item.ontology === model.rid || item.ontology === model.id
-      : stores.size === 1 || item.implementingTypes?.some(type => Object.hasOwn(model.objectTypes, type)));
+      : stores.size === 1 || item.implementingTypes?.some(type => Object.hasOwn(model.objectTypes, type))) ?? model.interfaces ?? [];
     views.set(store, { model, interfaces: interfaceScopes(model, declarations), modes: profile?.actions });
   }
   const viewOf = (store: OntologyStore) => views.get(store)!;

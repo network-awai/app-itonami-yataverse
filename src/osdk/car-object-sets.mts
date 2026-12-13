@@ -1,5 +1,6 @@
 import { withModifiers, type PropertyModifiers } from './property-modifiers.mts';
 import { parseOntologyType } from '../ontology-sql-types.mts';
+import { carSharedModel, type CarSharedProperty } from './car-shared-properties.mts';
 import { registryInterfaces } from './interface-inheritance.mts';
 import { interfaceScopes, type InterfaceDeclaration } from './interface-sets.mts';
 import type { OntologyModel, LinkModel } from './model.mts';
@@ -12,9 +13,11 @@ export type SnapshotRegistry = {
     id: string; name: string; key: string[];
     attributes?: Record<string, string>; derivedProperties?: Record<string, unknown>;
     propertyModifiers?: Record<string, PropertyModifiers>;
+    sharedPropertyTypeMapping?: Record<string, string>;
     implements?: string[]; propertyMapping?: Record<string, Record<string, string>>;
     linkMapping?: Record<string, Record<string, string[]>>;
   }>;
+  sharedPropertyTypes?: Record<string, CarSharedProperty>;
   interfaces?: InterfaceDeclaration[];
   actionTypes?: OntologyModel['actionTypes'];
   relations: Array<{
@@ -40,6 +43,7 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
       return [key, { dataType: config === undefined ? dataType : withModifiers(dataType, config) }];
     }));
     return [[type.id, {
+      ...(type.sharedPropertyTypeMapping ? { sharedPropertyTypeMapping: type.sharedPropertyTypeMapping } : {}),
       apiName: type.id, displayName: type.name, pluralDisplayName: type.name,
       primaryKey, titleProperty: Object.hasOwn(properties, 'name') ? 'name' : primaryKey,
       status: 'ACTIVE', visibility: 'NORMAL', properties,
@@ -70,6 +74,7 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
   }
   const model: OntologyModel = { ...ontology, id: ontology.apiName, objectTypes, links, actionTypes: registry.actionTypes ?? {} };
 
+  if (registry.sharedPropertyTypes) model.sharedPropertyTypes = carSharedModel(registry.sharedPropertyTypes);
   const declarations = registryInterfaces(registry);
   const interfaces = interfaceScopes(model, declarations);
 

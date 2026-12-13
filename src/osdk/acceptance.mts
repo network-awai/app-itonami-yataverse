@@ -199,7 +199,7 @@ export function validateIr(ir: unknown, id: string): { findings: Finding[]; mode
   const actionTypes = ontology.actionTypes ?? {};
   if (typeof objectTypes !== 'object' || typeof actionTypes !== 'object') error('ir-shape', 'ontology.objectTypes and ontology.actionTypes must be objects');
   if (!Object.keys(objectTypes).length) error('ir-empty', 'the ontology defines no object types');
-  for (const unsupported of ['sharedPropertyTypes', 'valueTypes', 'importedTypes']) {
+  for (const unsupported of ['valueTypes', 'importedTypes']) {
     const value = ontology[unsupported] ?? (ir as Json)[unsupported];
     const count = Array.isArray(value) ? value.length : value && typeof value === 'object' ? Object.keys(value).filter((key) => {
       const inner = value[key];

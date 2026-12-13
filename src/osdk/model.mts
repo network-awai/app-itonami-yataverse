@@ -7,6 +7,7 @@
 import type { ParameterArraySize } from '@osdk/foundry.ontologies';
 import type { InterfaceDeclaration } from './interface-sets.mts';
 import { interfaceHierarchy, inheritImplementations } from './interface-inheritance.mts';
+import { checkSharedType, sharedTypeClasses, type SharedCatalog } from './shared-properties.mts';
 import { interfaceFieldName } from './interface-field.mts';
 import { datetimeConstraint } from './action-datetime.mts';
 import { checkActionConstraints, type ActionConstraint } from './action-constraints.mts';
@@ -38,6 +39,7 @@ export interface ObjectTypeModel {
   titleProperty: string;
   status: string;
   visibility: string;
+  sharedPropertyTypeMapping?: Record<string, string>;
   properties: Record<string, PropertyModel>;
 }
 
@@ -187,6 +189,7 @@ export interface OntologyModel {
   /** Resident profile from the registry entry (attached at load time, never compiled into the model file). */
   resident?: ResidentProfile;
   interfaces?: InterfaceDeclaration[];
+  sharedPropertyTypes?: SharedCatalog;
   objectTypes: Record<string, ObjectTypeModel>;
   links: LinkModel[];
   actionTypes: Record<string, ActionTypeModel>;
@@ -499,17 +502,42 @@ function parameterOverride(entry: Json, type: WireDataType, earlier: ReadonlyMap
 
 // Maker supplies explicit property RIDs. An omitted optional mapping must
 // never become a same-named column merely because it exists on the object.
-function makerInterfaces(ontology: Json, objectTypes: Record<string, ObjectTypeModel>): InterfaceDeclaration[] {
+function makerCatalog(input: Json | undefined): SharedCatalog {
+  if (input === undefined) return {};
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('invalid shared property catalog');
+  const entries = new Map<string, SharedCatalog[string]>();
+  for (const [key, block] of Object.entries<Json>(input)) {
+    const def = block?.sharedPropertyType;
+    const name = def?.apiName;
+    if (typeof name !== 'string' || !name || !def.type || entries.has(name)) throw new Error(`invalid shared property ${key}`);
+    entries.set(name, {
+      ...(key.startsWith('ri.') && key !== name ? { rid: key } : {}),
+      displayName: def.displayMetadata?.displayName ?? name,
+      ...(def.displayMetadata?.description ? { description: def.displayMetadata.description } : {}),
+      dataType: wireType(def.type, name), typeClasses: sharedTypeClasses(def.typeClasses),
+    });
+  }
+  return sortRecord(Object.fromEntries(entries));
+}
+
+function makerInterfaces(ontology: Json, objectTypes: Record<string, ObjectTypeModel>, catalog: SharedCatalog): InterfaceDeclaration[] {
   const descriptions = new Map<string, Record<string, PropertyModel & { requireImplementation: boolean }>>();
   const declarations = Object.entries<Json>(ontology.interfaceTypes ?? {}).flatMap(([id, block]) => {
     const definition = block.interfaceType;
     if (!definition?.propertiesV3) return [];
+    const bindings = new Map<string, boolean>();
     const members = Object.fromEntries(Object.entries<Json>(definition.propertiesV3).map(([key, field]) => {
       const shared = field.sharedPropertyBasedPropertyType;
       const source = field.interfaceDefinedPropertyType ?? shared?.sharedPropertyType;
       if (!source?.type) throw new Error(`invalid interface field type ${id}.${key}`);
+      const dataType = wireType(source.type, id + '.' + key);
+      if (shared) {
+        if (source.apiName !== key || field.interfaceDefinedPropertyType) throw new Error(`invalid shared property reference ${id}.${key}`);
+        checkSharedType(catalog, key, dataType, id);
+        bindings.set(key, shared.requireImplementation === true);
+      }
       return [key, {
-        dataType: wireType(source.type, id + '.' + key),
+        dataType,
         displayName: source.displayMetadata?.displayName ?? key,
         ...(source.displayMetadata?.description ? { description: source.displayMetadata.description } : {}),
         requireImplementation: (source.constraints?.requireImplementation ?? shared?.requireImplementation) === true,
@@ -518,11 +546,14 @@ function makerInterfaces(ontology: Json, objectTypes: Record<string, ObjectTypeM
     descriptions.set(id, members);
     return [{
       id, name: definition.displayMetadata?.displayName ?? id,
+      ...(bindings.size ? { sharedProperties: Object.fromEntries(bindings) } : {}),
       properties: Object.keys(members), propertyDefinitions: members, explicitProperties: true,
       ...(definition.extendsInterfaces?.length ? { extendsInterfaces: definition.extendsInterfaces } : {}),
     }];
   });
   const hierarchy = interfaceHierarchy(declarations);
+  const declaredShared = new Map(declarations.map(item => [item.id, item.sharedProperties]));
+  const legacy = new Map<string, Map<string, Record<string, string>>>();
   const byInterface = new Map<string, Map<string, Record<string, string>>>();
   for (const [type, block] of Object.entries<Json>(ontology.objectTypes ?? {})) {
     for (const impl of block.objectType.implementsInterfaces2 ?? []) {
@@ -547,6 +578,31 @@ function makerInterfaces(ontology: Json, objectTypes: Record<string, ObjectTypeM
         }
         entries.set(name, dest);
       }
+      // Legacy properties carry a backing shared-property binding. A
+      // propertiesV2 local implementation alone does not imply that binding.
+      const shared = new Map<string, string>();
+      for (const [key, mapping] of Object.entries<Json>(impl.properties ?? {})) {
+        const name = interfaceFieldName(key, { apiName: id, properties });
+        const owner = lineage.fields.get(name);
+        const local = mapping?.propertyTypeRid;
+        const object = objectTypes[type];
+        const existing = object.sharedPropertyTypeMapping?.[name];
+        if (!owner || !Object.hasOwn(declaredShared.get(owner) ?? {}, name) || shared.has(name)
+            || typeof local !== 'string' || !Object.hasOwn(object.properties, local)
+            || (existing !== undefined && existing !== local) || (entries.has(name) && entries.get(name) !== local)) {
+          throw new Error(`invalid legacy shared mapping ${type}.${key}`);
+        }
+        checkSharedType(catalog, name, object.properties[local].dataType, type + '.' + local);
+        shared.set(name, local);
+        entries.set(name, local);
+      }
+      if (shared.size) {
+        const perType = legacy.get(id) ?? new Map();
+        const bindings = Object.fromEntries(shared);
+        perType.set(type, bindings);
+        legacy.set(id, perType);
+        objectTypes[type].sharedPropertyTypeMapping = { ...objectTypes[type].sharedPropertyTypeMapping, ...bindings };
+      }
       for (const [name, property] of Object.entries(properties)) {
         if (property.requireImplementation && !entries.has(name)) throw new Error(`missing required interface mapping ${type}.${name}`);
       }
@@ -557,23 +613,36 @@ function makerInterfaces(ontology: Json, objectTypes: Record<string, ObjectTypeM
   return inheritImplementations(declarations.map(item => {
     const mappings = byInterface.get(item.id);
     return {
+      ...(legacy.has(item.id) ? { legacyBindings: Object.fromEntries(legacy.get(item.id)!) } : {}),
       ...item, implementingTypes: [...(mappings?.keys() ?? [])].sort(), propertyMapping: Object.fromEntries(mappings ?? []),
     };
-  }), hierarchy).filter(item => item.implementingTypes?.length);
+  }), hierarchy);
 }
 
 export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; description: string; source?: OntologySourceReceipt }): OntologyModel {
   const ontology = ir.ontology ?? ir;
+  const catalog = makerCatalog(ontology.sharedPropertyTypes ?? ir.sharedPropertyTypes);
+  const byRid = new Map(Object.entries(catalog).map(([name, def]) => [def.rid ?? name, name]));
   const objectTypes: Record<string, ObjectTypeModel> = {};
   for (const [apiName, block] of Object.entries<Json>(ontology.objectTypes ?? {})) {
     const type = block.objectType;
     const properties: Record<string, PropertyModel> = {};
+    const bindings = new Map<string, string>();
     for (const [name, prop] of Object.entries<Json>(type.propertyTypes ?? {})) {
       properties[name] = {
         dataType: wireType(prop.type, `${meta.id}.${apiName}.${name}`),
         ...(prop.displayMetadata?.displayName ? { displayName: prop.displayMetadata.displayName } : {}),
         ...(prop.displayMetadata?.description ? { description: prop.displayMetadata.description } : {}),
       };
+      const shared = prop.sharedPropertyTypeApiName ?? byRid.get(prop.sharedPropertyTypeRid);
+      if (shared != null || prop.sharedPropertyTypeRid != null) {
+        if (typeof shared !== 'string' || bindings.has(shared) || (prop.sharedPropertyTypeRid != null
+            && prop.sharedPropertyTypeRid !== shared && byRid.get(prop.sharedPropertyTypeRid) !== shared)) {
+          throw new Error(`invalid shared property binding ${apiName}.${name}`);
+        }
+        checkSharedType(catalog, shared, properties[name].dataType, apiName + '.' + name);
+        bindings.set(shared, name);
+      }
     }
     const primaryKey = type.primaryKeys?.[0];
     if (!primaryKey || !properties[primaryKey]) throw new Error(`object type ${apiName} has no primary key property`);
@@ -586,6 +655,7 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
       titleProperty: type.titlePropertyTypeRid ?? primaryKey,
       status: String(type.status?.type ?? 'experimental').toUpperCase(),
       visibility: type.displayMetadata?.visibility ?? 'NORMAL',
+      ...(bindings.size ? { sharedPropertyTypeMapping: Object.fromEntries(bindings) } : {}),
       properties: sortRecord(properties),
     };
   }
@@ -783,8 +853,9 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     };
   }
 
-  const interfaces = makerInterfaces(ontology, objectTypes);
+  const interfaces = makerInterfaces(ontology, objectTypes, catalog);
   return {
+    ...(Object.keys(catalog).length ? { sharedPropertyTypes: catalog } : {}),
     ...(interfaces.length ? { interfaces } : {}),
     id: meta.id,
     apiName: meta.id,
@@ -861,8 +932,17 @@ export function projectResident(model: OntologyModel, profile: ResidentProfile):
   const missingActions = Object.keys(profile.actions).filter((name) => !model.actionTypes[name]);
   if (missingActions.length) throw new Error(`${model.id}: resident profile names unknown actions ${missingActions.join(', ')}`);
   const keep = new Set(profile.objectTypes);
+  const visible = new Set(profile.objectTypes.flatMap(name => Object.keys(model.objectTypes[name].sharedPropertyTypeMapping ?? {})));
+  const interfaces = model.interfaces?.filter(item => item.implementingTypes?.some(name => keep.has(name)));
+  for (const iface of interfaces ?? []) {
+    for (const name of Object.keys(iface.sharedProperties ?? {})) visible.add(name);
+  }
   return {
     ...model,
+    ...(interfaces ? { interfaces } : {}),
+    ...(model.sharedPropertyTypes ? { sharedPropertyTypes: Object.fromEntries(
+      Object.entries(model.sharedPropertyTypes).filter(([name]) => visible.has(name)),
+    ) } : {}),
     resident: profile,
     objectTypes: Object.fromEntries(Object.entries(model.objectTypes).filter(([name]) => keep.has(name))),
     links: model.links.filter((link) => keep.has(link.sourceType) && keep.has(link.targetType)),

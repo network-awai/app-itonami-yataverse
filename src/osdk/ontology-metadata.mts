@@ -2,6 +2,7 @@ import type { ActionTypeV2 } from '@osdk/foundry.ontologies';
 import { actionTypeFullMetadata, actionTypeV2 } from './actions.mts';
 import { interfaceMetadata, type InterfaceScope } from './interface-sets.mts';
 import type { OntologyModel } from './model.mts';
+import { sharedMetadata } from './shared-properties.mts';
 import { record } from './object-set-validation.mts';
 import { fullMetadata } from './object-wire.mts';
 import { StoreError } from './store.mts';
@@ -85,6 +86,11 @@ export function ontologyFullMetadata(
   if (options.datasources) {
     for (const entry of Object.values(objectTypes)) entry.objectType.datasources ??= [];
   }
+  const selectedInterfaces = interfaces.filter(scope => includes('interfaceTypes', scope.type.apiName));
+  const referenced = new Set(Object.values(objectTypes).flatMap(type => Object.keys(type.sharedPropertyTypeMapping ?? {})));
+  for (const scope of selectedInterfaces) for (const name of scope.shared?.keys() ?? []) referenced.add(name);
+  const sharedPropertyTypes = Object.fromEntries(Object.keys(model.sharedPropertyTypes ?? {})
+    .filter(name => !selection || referenced.has(name)).map(name => [name, sharedMetadata(model, name)]));
   return {
     ontology, objectTypes,
     actionTypes: {
@@ -95,9 +101,8 @@ export function ontologyFullMetadata(
       .filter(action => action.execution !== 'staged')
       .map(action => [action.apiName, actionTypeFullMetadata(model, action)])) : {},
     queryTypes: extras.queries ?? {},
-    interfaceTypes: Object.fromEntries(interfaces.filter(scope => includes('interfaceTypes', scope.type.apiName))
-      .map(scope => [scope.type.apiName, interfaceMetadata(scope)])),
-    sharedPropertyTypes: {},
+    interfaceTypes: Object.fromEntries(selectedInterfaces.map(scope => [scope.type.apiName, interfaceMetadata(scope)])),
+    sharedPropertyTypes,
     valueTypes: {},
   };
 }

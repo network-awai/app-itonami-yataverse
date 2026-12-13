@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { defineInterface, defineObject, defineOntology, defineModifyInterfaceObjectAction } from '@osdk/maker';
+import { defineInterface, defineObject, defineOntology, defineModifyInterfaceObjectAction, defineSharedPropertyType } from '@osdk/maker';
 import { createPlatformClient } from '@osdk/client';
+import { OntologiesV2 } from '@osdk/foundry.ontologies';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { fromMakerIr } from '../../src/osdk/model.mts';
 
-export const captioned = { id: 'ops.test.Captioned', properties: { caption: 'string' } };
+export const captioned = {
+  id: 'ops.test.Captioned', properties: { caption: 'string' }, sharedProperties: { caption: true },
+};
 export const tagged = { id: 'ops.test.Tagged', extendsInterfaces: [captioned.id], properties: { tagCode: 'string' } };
 export const detailed = { id: 'ops.test.Detailed', extendsInterfaces: [tagged.id], properties: { detail: 'string' } };
 export const inheritedItem = { caption: 'label', tagCode: 'parentId', detail: 'itemId' };
@@ -13,7 +16,8 @@ export const captionParent = { caption: 'extra' };
 
 export async function inheritedIr() {
   return defineOntology('', () => {
-    const base = defineInterface({ apiName: captioned.id, displayName: 'Captioned', properties: { caption: { type: 'string' } } });
+    const caption = defineSharedPropertyType({ apiName: 'caption', type: 'string', displayName: 'Caption' });
+    const base = defineInterface({ apiName: captioned.id, displayName: 'Captioned', properties: { caption } });
     const mid = defineInterface({
       apiName: tagged.id, displayName: 'Tagged', extends: base, properties: { tagCode: { type: 'string' } },
     });
@@ -23,7 +27,7 @@ export async function inheritedIr() {
     defineObject({
       apiName: 'ProbeItem', displayName: 'Item', pluralDisplayName: 'Items',
       primaryKeyPropertyApiName: 'itemId', titlePropertyApiName: 'label',
-      properties: { itemId: { type: 'string' }, label: { type: 'string' }, parentId: { type: 'string' } },
+      properties: { itemId: { type: 'string' }, label: { type: 'string', sharedPropertyType: caption }, parentId: { type: 'string' } },
       implementsInterfaces: [{ implements: leaf, propertyMapping: [
         { interfaceProperty: 'caption', mapsTo: 'label' }, { interfaceProperty: 'tagCode', mapsTo: 'parentId' },
         { interfaceProperty: 'detail', mapsTo: 'itemId' },
@@ -64,6 +68,16 @@ export function checkInheritedMetadata(metadata: Record<string, any>) {
   const parent = metadata.interfaceTypes[captioned.id];
   const mid = metadata.interfaceTypes[tagged.id];
   const leaf = metadata.interfaceTypes[detailed.id];
+  const shared = metadata.sharedPropertyTypes.caption;
+  assert.equal(shared.displayName, 'Caption');
+  assert.equal(shared.dataType.type, 'string');
+  assert.deepEqual(parent.properties.caption, { ...shared, required: true });
+  assert.deepEqual(parent.propertiesV2.caption, { ...shared, required: true, type: 'interfaceSharedPropertyType' });
+  assert.deepEqual(leaf.properties, {});
+  assert.deepEqual(leaf.allProperties.caption, parent.properties.caption);
+  assert.equal(leaf.allPropertiesV2.caption.rid, shared.rid);
+  assert.deepEqual(metadata.objectTypes.ProbeItem.sharedPropertyTypeMapping, { caption: 'label' });
+  assert.deepEqual(metadata.objectTypes.ProbeParent.sharedPropertyTypeMapping, {});
   assert.deepEqual(leaf.extendsInterfaces, [tagged.id]);
   assert.deepEqual(leaf.allExtendsInterfaces, [tagged.id, captioned.id]);
   assert.deepEqual(mid.extendsInterfaces, [captioned.id]);
@@ -83,6 +97,19 @@ export function checkInheritedMetadata(metadata: Record<string, any>) {
 
 export async function checkInheritance(url: string, rid: string, token: string, fetcher: typeof fetch, bundle: string) {
   const platform = createPlatformClient(url, async () => token, undefined, fetcher);
+  const selection = { objectTypes: [], interfaceTypes: [], linkTypes: [], actionTypes: [], queryTypes: [] };
+  const parentMetadata = await OntologiesV2.loadMetadata(platform, rid, {
+    ...selection, interfaceTypes: [detailed.id],
+  }, { preview: true });
+  const catalog = parentMetadata.sharedPropertyTypes;
+  assert.deepEqual(Object.keys(catalog), ['caption']);
+  assert.equal(parentMetadata.interfaceTypes[detailed.id].allPropertiesV2.caption.rid, catalog.caption.rid);
+  for (const type of ['ProbeItem', 'ProbeParent']) {
+    const selected = await OntologiesV2.loadMetadata(platform, rid, {
+      ...selection, objectTypes: [type],
+    }, { preview: true });
+    assert.deepEqual(selected.sharedPropertyTypes, type === 'ProbeItem' ? catalog : {});
+  }
   async function sql(query: string, interfaceType: string, branch?: string) {
     const result = await SqlQueries.executeOntology(platform, {
       query, ontologyIdentifier: rid, branch,

@@ -85,7 +85,7 @@ export function fullMetadata(model: OntologyModel, type: ObjectTypeModel, interf
     linkTypes: linksFrom(model, type.apiName).map((link) => linkTypeSide(model, link)),
     implementsInterfaces: implementations.map(scope => scope.type.apiName),
     implementsInterfaces2: Object.fromEntries(implementations.map(scope => [scope.type.apiName, {
-      apiName: scope.type.apiName, rid: scope.rid, properties: {},
+      apiName: scope.type.apiName, rid: scope.rid, properties: { ...scope.legacyBindings?.[type.apiName] },
       propertiesV2: runtimeInterfaceFields(scope, interfacePropertyMappings(scope, type.apiName), fetchUserAgent),
       links: Object.fromEntries([...scope.linkMappings].flatMap(([name, byType]) => {
         const links = byType.get(type.apiName);
@@ -93,7 +93,7 @@ export function fullMetadata(model: OntologyModel, type: ObjectTypeModel, interf
       })),
       actionTypes: {},
     }])),
-    sharedPropertyTypeMapping: {},
+    sharedPropertyTypeMapping: { ...type.sharedPropertyTypeMapping },
   };
 }
 

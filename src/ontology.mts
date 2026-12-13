@@ -19,6 +19,7 @@ import { encodeDagCbor, decodeDagCborWithLinks } from './dag-cbor.mts';
 import { verifyWritableBlock } from './block.mts';
 import { encodeCarV1, parseCar, CarError } from './car.mts';
 import { linksOf, linksFromDagCborRaw } from './dag.mts';
+import { carCatalog, validateSharedBindings } from './osdk/car-shared-properties.mts';
 import { inheritedMembers, registryInterfaces } from './osdk/interface-inheritance.mts';
 import { validateCarActionTypes } from './osdk/car-action-types.mts';
 import { attachmentCardinality, attachmentReferences, isAttachmentRid } from './osdk/attachment-values.mts';
@@ -250,6 +251,9 @@ function normalizeObjectType(raw) {
     });
     if (impls.length > 0) out.implements = impls;
   }
+  if (raw.sharedPropertyTypeMapping !== undefined) {
+    Object.assign(out, { sharedPropertyTypeMapping: raw.sharedPropertyTypeMapping });
+  }
   if (raw.propertyMapping !== undefined && raw.propertyMapping !== null) {
     if (typeof raw.propertyMapping !== 'object' || Array.isArray(raw.propertyMapping)) {
       bad('invalid-property-mapping', id);
@@ -391,6 +395,7 @@ function normalizeInterface(raw) {
     }
   }
   const out = { id, name, properties: props };
+  if (raw.sharedProperties !== undefined) Object.assign(out, { sharedProperties: raw.sharedProperties });
   if (raw.extendsInterfaces !== undefined) {
     if (!Array.isArray(raw.extendsInterfaces) || raw.extendsInterfaces.some((parent: unknown) =>
       typeof parent !== 'string' || !IDENTIFIER_128_RE.test(parent))) bad('invalid-interface-inheritance', id);
@@ -509,6 +514,7 @@ export function createRegistry({
   connectors = [],
   relations = [],
   interfaces = [],
+  sharedPropertyTypes = undefined,
   actionTypes = undefined,
   includeDefaults = true,
 } = {}) {
@@ -550,13 +556,20 @@ export function createRegistry({
   // Keep direct declarations in the CAR. Validation and projection must see
   // the same resolved fields and implementations as the OSDK server.
   let effective = interfaceMap;
-  if ([...interfaceMap.values()].some(item => item.extendsInterfaces)) {
+  if ([...interfaceMap.values()].some(item => item.extendsInterfaces || item.sharedProperties)) {
     try {
       const declarations = registryInterfaces({ objectTypes: [...typeMap.values()], interfaces: [...interfaceMap.values()] });
       effective = new Map(inheritedMembers(declarations).map(item => [item.id, item]));
     } catch (failure) {
       bad('invalid-interface-inheritance', failure instanceof Error ? failure.message : String(failure));
     }
+  }
+  let shared;
+  try {
+    shared = carCatalog(sharedPropertyTypes);
+    validateSharedBindings(shared, typeMap.values(), effective.values());
+  } catch (failure) {
+    bad('invalid-shared-properties', failure instanceof Error ? failure.message : String(failure));
   }
   validateInterfaceLinks(typeMap, effective, relationMap);
   let actions;
@@ -571,6 +584,7 @@ export function createRegistry({
     objectTypes: [...typeMap.values()].sort((a, b) => compareCodeUnits(a.id, b.id)),
     connectors: [...connectorMap.values()].sort((a, b) => compareCodeUnits(a.id, b.id)),
     relations: [...relationMap.values()].sort((a, b) => compareCodeUnits(a.rid, b.rid)),
+    ...(shared && Object.keys(shared).length ? { sharedPropertyTypes: shared } : {}),
     interfaces: [...interfaceMap.values()].sort((a, b) => compareCodeUnits(a.id, b.id)),
     ...(Object.keys(actions).length ? { actionTypes: actions } : {}),
     objectTypesById: typeMap,
@@ -2151,6 +2165,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     connectors: input.connectors ?? [],
     relations: input.relations ?? [],
     interfaces: input.interfaces ?? [],
+    sharedPropertyTypes: Reflect.get(input, 'sharedPropertyTypes'),
     actionTypes: input.actionTypes,
     includeDefaults: input.includeDefaults !== false,
   });
@@ -2234,6 +2249,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   };
   if (registry.relations.length > 0) registryPayload.relations = registry.relations;
   if (registry.interfaces.length > 0) registryPayload.interfaces = registry.interfaces;
+  if (registry.sharedPropertyTypes) Object.assign(registryPayload, { sharedPropertyTypes: registry.sharedPropertyTypes });
   if (registry.actionTypes) registryPayload.actionTypes = registry.actionTypes;
   const registryBlock = encodeBlock(registryPayload);
   const factsBlock = encodeBlock({
@@ -2522,6 +2538,7 @@ export function verifyOntologySnapshot(
     connectors: rawConnectors,
     relations: Array.isArray(regDoc.relations) ? regDoc.relations : [],
     interfaces: Array.isArray(regDoc.interfaces) ? regDoc.interfaces : [],
+    sharedPropertyTypes: regDoc.sharedPropertyTypes,
     actionTypes: regDoc.actionTypes,
     includeDefaults: false,
   });

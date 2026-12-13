@@ -638,6 +638,8 @@ test('generated SDK casts and Action references preserve concrete object identit
   const { creatable, createMappings, lifecycleModel } = await import('../foundry/interface-lifecycle.mts');
   const { inheritedModel } = await import('../foundry/inheritance.mts');
   const inherited = await inheritedModel();
+  model.sharedPropertyTypes = inherited.sharedPropertyTypes;
+  model.objectTypes.ProbeItem.sharedPropertyTypeMapping = inherited.objectTypes.ProbeItem.sharedPropertyTypeMapping;
   Object.assign(model.actionTypes, inherited.actionTypes, await renameActions(), (await lifecycleModel()).actionTypes);
   model.actionTypes[recordComponent.apiName] = recordComponent;
   for (const name of ['aux', 'extra']) model.objectTypes.ProbeParent.properties[name] = { dataType: { type: 'string' } };

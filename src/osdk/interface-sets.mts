@@ -1,3 +1,4 @@
+import { sharedMetadata } from './shared-properties.mts';
 import { inheritedMembers } from './interface-inheritance.mts';
 import { parseOntologyType } from '../ontology-sql-types.mts';
 import { geoPropertyValue, isGeoProperty } from './geo-filters.mts';
@@ -24,6 +25,9 @@ export interface InterfaceDeclaration {
   /** Maker's propertiesV2 map is exhaustive, including when empty. */
   explicitProperties?: boolean;
   extendsInterfaces?: string[];
+  /** Shared API name to implementation requirement, excluding inherited members. */
+  sharedProperties?: Record<string, boolean>;
+  legacyBindings?: Record<string, Record<string, string>>;
   propertyDefinitions?: Record<string, PropertyModel & { requireImplementation: boolean }>;
   propertyMapping?: Record<string, Record<string, string>>;
   links?: Record<string, InterfaceLinkDeclaration>;
@@ -35,6 +39,8 @@ type InterfaceLink = InterfaceLinkDeclaration & { apiName: string; rid: string; 
 export interface InterfaceScope {
   type: ObjectTypeModel;
   requiredProperties?: ReadonlySet<string>;
+  legacyBindings?: Record<string, Record<string, string>>;
+  shared?: ReadonlyMap<string, ReturnType<typeof sharedMetadata> & { required: boolean }>;
   inheritance?: {
     parents: string[]; ancestors: string[];
     fields: Map<string, string>; links: Map<string, string>;
@@ -48,10 +54,16 @@ export interface InterfaceScope {
 export function interfaceScopes(model: OntologyModel, declarations: InterfaceDeclaration[]): InterfaceScope[] {
   const scopes = new Map<string, InterfaceScope>();
   const expanded = inheritedMembers(declarations);
+  const sharedByOwner = new Map(declarations.map(item => [item.id, item.sharedProperties]));
   const definitions = new Map(declarations.map(item => [item.id, item.propertyDefinitions]));
   const rids = new Map(declarations.map(item => [item.id, item.rid ?? `ri.ontology.yataverse.interface-type.${model.id}.${item.id}`]));
-  for (const { id, name, properties, implementingTypes, propertyMapping, explicitProperties, extendsInterfaces, lineage } of expanded) {
+  for (const { id, name, properties, implementingTypes, propertyMapping, explicitProperties, extendsInterfaces, legacyBindings, lineage } of expanded) {
     const declared = Object.entries(properties);
+    const shared = new Map([...lineage.fields].flatMap(([key, owner]) => {
+      const bindings = sharedByOwner.get(owner);
+      if (!bindings || !Object.hasOwn(bindings, key)) return [];
+      return [[key, { ...sharedMetadata(model, key), required: bindings[key] }] as const];
+    }));
     const members = new Map([...lineage.fields].map(([key, owner]) => [key, definitions.get(owner)?.[key]]));
     const mappings = new Map<string, Record<string, string>>();
     const types = new Map<string, PropertyModel['dataType']>();
@@ -70,6 +82,7 @@ export function interfaceScopes(model: OntologyModel, declarations: InterfaceDec
     }
     scopes.set(id, {
       rid: rids.get(id)!,
+      shared, legacyBindings,
       requiredProperties: new Set(declared.filter(([key]) => members.get(key)?.requireImplementation).map(([key]) => key)),
       ...(extendsInterfaces?.length ? { inheritance: {
         ...lineage, parents: extendsInterfaces,
@@ -146,18 +159,31 @@ export function interfacePropertyMappings(scope: InterfaceScope, type: string) {
 
 export function interfaceMetadata(scope: InterfaceScope) {
   const { type, rid, inheritance } = scope;
-  const propertiesV2 = Object.fromEntries(Object.entries(type.properties).map(([apiName, property]) => [
-    apiName, { apiName, rid: `${inheritance?.fields.get(apiName) ?? rid}.property.${apiName}`, displayName: property.displayName ?? apiName,
-      ...(property.description ? { description: property.description } : {}),
-      dataType: timeSeriesMetadataType(property.dataType), requireImplementation: scope.requiredProperties?.has(apiName) ?? false },
-  ]));
-  const own = Object.entries(propertiesV2).filter(([name]) => !inheritance || inheritance.fields.get(name) === rid);
+  const direct = (key: string) => !inheritance || inheritance.fields.get(key) === rid;
+  const allShared = [...(scope.shared ?? [])];
+  const propertiesV2 = Object.fromEntries(Object.entries(type.properties).map(([apiName, property]) => {
+    const shared = scope.shared?.get(apiName);
+    const description = shared?.description ?? property.description;
+    return [apiName, {
+      apiName, rid: shared?.rid ?? `${inheritance?.fields.get(apiName) ?? rid}.property.${apiName}`,
+      displayName: shared?.displayName ?? property.displayName ?? apiName,
+      ...(description ? { description } : {}),
+      dataType: shared?.dataType ?? timeSeriesMetadataType(property.dataType),
+      requireImplementation: shared?.required ?? scope.requiredProperties?.has(apiName) ?? false,
+    }];
+  }));
+  const own = Object.entries(propertiesV2).filter(([name]) => direct(name));
   const links = Object.fromEntries([...scope.links].filter(([name]) => !inheritance || inheritance.links.get(name) === rid));
   return {
     apiName: type.apiName, rid, displayName: type.displayName,
-    properties: {}, allProperties: {}, propertiesV2: Object.fromEntries(own.map(([name, definition]) => [
-      name, { ...definition, type: 'interfaceDefinedPropertyType' },
-    ])),
+    properties: Object.fromEntries(allShared.filter(([name]) => direct(name))),
+    allProperties: Object.fromEntries(allShared),
+    propertiesV2: Object.fromEntries(own.map(([name, definition]) => {
+      const shared = scope.shared?.get(name);
+      return [name, shared
+        ? { ...shared, type: 'interfaceSharedPropertyType' }
+        : { ...definition, type: 'interfaceDefinedPropertyType', typeClasses: [] }];
+    })),
     allPropertiesV2: propertiesV2,
     extendsInterfaces: inheritance?.parents ?? [], allExtendsInterfaces: inheritance?.ancestors ?? [],
     links, allLinks: Object.fromEntries(scope.links),
