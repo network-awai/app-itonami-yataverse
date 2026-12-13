@@ -84,7 +84,7 @@ import { TIME_SERIES_ROUTE, readTimeSeries } from '../../src/osdk/time-series-re
 import { OntologyStore, pkKey, StoreError, type PrimaryKey } from '../../src/osdk/store.mts';
 import { applyOverlayToTables, buildOntologySnapshot, findOntologyBranch } from '../../src/ontology.mts';
 import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts';
-import { interfaceMetadata, requireInterface, requireInterfaceLink } from '../../src/osdk/interface-sets.mts';
+import { interfaceMetadata, runtimeInterfaceMetadata, requireInterface, requireInterfaceLink } from '../../src/osdk/interface-sets.mts';
 import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from '../../src/osdk/action-metadata.mts';
 import {
   queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, queryTypeLookup, queryTypeMetadataEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
@@ -1337,6 +1337,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   }
   if (interfaceTypes) {
     return readCarMetadata(ontology, approvedSnapshot(env), loadSnapshot, url, {
+      fetchUserAgent: request.headers.get('fetch-user-agent'),
       interfaceName: interfaceTypes[2], outgoing: Boolean(interfaceTypes[3]), linkName: interfaceTypes[4],
     });
   }
@@ -1698,6 +1699,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       }
     }
     return readCarMetadata(ontology, cid, loadSnapshot, url, {
+      fetchUserAgent: request.headers.get('fetch-user-agent'),
       objectTypes: Boolean(metadata), objectName: metadata?.[2], fullObject: metadata?.[3] === 'fullMetadata',
       outgoing: objectOutgoing, linkName: metadata?.[4], selected,
       loadQueries: fullOntology ? async (snapshot, branch, requested?: MetadataSelection['queryTypes']) => {
@@ -2371,7 +2373,7 @@ function outgoingLinkMetadata<T extends { apiName: string }>(
 }
 
 async function readCarMetadata(ontology, cid, loadSnapshot, url, {
-  interfaceName, outgoing, linkName, objectTypes, objectName, fullObject, selected, loadQueries,
+  interfaceName, outgoing, linkName, objectTypes, objectName, fullObject, selected, loadQueries, fetchUserAgent,
 }) {
   const paginated = !loadQueries && (outgoing ? !linkName : !interfaceName && !objectName);
   const supported = selected ? ['branch'] : loadQueries ? ['branch', 'includeActionTypeFullMetadata', 'includeDatasources']
@@ -2409,10 +2411,12 @@ async function readCarMetadata(ontology, cid, loadSnapshot, url, {
         return outgoingLinkMetadata(url, objectName, linkName,
           linksFrom(model, objectName).map(link => linkTypeSide(model, link)), [cid, branchName]);
       }
-      return reply(fullObject ? fullMetadata(model, type, interfaces) : objectTypeV2(model, type));
+      return fullObject
+        ? reply(fullMetadata(model, type, interfaces, fetchUserAgent), 200, { vary: 'Fetch-User-Agent' })
+        : reply(objectTypeV2(model, type));
     }
     const scope = interfaceName ? requireInterface(interfaces, interfaceName) : undefined;
-    if (scope && !outgoing) return reply(interfaceMetadata(scope));
+    if (scope && !outgoing) return reply(runtimeInterfaceMetadata(scope, fetchUserAgent), 200, { vary: 'Fetch-User-Agent' });
     if (scope && linkName) return reply(requireInterfaceLink(scope, linkName));
     const size = url.searchParams.get('pageSize');
     const token = url.searchParams.get('pageToken');

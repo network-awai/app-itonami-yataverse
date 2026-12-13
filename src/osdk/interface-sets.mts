@@ -139,3 +139,27 @@ export function interfaceMetadata(scope: InterfaceScope) {
     implementedByObjectTypes: [...scope.mappings.keys()],
   };
 }
+
+// TypeScript OSDK 2.x generates short property keys in the interface's
+// own namespace, but its subscription filter matches metadata keys literally.
+// Add lookup keys only in the SDK's per-type runtime responses. Keep the
+// canonical property definition, RID and generator inputs unchanged.
+export function runtimeInterfaceFields<T>(
+  scope: InterfaceScope, fields: Record<string, T>, fetchUserAgent: unknown,
+): Record<string, T> {
+  const prefix = scope.type.apiName.slice(0, scope.type.apiName.lastIndexOf('.') + 1);
+  if (!prefix || typeof fetchUserAgent !== 'string' || !/(?:^|[ ,])osdk-client\/2\./.test(fetchUserAgent)) return fields;
+  const aliases = Object.entries(fields).flatMap(([key, value]) => {
+    if (!key.startsWith(prefix)) return [];
+    const short = key.slice(prefix.length);
+    if (!short || short.includes('.') || short.startsWith('$') || short in Object.prototype
+        || Object.hasOwn(scope.type.properties, short)) return [];
+    return [[short, value] as const];
+  });
+  return aliases.length ? { ...fields, ...Object.fromEntries(aliases) } : fields;
+}
+
+export function runtimeInterfaceMetadata(scope: InterfaceScope, fetchUserAgent: unknown) {
+  const meta = interfaceMetadata(scope);
+  return { ...meta, allPropertiesV2: runtimeInterfaceFields(scope, meta.allPropertiesV2, fetchUserAgent) };
+}

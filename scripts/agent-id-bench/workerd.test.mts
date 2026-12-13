@@ -3238,6 +3238,8 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
     assert.equal((await client(read).fetchMetadata(setVersion)).apiName, setVersion.apiName);
     assert.equal((await client(read).fetchMetadata(versioned)).apiName, versioned.apiName);
     const revisionType: InterfaceDefinition = { type: 'interface', apiName: 'ops.test.Revision' };
+    const revisionMeta = await client(read, branch).fetchMetadata(revisionType);
+    assert.deepEqual(Object.keys(revisionMeta.properties).sort(), ['label', 'number', 'ops.test.number']);
     const revisions = client(read, branch)(revisionType);
     const labels = await revisions.fetchPage({ $select: ['label'], $orderBy: { label: 'desc' } });
     assert.deepEqual(labels.data.map(row => [Reflect.get(row, 'label'), Reflect.get(row, 'number')]),

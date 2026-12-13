@@ -30,7 +30,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { interfaceMetadata, interfaceScopes, requireInterface, requireInterfaceLink, type InterfaceDeclaration, type InterfaceScope } from './interface-sets.mts';
+import { interfaceMetadata, runtimeInterfaceMetadata, interfaceScopes, requireInterface, requireInterfaceLink, type InterfaceDeclaration, type InterfaceScope } from './interface-sets.mts';
 import { projectResident, type ActionTypeModel, type OntologyModel, type ResidentActionMode } from './model.mts';
 import { OntologyStore, StoreError, pkKey, type Change, type PrimaryKey, type Row, type Rows } from './store.mts';
 import { validateAggregateOptions } from './aggregation-validation.mts';
@@ -719,7 +719,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
   }
 
-  async function route(request: IncomingMessage, url: URL, execution?: StagedExecution): Promise<[number, Json]> {
+  async function route(request: IncomingMessage, url: URL, execution?: StagedExecution): Promise<[number, Json, string?]> {
     const scenarioQuery = url.searchParams.get('scenarioRid');
     const branchQuery = url.searchParams.get('branch');
     const transactionQuery = url.searchParams.get('transactionId');
@@ -1204,7 +1204,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       if (a === undefined) return pagedList(Object.values(model.objectTypes).map((type) => objectTypeV2(model, type)));
       const type = typeIn(view, store, a);
       if (b === undefined) return [200, objectTypeV2(model, type)];
-      if (b === 'fullMetadata' && c === undefined) return [200, fullMetadata(model, type, view.interfaces)];
+      if (b === 'fullMetadata' && c === undefined) return [200, fullMetadata(model, type, view.interfaces, request.headers['fetch-user-agent']), 'Fetch-User-Agent'];
       if (b === 'outgoingLinkTypes') {
         if (c === undefined) return pagedList(linksFrom(model, type.apiName).map((link) => linkTypeSide(model, link)));
         if (d === undefined) return [200, linkTypeSide(model, findLink(model, type.apiName, c))];
@@ -1225,7 +1225,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       branchOverlay(branchQuery ?? undefined);
       if (a === undefined) return pagedList(view.interfaces.map(interfaceMetadata));
       const scope = requireInterface(view.interfaces, a);
-      if (b === undefined) return [200, interfaceMetadata(scope)];
+      if (b === undefined) return [200, runtimeInterfaceMetadata(scope, request.headers['fetch-user-agent']), 'Fetch-User-Agent'];
       if (b === 'outgoingLinkTypes' && d === undefined) {
         if (c === undefined) return pagedList([...scope.links.values()].sort((x, y) => x.apiName.localeCompare(y.apiName)));
         return [200, requireInterfaceLink(scope, c)];
@@ -1608,7 +1608,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         return;
       }
       if (!url.pathname.startsWith(API)) { send(404, { errorCode: 'NOT_FOUND', errorName: 'RouteNotFound', parameters: {} }); return; }
-      const [code, body] = await route(request, url, execution);
+      const [code, body, vary] = await route(request, url, execution);
+      if (vary) cors.vary += ', ' + vary;
       if (code === 204) {
         status = code;
         response.writeHead(code, { 'cache-control': 'no-store', ...cors });
