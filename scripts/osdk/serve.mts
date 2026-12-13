@@ -20,6 +20,7 @@
 //                 bearer token) serves each ontology only as far as its registry
 //                 "resident" profile allows (docs/osdk-ontology-acceptance.md).
 //                 full ignores the profiles; use it only for synthetic data.
+// Set YATAVERSE_SQL_EXTENSIONS=true to allow additional functions on executeOntology.
 // FOUNDRY_VALUE_TYPES may contain the published Function Value Type catalog as JSON.
 // Logs are JSON lines on stdout: method, path, status, duration. No headers,
 // bodies, query strings or tokens are logged.
@@ -82,7 +83,10 @@ const coordinatorUrl = process.env.FOUNDRY_EXECUTION_COORDINATOR_URL;
 const coordinatorKey = process.env.FOUNDRY_EXECUTION_COORDINATOR_KEY;
 const executionCoordinator = coordinatorUrl !== undefined || coordinatorKey !== undefined
   ? { url: coordinatorUrl ?? '', key: coordinatorKey ?? '' } : undefined;
-const server = await startOsdkServer(car ? { ...car, token, port } : { models, token, dataDir: values['data-dir'], port, log, seed: values['seed-synthetic'], profile, valueTypes, executionCoordinator });
+const server = await startOsdkServer({
+  ...(car ?? { models, dataDir: values['data-dir'], log, seed: values['seed-synthetic'], profile, valueTypes, executionCoordinator }),
+  token, port, ontologySqlExtensions: process.env.YATAVERSE_SQL_EXTENSIONS === 'true',
+});
 token = '';
 log({ event: 'listening', url: server.url, pid: process.pid, ontologies: models.map((model) => model.rid), overlay: Object.keys(overlay), profile, residentProfiles: models.filter((model) => model.resident).map((model) => model.id), snapshotBranch: values['snapshot-branch'], seed: car ? 'snapshot' : values['seed-synthetic'] ? 'synthetic' : 'none' });
 

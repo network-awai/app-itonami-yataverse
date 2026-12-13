@@ -55,10 +55,11 @@ function fixture(t: TestContext) {
     '--snapshot-car', path, '--snapshot-id', id, '--snapshot-basis-cid', snapshot.basisCid] };
 }
 
-async function withCli(args: string[], read?: (url: string, rid: string, token: string) => Promise<void>) {
+async function withCli(args: string[], read?: (url: string, rid: string, token: string) => Promise<void>,
+  extensions?: string) {
   const token = generateToken();
   const child = spawn(process.execPath, ['scripts/osdk/serve.mts', ...args], {
-    env: { ...process.env, FOUNDRY_VALUE_TYPES: 'unrelated' }, timeout: 15000,
+    env: { ...process.env, FOUNDRY_VALUE_TYPES: 'unrelated', YATAVERSE_SQL_EXTENSIONS: extensions }, timeout: 15000,
   });
   const closed = once(child, 'close');
   let errors = '';
@@ -179,4 +180,29 @@ test('one CLI isolates concurrent SDK numeric, category, sensor and position req
     await assert.rejects(check('unknown'), { statusCode: 404 });
     await check(null);
   });
+});
+
+test('executeOntology extensions require an explicit server setting', async t => {
+  const { args } = fixture(t);
+  for (const setting of [undefined, 'false', 'true']) {
+    await withCli(args, async (url, rid, token) => {
+      for (const dryRun of [false, true]) {
+        const response = await fetch(new URL('/api/v2/sqlQueries/executeOntology?preview=true', url), {
+          method: 'POST',
+          headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            ontologyIdentifier: rid, query: 'SELECT POW(2, 3) AS n', dryRun,
+            ontologySqlExtensions: true, allowExtensions: true, ontologyFunctions: false,
+          }),
+        });
+        if (setting === 'true') {
+          assert.equal(response.status, 200);
+          await response.arrayBuffer();
+        } else {
+          assert.equal(response.status, 500);
+          assert.equal((await response.json()).errorName, 'OntologyQueryFailed');
+        }
+      }
+    }, setting);
+  }
 });

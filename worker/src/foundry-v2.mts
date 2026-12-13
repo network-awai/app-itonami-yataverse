@@ -2735,7 +2735,7 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
         sqlRequest.dryRun ? ontologySqlSchemaTables(snapshot, scope.branch) : carTables(ontology, scope));
     }
     const arrow = executeFoundryOntologySql(snapshot, sqlRequest, WORKER_FOUNDRY_SQL_LIMITS, providers,
-      catalog || providers ? undefined : snapshot.stats.facts);
+      catalog || providers ? undefined : snapshot.stats.facts, env.YATAVERSE_SQL_EXTENSIONS === 'true');
     return new Response(arrow, {
       headers: {
         'content-type': foundrySqlContentType(request.headers.get('accept'), ONTOLOGY_SQL_CONTENT_TYPE),

@@ -1784,7 +1784,7 @@ test('Wave 3A.8: Foundry v2 /api/v2/sqlQueries/* and Ontology SQL Functions on O
   });
   const workerMap = await SqlQueries.executeOntology(workerSql, {
     ontologyIdentifier: ontRid,
-    query: "SELECT milestones, ELEMENT_AT(milestones, 12).label AS label FROM employee WHERE employeeId = 'emp-1'",
+    query: "SELECT milestones, milestones[12].label AS label FROM employee WHERE employeeId = 'emp-1'",
   }, { preview: true });
   const decodedMap = decodeArrowIpcStream(new Uint8Array(await workerMap.arrayBuffer()));
   assert.deepEqual(decodedMap.schema.map(field => field.type), ['Map', 'Utf8']);

@@ -31,7 +31,7 @@ test('Ontology SQL publishes declared Arrow types for rows, nulls, and empty Obj
     observedAt: { dataType: { type: 'timestamp' } },
   });
   const token = randomBytes(32).toString('base64url');
-  const server = await startOsdkServer({ models: [model], token, seed: false });
+  const server = await startOsdkServer({ models: [model], token, seed: false, ontologySqlExtensions: true });
   t.after(() => server.close());
   server.stores.get(model.id)!.replaceAll({ ProbeItem: [
     { itemId: 'empty' },
@@ -109,7 +109,7 @@ test('Ontology SQL formats typed floating-point values as Spark text', async t =
     wide: { dataType: { type: 'double' } },
   });
   const token = randomBytes(32).toString('base64url');
-  const server = await startOsdkServer({ models: [model], token, seed: false });
+  const server = await startOsdkServer({ models: [model], token, seed: false, ontologySqlExtensions: true });
   t.after(() => server.close());
   server.stores.get(model.id)!.replaceAll({
     ProbeItem: [{ itemId: 'typed', single: 1.2, wide: 1 }, { itemId: 'nulls' }],
@@ -287,7 +287,7 @@ test('Foundry long and Ontology SQL BIGINT retain signed 64-bit values through A
   const model = deleteProbe();
   model.objectTypes.ProbeItem.properties.longValue = { dataType: { type: 'long' } };
   const token = randomBytes(32).toString('base64url');
-  const server = await startOsdkServer({ models: [model], token, seed: false });
+  const server = await startOsdkServer({ models: [model], token, seed: false, ontologySqlExtensions: true });
   t.after(() => server.close());
   const low = '-9223372036854775808';
   const high = '9223372036854775807';
@@ -529,7 +529,7 @@ test('declared lists and nested lists preserve nulls, element types and SQL arra
     matrix: { dataType: nestedIntList },
   });
   const token = randomBytes(32).toString('base64url');
-  const server = await startOsdkServer({ models: [model], token, seed: false, interfaces: [{
+  const server = await startOsdkServer({ models: [model], token, seed: false, ontologySqlExtensions: true, interfaces: [{
     id: 'Labeled',
     properties: { names: 'array<string>' },
     implementingTypes: ['ProbeItem'],
@@ -606,7 +606,7 @@ test('Maker Struct declarations and SQL constructors retain ordered nested Arrow
     } } } },
   }, { id: 'struct-probe', displayName: 'Struct probe', description: '' });
   const token = randomBytes(32).toString('base64url');
-  const server = await startOsdkServer({ models: [model], token, seed: false });
+  const server = await startOsdkServer({ models: [model], token, seed: false, ontologySqlExtensions: true });
   t.after(() => server.close());
   const store = server.stores.get(model.id)!;
   const sample = { name: 'example', samples: [{ count: 3, valid: null }, null, { count: null, valid: false }] };
@@ -660,7 +660,7 @@ test('Ontology SQL retains typed Map keys, nullable values, empty maps and zero-
     dataType: { type: 'map', keyType: { type: 'integer' }, valueType: { type: 'array', subType: { type: 'string' } } },
   };
   const token = randomBytes(32).toString('base64url');
-  const server = await startOsdkServer({ models: [model], token, seed: false });
+  const server = await startOsdkServer({ models: [model], token, seed: false, ontologySqlExtensions: true });
   t.after(() => server.close());
   server.stores.get(model.id)!.replaceAll({ ProbeItem: [
     { itemId: 'a' }, { itemId: 'b', samples: [] }, { itemId: 'c', samples: [[7, ['ready', null]], [2, null]] },
@@ -729,7 +729,7 @@ test('qualified DECIMAL retains precision in official SDK queries over stored va
     series: { dataType: { type: 'array', subType: decimal } },
   });
   const token = randomBytes(32).toString('base64url');
-  const server = await startOsdkServer({ models: [model], token, seed: false });
+  const server = await startOsdkServer({ models: [model], token, seed: false, ontologySqlExtensions: true });
   t.after(() => server.close());
   const high = '9007199254740993.125';
   const low = '9007199254740993.124';
@@ -1129,4 +1129,51 @@ test('Ontology SQL refreshes the clock on each execution of the same statement',
   assert.deepEqual(run(), [{ ts: before, today: '2024-02-29' }]);
   t.mock.timers.tick(1);
   assert.deepEqual(run(), [{ ts: '2024-03-01T00:00:00.000Z', today: '2024-03-01' }]);
+});
+
+test('Ontology SQL function profile is server-controlled and isolated across cached parses', async t => {
+  const model = deleteProbe();
+  const token = randomBytes(32).toString('base64url');
+  const client = async (ontologySqlExtensions?: boolean) => {
+    const server = await startOsdkServer({ models: [model], token, seed: false, ontologySqlExtensions });
+    t.after(() => server.close());
+    return createPlatformClient(server.url, async () => token);
+  };
+  const strict = await client();
+  const extended = await client(true);
+  const execute = (platform: typeof strict, query: string, dryRun: boolean) =>
+    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, dryRun }, { preview: true });
+  for (const query of [
+    "SELECT try_cast('7' AS INT) AS x",
+    ...[
+      "ELEMENT_AT(ARRAY(1,2), 1)", "MAP('a', 1)", "MAP_KEYS(MAP('a', 1))", "MAP_VALUES(MAP('a', 1))",
+      "ELEMENT_AT(MAP('a', 1), 'a')", "SIZE(MAP('a', 1))", "CARDINALITY(MAP('a', 1))", "STRUCT(1, 'x')",
+      "MINUTE(TIMESTAMP '2024-01-01 05:06:07')", "SECOND(TIMESTAMP '2024-01-01 05:06:07')",
+      "DATE_TRUNC('day', TIMESTAMP '2024-01-01 05:06:07')", "TO_DATE('2024-01-01')",
+      "TO_TIMESTAMP('2024-01-01 05:06:07')", "DAYOFMONTH(DATE '2024-01-01')",
+      "LN(1)", "CONCAT_WS(':', 'a', 'b')", "INITCAP('hello')", "LPAD('a', 3, 'b')", "RPAD('b', 3, 'c')",
+      "LTRIM(' a')", "RTRIM('b ')", "RIGHT('ab', 1)", "SPLIT('a:b', ':')", "INSTR('ab', 'b')",
+      "REGEXP_LIKE('abc', '[a-z]')", "RLIKE('abc', '[a-z]')",
+    ].map(expression => 'SELECT ' + expression + ' AS x'),
+    ...[
+      'VARIANCE(x)', 'VAR_SAMP(x)', 'COLLECT_LIST(x)', 'COLLECT_SET(x)', 'PERCENTILE(x, 0.5)',
+      'APPROX_PERCENTILE(x, 0.5)',
+    ].map(expression => 'SELECT ' + expression + ' AS v FROM VALUES (1), (2) AS t(x)'),
+    'SELECT /* an alias */ pOw (3, 2) AS x',
+    'WITH q AS (SELECT NVL(NULL, 1) AS x) SELECT x FROM q',
+    'SELECT CASE WHEN TRUE THEN 1 ELSE HOUR(CURRENT_TIMESTAMP()) END AS x',
+    'SELECT 1 AS x WHERE FALSE UNION ALL SELECT IFNULL(NULL, 2) AS x',
+    'SELECT (SELECT LOG10(100) AS x) AS result',
+    'SELECT VAR_POP(x) AS v FROM VALUES (1), (2) AS t(x)',
+    'SELECT NTILE(2) OVER (ORDER BY x) AS bucket FROM VALUES (1), (2) AS t(x)',
+  ]) {
+    for (const dryRun of [false, true]) {
+      assert.equal((await execute(extended, query, dryRun)).status, 200);
+      await assert.rejects(execute(strict, query, dryRun), { errorName: 'OntologyQueryFailed' });
+    }
+  }
+  const response = await execute(strict, "SELECT 'POW(2,3)' AS text, POWER(2,3) AS `POW`", false);
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer())).rows, [{ text: 'POW(2,3)', POW: 8 }]);
+  await assertOntologySqlParameterTransport((query, options) =>
+    SqlQueries.executeOntology(extended, { query, ontologyIdentifier: model.rid, ...options }, { preview: true }), true);
 });

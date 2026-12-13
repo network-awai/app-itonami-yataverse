@@ -6,7 +6,7 @@ import { FOUNDRY_SQL_BINARY_MIME } from '../../src/foundry-sql-media.mts';
 type Bindings = Omit<ExecuteOntologySqlQueryRequest, 'query'>;
 type Call = (query: string, options: Bindings) => Promise<Response>;
 
-export async function assertOntologySqlParameterTransport(call: Call) {
+export async function assertOntologySqlParameterTransport(call: Call, extensions = false) {
   const amount = '90071992547409931234.1250';
   const day = '2024-02-29';
   const timestamp = '1969-12-31T23:59:59.123456Z';
@@ -54,7 +54,22 @@ export async function assertOntologySqlParameterTransport(call: Call) {
   assert.equal(result.schema[8].children[0].children[0].children[0].type, 'Date32');
 
   const named: Bindings = { parameters: { type: 'namedParameterMapping', mapping: { entry: structure, lookup: map } } };
-  const sql = "SELECT (:entry).amount + 0.1250 AS total, ELEMENT_AT(:lookup, 'entry') AS smallest";
+  if (!extensions) {
+    for (const dryRun of [false, true]) {
+      for (const expression of [
+        "ELEMENT_AT(:lookup, 'entry')", 'MAP_KEYS(:lookup)', 'MAP_VALUES(:lookup)',
+        'SIZE(:lookup)', 'CARDINALITY(:lookup)', "TRY_CAST('7' AS INT)", 'NTILE(2) OVER (ORDER BY 1)',
+        'COLLECT_LIST(1)', "RLIKE('abc', 'a')", "HOUR(TIMESTAMP '2024-01-01 05:00:00')",
+      ]) {
+        await assert.rejects(call('SELECT ' + expression + ' AS value', { ...named, dryRun }),
+          { errorName: 'OntologyQueryFailed' }, expression);
+      }
+    }
+    const arrays = await read('SELECT SIZE(ARRAY(1,2)) AS n, CARDINALITY(ARRAY(3)) AS m', {});
+    assert.deepEqual(arrays.rows, [{ n: 2, m: 1 }]);
+  }
+  const lookup = extensions ? "ELEMENT_AT(:lookup, 'entry')" : ":lookup['entry']";
+  const sql = `SELECT (:entry).amount + 0.1250 AS total, ${lookup} AS smallest`;
   const projected = await read(sql, named);
   assert.deepEqual(projected.schema.map(field => field.type), ['Decimal', 'Int64']);
   assert.deepEqual(projected.rows, [{ total: '90071992547409931234.2500', smallest: '-9223372036854775808' }]);
@@ -216,9 +231,10 @@ export async function assertOntologySqlParameterTransport(call: Call) {
       TIMESTAMP '1969-12-31 23:59:59.999999Z' AS instant,
       CAST('2024-03-10 02:30:00.123400+09:00' AS TIMESTAMP_NTZ) AS wall,
       CAST(CAST(? AS TIMESTAMP) AS TIMESTAMP_NTZ) AS projected,
-      TRY_CAST('2024-02-30 00:00:00' AS TIMESTAMP_NTZ) AS invalid,
+      ${extensions ? "TRY_CAST('2024-02-30 00:00:00' AS TIMESTAMP_NTZ)" : 'CAST(NULL AS TIMESTAMP_NTZ)'} AS invalid,
       CAST(TIMESTAMP_NTZ '2024-03-10 02:30:00.123400' AS STRING) AS rendered,
-      CAST(HOUR(TIMESTAMP_NTZ '2024-03-10 02:30:00') AS INT) AS hour,
+      CAST(${extensions ? "HOUR(TIMESTAMP_NTZ '2024-03-10 02:30:00')"
+        : "SUBSTR(CAST(TIMESTAMP_NTZ '2024-03-10 02:30:00' AS STRING), 12, 2)"} AS INT) AS hour,
       ARRAY(TIMESTAMP_NTZ '1970-01-01 00:00:00.000001', NULL) AS nested`, {
     parameters: { type: 'unnamedParameterValues', values: [{ type: 'timestamp', value: '2024-03-10T02:30:00.123400+09:00' }] },
   });

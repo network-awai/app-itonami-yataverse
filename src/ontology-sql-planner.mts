@@ -1024,6 +1024,16 @@ export function compileExpr(expr, scope, ErrorCtor, {
           decimalOutput: isDecimalType(input) ? decimalRoundType(input, scale ?? 0) : undefined,
         };
       }
+      // SIZE and CARDINALITY support arrays but not their map overloads on executeOntology.
+      if (expr.arrayOnly) {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        const type = expressionSqlType(args[0], sources);
+        if (type !== undefined && type !== 'Null' && listElementType(type) === undefined) {
+          throw new ErrorCtor('sql-unsupported-function', fn + ' requires an array in Ontology SQL');
+        }
+        // Keep the runtime array check when a static type is unavailable.
+        return { ...expr, args, fn: 'ARRAY_SIZE' };
+      }
       if (fn === 'GET' || fn === 'ARRAY_SIZE' || fn === 'ARRAY_JOIN') {
         const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
         const [array, second, replacement] = args.map(arg => expressionSqlType(arg, sources));

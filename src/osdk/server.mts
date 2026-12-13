@@ -81,6 +81,8 @@ import {
 type Json = Record<string, any>;
 
 export interface OsdkServerOptions {
+  /** Opt in to Yataverse SQL function extensions on executeOntology. */
+  ontologySqlExtensions?: boolean;
   models: OntologyModel[];
   token: string;
   dataDir?: string;
@@ -889,7 +891,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             return addSqlProviderTables(tables, evaluateProviders(), DEFAULT_SQL_LIMITS.maxScanRows);
           }
           : undefined;
-        const arrow = executeFoundryOntologySql(buildSqlSnapshot(store, sqlRequest.dryRun), effectiveRequest, undefined, providers);
+        const arrow = executeFoundryOntologySql(buildSqlSnapshot(store, sqlRequest.dryRun), effectiveRequest,
+          undefined, providers, undefined, options.ontologySqlExtensions === true);
         return [200, { __rawBody: arrow,
           __contentType: foundrySqlContentType(request.headers.accept, ONTOLOGY_SQL_CONTENT_TYPE), __varyAccept: true }];
       }

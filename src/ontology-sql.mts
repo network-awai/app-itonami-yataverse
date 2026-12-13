@@ -372,7 +372,19 @@ function sparkNumericLiteral(token, negative = false) {
   return { kind: 'literal', raw, value };
 }
 
-function parseSqlUncached(sql, dialect = 'yataverse') {
+// Implemented extensions marked unsupported in the Ontology column of
+// https://www.palantir.com/docs/foundry/sql-warehousing/sql-dialect
+// This is a function restriction, not a filter on identifiers, literals or operators.
+const ONTOLOGY_UNSUPPORTED_FUNCTIONS = new Set([
+  'ELEMENT_AT', 'MAP', 'MAP_KEYS', 'MAP_VALUES', 'STRUCT',
+  'HOUR', 'MINUTE', 'SECOND', 'DATE_TRUNC', 'TO_DATE', 'TO_TIMESTAMP', 'DAYOFMONTH',
+  'LN', 'LOG10', 'POW', 'CONCAT_WS', 'INITCAP', 'LPAD', 'RPAD', 'LTRIM', 'RTRIM',
+  'RIGHT', 'SPLIT', 'INSTR', 'NVL', 'IFNULL', 'REGEXP_LIKE', 'RLIKE',
+  'VARIANCE', 'VAR_POP', 'VAR_SAMP', 'COLLECT_SET', 'COLLECT_LIST',
+  'PERCENTILE', 'APPROX_PERCENTILE', 'NTILE',
+]);
+
+function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false) {
   const tokens = tokenize(sql, dialect);
   let pos = 0;
 
@@ -743,6 +755,7 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
     // CAST(expr AS type) / TRY_CAST(expr AS type)
     if (t.type === 'word' && (t.upper === 'CAST' || t.upper === 'TRY_CAST') && isPunc('(', 1)) {
       const tryCast = t.upper === 'TRY_CAST';
+      if (ontologyFunctions && tryCast) bad('sql-unsupported-function', 'TRY_CAST is unsupported in Ontology SQL');
       next();
       expectPunc('(');
       const expr = parseOr(depth + 1);
@@ -785,6 +798,9 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
       // Function call (only unquoted words can be SQL function calls)
       if (t.type === 'word' && isPunc('(', 1)) {
         const fn = t.upper;
+        if (ontologyFunctions && ONTOLOGY_UNSUPPORTED_FUNCTIONS.has(fn)) {
+          bad('sql-unsupported-function', fn + ' is unsupported in Ontology SQL');
+        }
         next();
         expectPunc('(');
 
@@ -875,6 +891,10 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
             do { args.push(parseOr(depth + 1)); } while (isPunc(',') && next());
           }
           expectPunc(')');
+          if (ontologyFunctions && (fn === 'SIZE' || fn === 'CARDINALITY')) {
+            if (args.length !== 1) bad('sql-syntax-error', fn + ' requires one array');
+            return { kind: 'call', fn, args, arrayOnly: true };
+          }
           if ((fn === 'URL_ENCODE' || fn === 'URL_DECODE' || fn === 'ARRAY_SIZE') && args.length !== 1) {
             bad('sql-syntax-error', `${fn}() requires exactly 1 argument`);
           }
@@ -1472,12 +1492,16 @@ function parseSqlUncached(sql, dialect = 'yataverse') {
   };
 }
 
-export function parseSql(sql, { maxQueryBytes = DEFAULT_SQL_LIMITS.maxQueryBytes, dialect = 'yataverse' } = {}) {
+export function parseSql(sql, {
+  maxQueryBytes = DEFAULT_SQL_LIMITS.maxQueryBytes, dialect = 'yataverse', ontologyFunctions = false,
+} = {}) {
   if (typeof sql !== 'string' || !sql.trim()) bad('sql-empty', 'SQL query must be a non-empty string');
   if (Buffer.byteLength(sql, 'utf8') > maxQueryBytes) {
     bad('sql-query-too-large', `exceeds ${maxQueryBytes} bytes`);
   }
-  return getCachedAst(sql, text => parseSqlUncached(text, dialect), dialect);
+  // An AST accepted by an extended server cannot satisfy a restricted parse.
+  const profile = ontologyFunctions ? dialect + ':ontology' : dialect;
+  return getCachedAst(sql, text => parseSqlUncached(text, dialect, ontologyFunctions), profile);
 }
 
 // --- Pure Single-Row Expression Evaluator (for Derived Properties) ---
@@ -4557,7 +4581,7 @@ function resolveLimitsAndValidate(snapshot, opts) {
   const verifiedSourceRows = dialect === 'palantir' && opts.maxScanRows === undefined
     && opts.limits?.maxScanRows === undefined && !opts.materializeTableProviders
     && Number.isSafeInteger(opts.verifiedSourceRows) ? opts.verifiedSourceRows : 0;
-  return { limits, dialect, verifiedSourceRows };
+  return { limits, dialect, verifiedSourceRows, ontologyFunctions: opts.ontologyFunctions === true };
 }
 
 // Replacing a table catalog must not evaluate the facts or RDF getters.
@@ -4648,8 +4672,8 @@ function resolveTablesForQuery(snapshot, opts, schemaOnly = false) {
 
 /** Bind SQL names and validate nested projections without executing the query. */
 export function validateSql(snapshot, sql, opts = {}) {
-  const { limits, dialect } = resolveLimitsAndValidate(snapshot, opts);
-  const rawAst = parseSql(sql, { maxQueryBytes: limits.maxQueryBytes, dialect });
+  const { limits, dialect, ontologyFunctions } = resolveLimitsAndValidate(snapshot, opts);
+  const rawAst = parseSql(sql, { maxQueryBytes: limits.maxQueryBytes, dialect, ontologyFunctions });
   const tablesMap = resolveTablesForQuery(snapshot, opts, true);
   const { ast, virtualTables } = resolveDeclaresAndBindings(rawAst, tablesMap, opts);
   executeQueryNode(ast, { snapshot, tablesMap, virtualTables, limits, dialect, describeResult: true, validateOnly: true });
@@ -4660,8 +4684,8 @@ export function validateSql(snapshot, sql, opts = {}) {
  * without executing it. Accepts `SELECT ...`, `DECLARE ...; SELECT ...`, or `EXPLAIN ...`.
  */
 export function explainSql(snapshot, sql, opts = {}) {
-  const { limits, dialect } = resolveLimitsAndValidate(snapshot, opts);
-  const rawAst = parseSql(sql, { maxQueryBytes: limits.maxQueryBytes, dialect });
+  const { limits, dialect, ontologyFunctions } = resolveLimitsAndValidate(snapshot, opts);
+  const rawAst = parseSql(sql, { maxQueryBytes: limits.maxQueryBytes, dialect, ontologyFunctions });
   const tablesMap = resolveTablesForQuery(snapshot, opts);
   const { ast, virtualTables } = resolveDeclaresAndBindings(rawAst, tablesMap, opts);
 
@@ -4716,8 +4740,8 @@ export function sqlJsonRows(rows: Record<string, unknown>[]): Record<string, unk
  */
 export function executeSql(snapshot, sql, opts = {}) {
   const statementTime = new Date();
-  const { limits, dialect, verifiedSourceRows } = resolveLimitsAndValidate(snapshot, opts);
-  const rawAst = parseSql(sql, { maxQueryBytes: limits.maxQueryBytes, dialect });
+  const { limits, dialect, verifiedSourceRows, ontologyFunctions } = resolveLimitsAndValidate(snapshot, opts);
+  const rawAst = parseSql(sql, { maxQueryBytes: limits.maxQueryBytes, dialect, ontologyFunctions });
   const deadline = performance.now() + limits.timeoutMs;
   const checkTimeoutNow = () => {
     if (performance.now() >= deadline) {
