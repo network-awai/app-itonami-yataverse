@@ -133,6 +133,17 @@ WebSocket subscription returns `ApiUsageDenied`. Scope and grant denials
 are independent of the resource permissions. Use a fresh client ID when
 configuring this mode.
 
+A restricted confidential client can create a temporary Object Set with
+both `api:use-ontologies-read` and `api:use-ontologies-write` plus an explicit
+`POST /api/v2/ontologies/{ontology}/objectSets/createTemporary` grant. Replace
+`{ontology}` with the exact identifier used in the request. The existing
+snapshot access checks, encrypted storage configuration and write limits
+apply. Creation grants no read operations. To fetch the definition, grant
+`GET /api/v2/ontologies/{ontology}/objectSets/{objectSetRid}` with the literal
+`{objectSetRid}` placeholder or the specific RID. To load its rows, grant the
+relevant Object Set read operation separately. Restricted browser clients
+cannot request the write scope.
+
 Ontology Actions require both Ontology scopes, plus the exact
 `POST /api/v2/ontologies/{ontology}/actions/{action}/apply` or `applyBatch`
 path in the restricted policy. Main writeback also requires the configured

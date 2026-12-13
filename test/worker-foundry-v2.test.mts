@@ -1968,6 +1968,52 @@ test('official OSDK follows CAR Interface link mappings in the Worker', async ()
   assert.ok(store.log.every(entry => entry.method === 'GET'));
 });
 
+test('restricted temporary sets require both use scopes, the exact create grant and independent read grants', async () => {
+  const ontology = 'awai-7735hs-distribution';
+  const prefix = '/api/v2/ontologies/' + ontology + '/objectSets/';
+  const create = { method: 'POST', path: prefix + 'createTemporary' };
+  const getDefinition = { method: 'GET', path: prefix + '{objectSetRid}' };
+  const load = { method: 'POST', path: prefix + 'loadObjects' };
+  const store = fakeStore();
+  const bindings = { ...ENV, ...env, FOUNDRY_TEMPORARY_OBJECT_SET_KEY: randomBytes(32).toString('base64url') };
+  const read = 'api:use-ontologies-read';
+  const write = 'api:use-ontologies-write';
+  const both = read + ' ' + write;
+  const sdk = (scope: string, operations: typeof create[], clientId = 'restricted-sets', subject = clientId) => {
+    const credential = token({ clientId, subject, scope, clientMode: 'restricted' });
+    const policy = JSON.stringify([{ clientId, operations }]);
+    return createPlatformClient('https://yataverse.com', () => credential, undefined, (input, init) =>
+      handle(new Request(input, init), { ...bindings, FOUNDRY_RESTRICTED_CLIENT_OPERATIONS: policy },
+        { fetchImpl: store.fetchImpl, now: NOW }));
+  };
+  const preview = { preview: true } as const;
+  const objectSet = { type: 'base', objectType: 'AndroidReleaseStage' } as const;
+  const denied = { statusCode: 403, errorName: 'ApiUsageDenied' };
+  for (const client of [
+    sdk(read, [create]), sdk(write, [create]), sdk(both, []), sdk(both, [getDefinition, load]),
+    sdk(both, [{ ...create, method: 'GET' }]), sdk(both, [{ ...create, path: create.path.replace(ontology, rid) }]),
+    sdk(both, [create], 'restricted-sets', 'other-subject'),
+    sdk('api:ontologies-read api:ontologies-write', [create]),
+  ]) {
+    await assert.rejects(OntologyObjectSets.createTemporary(client, ontology, { objectSet }, preview), denied);
+  }
+  assert.equal(store.log.filter(entry => entry.method === 'PUT').length, 0);
+
+  const writer = sdk(both, [create]);
+  const { objectSetRid } = await OntologyObjectSets.createTemporary(writer, ontology, { objectSet }, preview);
+  assert.equal(store.log.filter(entry => entry.method === 'PUT').length, 1);
+  await assert.rejects(OntologyObjectSets.get(writer, ontology, objectSetRid, preview), denied);
+  const reader = sdk(read, [getDefinition, load]);
+  assert.deepEqual(await OntologyObjectSets.get(reader, ontology, objectSetRid, preview), objectSet);
+  const body = { objectSet: { type: 'reference' as const, reference: objectSetRid }, select: [], selectV2: [] };
+  await assert.rejects(OntologyObjectSets.load(writer, ontology, body), denied);
+  const rows = await OntologyObjectSets.load(reader, ontology, body);
+  assert.ok(rows.data.some(row => row.__primaryKey === 'transfer'));
+  const other = sdk(read, [getDefinition, load], 'different-sets');
+  await assert.rejects(OntologyObjectSets.get(other, ontology, objectSetRid, preview), { statusCode: 404 });
+  await assert.rejects(OntologyObjectSets.load(other, ontology, body), { statusCode: 404 });
+});
+
 test('Worker creates encrypted temporary sets and resolves them for the same OAuth subject before expiry', async () => {
   const ontology = 'ri.ontology.yataverse.ontology.awai-7735hs-distribution';
   const alias = 'awai-7735hs-distribution';

@@ -456,7 +456,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     const actionWrite = action && action[2] !== importCarAction.apiName;
     const publicReadScope = adminRoute ? ADMIN_READ_SCOPE : publicDatasetRead ? DATASETS_READ_SCOPE
       : mediaItem && mediaToken === null ? MEDIA_SET_READ_SCOPE : ontologyRead || actionWrite || scenarioRoute ? readScope : undefined;
-    const publicScopes = isSqlRoute || functionScope || lms || agentVersion || agentSession || studio ? requiredScopes
+    const publicScopes = createTemporary || isSqlRoute || functionScope || lms || agentVersion || agentSession || studio ? requiredScopes
       : publicReadScope && requiredScopes.every(scope => scope === publicReadScope)
         ? [publicReadScope] : undefined;
     const requiresOntologyWrite = actionWrite || scenarioWrite;
