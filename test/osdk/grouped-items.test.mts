@@ -39,6 +39,16 @@ test('OSDK limits each exact grouping, separates range and fixed-width shapes an
     assert.ok(typeof row.units === 'string');
     assert.equal(row.doubled, String(BigInt(row.units) * 2n));
   }
+  const negatives = items.withProperties({ negated: base => base.selectProperty('units').negate() })
+    .where({ negated: { $lt: 0 } });
+  const ordered = [];
+  let $nextPageToken: string | undefined;
+  do {
+    const result = await negatives.fetchPage({ $orderBy: { negated: 'asc' }, $pageSize: 2, $nextPageToken });
+    ordered.push(...result.data.map(row => row.negated));
+    $nextPageToken = result.nextPageToken;
+  } while ($nextPageToken);
+  assert.deepEqual(ordered, ['-9007199254740993', '-30', '-20', '-10', '-2']);
   const groups = await items.aggregate({ $select, $groupBy: { parentId: 'exact', label: { $exactWithLimit: 2 } } });
   assert.equal(groups.length, 4);
   const capped = await items.aggregate({ $select, $groupBy: { parentId: 'exact', label: { $exact: { $limit: 1 } } } });

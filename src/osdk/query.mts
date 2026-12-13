@@ -561,7 +561,9 @@ export function order(hits: Hit[], model: OntologyModel, orderBy: Json | undefin
       if (x === y) continue;
       if (x === undefined) return 1; // nulls last
       if (y === undefined) return -1;
-      const property = scope?.type.properties[name] ?? model.objectTypes[a.type]?.properties[name];
+      // Use the same projected schema as filtering. A derived long may be
+      // stored as a decimal string and must sort numerically before paging.
+      const property = derivedProperties?.[name] ?? scope?.type.properties[name] ?? model.objectTypes[a.type]?.properties[name];
       const [p, q] = comparable(x, y, property?.dataType.type);
       const cmp = p < q ? -1 : p > q ? 1 : 0;
       if (cmp) return String(direction).toLowerCase() === 'desc' ? -cmp : cmp;

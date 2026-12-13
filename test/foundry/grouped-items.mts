@@ -19,6 +19,26 @@ export async function assertGroupedItems(platform: ReturnType<typeof createPlatf
   const run = (groupBy: AggregateObjectSetRequestV2['groupBy'], accuracy: AggregateObjectSetRequestV2['accuracy'] = 'ALLOW_APPROXIMATE') =>
     OntologyObjectSets.aggregate(platform, ontology, { objectSet, groupBy, aggregation: [count], accuracy });
 
+  // The projected long is stored as a mix of numbers and decimal strings.
+  // Read it across page boundaries without selecting the original column.
+  for (const direction of ['asc', 'desc'] as const) {
+    const body = {
+      objectSet: { type: 'withProperties', objectSet,
+        derivedProperties: { projected: { type: 'property', apiName: 'units' } } } as const,
+      select: ['projected'], selectV2: [], pageSize: 2,
+      orderBy: { fields: [{ field: 'projected', direction }] },
+    };
+    const expected = ['-9007199254740992', '2', '10', '20', '30', '9007199254740993'];
+    if (direction === 'desc') expected.reverse();
+    let pageToken: string | undefined;
+    for (let offset = 0; offset < expected.length; offset += 2) {
+      const page = await OntologyObjectSets.load(platform, ontology, { ...body, pageToken });
+      assert.deepEqual(page.data.map(row => row.projected), expected.slice(offset, offset + 2));
+      pageToken = page.nextPageToken;
+      assert.equal(!!pageToken, offset + 2 < expected.length);
+    }
+  }
+
   const metrics = await OntologyObjectSets.aggregate(platform, ontology, {
     objectSet, groupBy: [parent], aggregation: [
       { type: 'sum', name: 'sum', field: 'units' },
