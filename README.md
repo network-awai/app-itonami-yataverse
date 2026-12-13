@@ -679,6 +679,26 @@ pnpm test:osdk       # official-client conformance + loopback/auth/persistence t
 [Operation, data placement, API surface and Spec-Gaps](docs/osdk-loopback-server.md) ·
 [latest conformance matrix](docs/osdk-conformance.md)
 
+### Concurrent Node.js subscriptions
+
+When two subscriptions start together, the Node transport in `@osdk/client` 2.x can close
+a WebSocket before it opens. To opt in to the Yataverse transport, preload it in the
+**client process** before your application imports the SDK. Keep using the official
+`createClient` and the application's own SDK version.
+
+With the packed Yataverse dependency installed (Node 22.18+):
+
+```console
+node --import @kotoba-lang/yataverse/node-subscriptions.js app.js
+```
+
+From a source checkout, use `node --import ./src/osdk/node-subscriptions.mts app.js`.
+The preload affects subsequent ESM and CommonJS loads of the Node subscription transport
+in all matching SDK 2.x copies in that process, including clients for other stacks.
+It does not change the server, credentials or previously loaded transports. Bundled SDKs
+may bypass the Node loader. To avoid a process-wide hook, wait for the first successful
+subscription before starting another on the same connection.
+
 ## Test
 
 The [CI workflow](.github/workflows/ci-node22-24.yml) runs the full suite on
