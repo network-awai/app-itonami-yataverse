@@ -98,6 +98,36 @@ function assertReadable(cid: string, env: PrivateSnapshotSettings) {
   if (refusal) throw unavailable();
 }
 
+// The encrypted envelope can be larger than any individual block. Fill one
+// bounded buffer for a known identity response instead of retaining every
+// chunk and a second concatenated copy. Never trust the declared length alone.
+export async function readPrivateEnvelope(response: Response, cap: number, read: ReadBody) {
+  const header = response.headers.get('content-length');
+  if (header === null || response.headers.has('content-encoding')) return read(response, cap);
+  const length = Number(header);
+  if (!/^[0-9]+$/.test(header) || !Number.isSafeInteger(length) || length <= 0 || length > cap || !response.body) {
+    await response.body?.cancel();
+    return null;
+  }
+  const bytes = new Uint8Array(length);
+  const reader = response.body.getReader();
+  let offset = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return offset === length ? bytes : null;
+      if (value.length > length - offset) {
+        await reader.cancel();
+        return null;
+      }
+      bytes.set(value, offset);
+      offset += value.length;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export async function readPrivateOntologySnapshot(env: PrivateSnapshotSettings, cid: string, reader: SnapshotReader,
   openStore: () => Storage | null, read: ReadBody, limits: typeof WORKER_SNAPSHOT_LIMITS,
   selection?: SnapshotBranchSelection, scenario?: SnapshotScenarioSelection,
@@ -114,7 +144,7 @@ export async function readPrivateOntologySnapshot(env: PrivateSnapshotSettings, 
       await response.body?.cancel();
       throw unavailable();
     }
-    const envelope = await read(response, Math.ceil(snapshotCarLimit(limits) * 4 / 3) + 4096);
+    const envelope = await readPrivateEnvelope(response, Math.ceil(snapshotCarLimit(limits) * 4 / 3) + 4096, read);
     if (!envelope) throw unavailable();
     snapshot = await openPrivateOntologyCar(envelope, reader.ontologyRid, cid, env.FOUNDRY_PRIVATE_SNAPSHOT_KEY, limits);
   } catch {

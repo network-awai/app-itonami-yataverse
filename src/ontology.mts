@@ -2256,7 +2256,7 @@ function encodeFactsBlock(facts: object[], budget: PayloadBudget) {
     prepare: row => toDagCborSafe(row, 2),
     write(chunk) {
       size += chunk.length;
-      checkSnapshotBudget(budget, size, 0);
+      checkSnapshotStorage(budget, size);
       chunks.push(chunk.slice());
     },
   });
@@ -2487,7 +2487,9 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   if (datasetFilesBlock) blockListRaw.push(datasetFilesBlock);
   const fixed = registryBlock.bytes.length + factsBlock.bytes.length + encodeBlock(rootPayload).bytes.length
     + blockListRaw.reduce((sum, block) => sum + block.bytes.length, 0);
-  const { block: quadsBlock, packedRdf } = encodeQuadBlock(allQuads, budget, budget.maxBytes - fixed);
+  // Keep the old raw-to-packed threshold and therefore existing CIDs.
+  // Final accounting below uses distinct CIDs, not the size estimate.
+  const { block: quadsBlock, packedRdf } = encodeQuadBlock(allQuads, budget, sectionLimit(budget) - fixed);
   rootPayload.quads = { cid: cidToBytes(quadsBlock.cid) };
   const rootBlock = encodeBlock(rootPayload);
   blockListRaw.unshift(rootBlock, registryBlock, factsBlock, quadsBlock);
@@ -2500,6 +2502,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     }
   }
   if (blocks.size > limits.maxBlocks) bad('limit-exceeded', `maxBlocks (${limits.maxBlocks})`);
+  checkSnapshotStorage(budget, totalBytes, packedRdf ? quadsBlock.bytes.length : 0);
   checkSnapshotBudget(budget, totalBytes, allQuads.length, packedRdf);
 
   const blockList = [...blocks.entries()].map(([cid, bytes]) => ({ cid, bytes }));
@@ -2585,7 +2588,7 @@ export function ontologySnapshotRootLinks(root) {
 }
 
 type PayloadBudget = {
-  maxBytes: number; maxQuads: number; maxOntologyFacts?: number; framingBytes?: number;
+  maxBytes: number; maxQuads: number; maxOntologyFacts?: number; framingBytes?: number; maxSectionBytes?: number;
   packed?: { maxBytes: number; maxLegacyQuads: number };
 };
 type ReadBudget = PayloadBudget & { objectPayload?: PayloadBudget & { framingBytes: number } };
@@ -2598,10 +2601,28 @@ export function snapshotPayloadBudget(limits: ReadBudget, children: object): Pay
   return objects;
 }
 
+function sectionLimit(budget: PayloadBudget) {
+  return Math.min(budget.maxBytes, budget.maxSectionBytes ?? budget.maxBytes);
+}
+
+/** Only a dedicated, verified packed projection earns a separate section.
+ * During fetch we can reserve its actual bytes provisionally. The verifier
+ * must charge them to the source if the block turns out to be raw. */
+export function checkSnapshotStorage(budget: PayloadBudget, total: number, projection = 0) {
+  const section = sectionLimit(budget);
+  const separate = budget.packed ? projection : 0;
+  if (total > budget.maxBytes) bad('limit-exceeded', `maxBytes (${budget.maxBytes})`);
+  if (separate > section || total - separate > section) {
+    bad('limit-exceeded', `maxBytes per section (${section})`);
+  }
+}
+
 /** Bound input before parsing. Recheck the actual block sum and root kind after decoding. */
 export function snapshotCarLimit(limits: ReadBudget): number {
   const objects = limits.objectPayload;
-  return objects ? objects.maxBytes + objects.framingBytes : limits.maxBytes;
+  if (!objects) return limits.maxBytes;
+  const sections = objects.packed ? 2 : 1;
+  return Math.min(objects.maxBytes, sections * sectionLimit(objects)) + objects.framingBytes;
 }
 
 export function checkSnapshotBudget(budget: PayloadBudget, bytes: number, quads: number, packed?: PackedRdf) {
@@ -2641,7 +2662,7 @@ function encodeQuadBlock(quads: QuadSequence, budget: PayloadBudget, available: 
   function compress(bytes: Uint8Array) {
     const part = deflateRawSync(bytes, { level: 6 });
     compressed += part.length;
-    checkSnapshotBudget(budget, compressed, 0);
+    checkSnapshotStorage(budget, compressed, compressed);
     frames.push(part);
   }
   function flush() {
@@ -2891,13 +2912,14 @@ export function verifyOntologySnapshot(
   const budget = snapshotPayloadBudget(limits, links.children);
   let totalBytes = 0;
   for (const bytes of blocks.values()) totalBytes += bytes.length;
-  checkSnapshotBudget(budget, totalBytes, 0);
+  const dedicatedBlock = (cid: string) => cid !== resolvedRoot
+    && Object.values(links.children).filter(child => child === cid).length === 1;
+  const projectionBytes = dedicatedBlock(quadsCid) ? blocks.get(quadsCid)?.length ?? 0 : 0;
+  checkSnapshotStorage(budget, totalBytes, projectionBytes);
   if (carLength) {
     const maximum = budget === limits ? limits.maxBytes : totalBytes + (budget.framingBytes ?? 0);
     if (carLength > maximum) bad('limit-exceeded', `maxBytes (${maximum})`);
   }
-  const dedicatedBlock = (cid: string) => cid !== resolvedRoot
-    && Object.values(links.children).filter(child => child === cid).length === 1;
   const streamFacts = budget !== limits && dedicatedBlock(factsCid) && !preverified?.has(factsCid);
   let streamedFacts: unknown[] | undefined;
   // Only decrypted CAR readers opt in. Never accept a validation result from
@@ -2924,6 +2946,9 @@ export function verifyOntologySnapshot(
     }
     verifyEntry(cid, bytes, cid === quadsCid ? budget : undefined, retain);
   }
+  // A root link by itself never proves that the referenced bytes were
+  // packed. This also covers repeated private reads using the verified CID.
+  if (!(prior?.packedRdf ?? decoded?.packedRdf)) checkSnapshotStorage(budget, totalBytes);
   const expectedChildCids = new Set([resolvedRoot, ...Object.values(links.children)]);
   for (const needed of expectedChildCids) {
     if (!blocks.has(needed)) bad('closure-incomplete', needed);

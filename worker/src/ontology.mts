@@ -29,6 +29,7 @@ import {
   ONTOLOGY_SNAPSHOT_SCHEMA,
   checkOntologyFacts,
   checkSnapshotBudget,
+  checkSnapshotStorage,
   snapshotPayloadBudget,
   fromDagCborSafe,
   ontologySnapshotRootLinks,
@@ -217,6 +218,7 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
     // Recheck admission limits for this route so
     // public and Foundry reads can share verified blocks without sharing limits.
     const budget = snapshotPayloadBudget(limits, cached.snapshot.blockCids);
+    checkSnapshotStorage(budget, cached.bytes, cached.projectionBytes);
     checkSnapshotBudget(budget, cached.bytes, cached.quadCount, cached.packedRdf);
     checkOntologyFacts(cached.snapshot.facts.length, limits, budget);
     if (metaOut) metaOut.cache = 'hit';
@@ -263,10 +265,14 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
   preverified.set(cid, { ...rootVerified, decodedSafe: rootDecoded });
   const budget = snapshotPayloadBudget(limits, children);
   let totalBytes = rootBytes.length;
+  let projectionBytes = 0;
+  const dedicated = Object.values(children).filter(child => child === children.quads).length === 1;
   for (const childCid of childCids) {
     if (blocks.has(childCid)) continue;
     const b = await fetchOne(childCid, false, budget.maxBytes, totalBytes);
     totalBytes += b.length;
+    if (dedicated && childCid === children.quads) projectionBytes = b.length;
+    checkSnapshotStorage(budget, totalBytes, projectionBytes);
     blocks.set(childCid, b);
     // Leave the large arrays to the verifier's incremental decoder.
     if (childCid === children.quads || (budget !== limits && childCid === children.facts)) continue;
@@ -285,6 +291,7 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
   }
   cacheSet(cacheKey, {
     snapshot, packedRdf,
+    projectionBytes: packedRdf ? projectionBytes : 0,
     quadCount: snapshot.stats.quads,
     bytes: totalBytes,
     allCids: [cid, ...deniedCheckCids],

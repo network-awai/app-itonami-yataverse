@@ -8335,11 +8335,10 @@ test('official Object Set projections and modifiers preserve typed identities an
   await assert.rejects(load({ pageToken: modified.nextPageToken, select: ['name'] }), { statusCode: 400 });
 });
 
-// Share the RDF subject in the 50,001-case to isolate the query limit
-// from byte and quad limits. OSDK primary keys remain distinct.
+// Distinct subjects exercise the source and packed RDF budgets together.
 for (const [count, shape] of [
   [10_001, 'base'], [20_001, 'base'], [60_000, 'base'], [60_000, 'long IRI'], [80_000, 'labelled'],
-  [80_001, 'labelled'], [100_000, 'with JSON-LD'], [100_001, 'labelled'],
+  [80_001, 'labelled'], [100_000, 'with JSON-LD'], [100_001, 'labelled'], [170_000, 'labelled'],
 ] as const) test(`authenticated object iteration reads ${count} ${shape} facts without widening public or Dataset limits`, { timeout: count >= 80_000 ? 120_000 : 60_000 }, async t => {
   const long = shape === 'long IRI';
   const labelled = shape === 'labelled';
@@ -8374,11 +8373,16 @@ for (const [count, shape] of [
   }
   if (count > 50_000) {
     assert.equal(snapshot.stats.quads, count * (labelled ? 5 : 4) + Number(extra));
-    assert.ok(snapshot.packedRdf && snapshot.packedRdf.size > limits.objectPayload.maxBytes);
+    assert.ok(snapshot.packedRdf && snapshot.packedRdf.size > limits.objectPayload.maxSectionBytes);
     if (long) assert.ok(snapshot.packedRdf.size > 64 * 1024 * 1024);
     // This valid tail fails with workerd's exact-size zlib output limit.
     if (count === 80_000) assert.equal(snapshot.packedRdf.size % (1024 * 1024), 339_769);
     assert.ok(snapshot.carBytes.length < limits.objectPayload.maxBytes);
+    if (count === 170_000) {
+      const sizes = [...snapshot.blocks.values()].map(block => block.length);
+      assert.ok(sizes.every(n => n <= limits.objectPayload.maxSectionBytes));
+      assert.ok(sizes.reduce((sum, n) => sum + n, 0) > limits.objectPayload.maxSectionBytes);
+    }
   } else {
     assert.ok(snapshot.carBytes.length > 8 * 1024 * 1024);
   }

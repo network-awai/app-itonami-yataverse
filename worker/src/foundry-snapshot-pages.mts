@@ -18,30 +18,40 @@ const unavailable = () => new StoreError(503, 'UNAVAILABLE', 'SnapshotPagination
 
 // Each independently encrypted record retains the original storage bound.
 // The manifest is written last, so an incomplete write cannot issue a cursor.
-export const MAX_CAR_PAGE_RESULT_BYTES = 4 * MAX_SNAPSHOT_PAGE_BYTES;
+// The projected JSON for an admitted CAR may exceed its stored size.
+// Bound the full result independently of the per-record write limit.
+export const MAX_CAR_PAGE_RESULT_BYTES = 8 * MAX_SNAPSHOT_PAGE_BYTES;
 const manifestType = 'yataverse.snapshot-page.manifest.v1';
 const partType = 'yataverse.snapshot-page.part.v1';
 type Manifest = PageSnapshot & { ends: number[] };
 type Part = Pick<PageSnapshot, 'id' | 'nonce'> & { start: number; data: PageSnapshot['result']['data'] };
 
-function split(entry: PageSnapshot): Manifest {
+function split(entry: PageSnapshot): Manifest | undefined {
   const ends: number[] = [];
   const rows = entry.result.data;
+  // Count the empty array brackets once. Add the exact encoded row
+  // lengths and intervening commas without serializing the full result.
+  const empty = { ...entry, result: { ...entry.result, data: [] } };
+  let total = Buffer.byteLength(JSON.stringify(empty));
   let bytes = 0;
+  let oversizedRow = false;
   // Leave room for the authenticated snapshot identity and range.
   const capacity = MAX_SNAPSHOT_PAGE_BYTES - 1024;
   for (let i = 0; i < rows.length; i++) {
     const size = Buffer.byteLength(JSON.stringify(rows[i])) + 1;
-    if (size > capacity) throw staleSnapshot();
+    total += size - (i === 0 ? 1 : 0);
+    if (total > MAX_CAR_PAGE_RESULT_BYTES) throw staleSnapshot();
+    if (size > capacity) oversizedRow = true;
     if (size + bytes > capacity) {
       ends.push(i);
       bytes = 0;
     }
     bytes += size;
   }
-  if (!bytes) throw staleSnapshot();
+  if (total <= MAX_SNAPSHOT_PAGE_BYTES) return undefined;
+  if (!bytes || oversizedRow) throw staleSnapshot();
   ends.push(rows.length);
-  const manifest = { ...entry, result: { ...entry.result, data: [] }, ends };
+  const manifest = { ...empty, ends };
   if (Buffer.byteLength(JSON.stringify(manifest)) > MAX_SNAPSHOT_PAGE_BYTES) throw staleSnapshot();
   return manifest;
 }
@@ -107,11 +117,8 @@ export function workerSnapshotPages(
   return {
     async save(entry) {
       const path = `pages/${entry.id}`;
-      const json = JSON.stringify(entry);
-      const size = Buffer.byteLength(json);
-      if (size <= MAX_SNAPSHOT_PAGE_BYTES) return put(path, encoder.encode(json), contentType);
-      if (size > MAX_CAR_PAGE_RESULT_BYTES) throw staleSnapshot();
       const manifest = split(entry);
+      if (!manifest) return put(path, encoder.encode(JSON.stringify(entry)), contentType);
       let start = 0;
       for (const end of manifest.ends) {
         const part: Part = { id: entry.id, nonce: entry.nonce, start, data: entry.result.data.slice(start, end) };

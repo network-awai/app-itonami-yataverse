@@ -850,6 +850,46 @@ test('encrypted snapshot pages only open authorized ranges and publish the manif
   assert.deepEqual([...records.keys()].map(key => key.split('/').length), [3]);
 });
 
+test('CAR cursor storage preflights exact UTF-8 bytes before writing any encrypted record', async () => {
+  const { workerSnapshotPages, MAX_CAR_PAGE_RESULT_BYTES } = await import('../worker/src/foundry-snapshot-pages.mts');
+  const { MAX_SNAPSHOT_PAGE_BYTES } = await import('../src/osdk/object-set-snapshot.mts');
+  const paths: string[] = [];
+  const charged: number[] = [];
+  const store = workerSnapshotPages(() => ({
+    async getTemporaryObjectSet() { throw new Error('unexpected read'); },
+    async putTemporaryObjectSet(path, bytes) {
+      assert.equal(charged[paths.length], bytes.length);
+      paths.push(path);
+      return new Response(null, { status: 201 });
+    },
+  }), Buffer.alloc(32, 5).toString('base64url'), async () => null, async n => { charged.push(n); });
+  const entry = {
+    id: 'test', nonce: 'nonce', expiresAt: 20, requestKey: 'key', cids: ['cid'],
+    result: { data: [{ v: '' }] },
+  };
+  const header = Buffer.byteLength(JSON.stringify(entry));
+  entry.result.data[0].v = 'x'.repeat(MAX_SNAPSHOT_PAGE_BYTES - header);
+  await store.save(entry);
+  assert.deepEqual(paths, ['pages/test']);
+  paths.length = charged.length = 0;
+  entry.result.data[0].v += 'x';
+  await assert.rejects(store.save(entry), { errorName: 'ConsistentSnapshotError' });
+  const value = '密'.repeat(200_000);
+  entry.result.data = Array.from({ length: 54 }, () => ({ v: value }));
+  const last = { v: '' };
+  entry.result.data.push(last);
+  const remaining = MAX_CAR_PAGE_RESULT_BYTES - Buffer.byteLength(JSON.stringify(entry));
+  last.v = 'x'.repeat(remaining + 1);
+  await assert.rejects(store.save(entry), { errorName: 'ConsistentSnapshotError' });
+  assert.equal(paths.length + charged.length, 0);
+  last.v = last.v.slice(1);
+  await store.save(entry);
+  assert.ok(paths.length > 5);
+  assert.equal(paths.at(-1), 'pages/test');
+  assert.equal(paths.length, charged.length);
+  assert.ok(charged.every(n => n <= 4 * Math.ceil(MAX_SNAPSHOT_PAGE_BYTES / 3) + 1024));
+});
+
 test('streamed DAG-CBOR arrays require the exact declared row count', () => {
   for (const length of [-1, 0, 1.5, 2, NaN, Infinity]) {
     const array = { length, *[Symbol.iterator]() { yield 1; } };
@@ -901,6 +941,104 @@ function packedFixture() {
   };
   return { limits, input, source: buildOntologySnapshot(input, { limits }), original: buildOntologySnapshot(input) };
 }
+
+test('only verified dedicated packed RDF has a separate bounded section on cold and warm reads', async () => {
+  const { loadSnapshotFromStore } = await import('../worker/src/ontology.mts');
+  const { input, limits } = packedFixture();
+  for (const wide of [false, true]) {
+    const data = wide
+      ? { ...input, quads: Array.from({ length: 600 }, (_, i) => ({ s: 'urn:s' + i, p: 'urn:p', o: 'urn:v' + i })) }
+      : { ...input, facts: [{ ...input.facts[0], label: 'x'.repeat(2048) }] };
+    const saved = buildOntologySnapshot(data, { limits });
+    const total = [...saved.blocks.values()].reduce((sum, b) => sum + b.length, 0);
+    const projection = saved.blocks.get(saved.blockCids.quads).length;
+    const base = total - projection;
+    assert.equal(projection > base, wide);
+    const section = Math.max(base, projection);
+    const profile = (maxSectionBytes: number, maxBytes = total) => ({
+      ...limits, objectPayload: { ...limits.objectPayload, maxSectionBytes, maxBytes },
+    });
+    const exact = profile(section);
+    assert.deepEqual(buildOntologySnapshot(data, { limits: exact }).carBytes, saved.carBytes);
+    const car = (policy: typeof exact) => verifyOntologySnapshot(saved.carBytes, { limits: policy, reuseVerifiedQuads: true });
+    let reads = 0;
+    const store = {
+      hasStore: true, storeScope: 'separate-' + wide, readDenied: () => undefined,
+      async readPublicBlock(cid: string) { reads++; return { bytes: saved.blocks.get(cid) }; },
+    };
+    const load = (policy: typeof exact) => loadSnapshotFromStore(saved.basisCid, store, policy);
+    const smaller = [profile(section - 1), profile(section, total - 1)];
+    for (const policy of smaller) {
+      assert.throws(() => buildOntologySnapshot(data, { limits: policy }), /maxBytes/);
+      assert.throws(() => car(policy), /maxBytes/);
+      await assert.rejects(load(policy), /maxBytes/);
+    }
+    assert.equal(car(exact).basisCid, saved.basisCid);
+    assert.equal((await load(exact)).basisCid, saved.basisCid);
+    const before = reads;
+    for (const policy of smaller) {
+      assert.throws(() => car(policy), /maxBytes/);
+      await assert.rejects(load(policy), /maxBytes/);
+    }
+    assert.equal(reads, before);
+  }
+});
+
+test('raw RDF and shared roles cannot spend the packed section', async () => {
+  const { loadSnapshotFromStore } = await import('../worker/src/ontology.mts');
+  const { original } = packedFixture();
+  const total = [...original.blocks.values()].reduce((sum, b) => sum + b.length, 0);
+  const limited = (maxSectionBytes: number) => ({
+    ...foundryLimits, objectPayload: { ...foundryLimits.objectPayload, maxSectionBytes },
+  });
+  const limits = limited(total - 1);
+  const reuse = (profile: typeof limits) => verifyOntologySnapshot(original.carBytes, { limits: profile, reuseVerifiedQuads: true });
+  assert.equal(reuse(limited(total)).basisCid, original.basisCid);
+  assert.throws(() => reuse(limits), /maxBytes/);
+  assert.throws(() => verifyOntologySnapshot(original.blocks, { rootCid: original.basisCid, limits }), /maxBytes/);
+  const store = {
+    hasStore: true, storeScope: 'raw-section', readDenied: () => undefined,
+    async readPublicBlock(cid: string) { return { bytes: original.blocks.get(cid) }; },
+  };
+  assert.equal((await loadSnapshotFromStore(original.basisCid, store, limited(total))).basisCid, original.basisCid);
+  await assert.rejects(loadSnapshotFromStore(original.basisCid, store, limits), /maxBytes/);
+
+  const root = decodeDagCbor(original.blocks.get(original.basisCid)).value;
+  assert.ok(root instanceof Map);
+  root.set('quads', root.get('facts'));
+  const bytes = encodeDagCbor(root);
+  const rootCid = cidFor(bytes, CODEC_DAG_CBOR);
+  const blocks = new Map(original.blocks);
+  blocks.delete(original.basisCid);
+  blocks.delete(original.blockCids.quads);
+  blocks.set(rootCid, bytes);
+  const size = [...blocks.values()].reduce((sum, block) => sum + block.length, 0);
+  assert.throws(() => verifyOntologySnapshot(blocks, { rootCid, limits: limited(size - 1) }), /maxBytes/);
+});
+
+test('private envelope streaming enforces the observed and declared body length', async () => {
+  const { readPrivateEnvelope } = await import('../worker/src/foundry-private-snapshots.mts');
+  let fallbacks = 0;
+  const fallback = async () => { fallbacks++; return null; };
+  const response = (length: string) => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(Uint8Array.of(1, 2));
+      controller.enqueue(Uint8Array.of(3));
+      controller.close();
+    },
+  }), { headers: { 'content-length': length } });
+  assert.deepEqual(await readPrivateEnvelope(response('3'), 3, fallback), Uint8Array.of(1, 2, 3));
+  for (const length of ['0', '-1', '3.1', '1', '2', '4', '99999999999999999999']) {
+    assert.equal(await readPrivateEnvelope(response(length), 4, fallback), null);
+  }
+  assert.equal(await readPrivateEnvelope(response('3'), 2, fallback), null);
+  assert.equal(fallbacks, 0);
+  await readPrivateEnvelope(new Response(null), 3, fallback);
+  const encoded = response('3');
+  encoded.headers.set('content-encoding', 'gzip');
+  await readPrivateEnvelope(encoded, 3, fallback);
+  assert.equal(fallbacks, 2);
+});
 
 test('packed RDF preserves the canonical block and checks read policy even on cache hits', async () => {
   const { loadSnapshotFromStore } = await import('../worker/src/ontology.mts');
