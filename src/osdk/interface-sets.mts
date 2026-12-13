@@ -152,7 +152,7 @@ export function runtimeInterfaceFields<T>(
   const aliases = Object.entries(fields).flatMap(([key, value]) => {
     if (!key.startsWith(prefix)) return [];
     const short = key.slice(prefix.length);
-    if (!short || short.includes('.') || short.startsWith('$') || short in Object.prototype
+    if (short.split('.').some(part => !part || part.startsWith('$') || part in Object.prototype)
         || Object.hasOwn(scope.type.properties, short)) return [];
     return [[short, value] as const];
   });

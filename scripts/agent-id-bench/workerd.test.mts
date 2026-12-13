@@ -3179,12 +3179,12 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
         implements: ['VersionedDevice', 'ops.test.Revision'],
         propertyMapping: {
           VersionedDevice: { revisionNumber: 'version' },
-          'ops.test.Revision': { 'ops.test.number': 'version', label: 'label' },
+          'ops.test.Revision': { 'ops.test.number': 'version', 'ops.test.child.number': 'id', label: 'label' },
         },
       }],
       interfaces: [
         { id: 'VersionedDevice', properties: { revisionNumber: 'integer' } },
-        { id: 'ops.test.Revision', properties: { 'ops.test.number': 'integer', label: 'string' } },
+        { id: 'ops.test.Revision', properties: { 'ops.test.number': 'integer', 'ops.test.child.number': 'string', label: 'string' } },
       ],
       facts: [
         ...(includeFirst ? [{ connectorId: 'devices', id: 'a', label, version: 0, embedding: [1, 0], point: '0,179' }] : []),
@@ -3239,8 +3239,10 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
     assert.equal((await client(read).fetchMetadata(versioned)).apiName, versioned.apiName);
     const revisionType: InterfaceDefinition = { type: 'interface', apiName: 'ops.test.Revision' };
     const revisionMeta = await client(read, branch).fetchMetadata(revisionType);
-    assert.deepEqual(Object.keys(revisionMeta.properties).sort(), ['label', 'number', 'ops.test.number']);
+    assert.deepEqual(Object.keys(revisionMeta.properties).sort(), ['child.number', 'label', 'number', 'ops.test.child.number', 'ops.test.number']);
     const revisions = client(read, branch)(revisionType);
+    const nested = await revisions.where({ 'child.number': 'a' }).fetchPage({ $select: ['child.number', 'number'] });
+    assert.deepEqual(nested.data.map(row => [Reflect.get(row, 'child.number'), Reflect.get(row, 'number')]), [['a', 7]]);
     const labels = await revisions.fetchPage({ $select: ['label'], $orderBy: { label: 'desc' } });
     assert.deepEqual(labels.data.map(row => [Reflect.get(row, 'label'), Reflect.get(row, 'number')]),
       [['second', undefined], ['old', undefined]]);

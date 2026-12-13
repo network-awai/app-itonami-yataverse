@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { generateClientSdkVersionTwoPointZero } from '@osdk/generator';
 import { build } from 'esbuild';
+import { interfaceFieldName } from '../../src/osdk/interface-field.mts';
 import { interfaceScopes, runtimeInterfaceFields } from '../../src/osdk/interface-sets.mts';
 import type { InterfaceDefinition, ObjectSet, ObjectTypeDefinition } from '@osdk/api';
 import assert from 'node:assert/strict';
@@ -536,12 +537,19 @@ for (const sdk of ['osdk-client-295', '@osdk/client', 'osdk-client-2105']) {
 
 test('runtime lookup keys neither overwrite declarations nor leak across namespaces', () => {
   const fields = { 'ops.test.name': 1, name: 2, 'ops.test.other.code': 3, 'other.code': 4,
-    'ops.test.constructor': 5, 'ops.test.$rid': 6, 'ops.test.quantity': 7 };
+    'ops.test.constructor': 5, 'ops.test.$rid': 6, 'ops.test.quantity': 7,
+    'ops.test.sub.code': 8, 'ops.test.sub.constructor': 9, 'ops.test.sub..code': 10 };
   const [scope] = interfaceScopes(deleteProbe(), [{ id: 'ops.test.Part', properties: Object.keys(fields) }]);
   for (const agent of [null, 'other-osdk-client/2.96.0', 'osdk-client/3.0.0']) {
     assert.equal(runtimeInterfaceFields(scope, fields, agent), fields);
   }
-  assert.deepEqual(runtimeInterfaceFields(scope, fields, 'osdk-client/2.95.0'), { ...fields, quantity: 7 });
+  assert.deepEqual(runtimeInterfaceFields(scope, fields, 'osdk-client/2.95.0'), { ...fields, quantity: 7, 'sub.code': 8 });
+  assert.equal(interfaceFieldName('sub.code', scope.type), 'ops.test.sub.code');
+  assert.equal(interfaceFieldName('other.code', scope.type), 'other.code');
+  assert.equal(interfaceFieldName('unknown.code', scope.type), 'unknown.code');
+  assert.equal(interfaceFieldName('code', scope.type), 'code');
+  assert.equal(interfaceFieldName('ops.test.other.code', { apiName: 'ops.test.Part', properties: { 'other.code': 1 } }),
+    'ops.test.other.code');
   assert.deepEqual(runtimeInterfaceFields(scope, { 'ops.test.name': 1 }, 'osdk-client/2.96.0'), { 'ops.test.name': 1 });
 });
 
@@ -551,8 +559,8 @@ test('generated interface short selections reach unmodified OSDK subscriptions',
   const id = 'ops.test.Component';
   const server = await startOsdkServer({ models: [model], token, seed: false, interfaces: [{
     id, implementingTypes: ['ProbeItem'],
-    properties: { 'ops.test.name': 'string', 'ops.test.quantity': 'integer', 'other.code': 'string' },
-    propertyMapping: { ProbeItem: { 'ops.test.name': 'label', 'ops.test.quantity': 'weight', 'other.code': 'itemId' } },
+    properties: { 'ops.test.name': 'string', 'ops.test.quantity': 'integer', 'ops.test.child.quantity': 'string', 'other.code': 'string' },
+    propertyMapping: { ProbeItem: { 'ops.test.name': 'label', 'ops.test.quantity': 'weight', 'ops.test.child.quantity': 'parentId', 'other.code': 'itemId' } },
   }] });
   t.after(() => server.close());
   const get = async (path: string, sdk = false) => {
@@ -567,7 +575,7 @@ test('generated interface short selections reach unmodified OSDK subscriptions',
   };
   const metadata = await get('/fullMetadata', true);
   const canonical = metadata.interfaceTypes[id];
-  assert.deepEqual(Object.keys(canonical.allPropertiesV2).sort(), ['ops.test.name', 'ops.test.quantity', 'other.code']);
+  assert.deepEqual(Object.keys(canonical.allPropertiesV2).sort(), ['ops.test.child.quantity', 'ops.test.name', 'ops.test.quantity', 'other.code']);
   assert.deepEqual(await get('/interfaceTypes/' + id), canonical);
   assert.deepEqual((await get('/interfaceTypes', true)).data, [canonical]);
   const runtime = await get('/interfaceTypes/' + id, true);
@@ -590,23 +598,31 @@ test('generated interface short selections reach unmodified OSDK subscriptions',
   await build({ entryPoints: [join(sdk, 'index.ts')], outfile: bundle, bundle: true, format: 'esm', platform: 'node' });
   const { Component } = await import(pathToFileURL(bundle).href);
   const store = server.stores.get(model.id)!;
-  store.replaceAll(rows);
+  store.replaceAll({ ...rows, ProbeItem: [{ ...rows.ProbeItem[0], parentId: 'p' }] });
   let weight = 1;
   for (const pkg of ['osdk-client-295', '@osdk/client', 'osdk-client-2105']) {
     const sdkClient = await import(pkg);
     const client = sdkClient.createClient(server.url, model.rid, async () => token);
+    const set = client(Component);
+    const filtered = set.where({ 'child.quantity': 'p' });
+    const page = await filtered.fetchPage({ $select: ['child.quantity'], $orderBy: { 'child.quantity': 'asc' } });
+    assert.deepEqual(page.data.map((row: Record<string, unknown>) => [row['child.quantity'], row.quantity]), [['p', undefined]]);
+    assert.deepEqual(await set.aggregate({ $select: { $count: 'unordered' }, $groupBy: { 'child.quantity': 'exact' } }),
+      [{ $group: { 'child.quantity': 'p' }, $count: 1 }]);
+    await assert.rejects(set.fetchPage({ $select: ['other.quantity'] }), { errorName: 'PropertiesNotFound' });
     const ready = Promise.withResolvers<void>();
     const changed = Promise.withResolvers<Record<string, unknown>>();
-    const sub = client(Component).subscribe({
+    const sub = filtered.subscribe({
       onSuccessfulSubscription: () => ready.resolve(),
       onError: (event: unknown) => ready.reject(event),
       onChange: ({ object }: { object: Record<string, unknown> }) => changed.resolve(object),
-    }, { properties: ['quantity'] });
+    }, { properties: ['quantity', 'child.quantity'] });
     try {
       await ready.promise;
       store.commit([{ type: 'modifyObject', objectType: 'ProbeItem', primaryKey: 'i', values: { weight: ++weight } }]);
       const row = await changed.promise;
       assert.equal(row.quantity, weight);
+      assert.equal(row['child.quantity'], 'p');
       assert.equal(row.name, undefined);
     } finally {
       await sub.unsubscribe();
