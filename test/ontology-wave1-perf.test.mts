@@ -1816,3 +1816,89 @@ test('wide snapshot pages preserve exact generated RIDs, legacy parts and reauth
   assert.equal(offset, count);
   assert.equal(calls, 3);
 });
+
+test('wide secured snapshots keep exact property indexes, existing encrypted records and aggregate bounds', async () => {
+  const { workerSnapshotPages } = await import('../worker/src/foundry-snapshot-pages.mts');
+  const { readSnapshotPage, snapshotProjection } = await import('../src/osdk/object-set-snapshot.mts');
+  const { decodeProtectedHeader } = await import('jose');
+  const records = new Map<string, Uint8Array>();
+  const open = () => workerSnapshotPages(() => ({
+    async putTemporaryObjectSet(id, bytes) {
+      records.set(id, bytes);
+      return new Response(null, { status: 201 });
+    },
+    async getTemporaryObjectSet(id) {
+      const bytes = records.get(id);
+      return bytes ? new Response(new Uint8Array(bytes)) : new Response(null, { status: 404 });
+    },
+  }), Buffer.alloc(32, 8).toString('base64url'), async (response, max) => {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return bytes.length <= max ? bytes : null;
+  }, async () => {});
+  const length = 100_000;
+  const label = '語'.repeat(199);
+  const securities = Array.from({ length: 2501 }, (_, i) => ({
+    disjunction: [{ type: 'propertyMarkingSummary', conjunctive: ['m' + i] }],
+  }));
+  const field = (value: string, propertySecurityIndex = 0) => ({ value, propertySecurityIndex });
+  const row = (i: number, index: number, extra = '') => {
+    const id = String(i).padStart(6, '0');
+    return {
+      __apiName: 'Screen', __primaryKey: field(id),
+      __rid: 'ri.phonograph2-objects.yataverse.object.yataverse.Screen.' + encodeURIComponent(JSON.stringify(id)),
+      __title: field(id), id: field(id),
+      ...(i === 8807 ? {} : { label: field(label + extra, index + (i % 250)) }),
+      ...(i % 10_000 === 2 ? { aliases: [field('語', index), field('x')] } : {}),
+    };
+  };
+  function* rows(extra: string) {
+    for (let i = 0; i < length; i++) yield row(i, 250 * Math.floor(i / 10_000) + 1, extra);
+  }
+  let calls = 0, revoked = false;
+  const page = (pageToken?: string, extra = '', marked = true) => readSnapshotPage({
+    scope: ['authorized'], body: { pageToken, pageSize: 10_000, loadPropertySecurities: marked },
+    now: () => 0, store: open(),
+    authorize: async () => { if (revoked) throw new Error('revoked'); },
+    materialize() {
+      calls++;
+      return { cids: ['cid'], result: {
+        data: [], ...(marked ? { propertySecurities: securities } : {}),
+        [snapshotProjection]: { length, rows: rows(extra) },
+      } };
+    },
+  });
+  // Repeated user values must still consume their full quota despite deflate.
+  await assert.rejects(page(undefined, 'xxxxxxxxxx'), { errorName: 'ConsistentSnapshotError' });
+  await assert.rejects(page(undefined, '', false), { errorName: 'ConsistentSnapshotError' });
+  // Removing all wrapper syntax would admit this set. The fixed allowance
+  // still limits arrays of small secured values, even with repeated indexes.
+  function* manyElements() {
+    const tags = Array.from({ length: 10 }, () => field('x'));
+    for (let i = 0; i < length; i++) yield { ...row(i, 1), label: field(label.slice(0, 155)), tags };
+  }
+  await assert.rejects(open().saveProjected!({
+    id: 'many', nonce: 'n', expiresAt: 20, requestKey: 'q', cids: [],
+    result: { data: [], propertySecurities: securities },
+  }, { rows: manyElements(), length }, 2), { errorName: 'ConsistentSnapshotError' });
+  assert.equal(records.size, 0);
+  let current = await page();
+  assert.ok(current.nextPageToken);
+  const types = new Set([...records.values()].map(bytes => decodeProtectedHeader(new TextDecoder().decode(bytes)).typ));
+  assert.deepEqual(types, new Set(['yataverse.snapshot-page.part.deflate.v1', 'yataverse.snapshot-page.manifest.v1']));
+  revoked = true;
+  await assert.rejects(page(current.nextPageToken), /revoked/);
+  revoked = false;
+  for (let n = 0; n < 10; n++) {
+    assert.deepEqual(current.propertySecurities, [securities[0], ...securities.slice(n * 250 + 1, n * 250 + 251)]);
+    assert.equal(current.data.length, 10_000);
+    for (let i = 0; i < 10_000; i++) {
+      assert.equal(JSON.stringify(current.data[i]), JSON.stringify(row(n * 10_000 + i, 1)));
+    }
+    if (n === 9) assert.equal(current.nextPageToken, undefined);
+    else {
+      assert.ok(current.nextPageToken);
+      current = await page(current.nextPageToken);
+    }
+  }
+  assert.equal(calls, 3);
+});
