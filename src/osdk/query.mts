@@ -47,13 +47,34 @@ export function parseObjectRid(model: OntologyModel, rid: string): { type: strin
   const prefix = `ri.phonograph2-objects.yataverse.object.${model.id}.`;
   if (typeof rid !== 'string' || !rid.startsWith(prefix)) return undefined;
   const rest = rid.slice(prefix.length);
-  const dot = rest.indexOf('.');
-  if (dot < 0) return undefined;
-  try {
-    return { type: rest.slice(0, dot), pk: JSON.parse(decodeURIComponent(rest.slice(dot + 1))) };
-  } catch {
+  // Both the qualified API name and the encoded JSON key can contain dots.
+  // Try the original boundary first (including fractional numeric keys), then
+  // only boundaries belonging to registered types, never every dot in a key.
+  const first = rest.indexOf('.');
+  if (first <= 0) return undefined;
+  function at(dot: number) {
+    const type = rest.slice(0, dot);
+    if (!Object.hasOwn(model.objectTypes, type)) return undefined;
+    try {
+      const pk: unknown = JSON.parse(decodeURIComponent(rest.slice(dot + 1)));
+      if (typeof pk === 'string' || typeof pk === 'boolean' || (typeof pk === 'number' && Number.isFinite(pk))) {
+        return { type, pk };
+      }
+    } catch { /* This prefix did not end at the key. */ }
     return undefined;
   }
+  // JSON string keys start with an encoded quote, which cannot appear in
+  // an API name. This also keeps ordinary qualified string reads O(RID length).
+  const quoted = rest.indexOf('.%22');
+  if (quoted !== -1) return at(quoted);
+  const direct = at(first);
+  if (direct || !rest.includes('.', first + 1)) return direct;
+  for (const name of Object.keys(model.objectTypes)) {
+    if (name.length <= first || !rest.startsWith(name + '.')) continue;
+    const match = at(name.length);
+    if (match) return match;
+  }
+  return undefined;
 }
 
 export function linksFrom(model: OntologyModel, typeName: string): LinkModel[] {
@@ -395,9 +416,13 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
     case 'static': {
       const hits: Hit[] = [];
       const types = new Set<string>();
+      const seen = new Set<string>();
       for (const rid of objectSet.objects ?? []) {
         const parsed = parseObjectRid(store.model, rid);
-        if (!parsed || !store.model.objectTypes[parsed.type]) continue;
+        if (!parsed) continue;
+        const identity = objectRid(store.model, parsed.type, parsed.pk);
+        if (seen.has(identity)) continue;
+        seen.add(identity);
         types.add(parsed.type);
         const row = store.get(parsed.type, parsed.pk);
         if (row) hits.push({ type: parsed.type, row });

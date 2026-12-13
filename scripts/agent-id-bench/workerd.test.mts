@@ -19,6 +19,7 @@ import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
 import type { Attachment, AttachmentUpload, CipherText, GeotimeSeriesProperty, Media, MediaUpload, ObjectTypeDefinition, QueryDefinition, TimeSeriesProperty } from '@osdk/api';
 import { assertSubscriptionReplay } from '../../test/foundry/subscription-replay.mts';
 import { assertRidSubscription } from '../../test/foundry/rid-subscription.mts';
+import { assertRidReads, ridRows, ridTypes } from '../../test/foundry/static-rid.mts';
 import { assertLinkRefresh, childIds, largeParent } from '../../test/foundry/link-refresh.mts';
 import { createObjectClient } from '../../src/osdk/object-client.mts';
 import { watchItem } from '../../test/foundry/object-client.mts';
@@ -8170,4 +8171,27 @@ test('official Object Set projections and modifiers preserve typed identities an
   await assert.rejects(load({ selectV2: [{ type: 'propertyWithLoadLevel', loadLevel: { type: 'applyReducers' } }] }), { statusCode: 400 });
   await assert.rejects(load({ defaultLoadLevel: { type: 'unknown' } }), { statusCode: 400 });
   await assert.rejects(load({ pageToken: modified.nextPageToken, select: ['name'] }), { statusCode: 400 });
+});
+
+test('static RID reads retain fully qualified CAR types and distinct objects across pages', { timeout: 15000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.3d52d69a-f7f3-49a9-a777-cbabf37c0cfe';
+  const snapshot = buildOntologySnapshot({
+    id: 'static-rid',
+    objectTypes: ridTypes.map(id => ({ id, key: ['itemId'], attributes: { itemId: 'string', label: 'string' } })),
+    connectors: ridTypes.map((objectType, i) => ({ id: 'items' + i, objectType })),
+    facts: ridTypes.flatMap((name, i) => ridRows(name).map(row => ({ connectorId: 'items' + i, ...row }))),
+  });
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const token = await new SignJWT({ scope: 'api:ontologies-read', client_id: 'rid-reader' })
+    .setProtectedHeader({ alg: 'ES256', kid: 'rid', typ: 'at+jwt' })
+    .setIssuer('https://auth.awai.network').setAudience('https://yataverse.com')
+    .setSubject('rid-reader').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const { mf } = await start({
+    FOUNDRY_ONTOLOGY_RID: ontology, FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'rid' }] }),
+  }, b2);
+  t.after(() => mf.dispose());
+  await assertRidReads(createClient((await mf.ready).origin, ontology, async () => token));
 });
