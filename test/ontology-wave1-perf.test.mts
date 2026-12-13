@@ -468,3 +468,73 @@ test('CAR framing allowance is bounded and never extends mixed or public payload
   assert.throws(() => verifyOntologySnapshot(mixed.blocks, { rootCid: mixed.basisCid, limits: mixedLimits }), /maxBytes/);
   assert.throws(() => verifyOntologySnapshot(mixed.carBytes, { limits: mixedLimits }), /maxBytes/);
 });
+
+test('a verified private quad block can be deferred without reusing plaintext, permissions or limits', async () => {
+  const { openPrivateOntologyCar, sealPrivateOntologyCar } = await import('../src/osdk/private-ontology-car.mts');
+  const { FOUNDRY_SNAPSHOT_LIMITS: limits } = await import('../worker/src/ontology.mts');
+  const { encodeCarV1 } = await import('../src/car.mts');
+  const { randomBytes } = await import('node:crypto');
+  const rid = 'ri.ontology.main.ontology.test';
+  const key = randomBytes(32).toString('base64url');
+  const snapshot = buildOntologySnapshot({
+    id: 'private-quads',
+    quads: [{ subject: 'urn:private-subject', predicate: 'urn:property', object: 'private-value' }],
+  });
+  const { envelope, basisCid } = await sealPrivateOntologyCar(snapshot.carBytes, rid, key);
+  const bytes = new TextEncoder().encode(envelope);
+  const open = () => openPrivateOntologyCar(bytes, rid, basisCid, key, limits);
+  const first = await open();
+  const repeated = await open();
+  const table = repeated.tables.get('ontology_quads');
+  assert.equal(typeof Object.getOwnPropertyDescriptor(table, 'rows')?.get, 'function');
+  assert.equal(repeated.stats.quads, 1);
+  assert.deepEqual(table.rows, first.tables.get('ontology_quads').rows);
+  assert.equal(table.rows, table.rows);
+  assert.deepEqual(repeated.quads, snapshot.quads);
+  assert.notEqual(repeated.quads, first.quads);
+  assert.notEqual(repeated.quads[0], first.quads[0]);
+  await assert.rejects(openPrivateOntologyCar(bytes, rid, basisCid, key, {
+    ...limits, objectPayload: { ...limits.objectPayload, maxQuads: 0 },
+  }), /maxQuads/);
+  await assert.rejects(openPrivateOntologyCar(bytes, rid, basisCid, randomBytes(32).toString('base64url'), limits));
+  await assert.rejects(openPrivateOntologyCar(bytes, rid + 'x', basisCid, key, limits), /identity mismatch/);
+  // The CID is unchanged, but these bytes no longer hash to it.
+  const badCar = encodeCarV1([basisCid], snapshot.blockList.map(({ cid, bytes }) => {
+    const copy = Uint8Array.from(bytes);
+    if (cid === snapshot.blockCids.quads) copy[copy.length - 1] ^= 1;
+    return { cid, bytes: copy };
+  }));
+  assert.throws(() => verifyOntologySnapshot(badCar, { limits, reuseVerifiedQuads: true }), /bytes-do-not-hash/);
+  const plain = verifyOntologySnapshot(snapshot.carBytes, { limits });
+  assert.ok(Array.isArray(Object.getOwnPropertyDescriptor(plain.tables.get('ontology_quads'), 'rows')?.value));
+  assert.deepEqual((await open()).quads, snapshot.quads);
+});
+
+test('deferred private reads validate new quads immediately and follow every CID link on each read', async () => {
+  const { FOUNDRY_SNAPSHOT_LIMITS: limits } = await import('../worker/src/ontology.mts');
+  const { encodeCarV1 } = await import('../src/car.mts');
+  const original = buildOntologySnapshot({ id: 'quad-validation' });
+  const leaf = encodeDagCbor({ content: 'linked' });
+  const leafCid = cidFor(leaf, CODEC_DAG_CBOR);
+  const car = (extra: object, includeLeaf: boolean) => {
+    const doc = decodeDagCbor(original.blocks.get(original.blockCids.quads)).value;
+    const root = decodeDagCbor(original.blocks.get(original.basisCid)).value;
+    assert.ok(doc instanceof Map && root instanceof Map);
+    const quadBytes = encodeDagCbor({ ...Object.fromEntries(doc), ...extra });
+    const quadCid = cidFor(quadBytes, CODEC_DAG_CBOR);
+    root.set('quads', { cid: cidToBytes(quadCid) });
+    const rootBytes = encodeDagCbor(root);
+    const rootCid = cidFor(rootBytes, CODEC_DAG_CBOR);
+    const rest = original.blockList.filter(b => b.cid !== original.basisCid && b.cid !== original.blockCids.quads);
+    return encodeCarV1([rootCid], [
+      { cid: rootCid, bytes: rootBytes }, { cid: quadCid, bytes: quadBytes }, ...rest,
+      ...(includeLeaf ? [{ cid: leafCid, bytes: leaf }] : []),
+    ]);
+  };
+  const options = { limits, reuseVerifiedQuads: true };
+  const link = { extra: { cid: cidToBytes(leafCid) } };
+  assert.equal(verifyOntologySnapshot(car(link, true), options).stats.quads, 0);
+  assert.throws(() => verifyOntologySnapshot(car(link, false), options), /closure-incomplete/);
+  assert.throws(() => verifyOntologySnapshot(car({ quads: [false] }, false), options), /invalid-quad/);
+  assert.throws(() => verifyOntologySnapshot(car({ quads: 'invalid' }, false), options), /invalid-quads-block/);
+});

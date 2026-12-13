@@ -14,7 +14,7 @@ import { normalizeDatasetTables } from './foundry-dataset-tables.mts';
 import { withModifiers } from './osdk/property-modifiers.mts';
 import { declaredColumnTypes, parseOntologyType } from './ontology-sql-types.mts';
 import { parseInt64 } from './ontology-sql-int64.mts';
-import { cidFor, cidToBytes, cidFromBytes, parseCid, CODEC_DAG_CBOR, SHA2_256 } from './cid.mts';
+import { cidFor, cidToBytes, cidFromBytes, parseCid, verifyBlock, CODEC_DAG_CBOR, SHA2_256 } from './cid.mts';
 import { encodeDagCbor, decodeDagCborWithLinks } from './dag-cbor.mts';
 import { verifyWritableBlock } from './block.mts';
 import { encodeCarV1, parseCar, CarError } from './car.mts';
@@ -1236,7 +1236,7 @@ function buildColumnMap(rows, seedColumns = []) {
  */
 export function projectTables(
   snapshot,
-  { maxJoinedRows = Number(DEFAULT_LIMITS.maxJoinedRows), derivedEvaluator = registeredDerivedEvaluator, requireVisibleLinkEndpoints = false } = {},
+  { maxJoinedRows = Number(DEFAULT_LIMITS.maxJoinedRows), derivedEvaluator = registeredDerivedEvaluator, requireVisibleLinkEndpoints = false, deferQuadRows = false } = {},
 ) {
   const tables = new Map();
   const addTable = (
@@ -1554,7 +1554,7 @@ export function projectTables(
 
   addTable('ontology_facts', allFactRows, { columnMap: allFactCols, tableKind: 'dataset' });
   const quadSeedCols = ['subject', 'subject_type', 'predicate', 'object', 'object_type', 'datatype', 'language', 'graph'];
-  addTable('ontology_quads', snapshot.quads.map((q) => {
+  const quadRows = () => snapshot.quads.map((q) => {
     const prov = subjectProvenance.get(q.subject.value);
     const row = {
       subject: q.subject.value,
@@ -1567,7 +1567,11 @@ export function projectTables(
       graph: q.graph?.value ?? null,
     };
     return attachProvenance(row, [prov?.src ?? null], [prov?.jur ?? null]);
-  }), { columnMap: buildColumnMap([], quadSeedCols), tableKind: 'dataset' });
+  });
+  const quadTable = addTable('ontology_quads', deferQuadRows ? [] : quadRows(), {
+    columnMap: buildColumnMap([], quadSeedCols), tableKind: 'dataset',
+  });
+  if (deferQuadRows) defineLazyValue(quadTable, 'rows', quadRows);
   addTable('ontology_types', snapshot.registry.objectTypes.map((t) => ({
     id: t.id,
     name: t.name,
@@ -2140,6 +2144,17 @@ function encodeBlock(payload) {
   return { cid, bytes };
 }
 
+function defineLazyValue(target: object, name: string, load: () => unknown) {
+  Object.defineProperty(target, name, {
+    enumerable: true, configurable: true,
+    get() {
+      const value = load();
+      Object.defineProperty(target, name, { value, enumerable: true, configurable: true, writable: true });
+      return value;
+    },
+  });
+}
+
 function defineLazyCarBytes<T extends object>(
   target: T, rootCid: string, blockList: { cid: string; bytes: Uint8Array }[],
 ): asserts target is T & { readonly carBytes: Uint8Array } {
@@ -2465,16 +2480,47 @@ export function checkSnapshotBudget(budget: PayloadBudget, bytes: number, quads:
   if (quads > budget.maxQuads) bad('limit-exceeded', `maxQuads (${budget.maxQuads})`);
 }
 
+// Validate each RDF term even when a private request only needs the count.
+// Rows requested later are decoded from the current request's verified bytes.
+function verifyQuadBlock(cid: string, bytes: Uint8Array, budget: PayloadBudget, retain: boolean) {
+  const rows: ReturnType<typeof normalizeQuad>[] = [];
+  let count: number | undefined;
+  const entry = verifyWritableBlock(cid, bytes, {
+    field: 'quads',
+    checkLength(length) {
+      checkSnapshotBudget(budget, 0, length);
+      count = length;
+    },
+    visit(value) {
+      const quad = normalizeQuad(fromDagCborSafe(value, 2));
+      if (retain) rows.push(quad);
+    },
+  });
+  if (entry.error) bad('invalid-block', cid + ': ' + entry.error);
+  if (count === undefined) return bad('invalid-quads-block', cid);
+  return { entry, rows, count };
+}
+
+function deferQuadBlock(snapshot: object, cid: string, bytes: Uint8Array, budget: PayloadBudget) {
+  // Capture only this block, never the verifier's maps of other decoded blocks.
+  defineLazyValue(snapshot, 'quads', () => verifyQuadBlock(cid, bytes, budget, true).rows);
+}
+
+// One validation result per isolate. A CID identifies immutable bytes, never an
+// authorization decision. Retain no decrypted rows, block buffers or key material.
+let lastVerifiedQuads: { cid: string; count: number } | undefined;
+
 /**
  * Verify an IPLD DAG-CBOR ontology snapshot from a CARv1/CARv2 buffer, a Map<cid, bytes>, or [{cid, bytes}].
  * Checks CIDv1 sha2-256 digests, canonical DAG-CBOR, complete closure, bounds, schema, and provenance conformance.
  */
 export function verifyOntologySnapshot(
   blocksOrCar,
-  { expectedBasisCid = null, rootCid = null, limits: customLimits = {}, preverified = null }: {
+  { expectedBasisCid = null, rootCid = null, limits: customLimits = {}, preverified = null, reuseVerifiedQuads = false }: {
     expectedBasisCid?: string | null;
     rootCid?: string | null;
     limits?: Partial<Record<keyof typeof DEFAULT_LIMITS, number>> & Pick<ReadBudget, 'objectPayload'> & { maxOntologyFacts?: number };
+    reuseVerifiedQuads?: boolean;
     preverified?: ReadonlyMap<string, ReturnType<typeof verifyWritableBlock> & { bytes: Uint8Array; decodedSafe?: unknown }> | null;
   } = {},
 ) {
@@ -2516,24 +2562,20 @@ export function verifyOntologySnapshot(
   // Single-pass verify + decode + link extraction per block (1x SHA-256, 1x DAG-CBOR decode).
   const verifiedBlocks = new Map();
   if (!blocks.has(resolvedRoot)) bad('root-block-missing', resolvedRoot);
-  let decodedQuads: ReturnType<typeof normalizeQuad>[] | undefined;
-  const verifyEntry = (cid: string, bytes: Uint8Array, quadBudget?: PayloadBudget) => {
+  let decoded: ReturnType<typeof verifyQuadBlock> | undefined;
+  const verifyEntry = (cid: string, bytes: Uint8Array, quadBudget?: PayloadBudget, defer = false) => {
     const cached = preverified instanceof Map ? preverified.get(cid) : null;
     if (cached && cached.bytes === bytes && cached.error === null) {
       verifiedBlocks.set(cid, cached);
       return;
     }
-    // Avoid retaining all decoded Maps, safe objects and normalized RDF terms
-    // simultaneously. Keep the DAG-CBOR depth, link and schema checks intact.
-    const res = verifyWritableBlock(cid, bytes, quadBudget ? {
-      field: 'quads',
-      checkLength(length) {
-        checkSnapshotBudget(quadBudget, 0, length);
-        decodedQuads = [];
-      },
-      visit(value) { decodedQuads!.push(normalizeQuad(fromDagCborSafe(value, 2))); },
-    } : undefined);
-    if (res.error) bad('invalid-block', `${cid}: ${res.error}`);
+    if (quadBudget) {
+      decoded = verifyQuadBlock(cid, bytes, quadBudget, !defer);
+      verifiedBlocks.set(cid, decoded.entry);
+      return;
+    }
+    const res = verifyWritableBlock(cid, bytes);
+    if (res.error) bad('invalid-block', cid + ': ' + res.error);
     verifiedBlocks.set(cid, res);
   };
   // Verify the root first even if the CAR lists its children before it.
@@ -2561,8 +2603,19 @@ export function verifyOntologySnapshot(
     const maximum = budget === limits ? limits.maxBytes : totalBytes + (budget.framingBytes ?? 0);
     if (carLength > maximum) bad('limit-exceeded', `maxBytes (${maximum})`);
   }
+  // Only decrypted CAR readers opt in. Never accept a validation result from
+  // caller-supplied preverified entries or apply it to another block role.
+  const reusable = reuseVerifiedQuads && carLength > 0 && !preverified && budget !== limits
+    && quadsCid !== resolvedRoot && Object.values(links.children).filter(cid => cid === quadsCid).length === 1;
+  const prior = reusable && lastVerifiedQuads?.cid === quadsCid ? lastVerifiedQuads : undefined;
   for (const [cid, bytes] of blocks) {
-    if (cid !== resolvedRoot) verifyEntry(cid, bytes, cid === quadsCid ? budget : undefined);
+    if (cid === resolvedRoot) continue;
+    if (prior && cid === prior.cid) {
+      if (!verifyBlock(cid, bytes)) bad('invalid-block', cid + ': bytes-do-not-hash-to-cid');
+      checkSnapshotBudget(budget, totalBytes, prior.count);
+      continue;
+    }
+    verifyEntry(cid, bytes, cid === quadsCid ? budget : undefined, reusable);
   }
   const expectedChildCids = new Set([resolvedRoot, ...Object.values(links.children)]);
   for (const needed of expectedChildCids) {
@@ -2580,6 +2633,7 @@ export function verifyOntologySnapshot(
       if (cid === parentBasisCid) continue;
       bad('closure-incomplete', cid);
     }
+    if (cid === prior?.cid) continue; // Previously verified to contain no outgoing links.
     const entry = verifiedBlocks.get(cid);
     const links = entry?.codec === CODEC_DAG_CBOR
       ? linksFromDagCborRaw(cid, entry.links)
@@ -2622,12 +2676,16 @@ export function verifyOntologySnapshot(
     }
   }
 
-  const quadsDoc = fromDagCborSafe(verifiedBlocks.get(quadsCid).value);
-  if (quadsDoc?.schema !== ONTOLOGY_QUADS_SCHEMA || quadsDoc.version !== 1 || !Array.isArray(quadsDoc.quads)) {
-    bad('invalid-quads-block', quadsCid);
+  let quads: ReturnType<typeof normalizeQuad>[] = [];
+  if (!prior) {
+    const quadsDoc = fromDagCborSafe(verifiedBlocks.get(quadsCid).value);
+    if (quadsDoc?.schema !== ONTOLOGY_QUADS_SCHEMA || quadsDoc.version !== 1 || !Array.isArray(quadsDoc.quads)) {
+      bad('invalid-quads-block', quadsCid);
+    }
+    checkSnapshotBudget(budget, totalBytes, quadsDoc.quads.length);
+    quads = decoded?.rows ?? quadsDoc.quads.map(normalizeQuad);
   }
-  checkSnapshotBudget(budget, totalBytes, quadsDoc.quads.length);
-  const quads = decodedQuads ?? quadsDoc.quads.map(normalizeQuad);
+  const quadCount = prior?.count ?? decoded?.count ?? quads.length;
 
   const joinsDoc = fromDagCborSafe(verifiedBlocks.get(joinsCid).value);
   if (joinsDoc?.schema !== ONTOLOGY_JOINS_SCHEMA || joinsDoc.version !== 1 || !Array.isArray(joinsDoc.joinMappings)) {
@@ -2735,12 +2793,17 @@ export function verifyOntologySnapshot(
       objectTypes: registry.objectTypes.length,
       connectors: registry.connectors.length,
       facts: factsDoc.facts.length,
-      quads: quads.length,
+      quads: quadCount,
       joins: joinMappings.length,
     },
   };
+  if (reusable) deferQuadBlock(snapshot, quadsCid, blocks.get(quadsCid), budget);
   defineLazyCarBytes(snapshot, resolvedRoot, blockList);
-  return Object.assign(snapshot, { tables: projectTables(snapshot, { maxJoinedRows: limits.maxJoinedRows }) });
+  const tables = projectTables(snapshot, { maxJoinedRows: limits.maxJoinedRows, deferQuadRows: reusable });
+  if (reusable && !prior && verifiedBlocks.get(quadsCid).links?.length === 0) {
+    lastVerifiedQuads = { cid: quadsCid, count: quadCount };
+  }
+  return Object.assign(snapshot, { tables });
 }
 
 /**

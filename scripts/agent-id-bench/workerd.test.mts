@@ -150,7 +150,36 @@ test('official SDKs read encrypted private Ontology CARs without publishing thei
   }, b2);
   t.after(() => mf.dispose());
   const fetcher: typeof fetch = (input, init) => mf.dispatchFetch(input, init);
-  await assertPrivateCarRoutes(fetcher, fixture, await issue(carReader.clientId), await issue('other-app'));
+  const reader = await issue(carReader.clientId);
+  await assertPrivateCarRoutes(fetcher, fixture, reader, await issue('other-app'));
+
+  const origin = 'https://yataverse.com';
+  const platform = createPlatformClient(origin, async () => reader, undefined, fetcher);
+  const query = async () => {
+    const stream = await SqlQueries.executeOntology(platform, {
+      ontologyIdentifier: fixture.ontologyRid, query: 'SELECT COUNT(*) AS total FROM ontology_quads',
+    }, { preview: true });
+    return Number(decodeArrowIpcStream(new Uint8Array(await stream.arrayBuffer())).rows[0].total);
+  };
+  assert.equal(await query(), fixture.snapshot.stats.quads);
+  const unavailable = async () => {
+    // Observe a single failed read without SDK retries.
+    const response = await fetcher(origin + '/api/v2/sqlQueries/executeOntology?preview=true', {
+      method: 'POST', headers: { authorization: 'Bearer ' + reader, 'content-type': 'application/json' },
+      body: JSON.stringify({ ontologyIdentifier: fixture.ontologyRid, query: 'SELECT COUNT(*) AS total FROM ontology_quads' }),
+    });
+    assert.equal(response.status, 503);
+    assert.partialDeepStrictEqual(await response.json(), { errorName: 'SnapshotUnavailable' });
+  };
+  const key = '/bucket/ipld/' + fixture.storeKey;
+  b2.objects.delete(key);
+  await unavailable();
+  const damaged = Uint8Array.from(fixture.encrypted);
+  damaged[damaged.length - 8] ^= 1;
+  b2.objects.set(key, damaged);
+  await unavailable();
+  b2.objects.set(key, fixture.encrypted);
+  assert.equal(await query(), fixture.snapshot.stats.quads);
 });
 
 test('official SDKs read only granted rows and cells of a private CAR through workerd', { timeout: 15000 }, async t => {

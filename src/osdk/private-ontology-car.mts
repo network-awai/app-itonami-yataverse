@@ -33,5 +33,7 @@ export async function openPrivateOntologyCar(envelope: Uint8Array, ontologyRid: 
   if (protectedHeader.typ !== contentType || protectedHeader.ontologyRid !== ontologyRid || protectedHeader.basisCid !== basisCid) {
     throw new Error('Private Ontology CAR identity mismatch');
   }
-  return verifyOntologySnapshot(plaintext, { expectedBasisCid: basisCid, limits });
+  return verifyOntologySnapshot(plaintext, {
+    expectedBasisCid: basisCid, limits, reuseVerifiedQuads: Boolean(limits?.objectPayload),
+  });
 }
