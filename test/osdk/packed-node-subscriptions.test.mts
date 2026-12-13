@@ -45,7 +45,7 @@ test('the packed browser adapter and Node preload work with installed SDK builds
   assert.equal(Object.keys(result.metafile.inputs).length, 1);
   assert.deepEqual(Object.values(result.metafile.outputs)[0].imports, []);
   await access(join(installed, 'interface-subscriptions.d.ts'));
-  const { withInterfaceSubscriptions } = await import(pathToFileURL(join(installed, 'interface-subscriptions.js')).href);
+  const { withInterfaceSubscriptions, withCheckedInterfaces } = await import(pathToFileURL(join(installed, 'interface-subscriptions.js')).href);
   const model = deleteProbe();
   const token = randomBytes(32).toString('base64url');
   const part = { type: 'interface', apiName: 'ops.test.Part' } as const;
@@ -63,7 +63,10 @@ test('the packed browser adapter and Node preload work with installed SDK builds
   for (const pkg of ['osdk-client-295', '@osdk/client', 'osdk-client-2105']) {
     const sdk = await import(pkg);
     const original = sdk.createClient(server.url, model.rid, async () => token);
-    const client = withInterfaceSubscriptions(original);
+    const client = withCheckedInterfaces(original, {
+      interfaceTypes: { [part.apiName]: { apiName: part.apiName, properties: { 'ops.test.quantity': {}, 'ops.test.name': {}, key: {} } } },
+    });
+    assert.ok(sdk.isObjectSet(withInterfaceSubscriptions(original)(part)));
     const base = client(part);
     const filtered = base.where({ name: 'Label' });
     assert.ok(sdk.isObjectSet(filtered));
