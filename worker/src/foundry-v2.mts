@@ -434,7 +434,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const sourceReadScope = mediaToken === null ? MEDIA_SET_READ_SCOPE : readScope;
   const savedSqlScope = sqlExecute || sqlCancel ? ONTOLOGY_SQL_EXECUTE_SCOPE
     : sqlStatus || sqlResults ? SAVED_SQL_READ_SCOPE : undefined;
-  const requiredScopes = mediaUpload ? [readScope, writeScope] : mediaTransform ? (startTransform || mediaToken !== null ? [sourceReadScope, MEDIA_TRANSFORM_SCOPE] : [MEDIA_TRANSFORM_SCOPE])
+  // Temporary sets persist an encrypted query definition, even when the input is read-only.
+  const requiredScopes = mediaUpload || createTemporary ? [readScope, writeScope]
+    : mediaTransform ? (startTransform || mediaToken !== null ? [sourceReadScope, MEDIA_TRANSFORM_SCOPE] : [MEDIA_TRANSFORM_SCOPE])
     : lms ? [LMS_EXECUTE_SCOPE]
     : adminRoute ? [ADMIN_READ_SCOPE]
     : studio ? [aipStudioScope(studio)]
@@ -1173,12 +1175,6 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     }
   }
   if (objectSetRoute) {
-    // Creation stores an encrypted query definition and requires the same scopes as Foundry.
-    if (createTemporary && !scopes.includes(writeScope)) {
-      return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
-        'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope} ${writeScope}"`,
-      });
-    }
     const sets = workerTemporaryObjectSets(openStore, env.FOUNDRY_TEMPORARY_OBJECT_SET_KEY, readCapped,
       claims.sub, androidOntology?.catalog.model.rid ?? ontology.rid, now, requestClient);
     try {

@@ -16,7 +16,7 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, StandardFonts, d
 import { decode as decodePng, encode as encodePng } from 'fast-png';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
   __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
-import type { GeotimeSeriesProperty, ObjectTypeDefinition, TimeSeriesProperty } from '@osdk/api';
+import type { GeotimeSeriesProperty, ObjectTypeDefinition, QueryDefinition, TimeSeriesProperty } from '@osdk/api';
 import { assertSubscriptionReplay } from '../../test/foundry/subscription-replay.mts';
 import { assertLinkRefresh, childIds, largeParent } from '../../test/foundry/link-refresh.mts';
 import { createObjectClient } from '../../src/osdk/object-client.mts';
@@ -2851,7 +2851,8 @@ test('Worker runs the official WriteableClient inside an authorized staged Actio
   const fetcher: typeof fetch = (input, init) => mf.dispatchFetch(input, init);
   const client = (token: string) => createClient('https://yataverse.com', ontology, async () => token, undefined, fetcher);
   const main = client(bearer);
-  const query = { type: 'query', apiName: 'readStagedChildren' } as const;
+  type ReadChildren = (input: Record<string, never>) => Promise<Array<{ id: string; label: string }>>;
+  const query: QueryDefinition<ReadChildren> = { type: 'query', apiName: 'readStagedChildren' };
   const streamUrl = 'https://yataverse.com/api/v2/functions/queries/readStagedChildren/streamingExecute?preview=true';
   const stream = (token: string, suffix = '') => fetcher(streamUrl + suffix, {
     method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
@@ -2887,6 +2888,28 @@ test('Worker runs the official WriteableClient inside an authorized staged Actio
   assert.equal((await noScope.json()).errorName, 'StreamingExecuteQueryPermissionDenied');
   assert.match(noScope.headers.get('www-authenticate'), /scope="api:functions-execute"/);
   const functionOnly = await jwt(writer, 'api:functions-execute');
+  // Separate denial of the metadata request from denial after the definition has been cached.
+  const queryDenied = { statusCode: 403, errorName: 'PermissionDenied' };
+  await assert.rejects(client(functionOnly).fetchMetadata(query), queryDenied);
+  let queryToken = readOnly;
+  const deniedPaths: string[] = [];
+  const scopedQuery = createClient('https://yataverse.com', ontology, async () => queryToken, undefined, async (input, init) => {
+    const response = await fetcher(input, init);
+    if (response.status === 403) deniedPaths.push(new URL(input instanceof Request ? input.url : String(input)).pathname);
+    return response;
+  });
+  await scopedQuery.fetchMetadata(query);
+  const streamAttempt = scopedQuery(streamingFunction).executeStreamingFunction(query, {});
+  await assert.rejects(streamAttempt[Symbol.asyncIterator]().next(),
+    { statusCode: 403, errorName: 'StreamingExecuteQueryPermissionDenied', parameters: { queryApiName: query.apiName } });
+  queryToken = functionOnly;
+  await assert.rejects(scopedQuery(query).executeFunction({}), queryDenied);
+  assert.deepEqual(deniedPaths, [
+    new URL(streamUrl).pathname,
+    `/api/v2/ontologies/${ontology}/queries/${query.apiName}/execute`,
+  ]);
+  queryToken = readOnly;
+  assert.deepEqual(await scopedQuery(query).executeFunction({}), [{ id: 'old', label: 'before' }, { id: 'other', label: 'unrelated' }]);
   await assert.rejects(searchActionTypes(actionClient(functionOnly), ontology, search, preview),
     { statusCode: 403, errorName: 'PermissionDenied' });
   const direct = await stream(functionOnly);
@@ -2919,7 +2942,7 @@ test('Worker runs the official WriteableClient inside an authorized staged Actio
   const branch = createClient('https://yataverse.com', ontology, async () => bearer,
     { UNSTABLE_DO_NOT_USE_BRANCH: functionBranchRid }, fetcher);
   const expectedBranch = [{ id: 'old', label: 'before' }, { id: 'other', label: 'branch only' }];
-  assert.deepEqual(await branch(query as any).executeFunction({}), expectedBranch);
+  assert.deepEqual(await branch(query).executeFunction({}), expectedBranch);
   assert.deepEqual(await Array.fromAsync(branch(streamingFunction).executeStreamingFunction(query, {})), expectedBranch);
   await assert.rejects(client(delegated)(staged).applyAction({ mode: 'commit' }), { statusCode: 403 });
   const browser = await fetcher('https://yataverse.com/api/v2/ontologies/yataverse/actions/stage-children/apply', {
@@ -5395,9 +5418,13 @@ test('official SDK reads and streams time series across approved Worker CAR publ
   await assert.rejects(labStation.temperature.getFirstPoint(), scopeDenied);
   await assert.rejects(labStation.temperature.getLastPoint(), scopeDenied);
   await assert.rejects(labStation.track.getLatestValue(), scopeDenied);
+  await assert.rejects(labStation.temperature.getAllPoints(), scopeDenied);
+  await assert.rejects(labStation.track.getAllValues(), scopeDenied);
   seriesToken = read;
   assert.deepEqual(await labStation.temperature.getFirstPoint(), records[1].points[0]);
   assert.equal(await labStation.track.getLatestValue(), undefined);
+  assert.deepEqual(await labStation.temperature.getAllPoints(), records[1].points);
+  assert.deepEqual(await labStation.track.getAllValues(), []);
   assert.deepEqual(await labStation.temperature.getLastPoint(), records[1].points[0]);
 
   const root = `${host}/api/v2/ontologies/${ontology}`;
@@ -7967,6 +7994,29 @@ test('official Object Set projections and modifiers preserve typed identities an
     return fetcher(input, init);
   });
   const parentType: ObjectTypeDefinition = { type: 'object', apiName: 'Parent' };
+  // Use the very same set throughout. A rejected creation must never persist its definition.
+  const writeOnly = await issue('api:ontologies-write');
+  let credential = read;
+  const scoped = createClient(host, ontology, async () => credential, undefined, fetcher);
+  const parents = scoped(parentType);
+  const count = () => parents.aggregate({ $select: { $count: 'unordered' } });
+  const temporary = () => createAndFetchTempObjectSetRid(scoped, parents);
+  const denied = { statusCode: 403, errorName: 'PermissionDenied' };
+  assert.equal((await count()).$count, 1001);
+  const before = b2.calls.put;
+  await assert.rejects(temporary(), denied);
+  credential = writeOnly;
+  await assert.rejects(temporary(), denied);
+  await assert.rejects(count(), denied);
+  const linksAttempt = parents.experimental_asyncIterLinks(['children']);
+  await assert.rejects(linksAttempt[Symbol.asyncIterator]().next(), denied);
+  assert.equal(b2.calls.put, before);
+  credential = write;
+  const savedRid = await temporary();
+  assert.equal(b2.calls.put, before + 1);
+  credential = read;
+  assert.deepEqual(await sets.get(platform(read), ontology, savedRid, preview), parent);
+  assert.equal((await count()).$count, 1001);
   const edges = [];
   for await (const edge of client(parentType).experimental_asyncIterLinks(['children'])) edges.push(edge);
   assert.equal(pages, 2);

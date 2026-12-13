@@ -1965,9 +1965,15 @@ test('Worker creates encrypted temporary sets and resolves them for the same OAu
   const type = { type: 'object', apiName: 'AndroidReleaseStage' } as const;
   const baseSet = { type: 'base', objectType: type.apiName };
   const endpoint = 'https://yataverse.com';
-  const missingWrite = await dispatch(request('createTemporary?preview=true', readToken, baseSet));
-  assert.equal(missingWrite.status, 403);
-  assert.match(missingWrite.headers.get('www-authenticate')!, /api:ontologies-write/);
+  const writeOnly = await token({ scope: 'api:ontologies-write' });
+  for (const credential of [readToken, writeOnly]) {
+    const response = await dispatch(request('createTemporary?preview=true', credential, baseSet));
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).errorName, 'PermissionDenied');
+    assert.equal(response.headers.get('www-authenticate'),
+      'Bearer error="insufficient_scope", scope="api:ontologies-read api:ontologies-write"');
+  }
+  assert.equal(store.log.filter(entry => entry.method === 'PUT').length, 0);
   assert.equal((await dispatch(request('createTemporary?preview=false', writeToken, baseSet))).status, 400);
   assert.equal((await dispatch(request('createTemporary', writeToken, baseSet), {
     ...bindings, FOUNDRY_TEMPORARY_OBJECT_SET_KEY: '',
