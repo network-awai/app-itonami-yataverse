@@ -16,7 +16,7 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, StandardFonts, d
 import { decode as decodePng, encode as encodePng } from 'fast-png';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks,
   __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions } from '@osdk/api/unstable';
-import type { GeotimeSeriesProperty, ObjectTypeDefinition, QueryDefinition, TimeSeriesProperty } from '@osdk/api';
+import type { Attachment, AttachmentUpload, GeotimeSeriesProperty, ObjectTypeDefinition, QueryDefinition, TimeSeriesProperty } from '@osdk/api';
 import { assertSubscriptionReplay } from '../../test/foundry/subscription-replay.mts';
 import { assertLinkRefresh, childIds, largeParent } from '../../test/foundry/link-refresh.mts';
 import { createObjectClient } from '../../src/osdk/object-client.mts';
@@ -4951,10 +4951,22 @@ test('official SDK uploads private attachments through Worker Actions and reopen
   assert.deepEqual(new Uint8Array(await (await raw(attachments + pendingRid + '/content', writer)).arrayBuffer()), bytes);
 
   const requests: string[] = [];
-  const sdk = (credential: string) => createClient(base, ontology, async () => credential, undefined, (input, init) => {
-    requests.push(new URL(input instanceof Request ? input.url : input).pathname);
-    return mf.dispatchFetch(input, init);
-  });
+  const sdk = (credential: string | (() => string)) => createClient(base, ontology,
+    async () => typeof credential === 'string' ? credential : credential(), undefined, (input, init) => {
+      requests.push(new URL(input instanceof Request ? input.url : input).pathname);
+      return mf.dispatchFetch(input, init);
+    });
+  const denied = { statusCode: 403, errorName: 'PermissionDenied' };
+  const puts = b2.calls.put;
+  const uploadAction = sdk(reader)(add) as { applyAction(args: { id: string; document: AttachmentUpload }): Promise<unknown> };
+  await assert.rejects(uploadAction.applyAction({
+    id: 'blocked', document: createAttachmentUpload(new Blob([bytes]), 'blocked.bin'),
+  }), denied);
+  assert.ok(requests.includes(attachments + 'upload'));
+  assert.ok(!requests.includes(action + '/apply'));
+  assert.equal(b2.calls.put, puts);
+  requests.length = 0;
+
   const large = new Uint8Array(8 * 1024 * 1024 + 33);
   large.set(bytes);
   large.set(bytes, large.length - bytes.length);
@@ -4964,6 +4976,14 @@ test('official SDK uploads private attachments through Worker Actions and reopen
   });
   assert.deepEqual(requests.filter(path => path === attachments + 'upload' || path === action + '/apply').sort(),
     [attachments + 'upload', attachments + 'upload', action + '/apply'].sort());
+  let grant = writer;
+  const { document: attachment } = await sdk(() => grant)(item).fetchOne('uploaded') as unknown as { document: Attachment };
+  grant = writerUpload;
+  await assert.rejects(attachment.fetchMetadata(), denied);
+  await assert.rejects(attachment.fetchContents(), denied);
+  grant = writer;
+  assert.equal((await attachment.fetchMetadata()).filename, '報告.pdf');
+
   const report = await sdk(reader)(item).fetchOne('uploaded');
   assert.equal((await report.document.fetchMetadata()).filename, '報告.pdf');
   const largeResponse = await report.document.fetchContents();
@@ -5843,12 +5863,31 @@ test('official OSDK creates and resumes persisted Agent sessions and sends event
   assert.equal(startError.errorName, 'CreateAgentSessionFailed');
   assert.deepEqual(startError.parameters, { ontology, agentApiName: agent.apiName, agentVersion: agent.version });
 
+  const writeOnly = await issue(carReader, 'api:agents-write');
+  const denied = (errorName: string) => ({ statusCode: 403, errorName });
+  await assert.rejects(sdk(writeOnly).experimental_createSession({ name: 'blocked' }),
+    denied('GetAgentDefinitionVersionPermissionDenied'));
+  await assert.rejects(sdk(readScope).experimental_createSession({ name: 'blocked' }),
+    denied('CreateAgentSessionPermissionDenied'));
+
   const created = await sdk(token).experimental_createSession({ name: 'private test name' });
   assert.match(created.id, /^[a-f0-9-]{36}$/);
   const stateOptions = { $pollIntervalMs: 5, $timeoutMs: 1500 };
   const first = await created.experimental_getState(stateOptions);
   assert.deepEqual(first.agentState.data, { name: 'private test name', count: 0 });
   await created.experimental_sendEvent({ add: 2 }, stateOptions);
+  await assert.rejects(sdk(writeOnly).experimental_getSession(created.id), denied('GetSessionPermissionDenied'));
+  await assert.rejects(sdk(other).experimental_getSession(created.id),
+    { statusCode: 404, errorName: 'AgentSessionNotFound' });
+  let access = readScope;
+  const handle = await createClient(origin, ontology, async () => access, undefined, fetcher)(agent)
+    .experimental_getSession(created.id);
+  await assert.rejects(handle.experimental_sendEvent({ add: 100 }, stateOptions), denied('SendEventPermissionDenied'));
+  // A session handle must use the current grant on every request.
+  access = writeOnly;
+  await assert.rejects(handle.experimental_getState(stateOptions), denied('GetSessionStatePermissionDenied'));
+  access = readScope;
+  assert.deepEqual((await handle.experimental_getState(stateOptions)).agentState.data, { name: 'private test name', count: 2 });
   const second = await created.experimental_getState(stateOptions);
   assert.deepEqual(second.agentState.data, { name: 'private test name', count: 2 });
   assert.deepEqual(second.contextItems, { last: { type: 'increment', data: 2 } });
