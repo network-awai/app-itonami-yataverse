@@ -27,7 +27,7 @@ test('the packed browser adapter and Node preload work with installed SDK builds
   await mkdir(join(stage, 'worker/src'), { recursive: true });
   for (const name of ['package.json', '.gitignore', 'scripts/prepare-foundry-codecs.mts',
     'interface-subscriptions.d.ts', 'src/osdk/interface-subscriptions.mts', 'src/osdk/interface-field.mts',
-    'src/osdk/node-subscriptions.mts', 'src/osdk/subscription-connection.mts']) {
+    'src/osdk/node-bulk-links.mts', 'src/osdk/node-subscriptions.mts', 'src/osdk/subscription-connection.mts']) {
     await cp(join(root, name), join(stage, name));
   }
   await symlink(join(root, 'node_modules'), join(stage, 'node_modules'), 'dir');
@@ -96,7 +96,8 @@ test('the packed browser adapter and Node preload work with installed SDK builds
 
   // Resolve the bare package name from a consumer, with no TypeScript loader.
   const entry = '@kotoba-lang/yataverse/node-subscriptions.js';
-  await run(process.execPath, ['--no-experimental-strip-types', '--import', entry, '--input-type=module', '--eval', `
+  await run(process.execPath, ['--no-experimental-strip-types', '--import', entry,
+    '--import', '@kotoba-lang/yataverse/node-bulk-links.js', '--input-type=module', '--eval', `
     import assert from 'node:assert/strict';
     import { createRequire } from 'node:module';
     import { createClient } from '@osdk/client';

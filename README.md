@@ -699,6 +699,27 @@ It does not change the server, credentials or previously loaded transports. Bund
 may bypass the Node loader. To avoid a process-wide hook, wait for the first successful
 subscription before starting another on the same connection.
 
+### Reading bulk links from multiple Node clients
+
+The experimental `getBulkLinks` in `@osdk/client` 2.95.0, 2.96.0 and 2.105.0
+can reuse the first client's ontology list. A second client can fail with
+`ontology should be loaded` before it contacts its own metadata service.
+For multiple origins or credentials, create a separate client for each and
+optionally start Node 22.18+ with the bulk link preload before importing the SDK.
+
+```console
+node --import @kotoba-lang/yataverse/node-bulk-links.js app.js
+```
+
+From a checkout use `--import ./src/osdk/node-bulk-links.mts`. This opt-in
+loader changes the version lookup in memory for all matching ESM and CommonJS
+copies in the process. Each client fetches its own list and retains the SDK's
+per-client memoization. Create a new client when changing identity. The loader
+checks the package name, version and module digest. Other builds, previously
+loaded modules, browser bundles and installed files are unchanged. For those
+builds, use separate processes or read links from a filtered object set with
+`experimental_asyncIterLinks` when its result shape fits.
+
 ## Test
 
 The [CI workflow](.github/workflows/ci-node22-24.yml) runs the full suite on
