@@ -892,7 +892,7 @@ test('packed RDF streams a multi-frame term and verifies the final frame before 
   const options = { limits, reuseVerifiedQuads: true };
   const valid = verifyOntologySnapshot(source.carBytes, options);
   assert.deepEqual(valid.quads, baseline.quads);
-  function changed(mode: 'tail' | 'hash' | 'row' | 'links' | 'length') {
+  function changed(mode: 'tail' | 'hash' | 'row' | 'links' | 'length' | 'short' | 'oversize') {
     const doc = decodeDagCbor(source.blocks.get(source.blockCids.quads)).value;
     const root = decodeDagCbor(source.blocks.get(source.basisCid)).value;
     assert.ok(doc instanceof Map && root instanceof Map);
@@ -900,6 +900,8 @@ test('packed RDF streams a multi-frame term and verifies the final frame before 
     assert.ok(frames.length >= 3);
     if (mode === 'tail') frames[frames.length - 1] = new Uint8Array([255]);
     if (mode === 'length') doc.set('size', doc.get('size') + 1n);
+    if (mode === 'short') doc.set('size', doc.get('size') - 1n);
+    if (mode === 'oversize') frames[0] = deflateRawSync(new Uint8Array(1024 * 1024 + 1));
     if (mode === 'hash') doc.set('contentCid', baseline.blockCids.facts);
     if (mode === 'row' || mode === 'links') {
       const inner = decodeDagCbor(baseline.blocks.get(baseline.blockCids.quads)).value;
@@ -924,7 +926,7 @@ test('packed RDF streams a multi-frame term and verifies the final frame before 
       ...source.blockList.filter(b => b.cid !== source.basisCid && b.cid !== source.blockCids.quads),
     ]);
   }
-  for (const mode of ['tail', 'hash', 'row', 'links', 'length'] as const) {
+  for (const mode of ['tail', 'hash', 'row', 'links', 'length', 'short', 'oversize'] as const) {
     const bad = changed(mode);
     for (let i = 0; i < 2; i++) assert.throws(() => verifyOntologySnapshot(bad, options), /invalid-quad/);
   }

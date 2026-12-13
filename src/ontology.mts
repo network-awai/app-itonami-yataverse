@@ -2591,7 +2591,10 @@ function unpackQuadBlock(value: unknown, budget: PayloadBudget) {
       const frame = frames[index++];
       if (!(frame instanceof Uint8Array)) throw new OntologyError('invalid-quads-block', 'expected compressed bytes');
       try {
-        const decoded = inflateRawSync(frame, { maxOutputLength: expected });
+        // workerd can reject a valid partial frame when the zlib ceiling
+        // equals its exact length (e.g. 339,769 bytes). Bound inflation to
+        // one frame, then require the exact declared size before hashing.
+        const decoded = inflateRawSync(frame, { maxOutputLength: QUAD_FRAME_BYTES });
         if (decoded.length !== expected) throw new Error('incorrect frame size');
         hash.update(decoded);
         return decoded;
