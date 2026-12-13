@@ -49,42 +49,54 @@ function subscriptionModule(parent: string): boolean {
 // the original SDK from the same directory with its own dependency graph.
 const originals = new Map<string, string>();
 const adapter = new URL('./subscription-connection.mts', import.meta.url);
+function originalUrl(url: string) {
+  return url.replace(/\/(?:index|internal)\.(c?js)$/, '/yataverse-original.$1');
+}
+
 function lifecycleFacade(url: string) {
-  const cjs = url.endsWith('/build/cjs/index.cjs');
-  if (!cjs && !url.endsWith('/build/esm/index.js')) return;
   if (!url.startsWith('file:')) return;
+  const entry = /\/build\/(?:cjs|esm)\/(index|public\/internal)\.(c?js)$/.exec(url);
+  if (!entry) return;
+  const internal = entry[1] === 'public/internal';
   try {
-    const pkg = JSON.parse(readFileSync(new URL('../../package.json', url), 'utf8'));
+    const manifest = new URL(internal ? '../../../package.json' : '../../package.json', url);
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
     if (pkg.name !== '@osdk/client' || pkg.version !== '2.105.0') return;
   } catch {
     return;
   }
-  if (cjs) {
+  // The hydration functions return a set directly, bypassing client(type).
+  // Wrap the functions so their return values keep the SDK's set identity.
+  const wrappers = internal ? [
+    ['hydrateObjectSetFromRid', 'withSubscriptionLifecycle(sdk.hydrateObjectSetFromRid)'],
+    ['hydrateObjectSetFromObjectRids', 'withSubscriptionLifecycle(sdk.hydrateObjectSetFromObjectRids)'],
+  ] : [
+    ['createClient', '(...args) => withSubscriptionLifecycle(sdk.createClient(...args))'],
+    ['withScenario', '(...args) => withSubscriptionLifecycle(sdk.withScenario(...args))'],
+    ['createScenario', 'async (...args) => withSubscriptionLifecycle(await sdk.createScenario(...args))'],
+  ];
+  if (entry[2] === 'cjs') {
+    const overrides = wrappers.map(([key, value]) =>
+      `properties.${key} = { enumerable: true, value: ${value} };`).join('\n');
     return {
       format: 'commonjs',
       source: `
         const sdk = require('yataverse:original-client');
         const { withSubscriptionLifecycle } = require(${JSON.stringify(fileURLToPath(adapter))});
         const properties = Object.getOwnPropertyDescriptors(sdk);
-        for (const key of ['createClient', 'withScenario']) {
-          properties[key] = { enumerable: true, value: (...args) => withSubscriptionLifecycle(sdk[key](...args)) };
-        }
-        properties.createScenario = {
-          enumerable: true, value: async (...args) => withSubscriptionLifecycle(await sdk.createScenario(...args)),
-        };
+        ${overrides}
         module.exports = Object.defineProperties({}, properties);
       `,
     };
   }
+  const exports = wrappers.map(([key, value]) => `export const ${key} = ${value};`).join('\n');
   return {
     format: 'module',
     source: `
       export * from 'yataverse:original-client';
       import * as sdk from 'yataverse:original-client';
       import { withSubscriptionLifecycle } from ${JSON.stringify(adapter.href)};
-      export const createClient = (...args) => withSubscriptionLifecycle(sdk.createClient(...args));
-      export const withScenario = (...args) => withSubscriptionLifecycle(sdk.withScenario(...args));
-      export const createScenario = async (...args) => withSubscriptionLifecycle(await sdk.createScenario(...args));
+      ${exports}
     `,
   };
 }
@@ -95,7 +107,7 @@ registerHooks({
       return { shortCircuit: true, url: import.meta.url };
     }
     if (name === 'yataverse:original-client' && context.parentURL) {
-      const url = context.parentURL.replace(/\/index\.(c?js)$/, '/yataverse-original.$1');
+      const url = originalUrl(context.parentURL);
       if (originals.get(url) === context.parentURL) return { shortCircuit: true, url };
     }
     return next(name, context);
@@ -105,7 +117,7 @@ registerHooks({
     if (original) return next(original, context);
     const facade = lifecycleFacade(url);
     if (!facade) return next(url, context);
-    originals.set(url.replace(/\/index\.(c?js)$/, '/yataverse-original.$1'), url);
+    originals.set(originalUrl(url), url);
     return { shortCircuit: true, ...facade };
   },
 });

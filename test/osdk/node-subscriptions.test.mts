@@ -12,6 +12,7 @@ import {
   __EXPERIMENTAL__NOT_SUPPORTED_YET__linkSubscriptions as links,
   __EXPERIMENTAL__NOT_SUPPORTED_YET__subscribeToNoTypeObjectSet as untyped,
 } from '@osdk/api/unstable';
+import { objectRid } from '../../src/osdk/query.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { watchItem } from '../foundry/object-client.mts';
 import { deleteProbe } from './load.mts';
@@ -199,6 +200,66 @@ for (const [format, sdk] of [
     assert.deepEqual(log, ['error', 1006, true, 'open', 'ready']);
     assert.deepEqual(sockets, ['streamSubscriptions']);
   });
+
+  for (const source of ['set RID', 'object RIDs'] as const) {
+    test(format + ' restores ' + source + ' subscriptions after rejection with the original filter', { timeout: 10000 }, async t => {
+      const { server, model, store, token, sockets } = await fixture(t);
+      let credential = token;
+      const client = sdk.createClient(server.url, model.rid, async () => credential);
+      const internal = format === 'ESM'
+        ? await import('osdk-client-2105/internal')
+        : require('osdk-client-2105/internal') as typeof import('osdk-client-2105/internal');
+      const entry = format === 'ESM'
+        ? new URL(import.meta.resolve('osdk-client-2105/internal'))
+        : require.resolve('osdk-client-2105/internal');
+      assert.ok(existsSync(entry));
+      store.commit(['inside', 'outside'].map(itemId => ({
+        type: 'addObject' as const, objectType: 'ProbeItem', row: { itemId, parentId: 'p', label: itemId, weight: 1 },
+      })));
+      const selected = client(probe).where({ itemId: { $eq: 'inside' } });
+      const restored = source === 'set RID'
+        ? internal.hydrateObjectSetFromRid(client, probe, await internal.createAndFetchTempObjectSetRid(client, selected))
+        : internal.hydrateObjectSetFromObjectRids(client, probe, [objectRid(model, 'ProbeItem', 'inside')]);
+      assert.ok(sdk.isObjectSet(restored));
+      const page = await restored.fetchPage();
+      assert.deepEqual(page.data.map(o => o.$primaryKey), ['inside']);
+
+      const log: unknown[] = [];
+      const failed = Promise.withResolvers<void>();
+      const ready = Promise.withResolvers<void>();
+      const changed = Promise.withResolvers<void>();
+      function watch() {
+        const sub = restored.subscribe({
+          EXPERIMENTAL__websocketLifecycleCbs: {
+            onOpen() { log.push('open'); },
+            onError() { log.push('error'); },
+            onClose(event) { log.push(event.code); },
+          },
+          onSuccessfulSubscription() { log.push('ready'); ready.resolve(); },
+          onError(event) { log.push(event.subscriptionClosed); failed.resolve(); },
+          onChange(event) { log.push(event.object.$primaryKey); changed.resolve(); },
+        });
+        t.after(() => sub.unsubscribe());
+        return sub;
+      }
+      credential = 'denied';
+      watch();
+      await failed.promise;
+      assert.deepEqual(sockets, []);
+      assert.deepEqual(log, ['error', 1006, true]);
+
+      credential = token;
+      const retry = watch();
+      await ready.promise;
+      store.commit(['outside', 'inside'].map(primaryKey => ({
+        type: 'modifyObject' as const, objectType: 'ProbeItem', primaryKey, values: { label: 'updated' },
+      })));
+      await changed.promise;
+      await retry.unsubscribe();
+      assert.deepEqual(log, ['error', 1006, true, 'open', 'ready', 'inside']);
+      assert.deepEqual(sockets, ['streamSubscriptions']);
+    });
+  }
 
   test(format + ' scenario clients keep the original scenario and suppress failed opens', { timeout: 12000 }, async t => {
     const { server, model, token, sockets } = await fixture(t);
