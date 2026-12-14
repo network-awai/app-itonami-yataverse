@@ -24,6 +24,7 @@ import {
   selectOntologyQueryVersion, selectStreamingQuery, type OntologyQuerySelection,
 } from '../../src/osdk/streaming-query.mts';
 import { remoteWebsites } from './foundry-websites.mts';
+import { widgetDenied } from '../../src/osdk/widget-releases.mts';
 import { websiteDenied, websiteMethod } from '../../src/osdk/website-versions.mts';
 import { developerRoute, developerScope, isSite, readDeveloperRelease } from '../../src/osdk/developer-releases.mts';
 import { readPublishedSdk, sdkLookup } from '../../src/osdk/sdk-packages.mts';
@@ -503,8 +504,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   // Include both OAuth scopes in the challenge even if only one is missing.
   const oauthScopes = scenarioWrite || scenarioAction || mainAction ? [readScope, writeScope] : requiredScopes;
   if (!restricted && (browserSavedSql || oauthScopes.some(scope => !scopes.includes(scope)))) {
-    if (developer && isSite(developer) && websiteMethod(developer.kind) !== 'GET') {
-      const failure = websiteDenied(developer);
+    if (developer && websiteMethod(developer.kind) !== 'GET') {
+      const failure = isSite(developer) ? websiteDenied(developer) : widgetDenied(developer);
       return error(403, failure.errorCode, failure.errorName, {
         'www-authenticate': `Bearer error="insufficient_scope", scope="${oauthScopes.join(' ')}"`,
       }, failure.parameters);

@@ -164,7 +164,7 @@ export function readDeveloperRelease(route: Route, query: URLSearchParams, raw: 
   const { issuer, subject, clientId } = caller;
   const identity = (reader: Reader) => reader?.issuer === issuer && reader.subject === subject && reader.clientId === clientId;
   if (!isSite(route) && websiteMethod(route.kind) !== 'GET') {
-    if (!clientId || !Array.isArray(config.writers)) throw widgetDenied();
+    if (!clientId || !Array.isArray(config.writers)) throw widgetDenied(route);
     // Publishing via a repository must authorize that source and the manifest's
     // destination on the same grant. A reader grant alone never permits writes.
     const readableSets = new Set(config.readers.filter(identity).flatMap(grant =>
@@ -178,7 +178,7 @@ export function readDeveloperRelease(route: Route, query: URLSearchParams, raw: 
         if (readableSets.has(id) && (id === route.rid || external)) targets.add(id);
       }
     }
-    if (!targets.size) throw widgetDenied();
+    if (!targets.size) throw widgetDenied(route);
     return developerCatalog(config)(route, query, [issuer, subject, clientId], io, targets);
   }
   const matches = (reader: Reader) => {

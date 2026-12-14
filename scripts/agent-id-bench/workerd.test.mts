@@ -9009,6 +9009,9 @@ test('widget releases require independent set and repository grants across worke
   const first = await launch();
   const missingWrite = await (await client(first, 'publisher', 'api:widgets-read'))(publish(widget), upload());
   assert.equal(missingWrite.status, 403);
+  const noPublish = await missingWrite.json();
+  assert.equal(noPublish.errorName, 'PublishReleasePermissionDenied');
+  assert.deepEqual(noPublish.parameters, { repositoryRid: widget });
   assert.match(missingWrite.headers.get('www-authenticate') ?? '', /scope="api:widgets-write"/);
   for (const scope of ['api:widgets-write', 'yataverse:widget-releases-write']) {
     const writer = await client(first, 'publisher', scope);
@@ -9019,7 +9022,11 @@ test('widget releases require independent set and repository grants across worke
     await client(first, 'repository')]) {
     assert.equal((await denied(publish(widget), upload())).status, 403);
     assert.equal((await denied(publish(repository), upload())).status, 403);
-    assert.equal((await denied(releases + '/1.0.0', { method: 'DELETE' })).status, 403);
+    const noDelete = await denied(releases + '/1.0.0%2Bbuild', { method: 'DELETE' });
+    assert.equal(noDelete.status, 403);
+    const deniedBody = await noDelete.json();
+    assert.equal(deniedBody.errorName, 'DeleteReleasePermissionDenied');
+    assert.deepEqual(deniedBody.parameters, { widgetSetRid: widget, releaseVersion: '1.0.0+build' });
   }
   const direct = await client(first, 'direct');
   assert.equal((await direct(publish(repository), upload())).status, 403);

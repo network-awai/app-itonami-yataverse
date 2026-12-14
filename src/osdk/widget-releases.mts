@@ -2,7 +2,7 @@
 // extracted, executed, or served. Only the public release descriptor is returned.
 import semver from 'semver';
 import { StoreError } from './store.mts';
-import { checkedArchive, maxArchive, type WebsiteIO } from './website-versions.mts';
+import { checkedArchive, invalidReleaseVersion, maxArchive, type WebsiteIO } from './website-versions.mts';
 
 export type WidgetRoute = {
   kind: 'releases' | 'release' | 'publishRelease' | 'deleteRelease';
@@ -26,12 +26,21 @@ export type WidgetSet = {
   managed: boolean;
 };
 
-export function widgetDenied() {
-  return new StoreError(403, 'PERMISSION_DENIED', 'WidgetReleasePermissionDenied');
+export function widgetDenied(route: WidgetRoute) {
+  // Report only identifiers from the request URL, never the target discovered in an archive.
+  if (route.kind === 'deleteRelease') {
+    let releaseVersion = route.version!;
+    try { releaseVersion = decodeURIComponent(releaseVersion); } catch { /* retain the denied URL segment */ }
+    return new StoreError(403, 'PERMISSION_DENIED', 'DeleteReleasePermissionDenied', {
+      widgetSetRid: route.rid, releaseVersion,
+    });
+  }
+  return new StoreError(403, 'PERMISSION_DENIED', 'PublishReleasePermissionDenied', { repositoryRid: route.rid });
 }
 
 function invalid(): never {
-  throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidWidgetSetManifest');
+  // Manifest contents may be private. Return the required fields without the archive contents.
+  throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidManifest', { reason: 'Malformed widget manifest', value: null });
 }
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -65,7 +74,7 @@ function manifest(data: Uint8Array | undefined, files: Set<string>, expected: st
 }
 
 function notFound(widgetSetRid: string, version: string) {
-  return new StoreError(404, 'NOT_FOUND', 'ReleaseNotFound', { widgetSetRid, version });
+  return new StoreError(404, 'NOT_FOUND', 'ReleaseNotFound', { widgetSetRid, releaseVersion: version });
 }
 
 export async function widgetOperation(route: WidgetRoute, query: URLSearchParams, sets: Map<string, WidgetSet>,
@@ -79,10 +88,10 @@ export async function widgetOperation(route: WidgetRoute, query: URLSearchParams
   let version = '';
   if (publishing) {
     if (!io || ![...sets].some(([id, set]) => set.managed && (!targets || targets.has(id))
-        && (id === rid || set.repositories.has(rid)))) throw widgetDenied();
+        && (id === rid || set.repositories.has(rid)))) throw widgetDenied(route);
     const requested = query.get('repositoryVersion');
     if (!requested || !/^\d/.test(requested) || requested !== requested.trim() || !semver.valid(requested)) {
-      throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidVersion');
+      invalidReleaseVersion(requested);
     }
     version = requested;
     if (io.contentType?.split(';')[0].trim().toLowerCase() !== 'application/octet-stream') {
@@ -99,7 +108,7 @@ export async function widgetOperation(route: WidgetRoute, query: URLSearchParams
   }
   const set = sets.get(widgetSetRid);
   if (writing && (!set?.managed || (targets && !targets.has(widgetSetRid))
-    || (publishing && widgetSetRid !== rid && !set.repositories.has(rid)))) throw widgetDenied();
+    || (publishing && widgetSetRid !== rid && !set.repositories.has(rid)))) throw widgetDenied(route);
   if (!set) throw new StoreError(404, 'NOT_FOUND', 'WidgetSetNotFound', { widgetSetRid });
   const branch = query.get('branch') ?? set.defaultBranch;
   if (!set.managed) {
@@ -128,7 +137,7 @@ export async function widgetOperation(route: WidgetRoute, query: URLSearchParams
     if (kind === 'releases') return page(releases.filter(item => item.branch === branch).map(descriptor), branch);
     const index = releases.findIndex(item => item.version === version);
     if (publishing) {
-      if (index >= 0) throw new StoreError(409, 'CONFLICT', 'ReleaseAlreadyExists');
+      if (index >= 0) throw new StoreError(409, 'CONFLICT', 'VersionAlreadyExists', { version });
       releases.push({ version, branch, repositoryRid: rid, zip: zip! });
     } else {
       if (index < 0) throw notFound(widgetSetRid, version);

@@ -64,7 +64,10 @@ export function websiteMethod(kind: Kind | WidgetRoute['kind']) {
 export function websiteDenied(route: WebsiteRoute) {
   const action = route.kind;
   const parameters: Record<string, string> = { thirdPartyApplicationRid: route.rid };
-  if (route.kind === 'deleteVersion') parameters.versionVersion = route.version!;
+  if (route.kind === 'deleteVersion') {
+    try { parameters.versionVersion = decodeURIComponent(route.version!); }
+    catch { parameters.versionVersion = route.version!; }
+  }
   return new StoreError(403, 'PERMISSION_DENIED', action[0].toUpperCase() + action.slice(1) + 'PermissionDenied', parameters);
 }
 
@@ -76,8 +79,13 @@ function invalid(errorName: string, parameters = {}): never {
   throw new StoreError(400, 'INVALID_ARGUMENT', errorName, parameters);
 }
 
+export function invalidReleaseVersion(value: unknown): never {
+  // Never echo arbitrary JSON input or an unbounded request parameter in errors.
+  invalid('InvalidVersion', { version: typeof value === 'string' && value.length <= 256 ? value : null });
+}
+
 function validVersion(value: unknown): string {
-  if (typeof value !== 'string' || !/^\d/.test(value) || value !== value.trim() || !semver.valid(value)) invalid('InvalidVersion');
+  if (typeof value !== 'string' || !/^\d/.test(value) || value !== value.trim() || !semver.valid(value)) invalidReleaseVersion(value);
   return value;
 }
 
@@ -108,7 +116,9 @@ export async function checkedArchive(bytes: Uint8Array,
       });
       if (size > remaining) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'WebsiteExpansionLimitExceeded');
       capture?.files.add(path);
-      if (capture?.path === path && size > mib) invalid('InvalidWidgetSetManifest');
+      if (capture?.path === path && size > mib) invalid('InvalidManifest', {
+        reason: 'Widget manifest exceeds the size limit', value: null,
+      });
       const captured = capture?.path === path ? new Uint8Array(size) : undefined;
       let written = 0;
       await entry.getData(new WritableStream<Uint8Array>({
@@ -152,7 +162,7 @@ async function change(route: WebsiteRoute, query: URLSearchParams, io: WebsiteIO
         if (index >= 0) state.snapshots.splice(index, 1);
         state.snapshots.push({ version, identifier, zip });
       } else {
-        if (state.versions.some(item => item.version === version)) throw new StoreError(409, 'CONFLICT', 'VersionAlreadyExists');
+        if (state.versions.some(item => item.version === version)) throw new StoreError(409, 'CONFLICT', 'VersionAlreadyExists', { version });
         state.versions.push({ version, zip });
       }
       if (state.versions.length + state.snapshots.length > versionLimit) invalid('VersionLimitExceeded', { versionLimit });
@@ -176,7 +186,7 @@ async function change(route: WebsiteRoute, query: URLSearchParams, io: WebsiteIO
   return (state: WebsiteState) => {
     const index = state.versions.findIndex(item => item.version === version);
     if (index < 0) throw notFound(route.rid, version);
-    if (state.deployedVersion === version) throw new StoreError(409, 'CONFLICT', 'CannotDeleteDeployedVersion');
+    if (state.deployedVersion === version) throw new StoreError(409, 'CONFLICT', 'CannotDeleteDeployedVersion', { version });
     state.versions.splice(index, 1);
   };
 }

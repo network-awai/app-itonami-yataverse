@@ -15,13 +15,15 @@ export const deploy = (version: string) => ({
 export type Client = (path: string, init?: RequestInit) => Promise<Response>;
 
 export async function exerciseWebsite(call: Client, other: Client) {
-  const bad = async (path: string, init: RequestInit, status: number, name: string) => {
+  const bad = async (path: string, init: RequestInit, status: number, name: string, parameters?: object) => {
     const response = await call(path, init);
     assert.equal(response.status, status, path);
-    assert.equal((await response.json()).errorName, name);
+    const failure = await response.json();
+    assert.equal(failure.errorName, name);
+    if (parameters) assert.deepEqual(failure.parameters, parameters);
   };
   assert.deepEqual(await (await call(versions)).json(), { data: [] });
-  await bad(upload('invalid'), zip(), 400, 'InvalidVersion');
+  await bad(upload('invalid'), zip(), 400, 'InvalidVersion', { version: 'invalid' });
   await bad(upload('1.0.0'), zip(new Uint8Array([1, 2])), 400, 'InvalidWebsiteArchive');
   await bad(upload('1.0.0'), zip(zipSync({ '../outside': strToU8('bad') })), 400, 'InvalidWebsiteArchive');
   const corrupt = zipSync({ 'index.html': strToU8('broken') }, { level: 0 });
@@ -61,11 +63,14 @@ export async function exerciseWebsite(call: Client, other: Client) {
   for (const response of pair) {
     const value = await response.json();
     if (response.ok) assert.deepEqual(value, { version: '1.0.0' });
-    else assert.equal(value.errorName, 'VersionAlreadyExists');
+    else {
+      assert.equal(value.errorName, 'VersionAlreadyExists');
+      assert.deepEqual(value.parameters, { version: '1.0.0' });
+    }
   }
   const deployed = { subdomains: managed.subdomains, deployedVersion: '1.0.0' };
   assert.deepEqual(await (await call(website + '/deploy?preview=true', deploy('1.0.0'))).json(), deployed);
-  await bad(versions + '/1.0.0?preview=true', { method: 'DELETE' }, 409, 'CannotDeleteDeployedVersion');
+  await bad(versions + '/1.0.0?preview=true', { method: 'DELETE' }, 409, 'CannotDeleteDeployedVersion', { version: '1.0.0' });
   await bad(website + '/deploy', deploy('2.0.0'), 404, 'VersionNotFound');
   await bad(website + '/undeploy', deploy('1.0.0'), 400, 'InvalidRequestBody');
   assert.deepEqual(await (await other(website)).json(), deployed);
