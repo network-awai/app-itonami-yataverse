@@ -39,7 +39,7 @@ async function mediaServer(t: import('node:test').TestContext, create = createCl
     stagedActions: execute && [{ ontology, actionType: 'stage-picture', editObjectTypes: ['ProbeItem'], invokeActions: [add.apiName], execute }],
     media: { ontologyRid: ontology, directory, subject: 'media-principal', clientId, uploadKey, transformKey, propertyBackings, setCatalog,
       signing: sign ? signing : undefined,
-      scopes: sign ? ['api:ontologies-read', 'api:mediasets-transform'] : write ? ['api:mediasets-read', 'api:mediasets-transform', 'api:ontologies-read', 'api:ontologies-write']
+      scopes: sign ? ['api:ontologies-read', 'api:mediasets-transform'] : write ? ['api:mediasets-write', 'api:mediasets-read', 'api:mediasets-transform', 'api:ontologies-read', 'api:ontologies-write']
         : ['api:mediasets-read', 'api:ontologies-read'], now: () => new Date(clock) },
   });
   let server = await open();
@@ -125,6 +125,86 @@ test('property path publication handles rejected writes, lost acknowledgements a
   assert.deepEqual((await uploads.get(backing.mediaSetRid, ids.at(-2)!))?.bytes, new Uint8Array([4]));
   assert.deepEqual((await uploads.get(backing.mediaSetRid, ids.at(-1)!))?.bytes, new Uint8Array([5]));
   assert.deepEqual((await uploads.get(backing.mediaSetRid, ids[0]))?.bytes, new Uint8Array([1]));
+});
+
+test('official MediaSets upload, commit and abort isolate branches and keep pending bytes invisible across restart', async t => {
+  const set = 'ri.mio.main.media-set.batch', single = 'ri.mio.main.media-set.single';
+  const branches = [{ name: 'main', rid: 'ri.mio.main.branch.photos', viewRid: 'ri.mio.main.view.photos' },
+    { name: 'dev', rid: 'ri.mio.main.branch.dev', viewRid: 'ri.mio.main.view.dev' }];
+  const metadata = { rid: set, defaultBranchName: 'main', mediaSchema: 'MULTIMODAL', writable: true,
+    transactionPolicy: { type: 'batchTransactions' }, pathsRequired: true, branches } as const;
+  const fixture = await mediaServer(t, directClients[0].createClient, undefined, [], [metadata,
+    { ...metadata, rid: single, transactionPolicy: { type: 'noTransactions' } },
+    { ...metadata, rid: set + 'readonly', writable: false }]);
+  const { sdk, open } = fixture;
+  const restart = async (client = 'writer', write = true) => {
+    await fixture.server.close();
+    fixture.server = await open(client, write);
+  };
+  const preview = { preview: true };
+  const path = { ...preview, mediaItemPath: 'directory/写真 + one.bin' };
+  const data = new Blob(['original']);
+  const find = (options = {}) => MediaSets.getRidByPath(sdk(), set, { ...path, ...options });
+  const create = (options = {}) => MediaSets.create(sdk(), set, { ...preview, ...options });
+  const put = (options = {}) => MediaSets.upload(sdk(), set, data, { ...path, ...options });
+  const content = async (id: string) => (await readOriginal(sdk(), set, id)).text();
+  const close = (tx: string) => MediaSets.commit(sdk(), set, tx, preview);
+  const cancel = (tx: string) => MediaSets.abort(sdk(), set, tx, preview);
+  await assert.rejects(MediaSets.create(sdk(), set), { statusCode: 400 });
+  await assert.rejects(MediaSets.create(sdk(), set + 'readonly', preview), { statusCode: 403 });
+  await assert.rejects(MediaSets.create(sdk(), single, preview), { statusCode: 400 });
+  await assert.rejects(put(), { statusCode: 400 });
+  const transactionId = await create();
+  assert.equal(typeof transactionId, 'string');
+  await assert.rejects(create(), { statusCode: 409 });
+  const dev = await create({ branchName: 'dev' });
+  await assert.rejects(put({ transactionId, branchName: 'dev' }), { statusCode: 404 });
+  await assert.rejects(put({ transactionId, branchName: 'main', viewRid: branches[0].viewRid }), { statusCode: 400 });
+  await assert.rejects(MediaSets.upload(sdk(), set, data, { ...preview, transactionId }), { statusCode: 400 });
+  await assert.rejects(MediaSets.upload(sdk(), set, new Blob([]), { ...path, transactionId }), { statusCode: 400 });
+  await assert.rejects(put({ transactionId, mediaItemPath: '../bad' }), { statusCode: 400 });
+  const mediaItemRid = 'ri.mio.main.media-item.' + randomUUID();
+  const first = await put({ transactionId, mediaItemRid });
+  assert.deepEqual(first, { mediaItemRid, mediaSetViewRid: branches[0].viewRid });
+  await assert.rejects(put({ transactionId, mediaItemRid }), { statusCode: 409 });
+  const second = await put({ transactionId, mediaItemPath: 'second', viewRid: branches[0].viewRid });
+  const other = await put({ transactionId: dev, branchRid: branches[1].rid });
+  assert.deepEqual(await find(), {});
+  await assert.rejects(content(mediaItemRid), { statusCode: 404 });
+  await assert.rejects(MediaSets.reference(sdk(), set, mediaItemRid, preview), { statusCode: 404 });
+  await restart('another');
+  await assert.rejects(close(transactionId), { statusCode: 404 });
+  await assert.rejects(cancel(transactionId), { statusCode: 404 });
+  await assert.rejects(put({ transactionId }), { statusCode: 404 });
+  await restart('writer', false);
+  await assert.rejects(close(transactionId), { statusCode: 403 });
+  await assert.rejects(put({ transactionId }), { statusCode: 403 });
+  await restart();
+  assert.deepEqual(await find(), {});
+  await close(transactionId);
+  await assert.rejects(close(transactionId), { statusCode: 404 });
+  await assert.rejects(cancel(transactionId), { statusCode: 404 });
+  assert.deepEqual(await find(), { mediaItemRid });
+  assert.deepEqual(await find({ mediaItemPath: 'second' }), { mediaItemRid: second.mediaItemRid });
+  assert.equal(await content(mediaItemRid), 'original');
+  assert.equal(await content(second.mediaItemRid), 'original');
+  assert.deepEqual(await find({ branchName: 'dev' }), {});
+  await cancel(dev);
+  await assert.rejects(content(other.mediaItemRid), { statusCode: 404 });
+  const next = await create();
+  const staged = await put({ transactionId: next });
+  assert.deepEqual(await find(), { mediaItemRid });
+  await cancel(next);
+  await assert.rejects(close(next), { statusCode: 404 });
+  await restart();
+  assert.deepEqual(await find(), { mediaItemRid });
+  await assert.rejects(content(staged.mediaItemRid), { statusCode: 404 });
+  const direct = await MediaSets.upload(sdk(), single, data, path);
+  assert.deepEqual(await MediaSets.getRidByPath(sdk(), single, path), { mediaItemRid: direct.mediaItemRid });
+  assert.equal(await (await readOriginal(sdk(), single, direct.mediaItemRid)).text(), 'original');
+  await restart('another');
+  assert.deepEqual(await find(), {});
+  await assert.rejects(content(mediaItemRid), { statusCode: 404 });
 });
 
 test('official MediaSets catalog and path lookup preserve permissions, view selection and restart', async t => {

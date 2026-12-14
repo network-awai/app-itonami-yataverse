@@ -8,6 +8,8 @@ export type MediaSetEntry = {
   rid: string;
   mediaSchema: typeof schemas[number];
   pathsRequired: boolean;
+  /** Explicitly opt this set into local managed writes. Never returned as metadata. */
+  writable?: boolean;
   transactionPolicy: { type: 'noTransactions' | 'batchTransactions' };
   defaultBranchName: string;
   branches: readonly { name: string; rid: string; viewRid: string }[];
@@ -15,7 +17,14 @@ export type MediaSetEntry = {
 
 export const MEDIA_CATALOG_ROUTE = /^\/api\/v2\/mediasets\/(ri\.mio\.[a-zA-Z0-9_-]*\.media-set\.[a-zA-Z0-9_-]+)(\/items\/getRidByPath)?$/;
 
-function registered(config: readonly MediaSetEntry[] | string | undefined, rid: string): MediaSetEntry {
+export const MEDIA_SET_WRITE_ROUTE = /^\/api\/v2\/mediasets\/(ri\.mio\.[a-zA-Z0-9_-]*\.media-set\.[a-zA-Z0-9_-]+)\/(items|transactions)(?:\/([A-Za-z0-9_-]+)\/(commit|abort))?$/;
+
+export function mediaSetWriteRoute(pathname: string) {
+  const match = MEDIA_SET_WRITE_ROUTE.exec(pathname);
+  return match?.[2] === 'items' && match[3] ? null : match;
+}
+
+export function registeredMediaSet(config: readonly MediaSetEntry[] | string | undefined, rid: string): MediaSetEntry {
   const invalid = () => new StoreError(503, 'UNAVAILABLE', 'MediaSetCatalogUnavailable');
   let rows: unknown;
   try { rows = typeof config === 'string' ? JSON.parse(config) : config ?? []; }
@@ -25,7 +34,7 @@ function registered(config: readonly MediaSetEntry[] | string | undefined, rid: 
   if (!selected.length || !isMediaRid(rid, 'set')) throw new StoreError(404, 'NOT_FOUND', 'MediaSetNotFound');
   const entry: MediaSetEntry = selected[0];
   const branches = entry.branches;
-  if (selected.length !== 1 || !schemas.includes(entry.mediaSchema) || typeof entry.pathsRequired !== 'boolean'
+  if (selected.length !== 1 || (entry.writable !== undefined && typeof entry.writable !== 'boolean') || !schemas.includes(entry.mediaSchema) || typeof entry.pathsRequired !== 'boolean'
     || !['noTransactions', 'batchTransactions'].includes(entry.transactionPolicy?.type)
     || !Array.isArray(branches) || !branches.some(b => b?.name === entry.defaultBranchName)
     || !branches.every(b => b && typeof b.name === 'string' && b.name.trim() && b.name.length < 256
@@ -48,7 +57,7 @@ export async function readMediaCatalog(route: RegExpExecArray, url: URL, config:
     }
   }
   if (params.get('preview') !== 'true') throw new StoreError(400, 'INVALID_ARGUMENT', 'PreviewModeRequired');
-  const set = registered(config, route[1]);
+  const set = registeredMediaSet(config, route[1]);
   if (!lookup) {
     const { rid, mediaSchema, defaultBranchName, pathsRequired, transactionPolicy } = set;
     return Response.json({ rid, mediaSchema, defaultBranchName, pathsRequired, transactionPolicy: { type: transactionPolicy.type } });

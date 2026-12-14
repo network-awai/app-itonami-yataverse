@@ -41,6 +41,7 @@ import { validateAggregateOptions } from './aggregation-validation.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
 import { actionConflictDescription, actionKeyFor, type ActionClaim } from './action-idempotency.mts';
 import { ACTION_RUN_MS } from './action-receipts.mts';
+import { mediaSetWriteRoute } from './media-catalog.mts';
 import { MEDIA_ITEM_ROUTE, MEDIA_PROPERTY_UPLOAD_ROUTE, MEDIA_PROPERTY_ROUTE, mediaItemResponse, readMediaProperty, requireMediaItem, type MediaRecords } from './media-read.mts';
 import { agentDefinitionVersionRoute } from './foundry-agent-definitions.mts';
 import { agentSessionRoute } from './foundry-agent-sessions.mts';
@@ -793,7 +794,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     const queryCatalog = parts[0] === 'ontologies' ? queryTypeCatalogRoute(parts.slice(2), method) : undefined;
     const bulkLinks = method === 'POST' && parts.length === 5 && parts[0] === 'ontologies'
       && parts[2] === 'objects' && parts[4] === 'loadLinks';
-    if (transactionQuery && transaction?.id !== transactionQuery) {
+    const managedUpload = media && !execution && method === 'POST' && mediaSetWriteRoute(url.pathname)?.[2] === 'items';
+    if (!managedUpload && transactionQuery && transaction?.id !== transactionQuery) {
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     }
     const agentVersion = agentDefinitionVersionRoute(url.pathname);

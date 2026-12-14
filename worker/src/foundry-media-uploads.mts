@@ -11,6 +11,8 @@ import { EML_MEDIA_TYPE, parseEml } from './foundry-media-email.mts';
 import { hasMp3Signature, MP3_MEDIA_TYPE } from './foundry-media-mp3.mts';
 import { hasTiffSignature, TIFF_MEDIA_TYPE } from './foundry-media-image-pdf.mts';
 import { CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, spreadsheetMetadata } from './foundry-media-spreadsheet.mts';
+import type { MediaSetEntry } from '../../src/osdk/media-catalog.mts';
+import { mediaSetTransactions } from './foundry-media-transactions.mts';
 import { sealedR2 } from './foundry-r2-envelope.mts';
 
 export const MEDIA_UPLOAD_ROUTE = '/api/v2/mediasets/media/upload';
@@ -24,7 +26,7 @@ const pendingTime = 60 * 60 * 1000;
 const itemId = /^ri\.mio\.main\.media-item\.[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$/;
 type Reader = { ontologyRid: string; subject: string; clientId?: string };
 type Expired = { expired: true };
-type StoredMedia = { backing?: MediaPropertyBacking; retention?: 'temporary' | 'reserved' | 'protected'; reservations?: string[] } & Omit<PublicMediaItem, 'bytes' | 'originalFile'> & { data: string; reader: Reader; pendingUntil: number };
+type StoredMedia = { managed?: { branch: string; tx?: string }; backing?: MediaPropertyBacking; retention?: 'temporary' | 'reserved' | 'protected'; reservations?: string[] } & Omit<PublicMediaItem, 'bytes' | 'originalFile'> & { data: string; reader: Reader; pendingUntil: number };
 type UploadedMedia = PublicMediaItem & { reader: Reader; pendingUntil: number };
 type UsableMedia = (reference: PublicMediaReference) => Promise<boolean>;
 
@@ -76,6 +78,7 @@ export interface MediaExpiryIndex {
 export function workerMediaUploads(
   bucket: Parameters<typeof sealedR2>[0], key: unknown, reader: Reader, now: () => Date, expiry?: MediaExpiryIndex,
   propertyBackings?: readonly MediaPropertyBacking[] | string,
+  catalog?: readonly MediaSetEntry[] | string,
 ) {
   const scope = reader.ontologyRid.split('.').at(-1)!;
   const mediaSetRid = 'ri.mio.main.media-set.yataverse-uploads-' + scope;
@@ -148,15 +151,59 @@ export function workerMediaUploads(
         encoder.encode(JSON.stringify([set, view, branch, path])))));
     } catch { throw new StoreError(503, 'UNAVAILABLE', 'MediaUploadStorageUnavailable'); }
   }
+  const transactions = mediaSetTransactions(bucket, key, reader, catalog, {
+    address: pathKey,
+    async stage(set, branch, request, read, charge, path, supplied, tx) {
+      if (set.rid === mediaSetRid) throw new StoreError(503, 'UNAVAILABLE', 'MediaSetCatalogUnavailable');
+      if (path !== null && !filenamePath(path)) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidMediaItemPath');
+      if (supplied !== null && !itemId.test(supplied)) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidMediaItemRid', { mediaItemRid: supplied });
+      if (request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() !== 'application/octet-stream') {
+        throw new StoreError(415, 'INVALID_ARGUMENT', 'UnsupportedMediaType');
+      }
+      const bytes = await read(request, MEDIA_UPLOAD_CAP);
+      if (!bytes) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'MediaUploadTooLarge');
+      await charge(bytes.byteLength);
+      if (!bytes.length) throw new StoreError(400, 'INVALID_ARGUMENT', 'MissingMediaItemContent', { mediaSetRid: set.rid, path });
+      const id = (supplied ?? 'ri.mio.main.media-item.' + crypto.randomUUID()).toLowerCase();
+      const item: StoredMedia = {
+        mediaSetRid: set.rid, mediaItemRid: id, viewRid: branch.viewRid, mediaSetViewRids: [branch.viewRid],
+        mediaType: await inferMediaType(bytes, path ?? ''), path: path ?? undefined,
+        logicalTimestamp: String(now().getTime()), data: base64url.encode(bytes), reader,
+        managed: { branch: branch.name, tx }, retention: 'protected', pendingUntil: 0,
+      };
+      const storage = propertyStore();
+      if (!await storage.save(id, item)) throw new StoreError(409, 'CONFLICT', 'MediaItemRidAlreadyExists', { mediaItemRid: id });
+      return id;
+    },
+    async discard(set, id, tx) {
+      const storage = propertyStore();
+      const entry = await storage.get(id);
+      if (!entry || 'expired' in entry.value) return;
+      const item = entry.value;
+      if (!item.managed || item.managed.tx !== tx || item.mediaSetRid !== set || item.mediaItemRid !== id
+        || item.reader.ontologyRid !== reader.ontologyRid || item.reader.subject !== reader.subject
+        || item.reader.clientId !== reader.clientId || !await storage.save(id, { expired: true }, entry.etag)) {
+        throw new StoreError(503, 'UNAVAILABLE', 'MediaUploadStorageUnavailable');
+      }
+    },
+  });
   async function lookup(set: string, view: string, branch: string, path: string) {
-    if (!bindings().some(b => b.mediaSetRid === set && b.mediaSetViewRid === view && b.branch === branch)) return;
+    const legacy = bindings().some(b => b.mediaSetRid === set && b.mediaSetViewRid === view && b.branch === branch);
+    if (!legacy && !transactions.writable(set)) return;
     const address = await pathKey(set, view, branch, path);
+    const managed = await transactions.lookup(set, address);
+    if (managed || !legacy) return managed;
     return (await pathStore().get(address))?.value.id;
   }
   async function publishPath(backing: MediaPropertyBacking, path: string, id: string) {
     let uncertain = false;
     try {
       const address = await pathKey(backing.mediaSetRid, backing.mediaSetViewRid, backing.branch, path);
+      if (transactions.writable(backing.mediaSetRid)) {
+        uncertain = true;
+        await transactions.indexProperty(backing.mediaSetRid, backing.branch, backing.mediaSetViewRid, address, id);
+        return;
+      }
       const paths = pathStore();
       for (let attempt = 0; attempt < 4; attempt++) {
         const old = await paths.get(address);
@@ -187,9 +234,14 @@ export function workerMediaUploads(
     }
   }
   async function propertyItem(set: string, id: string) {
-    if (!bindings().some(b => b.mediaSetRid === set)) return;
+    if (!bindings().some(b => b.mediaSetRid === set) && !transactions.writable(set)) return;
     const item = (await propertyStore().get(id))?.value;
-    if (!item || 'expired' in item || !item.backing || item.mediaSetRid !== set || item.mediaItemRid !== id || item.reader.ontologyRid !== reader.ontologyRid) return;
+    if (!item || 'expired' in item || item.mediaSetRid !== set || item.mediaItemRid !== id || item.reader.ontologyRid !== reader.ontologyRid) return;
+    if (item.managed) {
+      if (!item.viewRid || !await transactions.published(set, item.managed.branch, item.viewRid, id)) throw mediaNotFound();
+      return item;
+    }
+    if (!item.backing) return;
     const backing = target(item.backing.objectType, item.backing.property);
     if (backing && backing.mediaSetRid === set && backing.branch === item.backing.branch
       && backing.mediaSetViewRid === item.backing.mediaSetViewRid && backing.mediaSetViewRid === item.viewRid) return item;
@@ -315,13 +367,13 @@ export function workerMediaUploads(
     if (!itemId.test(id) || !bucket || key === undefined) return undefined;
     const record = set === mediaSetRid ? (await stored(id))?.item : await propertyItem(set, id);
     if (!record) return undefined;
-    const { data, retention: _retention, reservations: _private, backing, ...item } = record;
+    const { data, retention: _retention, reservations: _private, backing, managed, ...item } = record;
     // The upload envelope stores the input verbatim. Transform results live
     // in separate records and can never stand in for the original.
     const bytes = Uint8Array.from(base64url.decode(data));
     // Only the recorded owner may use an unlinked property upload. It
     // already belongs to a durable set, so it has no temporary deadline.
-    return { ...item, pendingUntil: backing ? Infinity : item.pendingUntil, bytes, originalFile: { bytes, mediaType: item.mediaType } };
+    return { ...item, pendingUntil: backing || managed ? Infinity : item.pendingUntil, bytes, originalFile: { bytes, mediaType: item.mediaType } };
   }
   async function fromReference(reference: PublicMediaReference) {
     const parts = reference.reference.mediaSetViewItem;
@@ -333,7 +385,7 @@ export function workerMediaUploads(
       && item.reader.clientId === reader.clientId && item.pendingUntil > now().getTime();
   }
   return {
-    mediaSetRid, propertyTarget, lookup, ownsReference, fromReference, get, pendingForCaller, sweep, protectChanges, guardRevision,
+    mediaSetRid, writeSet: transactions.write, propertyTarget, lookup, ownsReference, fromReference, get, pendingForCaller, sweep, protectChanges, guardRevision,
     async upload(url: URL, request: Request, read: (request: Request, cap: number) => Promise<Uint8Array | null>,
       charge: (size: number) => Promise<void>, backing?: MediaPropertyBacking) {
       const name = url.searchParams.get(backing ? 'mediaItemPath' : 'filename');

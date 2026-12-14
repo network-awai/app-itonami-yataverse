@@ -3,7 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import { StoreError, type OntologyStore, type Change } from './store.mts';
 import { localSealedBucket } from './local-sealed-bucket.mts';
 import { isPublicMediaReference, referencedMediaItem } from './media-references.mts';
-import { MEDIA_CATALOG_ROUTE, readMediaCatalog, resolveMediaPath, type MediaSetEntry } from './media-catalog.mts';
+import { MEDIA_CATALOG_ROUTE, mediaSetWriteRoute, readMediaCatalog, resolveMediaPath, type MediaSetEntry } from './media-catalog.mts';
 import { MEDIA_PROPERTY_UPLOAD_ROUTE, mediaPathSegments, requireMediaItem, type MediaRecords } from './media-read.mts';
 import { invalidMediaReadToken, mediaReadTokens } from '../../worker/src/foundry-media-read-token.mts';
 import type { EvalContext } from './query.mts';
@@ -21,7 +21,7 @@ export type LocalMedia = {
   ontologyRid: string;
   subject: string;
   clientId: string;
-  scopes: readonly ('api:mediasets-read' | 'api:mediasets-transform' | 'api:ontologies-read' | 'api:ontologies-write')[];
+  scopes: readonly ('api:mediasets-read' | 'api:mediasets-write' | 'api:mediasets-transform' | 'api:ontologies-read' | 'api:ontologies-write')[];
   uploadKey?: string;
   propertyBackings?: readonly MediaPropertyBacking[];
   setCatalog?: readonly MediaSetEntry[];
@@ -70,7 +70,7 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
   const reader = { ontologyRid, subject, clientId };
   const scopes = new Set(config.scopes);
   const bucket = localSealedBucket(config.directory);
-  const uploads = workerMediaUploads(bucket, config.uploadKey, reader, now, bucket.mediaExpiry(ontologyRid), config.propertyBackings);
+  const uploads = workerMediaUploads(bucket, config.uploadKey, reader, now, bucket.mediaExpiry(ontologyRid), config.propertyBackings, config.setCatalog);
   const jobs = jobStore(bucket);
   const signer = config.signing && mediaReadTokens(config.signing.key, { ...reader, issuer: config.signing.issuer }, now);
   if (config.signing && (!config.signing.issuer?.trim() || !signer)) throw new Error('Invalid media signing configuration');
@@ -172,11 +172,12 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
           resolveMediaPath(set, view, branch, path, uploads.lookup, async () => sets.has(set) ? items : undefined, direct));
       }
       const property = MEDIA_PROPERTY_UPLOAD_ROUTE.exec(url.pathname);
-      const upload = !!property || url.pathname === MEDIA_UPLOAD_ROUTE;
+      const managed = mediaSetWriteRoute(url.pathname);
+      const upload = !!managed || !!property || url.pathname === MEDIA_UPLOAD_ROUTE;
       const transform = mediaTransformRoute(url.pathname);
       if (!upload && !transform) return;
       const start = transform && !transform.jobId;
-      const method = property || start ? 'POST' : upload ? 'PUT' : 'GET';
+      const method = managed || property || start ? 'POST' : upload ? 'PUT' : 'GET';
       if (request.method !== method) throw new StoreError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
       const capability = request.headers.token;
       if ((upload && capability !== undefined) || Array.isArray(capability) || request.headers.readtoken !== undefined) throw denied('PermissionDenied');
@@ -192,6 +193,14 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
         }
         return Uint8Array.from(Buffer.concat(chunks, length));
       };
+      if (managed) {
+        if (!scopes.has('api:mediasets-write')) throw denied('UploadMediaPermissionDenied');
+        const supplied = url.searchParams.get('mediaItemRid')?.toLowerCase();
+        if (supplied && items?.has(managed[1] + '/' + supplied)) {
+          throw new StoreError(409, 'CONFLICT', 'MediaItemRidAlreadyExists', { mediaItemRid: supplied });
+        }
+        return uploads.writeSet(managed, url, input, read, async () => {});
+      }
       if (upload) {
         if (!scopes.has('api:ontologies-read') || !scopes.has('api:ontologies-write')) throw denied('UploadMediaPermissionDenied');
         if (property) {
