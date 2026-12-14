@@ -13,7 +13,7 @@ export type CipherPrincipal = { issuer: string; subject: string; clientId?: stri
 const unavailable = () => new StoreError(503, 'UNAVAILABLE', 'CipherAuthorityUnavailable');
 const invalid = () => new StoreError(400, 'INVALID_ARGUMENT', 'InvalidEncryptionRequest');
 
-async function resultOf(response: Response, channel: string) {
+export async function readCipherResult(response: Response): Promise<unknown> {
   const reader = response.body?.getReader();
   if (!reader) throw unavailable();
   const utf8 = new TextDecoder('utf-8', { fatal: true });
@@ -26,9 +26,7 @@ async function resultOf(response: Response, channel: string) {
       if (bytes > 128 * 1024) throw unavailable();
       json += utf8.decode(value, { stream: true });
     }
-    const result = JSON.parse(json + utf8.decode());
-    if (cipherChannel(result?.ciphertext) !== channel) throw unavailable();
-    return { ciphertext: result.ciphertext as string };
+    return JSON.parse(json + utf8.decode());
   } finally {
     await reader.cancel().catch(() => undefined);
   }
@@ -96,6 +94,10 @@ export async function encryptCipherText(
     if (response.status === 404) throw new StoreError(404, 'NOT_FOUND', 'CipherChannelNotFound', { cipherChannel: channelRid });
     throw unavailable();
   }
-  try { return await resultOf(response, channelRid); }
-  catch { throw unavailable(); }
+  try {
+    const result = await readCipherResult(response);
+    if (!result || typeof result !== 'object' || !('ciphertext' in result) || typeof result.ciphertext !== 'string'
+        || cipherChannel(result.ciphertext) !== channelRid) throw unavailable();
+    return { ciphertext: result.ciphertext };
+  } catch { throw unavailable(); }
 }

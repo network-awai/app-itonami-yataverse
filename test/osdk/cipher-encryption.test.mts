@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { randomBytes } from 'node:crypto';
+import { decrypt } from 'osdk-ontologies-293/v2/CipherTextProperty';
 import { createPlatformClient } from '@osdk/client';
 import { checkCipherEncryption, defaultChannel, encryptionCalls, plaintext } from '../foundry/cipher-encryption.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { deleteProbe } from './load.mts';
 
 test('official CipherText encryption routes enforce channel selection and redact authority failures', async t => {
-  const model = deleteProbe(), token = 'test-only-cipher-bearer';
+  const model = deleteProbe(), token = randomBytes(32).toString('base64url');
   const type = 'ProbeItem';
   const existing = 'ri.bellaso.main.cipher-channel.present';
   const properties = model.objectTypes[type].properties;
@@ -32,6 +34,8 @@ test('official CipherText encryption routes enforce channel selection and redact
   t.after(() => server.close());
   const client = createPlatformClient(server.url, async () => token);
   await checkCipherEncryption(client, model.rid, type, existing);
+  await assert.rejects(decrypt(client, model.rid, type, 'é/read', 'secure'),
+    { statusCode: 503, errorName: 'CipherAuthorityUnavailable' });
   const { byType, value } = encryptionCalls(client, model.rid, type);
   await assert.rejects(byType('unconfigured'), { statusCode: 400, errorName: 'CipherChannelNotResolvable' });
   const before = calls;
@@ -47,4 +51,38 @@ test('official CipherText encryption routes enforce channel selection and redact
   t.after(() => unbound.close());
   await assert.rejects(encryptionCalls(createPlatformClient(unbound.url, async () => token), model.rid, type).value(),
     { statusCode: 503, errorName: 'CipherAuthorityUnavailable' });
+});
+
+test('official SDK decrypts one authorized CipherText cell on loopback and redacts failures', async t => {
+  const model = deleteProbe(), token = randomBytes(32).toString('base64url');
+  const type = 'ProbeItem';
+  const ciphertext = 'CIPHER::' + defaultChannel + '::example::CIPHER';
+  model.objectTypes[type].properties.secure = { dataType: { type: 'cipherText' } };
+  const principal = { issuer: 'test', subject: 'reader', clientId: 'app' };
+  let response = () => Response.json({ plaintext, internal: 'holder-only' });
+  let calls = 0;
+  const authority = { async fetch(url: string, init: RequestInit) {
+    calls++;
+    assert.equal(url, 'https://cipher-authority.invalid/v1/decrypt');
+    assert.equal(init.redirect, 'manual');
+    assert.equal(new Headers(init.headers).get('authorization'), null);
+    assert.deepEqual(JSON.parse(String(init.body)), { ...principal, ontologyRid: model.rid, objectType: type,
+      primaryKey: 'é/read', property: 'secure', branch: 'main', channelRid: defaultChannel, ciphertext });
+    return response();
+  } };
+  const server = await startOsdkServer({ models: [model], token, cipherDecryption: { authority, principal },
+    initialGraph: { modelId: model.id, links: [], rows: { [type]: [{ itemId: 'é/read', secure: ciphertext }, { itemId: 'empty' }] } } });
+  t.after(() => server.close());
+  const client = createPlatformClient(server.url, async () => token);
+  const read = (id = 'é/read') => decrypt(client, model.rid, type, id, 'secure');
+  await assert.rejects(read('empty'), { statusCode: 404, errorName: 'CipherTextNotFound' });
+  assert.equal(calls, 0);
+  assert.deepEqual(await read(), { plaintext });
+  response = () => Response.json({ internal: 'private' }, { status: 403 });
+  await assert.rejects(read(), { statusCode: 403, errorName: 'DecryptCipherTextPermissionDenied' });
+  response = () => Response.json({ plaintext: 'a'.repeat(128 * 1024) });
+  await assert.rejects(read(), { statusCode: 503, errorName: 'CipherAuthorityUnavailable' });
+  response = () => Response.redirect('https://other.invalid/');
+  await assert.rejects(read(), { statusCode: 503, errorName: 'CipherAuthorityUnavailable' });
+  assert.equal(calls, 4);
 });

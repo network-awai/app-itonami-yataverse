@@ -1090,7 +1090,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       const { context: { store } } = carView(ontology, scope);
       return reply(await decryptCipherText(store, cipherText, env.FOUNDRY_CIPHER_AUTHORITY, {
         ...snapshotReader, issuer: String(claims.iss),
-      }, scope.branchName ?? 'main', readCapped, request.signal));
+      }, scope.branchName ?? 'main', request.signal));
     } catch (failure) {
       if (!(failure instanceof StoreError)) throw failure;
       return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
