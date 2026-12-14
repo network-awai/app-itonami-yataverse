@@ -81,6 +81,9 @@ const models = car?.models ?? loadModels().map((model) => withCriteriaOverlay(mo
 const log = (entry: Record<string, unknown>) => process.stdout.write(JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n');
 
 // This explicit catalog is for the full, single-bearer development server only.
+// Metadata only. YATAVERSE_DEVELOPER_RELEASES is a DeveloperReleases JSON object.
+const developerReleases = !car && profile === 'full' && process.env.YATAVERSE_DEVELOPER_RELEASES
+  ? JSON.parse(process.env.YATAVERSE_DEVELOPER_RELEASES) : undefined;
 const sdkPackages = !car && profile === 'full' && process.env.YATAVERSE_SDK_PACKAGES
   ? JSON.parse(process.env.YATAVERSE_SDK_PACKAGES) : undefined;
 const valueTypes = car ? undefined : parseFunctionValueTypes(process.env.FOUNDRY_VALUE_TYPES);
@@ -89,7 +92,7 @@ const coordinatorKey = process.env.FOUNDRY_EXECUTION_COORDINATOR_KEY;
 const executionCoordinator = coordinatorUrl !== undefined || coordinatorKey !== undefined
   ? { url: coordinatorUrl ?? '', key: coordinatorKey ?? '' } : undefined;
 const server = await startOsdkServer({
-  ...(car ?? { models, dataDir: values['data-dir'], log, seed: values['seed-synthetic'], profile, valueTypes, sdkPackages, executionCoordinator }),
+  ...(car ?? { models, dataDir: values['data-dir'], log, seed: values['seed-synthetic'], profile, valueTypes, developerReleases, sdkPackages, executionCoordinator }),
   token, port, ontologySqlExtensions: process.env.YATAVERSE_SQL_EXTENSIONS === 'true',
 });
 token = '';

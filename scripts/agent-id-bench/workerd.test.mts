@@ -8816,3 +8816,49 @@ test('standalone SDK package and repository reads have independent identity gran
     }
   }
 });
+
+test('developer releases require separate website and widget scopes plus identity grants', async t => {
+  const { app, missing, widget, website, releases, checkReleases, catalog } =
+    await import('../../test/foundry/developer-releases-fixture.mts');
+  const { publicKey, privateKey } = await generateKeyPair('ES256');
+  const issuer = 'https://auth.awai.network';
+  const base = 'https://yataverse.com';
+  const identity = { issuer, clientId: 'cli' };
+  const readers = [
+    { ...identity, subject: 'all', applicationRids: [app, missing], widgetSetRids: [widget] },
+    { ...identity, subject: 'website', applicationRids: [app] },
+    { ...identity, subject: 'widget', widgetSetRids: [widget] },
+  ];
+  const { mf } = await start({
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'cli' }] }),
+    FOUNDRY_DEVELOPER_RELEASES: JSON.stringify({ ...catalog, readers }),
+  }, fakeB2());
+  t.after(() => mf.dispose());
+  const sites = 'third-party-application:deploy-application-website';
+  const widgets = 'yataverse:widget-releases-read';
+  const both = sites + ' ' + widgets;
+  const client = async (subject: string, scope = both, clientId = identity.clientId) => {
+    const token = await new SignJWT({ client_id: clientId, scope }).setProtectedHeader({ alg: 'ES256', kid: 'cli', typ: 'at+jwt' })
+      .setIssuer(issuer).setAudience(base).setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+    return (path: string, method = 'GET') => mf.dispatchFetch(base + path, { method, headers: { authorization: 'Bearer ' + token } });
+  };
+  const all = await client('all');
+  await checkReleases(all);
+  const websiteOnly = await client('website');
+  const widgetOnly = await client('widget');
+  assert.equal((await websiteOnly(website)).status, 200);
+  assert.equal((await widgetOnly(releases)).status, 200);
+  assert.equal((await websiteOnly(releases)).status, 403);
+  assert.equal((await widgetOnly(website)).status, 403);
+  assert.equal((await (await client('all', sites))(releases)).status, 403);
+  assert.equal((await (await client('all', widgets))(website)).status, 403);
+  const page = await (await all(releases + '?pageSize=1')).json();
+  assert.equal((await widgetOnly(releases + '?pageToken=' + page.nextPageToken)).status, 400);
+  for (const path of [website, releases]) {
+    assert.equal((await mf.dispatchFetch(base + path)).status, 401);
+    for (const read of [await client('all', both, 'another'), await client('unknown'),
+      await client('all', 'api:ontologies-read'), await client('all', 'api:use-ontologies-read ' + both)]) {
+      assert.equal((await read(path)).status, 403);
+    }
+  }
+});

@@ -94,6 +94,7 @@ import { agentIdentityConfig, erasureServiceOpen, operatorAllowed, isAgentSiwe, 
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, FOUNDRY_SNAPSHOT_LIMITS } from './ontology.mts';
 import { subscriptionUrl } from '../../src/osdk/branch-route.mts';
+import { developerRoute } from '../../src/osdk/developer-releases.mts';
 import { sdkLookup } from '../../src/osdk/sdk-packages.mts';
 import { conjureLinksRoute } from '../../src/osdk/conjure-links.mts';
 import { STREAMING_QUERY_ROUTE } from '../../src/osdk/streaming-query.mts';
@@ -1066,7 +1067,7 @@ async function handleCore(request, env, deps = {}) {
       || STREAMING_QUERY_ROUTE.test(url.pathname) || functionsQueryRoute(url.pathname) || functionExecutionRoute(url.pathname)
       || functionValueTypeRoute(url.pathname) || agentDefinitionVersionRoute(url.pathname) || agentSessionRoute(url.pathname)
       || aipStudioRoute(url.pathname, request.method) || isLmsPath(url.pathname)
-      || adminUserRoute(url.pathname) || adminMarkingRoute(url.pathname) || conjureLinksRoute(url.pathname) || sdkLookup(url.pathname)
+      || adminUserRoute(url.pathname) || adminMarkingRoute(url.pathname) || conjureLinksRoute(url.pathname) || sdkLookup(url.pathname) || developerRoute(url.pathname)
       || url.pathname.startsWith(FOUNDRY_MEDIA_SETS + '/')
       || url.pathname.startsWith(FOUNDRY_SUBSCRIPTIONS + '/')
       || url.pathname.startsWith(FOUNDRY_DATASETS + '/')

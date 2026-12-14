@@ -23,6 +23,7 @@ import {
   ontologyQueryExecution, parseStreamingQueryRequest, queryNotFound, requireStreamingQueryPreview,
   selectOntologyQueryVersion, selectStreamingQuery, type OntologyQuerySelection,
 } from '../../src/osdk/streaming-query.mts';
+import { developerRoute, developerScope, readDeveloperRelease } from '../../src/osdk/developer-releases.mts';
 import { readPublishedSdk, sdkLookup } from '../../src/osdk/sdk-packages.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology, type ConjureView } from '../../src/osdk/conjure-links.mts';
 import { base64url, createLocalJWKSet, jwtVerify } from 'jose';
@@ -236,7 +237,7 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
       ...(lms ? LMS_REQUEST_HEADERS : [])];
     const conjure = conjureLinksRoute(url.pathname);
     const methods = lms ? 'POST'
-      : adminUserRoute(url.pathname) || adminMarkingRoute(url.pathname) || sdkLookup(url.pathname) ? 'GET'
+      : adminUserRoute(url.pathname) || adminMarkingRoute(url.pathname) || sdkLookup(url.pathname) || developerRoute(url.pathname) ? 'GET'
       : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS;
     if (origin === null || !methods.split(', ').includes(requested) || names.some(name => !allowedHeaders.includes(name))) {
       return error(403, 'PERMISSION_DENIED', 'BrowserPreflightNotAllowed', headers);
@@ -292,6 +293,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const publicationRoute = MAIN_PUBLICATION.exec(url.pathname);
   const conjure = conjureLinksRoute(url.pathname);
   const sdk = sdkLookup(url.pathname);
+  const developer = developerRoute(url.pathname);
   const datasetSchemaBatch = url.pathname === DATASET_SCHEMA_BATCH_PATH;
   const datasetSchemaPut = datasetPutSchemaRoute.exec(url.pathname);
   const datasetTransactions = datasetTransactionRoute(url.pathname);
@@ -360,7 +362,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const objectOutgoing = metadata?.[3] === 'outgoingLinkTypes';
   const fullOntology = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/(fullMetadata|metadata)$/.exec(url.pathname);
   const selectiveMetadata = fullOntology?.[2] === 'metadata';
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !lms && !adminRoute && !studio && !conjure && !sdk && !stream && !publicationRoute && !isSqlRoute && !datasetRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !cipherText && !mediaUpload && !mediaTransform && !timeSeries && !metadata && !fullOntology && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !agentVersion && !agentSession && !action && !actionMetadata) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !lms && !adminRoute && !studio && !conjure && !sdk && !developer && !stream && !publicationRoute && !isSqlRoute && !datasetRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !cipherText && !mediaUpload && !mediaTransform && !timeSeries && !metadata && !fullOntology && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !agentVersion && !agentSession && !action && !actionMetadata) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = lms || datasetSchemaBatch || selectiveMetadata || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || startTransform || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
@@ -398,7 +400,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   let ontology;
   try {
     keys = configuredKeys(env);
-    if (!adminRoute && !lms && !studio) ontology = configuredOntology(env);
+    if (!adminRoute && !lms && !studio && !developer) ontology = configuredOntology(env);
   } catch {
     return error(503, 'UNAVAILABLE', lms ? 'LanguageModelServiceUnavailable'
       : adminRoute ? 'AdminApiUnavailable' : 'OntologyApiUnavailable');
@@ -446,6 +448,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const requiredScopes = mediaUpload || createTemporary ? [readScope, writeScope]
     : mediaTransform ? (startTransform || mediaToken !== null ? [sourceReadScope, MEDIA_TRANSFORM_SCOPE] : [MEDIA_TRANSFORM_SCOPE])
     : lms ? [LMS_EXECUTE_SCOPE]
+    : developer ? [developerScope(developer)]
     : adminRoute ? [ADMIN_READ_SCOPE]
     : studio ? [aipStudioScope(studio)]
     : agentVersion || agentSession ? [agentWrite ? AGENTS_WRITE_SCOPE : AGENTS_READ_SCOPE] : sqlExecuteOntology ? [readScope, ONTOLOGY_SQL_EXECUTE_SCOPE]
@@ -480,7 +483,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     const appIdentity = claims.iss === issuer && claims.sub === clientId;
     const browserIdentity = claims.iss === FOUNDRY_OAUTH_ISSUER && verifyActivity !== undefined;
     if (claims.client_mode !== 'restricted' || !clientId || (!appIdentity && !browserIdentity)
-        || conjure || sdk || stream || browserSavedSql || !publicScopes?.every(scope => scopes.includes(
+        || conjure || sdk || developer || stream || browserSavedSql || !publicScopes?.every(scope => scopes.includes(
           scope === LMS_EXECUTE_SCOPE ? scope : scope.replace('api:', 'api:use-')))
         || (requiresOntologyWrite && !hasOntologyWrite)) {
       return error(403, 'PERMISSION_DENIED', 'ApiUsageDenied');
@@ -497,7 +500,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   // Include both OAuth scopes in the challenge even if only one is missing.
   const oauthScopes = scenarioWrite || scenarioAction || mainAction ? [readScope, writeScope] : requiredScopes;
   if (!restricted && (browserSavedSql || oauthScopes.some(scope => !scopes.includes(scope)))) {
-    const name = sdk ? 'StandaloneSdkPermissionDenied' : mediaUpload ? 'UploadMediaPermissionDenied' : mediaTransform ? (startTransform ? 'TransformMediaItemPermissionDenied'
+    const name = developer ? 'DeveloperReleasePermissionDenied' : sdk ? 'StandaloneSdkPermissionDenied' : mediaUpload ? 'UploadMediaPermissionDenied' : mediaTransform ? (startTransform ? 'TransformMediaItemPermissionDenied'
       : mediaTransform.result ? 'GetTransformationJobResultPermissionDenied' : 'GetTransformationJobStatusPermissionDenied')
       : url.pathname === CHAT_COMPLETIONS_PATH ? LMS_PERMISSION_DENIED
       : adminUser ? adminUserPermissionError(adminUser)
@@ -540,6 +543,16 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       : datasetWriting ? writeParameters : datasetTransactions ? datasetHistoryPermissionParameters(datasetTransactions)
       : datasetFiles?.[3] ? fileContentPermissionParameters(datasetFiles)
       : agentSession && agentSession.kind !== 'create' ? { agentSessionId: agentSession.id } : undefined);
+  }
+  if (developer) {
+    try {
+      return reply(await readDeveloperRelease(developer, url.searchParams, env.FOUNDRY_DEVELOPER_RELEASES, {
+        issuer: String(claims.iss), subject: claims.sub, clientId,
+      }));
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
   }
   if (sdk) {
     if (url.search) return unsupportedQuery();

@@ -43,6 +43,7 @@ import {
   queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, queryTypeLookup, queryTypeMetadataEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
 } from './ontology-query-catalog.mts';
 import { syntheticRows } from './seed.mts';
+import { developerCatalog, developerRoute, type DeveloperReleases } from './developer-releases.mts';
 import { sdkCatalog, sdkLookup, type StandaloneSdkPackage } from './sdk-packages.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology } from './conjure-links.mts';
 import {
@@ -85,6 +86,7 @@ export interface OsdkServerOptions {
   /** Opt in to Yataverse SQL function extensions on executeOntology. */
   ontologySqlExtensions?: boolean;
   /** Explicitly published SDKs visible to the full server's bearer. Ignored in resident mode. */
+  developerReleases?: DeveloperReleases;
   sdkPackages?: readonly StandaloneSdkPackage[];
   models: OntologyModel[];
   token: string;
@@ -231,6 +233,8 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
 }
 
 async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyScenarios): Promise<OsdkServer> {
+  const releases = options.profile !== 'resident' && options.developerReleases
+    ? developerCatalog(options.developerReleases) : undefined;
   const sdk = options.profile !== 'resident' && options.sdkPackages
     ? sdkCatalog(options.sdkPackages, new Set(options.models.map(model => model.rid))) : undefined;
   const expected = digest(options.token);
@@ -1587,6 +1591,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       pathname = url.pathname;
       const conjure = conjureLinksRoute(pathname);
       const lookup = sdkLookup(pathname);
+      const developer = developerRoute(pathname);
       if (!hostAllowed(request, port)) { send(421, { errorCode: 'PERMISSION_DENIED', errorName: 'HostNotAllowed', parameters: {} }); return; }
       if (origin !== undefined && !isAllowedOrigin(origin)) { send(403, { errorCode: 'PERMISSION_DENIED', errorName: 'OriginNotAllowed', parameters: {} }); return; }
       if (request.method === 'OPTIONS') {
@@ -1597,7 +1602,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         const headers: Record<string, string> = {
           ...cors,
           vary: 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
-          'access-control-allow-methods': lookup ? 'GET' : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS,
+          'access-control-allow-methods': lookup || developer ? 'GET' : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS,
           'access-control-allow-headers': CORS_ALLOW_HEADERS,
           'access-control-max-age': '600',
           'cache-control': 'no-store',
@@ -1615,12 +1620,17 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
       const token = bearer(request);
       const execution = token ? stagedCredentials.get(token) : undefined;
-      if (!tokenMatches(expected, token) && (!execution || origin !== undefined || conjure || lookup)) {
+      if (!tokenMatches(expected, token) && (!execution || origin !== undefined || conjure || lookup || developer)) {
         const publicApi = pathname.startsWith('/api/v2/');
         const errorName = publicApi && request.headers.authorization !== undefined
           ? 'Default:Unauthorized' : 'MissingCredentials';
         send(401, { errorCode: 'UNAUTHORIZED', errorName, parameters: {},
           ...(publicApi ? { errorInstanceId: randomUUID() } : {}) });
+        return;
+      }
+      if (developer && releases) {
+        if (request.method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+        send(200, await releases(developer, url.searchParams));
         return;
       }
       if (lookup && sdk) {
