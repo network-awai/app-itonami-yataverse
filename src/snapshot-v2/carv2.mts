@@ -607,7 +607,7 @@ export class AsyncCarV2Reader {
     }
     const fileOff = this.dataOffset + payloadOff;
     const maxAvail = this.dataOffset + this.dataSize - fileOff;
-    const probe = await this.reader.readRange(fileOff, Math.min(65536, maxAvail));
+    const probe = await this.reader.readRange(fileOff, Math.min(16384, maxAvail));
     this.bytesRead += probe.length;
     this.readCalls += 1;
     const flen = decodeUvarint(probe, 0);
