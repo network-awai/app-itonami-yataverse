@@ -27,10 +27,12 @@ test('official OSDK loopback Media Set upload, lifecycle, transform and persiste
     } }],
   };
   let clock = Date.now();
-  const open = (clientId = 'writer', write = true) => startOsdkServer({
+  const signing = { key: randomBytes(32).toString('base64url'), issuer: 'test-loopback' };
+  const open = (clientId = 'writer', write = true, sign = false) => startOsdkServer({
     token, dataDir: directory, seed: false, models: [model],
     media: { ontologyRid: ontology, directory, subject: 'media-principal', clientId, uploadKey, transformKey,
-      scopes: write ? ['api:mediasets-read', 'api:mediasets-transform', 'api:ontologies-read', 'api:ontologies-write']
+      signing: sign ? signing : undefined,
+      scopes: sign ? ['api:ontologies-read', 'api:mediasets-transform'] : write ? ['api:mediasets-read', 'api:mediasets-transform', 'api:ontologies-read', 'api:ontologies-write']
         : ['api:mediasets-read', 'api:ontologies-read'], now: () => new Date(clock) },
   });
   let server = await open();
@@ -108,4 +110,42 @@ test('official OSDK loopback Media Set upload, lifecycle, transform and persiste
   assert.equal((await upload('denied.png', rid)).status, 403);
   await assert.rejects(transform(), { statusCode: 403, errorName: 'TransformMediaItemPermissionDenied' });
   assert.equal((await get(status + '/result?preview=true')).status, 403);
+  await server.close();
+  server = await open('writer', false, true);
+  const signed = (await picture()).getMediaReference();
+  const readToken = signed.reference.mediaSetViewItem.token;
+  assert.equal(readToken.split('.').length, 5);
+  const content = pathOf(ref) + '/content';
+  const use = (path = content, value = readToken) =>
+    fetch(new URL(path, server.url), { headers: { ...headers, ReadToken: value } });
+  assert.equal((await get(content)).status, 403);
+  assert.equal((await use(pendingPath)).status, 403);
+  assert.equal((await use(content, readToken + '.bad')).status, 403);
+  const limited = sdk();
+  const scoped = createMediaFromReference(limited, signed);
+  assert.deepEqual(new Uint8Array(await (await scoped.fetchContents()).arrayBuffer()), png);
+  const converted = await limited(transformAndWait).transformAndWait({
+    media: scoped, transformation: { $image: { $encoding: 'png', $operations: [{ $resize: { $width: 2 } }] } },
+  });
+  assert.equal(Buffer.from(await converted.arrayBuffer()).readUInt32BE(16), 2);
+  assert.equal((await get(pathOf(ref) + '/transformationJobs/' + job + '/result?preview=true')).status, 404);
+  await server.close();
+  server = await open('other', false, true);
+  assert.equal((await use()).status, 403);
+  await server.close();
+  server = await open('writer', false, true);
+  assert.equal((await use()).status, 200);
+  clock += 300_001;
+  assert.equal((await use()).status, 403);
+  const renewed = (await picture()).getMediaReference().reference.mediaSetViewItem.token;
+  assert.equal((await use(content, renewed)).status, 200);
+  await server.close();
+  server = await open();
+  const remove = new URL('/api/v2/ontologies/' + ontology + '/actions/delete-probe-item/apply', server.url);
+  const deleted = await fetch(remove, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
+    body: JSON.stringify({ parameters: { objectToDeleteParameter: 'committed' } }) });
+  assert.equal(deleted.status, 200);
+  await server.close();
+  server = await open('writer', false, true);
+  assert.equal((await use(content, renewed)).status, 403);
 });

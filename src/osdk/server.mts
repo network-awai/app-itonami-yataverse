@@ -280,7 +280,13 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   }
   if (options.media && (options.profile === 'resident' || stores.size !== 1)) throw new Error('Media needs one full ontology');
   const media = options.media && (await import('./local-media.mts')).localMedia(options.media,
-    stores.values().next().value!, options.mediaItems, options.directMediaSetRids);
+    stores.values().next().value!, options.mediaItems, options.directMediaSetRids, (branch, rid) => {
+      const owner = stores.values().next().value!;
+      if (!rid) return ctxFor(owner, branch).store;
+      const scenario = scenarios.get(rid, owner);
+      checkScenarioBranch(scenario, branch);
+      return ctxFor(scenario.store).store;
+    });
   const temporary = new Map<string, { store: OntologyStore | StagedOntologyTransaction; definition: Json; expiresAt: number }>();
   const snapshotPages = localSnapshotPages();
   const sqlFunctionsMap = new Map<string, Json>();
@@ -805,7 +811,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     function mediaRequest(property: boolean) {
       if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
       if ((!options.initialGraph && !media) || execution || options.profile === 'resident') throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
-      if (request.headers.readtoken !== undefined) throw new HttpError(403, 'PERMISSION_DENIED', 'PermissionDenied');
+      if (request.headers.token !== undefined || (request.headers.readtoken !== undefined && (!media || property))) {
+        throw new HttpError(403, 'PERMISSION_DENIED', 'PermissionDenied');
+      }
       const allowed = ['sdkPackageRid', 'sdkVersion', 'preview', ...(property ? ['branch', 'scenarioRid'] : [])];
       for (const [name, value] of url.searchParams) {
         if (!allowed.includes(name) || !value || url.searchParams.getAll(name).length !== 1
@@ -824,7 +832,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (mediaItem) {
       const input = mediaRequest(false);
       if (!media && !options.directMediaSetRids?.has(parts[1])) throw new HttpError(403, 'PERMISSION_DENIED', 'PermissionDenied');
-      const item = media ? await media.direct(mediaItem.slice(1, 3)) : requireMediaItem(options.mediaItems, mediaItem.slice(1, 3));
+      const item = media ? await media.direct(mediaItem.slice(1, 3), request.headers.readtoken as string | undefined) : requireMediaItem(options.mediaItems, mediaItem.slice(1, 3));
       const response = await mediaItemResponse(item, mediaItem[3], input);
       return [response.status, response];
     }
@@ -1267,6 +1275,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       // A scenario already includes its pinned branch.
       return ctxFor(store, scenario ? undefined : branchQuery ?? undefined);
     }
+    async function signMedia(result: Json, body?: Json): Promise<Json> {
+      if (!media || execution) return result;
+      return await media.sign(result, branchQuery ?? undefined, scenarioQuery ?? undefined, body?.referenceSigningOptions) as Json;
+    }
     function loadObjectPage(body: Json, operation: Parameters<typeof loadObjectsPage>[4], context = readContext()) {
       validatePageOptions(body);
       const load = (materialize: boolean) => loadObjectsPage(model, evaluate(store, body.objectSet, context), body, pagePath, operation, materialize);
@@ -1482,7 +1494,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         const body = await readJson(request);
         refreshScope();
         const objectSet = body.where ? { type: 'filter', objectSet: { type: 'base', objectType: a }, where: body.where } : { type: 'base', objectType: a };
-        return [200, await loadObjectPage({ ...body, objectSet }, 'searchObjects')];
+        return [200, await signMedia(await loadObjectPage({ ...body, objectSet }, 'searchObjects'), body)];
       }
       if (post && c === undefined && b === 'aggregate') {
         const body = await readJson(request);
@@ -1500,9 +1512,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         refreshScope();
         return [200, loadBulkObjectLinks(model, readContext().store, a, body, [pagePath, branchQuery, options.profile, store.version])];
       }
-      if (get && b === undefined) return [200, await listFromHits(store, url, () => ({
+      if (get && b === undefined) return [200, await signMedia(await listFromHits(store, url, () => ({
         hits: readContext().store.all(a).map(row => ({ type: a, row })), typeNames: [a],
-      }))];
+      })))];
       if (get && b !== undefined) {
         const source = readContext().store;
         const findSource = () => {
@@ -1511,16 +1523,16 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           if (!row) throw new HttpError(404, 'NOT_FOUND', 'ObjectNotFound', objectNotFoundParameters(type, key));
           return row;
         };
-        if (c === 'links' && d !== undefined && parts[7] === undefined) return [200, await listFromHits(store, url, () => {
+        if (c === 'links' && d !== undefined && parts[7] === undefined) return [200, await signMedia(await listFromHits(store, url, () => {
           const row = findSource();
           const link = findLink(model, type.apiName, d);
           return { hits: traverse(source, link, row).map(target => ({ type: link.targetType, row: target })), typeNames: [link.targetType] };
-        })];
+        }))];
         const row = findSource();
         if (c === undefined) {
           const select = queryList(url, 'select');
           if (select.length) selection(model, [a], { select });
-          return [200, wireObject(model, a, row, select, url.searchParams.get('excludeRid') === 'true')];
+          return [200, await signMedia(wireObject(model, a, row, select, url.searchParams.get('excludeRid') === 'true'))];
         }
         if (c === 'attachments' && d !== undefined && parts.length <= 9 && (f === undefined || f === 'content')) {
           const schema = Object.hasOwn(type.properties, d) ? type.properties[d] : undefined;
@@ -1547,7 +1559,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           const pkName = model.objectTypes[link.targetType].primaryKey;
           const hit = targets.find((item) => pkKey(item.row[pkName]) === wanted);
           if (!hit) throw new HttpError(404, 'NOT_FOUND', 'LinkedObjectNotFound', { linkType: d, primaryKey: e });
-          return [200, wireObject(model, hit.type, hit.row, select, url.searchParams.get('excludeRid') === 'true')];
+          return [200, await signMedia(wireObject(model, hit.type, hit.row, select, url.searchParams.get('excludeRid') === 'true'))];
         }
       }
     }
@@ -1566,7 +1578,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const context = readContext();
       switch (a) {
         case 'loadObjects': case 'loadObjectsMultipleObjectTypes': case 'loadObjectsOrInterfaces':
-          return [200, await loadObjectPage(body, a, context)];
+          return [200, await signMedia(await loadObjectPage(body, a, context), body)];
         case 'aggregate': {
           validateAggregateOptions(body);
           return [200, aggregate(evaluate(store, body.objectSet, context), model, body)];
@@ -1813,7 +1825,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           ...cors,
           vary: 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
           'access-control-allow-methods': media && url.pathname === '/api/v2/mediasets/media/upload' ? 'PUT' : developer ? websiteMethod(developer.kind) : lookup ? 'GET' : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS,
-          'access-control-allow-headers': (options.initialGraph || media) && (MEDIA_ITEM_ROUTE.test(url.pathname) || MEDIA_PROPERTY_ROUTE.test(url.pathname))
+          'access-control-allow-headers': media && url.pathname.startsWith('/api/v2/mediasets/')
+            ? CORS_ALLOW_HEADERS + ', Range, If-Range, ReadToken, Token' : (options.initialGraph || media) && (MEDIA_ITEM_ROUTE.test(url.pathname) || MEDIA_PROPERTY_ROUTE.test(url.pathname))
             ? CORS_ALLOW_HEADERS + ', Range, If-Range' : CORS_ALLOW_HEADERS,
           'access-control-max-age': '600',
           'cache-control': 'no-store',
