@@ -11,6 +11,14 @@ import { assertOntologySqlParameterTransport } from './ontology-sql-parameter-fi
 import { assertOntologySqlStrings } from './ontology-sql-strings.mts';
 import { assertOntologySqlWindows } from './ontology-sql-windows.mts';
 
+export {
+  ASYNC_SQL_LAB_BRANCH,
+  ASYNC_SQL_MEASUREMENT_ROWS,
+  assertAsyncSqlClients,
+  assertAsyncSqlLifecycleClients,
+  type AsyncSqlGate,
+} from './ontology-sql-async.mts';
+
 const implementations = [
   ['2.96.0', '@osdk/client'],
   ['2.95.0', 'osdk-client-295'],

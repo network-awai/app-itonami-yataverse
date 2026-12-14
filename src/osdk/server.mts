@@ -87,7 +87,11 @@ import {
   TEMPORARY_OBJECT_SET_TTL_MS, validateTemporaryObjectSetQuery,
 } from './temporary-object-set.mts';
 import { DEFAULT_SQL_LIMITS, executeSql, executeOntologySqlFunction, defineOntologySqlFunction, ontologySqlFunctionMetadata, sqlJsonRows, SqlError } from '../ontology-sql.mts';
-import { savedSqlFormat, serializeSavedSql, validateSavedSqlFormat, type SavedSqlFormat } from '../foundry-saved-sql.mts';
+import {
+  savedSqlCanceledResultsError, savedSqlFailedResultsError, savedSqlFormat, savedSqlRunningResultsError,
+  savedSqlStatusBody, serializeSavedSql, validateSavedSqlFallbackBranches, validateSavedSqlFormat,
+  validateSavedSqlQueryParams, type SavedSqlFormat, type SavedSqlState,
+} from '../foundry-saved-sql.mts';
 import { foundrySqlContentType } from '../foundry-sql-media.mts';
 import {
   executeFoundryOntologySql, ONTOLOGY_SQL_CONTENT_TYPE, parseOntologySqlRequest, requireOntologySqlPreview,
@@ -106,6 +110,8 @@ export interface OsdkServerOptions {
   cipherDecryption?: { authority: CipherAuthority; principal: CipherPrincipal };
   /** Opt in to Yataverse SQL function extensions on executeOntology. */
   ontologySqlExtensions?: boolean;
+  /** Optional asynchronous execution settings for /api/v2/sqlQueries/execute (testing/parity). */
+  asyncSql?: { defer?: (queryId: string) => Promise<void>; resultWaitMs?: number };
   /** Set managed on an empty Website or Widget Set registration to enable persistent writes with dataDir. */
   developerReleases?: DeveloperReleases;
   /** Explicitly published SDKs visible to the full server's bearer. Ignored in resident mode. */
@@ -306,7 +312,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   for (const apiName of sqlFunctionsMap.keys()) sqlFunctionsMap.set(apiName, sqlFunction(apiName, undefined)!);
   interface SqlQueryEntry {
     queryId: string;
-    status: 'succeeded' | 'failed' | 'canceled';
+    status: SavedSqlState;
     columns: string[];
     columnTypes?: Map<string, SqlArrowType>;
     serializationFormat: SavedSqlFormat;
@@ -314,8 +320,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     rowCount: number;
     basisCid: string;
     errorMessage: string | null;
+    settled?: PromiseWithResolvers<void>;
   }
   const sqlQueries = new Map<string, SqlQueryEntry>();
+  const pendingSqlQueries = new Set<Promise<void>>();
   const MAX_SQL_QUERIES = 128;
   const saveSqlQuery = (entry: SqlQueryEntry) => {
     while (sqlQueries.size >= MAX_SQL_QUERIES) {
@@ -1010,19 +1018,23 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
       if (parts.length === 2 && parts[1] === 'execute') {
         if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+        validateSavedSqlQueryParams(url.searchParams, false);
         const body = await readJson(request);
         if (typeof body.query !== 'string' || !body.query.trim()) {
           throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidSqlQuery');
         }
+        validateSavedSqlFallbackBranches(body.fallbackBranchIds);
         const serializationFormat = savedSqlFormat(body.serializationFormat);
         if (!serializationFormat) throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidSerializationFormat');
         const selectedStore = typeof body.ontology === 'string' ? resolveStore(body.ontology) : undefined;
         const sqlSnap = buildSqlSnapshot(selectedStore);
+        const dialect = body.dialect ?? 'palantir';
         const queryId = randomUUID();
-        try {
+        const runSql = () => {
           const res = executeSql(sqlSnap, body.query, {
-            dialect: body.dialect ?? 'palantir',
+            dialect,
             preserveBigInt: true,
+            describeResult: dialect === 'palantir',
             parameters: body.parameters,
             objectSets: body.objectSets,
             branch: body.branch,
@@ -1030,6 +1042,52 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             scenario: body.scenario,
           });
           validateSavedSqlFormat(serializationFormat, res);
+          return res;
+        };
+        if (options.asyncSql) {
+          const settled = Promise.withResolvers<void>();
+          const entry: SqlQueryEntry = {
+            queryId,
+            serializationFormat,
+            status: 'running',
+            columns: [],
+            rows: [],
+            rowCount: 0,
+            basisCid: sqlSnap.basisCid,
+            errorMessage: null,
+            settled,
+          };
+          saveSqlQuery(entry);
+          const task = (async () => {
+            try {
+              if (options.asyncSql!.defer) await options.asyncSql!.defer(queryId);
+              else await Promise.resolve();
+              if (entry.status !== 'running') return;
+              const res = runSql();
+              if (entry.status !== 'running') return;
+              entry.columns = res.columns;
+              entry.columnTypes = res.columnTypes;
+              entry.rows = res.rows;
+              entry.rowCount = res.rowCount;
+              entry.basisCid = res.basisCid;
+              entry.status = 'succeeded';
+            } catch (err) {
+              if (entry.status === 'running') {
+                entry.status = 'failed';
+                entry.errorMessage = err instanceof SqlError
+                  ? err.code.slice(0, 128)
+                  : 'SQL query execution failed';
+              }
+            } finally {
+              settled.resolve();
+              pendingSqlQueries.delete(task);
+            }
+          })();
+          pendingSqlQueries.add(task);
+          return [200, savedSqlStatusBody(queryId, 'running')];
+        }
+        try {
+          const res = runSql();
           saveSqlQuery({
             queryId,
             serializationFormat,
@@ -1042,9 +1100,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             errorMessage: null,
           });
           return [200, {
-            queryId,
-            type: 'succeeded',
-            status: { type: 'succeeded', queryId },
+            ...savedSqlStatusBody(queryId, 'succeeded'),
             columns: res.columns,
             rowCount: res.rowCount,
             basisCid: res.basisCid,
@@ -1062,10 +1118,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
               errorMessage: err.message,
             });
             return [400, {
-              queryId,
-              type: 'failed',
-              status: { type: 'failed', errorMessage: err.message },
-              errorMessage: err.message,
+              ...savedSqlStatusBody(queryId, 'failed', err.message),
               errorCode: 'INVALID_ARGUMENT',
               errorName: err.code,
               errorInstanceId: randomUUID(),
@@ -1075,52 +1128,53 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           throw err;
         }
       }
-      if (parts.length === 3 && parts[1]) {
+      if (parts.length === 3 && /^[a-zA-Z0-9_-]+$/.test(parts[1]) && ['getStatus', 'cancel', 'getResults'].includes(parts[2])) {
         const queryId = parts[1];
         const sub = parts[2];
+        const expectedMethod = sub === 'cancel' ? 'POST' : 'GET';
+        if (method !== expectedMethod) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+        validateSavedSqlQueryParams(url.searchParams, sub === 'getResults');
         const entry = sqlQueries.get(queryId);
-        if (!entry) throw new HttpError(404, 'NOT_FOUND', 'SqlQueryNotFound', { queryId });
+        if (!entry) throw new HttpError(404, 'NOT_FOUND', 'SqlQueryNotFound');
         if (sub === 'getStatus') {
-          if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
-          return [200, {
-            queryId,
-            type: entry.status,
-            status: entry.status === 'failed'
-              ? { type: 'failed', errorMessage: entry.errorMessage }
-              : { type: entry.status, queryId },
-          }];
+          return [200, savedSqlStatusBody(queryId, entry.status, entry.errorMessage)];
         }
         if (sub === 'cancel') {
-          if (method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
-          // This executor finishes before returning a query ID.
+          if (entry.status === 'running') {
+            entry.status = 'canceled';
+            entry.settled?.resolve();
+          }
           return [204, null];
         }
-        if (sub === 'getResults') {
-          if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
-          if (entry.status === 'canceled') throw new HttpError(400, 'INVALID_ARGUMENT', 'SqlQueryCanceled', { queryId });
-          if (entry.status === 'failed') {
-            return [400, {
-              queryId,
-              type: 'failed',
-              status: { type: 'failed', errorMessage: entry.errorMessage },
-              errorMessage: entry.errorMessage,
-            }];
-          }
-          if (url.searchParams.get('format') !== 'json') {
-            const { bytes, contentType } = serializeSavedSql(entry.serializationFormat, entry);
-            return [200, { __rawBody: bytes,
-              __contentType: foundrySqlContentType(request.headers.accept, contentType), __varyAccept: true }];
-          }
-          const rows = sqlJsonRows(entry.rows);
-          return [200, {
-            queryId,
-            columns: entry.columns,
-            rows,
-            data: rows,
-            rowCount: entry.rowCount,
-            basisCid: entry.basisCid,
-          }];
+        if (entry.status === 'running' && entry.settled) {
+          const waitMs = options.asyncSql?.resultWaitMs ?? 60_000;
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([
+            entry.settled.promise,
+            new Promise<void>(resolve => {
+              timer = setTimeout(resolve, waitMs);
+              timer.unref?.();
+            }),
+          ]);
+          if (timer !== undefined) clearTimeout(timer);
         }
+        if (entry.status === 'running') throw savedSqlRunningResultsError();
+        if (entry.status === 'canceled') throw savedSqlCanceledResultsError();
+        if (entry.status === 'failed') throw savedSqlFailedResultsError(entry.errorMessage);
+        if (url.searchParams.get('format') !== 'json') {
+          const { bytes, contentType } = serializeSavedSql(entry.serializationFormat, entry);
+          return [200, { __rawBody: bytes,
+            __contentType: foundrySqlContentType(request.headers.accept, contentType), __varyAccept: true }];
+        }
+        const rows = sqlJsonRows(entry.rows);
+        return [200, {
+          queryId,
+          columns: entry.columns,
+          rows,
+          data: rows,
+          rowCount: entry.rowCount,
+          basisCid: entry.basisCid,
+        }];
       }
       throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
     }
@@ -2170,7 +2224,13 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   const close = async () => {
     try {
       draining = true;
-      await Promise.allSettled([...pendingActions]);
+      for (const entry of sqlQueries.values()) {
+        if (entry.status === 'running') {
+          entry.status = 'canceled';
+          entry.settled?.resolve();
+        }
+      }
+      await Promise.allSettled([...pendingActions, ...pendingSqlQueries]);
       clearInterval(attachmentSweep);
       await cleaningMedia;
       localFunctionExecutions.close();

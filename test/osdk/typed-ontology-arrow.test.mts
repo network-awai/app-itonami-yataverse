@@ -12,7 +12,14 @@ import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontolog
 import { datasetSqlTable } from '../../src/foundry-dataset-tables.mts';
 import { fromMakerIr } from '../../src/osdk/model.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
-import { assertOntologySqlClients } from '../foundry/ontology-sql-clients.mts';
+import {
+  ASYNC_SQL_LAB_BRANCH,
+  ASYNC_SQL_MEASUREMENT_ROWS,
+  assertAsyncSqlClients,
+  assertAsyncSqlLifecycleClients,
+  assertOntologySqlClients,
+  type AsyncSqlGate,
+} from '../foundry/ontology-sql-clients.mts';
 import { assertOntologySqlMediaNegotiation, assertOntologySqlParameterTransport } from '../foundry/ontology-sql-parameter-fixture.mts';
 import { deleteProbe } from './load.mts';
 
@@ -1182,4 +1189,76 @@ test('Ontology SQL function profile is server-controlled and isolated across cac
   assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer())).rows, [{ text: 'POW(2,3)', POW: 8 }]);
   await assertOntologySqlParameterTransport((query, options) =>
     SqlQueries.executeOntology(extended, { query, ontologyIdentifier: model.rid, ...options }, { preview: true }), true);
+});
+
+function asyncSqlMeasurementModel() {
+  const model = deleteProbe();
+  model.objectTypes.Measurement = {
+    apiName: 'Measurement',
+    displayName: 'Measurement',
+    pluralDisplayName: 'Measurements',
+    primaryKey: 'id',
+    titleProperty: 'id',
+    status: 'ACTIVE',
+    visibility: 'NORMAL',
+    properties: {
+      id: { dataType: { type: 'string' }, displayName: 'Id' },
+      reading: { dataType: { type: 'long' }, displayName: 'Reading' },
+      amount: { dataType: { type: 'decimal', precision: 22, scale: 3 }, displayName: 'Amount' },
+      observed: { dataType: { type: 'timestamp' }, displayName: 'Observed' },
+    },
+  };
+  return model;
+}
+
+test('Async SQL Queries v2 (ID 51-54) contract matches across three official TypeScript clients on Node', async t => {
+  const model = asyncSqlMeasurementModel();
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({
+    models: [model],
+    token,
+    seed: false,
+    branches: { lab: ASYNC_SQL_LAB_BRANCH },
+  });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({ Measurement: [...ASYNC_SQL_MEASUREMENT_ROWS] });
+  await assertAsyncSqlClients(t, server.url, model.rid, token, fetch);
+});
+
+test('Async SQL Queries v2 (ID 51-54) running, cancel and failure lifecycle matches across three official clients on Node', async t => {
+  const model = asyncSqlMeasurementModel();
+  const token = randomBytes(32).toString('base64url');
+  let pendingGate: { entering: () => void; resume: Promise<void> } | undefined;
+  const releases: Array<() => void> = [];
+  const gate: AsyncSqlGate = {
+    blockNext() {
+      const entering = Promise.withResolvers<void>();
+      const resume = Promise.withResolvers<void>();
+      pendingGate = { entering: entering.resolve, resume: resume.promise };
+      releases.push(resume.resolve);
+      return { entered: entering.promise, release: resume.resolve };
+    },
+  };
+  const server = await startOsdkServer({
+    models: [model],
+    token,
+    seed: false,
+    branches: { lab: ASYNC_SQL_LAB_BRANCH },
+    asyncSql: {
+      resultWaitMs: 400,
+      defer: async () => {
+        if (!pendingGate) return;
+        const active = pendingGate;
+        pendingGate = undefined;
+        active.entering();
+        await active.resume;
+      },
+    },
+  });
+  t.after(async () => {
+    for (const release of releases) release();
+    await server.close();
+  });
+  server.stores.get(model.id)!.replaceAll({ Measurement: [...ASYNC_SQL_MEASUREMENT_ROWS] });
+  await assertAsyncSqlLifecycleClients(t, server.url, token, fetch, gate);
 });

@@ -14,7 +14,9 @@ export function isAsyncSavedSqlId(id: string) {
 }
 export const sqlExecutionUnavailable = () => new StoreError(503, 'UNAVAILABLE', 'SqlQueryExecutionUnavailable');
 
-export function savedSqlCoordinator(endpoint: unknown, secret: unknown, send: typeof fetch, owner: string) {
+export function savedSqlCoordinator(
+  endpoint: unknown, secret: unknown, send: typeof fetch, owner: string, waitMs = resultWaitMs,
+) {
   const rpc = (() => {
     try { return executionCoordinatorRpc(endpoint, secret, send, 'saved-sql-executions'); }
     catch { throw sqlExecutionUnavailable(); }
@@ -43,11 +45,12 @@ export function savedSqlCoordinator(endpoint: unknown, secret: unknown, send: ty
     finish: (id: string, sqlOutcome: SavedSqlExecutionOutcome) => call<SavedSqlExecution>('finish', { id, sqlOutcome }),
     cancel: (id: string) => call<SavedSqlExecution>('cancel', { id }),
     async wait(id: string, current: SavedSqlExecution, signal: AbortSignal) {
-      const deadline = Date.now() + resultWaitMs;
+      const intervalMs = Math.min(statusIntervalMs, Math.max(20, Math.floor(waitMs / 4)));
+      const deadline = Date.now() + waitMs;
       while (current.outcome.type === 'running' && !signal.aborted) {
         const remaining = deadline - Date.now();
         if (remaining <= 0) break;
-        await delay(Math.min(statusIntervalMs, remaining), signal);
+        await delay(Math.min(intervalMs, remaining), signal);
         if (signal.aborted) break;
         current = await status(id);
       }

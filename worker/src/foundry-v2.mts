@@ -116,7 +116,9 @@ import uiPolicy from '../../ontology/awai-vm-ui.json' with { type: 'json' };
 import { forecastAwaiVm } from '../../src/awai-vm-forecast.mts';
 import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, ontologySqlFunctionMetadata, ontologySqlSchemaTables, withOntologySqlTables, parseSql, sqlJsonRows, SqlError } from '../../src/ontology-sql.mts';
 import {
-  savedSqlFormat, SAVED_SQL_READ_SCOPE, serializeSavedSql, validateSavedSqlFormat,
+  savedSqlCanceledResultsError, savedSqlFailedResultsError, savedSqlFormat, savedSqlRunningResultsError,
+  savedSqlStatusBody, SAVED_SQL_READ_SCOPE, serializeSavedSql, validateSavedSqlFallbackBranches,
+  validateSavedSqlFormat, validateSavedSqlQueryParams,
 } from '../../src/foundry-saved-sql.mts';
 import { foundrySqlContentType } from '../../src/foundry-sql-media.mts';
 import {
@@ -1044,6 +1046,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     return error(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', {}, { parameter: 'scenarioRid' });
   }
   if (sqlExecuteOntology) {
+    if (url.searchParams.has('branch')) {
+      return error(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', {}, { parameter: 'branch' });
+    }
     return handleExecuteOntologySql({ request, url, env, ontology, readCapped, loadSnapshot, openStore, now, subject: claims.sub, requestClient });
   }
   if (isSqlRoute) {
@@ -3039,12 +3044,16 @@ async function handleFoundrySqlRoute({
   fetchImpl,
   executionContext,
 }) {
+  validateSavedSqlQueryParams(url.searchParams, Boolean(sqlResults));
   const id = (sqlStatus ?? sqlResults ?? sqlCancel)?.[1];
   const asynchronous = sqlExecute ? env.FOUNDRY_SQL_ASYNC_ENABLED === 'true' : id && isAsyncSavedSqlId(id);
   const durable = asynchronous || (sqlExecute ? env.FOUNDRY_SQL_RESULT_KEY !== undefined : id && isDurableSavedSqlId(id));
   const storage = durable ? workerSavedSql(openStore, env.FOUNDRY_SQL_RESULT_KEY, readCapped, now) : undefined;
+  const configuredWait = env.FOUNDRY_SQL_RESULT_WAIT_MS !== undefined ? Number(env.FOUNDRY_SQL_RESULT_WAIT_MS) : undefined;
+  const waitMs = configuredWait !== undefined && Number.isSafeInteger(configuredWait) && configuredWait > 0 && configuredWait <= 60_000
+    ? configuredWait : undefined;
   const coordinator = asynchronous
-    ? savedSqlCoordinator(env.FOUNDRY_EXECUTION_COORDINATOR_URL, env.FOUNDRY_EXECUTION_COORDINATOR_KEY, fetchImpl, owner)
+    ? savedSqlCoordinator(env.FOUNDRY_EXECUTION_COORDINATOR_URL, env.FOUNDRY_EXECUTION_COORDINATOR_KEY, fetchImpl, owner, waitMs)
     : undefined;
 
   async function save(entry) {
@@ -3098,11 +3107,10 @@ async function handleFoundrySqlRoute({
     if (!body || typeof body.query !== 'string' || !body.query.trim()) {
       return error(400, 'INVALID_ARGUMENT', 'InvalidSqlQuery');
     }
-    if (publicDatasetSql && (Object.keys(body).some(field => !['query', 'serializationFormat', 'fallbackBranchIds'].includes(field))
-        || (body.fallbackBranchIds !== undefined
-          && (!Array.isArray(body.fallbackBranchIds) || !body.fallbackBranchIds.every(isDatasetBranch))))) {
+    if (publicDatasetSql && Object.keys(body).some(field => !['query', 'serializationFormat', 'fallbackBranchIds'].includes(field))) {
       return error(400, 'INVALID_ARGUMENT', 'InvalidSqlQuery');
     }
+    validateSavedSqlFallbackBranches(body.fallbackBranchIds);
     const serializationFormat = savedSqlFormat(body.serializationFormat);
     if (!serializationFormat) return error(400, 'INVALID_ARGUMENT', 'InvalidSerializationFormat');
     const dialect = body.dialect ?? 'palantir';
@@ -3152,6 +3160,7 @@ async function handleFoundrySqlRoute({
       const res = executeSql(snapshot, body.query, {
         dialect,
         preserveBigInt: true,
+        describeResult: dialect === 'palantir',
         parameters: body.parameters,
         objectSets: body.objectSets,
         branch: restricted ? undefined : body.branch,
@@ -3187,7 +3196,7 @@ async function handleFoundrySqlRoute({
         catch { /* The coordinator provides a terminal timeout if this request cannot commit. */ }
       };
       executionContext.waitUntil(background());
-      return reply({ queryId, type: 'running', status: { type: 'running', queryId } });
+      return reply(savedSqlStatusBody(queryId, 'running'));
     }
 
     const queryId = (storage ? 'ysq1-' : '') + crypto.randomUUID();
@@ -3195,7 +3204,7 @@ async function handleFoundrySqlRoute({
       const res = execute();
       await save({ ...res, queryId });
       return reply({
-        queryId, type: 'succeeded', status: { type: 'succeeded', queryId },
+        ...savedSqlStatusBody(queryId, 'succeeded'),
         columns: res.columns, rowCount: res.rowCount, basisCid: res.basisCid,
       });
     } catch (err) {
@@ -3205,8 +3214,8 @@ async function handleFoundrySqlRoute({
         columns: [], rows: [], rowCount: 0, errorMessage: err.message,
       });
       return reply({
-        queryId, type: 'failed', status: { type: 'failed', errorMessage: err.message },
-        errorMessage: err.message, errorCode: 'INVALID_ARGUMENT', errorName: err.code,
+        ...savedSqlStatusBody(queryId, 'failed', err.message),
+        errorCode: 'INVALID_ARGUMENT', errorName: err.code,
         errorInstanceId: crypto.randomUUID(), parameters: {},
       }, 400);
     }
@@ -3219,8 +3228,7 @@ async function handleFoundrySqlRoute({
     if (refusal) return refusal;
     if (sqlStatus) {
       const { outcome } = current;
-      const status = outcome.type === 'failed' ? { type: 'failed', errorMessage: outcome.errorMessage } : { type: outcome.type, queryId: id };
-      return reply({ ...status, queryId: id, status });
+      return reply(savedSqlStatusBody(id, outcome.type, outcome.type === 'failed' ? outcome.errorMessage : undefined));
     }
     if (sqlCancel) {
       await coordinator.cancel(id);
@@ -3229,12 +3237,9 @@ async function handleFoundrySqlRoute({
     const waited = await coordinator.wait(id, current, request.signal);
     const denied = waited === current ? undefined : await authorize(waited.scope);
     if (denied) return denied;
-    if (waited.outcome.type === 'running') return error(400, 'INVALID_ARGUMENT', 'QueryRunning');
-    if (waited.outcome.type === 'canceled') return error(400, 'INVALID_ARGUMENT', 'QueryCanceled');
-    if (waited.outcome.type === 'failed') {
-      const { errorMessage } = waited.outcome;
-      return error(500, 'INTERNAL', 'QueryFailed', {}, { errorMessage });
-    }
+    if (waited.outcome.type === 'running') throw savedSqlRunningResultsError();
+    if (waited.outcome.type === 'canceled') throw savedSqlCanceledResultsError();
+    if (waited.outcome.type === 'failed') throw savedSqlFailedResultsError(waited.outcome.errorMessage);
   }
 
   const entry = storage ? await storage.get(id, owner) : sqlQueryCache.get(id);
@@ -3242,20 +3247,11 @@ async function handleFoundrySqlRoute({
   const refusal = await authorize(entry);
   if (refusal) return refusal;
   if (sqlStatus) {
-    return reply({
-      queryId: id, type: entry.status, status: entry.status === 'failed'
-        ? { type: 'failed', errorMessage: entry.errorMessage }
-        : { type: entry.status, queryId: id },
-    });
+    return reply(savedSqlStatusBody(id, entry.status, entry.errorMessage));
   }
   if (sqlCancel) return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
-  if (entry.status === 'canceled') return error(400, 'INVALID_ARGUMENT', 'SqlQueryCanceled');
-  if (entry.status === 'failed') {
-    return reply({
-      queryId: id, type: 'failed', status: { type: 'failed', errorMessage: entry.errorMessage },
-      errorMessage: entry.errorMessage,
-    }, 400);
-  }
+  if (entry.status === 'canceled') throw savedSqlCanceledResultsError();
+  if (entry.status === 'failed') throw savedSqlFailedResultsError(entry.errorMessage);
   if (url.searchParams.get('format') !== 'json') {
     const { bytes, contentType } = entry.result
       ? { bytes: base64url.decode(entry.result.base64), contentType: entry.result.contentType }

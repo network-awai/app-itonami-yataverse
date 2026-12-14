@@ -51,7 +51,14 @@ import WebSocket from 'ws';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction, transformAndWait, type MediaTransformation } from '@osdk/api/unstable';
 import { SqlQueries, type ExecuteOntologySqlQueryRequest } from '@osdk/foundry.sqlqueries';
 import { Branches, Datasets, Files, Transactions } from '@osdk/foundry.datasets';
-import { assertOntologySqlClients } from '../../test/foundry/ontology-sql-clients.mts';
+import {
+  ASYNC_SQL_LAB_BRANCH,
+  ASYNC_SQL_MEASUREMENT_ROWS,
+  assertAsyncSqlClients,
+  assertAsyncSqlLifecycleClients,
+  assertOntologySqlClients,
+  type AsyncSqlGate,
+} from '../../test/foundry/ontology-sql-clients.mts';
 import { assertOntologySqlMediaNegotiation } from '../../test/foundry/ontology-sql-parameter-fixture.mts';
 import { assertSavedSqlFormats } from '../../test/foundry/saved-sql-fixture.mts';
 import { adminDirectoryFixture, adminReader, alternateAdminReader, assertAdminUsers } from '../../test/foundry/admin-users-fixture.mts';
@@ -759,6 +766,121 @@ test('asynchronous saved SQL shares status, polling and cancellation across inde
   assert.equal(failed.status, 500);
   assert.equal((await failed.json()).errorName, 'QueryFailed');
   assert.equal((await SqlQueries.getStatus(observer, invalid)).type, 'failed');
+});
+
+
+test('Async SQL Queries v2 (ID 51-54) contract matches across three official TypeScript clients on workerd', { timeout: 25000 }, async t => {
+  const snapshot = buildOntologySnapshot({
+    id: 'async-sql-parity-car',
+    objectTypes: [{
+      id: 'Measurement',
+      key: ['id'],
+      attributes: { id: 'string', reading: 'long', amount: 'decimal(22,3)', observed: 'timestamp' },
+    }],
+    connectors: [{ id: 'readings', objectType: 'Measurement' }],
+    facts: ASYNC_SQL_MEASUREMENT_ROWS.map(row => ({ connectorId: 'readings', ...row })),
+    branches: { lab: ASYNC_SQL_LAB_BRANCH },
+  });
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const ontology = 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222';
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const bearer = await new SignJWT({ scope: 'api:ontologies-read api:sql-queries-execute api:sql-queries-read', client_id: 'async-sql-parity' })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'async-sql-parity' })
+    .setIssuer('https://auth.awai.network')
+    .setAudience('https://yataverse.com')
+    .setSubject('async-sql-parity-user')
+    .setIssuedAt()
+    .setExpirationTime('5m')
+    .sign(privateKey);
+  const { mf } = await start({
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'async-sql-parity' }] }),
+  }, b2);
+  t.after(() => mf.dispose());
+  await assertAsyncSqlClients(t, 'https://yataverse.com', ontology, bearer,
+    (input, init) => mf.dispatchFetch(input, init));
+});
+
+
+test('Async SQL Queries v2 (ID 51-54) running, cancel and failure lifecycle matches across three official clients on workerd', { timeout: 30000 }, async t => {
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'async-sql-lifecycle-'));
+  const key = randomBytes(32).toString('base64url');
+  const coordinator = await startFunctionExecutionCoordinator({ directory, key });
+  const releases: Array<() => void> = [];
+  let mf: Awaited<ReturnType<typeof start>>['mf'] | undefined;
+  t.after(async () => {
+    for (const release of releases) release();
+    await mf?.dispose();
+    await coordinator.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  const snapshot = buildOntologySnapshot({
+    id: 'async-sql-lifecycle-car',
+    objectTypes: [{
+      id: 'Measurement',
+      key: ['id'],
+      attributes: { id: 'string', reading: 'long', amount: 'decimal(22,3)', observed: 'timestamp' },
+    }],
+    connectors: [{ id: 'readings', objectType: 'Measurement' }],
+    facts: ASYNC_SQL_MEASUREMENT_ROWS.map(row => ({ connectorId: 'readings', ...row })),
+    branches: { lab: ASYNC_SQL_LAB_BRANCH },
+  });
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const host = 'async-sql-lifecycle.yataverse.test';
+  let pendingGate: { entering: () => void; resume: Promise<void> } | undefined;
+  const gate: AsyncSqlGate = {
+    blockNext() {
+      const entering = Promise.withResolvers<void>();
+      const resume = Promise.withResolvers<void>();
+      pendingGate = { entering: entering.resolve, resume: resume.promise };
+      releases.push(resume.resolve);
+      return { entered: entering.promise, release: resume.resolve };
+    },
+  };
+  const egress = {
+    ...b2,
+    outbound: async (request: Request) => {
+      const url = new URL(request.url);
+      if (url.hostname === host) {
+        const body = await request.arrayBuffer();
+        return fetch(new URL(url.pathname, coordinator.url), { method: 'POST', headers: request.headers, body });
+      }
+      if (pendingGate && request.method === 'PUT' && url.pathname.includes('/foundry-sql-results/')) {
+        const active = pendingGate;
+        pendingGate = undefined;
+        active.entering();
+        await active.resume;
+      }
+      return b2.outbound(request);
+    },
+  };
+  const ontology = 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222';
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const bearer = await new SignJWT({ scope: 'api:ontologies-read api:sql-queries-execute api:sql-queries-read', client_id: 'async-sql-lifecycle' })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'async-sql-lifecycle' })
+    .setIssuer('https://auth.awai.network')
+    .setAudience('https://yataverse.com')
+    .setSubject('async-sql-lifecycle-user')
+    .setIssuedAt()
+    .setExpirationTime('5m')
+    .sign(privateKey);
+  mf = (await start({
+    FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'async-sql-lifecycle' }] }),
+    FOUNDRY_SQL_RESULT_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_SQL_ASYNC_ENABLED: 'true',
+    FOUNDRY_SQL_RESULT_WAIT_MS: '400',
+    FOUNDRY_EXECUTION_COORDINATOR_URL: 'https://' + host,
+    FOUNDRY_EXECUTION_COORDINATOR_KEY: key,
+  }, egress)).mf;
+
+  await assertAsyncSqlLifecycleClients(t, 'https://yataverse.com', bearer,
+    (input, init) => mf!.dispatchFetch(input, init), gate);
 });
 
 
