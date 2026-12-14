@@ -64,6 +64,31 @@ export function commonInlineType(left: SqlArrowType, right: SqlArrowType,
   return commonSqlType(left, right);
 }
 
+export function comparisonPlan(left: SqlArrowType | undefined, right: SqlArrowType | undefined, Error: ErrorCtor) {
+  if (left === undefined || right === undefined || left === right || left === 'Null' || right === 'Null') return;
+  const target = commonInlineType(left, right, 'conditional');
+  if (!target) throw new Error('sql-syntax-error', 'Incompatible SQL comparison types');
+  return { left, right, target };
+}
+
+export function castComparisonValue(value: unknown, source: SqlArrowType, target: SqlArrowType, Error: ErrorCtor) {
+  if (source === target || value == null) return value;
+  // String/integer comparisons use BIGINT. Do not truncate fractional text or
+  // expose a row's value in an implicit conversion error.
+  if (source === 'Utf8' && target === 'Int64' && typeof value === 'string' && !/^[+-]?\d+$/.test(value.trim())) {
+    throw new Error('sql-cast-error', 'Invalid integral comparison operand');
+  }
+  if (source === 'Utf8' && target === 'Float64' && typeof value === 'string' &&
+      !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim())) {
+    throw new Error('sql-cast-error', 'Invalid floating-point comparison operand');
+  }
+  try {
+    return castInlineValue(value, source, target, Error);
+  } catch {
+    throw new Error('sql-cast-error', 'Invalid SQL comparison operand');
+  }
+}
+
 export function castInlineValue(value: unknown, source: SqlArrowType | undefined, target: SqlArrowType, Error: ErrorCtor): unknown {
   if (value == null || target === 'Null') return value ?? null;
   if (typeof target === 'string') {

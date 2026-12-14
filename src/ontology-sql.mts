@@ -26,7 +26,7 @@ import { parseSqlCalendar, parseSqlTimestamp, sqlCalendarText, SqlTimestamp } fr
 import { datasetSqlTableKey, isDatasetBranch, isDatasetPath, isDatasetRid, isDatasetTransactionRid,
   type DatasetSqlReference } from './foundry-dataset-reference.mts';
 import { lookupSqlMapKey, readTypedSqlValue, SqlMap } from './ontology-sql-map.mts';
-import { castInlineValue, commonInlineType } from './ontology-sql-values.mts';
+import { castComparisonValue, castInlineValue, commonInlineType, comparisonPlan } from './ontology-sql-values.mts';
 import {
   calculateDecimal, calculateDecimalAggregate, castDecimal, decimalFromLiteral, decimalFromText,
   decimalType, isDecimalType, numericLiteralText, sparkFloatingLiteral, SqlDecimal,
@@ -288,6 +288,11 @@ function tokenize(sql, dialect) {
         ? num <= 0x7fffffff ? 'Int32' : 'Int64'
         : /e/i.test(raw) ? 'Float64' : undefined;
       tokens.push({ type: suffix ? 'typed_number' : 'number', value: num, raw, arrowType, suffix });
+      continue;
+    }
+    if (dialect === 'palantir' && sql.startsWith('<=>', i)) {
+      tokens.push({ type: 'op', value: '<=>' });
+      i += 3;
       continue;
     }
     const two = sql.slice(i, i + 2);
@@ -1028,6 +1033,18 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
     if (eatWord('IS')) {
       const negated = eatWord('NOT');
       if (eatWord('NULL')) return { kind: 'is_null', expr: left, negated };
+      if (dialect === 'palantir') {
+        if (eatWord('DISTINCT')) {
+          expectWord('FROM');
+          const equal = { kind: 'binary', op: '<=>', left, right: parseAddSub(depth + 1) };
+          return negated ? equal : { kind: 'not', expr: equal };
+        }
+        if (isWord('TRUE') || isWord('FALSE')) {
+          const right = { kind: 'literal', value: next().upper === 'TRUE' };
+          const equal = { kind: 'binary', op: '<=>', left, right, truthTest: true };
+          return negated ? { kind: 'not', expr: equal } : equal;
+        }
+      }
       if (eatWord('TRUE')) return { kind: 'binary', op: negated ? '!=' : '=', left, right: { kind: 'literal', value: true } };
       if (eatWord('FALSE')) return { kind: 'binary', op: negated ? '!=' : '=', left, right: { kind: 'literal', value: false } };
       bad('sql-syntax-error', `expected NULL, TRUE, or FALSE after IS, got ${peek().value ?? 'EOF'}`);
@@ -1873,6 +1890,12 @@ function finishIntegerAggregate(fn: string, total: bigint, count: number): numbe
   return fn === 'AVG' ? Number(total) / count : requireInt64(total, fn);
 }
 
+function compareOperands(a: unknown, b: unknown, plan: ReturnType<typeof comparisonPlan>) {
+  if (!plan) return compareValues(a, b);
+  return compareValues(castComparisonValue(a, plan.left, plan.target, SqlError),
+    castComparisonValue(b, plan.right, plan.target, SqlError));
+}
+
 function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, depth = 0, ctx = null) {
   if (depth > MAX_AST_DEPTH) bad('sql-expression-too-deep', `exceeded max nesting depth ${MAX_AST_DEPTH}`);
   switch (expr.kind) {
@@ -1964,7 +1987,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
         if (subj !== null && subj !== undefined) {
           for (let i = 0; i < expr.branches.length; i++) {
             const w = evalCompiled(expr.branches[i].when, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
-            if (w !== null && w !== undefined && compareValues(subj, w) === 0) {
+            if (w !== null && w !== undefined && compareOperands(subj, w, expr.branches[i].comparison) === 0) {
               return evalCompiled(expr.branches[i].then, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
             }
           }
@@ -1984,7 +2007,8 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
     case 'coerce': {
       // Implicit casts add no user-supplied nesting.
       const value: unknown = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth, ctx);
-      return castInlineValue(value, expr.sourceType, expr.target, SqlError);
+      return expr.comparison ? castComparisonValue(value, expr.sourceType, expr.target, SqlError)
+        : castInlineValue(value, expr.sourceType, expr.target, SqlError);
     }
     case 'cast': {
       const literal = expr.targetType.startsWith('DECIMAL(') ? numericLiteralText(expr.expr) : undefined;
@@ -2040,6 +2064,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       if (v === null || v === undefined) return null;
       const subRes = evalSubqueryInExpr(expr.query, expr.scope, rowOrTuple, ctx);
       const colName = subRes.columns[0];
+      const plan = comparisonPlan(expr.inputType, subRes.columnTypes?.get(colName), SqlError);
       let matched = false;
       let sawNull = false;
       for (let i = 0; i < subRes.rows.length; i++) {
@@ -2047,7 +2072,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
         const iv = colName !== undefined ? subRes.rows[i][colName] : Object.values(subRes.rows[i])[0];
         if (iv === null || iv === undefined) {
           sawNull = true;
-        } else if (compareValues(v, iv) === 0) {
+        } else if (compareOperands(v, iv, plan) === 0) {
           matched = true;
           break;
         }
@@ -2092,16 +2117,25 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
     }
     case 'between': {
       const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      if (expr.ansi && v == null) return null;
       const lo = evalCompiled(expr.low, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+      // BETWEEN is an AND. False dominates unknown and skips the upper bound.
+      if (expr.ansi && lo != null && compareOperands(v, lo, expr.lowerComparison) < 0) return expr.negated;
       const hi = evalCompiled(expr.high, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
-      if (v === null || v === undefined || lo === null || lo === undefined || hi === null || hi === undefined) {
-        return null;
-      }
+      if (expr.ansi && hi != null && compareOperands(v, hi, expr.upperComparison) > 0) return expr.negated;
+      if (v == null || lo == null || hi == null) return null;
+      if (expr.ansi) return !expr.negated;
       const matched = compareValues(v, lo) >= 0 && compareValues(v, hi) <= 0;
       return expr.negated ? !matched : matched;
     }
     case 'call': {
       const args = expr.args;
+      if (expr.fn === 'NULLIF' && expr.ansi) {
+        const first: unknown = evalCompiled(args[0], rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+        if (first == null) return null;
+        const second: unknown = evalCompiled(args[1], rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+        return second != null && compareOperands(first, second, expr.comparison) === 0 ? null : first;
+      }
       // Short-circuit IF and COALESCE for performance & safety
       if (expr.fn === 'IF') {
         if (args.length !== 3) bad('sql-syntax-error', 'IF requires 3 arguments');
@@ -2320,9 +2354,9 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
           : checkSqlInteger(value, expr.arithmeticType, op);
         return op === '%' && Object.is(rounded, -0) ? 0 : rounded;
       }
-      if (l === null || r === null || l === undefined || r === undefined) return null;
-      const cmp = compareValues(l, r);
-      if (op === '=') return cmp === 0;
+      if (l == null || r == null) return op === '<=>' ? l == null && r == null : null;
+      const cmp = compareOperands(l, r, expr.comparison);
+      if (op === '=' || op === '<=>') return cmp === 0;
       if (op === '!=') return cmp !== 0;
       if (op === '<') return cmp < 0;
       if (op === '<=') return cmp <= 0;
@@ -4074,7 +4108,10 @@ function validateExpressionSubqueries(expressions, ctx, scope) {
       if (node.kind !== 'exists' && result.columns.length !== 1) {
         bad('sql-syntax-error', 'scalar and IN subqueries must project exactly one column');
       }
-      if (node.kind === 'in_subquery') pending.push(node.expr);
+      if (node.kind === 'in_subquery') {
+        comparisonPlan(scope.inSubqueryTypes?.get(node.query), result.columnTypes?.get(result.columns[0]), SqlError);
+        pending.push(node.expr);
+      }
       continue;
     }
     for (const child of Object.values(node)) pending.push(child);

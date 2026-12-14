@@ -57,6 +57,53 @@ export async function assertOntologySqlNumeric(call: Call) {
         { statusCode: 400, errorName: 'QueryParseError' }, expr);
     }
   }
+  const predicates = `SELECT NULL IS TRUE AS t, NULL IS NOT FALSE AS nf, NULL <=> NULL AS same,
+    NULL IS DISTINCT FROM 1 AS different, '01' IS NOT DISTINCT FROM 1 AS equal,
+    1 BETWEEN 2 AND NULL AS below, 3 NOT BETWEEN NULL AND 2 AS above,
+    3 BETWEEN 2 AND NULL AS unknown_bound, 1 BETWEEN 2 AND (1 / 0) AS skipped_bound,
+    NULLIF('01', 2) AS kept, NULLIF('yes', TRUE) AS nulled, 'no' IN (TRUE, FALSE) AS member,
+    CASE 'yes' WHEN TRUE THEN 1 WHEN 2 THEN 2 END AS chosen, 1 IN (1, 'unused') AS found,
+    9007199254740993L = 9007199254740992D AS promoted`;
+  const flags = ['Bool', 'Bool', 'Bool', 'Bool', 'Bool', 'Bool', 'Bool', 'Bool', 'Bool',
+    'Utf8', 'Utf8', 'Bool', 'Int32', 'Bool', 'Bool'];
+  assert.deepEqual(await read(predicates), { types: flags, rows: [{
+    t: false, nf: true, same: true, different: true, equal: true, below: false, above: true,
+    unknown_bound: null, skipped_bound: false, kept: '01', nulled: null, member: true, chosen: 1,
+    found: true, promoted: true,
+  }] });
+  assert.deepEqual(await read(predicates + ' WHERE FALSE'), { types: flags, rows: [] });
+  const strings = "(VALUES ('01'),('1'),('002')) AS s(x)";
+  for (const source of [
+    strings + ' WHERE x = 1', strings + ' WHERE 1 = x', strings + ' WHERE x IN (1, 3)',
+    strings + ' JOIN (VALUES (1)) AS n(y) ON x = y',
+    '(VALUES (1)) AS n(y) JOIN ' + strings + ' ON y = x',
+  ]) {
+    const result = await read('SELECT x FROM ' + source + ' ORDER BY x');
+    assert.deepEqual(result.rows, [{ x: '01' }, { x: '1' }], source);
+  }
+  assert.deepEqual((await read("SELECT x FROM (VALUES ('yes'), ('no')) AS s(x) WHERE x IN (SELECT TRUE)")).rows,
+    [{ x: 'yes' }]);
+  // Reuse the statement with a different binding. A dry run must validate
+  // subquery comparison types without polluting the cached expression.
+  const bindIn = 'SELECT ? IN (SELECT TRUE) AS member';
+  for (const dryRun of [true, false]) {
+    for (const expr of ['FALSE = 0', 'NULLIF(1, TRUE)', '1 IN (SELECT TRUE)', 'TRUE BETWEEN 1 AND 2']) {
+      await assert.rejects(call('SELECT ' + expr, { dryRun }), { statusCode: 400, errorName: 'QueryParseError' }, expr);
+    }
+    await assert.rejects(call(bindIn, { dryRun, parameters: params.parameters }), { errorName: 'QueryParseError' });
+    const ok = await read(bindIn, { dryRun, parameters: {
+      type: 'unnamedParameterValues', values: [{ type: 'boolean', value: true }],
+    } });
+    assert.deepEqual(ok.rows, dryRun ? [] : [{ member: true }]);
+  }
+  for (const sql of ["SELECT 1 = '1.5'", "SELECT 1D = '0x01'", "SELECT NULLIF(2, 'bad')",
+    "SELECT x FROM (VALUES ('01'), ('bad')) AS s(x) WHERE x = 1",
+    "SELECT x FROM (VALUES ('01'), ('bad')) AS s(x) WHERE x IN (1,2)",
+    "SELECT x FROM (VALUES ('01'), ('bad')) AS s(x) WHERE x BETWEEN 1 AND 2",
+    "SELECT x FROM (VALUES ('01'), ('bad')) AS s(x) JOIN (VALUES (1)) AS n(y) ON x = y"]) {
+    assert.deepEqual((await read(sql, { dryRun: true })).rows, []);
+    await assert.rejects(call(sql, {}), { statusCode: 500, errorName: 'OntologyQueryFailed' }, sql);
+  }
   // Check each operation before an outer expression can hide an overflow.
   for (const expr of ['(127Y + 1Y) - 1Y', '-32768S - 1S', '50000 * 50000',
     '-(-2147483648) - 1', '1 / 0', '5L % 0L', 'MOD(3,0)', '1D / -0D', '3F % 0F',
