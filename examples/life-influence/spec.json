@@ -1,0 +1,4033 @@
+{
+  "id": "life-influence-2026-12-12-v1",
+  "createdAt": "2026-12-12T00:00:00Z",
+  "includeDefaults": false,
+  "baseIri": "urn:sip:life:",
+  "objectTypes": [
+    {
+      "id": "influence_reference",
+      "name": "Life ToC · reference",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "name": "string",
+        "url": "string",
+        "scope": "string"
+      }
+    },
+    {
+      "id": "influence_context",
+      "name": "Life ToC · context",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "domain": "string",
+        "section": "string",
+        "root": "string"
+      }
+    },
+    {
+      "id": "influence_group",
+      "name": "Life ToC · group",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "title": "string",
+        "source": "string",
+        "via": "string",
+        "norm": "string"
+      }
+    },
+    {
+      "id": "influence_factor",
+      "name": "Life ToC · factor",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "label": "string",
+        "category": "string"
+      }
+    },
+    {
+      "id": "influence_mechanism",
+      "name": "Life ToC · mechanism",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "name": "string",
+        "rival": "string",
+        "question": "string",
+        "status": "string"
+      }
+    },
+    {
+      "id": "influence_node",
+      "name": "Life ToC · node",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "via": "string",
+        "kind": "string",
+        "label": "string"
+      }
+    },
+    {
+      "id": "influence_edge",
+      "name": "Life ToC · edge",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "from_node": "string",
+        "to_node": "string",
+        "status": "string"
+      }
+    },
+    {
+      "id": "influence_dimension",
+      "name": "Life ToC · dimension",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "dimension": "string",
+        "label": "string"
+      }
+    },
+    {
+      "id": "influence_method",
+      "name": "Life ToC · method",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "description": "string"
+      }
+    },
+    {
+      "id": "influence_example",
+      "name": "Life ToC · example",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "kind": "string",
+        "topic": "string",
+        "value": "string",
+        "case_type": "string"
+      }
+    },
+    {
+      "id": "influence_route",
+      "name": "Life ToC · route",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "original": "string",
+        "factor": "string",
+        "target": "string",
+        "via": "string",
+        "channel": "string",
+        "contact": "string",
+        "order": "string",
+        "direction": "string"
+      }
+    },
+    {
+      "id": "influence_result",
+      "name": "Life ToC · result",
+      "key": [
+        "code"
+      ],
+      "attributes": {
+        "code": "string",
+        "kind": "string",
+        "origins": "string",
+        "paths": "string",
+        "branches": "string",
+        "direct": "string",
+        "downstream": "string",
+        "overlap_pct": "string",
+        "influence_pct": "string"
+      }
+    }
+  ],
+  "connectors": [
+    {
+      "id": "spirit.influence.reference",
+      "name": "Life ToC reference",
+      "objectType": "influence_reference",
+      "status": "implemented"
+    },
+    {
+      "id": "spirit.influence.context",
+      "name": "Life ToC context",
+      "objectType": "influence_context",
+      "status": "implemented"
+    },
+    {
+      "id": "spirit.influence.group",
+      "name": "Life ToC group",
+      "objectType": "influence_group",
+      "status": "implemented"
+    },
+    {
+      "id": "spirit.influence.factor",
+      "name": "Life ToC factor",
+      "objectType": "influence_factor",
+      "status": "implemented"
+    },
+    {
+      "id": "spirit.influence.mechanism",
+      "name": "Life ToC mechanism",
+      "objectType": "influence_mechanism",
+      "status": "implemented"
+    },
+    {
+      "id": "spirit.influence.node",
+      "name": "Life ToC node",
+      "objectType": "influence_node",
+      "status": "implemented"
+    },
+    {
+      "id": "spirit.influence.edge",
+      "name": "Life ToC edge",
+      "objectType": "influence_edge",
+      "status": "implemented"
+    },
+    {
+      "id": "spirit.influence.dimension",
+      "name": "Life ToC dimension",
+      "objectType": "influence_dimension",
+      "status": "implemented"
+    },
+    {
+      "id": "spirit.influence.method",
+      "name": "Life ToC method",
+      "objectType": "influence_method",
+      "status": "implemented"
+    },
+    {
+      "id": "spirit.influence.example",
+      "name": "Life ToC example",
+      "objectType": "influence_example",
+      "status": "implemented"
+    },
+    {
+      "id": "spirit.influence.route",
+      "name": "Life ToC route",
+      "objectType": "influence_route",
+      "status": "implemented"
+    },
+    {
+      "id": "spirit.influence.result",
+      "name": "Life ToC result",
+      "objectType": "influence_result",
+      "status": "implemented"
+    }
+  ],
+  "joinMappings": [
+    {
+      "name": "group_source_reference",
+      "leftType": "influence_group",
+      "rightType": "influence_reference",
+      "leftKey": "source",
+      "rightKey": "code",
+      "kind": "inner"
+    },
+    {
+      "name": "group_via_mechanism",
+      "leftType": "influence_group",
+      "rightType": "influence_mechanism",
+      "leftKey": "via",
+      "rightKey": "code",
+      "kind": "inner"
+    },
+    {
+      "name": "group_norm_context",
+      "leftType": "influence_group",
+      "rightType": "influence_context",
+      "leftKey": "norm",
+      "rightKey": "code",
+      "kind": "inner"
+    },
+    {
+      "name": "factor_category_group",
+      "leftType": "influence_factor",
+      "rightType": "influence_group",
+      "leftKey": "category",
+      "rightKey": "code",
+      "kind": "inner"
+    },
+    {
+      "name": "node_via_mechanism",
+      "leftType": "influence_node",
+      "rightType": "influence_mechanism",
+      "leftKey": "via",
+      "rightKey": "code",
+      "kind": "inner"
+    },
+    {
+      "name": "edge_from_node_node",
+      "leftType": "influence_edge",
+      "rightType": "influence_node",
+      "leftKey": "from_node",
+      "rightKey": "code",
+      "kind": "inner"
+    },
+    {
+      "name": "edge_to_node_node",
+      "leftType": "influence_edge",
+      "rightType": "influence_node",
+      "leftKey": "to_node",
+      "rightKey": "code",
+      "kind": "inner"
+    },
+    {
+      "name": "route_target_example",
+      "leftType": "influence_route",
+      "rightType": "influence_example",
+      "leftKey": "target",
+      "rightKey": "code",
+      "kind": "inner"
+    },
+    {
+      "name": "route_factor_factor",
+      "leftType": "influence_route",
+      "rightType": "influence_factor",
+      "leftKey": "factor",
+      "rightKey": "code",
+      "kind": "inner"
+    },
+    {
+      "name": "route_via_mechanism",
+      "leftType": "influence_route",
+      "rightType": "influence_mechanism",
+      "leftKey": "via",
+      "rightKey": "code",
+      "kind": "inner"
+    }
+  ],
+  "facts": [
+    {
+      "code": "time",
+      "name": "Pew Research Center · Age, period and cohort",
+      "url": "https://www.pewresearch.org/decoded/2023/05/22/assessing-the-effects-of-generation-using-age-period-cohort-analysis/",
+      "scope": "年齢、観測時代、出生集団の識別上の限界",
+      "id": "reference-time",
+      "connectorId": "spirit.influence.reference"
+    },
+    {
+      "code": "environment",
+      "name": "WHO · Social determinants of health",
+      "url": "https://www.who.int/news-room/fact-sheets/detail/social-determinants-of-health",
+      "scope": "生育・労働・生活を取り巻く条件の分類を参照",
+      "id": "reference-environment",
+      "connectorId": "spirit.influence.reference"
+    },
+    {
+      "code": "network",
+      "name": "Shalizi & Thomas · Homophily and contagion",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/22523436/",
+      "scope": "似た考えの人を選んだ可能性と、接して変化した可能性",
+      "id": "reference-network",
+      "connectorId": "spirit.influence.reference"
+    },
+    {
+      "code": "story",
+      "name": "Green & Brock · Public narratives",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/11079236/",
+      "scope": "物語への没入と評価を調べた実験。作品一般への外挿は仮説",
+      "id": "reference-story",
+      "connectorId": "spirit.influence.reference"
+    },
+    {
+      "code": "media",
+      "name": "Reuters Institute · Digital News Report 2025",
+      "url": "https://reutersinstitute.politics.ox.ac.uk/digital-news-report/2025/dnr-executive-summary",
+      "scope": "報道機関、個人発信者、配信媒体を区別する参考",
+      "id": "reference-media",
+      "connectorId": "spirit.influence.reference"
+    },
+    {
+      "code": "pressure",
+      "name": "Barber & Santuzzi · Workplace telepressure",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/25365629/",
+      "scope": "仕事上の連絡に返信したくなる圧力。私信への外挿は仮説",
+      "id": "reference-pressure",
+      "connectorId": "spirit.influence.reference"
+    },
+    {
+      "code": "provenance",
+      "name": "W3C · PROV-DM",
+      "url": "https://www.w3.org/TR/prov-dm/",
+      "scope": "原資料、引用、派生の区別を参考に同一由来を明示",
+      "id": "reference-provenance",
+      "connectorId": "spirit.influence.reference"
+    },
+    {
+      "code": "local",
+      "name": "Spirit in Physics · 外部前提の初版",
+      "url": "https://yataverse.com/ontology/viewer?cid=bafyreibrvhlpvpytagvrv4xgb3ryftg2udikd67czn4fenzpjaudom2tnu",
+      "scope": "独自の探索分類。本人の確認前は仮説",
+      "id": "reference-local",
+      "connectorId": "spirit.influence.reference"
+    },
+    {
+      "code": "break45",
+      "domain": "労働",
+      "section": "第34条1項・41条等",
+      "root": "bafyreibrvhlpvpytagvrv4xgb3ryftg2udikd67czn4fenzpjaudom2tnu",
+      "id": "context-break45",
+      "connectorId": "spirit.influence.context"
+    },
+    {
+      "code": "break60",
+      "domain": "労働",
+      "section": "第34条1項・41条等",
+      "root": "bafyreibrvhlpvpytagvrv4xgb3ryftg2udikd67czn4fenzpjaudom2tnu",
+      "id": "context-break60",
+      "connectorId": "spirit.influence.context"
+    },
+    {
+      "code": "night",
+      "domain": "年齢と勤務",
+      "section": "第61条",
+      "root": "bafyreibrvhlpvpytagvrv4xgb3ryftg2udikd67czn4fenzpjaudom2tnu",
+      "id": "context-night",
+      "connectorId": "spirit.influence.context"
+    },
+    {
+      "code": "care",
+      "domain": "家族と勤務",
+      "section": "対象・申出・制限期間",
+      "root": "bafyreibrvhlpvpytagvrv4xgb3ryftg2udikd67czn4fenzpjaudom2tnu",
+      "id": "context-care",
+      "connectorId": "spirit.influence.context"
+    },
+    {
+      "code": "contract",
+      "domain": "契約",
+      "section": "第522条",
+      "root": "bafyreibrvhlpvpytagvrv4xgb3ryftg2udikd67czn4fenzpjaudom2tnu",
+      "id": "context-contract",
+      "connectorId": "spirit.influence.context"
+    },
+    {
+      "code": "ritual",
+      "domain": "信条と参加",
+      "section": "第20条1・2項",
+      "root": "bafyreibrvhlpvpytagvrv4xgb3ryftg2udikd67czn4fenzpjaudom2tnu",
+      "id": "context-ritual",
+      "connectorId": "spirit.influence.context"
+    },
+    {
+      "code": "ward",
+      "domain": "地域",
+      "section": "資源・ごみ収集日一覧の注意",
+      "root": "bafyreibrvhlpvpytagvrv4xgb3ryftg2udikd67czn4fenzpjaudom2tnu",
+      "id": "context-ward",
+      "connectorId": "spirit.influence.context"
+    },
+    {
+      "code": "roles",
+      "domain": "家族と性別",
+      "section": "特集 図表 特−35",
+      "root": "bafyreibrvhlpvpytagvrv4xgb3ryftg2udikd67czn4fenzpjaudom2tnu",
+      "id": "context-roles",
+      "connectorId": "spirit.influence.context"
+    },
+    {
+      "code": "mass",
+      "domain": "信仰実践",
+      "section": "1247–1248",
+      "root": "bafyreibrvhlpvpytagvrv4xgb3ryftg2udikd67czn4fenzpjaudom2tnu",
+      "id": "context-mass",
+      "connectorId": "spirit.influence.context"
+    },
+    {
+      "code": "ramadan",
+      "domain": "信仰実践",
+      "section": "2章185節",
+      "root": "bafyreibrvhlpvpytagvrv4xgb3ryftg2udikd67czn4fenzpjaudom2tnu",
+      "id": "context-ramadan",
+      "connectorId": "spirit.influence.context"
+    },
+    {
+      "code": "precept",
+      "domain": "信仰実践",
+      "section": "第五戒",
+      "root": "bafyreibrvhlpvpytagvrv4xgb3ryftg2udikd67czn4fenzpjaudom2tnu",
+      "id": "context-precept",
+      "connectorId": "spirit.influence.context"
+    },
+    {
+      "code": "async",
+      "domain": "会社",
+      "section": "勤務時間外のメッセージ",
+      "root": "bafyreibrvhlpvpytagvrv4xgb3ryftg2udikd67czn4fenzpjaudom2tnu",
+      "id": "context-async",
+      "connectorId": "spirit.influence.context"
+    },
+    {
+      "code": "custom",
+      "domain": "社会契約",
+      "section": "合意のモデル",
+      "root": "bafyreibrvhlpvpytagvrv4xgb3ryftg2udikd67czn4fenzpjaudom2tnu",
+      "id": "context-custom",
+      "connectorId": "spirit.influence.context"
+    },
+    {
+      "code": "promise",
+      "domain": "約束",
+      "section": "約束と義務",
+      "root": "bafyreibrvhlpvpytagvrv4xgb3ryftg2udikd67czn4fenzpjaudom2tnu",
+      "id": "context-promise",
+      "connectorId": "spirit.influence.context"
+    },
+    {
+      "code": "rest",
+      "domain": "社会的権利",
+      "section": "第24条",
+      "root": "bafyreibrvhlpvpytagvrv4xgb3ryftg2udikd67czn4fenzpjaudom2tnu",
+      "id": "context-rest",
+      "connectorId": "spirit.influence.context"
+    },
+    {
+      "code": "belief",
+      "domain": "信条",
+      "section": "第18条",
+      "root": "bafyreibrvhlpvpytagvrv4xgb3ryftg2udikd67czn4fenzpjaudom2tnu",
+      "id": "context-belief",
+      "connectorId": "spirit.influence.context"
+    },
+    {
+      "code": "habit",
+      "domain": "思考の癖",
+      "section": "考えを捉え直す",
+      "root": "bafyreibrvhlpvpytagvrv4xgb3ryftg2udikd67czn4fenzpjaudom2tnu",
+      "id": "context-habit",
+      "connectorId": "spirit.influence.context"
+    },
+    {
+      "code": "safety",
+      "domain": "過去の体験と境界",
+      "section": "Empowerment, Voice and Choice",
+      "root": "bafyreibrvhlpvpytagvrv4xgb3ryftg2udikd67czn4fenzpjaudom2tnu",
+      "id": "context-safety",
+      "connectorId": "spirit.influence.context"
+    },
+    {
+      "code": "era",
+      "title": "時代と世代",
+      "source": "time",
+      "via": "timing",
+      "norm": "custom",
+      "id": "group-era",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "stage",
+      "title": "人生の節目",
+      "source": "time",
+      "via": "timing",
+      "norm": "habit",
+      "id": "group-stage",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "home",
+      "title": "家庭と身近な人",
+      "source": "network",
+      "via": "belonging",
+      "norm": "roles",
+      "id": "group-home",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "person",
+      "title": "影響を受けた人物",
+      "source": "network",
+      "via": "example",
+      "norm": "belief",
+      "id": "group-person",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "work",
+      "title": "仕事と権限",
+      "source": "environment",
+      "via": "authority",
+      "norm": "contract",
+      "id": "group-work",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "community",
+      "title": "集団と居場所",
+      "source": "network",
+      "via": "belonging",
+      "norm": "custom",
+      "id": "group-community",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "culture",
+      "title": "言語・信条・文化",
+      "source": "local",
+      "via": "consistency",
+      "norm": "belief",
+      "id": "group-culture",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "story",
+      "title": "作品と物語",
+      "source": "story",
+      "via": "story",
+      "norm": "belief",
+      "id": "group-story",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "study",
+      "title": "学びと専門知",
+      "source": "local",
+      "via": "authority",
+      "norm": "habit",
+      "id": "group-study",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "news",
+      "title": "ニュースと継続的な関心",
+      "source": "media",
+      "via": "salience",
+      "norm": "custom",
+      "id": "group-news",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "account",
+      "title": "フォロー先と発信者",
+      "source": "media",
+      "via": "example",
+      "norm": "belief",
+      "id": "group-account",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "mail",
+      "title": "メールと通知",
+      "source": "pressure",
+      "via": "urgency",
+      "norm": "async",
+      "id": "group-mail",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "messages",
+      "title": "対話と私的な連絡",
+      "source": "pressure",
+      "via": "support",
+      "norm": "promise",
+      "id": "group-messages",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "distribution",
+      "title": "情報選択と拡散",
+      "source": "provenance",
+      "via": "salience",
+      "norm": "habit",
+      "id": "group-distribution",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "ai",
+      "title": "AI と判断支援",
+      "source": "local",
+      "via": "default",
+      "norm": "habit",
+      "id": "group-ai",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "market",
+      "title": "消費と社会的評価",
+      "source": "local",
+      "via": "reward",
+      "norm": "custom",
+      "id": "group-market",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "rules",
+      "title": "法・制度・取り決め",
+      "source": "local",
+      "via": "authority",
+      "norm": "contract",
+      "id": "group-rules",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "resources",
+      "title": "経済と時間",
+      "source": "environment",
+      "via": "cost",
+      "norm": "rest",
+      "id": "group-resources",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "place",
+      "title": "場所とアクセス",
+      "source": "environment",
+      "via": "cost",
+      "norm": "ward",
+      "id": "group-place",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "technology",
+      "title": "道具と生活の仕組み",
+      "source": "local",
+      "via": "default",
+      "norm": "async",
+      "id": "group-technology",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "state",
+      "title": "身体・気分・余力",
+      "source": "environment",
+      "via": "energy",
+      "norm": "rest",
+      "id": "group-state",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "past",
+      "title": "経験と記憶",
+      "source": "local",
+      "via": "reflection",
+      "norm": "safety",
+      "id": "group-past",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "self",
+      "title": "内側の判断基準",
+      "source": "local",
+      "via": "consistency",
+      "norm": "habit",
+      "id": "group-self",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "alternatives",
+      "title": "別の可能性",
+      "source": "network",
+      "via": "resistance",
+      "norm": "habit",
+      "id": "group-alternatives",
+      "connectorId": "spirit.influence.group"
+    },
+    {
+      "code": "era.1",
+      "label": "出生コホート",
+      "category": "era",
+      "id": "factor-era.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "era.2",
+      "label": "体験時の年代",
+      "category": "era",
+      "id": "factor-era.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "era.3",
+      "label": "現在の年齢層",
+      "category": "era",
+      "id": "factor-era.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "era.4",
+      "label": "時代の価値観",
+      "category": "era",
+      "id": "factor-era.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "era.5",
+      "label": "景気と雇用",
+      "category": "era",
+      "id": "factor-era.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "era.6",
+      "label": "戦争と社会変動",
+      "category": "era",
+      "id": "factor-era.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "era.7",
+      "label": "災害・感染症流行",
+      "category": "era",
+      "id": "factor-era.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "era.8",
+      "label": "技術の普及",
+      "category": "era",
+      "id": "factor-era.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "era.9",
+      "label": "制度改正",
+      "category": "era",
+      "id": "factor-era.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "era.10",
+      "label": "世代間の語り",
+      "category": "era",
+      "id": "factor-era.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "stage.1",
+      "label": "幼少期の環境",
+      "category": "stage",
+      "id": "factor-stage.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "stage.2",
+      "label": "進学・受験",
+      "category": "stage",
+      "id": "factor-stage.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "stage.3",
+      "label": "就職",
+      "category": "stage",
+      "id": "factor-stage.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "stage.4",
+      "label": "移住・転居",
+      "category": "stage",
+      "id": "factor-stage.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "stage.5",
+      "label": "独立・起業",
+      "category": "stage",
+      "id": "factor-stage.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "stage.6",
+      "label": "転職・失職",
+      "category": "stage",
+      "id": "factor-stage.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "stage.7",
+      "label": "恋愛・結婚・別れ",
+      "category": "stage",
+      "id": "factor-stage.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "stage.8",
+      "label": "出産・子育て",
+      "category": "stage",
+      "id": "factor-stage.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "stage.9",
+      "label": "介護・死別",
+      "category": "stage",
+      "id": "factor-stage.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "stage.10",
+      "label": "引退・再出発",
+      "category": "stage",
+      "id": "factor-stage.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "home.1",
+      "label": "親・養育者",
+      "category": "home",
+      "id": "factor-home.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "home.2",
+      "label": "祖父母・親族",
+      "category": "home",
+      "id": "factor-home.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "home.3",
+      "label": "きょうだい",
+      "category": "home",
+      "id": "factor-home.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "home.4",
+      "label": "パートナー",
+      "category": "home",
+      "id": "factor-home.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "home.5",
+      "label": "子ども",
+      "category": "home",
+      "id": "factor-home.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "home.6",
+      "label": "同居人",
+      "category": "home",
+      "id": "factor-home.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "home.7",
+      "label": "家族の暗黙の役割",
+      "category": "home",
+      "id": "factor-home.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "home.8",
+      "label": "家庭内の言葉",
+      "category": "home",
+      "id": "factor-home.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "home.9",
+      "label": "家族史・受け継いだ物語",
+      "category": "home",
+      "id": "factor-home.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "person.1",
+      "label": "友人・同級生",
+      "category": "person",
+      "id": "factor-person.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "person.2",
+      "label": "師匠・教師",
+      "category": "person",
+      "id": "factor-person.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "person.3",
+      "label": "先輩・後輩",
+      "category": "person",
+      "id": "factor-person.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "person.4",
+      "label": "憧れの人物",
+      "category": "person",
+      "id": "factor-person.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "person.5",
+      "label": "歴史上の人物",
+      "category": "person",
+      "id": "factor-person.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "person.6",
+      "label": "著者・研究者",
+      "category": "person",
+      "id": "factor-person.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "person.7",
+      "label": "アーティスト",
+      "category": "person",
+      "id": "factor-person.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "person.8",
+      "label": "選手・指導者",
+      "category": "person",
+      "id": "factor-person.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "person.9",
+      "label": "思想家・宗教者",
+      "category": "person",
+      "id": "factor-person.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "person.10",
+      "label": "反面教師・ライバル",
+      "category": "person",
+      "id": "factor-person.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "work.1",
+      "label": "上司",
+      "category": "work",
+      "id": "factor-work.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "work.2",
+      "label": "同僚・部下",
+      "category": "work",
+      "id": "factor-work.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "work.3",
+      "label": "顧客",
+      "category": "work",
+      "id": "factor-work.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "work.4",
+      "label": "取引先",
+      "category": "work",
+      "id": "factor-work.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "work.5",
+      "label": "出資者",
+      "category": "work",
+      "id": "factor-work.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "work.6",
+      "label": "組織の創業者",
+      "category": "work",
+      "id": "factor-work.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "work.7",
+      "label": "職業規範",
+      "category": "work",
+      "id": "factor-work.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "work.8",
+      "label": "暗黙の社内慣習",
+      "category": "work",
+      "id": "factor-work.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "work.9",
+      "label": "評価制度",
+      "category": "work",
+      "id": "factor-work.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "work.10",
+      "label": "勤務シフト",
+      "category": "work",
+      "id": "factor-work.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "community.1",
+      "label": "学校・部活",
+      "category": "community",
+      "id": "factor-community.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "community.2",
+      "label": "地域社会",
+      "category": "community",
+      "id": "factor-community.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "community.3",
+      "label": "自治会",
+      "category": "community",
+      "id": "factor-community.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "community.4",
+      "label": "趣味の集まり",
+      "category": "community",
+      "id": "factor-community.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "community.5",
+      "label": "オンライン共同体",
+      "category": "community",
+      "id": "factor-community.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "community.6",
+      "label": "ファン文化",
+      "category": "community",
+      "id": "factor-community.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "community.7",
+      "label": "労働組合",
+      "category": "community",
+      "id": "factor-community.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "community.8",
+      "label": "宗教共同体",
+      "category": "community",
+      "id": "factor-community.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "community.9",
+      "label": "支援・自助の集まり",
+      "category": "community",
+      "id": "factor-community.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "community.10",
+      "label": "社会運動",
+      "category": "community",
+      "id": "factor-community.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "culture.1",
+      "label": "母語・方言",
+      "category": "culture",
+      "id": "factor-culture.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "culture.2",
+      "label": "ことわざ",
+      "category": "culture",
+      "id": "factor-culture.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "culture.3",
+      "label": "伝統・儀礼",
+      "category": "culture",
+      "id": "factor-culture.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "culture.4",
+      "label": "哲学・倫理",
+      "category": "culture",
+      "id": "factor-culture.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "culture.5",
+      "label": "聖典・教義",
+      "category": "culture",
+      "id": "factor-culture.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "culture.6",
+      "label": "個人の信条",
+      "category": "culture",
+      "id": "factor-culture.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "culture.7",
+      "label": "食や服装の慣習",
+      "category": "culture",
+      "id": "factor-culture.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "culture.8",
+      "label": "ジェンダー規範",
+      "category": "culture",
+      "id": "factor-culture.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "culture.9",
+      "label": "世間体",
+      "category": "culture",
+      "id": "factor-culture.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "culture.10",
+      "label": "複数文化間の経験",
+      "category": "culture",
+      "id": "factor-culture.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "story.1",
+      "label": "小説・詩",
+      "category": "story",
+      "id": "factor-story.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "story.2",
+      "label": "漫画・絵本",
+      "category": "story",
+      "id": "factor-story.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "story.3",
+      "label": "映画・ドラマ",
+      "category": "story",
+      "id": "factor-story.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "story.4",
+      "label": "アニメ",
+      "category": "story",
+      "id": "factor-story.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "story.5",
+      "label": "ゲーム",
+      "category": "story",
+      "id": "factor-story.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "story.6",
+      "label": "音楽・歌詞",
+      "category": "story",
+      "id": "factor-story.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "story.7",
+      "label": "演劇・舞台",
+      "category": "story",
+      "id": "factor-story.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "story.8",
+      "label": "美術・写真",
+      "category": "story",
+      "id": "factor-story.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "story.9",
+      "label": "登場人物",
+      "category": "story",
+      "id": "factor-story.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "story.10",
+      "label": "作中の言葉・結末",
+      "category": "story",
+      "id": "factor-story.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "study.1",
+      "label": "教科書",
+      "category": "study",
+      "id": "factor-study.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "study.2",
+      "label": "授業・講義",
+      "category": "study",
+      "id": "factor-study.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "study.3",
+      "label": "専門書",
+      "category": "study",
+      "id": "factor-study.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "study.4",
+      "label": "論文",
+      "category": "study",
+      "id": "factor-study.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "study.5",
+      "label": "自己啓発書",
+      "category": "study",
+      "id": "factor-study.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "study.6",
+      "label": "研修・資格",
+      "category": "study",
+      "id": "factor-study.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "study.7",
+      "label": "講演",
+      "category": "study",
+      "id": "factor-study.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "study.8",
+      "label": "辞書・百科事典",
+      "category": "study",
+      "id": "factor-study.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "study.9",
+      "label": "チュートリアル",
+      "category": "study",
+      "id": "factor-study.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "study.10",
+      "label": "データ・統計",
+      "category": "study",
+      "id": "factor-study.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "news.1",
+      "label": "新聞・通信社",
+      "category": "news",
+      "id": "factor-news.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "news.2",
+      "label": "テレビ・ラジオ報道",
+      "category": "news",
+      "id": "factor-news.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "news.3",
+      "label": "地方報道",
+      "category": "news",
+      "id": "factor-news.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "news.4",
+      "label": "専門ニュース",
+      "category": "news",
+      "id": "factor-news.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "news.5",
+      "label": "海外報道",
+      "category": "news",
+      "id": "factor-news.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "news.6",
+      "label": "継続して追う話題",
+      "category": "news",
+      "id": "factor-news.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "news.7",
+      "label": "独立系メディア",
+      "category": "news",
+      "id": "factor-news.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "news.8",
+      "label": "解説・論説",
+      "category": "news",
+      "id": "factor-news.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "news.9",
+      "label": "速報",
+      "category": "news",
+      "id": "factor-news.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "news.10",
+      "label": "訂正・検証記事",
+      "category": "news",
+      "id": "factor-news.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "account.1",
+      "label": "知人のアカウント",
+      "category": "account",
+      "id": "factor-account.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "account.2",
+      "label": "記者・解説者",
+      "category": "account",
+      "id": "factor-account.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "account.3",
+      "label": "専門家のアカウント",
+      "category": "account",
+      "id": "factor-account.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "account.4",
+      "label": "動画配信者",
+      "category": "account",
+      "id": "factor-account.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "account.5",
+      "label": "匿名の発信者",
+      "category": "account",
+      "id": "factor-account.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "account.6",
+      "label": "企業・ブランド",
+      "category": "account",
+      "id": "factor-account.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "account.7",
+      "label": "公的機関",
+      "category": "account",
+      "id": "factor-account.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "account.8",
+      "label": "キュレーター",
+      "category": "account",
+      "id": "factor-account.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "account.9",
+      "label": "コミュニティ管理者",
+      "category": "account",
+      "id": "factor-account.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "account.10",
+      "label": "自動投稿・ボット",
+      "category": "account",
+      "id": "factor-account.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "mail.1",
+      "label": "個人的なメール",
+      "category": "mail",
+      "id": "factor-mail.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "mail.2",
+      "label": "仕事のメール",
+      "category": "mail",
+      "id": "factor-mail.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "mail.3",
+      "label": "顧客の依頼",
+      "category": "mail",
+      "id": "factor-mail.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "mail.4",
+      "label": "同報・CC",
+      "category": "mail",
+      "id": "factor-mail.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "mail.5",
+      "label": "メールマガジン",
+      "category": "mail",
+      "id": "factor-mail.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "mail.6",
+      "label": "メーリングリスト",
+      "category": "mail",
+      "id": "factor-mail.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "mail.7",
+      "label": "転送メール",
+      "category": "mail",
+      "id": "factor-mail.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "mail.8",
+      "label": "サービスからの通知",
+      "category": "mail",
+      "id": "factor-mail.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "mail.9",
+      "label": "広告・勧誘",
+      "category": "mail",
+      "id": "factor-mail.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "mail.10",
+      "label": "カレンダー招待",
+      "category": "mail",
+      "id": "factor-mail.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "messages.1",
+      "label": "対面の会話",
+      "category": "messages",
+      "id": "factor-messages.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "messages.2",
+      "label": "電話・通話",
+      "category": "messages",
+      "id": "factor-messages.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "messages.3",
+      "label": "手紙",
+      "category": "messages",
+      "id": "factor-messages.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "messages.4",
+      "label": "ダイレクトメッセージ",
+      "category": "messages",
+      "id": "factor-messages.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "messages.5",
+      "label": "グループチャット",
+      "category": "messages",
+      "id": "factor-messages.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "messages.6",
+      "label": "会議",
+      "category": "messages",
+      "id": "factor-messages.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "messages.7",
+      "label": "コメント・返信",
+      "category": "messages",
+      "id": "factor-messages.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "messages.8",
+      "label": "口コミ・噂",
+      "category": "messages",
+      "id": "factor-messages.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "messages.9",
+      "label": "助言・相談",
+      "category": "messages",
+      "id": "factor-messages.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "messages.10",
+      "label": "称賛・批判",
+      "category": "messages",
+      "id": "factor-messages.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "distribution.1",
+      "label": "検索結果の順位",
+      "category": "distribution",
+      "id": "factor-distribution.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "distribution.2",
+      "label": "おすすめ欄",
+      "category": "distribution",
+      "id": "factor-distribution.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "distribution.3",
+      "label": "トレンド",
+      "category": "distribution",
+      "id": "factor-distribution.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "distribution.4",
+      "label": "共有・再投稿",
+      "category": "distribution",
+      "id": "factor-distribution.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "distribution.5",
+      "label": "引用・切り抜き",
+      "category": "distribution",
+      "id": "factor-distribution.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "distribution.6",
+      "label": "翻訳・要約",
+      "category": "distribution",
+      "id": "factor-distribution.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "distribution.7",
+      "label": "ニュース集約",
+      "category": "distribution",
+      "id": "factor-distribution.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "distribution.8",
+      "label": "関連動画と自動再生",
+      "category": "distribution",
+      "id": "factor-distribution.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "distribution.9",
+      "label": "プッシュ通知",
+      "category": "distribution",
+      "id": "factor-distribution.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "distribution.10",
+      "label": "情報の欠落・非表示",
+      "category": "distribution",
+      "id": "factor-distribution.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "ai.1",
+      "label": "会話型AI",
+      "category": "ai",
+      "id": "factor-ai.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "ai.2",
+      "label": "自動要約",
+      "category": "ai",
+      "id": "factor-ai.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "ai.3",
+      "label": "エージェントの提案",
+      "category": "ai",
+      "id": "factor-ai.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "ai.4",
+      "label": "過去の会話メモリ",
+      "category": "ai",
+      "id": "factor-ai.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "ai.5",
+      "label": "生成コンテンツ",
+      "category": "ai",
+      "id": "factor-ai.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "ai.6",
+      "label": "スコア・ランキング",
+      "category": "ai",
+      "id": "factor-ai.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "ai.7",
+      "label": "予測システム",
+      "category": "ai",
+      "id": "factor-ai.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "ai.8",
+      "label": "自動補完",
+      "category": "ai",
+      "id": "factor-ai.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "ai.9",
+      "label": "候補の初期値",
+      "category": "ai",
+      "id": "factor-ai.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "ai.10",
+      "label": "選択肢の並び",
+      "category": "ai",
+      "id": "factor-ai.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "market.1",
+      "label": "広告",
+      "category": "market",
+      "id": "factor-market.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "market.2",
+      "label": "スポンサー付き投稿",
+      "category": "market",
+      "id": "factor-market.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "market.3",
+      "label": "口コミ・レビュー",
+      "category": "market",
+      "id": "factor-market.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "market.4",
+      "label": "人気順位",
+      "category": "market",
+      "id": "factor-market.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "market.5",
+      "label": "いいね・閲覧数",
+      "category": "market",
+      "id": "factor-market.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "market.6",
+      "label": "限定販売",
+      "category": "market",
+      "id": "factor-market.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "market.7",
+      "label": "ポイント・割引",
+      "category": "market",
+      "id": "factor-market.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "market.8",
+      "label": "比較サイト",
+      "category": "market",
+      "id": "factor-market.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "market.9",
+      "label": "ブランドの物語",
+      "category": "market",
+      "id": "factor-market.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "market.10",
+      "label": "流行",
+      "category": "market",
+      "id": "factor-market.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "rules.1",
+      "label": "法令・条例",
+      "category": "rules",
+      "id": "factor-rules.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "rules.2",
+      "label": "行政手続",
+      "category": "rules",
+      "id": "factor-rules.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "rules.3",
+      "label": "契約書",
+      "category": "rules",
+      "id": "factor-rules.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "rules.4",
+      "label": "就業規則",
+      "category": "rules",
+      "id": "factor-rules.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "rules.5",
+      "label": "利用規約",
+      "category": "rules",
+      "id": "factor-rules.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "rules.6",
+      "label": "職場の手順",
+      "category": "rules",
+      "id": "factor-rules.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "rules.7",
+      "label": "期限・予約",
+      "category": "rules",
+      "id": "factor-rules.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "rules.8",
+      "label": "約束・口約束",
+      "category": "rules",
+      "id": "factor-rules.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "rules.9",
+      "label": "守秘義務",
+      "category": "rules",
+      "id": "factor-rules.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "rules.10",
+      "label": "権利・例外・撤回",
+      "category": "rules",
+      "id": "factor-rules.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "resources.1",
+      "label": "所得・貯蓄",
+      "category": "resources",
+      "id": "factor-resources.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "resources.2",
+      "label": "固定費",
+      "category": "resources",
+      "id": "factor-resources.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "resources.3",
+      "label": "負債",
+      "category": "resources",
+      "id": "factor-resources.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "resources.4",
+      "label": "扶養と生活費",
+      "category": "resources",
+      "id": "factor-resources.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "resources.5",
+      "label": "資産・相続",
+      "category": "resources",
+      "id": "factor-resources.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "resources.6",
+      "label": "可処分時間",
+      "category": "resources",
+      "id": "factor-resources.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "resources.7",
+      "label": "締切の集中",
+      "category": "resources",
+      "id": "factor-resources.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "resources.8",
+      "label": "育児・介護の分担",
+      "category": "resources",
+      "id": "factor-resources.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "resources.9",
+      "label": "援助の有無",
+      "category": "resources",
+      "id": "factor-resources.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "resources.10",
+      "label": "埋没費用",
+      "category": "resources",
+      "id": "factor-resources.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "place.1",
+      "label": "地域・国",
+      "category": "place",
+      "id": "factor-place.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "place.2",
+      "label": "住居・騒音",
+      "category": "place",
+      "id": "factor-place.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "place.3",
+      "label": "都市・農村",
+      "category": "place",
+      "id": "factor-place.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "place.4",
+      "label": "交通・通勤",
+      "category": "place",
+      "id": "factor-place.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "place.5",
+      "label": "気候・季節",
+      "category": "place",
+      "id": "factor-place.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "place.6",
+      "label": "自然環境",
+      "category": "place",
+      "id": "factor-place.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "place.7",
+      "label": "通信環境",
+      "category": "place",
+      "id": "factor-place.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "place.8",
+      "label": "医療や教育への距離",
+      "category": "place",
+      "id": "factor-place.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "place.9",
+      "label": "バリアと配慮",
+      "category": "place",
+      "id": "factor-place.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "place.10",
+      "label": "安全な場所の有無",
+      "category": "place",
+      "id": "factor-place.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "technology.1",
+      "label": "スマートフォン",
+      "category": "technology",
+      "id": "factor-technology.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "technology.2",
+      "label": "通知設定",
+      "category": "technology",
+      "id": "factor-technology.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "technology.3",
+      "label": "既読表示",
+      "category": "technology",
+      "id": "factor-technology.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "technology.4",
+      "label": "仕事のツール",
+      "category": "technology",
+      "id": "factor-technology.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "technology.5",
+      "label": "予定表",
+      "category": "technology",
+      "id": "factor-technology.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "technology.6",
+      "label": "アプリの初期値",
+      "category": "technology",
+      "id": "factor-technology.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "technology.7",
+      "label": "連続利用記録",
+      "category": "technology",
+      "id": "factor-technology.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "technology.8",
+      "label": "定期購入",
+      "category": "technology",
+      "id": "factor-technology.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "technology.9",
+      "label": "アクセス権限",
+      "category": "technology",
+      "id": "factor-technology.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "technology.10",
+      "label": "自動化ルール",
+      "category": "technology",
+      "id": "factor-technology.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "state.1",
+      "label": "睡眠と疲れ",
+      "category": "state",
+      "id": "factor-state.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "state.2",
+      "label": "空腹・食事",
+      "category": "state",
+      "id": "factor-state.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "state.3",
+      "label": "体調の変化",
+      "category": "state",
+      "id": "factor-state.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "state.4",
+      "label": "時間帯",
+      "category": "state",
+      "id": "factor-state.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "state.5",
+      "label": "運動と休養",
+      "category": "state",
+      "id": "factor-state.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "state.6",
+      "label": "忙しさ",
+      "category": "state",
+      "id": "factor-state.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "state.7",
+      "label": "気分",
+      "category": "state",
+      "id": "factor-state.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "state.8",
+      "label": "孤独感",
+      "category": "state",
+      "id": "factor-state.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "state.9",
+      "label": "安心感",
+      "category": "state",
+      "id": "factor-state.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "state.10",
+      "label": "緊張の強さ",
+      "category": "state",
+      "id": "factor-state.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "past.1",
+      "label": "成功体験",
+      "category": "past",
+      "id": "factor-past.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "past.2",
+      "label": "失敗体験",
+      "category": "past",
+      "id": "factor-past.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "past.3",
+      "label": "賞罰の経験",
+      "category": "past",
+      "id": "factor-past.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "past.4",
+      "label": "喪失",
+      "category": "past",
+      "id": "factor-past.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "past.5",
+      "label": "危険の記憶",
+      "category": "past",
+      "id": "factor-past.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "past.6",
+      "label": "守りたい境界",
+      "category": "past",
+      "id": "factor-past.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "past.7",
+      "label": "助けられた経験",
+      "category": "past",
+      "id": "factor-past.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "past.8",
+      "label": "過去の自分の選択",
+      "category": "past",
+      "id": "factor-past.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "past.9",
+      "label": "日記・写真",
+      "category": "past",
+      "id": "factor-past.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "past.10",
+      "label": "思い出した言葉",
+      "category": "past",
+      "id": "factor-past.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "self.1",
+      "label": "目標・理想の自分",
+      "category": "self",
+      "id": "factor-self.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "self.2",
+      "label": "信念・価値観",
+      "category": "self",
+      "id": "factor-self.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "self.3",
+      "label": "自己イメージ",
+      "category": "self",
+      "id": "factor-self.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "self.4",
+      "label": "習慣",
+      "category": "self",
+      "id": "factor-self.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "self.5",
+      "label": "思い込み",
+      "category": "self",
+      "id": "factor-self.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "self.6",
+      "label": "完璧さへの期待",
+      "category": "self",
+      "id": "factor-self.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "self.7",
+      "label": "白黒思考",
+      "category": "self",
+      "id": "factor-self.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "self.8",
+      "label": "後悔や罪悪感",
+      "category": "self",
+      "id": "factor-self.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "self.9",
+      "label": "自己宣言",
+      "category": "self",
+      "id": "factor-self.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "self.10",
+      "label": "既にした約束",
+      "category": "self",
+      "id": "factor-self.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "alternatives.1",
+      "label": "元からの好み",
+      "category": "alternatives",
+      "id": "factor-alternatives.1",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "alternatives.2",
+      "label": "情報の選び方",
+      "category": "alternatives",
+      "id": "factor-alternatives.2",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "alternatives.3",
+      "label": "同じ出来事への反応",
+      "category": "alternatives",
+      "id": "factor-alternatives.3",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "alternatives.4",
+      "label": "偶然の一致",
+      "category": "alternatives",
+      "id": "factor-alternatives.4",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "alternatives.5",
+      "label": "選ばなかった案",
+      "category": "alternatives",
+      "id": "factor-alternatives.5",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "alternatives.6",
+      "label": "反対意見",
+      "category": "alternatives",
+      "id": "factor-alternatives.6",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "alternatives.7",
+      "label": "接触しなかった情報",
+      "category": "alternatives",
+      "id": "factor-alternatives.7",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "alternatives.8",
+      "label": "不在の支援者",
+      "category": "alternatives",
+      "id": "factor-alternatives.8",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "alternatives.9",
+      "label": "成功例だけの観察",
+      "category": "alternatives",
+      "id": "factor-alternatives.9",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "alternatives.10",
+      "label": "分類外の要因",
+      "category": "alternatives",
+      "id": "factor-alternatives.10",
+      "connectorId": "spirit.influence.factor"
+    },
+    {
+      "code": "example",
+      "name": "手本をまねる",
+      "rival": "先に自分の価値観があり手本を選んだ",
+      "question": "その人を知る前から同じ選択をしていた？",
+      "status": "hypothesis",
+      "id": "mechanism-example",
+      "connectorId": "spirit.influence.mechanism"
+    },
+    {
+      "code": "story",
+      "name": "物語に自分を重ねる",
+      "rival": "共感はしたが選択の基準は別にある",
+      "question": "作品のどこを取り入れ、どこは変えたい？",
+      "status": "hypothesis",
+      "id": "mechanism-story",
+      "connectorId": "spirit.influence.mechanism"
+    },
+    {
+      "code": "belonging",
+      "name": "所属を守る",
+      "rival": "合意した具体的な分担がある",
+      "question": "同じ集団の中に別の選び方もある？",
+      "status": "hypothesis",
+      "id": "mechanism-belonging",
+      "connectorId": "spirit.influence.mechanism"
+    },
+    {
+      "code": "authority",
+      "name": "権威を信頼する",
+      "rival": "実際に権限や契約上の義務がある",
+      "question": "提案と決定済みの条件をどう区別できる？",
+      "status": "hypothesis",
+      "id": "mechanism-authority",
+      "connectorId": "spirit.influence.mechanism"
+    },
+    {
+      "code": "urgency",
+      "name": "即時対応への期待",
+      "rival": "期限や緊急性が明示されていた",
+      "question": "返事の必要な時刻はどこで決まった？",
+      "status": "hypothesis",
+      "id": "mechanism-urgency",
+      "connectorId": "spirit.influence.mechanism"
+    },
+    {
+      "code": "salience",
+      "name": "繰り返し目に入る",
+      "rival": "転載が多いだけ、または自分から検索していた",
+      "question": "元をたどると別々の情報はいくつある？",
+      "status": "hypothesis",
+      "id": "mechanism-salience",
+      "connectorId": "spirit.influence.mechanism"
+    },
+    {
+      "code": "threat",
+      "name": "損失や危険への備え",
+      "rival": "実際に取り返せない危険がある",
+      "question": "守りたい境界を保って選べる範囲はある？",
+      "status": "hypothesis",
+      "id": "mechanism-threat",
+      "connectorId": "spirit.influence.mechanism"
+    },
+    {
+      "code": "timing",
+      "name": "時代の基準と比較する",
+      "rival": "制度や応募の期限が実在する",
+      "question": "当時と今で変わった条件は何だろう？",
+      "status": "hypothesis",
+      "id": "mechanism-timing",
+      "connectorId": "spirit.influence.mechanism"
+    },
+    {
+      "code": "cost",
+      "name": "資源を確保する",
+      "rival": "実際に使える資源が足りない",
+      "question": "今、動かせない上限はどれ？",
+      "status": "hypothesis",
+      "id": "mechanism-cost",
+      "connectorId": "spirit.influence.mechanism"
+    },
+    {
+      "code": "default",
+      "name": "初期設定を受け入れる",
+      "rival": "比較して意図的に選んでいる",
+      "question": "最初に示された案が違っても選ぶ？",
+      "status": "hypothesis",
+      "id": "mechanism-default",
+      "connectorId": "spirit.influence.mechanism"
+    },
+    {
+      "code": "reward",
+      "name": "評価や報酬を求める",
+      "rival": "その指標が目的をよく表している",
+      "question": "評価がなくても大切にしたい成果は？",
+      "status": "hypothesis",
+      "id": "mechanism-reward",
+      "connectorId": "spirit.influence.mechanism"
+    },
+    {
+      "code": "consistency",
+      "name": "一貫性を守る",
+      "rival": "合意が今も有効で続けたい",
+      "question": "約束した結果と変えられる方法を分けると？",
+      "status": "hypothesis",
+      "id": "mechanism-consistency",
+      "connectorId": "spirit.influence.mechanism"
+    },
+    {
+      "code": "support",
+      "name": "支えから選択肢が増える",
+      "rival": "返礼の条件はなく安心して試せた",
+      "question": "助けのおかげで選べるようになったことは？",
+      "status": "hypothesis",
+      "id": "mechanism-support",
+      "connectorId": "spirit.influence.mechanism"
+    },
+    {
+      "code": "resistance",
+      "name": "反発や反面教師",
+      "rival": "自分に合わない理由を別に持っていた",
+      "question": "相手と切り離したらどちらを選びたい？",
+      "status": "hypothesis",
+      "id": "mechanism-resistance",
+      "connectorId": "spirit.influence.mechanism"
+    },
+    {
+      "code": "energy",
+      "name": "使える力や余白の変動",
+      "rival": "一時的な予定変更や負荷がある",
+      "question": "今日の余力に合わせて何を減らせる？",
+      "status": "hypothesis",
+      "id": "mechanism-energy",
+      "connectorId": "spirit.influence.mechanism"
+    },
+    {
+      "code": "reflection",
+      "name": "振り返りと再解釈",
+      "rival": "経験を意識的に活用できた",
+      "question": "以前の前提で今は成立しないものがある？",
+      "status": "hypothesis",
+      "id": "mechanism-reflection",
+      "connectorId": "spirit.influence.mechanism"
+    },
+    {
+      "code": "example-0",
+      "via": "example",
+      "kind": "接し方・受け止め方",
+      "label": "手本をまねる",
+      "id": "node-example-0",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "example-1",
+      "via": "example",
+      "kind": "暗黙の前提",
+      "label": "この人のやり方なら自分にも必要だ",
+      "id": "node-example-1",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "example-2",
+      "via": "example",
+      "kind": "優先・行動",
+      "label": "手本と同じ道を選ぶ",
+      "id": "node-example-2",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "example-3",
+      "via": "example",
+      "kind": "望ましくない結果の候補",
+      "label": "自分に合う別案を見落とす",
+      "id": "node-example-3",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "story-0",
+      "via": "story",
+      "kind": "接し方・受け止め方",
+      "label": "物語に自分を重ねる",
+      "id": "node-story-0",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "story-1",
+      "via": "story",
+      "kind": "暗黙の前提",
+      "label": "この結末が自分にも当てはまる",
+      "id": "node-story-1",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "story-2",
+      "via": "story",
+      "kind": "優先・行動",
+      "label": "物語に沿って行動する",
+      "id": "node-story-2",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "story-3",
+      "via": "story",
+      "kind": "望ましくない結果の候補",
+      "label": "他の結末を考えにくくなる",
+      "id": "node-story-3",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "belonging-0",
+      "via": "belonging",
+      "kind": "接し方・受け止め方",
+      "label": "所属を守る",
+      "id": "node-belonging-0",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "belonging-1",
+      "via": "belonging",
+      "kind": "暗黙の前提",
+      "label": "断れば仲間でいられない",
+      "id": "node-belonging-1",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "belonging-2",
+      "via": "belonging",
+      "kind": "優先・行動",
+      "label": "多数派に合わせる",
+      "id": "node-belonging-2",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "belonging-3",
+      "via": "belonging",
+      "kind": "望ましくない結果の候補",
+      "label": "自分の希望を伝えにくくなる",
+      "id": "node-belonging-3",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "authority-0",
+      "via": "authority",
+      "kind": "接し方・受け止め方",
+      "label": "権威を信頼する",
+      "id": "node-authority-0",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "authority-1",
+      "via": "authority",
+      "kind": "暗黙の前提",
+      "label": "専門家や上位者の提案には従うべきだ",
+      "id": "node-authority-1",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "authority-2",
+      "via": "authority",
+      "kind": "優先・行動",
+      "label": "勧められた案を優先する",
+      "id": "node-authority-2",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "authority-3",
+      "via": "authority",
+      "kind": "望ましくない結果の候補",
+      "label": "根拠や適用条件が未確認になる",
+      "id": "node-authority-3",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "urgency-0",
+      "via": "urgency",
+      "kind": "接し方・受け止め方",
+      "label": "即時対応への期待",
+      "id": "node-urgency-0",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "urgency-1",
+      "via": "urgency",
+      "kind": "暗黙の前提",
+      "label": "今返さないと信用を失う",
+      "id": "node-urgency-1",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "urgency-2",
+      "via": "urgency",
+      "kind": "優先・行動",
+      "label": "返信を先にする",
+      "id": "node-urgency-2",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "urgency-3",
+      "via": "urgency",
+      "kind": "望ましくない結果の候補",
+      "label": "休息や集中の時間が減る",
+      "id": "node-urgency-3",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "salience-0",
+      "via": "salience",
+      "kind": "接し方・受け止め方",
+      "label": "繰り返し目に入る",
+      "id": "node-salience-0",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "salience-1",
+      "via": "salience",
+      "kind": "暗黙の前提",
+      "label": "よく見るので重要で確からしい",
+      "id": "node-salience-1",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "salience-2",
+      "via": "salience",
+      "kind": "優先・行動",
+      "label": "同じ論点に注意を向ける",
+      "id": "node-salience-2",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "salience-3",
+      "via": "salience",
+      "kind": "望ましくない結果の候補",
+      "label": "別の情報源を確かめなくなる",
+      "id": "node-salience-3",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "threat-0",
+      "via": "threat",
+      "kind": "接し方・受け止め方",
+      "label": "損失や危険への備え",
+      "id": "node-threat-0",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "threat-1",
+      "via": "threat",
+      "kind": "暗黙の前提",
+      "label": "一度でも失敗したら取り戻せない",
+      "id": "node-threat-1",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "threat-2",
+      "via": "threat",
+      "kind": "優先・行動",
+      "label": "回避を優先する",
+      "id": "node-threat-2",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "threat-3",
+      "via": "threat",
+      "kind": "望ましくない結果の候補",
+      "label": "望む機会も見送る",
+      "id": "node-threat-3",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "timing-0",
+      "via": "timing",
+      "kind": "接し方・受け止め方",
+      "label": "時代の基準と比較する",
+      "id": "node-timing-0",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "timing-1",
+      "via": "timing",
+      "kind": "暗黙の前提",
+      "label": "この時期までに達成すべきだ",
+      "id": "node-timing-1",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "timing-2",
+      "via": "timing",
+      "kind": "優先・行動",
+      "label": "周囲の節目に合わせる",
+      "id": "node-timing-2",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "timing-3",
+      "via": "timing",
+      "kind": "望ましくない結果の候補",
+      "label": "今の事情に合わない予定を組む",
+      "id": "node-timing-3",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "cost-0",
+      "via": "cost",
+      "kind": "接し方・受け止め方",
+      "label": "資源を確保する",
+      "id": "node-cost-0",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "cost-1",
+      "via": "cost",
+      "kind": "暗黙の前提",
+      "label": "余裕がないので他の方法はない",
+      "id": "node-cost-1",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "cost-2",
+      "via": "cost",
+      "kind": "優先・行動",
+      "label": "時間や費用の少ない方を優先する",
+      "id": "node-cost-2",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "cost-3",
+      "via": "cost",
+      "kind": "望ましくない結果の候補",
+      "label": "長期的に大切なことを後回しにする",
+      "id": "node-cost-3",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "default-0",
+      "via": "default",
+      "kind": "接し方・受け止め方",
+      "label": "初期設定を受け入れる",
+      "id": "node-default-0",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "default-1",
+      "via": "default",
+      "kind": "暗黙の前提",
+      "label": "最初に示された選択肢が標準だ",
+      "id": "node-default-1",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "default-2",
+      "via": "default",
+      "kind": "優先・行動",
+      "label": "以前と同じ設定を選ぶ",
+      "id": "node-default-2",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "default-3",
+      "via": "default",
+      "kind": "望ましくない結果の候補",
+      "label": "別の選択肢に気づきにくい",
+      "id": "node-default-3",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "reward-0",
+      "via": "reward",
+      "kind": "接し方・受け止め方",
+      "label": "評価や報酬を求める",
+      "id": "node-reward-0",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "reward-1",
+      "via": "reward",
+      "kind": "暗黙の前提",
+      "label": "測られる結果だけに価値がある",
+      "id": "node-reward-1",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "reward-2",
+      "via": "reward",
+      "kind": "優先・行動",
+      "label": "目に見える成果を先にする",
+      "id": "node-reward-2",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "reward-3",
+      "via": "reward",
+      "kind": "望ましくない結果の候補",
+      "label": "測られない目的が置き去りになる",
+      "id": "node-reward-3",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "consistency-0",
+      "via": "consistency",
+      "kind": "接し方・受け止め方",
+      "label": "一貫性を守る",
+      "id": "node-consistency-0",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "consistency-1",
+      "via": "consistency",
+      "kind": "暗黙の前提",
+      "label": "前に決めたことは変えられない",
+      "id": "node-consistency-1",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "consistency-2",
+      "via": "consistency",
+      "kind": "優先・行動",
+      "label": "過去の選択を続ける",
+      "id": "node-consistency-2",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "consistency-3",
+      "via": "consistency",
+      "kind": "望ましくない結果の候補",
+      "label": "新しい状況に合わせにくい",
+      "id": "node-consistency-3",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "support-0",
+      "via": "support",
+      "kind": "接し方・受け止め方",
+      "label": "支えから選択肢が増える",
+      "id": "node-support-0",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "support-1",
+      "via": "support",
+      "kind": "暗黙の前提",
+      "label": "支援を受けるには同じ形で返すべきだ",
+      "id": "node-support-1",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "support-2",
+      "via": "support",
+      "kind": "優先・行動",
+      "label": "相手の希望を優先する",
+      "id": "node-support-2",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "support-3",
+      "via": "support",
+      "kind": "望ましくない結果の候補",
+      "label": "助けを求めにくくなる",
+      "id": "node-support-3",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "resistance-0",
+      "via": "resistance",
+      "kind": "接し方・受け止め方",
+      "label": "反発や反面教師",
+      "id": "node-resistance-0",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "resistance-1",
+      "via": "resistance",
+      "kind": "暗黙の前提",
+      "label": "あの人と同じ選択はしてはいけない",
+      "id": "node-resistance-1",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "resistance-2",
+      "via": "resistance",
+      "kind": "優先・行動",
+      "label": "反対の選択をする",
+      "id": "node-resistance-2",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "resistance-3",
+      "via": "resistance",
+      "kind": "望ましくない結果の候補",
+      "label": "役立つ部分まで避ける",
+      "id": "node-resistance-3",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "energy-0",
+      "via": "energy",
+      "kind": "接し方・受け止め方",
+      "label": "使える力や余白の変動",
+      "id": "node-energy-0",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "energy-1",
+      "via": "energy",
+      "kind": "暗黙の前提",
+      "label": "いつでも同じペースで動くべきだ",
+      "id": "node-energy-1",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "energy-2",
+      "via": "energy",
+      "kind": "優先・行動",
+      "label": "余白を減らす",
+      "id": "node-energy-2",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "energy-3",
+      "via": "energy",
+      "kind": "望ましくない結果の候補",
+      "label": "休息や判断の時間が足りなくなる",
+      "id": "node-energy-3",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "reflection-0",
+      "via": "reflection",
+      "kind": "接し方・受け止め方",
+      "label": "振り返りと再解釈",
+      "id": "node-reflection-0",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "reflection-1",
+      "via": "reflection",
+      "kind": "暗黙の前提",
+      "label": "過去の結果は次も同じだ",
+      "id": "node-reflection-1",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "reflection-2",
+      "via": "reflection",
+      "kind": "優先・行動",
+      "label": "慣れた判断を繰り返す",
+      "id": "node-reflection-2",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "reflection-3",
+      "via": "reflection",
+      "kind": "望ましくない結果の候補",
+      "label": "条件の変化に気づきにくい",
+      "id": "node-reflection-3",
+      "connectorId": "spirit.influence.node"
+    },
+    {
+      "code": "example-e0",
+      "from_node": "example-0",
+      "to_node": "example-1",
+      "status": "hypothesis",
+      "id": "edge-example-e0",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "example-e1",
+      "from_node": "example-1",
+      "to_node": "example-2",
+      "status": "hypothesis",
+      "id": "edge-example-e1",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "example-e2",
+      "from_node": "example-2",
+      "to_node": "example-3",
+      "status": "hypothesis",
+      "id": "edge-example-e2",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "story-e0",
+      "from_node": "story-0",
+      "to_node": "story-1",
+      "status": "hypothesis",
+      "id": "edge-story-e0",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "story-e1",
+      "from_node": "story-1",
+      "to_node": "story-2",
+      "status": "hypothesis",
+      "id": "edge-story-e1",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "story-e2",
+      "from_node": "story-2",
+      "to_node": "story-3",
+      "status": "hypothesis",
+      "id": "edge-story-e2",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "belonging-e0",
+      "from_node": "belonging-0",
+      "to_node": "belonging-1",
+      "status": "hypothesis",
+      "id": "edge-belonging-e0",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "belonging-e1",
+      "from_node": "belonging-1",
+      "to_node": "belonging-2",
+      "status": "hypothesis",
+      "id": "edge-belonging-e1",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "belonging-e2",
+      "from_node": "belonging-2",
+      "to_node": "belonging-3",
+      "status": "hypothesis",
+      "id": "edge-belonging-e2",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "authority-e0",
+      "from_node": "authority-0",
+      "to_node": "authority-1",
+      "status": "hypothesis",
+      "id": "edge-authority-e0",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "authority-e1",
+      "from_node": "authority-1",
+      "to_node": "authority-2",
+      "status": "hypothesis",
+      "id": "edge-authority-e1",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "authority-e2",
+      "from_node": "authority-2",
+      "to_node": "authority-3",
+      "status": "hypothesis",
+      "id": "edge-authority-e2",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "urgency-e0",
+      "from_node": "urgency-0",
+      "to_node": "urgency-1",
+      "status": "hypothesis",
+      "id": "edge-urgency-e0",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "urgency-e1",
+      "from_node": "urgency-1",
+      "to_node": "urgency-2",
+      "status": "hypothesis",
+      "id": "edge-urgency-e1",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "urgency-e2",
+      "from_node": "urgency-2",
+      "to_node": "urgency-3",
+      "status": "hypothesis",
+      "id": "edge-urgency-e2",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "salience-e0",
+      "from_node": "salience-0",
+      "to_node": "salience-1",
+      "status": "hypothesis",
+      "id": "edge-salience-e0",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "salience-e1",
+      "from_node": "salience-1",
+      "to_node": "salience-2",
+      "status": "hypothesis",
+      "id": "edge-salience-e1",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "salience-e2",
+      "from_node": "salience-2",
+      "to_node": "salience-3",
+      "status": "hypothesis",
+      "id": "edge-salience-e2",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "threat-e0",
+      "from_node": "threat-0",
+      "to_node": "threat-1",
+      "status": "hypothesis",
+      "id": "edge-threat-e0",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "threat-e1",
+      "from_node": "threat-1",
+      "to_node": "threat-2",
+      "status": "hypothesis",
+      "id": "edge-threat-e1",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "threat-e2",
+      "from_node": "threat-2",
+      "to_node": "threat-3",
+      "status": "hypothesis",
+      "id": "edge-threat-e2",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "timing-e0",
+      "from_node": "timing-0",
+      "to_node": "timing-1",
+      "status": "hypothesis",
+      "id": "edge-timing-e0",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "timing-e1",
+      "from_node": "timing-1",
+      "to_node": "timing-2",
+      "status": "hypothesis",
+      "id": "edge-timing-e1",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "timing-e2",
+      "from_node": "timing-2",
+      "to_node": "timing-3",
+      "status": "hypothesis",
+      "id": "edge-timing-e2",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "cost-e0",
+      "from_node": "cost-0",
+      "to_node": "cost-1",
+      "status": "hypothesis",
+      "id": "edge-cost-e0",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "cost-e1",
+      "from_node": "cost-1",
+      "to_node": "cost-2",
+      "status": "hypothesis",
+      "id": "edge-cost-e1",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "cost-e2",
+      "from_node": "cost-2",
+      "to_node": "cost-3",
+      "status": "hypothesis",
+      "id": "edge-cost-e2",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "default-e0",
+      "from_node": "default-0",
+      "to_node": "default-1",
+      "status": "hypothesis",
+      "id": "edge-default-e0",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "default-e1",
+      "from_node": "default-1",
+      "to_node": "default-2",
+      "status": "hypothesis",
+      "id": "edge-default-e1",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "default-e2",
+      "from_node": "default-2",
+      "to_node": "default-3",
+      "status": "hypothesis",
+      "id": "edge-default-e2",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "reward-e0",
+      "from_node": "reward-0",
+      "to_node": "reward-1",
+      "status": "hypothesis",
+      "id": "edge-reward-e0",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "reward-e1",
+      "from_node": "reward-1",
+      "to_node": "reward-2",
+      "status": "hypothesis",
+      "id": "edge-reward-e1",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "reward-e2",
+      "from_node": "reward-2",
+      "to_node": "reward-3",
+      "status": "hypothesis",
+      "id": "edge-reward-e2",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "consistency-e0",
+      "from_node": "consistency-0",
+      "to_node": "consistency-1",
+      "status": "hypothesis",
+      "id": "edge-consistency-e0",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "consistency-e1",
+      "from_node": "consistency-1",
+      "to_node": "consistency-2",
+      "status": "hypothesis",
+      "id": "edge-consistency-e1",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "consistency-e2",
+      "from_node": "consistency-2",
+      "to_node": "consistency-3",
+      "status": "hypothesis",
+      "id": "edge-consistency-e2",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "support-e0",
+      "from_node": "support-0",
+      "to_node": "support-1",
+      "status": "hypothesis",
+      "id": "edge-support-e0",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "support-e1",
+      "from_node": "support-1",
+      "to_node": "support-2",
+      "status": "hypothesis",
+      "id": "edge-support-e1",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "support-e2",
+      "from_node": "support-2",
+      "to_node": "support-3",
+      "status": "hypothesis",
+      "id": "edge-support-e2",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "resistance-e0",
+      "from_node": "resistance-0",
+      "to_node": "resistance-1",
+      "status": "hypothesis",
+      "id": "edge-resistance-e0",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "resistance-e1",
+      "from_node": "resistance-1",
+      "to_node": "resistance-2",
+      "status": "hypothesis",
+      "id": "edge-resistance-e1",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "resistance-e2",
+      "from_node": "resistance-2",
+      "to_node": "resistance-3",
+      "status": "hypothesis",
+      "id": "edge-resistance-e2",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "energy-e0",
+      "from_node": "energy-0",
+      "to_node": "energy-1",
+      "status": "hypothesis",
+      "id": "edge-energy-e0",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "energy-e1",
+      "from_node": "energy-1",
+      "to_node": "energy-2",
+      "status": "hypothesis",
+      "id": "edge-energy-e1",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "energy-e2",
+      "from_node": "energy-2",
+      "to_node": "energy-3",
+      "status": "hypothesis",
+      "id": "edge-energy-e2",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "reflection-e0",
+      "from_node": "reflection-0",
+      "to_node": "reflection-1",
+      "status": "hypothesis",
+      "id": "edge-reflection-e0",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "reflection-e1",
+      "from_node": "reflection-1",
+      "to_node": "reflection-2",
+      "status": "hypothesis",
+      "id": "edge-reflection-e1",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "reflection-e2",
+      "from_node": "reflection-2",
+      "to_node": "reflection-3",
+      "status": "hypothesis",
+      "id": "edge-reflection-e2",
+      "connectorId": "spirit.influence.edge"
+    },
+    {
+      "code": "age-0",
+      "dimension": "age",
+      "label": "不明",
+      "id": "dimension-age-0",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "age-1",
+      "dimension": "age",
+      "label": "10歳未満",
+      "id": "dimension-age-1",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "age-2",
+      "dimension": "age",
+      "label": "10代",
+      "id": "dimension-age-2",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "age-3",
+      "dimension": "age",
+      "label": "20代",
+      "id": "dimension-age-3",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "age-4",
+      "dimension": "age",
+      "label": "30代",
+      "id": "dimension-age-4",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "age-5",
+      "dimension": "age",
+      "label": "40代",
+      "id": "dimension-age-5",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "age-6",
+      "dimension": "age",
+      "label": "50代",
+      "id": "dimension-age-6",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "age-7",
+      "dimension": "age",
+      "label": "60代",
+      "id": "dimension-age-7",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "age-8",
+      "dimension": "age",
+      "label": "70代",
+      "id": "dimension-age-8",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "age-9",
+      "dimension": "age",
+      "label": "80代",
+      "id": "dimension-age-9",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "age-10",
+      "dimension": "age",
+      "label": "90歳以上",
+      "id": "dimension-age-10",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "cohort-0",
+      "dimension": "cohort",
+      "label": "不明",
+      "id": "dimension-cohort-0",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "cohort-1",
+      "dimension": "cohort",
+      "label": "1940年代以前",
+      "id": "dimension-cohort-1",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "cohort-2",
+      "dimension": "cohort",
+      "label": "1950年代",
+      "id": "dimension-cohort-2",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "cohort-3",
+      "dimension": "cohort",
+      "label": "1960年代",
+      "id": "dimension-cohort-3",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "cohort-4",
+      "dimension": "cohort",
+      "label": "1970年代",
+      "id": "dimension-cohort-4",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "cohort-5",
+      "dimension": "cohort",
+      "label": "1980年代",
+      "id": "dimension-cohort-5",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "cohort-6",
+      "dimension": "cohort",
+      "label": "1990年代",
+      "id": "dimension-cohort-6",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "cohort-7",
+      "dimension": "cohort",
+      "label": "2000年代",
+      "id": "dimension-cohort-7",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "cohort-8",
+      "dimension": "cohort",
+      "label": "2010年代",
+      "id": "dimension-cohort-8",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "cohort-9",
+      "dimension": "cohort",
+      "label": "2020年代",
+      "id": "dimension-cohort-9",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "decade-0",
+      "dimension": "decade",
+      "label": "不明",
+      "id": "dimension-decade-0",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "decade-1",
+      "dimension": "decade",
+      "label": "1940年代以前",
+      "id": "dimension-decade-1",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "decade-2",
+      "dimension": "decade",
+      "label": "1950年代",
+      "id": "dimension-decade-2",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "decade-3",
+      "dimension": "decade",
+      "label": "1960年代",
+      "id": "dimension-decade-3",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "decade-4",
+      "dimension": "decade",
+      "label": "1970年代",
+      "id": "dimension-decade-4",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "decade-5",
+      "dimension": "decade",
+      "label": "1980年代",
+      "id": "dimension-decade-5",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "decade-6",
+      "dimension": "decade",
+      "label": "1990年代",
+      "id": "dimension-decade-6",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "decade-7",
+      "dimension": "decade",
+      "label": "2000年代",
+      "id": "dimension-decade-7",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "decade-8",
+      "dimension": "decade",
+      "label": "2010年代",
+      "id": "dimension-decade-8",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "decade-9",
+      "dimension": "decade",
+      "label": "2020年代",
+      "id": "dimension-decade-9",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "channel-0",
+      "dimension": "channel",
+      "label": "対面・身近な環境",
+      "id": "dimension-channel-0",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "channel-1",
+      "dimension": "channel",
+      "label": "原作・原資料",
+      "id": "dimension-channel-1",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "channel-2",
+      "dimension": "channel",
+      "label": "学びの場",
+      "id": "dimension-channel-2",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "channel-3",
+      "dimension": "channel",
+      "label": "紙・出版",
+      "id": "dimension-channel-3",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "channel-4",
+      "dimension": "channel",
+      "label": "ニュース・放送",
+      "id": "dimension-channel-4",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "channel-5",
+      "dimension": "channel",
+      "label": "フォロー中のアカウント",
+      "id": "dimension-channel-5",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "channel-6",
+      "dimension": "channel",
+      "label": "投稿・引用・転載",
+      "id": "dimension-channel-6",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "channel-7",
+      "dimension": "channel",
+      "label": "検索・推薦",
+      "id": "dimension-channel-7",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "channel-8",
+      "dimension": "channel",
+      "label": "映像・配信",
+      "id": "dimension-channel-8",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "channel-9",
+      "dimension": "channel",
+      "label": "音声・ポッドキャスト",
+      "id": "dimension-channel-9",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "channel-10",
+      "dimension": "channel",
+      "label": "メール・転送",
+      "id": "dimension-channel-10",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "channel-11",
+      "dimension": "channel",
+      "label": "私信・チャット",
+      "id": "dimension-channel-11",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "channel-12",
+      "dimension": "channel",
+      "label": "AI の応答",
+      "id": "dimension-channel-12",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "channel-13",
+      "dimension": "channel",
+      "label": "通知・案内",
+      "id": "dimension-channel-13",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "channel-14",
+      "dimension": "channel",
+      "label": "自分の経験・記憶",
+      "id": "dimension-channel-14",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "channel-15",
+      "dimension": "channel",
+      "label": "その他",
+      "id": "dimension-channel-15",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "exposure-0",
+      "dimension": "exposure",
+      "label": "フォロー・購読のみ",
+      "id": "dimension-exposure-0",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "exposure-1",
+      "dimension": "exposure",
+      "label": "届いただけ",
+      "id": "dimension-exposure-1",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "exposure-2",
+      "dimension": "exposure",
+      "label": "読んだ・見た・聞いた",
+      "id": "dimension-exposure-2",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "exposure-3",
+      "dimension": "exposure",
+      "label": "体験した・実践した",
+      "id": "dimension-exposure-3",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "exposure-4",
+      "dimension": "exposure",
+      "label": "未確認",
+      "id": "dimension-exposure-4",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "time-0",
+      "dimension": "time",
+      "label": "前後は不明",
+      "id": "dimension-time-0",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "time-1",
+      "dimension": "time",
+      "label": "判断より前",
+      "id": "dimension-time-1",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "time-2",
+      "dimension": "time",
+      "label": "判断より後",
+      "id": "dimension-time-2",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "frequency-0",
+      "dimension": "frequency",
+      "label": "未確認",
+      "id": "dimension-frequency-0",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "frequency-1",
+      "dimension": "frequency",
+      "label": "一度",
+      "id": "dimension-frequency-1",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "frequency-2",
+      "dimension": "frequency",
+      "label": "繰り返し",
+      "id": "dimension-frequency-2",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "frequency-3",
+      "dimension": "frequency",
+      "label": "日常的",
+      "id": "dimension-frequency-3",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "report-0",
+      "dimension": "report",
+      "label": "未確認",
+      "id": "dimension-report-0",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "report-1",
+      "dimension": "report",
+      "label": "制約になった",
+      "id": "dimension-report-1",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "report-2",
+      "dimension": "report",
+      "label": "支えになった",
+      "id": "dimension-report-2",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "report-3",
+      "dimension": "report",
+      "label": "影響はなかった",
+      "id": "dimension-report-3",
+      "connectorId": "spirit.influence.dimension"
+    },
+    {
+      "code": "order",
+      "description": "出生年代、接触した時代、接触時の年齢層を別に記録する。重なる年代を推定で補わない。年代は分析用の区分で因果の識別には使わない。",
+      "id": "method-order",
+      "connectorId": "spirit.influence.method"
+    },
+    {
+      "code": "exposure",
+      "description": "フォロー・配信と、見聞き・体験は別。本人が判断より前の接触と結びつけた枝のみを算入する。頻度を因果の強さに変換しない。",
+      "id": "method-exposure",
+      "connectorId": "spirit.influence.method"
+    },
+    {
+      "code": "overlap",
+      "description": "先行する接触を本人が結びつけた枝の数 ÷ 同じ場面の全枝数。外部規範の話題一致率とは別の接触重複度。",
+      "id": "method-overlap",
+      "connectorId": "spirit.influence.method"
+    },
+    {
+      "code": "reach",
+      "description": "支え・制約と確認した直接の枝と、そこから本人の原因→結果をたどれる枝の和集合 ÷ 全枝数。下流は仮説。未確認・矛盾は保留。全該当枝を影響なしと確認した場合だけ0%。",
+      "id": "method-reach",
+      "connectorId": "spirit.influence.method"
+    },
+    {
+      "code": "unit",
+      "description": "同一の項目または会話とUTC日。個人の枝は種類、両端、分数で区別する。同じ元情報の転載、複数経路、循環、別の出典から同じ枝への到達を重複計上しない。出典の同一性は手動で指定する。",
+      "id": "method-unit",
+      "connectorId": "spirit.influence.method"
+    },
+    {
+      "code": "alternatives",
+      "description": "時代背景、元からの関心、共通原因、偶然、選択後の接触を比較する。各仮説の出典は分類の参考資料。判断ごとの原因、優先順位や診断は確定しない。",
+      "id": "method-alternatives",
+      "connectorId": "spirit.influence.method"
+    },
+    {
+      "code": "a",
+      "kind": "cause",
+      "topic": "休息",
+      "value": "即答",
+      "case_type": "synthetic",
+      "id": "example-a",
+      "connectorId": "spirit.influence.example"
+    },
+    {
+      "code": "b",
+      "kind": "cause",
+      "topic": "集中",
+      "value": "休息",
+      "case_type": "synthetic",
+      "id": "example-b",
+      "connectorId": "spirit.influence.example"
+    },
+    {
+      "code": "c",
+      "kind": "cause",
+      "topic": "約束",
+      "value": "集中",
+      "case_type": "synthetic",
+      "id": "example-c",
+      "connectorId": "spirit.influence.example"
+    },
+    {
+      "code": "d",
+      "kind": "choice",
+      "topic": "選択",
+      "value": "家族",
+      "case_type": "synthetic",
+      "id": "example-d",
+      "connectorId": "spirit.influence.example"
+    },
+    {
+      "code": "n",
+      "original": "n",
+      "factor": "news.6",
+      "target": "a",
+      "via": "salience",
+      "channel": "ニュース・放送",
+      "contact": "読んだ・見た・聞いた",
+      "order": "判断より前",
+      "direction": "制約になった",
+      "id": "route-n",
+      "connectorId": "spirit.influence.route"
+    },
+    {
+      "code": "post",
+      "original": "n",
+      "factor": "news.6",
+      "target": "a",
+      "via": "salience",
+      "channel": "フォロー中のアカウント",
+      "contact": "読んだ・見た・聞いた",
+      "order": "判断より前",
+      "direction": "制約になった",
+      "id": "route-post",
+      "connectorId": "spirit.influence.route"
+    },
+    {
+      "code": "forward",
+      "original": "n",
+      "factor": "news.6",
+      "target": "a",
+      "via": "salience",
+      "channel": "メール・転送",
+      "contact": "読んだ・見た・聞いた",
+      "order": "判断より前",
+      "direction": "制約になった",
+      "id": "route-forward",
+      "connectorId": "spirit.influence.route"
+    },
+    {
+      "code": "dedup",
+      "kind": "synthetic",
+      "origins": "1",
+      "paths": "3",
+      "branches": "4",
+      "direct": "1",
+      "downstream": "2",
+      "overlap_pct": "25",
+      "influence_pct": "75",
+      "id": "result-dedup",
+      "connectorId": "spirit.influence.result"
+    }
+  ]
+}

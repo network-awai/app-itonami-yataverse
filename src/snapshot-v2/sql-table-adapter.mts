@@ -1,0 +1,885 @@
+// Worker / SQL / OSDK Adapter + `basisCid`-Keyed Secondary Index Cache
+// for `yataverse.ontology.snapshot/v2`.
+//
+// Bridges CARv2 `0x0401` partial-range `snapshot/v2` archives directly into Yataverse's
+// `SqlTable` / `ontology-sql.mts` query engine & Cloudflare Worker R2 / HTTP Range reads:
+//   - `createHttpRangeReader` (HTTP `Range: bytes=start-end`) & `createR2RangeReader`
+//     (Cloudflare R2 `bucket.get(key, { range })`) with exact byte & call instrumentation
+//   - `openSnapshotV2SqlTables(source, options)` with Column DAG zone-map predicate
+//     pushdown (`[lo, hi)`), column projection pushdown, and Paged CSR link table loading
+//   - `BasisCidSecondaryIndexCache`: bounded LRU cache of derived hash & range secondary
+//     indexes keyed strictly by immutable `manifestCid` (`basisCid`) — zero stale-index
+//     invalidation bugs across commits and branches!
+//
+// Zero `node:*` imports — strictly runtime-neutral for Node 22/24 and Cloudflare `workerd`.
+
+import type { SqlArrowType } from '../ontology-sql-types.mts';
+import type { SqlTable } from '../osdk/sql-object-set-tables.mts';
+import {
+  AsyncCarV2Reader,
+  MemoryRangeReader,
+  type AsyncRangeReader,
+  type SyncRangeReader,
+} from './carv2.mts';
+import {
+  CidLink,
+  ExactF64,
+  SnapshotV2Error,
+  decodeCanonicalDagCbor,
+} from './codec.mts';
+import {
+  CODE_TO_REL_KIND,
+  REL_KIND_TO_CODE,
+  cborValToDatom,
+  compareLexUtf8,
+  unpackBoolColumn,
+  unpackCidColumn,
+  unpackCsrPage,
+  unpackF64Column,
+  unpackI64Column,
+  unpackUtf8Column,
+  validateSnapshotV2Manifest,
+  type SnapshotV2Manifest,
+} from './layouts.mts';
+
+// ── Async Range Readers (HTTP Range, Cloudflare R2, Instrumented Wrapper) ────
+
+export interface RangeReadRecord {
+  readonly offset: number;
+  readonly length: number;
+  readonly bytesReturned: number;
+}
+
+export class InstrumentedAsyncRangeReader implements AsyncRangeReader {
+  private readonly inner: AsyncRangeReader;
+  readCalls = 0;
+  bytesRead = 0;
+  readonly ranges: RangeReadRecord[] = [];
+
+  constructor(source: Uint8Array | SyncRangeReader | AsyncRangeReader) {
+    if (source instanceof Uint8Array) {
+      this.inner = new MemoryRangeReader(source);
+    } else if ('readRange' in source && typeof source.readRange === 'function') {
+      this.inner = source;
+    } else {
+      const sync = source as SyncRangeReader;
+      this.inner = {
+        get size(): number {
+          return sync.size;
+        },
+        async readRange(offset: number, length: number): Promise<Uint8Array> {
+          return sync.readRangeSync(offset, length);
+        },
+      };
+    }
+  }
+
+  get size(): number {
+    return this.inner.size;
+  }
+
+  resetStats(): void {
+    this.readCalls = 0;
+    this.bytesRead = 0;
+    this.ranges.length = 0;
+  }
+
+  async readRange(offset: number, length: number): Promise<Uint8Array> {
+    const out = await this.inner.readRange(offset, length);
+    this.readCalls += 1;
+    this.bytesRead += out.length;
+    this.ranges.push({ offset, length, bytesReturned: out.length });
+    return out;
+  }
+}
+
+export interface HttpRangeFetchLikeResponse {
+  readonly ok: boolean;
+  readonly status: number;
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+export type HttpRangeFetchFn = (
+  input: string,
+  init?: { headers?: Record<string, string> },
+) => Promise<HttpRangeFetchLikeResponse>;
+
+export interface HttpRangeReaderOptions {
+  readonly url: string;
+  readonly size: number;
+  readonly fetchFn?: HttpRangeFetchFn;
+  readonly headers?: Record<string, string>;
+}
+
+/** HTTP `Range: bytes=start-end` `AsyncRangeReader` compatible with Cloudflare Workers & Node fetch. */
+export function createHttpRangeReader(options: HttpRangeReaderOptions): InstrumentedAsyncRangeReader {
+  const fetchFn: HttpRangeFetchFn =
+    options.fetchFn ?? ((input, init) => globalThis.fetch(input, init));
+  const baseHeaders = options.headers ?? {};
+
+  const reader: AsyncRangeReader = {
+    get size(): number {
+      return options.size;
+    },
+    async readRange(offset: number, length: number): Promise<Uint8Array> {
+      if (offset < 0 || length < 0 || offset > options.size) {
+        throw new SnapshotV2Error(':car/range-out-of-bounds', `HTTP range [${offset}, +${length}) exceeds ${options.size}`);
+      }
+      if (length === 0) return new Uint8Array(0);
+      const endInclusive = Math.min(options.size - 1, offset + length - 1);
+      const res = await fetchFn(options.url, {
+        headers: {
+          ...baseHeaders,
+          Range: `bytes=${offset}-${endInclusive}`,
+        },
+      });
+      if (!res.ok && res.status !== 206) {
+        throw new SnapshotV2Error(':car/http-range-failed', `HTTP Range request failed with status ${res.status}`);
+      }
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const expected = endInclusive - offset + 1;
+      if (res.status === 200 && bytes.length >= offset + expected) {
+        return bytes.subarray(offset, offset + expected);
+      }
+      return bytes;
+    },
+  };
+  return new InstrumentedAsyncRangeReader(reader);
+}
+
+/** Minimal structural shape of a Cloudflare Workers R2Bucket binding. */
+export interface R2BucketLike {
+  get(
+    key: string,
+    options?: { range?: { offset: number; length: number } },
+  ): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
+}
+
+export interface R2RangeReaderOptions {
+  readonly bucket: R2BucketLike;
+  readonly key: string;
+  readonly size: number;
+}
+
+/** Cloudflare R2 `bucket.get(key, { range: { offset, length } })` `AsyncRangeReader`. */
+export function createR2RangeReader(options: R2RangeReaderOptions): InstrumentedAsyncRangeReader {
+  const reader: AsyncRangeReader = {
+    get size(): number {
+      return options.size;
+    },
+    async readRange(offset: number, length: number): Promise<Uint8Array> {
+      if (offset < 0 || length < 0 || offset > options.size) {
+        throw new SnapshotV2Error(':car/range-out-of-bounds', `R2 range [${offset}, +${length}) exceeds ${options.size}`);
+      }
+      if (length === 0) return new Uint8Array(0);
+      const clampedLen = Math.min(length, options.size - offset);
+      const obj = await options.bucket.get(options.key, { range: { offset, length: clampedLen } });
+      if (!obj) {
+        throw new SnapshotV2Error(':block/missing', `R2 object not found: ${options.key}`);
+      }
+      return new Uint8Array(await obj.arrayBuffer());
+    },
+  };
+  return new InstrumentedAsyncRangeReader(reader);
+}
+
+// ── basisCid-Keyed Immutable Secondary Index Cache (Bounded LRU) ─────────────
+
+export interface BasisSecondaryHashIndex {
+  readonly kind: 'hash';
+  readonly basisCid: string;
+  readonly tableName: string;
+  readonly column: string;
+  readonly buckets: ReadonlyMap<string, readonly Record<string, unknown>[]>;
+}
+
+export interface BasisSecondaryRangeEntry {
+  readonly key: bigint | number | string | boolean;
+  readonly row: Record<string, unknown>;
+}
+
+export interface BasisSecondaryRangeIndex {
+  readonly kind: 'range';
+  readonly basisCid: string;
+  readonly tableName: string;
+  readonly column: string;
+  readonly sorted: readonly BasisSecondaryRangeEntry[];
+}
+
+export interface BasisIndexCacheStats {
+  readonly entries: number;
+  readonly maxEntries: number;
+  readonly hits: number;
+  readonly misses: number;
+  readonly evictions: number;
+}
+
+function hashValueKey(v: unknown): string | null {
+  if (v === null || v === undefined) return null;
+  if (typeof v === 'bigint') return `i:${v.toString()}`;
+  if (typeof v === 'number') return `n:${Object.is(v, -0) ? '0' : String(v)}`;
+  if (typeof v === 'boolean') return v ? 'b:1' : 'b:0';
+  if (typeof v === 'string') return `s:${v}`;
+  return `j:${JSON.stringify(v)}`;
+}
+
+function compareIndexKeys(a: bigint | number | string | boolean, b: bigint | number | string | boolean): number {
+  if (a === b) return 0;
+  if (typeof a === 'bigint' && typeof b === 'bigint') return a < b ? -1 : 1;
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  if ((typeof a === 'bigint' || typeof a === 'number') && (typeof b === 'bigint' || typeof b === 'number')) {
+    const ba = typeof a === 'bigint' ? a : BigInt(Math.trunc(a));
+    const bb = typeof b === 'bigint' ? b : BigInt(Math.trunc(b));
+    if (ba !== bb) return ba < bb ? -1 : 1;
+    if (typeof a === 'number' && typeof b === 'number') return a - b;
+    return 0;
+  }
+  if (typeof a === 'boolean' && typeof b === 'boolean') return (a ? 1 : 0) - (b ? 1 : 0);
+  return compareLexUtf8(String(a), String(b));
+}
+
+/**
+ * Immutable `basisCid`-keyed secondary index cache with bounded LRU eviction.
+ *
+ * Because every index entry is keyed strictly by `(basisCid = manifestCid, tableName, kind, column)`,
+ * different commits or branches can NEVER observe stale indexes from another snapshot!
+ */
+export class BasisCidSecondaryIndexCache {
+  readonly maxEntries: number;
+  private readonly cache = new Map<string, BasisSecondaryHashIndex | BasisSecondaryRangeIndex>();
+  private hits = 0;
+  private misses = 0;
+  private evictions = 0;
+
+  constructor(maxEntries = 64) {
+    if (!Number.isInteger(maxEntries) || maxEntries < 1) {
+      throw new SnapshotV2Error(':index-cache/invalid-capacity', `maxEntries must be >= 1, got ${maxEntries}`);
+    }
+    this.maxEntries = maxEntries;
+  }
+
+  private lruGet<T extends BasisSecondaryHashIndex | BasisSecondaryRangeIndex>(key: string): T | null {
+    const hit = this.cache.get(key);
+    if (!hit) return null;
+    this.cache.delete(key);
+    this.cache.set(key, hit);
+    this.hits += 1;
+    return hit as T;
+  }
+
+  private lruSet(key: string, entry: BasisSecondaryHashIndex | BasisSecondaryRangeIndex): void {
+    if (this.cache.has(key)) this.cache.delete(key);
+    while (this.cache.size >= this.maxEntries) {
+      const oldest = this.cache.keys().next().value;
+      if (oldest === undefined) break;
+      this.cache.delete(oldest);
+      this.evictions += 1;
+    }
+    this.cache.set(key, entry);
+  }
+
+  getOrBuildHashIndex(basisCid: string, table: SqlTable, column: string): BasisSecondaryHashIndex {
+    const canonicalCol = table.columnMap.get(column.toLowerCase()) ?? column;
+    const key = `${basisCid}\0${table.name}\0hash:${canonicalCol}`;
+    const existing = this.lruGet<BasisSecondaryHashIndex>(key);
+    if (existing) return existing;
+
+    this.misses += 1;
+    const buckets = new Map<string, Record<string, unknown>[]>();
+    for (const row of table.rows) {
+      const hk = hashValueKey(row[canonicalCol]);
+      if (hk === null) continue;
+      let list = buckets.get(hk);
+      if (!list) {
+        list = [];
+        buckets.set(hk, list);
+      }
+      list.push(row);
+    }
+    const built: BasisSecondaryHashIndex = {
+      kind: 'hash',
+      basisCid,
+      tableName: table.name,
+      column: canonicalCol,
+      buckets,
+    };
+    this.lruSet(key, built);
+    return built;
+  }
+
+  getOrBuildRangeIndex(basisCid: string, table: SqlTable, column: string): BasisSecondaryRangeIndex {
+    const canonicalCol = table.columnMap.get(column.toLowerCase()) ?? column;
+    const key = `${basisCid}\0${table.name}\0range:${canonicalCol}`;
+    const existing = this.lruGet<BasisSecondaryRangeIndex>(key);
+    if (existing) return existing;
+
+    this.misses += 1;
+    const sorted: BasisSecondaryRangeEntry[] = [];
+    for (const row of table.rows) {
+      const val = row[canonicalCol];
+      if (
+        typeof val === 'bigint' ||
+        typeof val === 'number' ||
+        typeof val === 'string' ||
+        typeof val === 'boolean'
+      ) {
+        sorted.push({ key: val, row });
+      }
+    }
+    sorted.sort((a, b) => compareIndexKeys(a.key, b.key));
+    const built: BasisSecondaryRangeIndex = {
+      kind: 'range',
+      basisCid,
+      tableName: table.name,
+      column: canonicalCol,
+      sorted,
+    };
+    this.lruSet(key, built);
+    return built;
+  }
+
+  probeHash(basisCid: string, table: SqlTable, column: string, value: unknown): readonly Record<string, unknown>[] {
+    const idx = this.getOrBuildHashIndex(basisCid, table, column);
+    const hk = hashValueKey(value);
+    return hk === null ? [] : (idx.buckets.get(hk) ?? []);
+  }
+
+  /** Half-open `[lo, hi)` secondary range probe using binary search over the `basisCid`-pinned sorted index. */
+  probeRange(
+    basisCid: string,
+    table: SqlTable,
+    column: string,
+    lo: bigint | number | string | boolean,
+    hi: bigint | number | string | boolean,
+  ): Record<string, unknown>[] {
+    const idx = this.getOrBuildRangeIndex(basisCid, table, column);
+    const arr = idx.sorted;
+    let l = 0;
+    let r = arr.length;
+    while (l < r) {
+      const mid = (l + r) >>> 1;
+      if (compareIndexKeys(arr[mid].key, lo) < 0) l = mid + 1;
+      else r = mid;
+    }
+    const out: Record<string, unknown>[] = [];
+    for (let i = l; i < arr.length; i++) {
+      if (compareIndexKeys(arr[i].key, hi) >= 0) break;
+      out.push(arr[i].row);
+    }
+    return out;
+  }
+
+  stats(): BasisIndexCacheStats {
+    return {
+      entries: this.cache.size,
+      maxEntries: this.maxEntries,
+      hits: this.hits,
+      misses: this.misses,
+      evictions: this.evictions,
+    };
+  }
+
+  clear(): void {
+    this.cache.clear();
+    this.hits = 0;
+    this.misses = 0;
+    this.evictions = 0;
+  }
+}
+
+// ── Snapshot v2 -> SqlTable Materializer (Column DAG Pushdown + Paged CSR) ──
+
+const ALL_STANDARD_COLUMNS = [
+  'eid',
+  'class',
+  'name',
+  'domain',
+  'rel_path',
+  'byte_size',
+  'line_count',
+  'symbol_count',
+  'export_count',
+  'comment_ratio',
+  'is_pure_form',
+  'has_exports',
+  'source_cid',
+  'tx_epoch',
+] as const;
+
+type StandardColumnName = (typeof ALL_STANDARD_COLUMNS)[number];
+
+const STANDARD_COLUMN_ARROW_TYPES: Readonly<Record<StandardColumnName, SqlArrowType>> = Object.freeze({
+  eid: 'Int64',
+  class: 'Utf8',
+  name: 'Utf8',
+  domain: 'Utf8',
+  rel_path: 'Utf8',
+  byte_size: 'Int64',
+  line_count: 'Int64',
+  symbol_count: 'Int64',
+  export_count: 'Int64',
+  comment_ratio: 'Float64',
+  is_pure_form: 'Bool',
+  has_exports: 'Bool',
+  source_cid: 'Utf8',
+  tx_epoch: 'Int64',
+});
+
+export interface OpenSnapshotV2SqlOptions {
+  /** Optional Column DAG zone-map predicate pushdown on `byte_size` (`[lo, hi)`). */
+  readonly byteSizeRange?: { readonly lo: bigint; readonly hi: bigint };
+  /** Optional Column DAG zone-map predicate pushdown on `eid` (`[lo, hi)`). */
+  readonly eidRange?: { readonly lo: bigint; readonly hi: bigint };
+  /** Optional Column projection pushdown — only fetches listed columns (+ `eid` & `class` for routing). */
+  readonly columns?: readonly string[];
+  /** Materialize edge/link SQL tables from Paged CSR (or Prolly fallback). Default: true. */
+  readonly includeCsrLinkTables?: boolean;
+  /** Optional shared `basisCid`-keyed secondary index cache. */
+  readonly indexCache?: BasisCidSecondaryIndexCache;
+  /** Custom mapper from OaC `:ns/ClassName` to SQL table name. */
+  readonly objectTypeNameMapper?: (entityClass: string) => string;
+}
+
+export interface SnapshotV2SqlReadStats {
+  readonly carReadCalls: number;
+  readonly carBytesRead: number;
+  readonly archiveBytesTotal: number;
+  readonly groupsTotal: number;
+  readonly groupsPruned: number;
+  readonly columnsFetched: number;
+  readonly csrPagesFetched: number;
+}
+
+export interface SnapshotV2SqlHandle {
+  /** Immutable `manifestCid` — pins SQL queries and secondary indexes (`executeSql` compatible). */
+  readonly basisCid: string;
+  readonly rootCid: string;
+  readonly manifest: SnapshotV2Manifest;
+  readonly tables: Map<string, SqlTable>;
+  readonly branches: readonly unknown[];
+  readonly indexCache: BasisCidSecondaryIndexCache;
+  readonly carv2: AsyncCarV2Reader;
+  traverse2Hop(startEid: bigint, relKind?: string): Promise<bigint[]>;
+  readStats(): SnapshotV2SqlReadStats;
+}
+
+function defaultClassToTableName(entityClass: string): string {
+  const trimmed = entityClass.startsWith(':') ? entityClass.slice(1) : entityClass;
+  const slash = trimmed.indexOf('/');
+  const local = slash >= 0 ? trimmed.slice(slash + 1) : trimmed;
+  return local.replace(/[./-]/g, '_');
+}
+
+function buildSqlTable(
+  name: string,
+  rows: Record<string, unknown>[],
+  columnNames: readonly string[],
+  columnTypeMap: ReadonlyMap<string, SqlArrowType>,
+  options: { pkColumn: string | null; ontologyKind: 'objectType' | 'relation' },
+): SqlTable {
+  const columnMap = new Map<string, string>();
+  const columnTypes = new Map<string, SqlArrowType>();
+  for (const col of columnNames) {
+    columnMap.set(col.toLowerCase(), col);
+    const t = columnTypeMap.get(col);
+    if (t) columnTypes.set(col, t);
+  }
+  const pkIndex = options.pkColumn
+    ? new Map(rows.map((r) => [String(r[options.pkColumn!]), r]))
+    : null;
+  return {
+    name,
+    rows,
+    columnMap,
+    columnTypes,
+    tableKind: 'ontology',
+    ontologyKind: options.ontologyKind,
+    pkColumn: options.pkColumn,
+    pkIndex,
+    palantirDeclaredCols: new Set(columnNames),
+  };
+}
+
+interface ColumnGroupEntry {
+  min_eid: bigint;
+  max_eid: bigint;
+  min_byte_size: bigint;
+  max_byte_size: bigint;
+  count: bigint;
+  cid: CidLink;
+}
+
+interface CsrPageEntry {
+  min_eid: bigint;
+  max_eid: bigint;
+  count: bigint;
+  cid: CidLink;
+}
+
+/**
+ * Open a `yataverse.ontology.snapshot/v2` CARv2 `0x0401` archive asynchronously over any
+ * `AsyncRangeReader` (HTTP Range, Cloudflare R2, or `Uint8Array`), materializing lazy/projected
+ * `SqlTable` views compatible with `src/ontology-sql.mts` and `src/osdk/sql-object-set-tables.mts`.
+ */
+export async function openSnapshotV2SqlTables(
+  source: Uint8Array | SyncRangeReader | AsyncRangeReader,
+  options: OpenSnapshotV2SqlOptions = {},
+): Promise<SnapshotV2SqlHandle> {
+  const instrumented =
+    source instanceof InstrumentedAsyncRangeReader ? source : new InstrumentedAsyncRangeReader(source);
+  const carv2 = await AsyncCarV2Reader.open(instrumented);
+  const manifestCid = carv2.roots[0];
+  const manifestRaw = await carv2.getBlock(manifestCid, { verify: true });
+  const manifest = validateSnapshotV2Manifest(decodeCanonicalDagCbor(manifestRaw));
+
+  const indexCache = options.indexCache ?? new BasisCidSecondaryIndexCache();
+  const classMapper = options.objectTypeNameMapper ?? defaultClassToTableName;
+
+  // Determine requested columns (always include eid & class for table routing; add byte_size if predicate present)
+  const wantedColsSet = new Set<StandardColumnName>(
+    options.columns && options.columns.length > 0
+      ? options.columns
+          .map((c) => c.toLowerCase() as StandardColumnName)
+          .filter((c): c is StandardColumnName => (ALL_STANDARD_COLUMNS as readonly string[]).includes(c))
+      : ALL_STANDARD_COLUMNS,
+  );
+  wantedColsSet.add('eid');
+  wantedColsSet.add('class');
+  if (options.byteSizeRange) wantedColsSet.add('byte_size');
+  const activeCols = ALL_STANDARD_COLUMNS.filter((c) => wantedColsSet.has(c));
+
+  let groupsTotal = 0;
+  let groupsPruned = 0;
+  let columnsFetched = 0;
+  let csrPagesFetched = 0;
+
+  const allRows: Record<string, unknown>[] = [];
+  const rowsByClass = new Map<string, Record<string, unknown>[]>();
+
+  const pushRow = (row: Record<string, unknown>): void => {
+    allRows.push(row);
+    const cls = String(row.class ?? ':kotoba/Resource');
+    let list = rowsByClass.get(cls);
+    if (!list) {
+      list = [];
+      rowsByClass.set(cls, list);
+    }
+    list.push(row);
+  };
+
+  if (manifest.views.columnDag) {
+    const colRootBytes = await carv2.getBlock(manifest.views.columnDag.root.cid, { verify: true });
+    const colRoot = decodeCanonicalDagCbor<Record<string, unknown>>(colRootBytes);
+
+    const groups: ColumnGroupEntry[] = [];
+    if (colRoot.root_mode === 'single-root') {
+      groups.push(...(colRoot.groups as ColumnGroupEntry[]));
+    } else {
+      const shards = colRoot.shards as Record<string, CidLink>;
+      const bounds = colRoot.shard_bounds as Record<string, [bigint, bigint]>;
+      for (const cname of Object.keys(shards).sort(compareLexUtf8)) {
+        const [lo, hi] = bounds[cname];
+        if (options.eidRange && (hi < options.eidRange.lo || lo >= options.eidRange.hi)) continue;
+        const subBytes = await carv2.getBlock(shards[cname].cid, { verify: true });
+        const sub = decodeCanonicalDagCbor<{ groups: ColumnGroupEntry[] }>(subBytes);
+        groups.push(...sub.groups);
+      }
+    }
+
+    groupsTotal = groups.length;
+    for (const g of groups) {
+      if (options.byteSizeRange && (g.max_byte_size < options.byteSizeRange.lo || g.min_byte_size >= options.byteSizeRange.hi)) {
+        groupsPruned += 1;
+        continue;
+      }
+      if (options.eidRange && (g.max_eid < options.eidRange.lo || g.min_eid >= options.eidRange.hi)) {
+        groupsPruned += 1;
+        continue;
+      }
+
+      const rgBytes = await carv2.getBlock(g.cid.cid, { verify: true });
+      const rg = decodeCanonicalDagCbor<{ cols: Record<string, CidLink> }>(rgBytes);
+      const cols = rg.cols;
+
+      const decodedCols: Partial<Record<StandardColumnName, unknown[]>> = {};
+      const fetchCol = async (colName: StandardColumnName): Promise<Uint8Array> => {
+        columnsFetched += 1;
+        return carv2.getBlock(cols[colName].cid, { verify: true });
+      };
+
+      const eids = unpackI64Column(await fetchCol('eid'));
+      decodedCols.eid = Array.from(eids);
+
+      let byteSizes: BigInt64Array | null = null;
+      if (wantedColsSet.has('byte_size')) {
+        byteSizes = unpackI64Column(await fetchCol('byte_size'));
+        decodedCols.byte_size = Array.from(byteSizes);
+      }
+
+      // Compute surviving row indices within this row group before fetching remaining columns
+      const keepIndices: number[] = [];
+      for (let i = 0; i < eids.length; i++) {
+        if (options.eidRange && (eids[i] < options.eidRange.lo || eids[i] >= options.eidRange.hi)) continue;
+        if (options.byteSizeRange && byteSizes && (byteSizes[i] < options.byteSizeRange.lo || byteSizes[i] >= options.byteSizeRange.hi)) {
+          continue;
+        }
+        keepIndices.push(i);
+      }
+      if (keepIndices.length === 0) continue;
+
+      for (const colName of activeCols) {
+        if (colName === 'eid' || colName === 'byte_size') continue;
+        const raw = await fetchCol(colName);
+        switch (colName) {
+          case 'class':
+          case 'name':
+          case 'domain':
+          case 'rel_path':
+            decodedCols[colName] = unpackUtf8Column(raw);
+            break;
+          case 'line_count':
+          case 'symbol_count':
+          case 'export_count':
+          case 'tx_epoch':
+            decodedCols[colName] = Array.from(unpackI64Column(raw));
+            break;
+          case 'comment_ratio':
+            decodedCols[colName] = unpackF64Column(raw).map((f) => f.toNumber());
+            break;
+          case 'is_pure_form':
+          case 'has_exports':
+            decodedCols[colName] = unpackBoolColumn(raw);
+            break;
+          case 'source_cid':
+            decodedCols[colName] = unpackCidColumn(raw).map((c) => c.cid);
+            break;
+        }
+      }
+
+      for (const idx of keepIndices) {
+        const row: Record<string, unknown> = {};
+        for (const colName of activeCols) {
+          row[colName] = decodedCols[colName]![idx];
+        }
+        pushRow(row);
+      }
+    }
+  } else {
+    // Fallback: async EAVT scan over prollySelective
+    const prollyRootBytes = await carv2.getBlock(manifest.views.prollySelective.root.cid, { verify: true });
+    const prollyRoot = decodeCanonicalDagCbor<Record<string, unknown>>(prollyRootBytes);
+    const eavtRoots: string[] = [];
+    if (prollyRoot.root_mode === 'single-root') {
+      const idx = prollyRoot.indexes as Record<string, CidLink | undefined>;
+      if (idx.EAVT) eavtRoots.push(idx.EAVT.cid);
+    } else {
+      const shards = prollyRoot.shards as Record<string, CidLink>;
+      for (const cname of Object.keys(shards).sort(compareLexUtf8)) {
+        const sub = decodeCanonicalDagCbor<{ indexes: Record<string, CidLink | undefined> }>(
+          await carv2.getBlock(shards[cname].cid, { verify: true }),
+        );
+        if (sub.indexes.EAVT) eavtRoots.push(sub.indexes.EAVT.cid);
+      }
+    }
+
+    const byEid = new Map<bigint, Record<string, unknown>>();
+    const walk = async (cid: string): Promise<void> => {
+      const node = decodeCanonicalDagCbor<{
+        kind: string;
+        entries?: Array<[string, unknown]>;
+        children?: Array<[string, CidLink]>;
+      }>(await carv2.getBlock(cid, { verify: true }));
+      if (node.kind === 'leaf') {
+        for (const [, val] of node.entries ?? []) {
+          const d = cborValToDatom(val as unknown[]);
+          if (d.vType === 'Ref') continue;
+          let rec = byEid.get(d.e);
+          if (!rec) {
+            rec = { eid: d.e, tx_epoch: d.tx };
+            byEid.set(d.e, rec);
+          }
+          const attrToCol: Record<string, StandardColumnName> = {
+            ':kotoba/entity-class': 'class',
+            ':kotoba/name': 'name',
+            ':kotoba/domain': 'domain',
+            ':kotoba/rel-path': 'rel_path',
+            ':kotoba/byte-size': 'byte_size',
+            ':kotoba/line-count': 'line_count',
+            ':kotoba/symbol-count': 'symbol_count',
+            ':kotoba/export-count': 'export_count',
+            ':kotoba/comment-ratio': 'comment_ratio',
+            ':kotoba/is-pure-form': 'is_pure_form',
+            ':kotoba/has-exports': 'has_exports',
+            ':kotoba/source-cid': 'source_cid',
+          };
+          const col = attrToCol[d.a];
+          if (col) {
+            rec[col] = d.v instanceof ExactF64 ? d.v.toNumber() : d.v instanceof CidLink ? d.v.cid : d.v;
+          }
+        }
+      } else {
+        for (const [, link] of node.children ?? []) {
+          await walk(link.cid);
+        }
+      }
+    };
+    for (const root of eavtRoots) await walk(root);
+    for (const eid of [...byEid.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+      const row = byEid.get(eid)!;
+      if (options.eidRange && (eid < options.eidRange.lo || eid >= options.eidRange.hi)) continue;
+      if (options.byteSizeRange) {
+        const bs = row.byte_size as bigint | undefined;
+        if (bs === undefined || bs < options.byteSizeRange.lo || bs >= options.byteSizeRange.hi) continue;
+      }
+      pushRow(row);
+    }
+  }
+
+  // Build SqlTable map (compatible with src/ontology-sql.mts & src/osdk/sql-object-set-tables.mts)
+  const colTypeMap = new Map<string, SqlArrowType>(
+    activeCols.map((c) => [c, STANDARD_COLUMN_ARROW_TYPES[c]]),
+  );
+  const tables = new Map<string, SqlTable>();
+
+  for (const [entityClass, rows] of rowsByClass.entries()) {
+    const tblName = classMapper(entityClass);
+    const sqlTable = buildSqlTable(tblName, rows, activeCols, colTypeMap, {
+      pkColumn: 'eid',
+      ontologyKind: 'objectType',
+    });
+    tables.set(tblName.toLowerCase(), sqlTable);
+  }
+
+  // Unified `entities` table across all classes for cross-class queries
+  if (!tables.has('entities')) {
+    tables.set(
+      'entities',
+      buildSqlTable('entities', allRows, activeCols, colTypeMap, {
+        pkColumn: 'eid',
+        ontologyKind: 'objectType',
+      }),
+    );
+  }
+
+  // Optional Paged CSR link tables & async 2-hop traversal
+  let csrFwdPagesCache: CsrPageEntry[] | null = null;
+  const loadCsrFwdPages = async (): Promise<CsrPageEntry[]> => {
+    if (csrFwdPagesCache) return csrFwdPagesCache;
+    if (!manifest.views.pagedCsr) return [];
+    const csrRoot = decodeCanonicalDagCbor<Record<string, unknown>>(
+      await carv2.getBlock(manifest.views.pagedCsr.root.cid, { verify: true }),
+    );
+    const pages: CsrPageEntry[] = [];
+    if (csrRoot.root_mode === 'single-root') {
+      pages.push(...(csrRoot.fwd_pages as CsrPageEntry[]));
+    } else {
+      const shards = csrRoot.shards as Record<string, CidLink>;
+      for (const cname of Object.keys(shards).sort(compareLexUtf8)) {
+        const sub = decodeCanonicalDagCbor<{ fwd_pages: CsrPageEntry[] }>(
+          await carv2.getBlock(shards[cname].cid, { verify: true }),
+        );
+        pages.push(...sub.fwd_pages);
+      }
+    }
+    csrFwdPagesCache = pages;
+    return pages;
+  };
+
+  if (options.includeCsrLinkTables !== false && manifest.views.pagedCsr) {
+    const fwdPages = await loadCsrFwdPages();
+    const edgeRows: Record<string, unknown>[] = [];
+    const edgesByRel = new Map<string, Record<string, unknown>[]>();
+    for (const p of fwdPages) {
+      if (options.eidRange && (p.max_eid < options.eidRange.lo || p.min_eid >= options.eidRange.hi)) continue;
+      csrPagesFetched += 1;
+      const csr = unpackCsrPage(await carv2.getBlock(p.cid.cid, { verify: true }));
+      for (let i = 0; i < csr.eids.length; i++) {
+        const srcEid = csr.eids[i];
+        if (options.eidRange && (srcEid < options.eidRange.lo || srcEid >= options.eidRange.hi)) continue;
+        const start = csr.indptr[i];
+        const end = csr.indptr[i + 1];
+        for (let eIdx = start; eIdx < end; eIdx++) {
+          const dstEid = BigInt(csr.targets[eIdx]);
+          const relKind = CODE_TO_REL_KIND[csr.relCodes[eIdx]] ?? `:kotoba/rel-${csr.relCodes[eIdx]}`;
+          const row = { src_eid: srcEid, rel_kind: relKind, dst_eid: dstEid };
+          edgeRows.push(row);
+          const relShort = defaultClassToTableName(relKind);
+          let relList = edgesByRel.get(relShort);
+          if (!relList) {
+            relList = [];
+            edgesByRel.set(relShort, relList);
+          }
+          relList.push(row);
+        }
+      }
+    }
+    const edgeColTypes = new Map<string, SqlArrowType>([
+      ['src_eid', 'Int64'],
+      ['rel_kind', 'Utf8'],
+      ['dst_eid', 'Int64'],
+    ]);
+    tables.set(
+      'edges',
+      buildSqlTable('edges', edgeRows, ['src_eid', 'rel_kind', 'dst_eid'], edgeColTypes, {
+        pkColumn: null,
+        ontologyKind: 'relation',
+      }),
+    );
+    for (const [relName, relRows] of edgesByRel.entries()) {
+      if (!tables.has(relName.toLowerCase())) {
+        tables.set(
+          relName.toLowerCase(),
+          buildSqlTable(relName, relRows, ['src_eid', 'rel_kind', 'dst_eid'], edgeColTypes, {
+            pkColumn: null,
+            ontologyKind: 'relation',
+          }),
+        );
+      }
+    }
+  }
+
+  const traverse2Hop = async (startEid: bigint, relKind = ':kotoba/requires'): Promise<bigint[]> => {
+    const relCode = REL_KIND_TO_CODE[relKind];
+    if (relCode === undefined || !manifest.views.pagedCsr) return [];
+    const fwdPages = await loadCsrFwdPages();
+    const neighbors = async (eid: bigint): Promise<bigint[]> => {
+      for (const p of fwdPages) {
+        if (p.min_eid <= eid && eid <= p.max_eid) {
+          csrPagesFetched += 1;
+          const csr = unpackCsrPage(await carv2.getBlock(p.cid.cid, { verify: true }));
+          const found = csr.outNeighbors(eid, relCode);
+          if (found !== null) return found;
+        }
+      }
+      return [];
+    };
+    const hop1 = await neighbors(startEid);
+    const reached = new Set<bigint>(hop1);
+    for (const mid of hop1) {
+      for (const dst of await neighbors(mid)) {
+        if (dst !== startEid) reached.add(dst);
+      }
+    }
+    return [...reached].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  };
+
+  return {
+    basisCid: manifestCid,
+    rootCid: manifestCid,
+    manifest,
+    tables,
+    branches: [],
+    indexCache,
+    carv2,
+    traverse2Hop,
+    readStats: (): SnapshotV2SqlReadStats => ({
+      carReadCalls: instrumented.readCalls,
+      carBytesRead: instrumented.bytesRead,
+      archiveBytesTotal: instrumented.size,
+      groupsTotal,
+      groupsPruned,
+      columnsFetched,
+      csrPagesFetched,
+    }),
+  };
+}

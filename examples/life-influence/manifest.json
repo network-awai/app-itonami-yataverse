@@ -1,0 +1,11 @@
+{
+  "version": "life-influence-2026-12-12-v1",
+  "root": "bafyreifvy55q2vukymslsfqwmsnbtdd3qd5zsfe2tvn7ziekxlh73aua5a",
+  "sha256": "31fd1cdf5e43ff1743235023a47dd699ab0edbf1ced687ab0ec0fe8befffb5b4",
+  "json": "bafkreiejasfaigvraue7wa4ncfjggwm62k34nawdkprq6db5uqpiwrrcma",
+  "jsonSha256": "89048a041ab10509fb038d115263599ed2b7c682c353e30f0c3da41e8b462260",
+  "blocks": 5,
+  "types": 12,
+  "facts": 494,
+  "joins": 10
+}
