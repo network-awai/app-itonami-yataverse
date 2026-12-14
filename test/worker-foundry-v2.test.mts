@@ -1864,7 +1864,11 @@ test('official OSDK reads and aggregates Interface Object Sets from the approved
   const snap = { ...direct, pageSize: 1, snapshot: true, orderBy: 'p.label:desc' };
   const startDirect = await OntologyInterface.listObjectsForInterface(platform(), rid, 'NamedPart', snap);
   assert.ok(startDirect.nextPageToken?.startsWith('ys1.'));
-  const changed = createPlatformClient('https://yataverse.com', async () => bearer, undefined, fetcher(replacementBindings));
+  const revoked = createPlatformClient('https://yataverse.com', async () => bearer, undefined, fetcher(replacementBindings));
+  await assert.rejects(OntologyInterface.listObjectsForInterface(revoked, rid, 'NamedPart',
+    { ...snap, pageToken: startDirect.nextPageToken }), { statusCode: 409, errorName: 'ConsistentSnapshotError' });
+  const changed = createPlatformClient('https://yataverse.com', async () => bearer, undefined,
+    fetcher({ ...replacementBindings, FOUNDRY_PARENT_SNAPSHOT_CID: snapshot.basisCid }));
   const endDirect = await OntologyInterface.listObjectsForInterface(changed, rid, 'NamedPart',
     { ...snap, pageToken: startDirect.nextPageToken });
   assert.equal(endDirect.data[0].display, 'Alpha');
