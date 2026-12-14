@@ -6,7 +6,7 @@ import type { MainPublicationState } from './foundry-publication.mts';
 import { pkKey, StoreError, type Change, type Edit, type PrimaryKey, type Row } from '../../src/osdk/store.mts';
 import { stageCarScenarioEdits } from './foundry-scenario-actions.mts';
 import { mergeCarLinkEdits, type CarLinkEdit } from './foundry-car-link-edits.mts';
-import { WORKER_MAIN_ENVELOPE_CAP, type ScenarioRevisions } from './foundry-scenarios.mts';
+import { WORKER_MAIN_ENVELOPE_CAP, type RevisionGuard, type ScenarioRevisions } from './foundry-scenarios.mts';
 
 type Store = EvalContext['store'];
 type ObjectLocator = { objectType: string; primaryKey: PrimaryKey };
@@ -153,7 +153,7 @@ export function workerMainWriteback(
       return { operationId };
     },
 
-    async commit(saved: MainRevision, edits: Edit[], changes: Change[], linkEdits: CarLinkEdit[], operationId?: string | ActionClaim, actor?: HistoryWrite): Promise<void> {
+    async commit(saved: MainRevision, edits: Edit[], changes: Change[], linkEdits: CarLinkEdit[], operationId?: string | ActionClaim, actor?: HistoryWrite, guard?: RevisionGuard): Promise<void> {
       if (!revisions) throw unavailable();
       const revision = crypto.randomUUID();
       const nextLinks = linkEdits.length
@@ -172,16 +172,23 @@ export function workerMainWriteback(
       if (envelope.length > WORKER_MAIN_ENVELOPE_CAP) {
         throw new StoreError(400, 'INVALID_ARGUMENT', 'OntologyWritebackEditLimitExceeded');
       }
-      let result;
+      let sealed: string | undefined;
       try {
-        const sealed = await sealHistory(key(), ontology, mainRevisionName(ontology), revision, actor, changes,
-        typeof operationId === 'string' ? operationId : operationId?.id);
-      result = await revisions.getByName(mainRevisionName(ontology)).compareAndSet(saved.revision, {
-          revision, envelope, expiresAt: null,
-        }, pin?.publication?.revision ?? null, operationId, sealed);
+        sealed = await sealHistory(key(), ontology, mainRevisionName(ontology), revision, actor, changes,
+          typeof operationId === 'string' ? operationId : operationId?.id);
       } catch {
         throw unavailable();
       }
+      const write = async () => {
+        try {
+          return await revisions.getByName(mainRevisionName(ontology)).compareAndSet(saved.revision, {
+            revision, envelope, expiresAt: null,
+          }, pin?.publication?.revision ?? null, operationId, sealed);
+        } catch {
+          throw unavailable();
+        }
+      };
+      const result = await (guard ? guard(write) : write());
       if (result === 'conflict') throw new StoreError(409, 'CONFLICT', 'OntologyWritebackRevisionConflict');
       if (result !== 'committed') throw unavailable();
     },

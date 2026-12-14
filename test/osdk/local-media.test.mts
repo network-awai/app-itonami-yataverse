@@ -12,7 +12,7 @@ import { generateToken } from '../../src/osdk/token.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { deleteProbe } from './load.mts';
 
-async function mediaServer(t: import('node:test').TestContext, create = createClient) {
+async function mediaServer(t: import('node:test').TestContext, create = createClient, execute?: import('../../src/osdk/server.mts').StagedAction['execute']) {
   const directory = mkdtempSync(join(tmpdir(), 'osdk-local-media-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const token = generateToken(), uploadKey = randomBytes(32).toString('base64url'), transformKey = randomBytes(32).toString('base64url');
@@ -27,10 +27,14 @@ async function mediaServer(t: import('node:test').TestContext, create = createCl
       itemId: { type: 'parameterId', parameterId: 'id' }, media: { type: 'parameterId', parameterId: 'media' },
     } }],
   };
+  if (execute) model.actionTypes['stage-picture'] = {
+    apiName: 'stage-picture', displayName: 'Stage picture', criteria: [], parameterOrdering: [], parameters: {}, rules: [],
+  };
   let clock = Date.now();
   const signing = { key: randomBytes(32).toString('base64url'), issuer: 'test-loopback' };
   const open = (clientId = 'writer', write = true, sign = false) => startOsdkServer({
     token, dataDir: directory, seed: false, models: [model],
+    stagedActions: execute && [{ ontology, actionType: 'stage-picture', editObjectTypes: ['ProbeItem'], invokeActions: [add.apiName], execute }],
     media: { ontologyRid: ontology, directory, subject: 'media-principal', clientId, uploadKey, transformKey,
       signing: sign ? signing : undefined,
       scopes: sign ? ['api:ontologies-read', 'api:mediasets-transform'] : write ? ['api:mediasets-read', 'api:mediasets-transform', 'api:ontologies-read', 'api:ontologies-write']
@@ -87,7 +91,7 @@ test('media retention races preserve a winning reference and reject a link after
     const view = { type: () => model.objectTypes.ProbeItem };
     const commit = () => uploader.protectChanges(view, [{
       objectType: 'ProbeItem', primaryKey: '1', before: undefined, after: { media },
-    }]);
+    }], begin => begin());
     if (winner === 'commit') {
       intervene = commit;
       await cleaner.sweep();
@@ -100,6 +104,99 @@ test('media retention races preserve a winning reference and reject a link after
     assert.equal(intervene, undefined);
     assert.deepEqual(await index.due(now + 3600000), []);
   }
+});
+
+test('media reservations isolate overlapping aborts, failed batches and unknown graph outcomes', async t => {
+  const { localSealedBucket } = await import('../../src/osdk/local-sealed-bucket.mts');
+  const { workerMediaUploads } = await import('../../worker/src/foundry-media-uploads.mts');
+  const directory = mkdtempSync(join(tmpdir(), 'osdk-reservations-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const db = localSealedBucket(directory);
+  const model = deleteProbe();
+  model.objectTypes.ProbeItem.properties.media = { displayName: 'Picture', dataType: { type: 'mediaReference' } };
+  const reader = { ontologyRid: model.rid, subject: 'a', clientId: 'app' };
+  const key = randomBytes(32).toString('base64url');
+  const now = Date.now(), index = db.mediaExpiry(model.rid);
+  const uploader = workerMediaUploads(db, key, reader, () => new Date(now), index);
+  const cleaner = workerMediaUploads(db, key, reader, () => new Date(now + 3600000), index);
+  const view = { type: () => model.objectTypes.ProbeItem };
+  const bytes = new Uint8Array([1, 2, 3]);
+  for (const outcome of ['abort-first', 'commit-first', 'abort-both', 'unknown', 'invalid-batch']) {
+    const request = new Request('https://example.invalid/?filename=test.bin', {
+      method: 'PUT', headers: { 'content-type': 'application/octet-stream' },
+    });
+    const media = await uploader.upload(new URL(request.url), request, async () => bytes, async () => {});
+    const change = { objectType: 'ProbeItem', primaryKey: '1', before: undefined, after: { media } };
+    const write = uploader.guardRevision(view, [change, change]);
+    if (outcome === 'invalid-batch') {
+      const invalid = structuredClone(media);
+      invalid.reference.mediaSetViewItem.mediaItemRid = 'ri.mio.main.media-item.' + randomUUID();
+      await assert.rejects(uploader.protectChanges(view, [change, { ...change, after: { media: invalid } }],
+        () => assert.fail('invalid batch must not reach graph')), { errorName: 'MediaItemNotFound' });
+    } else if (outcome === 'unknown') {
+      await assert.rejects(write(async () => { throw new Error('lost reply'); }), /lost reply/);
+    } else {
+      const result = await write(async () => {
+        assert.equal(await write(async () => {
+          await cleaner.sweep();
+          const item = await cleaner.fromReference(media);
+          assert.ok(item);
+          assert.equal('reservations' in item, false);
+          assert.equal(cleaner.pendingForCaller(item), false);
+          assert.equal((await index.due(now + 3600000)).length, 1);
+          return outcome === 'commit-first' ? 'committed' : 'conflict';
+        }), outcome === 'commit-first' ? 'committed' : 'conflict');
+        await cleaner.sweep();
+        assert.deepEqual((await cleaner.fromReference(media))?.bytes, bytes);
+        return outcome === 'abort-first' ? 'committed' : 'expired';
+      });
+      assert.equal(result, outcome === 'abort-first' ? 'committed' : 'expired');
+    }
+    await cleaner.sweep();
+    assert.deepEqual((await cleaner.fromReference(media))?.bytes,
+      outcome === 'abort-both' || outcome === 'invalid-batch' ? undefined : bytes);
+    assert.deepEqual(await index.due(now + 3600000), []);
+  }
+});
+
+test('loopback staged media retains only an outer commit and rechecks expiry', async t => {
+  let pending: unknown, outcome = '', nested = 0;
+  const fixture = await mediaServer(t, createClient, async context => {
+    const url = new URL('/api/v2/ontologies/' + context.ontologyRid + '/actions/add-picture/apply', context.baseUrl);
+    url.searchParams.set('transactionId', context.transactionId);
+    const result = await fetch(url, {
+      method: 'POST', headers: { authorization: 'Bearer ' + context.token, 'content-type': 'application/json' },
+      body: JSON.stringify({ parameters: { id: outcome, media: pending } }),
+    });
+    assert.equal(result.status, 200);
+    nested++;
+    if (outcome === 'abort') throw new Error('reject after staging');
+    if (outcome === 'expire') fixture.clock += 3600000;
+  });
+  const { directory, uploadKey, ontology, token } = fixture;
+  const { localSealedBucket } = await import('../../src/osdk/local-sealed-bucket.mts');
+  const { sealedR2 } = await import('../../src/osdk/foundry-r2-envelope.mts');
+  const records = sealedR2<Record<string, unknown>>(localSealedBucket(directory), uploadKey, {
+    prefix: 'media/uploads/' + ontology.split('.').at(-1) + '/', type: 'yataverse-media-upload-v1', limit: 12 * 1024 * 1024,
+    unavailable: 'MediaUploadStorageUnavailable', tooLarge: 'MediaUploadTooLarge',
+  });
+  const headers = { authorization: 'Bearer ' + token };
+  for (outcome of ['abort', 'commit', 'expire']) {
+    const id = 'ri.mio.main.media-item.' + randomUUID();
+    pending = await (await fetch(new URL('/api/v2/mediasets/media/upload?filename=test.bin&mediaItemRid=' + id, fixture.server.url), {
+      method: 'PUT', headers: { ...headers, 'content-type': 'application/octet-stream' }, body: new Uint8Array([1, 2, 3]),
+    })).json();
+    const result = await fetch(new URL('/api/v2/ontologies/' + ontology + '/actions/stage-picture/apply', fixture.server.url), {
+      method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: '{"parameters":{}}',
+    });
+    assert.equal(result.status, outcome === 'commit' ? 200 : outcome === 'abort' ? 500 : 404, await result.text());
+    const stored = (await records.get(id))?.value;
+    if (outcome === 'expire') assert.deepEqual(stored, { expired: true });
+    else assert.equal(stored?.retention, outcome === 'commit' ? 'protected' : 'temporary');
+    const row = await fetch(new URL('/api/v2/ontologies/' + ontology + '/objects/ProbeItem/' + outcome, fixture.server.url), { headers });
+    assert.equal(row.status, outcome === 'commit' ? 200 : 404);
+  }
+  assert.equal(nested, 3);
 });
 
 test('media retention drops expired uncommitted bytes on loopback restart and never reuses the RID', async t => {

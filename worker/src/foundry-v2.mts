@@ -1607,15 +1607,15 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
               binding, bindings, body, historyActor, initialScope: scope, state, request, env: publicationConfig, operationId,
               ontology, readCapped, loadSnapshot, canUse: (store, rid) => canUseAttachment(store, scope.snapshot.attachments, uploads, rid),
               canUseMedia: (store, reference) => canUseMedia(store, scope.snapshot.mediaItems, reference),
-              protectMedia: mediaUploads.protectChanges,
+              protectMedia: mediaUploads.guardRevision,
               read: (nested, nestedUrl, transaction) => serveFoundryOntologies(nested, nestedUrl, publicationConfig,
                 readCapped, readSnapshot, importCar, fetchImpl, openStore, now, stagedActions, hostedQueries, transaction),
             });
           }
           const { output, edits, changes, linkEdits } = await plan(scope);
-          if (edits.length) await mediaUploads.protectChanges(carView(ontology, scope).context.store, changes);
           if (edits.length || linkEdits.length) await writeback.commit(commitBasis(scope, state, edits), edits, changes, linkEdits, operationId,
-            historyWrite(scope, actionName, historyActor, { id: ontology.apiName }));
+            historyWrite(scope, actionName, historyActor, { id: ontology.apiName }),
+            mediaUploads.guardRevision(carView(ontology, scope).context.store, changes));
           return reply(output);
         };
         if (action[3] === 'applyAsync') {
@@ -1630,8 +1630,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         const scope = await scenarioCarScope(scenarioRid, query.branch, env, basis, loadSnapshot);
         const { output, edits, changes, linkEdits } = await plan(scope);
         if (!edits.length && !linkEdits.length) return { output };
-        await mediaUploads.protectChanges(carView(ontology, scope).context.store, changes);
         return {
+          guard: mediaUploads.guardRevision(carView(ontology, scope).context.store, changes),
           history: { changes, actor: historyWrite(scope, actionName, historyActor, { id: ontology.apiName }) },
           output, next: {
             ...basis, edits: [...(basis.edits ?? []), ...edits],
@@ -2407,11 +2407,10 @@ async function runWorkerStagedAction({ binding, bindings, operationId, historyAc
       const { writeback, saved, scope } = await loadMain();
       const { context } = carView(ontology, scope);
       const prepared = transaction.prepareCommit(context, saved);
-      await protectMedia(context.store, prepared.changes);
       try {
         await writeback.commit(commitBasis(scope, saved, prepared.edits),
           prepared.edits, prepared.changes, prepared.linkEdits, operationId,
-          historyWrite(scope, binding.actionType, historyActor, context.store.model));
+          historyWrite(scope, binding.actionType, historyActor, context.store.model), protectMedia(context.store, prepared.changes));
       } catch (failure) {
         if (failure instanceof StoreError && failure.errorName === 'OntologyWritebackRevisionConflict') continue;
         throw failure;

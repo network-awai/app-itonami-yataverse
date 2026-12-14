@@ -126,11 +126,11 @@ export class OntologyScenarios {
     });
   }
 
-  commit(scenario: Scenario, edits: GraphEdit[] | GraphPlan, linkChanges?: PairEdit[], claim?: ActionClaim, actor?: ActionIdentity): Change[] {
+  commit(scenario: Scenario, edits: GraphEdit[] | GraphPlan, linkChanges?: PairEdit[], claim?: ActionClaim, actor?: ActionIdentity, beforePersist?: () => void): Change[] {
     const revision = randomUUID();
     const writeSnapshot = this.#files && ((objects: Rows, links: LinkPair[], history: HistoryBlock[]) =>
       this.#write(scenario, scenario.base, objects, revision, scenario.baseSeq, scenario.baseLinks, links, claim, history));
-    const changes = scenario.store.commit(edits, { writeSnapshot, linkChanges, claim, actor });
+    const changes = scenario.store.commit(edits, { writeSnapshot, linkChanges, claim, actor, beforePersist });
     scenario.revision = revision;
     return changes;
   }

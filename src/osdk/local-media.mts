@@ -109,7 +109,7 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
   }
 
   return {
-    direct, mediaItemResponse, sweep: uploads.sweep,
+    direct, mediaItemResponse, sweep: uploads.sweep, protectChanges: uploads.protectChanges,
     canReadProperty: scopes.has('api:ontologies-read'),
     async sign(result: unknown, branch?: string, scenarioRid?: string, options?: unknown) {
       if (options !== undefined && (!options || typeof options !== 'object' || Array.isArray(options)
@@ -129,7 +129,7 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
     },
     // Resolve durable references before entering the synchronous graph commit.
     // Only references in the checked plan may be introduced by the real commit.
-    async authorize(current: OntologyStore, changes: Change[], validateOnly: boolean) {
+    async authorize(current: OntologyStore, changes: Change[]) {
       const allowed = new Map<string, number>();
       for (const change of changes) {
         const type = current.type(change.objectType);
@@ -151,7 +151,6 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
           else throw mediaNotFound();
         }
       }
-      if (!validateOnly) await uploads.protectChanges(current, changes);
       return (name: string, properties: Record<string, unknown>) => {
         for (const ref of rowMediaReferences(current.type(name), properties)) {
           if (!scopes.has('api:ontologies-write')) throw denied('PermissionDenied');

@@ -18,7 +18,7 @@ const pendingTime = 60 * 60 * 1000;
 const itemId = /^ri\.mio\.main\.media-item\.[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$/;
 type Reader = { ontologyRid: string; subject: string; clientId?: string };
 type Expired = { expired: true };
-type StoredMedia = { retention?: 'temporary' | 'protected' } & Omit<PublicMediaItem, 'bytes'> & { data: string; reader: Reader; pendingUntil: number };
+type StoredMedia = { retention?: 'temporary' | 'reserved' | 'protected'; reservations?: string[] } & Omit<PublicMediaItem, 'bytes'> & { data: string; reader: Reader; pendingUntil: number };
 type UploadedMedia = PublicMediaItem & { reader: Reader; pendingUntil: number };
 type UsableMedia = (reference: PublicMediaReference) => Promise<boolean>;
 
@@ -108,46 +108,89 @@ export function workerMediaUploads(
       try {
         if (!itemId.test(id) || !Number.isSafeInteger(until) || until > now().getTime()) continue;
         const row = await stored(id);
-        if (!row || row.item.retention !== 'temporary' || row.item.pendingUntil !== until) await expiry.forget(id, until);
+        if (!row || (row.item.retention !== 'temporary' && row.item.retention !== 'reserved') || row.item.pendingUntil !== until) await expiry.forget(id, until);
       } catch { failed = true; }
     }
     if (failed) throw new StoreError(503, 'UNAVAILABLE', 'MediaUploadStorageUnavailable');
   }
 
-  async function protect(reference: PublicMediaReference) {
-    const { mediaItemRid: id, mediaSetViewRid: view } = reference.reference.mediaSetViewItem;
-    if (!itemId.test(id) || view !== mediaSetViewRid) throw mediaNotFound();
+  // Never undo a different writer's reservation. A committed or ambiguous
+  // write protects the bytes permanently, even if every other writer aborts.
+  async function settle(id: string, token: string, keep: boolean) {
     for (let attempt = 0; attempt < 4; attempt++) {
       const row = await stored(id);
-      if (!row || row.item.mediaType !== reference.mimeType) throw mediaNotFound();
-      if (row.item.retention !== 'temporary') return;
-      if (!pendingForCaller(row.item)) throw mediaNotFound();
-      if (await store().save(id, { ...row.item, retention: 'protected' }, row.etag)) return;
+      if (!row || row.item.retention !== 'reserved' || !row.item.reservations?.includes(token)) return;
+      const { reservations, ...item } = row.item;
+      const other = reservations.filter(value => value !== token);
+      const next: StoredMedia | Expired = keep ? { ...item, retention: 'protected' }
+        : other.length ? { ...item, reservations: other }
+        : item.pendingUntil <= now().getTime() ? { expired: true } : { ...item, retention: 'temporary' };
+      if (await store().save(id, next, row.etag)) return;
     }
     throw new StoreError(503, 'UNAVAILABLE', 'MediaUploadStorageUnavailable');
   }
 
-  async function protectChanges(store: Pick<ObjectView, 'type'>, changes: Change[]) {
+  async function protectChanges<T>(view: Pick<ObjectView, 'type'>, changes: Change[],
+    write: (beforePersist: () => void) => T | Promise<T>, rejected?: (value: T) => boolean): Promise<T> {
+    const token = crypto.randomUUID();
+    const pending = new Set<string>();
     const seen = new Set<string>();
-    for (const change of changes) {
-      if (!change.after) continue;
-      const type = store.type(change.objectType);
-      const before = new Set(rowMediaReferences(type, change.before ?? {}).map(mediaReferenceKey));
-      for (const ref of rowMediaReferences(type, change.after)) {
-        const id = mediaReferenceKey(ref);
-        if (ownsReference(ref) && !seen.has(id) && !before.has(id)) {
-          await protect(ref);
-          seen.add(id);
+    let keep = false;
+    let deadline = Infinity;
+    async function reserve(reference: PublicMediaReference) {
+      const { mediaItemRid: id, mediaSetViewRid: requestedView } = reference.reference.mediaSetViewItem;
+      if (!itemId.test(id) || requestedView !== mediaSetViewRid) throw mediaNotFound();
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const row = await stored(id);
+        if (!row || row.item.mediaType !== reference.mimeType) throw mediaNotFound();
+        if (row.item.retention !== 'temporary' && row.item.retention !== 'reserved') return;
+        if (!pendingForCaller(row.item)) throw mediaNotFound();
+        const tokens = row.item.reservations ?? [];
+        if (tokens.length >= 32) break;
+        pending.add(id);
+        if (await store().save(id, { ...row.item, retention: 'reserved', reservations: [...tokens, token] }, row.etag)) {
+          deadline = Math.min(deadline, row.item.pendingUntil);
+          return;
         }
       }
+      throw new StoreError(503, 'UNAVAILABLE', 'MediaUploadStorageUnavailable');
     }
+    try {
+      for (const change of changes) {
+        if (!change.after) continue;
+        const type = view.type(change.objectType);
+        const before = new Set(rowMediaReferences(type, change.before ?? {}).map(mediaReferenceKey));
+        for (const ref of rowMediaReferences(type, change.after)) {
+          const key = mediaReferenceKey(ref);
+          if (ownsReference(ref) && !seen.has(key) && !before.has(key)) {
+            await reserve(ref);
+            seen.add(key);
+          }
+        }
+      }
+      if (deadline !== Infinity && deadline <= now().getTime()) throw mediaNotFound();
+      const result = await write(() => { keep = true; });
+      keep = !rejected?.(result);
+      return result;
+    } finally {
+      // An interrupted cleanup leaves a durable reservation. Do not report a
+      // successful graph write as failed or replace the original error.
+      for (const id of pending) await settle(id, token, keep).catch(() => {});
+    }
+  }
+
+  function guardRevision(view: Pick<ObjectView, 'type'>, changes: Change[]): import('./foundry-scenarios.mts').RevisionGuard {
+    return write => protectChanges(view, changes, begin => {
+      begin();
+      return write();
+    }, result => result === 'conflict' || result === 'expired');
   }
 
   async function get(set: string, id: string): Promise<UploadedMedia | undefined> {
     if (set !== mediaSetRid || !itemId.test(id) || !bucket || key === undefined) return undefined;
     const entry = await stored(id);
     if (!entry) return undefined;
-    const { data, retention: _retention, ...item } = entry.item;
+    const { data, retention: _retention, reservations: _private, ...item } = entry.item;
     return { ...item, bytes: Uint8Array.from(base64url.decode(data)) };
   }
   async function fromReference(reference: PublicMediaReference) {
@@ -162,7 +205,7 @@ export function workerMediaUploads(
       && item.reader.clientId === reader.clientId && item.pendingUntil > now().getTime();
   }
   return {
-    mediaSetRid, ownsReference, fromReference, get, pendingForCaller, sweep, protectChanges,
+    mediaSetRid, ownsReference, fromReference, get, pendingForCaller, sweep, protectChanges, guardRevision,
     async upload(url: URL, request: Request, read: (request: Request, cap: number) => Promise<Uint8Array | null>,
       charge: (size: number) => Promise<void>) {
       const name = url.searchParams.get('filename');

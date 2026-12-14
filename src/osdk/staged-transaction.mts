@@ -195,7 +195,7 @@ export class StagedOntologyTransaction {
     return this.#linkEdits.slice();
   }
 
-  commit(operationId?: string, claim?: ActionClaim, actor?: import('./edit-history.mts').ActionIdentity): Change[] {
+  #validateCommit() {
     if (this.#failed) throw new StoreError(500, 'INTERNAL', 'StagedActionExecutionFailed');
     this.assertActive();
     for (const [type, changes] of this.#writes) {
@@ -220,10 +220,25 @@ export class StagedOntologyTransaction {
         throw new StoreError(409, 'CONFLICT', 'OntologyTransactionConflict', { objectType: edit.objectType, primaryKey: edit.primaryKey });
       }
     }
+  }
+
+  preview() {
+    this.#validateCommit();
+    const length = this.#journal.length, version = this.owner.version;
+    const changes = this.owner.commit(this.#journal, { validateOnly: true });
+    return { changes, verify: () => {
+      if (length !== this.#journal.length || version !== this.owner.version) {
+        throw new StoreError(409, 'CONFLICT', 'OntologyTransactionConflict');
+      }
+    } };
+  }
+
+  commit(operationId?: string, claim?: ActionClaim, actor?: import('./edit-history.mts').ActionIdentity, beforePersist?: () => void): Change[] {
+    this.#validateCommit();
     this.close();
     if (!this.#journal.length && !operationId && !claim) return [];
     const linkChanges: PairEdit[] = [];
-    const changes = this.owner.commit(this.#journal, { operationId, linkChanges, claim, actor });
+    const changes = this.owner.commit(this.#journal, { operationId, linkChanges, claim, actor, beforePersist });
     for (const change of linkChanges) {
       if (this.model.links.some(link => link.linkTypeId === change.relationRid)) {
         this.#linkEdits.push(wirePair(this.model, change));

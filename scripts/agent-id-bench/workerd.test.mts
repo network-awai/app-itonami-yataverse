@@ -7518,6 +7518,36 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
     await sweepMediaUploads(source, () => new Date(due));
     assert.deepEqual((await records.get(supplied))?.value, { expired: true });
   });
+  await t.test('media reservations release rejected R2 writes and preserve uncertain commits', async () => {
+    const { workerMediaUploads } = await import('../../worker/src/foundry-media-uploads.mts');
+    const { sweepMediaUploads } = await import('../../worker/src/foundry-media-expiry.mts');
+    const reader = { ontologyRid: ontology, subject: 'writer', clientId: 'writer' };
+    const mediaStore = workerMediaUploads(bucket, uploadKey, reader, () => new Date());
+    const view = { type: () => ({ properties: { media: { dataType: { type: 'mediaReference' } } } }) } as Parameters<typeof mediaStore.guardRevision>[0];
+    const source = { FOUNDRY_ONTOLOGY_RID: ontology, FOUNDRY_MEDIA_UPLOADS: bucket, FOUNDRY_MEDIA_UPLOAD_KEY: uploadKey };
+    for (const outcome of ['conflict', 'expired', 'unknown'] as const) {
+      const media = await (await upload(writer, outcome + '.png')).json();
+      const id = parts(media).mediaItemRid;
+      const record = await records.get(id);
+      assert.ok(record);
+      const due = Number(record.value.pendingUntil);
+      const guard = mediaStore.guardRevision(view, [{ objectType: 'Picture', primaryKey: outcome, before: undefined, after: { media } }]);
+      const result = guard(async () => {
+        await sweepMediaUploads(source, () => new Date(due));
+        assert.equal((await records.get(id))?.value.retention, 'reserved');
+        if (outcome === 'unknown') throw new Error('lost reply');
+        return outcome;
+      });
+      if (outcome === 'unknown') await assert.rejects(result, /lost reply/);
+      else assert.equal(await result, outcome);
+      const value = (await records.get(id))?.value;
+      assert.equal(value?.retention, outcome === 'unknown' ? 'protected' : 'temporary');
+      assert.equal(value?.reservations, undefined);
+      await sweepMediaUploads(source, () => new Date(due));
+      if (outcome === 'unknown') assert.equal((await records.get(id))?.value.data, record.value.data);
+      else assert.deepEqual((await records.get(id))?.value, { expired: true });
+    }
+  });
   await expire(committed);
   assert.equal((await raw(contents(pending), writer)).status, 404);
   assert.deepEqual(new Uint8Array(await (await raw(contents(committed), reader)).arrayBuffer()), bytes);

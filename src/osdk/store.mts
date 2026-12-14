@@ -320,7 +320,7 @@ export class OntologyStore {
   }
 
   /** Apply edits atomically. Returns the changes, in order. */
-  commit(edits: GraphEdit[] | GraphPlan, { persist = true, writeSnapshot, validateOnly = false, operationId, claim, linkChanges, actor }: {
+  commit(edits: GraphEdit[] | GraphPlan, { persist = true, writeSnapshot, beforePersist, validateOnly = false, operationId, claim, linkChanges, actor }: {
     actor?: ActionIdentity;
     claim?: ActionClaim;
     operationId?: string;
@@ -328,6 +328,7 @@ export class OntologyStore {
     validateOnly?: boolean;
     /** Replace the journal write with a snapshot of the staged rows. */
     linkChanges?: PairEdit[];
+    beforePersist?: () => void;
     writeSnapshot?: (objects: Rows, links: LinkPair[], history: HistoryBlock[]) => void;
   } = {}): Change[] {
     const completed = operationId === undefined ? undefined : finishAction(this.#receipts, operationId, 'succeeded');
@@ -395,6 +396,7 @@ export class OntologyStore {
     if (persist) {
       const record = actor && changes.length ? { ...actor, operationId: operationId ?? claim?.id ?? crypto.randomUUID(),
         timestamp: new Date().toISOString(), changes: structuredClone(changes) } : undefined;
+      beforePersist?.();
       if (writeSnapshot) {
         const objects = Object.fromEntries([...this.#rows].map(([type, rows]) => {
           const pending = staged.get(type);

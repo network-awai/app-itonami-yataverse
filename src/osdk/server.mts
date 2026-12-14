@@ -1686,19 +1686,27 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           // fails, their existing object references still govern access.
           if (existingRids.size) attachments.markLinked(existingRids);
         };
-        if (media) {
-          const current = store, version = store.version;
-          const preview = store.commit(plan, { validateOnly: true });
-          foreignLinks.length = 0;
-          checkMedia = await media.authorize(current, preview, validateOnly);
-          refreshScope();
-          if (current !== store || current.version !== version || (scenario && scenario.store !== current)) {
-            throw new HttpError(409, 'CONFLICT', 'OntologyTransactionConflict');
+        const current = store, version = store.version;
+        const apply = (beforePersist?: () => void) => {
+          if (media) {
+            refreshScope();
+            if (current !== store || current.version !== version || (scenario && scenario.store !== current)) {
+              throw new HttpError(409, 'CONFLICT', 'OntologyTransactionConflict');
+            }
+            checkingMedia = false;
           }
-          checkingMedia = false;
-        }
-        if (transaction && !validateOnly) return transaction.stage(plan, linkChanges);
-        return scenario && !validateOnly ? scenarios.commit(scenario, plan, linkChanges, claim, actor) : store.commit(plan, { validateOnly, operationId, claim, linkChanges, actor });
+          if (transaction && !validateOnly) return transaction.stage(plan, linkChanges);
+          return scenario && !validateOnly ? scenarios.commit(scenario, plan, linkChanges, claim, actor, beforePersist)
+            : store.commit(plan, { validateOnly, operationId, claim, linkChanges, actor, beforePersist });
+        };
+        if (!media) return apply();
+        const preview = store.commit(plan, { validateOnly: true });
+        foreignLinks.length = 0;
+        checkMedia = await media.authorize(current, preview);
+        // Intermediate staged edits never own retention. Recheck the complete
+        // journal (including posted edits) at the outer transaction boundary.
+        if (transaction || validateOnly) return apply();
+        return media.protectChanges(current, preview, apply);
       };
       const applyOne = async (operationId?: string): Promise<[number, Json]> => {
         const checked = validateAction(store, action, body.parameters ?? {}, canReadAttachment, body.overrides, view.interfaces);
@@ -1723,7 +1731,17 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           activeTransactions.add(run);
           try {
             const returnValue = await invokeStagedAction(staged, run, values, operationId !== undefined || !!claim);
-            const edits = editsResponse(model, run.commit(operationId, claim, actor), body.options?.returnEdits, run.linkEdits);
+            let changes: Change[];
+            if (media) {
+              const preview = run.preview();
+              const check = await media.authorize(owner, preview.changes);
+              changes = await media.protectChanges(owner, preview.changes, beforePersist => {
+                preview.verify();
+                for (const change of preview.changes) if (change.after) check(change.objectType, change.after);
+                return run.commit(operationId, claim, actor, beforePersist);
+              });
+            } else changes = run.commit(operationId, claim, actor);
+            const edits = editsResponse(model, changes, body.options?.returnEdits, run.linkEdits);
             return [200, { validation, returnValue, ...(edits ? { edits } : {}) }];
           } finally {
             run.close();
