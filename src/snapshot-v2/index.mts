@@ -4,11 +4,13 @@
 // Worker/SQL table adapter + `basisCid`-keyed secondary index cache, and framed-IPC bridge client.
 //
 // Strictly ZERO `node:*` imports — 100% compatible with Node 22/24 AND Cloudflare `workerd`.
-// (Optional Node-only filesystem & subprocess helpers live in `./fs-persistence.mts` and
-// `./native-subprocess.mts`.)
+// (Optional Node-only filesystem, subprocess, and native Zstd helpers live in
+// `./fs-persistence.mts`, `./native-subprocess.mts`, and `./zstd-node-codec.mts`.)
 
 export * from './codec.mts';
 export * from './carv2.mts';
+export * from './zstd-pure.mts';
+export * from './page-compression.mts';
 export * from './oac-projection.mts';
 export * from './layouts.mts';
 export * from './bridge-contract.mts';

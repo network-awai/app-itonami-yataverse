@@ -17,6 +17,7 @@ import {
   CarV2Reader,
   packCarV2,
   type CarV2BlockInput,
+  type CarV2ReadOptions,
   type PackedCarV2,
   type SyncRangeReader,
 } from './carv2.mts';
@@ -25,6 +26,7 @@ import {
   Decimal128,
   ExactF64,
   Float32Vector,
+  MH_SHA2_256,
   SnapshotV2Error,
   assertExactI64,
   compareBytes,
@@ -38,8 +40,17 @@ import {
   parseCidBytes,
   sha256Utf8,
   verifyBlock,
+  type MultihashOptions,
 } from './codec.mts';
 import type { LossDeclaration } from './oac-projection.mts';
+import {
+  COMPRESSED_PAGE_ENVELOPE_SCHEMA,
+  COMPRESSION_SAVINGS_DENOMINATOR,
+  COMPRESSION_SAVINGS_NUMERATOR,
+  maybeCompressPageBlock,
+  maybeDecompressPageBlock,
+  type PageCompressionOptions,
+} from './page-compression.mts';
 
 export const SNAPSHOT_V2_SCHEMA = 'yataverse.ontology.snapshot/v2';
 export const SNAPSHOT_V2_ADL_VERSION = 1n;
@@ -142,29 +153,71 @@ export function compareLexUtf8(a: string, b: string): number {
 
 // ── Content-Addressed BlockStore (in-memory or lazy CARv2-backed) ────────────
 
+export interface BlockStoreOptions {
+  readonly backingCar?: CarV2Reader;
+  readonly cacheBackedReads?: boolean;
+  readonly compression?: PageCompressionOptions;
+  readonly multihash?: MultihashOptions;
+}
+
 export class BlockStore {
   readonly blocks = new Map<string, Uint8Array>();
   readonly writeOrder: string[] = [];
   private readonly backingCar: CarV2Reader | null;
   private readonly cacheBackedReads: boolean;
+  private readonly compression: PageCompressionOptions | null;
+  private readonly multihash: MultihashOptions | undefined;
 
   blocksWritten = 0;
   bytesWritten = 0;
   blocksRead = 0;
   bytesRead = 0;
   cidVerifications = 0;
+  compressedBlocksWritten = 0;
+  uncompressedBytesSubmitted = 0;
+  storedPageBytes = 0;
 
-  constructor(options: { backingCar?: CarV2Reader; cacheBackedReads?: boolean } = {}) {
+  constructor(options: BlockStoreOptions = {}) {
     this.backingCar = options.backingCar ?? null;
     this.cacheBackedReads = options.cacheBackedReads ?? false;
+    this.compression = options.compression ?? null;
+    this.multihash = options.multihash ?? options.compression?.multihash;
   }
 
-  static fromCarV2(reader: CarV2Reader, options: { cacheBackedReads?: boolean } = {}): BlockStore {
-    return new BlockStore({ backingCar: reader, cacheBackedReads: options.cacheBackedReads ?? false });
+  static fromCarV2(
+    reader: CarV2Reader,
+    options: { cacheBackedReads?: boolean; compression?: PageCompressionOptions; multihash?: MultihashOptions } = {},
+  ): BlockStore {
+    return new BlockStore({
+      backingCar: reader,
+      cacheBackedReads: options.cacheBackedReads ?? false,
+      compression: options.compression,
+      multihash: options.multihash,
+    });
   }
 
-  putCbor(value: unknown): string {
-    const { cid, raw } = encodeDagCborBlock(value);
+  private storeBlock(cid: string, bytes: Uint8Array, rawLen: number, wasCompressed: boolean): string {
+    if (!this.blocks.has(cid)) {
+      this.blocks.set(cid, bytes);
+      this.writeOrder.push(cid);
+      this.blocksWritten += 1;
+      this.bytesWritten += bytes.length;
+      if (this.compression) {
+        this.uncompressedBytesSubmitted += rawLen;
+        this.storedPageBytes += bytes.length;
+        if (wasCompressed) this.compressedBlocksWritten += 1;
+      }
+    }
+    return cid;
+  }
+
+  putCbor(value: unknown, options: { compress?: boolean } = {}): string {
+    const mhCode = this.compression?.mhCode ?? MH_SHA2_256;
+    const { cid, raw } = encodeDagCborBlock(value, mhCode);
+    if (this.compression?.compress && options.compress !== false) {
+      const res = maybeCompressPageBlock(raw, cid, this.compression);
+      return this.storeBlock(res.cid, res.bytes, res.rawBytesLength, res.compressed);
+    }
     if (!this.blocks.has(cid)) {
       this.blocks.set(cid, raw);
       this.writeOrder.push(cid);
@@ -174,9 +227,14 @@ export class BlockStore {
     return cid;
   }
 
-  putRaw(raw: Uint8Array): string {
+  putRaw(raw: Uint8Array, options: { compress?: boolean } = {}): string {
     const copy = raw.slice();
-    const { cid } = encodeRawBlock(copy);
+    const mhCode = this.compression?.mhCode ?? MH_SHA2_256;
+    const { cid } = encodeRawBlock(copy, mhCode);
+    if (this.compression?.compress && options.compress !== false) {
+      const res = maybeCompressPageBlock(copy, cid, this.compression);
+      return this.storeBlock(res.cid, res.bytes, res.rawBytesLength, res.compressed);
+    }
     if (!this.blocks.has(cid)) {
       this.blocks.set(cid, copy);
       this.writeOrder.push(cid);
@@ -186,19 +244,20 @@ export class BlockStore {
     return cid;
   }
 
-  getBytes(cid: string, options: { verify?: boolean } = {}): Uint8Array {
+  getBytes(cid: string, options: { verify?: boolean; rawEnvelope?: boolean } = {}): Uint8Array {
     const verify = options.verify ?? true;
+    const rawEnvelope = options.rawEnvelope ?? false;
+    let stored: Uint8Array;
     const local = this.blocks.get(cid);
     if (local !== undefined) {
       this.blocksRead += 1;
       this.bytesRead += local.length;
       if (verify) {
-        verifyBlock(cid, local);
+        verifyBlock(cid, local, this.multihash);
         this.cidVerifications += 1;
       }
-      return local;
-    }
-    if (this.backingCar !== null) {
+      stored = local;
+    } else if (this.backingCar !== null) {
       const data = this.backingCar.getBlock(cid, { verify });
       this.blocksRead += 1;
       this.bytesRead += data.length;
@@ -206,9 +265,15 @@ export class BlockStore {
       if (this.cacheBackedReads) {
         this.blocks.set(cid, data);
       }
-      return data;
+      stored = data;
+    } else {
+      throw new SnapshotV2Error(':block/missing', `missing block ${cid}`);
     }
-    throw new SnapshotV2Error(':block/missing', `missing block ${cid}`);
+    if (rawEnvelope) return stored;
+    const decOpts: PageCompressionOptions | undefined =
+      this.compression ?? (this.multihash ? { multihash: this.multihash } : undefined);
+    const unwrapped = maybeDecompressPageBlock(cid, stored, decOpts);
+    return unwrapped.bytes;
   }
 
   getCbor<T = Record<string, unknown>>(cid: string, options: { verify?: boolean } = {}): T {
@@ -745,7 +810,7 @@ export class RowDagLayout {
         root_mode: 'single-root',
         page_size: BigInt(pageSize),
         pages: buildPages(sortedEnts),
-      });
+      }, { compress: false });
     } else {
       const byClass = new Map<string, EntityRecord[]>();
       for (const e of sortedEnts) {
@@ -757,7 +822,7 @@ export class RowDagLayout {
       const shardBounds: Record<string, [bigint, bigint]> = {};
       for (const cname of [...byClass.keys()].sort(compareLexUtf8)) {
         const list = byClass.get(cname)!;
-        const subCid = store.putCbor({ kind: 'row-shard', class: cname, pages: buildPages(list) });
+        const subCid = store.putCbor({ kind: 'row-shard', class: cname, pages: buildPages(list) }, { compress: false });
         shards[cname] = new CidLink(subCid, ':cid/data-root');
         shardBounds[cname] = [list[0].eid, list[list.length - 1].eid];
       }
@@ -768,7 +833,7 @@ export class RowDagLayout {
         page_size: BigInt(pageSize),
         shards,
         shard_bounds: shardBounds,
-      });
+      }, { compress: false });
     }
     return new RowDagLayout(store, rootCid, pageSize, rootMode);
   }
@@ -957,7 +1022,7 @@ export class ColumnDagLayout {
         root_mode: 'single-root',
         page_size: BigInt(pageSize),
         groups: buildGroups(sortedEnts),
-      });
+      }, { compress: false });
     } else {
       const byClass = new Map<string, EntityRecord[]>();
       for (const e of sortedEnts) {
@@ -969,7 +1034,7 @@ export class ColumnDagLayout {
       const shardBounds: Record<string, [bigint, bigint]> = {};
       for (const cname of [...byClass.keys()].sort(compareLexUtf8)) {
         const list = byClass.get(cname)!;
-        const subCid = store.putCbor({ kind: 'column-shard', class: cname, groups: buildGroups(list) });
+        const subCid = store.putCbor({ kind: 'column-shard', class: cname, groups: buildGroups(list) }, { compress: false });
         shards[cname] = new CidLink(subCid, ':cid/data-root');
         shardBounds[cname] = [list[0].eid, list[list.length - 1].eid];
       }
@@ -980,7 +1045,7 @@ export class ColumnDagLayout {
         page_size: BigInt(pageSize),
         shards,
         shard_bounds: shardBounds,
-      });
+      }, { compress: false });
     }
     return new ColumnDagLayout(store, rootCid, pageSize, rootMode);
   }
@@ -1285,7 +1350,7 @@ export class PagedCsrLayout {
         fwd_pages: fwdPages,
         rev_pages: revPages,
         prop_pages: propPages,
-      });
+      }, { compress: false });
     } else {
       const byClass = new Map<string, EntityRecord[]>();
       for (const e of sortedEnts) {
@@ -1304,7 +1369,7 @@ export class PagedCsrLayout {
           fwd_pages: fwdPages,
           rev_pages: revPages,
           prop_pages: propPages,
-        });
+        }, { compress: false });
         shards[cname] = new CidLink(subCid, ':cid/data-root');
         shardBounds[cname] = [list[0].eid, list[list.length - 1].eid];
       }
@@ -1315,7 +1380,7 @@ export class PagedCsrLayout {
         page_size: BigInt(pageSize),
         shards,
         shard_bounds: shardBounds,
-      });
+      }, { compress: false });
     }
     return new PagedCsrLayout(store, rootCid, pageSize, rootMode);
   }
@@ -1844,7 +1909,7 @@ export class KotobaseOrderedIndexLayout {
         comparator: profile.comparator,
         bounds: profile.bounds,
         indexes: buildIndexRoots(datoms),
-      });
+      }, { compress: false });
     } else {
       const eidToClass = new Map<bigint, string>();
       for (const e of entities) eidToClass.set(e.eid, e.entityClass);
@@ -1870,7 +1935,7 @@ export class KotobaseOrderedIndexLayout {
           kind: 'index-shard',
           class: cname,
           indexes: buildIndexRoots(cDatoms),
-        });
+        }, { compress: false });
         shards[cname] = new CidLink(subCid, ':cid/data-root');
       }
       rootCid = store.putCbor({
@@ -1884,7 +1949,7 @@ export class KotobaseOrderedIndexLayout {
         bounds: profile.bounds,
         shards,
         shard_bounds: classBounds,
-      });
+      }, { compress: false });
     }
     return new KotobaseOrderedIndexLayout(store, rootCid, treeKind, indexPolicy, pageSize, rootMode, profile);
   }
@@ -2113,6 +2178,16 @@ export interface SnapshotV2Manifest {
     nonceBits: bigint;
     aadSchema: typeof SNAPSHOT_V2_PAGE_AAD_SCHEMA;
   };
+  compression?: {
+    mode: 'per-page-zstd';
+    envelopeSchema: typeof COMPRESSED_PAGE_ENVELOPE_SCHEMA;
+    alg: 'zstd';
+    savingsThresholdNumerator: bigint;
+    savingsThresholdDenominator: bigint;
+    compressedBlockCount: bigint;
+    rawBytesBeforeCompression: bigint;
+    storedBytesAfterCompression: bigint;
+  };
 }
 
 export interface WriteSnapshotV2Options {
@@ -2124,6 +2199,10 @@ export interface WriteSnapshotV2Options {
   workloadHints?: Partial<SnapshotWorkloadHints>;
   orderedMapProfile?: OrderedMapProfile;
   encryptionMode?: 'none' | 'per-page-aead-aes-256-gcm';
+  /** Optional per-page Zstd compression (Column DAG chunks, Prolly leaves/internals, CSR pages). */
+  compression?: PageCompressionOptions;
+  /** Optional CARv2 multihash allowlist (default SHA-256 only). */
+  multihash?: MultihashOptions;
 }
 
 export interface WrittenSnapshotV2 {
@@ -2152,6 +2231,22 @@ export function writeSnapshotV2(options: WriteSnapshotV2Options): WrittenSnapsho
       `oacSchemaCid must be a CidLink with kind :cid/ontology`,
     );
   }
+  if (
+    options.compression !== undefined &&
+    options.encryptionMode === 'per-page-aead-aes-256-gcm' &&
+    !options.compression.allowWithEncryption
+  ) {
+    throw new SnapshotV2Error(
+      ':snapshot-v2/compression-with-encryption-forbidden',
+      'per-page compression is disabled by default for encrypted snapshots (CRIME/BREACH); set allowWithEncryption: true to opt in explicitly',
+    );
+  }
+  if (options.compression !== undefined && typeof options.compression.compress !== 'function') {
+    throw new SnapshotV2Error(
+      ':snapshot-v2/missing-compressor',
+      'WriteSnapshotV2Options.compression.compress is required when compression is enabled',
+    );
+  }
   const maxInDegree = computeMaxInDegree(options.edges);
   const autoProfile = selectSnapshotV2Profile({
     entityCount: options.entities.length,
@@ -2164,7 +2259,10 @@ export function writeSnapshotV2(options: WriteSnapshotV2Options): WrittenSnapsho
     includeProllySelective: true,
   };
   const orderedProfile = options.orderedMapProfile ?? DEFAULT_ORDERED_MAP_PROFILE;
-  const store = new BlockStore();
+  const store = new BlockStore({
+    compression: options.compression,
+    multihash: options.multihash,
+  });
 
   const prolly = KotobaseOrderedIndexLayout.build(store, options.entities, options.edges, {
     treeKind: 'prolly',
@@ -2247,8 +2345,25 @@ export function writeSnapshotV2(options: WriteSnapshotV2Options): WrittenSnapsho
     },
   };
 
-  const manifestCid = store.putCbor(manifest);
-  const carv2 = packCarV2([manifestCid], store.orderedBlocks(), { includeIndex: true });
+  if (options.compression !== undefined) {
+    manifest.compression = {
+      mode: 'per-page-zstd',
+      envelopeSchema: COMPRESSED_PAGE_ENVELOPE_SCHEMA,
+      alg: 'zstd',
+      savingsThresholdNumerator: BigInt(COMPRESSION_SAVINGS_NUMERATOR),
+      savingsThresholdDenominator: BigInt(COMPRESSION_SAVINGS_DENOMINATOR),
+      compressedBlockCount: BigInt(store.compressedBlocksWritten),
+      rawBytesBeforeCompression: BigInt(store.uncompressedBytesSubmitted),
+      storedBytesAfterCompression: BigInt(store.storedPageBytes),
+    };
+  }
+
+  const manifestCid = store.putCbor(manifest, { compress: false });
+  const carv2 = packCarV2([manifestCid], store.orderedBlocks(), {
+    includeIndex: true,
+    allowBlake3: options.multihash?.allowBlake3,
+    allowedMultihashes: options.multihash?.allowedMultihashes,
+  });
 
   return { manifestCid, manifest, carv2, store, profile };
 }
@@ -2285,7 +2400,24 @@ export function validateSnapshotV2Manifest(raw: unknown): SnapshotV2Manifest {
   if (!views || !views.prollySelective) {
     throw new SnapshotV2Error(':snapshot-v2/invalid-manifest', 'missing required views.prollySelective');
   }
+  if (m.compression !== undefined) {
+    const comp = m.compression as Record<string, unknown>;
+    if (
+      !comp ||
+      typeof comp !== 'object' ||
+      comp.mode !== 'per-page-zstd' ||
+      comp.alg !== 'zstd' ||
+      comp.envelopeSchema !== COMPRESSED_PAGE_ENVELOPE_SCHEMA
+    ) {
+      throw new SnapshotV2Error(':snapshot-v2/invalid-manifest', 'invalid compression descriptor in snapshot manifest');
+    }
+  }
   return raw as SnapshotV2Manifest;
+}
+
+export interface OpenSnapshotV2Options extends CarV2ReadOptions {
+  readonly cacheBackedReads?: boolean;
+  readonly compression?: PageCompressionOptions;
 }
 
 export class SnapshotV2Reader {
@@ -2297,9 +2429,17 @@ export class SnapshotV2Reader {
   readonly columnDag: ColumnDagLayout | null;
   readonly pagedCsr: PagedCsrLayout | null;
 
-  constructor(source: Uint8Array | SyncRangeReader, options: { cacheBackedReads?: boolean } = {}) {
-    this.carv2 = new CarV2Reader(source);
-    this.store = BlockStore.fromCarV2(this.carv2, { cacheBackedReads: options.cacheBackedReads ?? false });
+  constructor(source: Uint8Array | SyncRangeReader, options: OpenSnapshotV2Options = {}) {
+    const mhOpts: MultihashOptions | undefined =
+      options.allowBlake3 !== undefined || options.allowedMultihashes !== undefined
+        ? { allowBlake3: options.allowBlake3, allowedMultihashes: options.allowedMultihashes }
+        : undefined;
+    this.carv2 = new CarV2Reader(source, options);
+    this.store = BlockStore.fromCarV2(this.carv2, {
+      cacheBackedReads: options.cacheBackedReads ?? false,
+      compression: options.compression,
+      multihash: mhOpts,
+    });
     this.manifestCid = this.carv2.roots[0];
     const rawManifest = this.store.getCbor(this.manifestCid, { verify: true });
     this.manifest = validateSnapshotV2Manifest(rawManifest);
@@ -2371,7 +2511,7 @@ export class SnapshotV2Reader {
 
 export function openSnapshotV2(
   source: Uint8Array | SyncRangeReader,
-  options: { cacheBackedReads?: boolean } = {},
+  options: OpenSnapshotV2Options = {},
 ): SnapshotV2Reader {
   return new SnapshotV2Reader(source, options);
 }

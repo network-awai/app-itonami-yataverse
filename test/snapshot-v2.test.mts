@@ -10,3 +10,4 @@ import './snapshot-v2/commit-dag.test.mts';
 import './snapshot-v2/store-persistence.test.mts';
 import './snapshot-v2/sql-table-adapter.test.mts';
 import './snapshot-v2/native-bridge-client.test.mts';
+import './snapshot-v2/carv2-blake3-zstd.test.mts';

@@ -5,6 +5,7 @@
 // and `../dag-cbor.mts`). Matches KOTOBA-984 `ipld_codec.py`, `lang/pure-form.ipldsch`,
 // and `lang/ontology-as-code.kotoba` byte-for-byte.
 
+import { blake3 } from '@noble/hashes/blake3.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { DagCborError, decodeDagCbor, encodeDagCbor } from '../dag-cbor.mts';
 
@@ -13,6 +14,41 @@ export const CODEC_DAG_CBOR = 0x71;
 export const MH_SHA2_256 = 0x12;
 export const SHA2_256_LEN = 32;
 export const CIDV1_SHA256_BYTE_LEN = 36;
+export const MH_BLAKE3 = 0x1e;
+export const BLAKE3_256_LEN = 32;
+export const CIDV1_BLAKE3_BYTE_LEN = 36;
+
+export interface MultihashOptions {
+  /** Opt-in BLAKE3-256 (`0x1e`) multihash support in addition to SHA-256 (`0x12`). Default: `false`. */
+  readonly allowBlake3?: boolean;
+  /** Explicit allowlist of multihash codes (subset of `[0x12, 0x1e]`). Overrides `allowBlake3` when provided. */
+  readonly allowedMultihashes?: readonly number[] | ReadonlySet<number>;
+}
+
+const ALLOWED_SHA256_ONLY: ReadonlySet<number> = new Set([MH_SHA2_256]);
+const ALLOWED_SHA256_AND_BLAKE3: ReadonlySet<number> = new Set([MH_SHA2_256, MH_BLAKE3]);
+const SUPPORTED_MULTIHASHES: ReadonlySet<number> = ALLOWED_SHA256_AND_BLAKE3;
+
+export function resolveAllowedMultihashes(options?: MultihashOptions): ReadonlySet<number> {
+  if (!options) return ALLOWED_SHA256_ONLY;
+  if (options.allowedMultihashes !== undefined) {
+    const out = new Set<number>();
+    for (const code of options.allowedMultihashes) {
+      if (!SUPPORTED_MULTIHASHES.has(code)) {
+        throw new SnapshotV2Error(
+          ':unsupported-multihash',
+          `unsupported multihash in allowlist: 0x${code.toString(16)}`,
+        );
+      }
+      out.add(code);
+    }
+    if (out.size === 0) {
+      throw new SnapshotV2Error(':unsupported-multihash', 'allowedMultihashes must not be empty');
+    }
+    return out;
+  }
+  return options.allowBlake3 ? ALLOWED_SHA256_AND_BLAKE3 : ALLOWED_SHA256_ONLY;
+}
 
 export const I64_MIN = -(1n << 63n);
 export const I64_MAX = (1n << 63n) - 1n;
@@ -73,6 +109,14 @@ export function sha256Bytes(data: Uint8Array): Uint8Array {
 
 export function sha256Utf8(text: string): Uint8Array {
   return sha256(utf8Encoder.encode(text));
+}
+
+export function blake3Bytes(data: Uint8Array): Uint8Array {
+  return blake3(data);
+}
+
+export function blake3Utf8(text: string): Uint8Array {
+  return blake3(utf8Encoder.encode(text));
 }
 
 export function encodeUtf8(text: string): Uint8Array {
@@ -212,16 +256,41 @@ export function base32LowerDecode(text: string): Uint8Array {
   return Uint8Array.from(out);
 }
 
-// ── CIDv1 (fail-closed CIDv0 refusal, sha2-256) ──────────────────────────────
+// ── CIDv1 (fail-closed CIDv0 refusal, sha2-256 default + opt-in blake3-256) ──
 
-export function makeCidV1(codec: number, payload: Uint8Array): { cid: string; raw: Uint8Array } {
-  const digest = sha256Bytes(payload);
-  const raw = new Uint8Array(4 + SHA2_256_LEN);
-  raw[0] = 0x01;
-  raw[1] = codec;
-  raw[2] = MH_SHA2_256;
-  raw[3] = SHA2_256_LEN;
-  raw.set(digest, 4);
+export function makeCidV1(
+  codec: number,
+  payload: Uint8Array,
+  mhCode: number = MH_SHA2_256,
+): { cid: string; raw: Uint8Array } {
+  let digest: Uint8Array;
+  let digestLen: number;
+  if (mhCode === MH_SHA2_256) {
+    digest = sha256Bytes(payload);
+    digestLen = SHA2_256_LEN;
+  } else if (mhCode === MH_BLAKE3) {
+    digest = blake3Bytes(payload);
+    digestLen = BLAKE3_256_LEN;
+  } else {
+    throw new SnapshotV2Error(':unsupported-multihash', `unsupported multihash 0x${mhCode.toString(16)}`);
+  }
+  let raw: Uint8Array;
+  if (codec >= 0 && codec < 0x80 && mhCode < 0x80) {
+    raw = new Uint8Array(4 + digestLen);
+    raw[0] = 0x01;
+    raw[1] = codec;
+    raw[2] = mhCode;
+    raw[3] = digestLen;
+    raw.set(digest, 4);
+  } else {
+    raw = concatBytes([
+      Uint8Array.of(0x01),
+      encodeUvarint(codec),
+      encodeUvarint(mhCode),
+      encodeUvarint(digestLen),
+      digest,
+    ]);
+  }
   return { cid: `b${base32LowerEncode(raw)}`, raw };
 }
 
@@ -282,16 +351,23 @@ export function parseCidBytes(buf: Uint8Array, offset = 0): ParsedCidBytes {
   };
 }
 
-export function verifyBlock(cid: string, payload: Uint8Array): void {
+export function verifyBlock(cid: string, payload: Uint8Array, options?: MultihashOptions): void {
   const raw = cidToBytes(cid);
   const parsed = parseCidBytes(raw, 0);
   if (parsed.nextOffset !== raw.length) {
     throw new SnapshotV2Error(':cid/trailing-bytes', `trailing bytes in CID ${cid}`);
   }
-  if (parsed.mhCode !== MH_SHA2_256) {
+  const allowed = resolveAllowedMultihashes(options);
+  if (!allowed.has(parsed.mhCode)) {
     throw new SnapshotV2Error(':unsupported-multihash', `unsupported multihash 0x${parsed.mhCode.toString(16)}`);
   }
-  const actual = sha256Bytes(payload);
+  if (parsed.digest.length !== 32) {
+    throw new SnapshotV2Error(
+      ':cid/unexpected-length',
+      `expected 32-byte digest for multihash 0x${parsed.mhCode.toString(16)}, got ${parsed.digest.length}`,
+    );
+  }
+  const actual = parsed.mhCode === MH_SHA2_256 ? sha256Bytes(payload) : blake3Bytes(payload);
   if (!constantTimeEqual(actual, parsed.digest)) {
     throw new SnapshotV2Error(':block/cid-mismatch', `digest mismatch for ${cid}`);
   }
@@ -652,14 +728,20 @@ export function decodeCanonicalDagCbor<T = unknown>(bytes: Uint8Array): T {
   }
 }
 
-export function encodeDagCborBlock(value: unknown): { cid: string; raw: Uint8Array } {
+export function encodeDagCborBlock(
+  value: unknown,
+  mhCode: number = MH_SHA2_256,
+): { cid: string; raw: Uint8Array } {
   const raw = encodeCanonicalDagCbor(value);
-  const { cid } = makeCidV1(CODEC_DAG_CBOR, raw);
+  const { cid } = makeCidV1(CODEC_DAG_CBOR, raw, mhCode);
   return { cid, raw };
 }
 
-export function encodeRawBlock(raw: Uint8Array): { cid: string; raw: Uint8Array } {
-  const { cid } = makeCidV1(CODEC_RAW, raw);
+export function encodeRawBlock(
+  raw: Uint8Array,
+  mhCode: number = MH_SHA2_256,
+): { cid: string; raw: Uint8Array } {
+  const { cid } = makeCidV1(CODEC_RAW, raw, mhCode);
   return { cid, raw };
 }
 
