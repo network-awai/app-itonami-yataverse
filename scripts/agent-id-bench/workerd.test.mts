@@ -8238,6 +8238,9 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
     await assert.rejects(manifest(), { statusCode: 404 });
     await MediaSets.commit(batchClient(), batchSet, transactionId, batchPreview);
     await checkMapImage(batchClient(), batchSet, id);
+    const blank = await raw('/api/v2/mediasets/' + batchSet + '/items/' + id + '/tiles/1/1/0?preview=true', batchToken);
+    assert.equal(blank.status, 204);
+    assert.equal(await blank.text(), '');
     const tx = await MediaSets.create(batchClient(), batchSet, batchPreview);
     await MediaSets.clear(batchClient(), batchSet, { ...path, transactionId: tx });
     await MediaSets.commit(batchClient(), batchSet, tx, batchPreview);
@@ -8255,7 +8258,9 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
     const result = await retrieve();
     assert.equal(result.headers.get('content-type'), 'image/webp');
     const data = Buffer.from(await result.arrayBuffer());
-    assert.equal(data.toString('ascii', 8, 12), 'WEBP');
+    assert.equal(data.toString('ascii', 8, 16), 'WEBPVP8 ');
+    assert.equal(data.readUInt16LE(26) & 0x3fff, 200);
+    assert.equal(data.readUInt16LE(28) & 0x3fff, 100);
     const foreign = sdk(await issue('writer', 'other-app', permission));
     await assert.rejects(MediaSets.retrieve(foreign, batchSet, id, batchPreview), { statusCode: 404 });
     const tx = await MediaSets.create(batchClient(), batchSet, batchPreview);

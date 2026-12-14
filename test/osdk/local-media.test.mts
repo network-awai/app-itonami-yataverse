@@ -244,6 +244,10 @@ test('official MediaSets tile and tileJson locate projected and geographic image
   fixture.server = await open();
   await checkMapImage(sdk(), set, id);
   await checkMapImage(sdk(), set, latlon, true);
+  const blank = await fetch(new URL('/api/v2/mediasets/' + set + '/items/' + id + '/tiles/1/1/0?preview=true', fixture.server.url),
+    { headers: { authorization: 'Bearer ' + fixture.token } });
+  assert.equal(blank.status, 204);
+  assert.equal(blank.body, null);
   await MediaSets.clear(sdk(), set, path);
   await assert.rejects(MediaSets.tileJson(sdk(), set, latlon, preview), { statusCode: 404 });
   await assert.rejects(MediaSets.tile(sdk(), set, id, 0, 0, 0, preview), { statusCode: 404 });

@@ -52,7 +52,8 @@ export async function checkMapImage(client: unknown, set: string, id: string, ge
   const pixel = (x: number, y: number) => image.data[(y * 256 + x) * 4];
   assert.deepEqual([pixel(0, 0), pixel(255, 0), pixel(0, 255), pixel(255, 255)], [19, 78, 129, 231]);
   assert.equal(pixel(0, 140), geographic ? 19 : 129);
-  assert.equal((await tile(1, 1, 0)).status, 204);
+  // shared.net.platformapi consumes 204 before the raw Response path.
+  assert.equal(await tile(1, 1, 0), undefined);
   await assert.rejects(tile(1, 2, 0), { statusCode: 400, errorName: 'InvalidTilePath' });
   await assert.rejects(tile(-1, 0, 0), { statusCode: 400 });
 }

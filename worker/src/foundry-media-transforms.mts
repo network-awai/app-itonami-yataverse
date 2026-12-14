@@ -471,7 +471,8 @@ export async function serveMediaThumbnail(
     let bytes: Uint8Array<ArrayBuffer>;
     try {
       if (!item.mediaType.startsWith('image/') || item.bytes.length > inputLimit) throw new Error('Invalid image');
-      bytes = await runImages(item.bytes, images, 'image/webp', readBody, { width: 200 });
+      // The Images binding defaults to scale-down. Smaller images also need a 200px result.
+      bytes = await runImages(item.bytes, images, 'image/webp', readBody, { width: 200, fit: 'contain' });
       if (!isThumbnail(bytes)) throw new Error('Unexpected thumbnail dimensions');
     } catch {
       return Response.json({ type: 'failed' }, { headers });
