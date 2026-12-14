@@ -16,6 +16,7 @@ import {
   FOUNDRY_DATASET_SCOPE_HEAD_SCHEMA,
   FOUNDRY_DATASET_TRANSACTION_SCHEMA,
   FOUNDRY_PUBLICATION_REVISION_SCHEMA,
+  FOUNDRY_SCENARIO_HISTORY_ENTRY_SCHEMA,
   FOUNDRY_SCENARIO_REVISION_SCHEMA,
   FOUNDRY_SCENARIO_SCOPE_HEAD_SCHEMA,
   childCidsOfFoundryNode,
@@ -160,6 +161,18 @@ function emitNodeDatoms(cid: string, node: FoundryIpldNode): {
         datoms,
       };
 
+    case FOUNDRY_SCENARIO_HISTORY_ENTRY_SCHEMA:
+      add(':foundry.scenario.history/schema', node.schema);
+      add(':foundry.scenario.history/scope-key', node.scopeKey);
+      add(':foundry.scenario.history/revision', node.revision);
+      add(':foundry.scenario.history/envelope', node.envelope);
+      add(':foundry.scenario.history/index', node.index);
+      add(':foundry.scenario.history/recorded-at', node.recordedAt);
+      return {
+        context: { nodeCid: cid, schema: node.schema, scopeKey: node.scopeKey },
+        datoms,
+      };
+
     case FOUNDRY_DATASET_TRANSACTION_SCHEMA:
       add(':foundry.dataset.tx/schema', node.schema);
       add(':foundry.dataset.tx/scope-key', node.scopeKey);
@@ -172,9 +185,13 @@ function emitNodeDatoms(cid: string, node: FoundryIpldNode): {
       add(':foundry.dataset.tx/closed-time', node.closedTime);
       if (node.predecessor) {
         add(':foundry.dataset.tx/parent-tx-rid', node.predecessor.parentTransactionRid);
-        add(':foundry.dataset.tx/anchor-tx-rid', node.predecessor.anchor.transactionRid);
-        add(':foundry.dataset.tx/anchor-basis-cid', node.predecessor.anchor.basisCid);
-        add(':foundry.dataset.tx/anchor-table', node.predecessor.anchor.table);
+        if (node.predecessor.anchor) {
+          add(':foundry.dataset.tx/anchor-tx-rid', node.predecessor.anchor.transactionRid);
+          add(':foundry.dataset.tx/anchor-basis-cid', node.predecessor.anchor.basisCid);
+          add(':foundry.dataset.tx/anchor-table', node.predecessor.anchor.table);
+        } else if (node.predecessor.table !== undefined) {
+          add(':foundry.dataset.tx/anchor-table', node.predecessor.table);
+        }
       }
       if (node.draft) {
         add(':foundry.dataset.tx/draft-basis-cid', node.draft.basisCid);
@@ -201,9 +218,13 @@ function emitNodeDatoms(cid: string, node: FoundryIpldNode): {
       add(':foundry.dataset.branch/tx-cid', node.transactionCid);
       add(':foundry.dataset.branch/basis-cid', node.basisCid);
       add(':foundry.dataset.branch/parent-tx-rid', node.parentTransactionRid);
-      add(':foundry.dataset.branch/anchor-tx-rid', node.anchor.transactionRid);
-      add(':foundry.dataset.branch/anchor-basis-cid', node.anchor.basisCid);
-      add(':foundry.dataset.branch/anchor-table', node.anchor.table);
+      if (node.anchor) {
+        add(':foundry.dataset.branch/anchor-tx-rid', node.anchor.transactionRid);
+        add(':foundry.dataset.branch/anchor-basis-cid', node.anchor.basisCid);
+        add(':foundry.dataset.branch/anchor-table', node.anchor.table);
+      } else if (node.table !== undefined) {
+        add(':foundry.dataset.branch/anchor-table', node.table);
+      }
       add(':foundry.dataset.branch/epoch', node.epoch);
       add(':foundry.dataset.branch/committed-at', node.committedAt);
       if (node.parentCid !== null) add(':foundry.dataset.branch/parent', node.parentCid);

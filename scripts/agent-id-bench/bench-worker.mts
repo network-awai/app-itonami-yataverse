@@ -4,7 +4,6 @@ import { priceFunctions } from '../../test/foundry/functions-query-model.mts';
 import { createWorker } from '../../worker/src/index.mts';
 import { hostedStagedActions } from '../../test/foundry/worker-staged-fixture.mts';
 import { AgentIdLedger as Ledger } from '../../worker/src/agent-id-ledger-do.mts';
-export { FoundryScenarioRevision } from '../../worker/src/foundry-scenario-revision-do.mts';
 
 let streamStatus = { started: false, canceled: false, finalized: false };
 let functionCancelCount = 0;
@@ -135,4 +134,3 @@ export default {
     }
   },
 };
-export { FoundryDatasetRevision } from '../../worker/src/foundry-dataset-revision-do.mts';

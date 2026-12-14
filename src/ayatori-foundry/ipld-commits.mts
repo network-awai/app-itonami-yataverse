@@ -35,6 +35,7 @@ import {
 // ── Canonical IPLD DAG-CBOR Schema Identifiers ───────────────────────────────
 
 export const FOUNDRY_SCENARIO_REVISION_SCHEMA = 'yataverse.foundry.scenario-revision/v1';
+export const FOUNDRY_SCENARIO_HISTORY_ENTRY_SCHEMA = 'yataverse.foundry.scenario-history-entry/v1';
 export const FOUNDRY_PUBLICATION_REVISION_SCHEMA = 'yataverse.foundry.publication-revision/v1';
 export const FOUNDRY_DATASET_TRANSACTION_SCHEMA = 'yataverse.foundry.dataset-transaction/v1';
 export const FOUNDRY_DATASET_BRANCH_HEAD_SCHEMA = 'yataverse.foundry.dataset-branch-head/v1';
@@ -45,6 +46,7 @@ export const FOUNDRY_HEAD_POINTER_SCHEMA = 'yataverse.foundry.head-pointer/v1';
 
 export type FoundryIpldSchema =
   | typeof FOUNDRY_SCENARIO_REVISION_SCHEMA
+  | typeof FOUNDRY_SCENARIO_HISTORY_ENTRY_SCHEMA
   | typeof FOUNDRY_PUBLICATION_REVISION_SCHEMA
   | typeof FOUNDRY_DATASET_TRANSACTION_SCHEMA
   | typeof FOUNDRY_DATASET_BRANCH_HEAD_SCHEMA
@@ -61,12 +63,25 @@ export interface FoundryDatasetAnchorValue {
 }
 
 export interface FoundryDatasetPredecessorValue {
-  readonly anchor: FoundryDatasetAnchorValue;
-  readonly parentTransactionRid: string;
+  readonly anchor: FoundryDatasetAnchorValue | null;
+  readonly table?: string;
+  readonly parentTransactionRid: string | null;
 }
 
 export interface FoundryDatasetDraftValue extends FoundryDatasetPredecessorValue {
   readonly basisCid: string;
+}
+
+export interface FoundryActionReceiptValue {
+  readonly id: string;
+  readonly status: 'running' | 'succeeded' | 'failed' | 'interrupted';
+  readonly started: number;
+}
+
+export interface FoundryActionReservationValue {
+  readonly id: string;
+  readonly started: number;
+  readonly completed: boolean;
 }
 
 export type FoundryDatasetTransactionType = 'APPEND' | 'UPDATE' | 'SNAPSHOT' | 'DELETE';
@@ -82,6 +97,15 @@ export interface FoundryScenarioRevisionNode {
   readonly publicationCid: string | null;
   readonly epoch: number;
   readonly committedAt: string;
+}
+
+export interface FoundryScenarioHistoryEntryNode {
+  readonly schema: typeof FOUNDRY_SCENARIO_HISTORY_ENTRY_SCHEMA;
+  readonly scopeKey: string;
+  readonly revision: string;
+  readonly envelope: string;
+  readonly index: number;
+  readonly recordedAt: string;
 }
 
 export interface FoundryPublicationRevisionNode {
@@ -101,6 +125,10 @@ export interface FoundryScenarioScopeHeadNode {
   readonly scopeKey: string;
   readonly revisionCid: string | null;
   readonly publicationCid: string | null;
+  readonly attachmentStorageId?: string;
+  readonly historyEntryCids?: readonly string[];
+  readonly actionReceipts?: readonly FoundryActionReceiptValue[];
+  readonly actionReservations?: Readonly<Record<string, FoundryActionReservationValue>>;
   readonly parentCid: string | null;
   readonly epoch: number;
   readonly updatedAt: string;
@@ -130,8 +158,9 @@ export interface FoundryDatasetBranchHeadNode {
   readonly headTransactionRid: string;
   readonly transactionCid: string;
   readonly basisCid: string;
-  readonly anchor: FoundryDatasetAnchorValue;
-  readonly parentTransactionRid: string;
+  readonly anchor: FoundryDatasetAnchorValue | null;
+  readonly table?: string;
+  readonly parentTransactionRid: string | null;
   readonly parentCid: string | null;
   readonly epoch: number;
   readonly committedAt: string;
@@ -159,6 +188,13 @@ export interface FoundryDatasetScopeHeadNode {
   readonly publishedByRid: Readonly<Record<string, string>>;
   readonly schemaLatestByView: Readonly<Record<string, string>>;
   readonly schemaByViewVersion: Readonly<Record<string, string>>;
+  readonly datasetsByRid?: Readonly<Record<string, string>>;
+  readonly datasetRidByName?: Readonly<Record<string, string>>;
+  readonly viewBranchesByName?: Readonly<Record<string, string>>;
+  readonly branchesByName?: Readonly<Record<string, string>>;
+  readonly deletedBranches?: readonly string[];
+  readonly opsMetadataJson?: string;
+  readonly lastCreatedMs?: number;
   readonly parentCid: string | null;
   readonly epoch: number;
   readonly updatedAt: string;
@@ -166,6 +202,7 @@ export interface FoundryDatasetScopeHeadNode {
 
 export type FoundryIpldNode =
   | FoundryScenarioRevisionNode
+  | FoundryScenarioHistoryEntryNode
   | FoundryPublicationRevisionNode
   | FoundryScenarioScopeHeadNode
   | FoundryDatasetTransactionNode
@@ -276,20 +313,94 @@ function parseAnchor(value: unknown, label: string): FoundryDatasetAnchorValue {
   };
 }
 
+function parseNullableAnchor(value: unknown, label: string): FoundryDatasetAnchorValue | null {
+  if (value === null) return null;
+  return parseAnchor(value, label);
+}
+
+function expectNullableString(value: unknown, label: string): string | null {
+  if (value === null) return null;
+  return expectString(value, label);
+}
+
 function parsePredecessor(value: unknown, label: string): FoundryDatasetPredecessorValue {
   const obj = expectObject(value, label);
+  const table = expectOptionalString(obj.table, `${label}.table`);
   return {
-    anchor: parseAnchor(obj.anchor, `${label}.anchor`),
-    parentTransactionRid: expectString(obj.parentTransactionRid, `${label}.parentTransactionRid`),
+    anchor: parseNullableAnchor(obj.anchor, `${label}.anchor`),
+    ...(table !== undefined ? { table } : {}),
+    parentTransactionRid: expectNullableString(obj.parentTransactionRid, `${label}.parentTransactionRid`),
   };
 }
 
 function parseDraft(value: unknown, label: string): FoundryDatasetDraftValue {
   const obj = expectObject(value, label);
+  const table = expectOptionalString(obj.table, `${label}.table`);
   return {
-    anchor: parseAnchor(obj.anchor, `${label}.anchor`),
-    parentTransactionRid: expectString(obj.parentTransactionRid, `${label}.parentTransactionRid`),
+    anchor: parseNullableAnchor(obj.anchor, `${label}.anchor`),
+    ...(table !== undefined ? { table } : {}),
+    parentTransactionRid: expectNullableString(obj.parentTransactionRid, `${label}.parentTransactionRid`),
     basisCid: expectString(obj.basisCid, `${label}.basisCid`),
+  };
+}
+
+function parseCidLinkArray(value: unknown, label: string): string[] {
+  if (!Array.isArray(value)) {
+    throw new SnapshotV2Error(':ayatori.foundry/invalid-node', `${label} must be an array`);
+  }
+  return value.map((item, idx) => expectCidLink(item, `${label}[${idx}]`));
+}
+
+function parseStringArray(value: unknown, label: string): string[] {
+  if (!Array.isArray(value)) {
+    throw new SnapshotV2Error(':ayatori.foundry/invalid-node', `${label} must be an array`);
+  }
+  return value.map((item, idx) => expectString(item, `${label}[${idx}]`));
+}
+
+const VALID_ACTION_STATUSES: ReadonlySet<string> = new Set(['running', 'succeeded', 'failed', 'interrupted']);
+
+function parseActionReceipts(value: unknown, label: string): FoundryActionReceiptValue[] {
+  if (!Array.isArray(value)) {
+    throw new SnapshotV2Error(':ayatori.foundry/invalid-node', `${label} must be an array`);
+  }
+  return value.map((item, idx) => {
+    const obj = expectObject(item, `${label}[${idx}]`);
+    const status = expectString(obj.status, `${label}[${idx}].status`);
+    if (!VALID_ACTION_STATUSES.has(status)) {
+      throw new SnapshotV2Error(':ayatori.foundry/invalid-node', `invalid action status: ${status}`);
+    }
+    return {
+      id: expectString(obj.id, `${label}[${idx}].id`),
+      status: status as FoundryActionReceiptValue['status'],
+      started: expectSafeInt(obj.started, `${label}[${idx}].started`),
+    };
+  });
+}
+
+function parseActionReservations(value: unknown, label: string): Record<string, FoundryActionReservationValue> {
+  const obj = expectObject(value, label);
+  const out: Record<string, FoundryActionReservationValue> = {};
+  for (const key of Object.keys(obj).sort()) {
+    const entry = expectObject(obj[key], `${label}[${key}]`);
+    if (typeof entry.completed !== 'boolean') {
+      throw new SnapshotV2Error(':ayatori.foundry/invalid-node', `${label}[${key}].completed must be a boolean`);
+    }
+    out[key] = {
+      id: expectString(entry.id, `${label}[${key}].id`),
+      started: expectSafeInt(entry.started, `${label}[${key}].started`),
+      completed: entry.completed,
+    };
+  }
+  return out;
+}
+
+function normalizeAnchor(anchor: FoundryDatasetAnchorValue | null): FoundryDatasetAnchorValue | null {
+  if (anchor === null) return null;
+  return {
+    transactionRid: anchor.transactionRid,
+    basisCid: anchor.basisCid,
+    table: anchor.table,
   };
 }
 
@@ -354,14 +465,54 @@ export function encodePublicationRevisionBlock(
   return { cid, raw, node: normalized };
 }
 
+export function encodeScenarioHistoryEntryBlock(
+  node: Omit<FoundryScenarioHistoryEntryNode, 'schema'>,
+): EncodedIpldBlock<FoundryScenarioHistoryEntryNode> {
+  const normalized: FoundryScenarioHistoryEntryNode = {
+    schema: FOUNDRY_SCENARIO_HISTORY_ENTRY_SCHEMA,
+    scopeKey: node.scopeKey,
+    revision: node.revision,
+    envelope: node.envelope,
+    index: node.index,
+    recordedAt: node.recordedAt,
+  };
+  const { cid, raw } = encodeDagCborBlock(normalized);
+  return { cid, raw, node: normalized };
+}
+
 export function encodeScenarioScopeHeadBlock(
   node: Omit<FoundryScenarioScopeHeadNode, 'schema'>,
 ): EncodedIpldBlock<FoundryScenarioScopeHeadNode> {
+  const sortedReservations =
+    node.actionReservations && Object.keys(node.actionReservations).length > 0
+      ? Object.fromEntries(
+          Object.keys(node.actionReservations)
+            .sort()
+            .map(key => {
+              const r = node.actionReservations![key];
+              return [key, { id: r.id, started: r.started, completed: r.completed }];
+            }),
+        )
+      : undefined;
+  const receipts =
+    node.actionReceipts && node.actionReceipts.length > 0
+      ? node.actionReceipts.map(r => ({
+          id: r.id,
+          status: r.status,
+          started: r.started,
+        }))
+      : undefined;
+  const historyEntryCids =
+    node.historyEntryCids && node.historyEntryCids.length > 0 ? [...node.historyEntryCids] : undefined;
   const normalized: FoundryScenarioScopeHeadNode = {
     schema: FOUNDRY_SCENARIO_SCOPE_HEAD_SCHEMA,
     scopeKey: node.scopeKey,
     revisionCid: node.revisionCid,
     publicationCid: node.publicationCid,
+    ...(node.attachmentStorageId !== undefined ? { attachmentStorageId: node.attachmentStorageId } : {}),
+    ...(historyEntryCids !== undefined ? { historyEntryCids } : {}),
+    ...(receipts !== undefined ? { actionReceipts: receipts } : {}),
+    ...(sortedReservations !== undefined ? { actionReservations: sortedReservations } : {}),
     parentCid: node.parentCid,
     epoch: node.epoch,
     updatedAt: node.updatedAt,
@@ -371,6 +522,12 @@ export function encodeScenarioScopeHeadBlock(
     scopeKey: normalized.scopeKey,
     revisionCid: toCidLinkOrNull(normalized.revisionCid),
     publicationCid: toCidLinkOrNull(normalized.publicationCid),
+    ...(normalized.attachmentStorageId !== undefined ? { attachmentStorageId: normalized.attachmentStorageId } : {}),
+    ...(normalized.historyEntryCids !== undefined
+      ? { historyEntryCids: normalized.historyEntryCids.map(c => new CidLink(c, ':cid/data-root')) }
+      : {}),
+    ...(normalized.actionReceipts !== undefined ? { actionReceipts: normalized.actionReceipts } : {}),
+    ...(normalized.actionReservations !== undefined ? { actionReservations: normalized.actionReservations } : {}),
     parentCid: toCidLinkOrNull(normalized.parentCid),
     epoch: normalized.epoch,
     updatedAt: normalized.updatedAt,
@@ -401,11 +558,8 @@ export function encodeDatasetTransactionBlock(
     ...(node.predecessor !== undefined
       ? {
           predecessor: {
-            anchor: {
-              transactionRid: node.predecessor.anchor.transactionRid,
-              basisCid: node.predecessor.anchor.basisCid,
-              table: node.predecessor.anchor.table,
-            },
+            anchor: normalizeAnchor(node.predecessor.anchor),
+            ...(node.predecessor.table !== undefined ? { table: node.predecessor.table } : {}),
             parentTransactionRid: node.predecessor.parentTransactionRid,
           },
         }
@@ -413,11 +567,8 @@ export function encodeDatasetTransactionBlock(
     ...(node.draft !== undefined
       ? {
           draft: {
-            anchor: {
-              transactionRid: node.draft.anchor.transactionRid,
-              basisCid: node.draft.anchor.basisCid,
-              table: node.draft.anchor.table,
-            },
+            anchor: normalizeAnchor(node.draft.anchor),
+            ...(node.draft.table !== undefined ? { table: node.draft.table } : {}),
             parentTransactionRid: node.draft.parentTransactionRid,
             basisCid: node.draft.basisCid,
           },
@@ -457,11 +608,8 @@ export function encodeDatasetBranchHeadBlock(
     headTransactionRid: node.headTransactionRid,
     transactionCid: node.transactionCid,
     basisCid: node.basisCid,
-    anchor: {
-      transactionRid: node.anchor.transactionRid,
-      basisCid: node.anchor.basisCid,
-      table: node.anchor.table,
-    },
+    anchor: normalizeAnchor(node.anchor),
+    ...(node.table !== undefined ? { table: node.table } : {}),
     parentTransactionRid: node.parentTransactionRid,
     parentCid: node.parentCid,
     epoch: node.epoch,
@@ -475,6 +623,7 @@ export function encodeDatasetBranchHeadBlock(
     transactionCid: new CidLink(normalized.transactionCid, ':cid/data-root'),
     basisCid: normalized.basisCid,
     anchor: normalized.anchor,
+    ...(normalized.table !== undefined ? { table: normalized.table } : {}),
     parentTransactionRid: normalized.parentTransactionRid,
     parentCid: toCidLinkOrNull(normalized.parentCid),
     epoch: normalized.epoch,
@@ -518,6 +667,26 @@ export function encodeDatasetSchemaVersionBlock(
 export function encodeDatasetScopeHeadBlock(
   node: Omit<FoundryDatasetScopeHeadNode, 'schema'>,
 ): EncodedIpldBlock<FoundryDatasetScopeHeadNode> {
+  const datasetsByRid =
+    node.datasetsByRid && Object.keys(node.datasetsByRid).length > 0
+      ? toSortedStringRecord(node.datasetsByRid)
+      : undefined;
+  const datasetRidByName =
+    node.datasetRidByName && Object.keys(node.datasetRidByName).length > 0
+      ? toSortedStringRecord(node.datasetRidByName)
+      : undefined;
+  const viewBranchesByName =
+    node.viewBranchesByName && Object.keys(node.viewBranchesByName).length > 0
+      ? toSortedStringRecord(node.viewBranchesByName)
+      : undefined;
+  const branchesByName =
+    node.branchesByName && Object.keys(node.branchesByName).length > 0
+      ? toSortedStringRecord(node.branchesByName)
+      : undefined;
+  const deletedBranches =
+    node.deletedBranches && node.deletedBranches.length > 0
+      ? [...new Set(node.deletedBranches)].sort()
+      : undefined;
   const normalized: FoundryDatasetScopeHeadNode = {
     schema: FOUNDRY_DATASET_SCOPE_HEAD_SCHEMA,
     scopeKey: node.scopeKey,
@@ -527,6 +696,13 @@ export function encodeDatasetScopeHeadBlock(
     publishedByRid: toSortedStringRecord(node.publishedByRid),
     schemaLatestByView: toSortedStringRecord(node.schemaLatestByView),
     schemaByViewVersion: toSortedStringRecord(node.schemaByViewVersion),
+    ...(datasetsByRid !== undefined ? { datasetsByRid } : {}),
+    ...(datasetRidByName !== undefined ? { datasetRidByName } : {}),
+    ...(viewBranchesByName !== undefined ? { viewBranchesByName } : {}),
+    ...(branchesByName !== undefined ? { branchesByName } : {}),
+    ...(deletedBranches !== undefined ? { deletedBranches } : {}),
+    ...(node.opsMetadataJson !== undefined ? { opsMetadataJson: node.opsMetadataJson } : {}),
+    ...(node.lastCreatedMs !== undefined ? { lastCreatedMs: node.lastCreatedMs } : {}),
     parentCid: node.parentCid,
     epoch: node.epoch,
     updatedAt: node.updatedAt,
@@ -540,6 +716,13 @@ export function encodeDatasetScopeHeadBlock(
     publishedByRid: toCidLinkRecord(normalized.publishedByRid),
     schemaLatestByView: normalized.schemaLatestByView,
     schemaByViewVersion: toCidLinkRecord(normalized.schemaByViewVersion),
+    ...(normalized.datasetsByRid !== undefined ? { datasetsByRid: normalized.datasetsByRid } : {}),
+    ...(normalized.datasetRidByName !== undefined ? { datasetRidByName: normalized.datasetRidByName } : {}),
+    ...(normalized.viewBranchesByName !== undefined ? { viewBranchesByName: normalized.viewBranchesByName } : {}),
+    ...(normalized.branchesByName !== undefined ? { branchesByName: normalized.branchesByName } : {}),
+    ...(normalized.deletedBranches !== undefined ? { deletedBranches: normalized.deletedBranches } : {}),
+    ...(normalized.opsMetadataJson !== undefined ? { opsMetadataJson: normalized.opsMetadataJson } : {}),
+    ...(normalized.lastCreatedMs !== undefined ? { lastCreatedMs: normalized.lastCreatedMs } : {}),
     parentCid: toCidLinkOrNull(normalized.parentCid),
     epoch: normalized.epoch,
     updatedAt: normalized.updatedAt,
@@ -579,16 +762,39 @@ export function decodeFoundryIpldBlock(cid: string, raw: Uint8Array): FoundryIpl
         committedAt: expectString(obj.committedAt, 'committedAt'),
       };
     }
-    case FOUNDRY_SCENARIO_SCOPE_HEAD_SCHEMA:
+    case FOUNDRY_SCENARIO_HISTORY_ENTRY_SCHEMA:
+      return {
+        schema,
+        scopeKey: expectString(obj.scopeKey, 'scopeKey'),
+        revision: expectString(obj.revision, 'revision'),
+        envelope: expectString(obj.envelope, 'envelope'),
+        index: expectSafeInt(obj.index, 'index'),
+        recordedAt: expectString(obj.recordedAt, 'recordedAt'),
+      };
+    case FOUNDRY_SCENARIO_SCOPE_HEAD_SCHEMA: {
+      const attachmentStorageId = expectOptionalString(obj.attachmentStorageId, 'attachmentStorageId');
+      const historyEntryCids =
+        obj.historyEntryCids !== undefined ? parseCidLinkArray(obj.historyEntryCids, 'historyEntryCids') : undefined;
+      const actionReceipts =
+        obj.actionReceipts !== undefined ? parseActionReceipts(obj.actionReceipts, 'actionReceipts') : undefined;
+      const actionReservations =
+        obj.actionReservations !== undefined
+          ? parseActionReservations(obj.actionReservations, 'actionReservations')
+          : undefined;
       return {
         schema,
         scopeKey: expectString(obj.scopeKey, 'scopeKey'),
         revisionCid: expectNullableCidLink(obj.revisionCid, 'revisionCid'),
         publicationCid: expectNullableCidLink(obj.publicationCid, 'publicationCid'),
+        ...(attachmentStorageId !== undefined ? { attachmentStorageId } : {}),
+        ...(historyEntryCids !== undefined ? { historyEntryCids } : {}),
+        ...(actionReceipts !== undefined ? { actionReceipts } : {}),
+        ...(actionReservations !== undefined ? { actionReservations } : {}),
         parentCid: expectNullableCidLink(obj.parentCid, 'parentCid'),
         epoch: expectSafeInt(obj.epoch, 'epoch'),
         updatedAt: expectString(obj.updatedAt, 'updatedAt'),
       };
+    }
     case FOUNDRY_DATASET_TRANSACTION_SCHEMA: {
       const transactionType = expectString(obj.transactionType, 'transactionType');
       const status = expectString(obj.status, 'status');
@@ -616,7 +822,8 @@ export function decodeFoundryIpldBlock(cid: string, raw: Uint8Array): FoundryIpl
         recordedAt: expectString(obj.recordedAt, 'recordedAt'),
       };
     }
-    case FOUNDRY_DATASET_BRANCH_HEAD_SCHEMA:
+    case FOUNDRY_DATASET_BRANCH_HEAD_SCHEMA: {
+      const table = expectOptionalString(obj.table, 'table');
       return {
         schema,
         scopeKey: expectString(obj.scopeKey, 'scopeKey'),
@@ -624,12 +831,14 @@ export function decodeFoundryIpldBlock(cid: string, raw: Uint8Array): FoundryIpl
         headTransactionRid: expectString(obj.headTransactionRid, 'headTransactionRid'),
         transactionCid: expectCidLink(obj.transactionCid, 'transactionCid'),
         basisCid: expectString(obj.basisCid, 'basisCid'),
-        anchor: parseAnchor(obj.anchor, 'anchor'),
-        parentTransactionRid: expectString(obj.parentTransactionRid, 'parentTransactionRid'),
+        anchor: parseNullableAnchor(obj.anchor, 'anchor'),
+        ...(table !== undefined ? { table } : {}),
+        parentTransactionRid: expectNullableString(obj.parentTransactionRid, 'parentTransactionRid'),
         parentCid: expectNullableCidLink(obj.parentCid, 'parentCid'),
         epoch: expectSafeInt(obj.epoch, 'epoch'),
         committedAt: expectString(obj.committedAt, 'committedAt'),
       };
+    }
     case FOUNDRY_DATASET_SCHEMA_VERSION_SCHEMA: {
       const branch = expectOptionalString(obj.branch, 'branch');
       const transactionRid = expectOptionalString(obj.transactionRid, 'transactionRid');
@@ -646,7 +855,22 @@ export function decodeFoundryIpldBlock(cid: string, raw: Uint8Array): FoundryIpl
         recordedAt: expectString(obj.recordedAt, 'recordedAt'),
       };
     }
-    case FOUNDRY_DATASET_SCOPE_HEAD_SCHEMA:
+    case FOUNDRY_DATASET_SCOPE_HEAD_SCHEMA: {
+      const datasetsByRid =
+        obj.datasetsByRid !== undefined ? expectStringMap(obj.datasetsByRid, 'datasetsByRid') : undefined;
+      const datasetRidByName =
+        obj.datasetRidByName !== undefined ? expectStringMap(obj.datasetRidByName, 'datasetRidByName') : undefined;
+      const viewBranchesByName =
+        obj.viewBranchesByName !== undefined
+          ? expectStringMap(obj.viewBranchesByName, 'viewBranchesByName')
+          : undefined;
+      const branchesByName =
+        obj.branchesByName !== undefined ? expectStringMap(obj.branchesByName, 'branchesByName') : undefined;
+      const deletedBranches =
+        obj.deletedBranches !== undefined ? parseStringArray(obj.deletedBranches, 'deletedBranches') : undefined;
+      const opsMetadataJson = expectOptionalString(obj.opsMetadataJson, 'opsMetadataJson');
+      const lastCreatedMs =
+        obj.lastCreatedMs !== undefined ? expectSafeInt(obj.lastCreatedMs, 'lastCreatedMs') : undefined;
       return {
         schema,
         scopeKey: expectString(obj.scopeKey, 'scopeKey'),
@@ -656,10 +880,18 @@ export function decodeFoundryIpldBlock(cid: string, raw: Uint8Array): FoundryIpl
         publishedByRid: expectCidLinkMap(obj.publishedByRid, 'publishedByRid'),
         schemaLatestByView: expectStringMap(obj.schemaLatestByView, 'schemaLatestByView'),
         schemaByViewVersion: expectCidLinkMap(obj.schemaByViewVersion, 'schemaByViewVersion'),
+        ...(datasetsByRid !== undefined ? { datasetsByRid } : {}),
+        ...(datasetRidByName !== undefined ? { datasetRidByName } : {}),
+        ...(viewBranchesByName !== undefined ? { viewBranchesByName } : {}),
+        ...(branchesByName !== undefined ? { branchesByName } : {}),
+        ...(deletedBranches !== undefined ? { deletedBranches } : {}),
+        ...(opsMetadataJson !== undefined ? { opsMetadataJson } : {}),
+        ...(lastCreatedMs !== undefined ? { lastCreatedMs } : {}),
         parentCid: expectNullableCidLink(obj.parentCid, 'parentCid'),
         epoch: expectSafeInt(obj.epoch, 'epoch'),
         updatedAt: expectString(obj.updatedAt, 'updatedAt'),
       };
+    }
     default:
       throw new SnapshotV2Error(':ayatori.foundry/unknown-schema', `unknown Foundry IPLD schema: ${schema}`);
   }
@@ -680,9 +912,14 @@ export function childCidsOfFoundryNode(node: FoundryIpldNode): string[] {
       push(node.parentCid);
       push(node.mainRevisionCid);
       break;
+    case FOUNDRY_SCENARIO_HISTORY_ENTRY_SCHEMA:
+      break;
     case FOUNDRY_SCENARIO_SCOPE_HEAD_SCHEMA:
       push(node.revisionCid);
       push(node.publicationCid);
+      if (node.historyEntryCids) {
+        for (const c of node.historyEntryCids) push(c);
+      }
       push(node.parentCid);
       break;
     case FOUNDRY_DATASET_TRANSACTION_SCHEMA:
@@ -768,6 +1005,49 @@ export class InMemoryIpldBlockStore implements IpldBlockStore {
 
 export function createInMemoryIpldBlockStore(): InMemoryIpldBlockStore {
   return new InMemoryIpldBlockStore();
+}
+
+export interface R2BlockObject {
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+export interface R2BlockBucket {
+  get(key: string): Promise<R2BlockObject | null>;
+  put(
+    key: string,
+    value: ArrayBuffer | Uint8Array,
+    options?: { readonly httpMetadata?: { readonly contentType?: string } },
+  ): Promise<unknown>;
+  head?(key: string): Promise<unknown | null>;
+}
+
+export interface R2IpldBlockStoreOptions {
+  readonly keyPrefix?: string;
+}
+
+/** Content-addressed R2 IPLD block store (always wrapped with fail-closed `verifyBlock`). */
+export function createR2IpldBlockStore(
+  bucket: R2BlockBucket,
+  options: R2IpldBlockStoreOptions = {},
+): IpldBlockStore {
+  const prefix = options.keyPrefix ?? 'ayatori-foundry/blocks/';
+  const keyFor = (cid: string) => `${prefix}${cid}`;
+  return createVerifiedBlockStore({
+    async put(cid: string, bytes: Uint8Array): Promise<void> {
+      await bucket.put(keyFor(cid), bytes, {
+        httpMetadata: { contentType: 'application/vnd.ipld.dag-cbor' },
+      });
+    },
+    async get(cid: string): Promise<Uint8Array | null> {
+      const obj = await bucket.get(keyFor(cid));
+      if (!obj) return null;
+      return new Uint8Array(await obj.arrayBuffer());
+    },
+    async has(cid: string): Promise<boolean> {
+      if (bucket.head) return (await bucket.head(keyFor(cid))) !== null;
+      return (await bucket.get(keyFor(cid))) !== null;
+    },
+  });
 }
 
 export async function getVerifiedFoundryNode<T extends FoundryIpldNode = FoundryIpldNode>(

@@ -96,6 +96,7 @@ import { SCENARIO_REVISION_FEED_PATH, workerScenarios } from './foundry-scenario
 import { serveScenarioSubscriptions } from './foundry-scenario-subscriptions.mts';
 import { isMainBranch, mainObjectRevisions, mainRevisionName, projectMainEdits, workerMainWriteback } from './foundry-main-writeback.mts';
 import { readScenarioListing, scenarioListing } from './foundry-scenario-reads.mts';
+import { resolveFoundryCoordinators } from './ayatori-foundry-revisions.mts';
 import {
   approvedSnapshot, loadPublicationScope, mainPublicationPin, publicationCoordinator, publicationEnabled,
   publicationScope, publicationUnavailable,
@@ -251,6 +252,14 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
   executionContext?: { waitUntil(task: Promise<void>): void },
   hostedAgents?: ReturnType<typeof registerHostedAgents>,
 ) {
+  const coordinators = resolveFoundryCoordinators(env, now);
+  if (coordinators.mode !== 'legacy-do') {
+    env = {
+      ...env,
+      FOUNDRY_SCENARIO_REVISIONS: coordinators.scenarioRevisions,
+      FOUNDRY_DATASET_REVISIONS: coordinators.datasetRevisions,
+    };
+  }
   const origin = request.headers.get('origin');
   const headers = new Headers({ vary: 'Origin', 'cache-control': 'no-store' });
   const mediaRead = MEDIA_PROPERTY_ROUTE.test(url.pathname) || MEDIA_ITEM_ROUTE.test(url.pathname);
