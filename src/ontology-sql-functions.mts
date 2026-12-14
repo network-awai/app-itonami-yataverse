@@ -159,7 +159,7 @@ export const CAST_TYPE_NAMES = new Set([
 
 const NESTED_QUANTIFIER_RE = /\([^)]*[+*?][^)]*\)[+*?]/;
 
-export function compileBoundedRegex(pattern, ErrorCtor) {
+export function compileBoundedRegex(pattern, ErrorCtor, unicode = false) {
   if (typeof pattern !== 'string') return null;
   if (pattern.length > MAX_REGEX_PATTERN_LENGTH) {
     throw new ErrorCtor('sql-invalid-regex', `regex pattern exceeds ${MAX_REGEX_PATTERN_LENGTH} characters`);
@@ -168,17 +168,89 @@ export function compileBoundedRegex(pattern, ErrorCtor) {
     throw new ErrorCtor('sql-invalid-regex', 'nested quantifiers are refused to prevent ReDoS');
   }
   try {
-    return new RegExp(pattern);
+    return new RegExp(pattern, unicode ? 'u' : '');
   } catch (e) {
     throw new ErrorCtor('sql-invalid-regex', e.message);
   }
+}
+
+// Spark uses Matcher.appendReplacement. Parse on the first match only:
+// an unused replacement (even a malformed one) never contributes to a row.
+type Substitution = string | number | { name: string };
+
+function replacementParts(template: string, first: RegExpMatchArray, ErrorCtor): Substitution[] {
+  const parts: Substitution[] = [];
+  const invalid = (): never => {
+    throw new ErrorCtor('sql-invalid-argument', 'invalid REGEXP_REPLACE replacement');
+  };
+  let literal = 0;
+  for (let i = 0; i < template.length; i++) {
+    const c = template[i];
+    if (c !== '\\' && c !== '$') continue;
+    if (literal < i) parts.push(template.slice(literal, i));
+    if (++i === template.length) invalid();
+    if (c === '\\') {
+      parts.push(template[i]);
+    } else if (template[i] === '{') {
+      const end = template.indexOf('}', i + 1);
+      if (end === -1) invalid();
+      const name = template.slice(i + 1, end);
+      if (!/^[A-Za-z][A-Za-z0-9]*$/.test(name) || !first.groups || !Object.hasOwn(first.groups, name)) invalid();
+      parts.push({ name });
+      i = end;
+    } else {
+      // Group zero is the whole match. Consume additional digits only
+      // while the capture exists, leaving the rest as literal text.
+      let index = template.charCodeAt(i) - 48;
+      if (index < 0 || index > 9 || index >= first.length) invalid();
+      while (i + 1 < template.length) {
+        const digit = template.charCodeAt(i + 1) - 48;
+        const next = index * 10 + digit;
+        if (digit < 0 || digit > 9 || next >= first.length) break;
+        index = next;
+        i++;
+      }
+      parts.push(index);
+    }
+    literal = i + 1;
+  }
+  if (literal < template.length) parts.push(template.slice(literal));
+  return parts;
+}
+
+function replaceSpark(input: string, re: RegExp, template: string, ErrorCtor, maxOutputBytes: number,
+  checkTimeout?: () => void) {
+  let parts: Substitution[] | undefined;
+  let output = '';
+  let previous = 0;
+  function append(text: string) {
+    checkTimeout?.();
+    // Each UTF-16 code unit requires at least one byte of UTF-8.
+    if (output.length + text.length > maxOutputBytes) {
+      throw new ErrorCtor('output-size-exceeded', 'REGEXP_REPLACE exceeds the output limit');
+    }
+    output += text;
+  }
+  for (const match of input.matchAll(re)) {
+    parts ??= replacementParts(template, match, ErrorCtor);
+    append(input.slice(previous, match.index));
+    for (const part of parts) {
+      if (typeof part === 'string') append(part);
+      else if (typeof part === 'number') append(match[part] ?? '');
+      else append(match.groups![part.name] ?? '');
+    }
+    previous = match.index! + match[0].length;
+  }
+  if (!parts) return input;
+  append(input.slice(previous));
+  return output;
 }
 
 /**
  * SQL LIKE / ILIKE matcher supporting optional single-character ESCAPE clause.
  * Returns `null` (SQL UNKNOWN) when value or pattern is null/undefined.
  */
-export function likeMatch(value, pattern, { escapeChar = null, caseInsensitive = false } = {}) {
+export function likeMatch(value, pattern, { escapeChar = null, caseInsensitive = false } = {}, ErrorCtor?) {
   if (value === null || value === undefined || pattern === null || pattern === undefined) return null;
   // SQL's single-character wildcard consumes one code point.
   const s = [...(caseInsensitive ? String(value).toLowerCase() : String(value))];
@@ -190,6 +262,9 @@ export function likeMatch(value, pattern, { escapeChar = null, caseInsensitive =
   for (let i = 0; i < p.length; i++) {
     const ch = p[i];
     if (ch === esc) {
+      if (ErrorCtor && p[i + 1] !== '%' && p[i + 1] !== '_' && p[i + 1] !== esc) {
+        throw new ErrorCtor('sql-invalid-argument', 'invalid escape in LIKE pattern');
+      }
       if (i + 1 < p.length) {
         toks.push({ kind: 'lit', ch: p[i + 1] });
         i += 1;
@@ -476,7 +551,7 @@ function toFiniteNumber(v) {
 // --- Scalar Function Evaluator ---
 
 export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutputBytes, sourceType?: SqlArrowType,
-  matchWithoutCaptures = false) {
+  matchWithoutCaptures = false, sparkRegex = false, checkTimeout?: () => void) {
   const n = args.length;
   switch (fn) {
     // --- General / Null handling ---
@@ -677,7 +752,7 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
       if (idx < 0) {
         throw new ErrorCtor('sql-invalid-argument', 'REGEXP_EXTRACT group index must be non-negative');
       }
-      const re = compileBoundedRegex(String(args[1]), ErrorCtor);
+      const re = compileBoundedRegex(String(args[1]), ErrorCtor, sparkRegex);
       const match = re.exec(String(args[0]));
       if (!match) return '';
       // Foundry documents regexp_extract('hello123', '[0-9]+') without a capture.
@@ -690,8 +765,9 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
         throw new ErrorCtor('sql-syntax-error', 'REGEXP_REPLACE requires 3 arguments');
       }
       if (args[0] == null || args[1] == null || args[2] == null) return null;
-      const re = compileBoundedRegex(String(args[1]), ErrorCtor);
+      const re = compileBoundedRegex(String(args[1]), ErrorCtor, sparkRegex);
       const globalRe = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
+      if (sparkRegex) return replaceSpark(String(args[0]), globalRe, String(args[2]), ErrorCtor, maxOutputBytes, checkTimeout);
       return String(args[0]).replace(globalRe, String(args[2]));
     }
 

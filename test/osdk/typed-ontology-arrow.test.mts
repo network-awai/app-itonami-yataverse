@@ -1077,6 +1077,22 @@ test('Ontology SQL keeps no-capture regex defaults separate across cached dialec
   assert.deepEqual(executeSql(snapshot, sql).rows, [{ digits: '', explicitGroup: '' }]);
 });
 
+test('Ontology SQL isolates Spark replacements and LIKE escapes across cached dialects and enforces output limits', () => {
+  const snapshot = buildOntologySnapshot({ id: 'pattern-dialects', objectTypes: [], connectors: [], facts: [] });
+  const sql = "SELECT regexp_replace('ab', '(.)', '[$0]') AS rendered";
+  const palantir = { dialect: 'palantir' } as const;
+  assert.deepEqual(executeSql(snapshot, sql).rows, [{ rendered: '[$0][$0]' }]);
+  assert.deepEqual(executeSql(snapshot, sql, palantir).rows, [{ rendered: '[a][b]' }]);
+  assert.deepEqual(executeSql(snapshot, sql).rows, [{ rendered: '[$0][$0]' }]);
+  const like = "SELECT 'ab' LIKE 'a!b' ESCAPE '!' AS ok";
+  assert.deepEqual(executeSql(snapshot, like).rows, [{ ok: true }]);
+  assert.throws(() => executeSql(snapshot, like, palantir), { code: 'sql-invalid-argument' });
+  assert.deepEqual(executeSql(snapshot, like).rows, [{ ok: true }]);
+  const expand = "SELECT length(regexp_replace('abcdefgh', '(.+)', '" + '$1'.repeat(40) + "')) AS n";
+  assert.deepEqual(executeSql(snapshot, expand, palantir).rows, [{ n: 320 }]);
+  assert.throws(() => executeSql(snapshot, expand, { ...palantir, maxOutputBytes: 256 }), { code: 'output-size-exceeded' });
+});
+
 test('Ontology SQL preserves the official SDK parameter types over loopback HTTP', async t => {
   const model = deleteProbe();
   const token = randomBytes(32).toString('base64url');

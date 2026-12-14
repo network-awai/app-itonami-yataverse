@@ -78,7 +78,52 @@ export async function assertOntologySqlStrings(call: Call) {
     digits: '123', captured: '123', full: 'abc123', optionalGroup: '',
     absent: '', noncapturing: 'ab', skippedGroup: '', removed: 'ac',
   }]);
+  // The SQL parser must not interpret the replacement's dollars as
+  // parameters. A match may contain a numeric or a named capture, or both.
+  const substitutions = `SELECT regexp_replace('a1 b2', '([a-z])([0-9])', '$2-$1:$0') AS swapped,
+    regexp_replace('x', '(x)', '$10/$01/$00') AS longestRef,
+    regexp_replace('one two', '(?<word>[a-z]+)', ?) AS namedRef,
+    regexp_replace('abc ac', 'a(b)?c', '[$1]') AS optionalRef,
+    regexp_replace('x', 'x', ?) AS escapedRef,
+    regexp_replace('abc', 'z', '$7') AS untouched,
+    regexp_replace('雪💡文', '.', 'X') AS unicodeText,
+    regexp_extract('💡a', '^(.)') AS unicodeGroup,
+    regexp_replace('abc', '(?=b)', 'x') AS zeroWidth,
+    regexp_replace('abc', '', '.') AS emptyPattern,
+    regexp_replace('a', 'a', CAST(NULL AS STRING)) AS missingValue`;
+  const replacements: Bindings = { parameters: { type: 'unnamedParameterValues', values: [
+    { type: 'string', value: '<${word}>' }, { type: 'string', value: '\\$0\\\\' },
+  ] } };
+  assert.deepEqual(await read(substitutions, replacements), {
+    types: Array(11).fill('Utf8'),
+    rows: [{ swapped: '1-a:a1 2-b:b2', longestRef: 'x0/x/x', namedRef: '<one> <two>',
+      optionalRef: '[b] []', escapedRef: '$0\\', untouched: 'abc', unicodeText: 'XXX',
+      unicodeGroup: '💡', zeroWidth: 'axbc', emptyPattern: '.a.b.c.', missingValue: null }],
+  });
+  assert.deepEqual((await read(substitutions, { ...replacements, dryRun: true })).rows, []);
+  const patterns = `SELECT s, regexp_replace(s, '(.)', '$0$0') AS doubled,
+    s LIKE 'a!_%' ESCAPE '!' AS hasPrefix FROM (VALUES ('a_'), ('b'), (NULL)) AS t(s)
+    ORDER BY s NULLS LAST`;
+  assert.deepEqual((await read(patterns)).rows, [
+    { s: 'a_', doubled: 'aa__', hasPrefix: true },
+    { s: 'b', doubled: 'bb', hasPrefix: false },
+    { s: null, doubled: null, hasPrefix: null },
+  ]);
+  assert.deepEqual((await read("SELECT 'a!b' LIKE 'a!!b' ESCAPE '!' AS literalBang, " +
+    "'a%b' NOT LIKE 'a!%b' ESCAPE '!' AS negated, '💡' LIKE '_' AS wildcard")).rows,
+  [{ literalBang: true, negated: false, wildcard: true }]);
+  for (const template of ['$2', '$', '$&', '${missing}', '\\']) {
+    await assert.rejects(call("SELECT regexp_replace('x', '(x)', ?)", {
+      parameters: { type: 'unnamedParameterValues', values: [{ type: 'string', value: template }] },
+    }), { statusCode: 500, errorName: 'OntologyQueryFailed' });
+  }
+  for (const pattern of ['a!', 'a!z']) {
+    await assert.rejects(call("SELECT 'a' LIKE ? ESCAPE '!'", {
+      parameters: { type: 'unnamedParameterValues', values: [{ type: 'string', value: pattern }] },
+    }), { statusCode: 500, errorName: 'OntologyQueryFailed' });
+  }
   for (const expr of [
+    "'a' LIKE 'a' ESCAPE ''", "'a' LIKE 'a' ESCAPE '!!'", "'a' LIKE 'a' ESCAPE NULL",
     'upper()', "lower('a', 'b')", 'length()', 'char_length()', "character_length('a', 'b')",
     "startswith('a')", "replace('a')", "replace('x', 'x', 'y', 'z')", "contains('abc')",
     "regexp_extract('a')", "regexp_extract('x', 'x', 0, 1)", "regexp_replace('a', 'x')",

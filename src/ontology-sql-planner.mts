@@ -1044,6 +1044,7 @@ export function compileExpr(expr, scope, ErrorCtor, {
     case 'like':
       return {
         kind: 'like',
+        strictEscape: expr.strictEscape,
         negated: expr.negated,
         caseInsensitive: Boolean(expr.caseInsensitive),
         expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),

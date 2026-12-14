@@ -978,9 +978,6 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
             if ((fn === 'REPLACE' || fn === 'REGEXP_EXTRACT') && (args.length < 2 || args.length > 3)) {
               bad('sql-syntax-error', fn + '() requires 2 or 3 arguments');
             }
-            if (fn === 'REGEXP_EXTRACT' && args.length === 2) {
-              return { kind: 'call', fn, args, matchWithoutCaptures: true };
-            }
             if ((fn === 'GREATEST' || fn === 'LEAST') && args.length < 2) bad('sql-syntax-error', fn + ' requires at least 2 arguments');
             if (fn === 'COALESCE' && !args.length) bad('sql-syntax-error', 'COALESCE requires at least 1 argument');
             if (fn === 'ROUND' && (args.length < 1 || args.length > 2)) {
@@ -990,6 +987,9 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
           const arity = CALENDAR_ARITY.get(fn) ?? (dialect === 'palantir' ? PALANTIR_FIXED_ARITY.get(fn) : undefined);
           if (arity !== undefined && arity !== args.length) {
             bad('sql-syntax-error', fn + '() requires exactly ' + arity + (arity === 1 ? ' argument' : ' arguments'));
+          }
+          if (dialect === 'palantir' && (fn === 'REGEXP_EXTRACT' || fn === 'REGEXP_REPLACE')) {
+            return { kind: 'call', fn, args, sparkRegex: true, matchWithoutCaptures: fn === 'REGEXP_EXTRACT' && args.length === 2 };
           }
           if (fn === 'GET' && args.length !== 2) bad('sql-syntax-error', 'GET() requires exactly 2 arguments');
           if (fn === 'ARRAY_JOIN' && args.length !== 2 && args.length !== 3) {
@@ -1113,9 +1113,14 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
       const pattern = parseAddSub(depth + 1);
       let escape = dialect === 'palantir' ? { kind: 'literal', value: '\\' } : null;
       if (eatWord('ESCAPE')) {
-        escape = parseAddSub(depth + 1);
+        if (dialect === 'palantir') {
+          if (!isStringLiteral() || peek().value.length !== 1) {
+            bad('sql-syntax-error', 'ESCAPE requires a single-character string literal');
+          }
+          escape = { kind: 'literal', value: next().value };
+        } else escape = parseAddSub(depth + 1);
       }
-      return { kind: 'like', expr: left, pattern, escape, negated, caseInsensitive };
+      return { kind: 'like', expr: left, pattern, escape, negated, caseInsensitive, strictEscape: dialect === 'palantir' };
     }
     if (eatWord('RLIKE') || eatWord('REGEXP')) {
       if (ontologyFunctions) bad('sql-unsupported-function', 'RLIKE and REGEXP operators are unsupported in Ontology SQL');
@@ -1648,7 +1653,7 @@ function compileExprSafeForDerived(expr, scope) {
     case 'extract': return { kind: 'extract', field: expr.field, expr: compileExprSafeForDerived(expr.expr, scope) };
     case 'call': return { ...expr, args: expr.args.map((a) => compileExprSafeForDerived(a, scope)) };
     case 'in': return { kind: 'in', negated: expr.negated, expr: compileExprSafeForDerived(expr.expr, scope), items: expr.items.map((a) => compileExprSafeForDerived(a, scope)), constSet: null, constType: null, constHasNull: false };
-    case 'like': return { kind: 'like', negated: expr.negated, caseInsensitive: expr.caseInsensitive, expr: compileExprSafeForDerived(expr.expr, scope), pattern: compileExprSafeForDerived(expr.pattern, scope), escape: expr.escape ? compileExprSafeForDerived(expr.escape, scope) : null };
+    case 'like': return { kind: 'like', strictEscape: expr.strictEscape, negated: expr.negated, caseInsensitive: expr.caseInsensitive, expr: compileExprSafeForDerived(expr.expr, scope), pattern: compileExprSafeForDerived(expr.pattern, scope), escape: expr.escape ? compileExprSafeForDerived(expr.escape, scope) : null };
     case 'rlike': return { kind: 'rlike', negated: expr.negated, expr: compileExprSafeForDerived(expr.expr, scope), pattern: compileExprSafeForDerived(expr.pattern, scope) };
     case 'between': return { kind: 'between', negated: expr.negated, expr: compileExprSafeForDerived(expr.expr, scope), low: compileExprSafeForDerived(expr.low, scope), high: compileExprSafeForDerived(expr.high, scope) };
     case 'binary': return { kind: 'binary', op: expr.op, left: compileExprSafeForDerived(expr.left, scope), right: compileExprSafeForDerived(expr.right, scope) };
@@ -2146,7 +2151,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       const esc = expr.escape
         ? evalCompiled(expr.escape, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx)
         : null;
-      const matched = likeMatch(v, p, { escapeChar: esc, caseInsensitive: expr.caseInsensitive });
+      const matched = likeMatch(v, p, { escapeChar: esc, caseInsensitive: expr.caseInsensitive }, expr.strictEscape ? SqlError : undefined);
       if (matched === null) return null;
       return expr.negated ? !matched : matched;
     }
@@ -2200,7 +2205,7 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       }
       const value = evalScalarFunction(expr.fn, evalArgs, compareValues, SqlError,
         ctx?.limits?.maxOutputBytes ?? DEFAULT_SQL_LIMITS.maxOutputBytes, expr.sourceType ?? expr.sourceElementType,
-        expr.matchWithoutCaptures);
+        expr.matchWithoutCaptures, expr.sparkRegex, checkTimeout);
       if (expr.numericInput === 'Float32' && value != null) return Math.fround(value);
       return checkSqlInteger(value, expr.paginationType ?? expr.numericInput, expr.fn);
     }
