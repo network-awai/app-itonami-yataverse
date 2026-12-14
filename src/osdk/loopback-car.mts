@@ -69,6 +69,7 @@ export function loopbackCar(path: string, id: string, expectedBasisCid: string, 
   return {
     models: [model], seed: false, profile: 'full', interfaces: declarations,
     initialGraph: { modelId: model.id, rows, links },
+    mediaItems: snapshot.mediaItems,
     timeSeriesByModel: new Map([[model.id, snapshot.timeSeries ?? new Map()]]),
     // The mounted branch is already materialized. Its name and RID alias this view without replaying edits.
     branches: overlay ? Object.fromEntries(Object.entries(snapshot.branches!).filter(([, item]) => item === overlay)

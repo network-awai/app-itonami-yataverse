@@ -41,6 +41,7 @@ import { validateAggregateOptions } from './aggregation-validation.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
 import { actionConflictDescription, actionKeyFor, type ActionClaim } from './action-idempotency.mts';
 import { ACTION_RUN_MS } from './action-receipts.mts';
+import { MEDIA_ITEM_ROUTE, MEDIA_PROPERTY_ROUTE, mediaItemResponse, readMediaProperty, requireMediaItem, type MediaRecords } from './media-read.mts';
 import { HISTORY_ROUTE, localHistory, readEditHistory } from './edit-history.mts';
 import { actionEdits, actionRequest, actionTypeRid, editsResponse, linkTypeMappings, validateAction, type ActionArguments } from './actions.mts';
 import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from './action-metadata.mts';
@@ -138,6 +139,9 @@ export interface OsdkServerOptions {
   /** Isolated in-memory graph, installed before listening and never merged with a data directory. */
   initialGraph?: { modelId: string; rows: Rows; links: LinkPair[] };
   /** Verified series catalogs keyed by model ID, scoped to the rows served by this instance. */
+  mediaItems?: MediaRecords;
+  /** Separate, explicit grant for set-wide access to the single mounted public CAR. */
+  directMediaSetRids?: ReadonlySet<string>;
   timeSeriesByModel?: ReadonlyMap<string, ReadonlyMap<string, PublishedSeries>>;
   log?: (entry: Json) => void;
 }
@@ -774,6 +778,34 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (transactionQuery && transaction?.id !== transactionQuery) {
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     }
+    const mediaItem = MEDIA_ITEM_ROUTE.exec(url.pathname);
+    const mediaProperty = MEDIA_PROPERTY_ROUTE.exec(url.pathname);
+    function mediaRequest(property: boolean) {
+      if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+      if (!options.initialGraph || execution || options.profile === 'resident') throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
+      if (request.headers.readtoken !== undefined) throw new HttpError(403, 'PERMISSION_DENIED', 'PermissionDenied');
+      const allowed = ['sdkPackageRid', 'sdkVersion', 'preview', ...(property ? ['branch', 'scenarioRid'] : [])];
+      for (const [name, value] of url.searchParams) {
+        if (!allowed.includes(name) || !value || url.searchParams.getAll(name).length !== 1
+            || (name === 'preview' && value !== 'true' && value !== 'false')) {
+          throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter', { parameter: name });
+        }
+      }
+      if (property && url.searchParams.get('preview') !== 'true') throw new HttpError(400, 'INVALID_ARGUMENT', 'PreviewModeRequired');
+      const headers = new Headers();
+      for (const name of ['range', 'if-range']) {
+        const value = request.headers[name];
+        if (typeof value === 'string') headers.set(name, value);
+      }
+      return new Request(url, { headers });
+    }
+    if (mediaItem) {
+      const input = mediaRequest(false);
+      if (!options.directMediaSetRids?.has(parts[1])) throw new HttpError(403, 'PERMISSION_DENIED', 'PermissionDenied');
+      const item = requireMediaItem(options.mediaItems, mediaItem.slice(1, 3));
+      const response = await mediaItemResponse(item, mediaItem[3], input);
+      return [response.status, response];
+    }
     const valueType = functionValueTypeRoute(url.pathname);
     if (valueType) {
       if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
@@ -898,7 +930,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       (method === 'GET' && (parts.length === 4 || parts.length === 5
         || (parts[5] === 'links' && (parts.length === 7 || parts.length === 8))))
       || (method === 'POST' && parts.length === 5 && ['search', 'aggregate', 'count', 'loadLinks'].includes(parts[4])));
-    if (branchQuery && !scenarioQuery && !cipherEncryption && !cipherDecryption && !timeSeries && !directObjectRead && !interfaceRead && !objectSetRead && !metadataOrQueryBranch && !asyncAction && !keyedMain) {
+    if (branchQuery && !scenarioQuery && !cipherEncryption && !cipherDecryption && !mediaProperty && !timeSeries && !directObjectRead && !interfaceRead && !objectSetRead && !metadataOrQueryBranch && !asyncAction && !keyedMain) {
       throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'branch' });
     }
 
@@ -1397,6 +1429,12 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
     if (collection === 'objects' && a !== undefined) {
       const type = typeIn(view, store, a);
+      if (mediaProperty) {
+        const input = mediaRequest(true);
+        if (store.model.id !== options.initialGraph?.modelId) throw new HttpError(404, 'NOT_FOUND', 'MediaItemNotFound');
+        const response = await readMediaProperty(readContext().store, options.mediaItems, mediaProperty, input);
+        return [response.status, response];
+      }
       if (timeSeries) {
         const stream = ['streamPoints', 'streamValues', 'loadEntries'].includes(timeSeries[5]);
         if (stream ? !post : !get) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
@@ -1738,7 +1776,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           ...cors,
           vary: 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
           'access-control-allow-methods': developer ? websiteMethod(developer.kind) : lookup ? 'GET' : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS,
-          'access-control-allow-headers': CORS_ALLOW_HEADERS,
+          'access-control-allow-headers': options.initialGraph && (MEDIA_ITEM_ROUTE.test(url.pathname) || MEDIA_PROPERTY_ROUTE.test(url.pathname))
+            ? CORS_ALLOW_HEADERS + ', Range, If-Range' : CORS_ALLOW_HEADERS,
           'access-control-max-age': '600',
           'cache-control': 'no-store',
         };
@@ -1805,6 +1844,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         status = code;
         response.writeHead(code, { 'cache-control': 'no-store', ...cors });
         response.end();
+      } else if (body instanceof Response) {
+        status = code;
+        response.writeHead(code, { ...Object.fromEntries(body.headers), 'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff', ...cors });
+        response.end(new Uint8Array(await body.arrayBuffer()));
       } else if (body?.__streamBody instanceof ReadableStream) {
         status = code;
         response.writeHead(code, {
