@@ -14,3 +14,4 @@ app/src-tauri/target/
 /node-bulk-links.js
 /bulk-links-plugin.js
 /interface-subscriptions.js
+/src/osdk/loopback.js
