@@ -12,19 +12,24 @@ const castNames: Record<Exclude<ScalarArrowType, 'Null'>, string> = {
   TimestampMicrosecond: 'TIMESTAMP', TimestampMicrosecondNTZ: 'TIMESTAMP_NTZ',
 };
 
-export function commonInlineType(left: SqlArrowType, right: SqlArrowType): SqlArrowType | undefined {
+export function commonInlineType(left: SqlArrowType, right: SqlArrowType,
+  mode: 'values' | 'conditional' | 'extremum' = 'values'): SqlArrowType | undefined {
   if (left === right) return left;
   if (left === 'Null') return right;
   if (right === 'Null') return left;
 
   if (left === 'Utf8' || right === 'Utf8') {
+    if (mode === 'extremum') return undefined;
     const other = left === 'Utf8' ? right : left;
     if (integerPrecision.has(other)) return 'Int64';
     if (isDecimalType(other) || other === 'Float32' || other === 'Float64') return 'Float64';
     if (other === 'Binary' || other === 'Bool' || other === 'Date32' || isSqlTimestampType(other)) return other;
     return undefined;
   }
-  if ((left === 'Float32' && right === 'Int32') || (left === 'Int32' && right === 'Float32')) return 'Float64';
+  if (left === 'Float32' || right === 'Float32') {
+    const other = left === 'Float32' ? right : left;
+    if (other === 'Int32' || (mode !== 'values' && integerPrecision.has(other))) return 'Float64';
+  }
   if (isDecimalType(left) || isDecimalType(right)) {
     const other = isDecimalType(left) ? right : left;
     if (other === 'Float32' || other === 'Float64') return 'Float64';
@@ -38,18 +43,18 @@ export function commonInlineType(left: SqlArrowType, right: SqlArrowType): SqlAr
 
   if (typeof left === 'object' && typeof right === 'object') {
     if (left.kind === 'List' && right.kind === 'List') {
-      const element = commonInlineType(left.element, right.element);
+      const element = commonInlineType(left.element, right.element, mode);
       return element ? { kind: 'List', element } : undefined;
     }
     if (left.kind === 'Map' && right.kind === 'Map') {
-      return mapOf(commonInlineType(left.key, right.key), commonInlineType(left.value, right.value));
+      return mapOf(commonInlineType(left.key, right.key, mode), commonInlineType(left.value, right.value, mode));
     }
     if (left.kind === 'Struct' && right.kind === 'Struct' && left.fields.length === right.fields.length) {
       const fields = [];
       for (const [index, field] of left.fields.entries()) {
         const other = right.fields[index];
         if (field.name.toLowerCase() !== other.name.toLowerCase()) return undefined;
-        const type = commonInlineType(field.type, other.type);
+        const type = commonInlineType(field.type, other.type, mode);
         if (type === undefined) return undefined;
         fields.push({ name: field.name, type });
       }
@@ -87,5 +92,5 @@ export function castInlineValue(value: unknown, source: SqlArrowType | undefined
       return [field.name, castInlineValue(record[original?.name ?? field.name], original?.type, field.type, Error)];
     }));
   }
-  throw new Error('sql-cast-error', 'could not convert an inline table value to its column type');
+  throw new Error('sql-cast-error', 'could not convert a SQL value to its common type');
 }

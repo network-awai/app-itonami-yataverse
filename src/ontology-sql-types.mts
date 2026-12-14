@@ -280,6 +280,7 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
       if (typeof parent === 'object' && parent.kind === 'Map') return parent.value;
       return listElementType(parent) ?? (expr.index.kind === 'literal' ? structFieldType(parent, expr.index.value) : undefined);
     }
+    case 'coerce': return expr.target;
     case 'cast': return nativeSqlType(expr.targetType);
     case 'literal': {
       const value = expr.value;

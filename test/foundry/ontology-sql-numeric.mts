@@ -23,6 +23,40 @@ export async function assertOntologySqlNumeric(call: Call) {
       precise: 16777217, single: 5, absent: null, missing: null, guarded: 1 }],
   });
   assert.deepEqual(await read(arithmetic + ' WHERE FALSE', params), { types: widths, rows: [] });
+  // A condition chooses a value, never its type. The implicit cast belongs
+  // inside the branch, before the next operation but after short-circuiting.
+  const choice = `SELECT CASE WHEN flag THEN n ELSE 0F END AS searched,
+    CASE n WHEN 16777217 THEN n ELSE 0F END AS simple,
+    COALESCE(NULL, n, 0F) - 16777216F AS delta, IF(flag, n, 0F) AS selected,
+    GREATEST(NULL, n, 0F) AS high, LEAST(n, 16777220F) AS low,
+    COALESCE(CAST(NULL AS DECIMAL(4,2)), 7) AS amount,
+    CASE WHEN NULL THEN 2.50 WHEN flag THEN 1S ELSE 0.1 END AS scaled,
+    CASE WHEN NOT flag THEN 1.25 ELSE 0F END AS approximate,
+    CAST(CASE WHEN flag THEN 2 ELSE CAST(1 AS DECIMAL(8,3)) END AS STRING) AS formatted,
+    IF(NULL, 1 / 0, 7) AS guarded, COALESCE(3, 1 / 0) AS first_value_only,
+    CASE WHEN NOT flag THEN n WHEN NULL THEN 0F END AS absent,
+    COALESCE(7, 'unused') AS widened, COALESCE('12', 3) + 1 AS parsed
+    FROM (VALUES (TRUE, 16777217)) AS inputs(flag, n)`;
+  for (const empty of [false, true]) {
+    const response = await call(choice + (empty ? ' WHERE FALSE' : ''), {});
+    const { schema, rows } = decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()), { strictTypes: true });
+    assert.deepEqual(schema.map(f => f.type === 'Decimal' ? [f.precision, f.scale, f.bitWidth] : f.type), [
+      'Float64', 'Float64', 'Float64', 'Float64', 'Float64', 'Float64', [12, 2, 128], [7, 2, 128],
+      'Float64', 'Utf8', 'Float64', 'Float64', 'Float64', 'Int64', 'Int64',
+    ]);
+    assert.deepEqual(rows, empty ? [] : [{
+      searched: 16777217, simple: 16777217, delta: 1, selected: 16777217, high: 16777217, low: 16777217,
+      amount: '7.00', scaled: '1.00', approximate: 0, formatted: '2.000', guarded: 7,
+      first_value_only: 3, absent: null, widened: 7, parsed: 13,
+    }]);
+  }
+  for (const expr of ['CASE WHEN 1 THEN 2 END', 'IF(0, 1, 2)', 'CASE WHEN TRUE THEN 1 ELSE FALSE END',
+    'COALESCE(TRUE, 1)', "LEAST('1', 2)", 'GREATEST(MAP_FROM_ARRAYS(ARRAY(1), ARRAY(2)), NULL)']) {
+    for (const dryRun of [true, false]) {
+      await assert.rejects(call('SELECT ' + expr + ' AS result', { dryRun }),
+        { statusCode: 400, errorName: 'QueryParseError' }, expr);
+    }
+  }
   // Check each operation before an outer expression can hide an overflow.
   for (const expr of ['(127Y + 1Y) - 1Y', '-32768S - 1S', '50000 * 50000',
     '-(-2147483648) - 1', '1 / 0', '5L % 0L', 'MOD(3,0)', '1D / -0D', '3F % 0F',

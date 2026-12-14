@@ -1981,6 +1981,11 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
         ? evalCompiled(expr.elseExpr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx)
         : null;
     }
+    case 'coerce': {
+      // Implicit casts add no user-supplied nesting.
+      const value: unknown = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth, ctx);
+      return castInlineValue(value, expr.sourceType, expr.target, SqlError);
+    }
     case 'cast': {
       const literal = expr.targetType.startsWith('DECIMAL(') ? numericLiteralText(expr.expr) : undefined;
       const v = literal ?? evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);

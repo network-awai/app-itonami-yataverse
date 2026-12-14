@@ -8,6 +8,7 @@
 import { compareCodeUnits, FORBIDDEN_OBJECT_KEYS } from './ontology.mts';
 import { commonSqlType, containsSqlDecimal, containsSqlInt64, containsSqlMap, containsSqlTimestamp, encodeSqlBinary, expressionSqlType, listElementType, nativeSqlType, needsSqlValueDecoding, type SqlArrowType } from './ontology-sql-types.mts';
 import { compareSqlTimestamps, isSqlTimestampType, SqlTimestamp } from './ontology-sql-datetime.mts';
+import { commonInlineType } from './ontology-sql-values.mts';
 import { fitsInt64, isSqlIntegerType, parseInt64 } from './ontology-sql-int64.mts';
 import { castDecimal, compareDecimals, decimalAggregateType, decimalArithmeticType, decimalFromLiteral, decimalRoundType, decimalType, isDecimalType, numericLiteralText, SqlDecimal } from './ontology-sql-decimal.mts';
 
@@ -734,6 +735,39 @@ function compatibleStructFields(source?: SqlArrowType, target?: SqlArrowType): b
     && target.fields.every((field, i) => compatibleStructFields(source.fields[i].type, field.type));
 }
 
+type TypeSources = Parameters<typeof expressionSqlType>[1];
+type SqlErrorCtor = new (code: string, message: string) => Error;
+
+function requirePredicate(predicate: unknown, sources: TypeSources, ErrorCtor: SqlErrorCtor) {
+  const type = expressionSqlType(predicate, sources);
+  if (type !== undefined && type !== 'Null' && type !== 'Bool') {
+    throw new ErrorCtor('sql-syntax-error', 'Expected a boolean condition');
+  }
+}
+
+// Merge declared types before reading rows. Insert conversions on the individual
+// expressions so CASE, IF and COALESCE never evaluate a skipped branch.
+function coerceResults(fn: string, results: unknown[], sources: TypeSources, ErrorCtor: SqlErrorCtor) {
+  const types = results.map(result => expressionSqlType(result, sources));
+  const mode = fn === 'GREATEST' || fn === 'LEAST' ? 'extremum' : 'conditional';
+  let target: SqlArrowType = 'Null';
+  for (const type of types) {
+    if (type === undefined) continue;
+    const common = commonInlineType(target, type, mode);
+    if (common === undefined) throw new ErrorCtor('sql-syntax-error', fn + ' requires compatible result types');
+    target = common;
+  }
+  // An untyped expression may widen the result further. Keep dynamic inference
+  // for it instead of coercing to the type of only the known operands.
+  if (types.includes(undefined)) return results;
+  if (mode === 'extremum' && containsSqlMap(target)) {
+    throw new ErrorCtor('sql-syntax-error', fn + ' requires orderable arguments');
+  }
+  return results.map((expr, i) => types[i] === target ? expr : {
+    kind: 'coerce', expr, sourceType: types[i], target,
+  });
+}
+
 export function compileExpr(expr, scope, ErrorCtor, {
   singleTableSlot = null,
   projectedAliases = null,
@@ -869,16 +903,26 @@ export function compileExpr(expr, scope, ErrorCtor, {
         expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
         index: compileExpr(expr.index, scope, ErrorCtor, subOpts),
       };
-    case 'case':
-      return {
-        kind: 'case',
-        subject: expr.subject ? compileExpr(expr.subject, scope, ErrorCtor, subOpts) : null,
-        branches: expr.branches.map((b) => ({
-          when: compileExpr(b.when, scope, ErrorCtor, subOpts),
-          then: compileExpr(b.then, scope, ErrorCtor, subOpts),
-        })),
-        elseExpr: expr.elseExpr ? compileExpr(expr.elseExpr, scope, ErrorCtor, subOpts) : null,
-      };
+    case 'case': {
+      const subject: unknown = expr.subject ? compileExpr(expr.subject, scope, ErrorCtor, subOpts) : null;
+      const branches: { when: unknown; then: unknown }[] = expr.branches.map((b: { when: unknown; then: unknown }) => ({
+        when: compileExpr(b.when, scope, ErrorCtor, subOpts),
+        then: compileExpr(b.then, scope, ErrorCtor, subOpts),
+      }));
+      let elseExpr: unknown = expr.elseExpr ? compileExpr(expr.elseExpr, scope, ErrorCtor, subOpts) : null;
+      if (scope.dialect === 'palantir') {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        if (!subject) {
+          for (const branch of branches) requirePredicate(branch.when, sources, ErrorCtor);
+        }
+        const results = branches.map(b => b.then);
+        if (elseExpr) results.push(elseExpr);
+        const coerced = coerceResults('CASE', results, sources, ErrorCtor);
+        for (const [i, branch] of branches.entries()) branch.then = coerced[i];
+        if (elseExpr) elseExpr = coerced[branches.length];
+      }
+      return { kind: 'case', subject, branches, elseExpr };
+    }
     case 'cast': {
       const input = compileExpr(expr.expr, scope, ErrorCtor, subOpts);
       const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
@@ -1007,7 +1051,16 @@ export function compileExpr(expr, scope, ErrorCtor, {
       if (fn === 'MOD' && scope.dialect === 'palantir') {
         return compileExpr({ kind: 'binary', op: '%', left: expr.args[0], right: expr.args[1] }, scope, ErrorCtor, subOpts);
       }
-      const args = expr.args.map(a => compileExpr(a, scope, ErrorCtor, subOpts));
+      let args = expr.args.map(a => compileExpr(a, scope, ErrorCtor, subOpts));
+      if (scope.dialect === 'palantir' && ['IF', 'COALESCE', 'GREATEST', 'LEAST'].includes(fn)) {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        if (fn === 'IF') {
+          requirePredicate(args[0], sources, ErrorCtor);
+          args = [args[0], ...coerceResults(fn, args.slice(1), sources, ErrorCtor)];
+        } else {
+          args = coerceResults(fn, args, sources, ErrorCtor);
+        }
+      }
       if (scope.dialect === 'palantir' && (fn === 'DATE_ADD' || fn === 'DATE_SUB')) {
         const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
         const days = expressionSqlType(args[1], sources);
