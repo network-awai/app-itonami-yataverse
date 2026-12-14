@@ -331,6 +331,8 @@ test('Wave 3A.2: %, boolean projections, CASE, CAST/TRY_CAST, 3-valued NOT IN, L
 
   assert.deepEqual(executeSql(snap, String.raw`SELECT '\n' AS n`).rows, [{ n: '\\n' }]);
 
+  assert.equal(executeSql(snap, 'SELECT "employeeId" AS id FROM employee ORDER BY id LIMIT 1').rows[0].id, 'emp-1');
+
   // 3-valued SQL NULL semantics on NOT IN: x NOT IN ('dept-sales', NULL) MUST return 0 rows!
   const notInNull = executeSql(snap, "SELECT employeeId FROM employee WHERE departmentId NOT IN ('dept-sales', NULL)");
   assert.equal(notInNull.rowCount, 0);

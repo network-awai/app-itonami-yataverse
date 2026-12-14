@@ -31,6 +31,18 @@ export async function assertOntologySqlStrings(call: Call) {
       await assert.rejects(call(query, { dryRun }), { statusCode: 400, errorName: 'QueryParseError' });
     }
   }
+  // Spark uses double quotes for text and backticks for columns. A table or
+  // explicit alias still accepts an existing double-quoted identifier.
+  const adjacent = 'SELECT "x" AS label, `x` AS item, "a" /* gap */ \'b\' r\'\\n\' AS s, ' +
+    '"" AS empty_s, "say \\"hi\\"" AS "greeting", "? :n" AS markers FROM (VALUES (7)) AS t(x)';
+  assert.deepEqual((await read(adjacent)).rows, [
+    { label: 'x', item: 7, s: 'ab\\n', empty_s: '', greeting: 'say "hi"', markers: '? :n' },
+  ]);
+  assert.deepEqual((await read(adjacent, { dryRun: true })).rows, []);
+  assert.deepEqual((await read('SELECT "abc", \'d\' "e" \'f\'')).rows.map(row => Object.values(row)), [['abc', 'def']]);
+  assert.deepEqual((await read('SELECT "left" || ? AS s', { parameters: {
+    type: 'unnamedParameterValues', values: [{ type: 'string', value: ' "right"' }],
+  } })).rows, [{ s: 'left "right"' }]);
   const select = `SELECT contains(s, 'ell') AS has, concat(s, '!') AS joined,
     length(s) AS n, char_length(s) AS n2, character_length(s) AS n3,
     lower(s) AS lo, upper(s) AS up, trim(s) AS trimmed, replace(s, 'l', 'x') AS changed,

@@ -221,7 +221,7 @@ function tokenize(sql, dialect) {
     }
     const rawString = dialect === 'palantir' && (ch === 'r' || ch === 'R')
       && (sql[i + 1] === "'" || sql[i + 1] === '"');
-    if (ch === "'" || rawString) {
+    if (ch === "'" || ch === '"' || rawString) {
       if (rawString) i += 1;
       const quote = sql[i++];
       let val = '';
@@ -240,22 +240,14 @@ function tokenize(sql, dialect) {
         }
       }
       if (!closed) bad('sql-syntax-error', 'unterminated string literal');
-      tokens.push({ type: 'string', value: val });
-      continue;
-    }
-    if (ch === '"') {
-      let val = '';
-      i += 1;
-      let closed = false;
-      while (i < n) {
-        if (sql[i] === '"') {
-          if (sql[i + 1] === '"') { val += '"'; i += 2; continue; }
-          i += 1; closed = true; break;
-        }
-        val += sql[i++];
+      if (ch === '"') {
+        // Keep the delimiter for the parser. Relation names and explicit
+        // aliases use parseIdent, even when expressions use Spark literals.
+        if (!val && dialect !== 'palantir') bad('sql-syntax-error', 'invalid quoted identifier');
+        tokens.push({ type: 'ident', value: val, quoted: true, quoteStyle: '"' });
+      } else {
+        tokens.push({ type: 'string', value: val });
       }
-      if (!closed || !val) bad('sql-syntax-error', 'invalid quoted identifier');
-      tokens.push({ type: 'ident', value: val, quoted: true, quoteStyle: '"' });
       continue;
     }
     const quotedMarker = dialect === 'palantir' && ch === ':' && sql[i + 1] === '`';
@@ -740,6 +732,19 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
     return { kind: 'call', fn: direction ?? 'TRIM', args: [source, chars], nullIntolerant: true };
   }
 
+  function isStringLiteral(offset = 0) {
+    const token = peek(offset);
+    return token.type === 'string' ||
+      (dialect === 'palantir' && token.quoteStyle === '"' && !isPunc('.', offset + 1));
+  }
+
+  function readStringLiteral() {
+    let value = next().value;
+    // Adjacent pieces are decoded independently, including raw strings.
+    while (dialect === 'palantir' && isStringLiteral()) value += next().value;
+    return value;
+  }
+
   function parsePrimary(depth) {
     checkDepth(depth);
     const t = peek();
@@ -753,7 +758,7 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
       }
       return literal;
     }
-    if (t.type === 'string') { next(); return { kind: 'literal', value: t.value }; }
+    if (isStringLiteral()) return { kind: 'literal', value: readStringLiteral() };
     if (t.type === 'var') {
       // Count actual markers here. The colon in STRUCT<field:INT> is a type separator.
       if (t.marker && parameterStyle && t.marker !== parameterStyle) {
@@ -767,18 +772,18 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
     if (t.type === 'word' && t.upper === 'FALSE') { next(); return { kind: 'literal', value: false }; }
     if (t.type === 'word' && t.upper === 'NULL') { next(); return { kind: 'literal', value: null }; }
 
-    if (dialect === 'palantir' && t.type === 'word' && t.upper === 'TIMESTAMP_NTZ' && peek(1).type === 'string') {
+    if (dialect === 'palantir' && t.type === 'word' && t.upper === 'TIMESTAMP_NTZ' && isStringLiteral(1)) {
       next();
-      const value = parseSqlTimestamp(next().value, 'TimestampMicrosecondNTZ', true);
+      const value = parseSqlTimestamp(readStringLiteral(), 'TimestampMicrosecondNTZ', true);
       if (!value) bad('sql-syntax-error', 'invalid TIMESTAMP_NTZ literal');
       return { kind: 'literal', value, arrowType: value.type };
     }
 
-    if (dialect === 'palantir' && t.type === 'word' && (t.upper === 'DATE' || t.upper === 'TIMESTAMP') && peek(1).type === 'string') {
+    if (dialect === 'palantir' && t.type === 'word' && (t.upper === 'DATE' || t.upper === 'TIMESTAMP') && isStringLiteral(1)) {
       next();
-      const literal = next();
+      const literal = readStringLiteral();
       const dateOnly = t.upper === 'DATE';
-      const parsed = parseSqlCalendar(literal.value, dateOnly);
+      const parsed = parseSqlCalendar(literal, dateOnly);
       if (!parsed) bad('sql-syntax-error', 'invalid ' + t.upper + ' literal');
       return { kind: 'literal', value: sqlCalendarText(parsed, dateOnly), arrowType: dateOnly ? 'Date32' : 'TimestampMicrosecond' };
     }
