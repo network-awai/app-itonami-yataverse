@@ -1,0 +1,1270 @@
+// Runtime-neutral IPLD DAG-CBOR commit nodes, CARv2 (0x0401) archive/range
+// helpers, and capability-checked HeadCAS ports for zero-DO Foundry Scenarios,
+// Main Ontology Publications, and Dataset Transactions / Branch Heads / Schemas
+// (`AWAI-4438`, ADR-0031 D1).
+//
+// Strictly ZERO `node:*` imports — bundles cleanly with `esbuild --conditions=workerd`
+// and runs identically in Node 22/24, browsers, and Cloudflare `workerd`.
+
+import {
+  AsyncCarV2Reader,
+  packCarV2,
+  type AsyncRangeReader,
+  type CarV2BlockInput,
+  type PackedCarV2,
+} from '../snapshot-v2/carv2.mts';
+import {
+  CidLink,
+  SnapshotV2Error,
+  bytesToHex,
+  cidToBytes,
+  decodeCanonicalDagCbor,
+  encodeCanonicalDagCbor,
+  encodeDagCborBlock,
+  sha256Bytes,
+  verifyBlock,
+} from '../snapshot-v2/codec.mts';
+import {
+  STORAGE_BACKEND_PROFILES,
+  assertHeadCasCapable,
+  getStorageBackendProfile,
+  type StorageBackendId,
+  type StorageBackendProfile,
+} from '../snapshot-v2/tier-router.mts';
+
+// ── Canonical IPLD DAG-CBOR Schema Identifiers ───────────────────────────────
+
+export const FOUNDRY_SCENARIO_REVISION_SCHEMA = 'yataverse.foundry.scenario-revision/v1';
+export const FOUNDRY_PUBLICATION_REVISION_SCHEMA = 'yataverse.foundry.publication-revision/v1';
+export const FOUNDRY_DATASET_TRANSACTION_SCHEMA = 'yataverse.foundry.dataset-transaction/v1';
+export const FOUNDRY_DATASET_BRANCH_HEAD_SCHEMA = 'yataverse.foundry.dataset-branch-head/v1';
+export const FOUNDRY_DATASET_SCHEMA_VERSION_SCHEMA = 'yataverse.foundry.dataset-schema-version/v1';
+export const FOUNDRY_SCENARIO_SCOPE_HEAD_SCHEMA = 'yataverse.foundry.scenario-scope-head/v1';
+export const FOUNDRY_DATASET_SCOPE_HEAD_SCHEMA = 'yataverse.foundry.dataset-scope-head/v1';
+export const FOUNDRY_HEAD_POINTER_SCHEMA = 'yataverse.foundry.head-pointer/v1';
+
+export type FoundryIpldSchema =
+  | typeof FOUNDRY_SCENARIO_REVISION_SCHEMA
+  | typeof FOUNDRY_PUBLICATION_REVISION_SCHEMA
+  | typeof FOUNDRY_DATASET_TRANSACTION_SCHEMA
+  | typeof FOUNDRY_DATASET_BRANCH_HEAD_SCHEMA
+  | typeof FOUNDRY_DATASET_SCHEMA_VERSION_SCHEMA
+  | typeof FOUNDRY_SCENARIO_SCOPE_HEAD_SCHEMA
+  | typeof FOUNDRY_DATASET_SCOPE_HEAD_SCHEMA;
+
+// ── IPLD Node Types ──────────────────────────────────────────────────────────
+
+export interface FoundryDatasetAnchorValue {
+  readonly transactionRid: string;
+  readonly basisCid: string;
+  readonly table: string;
+}
+
+export interface FoundryDatasetPredecessorValue {
+  readonly anchor: FoundryDatasetAnchorValue;
+  readonly parentTransactionRid: string;
+}
+
+export interface FoundryDatasetDraftValue extends FoundryDatasetPredecessorValue {
+  readonly basisCid: string;
+}
+
+export type FoundryDatasetTransactionType = 'APPEND' | 'UPDATE' | 'SNAPSHOT' | 'DELETE';
+export type FoundryDatasetTransactionStatus = 'OPEN' | 'COMMITTED' | 'ABORTED';
+
+export interface FoundryScenarioRevisionNode {
+  readonly schema: typeof FOUNDRY_SCENARIO_REVISION_SCHEMA;
+  readonly scopeKey: string;
+  readonly revision: string;
+  readonly envelope: string;
+  readonly expiresAt: number | null;
+  readonly parentCid: string | null;
+  readonly publicationCid: string | null;
+  readonly epoch: number;
+  readonly committedAt: string;
+}
+
+export interface FoundryPublicationRevisionNode {
+  readonly schema: typeof FOUNDRY_PUBLICATION_REVISION_SCHEMA;
+  readonly scopeKey: string;
+  readonly revision: string;
+  readonly basisCid: string;
+  readonly parentBasisCid?: string;
+  readonly parentCid: string | null;
+  readonly mainRevisionCid: string | null;
+  readonly epoch: number;
+  readonly committedAt: string;
+}
+
+export interface FoundryScenarioScopeHeadNode {
+  readonly schema: typeof FOUNDRY_SCENARIO_SCOPE_HEAD_SCHEMA;
+  readonly scopeKey: string;
+  readonly revisionCid: string | null;
+  readonly publicationCid: string | null;
+  readonly parentCid: string | null;
+  readonly epoch: number;
+  readonly updatedAt: string;
+}
+
+export interface FoundryDatasetTransactionNode {
+  readonly schema: typeof FOUNDRY_DATASET_TRANSACTION_SCHEMA;
+  readonly scopeKey: string;
+  readonly branch: string;
+  readonly owner: string;
+  readonly transactionRid: string;
+  readonly transactionType: FoundryDatasetTransactionType;
+  readonly status: FoundryDatasetTransactionStatus;
+  readonly createdTime: string;
+  readonly closedTime?: string;
+  readonly predecessor?: FoundryDatasetPredecessorValue;
+  readonly draft?: FoundryDatasetDraftValue;
+  readonly parentCid: string | null;
+  readonly epoch: number;
+  readonly recordedAt: string;
+}
+
+export interface FoundryDatasetBranchHeadNode {
+  readonly schema: typeof FOUNDRY_DATASET_BRANCH_HEAD_SCHEMA;
+  readonly scopeKey: string;
+  readonly branch: string;
+  readonly headTransactionRid: string;
+  readonly transactionCid: string;
+  readonly basisCid: string;
+  readonly anchor: FoundryDatasetAnchorValue;
+  readonly parentTransactionRid: string;
+  readonly parentCid: string | null;
+  readonly epoch: number;
+  readonly committedAt: string;
+}
+
+export interface FoundryDatasetSchemaVersionNode {
+  readonly schema: typeof FOUNDRY_DATASET_SCHEMA_VERSION_SCHEMA;
+  readonly scopeKey: string;
+  readonly view: string;
+  readonly versionId: string;
+  readonly envelope: string;
+  readonly branch?: string;
+  readonly transactionRid?: string;
+  readonly parentCid: string | null;
+  readonly epoch: number;
+  readonly recordedAt: string;
+}
+
+export interface FoundryDatasetScopeHeadNode {
+  readonly schema: typeof FOUNDRY_DATASET_SCOPE_HEAD_SCHEMA;
+  readonly scopeKey: string;
+  readonly openByBranch: Readonly<Record<string, string>>;
+  readonly headByBranch: Readonly<Record<string, string>>;
+  readonly transactionByRid: Readonly<Record<string, string>>;
+  readonly publishedByRid: Readonly<Record<string, string>>;
+  readonly schemaLatestByView: Readonly<Record<string, string>>;
+  readonly schemaByViewVersion: Readonly<Record<string, string>>;
+  readonly parentCid: string | null;
+  readonly epoch: number;
+  readonly updatedAt: string;
+}
+
+export type FoundryIpldNode =
+  | FoundryScenarioRevisionNode
+  | FoundryPublicationRevisionNode
+  | FoundryScenarioScopeHeadNode
+  | FoundryDatasetTransactionNode
+  | FoundryDatasetBranchHeadNode
+  | FoundryDatasetSchemaVersionNode
+  | FoundryDatasetScopeHeadNode;
+
+export interface EncodedIpldBlock<T extends FoundryIpldNode = FoundryIpldNode> {
+  readonly cid: string;
+  readonly raw: Uint8Array;
+  readonly node: T;
+}
+
+// ── Canonical Wire Encoding & Fail-Closed Decoding ───────────────────────────
+
+function toCidLinkOrNull(cid: string | null): CidLink | null {
+  return cid === null ? null : new CidLink(cid, ':cid/data-root');
+}
+
+function toCidLinkRecord(record: Readonly<Record<string, string>>): Record<string, CidLink> {
+  const out: Record<string, CidLink> = {};
+  for (const key of Object.keys(record).sort()) {
+    out[key] = new CidLink(record[key], ':cid/data-root');
+  }
+  return out;
+}
+
+function toSortedStringRecord(record: Readonly<Record<string, string>>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const key of Object.keys(record).sort()) {
+    out[key] = record[key];
+  }
+  return out;
+}
+
+function expectObject(value: unknown, label: string): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new SnapshotV2Error(':ayatori.foundry/invalid-node', `${label} must be a DAG-CBOR map`);
+  }
+  return value as Record<string, unknown>;
+}
+
+function expectString(value: unknown, label: string): string {
+  if (typeof value !== 'string') {
+    throw new SnapshotV2Error(':ayatori.foundry/invalid-node', `${label} must be a string`);
+  }
+  return value;
+}
+
+function expectOptionalString(value: unknown, label: string): string | undefined {
+  if (value === undefined) return undefined;
+  return expectString(value, label);
+}
+
+function expectSafeInt(value: unknown, label: string): number {
+  if (typeof value === 'bigint') {
+    const n = Number(value);
+    if (!Number.isSafeInteger(n) || BigInt(n) !== value) {
+      throw new SnapshotV2Error(':ayatori.foundry/invalid-node', `${label} exceeds safe integer range`);
+    }
+    return n;
+  }
+  if (typeof value === 'number' && Number.isSafeInteger(value)) {
+    return value;
+  }
+  throw new SnapshotV2Error(':ayatori.foundry/invalid-node', `${label} must be an integer`);
+}
+
+function expectNullableSafeInt(value: unknown, label: string): number | null {
+  if (value === null) return null;
+  return expectSafeInt(value, label);
+}
+
+function expectCidLink(value: unknown, label: string): string {
+  if (value instanceof CidLink) return value.cid;
+  throw new SnapshotV2Error(':ayatori.foundry/invalid-node', `${label} must be a CIDv1 tag-42 link`);
+}
+
+function expectNullableCidLink(value: unknown, label: string): string | null {
+  if (value === null) return null;
+  return expectCidLink(value, label);
+}
+
+function expectCidLinkMap(value: unknown, label: string): Record<string, string> {
+  const obj = expectObject(value, label);
+  const out: Record<string, string> = {};
+  for (const key of Object.keys(obj).sort()) {
+    out[key] = expectCidLink(obj[key], `${label}[${key}]`);
+  }
+  return out;
+}
+
+function expectStringMap(value: unknown, label: string): Record<string, string> {
+  const obj = expectObject(value, label);
+  const out: Record<string, string> = {};
+  for (const key of Object.keys(obj).sort()) {
+    out[key] = expectString(obj[key], `${label}[${key}]`);
+  }
+  return out;
+}
+
+function parseAnchor(value: unknown, label: string): FoundryDatasetAnchorValue {
+  const obj = expectObject(value, label);
+  return {
+    transactionRid: expectString(obj.transactionRid, `${label}.transactionRid`),
+    basisCid: expectString(obj.basisCid, `${label}.basisCid`),
+    table: expectString(obj.table, `${label}.table`),
+  };
+}
+
+function parsePredecessor(value: unknown, label: string): FoundryDatasetPredecessorValue {
+  const obj = expectObject(value, label);
+  return {
+    anchor: parseAnchor(obj.anchor, `${label}.anchor`),
+    parentTransactionRid: expectString(obj.parentTransactionRid, `${label}.parentTransactionRid`),
+  };
+}
+
+function parseDraft(value: unknown, label: string): FoundryDatasetDraftValue {
+  const obj = expectObject(value, label);
+  return {
+    anchor: parseAnchor(obj.anchor, `${label}.anchor`),
+    parentTransactionRid: expectString(obj.parentTransactionRid, `${label}.parentTransactionRid`),
+    basisCid: expectString(obj.basisCid, `${label}.basisCid`),
+  };
+}
+
+const VALID_TX_TYPES: ReadonlySet<string> = new Set(['APPEND', 'UPDATE', 'SNAPSHOT', 'DELETE']);
+const VALID_TX_STATUSES: ReadonlySet<string> = new Set(['OPEN', 'COMMITTED', 'ABORTED']);
+
+export function encodeScenarioRevisionBlock(
+  node: Omit<FoundryScenarioRevisionNode, 'schema'>,
+): EncodedIpldBlock<FoundryScenarioRevisionNode> {
+  const normalized: FoundryScenarioRevisionNode = {
+    schema: FOUNDRY_SCENARIO_REVISION_SCHEMA,
+    scopeKey: node.scopeKey,
+    revision: node.revision,
+    envelope: node.envelope,
+    expiresAt: node.expiresAt,
+    parentCid: node.parentCid,
+    publicationCid: node.publicationCid,
+    epoch: node.epoch,
+    committedAt: node.committedAt,
+  };
+  const wire = {
+    schema: normalized.schema,
+    scopeKey: normalized.scopeKey,
+    revision: normalized.revision,
+    envelope: normalized.envelope,
+    expiresAt: normalized.expiresAt,
+    parentCid: toCidLinkOrNull(normalized.parentCid),
+    publicationCid: toCidLinkOrNull(normalized.publicationCid),
+    epoch: normalized.epoch,
+    committedAt: normalized.committedAt,
+  };
+  const { cid, raw } = encodeDagCborBlock(wire);
+  return { cid, raw, node: normalized };
+}
+
+export function encodePublicationRevisionBlock(
+  node: Omit<FoundryPublicationRevisionNode, 'schema'>,
+): EncodedIpldBlock<FoundryPublicationRevisionNode> {
+  const normalized: FoundryPublicationRevisionNode = {
+    schema: FOUNDRY_PUBLICATION_REVISION_SCHEMA,
+    scopeKey: node.scopeKey,
+    revision: node.revision,
+    basisCid: node.basisCid,
+    ...(node.parentBasisCid !== undefined ? { parentBasisCid: node.parentBasisCid } : {}),
+    parentCid: node.parentCid,
+    mainRevisionCid: node.mainRevisionCid,
+    epoch: node.epoch,
+    committedAt: node.committedAt,
+  };
+  const wire = {
+    schema: normalized.schema,
+    scopeKey: normalized.scopeKey,
+    revision: normalized.revision,
+    basisCid: normalized.basisCid,
+    ...(normalized.parentBasisCid !== undefined ? { parentBasisCid: normalized.parentBasisCid } : {}),
+    parentCid: toCidLinkOrNull(normalized.parentCid),
+    mainRevisionCid: toCidLinkOrNull(normalized.mainRevisionCid),
+    epoch: normalized.epoch,
+    committedAt: normalized.committedAt,
+  };
+  const { cid, raw } = encodeDagCborBlock(wire);
+  return { cid, raw, node: normalized };
+}
+
+export function encodeScenarioScopeHeadBlock(
+  node: Omit<FoundryScenarioScopeHeadNode, 'schema'>,
+): EncodedIpldBlock<FoundryScenarioScopeHeadNode> {
+  const normalized: FoundryScenarioScopeHeadNode = {
+    schema: FOUNDRY_SCENARIO_SCOPE_HEAD_SCHEMA,
+    scopeKey: node.scopeKey,
+    revisionCid: node.revisionCid,
+    publicationCid: node.publicationCid,
+    parentCid: node.parentCid,
+    epoch: node.epoch,
+    updatedAt: node.updatedAt,
+  };
+  const wire = {
+    schema: normalized.schema,
+    scopeKey: normalized.scopeKey,
+    revisionCid: toCidLinkOrNull(normalized.revisionCid),
+    publicationCid: toCidLinkOrNull(normalized.publicationCid),
+    parentCid: toCidLinkOrNull(normalized.parentCid),
+    epoch: normalized.epoch,
+    updatedAt: normalized.updatedAt,
+  };
+  const { cid, raw } = encodeDagCborBlock(wire);
+  return { cid, raw, node: normalized };
+}
+
+export function encodeDatasetTransactionBlock(
+  node: Omit<FoundryDatasetTransactionNode, 'schema'>,
+): EncodedIpldBlock<FoundryDatasetTransactionNode> {
+  if (!VALID_TX_TYPES.has(node.transactionType)) {
+    throw new SnapshotV2Error(':ayatori.foundry/invalid-node', `invalid transactionType: ${String(node.transactionType)}`);
+  }
+  if (!VALID_TX_STATUSES.has(node.status)) {
+    throw new SnapshotV2Error(':ayatori.foundry/invalid-node', `invalid status: ${String(node.status)}`);
+  }
+  const normalized: FoundryDatasetTransactionNode = {
+    schema: FOUNDRY_DATASET_TRANSACTION_SCHEMA,
+    scopeKey: node.scopeKey,
+    branch: node.branch,
+    owner: node.owner,
+    transactionRid: node.transactionRid,
+    transactionType: node.transactionType,
+    status: node.status,
+    createdTime: node.createdTime,
+    ...(node.closedTime !== undefined ? { closedTime: node.closedTime } : {}),
+    ...(node.predecessor !== undefined
+      ? {
+          predecessor: {
+            anchor: {
+              transactionRid: node.predecessor.anchor.transactionRid,
+              basisCid: node.predecessor.anchor.basisCid,
+              table: node.predecessor.anchor.table,
+            },
+            parentTransactionRid: node.predecessor.parentTransactionRid,
+          },
+        }
+      : {}),
+    ...(node.draft !== undefined
+      ? {
+          draft: {
+            anchor: {
+              transactionRid: node.draft.anchor.transactionRid,
+              basisCid: node.draft.anchor.basisCid,
+              table: node.draft.anchor.table,
+            },
+            parentTransactionRid: node.draft.parentTransactionRid,
+            basisCid: node.draft.basisCid,
+          },
+        }
+      : {}),
+    parentCid: node.parentCid,
+    epoch: node.epoch,
+    recordedAt: node.recordedAt,
+  };
+  const wire = {
+    schema: normalized.schema,
+    scopeKey: normalized.scopeKey,
+    branch: normalized.branch,
+    owner: normalized.owner,
+    transactionRid: normalized.transactionRid,
+    transactionType: normalized.transactionType,
+    status: normalized.status,
+    createdTime: normalized.createdTime,
+    ...(normalized.closedTime !== undefined ? { closedTime: normalized.closedTime } : {}),
+    ...(normalized.predecessor !== undefined ? { predecessor: normalized.predecessor } : {}),
+    ...(normalized.draft !== undefined ? { draft: normalized.draft } : {}),
+    parentCid: toCidLinkOrNull(normalized.parentCid),
+    epoch: normalized.epoch,
+    recordedAt: normalized.recordedAt,
+  };
+  const { cid, raw } = encodeDagCborBlock(wire);
+  return { cid, raw, node: normalized };
+}
+
+export function encodeDatasetBranchHeadBlock(
+  node: Omit<FoundryDatasetBranchHeadNode, 'schema'>,
+): EncodedIpldBlock<FoundryDatasetBranchHeadNode> {
+  const normalized: FoundryDatasetBranchHeadNode = {
+    schema: FOUNDRY_DATASET_BRANCH_HEAD_SCHEMA,
+    scopeKey: node.scopeKey,
+    branch: node.branch,
+    headTransactionRid: node.headTransactionRid,
+    transactionCid: node.transactionCid,
+    basisCid: node.basisCid,
+    anchor: {
+      transactionRid: node.anchor.transactionRid,
+      basisCid: node.anchor.basisCid,
+      table: node.anchor.table,
+    },
+    parentTransactionRid: node.parentTransactionRid,
+    parentCid: node.parentCid,
+    epoch: node.epoch,
+    committedAt: node.committedAt,
+  };
+  const wire = {
+    schema: normalized.schema,
+    scopeKey: normalized.scopeKey,
+    branch: normalized.branch,
+    headTransactionRid: normalized.headTransactionRid,
+    transactionCid: new CidLink(normalized.transactionCid, ':cid/data-root'),
+    basisCid: normalized.basisCid,
+    anchor: normalized.anchor,
+    parentTransactionRid: normalized.parentTransactionRid,
+    parentCid: toCidLinkOrNull(normalized.parentCid),
+    epoch: normalized.epoch,
+    committedAt: normalized.committedAt,
+  };
+  const { cid, raw } = encodeDagCborBlock(wire);
+  return { cid, raw, node: normalized };
+}
+
+export function encodeDatasetSchemaVersionBlock(
+  node: Omit<FoundryDatasetSchemaVersionNode, 'schema'>,
+): EncodedIpldBlock<FoundryDatasetSchemaVersionNode> {
+  const normalized: FoundryDatasetSchemaVersionNode = {
+    schema: FOUNDRY_DATASET_SCHEMA_VERSION_SCHEMA,
+    scopeKey: node.scopeKey,
+    view: node.view,
+    versionId: node.versionId,
+    envelope: node.envelope,
+    ...(node.branch !== undefined ? { branch: node.branch } : {}),
+    ...(node.transactionRid !== undefined ? { transactionRid: node.transactionRid } : {}),
+    parentCid: node.parentCid,
+    epoch: node.epoch,
+    recordedAt: node.recordedAt,
+  };
+  const wire = {
+    schema: normalized.schema,
+    scopeKey: normalized.scopeKey,
+    view: normalized.view,
+    versionId: normalized.versionId,
+    envelope: normalized.envelope,
+    ...(normalized.branch !== undefined ? { branch: normalized.branch } : {}),
+    ...(normalized.transactionRid !== undefined ? { transactionRid: normalized.transactionRid } : {}),
+    parentCid: toCidLinkOrNull(normalized.parentCid),
+    epoch: normalized.epoch,
+    recordedAt: normalized.recordedAt,
+  };
+  const { cid, raw } = encodeDagCborBlock(wire);
+  return { cid, raw, node: normalized };
+}
+
+export function encodeDatasetScopeHeadBlock(
+  node: Omit<FoundryDatasetScopeHeadNode, 'schema'>,
+): EncodedIpldBlock<FoundryDatasetScopeHeadNode> {
+  const normalized: FoundryDatasetScopeHeadNode = {
+    schema: FOUNDRY_DATASET_SCOPE_HEAD_SCHEMA,
+    scopeKey: node.scopeKey,
+    openByBranch: toSortedStringRecord(node.openByBranch),
+    headByBranch: toSortedStringRecord(node.headByBranch),
+    transactionByRid: toSortedStringRecord(node.transactionByRid),
+    publishedByRid: toSortedStringRecord(node.publishedByRid),
+    schemaLatestByView: toSortedStringRecord(node.schemaLatestByView),
+    schemaByViewVersion: toSortedStringRecord(node.schemaByViewVersion),
+    parentCid: node.parentCid,
+    epoch: node.epoch,
+    updatedAt: node.updatedAt,
+  };
+  const wire = {
+    schema: normalized.schema,
+    scopeKey: normalized.scopeKey,
+    openByBranch: normalized.openByBranch,
+    headByBranch: toCidLinkRecord(normalized.headByBranch),
+    transactionByRid: toCidLinkRecord(normalized.transactionByRid),
+    publishedByRid: toCidLinkRecord(normalized.publishedByRid),
+    schemaLatestByView: normalized.schemaLatestByView,
+    schemaByViewVersion: toCidLinkRecord(normalized.schemaByViewVersion),
+    parentCid: toCidLinkOrNull(normalized.parentCid),
+    epoch: normalized.epoch,
+    updatedAt: normalized.updatedAt,
+  };
+  const { cid, raw } = encodeDagCborBlock(wire);
+  return { cid, raw, node: normalized };
+}
+
+export function decodeFoundryIpldBlock(cid: string, raw: Uint8Array): FoundryIpldNode {
+  verifyBlock(cid, raw);
+  const obj = expectObject(decodeCanonicalDagCbor(raw), `block ${cid}`);
+  const schema = expectString(obj.schema, 'schema');
+  switch (schema) {
+    case FOUNDRY_SCENARIO_REVISION_SCHEMA:
+      return {
+        schema,
+        scopeKey: expectString(obj.scopeKey, 'scopeKey'),
+        revision: expectString(obj.revision, 'revision'),
+        envelope: expectString(obj.envelope, 'envelope'),
+        expiresAt: expectNullableSafeInt(obj.expiresAt, 'expiresAt'),
+        parentCid: expectNullableCidLink(obj.parentCid, 'parentCid'),
+        publicationCid: expectNullableCidLink(obj.publicationCid, 'publicationCid'),
+        epoch: expectSafeInt(obj.epoch, 'epoch'),
+        committedAt: expectString(obj.committedAt, 'committedAt'),
+      };
+    case FOUNDRY_PUBLICATION_REVISION_SCHEMA: {
+      const parentBasisCid = expectOptionalString(obj.parentBasisCid, 'parentBasisCid');
+      return {
+        schema,
+        scopeKey: expectString(obj.scopeKey, 'scopeKey'),
+        revision: expectString(obj.revision, 'revision'),
+        basisCid: expectString(obj.basisCid, 'basisCid'),
+        ...(parentBasisCid !== undefined ? { parentBasisCid } : {}),
+        parentCid: expectNullableCidLink(obj.parentCid, 'parentCid'),
+        mainRevisionCid: expectNullableCidLink(obj.mainRevisionCid, 'mainRevisionCid'),
+        epoch: expectSafeInt(obj.epoch, 'epoch'),
+        committedAt: expectString(obj.committedAt, 'committedAt'),
+      };
+    }
+    case FOUNDRY_SCENARIO_SCOPE_HEAD_SCHEMA:
+      return {
+        schema,
+        scopeKey: expectString(obj.scopeKey, 'scopeKey'),
+        revisionCid: expectNullableCidLink(obj.revisionCid, 'revisionCid'),
+        publicationCid: expectNullableCidLink(obj.publicationCid, 'publicationCid'),
+        parentCid: expectNullableCidLink(obj.parentCid, 'parentCid'),
+        epoch: expectSafeInt(obj.epoch, 'epoch'),
+        updatedAt: expectString(obj.updatedAt, 'updatedAt'),
+      };
+    case FOUNDRY_DATASET_TRANSACTION_SCHEMA: {
+      const transactionType = expectString(obj.transactionType, 'transactionType');
+      const status = expectString(obj.status, 'status');
+      if (!VALID_TX_TYPES.has(transactionType)) {
+        throw new SnapshotV2Error(':ayatori.foundry/invalid-node', `invalid transactionType: ${transactionType}`);
+      }
+      if (!VALID_TX_STATUSES.has(status)) {
+        throw new SnapshotV2Error(':ayatori.foundry/invalid-node', `invalid status: ${status}`);
+      }
+      const closedTime = expectOptionalString(obj.closedTime, 'closedTime');
+      return {
+        schema,
+        scopeKey: expectString(obj.scopeKey, 'scopeKey'),
+        branch: expectString(obj.branch, 'branch'),
+        owner: expectString(obj.owner, 'owner'),
+        transactionRid: expectString(obj.transactionRid, 'transactionRid'),
+        transactionType: transactionType as FoundryDatasetTransactionType,
+        status: status as FoundryDatasetTransactionStatus,
+        createdTime: expectString(obj.createdTime, 'createdTime'),
+        ...(closedTime !== undefined ? { closedTime } : {}),
+        ...(obj.predecessor !== undefined ? { predecessor: parsePredecessor(obj.predecessor, 'predecessor') } : {}),
+        ...(obj.draft !== undefined ? { draft: parseDraft(obj.draft, 'draft') } : {}),
+        parentCid: expectNullableCidLink(obj.parentCid, 'parentCid'),
+        epoch: expectSafeInt(obj.epoch, 'epoch'),
+        recordedAt: expectString(obj.recordedAt, 'recordedAt'),
+      };
+    }
+    case FOUNDRY_DATASET_BRANCH_HEAD_SCHEMA:
+      return {
+        schema,
+        scopeKey: expectString(obj.scopeKey, 'scopeKey'),
+        branch: expectString(obj.branch, 'branch'),
+        headTransactionRid: expectString(obj.headTransactionRid, 'headTransactionRid'),
+        transactionCid: expectCidLink(obj.transactionCid, 'transactionCid'),
+        basisCid: expectString(obj.basisCid, 'basisCid'),
+        anchor: parseAnchor(obj.anchor, 'anchor'),
+        parentTransactionRid: expectString(obj.parentTransactionRid, 'parentTransactionRid'),
+        parentCid: expectNullableCidLink(obj.parentCid, 'parentCid'),
+        epoch: expectSafeInt(obj.epoch, 'epoch'),
+        committedAt: expectString(obj.committedAt, 'committedAt'),
+      };
+    case FOUNDRY_DATASET_SCHEMA_VERSION_SCHEMA: {
+      const branch = expectOptionalString(obj.branch, 'branch');
+      const transactionRid = expectOptionalString(obj.transactionRid, 'transactionRid');
+      return {
+        schema,
+        scopeKey: expectString(obj.scopeKey, 'scopeKey'),
+        view: expectString(obj.view, 'view'),
+        versionId: expectString(obj.versionId, 'versionId'),
+        envelope: expectString(obj.envelope, 'envelope'),
+        ...(branch !== undefined ? { branch } : {}),
+        ...(transactionRid !== undefined ? { transactionRid } : {}),
+        parentCid: expectNullableCidLink(obj.parentCid, 'parentCid'),
+        epoch: expectSafeInt(obj.epoch, 'epoch'),
+        recordedAt: expectString(obj.recordedAt, 'recordedAt'),
+      };
+    }
+    case FOUNDRY_DATASET_SCOPE_HEAD_SCHEMA:
+      return {
+        schema,
+        scopeKey: expectString(obj.scopeKey, 'scopeKey'),
+        openByBranch: expectStringMap(obj.openByBranch, 'openByBranch'),
+        headByBranch: expectCidLinkMap(obj.headByBranch, 'headByBranch'),
+        transactionByRid: expectCidLinkMap(obj.transactionByRid, 'transactionByRid'),
+        publishedByRid: expectCidLinkMap(obj.publishedByRid, 'publishedByRid'),
+        schemaLatestByView: expectStringMap(obj.schemaLatestByView, 'schemaLatestByView'),
+        schemaByViewVersion: expectCidLinkMap(obj.schemaByViewVersion, 'schemaByViewVersion'),
+        parentCid: expectNullableCidLink(obj.parentCid, 'parentCid'),
+        epoch: expectSafeInt(obj.epoch, 'epoch'),
+        updatedAt: expectString(obj.updatedAt, 'updatedAt'),
+      };
+    default:
+      throw new SnapshotV2Error(':ayatori.foundry/unknown-schema', `unknown Foundry IPLD schema: ${schema}`);
+  }
+}
+
+/** Return direct child IPLD CID links referenced by a decoded Foundry IPLD node in deterministic order. */
+export function childCidsOfFoundryNode(node: FoundryIpldNode): string[] {
+  const out: string[] = [];
+  const push = (cid: string | null | undefined) => {
+    if (cid) out.push(cid);
+  };
+  switch (node.schema) {
+    case FOUNDRY_SCENARIO_REVISION_SCHEMA:
+      push(node.parentCid);
+      push(node.publicationCid);
+      break;
+    case FOUNDRY_PUBLICATION_REVISION_SCHEMA:
+      push(node.parentCid);
+      push(node.mainRevisionCid);
+      break;
+    case FOUNDRY_SCENARIO_SCOPE_HEAD_SCHEMA:
+      push(node.revisionCid);
+      push(node.publicationCid);
+      push(node.parentCid);
+      break;
+    case FOUNDRY_DATASET_TRANSACTION_SCHEMA:
+      push(node.parentCid);
+      break;
+    case FOUNDRY_DATASET_BRANCH_HEAD_SCHEMA:
+      push(node.transactionCid);
+      push(node.parentCid);
+      break;
+    case FOUNDRY_DATASET_SCHEMA_VERSION_SCHEMA:
+      push(node.parentCid);
+      break;
+    case FOUNDRY_DATASET_SCOPE_HEAD_SCHEMA:
+      for (const k of Object.keys(node.headByBranch).sort()) push(node.headByBranch[k]);
+      for (const k of Object.keys(node.transactionByRid).sort()) push(node.transactionByRid[k]);
+      for (const k of Object.keys(node.publishedByRid).sort()) push(node.publishedByRid[k]);
+      for (const k of Object.keys(node.schemaByViewVersion).sort()) push(node.schemaByViewVersion[k]);
+      push(node.parentCid);
+      break;
+  }
+  return out;
+}
+
+// ── Content-Addressed Block Store (Fail-Closed on CID Mismatch) ──────────────
+
+export interface IpldBlockStore {
+  put(cid: string, bytes: Uint8Array): Promise<void>;
+  get(cid: string): Promise<Uint8Array | null>;
+  has?(cid: string): Promise<boolean>;
+}
+
+/** Fail-closed wrapper guaranteeing every `put` and `get` passes `verifyBlock`. */
+export function createVerifiedBlockStore(backing: IpldBlockStore): IpldBlockStore {
+  return {
+    async put(cid: string, bytes: Uint8Array): Promise<void> {
+      verifyBlock(cid, bytes);
+      await backing.put(cid, bytes.slice());
+    },
+    async get(cid: string): Promise<Uint8Array | null> {
+      cidToBytes(cid);
+      const bytes = await backing.get(cid);
+      if (bytes === null) return null;
+      verifyBlock(cid, bytes);
+      return bytes;
+    },
+    async has(cid: string): Promise<boolean> {
+      cidToBytes(cid);
+      if (backing.has) return backing.has(cid);
+      return (await backing.get(cid)) !== null;
+    },
+  };
+}
+
+export class InMemoryIpldBlockStore implements IpldBlockStore {
+  private readonly blocks = new Map<string, Uint8Array>();
+
+  get size(): number {
+    return this.blocks.size;
+  }
+
+  cids(): string[] {
+    return [...this.blocks.keys()].sort();
+  }
+
+  async put(cid: string, bytes: Uint8Array): Promise<void> {
+    verifyBlock(cid, bytes);
+    this.blocks.set(cid, bytes.slice());
+  }
+
+  async get(cid: string): Promise<Uint8Array | null> {
+    cidToBytes(cid);
+    const stored = this.blocks.get(cid);
+    if (!stored) return null;
+    verifyBlock(cid, stored);
+    return stored.slice();
+  }
+
+  async has(cid: string): Promise<boolean> {
+    cidToBytes(cid);
+    return this.blocks.has(cid);
+  }
+}
+
+export function createInMemoryIpldBlockStore(): InMemoryIpldBlockStore {
+  return new InMemoryIpldBlockStore();
+}
+
+export async function getVerifiedFoundryNode<T extends FoundryIpldNode = FoundryIpldNode>(
+  store: IpldBlockStore,
+  cid: string,
+  expectedSchema?: T['schema'],
+): Promise<T> {
+  cidToBytes(cid);
+  const raw = await store.get(cid);
+  if (raw === null) {
+    throw new SnapshotV2Error(':block/missing', `IPLD block not found: ${cid}`);
+  }
+  const node = decodeFoundryIpldBlock(cid, raw);
+  if (expectedSchema !== undefined && node.schema !== expectedSchema) {
+    throw new SnapshotV2Error(
+      ':ayatori.foundry/schema-mismatch',
+      `expected ${expectedSchema} at ${cid}, got ${node.schema}`,
+    );
+  }
+  return node as T;
+}
+
+// ── CARv2 (0x0401) Export & Lazy AsyncRangeReader Block Store ────────────────
+
+/**
+ * Walk every verified Foundry IPLD block reachable from `rootCids` and pack them
+ * into a write-locality CARv2 (`MultihashIndexSorted 0x0401`) archive suitable
+ * for immutable Backblaze B2 archival and lazy HTTP Range reads.
+ */
+export async function exportFoundryDagToCarV2(
+  store: IpldBlockStore,
+  rootCids: readonly string[],
+): Promise<PackedCarV2> {
+  if (rootCids.length === 0) {
+    throw new SnapshotV2Error(':car/no-roots', 'exportFoundryDagToCarV2 requires at least one root CID');
+  }
+  const visited = new Set<string>();
+  const blocks: CarV2BlockInput[] = [];
+  const queue: string[] = [...rootCids];
+
+  while (queue.length > 0) {
+    const cid = queue.shift()!;
+    if (visited.has(cid)) continue;
+    visited.add(cid);
+    const raw = await store.get(cid);
+    if (raw === null) {
+      throw new SnapshotV2Error(':block/missing', `missing block ${cid} while packing CARv2`);
+    }
+    const node = decodeFoundryIpldBlock(cid, raw);
+    blocks.push({ cid, bytes: raw });
+    for (const child of childCidsOfFoundryNode(node)) {
+      if (!visited.has(child)) queue.push(child);
+    }
+  }
+
+  return packCarV2(rootCids, blocks, { includeIndex: true, verifyInputBlocks: true });
+}
+
+export interface CarV2RangeBlockStore extends IpldBlockStore {
+  readonly roots: readonly string[];
+  readonly reader: AsyncCarV2Reader;
+}
+
+/**
+ * Open an immutable CARv2 (`0x0401`) archive over an `AsyncRangeReader` (or bytes)
+ * as a read-only verified `IpldBlockStore`, reading only the requested blocks via
+ * Range requests without whole-file download.
+ */
+export async function openCarV2RangeBlockStore(
+  source: Uint8Array | AsyncRangeReader,
+): Promise<CarV2RangeBlockStore> {
+  const reader = await AsyncCarV2Reader.open(source);
+  return {
+    roots: reader.roots,
+    reader,
+    async put(): Promise<void> {
+      throw new SnapshotV2Error(
+        ':ayatori.foundry/read-only-archive',
+        'cannot write blocks into an immutable CARv2 range archive',
+      );
+    },
+    async get(cid: string): Promise<Uint8Array | null> {
+      cidToBytes(cid);
+      if (!reader.hasBlock(cid)) return null;
+      return reader.getBlock(cid, { verify: true });
+    },
+    async has(cid: string): Promise<boolean> {
+      cidToBytes(cid);
+      return reader.hasBlock(cid);
+    },
+  };
+}
+
+// ── Explicit HeadCAS Port & Fail-Closed Capability Guards ────────────────────
+
+export type HeadCasCapability = ':conditional-cas' | ':immutable-range-only';
+
+export interface HeadCasRecord {
+  readonly scopeKey: string;
+  readonly headCid: string;
+  readonly version: number;
+  readonly etag?: string;
+  readonly receiptDigest?: string;
+}
+
+export type HeadCasCompareAndSetResult =
+  | { readonly ok: true; readonly record: HeadCasRecord }
+  | { readonly ok: false; readonly current: HeadCasRecord | null };
+
+export interface AyatoriHeadCasPort {
+  readonly backendId: StorageBackendId | 'inga-quorum-cas' | 'memory-cas';
+  readonly capability: HeadCasCapability;
+  readonly storageProfile?: StorageBackendProfile;
+  get(scopeKey: string): Promise<HeadCasRecord | null>;
+  compareAndSet(
+    scopeKey: string,
+    expectedHeadCid: string | null,
+    nextHeadCid: string,
+    expectedRecord?: HeadCasRecord | null,
+  ): Promise<HeadCasCompareAndSetResult>;
+}
+
+/**
+ * Fail-closed capability guard enforcing ADR-0031 / tier-router separation:
+ * accepts only `:conditional-cas` backends (Inga 2f+1 quorum CAS, Cloudflare R2
+ * conditional ETag CAS, or local/in-memory atomic CAS) and refuses
+ * `:immutable-range-only` stores (such as Backblaze B2) with
+ * `:ayatori.foundry/head-cas-unsupported`.
+ */
+export function assertAyatoriHeadCasCapable(
+  target: AyatoriHeadCasPort | StorageBackendProfile | StorageBackendId,
+): void {
+  if (typeof target === 'string') {
+    const profile = getStorageBackendProfile(target);
+    try {
+      assertHeadCasCapable(profile);
+    } catch {
+      throw new SnapshotV2Error(
+        ':ayatori.foundry/head-cas-unsupported',
+        `backend "${profile.id}" is :immutable-range-only and cannot host mutable HeadCAS pointers`,
+      );
+    }
+    return;
+  }
+
+  if ('supportsConditionalCas' in target && !('compareAndSet' in target)) {
+    try {
+      assertHeadCasCapable(target);
+    } catch {
+      throw new SnapshotV2Error(
+        ':ayatori.foundry/head-cas-unsupported',
+        `backend "${target.id}" is :immutable-range-only and cannot host mutable HeadCAS pointers`,
+      );
+    }
+    return;
+  }
+
+  const port = target as AyatoriHeadCasPort;
+  if (port.capability !== ':conditional-cas') {
+    throw new SnapshotV2Error(
+      ':ayatori.foundry/head-cas-unsupported',
+      `HeadCAS port "${port.backendId}" declares capability ${port.capability}; mutable heads require :conditional-cas`,
+    );
+  }
+
+  const profileToCheck =
+    port.storageProfile ??
+    (port.backendId in STORAGE_BACKEND_PROFILES
+      ? STORAGE_BACKEND_PROFILES[port.backendId as StorageBackendId]
+      : undefined);
+
+  if (profileToCheck) {
+    try {
+      assertHeadCasCapable(profileToCheck);
+    } catch {
+      throw new SnapshotV2Error(
+        ':ayatori.foundry/head-cas-unsupported',
+        `storage profile "${profileToCheck.id}" does not support conditional CAS; refusing fake CAS on immutable range store`,
+      );
+    }
+  }
+}
+
+/** Create a sentinel `:immutable-range-only` port descriptor (e.g. for Backblaze B2) that fails closed on CAS use. */
+export function createImmutableRangeOnlyHeadCasRefusal(
+  backendId: StorageBackendId = 'b2-immutable-range',
+): AyatoriHeadCasPort {
+  const profile = getStorageBackendProfile(backendId);
+  const fail = (): never => {
+    throw new SnapshotV2Error(
+      ':ayatori.foundry/head-cas-unsupported',
+      `backend "${profile.id}" is :immutable-range-only (B2 returns 501 NotImplemented on conditional writes); use R2 or Inga HeadCAS`,
+    );
+  };
+  return {
+    backendId: profile.id,
+    capability: ':immutable-range-only',
+    storageProfile: profile,
+    async get(): Promise<HeadCasRecord | null> {
+      return fail();
+    },
+    async compareAndSet(): Promise<HeadCasCompareAndSetResult> {
+      return fail();
+    },
+  };
+}
+
+// ── Adapter 1: Atomic Optimistic In-Memory HeadCAS ───────────────────────────
+
+export function createInMemoryHeadCas(): AyatoriHeadCasPort {
+  const heads = new Map<string, HeadCasRecord>();
+
+  return {
+    backendId: 'memory-cas',
+    capability: ':conditional-cas',
+    storageProfile: STORAGE_BACKEND_PROFILES['local-ssd'],
+
+    async get(scopeKey: string): Promise<HeadCasRecord | null> {
+      await Promise.resolve();
+      const rec = heads.get(scopeKey);
+      return rec ? { ...rec } : null;
+    },
+
+    async compareAndSet(
+      scopeKey: string,
+      expectedHeadCid: string | null,
+      nextHeadCid: string,
+      expectedRecord?: HeadCasRecord | null,
+    ): Promise<HeadCasCompareAndSetResult> {
+      cidToBytes(nextHeadCid);
+      if (expectedHeadCid !== null) cidToBytes(expectedHeadCid);
+      await Promise.resolve();
+
+      const current = heads.get(scopeKey) ?? null;
+      if ((current?.headCid ?? null) !== expectedHeadCid) {
+        return { ok: false, current: current ? { ...current } : null };
+      }
+      if (expectedRecord !== undefined && (current?.version ?? 0) !== (expectedRecord?.version ?? 0)) {
+        return { ok: false, current: current ? { ...current } : null };
+      }
+
+      const nextRecord: HeadCasRecord = {
+        scopeKey,
+        headCid: nextHeadCid,
+        version: (current?.version ?? 0) + 1,
+      };
+      heads.set(scopeKey, nextRecord);
+      return { ok: true, record: { ...nextRecord } };
+    },
+  };
+}
+
+// ── Adapter 2: Cloudflare R2 Conditional ETag HeadCAS ────────────────────────
+
+export interface R2HeadObject {
+  readonly etag: string;
+  text(): Promise<string>;
+}
+
+export interface R2ConditionalPutOptions {
+  readonly onlyIf?: {
+    readonly etagMatches?: string;
+    readonly etagDoesNotMatch?: string;
+  };
+  readonly httpMetadata?: {
+    readonly contentType?: string;
+  };
+}
+
+export interface R2ConditionalBucket {
+  get(key: string): Promise<R2HeadObject | null>;
+  put(
+    key: string,
+    value: string | ArrayBuffer | Uint8Array,
+    options?: R2ConditionalPutOptions,
+  ): Promise<{ readonly etag: string } | null>;
+}
+
+export interface R2HeadCasOptions {
+  readonly keyPrefix?: string;
+}
+
+function parseR2HeadPayload(scopeKey: string, text: string, etag: string): HeadCasRecord {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new SnapshotV2Error(':ayatori.foundry/invalid-head-pointer', `corrupt R2 head pointer JSON for ${scopeKey}`);
+  }
+  const obj = expectObject(parsed, 'R2 head pointer');
+  if (obj.schema !== FOUNDRY_HEAD_POINTER_SCHEMA) {
+    throw new SnapshotV2Error(
+      ':ayatori.foundry/invalid-head-pointer',
+      `unexpected R2 head pointer schema: ${String(obj.schema)}`,
+    );
+  }
+  const headCid = expectString(obj.headCid, 'headCid');
+  cidToBytes(headCid);
+  const version = expectSafeInt(obj.version, 'version');
+  if (version < 1) {
+    throw new SnapshotV2Error(':ayatori.foundry/invalid-head-pointer', `invalid head version ${version}`);
+  }
+  return { scopeKey, headCid, version, etag };
+}
+
+export function createR2HeadCas(
+  bucket: R2ConditionalBucket,
+  options: R2HeadCasOptions = {},
+): AyatoriHeadCasPort {
+  const prefix = options.keyPrefix ?? 'ayatori-foundry/heads/';
+  const keyFor = (scopeKey: string) => `${prefix}${encodeURIComponent(scopeKey)}`;
+
+  const readRecord = async (scopeKey: string): Promise<HeadCasRecord | null> => {
+    const obj = await bucket.get(keyFor(scopeKey));
+    if (!obj) return null;
+    const text = await obj.text();
+    return parseR2HeadPayload(scopeKey, text, obj.etag);
+  };
+
+  return {
+    backendId: 'r2-conditional-cas',
+    capability: ':conditional-cas',
+    storageProfile: STORAGE_BACKEND_PROFILES['r2-conditional-cas'],
+
+    get: readRecord,
+
+    async compareAndSet(
+      scopeKey: string,
+      expectedHeadCid: string | null,
+      nextHeadCid: string,
+      expectedRecord?: HeadCasRecord | null,
+    ): Promise<HeadCasCompareAndSetResult> {
+      cidToBytes(nextHeadCid);
+      if (expectedHeadCid !== null) cidToBytes(expectedHeadCid);
+      const key = keyFor(scopeKey);
+
+      if (expectedHeadCid === null) {
+        const nextVersion = 1;
+        const payload = JSON.stringify({
+          schema: FOUNDRY_HEAD_POINTER_SCHEMA,
+          scopeKey,
+          headCid: nextHeadCid,
+          version: nextVersion,
+        });
+        const putResult = await bucket.put(key, payload, {
+          onlyIf: { etagDoesNotMatch: '*' },
+          httpMetadata: { contentType: 'application/json' },
+        });
+        if (!putResult) {
+          return { ok: false, current: await readRecord(scopeKey) };
+        }
+        return {
+          ok: true,
+          record: { scopeKey, headCid: nextHeadCid, version: nextVersion, etag: putResult.etag },
+        };
+      }
+
+      const baseline =
+        expectedRecord && expectedRecord.headCid === expectedHeadCid && expectedRecord.etag
+          ? expectedRecord
+          : await readRecord(scopeKey);
+
+      if (!baseline || baseline.headCid !== expectedHeadCid || !baseline.etag) {
+        return { ok: false, current: baseline ?? null };
+      }
+
+      const nextVersion = baseline.version + 1;
+      const payload = JSON.stringify({
+        schema: FOUNDRY_HEAD_POINTER_SCHEMA,
+        scopeKey,
+        headCid: nextHeadCid,
+        version: nextVersion,
+      });
+      const putResult = await bucket.put(key, payload, {
+        onlyIf: { etagMatches: baseline.etag },
+        httpMetadata: { contentType: 'application/json' },
+      });
+      if (!putResult) {
+        return { ok: false, current: await readRecord(scopeKey) };
+      }
+      return {
+        ok: true,
+        record: { scopeKey, headCid: nextHeadCid, version: nextVersion, etag: putResult.etag },
+      };
+    },
+  };
+}
+
+// ── Adapter 3: Pluggable Inga 2f+1 Quorum CAS Adapter ────────────────────────
+
+export interface IngaCasTransitionReceipt {
+  readonly scopeKey: string;
+  readonly expectedHeadCid: string | null;
+  readonly nextHeadCid: string;
+  readonly version: number;
+  readonly quorumSize: number;
+  readonly signaturesCount: number;
+  readonly digest: string;
+}
+
+export interface IngaHeadCasClient {
+  getHead(scopeKey: string): Promise<HeadCasRecord | null>;
+  compareAndSet(request: {
+    readonly scopeKey: string;
+    readonly expectedHeadCid: string | null;
+    readonly nextHeadCid: string;
+    readonly expectedVersion: number;
+  }): Promise<
+    | { readonly ok: true; readonly record: HeadCasRecord; readonly receipt: IngaCasTransitionReceipt }
+    | { readonly ok: false; readonly current: HeadCasRecord | null }
+  >;
+  verifyReceipt?(receipt: IngaCasTransitionReceipt): boolean | Promise<boolean>;
+}
+
+export function computeIngaTransitionDigest(
+  scopeKey: string,
+  expectedHeadCid: string | null,
+  nextHeadCid: string,
+  version: number,
+): string {
+  const bytes = encodeCanonicalDagCbor({
+    schema: 'yataverse.foundry.inga-cas-transition/v1',
+    scopeKey,
+    expectedHeadCid,
+    nextHeadCid,
+    version,
+  });
+  return bytesToHex(sha256Bytes(bytes));
+}
+
+export function createIngaHeadCas(client: IngaHeadCasClient): AyatoriHeadCasPort {
+  return {
+    backendId: 'inga-quorum-cas',
+    capability: ':conditional-cas',
+
+    async get(scopeKey: string): Promise<HeadCasRecord | null> {
+      const rec = await client.getHead(scopeKey);
+      if (!rec) return null;
+      cidToBytes(rec.headCid);
+      return { ...rec };
+    },
+
+    async compareAndSet(
+      scopeKey: string,
+      expectedHeadCid: string | null,
+      nextHeadCid: string,
+      expectedRecord?: HeadCasRecord | null,
+    ): Promise<HeadCasCompareAndSetResult> {
+      cidToBytes(nextHeadCid);
+      if (expectedHeadCid !== null) cidToBytes(expectedHeadCid);
+      const expectedVersion = expectedHeadCid === null ? 0 : (expectedRecord?.version ?? 0);
+
+      const response = await client.compareAndSet({
+        scopeKey,
+        expectedHeadCid,
+        nextHeadCid,
+        expectedVersion,
+      });
+
+      if (!response.ok) {
+        if (response.current) cidToBytes(response.current.headCid);
+        return { ok: false, current: response.current ? { ...response.current } : null };
+      }
+
+      const { record, receipt } = response;
+      const expectedDigest = computeIngaTransitionDigest(scopeKey, expectedHeadCid, nextHeadCid, receipt.version);
+      if (
+        receipt.scopeKey !== scopeKey ||
+        receipt.expectedHeadCid !== expectedHeadCid ||
+        receipt.nextHeadCid !== nextHeadCid ||
+        record.headCid !== nextHeadCid ||
+        record.version !== receipt.version ||
+        receipt.version <= expectedVersion ||
+        receipt.quorumSize < 1 ||
+        receipt.signaturesCount < receipt.quorumSize ||
+        receipt.digest !== expectedDigest
+      ) {
+        throw new SnapshotV2Error(
+          ':ayatori.foundry/invalid-cas-receipt',
+          `Inga quorum CAS transition receipt verification failed for ${scopeKey}`,
+        );
+      }
+
+      if (client.verifyReceipt) {
+        const verified = await client.verifyReceipt(receipt);
+        if (!verified) {
+          throw new SnapshotV2Error(
+            ':ayatori.foundry/invalid-cas-receipt',
+            `Inga quorum CAS cryptographic receipt verification rejected for ${scopeKey}`,
+          );
+        }
+      }
+
+      return {
+        ok: true,
+        record: { ...record, receiptDigest: receipt.digest },
+      };
+    },
+  };
+}
