@@ -73,16 +73,31 @@ test('official SDK decrypts one authorized CipherText cell on loopback and redac
   const server = await startOsdkServer({ models: [model], token, cipherDecryption: { authority, principal },
     initialGraph: { modelId: model.id, links: [], rows: { [type]: [{ itemId: 'é/read', secure: ciphertext }, { itemId: 'empty' }] } } });
   t.after(() => server.close());
-  const client = createPlatformClient(server.url, async () => token);
+  const statuses: number[] = [];
+  const client = createPlatformClient(server.url, async () => token, undefined, async (input, init) => {
+    const result = await fetch(input, init);
+    statuses.push(result.status);
+    return result;
+  });
   const read = (id = 'é/read') => decrypt(client, model.rid, type, id, 'secure');
   await assert.rejects(read('empty'), { statusCode: 404, errorName: 'CipherTextNotFound' });
   assert.equal(calls, 0);
   assert.deepEqual(await read(), { plaintext });
   response = () => Response.json({ internal: 'private' }, { status: 403 });
   await assert.rejects(read(), { statusCode: 403, errorName: 'DecryptCipherTextPermissionDenied' });
+  assert.deepEqual(statuses, [404, 200, 403]);
+  assert.equal(calls, 2);
+  // The pinned @osdk/shared.net.fetch 1.13.0 makes three retries on 503.
+  // Count actual HTTP attempts separately from calls to the key holder.
+  statuses.length = 0;
   response = () => Response.json({ plaintext: 'a'.repeat(128 * 1024) });
   await assert.rejects(read(), { statusCode: 503, errorName: 'CipherAuthorityUnavailable' });
+  assert.deepEqual(statuses, [503, 503, 503, 503]);
+  assert.equal(calls, 2 + statuses.length);
+  const beforeRedirect = calls;
+  statuses.length = 0;
   response = () => Response.redirect('https://other.invalid/');
   await assert.rejects(read(), { statusCode: 503, errorName: 'CipherAuthorityUnavailable' });
-  assert.equal(calls, 4);
+  assert.deepEqual(statuses, [503, 503, 503, 503]);
+  assert.equal(calls - beforeRedirect, statuses.length);
 });
