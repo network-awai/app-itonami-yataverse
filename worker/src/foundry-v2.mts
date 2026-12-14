@@ -45,7 +45,7 @@ import { browserAccessIsActive, FOUNDRY_OAUTH_ISSUER } from './foundry-oauth-tok
 import { restrictedOperationGrant, usesRestrictedScopes } from './foundry-restricted-apps.mts';
 import type { ObjectQueryOperation } from './foundry-aip-studio-object-query.mts';
 import { resolveStudioFunction, type FunctionLocator } from './foundry-aip-studio-functions.mts';
-import { aipStudioOperation, aipStudioRoute, aipStudioScope, serveAipStudio } from './foundry-aip-studio.mts';
+import { aipStudioAllowedMethods, aipStudioOperation, aipStudioRoute, aipStudioScope, serveAipStudio } from './foundry-aip-studio.mts';
 import { ADMIN_READ_SCOPE } from './foundry-admin-view.mts';
 import { CHAT_COMPLETIONS_PATH, EMBEDDINGS_PATH, isLmsPath, LMS_EXECUTE_SCOPE, LMS_PERMISSION_DENIED,
   LMS_REQUEST_HEADERS, serveChatCompletion, serveEmbeddings } from './foundry-chat-completions.mts';
@@ -310,7 +310,9 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     const adminMarking = adminMarkingRoute(url.pathname);
     const adminOrganization = adminOrganizationRoute(url.pathname);
     const adminEnrollmentAuth = adminEnrollmentAuthRoute(url.pathname);
+    const studio = aipStudioRoute(url.pathname, requested ?? 'GET');
     const methods = developer ? websiteMethod(developer.kind) : (lms || languageModel) ? 'POST'
+      : studio ? aipStudioAllowedMethods(studio).join(', ')
       : adminUsersGroups ? adminUsersGroupsAllowedMethods(adminUsersGroups).join(', ')
       : adminMarking ? adminMarkingsAllowedMethods(adminMarking).join(', ')
       : adminOrganization ? adminOrganizationsAllowedMethods(adminOrganization).join(', ')
@@ -466,7 +468,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = historyRoute || cipherEncryption || lms || languageModel || datasetSchemaBatch || selectiveMetadata || batchLinks || objectBatch || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || startTransform || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
-  const methods = developer ? [websiteMethod(developer.kind)] : studio ? [studio.method] : mediaUpload ? [clearingMedia ? 'DELETE' : propertyUpload || managedMedia ? 'POST' : 'PUT'] : publicationRoute ? ['GET', 'PUT']
+  const methods = developer ? [websiteMethod(developer.kind)] : studio ? [...aipStudioAllowedMethods(studio)] : mediaUpload ? [clearingMedia ? 'DELETE' : propertyUpload || managedMedia ? 'POST' : 'PUT'] : publicationRoute ? ['GET', 'PUT']
     : adminUser ? [...adminUsersGroupsAllowedMethods(adminUser)]
     : adminMarking ? [...adminMarkingsAllowedMethods(adminMarking)]
     : adminOrganization ? [...adminOrganizationsAllowedMethods(adminOrganization)]

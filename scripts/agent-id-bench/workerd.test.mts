@@ -141,6 +141,20 @@ import {
   createDeterministicOpenAiProxyBackend,
 } from '../../src/osdk/llm-openai-proxy.mts';
 import {
+  AIP_AGENTS_ROOT,
+  STUDIO_READ_SCOPE,
+  STUDIO_WRITE_SCOPE,
+} from '../../src/osdk/aip-agents.mts';
+import {
+  AIP_AGENTS_CLIENT_ID,
+  AIP_AGENTS_ISSUER,
+  AIP_PRIMARY_AGENT_RID,
+  AIP_READONLY_AGENT_RID,
+  AIP_SECONDARY_AGENT_RID,
+  assertAipAgentsCatalogSessionsClients,
+  buildAipAgentsCatalogFixture,
+} from '../../test/foundry/aip-agents-catalog-sessions.mts';
+import {
   ASYNC_SQL_LAB_BRANCH,
   ASYNC_SQL_MEASUREMENT_ROWS,
   assertAsyncSqlClients,
@@ -171,7 +185,6 @@ import { assertPrivateScenario, createScenarioRevisionFixture, editScenarioFixtu
 import { DEFAULT_LIMITS } from '../../worker/src/agent-identity.mts';
 import { child as stagedChild, functionBranchRid, setLabel as stagedSetLabel, staged, stagedSnapshot, sqlFunctions as stagedSqlFunctions } from '../../test/foundry/worker-staged-fixture.mts';
 
-const now = Date.now();
 const many = (n, f) => Promise.all(Array.from({ length: n }, (_, i) => f(i)));
 
 async function readRevision(coordinator) {
@@ -2725,7 +2738,7 @@ test('Media Transforms (3) + LLM OpenAI Proxy (2) parity across 3 official OSDK 
           headers: Object.fromEntries(request.headers),
           ...(body !== undefined ? { body } : {}),
         });
-        return new Response(await res.arrayBuffer(), {
+        return new Response(res.status === 204 ? null : await res.arrayBuffer(), {
           status: res.status,
           headers: Object.fromEntries(res.headers),
         });
@@ -2924,6 +2937,259 @@ test('Media Transforms (3) + LLM OpenAI Proxy (2) enforce OAuth scopes, ACLs, is
     body: JSON.stringify({ model: PROXY_EMBEDDING_MODEL, input: 'authorized' }),
   });
   assert.equal(embedWithAttribution.status, 200);
+  assert.equal(unexpectedOutbound, 0);
+});
+
+test('AIP Agents 1/2 (8 ops: catalog, versions, session CRUD & listing) contract matches across three official TypeScript clients on workerd', { timeout: 45000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const base = 'https://yataverse.com';
+  const jwks = JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'aip-agents-parity' }] });
+  const scope = `${STUDIO_READ_SCOPE} ${STUDIO_WRITE_SCOPE}`;
+  let unexpectedOutbound = 0;
+
+  await assertAipAgentsCatalogSessionsClients(t, async version => {
+    const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'aip-agents-workerd-'));
+    const coordKey = randomBytes(32).toString('base64url');
+    const sessionKey = randomBytes(32).toString('base64url');
+    const coordinator = await startFunctionExecutionCoordinator({ directory, key: coordKey });
+    const subject = `aip-agents-parity-${version}`;
+    const b2 = fakeB2();
+    const { mf } = await start(
+      {
+        FOUNDRY_OAUTH_JWKS: jwks,
+        FOUNDRY_EXECUTION_COORDINATOR_URL: 'https://aip-studio-node.yataverse.test',
+        FOUNDRY_EXECUTION_COORDINATOR_KEY: coordKey,
+        FOUNDRY_AIP_STUDIO_SESSION_KEY: sessionKey,
+        FOUNDRY_AIP_STUDIO_AGENTS: JSON.stringify(buildAipAgentsCatalogFixture([subject])),
+      },
+      {
+        ...b2,
+        outbound: async req => {
+          const url = new URL(req.url);
+          if (url.hostname === 'aip-studio-node.yataverse.test') {
+            return fetch(new URL(url.pathname, coordinator.url), {
+              method: req.method,
+              headers: req.headers,
+              body: await req.arrayBuffer(),
+            });
+          }
+          unexpectedOutbound++;
+          throw new Error('Unexpected external egress during offline AIP Agents 1/2 test: ' + req.url);
+        },
+      },
+    );
+    const token = await new SignJWT({ scope, client_id: AIP_AGENTS_CLIENT_ID })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'aip-agents-parity' })
+      .setIssuer(AIP_AGENTS_ISSUER)
+      .setAudience(base)
+      .setSubject(subject)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+    return {
+      base,
+      token,
+      transport: async (input, init) => {
+        const request = new Request(input, init);
+        const body = request.method === 'GET' || request.method === 'HEAD'
+          ? undefined
+          : new Uint8Array(await request.arrayBuffer());
+        const res = await mf.dispatchFetch(request.url, {
+          method: request.method,
+          headers: Object.fromEntries(request.headers),
+          ...(body !== undefined ? { body } : {}),
+        });
+        return new Response(res.status === 204 ? null : await res.arrayBuffer(), {
+          status: res.status,
+          headers: Object.fromEntries(res.headers),
+        });
+      },
+      close: async () => {
+        await mf.dispose();
+        await coordinator.close();
+        await rm(directory, { recursive: true, force: true });
+      },
+    };
+  });
+  assert.equal(unexpectedOutbound, 0);
+});
+
+test('AIP Agents 1/2 (8 ops) enforce OAuth scopes, restricted client grants, cross-principal isolation, CORS and zero egress on workerd', { timeout: 30000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const base = 'https://yataverse.com';
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'aip-agents-sec-'));
+  const coordKey = randomBytes(32).toString('base64url');
+  const sessionKey = randomBytes(32).toString('base64url');
+  const coordinator = await startFunctionExecutionCoordinator({ directory, key: coordKey });
+  let unexpectedOutbound = 0;
+
+  const issue = (subject: string, scope: string, extra: Record<string, unknown> = {}, clientId = AIP_AGENTS_CLIENT_ID) =>
+    new SignJWT({ scope, client_id: clientId, ...extra })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'aip-agents-sec' })
+      .setIssuer(AIP_AGENTS_ISSUER)
+      .setAudience(base)
+      .setSubject(subject)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+
+  const restrictedClient = 'restricted-aip-app';
+  const catalog = buildAipAgentsCatalogFixture(['owner-a', 'owner-b']).map(entry => ({
+    ...entry,
+    readers: [...entry.readers, { issuer: AIP_AGENTS_ISSUER, subject: restrictedClient, clientId: restrictedClient }],
+    writers: entry.rid === AIP_READONLY_AGENT_RID
+      ? entry.writers
+      : [...entry.writers, { issuer: AIP_AGENTS_ISSUER, subject: restrictedClient, clientId: restrictedClient }],
+  }));
+
+  const b2 = fakeB2();
+  const { mf } = await start(
+    {
+      FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'aip-agents-sec' }] }),
+      FOUNDRY_EXECUTION_COORDINATOR_URL: 'https://aip-studio-sec.yataverse.test',
+      FOUNDRY_EXECUTION_COORDINATOR_KEY: coordKey,
+      FOUNDRY_AIP_STUDIO_SESSION_KEY: sessionKey,
+      FOUNDRY_AIP_STUDIO_AGENTS: JSON.stringify(catalog),
+      FOUNDRY_RESTRICTED_CLIENT_OPERATIONS: JSON.stringify([
+        {
+          clientId: restrictedClient,
+          operations: [
+            { method: 'GET', path: `${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}` },
+            { method: 'GET', path: `${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/agentVersions` },
+            { method: 'GET', path: `${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/agentVersions/{agentVersionString}` },
+            { method: 'POST', path: `${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/sessions` },
+            { method: 'GET', path: `${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/sessions/{sessionRid}` },
+          ],
+        },
+      ]),
+    },
+    {
+      ...b2,
+      outbound: async req => {
+        const url = new URL(req.url);
+        if (url.hostname === 'aip-studio-sec.yataverse.test') {
+          return fetch(new URL(url.pathname, coordinator.url), {
+            method: req.method,
+            headers: req.headers,
+            body: await req.arrayBuffer(),
+          });
+        }
+        unexpectedOutbound++;
+        throw new Error('Unexpected external egress during AIP Agents security test: ' + req.url);
+      },
+    },
+  );
+  t.after(async () => {
+    await mf.dispose();
+    await coordinator.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  const [ownerA, ownerB, readOnlyScope, writeOnlyScope, restrictedToken] = await Promise.all([
+    issue('owner-a', `${STUDIO_READ_SCOPE} ${STUDIO_WRITE_SCOPE}`),
+    issue('owner-b', `${STUDIO_READ_SCOPE} ${STUDIO_WRITE_SCOPE}`),
+    issue('owner-a', STUDIO_READ_SCOPE),
+    issue('owner-a', STUDIO_WRITE_SCOPE),
+    issue(restrictedClient, 'api:use-aip-agents-read api:use-aip-agents-write', { client_mode: 'restricted' }, restrictedClient),
+  ]);
+
+  // 1. OAuth scope checks
+  const readAllDenied = await mf.dispatchFetch(`${base}${AIP_AGENTS_ROOT}/allSessions?preview=true`, {
+    headers: { authorization: 'Bearer ' + readOnlyScope },
+  });
+  assert.equal(readAllDenied.status, 403);
+  assert.match(readAllDenied.headers.get('www-authenticate') ?? '', /scope="api:aip-agents-write"/);
+
+  const createDenied = await mf.dispatchFetch(`${base}${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/sessions?preview=true`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + readOnlyScope, 'content-type': 'application/json' },
+    body: '{}',
+  });
+  assert.equal(createDenied.status, 403);
+  assert.match(createDenied.headers.get('www-authenticate') ?? '', /scope="api:aip-agents-write"/);
+
+  const getDenied = await mf.dispatchFetch(`${base}${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}?preview=true`, {
+    headers: { authorization: 'Bearer ' + writeOnlyScope },
+  });
+  assert.equal(getDenied.status, 403);
+  assert.match(getDenied.headers.get('www-authenticate') ?? '', /scope="api:aip-agents-read"/);
+
+  // 2. Cross-principal isolation (sessions + pageTokens)
+  const created = await (await mf.dispatchFetch(`${base}${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/sessions?preview=true`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + ownerA, 'content-type': 'application/json' },
+    body: '{}',
+  })).json();
+  await new Promise(resolve => setTimeout(resolve, 5));
+  await mf.dispatchFetch(`${base}${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/sessions?preview=true`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + ownerA, 'content-type': 'application/json' },
+    body: '{}',
+  });
+  const pageA = await (await mf.dispatchFetch(`${base}${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/sessions?preview=true&pageSize=1`, {
+    headers: { authorization: 'Bearer ' + ownerA },
+  })).json();
+  assert.ok(pageA.nextPageToken);
+
+  assert.equal((await mf.dispatchFetch(`${base}${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/sessions/${created.rid}?preview=true`, {
+    headers: { authorization: 'Bearer ' + ownerB },
+  })).status, 404);
+  const crossPage = await mf.dispatchFetch(
+    `${base}${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/sessions?preview=true&pageToken=${encodeURIComponent(pageA.nextPageToken)}`,
+    { headers: { authorization: 'Bearer ' + ownerB } },
+  );
+  assert.equal(crossPage.status, 400);
+  assert.equal((await crossPage.json()).errorName, 'InvalidPageToken');
+
+  // 3. Restricted client operation grants (allowed ops succeed; ungranted ops denied 403 ApiUsageDenied)
+  assert.equal((await mf.dispatchFetch(`${base}${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}?preview=true`, {
+    headers: { authorization: 'Bearer ' + restrictedToken },
+  })).status, 200);
+  assert.equal((await mf.dispatchFetch(`${base}${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/agentVersions/2.0?preview=true`, {
+    headers: { authorization: 'Bearer ' + restrictedToken },
+  })).status, 200);
+  const restrictedSession = await (await mf.dispatchFetch(`${base}${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/sessions?preview=true`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + restrictedToken, 'content-type': 'application/json' },
+    body: '{}',
+  })).json();
+  assert.equal((await mf.dispatchFetch(`${base}${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/sessions/${restrictedSession.rid}?preview=true`, {
+    headers: { authorization: 'Bearer ' + restrictedToken },
+  })).status, 200);
+  // DELETE and allSessions and secondary agent were NOT granted to restrictedClient
+  const restrictedDelete = await mf.dispatchFetch(`${base}${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/sessions/${restrictedSession.rid}?preview=true`, {
+    method: 'DELETE',
+    headers: { authorization: 'Bearer ' + restrictedToken },
+  });
+  assert.equal(restrictedDelete.status, 403);
+  assert.equal((await restrictedDelete.json()).errorName, 'ApiUsageDenied');
+  const restrictedSecondary = await mf.dispatchFetch(`${base}${AIP_AGENTS_ROOT}/${AIP_SECONDARY_AGENT_RID}?preview=true`, {
+    headers: { authorization: 'Bearer ' + restrictedToken },
+  });
+  assert.equal(restrictedSecondary.status, 403);
+  assert.equal((await restrictedSecondary.json()).errorName, 'ApiUsageDenied');
+
+  // 4. CORS preflight exact methods
+  for (const [path, reqMethod, expectedAllow] of [
+    [`${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}`, 'GET', 'GET'],
+    [`${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/agentVersions`, 'GET', 'GET'],
+    [`${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/agentVersions/2.0`, 'GET', 'GET'],
+    [`${AIP_AGENTS_ROOT}/allSessions`, 'GET', 'GET'],
+    [`${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/sessions`, 'POST', 'GET, POST'],
+    [`${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/sessions/${created.rid}`, 'DELETE', 'GET, DELETE'],
+  ] as const) {
+    const preflight = await mf.dispatchFetch(base + path, {
+      method: 'OPTIONS',
+      headers: {
+        origin: 'http://localhost:5173',
+        'access-control-request-method': reqMethod,
+        'access-control-request-headers': 'authorization, content-type',
+      },
+    });
+    assert.equal(preflight.status, 204, `OPTIONS ${path}`);
+    assert.equal(preflight.headers.get('access-control-allow-methods'), expectedAllow);
+  }
+
   assert.equal(unexpectedOutbound, 0);
 });
 
@@ -8079,7 +8345,8 @@ test('official SDK reads and streams time series across approved Worker CAR publ
   const type = { type: 'object', apiName: 'Instrument' } as const;
   const id = 'station/42';
   const day = 86_400_000;
-  const stamp = (offset: number) => new Date(now + offset).toISOString();
+  const baseNow = Date.now();
+  const stamp = (offset: number) => new Date(baseNow + offset).toISOString();
   const points = [
     { time: stamp(-2 * day), value: 10 },
     { time: stamp(-day / 2), value: 20 },
@@ -8433,9 +8700,13 @@ test('official Platform SDK aggregates approved Worker time series', async (t) =
 test('concurrent nonce issuance: every nonce distinct, the service-wide cap exact', async () => {
   const w = await start();
   try {
+    // Capture wall-clock time inside the test rather than at module load so
+    // nonces never arm an already-expired workerd SQLite alarm (NONCE_TTL_S = 180s)
+    // on slow CI runners that run earlier tests for >3 minutes.
+    const issuedAt = Date.now();
     const limits = { ...DEFAULT_LIMITS, nonceAll: 120 };
     const before = (await w.get('/bench/usage')).rowsWritten;   // the table is created on first use
-    const r = await many(300, () => w.post('/bench/issue', { nowMs: now, limits }));
+    const r = await many(300, () => w.post('/bench/issue', { nowMs: issuedAt, limits }));
     const ok = r.filter((x) => x.nonce);
     assert.equal(ok.length, 120);
     assert.equal(new Set(ok.map((x) => x.nonce)).size, 120);
@@ -8447,8 +8718,10 @@ test('concurrent nonce issuance: every nonce distinct, the service-wide cap exac
 test('concurrent consumption of one nonce: exactly one succeeds', async () => {
   const w = await start();
   try {
-    const { nonce } = await w.post('/bench/issue', { nowMs: now, limits: DEFAULT_LIMITS });
-    const r = await many(200, () => w.post('/bench/consume', { nonce, nowMs: now }));
+    // Fresh timestamp avoids overdue alarm deletion before concurrent consume.
+    const issuedAt = Date.now();
+    const { nonce } = await w.post('/bench/issue', { nowMs: issuedAt, limits: DEFAULT_LIMITS });
+    const r = await many(200, () => w.post('/bench/consume', { nonce, nowMs: issuedAt }));
     assert.equal(r.filter((x) => x === true).length, 1);
   } finally { await w.mf.dispose(); }
 });
@@ -8456,8 +8729,9 @@ test('concurrent consumption of one nonce: exactly one succeeds', async () => {
 test('network cap under concurrency: many IDs from one network stop exactly at the cap', async () => {
   const w = await start();
   try {
+    const chargedAt = Date.now();
     const limits = { ...DEFAULT_LIMITS, netWrites: 40 };
-    const r = await many(400, (i) => w.post('/bench/charge', { requesterHex: `id${i}`, netHex: 'net-a', bytes: 100, nowMs: now, limits }));
+    const r = await many(400, (i) => w.post('/bench/charge', { requesterHex: `id${i}`, netHex: 'net-a', bytes: 100, nowMs: chargedAt, limits }));
     assert.equal(r.filter((x) => x.ok).length, 40);
     assert.ok(r.filter((x) => !x.ok).every((x) => x.reason === 'free-quota-exhausted-net'));
   } finally { await w.mf.dispose(); }
@@ -8485,7 +8759,7 @@ test('global cap under concurrency: many IDs and networks stop exactly at the ca
 test('nonce sweep (Dev 6224993701 item 3): rows read per alarm are the nonces it deletes plus a fixed few, whatever else is stored', async () => {
   const w = await start();
   try {
-    const DAY = 86_400_000; const day0 = Math.floor(now / DAY) * DAY + DAY;
+    const DAY = 86_400_000; const day0 = Math.floor(Date.now() / DAY) * DAY + DAY;
     const limits = { ...DEFAULT_LIMITS, nonceAll: 1e9, allWrites: 1e9, allBytes: 1e15, netWrites: 1e9, netBytes: 1e15 };
     await w.post('/bench/charge-many', { list: Array.from({ length: 2000 }, (_, i) => ({ requesterHex: `i${i}`, netHex: `n${i}`, bytes: 1, nowMs: day0 + i, limits })) });
     await w.post('/bench/issue-many', { times: Array.from({ length: 300 }, (_, i) => day0 + 60_000 + i * 7_000), limits });

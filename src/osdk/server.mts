@@ -63,6 +63,14 @@ import {
   type LanguageModelsConfig,
 } from './language-models.mts';
 import {
+  aipAgentsCatalogSessionRoute,
+  aipStudioAllowedMethods,
+  aipStudioScope,
+  createMemoryAipAgentsSessionStore,
+  handleAipAgentsCatalogSessionRequest,
+  type AipAgentsConfig,
+} from './aip-agents.mts';
+import {
   EMBEDDINGS_PATH,
   isLmsPath,
   LMS_REQUEST_HEADERS,
@@ -161,6 +169,8 @@ export interface OsdkServerOptions {
   languageModels?: LanguageModelsConfig;
   /** Optional Foundry LLM OpenAI Proxy (/api/v2/llm/proxy/openai/v1/{chat/completions,embeddings}) configuration. */
   llmProxy?: LlmProxyConfig;
+  /** Optional AIP Agents v2 catalog & sessions (/api/v2/aipAgents/agents/...) configuration. Ignored in resident mode. */
+  aipAgents?: AipAgentsConfig;
   /** Optional offline Admin v2 Users/Groups directory for local parity. Ignored in resident mode. */
   adminDirectory?: AdminDirectoryConfig;
   /** Explicitly published SDKs visible to the full server's bearer. Ignored in resident mode. */
@@ -323,6 +333,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   }
   const adminUsersGroupsStore = options.profile !== 'resident' && options.adminDirectory
     ? createAdminUsersGroupsStore(options.adminDirectory) : undefined;
+  const aipAgentsNow = options.aipAgents?.now ?? (() => new Date());
+  const aipAgentsStore = options.profile !== 'resident'
+    ? (options.aipAgents?.store ?? createMemoryAipAgentsSessionStore(aipAgentsNow)) : undefined;
   const devModeMemoryStore = createMemoryWebsiteStore<DevModeState>();
   const sdk = options.profile !== 'resident' && options.sdkPackages
     ? sdkCatalog(options.sdkPackages, new Set(options.models.map(model => model.rid))) : undefined;
@@ -2004,6 +2017,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         ? String(request.headers['access-control-request-method'] ?? 'GET') : request.method);
       const languageModel = options.profile !== 'resident' ? languageModelRoute(pathname) : undefined;
       const lms = options.profile !== 'resident' && isLmsPath(pathname);
+      const aipAgents = options.profile !== 'resident'
+        ? aipAgentsCatalogSessionRoute(pathname, request.method === 'OPTIONS'
+          ? String(request.headers['access-control-request-method'] ?? 'GET') : (request.method ?? 'GET'))
+        : undefined;
       const mediaTransform = options.profile !== 'resident' ? mediaTransformRoute(pathname) : undefined;
       const adminUsersGroups = options.profile !== 'resident' && adminUsersGroupsStore
         ? adminUsersGroupsRoute(pathname) : undefined;
@@ -2027,6 +2044,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             : media && url.pathname === '/api/v2/mediasets/media/upload' ? 'PUT'
             : developer ? websiteMethod(developer.kind)
             : (lms || languageModel) ? 'POST'
+            : aipAgents ? aipStudioAllowedMethods(aipAgents).join(', ')
             : adminUsersGroups ? adminUsersGroupsAllowedMethods(adminUsersGroups).join(', ')
             : adminMarkings ? adminMarkingsAllowedMethods(adminMarkings).join(', ')
             : adminOrganizations ? adminOrganizationsAllowedMethods(adminOrganizations).join(', ')
@@ -2055,7 +2073,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
       const token = bearer(request);
       const execution = token ? stagedCredentials.get(token) : undefined;
-      if (!tokenMatches(expected, token) && (!execution || origin !== undefined || conjure || lookup || developer || lms || languageModel || adminUsersGroups || adminMarkings || adminOrganizations || adminEnrollmentAuth)) {
+      if (!tokenMatches(expected, token) && (!execution || origin !== undefined || conjure || lookup || developer || lms || languageModel || aipAgents || adminUsersGroups || adminMarkings || adminOrganizations || adminEnrollmentAuth)) {
         const publicApi = pathname.startsWith('/api/v2/');
         const errorName = publicApi && request.headers.authorization !== undefined
           ? 'Default:Unauthorized' : 'MissingCredentials';
@@ -2232,6 +2250,81 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             return Buffer.concat(chunks);
           },
         }, adminUsersGroupsStore);
+        if (result.kind === 'empty') {
+          status = 204;
+          response.writeHead(204, { ...cors, 'cache-control': 'no-store' });
+          response.end();
+        } else {
+          send(200, result.body as Json);
+        }
+        return;
+      }
+      if (aipAgents && aipAgentsStore) {
+        const allowedMethods = aipStudioAllowedMethods(aipAgents);
+        if (!allowedMethods.includes(request.method ?? '')) {
+          status = 405;
+          response.writeHead(405, {
+            'content-type': 'application/json',
+            'cache-control': 'no-store',
+            'x-content-type-options': 'nosniff',
+            allow: allowedMethods.join(', '),
+            ...cors,
+          });
+          response.end(JSON.stringify({
+            errorCode: 'METHOD_NOT_ALLOWED',
+            errorName: 'MethodNotAllowed',
+            errorDescription: actionConflictDescription('MethodNotAllowed'),
+            errorInstanceId: randomUUID(),
+            parameters: {},
+          }));
+          return;
+        }
+        const requiredScope = aipStudioScope(aipAgents);
+        if (options.aipAgents?.scopes && !options.aipAgents.scopes.includes(requiredScope)) {
+          status = 403;
+          response.writeHead(403, {
+            'content-type': 'application/json',
+            'cache-control': 'no-store',
+            'x-content-type-options': 'nosniff',
+            'www-authenticate': `Bearer error="insufficient_scope", scope="${requiredScope}"`,
+            ...cors,
+          });
+          response.end(JSON.stringify({
+            errorCode: 'PERMISSION_DENIED',
+            errorName: 'PermissionDenied',
+            errorDescription: actionConflictDescription('PermissionDenied'),
+            errorInstanceId: randomUUID(),
+            parameters: {},
+          }));
+          return;
+        }
+        const readCapped = async (cap: number): Promise<Uint8Array | null> => {
+          if (Number(request.headers['content-length']) > cap) {
+            request.resume();
+            return null;
+          }
+          let size = 0;
+          const chunks: Buffer[] = [];
+          for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+            size += chunk.length;
+            if (size > cap) {
+              request.resume();
+              return null;
+            }
+            chunks.push(chunk);
+          }
+          return Uint8Array.from(Buffer.concat(chunks, size));
+        };
+        const principal = options.aipAgents?.principal ?? { issuer: '', subject: '' };
+        const result = await handleAipAgentsCatalogSessionRequest(
+          aipAgents,
+          url,
+          readCapped,
+          principal,
+          options.aipAgents?.agents,
+          aipAgentsStore,
+          aipAgentsNow,
+        );
         if (result.kind === 'empty') {
           status = 204;
           response.writeHead(204, { ...cors, 'cache-control': 'no-store' });

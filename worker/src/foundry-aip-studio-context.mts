@@ -1,4 +1,5 @@
 import { executeQueryFunction, isAsyncQuery, type HostedQueryRegistry } from '../../src/osdk/async-query.mts';
+import { isStudioRecord, studioConfigError, studioParameterDefinitions, type StudioParameter } from '../../src/osdk/aip-agents.mts';
 import { StoreError } from '../../src/osdk/store.mts';
 import { supportsObjectSet } from '../../src/osdk/object-set-validation.mts';
 import { studioObjectContexts, validObjectOverride, type ContextIdentity, type ObjectContext,
@@ -6,13 +7,13 @@ import { studioObjectContexts, validObjectOverride, type ContextIdentity, type O
 
 import type { PlannedVariable } from './foundry-aip-studio-variables.mts';
 
+export { isStudioRecord, studioConfigError, studioParameterDefinitions, type StudioParameter };
+
 export type ContextFunction = { apiName: string; functionRid: string; functionVersion: string; outputParameter?: string };
 export type FunctionContext = { functionRid: string; functionVersion: string; retrievedPrompt: string };
 export type StudioContexts = { objectContexts: ObjectContext[]; functionRetrievedContexts: FunctionContext[] };
 export type StudioContextConfig = { contextFunctions?: ContextFunction[]; objectSources?: ObjectSource[];
   parameters?: Record<string, StudioParameter> };
-export type StudioParameter = { parameterType: { type: 'string'; defaultValue?: string }
-  | { type: 'objectSet'; expectedObjectTypes: string[] }; access: 'READ_ONLY' | 'READ_WRITE'; description?: string };
 export type StudioInputs = Record<string, { type: 'string'; value: string } | ObjectSetInput>;
 type Sources = { registry?: HostedQueryRegistry; allows: (rid: string) => boolean;
   principal: Readonly<{ issuer: string; subject: string; clientId?: string }>; openObjects: OpenObjectAccess };
@@ -23,33 +24,7 @@ const apiName = /^[A-Za-z_][A-Za-z0-9_-]{0,127}$/;
 const sameLocator = (a: Pick<ContextFunction, 'functionRid' | 'functionVersion'>,
   b: Pick<ContextFunction, 'functionRid' | 'functionVersion'>) =>
   a.functionRid === b.functionRid && a.functionVersion === b.functionVersion;
-export const studioConfigError = () => new StoreError(503, 'UNAVAILABLE', 'AipStudioUnavailable');
 const invalid = (field: string) => new StoreError(400, 'INVALID_ARGUMENT', 'InvalidArgument', { field });
-
-export function isStudioRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-export function studioParameterDefinitions(configured: Record<string, StudioParameter> | undefined): Record<string, StudioParameter> {
-  if (configured === undefined) return {};
-  if (!isStudioRecord(configured)) throw studioConfigError();
-  return Object.fromEntries(Object.entries(configured).map(([name, parameter]) => {
-    if (!apiName.test(name) || (parameter?.access !== 'READ_ONLY' && parameter?.access !== 'READ_WRITE')
-        || (parameter.description !== undefined && typeof parameter.description !== 'string')) throw studioConfigError();
-    const type = parameter.parameterType;
-    let parameterType: StudioParameter['parameterType'];
-    if (type?.type === 'string' && (type.defaultValue === undefined
-        || (typeof type.defaultValue === 'string' && type.defaultValue.length <= maxPrompt))) {
-      parameterType = type.defaultValue === undefined ? { type: type.type } : { type: type.type, defaultValue: type.defaultValue };
-    } else if (type?.type === 'objectSet' && Array.isArray(type.expectedObjectTypes) && type.expectedObjectTypes.length
-        && type.expectedObjectTypes.length <= 16 && new Set(type.expectedObjectTypes).size === type.expectedObjectTypes.length
-        && type.expectedObjectTypes.every(name => typeof name === 'string' && apiName.test(name))) {
-      parameterType = { type: type.type, expectedObjectTypes: type.expectedObjectTypes };
-    } else throw studioConfigError();
-    return [name, { parameterType, access: parameter.access,
-      ...(parameter.description === undefined ? {} : { description: parameter.description }) }];
-  }));
-}
 
 export function studioParameterInputs(raw: unknown, configured: Record<string, StudioParameter> | undefined,
   identity: ContextIdentity): StudioInputs {
