@@ -57,7 +57,7 @@ import {
 import { isInterfaceLinkRule } from './interface-link-actions.mts';
 import { StagedOntologyTransaction, planDirectedLink, type LinkEdit } from './staged-transaction.mts';
 import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
-import { metadataOptions, metadataSelection, outgoingLinkBatch, ontologyFullMetadata, selectedQueryMetadata } from './ontology-metadata.mts';
+import { metadataOptions, metadataSelection, objectBatchRoute, objectMetadataBatch, outgoingLinkBatch, ontologyFullMetadata, selectedQueryMetadata } from './ontology-metadata.mts';
 import { fullMetadata, linkTypeSide, objectNotFoundParameters, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
 import { selection, loadObjectsPage, loadBulkObjectLinks, loadObjectLinksPage, objectListingQuery, parseBulkObjectLinks, validatePageOptions } from './object-set-reads.mts';
 import { localSnapshotPages, projectSnapshotRows, readSnapshotPage, wantsSnapshotPage } from './object-set-snapshot.mts';
@@ -850,9 +850,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (transaction && (parts[0] !== 'ontologies' || !parts[1] || parts[1] === 'attachments' || scenarioQuery || branchQuery)) {
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     }
+    const objectBatch = parts[0] === 'ontologies' && parts[2] === 'objectTypes' && parts.length === 4
+      ? objectBatchRoute(method, parts[3]) : undefined;
     const metadataOrQueryBranch = parts[0] === 'ontologies' && (
       (method === 'GET' && (['queryTypes', 'objectTypes', 'interfaceTypes'].includes(parts[2]) || (parts.length === 3 && parts[2] === 'fullMetadata')))
-      || actionMetadata?.method === method || queryCatalog?.method === method
+      || objectBatch || actionMetadata?.method === method || queryCatalog?.method === method
       || (method === 'POST' && ((parts.length === 3 && parts[2] === 'metadata')
         || (parts.length === 4 && parts[2] === 'outgoingLinkTypes' && parts[3] === 'getByRidBatch')
         || (parts.length === 5 && parts[2] === 'queries' && parts[4] === 'execute'))));
@@ -1232,6 +1234,12 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const queries = selectedQueryMetadata(requested.queryTypes, queryTypeLookup(sources));
       return [200, ontologyFullMetadata(ontology, model, view.interfaces,
         { actions: requested.includeActionTypeFullMetadata, datasources: true }, { queries }, requested)];
+    }
+    if (objectBatch) {
+      branchOverlay(branchQuery ?? undefined);
+      const input = await readJson(request);
+      refreshScope();
+      return [200, objectMetadataBatch(model, view.interfaces, objectBatch, url, input)];
     }
     if (collection === 'objectTypes' && get) {
       branchOverlay(branchQuery ?? undefined);

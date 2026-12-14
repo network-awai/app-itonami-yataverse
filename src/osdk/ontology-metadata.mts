@@ -4,7 +4,7 @@ import { interfaceMetadata, type InterfaceScope } from './interface-sets.mts';
 import type { OntologyModel } from './model.mts';
 import { sharedMetadata } from './shared-properties.mts';
 import { record } from './object-set-validation.mts';
-import { fullMetadata, linkTypeSide, objectTypeRid } from './object-wire.mts';
+import { fullMetadata, linkTypeSide, objectTypeRid, objectTypeV2 } from './object-wire.mts';
 import { StoreError } from './store.mts';
 
 export function metadataOptions(url: URL) {
@@ -36,6 +36,62 @@ export function metadataSelection(body: unknown): MetadataSelection {
   if (include != null && typeof include !== 'boolean') throw invalid('includeActionTypeFullMetadata');
   return { ...Object.fromEntries(entries), includeActionTypeFullMetadata: include === true } as MetadataSelection;
 }
+
+export function objectBatchRoute(method: string, name?: string) {
+  if (method !== 'POST') return undefined;
+  if (name === 'getByRidBatch' || name === 'getFullMetadataBatch') return name;
+}
+
+// Resolve only names and RIDs visible to this principal, never the backing registry.
+export function objectMetadataBatch(
+  model: OntologyModel, interfaces: readonly InterfaceScope[],
+  operation: NonNullable<ReturnType<typeof objectBatchRoute>>, url: URL, input: unknown,
+  extra?: ReturnType<typeof fullMetadata>,
+) {
+  const full = operation === 'getFullMetadataBatch';
+  const allowed = new Set(['branch', 'preview', 'sdkPackageRid', 'sdkVersion']);
+  if (full) allowed.add('includeDatasources');
+  for (const [parameter, value] of url.searchParams) {
+    if (!allowed.has(parameter) || !value || url.searchParams.getAll(parameter).length !== 1
+        || (parameter === 'preview' && value !== 'true')) {
+      throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter', { parameter });
+    }
+  }
+  const { datasources } = metadataOptions(url);
+  const invalid = (parameter: string) =>
+    new StoreError(400, 'INVALID_ARGUMENT', 'InvalidBatchRequest', { parameter, maximumBatchSize: 100 });
+  if (!record(input)) throw invalid('body');
+  const { requests, includeLinkTypes } = input;
+  if (!Array.isArray(requests) || requests.length > 100) throw invalid('requests');
+  if (includeLinkTypes !== undefined && (!full || typeof includeLinkTypes !== 'boolean')) throw invalid('includeLinkTypes');
+  const key = full ? 'objectType' : 'objectTypeRid';
+  const keys = requests.map(item => {
+    if (!record(item) || typeof item[key] !== 'string' || !item[key]) throw invalid(key);
+    return item[key] as string;
+  });
+  const types = new Map(Object.values(model.objectTypes).map(type =>
+    [full ? type.apiName : objectTypeRid(model, type.apiName), type] as const));
+  const results = new Map<string, Record<string, unknown>>();
+  for (const id of new Set(keys)) {
+    const snapshot = extra && (full ? extra.objectType.apiName : extra.objectType.rid) === id ? extra : undefined;
+    const type = types.get(id);
+    if (!snapshot && !type) continue;
+    if (!full) {
+      results.set(id, snapshot ? snapshot.objectType : objectTypeV2(model, type!));
+      continue;
+    }
+    const entry = snapshot ?? fullMetadata(model, type!, interfaces, { bulk: true });
+    const linkTypes = includeLinkTypes ? entry.linkTypes
+      .filter((link: JsonLink) => snapshot || Object.hasOwn(model.objectTypes, link.objectTypeApiName))
+      .sort((a: JsonLink, b: JsonLink) => a.apiName.localeCompare(b.apiName)) : [];
+    const objectType = { ...entry.objectType };
+    if (datasources) objectType.datasources ??= [];
+    results.set(id, { ...entry, objectType, linkTypes });
+  }
+  return { data: keys.flatMap(id => results.has(id) ? [results.get(id)!] : []) };
+}
+
+type JsonLink = { apiName: string; objectTypeApiName: string };
 
 /** Resolve against the already authorized view. Never echo unknown or hidden object RIDs. */
 export function outgoingLinkBatch(

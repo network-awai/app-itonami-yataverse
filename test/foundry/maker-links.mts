@@ -124,6 +124,22 @@ export async function assertLinkActions(url: string, rid: string, token: string,
       requests: ids.map(objectTypeRid => ({ objectTypeRid })), filterLinkTypeRids,
     }, { preview: true });
   const absent = 'ri.ontology.main.object-type.00000000-0000-4000-8000-000000000001';
+  const byRid = (ids: string[]) => ObjectTypes293.getByRidBatch(platform293, rid,
+    { requests: ids.map(objectTypeRid => ({ objectTypeRid })) }, { preview: true });
+  const byName = (names: string[], includeLinkTypes?: boolean) => ObjectTypes293.getFullMetadataBatch(platform293, rid,
+    { requests: names.map(objectType => ({ objectType })), includeLinkTypes }, { preview: true, includeDatasources: true });
+  assert.deepEqual((await byRid([rids[1], absent, rids[0]])).data,
+    [metadata.objectTypes[task].objectType, metadata.objectTypes[employee].objectType]);
+  assert.deepEqual((await byName([task, 'Missing', employee, task], true)).data,
+    [metadata.objectTypes[task], metadata.objectTypes[employee], metadata.objectTypes[task]]);
+  assert.deepEqual((await byName([employee])).data, [{ ...metadata.objectTypes[employee], linkTypes: [] }]);
+  assert.deepEqual((await byName(['constructor', '__proto__', 'toString'], true)).data, []);
+  assert.equal((await byRid(Array(100).fill(rids[0]))).data.length, 100);
+  assert.equal((await byName(Array(100).fill(employee))).data.length, 100);
+  for (const fail of [() => byRid(Array(101).fill(absent)), () => byName(Array(101).fill('Missing')),
+    () => byRid(['']), () => byName(['']), () => byName([employee], 'true' as unknown as boolean)]) {
+    await assert.rejects(fail(), { statusCode: 400, errorName: 'InvalidBatchRequest' });
+  }
   const both = { data: { [rids[0]]: [sides[0]], [rids[1]]: [sides[1]] } };
   assert.deepEqual(await batch([...rids, absent, ...rids]), both);
   assert.deepEqual(await batch(rids, [sides[0].linkTypeRid]), both);

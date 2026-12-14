@@ -62,6 +62,8 @@ export function objectTypeV2(model: OntologyModel, type: ObjectTypeModel): Json 
     }])),
     rid,
     icon: ICON,
+    aliases: [],
+    datasources: [],
     visibility: type.visibility,
   };
 }

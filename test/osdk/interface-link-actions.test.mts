@@ -4,8 +4,25 @@ import test from 'node:test';
 import { createPlatformClient } from '@osdk/client';
 import { Actions } from '@osdk/foundry.ontologies';
 import { validateIr } from '../../src/osdk/acceptance.mts';
+import { objectMetadataBatch } from '../../src/osdk/ontology-metadata.mts';
+import { objectTypeRid } from '../../src/osdk/object-wire.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
-import { assertLinkActions, compileLinkActions, linkModel, rows } from '../foundry/maker-links.mts';
+import { assertLinkActions, compileLinkActions, employee, linkModel, rows, task } from '../foundry/maker-links.mts';
+
+test('object metadata batches omit hidden RIDs, names and links to hidden types', () => {
+  const model = linkModel(compileLinkActions());
+  const visible = { ...model, objectTypes: { [employee]: model.objectTypes[employee] } };
+  const url = new URL('https://example.invalid/');
+  const ids = [task, employee].map(name => objectTypeRid(model, name));
+  const types = objectMetadataBatch(visible, [], 'getByRidBatch', url,
+    { requests: ids.map(objectTypeRid => ({ objectTypeRid })) });
+  assert.deepEqual(types.data.map(type => type.rid), [ids[1]]);
+  const full = objectMetadataBatch(visible, [], 'getFullMetadataBatch', url,
+    { requests: [{ objectType: task }, { objectType: employee }], includeLinkTypes: true });
+  assert.equal(full.data.length, 1);
+  assert.deepEqual(full.data[0].objectType, types.data[0]);
+  assert.deepEqual(full.data[0].linkTypes, []);
+});
 
 test('generated Maker interface link Actions update only the selected FK and roll back failed batches', async t => {
   const model = linkModel(compileLinkActions());

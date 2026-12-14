@@ -15,6 +15,7 @@ import { ENV, NOW, RECEIPT_KEY, fakeStore } from './worker-fixtures.mts';
 import { createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__getBulkLinks as getBulkLinks } from '@osdk/api/unstable';
 import { createAndFetchTempObjectSetRid, hydrateObjectSetFromRid } from '@osdk/client/internal';
+import { ObjectTypesV2 as ObjectTypes293 } from 'osdk-ontologies-293';
 import { Actions, OntologyTransactions, type PostTransactionEditsRequest, OntologiesV2, OntologyObjectSets, OntologyScenarios, ObjectTypesV2 } from '@osdk/foundry.ontologies';
 import * as LinkedObjectV2 from '@osdk/foundry.ontologies/v2/LinkedObjectV2';
 import { aggregate as aggregateObjects, count as countObjects, get as getObject, loadLinks as loadLinksByType, search as searchObjects } from '@osdk/foundry.ontologies/OntologyObjectV2';
@@ -2671,6 +2672,22 @@ test('official Platform SDK reads outgoing link type metadata on Worker catalogs
   assert.equal(snapshotLinks.data.length, 1);
   assert.equal(snapshotLinks.data[0].forward, false);
   const snapshotType = await ObjectTypesV2.get(platform, rid, 'OntologySnapshot', {});
+  const objectBatch = await ObjectTypes293.getByRidBatch(platform, rid,
+    { requests: [...rawBatch.requests, { objectTypeRid: snapshotType.rid }] }, { branch, preview: true });
+  assert.deepEqual(objectBatch.data.map(item => item.rid), [typeRid, snapshotType.rid]);
+  assert.deepEqual(objectBatch.data[1], snapshotType);
+  const fullBatch = await ObjectTypes293.getFullMetadataBatch(platform, rid, {
+    requests: [{ objectType: snapshotType.apiName }, { objectType: sourceType }], includeLinkTypes: true,
+  }, { branch, preview: true, includeDatasources: true });
+  assert.deepEqual(fullBatch.data[0].linkTypes, snapshotLinks.data);
+  assert.deepEqual(fullBatch.data[1].linkTypes, [...first.data, ...second.data]);
+  assert.deepEqual(fullBatch.data[1].objectType, objectBatch.data[0]);
+  await assert.rejects(ObjectTypes293.getByRidBatch(platform, rid, rawBatch, { branch: 'missing' }),
+    { statusCode: 404, errorName: 'OntologyBranchNotFound' });
+  for (const route of ['getByRidBatch', 'getFullMetadataBatch']) {
+    assert.equal((await fetcher(origin + '/api/v2/ontologies/' + rid + '/objectTypes/' + route,
+      { method: 'POST', body: '{}' })).status, 401);
+  }
   const snapshotBatch = await ObjectTypesV2.getOutgoingLinkTypesByObjectTypeRidBatch(platform, rid,
     { requests: [{ objectTypeRid: snapshotType.rid }], filterLinkTypeRids: [] }, { preview: true });
   assert.deepEqual(snapshotBatch.data[snapshotType.rid], snapshotLinks.data);
@@ -2690,6 +2707,11 @@ test('official Platform SDK reads outgoing link type metadata on Worker catalogs
   const catalogBatch = await ObjectTypesV2.getOutgoingLinkTypesByObjectTypeRidBatch(platform, android,
     { requests: [{ objectTypeRid: type.objectType.rid }], filterLinkTypeRids: [] }, { preview: true });
   assert.deepEqual(catalogBatch.data[type.objectType.rid], type.linkTypes);
+  assert.deepEqual((await ObjectTypes293.getByRidBatch(platform, android,
+    { requests: [{ objectTypeRid: type.objectType.rid }] }, { preview: true })).data, [type.objectType]);
+  const catalogFull = await ObjectTypes293.getFullMetadataBatch(platform, android,
+    { requests: [{ objectType: type.objectType.apiName }], includeLinkTypes: true }, { preview: true });
+  assert.deepEqual(catalogFull.data[0].linkTypes, catalogLinks.data);
   assert.deepEqual(catalogLinks.data, type.linkTypes.toSorted((a, b) => a.apiName.localeCompare(b.apiName)));
   assert.deepEqual(await ObjectTypesV2.getOutgoingLinkType(platform, android, type.objectType.apiName,
     catalogLinks.data[0].apiName, {}), catalogLinks.data[0]);

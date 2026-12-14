@@ -98,7 +98,7 @@ import {
   queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, queryTypeLookup, queryTypeMetadataEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
 } from '../../src/osdk/ontology-query-catalog.mts';
 import { loadBulkObjectLinks, loadObjectLinksPage, loadObjectsPage, objectListingQuery, selection } from '../../src/osdk/object-set-reads.mts';
-import { metadataOptions, metadataSelection, outgoingLinkBatch, ontologyFullMetadata, selectedQueryMetadata, type MetadataSelection } from '../../src/osdk/ontology-metadata.mts';
+import { metadataOptions, metadataSelection, objectBatchRoute, objectMetadataBatch, outgoingLinkBatch, ontologyFullMetadata, selectedQueryMetadata, type MetadataSelection } from '../../src/osdk/ontology-metadata.mts';
 import { fullMetadata, linkTypeSide, objectNotFoundParameters, objectTypeRid, objectTypeV2, ontologyV2, wireObject } from '../../src/osdk/object-wire.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, parseObjectRid, type EvalContext } from '../../src/osdk/query.mts';
 import { editsResponse } from '../../src/osdk/actions.mts';
@@ -366,6 +366,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const interfaceTypes = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/interfaceTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(outgoingLinkTypes)(?:\/([a-zA-Z0-9_.-]+))?)?)?$/.exec(url.pathname);
   const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(fullMetadata|outgoingLinkTypes))?)?$/.exec(url.pathname)
     ?? /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/([a-zA-Z0-9_.-]+)\/(outgoingLinkTypes)\/([a-zA-Z0-9_.-]+)$/.exec(url.pathname);
+  const objectBatch = metadata && !metadata[3] && objectBatchRoute(request.method, metadata[2]);
   const objectOutgoing = metadata?.[3] === 'outgoingLinkTypes';
   const fullOntology = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/(fullMetadata|metadata|outgoingLinkTypes\/getByRidBatch)$/.exec(url.pathname);
   const batchLinks = fullOntology?.[2] === 'outgoingLinkTypes/getByRidBatch';
@@ -373,7 +374,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   if (url.pathname !== FOUNDRY_ONTOLOGIES && !lms && !adminRoute && !studio && !conjure && !sdk && !developer && !stream && !publicationRoute && !isSqlRoute && !datasetRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !cipherText && !mediaUpload && !mediaTransform && !timeSeries && !metadata && !fullOntology && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !agentVersion && !agentSession && !action && !actionMetadata) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
-  const method = lms || datasetSchemaBatch || selectiveMetadata || batchLinks || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || startTransform || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
+  const method = lms || datasetSchemaBatch || selectiveMetadata || batchLinks || objectBatch || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || startTransform || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
   const methods = developer ? [websiteMethod(developer.kind)] : studio ? [studio.method] : mediaUpload ? ['PUT'] : publicationRoute ? ['GET', 'PUT']
     : datasetSchemaPut ? ['PUT']
     : datasetClose || datasetUpload ? ['POST']
@@ -1375,6 +1376,12 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         return outgoingLinkMetadata(url, objectName, linkName,
           linksFrom(model, objectName).map(link => linkTypeSide(model, link)), [model.rid, branch]);
       }
+      if (objectBatch) {
+        const branch = url.searchParams.get('branch') ?? undefined;
+        if (!isMainBranch(branch)) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
+        return reply(objectMetadataBatch(androidOntology.catalog.model, [], objectBatch, url,
+          await readBoundedJson(request, readCapped, 1024 * 1024)));
+      }
       if (selectiveMetadata || batchLinks) {
         const { url: options, branch } = carReadQuery(url);
         if (!supportsReadQuery(options)) return unsupportedQuery();
@@ -1762,15 +1769,16 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       return reply(metadata[3] ? definition : definition.objectType);
     }
     let selected: MetadataSelection | undefined;
-    if (selectiveMetadata || batchLinks) {
+    if (selectiveMetadata || batchLinks || objectBatch) {
       try {
         const input = await readBoundedJson(request, readCapped, 1024 * 1024);
-        if (batchLinks) {
-          if (!supportsReadQuery(url, ['branch'])) return unsupportedQuery();
+        if (batchLinks || objectBatch) {
+          if (!supportsReadQuery(url, objectBatch === 'getFullMetadataBatch' ? ['branch', 'includeDatasources'] : ['branch'])) return unsupportedQuery();
           const branchName = url.searchParams.get('branch') ?? undefined;
           const snapshot = await loadApprovedCar(cid, loadSnapshot, branchName);
           const branch = scenarioBranch(snapshot, branchName);
-          const { model } = carObjectSetSchema(ontology, branchRegistry(snapshot, branch), MAX_INTERFACE_SCAN_ROWS);
+          const { model, interfaces } = carObjectSetSchema(ontology, branchRegistry(snapshot, branch), MAX_INTERFACE_SCAN_ROWS);
+          if (objectBatch) return reply(objectMetadataBatch(model, interfaces, objectBatch, url, input, snapshotTypeMetadata()));
           return reply(outgoingLinkBatch(model, input, { rid: ontologySnapshot.rid, links: [parentSnapshotLink] }));
         }
         selected = metadataSelection(input);
