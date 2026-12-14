@@ -5,9 +5,14 @@
 // - Implements `AsyncRangeReader` (`size`, `readRange(offset, length)`) compatible with
 //   `AsyncCarV2Reader`, `openPrivateSnapshotV2`, `openPrivateSnapshotServerView`, and
 //   `openSnapshotV2SqlTables`.
-// - Learns `totalPackBytes` via an initial `0..prefetch-1` Range probe (parsing
-//   `Content-Range: bytes 0-END/TOTAL` and priming the in-request cache in 1 subrequest)
-//   or via `HEAD` (`Content-Length`) when prefetch is disabled (`0`).
+// - Optional L0 Aligned-Segment Edge Cache (`EdgeSegmentCache` + Cloudflare `caches.default`
+//   adapter + in-memory test/benchmark adapter) storing immutable fixed-size `200 OK` byte
+//   segments keyed by `https://pack-cache.yataverse.internal/v2/${packCid}/seg-${segmentBytes}/${segIdx}`
+//   with `Cache-Control: public, max-age=31536000, immutable` to eliminate variable-range
+//   cache-key fragmentation while keeping per-segment memory bounded (<= 512 KiB).
+// - Learns `totalPackBytes` via an initial L0 segment-0 hit, a `0..prefetch-1` Range probe
+//   (parsing `Content-Range: bytes 0-END/TOTAL` and priming the in-request + edge caches in
+//   1 subrequest), or via `HEAD` (`Content-Length`) when prefetch is disabled (`0`).
 // - Coalesces adjacent CARv2 reads through a bounded read-ahead window (`prefetchWindowBytes`,
 //   default 64 KiB, env `SNAPSHOT_V2_PREFETCH_BYTES` clamped fail-closed to `[0, 512 KiB]`)
 //   and a bounded in-request LRU segment cache.
@@ -20,7 +25,17 @@
 import type { AsyncRangeReader } from '../../src/snapshot-v2/carv2.mts';
 import { SnapshotV2Error, concatBytes } from '../../src/snapshot-v2/codec.mts';
 
+// Empirically validated 64 KiB knee across Arm C (0/25/60/120 ms RTT sweep over
+// 0/16/32/64/128 KiB) and Arm F (live Backblaze B2 WAN) in
+// `docs/evidence/snapshot-v2-b2-range-bench-20261214/`:
+// - Cuts cold subrequests 2.1x–2.7x vs 0/16 KiB on rangeScan/projectColumns/SQL so
+//   16k-entity packs stay safely below CF Workers' 45-subrequest ceiling.
+// - Avoids 128 KiB's ~1.88x byte amplification and higher live B2 WAN p50 latency
+//   (6,295 ms vs 5,765 ms on pointLookup with zero subrequest reduction).
+// - Point-lookup-only WAN deployments may override via `SNAPSHOT_V2_PREFETCH_BYTES=16384`
+//   / `SNAPSHOT_V2_EDGE_SEGMENT_BYTES=16384`.
 export const DEFAULT_PREFETCH_WINDOW_BYTES = 65_536;
+export const DEFAULT_ALIGNED_SEGMENT_BYTES = 65_536;
 export const MAX_PREFETCH_WINDOW_BYTES = 524_288;
 export const DEFAULT_MAX_SUBREQUESTS = 40;
 export const MAX_ALLOWED_SUBREQUESTS = 45;
@@ -32,6 +47,168 @@ export const DEFAULT_MAX_CACHED_BYTES = 4 * 1024 * 1024;
 export const HEADER_B2_RANGE_REQUESTS = 'yataverse-b2-range-requests';
 export const HEADER_B2_BYTES_READ = 'yataverse-b2-bytes-read';
 export const HEADER_PACK_TOTAL_BYTES = 'yataverse-pack-total-bytes';
+export const HEADER_EDGE_CACHE_HITS = 'yataverse-edge-cache-hits';
+export const HEADER_EDGE_CACHE_MISSES = 'yataverse-edge-cache-misses';
+
+const EDGE_SEGMENT_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+const HEADER_EDGE_TOTAL_BYTES = 'x-yataverse-total-bytes';
+const HEADER_EDGE_SEG_START = 'x-yataverse-segment-start';
+const HEADER_EDGE_SEG_END = 'x-yataverse-segment-end';
+
+export function edgeSegmentCacheUrl(packCid: string, segmentBytes: number, segIdx: number): string {
+  return `https://pack-cache.yataverse.internal/v2/${packCid}/seg-${segmentBytes}/${segIdx}`;
+}
+
+/**
+ * L0 Edge Cache interface storing immutable aligned `200 OK` fixed-size byte segments.
+ * Compatible with Cloudflare Workers `caches.default` and in-memory test/benchmark adapters.
+ */
+export interface EdgeSegmentCache {
+  match(keyUrl: string): Promise<Response | undefined>;
+  put(keyUrl: string, response: Response): Promise<void>;
+}
+
+/** Minimal Cloudflare Workers Cache Storage shape (avoids DOM/CF global type drift). */
+export interface CloudflareCacheLike {
+  match(request: Request | string): Promise<Response | undefined>;
+  put(request: Request | string, response: Response): Promise<void>;
+}
+
+/**
+ * Adapter wrapping Cloudflare Workers `caches.default` (or an injected `CloudflareCacheLike`)
+ * as an `EdgeSegmentCache`. Returns `null` when running outside `workerd` without `caches.default`.
+ */
+export function createCloudflareEdgeSegmentCache(
+  cfCache?: CloudflareCacheLike | null,
+): EdgeSegmentCache | null {
+  const target: CloudflareCacheLike | undefined =
+    cfCache ??
+    (typeof globalThis !== 'undefined' &&
+    'caches' in globalThis &&
+    (globalThis as unknown as { caches?: { default?: CloudflareCacheLike } }).caches?.default
+      ? (globalThis as unknown as { caches: { default: CloudflareCacheLike } }).caches.default
+      : undefined);
+  if (!target || typeof target.match !== 'function' || typeof target.put !== 'function') {
+    return null;
+  }
+  return {
+    async match(keyUrl: string): Promise<Response | undefined> {
+      return target.match(new Request(keyUrl, { method: 'GET' }));
+    },
+    async put(keyUrl: string, response: Response): Promise<void> {
+      await target.put(new Request(keyUrl, { method: 'GET' }), response);
+    },
+  };
+}
+
+export interface MemoryEdgeSegmentCacheOptions {
+  readonly maxSegments?: number;
+  readonly maxBytes?: number;
+}
+
+interface StoredEdgeEntry {
+  readonly status: number;
+  readonly headers: ReadonlyArray<readonly [string, string]>;
+  readonly body: Uint8Array;
+}
+
+/**
+ * Bounded LRU in-memory `EdgeSegmentCache` for tests, benchmarks, and non-CF runtimes.
+ * Stores exact `200 OK` responses with cloned buffers so repeated `match()` calls are safe.
+ */
+export class MemoryEdgeSegmentCache implements EdgeSegmentCache {
+  readonly maxSegments: number;
+  readonly maxBytes: number;
+  private readonly entries = new Map<string, StoredEdgeEntry>();
+  private storedBytes = 0;
+
+  hits = 0;
+  misses = 0;
+  puts = 0;
+  evictions = 0;
+
+  constructor(options: MemoryEdgeSegmentCacheOptions = {}) {
+    this.maxSegments = options.maxSegments ?? 4096;
+    this.maxBytes = options.maxBytes ?? 256 * 1024 * 1024;
+  }
+
+  get size(): number {
+    return this.entries.size;
+  }
+
+  get bytesStored(): number {
+    return this.storedBytes;
+  }
+
+  has(keyUrl: string): boolean {
+    return this.entries.has(keyUrl);
+  }
+
+  keys(): string[] {
+    return [...this.entries.keys()];
+  }
+
+  clear(): void {
+    this.entries.clear();
+    this.storedBytes = 0;
+    this.hits = 0;
+    this.misses = 0;
+    this.puts = 0;
+    this.evictions = 0;
+  }
+
+  resetStats(): void {
+    this.hits = 0;
+    this.misses = 0;
+    this.puts = 0;
+    this.evictions = 0;
+  }
+
+  async match(keyUrl: string): Promise<Response | undefined> {
+    const entry = this.entries.get(keyUrl);
+    if (!entry) {
+      this.misses += 1;
+      return undefined;
+    }
+    this.entries.delete(keyUrl);
+    this.entries.set(keyUrl, entry);
+    this.hits += 1;
+    const headers = new Headers();
+    for (const [k, v] of entry.headers) headers.set(k, v);
+    return new Response(entry.body.slice(), { status: entry.status, headers });
+  }
+
+  async put(keyUrl: string, response: Response): Promise<void> {
+    if (response.status !== 200) return;
+    const body = new Uint8Array(await response.arrayBuffer());
+    if (this.maxSegments <= 0 || this.maxBytes <= 0 || body.length > this.maxBytes) {
+      return;
+    }
+    const headers: Array<[string, string]> = [];
+    response.headers.forEach((value, key) => {
+      headers.push([key, value]);
+    });
+    const existing = this.entries.get(keyUrl);
+    if (existing) {
+      this.storedBytes -= existing.body.length;
+      this.entries.delete(keyUrl);
+    }
+    while (
+      this.entries.size > 0 &&
+      (this.entries.size >= this.maxSegments || this.storedBytes + body.length > this.maxBytes)
+    ) {
+      const oldestKey = this.entries.keys().next().value;
+      if (oldestKey === undefined) break;
+      const oldest = this.entries.get(oldestKey)!;
+      this.entries.delete(oldestKey);
+      this.storedBytes -= oldest.body.length;
+      this.evictions += 1;
+    }
+    this.entries.set(keyUrl, { status: response.status, headers, body });
+    this.storedBytes += body.length;
+    this.puts += 1;
+  }
+}
 
 export class B2RangeError extends Error {
   readonly status: number;
@@ -54,10 +231,15 @@ export interface B2RangeAdapter {
 
 export interface B2RangeReaderOptions {
   readonly prefetchWindowBytes?: number;
+  readonly alignedSegmentBytes?: number;
   readonly maxSubrequests?: number;
   readonly maxBytesRead?: number;
   readonly maxCachedSegments?: number;
   readonly maxCachedBytes?: number;
+  /** Optional L0 Aligned-Segment Edge Cache (requires `packCid` to compute immutable segment URLs). */
+  readonly edgeCache?: EdgeSegmentCache | null;
+  /** Canonical pack CID used as the immutable cache namespace when `edgeCache` is provided. */
+  readonly packCid?: string;
 }
 
 export interface B2RangeTelemetry {
@@ -65,9 +247,23 @@ export interface B2RangeTelemetry {
   readonly bytesRead: number;
   readonly totalPackBytes: number;
   readonly cacheHits: number;
+  readonly edgeCacheHits: number;
+  readonly edgeCacheMisses: number;
   readonly prefetchWindowBytes: number;
+  readonly alignedSegmentBytes: number;
   readonly maxSubrequests: number;
   readonly maxBytesRead: number;
+}
+
+interface ResolvedB2RangeOptions {
+  readonly prefetchWindowBytes: number;
+  readonly alignedSegmentBytes: number;
+  readonly maxSubrequests: number;
+  readonly maxBytesRead: number;
+  readonly maxCachedSegments: number;
+  readonly maxCachedBytes: number;
+  readonly edgeCache: EdgeSegmentCache | null;
+  readonly packCid: string | null;
 }
 
 interface CachedSegment {
@@ -86,8 +282,27 @@ export function parsePrefetchWindowBytes(raw: unknown): number {
   return Math.max(0, Math.min(MAX_PREFETCH_WINDOW_BYTES, Math.floor(n)));
 }
 
-export function parseB2RangeOptions(env: Record<string, unknown> | undefined): Required<B2RangeReaderOptions> {
+export function parseAlignedSegmentBytes(raw: unknown, fallback = DEFAULT_ALIGNED_SEGMENT_BYTES): number {
+  if (raw === undefined || raw === null || raw === '') {
+    return fallback;
+  }
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(MAX_PREFETCH_WINDOW_BYTES, Math.floor(n)));
+}
+
+export function parseB2RangeOptions(
+  env: Record<string, unknown> | undefined,
+): Omit<ResolvedB2RangeOptions, 'edgeCache' | 'packCid'> {
   const prefetchWindowBytes = parsePrefetchWindowBytes(env?.SNAPSHOT_V2_PREFETCH_BYTES);
+  const alignedSegmentBytes =
+    env?.SNAPSHOT_V2_EDGE_SEGMENT_BYTES !== undefined &&
+    env?.SNAPSHOT_V2_EDGE_SEGMENT_BYTES !== null &&
+    env?.SNAPSHOT_V2_EDGE_SEGMENT_BYTES !== ''
+      ? parseAlignedSegmentBytes(env.SNAPSHOT_V2_EDGE_SEGMENT_BYTES, DEFAULT_ALIGNED_SEGMENT_BYTES)
+      : prefetchWindowBytes > 0
+        ? prefetchWindowBytes
+        : 0;
 
   const rawMaxSub = env?.SNAPSHOT_V2_MAX_SUBREQUESTS;
   let maxSubrequests = DEFAULT_MAX_SUBREQUESTS;
@@ -109,6 +324,7 @@ export function parseB2RangeOptions(env: Record<string, unknown> | undefined): R
 
   return {
     prefetchWindowBytes,
+    alignedSegmentBytes,
     maxSubrequests,
     maxBytesRead,
     maxCachedSegments: DEFAULT_MAX_CACHED_SEGMENTS,
@@ -135,6 +351,41 @@ export function parseContentRange(header: string | null): { start: number; end: 
     return null;
   }
   return { start, end, total };
+}
+
+function parsePositiveSafeIntHeader(raw: string | null): number | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!/^\d{1,15}$/.test(trimmed)) return null;
+  const n = Number(trimmed);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+function parseNonNegativeSafeIntHeader(raw: string | null): number | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!/^\d{1,15}$/.test(trimmed)) return null;
+  const n = Number(trimmed);
+  return Number.isSafeInteger(n) && n >= 0 ? n : null;
+}
+
+function buildEdgeSegmentResponse(
+  body: Uint8Array,
+  segStart: number,
+  segEndInclusive: number,
+  totalPackBytes: number,
+): Response {
+  return new Response(body.slice(), {
+    status: 200,
+    headers: {
+      'content-type': 'application/octet-stream',
+      'content-length': String(body.length),
+      'cache-control': EDGE_SEGMENT_CACHE_CONTROL,
+      [HEADER_EDGE_TOTAL_BYTES]: String(totalPackBytes),
+      [HEADER_EDGE_SEG_START]: String(segStart),
+      [HEADER_EDGE_SEG_END]: String(segEndInclusive),
+    },
+  });
 }
 
 async function readExactBounded(res: Response, expectedLen: number): Promise<Uint8Array> {
@@ -190,21 +441,27 @@ export function telemetryHeaders(t: B2RangeTelemetry): Record<string, string> {
     [HEADER_B2_RANGE_REQUESTS]: String(t.rangeRequests),
     [HEADER_B2_BYTES_READ]: String(t.bytesRead),
     [HEADER_PACK_TOTAL_BYTES]: String(t.totalPackBytes),
+    [HEADER_EDGE_CACHE_HITS]: String(t.edgeCacheHits),
+    [HEADER_EDGE_CACHE_MISSES]: String(t.edgeCacheMisses),
   };
 }
 
 /**
- * Coalescing, bounded, fail-closed `AsyncRangeReader` over Backblaze B2 S3 `Range` requests.
+ * Coalescing, bounded, fail-closed `AsyncRangeReader` over Backblaze B2 S3 `Range` requests,
+ * with optional L0 Aligned-Segment Edge Cache (`EdgeSegmentCache`).
  * One instance is scoped to a single Worker request.
  */
 export class B2RangeReader implements AsyncRangeReader {
   private readonly adapter: B2RangeAdapter;
   private readonly totalPackBytes: number;
   private readonly prefetchWindowBytes: number;
+  private readonly alignedSegmentBytes: number;
   private readonly maxSubrequests: number;
   private readonly maxBytesRead: number;
   private readonly maxCachedSegments: number;
   private readonly maxCachedBytes: number;
+  private readonly edgeCache: EdgeSegmentCache | null;
+  private readonly packCid: string | null;
 
   private readonly cache = new Map<string, CachedSegment>();
   private cachedBytes = 0;
@@ -212,48 +469,97 @@ export class B2RangeReader implements AsyncRangeReader {
   private rangeRequestsCount = 0;
   private bytesReadCount = 0;
   private cacheHitsCount = 0;
+  private edgeCacheHitsCount = 0;
+  private edgeCacheMissesCount = 0;
 
   private constructor(
     adapter: B2RangeAdapter,
     totalPackBytes: number,
-    opts: Required<B2RangeReaderOptions>,
+    opts: ResolvedB2RangeOptions,
     initialSubrequests: number,
     initialRangeRequests: number,
     initialBytesRead: number,
+    initialEdgeHits: number,
+    initialEdgeMisses: number,
     initialSegment: CachedSegment | null,
   ) {
     this.adapter = adapter;
     this.totalPackBytes = totalPackBytes;
     this.prefetchWindowBytes = opts.prefetchWindowBytes;
+    this.alignedSegmentBytes = opts.alignedSegmentBytes;
     this.maxSubrequests = opts.maxSubrequests;
     this.maxBytesRead = opts.maxBytesRead;
     this.maxCachedSegments = opts.maxCachedSegments;
     this.maxCachedBytes = opts.maxCachedBytes;
+    this.edgeCache = opts.edgeCache;
+    this.packCid = opts.packCid;
     this.subrequestsUsed = initialSubrequests;
     this.rangeRequestsCount = initialRangeRequests;
     this.bytesReadCount = initialBytesRead;
+    this.edgeCacheHitsCount = initialEdgeHits;
+    this.edgeCacheMissesCount = initialEdgeMisses;
     if (initialSegment) {
       this.insertCache(initialSegment);
     }
   }
 
   static async open(adapter: B2RangeAdapter, options: B2RangeReaderOptions = {}): Promise<B2RangeReader> {
-    const opts: Required<B2RangeReaderOptions> = {
-      prefetchWindowBytes: options.prefetchWindowBytes !== undefined
+    const prefetchWindowBytes =
+      options.prefetchWindowBytes !== undefined
         ? parsePrefetchWindowBytes(options.prefetchWindowBytes)
-        : DEFAULT_PREFETCH_WINDOW_BYTES,
-      maxSubrequests: options.maxSubrequests !== undefined
-        ? Math.max(1, Math.min(MAX_ALLOWED_SUBREQUESTS, Math.floor(options.maxSubrequests)))
-        : DEFAULT_MAX_SUBREQUESTS,
-      maxBytesRead: options.maxBytesRead !== undefined
-        ? Math.max(1, Math.min(MAX_ALLOWED_BYTES_READ, Math.floor(options.maxBytesRead)))
-        : DEFAULT_MAX_BYTES_READ,
+        : DEFAULT_PREFETCH_WINDOW_BYTES;
+    const alignedSegmentBytes =
+      options.alignedSegmentBytes !== undefined
+        ? parseAlignedSegmentBytes(options.alignedSegmentBytes, DEFAULT_ALIGNED_SEGMENT_BYTES)
+        : prefetchWindowBytes > 0
+          ? prefetchWindowBytes
+          : 0;
+    const opts: ResolvedB2RangeOptions = {
+      prefetchWindowBytes,
+      alignedSegmentBytes,
+      maxSubrequests:
+        options.maxSubrequests !== undefined
+          ? Math.max(1, Math.min(MAX_ALLOWED_SUBREQUESTS, Math.floor(options.maxSubrequests)))
+          : DEFAULT_MAX_SUBREQUESTS,
+      maxBytesRead:
+        options.maxBytesRead !== undefined
+          ? Math.max(1, Math.min(MAX_ALLOWED_BYTES_READ, Math.floor(options.maxBytesRead)))
+          : DEFAULT_MAX_BYTES_READ,
       maxCachedSegments: options.maxCachedSegments ?? DEFAULT_MAX_CACHED_SEGMENTS,
       maxCachedBytes: options.maxCachedBytes ?? DEFAULT_MAX_CACHED_BYTES,
+      edgeCache: options.edgeCache ?? null,
+      packCid: typeof options.packCid === 'string' && options.packCid.length > 0 ? options.packCid : null,
     };
 
-    if (opts.prefetchWindowBytes > 0) {
-      const probeLen = Math.min(opts.prefetchWindowBytes, opts.maxBytesRead);
+    const useEdgeCache = opts.edgeCache !== null && opts.packCid !== null && opts.alignedSegmentBytes > 0;
+    const initialWindow = useEdgeCache ? opts.alignedSegmentBytes : opts.prefetchWindowBytes;
+
+    if (initialWindow > 0) {
+      let initialEdgeMisses = 0;
+      if (useEdgeCache && opts.alignedSegmentBytes <= opts.maxBytesRead) {
+        const keyUrl = edgeSegmentCacheUrl(opts.packCid!, opts.alignedSegmentBytes, 0);
+        const cachedRes = await opts.edgeCache!.match(keyUrl);
+        if (cachedRes && cachedRes.status === 200) {
+          const total = parsePositiveSafeIntHeader(cachedRes.headers.get(HEADER_EDGE_TOTAL_BYTES));
+          const segStart = parseNonNegativeSafeIntHeader(cachedRes.headers.get(HEADER_EDGE_SEG_START));
+          const segEnd = parseNonNegativeSafeIntHeader(cachedRes.headers.get(HEADER_EDGE_SEG_END));
+          if (total !== null && segStart === 0 && segEnd === Math.min(total - 1, opts.alignedSegmentBytes - 1)) {
+            const expectedLen = segEnd - segStart + 1;
+            try {
+              const body = await readExactBounded(cachedRes, expectedLen);
+              const seg: CachedSegment = { key: `0:${expectedLen}`, start: 0, end: expectedLen, bytes: body };
+              return new B2RangeReader(adapter, total, opts, 0, 0, 0, 1, 0, seg);
+            } catch {
+              // Fall through to B2 origin on corrupt/truncated edge entry.
+            }
+          } else {
+            await cachedRes.body?.cancel();
+          }
+        }
+        initialEdgeMisses = 1;
+      }
+
+      const probeLen = Math.min(initialWindow, opts.maxBytesRead);
       const probeEnd = probeLen - 1;
       const res = await adapter.getRange(0, probeEnd);
       if (res.status === 404) {
@@ -285,7 +591,14 @@ export class B2RangeReader implements AsyncRangeReader {
       const expectedLen = cr.end - cr.start + 1;
       const body = await readExactBounded(res, expectedLen);
       const seg: CachedSegment = { key: `0:${expectedLen}`, start: 0, end: expectedLen, bytes: body };
-      return new B2RangeReader(adapter, cr.total, opts, 1, 1, body.length, seg);
+
+      // Populate L0 Edge Cache only if segment 0 is a complete aligned segment.
+      if (useEdgeCache && expectedEnd === Math.min(cr.total - 1, opts.alignedSegmentBytes - 1)) {
+        const keyUrl = edgeSegmentCacheUrl(opts.packCid!, opts.alignedSegmentBytes, 0);
+        await opts.edgeCache!.put(keyUrl, buildEdgeSegmentResponse(body, 0, expectedEnd, cr.total));
+      }
+
+      return new B2RangeReader(adapter, cr.total, opts, 1, 1, body.length, 0, initialEdgeMisses, seg);
     }
 
     // Prefetch disabled (0): probe total size via HEAD without reading payload bytes.
@@ -307,7 +620,7 @@ export class B2RangeReader implements AsyncRangeReader {
     if (!Number.isSafeInteger(totalPackBytes) || totalPackBytes <= 0) {
       throw new B2RangeError(502, 'b2-head-invalid-content-length', `invalid pack size ${totalPackBytes}`);
     }
-    return new B2RangeReader(adapter, totalPackBytes, opts, 1, 0, 0, null);
+    return new B2RangeReader(adapter, totalPackBytes, opts, 1, 0, 0, 0, 0, null);
   }
 
   get size(): number {
@@ -320,7 +633,10 @@ export class B2RangeReader implements AsyncRangeReader {
       bytesRead: this.bytesReadCount,
       totalPackBytes: this.totalPackBytes,
       cacheHits: this.cacheHitsCount,
+      edgeCacheHits: this.edgeCacheHitsCount,
+      edgeCacheMisses: this.edgeCacheMissesCount,
       prefetchWindowBytes: this.prefetchWindowBytes,
+      alignedSegmentBytes: this.alignedSegmentBytes,
       maxSubrequests: this.maxSubrequests,
       maxBytesRead: this.maxBytesRead,
     };
@@ -420,6 +736,53 @@ export class B2RangeReader implements AsyncRangeReader {
     return seg;
   }
 
+  private async fetchAlignedEdgeSegment(cursor: number): Promise<CachedSegment | null> {
+    if (!this.edgeCache || !this.packCid || this.alignedSegmentBytes <= 0) {
+      return null;
+    }
+    const segSize = this.alignedSegmentBytes;
+    const segIdx = Math.floor(cursor / segSize);
+    const segStart = segIdx * segSize;
+    const segEnd = Math.min(this.totalPackBytes - 1, segStart + segSize - 1);
+    const expectedLen = segEnd - segStart + 1;
+    const keyUrl = edgeSegmentCacheUrl(this.packCid, segSize, segIdx);
+
+    const cachedRes = await this.edgeCache.match(keyUrl);
+    if (cachedRes && cachedRes.status === 200) {
+      const total = parsePositiveSafeIntHeader(cachedRes.headers.get(HEADER_EDGE_TOTAL_BYTES));
+      const cStart = parseNonNegativeSafeIntHeader(cachedRes.headers.get(HEADER_EDGE_SEG_START));
+      const cEnd = parseNonNegativeSafeIntHeader(cachedRes.headers.get(HEADER_EDGE_SEG_END));
+      if (total === this.totalPackBytes && cStart === segStart && cEnd === segEnd) {
+        try {
+          const body = await readExactBounded(cachedRes, expectedLen);
+          this.edgeCacheHitsCount += 1;
+          const seg: CachedSegment = {
+            key: `${segStart}:${segEnd + 1}`,
+            start: segStart,
+            end: segEnd + 1,
+            bytes: body,
+          };
+          this.insertCache(seg);
+          return seg;
+        } catch {
+          // Fall through to B2 origin fetch on malformed/truncated edge entry.
+        }
+      } else {
+        await cachedRes.body?.cancel();
+      }
+    }
+
+    this.edgeCacheMissesCount += 1;
+    const remainingBudget = this.maxBytesRead - this.bytesReadCount;
+    if (expectedLen > remainingBudget) {
+      // Budget too tight for a full aligned segment; let caller fall back to exact unaligned range read.
+      return null;
+    }
+    const seg = await this.fetchSegment(segStart, segEnd);
+    await this.edgeCache.put(keyUrl, buildEdgeSegmentResponse(seg.bytes, segStart, segEnd, this.totalPackBytes));
+    return seg;
+  }
+
   async readRange(offset: number, length: number): Promise<Uint8Array> {
     if (
       !Number.isSafeInteger(offset) ||
@@ -452,6 +815,17 @@ export class B2RangeReader implements AsyncRangeReader {
       }
 
       fetchedAny = true;
+
+      if (this.edgeCache && this.packCid && this.alignedSegmentBytes > 0) {
+        const alignedSeg = await this.fetchAlignedEdgeSegment(cursor);
+        if (alignedSeg) {
+          const takeEnd = Math.min(endExclusive, alignedSeg.end);
+          pieces.push(alignedSeg.bytes.subarray(cursor - alignedSeg.start, takeEnd - alignedSeg.start));
+          cursor = takeEnd;
+          continue;
+        }
+      }
+
       const needed = endExclusive - cursor;
       const remainingBudget = this.maxBytesRead - this.bytesReadCount;
       if (needed > remainingBudget) {

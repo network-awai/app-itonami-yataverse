@@ -19,3 +19,5 @@ export * from './commit-dag.mts';
 export * from './store-persistence.mts';
 export * from './sql-table-adapter.mts';
 export * from './native-bridge-client.mts';
+export * from './tier-router.mts';
+export * from './pack-compactor.mts';
