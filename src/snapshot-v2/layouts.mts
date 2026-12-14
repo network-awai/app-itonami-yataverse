@@ -1955,6 +1955,7 @@ export class KotobaseOrderedIndexLayout {
   }
 
   rangeScanByteSize(lo: bigint, hi: bigint, options: { verify?: boolean } = {}): ByteSizeScanHit[] {
+    assertOrderedRangeAllowed(this.profile);
     const verify = options.verify ?? true;
     const ak = escapeLexStr(':kotoba/byte-size');
     const kLo = `${ak}|${encodeI64Key(lo)}|`;

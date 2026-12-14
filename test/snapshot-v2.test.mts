@@ -5,3 +5,8 @@ import './snapshot-v2/golden-vectors.test.mts';
 import './snapshot-v2/carv2-and-scale.test.mts';
 import './snapshot-v2/negative-controls.test.mts';
 import './snapshot-v2/oac-and-bridge.test.mts';
+import './snapshot-v2/private-pages.test.mts';
+import './snapshot-v2/commit-dag.test.mts';
+import './snapshot-v2/store-persistence.test.mts';
+import './snapshot-v2/sql-table-adapter.test.mts';
+import './snapshot-v2/native-bridge-client.test.mts';

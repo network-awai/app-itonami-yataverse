@@ -16,7 +16,7 @@
 | **`docs/snapshot-v2.md`** (this specification) | Implemented & normative |
 | **`(b)` TypeScript canonical-wire `otehon`** (`src/snapshot-v2/*.mts`) | Implemented & golden-verified byte-for-byte against `KOTOBA-984` |
 | **`(a)` Target-neutral Kotobase bridge contract** (`src/snapshot-v2/bridge-contract.mts`) | Contract, framed DAG-CBOR wire codec, and conformance harness implemented; native Amu (`x86_64`/`aarch64`) and optional Wasm provider bindings plug in against the same contract in downstream Kotobase work |
-| **Live Worker / loopback `OntologyStore` persistence cutover** | **Deferred to Phase 4** (`src/ontology.mts` `yataverse.ontology.snapshot/v1` and `src/osdk/store.mts` remain unchanged in this PR) |
+| **Live Worker / loopback `OntologyStore` persistence cutover** | **Phase 4 additive modules implemented** (`src/snapshot-v2/private-pages.mts`, `commit-dag.mts`, `store-persistence.mts`, `fs-persistence.mts`, `sql-table-adapter.mts`, `native-bridge-client.mts`, `native-subprocess.mts`) while preserving `src/ontology.mts` and `src/osdk/store.mts` backward compatibility |
 
 ---
 
@@ -228,3 +228,35 @@ Whole-CAR JWE (`snapshot/v1`) forces clients to download and decrypt the entire 
 2. **Canonical AAD Binding (`yataverse.snapshot-v2.page-aad/v1`)**: Each page's AEAD Additional Authenticated Data is canonical DAG-CBOR binding `{ schema, snapshot_epoch, view_kind, page_index, plaintext_cid }`, preventing cross-snapshot, cross-view, or cross-page ciphertext swapping.
 3. **Dual Integrity Verification**: Decryption verifies the 128-bit GCM authentication tag first (`:snapshot-v2/aead-auth-failed` on any tamper), then verifies `verifyBlock(plaintextCid, plaintext)` before releasing bytes to the query layer.
 4. **Private Range Queries**: Encrypted ordered indexes MUST declare `comparator: ":opaque-unordered"` so servers never evaluate range predicates over ciphertext; authorized clients fetch and decrypt only the needed pages in bounded local memory.
+
+---
+
+## 7. Phase 4 Full Integration Components (`src/snapshot-v2/`)
+
+All core modules under `src/snapshot-v2/` (`codec.mts`, `carv2.mts`, `oac-projection.mts`, `layouts.mts`, `bridge-contract.mts`, `private-pages.mts`, `commit-dag.mts`, `store-persistence.mts`, `sql-table-adapter.mts`, `native-bridge-client.mts`, `index.mts`) maintain **strictly zero `node:*` imports** so they run identically in Node 22/24 and Cloudflare `workerd`. Optional Node.js host adapters are isolated in `fs-persistence.mts` and `native-subprocess.mts`.
+
+### 7.1 Per-Page AEAD Private CARv2 Packaging (`src/snapshot-v2/private-pages.mts`)
+- `encryptPrivatePageBlock` / `decryptPrivatePageBlock` wrap every page block in canonical DAG-CBOR (`yataverse.snapshot-v2.encrypted-page/v1`) using WebCrypto AES-256-GCM with fresh random 96-bit nonces (`convergentForbidden: true`) and canonical `yataverse.snapshot-v2.page-aad/v1` AAD binding.
+- `sealPrivateSnapshotV2` packs encrypted pages + opaque directory (`yataverse.snapshot-v2.private-directory/v1`) into CARv2 `0x0401` with `views.prollySelective.comparator = ":opaque-unordered"`, guaranteeing zero plaintext leakage in archive bytes.
+- `openPrivateSnapshotServerView` serves verified ciphertext blocks while refusing any server-side ordered range query fail-closed with `:kotobase.storage/opaque-unordered-range-refused`.
+- `openPrivateSnapshotV2` lazily fetches and decrypts ONLY the pages touched by `pointLookup`, `rangeScanByteSize`, `projectColumns`, and `traverse2Hop` via `SyncRangeReader` or `AsyncRangeReader`.
+
+### 7.2 Canonical Commit DAG & Monotonic Additive Schema Evolution (`src/snapshot-v2/commit-dag.mts`)
+- Implements `kotobase.logical-commit/v1` (0..1 parents, preserving v1 commit identity when optional view roots are omitted) and `kotobase.logical-commit/v2` (2..16 strictly ascending printable-ASCII parent CIDs, causal `epoch = 1 + max(parent epochs)`, `merge_policy = "kotobase.merge/v1"`).
+- Optional typed additive view roots: `oac_schema_cid`, `prolly_root`, `column_root`, `csr_root`, `snapshot_v2_manifest_cid`, and `schema_evolution_chain`.
+- Resolves `ADR-2610101200` monotonic additive schema evolution: `classifySchemaEvolution` structurally verifies that `'additive'` steps only add classes/properties/relations/index roles or relax optionality without altering existing types, cardinalities, or primary keys.
+- `mergeCommits` deterministically merges concurrent branches with compatible additive schema lineages, resolving `:one` attributes via `(epoch, commitCid)` LWW and `:many` attributes via causal set-union, while failing closed on breaking schema divergence (`:commit/incompatible-schema-evolution`), forged epochs (`:commit/invalid-epoch`), unsorted parents (`:commit/unsorted-parents`), fan-in `> 16` (`:commit/fan-in-exceeded`), unrelated histories (`:commit/unrelated-histories`), missing parents (`:commit/missing-parent`), or cycles (`:commit/cycle-detected`).
+
+### 7.3 `SnapshotV2OntologyStore` & Atomic Disk Persistence (`src/snapshot-v2/store-persistence.mts`, `fs-persistence.mts`)
+- Content-addressed persistence engine accepting OaC-projected (`projectOacToSnapshotV2`) or `@osdk/maker` `OntologyModel` definitions with full CRUD (`addObject`, `modifyObject`, `deleteObject`, `addLink`, `deleteLink`), `validateOnly` dry-run mode, branches, `evolveSchemaOnBranch`, deterministic `mergeBranches` (`logical-commit/v2`), verified time-travel `checkout(commitCid)`, and lossless `importLegacyObjectsSnapshot` / `exportLegacyObjectsSnapshot` adapters for legacy `objects.json`.
+- `saveSnapshotV2StoreToDir` / `loadSnapshotV2StoreFromDir` persist sealed CARv2 `0x0401` packs write-once (`packs/<manifestCid>.car`), commit blocks (`commits/<commitCid>.cbor`), and atomic temp-file-renamed `heads.json`, verifying every CID on reload.
+
+### 7.4 Worker / SQL Adapter, `basisCid`-Keyed Index Cache & OaC Metadata (`src/snapshot-v2/sql-table-adapter.mts`, `oac-projection.mts`)
+- `createHttpRangeReader` (HTTP `Range: bytes=start-end`) and `createR2RangeReader` (Cloudflare R2 `bucket.get(key, { range })`) provide instrumented `AsyncRangeReader` transports over `AsyncCarV2Reader`.
+- `openSnapshotV2SqlTables` materializes `SqlTable` views compatible with `src/ontology-sql.mts` (`executeSql`, `explainSql`) and `src/osdk/sql-object-set-tables.mts`, supporting Column DAG zone-map pushdown (`byteSizeRange`, `eidRange`), column projection pushdown (`columns`), and Paged CSR link tables (`edges`, `requires`, etc.) + async `traverse2Hop`.
+- `BasisCidSecondaryIndexCache` caches derived hash and half-open range secondary indexes in a bounded LRU keyed strictly by immutable `manifestCid` (`basisCid`), preventing stale-index invalidation bugs across commits and branches.
+- `oac-projection.mts` parses and projects `:index-roles`, `:key-visibility`, `:storage-tier`, `:temporal-mode`, `:kotoba/Decimal128`, and `:kotoba/Vector` into `optimizationPlan` and `columnSchema`.
+
+### 7.5 Target-Neutral `(a)` Framed-IPC & Subprocess Bridge Clients (`src/snapshot-v2/native-bridge-client.mts`, `native-subprocess.mts`)
+- `createFramedWireServer` and `createFramedWireBridge` implement the complete `KotobaseSnapshotBridge` protocol over pluggable `(requestFrame: Uint8Array) => Uint8Array` length-prefixed DAG-CBOR frames (`encodeBridgeWireFrame` / `decodeBridgeWireFrame`), passing full `verifyBridgeConformance` with `KOTOBA_984_GOLDEN_VECTOR`.
+- `createSubprocessNativeBridge` (Node-only) invokes external Amu native binaries (`amu-native-aarch64` / `amu-native-x86_64`) over stdin/stdout length-prefixed DAG-CBOR frames against the same conformance suite.

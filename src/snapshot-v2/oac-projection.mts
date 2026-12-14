@@ -375,7 +375,19 @@ function toPascalApiName(kw: string): string {
 
 // ── Parsed OaC Schema Types ──────────────────────────────────────────────────
 
-export interface OacPropertyDecl {
+export type OacIndexRole = ':eavt' | ':avet' | ':vaet' | ':column' | ':csr';
+export type OacKeyVisibility = ':plaintext-ordered' | ':opaque-unordered' | ':blinded';
+export type OacStorageTier = ':hot-ssd' | ':warm-carv2' | ':cold-r2' | ':memory';
+export type OacTemporalMode = ':snapshot-only' | ':bitemporal' | ':tx-log' | ':current';
+
+export interface OacOptimizationMetadata {
+  readonly indexRoles?: readonly string[];
+  readonly keyVisibility?: string;
+  readonly storageTier?: string;
+  readonly temporalMode?: string;
+}
+
+export interface OacPropertyDecl extends OacOptimizationMetadata {
   keyword: string;
   domain: string;
   range: string;
@@ -390,7 +402,7 @@ export interface OacPropertyDecl {
   meaning: string;
 }
 
-export interface OacClassDecl {
+export interface OacClassDecl extends OacOptimizationMetadata {
   keyword: string;
   extends: string[];
   implements: string[];
@@ -400,7 +412,7 @@ export interface OacClassDecl {
   meaning: string;
 }
 
-export interface OacRelationDecl {
+export interface OacRelationDecl extends OacOptimizationMetadata {
   keyword: string;
   domain: string;
   range: string;
@@ -422,7 +434,7 @@ export interface OacActionDecl {
   meaning: string;
 }
 
-export interface ParsedOacModule {
+export interface ParsedOacModule extends OacOptimizationMetadata {
   moduleName: string;
   version: bigint;
   schemaVersion: string;
@@ -464,6 +476,21 @@ export interface ColumnSchemaField {
   arrowType: ArrowLogicalType;
   nullable: boolean;
   zoneMapEnabled: boolean;
+  indexRoles?: readonly string[];
+  keyVisibility?: string;
+  storageTier?: string;
+  temporalMode?: string;
+}
+
+export interface ProjectedOptimizationPlan {
+  readonly defaultStorageTier: string;
+  readonly defaultTemporalMode: string;
+  readonly recommendedComparator: ':lexicographic-utf8' | ':opaque-unordered';
+  readonly columnDagAttrs: readonly string[];
+  readonly csrRelationAttrs: readonly string[];
+  readonly opaqueKeyAttrs: readonly string[];
+  readonly storageTierByConstruct: Readonly<Record<string, string>>;
+  readonly temporalModeByConstruct: Readonly<Record<string, string>>;
 }
 
 export interface OacProjectionResult {
@@ -472,6 +499,7 @@ export interface OacProjectionResult {
   indexPolicy: SelectiveIndexPolicy;
   columnSchema: ColumnSchemaField[];
   lossDeclarations: LossDeclaration[];
+  optimizationPlan: ProjectedOptimizationPlan;
 }
 
 // ── OaC Module Parser & L1 Validator ─────────────────────────────────────────
@@ -520,6 +548,21 @@ export function parseOacModule(source: string): ParsedOacModule {
   const relations: OacRelationDecl[] = [];
   const actions: OacActionDecl[] = [];
 
+  const extractOptMeta = (clauses: Map<string, PureFormNode[]>): OacOptimizationMetadata => {
+    const rawIndexRoles = asVecOrSet(clauses.get(':index-roles')?.[0]).map(kwText).filter((x): x is string => x !== null);
+    const keyVisibility = kwText(clauses.get(':key-visibility')?.[0] ?? null) ?? undefined;
+    const storageTier = kwText(clauses.get(':storage-tier')?.[0] ?? null) ?? undefined;
+    const temporalMode = kwText(clauses.get(':temporal-mode')?.[0] ?? null) ?? undefined;
+    return {
+      ...(rawIndexRoles.length > 0 ? { indexRoles: rawIndexRoles } : {}),
+      ...(keyVisibility ? { keyVisibility } : {}),
+      ...(storageTier ? { storageTier } : {}),
+      ...(temporalMode ? { temporalMode } : {}),
+    };
+  };
+
+  const moduleOptMeta = extractOptMeta(headerClauses);
+
   for (const { head, items } of decls) {
     if (head === 'class') {
       const kw = items[1] ? kwText(items[1]) : null;
@@ -533,6 +576,7 @@ export function parseOacModule(source: string): ParsedOacModule {
         required: asVecOrSet(clauses.get(':required')?.[0]).map(kwText).filter((x): x is string => x !== null),
         optional: asVecOrSet(clauses.get(':optional')?.[0]).map(kwText).filter((x): x is string => x !== null),
         meaning: typeof clauses.get(':meaning')?.[0] === 'string' ? (clauses.get(':meaning')![0] as string) : kw,
+        ...extractOptMeta(clauses),
       });
     } else if (head === 'property') {
       const kw = items[1] ? kwText(items[1]) : null;
@@ -555,6 +599,7 @@ export function parseOacModule(source: string): ParsedOacModule {
         ...(typeof dimNode === 'bigint' ? { vectorDimension: Number(dimNode) } : {}),
         ...(typeof metricNode === 'string' ? { vectorMetric: metricNode } : {}),
         meaning: typeof clauses.get(':meaning')?.[0] === 'string' ? (clauses.get(':meaning')![0] as string) : kw,
+        ...extractOptMeta(clauses),
       });
     } else if (head === 'relation') {
       const kw = items[1] ? kwText(items[1]) : null;
@@ -579,6 +624,7 @@ export function parseOacModule(source: string): ParsedOacModule {
         ...(invKw ? { inverse: invKw } : {}),
         roles,
         meaning: typeof clauses.get(':meaning')?.[0] === 'string' ? (clauses.get(':meaning')![0] as string) : kw,
+        ...extractOptMeta(clauses),
       });
     } else if (head === 'action') {
       const kw = items[1] ? kwText(items[1]) : null;
@@ -638,6 +684,7 @@ export function parseOacModule(source: string): ParsedOacModule {
     schemaVersion: schemaVersionNode,
     iriBase: iriBaseNode,
     ontologyCid: cid,
+    ...moduleOptMeta,
     classes,
     properties,
     relations,
@@ -855,24 +902,68 @@ export function projectOacToYataverse(
   }
 
   // 4. Derive Kotobase Selective Index Policy (EAVT + declared AVET + ref VAET; AEVT omitted)
+  //    Honors explicit `:index-roles`, `:key-visibility`, `:storage-tier`, and `:temporal-mode` metadata.
   const avetAttrs = new Set<string>();
   const vaetAttrs = new Set<string>();
+  const columnDagAttrs = new Set<string>();
+  const csrRelationAttrs = new Set<string>();
+  const opaqueKeyAttrs = new Set<string>();
+  const storageTierByConstruct: Record<string, string> = {};
+  const temporalModeByConstruct: Record<string, string> = {};
+
+  for (const cls of mod.classes) {
+    if (cls.storageTier) storageTierByConstruct[cls.keyword] = cls.storageTier;
+    if (cls.temporalMode) temporalModeByConstruct[cls.keyword] = cls.temporalMode;
+  }
+
   for (const p of mod.properties) {
-    if (p.indexed || p.unique) {
+    const roles = new Set(p.indexRoles ?? []);
+    if (p.indexed || p.unique || roles.has(':avet')) {
       avetAttrs.add(p.keyword);
     }
-    if (KNOWN_CID_KINDS.has(p.range as CidKind) || classByKw.has(p.range)) {
+    if (KNOWN_CID_KINDS.has(p.range as CidKind) || classByKw.has(p.range) || roles.has(':vaet')) {
       vaetAttrs.add(p.keyword);
     }
+    if (roles.has(':column')) {
+      columnDagAttrs.add(p.keyword);
+    }
+    if (p.keyVisibility === ':opaque-unordered' || p.keyVisibility === ':blinded') {
+      opaqueKeyAttrs.add(p.keyword);
+    }
+    if (p.storageTier) storageTierByConstruct[p.keyword] = p.storageTier;
+    if (p.temporalMode) temporalModeByConstruct[p.keyword] = p.temporalMode;
   }
   for (const rel of mod.relations) {
     vaetAttrs.add(rel.keyword);
+    const roles = new Set(rel.indexRoles ?? []);
+    if (roles.has(':csr')) {
+      csrRelationAttrs.add(rel.keyword);
+    }
+    if (rel.storageTier) storageTierByConstruct[rel.keyword] = rel.storageTier;
+    if (rel.temporalMode) temporalModeByConstruct[rel.keyword] = rel.temporalMode;
   }
   const indexPolicy: SelectiveIndexPolicy = {
     eavt: true,
     aevt: false,
     avetAttrs: [...avetAttrs].sort(),
     vaetAttrs: [...vaetAttrs].sort(),
+  };
+
+  const hasOpaqueVisibility =
+    mod.keyVisibility === ':opaque-unordered' ||
+    mod.keyVisibility === ':blinded' ||
+    opaqueKeyAttrs.size > 0 ||
+    mod.classes.some((c) => c.keyVisibility === ':opaque-unordered' || c.keyVisibility === ':blinded');
+
+  const optimizationPlan: ProjectedOptimizationPlan = {
+    defaultStorageTier: mod.storageTier ?? ':warm-carv2',
+    defaultTemporalMode: mod.temporalMode ?? ':snapshot-only',
+    recommendedComparator: hasOpaqueVisibility ? ':opaque-unordered' : ':lexicographic-utf8',
+    columnDagAttrs: [...columnDagAttrs].sort(),
+    csrRelationAttrs: [...csrRelationAttrs].sort(),
+    opaqueKeyAttrs: [...opaqueKeyAttrs].sort(),
+    storageTierByConstruct: sortRecord(storageTierByConstruct),
+    temporalModeByConstruct: sortRecord(temporalModeByConstruct),
   };
 
   // 5. Derive Arrow/Parquet-aligned Column DAG Schema
@@ -892,7 +983,14 @@ export function projectOacToYataverse(
       oacAttribute: p.keyword,
       arrowType,
       nullable: p.cardinality === ':zero-or-one',
-      zoneMapEnabled: arrowType.kind === 'int64' || arrowType.kind === 'float64' || arrowType.kind === 'decimal128',
+      zoneMapEnabled:
+        (arrowType.kind === 'int64' || arrowType.kind === 'float64' || arrowType.kind === 'decimal128') &&
+        p.keyVisibility !== ':opaque-unordered' &&
+        p.keyVisibility !== ':blinded',
+      ...(p.indexRoles ? { indexRoles: [...p.indexRoles] } : {}),
+      ...(p.keyVisibility ? { keyVisibility: p.keyVisibility } : {}),
+      ...(p.storageTier ? { storageTier: p.storageTier } : {}),
+      ...(p.temporalMode ? { temporalMode: p.temporalMode } : {}),
     });
   }
 
@@ -920,5 +1018,9 @@ export function projectOacToYataverse(
     indexPolicy,
     columnSchema,
     lossDeclarations,
+    optimizationPlan,
   };
 }
+
+/** Alias matching Phase 4 `snapshot/v2` projection naming. */
+export const projectOacToSnapshotV2 = projectOacToYataverse;
