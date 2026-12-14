@@ -11,6 +11,26 @@ export async function assertOntologySqlStrings(call: Call) {
     const { schema, rows } = decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()));
     return { types: schema.map(field => field.type), rows };
   };
+  // Only SQL literals are decoded. Markers in escaped text are not bindings.
+  const escaped = String.raw`SELECT CAST(' 1\t' AS TINYINT) AS n,
+    '\0\b\n\r\t\Z' AS controls, '\101\u3042\U0001F4A1' AS codes,
+    '\u005cn' AS once, '\\' AS slash, 'can\'t' AS quoted,
+    r'\t\u3042' AS raw_s, R"\n" AS raw_d, 'a''b' AS doubled,
+    'x_y' LIKE 'x\_y' AS matched, 'xay' LIKE r'x\_y' AS rejected,
+    'a%b' ILIKE 'A\%B' AS percent, 'a_b' LIKE 'a!_b' ESCAPE '!' AS custom`;
+  assert.deepEqual((await read(escaped)).rows, [{
+    n: 1, controls: '\0\b\n\r\t\x1a', codes: 'Aあ💡', once: '\\n', slash: '\\', quoted: "can't",
+    raw_s: '\\t\\u3042', raw_d: '\\n', doubled: "a'b", matched: true, rejected: false, percent: true, custom: true,
+  }]);
+  assert.deepEqual((await read(escaped, { dryRun: true })).rows, []);
+  const marker = String.raw`SELECT CONCAT('a\'? :x ; -- ', :n) AS s`;
+  assert.deepEqual((await read(marker, { parameters: { type: 'namedParameterMapping',
+    mapping: { n: { type: 'string', value: '\\t' } } } })).rows, [{ s: "a'? :x ; -- \\t" }]);
+  for (const query of [String.raw`SELECT 'end\'`, "SELECT r'not closed", 'SELECT R"not closed']) {
+    for (const dryRun of [false, true]) {
+      await assert.rejects(call(query, { dryRun }), { statusCode: 400, errorName: 'QueryParseError' });
+    }
+  }
   const select = `SELECT contains(s, 'ell') AS has, concat(s, '!') AS joined,
     length(s) AS n, char_length(s) AS n2, character_length(s) AS n3,
     lower(s) AS lo, upper(s) AS up, trim(s) AS trimmed, replace(s, 'l', 'x') AS changed,

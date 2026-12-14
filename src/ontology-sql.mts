@@ -171,6 +171,34 @@ function assertSafeSqlIdent(name) {
 
 // --- Tokenizer ---
 
+// Decode only while consuming a regular Spark literal. A decoded quote or
+// backslash is data, never a new delimiter or the start of another escape.
+function readSparkEscape(sql: string, start: number): [string, number] {
+  const ch = sql[start];
+  if (ch === 'u' || ch === 'U') {
+    const width = ch === 'u' ? 4 : 8;
+    const digits = sql.slice(start + 1, start + 1 + width);
+    if (digits.length === width && /^[0-9a-f]+$/i.test(digits)) {
+      const code = parseInt(digits, 16);
+      if (code > 0x10ffff) bad('sql-syntax-error', 'invalid Unicode code point');
+      return [String.fromCodePoint(code), start + 1 + width];
+    }
+  }
+  const octal = sql.slice(start, start + 3);
+  if (/^[01][0-7]{2}$/.test(octal)) return [String.fromCharCode(parseInt(octal, 8)), start + 3];
+  switch (ch) {
+    case '0': return ['\0', start + 1];
+    case 'b': return ['\b', start + 1];
+    case 'n': return ['\n', start + 1];
+    case 'r': return ['\r', start + 1];
+    case 't': return ['\t', start + 1];
+    case 'Z': return ['\x1a', start + 1];
+    case '%':
+    case '_': return ['\\' + ch, start + 1];
+    default: return [ch, start + 1];
+  }
+}
+
 function tokenize(sql, dialect) {
   const tokens = [];
   const sparkSuffix = /(?:BD|[LSYDF])(?![a-z0-9_])/iy;
@@ -191,16 +219,25 @@ function tokenize(sql, dialect) {
       i = end + 2;
       continue;
     }
-    if (ch === "'") {
+    const rawString = dialect === 'palantir' && (ch === 'r' || ch === 'R')
+      && (sql[i + 1] === "'" || sql[i + 1] === '"');
+    if (ch === "'" || rawString) {
+      if (rawString) i += 1;
+      const quote = sql[i++];
       let val = '';
-      i += 1;
       let closed = false;
       while (i < n) {
-        if (sql[i] === "'") {
-          if (sql[i + 1] === "'") { val += "'"; i += 2; continue; }
+        if (sql[i] === quote) {
+          if (!rawString && sql[i + 1] === quote) { val += quote; i += 2; continue; }
           i += 1; closed = true; break;
         }
-        val += sql[i++];
+        if (!rawString && dialect === 'palantir' && sql[i] === '\\' && i + 1 < n) {
+          const [decoded, end] = readSparkEscape(sql, i + 1);
+          val += decoded;
+          i = end;
+        } else {
+          val += sql[i++];
+        }
       }
       if (!closed) bad('sql-syntax-error', 'unterminated string literal');
       tokens.push({ type: 'string', value: val });
@@ -1065,7 +1102,7 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
     if (isWord('LIKE') || isWord('ILIKE')) {
       const caseInsensitive = next().upper === 'ILIKE';
       const pattern = parseAddSub(depth + 1);
-      let escape = null;
+      let escape = dialect === 'palantir' ? { kind: 'literal', value: '\\' } : null;
       if (eatWord('ESCAPE')) {
         escape = parseAddSub(depth + 1);
       }

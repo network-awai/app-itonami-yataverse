@@ -329,6 +329,8 @@ test('Wave 3A.2: %, boolean projections, CASE, CAST/TRY_CAST, 3-valued NOT IN, L
   // Keep the non-Palantir dialect's existing permissive conversions.
   assert.deepEqual(executeSql(snap, "SELECT CAST('1.5' AS INT) AS n").rows, [{ n: 1 }]);
 
+  assert.deepEqual(executeSql(snap, String.raw`SELECT '\n' AS n`).rows, [{ n: '\\n' }]);
+
   // 3-valued SQL NULL semantics on NOT IN: x NOT IN ('dept-sales', NULL) MUST return 0 rows!
   const notInNull = executeSql(snap, "SELECT employeeId FROM employee WHERE departmentId NOT IN ('dept-sales', NULL)");
   assert.equal(notInNull.rowCount, 0);
