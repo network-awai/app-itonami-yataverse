@@ -625,10 +625,15 @@ async function exerciseMedialifecycle(t: import('node:test').TestContext,
   await fixture.server.close();
   fixture.server = await open('writer', false, true);
   assert.equal((await use()).status, 200);
+  // Reopening the server binds a new port. Use this same live client on
+  // both sides of the expiry boundary to distinguish a denial from I/O.
+  const reconnected = sdk();
+  const resolveReference = () => MediaSets.reference(reconnected, setRid, itemRid, { preview: true }, { ReadToken: readToken });
+  assert.deepEqual(await resolveReference(), ref);
   fixture.clock += 300_001;
   assert.equal((await use()).status, 403);
   assert.equal((await use(pathOf(ref) + '/original')).status, 403);
-  await assert.rejects(MediaSets.reference(limited, setRid, itemRid, { preview: true }, { ReadToken: readToken }), { statusCode: 403 });
+  await assert.rejects(resolveReference(), { statusCode: 403, errorName: 'InvalidMediaItemReadToken' });
   const renewed = (await picture()).getMediaReference().reference.mediaSetViewItem.token;
   assert.equal((await use(content, renewed)).status, 200);
   await fixture.server.close();
