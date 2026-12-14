@@ -56,6 +56,19 @@ import { assertDatasetsViewsClients } from '../../test/foundry/datasets-views.mt
 import { assertDatasetsSchemaReadsClients } from '../../test/foundry/datasets-schema-reads.mts';
 import { assertDatasetsOpsHealthClients } from '../../test/foundry/datasets-ops-health.mts';
 import {
+  ADMIN_ORG_ALPHA,
+  assertAdminUsersGroupsClients,
+  createAdminUsersGroupsFixture,
+  GROUP_ENG_ID,
+  GROUP_PLATFORM_ID,
+  GROUP_SECURITY_ID,
+  USER_ALICE_ID,
+  USER_BADPIC_ID,
+  USER_BOB_ID,
+  USER_CAROL_ID,
+  USER_DELETED_ID,
+} from '../../test/foundry/admin-users-groups.mts';
+import {
   ANTHROPIC_MODEL,
   APP_RID,
   assertThirdPartyAppsLmWidgetsClients,
@@ -1409,6 +1422,240 @@ test('ThirdPartyApps + LanguageModels + Widgets (9 ops) enforce OAuth scopes, AC
   });
   assert.equal(evilOrigin.status, 403);
   assert.equal((await evilOrigin.json()).errorName, 'BrowserOriginNotAllowed');
+
+  assert.equal(outboundCalls, 0);
+});
+
+test('Admin v2 Users/Groups/GroupMembers/GroupMemberships (21 ops) contract matches across three official TypeScript clients on workerd', { timeout: 30000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issuer = 'https://auth.awai.network';
+  const base = 'https://yataverse.com';
+  const clientId = 'admin-users-groups-parity';
+  const scope = 'api:admin-read api:admin-write';
+  const jwks = JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'admin-ug-parity' }] });
+  let outboundCalls = 0;
+
+  await assertAdminUsersGroupsClients(t, async version => {
+    const subject = `admin-ug-parity-${version}`;
+    const baseFixture = createAdminUsersGroupsFixture();
+    const directory = {
+      ...baseFixture,
+      readers: [
+        {
+          issuer,
+          subject,
+          clientId,
+          currentUserId: USER_ALICE_ID,
+          users: [USER_ALICE_ID, USER_BOB_ID, USER_CAROL_ID, USER_DELETED_ID, USER_BADPIC_ID],
+          markingUsers: [USER_ALICE_ID, USER_BOB_ID, USER_CAROL_ID, USER_DELETED_ID, USER_BADPIC_ID],
+          groups: [GROUP_ENG_ID, GROUP_PLATFORM_ID, GROUP_SECURITY_ID],
+          allGroups: true,
+          manageUsers: true,
+          manageGroups: true,
+        },
+      ],
+    };
+    const b2 = fakeB2();
+    const { mf } = await start({
+      FOUNDRY_OAUTH_JWKS: jwks,
+      FOUNDRY_ADMIN_USER_DIRECTORY: JSON.stringify(directory),
+    }, {
+      ...b2,
+      outbound: async req => {
+        outboundCalls++;
+        throw new Error('Unexpected outbound egress during offline Admin 1/4 test: ' + req.url);
+      },
+    });
+    const token = await new SignJWT({ scope, client_id: clientId })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'admin-ug-parity' })
+      .setIssuer(issuer)
+      .setAudience(base)
+      .setSubject(subject)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+    return {
+      base,
+      token,
+      transport: (input, init) => mf.dispatchFetch(input, init),
+      close: () => mf.dispose(),
+    };
+  });
+  assert.equal(outboundCalls, 0);
+});
+
+test('Admin v2 Users/Groups/GroupMembers/GroupMemberships enforce OAuth scopes, ACLs, listCurrent zero-scope contract, CORS and zero egress on workerd', { timeout: 30000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issuer = 'https://auth.awai.network';
+  const base = 'https://yataverse.com';
+  const clientId = 'admin-ug-sec';
+  const issue = (subject: string, scope: string, cid = clientId) =>
+    new SignJWT({ scope, client_id: cid })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'admin-ug-sec' })
+      .setIssuer(issuer)
+      .setAudience(base)
+      .setSubject(subject)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+
+  const fixture = createAdminUsersGroupsFixture();
+  const directory = {
+    ...fixture,
+    readers: [
+      {
+        issuer,
+        subject: 'admin-full',
+        clientId,
+        currentUserId: USER_ALICE_ID,
+        users: [USER_ALICE_ID, USER_BOB_ID, USER_CAROL_ID, USER_DELETED_ID, USER_BADPIC_ID],
+        markingUsers: [USER_ALICE_ID, USER_BOB_ID],
+        groups: [GROUP_ENG_ID, GROUP_PLATFORM_ID, GROUP_SECURITY_ID],
+        allGroups: true,
+        manageUsers: true,
+        manageGroups: true,
+      },
+      {
+        issuer,
+        subject: 'reader-limited',
+        clientId,
+        currentUserId: USER_ALICE_ID,
+        users: [USER_ALICE_ID, USER_BOB_ID],
+        markingUsers: [USER_ALICE_ID],
+        groups: [GROUP_ENG_ID],
+        allGroups: false,
+        manageUsers: false,
+        manageGroups: false,
+        profilePictureDeniedUsers: [USER_ALICE_ID],
+        groupMembersDenied: [GROUP_ENG_ID],
+      },
+    ],
+  };
+
+  let outboundCalls = 0;
+  const b2 = fakeB2();
+  const { mf } = await start({
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'admin-ug-sec' }] }),
+    FOUNDRY_ADMIN_USER_DIRECTORY: JSON.stringify(directory),
+  }, {
+    ...b2,
+    outbound: async req => {
+      outboundCalls++;
+      throw new Error('Unexpected outbound egress: ' + req.url);
+    },
+  });
+  t.after(() => mf.dispose());
+
+  const adminReadOnly = await issue('admin-full', 'api:admin-read');
+  const adminWriteOnly = await issue('admin-full', 'api:admin-write');
+  const noAdminScope = await issue('admin-full', 'api:ontologies-read');
+  const limitedFullScope = await issue('reader-limited', 'api:admin-read api:admin-write');
+  const unknownSubject = await issue('stranger', 'api:admin-read api:admin-write');
+
+  const call = (token: string, path: string, init: RequestInit = {}) =>
+    mf.dispatchFetch(base + path, {
+      ...init,
+      headers: { authorization: 'Bearer ' + token, ...init.headers },
+    });
+
+  // 1. Group.listCurrent requires NO special OAuth scopes (only valid authenticated JWT + preview=true)
+  const listCurrentNoScope = await call(noAdminScope, '/api/v2/admin/groups/listCurrent?preview=true');
+  assert.equal(listCurrentNoScope.status, 200);
+  const listCurrentBody = await listCurrentNoScope.json();
+  assert.deepEqual(listCurrentBody.data.map((g: { id: string }) => g.id), [GROUP_ENG_ID, GROUP_PLATFORM_ID]);
+
+  // Unknown principal still denied on listCurrent
+  const listCurrentStranger = await call(unknownSubject, '/api/v2/admin/groups/listCurrent?preview=true');
+  assert.equal(listCurrentStranger.status, 403);
+  assert.equal((await listCurrentStranger.json()).errorName, 'ListCurrentGroupsPermissionDenied');
+
+  // 2. OAuth scope enforcement: write operations require api:admin-write (not api:admin-read)
+  for (const [method, path, expectedError, expectedParams, body] of [
+    ['DELETE', `/api/v2/admin/users/${USER_BOB_ID}`, 'DeleteUserPermissionDenied', { userId: USER_BOB_ID }, undefined],
+    ['POST', `/api/v2/admin/users/${USER_BOB_ID}/revokeAllTokens`, 'RevokeAllTokensUserPermissionDenied', { userId: USER_BOB_ID }, undefined],
+    ['POST', '/api/v2/admin/groups', 'CreateGroupPermissionDenied', {}, JSON.stringify({ name: 'X', organizations: [ADMIN_ORG_ALPHA], attributes: {} })],
+    ['PUT', `/api/v2/admin/groups/${GROUP_ENG_ID}`, 'ReplaceGroupPermissionDenied', { groupId: GROUP_ENG_ID }, JSON.stringify({ name: 'X', organizations: [ADMIN_ORG_ALPHA], attributes: {} })],
+    ['DELETE', `/api/v2/admin/groups/${GROUP_ENG_ID}`, 'DeleteGroupPermissionDenied', { groupId: GROUP_ENG_ID }, undefined],
+    ['POST', `/api/v2/admin/groups/${GROUP_ENG_ID}/groupMembers/add`, 'AddGroupMembersPermissionDenied', { groupId: GROUP_ENG_ID }, JSON.stringify({ principalIds: [USER_ALICE_ID] })],
+    ['POST', `/api/v2/admin/groups/${GROUP_ENG_ID}/groupMembers/remove`, 'RemoveGroupMembersPermissionDenied', { groupId: GROUP_ENG_ID }, JSON.stringify({ principalIds: [USER_CAROL_ID] })],
+  ] as const) {
+    const res = await call(adminReadOnly, path, {
+      method,
+      headers: body ? { 'content-type': 'application/json' } : {},
+      body,
+    });
+    assert.equal(res.status, 403, `${method} ${path}`);
+    const payload = await res.json();
+    assert.equal(payload.errorName, expectedError);
+    assert.deepEqual(payload.parameters, expectedParams);
+    assert.match(res.headers.get('www-authenticate') ?? '', /scope="api:admin-write"/);
+  }
+
+  // 3. OAuth scope enforcement: read operations require api:admin-read (not api:admin-write)
+  for (const [method, path, expectedError, body] of [
+    ['POST', '/api/v2/admin/users/search', 'SearchUsersPermissionDenied', JSON.stringify({ where: { type: 'queryString', value: 'a' } })],
+    ['GET', `/api/v2/admin/users/${USER_ALICE_ID}/profilePicture`, 'GetProfilePictureOfUserPermissionDenied', undefined],
+    ['POST', '/api/v2/admin/groups/search', 'SearchGroupsPermissionDenied', JSON.stringify({ where: { type: 'queryString', value: 'e' } })],
+    ['GET', `/api/v2/admin/groups/${GROUP_ENG_ID}/groupMembers`, 'ListGroupMembersPermissionDenied', undefined],
+  ] as const) {
+    const res = await call(adminWriteOnly, path, {
+      method,
+      headers: body ? { 'content-type': 'application/json' } : {},
+      body,
+    });
+    assert.equal(res.status, 403, `${method} ${path}`);
+    assert.equal((await res.json()).errorName, expectedError);
+    assert.match(res.headers.get('www-authenticate') ?? '', /scope="api:admin-read"/);
+  }
+
+  // 4. Principal ACL enforcement (even when token has api:admin-read + api:admin-write)
+  const limitedPic = await call(limitedFullScope, `/api/v2/admin/users/${USER_ALICE_ID}/profilePicture`);
+  assert.equal(limitedPic.status, 403);
+  assert.equal((await limitedPic.json()).errorName, 'GetProfilePictureOfUserPermissionDenied');
+
+  const limitedMembers = await call(limitedFullScope, `/api/v2/admin/groups/${GROUP_ENG_ID}/groupMembers`);
+  assert.equal(limitedMembers.status, 403);
+  assert.equal((await limitedMembers.json()).errorName, 'ListGroupMembersPermissionDenied');
+
+  const limitedDeleteUser = await call(limitedFullScope, `/api/v2/admin/users/${USER_BOB_ID}`, { method: 'DELETE' });
+  assert.equal(limitedDeleteUser.status, 403);
+  assert.equal((await limitedDeleteUser.json()).errorName, 'DeleteUserPermissionDenied');
+
+  const limitedCreateGroup = await call(limitedFullScope, '/api/v2/admin/groups', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Unauthorized', organizations: [ADMIN_ORG_ALPHA], attributes: {} }),
+  });
+  assert.equal(limitedCreateGroup.status, 403);
+  assert.equal((await limitedCreateGroup.json()).errorName, 'CreateGroupPermissionDenied');
+
+  // Invisible group returns 404 (no existence leak)
+  const limitedHiddenGroup = await call(limitedFullScope, `/api/v2/admin/groups/${GROUP_SECURITY_ID}`);
+  assert.equal(limitedHiddenGroup.status, 404);
+  assert.equal((await limitedHiddenGroup.json()).errorName, 'GroupNotFound');
+
+  // 5. CORS preflight exposes exact per-path methods
+  const groupsPreflight = await mf.dispatchFetch(base + '/api/v2/admin/groups', {
+    method: 'OPTIONS',
+    headers: {
+      origin: 'http://localhost:5173',
+      'access-control-request-method': 'POST',
+      'access-control-request-headers': 'authorization, content-type',
+    },
+  });
+  assert.equal(groupsPreflight.status, 204);
+  assert.equal(groupsPreflight.headers.get('access-control-allow-methods'), 'GET, POST');
+
+  const groupItemPreflight = await mf.dispatchFetch(base + `/api/v2/admin/groups/${GROUP_ENG_ID}`, {
+    method: 'OPTIONS',
+    headers: {
+      origin: 'http://localhost:5173',
+      'access-control-request-method': 'PUT',
+      'access-control-request-headers': 'authorization, content-type',
+    },
+  });
+  assert.equal(groupItemPreflight.status, 204);
+  assert.equal(groupItemPreflight.headers.get('access-control-allow-methods'), 'GET, PUT, DELETE');
 
   assert.equal(outboundCalls, 0);
 });

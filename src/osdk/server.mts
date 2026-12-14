@@ -62,6 +62,13 @@ import {
   handleLanguageModelRequest, LANGUAGE_MODELS_REQUEST_HEADERS, languageModelRoute, normalizeLanguageModelsConfig,
   type LanguageModelsConfig,
 } from './language-models.mts';
+import {
+  adminUsersGroupsAllowedMethods,
+  adminUsersGroupsRoute,
+  createAdminUsersGroupsStore,
+  handleAdminUsersGroupsRequest,
+  type AdminDirectoryConfig,
+} from './admin-users-groups.mts';
 import { sdkCatalog, sdkLookup, type StandaloneSdkPackage } from './sdk-packages.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology } from './conjure-links.mts';
 import {
@@ -123,6 +130,8 @@ export interface OsdkServerOptions {
   developerReleases?: DeveloperReleases;
   /** Optional offline deterministic Language Models v2 catalog override. */
   languageModels?: LanguageModelsConfig;
+  /** Optional offline Admin v2 Users/Groups directory for local parity. Ignored in resident mode. */
+  adminDirectory?: AdminDirectoryConfig;
   /** Explicitly published SDKs visible to the full server's bearer. Ignored in resident mode. */
   sdkPackages?: readonly StandaloneSdkPackage[];
   models: OntologyModel[];
@@ -281,6 +290,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   if (options.profile !== 'resident' && options.languageModels) {
     normalizeLanguageModelsConfig(options.languageModels);
   }
+  const adminUsersGroupsStore = options.profile !== 'resident' && options.adminDirectory
+    ? createAdminUsersGroupsStore(options.adminDirectory) : undefined;
   const devModeMemoryStore = createMemoryWebsiteStore<DevModeState>();
   const sdk = options.profile !== 'resident' && options.sdkPackages
     ? sdkCatalog(options.sdkPackages, new Set(options.models.map(model => model.rid))) : undefined;
@@ -1947,6 +1958,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const developer = developerRoute(pathname, request.method === 'OPTIONS'
         ? String(request.headers['access-control-request-method'] ?? 'GET') : request.method);
       const languageModel = options.profile !== 'resident' ? languageModelRoute(pathname) : undefined;
+      const adminUsersGroups = options.profile !== 'resident' && adminUsersGroupsStore
+        ? adminUsersGroupsRoute(pathname) : undefined;
       if (!hostAllowed(request, port)) { send(421, { errorCode: 'PERMISSION_DENIED', errorName: 'HostNotAllowed', parameters: {} }); return; }
       if (origin !== undefined && !isAllowedOrigin(origin)) { send(403, { errorCode: 'PERMISSION_DENIED', errorName: 'OriginNotAllowed', parameters: {} }); return; }
       if (request.method === 'OPTIONS') {
@@ -1961,6 +1974,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             : media && url.pathname === '/api/v2/mediasets/media/upload' ? 'PUT'
             : developer ? websiteMethod(developer.kind)
             : languageModel ? 'POST'
+            : adminUsersGroups ? adminUsersGroupsAllowedMethods(adminUsersGroups).join(', ')
             : lookup ? 'GET' : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS,
           'access-control-allow-headers': media && url.pathname.startsWith('/api/v2/mediasets/')
             ? CORS_ALLOW_HEADERS + ', Range, If-Range, ReadToken, Token'
@@ -1983,12 +1997,64 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
       const token = bearer(request);
       const execution = token ? stagedCredentials.get(token) : undefined;
-      if (!tokenMatches(expected, token) && (!execution || origin !== undefined || conjure || lookup || developer || languageModel)) {
+      if (!tokenMatches(expected, token) && (!execution || origin !== undefined || conjure || lookup || developer || languageModel || adminUsersGroups)) {
         const publicApi = pathname.startsWith('/api/v2/');
         const errorName = publicApi && request.headers.authorization !== undefined
           ? 'Default:Unauthorized' : 'MissingCredentials';
         send(401, { errorCode: 'UNAUTHORIZED', errorName, parameters: {},
           ...(publicApi ? { errorInstanceId: randomUUID() } : {}) });
+        return;
+      }
+      if (adminUsersGroups && adminUsersGroupsStore) {
+        const allowedMethods = adminUsersGroupsAllowedMethods(adminUsersGroups);
+        if (!allowedMethods.includes(request.method ?? '')) {
+          status = 405;
+          response.writeHead(405, {
+            'content-type': 'application/json',
+            'cache-control': 'no-store',
+            'x-content-type-options': 'nosniff',
+            allow: allowedMethods.join(', '),
+            ...cors,
+          });
+          response.end(JSON.stringify({
+            errorCode: 'METHOD_NOT_ALLOWED',
+            errorName: 'MethodNotAllowed',
+            errorDescription: actionConflictDescription('MethodNotAllowed'),
+            errorInstanceId: randomUUID(),
+            parameters: {},
+          }));
+          return;
+        }
+        const result = await handleAdminUsersGroupsRequest(adminUsersGroups, request.method ?? 'GET', url, {
+          contentType: request.headers['content-type'],
+          async body(max) {
+            let size = 0;
+            const chunks: Buffer[] = [];
+            for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+              size += chunk.length;
+              if (size > max) { request.resume(); return null; }
+              chunks.push(chunk);
+            }
+            return Buffer.concat(chunks);
+          },
+        }, adminUsersGroupsStore);
+        if (result.kind === 'empty') {
+          status = 204;
+          response.writeHead(204, { ...cors, 'cache-control': 'no-store' });
+          response.end();
+        } else if (result.kind === 'binary') {
+          status = 200;
+          response.writeHead(200, {
+            'content-type': result.contentType,
+            'content-length': String(result.bytes.byteLength),
+            'cache-control': 'no-store',
+            'x-content-type-options': 'nosniff',
+            ...cors,
+          });
+          response.end(result.bytes);
+        } else {
+          send(200, result.body as Json);
+        }
         return;
       }
       if (languageModel) {

@@ -105,7 +105,7 @@ import { STREAMING_QUERY_ROUTE } from '../../src/osdk/streaming-query.mts';
 import { FOUNDRY_DATASETS } from './foundry-dataset-reads.mts';
 import { FOUNDRY_ONTOLOGIES, FOUNDRY_SQL_QUERIES, FOUNDRY_SUBSCRIPTIONS, handleFoundryOntologies } from './foundry-v2.mts';
 import { aipStudioRoute } from './foundry-aip-studio.mts';
-import { adminUserRoute } from './foundry-admin-users.mts';
+import { adminUsersGroupsRoute } from './foundry-admin-users.mts';
 import { adminMarkingRoute } from './foundry-admin-markings.mts';
 import { isLmsPath } from './foundry-chat-completions.mts';
 import {
@@ -1081,7 +1081,7 @@ async function handleCore(request, env, deps = {}) {
       || STREAMING_QUERY_ROUTE.test(url.pathname) || functionsQueryRoute(url.pathname) || functionExecutionRoute(url.pathname)
       || functionValueTypeRoute(url.pathname) || agentDefinitionVersionRoute(url.pathname) || agentSessionRoute(url.pathname)
       || aipStudioRoute(url.pathname, request.method) || isLmsPath(url.pathname) || languageModelRoute(url.pathname)
-      || adminUserRoute(url.pathname) || adminMarkingRoute(url.pathname) || conjureLinksRoute(url.pathname) || sdkLookup(url.pathname) || developerRoute(url.pathname)
+      || adminUsersGroupsRoute(url.pathname) || adminMarkingRoute(url.pathname) || conjureLinksRoute(url.pathname) || sdkLookup(url.pathname) || developerRoute(url.pathname)
       || url.pathname.startsWith(FOUNDRY_MEDIA_SETS + '/')
       || url.pathname.startsWith(FOUNDRY_SUBSCRIPTIONS + '/')
       || url.pathname === FOUNDRY_DATASETS || url.pathname.startsWith(FOUNDRY_DATASETS + '/')
