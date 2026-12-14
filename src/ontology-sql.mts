@@ -2061,8 +2061,13 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
     }
     case 'in_subquery': {
       const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
-      if (v === null || v === undefined) return null;
+      // In ANSI mode, even NULL is not a member of an empty result. A row
+      // containing NULL is different from no rows, including for NOT IN.
+      const nullInput = v === null || v === undefined;
+      if (nullInput && expr.scope.dialect !== 'palantir') return null;
       const subRes = evalSubqueryInExpr(expr.query, expr.scope, rowOrTuple, ctx);
+      if (subRes.rows.length === 0) return expr.negated;
+      if (nullInput) return null;
       const colName = subRes.columns[0];
       const plan = comparisonPlan(expr.inputType, subRes.columnTypes?.get(colName), SqlError);
       let matched = false;

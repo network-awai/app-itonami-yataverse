@@ -140,6 +140,23 @@ export async function assertOntologySqlNumeric(call: Call) {
     assert.deepEqual((await read(sql, { dryRun: true })).rows, []);
     await assert.rejects(call(sql, {}), { statusCode: 500, errorName: 'OntologyQueryFailed' }, sql);
   }
+  const membership = `SELECT NULL IN (SELECT 1 WHERE FALSE) AS absent,
+    NULL NOT IN (SELECT 1 LIMIT 0) AS excluded,
+    NULL IN (SELECT NULL) AS null_row, NULL NOT IN (SELECT 1) AS nonempty`;
+  assert.deepEqual(await read(membership), {
+    types: ['Bool', 'Bool', 'Bool', 'Bool'],
+    rows: [{ absent: false, excluded: true, null_row: null, nonempty: null }],
+  });
+  assert.deepEqual((await read(membership, { dryRun: true })).rows, []);
+  assert.deepEqual((await read(`SELECT x, NULL IN (SELECT 1 WHERE t.x = 2) AS present,
+    NULL NOT IN (SELECT NULL WHERE t.x = 2) AS missing
+    FROM (VALUES (1), (2), (3)) AS t(x) ORDER BY x`)).rows, [
+    { x: 1, present: false, missing: true },
+    { x: 2, present: null, missing: null },
+    { x: 3, present: false, missing: true },
+  ]);
+  assert.deepEqual((await read(`SELECT x FROM (VALUES (CAST(NULL AS INT)), (1)) AS t(x)
+    WHERE x NOT IN (SELECT 1 WHERE FALSE) ORDER BY x NULLS LAST`)).rows, [{ x: 1 }, { x: null }]);
   // Check each operation before an outer expression can hide an overflow.
   for (const expr of ['(127Y + 1Y) - 1Y', '-32768S - 1S', '50000 * 50000',
     '-(-2147483648) - 1', '1 / 0', '5L % 0L', 'MOD(3,0)', '1D / -0D', '3F % 0F',
