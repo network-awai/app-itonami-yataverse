@@ -2,6 +2,7 @@
 //   pnpm --dir scripts/agent-id-bench install --ignore-workspace --frozen-lockfile
 //   node --test scripts/agent-id-bench/workerd.test.mts
 import test from 'node:test';
+import { directClients } from '../../test/foundry/direct-client-versions.mts';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
@@ -6226,6 +6227,16 @@ test('official OSDK creates and resumes persisted Agent sessions and sends event
   assert.deepEqual(second.contextItems, { last: { type: 'increment', data: 2 } });
   assert.deepEqual(second.contextItemOrder, ['last']);
 
+  for (const { name, createClient } of directClients) {
+    await t.test(name + ' Worker Agent sessions', async () => {
+      const client = createClient(origin, ontology, async () => token, undefined, fetcher)(agent);
+      const probe = await client.experimental_createSession({ name });
+      await probe.experimental_sendEvent({ add: 4 }, stateOptions);
+      const back = await client.experimental_getSession(probe.id);
+      assert.deepEqual((await back.experimental_getState(stateOptions)).agentState.data, { name, count: 4 });
+    });
+  }
+
   const path = '/' + created.id;
   const eventPath = path + '/sendEvent';
   const statePath = path + '/getSessionState';
@@ -7475,6 +7486,22 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
     transformation: { $image: { $encoding: 'png', $operations: [{ $resize: { $width: 2 } }] } },
   });
   assert.equal(Buffer.from(await transformed.arrayBuffer()).readUInt32BE(16), 2);
+
+  for (const { name, createClient, createMediaFromReference, transformAndWait } of directClients) {
+    await t.test(name + ' Worker Media lifecycle', async () => {
+      const make = (bearer: string) => createClient(origin, ontology, async () => bearer, undefined,
+        (input, init) => mf.dispatchFetch(input, init));
+      const id = 'probe-' + randomUUID();
+      await make(writer)(add).applyAction({ id, media: { fileName: 'probe.png', data: new Blob([bytes]) } });
+      const client = make(reader);
+      const reference = (await client(type).fetchOne(id)).media.getMediaReference();
+      const result = await client(transformAndWait).transformAndWait({
+        media: createMediaFromReference(client, reference),
+        transformation: { $image: { $encoding: 'png', $operations: [{ $resize: { $width: 2 } }] } },
+      });
+      assert.equal(Buffer.from(await result.arrayBuffer()).readUInt32BE(16), 2);
+    });
+  }
 
   const emailBytes = new TextEncoder().encode('From: test@example.invalid\r\nSubject: Uploaded EML\r\n\r\nUploaded email body.\r\n');
   await sdk(writer)(add).applyAction({ id: 'email', media: { fileName: 'mail/source.EML', data: new Blob([emailBytes]) } });

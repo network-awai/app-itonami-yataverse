@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { directClients } from '../foundry/direct-client-versions.mts';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -11,7 +12,7 @@ import { generateToken } from '../../src/osdk/token.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { deleteProbe } from './load.mts';
 
-async function mediaServer(t: import('node:test').TestContext) {
+async function mediaServer(t: import('node:test').TestContext, create = createClient) {
   const directory = mkdtempSync(join(tmpdir(), 'osdk-local-media-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const token = generateToken(), uploadKey = randomBytes(32).toString('base64url'), transformKey = randomBytes(32).toString('base64url');
@@ -39,7 +40,7 @@ async function mediaServer(t: import('node:test').TestContext) {
   t.after(() => server.close());
   const log: string[] = [];
   let job = '';
-  const sdk = () => createClient(server.url, ontology, async () => token, undefined, async (input, init) => {
+  const sdk = () => create(server.url, ontology, async () => token, undefined, async (input, init) => {
     const req = new Request(input, init);
     const path = new URL(req.url).pathname;
     log.push(req.method + ' ' + path);
@@ -55,8 +56,20 @@ async function mediaServer(t: import('node:test').TestContext) {
   };
 }
 
-test('official OSDK loopback Media Set upload, lifecycle, transform and persisted results honor owner and scopes', async t => {
-  const fixture = await mediaServer(t);
+test('official OSDK loopback Media Set upload, lifecycle, transform and persisted results honor owner and scopes', t =>
+  exerciseMedialifecycle(t, createClient, createMediaFromReference, transformAndWait));
+for (const sdk of directClients) {
+  test(sdk.name + ' loopback Media lifecycle', t => exerciseMedialifecycle(t,
+    sdk.createClient as unknown as typeof createClient,
+    sdk.createMediaFromReference as unknown as typeof createMediaFromReference, sdk.transformAndWait));
+}
+
+async function exerciseMedialifecycle(t: import('node:test').TestContext,
+  createClient: typeof import('@osdk/client').createClient,
+  createMediaFromReference: typeof import('@osdk/client/internal').createMediaFromReference,
+  transformAndWait: typeof import('@osdk/api/unstable').transformAndWait,
+) {
+  const fixture = await mediaServer(t, createClient);
   const { directory, type, add, log, sdk, token, ontology, open } = fixture;
   const png = Uint8Array.from(Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAE0lEQVR4nGP4z8AARGAChv6DAQB1pAv148sEswAAAABJRU5ErkJggg==', 'base64'));
@@ -159,10 +172,22 @@ test('official OSDK loopback Media Set upload, lifecycle, transform and persiste
   await fixture.server.close();
   fixture.server = await open('writer', false, true);
   assert.equal((await use(content, renewed)).status, 403);
-});
+}
 
-test('official OSDK loopback Media converts stereo WAV to MP3 and back using packaged codecs', async t => {
-  const { sdk, add, type } = await mediaServer(t);
+test('official OSDK loopback Media converts stereo WAV to MP3 and back using packaged codecs', t =>
+  exerciseMediaaudio(t, createClient, createMediaFromReference, transformAndWait));
+for (const sdk of directClients) {
+  test(sdk.name + ' loopback Media audio', t => exerciseMediaaudio(t,
+    sdk.createClient as unknown as typeof createClient,
+    sdk.createMediaFromReference as unknown as typeof createMediaFromReference, sdk.transformAndWait));
+}
+
+async function exerciseMediaaudio(t: import('node:test').TestContext,
+  createClient: typeof import('@osdk/client').createClient,
+  createMediaFromReference: typeof import('@osdk/client/internal').createMediaFromReference,
+  transformAndWait: typeof import('@osdk/api/unstable').transformAndWait,
+) {
+  const { sdk, add, type } = await mediaServer(t, createClient);
   const sampleRate = 8000;
   const wav = Buffer.alloc(44 + 10000 * 4);
   wav.write('RIFF', 0);
@@ -208,7 +233,7 @@ test('official OSDK loopback Media converts stereo WAV to MP3 and back using pac
     if (result.readInt16LE(42 + i * 2) < 0 && result.readInt16LE(44 + i * 2) >= 0) crossings++;
   }
   assert.ok(Math.abs(crossings - 440) < 4, 'Expected the 880 Hz channel over 500 ms');
-});
+}
 
 test('loopback Media resolves the packaged codecs and language models locally', async () => {
   const { loadLocalMediaAsset } = await import('../../src/osdk/local-media-assets.mts');

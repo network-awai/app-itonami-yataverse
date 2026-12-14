@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { directClients } from '../foundry/direct-client-versions.mts';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -9,7 +10,16 @@ import { startOsdkServer } from '../../src/osdk/server.mts';
 import { generateToken } from '../../src/osdk/token.mts';
 import { deleteProbe } from './load.mts';
 
-test('official OSDK loopback Agent sessions survive restart and enforce grants, event identity and consistency', async t => {
+test('official OSDK loopback Agent sessions survive restart and enforce grants, event identity and consistency', t =>
+  exerciseAgentsessions(t, createClient));
+for (const sdk of directClients) {
+  test(sdk.name + ' loopback Agent sessions', t => exerciseAgentsessions(t,
+    sdk.createClient as unknown as typeof createClient));
+}
+
+async function exerciseAgentsessions(t: import('node:test').TestContext,
+  createClient: typeof import('@osdk/client').createClient,
+) {
   const directory = mkdtempSync(join(tmpdir(), 'agent-probe-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const model = deleteProbe(), token = generateToken(), key = randomBytes(32).toString('base64url');
@@ -85,4 +95,4 @@ test('official OSDK loopback Agent sessions survive restart and enforce grants, 
   await assert.rejects(sdk().experimental_createSession({ name: 'blocked' }), { statusCode: 403, errorName: 'CreateAgentSessionPermissionDenied' });
   assert.equal((await send('blocked')).status, 403);
   assert.deepEqual((await read()).agentState.data, { name: 'private-session-text', count: 11 });
-});
+}
