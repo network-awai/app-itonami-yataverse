@@ -42,6 +42,9 @@ import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, pa
 import { actionConflictDescription, actionKeyFor, type ActionClaim } from './action-idempotency.mts';
 import { ACTION_RUN_MS } from './action-receipts.mts';
 import { MEDIA_ITEM_ROUTE, MEDIA_PROPERTY_ROUTE, mediaItemResponse, readMediaProperty, requireMediaItem, type MediaRecords } from './media-read.mts';
+import { agentDefinitionVersionRoute } from './foundry-agent-definitions.mts';
+import { agentSessionRoute } from './foundry-agent-sessions.mts';
+import { localAgents, type LocalAgents } from './local-agents.mts';
 import { HISTORY_ROUTE, localHistory, readEditHistory } from './edit-history.mts';
 import { actionEdits, actionRequest, actionTypeRid, editsResponse, linkTypeMappings, validateAction, type ActionArguments } from './actions.mts';
 import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from './action-metadata.mts';
@@ -93,6 +96,8 @@ type Json = Record<string, any>;
 export interface OsdkServerOptions {
   /** Explicit owner of the full server's single bearer. Enables retention of historical row values. */
   editHistoryUserId?: string;
+  /** Explicit grant for the single loopback bearer, never a resident or staged credential. */
+  agents?: LocalAgents;
   /** The single full-server bearer represents this principal at the private key holder. */
   cipherEncryption?: { authority: CipherAuthority; principal: CipherPrincipal };
   /** Decryption requires its own explicit grant, even when encryption is enabled. */
@@ -255,6 +260,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     ? developerCatalog(options.developerReleases) : undefined;
   const sdk = options.profile !== 'resident' && options.sdkPackages
     ? sdkCatalog(options.sdkPackages, new Set(options.models.map(model => model.rid))) : undefined;
+  const agents = options.agents && options.profile !== 'resident' ? localAgents(options.agents, options.models) : undefined;
   const expected = digest(options.token);
   const attachmentOwner = expected.toString('hex');
   const attachments = new LocalAttachments(options.dataDir);
@@ -777,6 +783,12 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       && parts[2] === 'objects' && parts[4] === 'loadLinks';
     if (transactionQuery && transaction?.id !== transactionQuery) {
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
+    }
+    const agentVersion = agentDefinitionVersionRoute(url.pathname);
+    const agentSession = agentSessionRoute(url.pathname);
+    if (agentVersion || agentSession) {
+      if (!agents || execution) throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
+      return [200, await agents(request, url, agentVersion, agentSession) as Json];
     }
     const mediaItem = MEDIA_ITEM_ROUTE.exec(url.pathname);
     const mediaProperty = MEDIA_PROPERTY_ROUTE.exec(url.pathname);
