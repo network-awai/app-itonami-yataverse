@@ -1,0 +1,252 @@
+; Canonical kotoba/oac/v1 SSOT module for Storage Formats (`examples/storage-formats/spec.json`).
+; Pure L0 Kotoba S-form: zero reader macros, closed L1 declaration heads.
+(ontology yataverse.storage-formats
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :accepted)
+  (:iri-base "https://yataverse.com/ontology/storage-formats#")
+  (:storage-tier :warm-carv2)
+  (:temporal-mode :snapshot-only)
+
+  (class :sf/Filesystem
+    (:api-name "filesystem")
+    (:display-name "Filesystem")
+    (:plural-display-name "Filesystems")
+    (:primary-key :sf/name)
+    (:title-property :sf/name)
+    (:extends [])
+    (:implements [])
+    (:identity-kind :kotoba/String)
+    (:required [:sf/name :sf/encryption :sf/mac-rw :sf/notes :sf/snapshots :sf/windows-rw])
+    (:optional [])
+    (:storage-tier :warm-carv2)
+    (:temporal-mode :snapshot-only)
+    (:meaning "Operator filesystem capability record"))
+
+  (class :sf/PartitionScheme
+    (:api-name "partition_scheme")
+    (:display-name "Partition scheme")
+    (:plural-display-name "Partition schemes")
+    (:primary-key :sf/name)
+    (:title-property :sf/name)
+    (:extends [])
+    (:implements [])
+    (:identity-kind :kotoba/String)
+    (:required [:sf/name :sf/code :sf/mac-boot :sf/notes :sf/windows-ok])
+    (:optional [])
+    (:storage-tier :warm-carv2)
+    (:temporal-mode :snapshot-only)
+    (:meaning "Disk partition map format record"))
+
+  (class :sf/StorageDevice
+    (:api-name "storage_device")
+    (:display-name "Storage device")
+    (:plural-display-name "Storage devices")
+    (:primary-key :sf/name)
+    (:title-property :sf/name)
+    (:extends [])
+    (:implements [])
+    (:identity-kind :kotoba/String)
+    (:required [:sf/name :sf/fs :sf/mount :sf/readonly :sf/scheme :sf/scheme-code :sf/size])
+    (:optional [])
+    (:storage-tier :hot-ssd)
+    (:temporal-mode :current)
+    (:meaning "Measured inventory record for a local or external storage device"))
+
+  (class :sf/Guidance
+    (:api-name "guidance")
+    (:display-name "Guidance")
+    (:plural-display-name "Guidances")
+    (:primary-key :sf/situation)
+    (:title-property :sf/situation)
+    (:extends [])
+    (:implements [])
+    (:identity-kind :kotoba/String)
+    (:required [:sf/situation :sf/recommendation :sf/rationale])
+    (:optional [])
+    (:storage-tier :warm-carv2)
+    (:temporal-mode :snapshot-only)
+    (:meaning "Operator decision guidance for volume formatting and safety"))
+
+  (property :sf/name
+    (:api-name "name")
+    (:domains [:sf/Filesystem :sf/PartitionScheme :sf/StorageDevice])
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:identity-role :primary-key)
+    (:index true)
+    (:index-roles #{:eavt :avet :column})
+    (:key-visibility :plaintext-ordered)
+    (:meaning "Canonical short name"))
+
+  (property :sf/encryption
+    (:api-name "encryption")
+    (:domain :sf/Filesystem)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:index-roles #{:eavt :column})
+    (:meaning "Native encryption support status"))
+
+  (property :sf/mac-rw
+    (:api-name "mac_rw")
+    (:domain :sf/Filesystem)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:index-roles #{:eavt :column})
+    (:meaning "macOS read/write support"))
+
+  (property :sf/windows-rw
+    (:api-name "windows_rw")
+    (:domain :sf/Filesystem)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:index-roles #{:eavt :column})
+    (:meaning "Windows read/write support"))
+
+  (property :sf/snapshots
+    (:api-name "snapshots")
+    (:domain :sf/Filesystem)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:index-roles #{:eavt :column})
+    (:meaning "Filesystem snapshot capability"))
+
+  (property :sf/notes
+    (:api-name "notes")
+    (:domains [:sf/Filesystem :sf/PartitionScheme])
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:index-roles #{:eavt :column})
+    (:meaning "Measured operator notes"))
+
+  (property :sf/code
+    (:api-name "code")
+    (:domain :sf/PartitionScheme)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:index true)
+    (:index-roles #{:eavt :avet :column})
+    (:key-visibility :plaintext-ordered)
+    (:meaning "Partition scheme code (GUID, FDisk)"))
+
+  (property :sf/mac-boot
+    (:api-name "mac_boot")
+    (:domain :sf/PartitionScheme)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:index-roles #{:eavt :column})
+    (:meaning "Whether macOS supports booting from this scheme"))
+
+  (property :sf/windows-ok
+    (:api-name "windows_ok")
+    (:domain :sf/PartitionScheme)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:index-roles #{:eavt :column})
+    (:meaning "Windows compatibility notes"))
+
+  (property :sf/fs
+    (:api-name "fs")
+    (:domain :sf/StorageDevice)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:index true)
+    (:index-roles #{:eavt :avet :column})
+    (:meaning "Filesystem formatted on the device"))
+
+  (property :sf/mount
+    (:api-name "mount")
+    (:domain :sf/StorageDevice)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:index-roles #{:eavt :column})
+    (:meaning "Mount path or none"))
+
+  (property :sf/readonly
+    (:api-name "readonly")
+    (:domain :sf/StorageDevice)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:index-roles #{:eavt :column})
+    (:meaning "Read-only flag"))
+
+  (property :sf/scheme
+    (:api-name "scheme")
+    (:domain :sf/StorageDevice)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:index-roles #{:eavt :column})
+    (:meaning "Full diskutil partition scheme label"))
+
+  (property :sf/scheme-code
+    (:api-name "scheme_code")
+    (:domain :sf/StorageDevice)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:index true)
+    (:index-roles #{:eavt :avet :column})
+    (:meaning "Short partition scheme join key"))
+
+  (property :sf/size
+    (:api-name "size")
+    (:domain :sf/StorageDevice)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:index-roles #{:eavt :column})
+    (:meaning "Measured human-readable volume capacity"))
+
+  (property :sf/situation
+    (:api-name "situation")
+    (:domain :sf/Guidance)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:identity-role :primary-key)
+    (:index true)
+    (:index-roles #{:eavt :avet :column})
+    (:key-visibility :plaintext-ordered)
+    (:meaning "Operator situation key"))
+
+  (property :sf/recommendation
+    (:api-name "recommendation")
+    (:domain :sf/Guidance)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:index-roles #{:eavt :column})
+    (:meaning "Recommended storage configuration"))
+
+  (property :sf/rationale
+    (:api-name "rationale")
+    (:domain :sf/Guidance)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:index-roles #{:eavt :column})
+    (:meaning "Measured rationale for the recommendation"))
+
+  (relation :sf/device-filesystem
+    (:api-name "device_filesystem")
+    (:link-type-id "device_filesystem")
+    (:domain :sf/StorageDevice)
+    (:range :sf/Filesystem)
+    (:cardinality :many-to-one)
+    (:direction :directed)
+    (:source-key :sf/fs)
+    (:target-key :sf/name)
+    (:foreign-key :sf/fs)
+    (:index-roles #{:vaet :csr})
+    (:roles {:device :sf/StorageDevice :filesystem :sf/Filesystem :evidence :sf/Guidance})
+    (:meaning "Join mapping from storage_device.fs to filesystem.name with operator guidance provenance"))
+
+  (relation :sf/device-scheme
+    (:api-name "device_scheme")
+    (:link-type-id "device_scheme")
+    (:domain :sf/StorageDevice)
+    (:range :sf/PartitionScheme)
+    (:cardinality :many-to-one)
+    (:direction :directed)
+    (:source-key :sf/scheme-code)
+    (:target-key :sf/code)
+    (:foreign-key :sf/scheme-code)
+    (:index-roles #{:vaet :csr})
+    (:roles {:device :sf/StorageDevice :scheme :sf/PartitionScheme})
+    (:meaning "Join mapping from storage_device.scheme_code to partition_scheme.code"))
+)

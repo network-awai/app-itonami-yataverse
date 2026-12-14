@@ -1,0 +1,320 @@
+; Canonical kotoba/oac/v1 SSOT module for Awai FS (`src/osdk/fixtures/awai-fs.model.json`).
+; Pure L0 Kotoba S-form: zero reader macros, closed L1 declaration heads, Data != Authority.
+(ontology awai.fs
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :accepted)
+  (:iri-base "https://awai.network/ns/awai-fs#")
+  (:storage-tier :warm-carv2)
+  (:temporal-mode :tx-log)
+
+  (class :awai-fs/PrivateForestRoot
+    (:api-name "PrivateForestRoot")
+    (:display-name "Private Forest Root")
+    (:plural-display-name "Private Forest Roots")
+    (:primary-key :awai-fs/root-object-id)
+    (:title-property :awai-fs/root-cid)
+    (:extends [])
+    (:implements [])
+    (:identity-kind :kotoba/String)
+    (:required [:awai-fs/root-object-id
+                :awai-fs/owner-did
+                :awai-fs/wnfs-spec-version
+                :awai-fs/cid-hash
+                :awai-fs/root-cid
+                :awai-fs/nonce-bytes
+                :awai-fs/block-count
+                :awai-fs/sealed-at])
+    (:optional [])
+    (:storage-tier :hot-ssd)
+    (:temporal-mode :bitemporal)
+    (:meaning "WNFS 0.3.0 private forest root commitment (24-byte XChaCha nonces only; SHA-256 default CID hash)."))
+
+  (class :awai-fs/CiphertextPack
+    (:api-name "CiphertextPack")
+    (:display-name "Ciphertext Pack")
+    (:plural-display-name "Ciphertext Packs")
+    (:primary-key :awai-fs/pack-id)
+    (:title-property :awai-fs/car-version)
+    (:extends [])
+    (:implements [])
+    (:identity-kind :kotoba/String)
+    (:required [:awai-fs/pack-id
+                :awai-fs/root-object-id
+                :awai-fs/car-version
+                :awai-fs/cid-hash
+                :awai-fs/block-count
+                :awai-fs/byte-length
+                :awai-fs/max-block-plaintext-bytes
+                :awai-fs/verified
+                :awai-fs/recorded-at])
+    (:optional [])
+    (:storage-tier :warm-carv2)
+    (:temporal-mode :tx-log)
+    (:meaning "CARv1 ciphertext pack bounded to 10,000 blocks and 256 MiB total size."))
+
+  (class :awai-fs/CustodyEnvelope
+    (:api-name "CustodyEnvelope")
+    (:display-name "Custody Envelope")
+    (:plural-display-name "Custody Envelopes")
+    (:primary-key :awai-fs/envelope-id)
+    (:title-property :awai-fs/envelope-format)
+    (:extends [])
+    (:implements [])
+    (:identity-kind :kotoba/String)
+    (:required [:awai-fs/envelope-id
+                :awai-fs/root-object-id
+                :awai-fs/owner-did
+                :awai-fs/envelope-format
+                :awai-fs/implicit-rollback-allowed
+                :awai-fs/caller-supplied-root
+                :awai-fs/sealed-at])
+    (:optional [])
+    (:storage-tier :hot-ssd)
+    (:temporal-mode :bitemporal)
+    (:meaning "External Kotoba hybrid envelope wrapping WNFS root capability with explicit caller-supplied root and no implicit rollback."))
+
+  (property :awai-fs/root-object-id
+    (:domains [:awai-fs/PrivateForestRoot :awai-fs/CiphertextPack :awai-fs/CustodyEnvelope])
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:identity-role :primary-key)
+    (:index true)
+    (:index-roles #{:eavt :avet :column})
+    (:key-visibility :plaintext-ordered)
+    (:storage-tier :hot-ssd)
+    (:temporal-mode :bitemporal)
+    (:meaning "Logical identifier for a WNFS private forest root"))
+
+  (property :awai-fs/pack-id
+    (:domain :awai-fs/CiphertextPack)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:identity-role :primary-key)
+    (:unique true)
+    (:index-roles #{:eavt :avet :column})
+    (:key-visibility :plaintext-ordered)
+    (:meaning "Unique ciphertext pack identifier"))
+
+  (property :awai-fs/envelope-id
+    (:domain :awai-fs/CustodyEnvelope)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:identity-role :primary-key)
+    (:unique true)
+    (:index-roles #{:eavt :avet :column})
+    (:key-visibility :plaintext-ordered)
+    (:meaning "Unique external custody envelope identifier"))
+
+  (property :awai-fs/owner-did
+    (:domains [:awai-fs/PrivateForestRoot :awai-fs/CustodyEnvelope])
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:identity-role :metadata)
+    (:index true)
+    (:index-roles #{:eavt :avet :column})
+    (:key-visibility :opaque-unordered)
+    (:meaning "Owner decentralized identifier"))
+
+  (property :awai-fs/root-cid
+    (:domain :awai-fs/PrivateForestRoot)
+    (:range :cid/data-root)
+    (:cardinality :one)
+    (:identity-role :evidence)
+    (:index true)
+    (:index-roles #{:eavt :vaet :column})
+    (:key-visibility :plaintext-ordered)
+    (:meaning "Content-addressed CIDv1 of the WNFS private forest root"))
+
+  (property :awai-fs/wnfs-spec-version
+    (:domain :awai-fs/PrivateForestRoot)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:identity-role :metadata)
+    (:index-roles #{:eavt :column})
+    (:meaning "WNFS specification version string"))
+
+  (property :awai-fs/cid-hash
+    (:domains [:awai-fs/PrivateForestRoot :awai-fs/CiphertextPack])
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:identity-role :metadata)
+    (:index-roles #{:eavt :column})
+    (:meaning "Multihash algorithm identifier (default sha2-256)"))
+
+  (property :awai-fs/nonce-bytes
+    (:domain :awai-fs/PrivateForestRoot)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:identity-role :metadata)
+    (:index-roles #{:eavt :column})
+    (:meaning "AEAD nonce width in bytes (24 for XChaCha20-Poly1305)"))
+
+  (property :awai-fs/block-count
+    (:domains [:awai-fs/PrivateForestRoot :awai-fs/CiphertextPack])
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:identity-role :metadata)
+    (:index true)
+    (:index-roles #{:eavt :avet :column})
+    (:key-visibility :plaintext-ordered)
+    (:meaning "Number of content-addressed blocks in root or pack"))
+
+  (property :awai-fs/byte-length
+    (:domain :awai-fs/CiphertextPack)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:identity-role :metadata)
+    (:index true)
+    (:index-roles #{:eavt :avet :column})
+    (:key-visibility :plaintext-ordered)
+    (:meaning "Total encoded byte length of ciphertext pack"))
+
+  (property :awai-fs/car-version
+    (:domain :awai-fs/CiphertextPack)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:identity-role :metadata)
+    (:index-roles #{:eavt :column})
+    (:meaning "CAR container version string"))
+
+  (property :awai-fs/max-block-plaintext-bytes
+    (:domain :awai-fs/CiphertextPack)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:identity-role :metadata)
+    (:index-roles #{:eavt :column})
+    (:meaning "Maximum single-block plaintext size bound"))
+
+  (property :awai-fs/verified
+    (:domain :awai-fs/CiphertextPack)
+    (:range :kotoba/Bool)
+    (:cardinality :one)
+    (:identity-role :metadata)
+    (:index-roles #{:eavt :column})
+    (:meaning "Whether digest readback verification succeeded"))
+
+  (property :awai-fs/recorded-at
+    (:domain :awai-fs/CiphertextPack)
+    (:range :kotoba/Iso8601Timestamp)
+    (:cardinality :one)
+    (:identity-role :metadata)
+    (:index-roles #{:eavt :column})
+    (:meaning "ISO-8601 timestamp when pack was recorded"))
+
+  (property :awai-fs/sealed-at
+    (:domains [:awai-fs/PrivateForestRoot :awai-fs/CustodyEnvelope])
+    (:range :kotoba/Iso8601Timestamp)
+    (:cardinality :one)
+    (:identity-role :metadata)
+    (:index-roles #{:eavt :column})
+    (:meaning "ISO-8601 timestamp when root or envelope was sealed"))
+
+  (property :awai-fs/envelope-format
+    (:domain :awai-fs/CustodyEnvelope)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:identity-role :metadata)
+    (:index-roles #{:eavt :column})
+    (:meaning "Custody envelope wire format identifier"))
+
+  (property :awai-fs/caller-supplied-root
+    (:domain :awai-fs/CustodyEnvelope)
+    (:range :kotoba/Bool)
+    (:cardinality :one)
+    (:identity-role :metadata)
+    (:index-roles #{:eavt :column})
+    (:meaning "Whether the root capability was explicitly supplied by caller"))
+
+  (property :awai-fs/implicit-rollback-allowed
+    (:domain :awai-fs/CustodyEnvelope)
+    (:range :kotoba/Bool)
+    (:cardinality :one)
+    (:identity-role :metadata)
+    (:index-roles #{:eavt :column})
+    (:meaning "Must remain false to prohibit silent rollback"))
+
+  (relation :awai-fs/forest-root-packs
+    (:api-name "forestRoot")
+    (:link-type-id "root-ciphertext-packs")
+    (:domain :awai-fs/CiphertextPack)
+    (:range :awai-fs/PrivateForestRoot)
+    (:cardinality :many-to-one)
+    (:direction :directed)
+    (:foreign-key :awai-fs/root-object-id)
+    (:inverse :awai-fs/ciphertext-packs)
+    (:inverse-api-name "ciphertextPacks")
+    (:inverse-cardinality :many)
+    (:index-roles #{:vaet :csr})
+    (:roles {:pack :awai-fs/CiphertextPack :root :awai-fs/PrivateForestRoot})
+    (:meaning "Links ciphertext packs to their owning private forest root"))
+
+  (relation :awai-fs/forest-root-envelopes
+    (:api-name "forestRoot")
+    (:link-type-id "root-custody-envelopes")
+    (:domain :awai-fs/CustodyEnvelope)
+    (:range :awai-fs/PrivateForestRoot)
+    (:cardinality :many-to-one)
+    (:direction :directed)
+    (:foreign-key :awai-fs/root-object-id)
+    (:inverse :awai-fs/custody-envelopes)
+    (:inverse-api-name "custodyEnvelopes")
+    (:inverse-cardinality :many)
+    (:index-roles #{:vaet :csr})
+    (:roles {:envelope :awai-fs/CustodyEnvelope :root :awai-fs/PrivateForestRoot})
+    (:meaning "Links custody envelopes to their owning private forest root"))
+
+  (action :awai-fs/register-ciphertext-pack
+    (:api-name "register-ciphertext-pack")
+    (:display-name "Register Ciphertext Pack")
+    (:params [[:pack-id :kotoba/String]
+              [:root-object-id :kotoba/String]
+              [:car-version :kotoba/String]
+              [:cid-hash :kotoba/String]
+              [:block-count :kotoba/I32]
+              [:byte-length :kotoba/I32]
+              [:max-block-plaintext-bytes :kotoba/I32]
+              [:verified :kotoba/Bool]
+              [:recorded-at :kotoba/Iso8601Timestamp]])
+    (:effect-row #{:graph/assert :storage/put})
+    (:capabilities #{:host/awai-fs-write})
+    (:modes #{:validate-only :validate-and-execute})
+    (:receipt-required true)
+    (:authority-source :host-grant-intersection)
+    (:meaning "Register a CARv1 ciphertext pack within WNFS admission limits."))
+
+  (action :awai-fs/seal-custody-envelope
+    (:api-name "seal-custody-envelope")
+    (:display-name "Seal Custody Envelope")
+    (:params [[:envelope-id :kotoba/String]
+              [:root-object-id :kotoba/String]
+              [:owner-did :kotoba/String]
+              [:envelope-format :kotoba/String]
+              [:implicit-rollback-allowed :kotoba/Bool]
+              [:caller-supplied-root :kotoba/Bool]
+              [:sealed-at :kotoba/Iso8601Timestamp]])
+    (:effect-row #{:graph/assert :custody/seal})
+    (:capabilities #{:host/awai-fs-custody})
+    (:modes #{:validate-only :validate-and-execute})
+    (:receipt-required true)
+    (:authority-source :host-grant-intersection)
+    (:meaning "Wrap a caller-supplied root capability in an external Kotoba envelope without implicit rollback."))
+
+  (action :awai-fs/seal-forest-root
+    (:api-name "seal-forest-root")
+    (:display-name "Seal Forest Root")
+    (:params [[:root-object-id :kotoba/String]
+              [:owner-did :kotoba/String]
+              [:wnfs-spec-version :kotoba/String]
+              [:cid-hash :kotoba/String]
+              [:root-cid :kotoba/String]
+              [:nonce-bytes :kotoba/I32]
+              [:block-count :kotoba/I32]
+              [:sealed-at :kotoba/Iso8601Timestamp]])
+    (:effect-row #{:graph/assert})
+    (:capabilities #{:host/awai-fs-write})
+    (:modes #{:validate-only :validate-and-execute})
+    (:receipt-required true)
+    (:authority-source :host-grant-intersection)
+    (:meaning "Record a WNFS private forest root with 24-byte nonce and verified CID hash metadata."))
+)

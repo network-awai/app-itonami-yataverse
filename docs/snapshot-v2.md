@@ -260,3 +260,38 @@ All core modules under `src/snapshot-v2/` (`codec.mts`, `carv2.mts`, `oac-projec
 ### 7.5 Target-Neutral `(a)` Framed-IPC & Subprocess Bridge Clients (`src/snapshot-v2/native-bridge-client.mts`, `native-subprocess.mts`)
 - `createFramedWireServer` and `createFramedWireBridge` implement the complete `KotobaseSnapshotBridge` protocol over pluggable `(requestFrame: Uint8Array) => Uint8Array` length-prefixed DAG-CBOR frames (`encodeBridgeWireFrame` / `decodeBridgeWireFrame`), passing full `verifyBridgeConformance` with `KOTOBA_984_GOLDEN_VECTOR`.
 - `createSubprocessNativeBridge` (Node-only) invokes external Amu native binaries (`amu-native-aarch64` / `amu-native-x86_64`) over stdin/stdout length-prefixed DAG-CBOR frames against the same conformance suite.
+- `createFileBackedNativeBridge` (Node-only) invokes external native executables as `<command> --file <reqTmpPath> <resTmpPath>` with raw binary `uint32 LE || canonical_dag_cbor` frames, removing transient temp files in `finally` so arbitrarily large snapshots pass full `verifyBridgeConformance` without pipe buffer limits.
+
+---
+
+## 8. Track 3 Entry Wiring, AWAI-535 Cost-Based SQL Pushdown, Paged Vector ANN & OaC Migration Pilot
+
+All new core modules (`sql-pushdown-planner.mts`, `vector-ann-index.mts`, `osdk-server-adapter.mts`, `foundry-object-set-adapter.mts`) maintain **strictly zero `node:*` imports** and bundle cleanly via `esbuild --conditions=workerd`. Node-only CLI automation is isolated in `cli-runner.mts`.
+
+### 8.1 Additive Entry Wiring & Drop-In Adapters
+- **CLI Runner (`src/snapshot-v2/cli-runner.mts`)**: Standalone & exportable CLI (`node src/snapshot-v2/cli-runner.mts <build|verify|inspect|sql|query|migrate-v1>`) supporting SHA-256 + BLAKE3 CARv2 `0x0401`, Per-Page Zstd, Per-Page AEAD encryption, automatic CARv1-vs-CARv2 version detection (`detectSnapshotCarVersion`), and `migrate-v1` migration from CARv1 snapshots, legacy `objects.json`, or `spec.json`.
+- **Loopback OSDK Server Adapter (`src/snapshot-v2/osdk-server-adapter.mts`)**: `SnapshotV2OsdkStoreAdapter` and `createSnapshotV2OsdkPersistence` provide a drop-in `persistence: 'snapshot-v2'` adapter wrapping `SnapshotV2OntologyStore` with `EditPlanner`, `VALIDATE_ONLY`, subscriber notifications, branch merge, time-travel checkout, sealed CARv2 export, and `toSqlSnapshot()` compatibility with `src/ontology-sql.mts`.
+- **Foundry ObjectSet v2 Adapter (`src/snapshot-v2/foundry-object-set-adapter.mts`)**: `openCarObjectSetV2`, `isCarV2Bytes`, `detectSnapshotContainerFormat`, and `dispatchCarObjectSet` provide partial-range CARv2 hydration over HTTP Range / R2 / Tiered readers with `maxRows` scan bounds, CSR `followLink` / `traverse2Hop`, and CARv1 fallback dispatch.
+
+### 8.2 AWAI-535 Cost-Based SQL Pushdown Planner (`src/snapshot-v2/sql-pushdown-planner.mts`)
+- `planSnapshotV2Query(reader, query, costPolicy)` and `executeSnapshotV2Query(reader, query, costPolicy)` accept explicit caller-supplied `CostPolicyWeights` (`rangeRttCost`, `perByteDecodeCost`, `perBlockHashVerifyCost`, `zoneMapSkipRatio`, `hopCost`, `perRowEvalCost`; transparent reference defaults in `CALLER_DEFAULT_COST_POLICY`).
+- Deterministically routes among:
+  1. `prolly-pk-point-lookup` (`eid = ?` via Selective Prolly `EAVT`)
+  2. `column-dag-zone-map-scan` (`[lo, hi)` zone-map row-group pruning + column projection reading only referenced columns and overlapping row groups)
+  3. `prolly-avet-index-scan` (high-selectivity point/narrow range via Prolly `AVET`)
+  4. `paged-csr-handle-join` (Handle-hydrated Paged CSR multi-hop traversal + entity hydration)
+- Emits an inspectable `PhysicalPlanReceipt` (`yataverse.snapshot-v2.plan-receipt/v1`) recording `chosenOperator`, `estimatedCost`, itemized candidate costs, `actualBlocksRead`, `actualBytesFetched`, `skippedRowGroups`, and immutable `basisCid`, verified identical to `executeFullScanReference`.
+
+### 8.3 Paged Vector ANN Index on IPLD / CARv2 (`src/snapshot-v2/vector-ann-index.mts`)
+- Schema `yataverse.snapshot-v2.vector-ann/v1` with deterministic seeded k-means++ clustering over `Float32Vector` entities into `K` cluster pages.
+- Root directory DAG-CBOR block stores `dimension`, `metric` (`cosine` | `l2` | `dot`), `clusterCount`, `centroidBlockCid`, and `clusterPages: [{ clusterId, count, blockCid, minEid, maxEid }]`.
+- Each cluster page is a `raw` (`0x55`) binary block (`uint32 LE count || count * int64 LE eids || count * dim * float32 LE vectors`), optionally Per-Page Zstd-compressed and packed in CARv2 `0x0401` (SHA-256 or BLAKE3).
+- `searchVectorAnn` and `searchVectorAnnAsync` fetch only the root directory, centroid matrix, and `nprobe` nearest cluster blocks via partial CARv2 range reads with mandatory CID verification, proving measured recall@K vs `exactBruteForceVectorSearch` and reduced byte transfer.
+- Fail-closed codes: `:vector/dimension-mismatch`, `:ipld/non-finite-f64`, `:vector/unsupported-metric`, and `:block/cid-mismatch`.
+
+### 8.4 Real `kotoba/oac/v1` SSOT Migration Pilot (`src/snapshot-v2/oac-fixtures/`)
+- Canonical pure L0/L1 `kotoba/oac/v1` S-form definitions for three production Yataverse ontologies:
+  1. `src/snapshot-v2/oac-fixtures/awai-fs.kotoba` (`src/osdk/fixtures/awai-fs.model.json`)
+  2. `src/snapshot-v2/oac-fixtures/storage-formats.kotoba` (`examples/storage-formats/spec.json`)
+  3. `src/snapshot-v2/oac-fixtures/yataverse-architecture.kotoba` (`examples/yataverse-architecture/yataverse-architecture.model.json`)
+- Deterministic projection via `projectOacToSnapshotV2` achieves exact parity across every `objectType`, `primaryKey`, property type, and link, emits selective index policies (`:index-roles`, `:key-visibility`, `:storage-tier`, `:temporal-mode`) and explicit `lossDeclarations`, and round-trips through `SnapshotV2OntologyStore`.

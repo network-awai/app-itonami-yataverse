@@ -771,6 +771,7 @@ test('Workerd runtime-neutrality: zero node:* imports in all core src/snapshot-v
     'fs-persistence.mts',
     'native-subprocess.mts',
     'zstd-node-codec.mts',
+    'cli-runner.mts',
   ]);
   const nodeImportRe = /\b(?:from|import)\s*['"]node:[^'"]+['"]/;
 

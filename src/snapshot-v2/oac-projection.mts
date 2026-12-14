@@ -389,7 +389,9 @@ export interface OacOptimizationMetadata {
 
 export interface OacPropertyDecl extends OacOptimizationMetadata {
   keyword: string;
+  apiName?: string;
   domain: string;
+  domains?: string[];
   range: string;
   cardinality: string;
   identityRole: string;
@@ -404,6 +406,11 @@ export interface OacPropertyDecl extends OacOptimizationMetadata {
 
 export interface OacClassDecl extends OacOptimizationMetadata {
   keyword: string;
+  apiName?: string;
+  displayName?: string;
+  pluralDisplayName?: string;
+  primaryKey?: string;
+  titleProperty?: string;
   extends: string[];
   implements: string[];
   identityKind: string;
@@ -414,17 +421,26 @@ export interface OacClassDecl extends OacOptimizationMetadata {
 
 export interface OacRelationDecl extends OacOptimizationMetadata {
   keyword: string;
+  apiName?: string;
+  linkTypeId?: string;
   domain: string;
   range: string;
   cardinality: string;
   direction: string;
+  foreignKey?: string;
+  sourceKey?: string;
+  targetKey?: string;
   inverse?: string;
+  inverseApiName?: string;
+  inverseCardinality?: string;
   roles: Record<string, string>;
   meaning: string;
 }
 
 export interface OacActionDecl {
   keyword: string;
+  apiName?: string;
+  displayName?: string;
   params: Array<{ name: string; type: string }>;
   effectRow: string[];
   capabilities: string[];
@@ -461,9 +477,11 @@ export interface SelectiveIndexPolicy {
 }
 
 export type ArrowLogicalType =
+  | { kind: 'int32' }
   | { kind: 'int64' }
   | { kind: 'float64'; byteOrder: 'be8' }
   | { kind: 'utf8' }
+  | { kind: 'timestamp' }
   | { kind: 'bool' }
   | { kind: 'cid36'; cidKind: CidKind }
   | { kind: 'decimal128'; precision: number; scale: number }
@@ -568,8 +586,18 @@ export function parseOacModule(source: string): ParsedOacModule {
       const kw = items[1] ? kwText(items[1]) : null;
       if (!kw) throw new SnapshotV2Error(':oac/invalid-class', 'class requires keyword name');
       const clauses = extractClauses(items, 2);
+      const apiNameNode = clauses.get(':api-name')?.[0];
+      const displayNameNode = clauses.get(':display-name')?.[0];
+      const pluralDisplayNameNode = clauses.get(':plural-display-name')?.[0];
+      const pkKw = kwText(clauses.get(':primary-key')?.[0] ?? null);
+      const titleKw = kwText(clauses.get(':title-property')?.[0] ?? null);
       classes.push({
         keyword: kw,
+        ...(typeof apiNameNode === 'string' ? { apiName: apiNameNode } : {}),
+        ...(typeof displayNameNode === 'string' ? { displayName: displayNameNode } : {}),
+        ...(typeof pluralDisplayNameNode === 'string' ? { pluralDisplayName: pluralDisplayNameNode } : {}),
+        ...(pkKw ? { primaryKey: pkKw } : {}),
+        ...(titleKw ? { titleProperty: titleKw } : {}),
         extends: asVecOrSet(clauses.get(':extends')?.[0]).map(kwText).filter((x): x is string => x !== null),
         implements: asVecOrSet(clauses.get(':implements')?.[0]).map(kwText).filter((x): x is string => x !== null),
         identityKind: kwText(clauses.get(':identity-kind')?.[0] ?? null) ?? ':kotoba/I64',
@@ -582,13 +610,17 @@ export function parseOacModule(source: string): ParsedOacModule {
       const kw = items[1] ? kwText(items[1]) : null;
       if (!kw) throw new SnapshotV2Error(':oac/invalid-property', 'property requires keyword name');
       const clauses = extractClauses(items, 2);
+      const apiNameNode = clauses.get(':api-name')?.[0];
+      const domains = asVecOrSet(clauses.get(':domains')?.[0]).map(kwText).filter((x): x is string => x !== null);
       const precNode = clauses.get(':precision')?.[0];
       const scaleNode = clauses.get(':scale')?.[0];
       const dimNode = clauses.get(':dimension')?.[0];
       const metricNode = clauses.get(':metric')?.[0];
       properties.push({
         keyword: kw,
-        domain: kwText(clauses.get(':domain')?.[0] ?? null) ?? ':kotoba/Resource',
+        ...(typeof apiNameNode === 'string' ? { apiName: apiNameNode } : {}),
+        domain: kwText(clauses.get(':domain')?.[0] ?? null) ?? domains[0] ?? ':kotoba/Resource',
+        ...(domains.length > 0 ? { domains } : {}),
         range: kwText(clauses.get(':range')?.[0] ?? null) ?? ':kotoba/String',
         cardinality: kwText(clauses.get(':cardinality')?.[0] ?? null) ?? ':one',
         identityRole: kwText(clauses.get(':identity-role')?.[0] ?? null) ?? ':metadata',
@@ -614,14 +646,28 @@ export function parseOacModule(source: string): ParsedOacModule {
           if (rks && rvs) roles[rks] = rvs;
         }
       }
+      const apiNameNode = clauses.get(':api-name')?.[0];
+      const linkTypeIdNode = clauses.get(':link-type-id')?.[0];
+      const fkKw = kwText(clauses.get(':foreign-key')?.[0] ?? null);
+      const srcKeyKw = kwText(clauses.get(':source-key')?.[0] ?? null);
+      const dstKeyKw = kwText(clauses.get(':target-key')?.[0] ?? null);
       const invKw = kwText(clauses.get(':inverse')?.[0] ?? null);
+      const invApiNode = clauses.get(':inverse-api-name')?.[0];
+      const invCardKw = kwText(clauses.get(':inverse-cardinality')?.[0] ?? null);
       relations.push({
         keyword: kw,
+        ...(typeof apiNameNode === 'string' ? { apiName: apiNameNode } : {}),
+        ...(typeof linkTypeIdNode === 'string' ? { linkTypeId: linkTypeIdNode } : {}),
         domain: kwText(clauses.get(':domain')?.[0] ?? null) ?? ':kotoba/Resource',
         range: kwText(clauses.get(':range')?.[0] ?? null) ?? ':kotoba/Resource',
         cardinality: kwText(clauses.get(':cardinality')?.[0] ?? null) ?? ':many-to-many',
         direction: kwText(clauses.get(':direction')?.[0] ?? null) ?? ':directed',
+        ...(fkKw ? { foreignKey: fkKw } : {}),
+        ...(srcKeyKw ? { sourceKey: srcKeyKw } : {}),
+        ...(dstKeyKw ? { targetKey: dstKeyKw } : {}),
         ...(invKw ? { inverse: invKw } : {}),
+        ...(typeof invApiNode === 'string' ? { inverseApiName: invApiNode } : {}),
+        ...(invCardKw ? { inverseCardinality: invCardKw } : {}),
         roles,
         meaning: typeof clauses.get(':meaning')?.[0] === 'string' ? (clauses.get(':meaning')![0] as string) : kw,
         ...extractOptMeta(clauses),
@@ -630,6 +676,8 @@ export function parseOacModule(source: string): ParsedOacModule {
       const kw = items[1] ? kwText(items[1]) : null;
       if (!kw) throw new SnapshotV2Error(':oac/invalid-action', 'action requires keyword name');
       const clauses = extractClauses(items, 2);
+      const apiNameNode = clauses.get(':api-name')?.[0];
+      const displayNameNode = clauses.get(':display-name')?.[0];
       const effectRow = asVecOrSet(clauses.get(':effect-row')?.[0]).map(kwText).filter((x): x is string => x !== null);
       const capabilities = asVecOrSet(clauses.get(':capabilities')?.[0]).map(kwText).filter((x): x is string => x !== null);
       const modes = asVecOrSet(clauses.get(':modes')?.[0]).map(kwText).filter((x): x is string => x !== null);
@@ -667,6 +715,8 @@ export function parseOacModule(source: string): ParsedOacModule {
       }
       actions.push({
         keyword: kw,
+        ...(typeof apiNameNode === 'string' ? { apiName: apiNameNode } : {}),
+        ...(typeof displayNameNode === 'string' ? { displayName: displayNameNode } : {}),
         params,
         effectRow,
         capabilities,
@@ -701,11 +751,13 @@ function mapOacRangeToWireDataType(prop: OacPropertyDecl): WireDataType {
 }
 
 function mapOacScalarRangeToWireDataType(range: string, prop?: OacPropertyDecl): WireDataType {
+  if (range === ':kotoba/I32') return { type: 'integer' };
   if (range === ':kotoba/I64') return { type: 'long' };
   if (range === ':kotoba/F64') return { type: 'double' };
   if (range === ':kotoba/F32') return { type: 'float' };
   if (range === ':kotoba/Bool') return { type: 'boolean' };
   if (range === ':kotoba/Iso8601Date') return { type: 'date' };
+  if (range === ':kotoba/Iso8601Timestamp') return { type: 'timestamp' };
   if (range === ':kotoba/Decimal128') {
     return {
       type: 'decimal',
@@ -725,9 +777,11 @@ function mapOacScalarRangeToWireDataType(range: string, prop?: OacPropertyDecl):
 }
 
 function mapOacRangeToArrowType(prop: OacPropertyDecl): ArrowLogicalType {
+  if (prop.range === ':kotoba/I32') return { kind: 'int32' };
   if (prop.range === ':kotoba/I64') return { kind: 'int64' };
   if (prop.range === ':kotoba/F64') return { kind: 'float64', byteOrder: 'be8' };
   if (prop.range === ':kotoba/Bool') return { kind: 'bool' };
+  if (prop.range === ':kotoba/Iso8601Timestamp') return { kind: 'timestamp' };
   if (prop.range === ':kotoba/Decimal128') {
     return { kind: 'decimal128', precision: prop.decimalPrecision ?? 18, scale: prop.decimalScale ?? 4 };
   }
@@ -760,10 +814,13 @@ export function projectOacToYataverse(
   const classByKw = new Map<string, OacClassDecl>();
   for (const c of mod.classes) classByKw.set(c.keyword, c);
 
+  const resolveClassApiName = (kw: string): string => classByKw.get(kw)?.apiName ?? toPascalApiName(kw);
+  const resolvePropApiName = (kw: string): string => propByKw.get(kw)?.apiName ?? toCamelApiName(kw);
+
   // 1. Project Classes -> OSDK ObjectTypeModel (compatible with src/osdk/model.mts & store.mts)
   const objectTypes: Record<string, ObjectTypeModel> = {};
   for (const cls of [...mod.classes].sort((a, b) => (a.keyword < b.keyword ? -1 : 1))) {
-    const apiName = toPascalApiName(cls.keyword);
+    const apiName = resolveClassApiName(cls.keyword);
     if (cls.extends.length > 1) {
       lossDeclarations.push({
         code: ':multi-inheritance-flattened',
@@ -773,23 +830,32 @@ export function projectOacToYataverse(
       });
     }
 
-    const properties: Record<string, PropertyModel> = {
-      eid: {
-        dataType: { type: 'long' },
-        displayName: 'Entity ID',
-        description: 'Canonical logical entity ID separated from content CID.',
-      },
-    };
+    const explicitPrimaryKey = cls.primaryKey ? resolvePropApiName(cls.primaryKey) : null;
+    const properties: Record<string, PropertyModel> = explicitPrimaryKey
+      ? {}
+      : {
+          eid: {
+            dataType: { type: 'long' },
+            displayName: 'Entity ID',
+            description: 'Canonical logical entity ID separated from content CID.',
+          },
+        };
     const memberPropKws = new Set<string>([...cls.required, ...cls.optional]);
+    if (cls.primaryKey) memberPropKws.add(cls.primaryKey);
+    if (cls.titleProperty) memberPropKws.add(cls.titleProperty);
     for (const p of mod.properties) {
-      if (p.domain === cls.keyword) memberPropKws.add(p.keyword);
+      if (p.domain === cls.keyword || p.domains?.includes(cls.keyword)) {
+        memberPropKws.add(p.keyword);
+      }
     }
 
-    let titleProperty = 'eid';
+    let titleProperty = cls.titleProperty
+      ? resolvePropApiName(cls.titleProperty)
+      : (explicitPrimaryKey ?? 'eid');
     for (const pkw of [...memberPropKws].sort()) {
       const p = propByKw.get(pkw);
-      const pName = toCamelApiName(pkw);
-      if (pName === 'name' || pName === 'displayName') {
+      const pName = resolvePropApiName(pkw);
+      if (!cls.titleProperty && (pName === 'name' || pName === 'displayName')) {
         titleProperty = pName;
       }
       if (!p) {
@@ -814,10 +880,10 @@ export function projectOacToYataverse(
     objectTypes[apiName] = {
       apiName,
       rid: `ri.ontology.yataverse.object-type.${ontologyId}.${apiName}`,
-      displayName: apiName,
-      pluralDisplayName: `${apiName}s`,
+      displayName: cls.displayName ?? apiName,
+      pluralDisplayName: cls.pluralDisplayName ?? `${apiName}s`,
       description: cls.meaning,
-      primaryKey: 'eid',
+      primaryKey: explicitPrimaryKey ?? 'eid',
       titleProperty,
       status: 'ACTIVE',
       visibility: 'NORMAL',
@@ -830,9 +896,10 @@ export function projectOacToYataverse(
   for (const rel of [...mod.relations].sort((a, b) => (a.keyword < b.keyword ? -1 : 1))) {
     const roleEntries = Object.entries(rel.roles);
     const hasNaryRoles = roleEntries.length > 2;
-    const sourceType = toPascalApiName(rel.domain);
-    const targetType = toPascalApiName(rel.range);
-    const apiName = toCamelApiName(rel.keyword);
+    const sourceType = resolveClassApiName(rel.domain);
+    const targetType = resolveClassApiName(rel.range);
+    const apiName = rel.apiName ?? toCamelApiName(rel.keyword);
+    const linkTypeId = rel.linkTypeId ?? rel.keyword;
 
     if (hasNaryRoles) {
       lossDeclarations.push({
@@ -844,35 +911,75 @@ export function projectOacToYataverse(
     }
 
     if (objectTypes[sourceType] && objectTypes[targetType]) {
-      const fkProp = `${apiName}TargetEid`;
-      if (!objectTypes[sourceType].properties[fkProp]) {
-        objectTypes[sourceType].properties[fkProp] = {
+      const targetPk = objectTypes[targetType].primaryKey;
+      const resolvedFk = rel.foreignKey ? resolvePropApiName(rel.foreignKey) : null;
+      const sourceKey = rel.sourceKey
+        ? resolvePropApiName(rel.sourceKey)
+        : (resolvedFk ?? `${apiName}TargetEid`);
+      const targetKey = rel.targetKey
+        ? resolvePropApiName(rel.targetKey)
+        : targetPk;
+      const foreignKeyProperty = resolvedFk ?? sourceKey;
+
+      if (!resolvedFk && !rel.sourceKey && !objectTypes[sourceType].properties[sourceKey]) {
+        objectTypes[sourceType].properties[sourceKey] = {
           dataType: { type: 'long' },
-          displayName: fkProp,
+          displayName: sourceKey,
           description: `Projected foreign key for relation ${rel.keyword}.`,
         };
         objectTypes[sourceType].properties = sortRecord(objectTypes[sourceType].properties);
       }
+
+      const forwardCardinality: 'ONE' | 'MANY' =
+        rel.cardinality === ':many-to-one' || rel.cardinality === ':one-to-one' ? 'ONE' : 'MANY';
       links.push({
         apiName,
         rid: `ri.ontology.yataverse.link-type.${ontologyId}.${apiName}`,
         displayName: apiName,
-        linkTypeId: rel.keyword,
+        linkTypeId,
         sourceType,
         targetType,
-        cardinality: rel.cardinality === ':many-to-one' || rel.cardinality === ':one-to-one' ? 'ONE' : 'MANY',
-        sourceKey: fkProp,
-        targetKey: 'eid',
-        foreignKeyProperty: fkProp,
+        cardinality: forwardCardinality,
+        sourceKey,
+        targetKey,
+        foreignKeyProperty,
       });
+
+      if (rel.inverse || rel.inverseApiName) {
+        const invApiName = rel.inverseApiName ?? toCamelApiName(rel.inverse!);
+        const invCardinality: 'ONE' | 'MANY' =
+          rel.inverseCardinality === ':one'
+            ? 'ONE'
+            : rel.inverseCardinality === ':many'
+              ? 'MANY'
+              : rel.cardinality === ':one-to-one' || rel.cardinality === ':one-to-many'
+                ? 'ONE'
+                : 'MANY';
+        links.push({
+          apiName: invApiName,
+          rid: `ri.ontology.yataverse.link-type.${ontologyId}.${invApiName}`,
+          displayName: invApiName,
+          linkTypeId,
+          sourceType: targetType,
+          targetType: sourceType,
+          cardinality: invCardinality,
+          sourceKey: targetKey,
+          targetKey: sourceKey,
+          foreignKeyProperty,
+        });
+      }
     }
   }
-  links.sort((a, b) => (a.sourceType + '\0' + a.apiName < b.sourceType + '\0' + b.apiName ? -1 : 1));
+  links.sort((a, b) => {
+    const ka = `${a.sourceType}\0${a.apiName}\0${a.targetType}`;
+    const kb = `${b.sourceType}\0${b.apiName}\0${b.targetType}`;
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  });
 
   // 3. Project Actions -> OSDK ActionTypeModel (Data != Authority loss declaration)
   const actionTypes: Record<string, ActionTypeModel> = {};
   for (const act of [...mod.actions].sort((a, b) => (a.keyword < b.keyword ? -1 : 1))) {
-    const apiName = toCamelApiName(act.keyword);
+    const apiName = act.apiName ?? toCamelApiName(act.keyword);
     const parameters: Record<string, ActionParameterModel> = {};
     const parameterOrdering: string[] = [];
     for (const p of act.params) {
@@ -886,7 +993,7 @@ export function projectOacToYataverse(
     }
     actionTypes[apiName] = {
       apiName,
-      displayName: apiName,
+      displayName: act.displayName ?? apiName,
       description: act.meaning,
       parameterOrdering,
       parameters: sortRecord(parameters),
@@ -979,12 +1086,16 @@ export function projectOacToYataverse(
   for (const p of [...mod.properties].sort((a, b) => (a.keyword < b.keyword ? -1 : 1))) {
     const arrowType = mapOacRangeToArrowType(p);
     columnSchema.push({
-      columnName: toCamelApiName(p.keyword),
+      columnName: p.apiName ?? toCamelApiName(p.keyword),
       oacAttribute: p.keyword,
       arrowType,
       nullable: p.cardinality === ':zero-or-one',
       zoneMapEnabled:
-        (arrowType.kind === 'int64' || arrowType.kind === 'float64' || arrowType.kind === 'decimal128') &&
+        (arrowType.kind === 'int32' ||
+          arrowType.kind === 'int64' ||
+          arrowType.kind === 'float64' ||
+          arrowType.kind === 'decimal128' ||
+          arrowType.kind === 'timestamp') &&
         p.keyVisibility !== ':opaque-unordered' &&
         p.keyVisibility !== ':blinded',
       ...(p.indexRoles ? { indexRoles: [...p.indexRoles] } : {}),
