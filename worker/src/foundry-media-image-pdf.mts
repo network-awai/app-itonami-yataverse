@@ -112,8 +112,9 @@ async function addImage(pdf: PDFDocument, bytes: Uint8Array, tiff?: TiffIfd) {
   pdf.addPage([width, height]).drawImage(image, { x: 0, y: 0, width, height });
 }
 
-async function addTiff(pdf: PDFDocument, bytes: Uint8Array<ArrayBuffer>) {
+async function validateTiff(bytes: Uint8Array<ArrayBuffer>, single = false) {
   const pageCount = checkDirectories(bytes);
+  if (single && pageCount !== 1) invalidTiff();
   const metadata = decodeTiff(bytes, { ignoreImageData: true });
   if (metadata.length !== pageCount) invalidTiff();
   let pixels = 0;
@@ -123,6 +124,18 @@ async function addTiff(pdf: PDFDocument, bytes: Uint8Array<ArrayBuffer>) {
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || pixels > pixelLimit) invalidTiff();
     await checkStrips(bytes, page);
   }
+}
+
+export async function decodeMapImage(bytes: Uint8Array<ArrayBuffer>) {
+  await validateTiff(bytes, true);
+  const [page] = decodeTiff(bytes);
+  if (!page || page.type === 0 || page.bitsPerSample !== 8 || !(page.data instanceof Uint8Array)
+      || page.data.length !== page.width * page.height * page.samplesPerPixel) invalidTiff();
+  return page;
+}
+
+async function addTiff(pdf: PDFDocument, bytes: Uint8Array<ArrayBuffer>) {
+  await validateTiff(bytes);
   for (const page of decodeTiff(bytes)) {
     if (!(page.data instanceof Uint8Array) || page.data.length !== page.width * page.height * page.samplesPerPixel) invalidTiff();
     if (page.bitsPerSample === 1) {

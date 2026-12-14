@@ -8229,6 +8229,20 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
     await assert.rejects(read(pendingFile.mediaItemRid), { statusCode: 404 });
     assert.ok((await find({ mediaItemPath: 'private/more.png' })).mediaItemRid);
   });
+  await t.test('official MediaSets tile and tileJson resolve Worker GeoTIFF cells only after commit', async () => {
+    const { mapImage, checkMapImage } = await import('../../test/foundry/map-image.mts');
+    const path = { ...batchPreview, mediaItemPath: 'private/source.tiff' };
+    const transactionId = await MediaSets.create(batchClient(), batchSet, batchPreview);
+    const { mediaItemRid: id } = await MediaSets.upload(batchClient(), batchSet, new Blob([mapImage()]), { ...path, transactionId });
+    const manifest = () => MediaSets.tileJson(batchClient(), batchSet, id, batchPreview);
+    await assert.rejects(manifest(), { statusCode: 404 });
+    await MediaSets.commit(batchClient(), batchSet, transactionId, batchPreview);
+    await checkMapImage(batchClient(), batchSet, id);
+    const tx = await MediaSets.create(batchClient(), batchSet, batchPreview);
+    await MediaSets.clear(batchClient(), batchSet, { ...path, transactionId: tx });
+    await MediaSets.commit(batchClient(), batchSet, tx, batchPreview);
+    await assert.rejects(manifest(), { statusCode: 404 });
+  });
   await t.test('official MediaSets thumbnails return WebP only while the Worker source is visible', async () => {
     const path = { ...batchPreview, mediaItemPath: 'private/thumb.png' };
     const transactionId = await MediaSets.create(batchClient(), batchSet, batchPreview);

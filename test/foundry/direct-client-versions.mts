@@ -8,6 +8,9 @@ const { transformAndWait } = fromClient('@osdk/api/unstable') as typeof import('
 
 export const MediaSets = fromClient('@osdk/foundry.mediasets').MediaSets as {
   get(client: unknown, set: string, options?: { preview?: boolean }): Promise<unknown>;
+  tile(client: unknown, set: string, item: string, z: number, x: number, y: number,
+    options?: { preview?: boolean }, headers?: { ReadToken?: string }): Promise<Response>;
+  tileJson(client: unknown, set: string, item: string, options?: { preview?: boolean }, headers?: { ReadToken?: string }): Promise<Response>;
   calculate(client: unknown, set: string, item: string, options?: { preview?: boolean }, headers?: { ReadToken?: string }):
     Promise<{ type: 'successful' | 'pending' | 'failed' }>;
   retrieve(client: unknown, set: string, item: string, options?: { preview?: boolean }, headers?: { ReadToken?: string }): Promise<Response>;

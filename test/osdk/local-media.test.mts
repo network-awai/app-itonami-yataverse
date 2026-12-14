@@ -224,6 +224,31 @@ test('Media Set manifest faults preserve complete batches and allow interrupted 
   else assert.deepEqual((await connect().get(set, finalItem))?.bytes, new Uint8Array([1, 2]));
 });
 
+test('official MediaSets tile and tileJson locate projected and geographic images across restart', async t => {
+  const { mapImage, checkMapImage } = await import('../foundry/map-image.mts');
+  const set = 'ri.mio.main.media-set.maps';
+  const main = { name: 'main', rid: 'ri.mio.main.branch.main', viewRid: 'ri.mio.main.view.maps' };
+  const catalog = { rid: set, mediaSchema: 'IMAGERY', pathsRequired: true, writable: true,
+    transactionPolicy: { type: 'noTransactions' }, defaultBranchName: 'main', branches: [main] } as const;
+  const fixture = await mediaServer(t, directClients[0].createClient, undefined, undefined, [catalog]);
+  const { sdk, open } = fixture;
+  const preview = { preview: true };
+  const path = { ...preview, mediaItemPath: 'maps/source.tiff' };
+  const put = async (bytes: Uint8Array<ArrayBuffer>) => (await MediaSets.upload(sdk(), set, new Blob([bytes]), path)).mediaItemRid;
+  const bad = await put(mapImage(false, 9999));
+  await assert.rejects(MediaSets.tileJson(sdk(), set, bad, preview), { statusCode: 404, errorName: 'TileJsonUnavailable' });
+  await assert.rejects(MediaSets.tile(sdk(), set, bad, 0, 0, 0, preview), { statusCode: 400, errorName: 'TransformationUnavailable' });
+  const id = await put(mapImage());
+  const latlon = await put(mapImage(true));
+  await fixture.server.close();
+  fixture.server = await open();
+  await checkMapImage(sdk(), set, id);
+  await checkMapImage(sdk(), set, latlon, true);
+  await MediaSets.clear(sdk(), set, path);
+  await assert.rejects(MediaSets.tileJson(sdk(), set, latlon, preview), { statusCode: 404 });
+  await assert.rejects(MediaSets.tile(sdk(), set, id, 0, 0, 0, preview), { statusCode: 404 });
+});
+
 test('official MediaSets thumbnails require an accessible source and persist 200px WebP after restart', async t => {
   const set = 'ri.mio.main.media-set.pictures';
   const main = { name: 'main', rid: 'ri.mio.main.branch.main', viewRid: 'ri.mio.main.view.pictures' };

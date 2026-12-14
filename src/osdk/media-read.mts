@@ -7,7 +7,7 @@ export const FOUNDRY_MEDIA_SETS = '/api/v2/mediasets';
 export const MEDIA_SET_READ_SCOPE = 'api:mediasets-read';
 export const MEDIA_PROPERTY_UPLOAD_ROUTE = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/([^/]+)\/media\/([^/]+)\/upload$/;
 export const MEDIA_PROPERTY_ROUTE = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/([^/]+)\/media\/([^/]+)\/(content|metadata)$/;
-export const MEDIA_ITEM_ROUTE = /^\/api\/v2\/mediasets\/([^/]+)\/items\/([^/]+)(?:\/(content|metadata|original|reference|transform\/imagery\/thumbnail\/(?:calculate|retrieve)))?$/;
+export const MEDIA_ITEM_ROUTE = /^\/api\/v2\/mediasets\/([^/]+)\/items\/([^/]+)(?:\/(content|metadata|original|reference|tiles\.json|tiles(?:\/.*)?|transform\/imagery\/thumbnail\/(?:calculate|retrieve)))?$/;
 
 export type MediaRecords = ReadonlyMap<string, PublicMediaItem> | undefined;
 
@@ -74,6 +74,10 @@ export function requireMediaItem(items: MediaRecords, path: string[]): PublicMed
 
 export async function mediaItemResponse(item: PublicMediaItem, representation: string | undefined, request: Request,
   parse?: (item: PublicMediaItem) => Promise<object | undefined>): Promise<Response> {
+  if (representation?.startsWith('tiles')) {
+    const { serveMediaTiles } = await import('../../worker/src/foundry-media-tiles.mts');
+    return serveMediaTiles(item, representation, request);
+  }
   if (representation === 'content') return content(item, request);
   if (representation === 'reference') {
     const mediaSetViewRid = item.viewRid ?? (item.mediaSetViewRids.length === 1 ? item.mediaSetViewRids[0] : undefined);
