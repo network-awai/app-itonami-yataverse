@@ -1,6 +1,4 @@
 export { default } from './index.mts';
-// Agent identity ledger (item 876). Bound as AGENT_ID_LEDGER in wrangler.jsonc; unused while
-// AGENT_IDENTITY_EVAL is off.
-export { AgentIdLedger } from './agent-id-ledger-do.mts';
-export { FoundryScenarioRevision } from './foundry-scenario-revision-do.mts';
-export { FoundryDatasetRevision } from './foundry-dataset-revision-do.mts';
+// Option A zero-DO rollback-safe release (AWAI-4438, Item #1093): Durable Object class exports
+// (AgentIdLedger, FoundryScenarioRevision, FoundryDatasetRevision) are omitted on this release
+// branch to keep 100% rollback compatibility to 9872fe68-88d2-4182-bdf5-1431c6593f42.
