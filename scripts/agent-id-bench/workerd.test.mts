@@ -8835,7 +8835,7 @@ test('developer releases require separate website and widget scopes plus identit
   }, fakeB2());
   t.after(() => mf.dispose());
   const sites = 'third-party-application:deploy-application-website';
-  const widgets = 'yataverse:widget-releases-read';
+  const widgets = 'api:widgets-read';
   const both = sites + ' ' + widgets;
   const client = async (subject: string, scope = both, clientId = identity.clientId) => {
     const token = await new SignJWT({ client_id: clientId, scope }).setProtectedHeader({ alg: 'ES256', kid: 'cli', typ: 'at+jwt' })
@@ -8850,6 +8850,10 @@ test('developer releases require separate website and widget scopes plus identit
   assert.equal((await widgetOnly(releases)).status, 200);
   assert.equal((await websiteOnly(releases)).status, 403);
   assert.equal((await widgetOnly(website)).status, 403);
+  const missingRead = await (await client('all', 'api:widgets-write'))(releases);
+  assert.equal(missingRead.status, 403);
+  assert.match(missingRead.headers.get('www-authenticate') ?? '', /scope="api:widgets-read"/);
+  assert.equal((await (await client('all', 'yataverse:widget-releases-read'))(releases)).status, 200);
   assert.equal((await (await client('all', sites))(releases)).status, 403);
   assert.equal((await (await client('all', widgets))(website)).status, 403);
   const page = await (await all(releases + '?pageSize=1')).json();
@@ -8995,7 +8999,7 @@ test('widget releases require independent set and repository grants across worke
     workers.push(mf);
     return mf;
   };
-  const client = async (mf, sub = 'publisher', scope = 'yataverse:widget-releases-read yataverse:widget-releases-write') => {
+  const client = async (mf, sub = 'publisher', scope = 'api:widgets-read api:widgets-write') => {
     const token = await new SignJWT({ client_id: 'cli', scope }).setProtectedHeader({ alg: 'ES256', kid: 'cli', typ: 'at+jwt' })
       .setIssuer(issuer).setAudience(base).setSubject(sub).setIssuedAt().setExpirationTime('5m').sign(privateKey);
     return (path: string, init?: RequestInit) => mf.dispatchFetch(base + path, {
@@ -9003,6 +9007,14 @@ test('widget releases require independent set and repository grants across worke
     });
   };
   const first = await launch();
+  const missingWrite = await (await client(first, 'publisher', 'api:widgets-read'))(publish(widget), upload());
+  assert.equal(missingWrite.status, 403);
+  assert.match(missingWrite.headers.get('www-authenticate') ?? '', /scope="api:widgets-write"/);
+  for (const scope of ['api:widgets-write', 'yataverse:widget-releases-write']) {
+    const writer = await client(first, 'publisher', scope);
+    assert.equal((await writer(releases)).status, 403);
+    assert.equal((await writer(releases + '/9.9.9', { method: 'DELETE' })).status, 404);
+  }
   for (const denied of [await client(first, 'reader'), await client(first, 'publisher', 'yataverse:widget-releases-read'),
     await client(first, 'repository')]) {
     assert.equal((await denied(publish(widget), upload())).status, 403);

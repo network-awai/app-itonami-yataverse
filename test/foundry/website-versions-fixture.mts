@@ -81,7 +81,9 @@ export async function exerciseWebsite(call: Client, other: Client) {
 export async function afterRestart(call: Client) {
   assert.deepEqual(await (await call(website)).json(), { subdomains: managed.subdomains, deployedVersion: '1.0.0' });
   assert.deepEqual(await (await call(versions)).json(), { data: [{ version: '1.0.0' }, { version: '1.1.0' }] });
-  assert.equal((await call(website + '/undeploy?preview=true', { method: 'POST' })).status, 204);
+  const removed = await call(website + '/undeploy?preview=true', { method: 'POST' });
+  assert.equal(removed.status, 200);
+  assert.deepEqual(await removed.json(), { subdomains: managed.subdomains });
   assert.deepEqual(await (await call(website)).json(), { subdomains: managed.subdomains });
   assert.equal((await call(versions + '/1.0.0', { method: 'DELETE' })).status, 204);
   const missing = await call(versions + '/1.0.0');

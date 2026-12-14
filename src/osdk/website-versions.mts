@@ -226,6 +226,7 @@ export async function websiteOperation(route: WebsiteRoute, query: URLSearchPara
     if (!apply) return read(state.versions, state.deployedVersion);
     const result = apply(state);
     if (await store.save(rid, current?.revision ?? null, state)) {
+      if (kind === 'undeployWebsite') return { subdomains: site.subdomains };
       return kind === 'deployWebsite' ? { subdomains: site.subdomains, deployedVersion: state.deployedVersion } : result;
     }
   }

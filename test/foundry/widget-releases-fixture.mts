@@ -35,11 +35,16 @@ export async function exerciseWidgets(call: Client, other: Client) {
   await deny(direct, { ...upload(), body: zipSync({ 'entry.js': new Uint8Array() }) }, 400);
   assert.deepEqual(await (await call(releases)).json(), { data: [] });
   const pair = await Promise.all([call(direct, upload()), other(direct, upload())]);
-  assert.deepEqual(pair.map(r => r.status).sort(), [204, 409]);
-  assert.equal((await call(external, upload(widget, '2.0.0'))).status, 204);
+  assert.deepEqual(pair.map(r => r.status).sort(), [200, 409]);
   const record = (version: string, repositoryRid: string) => ({
     widgetSetRid: widget, version, locator: { repositoryRid, repositoryVersion: version },
   });
+  const created = pair.find(r => r.status === 200);
+  assert.ok(created);
+  assert.deepEqual(await created.json(), record('1.0.0', widget));
+  const published = await call(external, upload(widget, '2.0.0'));
+  assert.equal(published.status, 200);
+  assert.deepEqual(await published.json(), record('2.0.0', repository));
   assert.deepEqual(await (await other(releases + '?preview=true')).json(), { data: [record('1.0.0', widget)] });
   assert.deepEqual(await (await other(releases + '?branch=feature%2Ftwo')).json(), { data: [record('2.0.0', repository)] });
   assert.deepEqual(await (await call(releases + '/2.0.0')).json(), record('2.0.0', repository));

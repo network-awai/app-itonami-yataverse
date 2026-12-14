@@ -37,10 +37,14 @@ export function isSite(route: Route): route is WebsiteRoute {
   return route.kind !== 'release' && route.kind !== 'releases' && route.kind !== 'deleteRelease' && route.kind !== 'publishRelease';
 }
 
-export function developerScope(route: Route) {
-  // Widget scope is local policy. The CLI declares the API but not a public OAuth scope.
-  return isSite(route) ? 'third-party-application:deploy-application-website'
-    : websiteMethod(route.kind) === 'GET' ? 'yataverse:widget-releases-read' : 'yataverse:widget-releases-write';
+export function developerScope(route: Route, granted: readonly string[] = []) {
+  if (isSite(route)) return 'third-party-application:deploy-application-website';
+  // @osdk/foundry.widgets Release and Repository.publish use separate read/write scopes.
+  // Honor existing tokens only for their original operation. Challenge with the canonical name.
+  const read = websiteMethod(route.kind) === 'GET';
+  const required = read ? 'api:widgets-read' : 'api:widgets-write';
+  const legacy = read ? 'yataverse:widget-releases-read' : 'yataverse:widget-releases-write';
+  return !granted.includes(required) && granted.includes(legacy) ? legacy : required;
 }
 
 function unavailable(): never {

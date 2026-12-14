@@ -451,7 +451,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const requiredScopes = mediaUpload || createTemporary ? [readScope, writeScope]
     : mediaTransform ? (startTransform || mediaToken !== null ? [sourceReadScope, MEDIA_TRANSFORM_SCOPE] : [MEDIA_TRANSFORM_SCOPE])
     : lms ? [LMS_EXECUTE_SCOPE]
-    : developer ? [developerScope(developer)]
+    : developer ? [developerScope(developer, scopes)]
     : adminRoute ? [ADMIN_READ_SCOPE]
     : studio ? [aipStudioScope(studio)]
     : agentVersion || agentSession ? [agentWrite ? AGENTS_WRITE_SCOPE : AGENTS_READ_SCOPE] : sqlExecuteOntology ? [readScope, ONTOLOGY_SQL_EXECUTE_SCOPE]

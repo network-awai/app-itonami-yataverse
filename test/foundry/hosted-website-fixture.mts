@@ -80,6 +80,8 @@ export async function checkHosting(client, anonymous) {
   await response(writer, location.href, 404);
   assert.equal((await writer(upload('1.0.0'), zip(second))).status, 200);
   await response(writer, location.href, 404);
-  assert.equal((await writer(website + '/undeploy', { method: 'POST' })).status, 204);
+  const removed = await writer(website + '/undeploy', { method: 'POST' });
+  assert.equal(removed.status, 200);
+  assert.deepEqual(await removed.json(), { subdomains: [new URL(host).hostname] });
   await response(viewer, site, 404);
 }

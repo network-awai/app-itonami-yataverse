@@ -135,7 +135,9 @@ export async function widgetOperation(route: WidgetRoute, query: URLSearchParams
       if (kind === 'release') return descriptor(releases[index]);
       releases.splice(index, 1);
     }
-    if (await store.save(id, current?.revision ?? null, state)) return;
+    if (await store.save(id, current?.revision ?? null, state)) {
+      return publishing ? descriptor(releases[releases.length - 1]) : undefined;
+    }
   }
   throw new StoreError(409, 'CONFLICT', 'WidgetRevisionConflict');
 }
