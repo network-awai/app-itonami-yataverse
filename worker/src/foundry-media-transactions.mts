@@ -6,7 +6,7 @@ import { hasStoreGrant, readRegistration } from './foundry-media-federation.mts'
 
 type Principal = { subject: string; clientId?: string; ontologyRid: string };
 type Branch = MediaSetEntry['branches'][number];
-type Entry = { id: string; address?: string; slot?: string };
+type Entry = { id: string; address?: string; slot?: string; registered?: true };
 type Clear = { clear: true; address: string; slot: string };
 type Batch = { tx: string; owner: Principal; branch: string; view: string; branchRid: string; pending: (Entry | Clear)[]; aborting: boolean };
 type Manifest = {
@@ -22,6 +22,7 @@ type Read = (request: Request, cap: number) => Promise<Uint8Array | null>;
 export type SetStorage = {
   stage: (set: MediaSetEntry, branch: Branch, request: Request, read: Read, charge: Charge, path: string | null,
     supplied: string | null, tx: string | undefined, physicalItemName?: string) => Promise<{ id: string; mediaType: string }>;
+  recheck: (set: MediaSetEntry, id: string, view: string, tx: string | undefined, charge: Charge) => Promise<void>;
   discard: (set: string, id: string, tx?: string) => Promise<void>;
   validPath: (path: string | null) => boolean;
   address: (set: string, view: string, branch: string, path: string) => Promise<string>;
@@ -58,13 +59,13 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
       if (row && (row.value.set !== set || row.value.ontology !== principal.ontologyRid)) throw unavailable();
       return row;
     };
-    async function change(edit: (value: Manifest) => void, confirmed?: (value: Manifest) => boolean,
+    async function change(edit: (value: Manifest) => void | Promise<void>, confirmed?: (value: Manifest) => boolean,
       uncertain?: () => void) {
       const revision = crypto.randomUUID();
       for (let attempt = 0; attempt < 8; attempt++) {
         const prior = await load();
         const value: Manifest = prior?.value ?? { set, ontology: principal.ontologyRid, batches: [], published: {}, paths: {} };
-        edit(value);
+        await edit(value);
         value.revision = revision;
         // Leave room for all pending entries to expand into published
         // pointers and for the abort marker even when the set is full.
@@ -177,8 +178,15 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
     if (close) {
       if (close === 'commit') {
         if (!batchMode) throw missing();
-        await manifest.change(state => {
+        await manifest.change(async state => {
           const batch = batchFor(state, tx, set);
+          // Include this validation in every conditional-write attempt. A
+          // concurrent registration may have appended another file meanwhile.
+          for (const entry of batch.pending) {
+            if ('id' in entry && (entry.registered || set.federation)) {
+              await storage.recheck(set, entry.id, batch.view, tx, charge);
+            }
+          }
           for (const entry of batch.pending) publish(state, entry, batch.view);
           state.batches = state.batches.filter(b => b.tx !== tx);
         });
@@ -243,9 +251,12 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
       params.get('mediaItemRid'), transaction, registration?.physicalItemName);
     let uncertain = false;
     try {
-      await manifest.change(state => {
-        if (transaction) requireBatch(state).pending.push({ address, slot, id });
-        else publish(state, { address, slot, id }, branch.viewRid);
+      await manifest.change(async state => {
+        if (transaction) requireBatch(state).pending.push({ address, slot, id, registered: register ? true : undefined });
+        else {
+          if (register) await storage.recheck(set, id, branch.viewRid, undefined, charge);
+          publish(state, { address, slot, id }, branch.viewRid);
+        }
       }, state => Boolean(state.published[id] || state.batches.some(b => b.pending.some(e => 'id' in e && e.id === id))),
         () => { uncertain = true; });
     } catch (error) {

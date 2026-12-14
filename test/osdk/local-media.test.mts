@@ -225,6 +225,65 @@ test('Media Set manifest faults preserve complete batches and allow interrupted 
   else assert.deepEqual((await connect().get(set, finalItem))?.bytes, new Uint8Array([1, 2]));
 });
 
+test('official MediaSets.register revalidates concurrent additions and fences reads racing a clear', { timeout: 20000 }, async t => {
+  const set = 'ri.mio.main.media-set.race';
+  const branch = { name: 'main', rid: 'ri.mio.main.branch.race', viewRid: 'ri.mio.main.view.race' };
+  const grants: { ontologyRid: string; subject: string; clientId: string }[] = [];
+  const catalog = { rid: set, mediaSchema: 'IMAGERY', pathsRequired: true, writable: true,
+    federation: { prefix: 'tenant', grants }, transactionPolicy: { type: 'batchTransactions' },
+    defaultBranchName: 'main', branches: [branch] } as const;
+  const png = Uint8Array.from(Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAE0lEQVR4nGP4z8AARGAChv6DAQB1pAv148sEswAAAABJRU5ErkJggg==', 'base64'));
+  const files = new Map([['tenant/a.png', png], ['tenant/b.png', png]]);
+  let pause: (() => Promise<void>) | undefined;
+  const holdOneRead = () => {
+    const arrival = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
+    pause = async () => { pause = undefined; arrival.resolve(); await resume.promise; };
+    return { started: arrival.promise, release: () => resume.resolve() };
+  };
+  const fixture = await mediaServer(t, directClients[0].createClient, undefined, undefined, [catalog], undefined, {
+    async get(key) {
+      const bytes = files.get(key);
+      if (!bytes) return null;
+      if (pause) await pause();
+      return { size: bytes.length, body: new Blob([bytes]).stream() };
+    },
+  });
+  grants.push({ ontologyRid: fixture.ontology, subject: 'media-principal', clientId: 'writer' });
+  const { sdk } = fixture;
+  const preview = { preview: true };
+  const create = () => MediaSets.create(sdk(), set, preview);
+  const commit = (tx: string) => MediaSets.commit(sdk(), set, tx, preview);
+  const find = (mediaItemPath: string) => MediaSets.getRidByPath(sdk(), set, { ...preview, mediaItemPath });
+  const tx = await create();
+  const put = (name: string) => MediaSets.register(sdk(), set, { physicalItemName: name, mediaItemPath: name },
+    { ...preview, transactionId: tx });
+  const first = await put('a.png');
+  const blocked = holdOneRead();
+  const publication = assert.rejects(commit(tx), { statusCode: 404 });
+  await blocked.started;
+  try {
+    await put('b.png');
+    files.delete('tenant/b.png');
+  } finally { blocked.release(); }
+  await publication;
+  assert.deepEqual(await find('a.png'), {});
+  assert.deepEqual(await find('b.png'), {});
+  files.set('tenant/b.png', png);
+  await commit(tx);
+  assert.deepEqual(await find('a.png'), { mediaItemRid: first.mediaItemRid });
+  assert.ok((await find('b.png')).mediaItemRid);
+  const clearing = await create();
+  await MediaSets.clear(sdk(), set, { ...preview, transactionId: clearing, mediaItemPath: 'a.png' });
+  const slow = holdOneRead();
+  const reading = assert.rejects(readOriginal(sdk(), set, first.mediaItemRid), { statusCode: 404 });
+  await slow.started;
+  try { await commit(clearing); } finally { slow.release(); }
+  await reading;
+  assert.deepEqual(await find('a.png'), {});
+  assert.ok((await find('b.png')).mediaItemRid);
+});
+
 test('official MediaSets.register validates grants, pins source bytes and reopens a federated item', async t => {
   const set = 'ri.mio.main.media-set.external';
   const branch = { name: 'main', rid: 'ri.mio.main.branch.external', viewRid: 'ri.mio.main.view.external' };

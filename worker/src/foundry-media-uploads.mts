@@ -196,6 +196,15 @@ export function workerMediaUploads(
       }
       throw new StoreError(409, 'CONFLICT', 'MediaItemRidAlreadyExists', { mediaItemRid: id });
     },
+    async recheck(set, id, view, tx, charge) {
+      const item = (await propertyStore().get(id))?.value;
+      if (!item || 'expired' in item || !item.managed || !item.external || !item.metadata || item.managed.tx !== tx
+          || item.mediaSetRid !== set.rid || item.mediaItemRid !== id || item.viewRid !== view
+          || item.reader.ontologyRid !== reader.ontologyRid || item.reader.subject !== reader.subject
+          || item.reader.clientId !== reader.clientId || (set.mediaSchema !== 'MULTIMODAL'
+            && set.mediaSchema !== String(item.metadata.type).toUpperCase())) throw mediaNotFound();
+      await federatedObject(federatedStore, set, reader, item.external.physicalItemName, MEDIA_UPLOAD_CAP, item.external, charge);
+    },
     async discard(set, id, tx) {
       const storage = propertyStore();
       const entry = await storage.get(id);
@@ -400,6 +409,8 @@ export function workerMediaUploads(
       // nor an old read token permits a replacement object under the same key.
       bytes = (await federatedObject(federatedStore, current, reader,
         external.physicalItemName, MEDIA_UPLOAD_CAP, external)).bytes;
+      // An authenticated store read can outlive a simultaneous clear.
+      if (!await transactions.visible(record, record.viewRid)) throw mediaNotFound();
     } else {
       bytes = Uint8Array.from(base64url.decode(data));
     }

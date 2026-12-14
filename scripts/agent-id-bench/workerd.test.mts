@@ -8268,6 +8268,18 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
     const read = () => readOriginal(batchClient(), external, id);
     assert.deepEqual(new Uint8Array(await (await read()).arrayBuffer()), bytes);
     assert.deepEqual((await MediaSets.metadata(batchClient(), external, id)).dimensions, { width: 4, height: 2 });
+    const changedTx = await create();
+    const secondary = { ...body, physicalItemName: 'private/replacement.png' };
+    const sourceKey = 'remote/' + secondary.physicalItemName;
+    await store.put(sourceKey, bytes);
+    const replacement = await MediaSets.register(batchClient(), external, secondary,
+      { ...batchPreview, transactionId: changedTx });
+    await store.put(sourceKey, bytes.map((v, i) => i === 40 ? v ^ 1 : v));
+    await assert.rejects(MediaSets.commit(batchClient(), external, changedTx, batchPreview), { statusCode: 404 });
+    assert.deepEqual(await lookup(), { mediaItemRid: id });
+    await assert.rejects(readOriginal(batchClient(), external, replacement.mediaItemRid), { statusCode: 404 });
+    await MediaSets.abort(batchClient(), external, changedTx, batchPreview);
+    assert.ok(await store.head(sourceKey));
     await store.put(key, bytes.map((v, i) => i === 30 ? v ^ 1 : v));
     await assert.rejects(read(), { statusCode: 404 });
     await store.put(key, bytes);
