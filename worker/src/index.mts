@@ -1074,7 +1074,7 @@ async function handleCore(request, env, deps = {}) {
       || adminUserRoute(url.pathname) || adminMarkingRoute(url.pathname) || conjureLinksRoute(url.pathname) || sdkLookup(url.pathname) || developerRoute(url.pathname)
       || url.pathname.startsWith(FOUNDRY_MEDIA_SETS + '/')
       || url.pathname.startsWith(FOUNDRY_SUBSCRIPTIONS + '/')
-      || url.pathname.startsWith(FOUNDRY_DATASETS + '/')
+      || url.pathname === FOUNDRY_DATASETS || url.pathname.startsWith(FOUNDRY_DATASETS + '/')
       || url.pathname === FOUNDRY_SQL_QUERIES || url.pathname.startsWith(FOUNDRY_SQL_QUERIES + '/')) {
     return handleFoundryOntologies(request, url, env, readCapped, async (cid, reader, branch, scenario) => {
       const store = b2(env, deps);

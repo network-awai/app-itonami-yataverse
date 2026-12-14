@@ -12,7 +12,7 @@ import type { SqlTable } from '../../src/osdk/sql-object-set-tables.mts';
 import { StoreError } from '../../src/osdk/store.mts';
 import type { FileDatasetTable } from './foundry-dataset-file-table.mts';
 import type { DatasetFileRange } from './foundry-dataset-files.mts';
-import type { DatasetAnchor, FoundryDatasetRevision } from './foundry-dataset-revision-do.mts';
+import type { DatasetAnchor, FoundryDatasetRevision, ManagedDatasetRecord } from './foundry-dataset-revision-do.mts';
 
 type Reader = { subject: string; clientId?: string };
 type Pin = { basisCid: string; table: string };
@@ -24,12 +24,15 @@ type TransactionMetadata = {
 type TransactionPin = Pin & {
   metadata?: TransactionMetadata;
   parentTransactionRid?: string | null;
-  managed?: { rid: string; anchor: DatasetAnchor };
+  managed?: { rid: string; anchor: DatasetAnchor | null };
 };
-type Head = TransactionPin & { transactionRid: string };
+export type PinnedHead = TransactionPin & { transactionRid: string };
+export type EmptyHead = { transactionRid?: undefined; managedEmpty: true; table: string };
+export type Head = PinnedHead | EmptyHead;
 type Transaction = TransactionPin & { branch: string };
 type Resource = {
   rid: string; path: string; parentFolderRid: string; defaultBranch: string; readers?: Reader[]; writers?: Reader[];
+  staticBranches: Set<string>;
   branches: Map<string, Head>; transactions: Map<string, Transaction>;
 };
 type Snapshot = {
@@ -48,6 +51,7 @@ type Load = (cid: string) => Promise<Snapshot>;
 type ManagedDatasets = {
   published(rid: string): ReturnType<FoundryDatasetRevision['published']>;
   load(dataset: string, transaction: string, cid: string): Promise<Snapshot>;
+  getDataset?(rid: string): Promise<ManagedDatasetRecord | null>;
 };
 
 const invalidCatalog = () => new StoreError(503, 'UNAVAILABLE', 'DatasetSqlCatalogUnavailable');
@@ -131,7 +135,8 @@ function readIdentities(value: unknown): Reader[] | undefined {
   });
 }
 
-function readCatalog(encoded: unknown): Map<string, Resource> {
+function readCatalog(encoded: unknown, allowEmpty = false): Map<string, Resource> {
+  if (encoded === undefined && allowEmpty) return new Map();
   if (typeof encoded !== 'string') throw invalidCatalog();
   let raw: unknown;
   try { raw = JSON.parse(encoded); }
@@ -181,9 +186,10 @@ function readCatalog(encoded: unknown): Map<string, Resource> {
       });
     }
     validateTransactionLineage(transactions);
-    const resource = {
+    const resource: Resource = {
       rid: item.rid, path: item.path, parentFolderRid, defaultBranch,
-      readers: readIdentities(item.readers), writers: readIdentities(item.writers), branches, transactions,
+      readers: readIdentities(item.readers), writers: readIdentities(item.writers),
+      staticBranches: new Set(branches.keys()), branches, transactions,
     };
     catalog.set(item.rid, resource);
     catalog.set(item.path, resource);
@@ -192,22 +198,35 @@ function readCatalog(encoded: unknown): Map<string, Resource> {
 }
 
 function overlayPublication(resource: Resource, published: Awaited<ReturnType<ManagedDatasets['published']>>): Resource {
-  if (!published.transactions.length && !published.heads.length) return resource;
+  if (!published.transactions.length && !published.heads.length
+      && !published.branches.length && !published.deletedBranches.length) return resource;
   const branches = new Map(resource.branches);
   const transactions = new Map(resource.transactions);
-  for (const { branch, anchor, parentTransactionRid, transaction, basisCid } of published.transactions) {
-    const original = resource.branches.get(branch);
-    if (!original || anchor.transactionRid !== original.transactionRid || anchor.basisCid !== original.basisCid
-        || anchor.table !== original.table || transactions.has(transaction.rid) || transaction.status !== 'COMMITTED') {
-      throw invalidCatalog();
+  for (const deleted of published.deletedBranches) branches.delete(deleted);
+  for (const { branch, anchor, table, parentTransactionRid, transaction, basisCid } of published.transactions) {
+    if (transactions.has(transaction.rid) || transaction.status !== 'COMMITTED') throw invalidCatalog();
+    if (anchor !== null) {
+      const original = resource.transactions.get(anchor.transactionRid);
+      if (!original || anchor.basisCid !== original.basisCid || anchor.table !== original.table) {
+        throw invalidCatalog();
+      }
     }
     const { rid, transactionType, createdTime, closedTime } = transaction;
     const fields = { transactionType, createdTime, closedTime };
     transactions.set(rid, {
-      basisCid, table: anchor.table, branch, parentTransactionRid,
+      basisCid, table: anchor?.table ?? table ?? 'files', branch, parentTransactionRid,
       metadata: { createdNanos: transactionInstant(fields.createdTime), fields },
       managed: { anchor, rid },
     });
+  }
+  for (const managedBranch of published.branches) {
+    if (managedBranch.initialTransactionRid === null) {
+      branches.set(managedBranch.name, { managedEmpty: true, table: managedBranch.table });
+    } else {
+      const initial = transactions.get(managedBranch.initialTransactionRid);
+      if (!initial) throw invalidCatalog();
+      branches.set(managedBranch.name, { ...initial, transactionRid: managedBranch.initialTransactionRid });
+    }
   }
   for (const [name, rid] of published.heads) {
     const transaction = transactions.get(rid);
@@ -218,9 +237,9 @@ function overlayPublication(resource: Resource, published: Awaited<ReturnType<Ma
 }
 
 export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Load, managed?: ManagedDatasets, fileTable?: FileTable) {
-  const catalog = readCatalog(encoded);
+  const catalog = readCatalog(encoded, Boolean(managed));
   const sources = new Map<string, Promise<Snapshot>>();
-  const datasets = new Map<string, Promise<Resource>>();
+  const datasets = new Map<string, Promise<Resource | undefined>>();
   let totalBytes = 0;
 
   function canRead(resource: Resource) {
@@ -229,32 +248,59 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
     }
   }
 
+  function dynamicResource(record: ManagedDatasetRecord): Resource {
+    const owner: Reader = { subject: record.owner.subject, clientId: record.owner.clientId };
+    return {
+      rid: record.rid,
+      path: '/' + record.name,
+      parentFolderRid: record.parentFolderRid,
+      defaultBranch: record.defaultBranch,
+      readers: [owner],
+      writers: [owner],
+      staticBranches: new Set(),
+      branches: new Map([[record.defaultBranch, { managedEmpty: true, table: 'files' }]]),
+      transactions: new Map(),
+    };
+  }
+
   async function publishedResource(identifier: string) {
-    const resource = catalog.get(identifier);
-    if (!resource) return undefined;
-    canRead(resource);
-    if (!managed) return resource;
-    if (!datasets.has(resource.rid)) {
-      datasets.set(resource.rid, managed.published(resource.rid).then(state => overlayPublication(resource, state)));
+    const staticEntry = catalog.get(identifier);
+    if (staticEntry) {
+      canRead(staticEntry);
+      if (!managed) return staticEntry;
+      if (!datasets.has(staticEntry.rid)) {
+        datasets.set(staticEntry.rid, managed.published(staticEntry.rid).then(state => overlayPublication(staticEntry, state)));
+      }
+      return datasets.get(staticEntry.rid)!;
     }
-    return datasets.get(resource.rid)!;
+    if (!managed?.getDataset || !isDatasetRid(identifier)) return undefined;
+    if (!datasets.has(identifier)) {
+      datasets.set(identifier, managed.getDataset(identifier).then(async record => {
+        if (!record) return undefined;
+        const base = dynamicResource(record);
+        canRead(base);
+        return overlayPublication(base, await managed.published(record.rid));
+      }));
+    }
+    return datasets.get(identifier)!;
   }
 
   function selection(resource: Resource, reference: DatasetSqlReference, fallbacks: string[]) {
     if (reference.version) {
       const pin = resource.transactions.get(reference.version);
       return pin && (reference.branch === undefined || pin.branch === reference.branch)
-        ? { pin, branch: pin.branch } : undefined;
+        ? { pin, branch: pin.branch, endTransactionRid: reference.version } : undefined;
     }
     const branch = reference.branch ?? (fallbacks.length
       ? fallbacks.find(name => resource.branches.has(name)) : resource.defaultBranch);
     const pin = branch === undefined ? undefined : resource.branches.get(branch);
-    return branch !== undefined && pin ? { pin, branch } : undefined;
+    return branch !== undefined && pin && !('managedEmpty' in pin)
+      ? { pin, branch, endTransactionRid: pin.transactionRid } : undefined;
   }
 
   async function readSource(resource: Resource, pin: TransactionPin) {
     const publication = pin.managed;
-    if (publication) await readSource(resource, publication.anchor);
+    if (publication?.anchor) await readSource(resource, publication.anchor);
     const cacheKey = publication ? JSON.stringify([resource.rid, publication.rid, pin.basisCid]) : pin.basisCid;
     if (!sources.has(cacheKey)) {
       const pending = Promise.resolve().then(() => publication
@@ -306,7 +352,7 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
 
   return {
     async dataset(rid: string) {
-      if (catalog.get(rid)?.rid !== rid) return undefined;
+      if (catalog.has(rid) && catalog.get(rid)?.rid !== rid) return undefined;
       return publishedResource(rid);
     },
 
@@ -316,7 +362,7 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
       const selected = selection(resource, { identifier: resource.rid, branch: branchName, version: transactionRid }, []);
       if (!selected) return undefined;
       const snapshot = await readSource(resource, selected.pin);
-      return view(snapshot, selected.pin, selected.branch, transactionRid ?? resource.branches.get(selected.branch)!.transactionRid);
+      return view(snapshot, selected.pin, selected.branch, selected.endTransactionRid);
     },
 
     async resolve(references: DatasetSqlReference[], fallbackBranchIds: unknown) {
@@ -331,8 +377,7 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
         if (!resource) throw invalidSelection('Dataset identifier is not registered');
         const selected = selection(resource, reference, fallbacks);
         if (!selected) throw invalidSelection('Dataset branch or transaction is not registered');
-        const end = reference.version ?? resource.branches.get(selected.branch)!.transactionRid;
-        const loaded = await table(resource, selected.pin, selected.branch, end);
+        const loaded = await table(resource, selected.pin, selected.branch, selected.endTransactionRid);
         snapshot ??= loaded.snapshot;
         const key = datasetSqlTableKey(reference);
         tables.set(key, datasetSqlTable(key, await loaded.decode()));
@@ -359,8 +404,7 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
           continue;
         }
         const snapshot = await readSource(resource, selected.pin).catch(failure => sqlFileFailure(resource, failure));
-        const end = input.version ?? resource.branches.get(selected.branch)!.transactionRid;
-        const inputView = view(snapshot, selected.pin, selected.branch, end);
+        const inputView = view(snapshot, selected.pin, selected.branch, selected.endTransactionRid);
         const current = await tableFromFiles(resource, inputView).catch(failure => sqlFileFailure(resource, failure));
         if (!current || current.source !== input.source || current.binding !== input.binding) throw denied(input.rid);
       }

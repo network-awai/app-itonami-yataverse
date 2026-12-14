@@ -96,6 +96,7 @@ import { foundrySqlContentType } from '../foundry-sql-media.mts';
 import {
   executeFoundryOntologySql, ONTOLOGY_SQL_CONTENT_TYPE, parseOntologySqlRequest, requireOntologySqlPreview,
 } from '../foundry-ontology-sql.mts';
+import { LocalFoundryDatasets, matchLocalDatasetRoute } from '../foundry-datasets.mts';
 
 type Json = Record<string, any>;
 
@@ -271,6 +272,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   const sdk = options.profile !== 'resident' && options.sdkPackages
     ? sdkCatalog(options.sdkPackages, new Set(options.models.map(model => model.rid))) : undefined;
   const agents = options.agents && options.profile !== 'resident' ? localAgents(options.agents, options.models) : undefined;
+  const datasets = options.profile !== 'resident' ? new LocalFoundryDatasets() : undefined;
   const expected = digest(options.token);
   const attachmentOwner = expected.toString('hex');
   const attachments = new LocalAttachments(options.dataDir);
@@ -787,6 +789,38 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       transaction?.assertActive();
     };
     verifyExecution();
+    const datasetRoute = matchLocalDatasetRoute(url.pathname);
+    if (datasetRoute) {
+      if (execution) throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
+      if (!datasets) throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
+      const readRawBytes = async (limit: number): Promise<Uint8Array | null> => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+          size += (chunk as Buffer).length;
+          if (size > limit) { request.resume(); return null; }
+          chunks.push(chunk as Buffer);
+        }
+        return Buffer.concat(chunks);
+      };
+      const readDatasetJson = async (): Promise<unknown> => {
+        const bytes = await readRawBytes(4096);
+        if (!bytes) throw new HttpError(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
+        try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+        catch { throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidJsonBody'); }
+      };
+      const result = await datasets.handle(
+        datasetRoute,
+        request.method ?? 'GET',
+        url,
+        readDatasetJson,
+        readRawBytes,
+        typeof request.headers['content-type'] === 'string' ? request.headers['content-type'] : undefined,
+      );
+      if (result.status === 204) return [204, null as unknown as Json];
+      if ('raw' in result) return [200, { __rawBody: result.raw, __contentType: result.contentType }];
+      return [200, result.json as Json];
+    }
     for (const name of ['branch', 'transactionId', 'scenarioRid']) {
       const values = url.searchParams.getAll(name);
       if (values.length > 1 || (values.length && !values[0])) {

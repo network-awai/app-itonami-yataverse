@@ -222,7 +222,9 @@ export function datasetSchemaRegistry(ontology: string, encodedKey: unknown, sto
         }).encrypt(key());
         const expected = endTransactionRid === undefined ? {
           branch, transactionRid: selected.endTransactionRid,
-          originalTransactionRid: head.managed?.anchor.transactionRid ?? head.transactionRid,
+          originalTransactionRid: 'managedEmpty' in head
+            ? selected.endTransactionRid
+            : head.managed?.anchor?.transactionRid ?? head.transactionRid,
         } : undefined;
         result = await storage.putDatasetSchema(datasetRid, view, { versionId, envelope }, expected);
       } catch { throw unavailable(); }

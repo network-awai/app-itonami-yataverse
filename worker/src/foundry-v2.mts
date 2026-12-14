@@ -74,7 +74,8 @@ import { isAsyncSavedSqlId, savedSqlCoordinator, sqlExecutionUnavailable } from 
 import { foundryDatasetTables } from './foundry-dataset-sql.mts';
 import { datasetFilesRoute, fileContentPermissionParameters, readFoundryDatasetFiles } from './foundry-dataset-files.mts';
 import {
-  DATASETS_READ_SCOPE, DATASET_SCHEMA_BATCH_BODY_LIMIT, DATASET_SCHEMA_BATCH_PATH, type DatasetResolver,
+  DATASETS_READ_SCOPE, DATASET_SCHEMA_BATCH_BODY_LIMIT, DATASET_SCHEMA_BATCH_PATH, FOUNDRY_DATASETS,
+  type DatasetResolver,
   datasetHistoryPermissionParameters, datasetReadRoute, datasetTransactionRoute, decodeSegment,
   readFoundryDataset, readFoundryDatasetSchemaBatch, readFoundryDatasetTransactions,
 } from './foundry-dataset-reads.mts';
@@ -234,9 +235,12 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     }
     const method = request.method === 'OPTIONS' ? request.headers.get('access-control-request-method') : request.method;
     const files = datasetFilesRoute.exec(url.pathname);
-    if ((method === 'POST' && (datasetTransactionRoute(url.pathname)?.kind === 'dataset'
+    const branchMatch = datasetReadRoute.exec(url.pathname);
+    if ((method === 'POST' && (url.pathname === FOUNDRY_DATASETS
+          || (branchMatch?.[2] === 'branches' && !branchMatch[3])
+          || datasetTransactionRoute(url.pathname)?.kind === 'dataset'
           || datasetCloseRoute.test(url.pathname) || datasetUploadRoute.test(url.pathname)))
-        || (method === 'DELETE' && files?.[2] && !files[3])
+        || (method === 'DELETE' && ((files?.[2] && !files[3]) || (branchMatch?.[2] === 'branches' && Boolean(branchMatch[3]))))
         || (method === 'PUT' && datasetPutSchemaRoute.test(url.pathname))) {
       return error(403, 'PERMISSION_DENIED', 'BrowserDatasetWriteNotAllowed', headers);
     }
@@ -316,6 +320,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const conjure = conjureLinksRoute(url.pathname);
   const sdk = sdkLookup(url.pathname);
   const developer = developerRoute(url.pathname, request.method);
+  const datasetCreateRoot = url.pathname === FOUNDRY_DATASETS;
   const datasetSchemaBatch = url.pathname === DATASET_SCHEMA_BATCH_PATH;
   const datasetSchemaPut = datasetPutSchemaRoute.exec(url.pathname);
   const datasetTransactions = datasetTransactionRoute(url.pathname);
@@ -324,10 +329,12 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const datasetUpload = datasetUploadRoute.exec(url.pathname);
   const datasetDelete = request.method === 'DELETE' && datasetFiles?.[2] && !datasetFiles[3] ? datasetFiles : undefined;
   const datasetCreate = request.method === 'POST' && datasetTransactions?.kind === 'dataset' ? datasetTransactions : undefined;
-  const datasetWriting = Boolean(datasetCreate || datasetClose || datasetUpload || datasetDelete || datasetSchemaPut);
-  const datasetMatch = datasetSchemaBatch || datasetTransactions || datasetFiles ? undefined : datasetReadRoute.exec(url.pathname);
+  const datasetMatch = datasetCreateRoot || datasetSchemaBatch || datasetTransactions || datasetFiles ? undefined : datasetReadRoute.exec(url.pathname);
   const datasetRead = datasetMatch && (!datasetMatch[3] || datasetMatch[2] === 'branches') ? datasetMatch : undefined;
-  const datasetRoute = Boolean(datasetRead || datasetFiles || datasetTransactions || datasetSchemaBatch || datasetClose || datasetUpload || datasetSchemaPut);
+  const datasetBranchCreate = request.method === 'POST' && datasetRead?.[2] === 'branches' && !datasetRead[3] ? datasetRead : undefined;
+  const datasetBranchDelete = request.method === 'DELETE' && datasetRead?.[2] === 'branches' && Boolean(datasetRead[3]) ? datasetRead : undefined;
+  const datasetWriting = Boolean(datasetCreateRoot || datasetBranchCreate || datasetBranchDelete || datasetCreate || datasetClose || datasetUpload || datasetDelete || datasetSchemaPut);
+  const datasetRoute = Boolean(datasetCreateRoot || datasetRead || datasetFiles || datasetTransactions || datasetSchemaBatch || datasetClose || datasetUpload || datasetSchemaPut);
   const sqlExecute = url.pathname === `${FOUNDRY_SQL_QUERIES}/execute`;
   const sqlStatus = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getStatus$/.exec(url.pathname);
   const sqlResults = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getResults$/.exec(url.pathname);
@@ -397,6 +404,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   }
   const method = historyRoute || cipherEncryption || lms || datasetSchemaBatch || selectiveMetadata || batchLinks || objectBatch || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || startTransform || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
   const methods = developer ? [websiteMethod(developer.kind)] : studio ? [studio.method] : mediaUpload ? [clearingMedia ? 'DELETE' : propertyUpload || managedMedia ? 'POST' : 'PUT'] : publicationRoute ? ['GET', 'PUT']
+    : datasetCreateRoot ? ['POST']
+    : datasetRead?.[2] === 'branches' && !datasetRead[3] ? ['GET', 'POST']
+    : datasetRead?.[2] === 'branches' && Boolean(datasetRead[3]) ? ['GET', 'DELETE']
     : datasetSchemaPut ? ['PUT']
     : datasetClose || datasetUpload ? ['POST']
     : datasetFiles?.[2] && !datasetFiles[3] ? ['GET', 'DELETE']
@@ -551,6 +561,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       : sqlCancel ? 'CancelSqlQueryPermissionDenied'
       : sqlStatus ? 'GetStatusSqlQueryPermissionDenied'
       : sqlResults ? 'GetResultsSqlQueryPermissionDenied'
+      : datasetCreateRoot ? 'CreateDatasetPermissionDenied'
+      : datasetBranchCreate ? 'CreateBranchPermissionDenied'
+      : datasetBranchDelete ? 'DeleteBranchPermissionDenied'
       : datasetSchemaPut ? 'PutDatasetSchemaPermissionDenied'
       : datasetCreate ? 'CreateTransactionPermissionDenied'
       : datasetClose ? (datasetClose[3] === 'commit' ? 'CommitTransactionPermissionDenied' : 'AbortTransactionPermissionDenied')
@@ -567,6 +580,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       : functionRoute?.kind === 'rid' ? 'GetByRidPermissionDenied' : 'PermissionDenied';
     let writeParameters;
     try {
+      if (datasetBranchCreate) writeParameters = { datasetRid: decodeSegment(datasetBranchCreate[1]) };
+      if (datasetBranchDelete) writeParameters = { datasetRid: decodeSegment(datasetBranchDelete[1]), branchName: decodeSegment(datasetBranchDelete[3]) };
       if (datasetSchemaPut) writeParameters = { datasetRid: decodeSegment(datasetSchemaPut[1]) };
       if (datasetCreate) writeParameters = { datasetRid: decodeSegment(datasetCreate.dataset) };
       if (datasetClose) writeParameters = { datasetRid: decodeSegment(datasetClose[1]), transactionRid: decodeSegment(datasetClose[2]) };
@@ -575,8 +590,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     return error(403, 'PERMISSION_DENIED', name, {
       'www-authenticate': `Bearer error="insufficient_scope", scope="${oauthScopes.join(' ')}"`,
     }, streamingQuery ? { queryApiName: streamingQuery[1] } : executingFunction && functionRoute.apiName ? { queryApiName: functionRoute.apiName }
-      : functionExecution ? { executionId: functionExecution.id } : datasetRead ? { datasetRid: datasetRead[1] }
-      : datasetWriting ? writeParameters : datasetTransactions ? datasetHistoryPermissionParameters(datasetTransactions)
+      : functionExecution ? { executionId: functionExecution.id } : datasetWriting ? writeParameters
+      : datasetRead ? { datasetRid: datasetRead[1] } : datasetTransactions ? datasetHistoryPermissionParameters(datasetTransactions)
       : datasetFiles?.[3] ? fileContentPermissionParameters(datasetFiles)
       : agentSession && agentSession.kind !== 'create' ? { agentSessionId: agentSession.id } : undefined);
   }
@@ -896,6 +911,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
           const limit = await admitWriteBytes(request, env, size);
           if (limit) throw new StoreError(limit[0], limit[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', limitName);
         };
+        if (datasetCreateRoot) return await transactions.createDataset(request, url, readCapped, now);
+        if (datasetBranchCreate) return await transactions.createBranch(datasetBranchCreate[1], request, url, resolver(), readCapped, now);
+        if (datasetBranchDelete) return await transactions.deleteBranch(datasetBranchDelete[1], datasetBranchDelete[3], url, resolver());
         if (datasetSchemaPut) {
           if (!schemas) return error(503, 'UNAVAILABLE', 'DatasetSchemaUnavailable');
           return await schemas.put(datasetSchemaPut[1], request, url, resolver(), readCapped, charge);
@@ -2070,7 +2088,7 @@ function readableDatasetTables(env, snapshotReader, loadSnapshot,
   const resolver: DatasetResolver = foundryDatasetTables(env.FOUNDRY_SQL_DATASETS, snapshotReader, cid => {
     if (!approvedSnapshot(env, cid)) throw new StoreError(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
     return loadApprovedCar(cid, loadSnapshot);
-  }, env.FOUNDRY_DATASET_REVISIONS ? { published: transactions.published, load: cars.load } : undefined,
+  }, env.FOUNDRY_DATASET_REVISIONS ? { published: transactions.published, load: cars.load, getDataset: transactions.getDataset } : undefined,
   schemas ? (resource, selected, range) => fileDatasetSource(resolver, schemas, resource, selected, range) : undefined);
   return resolver;
 }

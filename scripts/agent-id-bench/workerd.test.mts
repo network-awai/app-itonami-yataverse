@@ -51,6 +51,7 @@ import WebSocket from 'ws';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction, transformAndWait, type MediaTransformation } from '@osdk/api/unstable';
 import { SqlQueries, type ExecuteOntologySqlQueryRequest } from '@osdk/foundry.sqlqueries';
 import { Branches, Datasets, Files, Transactions } from '@osdk/foundry.datasets';
+import { assertDatasetsCoreClients } from '../../test/foundry/datasets-core.mts';
 import {
   ASYNC_SQL_LAB_BRANCH,
   ASYNC_SQL_MEASUREMENT_ROWS,
@@ -881,6 +882,205 @@ test('Async SQL Queries v2 (ID 51-54) running, cancel and failure lifecycle matc
 
   await assertAsyncSqlLifecycleClients(t, 'https://yataverse.com', bearer,
     (input, init) => mf!.dispatchFetch(input, init), gate);
+});
+
+
+test('Datasets v2 core (15 ops) contract matches across three official TypeScript clients on workerd', { timeout: 30000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222';
+  const b2 = fakeB2();
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const token = await new SignJWT({ scope: 'api:datasets-read api:datasets-write', client_id: 'datasets-core-parity' })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'datasets-core-parity' })
+    .setIssuer('https://auth.awai.network')
+    .setAudience('https://yataverse.com')
+    .setSubject('datasets-core-parity-user')
+    .setIssuedAt()
+    .setExpirationTime('5m')
+    .sign(privateKey);
+  const { mf } = await start({
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_DATASET_TRANSACTION_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'datasets-core-parity' }] }),
+  }, b2);
+  t.after(() => mf.dispose());
+  await assertDatasetsCoreClients(t, 'https://yataverse.com', token,
+    (input, init) => mf.dispatchFetch(input, init));
+});
+
+
+test('Datasets v2 createDataset, createBranch and deleteBranch enforce OAuth scopes, browser block, isolation and restart persistence on workerd', { timeout: 30000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.88887777-6666-5555-4444-333322221111';
+  const folder = 'ri.compass.main.folder.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  const b2 = fakeB2();
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (subject: string, scope: string, clientId = 'datasets-cli') =>
+    new SignJWT({ scope, client_id: clientId })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'datasets-sec' })
+      .setIssuer('https://auth.awai.network')
+      .setAudience('https://yataverse.com')
+      .setSubject(subject)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+  const bindings = {
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_DATASET_TRANSACTION_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'datasets-sec' }] }),
+  };
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'datasets-core-restart-'));
+  let running: Awaited<ReturnType<typeof start>> | undefined;
+  t.after(async () => {
+    await running?.mf.dispose();
+    await rm(directory, { recursive: true, force: true });
+  });
+  running = await start(bindings, b2, directory);
+  const client = (jwt: string) => createPlatformClient('https://yataverse.com', async () => jwt, undefined,
+    (input, init) => running!.mf.dispatchFetch(input, init));
+
+  const ownerToken = await issue('owner-a', 'api:datasets-read api:datasets-write');
+  const readOnlyToken = await issue('owner-a', 'api:datasets-read');
+  const otherUserToken = await issue('owner-b', 'api:datasets-read api:datasets-write');
+  const ownerSdk = client(ownerToken);
+  const readOnlySdk = client(readOnlyToken);
+  const otherUserSdk = client(otherUserToken);
+
+  // Missing api:datasets-write scope on Dataset.create -> 403 CreateDatasetPermissionDenied
+  await assert.rejects(
+    Datasets.create(readOnlySdk, { name: 'denied', parentFolderRid: folder }),
+    { statusCode: 403, errorName: 'CreateDatasetPermissionDenied' },
+  );
+
+  // Browser origin blocked on Dataset.create -> 403 BrowserDatasetWriteNotAllowed
+  const browserCreate = await running.mf.dispatchFetch('https://yataverse.com/api/v2/datasets', {
+    method: 'POST',
+    headers: { origin: 'http://localhost:5173', authorization: 'Bearer ' + ownerToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'browser-ds', parentFolderRid: folder }),
+  });
+  assert.equal(browserCreate.status, 403);
+  assert.equal((await browserCreate.json()).errorName, 'BrowserDatasetWriteNotAllowed');
+
+  const ds = await Datasets.create(ownerSdk, { name: 'persisted-orders', parentFolderRid: folder });
+  const uploaded = await Files.upload(ownerSdk, ds.rid, 'hello.txt', new Blob(['persisted'], { type: 'application/octet-stream' }));
+  const branch = await Branches.create(ownerSdk, ds.rid, { name: 'staging', transactionRid: uploaded.transactionRid });
+  assert.deepEqual(branch, { name: 'staging', transactionRid: uploaded.transactionRid });
+
+  // Missing write scope on Branch.create and Branch.deleteBranch
+  await assert.rejects(
+    Branches.create(readOnlySdk, ds.rid, { name: 'blocked' }),
+    { statusCode: 403, errorName: 'CreateBranchPermissionDenied', parameters: { datasetRid: ds.rid } },
+  );
+  await assert.rejects(
+    Branches.deleteBranch(readOnlySdk, ds.rid, 'staging'),
+    { statusCode: 403, errorName: 'DeleteBranchPermissionDenied', parameters: { datasetRid: ds.rid, branchName: 'staging' } },
+  );
+
+  // Browser origin blocked on Branch.create and Branch.deleteBranch
+  const browserBranchCreate = await running.mf.dispatchFetch(`https://yataverse.com/api/v2/datasets/${ds.rid}/branches`, {
+    method: 'POST',
+    headers: { origin: 'http://localhost:5173', authorization: 'Bearer ' + ownerToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'browser-branch' }),
+  });
+  assert.equal(browserBranchCreate.status, 403);
+  assert.equal((await browserBranchCreate.json()).errorName, 'BrowserDatasetWriteNotAllowed');
+  const browserBranchDelete = await running.mf.dispatchFetch(`https://yataverse.com/api/v2/datasets/${ds.rid}/branches/staging`, {
+    method: 'DELETE',
+    headers: { origin: 'http://localhost:5173', authorization: 'Bearer ' + ownerToken },
+  });
+  assert.equal(browserBranchDelete.status, 403);
+  assert.equal((await browserBranchDelete.json()).errorName, 'BrowserDatasetWriteNotAllowed');
+
+  // Another principal cannot read or mutate owner-a's dynamically created dataset
+  await assert.rejects(Datasets.get(otherUserSdk, ds.rid), { statusCode: 404, errorName: 'DatasetNotFound' });
+  await assert.rejects(Branches.create(otherUserSdk, ds.rid, { name: 'intruder' }), { statusCode: 404, errorName: 'DatasetNotFound' });
+  await assert.rejects(Branches.deleteBranch(otherUserSdk, ds.rid, 'staging'), { statusCode: 404, errorName: 'DatasetNotFound' });
+
+  // Restart Miniflare / Durable Object and verify Dataset, Branch, and File survive
+  await running.mf.dispose();
+  running = undefined;
+  running = await start(bindings, b2, directory);
+  assert.deepEqual(await Datasets.get(ownerSdk, ds.rid), ds);
+  assert.deepEqual(await Branches.list(ownerSdk, ds.rid), {
+    data: [
+      { name: 'master', transactionRid: uploaded.transactionRid },
+      { name: 'staging', transactionRid: uploaded.transactionRid },
+    ],
+  });
+  assert.equal(await (await Files.content(ownerSdk, ds.rid, 'hello.txt', { branchName: 'staging' })).text(), 'persisted');
+  assert.equal(await Branches.deleteBranch(ownerSdk, ds.rid, 'staging'), undefined);
+
+  // Restart again and verify branch deletion persisted
+  await running.mf.dispose();
+  running = undefined;
+  running = await start(bindings, b2, directory);
+  assert.deepEqual(await Branches.list(ownerSdk, ds.rid), {
+    data: [{ name: 'master', transactionRid: uploaded.transactionRid }],
+  });
+
+  await t.test('supports Branch.create and Branch.deleteBranch on static FOUNDRY_SQL_DATASETS catalog entries', async () => {
+    const staticRid = 'ri.foundry.main.dataset.77776666-5555-4444-3333-222211110000';
+    const staticHead = 'ri.foundry.main.transaction.77776666-5555-4444-3333-222211110001';
+    const staticKey = randomBytes(32).toString('base64url');
+    const staticFixture = await privateCarFixture(ontology, buildOntologySnapshot({
+      id: 'static-branch-base',
+      datasetFileChanges: {
+        files: [{
+          path: 'seed.txt',
+          bytes: new TextEncoder().encode('from-catalog'),
+          updatedTime: '2026-01-01T00:00:00Z',
+        }],
+      },
+    }), staticKey);
+    b2.objects.set('/bucket/ipld/' + staticFixture.storeKey, staticFixture.encrypted);
+    const catalogOwner = { subject: 'owner-a', clientId: 'datasets-cli' };
+    const snap = {
+      basisCid: staticFixture.snapshot.basisCid,
+      table: 'files',
+      parentTransactionRid: null,
+      transactionMetadata: { transactionType: 'SNAPSHOT', createdTime: '2026-01-01T00:00:00Z' },
+    };
+    const staticBindings = {
+      ...bindings,
+      ...staticFixture.configuration,
+      FOUNDRY_PRIVATE_SNAPSHOTS: JSON.stringify({ [staticFixture.snapshot.basisCid]: [catalogOwner] }),
+      FOUNDRY_SQL_DATASETS: JSON.stringify([{
+        rid: staticRid,
+        path: '/Catalog/Static',
+        readers: [catalogOwner],
+        writers: [catalogOwner],
+        branches: {
+          master: { ...snap, transactionRid: staticHead },
+          legacy: snap,
+        },
+      }]),
+    };
+    await running!.mf.dispose();
+    running = undefined;
+    running = await start(staticBindings, b2, directory);
+
+    const forked = await Branches.create(ownerSdk, staticRid, { name: 'forked', transactionRid: staticHead });
+    assert.deepEqual(forked, { name: 'forked', transactionRid: staticHead });
+    assert.equal(await (await Files.content(ownerSdk, staticRid, 'seed.txt', { branchName: 'forked' })).text(), 'from-catalog');
+    const added = await Files.upload(ownerSdk, staticRid, 'fork.txt', new Blob(['on-fork'], { type: 'application/octet-stream' }), { branchName: 'forked' });
+    assert.equal(await (await Files.content(ownerSdk, staticRid, 'fork.txt', { branchName: 'forked' })).text(), 'on-fork');
+    assert.deepEqual((await Files.list(ownerSdk, staticRid, { branchName: 'master' })).data.map(f => f.path), ['seed.txt']);
+    assert.deepEqual((await Files.list(ownerSdk, staticRid, { branchName: 'forked' })).data.map(f => f.path), ['fork.txt', 'seed.txt']);
+
+    // Delete static non-default branch 'legacy' and verify tombstone survives restart
+    assert.equal(await Branches.deleteBranch(ownerSdk, staticRid, 'legacy'), undefined);
+    await running!.mf.dispose();
+    running = undefined;
+    running = await start(staticBindings, b2, directory);
+    assert.deepEqual(await Branches.list(ownerSdk, staticRid), {
+      data: [
+        { name: 'forked', transactionRid: added.transactionRid },
+        { name: 'master', transactionRid: staticHead },
+      ],
+    });
+    await assert.rejects(Branches.get(ownerSdk, staticRid, 'legacy'), { statusCode: 404, errorName: 'BranchNotFound' });
+    // Recreate 'legacy' as empty branch after deletion
+    assert.deepEqual(await Branches.create(ownerSdk, staticRid, { name: 'legacy' }), { name: 'legacy' });
+    assert.deepEqual(await Files.list(ownerSdk, staticRid, { branchName: 'legacy' }), { data: [] });
+  });
 });
 
 

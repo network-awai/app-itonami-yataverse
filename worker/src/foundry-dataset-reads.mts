@@ -1,6 +1,7 @@
 import type { Transaction } from '@osdk/foundry.datasets';
 import type { DatasetFieldSchema } from '@osdk/foundry.core/v2';
 import { isDatasetBranch, isDatasetRid, isDatasetTransactionRid } from '../../src/foundry-dataset-reference.mts';
+import { isValidDatasetBranchName } from '../../src/foundry-datasets.mts';
 import { datasetSqlTable, datasetTableMaxRows, type DatasetTable } from '../../src/foundry-dataset-tables.mts';
 import { savedSqlFormat, serializeSavedSql, validateSavedSqlFormat, type SavedSqlFormat } from '../../src/foundry-saved-sql.mts';
 import { readTypedSqlValue } from '../../src/ontology-sql-map.mts';
@@ -82,6 +83,11 @@ export function datasetHistoryPermissionParameters(route: NonNullable<ReturnType
 
 export async function* visibleBranches(resolver: DatasetResolver, resource: DatasetResource) {
   for (const name of Array.from(resource.branches.keys()).sort()) {
+    const pin = resource.branches.get(name)!;
+    if ('managedEmpty' in pin) {
+      yield { name };
+      continue;
+    }
     const head = await resolver.read(resource, name).catch(failure => denyHidden(failure, true));
     if (head) yield { name, transactionRid: head.endTransactionRid };
   }
@@ -129,7 +135,9 @@ export async function readFoundryDatasetTransactions(
   if (rawSize !== null && (!/^\d+$/.test(rawSize) || (branchName !== undefined && Number(rawSize) > 50))) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageSize', { pageSize: rawSize });
   }
-  if (branchName !== undefined &&
+  const branchPin = branchName !== undefined ? resource.branches.get(branchName) : undefined;
+  const emptyBranch = Boolean(branchPin && 'managedEmpty' in branchPin);
+  if (branchName !== undefined && !emptyBranch &&
       !(await resolver.read(resource, branchName).catch(failure => denyHidden(failure, true)))) {
     if ((await visibleBranches(resolver, resource).next()).done) throw missing();
     throw notFound('BranchNotFound', { datasetRid, branchName });
@@ -282,6 +290,9 @@ export async function readFoundryDataset(
   const branchParameter = route[3] ? decodeSegment(route[3]) : url.searchParams.get('branchName') ?? undefined;
   const transactionRid = url.searchParams.get('endTransactionRid') ?? undefined;
   const startTransactionRid = url.searchParams.get('startTransactionRid') ?? undefined;
+  if (operation === 'branches' && route[3] && !isValidDatasetBranchName(branchParameter)) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidBranchName', { branchName: branchParameter });
+  }
   if ((branchParameter !== undefined && !isDatasetBranch(branchParameter))
       || (transactionRid !== undefined && !isDatasetTransactionRid(transactionRid))
       || (startTransactionRid !== undefined && !isDatasetTransactionRid(startTransactionRid))) {
@@ -315,6 +326,10 @@ export async function readFoundryDataset(
       ['datasetBranches', datasetRid, reader.subject, reader.clientId, branches]));
   }
 
+  if (operation === 'branches') {
+    const pin = resource.branches.get(branchName);
+    if (pin && 'managedEmpty' in pin) return Response.json({ name: branchName });
+  }
   const selected = await resolver.read(resource, branchName, transactionRid).catch(failure => denyHidden(failure));
   if (!selected) {
     const { done } = await visibleBranches(resolver, resource).next();
