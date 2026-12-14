@@ -51,10 +51,8 @@ import WebSocket from 'ws';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction, transformAndWait, type MediaTransformation } from '@osdk/api/unstable';
 import { SqlQueries, type ExecuteOntologySqlQueryRequest } from '@osdk/foundry.sqlqueries';
 import { Branches, Datasets, Files, Transactions } from '@osdk/foundry.datasets';
-import { assertOntologySqlCalendar } from '../../test/foundry/ontology-sql-calendar.mts';
-import { assertOntologySqlStrings } from '../../test/foundry/ontology-sql-strings.mts';
-import { assertOntologySqlNumeric } from '../../test/foundry/ontology-sql-numeric.mts';
-import { assertOntologySqlMediaNegotiation, assertOntologySqlParameterTransport } from '../../test/foundry/ontology-sql-parameter-fixture.mts';
+import { assertOntologySqlClients } from '../../test/foundry/ontology-sql-clients.mts';
+import { assertOntologySqlMediaNegotiation } from '../../test/foundry/ontology-sql-parameter-fixture.mts';
 import { assertSavedSqlFormats } from '../../test/foundry/saved-sql-fixture.mts';
 import { adminDirectoryFixture, adminReader, alternateAdminReader, assertAdminUsers } from '../../test/foundry/admin-users-fixture.mts';
 import { adminMarkingFixture, assertAdminMarkings } from '../../test/foundry/admin-markings-fixture.mts';
@@ -2783,14 +2781,8 @@ test('Worker preserves typed SQL scalars from a verified CAR and Foundry paramet
   assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await ordered.arrayBuffer())).rows, [
     { id: 'same-ms', observed: threshold }, { id: 'high', observed: '2024-07-01T01:15:03.007005Z' },
   ]);
-  await assertOntologySqlParameterTransport((query, options) =>
-    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: ontology, ...options }, { preview: true }));
-  await assertOntologySqlCalendar((query, options) =>
-    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: ontology, ...options }, { preview: true }));
-  await assertOntologySqlStrings((query, options) =>
-    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: ontology, ...options }, { preview: true }));
-  await assertOntologySqlNumeric((query, options) =>
-    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: ontology, ...options }, { preview: true }));
+  await assertOntologySqlClients(t, 'https://yataverse.com', ontology, bearer,
+    (input, init) => mf.dispatchFetch(input, init));
   await assertOntologySqlMediaNegotiation((accept, query) =>
     mf.dispatchFetch('https://yataverse.com/api/v2/sqlQueries/executeOntology?preview=true', {
       method: 'POST',

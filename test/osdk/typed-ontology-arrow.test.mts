@@ -12,9 +12,7 @@ import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontolog
 import { datasetSqlTable } from '../../src/foundry-dataset-tables.mts';
 import { fromMakerIr } from '../../src/osdk/model.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
-import { assertOntologySqlCalendar } from '../foundry/ontology-sql-calendar.mts';
-import { assertOntologySqlStrings } from '../foundry/ontology-sql-strings.mts';
-import { assertOntologySqlNumeric } from '../foundry/ontology-sql-numeric.mts';
+import { assertOntologySqlClients } from '../foundry/ontology-sql-clients.mts';
 import { assertOntologySqlMediaNegotiation, assertOntologySqlParameterTransport } from '../foundry/ontology-sql-parameter-fixture.mts';
 import { deleteProbe } from './load.mts';
 
@@ -1098,15 +1096,7 @@ test('Ontology SQL preserves the official SDK parameter types over loopback HTTP
   const token = randomBytes(32).toString('base64url');
   const server = await startOsdkServer({ models: [model], token, seed: false });
   t.after(() => server.close());
-  const platform = createPlatformClient(server.url, async () => token);
-  await assertOntologySqlParameterTransport((query, options) =>
-    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...options }, { preview: true }));
-  await assertOntologySqlCalendar((query, options) =>
-    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...options }, { preview: true }));
-  await assertOntologySqlStrings((query, options) =>
-    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...options }, { preview: true }));
-  await assertOntologySqlNumeric((query, options) =>
-    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...options }, { preview: true }));
+  await assertOntologySqlClients(t, server.url, model.rid, token, fetch);
   await assertOntologySqlMediaNegotiation((accept, query) => fetch(`${server.url}api/v2/sqlQueries/executeOntology?preview=true`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json',
