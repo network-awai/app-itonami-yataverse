@@ -2,7 +2,7 @@
 //   pnpm --dir scripts/agent-id-bench install --ignore-workspace --frozen-lockfile
 //   node --test scripts/agent-id-bench/workerd.test.mts
 import test from 'node:test';
-import { directClients } from '../../test/foundry/direct-client-versions.mts';
+import { directClients, readOriginal } from '../../test/foundry/direct-client-versions.mts';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
@@ -5576,6 +5576,7 @@ test('official SDK reads media references from verified Worker CARs', async (t) 
     attribution: main.attribution, originallyUploadedFileMimeType: main.originallyUploadedFileMimeType,
     mimeType: main.mediaType, sizeBytes: main.bytes.length, sizeBytesLong: String(main.bytes.length),
   });
+  assert.equal((await get(item + '/original', sets)).status, 404);
   const old = await get(item.replace(main.mediaItemRid, lab.mediaItemRid), sets);
   assert.equal(old.status, 200);
   assert.deepEqual(await old.json(), {
@@ -7499,6 +7500,17 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
     assert.ok(entry);
     assert.ok(await records.save(id, { ...entry.value, pendingUntil: 0 }, entry.etag));
   };
+  await t.test('official MediaSets.readOriginal reads authorized Worker uploads and rejects cross-client access', async () => {
+    const readFile = (bearer: string, reference: Parameters<typeof parts>[0]) => {
+      const { mediaSetRid, mediaItemRid } = parts(reference);
+      return readOriginal(sdk(bearer), mediaSetRid, mediaItemRid);
+    };
+    assert.deepEqual(new Uint8Array(await (await readFile(writer, pending)).arrayBuffer()), bytes);
+    await assert.rejects(readFile(alternate, pending), { statusCode: 404 });
+    assert.deepEqual(new Uint8Array(await (await readFile(reader, committed)).arrayBuffer()), bytes);
+    const denied = await issue('reader', 'reader', 'api:ontologies-read');
+    await assert.rejects(readFile(denied, committed), { statusCode: 403 });
+  });
   await t.test('media retention erases only uncommitted R2 uploads and leaves old records intact', async () => {
     const { sweepMediaUploads } = await import('../../worker/src/foundry-media-expiry.mts');
     const legacy = await (await upload(writer, 'legacy.png')).json();

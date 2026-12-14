@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { directClients } from '../foundry/direct-client-versions.mts';
+import { directClients, readOriginal } from '../foundry/direct-client-versions.mts';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -59,6 +59,45 @@ async function mediaServer(t: import('node:test').TestContext, create = createCl
     get server() { return server; }, set server(value) { server = value; },
   };
 }
+
+test('original media requires original bytes even when the displayed type matches', async () => {
+  const { mediaItemResponse } = await import('../../src/osdk/media-read.mts');
+  const request = new Request('https://example.invalid/original');
+  const item = {
+    mediaSetRid: 'set', mediaItemRid: 'item', mediaSetViewRids: ['view'],
+    mediaType: 'image/png', originallyUploadedFileMimeType: 'image/png', bytes: new Uint8Array([9]),
+  };
+  await assert.rejects(mediaItemResponse(item, 'original', request), { status: 404, errorName: 'MediaItemNotFound' });
+  const converted = { ...item, originallyUploadedFileMimeType: 'image/tiff',
+    originalFile: { mediaType: 'image/tiff', bytes: new Uint8Array([1, 2, 3]) } };
+  const original = await mediaItemResponse(converted, 'original', request);
+  assert.equal(original.headers.get('content-type'), 'image/tiff');
+  assert.deepEqual(new Uint8Array(await original.arrayBuffer()), new Uint8Array([1, 2, 3]));
+  assert.deepEqual(new Uint8Array(await (await mediaItemResponse(converted, 'content', request)).arrayBuffer()), item.bytes);
+});
+
+test('official MediaSets.readOriginal honors loopback upload identity, byte ranges and expiry', async t => {
+  const fixture = await mediaServer(t, directClients[0].createClient);
+  const bytes = new Uint8Array([0, 1, 2, 255]);
+  const uploaded = await fetch(new URL('/api/v2/mediasets/media/upload?filename=raw.bin', fixture.server.url), {
+    method: 'PUT', body: bytes, headers: { authorization: 'Bearer ' + fixture.token, 'content-type': 'application/octet-stream' },
+  });
+  const { mediaSetRid, mediaItemRid } = (await uploaded.json()).reference.mediaSetViewItem;
+  const get = () => readOriginal(fixture.sdk(), mediaSetRid, mediaItemRid);
+  assert.deepEqual(new Uint8Array(await (await get()).arrayBuffer()), bytes);
+  const path = '/api/v2/mediasets/' + mediaSetRid + '/items/' + mediaItemRid + '/original';
+  assert.ok(fixture.log.includes('GET ' + path));
+  const part = await fetch(new URL(path, fixture.server.url), { headers: { authorization: 'Bearer ' + fixture.token, range: 'bytes=1-2' } });
+  assert.equal(part.status, 206);
+  assert.deepEqual(new Uint8Array(await part.arrayBuffer()), bytes.slice(1, 3));
+  await fixture.server.close();
+  fixture.server = await fixture.open('alternate');
+  await assert.rejects(get(), { statusCode: 404 });
+  await fixture.server.close();
+  fixture.server = await fixture.open();
+  fixture.clock += 3600000;
+  await assert.rejects(get(), { statusCode: 404 });
+});
 
 test('media retention races preserve a winning reference and reject a link after expiry wins', async t => {
   const { localSealedBucket } = await import('../../src/osdk/local-sealed-bucket.mts');
@@ -387,6 +426,9 @@ async function exerciseMedialifecycle(t: import('node:test').TestContext,
   assert.equal((await use(content, readToken + '.bad')).status, 403);
   const limited = sdk();
   const scoped = createMediaFromReference(limited, signed);
+  const { mediaSetRid: setRid, mediaItemRid: itemRid } = signed.reference.mediaSetViewItem;
+  assert.equal((await get(pathOf(ref) + '/original')).status, 403);
+  assert.deepEqual(new Uint8Array(await (await readOriginal(limited, setRid, itemRid, { ReadToken: readToken })).arrayBuffer()), png);
   assert.deepEqual(new Uint8Array(await (await scoped.fetchContents()).arrayBuffer()), png);
   const converted = await limited(transformAndWait).transformAndWait({
     media: scoped, transformation: { $image: { $encoding: 'png', $operations: [{ $resize: { $width: 2 } }] } },
@@ -401,6 +443,7 @@ async function exerciseMedialifecycle(t: import('node:test').TestContext,
   assert.equal((await use()).status, 200);
   fixture.clock += 300_001;
   assert.equal((await use()).status, 403);
+  assert.equal((await use(pathOf(ref) + '/original')).status, 403);
   const renewed = (await picture()).getMediaReference().reference.mediaSetViewItem.token;
   assert.equal((await use(content, renewed)).status, 200);
   await fixture.server.close();

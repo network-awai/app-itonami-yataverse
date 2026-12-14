@@ -18,7 +18,7 @@ const pendingTime = 60 * 60 * 1000;
 const itemId = /^ri\.mio\.main\.media-item\.[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$/;
 type Reader = { ontologyRid: string; subject: string; clientId?: string };
 type Expired = { expired: true };
-type StoredMedia = { retention?: 'temporary' | 'reserved' | 'protected'; reservations?: string[] } & Omit<PublicMediaItem, 'bytes'> & { data: string; reader: Reader; pendingUntil: number };
+type StoredMedia = { retention?: 'temporary' | 'reserved' | 'protected'; reservations?: string[] } & Omit<PublicMediaItem, 'bytes' | 'originalFile'> & { data: string; reader: Reader; pendingUntil: number };
 type UploadedMedia = PublicMediaItem & { reader: Reader; pendingUntil: number };
 type UsableMedia = (reference: PublicMediaReference) => Promise<boolean>;
 
@@ -198,7 +198,10 @@ export function workerMediaUploads(
     const entry = await stored(id);
     if (!entry) return undefined;
     const { data, retention: _retention, reservations: _private, ...item } = entry.item;
-    return { ...item, bytes: Uint8Array.from(base64url.decode(data)) };
+    // The upload envelope stores the input verbatim. Transform results live
+    // in separate records and can never stand in for the original.
+    const bytes = Uint8Array.from(base64url.decode(data));
+    return { ...item, bytes, originalFile: { bytes, mediaType: item.mediaType } };
   }
   async function fromReference(reference: PublicMediaReference) {
     if (!ownsReference(reference)) return undefined;

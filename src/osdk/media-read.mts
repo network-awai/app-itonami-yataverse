@@ -1,4 +1,4 @@
-import { isMediaRid, mediaItemKey, referencedMediaItem, type PublicMediaItem } from './media-references.mts';
+import { isMediaType, isMediaRid, mediaItemKey, referencedMediaItem, type PublicMediaItem } from './media-references.mts';
 import type { EvalContext } from './query.mts';
 import { StoreError } from './store.mts';
 import { byteRange } from './byte-range.mts';
@@ -6,7 +6,7 @@ import { byteRange } from './byte-range.mts';
 export const FOUNDRY_MEDIA_SETS = '/api/v2/mediasets';
 export const MEDIA_SET_READ_SCOPE = 'api:mediasets-read';
 export const MEDIA_PROPERTY_ROUTE = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/([^/]+)\/media\/([^/]+)\/(content|metadata)$/;
-export const MEDIA_ITEM_ROUTE = /^\/api\/v2\/mediasets\/([^/]+)\/items\/([^/]+)(?:\/(content|metadata))?$/;
+export const MEDIA_ITEM_ROUTE = /^\/api\/v2\/mediasets\/([^/]+)\/items\/([^/]+)(?:\/(content|metadata|original))?$/;
 
 export type MediaRecords = ReadonlyMap<string, PublicMediaItem> | undefined;
 
@@ -70,6 +70,14 @@ export function requireMediaItem(items: MediaRecords, path: string[]): PublicMed
 export async function mediaItemResponse(item: PublicMediaItem, representation: string | undefined, request: Request,
   parse?: (item: PublicMediaItem) => Promise<object | undefined>): Promise<Response> {
   if (representation === 'content') return content(item, request);
+  if (representation === 'original') {
+    const original = item.originalFile;
+    // Neither the displayed content nor its MIME type proves provenance.
+    if (!(original?.bytes instanceof Uint8Array) || !isMediaType(original.mediaType)) {
+      throw new StoreError(404, 'NOT_FOUND', 'MediaItemNotFound');
+    }
+    return content({ ...item, bytes: original.bytes, mediaType: original.mediaType }, request);
+  }
   const sizeBytes = item.bytes.length;
   const sizeBytesLong = String(sizeBytes);
   if (representation === 'metadata') {

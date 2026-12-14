@@ -6,6 +6,10 @@ const require = createRequire(import.meta.url);
 const fromClient = createRequire(require.resolve('osdk-client-2105'));
 const { transformAndWait } = fromClient('@osdk/api/unstable') as typeof import('@osdk/api/unstable');
 
+export const { readOriginal } = fromClient('@osdk/foundry.mediasets').MediaSets as {
+  readOriginal(client: unknown, set: string, item: string, headers?: { ReadToken: string }): Promise<Response>;
+};
+
 export const directClients = [
   { name: 'OSDK 2.105.0 ESM', createClient, createMediaFromReference, transformAndWait },
   {

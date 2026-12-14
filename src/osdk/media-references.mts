@@ -17,6 +17,8 @@ export interface PublicMediaItem {
   viewRid?: string;
   logicalTimestamp?: string;
   originallyUploadedFileMimeType?: string;
+  /** Present only when the source supplies the original file itself. */
+  originalFile?: { mediaType: string; bytes: Uint8Array<ArrayBuffer> };
   attribution?: { creatorId: string; creationTimestamp: string };
   path?: string;
   metadata?: Record<string, unknown>;
