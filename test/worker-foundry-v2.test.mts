@@ -2647,6 +2647,10 @@ test('official Platform SDK reads outgoing link type metadata on Worker catalogs
   const detail = await ObjectTypesV2.getOutgoingLinkType(platform, rid, sourceType, 'first', { branch });
   assert.deepEqual(detail, first.data[0]);
   assert.equal(detail.objectTypeApiName, targetType);
+  assert.equal(detail.forward, true);
+  const reverseSide = await ObjectTypesV2.getOutgoingLinkType(platform, rid, targetType, 'firstSources', { branch });
+  assert.equal(reverseSide.forward, false);
+  assert.equal(reverseSide.linkTypeRid, detail.linkTypeRid);
   await assert.rejects(ObjectTypesV2.listOutgoingLinkTypes(platform, rid, sourceType, continuation),
     { statusCode: 400, errorName: 'InvalidPageToken' });
   await assert.rejects(ObjectTypesV2.getOutgoingLinkType(platform, rid, sourceType, 'missing', { branch }),
@@ -2658,6 +2662,8 @@ test('official Platform SDK reads outgoing link type metadata on Worker catalogs
 
   const snapshotLinks = await ObjectTypesV2.listOutgoingLinkTypes(platform, 'yataverse', 'OntologySnapshot', {});
   assert.equal(snapshotLinks.data.length, 1);
+  assert.equal(snapshotLinks.data[0].forward, false);
+  assert.equal(snapshotLinks.data[0].foreignKeyPropertyApiName, undefined);
   assert.deepEqual(await ObjectTypesV2.getOutgoingLinkType(platform, rid, 'OntologySnapshot', 'parentSnapshot', {}),
     snapshotLinks.data[0]);
 

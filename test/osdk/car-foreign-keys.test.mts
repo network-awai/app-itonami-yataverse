@@ -23,11 +23,24 @@ function fixture() {
   return { store, temporary: new Map() };
 }
 
+test('CAR self links preserve A/B direction without giving either endpoint FK write semantics', () => {
+  const model = schema([{
+    rid: 'peers', sourceObjectType: 'Task', targetObjectType: 'Task',
+    sourceRelationApiName: 'parents', targetRelationApiName: 'children',
+  }]);
+  const sides = model.links.map(link => linkTypeSide(model, link));
+  assert.deepEqual(sides.map(side => [side.apiName, side.forward]), [['parents', true], ['children', false]]);
+  assert.equal(sides[0].linkTypeRid, sides[1].linkTypeRid);
+  assert.ok(model.links.every(link => !link.pairSide && !link.foreignKeyProperty));
+});
+
 test('CAR source-backed FK stages row edits in order without persisting a second edge', () => {
   const context = fixture();
   const { store } = context;
   const [owner, tasks] = store.model.links;
   assert.equal(linkTypeSide(store.model, owner).foreignKeyPropertyApiName, 'ownerId');
+  assert.equal(linkTypeSide(store.model, owner).forward, false);
+  assert.equal(linkTypeSide(store.model, tasks).forward, true);
   assert.equal(owner.cardinality, 'ONE');
   assert.equal(tasks.cardinality, 'MANY');
   const move = { type: 'addLink', relationRid: relation.rid, sourceKey: 't', targetKey: 'b' } as const;

@@ -67,7 +67,12 @@ export function objectTypeV2(model: OntologyModel, type: ObjectTypeModel): Json 
 }
 
 export function linkTypeSide(model: OntologyModel, link: LinkModel): Json {
+  // For an FK, the referenced side is forward even when the CAR relation
+  // was declared in the opposite order. Independent pairs designate A.
+  const forward = link.foreignKeyProperty ? link.cardinality === 'MANY'
+    : link.pairSide ? link.pairSide === 'A' : link.metadataForward;
   return {
+    ...(forward === undefined ? {} : { forward }),
     apiName: link.apiName,
     displayName: link.displayName,
     status: 'ACTIVE',

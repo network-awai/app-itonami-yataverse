@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createPlatformClient } from '@osdk/client';
+import { OntologiesV2 as Ontologies293, ObjectTypesV2 as ObjectTypes293 } from 'osdk-ontologies-293';
 import { generateClientSdkVersionTwoPointZero } from '@osdk/generator';
 import { build } from 'esbuild';
 import { validateIr } from '../../src/osdk/acceptance.mts';
@@ -100,6 +102,24 @@ export async function assertLinkActions(url: string, rid: string, token: string,
   assert.equal(response.status, 200);
   const metadata = await response.json();
   for (const name of [employee, task]) assert.equal(metadata.objectTypes[name].objectType.titleProperty, 'label');
+  const platform293 = createPlatformClient(url, async () => token, undefined, fetcher);
+  const selected293 = await Ontologies293.loadMetadata(platform293, rid, {
+    objectTypes: [employee, task], interfaceTypes: [], linkTypes: ['tasks', 'assignee'], actionTypes: [], queryTypes: [],
+  }, { preview: true });
+  const sides = await Promise.all([[employee, 'tasks'], [task, 'assignee']].map(async ([type, side]) => {
+    const detail = await ObjectTypes293.getOutgoingLinkType(platform293, rid, type, side, {});
+    const list = await ObjectTypes293.listOutgoingLinkTypes(platform293, rid, type, {});
+    assert.deepEqual(list.data.find(item => item.apiName === side), detail);
+    assert.deepEqual(metadata.objectTypes[type].linkTypes.find(item => item.apiName === side), detail);
+    assert.deepEqual(selected293.objectTypes[type].linkTypes.find(item => item.apiName === side), detail);
+    const full = await ObjectTypes293.getFullMetadata(platform293, rid, type, {});
+    assert.deepEqual(full.linkTypes.find(item => item.apiName === side), detail);
+    return detail;
+  }));
+  assert.deepEqual(sides.map(side => side.forward), [true, false]);
+  assert.equal(sides[0].linkTypeRid, sides[1].linkTypeRid);
+  assert.equal(sides[0].foreignKeyPropertyApiName, undefined);
+  if (backed) assert.equal(sides[1].foreignKeyPropertyApiName, 'employeeId');
   for (const [name, type] of [['create-assignment', 'createInterfaceLink'], ['delete-assignment', 'deleteInterfaceLink']]) {
     assert.deepEqual(metadata.actionTypesFullMetadata['team.people.' + name].fullLogicRules, [{
       type, interfaceTypeApiName: person, interfaceLinkTypeApiName: forward, sourceObject: 'source', targetObject: 'target',

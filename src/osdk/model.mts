@@ -58,6 +58,8 @@ export interface LinkModel {
   targetKey: string;
   /** Orientation of an independent many-to-many key pair. */
   pairSide?: 'A' | 'B';
+  /** Source designation for read-only CAR metadata. Does not authorize pair writes. */
+  metadataForward?: boolean;
   /** Property on the many side that stores the foreign key. */
   foreignKeyProperty: string;
 }

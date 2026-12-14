@@ -65,7 +65,7 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
     const dst = objectTypes[target];
     if (!src || !dst) return;
     const link: LinkModel = {
-      apiName, displayName: apiName, sourceType: source, targetType: target, linkTypeId: rid,
+      apiName, displayName: apiName, sourceType: source, targetType: target, linkTypeId: rid, metadataForward: side === 'A',
       cardinality: 'MANY', sourceKey: src.primaryKey, targetKey: dst.primaryKey, foreignKeyProperty: '',
     };
     links.push(link);
