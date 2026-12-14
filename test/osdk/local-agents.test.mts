@@ -10,6 +10,64 @@ import { startOsdkServer } from '../../src/osdk/server.mts';
 import { generateToken } from '../../src/osdk/token.mts';
 import { deleteProbe } from './load.mts';
 
+for (const { name, createClient } of directClients) {
+  test(name + ' retries a starting Agent and polls accepted events through loopback', { timeout: 15000 }, async t => {
+    const directory = mkdtempSync(join(tmpdir(), 'agent-queue-'));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const model = deleteProbe(), token = generateToken(), ontology = model.rid;
+    const principal = { subject: 'owner', clientId: 'app' };
+    const agent = { type: 'agent', apiName: 'slowCounter', version: '1.0.0' } as const;
+    const integer = { type: 'integer' };
+    const start = Promise.withResolvers<void>(), finish = Promise.withResolvers<void>();
+    const applied: string[] = [];
+    const server = await startOsdkServer({
+      models: [model], seed: false, token,
+      agents: {
+        ontologyRid: ontology, principal, scopes: ['api:agents-read', 'api:agents-write'],
+        definitions: JSON.stringify([{ ontology, apiName: agent.apiName, readers: [principal], writers: [principal],
+          versions: [{ version: agent.version, createdTime: '2026-12-12T00:00:00Z', createdBy: 'test',
+            agentStateType: integer, eventDefinitions: [{ eventType: 'add', payloadType: integer }] }] }]),
+        sessions: { directory, key: randomBytes(32).toString('base64url'), agents: [{
+          ...agent, ontology, execution: 'queued', rid: 'ri.agent-engine.main.agent-definition.slow',
+          async initialize() { await start.promise; return { data: 0 }; },
+          async receive(state, event) {
+            applied.push(event.id);
+            await finish.promise;
+            return { data: Number(state.data) + Number(event.payload) };
+          },
+        }] },
+      },
+    });
+    t.after(async () => { start.resolve(); finish.resolve(); await server.close(); });
+    const sent: string[] = [], outcomes: string[] = [];
+    const client = createClient(server.url, ontology, async () => token, undefined, async (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url);
+      if (url.pathname.endsWith('/sendEvent')) sent.push((await request.clone().json()).event.id);
+      const res = await fetch(request);
+      if (url.pathname.endsWith('/sendEvent') || url.pathname.endsWith('/getSessionState')) {
+        const body = await res.clone().json();
+        const result = body.result?.type ?? body.type;
+        outcomes.push(result);
+        if (result === 'sessionNotReady') start.resolve();
+        if (result === 'behind') {
+          assert.ok(url.searchParams.get('consistencyKey'));
+          finish.resolve();
+        }
+      }
+      return res;
+    });
+    const created = await client(agent).experimental_createSession({});
+    const options = { $pollIntervalMs: 10, $timeoutMs: 4000 };
+    await created.experimental_sendEvent({ add: 8 }, options);
+    assert.equal((await created.experimental_getState(options)).agentState.data, 8);
+    assert.ok(sent.length >= 2);
+    assert.deepEqual([...new Set(sent)], applied);
+    assert.equal(applied.length, 1);
+    assert.deepEqual([...new Set(outcomes)], ['sessionNotReady', 'accepted', 'behind', 'available']);
+  });
+}
+
 test('official OSDK loopback Agent sessions survive restart and enforce grants, event identity and consistency', t =>
   exerciseAgentsessions(t, createClient));
 for (const sdk of directClients) {

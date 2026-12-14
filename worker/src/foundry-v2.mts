@@ -759,7 +759,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     };
     try {
       return reply(await serveAgentSession(agentSession, request, url, read, env.FOUNDRY_AGENT_DEFINITIONS,
-        env.FOUNDRY_AGENT_SESSIONS, env.FOUNDRY_AGENT_SESSION_KEY, ontology, agentReader, hostedAgents, charge));
+        env.FOUNDRY_AGENT_SESSIONS, env.FOUNDRY_AGENT_SESSION_KEY, ontology, agentReader, hostedAgents, charge,
+        executionContext ? work => executionContext.waitUntil(work()) : undefined));
     } catch (failure) {
       if (!(failure instanceof StoreError)) throw failure;
       return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);

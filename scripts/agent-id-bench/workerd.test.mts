@@ -6155,6 +6155,7 @@ test('official OSDK creates and resumes persisted Agent sessions and sends event
   const readonly = { ...carReader, clientId: 'readonly-agent' };
   const catalog = (writers = [carReader]) => JSON.stringify([
     { ontology, apiName: agent.apiName, readers: [carReader, readonly], writers, versions: [version] },
+    { ontology, apiName: 'queuedCounter', readers: [carReader], writers, versions: [version] },
   ]);
   const { privateKey, publicKey } = await generateKeyPair('ES256');
   const issue = (identity = carReader, scope = 'api:agents-read api:agents-write') =>
@@ -6203,6 +6204,28 @@ test('official OSDK creates and resumes persisted Agent sessions and sends event
     denied('GetAgentDefinitionVersionPermissionDenied'));
   await assert.rejects(sdk(readScope).experimental_createSession({ name: 'blocked' }),
     denied('CreateAgentSessionPermissionDenied'));
+
+  for (const { name, createClient } of directClients) {
+    await t.test(name + ' Worker resumes queued Agent events with their accepted key', async () => {
+      const queued = { ...agent, apiName: 'queuedCounter' };
+      const calls: string[] = [];
+      const client = createClient(origin, ontology, async () => token, undefined, async (input, init) => {
+        const response = await fetcher(input, init);
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        if (url.pathname.endsWith('/getSessionState')) calls.push(url.searchParams.get('consistencyKey') ?? '');
+        return response;
+      })(queued);
+      const session = await client.experimental_createSession({ name });
+      const opts = { $pollIntervalMs: 25, $timeoutMs: 4000 };
+      await session.experimental_sendEvent({ add: 7 }, opts);
+      const read = await session.experimental_getState(opts);
+      assert.deepEqual(read.agentState.data, { name, count: 7 });
+      assert.match(calls[0], /^cK_v1_/);
+      assert.equal(new Set(calls).size, 1);
+      const reopened = await client.experimental_getSession(session.id);
+      assert.deepEqual((await reopened.experimental_getState(opts)).agentState.data, read.agentState.data);
+    });
+  }
 
   const created = await sdk(token).experimental_createSession({ name: 'private test name' });
   assert.match(created.id, /^[a-f0-9-]{36}$/);

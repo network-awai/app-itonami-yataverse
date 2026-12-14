@@ -29,6 +29,8 @@ export type HostedAgent = Readonly<{
   apiName: string;
   version: string;
   rid: string;
+  /** Queued handlers must be replayable. An interrupted claim may be evaluated again. */
+  execution?: 'inline' | 'queued';
   initialize(args: Readonly<JsonRecord>): AgentState | Promise<AgentState>;
   /** Keep transitions free of external side effects. A concurrent save can require re-evaluation. */
   receive(state: Readonly<AgentState>, event: Readonly<AgentEvent>): AgentState | Promise<AgentState>;
@@ -43,8 +45,10 @@ type StoredSession = {
   owner: string;
   session: Session;
   arguments: JsonRecord;
-  state: AgentState;
+  state: AgentState | null;
   events: string[];
+  pending?: AgentEvent[];
+  claim?: { token: string; until: number };
 };
 type Route = { kind: 'create' } | { kind: 'get' | 'getSessionState' | 'sendEvent'; id: string };
 
@@ -90,6 +94,7 @@ export function registerHostedAgents(agents: readonly HostedAgent[]) {
   for (const agent of agents) {
     const key = agentKey(agent.ontology, agent.apiName, agent.version);
     if (!agent.ontology || !agent.apiName || !agent.version || !agentRidPattern.test(agent.rid)
+        || (agent.execution !== undefined && agent.execution !== 'inline' && agent.execution !== 'queued')
         || typeof agent.initialize !== 'function' || typeof agent.receive !== 'function' || registry.has(key)) {
       throw new Error('Invalid or duplicate hosted Agent registration');
     }
@@ -117,9 +122,18 @@ function liveState(state: AgentState, metadata: AgentVersion): AgentState {
   return { data, status, contextItems, contextItemOrder };
 }
 
+const sessionLimit = 4 * 1024 * 1024;
+
+function checkInboxSize(row: StoredSession) {
+  // Leave room for a claim even when an event nearly fills the envelope.
+  if (new TextEncoder().encode(JSON.stringify(row)).length > sessionLimit - 256) {
+    throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'AgentSessionStateTooLarge');
+  }
+}
+
 function sessionStore(bucket: Parameters<typeof sealedR2>[0], key: unknown) {
   return sealedR2<StoredSession>(bucket, key, {
-    prefix: 'agents/sessions/', type: 'yataverse-agent-session-v1', limit: 4 * 1024 * 1024,
+    prefix: 'agents/sessions/', type: 'yataverse-agent-session-v1', limit: sessionLimit,
     unavailable: 'AgentSessionStorageUnavailable', tooLarge: 'AgentSessionStateTooLarge',
   });
 }
@@ -161,10 +175,83 @@ async function evaluateTransition(
   }
 }
 
+type Dispatch = (work: () => Promise<void>) => void;
+type SessionStore = ReturnType<typeof sessionStore>;
+const claimLifetime = 30_000;
+
+// Only committed IDs count toward the readable consistency key. The encrypted
+// inbox reserves the subsequent keys in acceptance order, even across restarts.
+async function drainInbox(store: SessionStore, binding: StoredSession, agent: HostedAgent, metadata: AgentVersion) {
+  const { id } = binding.session;
+  const read = async () => {
+    const row = await store.get(id);
+    if (!row || row.value.owner !== binding.owner || row.value.session.id !== id
+        || row.value.session.agentRid !== agent.rid || row.value.session.agentVersion !== agent.version
+        || row.value.session.agentApiNameIdentifier.ontology !== agent.ontology
+        || row.value.session.agentApiNameIdentifier.agentApiName !== agent.apiName) throw unavailable();
+    return row;
+  };
+  // A claimant can be interrupted while evaluating a transition. Its successor
+  // can reclaim the work, but only the current claim may publish the result.
+  for (let conflicts = 0; conflicts < 8;) {
+    const row = await read();
+    const { state, pending, claim } = row.value;
+    if (!pending || (state && !pending.length) || (claim && claim.until > Date.now())) return;
+    const token = crypto.randomUUID();
+    if (!await store.save(id, { ...row.value, claim: { token, until: Date.now() + claimLifetime } }, row.etag)) { conflicts++; continue; }
+    conflicts = 0;
+    const event = pending[0];
+    let next: AgentState;
+    try {
+      const result = state
+        ? await agent.receive(structuredClone(state), structuredClone(event))
+        : await agent.initialize(structuredClone(row.value.arguments));
+      next = liveState(result, metadata);
+    } catch {
+      // Never expose exception text or a partially mutated state to readers.
+      next = liveState({ ...(state ?? { data: null }), status: 'failed' }, metadata);
+    }
+    for (let attempt = 0; ; attempt++) {
+      if (attempt >= 8) return;
+      const latest = await read();
+      if (latest.value.claim?.token !== token) return;
+      const tail = latest.value.pending!;
+      const count = next.status === 'live' ? (state ? 1 : 0) : tail.length;
+      // A terminal transition retires any later accepted IDs without executing
+      // them. Clients waiting on those keys must be able to see the final state.
+      const update: StoredSession = {
+        ...latest.value, state: next, claim: undefined,
+        events: latest.value.events.concat(tail.slice(0, count).map(e => e.id)),
+        pending: tail.slice(count),
+      };
+      try {
+        if (update.pending?.length) checkInboxSize(update);
+        if (await store.save(id, update, latest.etag)) break;
+      } catch (error) {
+        if (error instanceof StoreError && error.status === 413 && next.status !== 'failed') {
+          next = liveState({ ...(state ?? { data: null }), status: 'failed' }, metadata);
+          continue;
+        }
+        throw error;
+      }
+    }
+  }
+}
+
+function resumeInbox(store: SessionStore, row: StoredSession, agent: HostedAgent | undefined,
+  metadata: AgentVersion, dispatch: Dispatch) {
+  if (!agent || agent.rid !== row.session.agentRid || !row.pending || (row.state && !row.pending.length)
+      || (row.claim && row.claim.until > Date.now())) return;
+  // A lost task is recovered on the next authorized session request. Storage
+  // errors must leave the pending record intact, including its reserved key.
+  dispatch(() => drainInbox(store, row, agent, metadata).catch(() => {}));
+}
+
 export async function serveAgentSession(
   route: Route, request: Request, url: URL, readBody: ReadBody, config: unknown,
   bucket: Parameters<typeof sealedR2>[0], key: unknown, ontology: { rid: string; apiName: string },
   reader: AgentReader, agents: Registry | undefined, chargeWrite: () => Promise<void>,
+  dispatch: Dispatch = work => { void work(); },
 ): Promise<unknown> {
   requireStreamingQueryPreview(url, route.kind === 'getSessionState' ? stateQuery : previewOnly);
   const owner = JSON.stringify([ontology.rid, reader.subject, reader.clientId ?? null]);
@@ -188,6 +275,12 @@ export async function serveAgentSession(
       id: crypto.randomUUID(), agentRid: agent.rid, agentVersion,
       agentApiNameIdentifier: { ontology: ontology.rid, agentApiName },
     };
+    if (agent.execution === 'queued') {
+      const row: StoredSession = { owner, session, arguments: args, state: null, events: [], pending: [] };
+      if (!await store.save(session.id, row)) throw unavailable();
+      resumeInbox(store, row, agent, metadata, dispatch);
+      return session;
+    }
     const state = await evaluateTransition(metadata, 'CreateAgentSessionFailed',
       () => agent.initialize(structuredClone(args)), { ontology: identifier.ontology, agentApiName, agentVersion });
     const saved = await store.save(session.id, { owner, session, arguments: args, state, events: [] });
@@ -218,11 +311,14 @@ export async function serveAgentSession(
     }
     throw failure;
   }
+  const agent = agents?.get(agentKey(ontology.rid, agentApiName, agentVersion));
+  if (route.kind !== 'sendEvent') resumeInbox(store, current, agent, metadata, dispatch);
   if (route.kind === 'get') return current.session;
   if (route.kind === 'getSessionState') {
     if (readConsistencyKey(url.searchParams.get('consistencyKey')) > current.events.length) {
       return { type: 'behind' };
     }
+    if (!current.state) return { type: 'notReady' };
     const { data, status, contextItems, contextItemOrder } = current.state;
     return {
       type: 'available', arguments: current.arguments, consistencyKey: consistencyKey(current.events.length),
@@ -236,7 +332,6 @@ export async function serveAgentSession(
       || typeof event.eventType !== 'string') throw invalid('event');
   const accepted = (index: number) => ({ result: { type: 'accepted', consistencyKey: consistencyKey(index + 1) } });
   const definition = metadata.eventDefinitions.find(def => def.eventType === event.eventType);
-  const agent = agents?.get(agentKey(ontology.rid, agentApiName, agentVersion));
 
   // On a conditional write conflict, re-read the live session before responding.
   // Only a replayable transition may be re-evaluated. Recheck the ID and terminal
@@ -246,6 +341,16 @@ export async function serveAgentSession(
     if (session.agentRid !== current.session.agentRid || session.agentVersion !== agentVersion
         || session.agentApiNameIdentifier.agentApiName !== agentApiName
         || session.agentApiNameIdentifier.ontology !== ontology.rid) throw notFound(id);
+    const { pending } = loaded.value;
+    if (!state) {
+      resumeInbox(store, loaded.value, agent, metadata, dispatch);
+      return { result: { type: 'sessionNotReady' } };
+    }
+    const waiting = pending?.findIndex(item => item.id === event.id) ?? -1;
+    if (waiting !== -1) {
+      resumeInbox(store, loaded.value, agent, metadata, dispatch);
+      return accepted(events.length + waiting);
+    }
     const repeated = events.indexOf(event.id);
     if (repeated !== -1) return accepted(repeated);
     if (state.status !== 'live') throw new StoreError(409, 'CONFLICT', 'AgentSessionNotLive', { agentSessionId: id });
@@ -256,6 +361,16 @@ export async function serveAgentSession(
     const agentEvent: AgentEvent = { id: event.id, eventType: event.eventType };
     if (Object.hasOwn(event, 'payload')) agentEvent.payload = structuredClone(event.payload);
     else if (!record(definition.payloadType) || definition.payloadType.type !== 'nullable') throw invalid('event');
+    if (pending) {
+      const updated = { ...loaded.value, pending: [...pending, agentEvent] };
+      checkInboxSize(updated);
+      if (await store.save(id, updated, loaded.etag)) {
+        resumeInbox(store, updated, agent, metadata, dispatch);
+        return accepted(events.length + pending.length);
+      }
+      loaded = await load();
+      continue;
+    }
     const next = await evaluateTransition(metadata, 'SendEventFailed', () => agent.receive(state, agentEvent));
     if (await store.save(id, { ...loaded.value, state: next, events: [...events, event.id] }, loaded.etag)) {
       return accepted(events.length);

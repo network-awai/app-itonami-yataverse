@@ -19,7 +19,7 @@ const catalog = JSON.stringify([{
   }],
 }]);
 
-async function fixture() {
+async function fixture(dispatch?: (task: () => Promise<void>) => void, pause?: () => Promise<void>) {
   const key = randomBytes(32).toString('base64url');
   let beforePut: (() => Promise<void>) | undefined;
   let saved: { etag: string; text: string } | undefined;
@@ -39,10 +39,13 @@ async function fixture() {
   const received: string[] = [];
   const agents = registerHostedAgents([{
     ontology: ontology.rid, apiName, version, rid: 'ri.agent-engine..agent-definition.session-test',
+    execution: dispatch ? 'queued' : 'inline',
     initialize: () => ({ data: 0 }),
     receive(state, event) {
       received.push(event.id);
+      if (dispatch && event.id === 'failed') throw new Error('private handler failure');
       if (event.eventType === 'end') return { data: state.data, status: 'completed' };
+      if (pause && received.length === 1) return pause().then(() => ({ data: 999 }));
       return { data: Number(state.data) + Number(event.payload) };
     },
   }]);
@@ -50,7 +53,7 @@ async function fixture() {
   function call(route: Parameters<typeof serveAgentSession>[0], input: object, query = '') {
     const url = new URL('https://example.invalid/?preview=true' + query);
     return serveAgentSession(route, new Request(url), url, async () => new TextEncoder().encode(JSON.stringify(input)),
-      catalog, bucket, key, ontology, reader, agents, async () => { charges++; });
+      catalog, bucket, key, ontology, reader, agents, async () => { charges++; }, dispatch);
   }
   const { id } = await call({ kind: 'create' }, {
     agent: { type: 'agentApiName', ontology: ontology.rid, agentApiName: apiName }, agentVersion: version, arguments: {},
@@ -67,6 +70,86 @@ async function fixture() {
     blockWrites: (value: boolean) => { contention = value; },
   };
 }
+
+test('queued Agent retries preserve accepted order, recover a lost task and expose only applied keys', async () => {
+  const tasks: (() => Promise<void>)[] = [];
+  const session = await fixture(task => tasks.push(task));
+  assert.deepEqual(await session.read(), { type: 'notReady' });
+  assert.deepEqual(await session.send('first', 5), { result: { type: 'sessionNotReady' } });
+  // Drop the create task and retry through an authorized state read.
+  tasks.length = 0;
+  assert.deepEqual(await session.read(), { type: 'notReady' });
+  await tasks.shift()!();
+  assert.equal((await session.read()).agentState.data, 0);
+  const first = await session.send('first', 5);
+  const second = await session.send('second', 7);
+  assert.deepEqual(await session.send('first', 99), first);
+  assert.notEqual(first.result.consistencyKey, second.result.consistencyKey);
+  assert.deepEqual(await session.read(second.result.consistencyKey), { type: 'behind' });
+  assert.equal((await session.read()).agentState.data, 0);
+  assert.deepEqual(session.received, []);
+  tasks.length = 0;
+  assert.deepEqual(await session.read(first.result.consistencyKey), { type: 'behind' });
+  await tasks.shift()!();
+  assert.deepEqual(session.received, ['first', 'second']);
+  assert.equal((await session.read(second.result.consistencyKey)).agentState.data, 12);
+  assert.deepEqual(await session.send('second', 88), second);
+});
+
+test('queued Agent terminal and failed transitions resolve later keys without applying later events', async () => {
+  for (const end of ['completed', 'failed']) {
+    const tasks: (() => Promise<void>)[] = [];
+    const session = await fixture(task => tasks.push(task));
+    await tasks.shift()!();
+    const terminal = await session.send(end, undefined, 'end');
+    const later = await session.send('late', 5);
+    await Promise.all(tasks.splice(0).map(task => task()));
+    assert.deepEqual(session.received, [end]);
+    const result = await session.read(later.result.consistencyKey);
+    assert.equal(result.status.type, end);
+    assert.equal(result.agentState.data, 0);
+    assert.deepEqual(await session.send('late', 5), later);
+    assert.deepEqual(await session.send(end, undefined, 'end'), terminal);
+    await assert.rejects(session.send('extra', 5), { errorName: 'AgentSessionNotLive' });
+  }
+});
+
+test('queued Agent recovery fences a late handler after an interrupted claim', async t => {
+  const tasks: (() => Promise<void>)[] = [];
+  const paused = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  const session = await fixture(task => tasks.push(task), () => {
+    paused.resolve();
+    return release.promise;
+  });
+  await tasks.shift()!();
+  const sent = await session.send('once', 7);
+  const work = tasks.shift()!();
+  await paused.promise;
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now + 31_000);
+  assert.deepEqual(await session.read(sent.result.consistencyKey), { type: 'behind' });
+  await tasks.shift()!();
+  release.resolve();
+  await work;
+  const result = await session.read(sent.result.consistencyKey);
+  assert.equal(result.agentState.data, 7);
+  assert.deepEqual(session.received, ['once', 'once']);
+  assert.deepEqual(await session.send('once', 3), sent);
+});
+
+test('queued Agent failed durable admission never invokes the transition or consumes its ID', async () => {
+  const tasks: (() => Promise<void>)[] = [];
+  const session = await fixture(task => tasks.push(task));
+  await tasks.shift()!();
+  session.blockWrites(true);
+  await assert.rejects(session.send('retry', 3), { status: 503 });
+  assert.deepEqual(tasks, []);
+  session.blockWrites(false);
+  const result = await session.send('retry', 4);
+  await tasks.shift()!();
+  assert.equal((await session.read(result.result.consistencyKey)).agentState.data, 4);
+  assert.deepEqual(session.received, ['retry']);
+});
 
 test('a live Agent event rebases on the winning state and replays at its own consistency key', async () => {
   const session = await fixture();

@@ -11,6 +11,19 @@ let functionCancelCount = 0;
 const entry = createWorker({
   stagedActions: hostedStagedActions(),
   agents: [{
+    apiName: 'queuedCounter', version: '1.0.0', execution: 'queued',
+    rid: 'ri.agent-engine..agent-definition.99998888-7777-6666-5555-444433332223',
+    ontology: 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222',
+    async initialize(args) {
+      await new Promise(resolve => setTimeout(resolve, 140));
+      return { data: { name: args.name, count: 0 } };
+    },
+    async receive(state, event) {
+      await new Promise(resolve => setTimeout(resolve, 140));
+      const data = state.data as { name: string; count: number };
+      return { data: { ...data, count: data.count + Number(event.payload) } };
+    },
+  }, {
     apiName: 'counterAgent', version: '1.0.0',
     rid: 'ri.agent-engine..agent-definition.99998888-7777-6666-5555-444433332222',
     ontology: 'ri.ontology.main.ontology.99998888-7777-6666-5555-444433332222',
