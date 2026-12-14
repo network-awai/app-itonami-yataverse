@@ -118,7 +118,8 @@ test('media reservations isolate overlapping aborts, failed batches and unknown 
   const key = randomBytes(32).toString('base64url');
   const now = Date.now(), index = db.mediaExpiry(model.rid);
   const uploader = workerMediaUploads(db, key, reader, () => new Date(now), index);
-  const cleaner = workerMediaUploads(db, key, reader, () => new Date(now + 3600000), index);
+  let sweepTime = now + 3600000;
+  const cleaner = workerMediaUploads(db, key, reader, () => new Date(sweepTime), index);
   const view = { type: () => model.objectTypes.ProbeItem };
   const bytes = new Uint8Array([1, 2, 3]);
   for (const outcome of ['abort-first', 'commit-first', 'abort-both', 'unknown', 'invalid-batch']) {
@@ -143,7 +144,8 @@ test('media reservations isolate overlapping aborts, failed batches and unknown 
           assert.ok(item);
           assert.equal('reservations' in item, false);
           assert.equal(cleaner.pendingForCaller(item), false);
-          assert.equal((await index.due(now + 3600000)).length, 1);
+          assert.equal((await index.due(sweepTime)).length, 0);
+          assert.equal((await index.due(sweepTime + 60000)).length, 1);
           return outcome === 'commit-first' ? 'committed' : 'conflict';
         }), outcome === 'commit-first' ? 'committed' : 'conflict');
         await cleaner.sweep();
@@ -152,10 +154,11 @@ test('media reservations isolate overlapping aborts, failed batches and unknown 
       });
       assert.equal(result, outcome === 'abort-first' ? 'committed' : 'expired');
     }
+    sweepTime += 60000;
     await cleaner.sweep();
     assert.deepEqual((await cleaner.fromReference(media))?.bytes,
       outcome === 'abort-both' || outcome === 'invalid-batch' ? undefined : bytes);
-    assert.deepEqual(await index.due(now + 3600000), []);
+    assert.deepEqual(await index.due(sweepTime), []);
   }
 });
 
@@ -197,6 +200,65 @@ test('loopback staged media retains only an outer commit and rechecks expiry', a
     assert.equal(row.status, outcome === 'commit' ? 200 : 404);
   }
   assert.equal(nested, 3);
+});
+
+test('media expiry reaches later uploads past a full page of unresolved writes', async t => {
+  const { localSealedBucket } = await import('../../src/osdk/local-sealed-bucket.mts');
+  const { workerMediaUploads } = await import('../../worker/src/foundry-media-uploads.mts');
+  const directory = mkdtempSync(join(tmpdir(), 'osdk-expiry-page-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const db = localSealedBucket(directory);
+  const model = deleteProbe();
+  model.objectTypes.ProbeItem.properties.media = { displayName: 'Picture', dataType: { type: 'mediaReference' } };
+  const reader = { ontologyRid: model.rid, subject: 'a', clientId: 'app' };
+  const key = randomBytes(32).toString('base64url');
+  const index = db.mediaExpiry(model.rid);
+  let clock = Date.now(), failNext = false;
+  const uploads = workerMediaUploads(db, key, reader, () => new Date(clock), {
+    ...index,
+    async track(id, until) {
+      if (failNext) {
+        failNext = false;
+        throw new Error('retry index unavailable');
+      }
+      await index.track(id, until);
+    },
+  });
+  const upload = async () => {
+    const request = new Request('https://example.invalid/?filename=test.bin', {
+      method: 'PUT', headers: { 'content-type': 'application/octet-stream' },
+    });
+    return uploads.upload(new URL(request.url), request, async () => new Uint8Array([1]), async () => {});
+  };
+  const changes = [];
+  for (let i = 0; i < 32; i++) {
+    changes.push({ objectType: 'ProbeItem', primaryKey: String(i), before: undefined, after: { media: await upload() } });
+  }
+  clock++;
+  const later = await upload();
+  const target = later.reference.mediaSetViewItem.mediaItemRid;
+  const view = { type: () => model.objectTypes.ProbeItem };
+  const guard = uploads.guardRevision(view, changes);
+  const result = await guard(async () => {
+    clock += 3600000;
+    assert.equal((await index.due(clock)).length, 32);
+    failNext = true;
+    await assert.rejects(uploads.sweep(), { errorName: 'MediaUploadStorageUnavailable' });
+    const remaining = await index.due(clock);
+    assert.equal(remaining.length, 2);
+    assert.ok(remaining.some(row => row.id === target));
+    await uploads.sweep();
+    assert.deepEqual(await index.due(clock), []);
+    assert.equal((await index.due(clock + 60000)).length, 32);
+    assert.equal(await uploads.fromReference(later), undefined);
+    assert.deepEqual((await uploads.fromReference(changes[0].after.media))?.bytes, new Uint8Array([1]));
+    return 'conflict';
+  });
+  assert.equal(result, 'conflict');
+  clock += 60000;
+  await uploads.sweep();
+  assert.deepEqual(await index.due(clock), []);
+  assert.equal(await uploads.fromReference(changes[0].after.media), undefined);
 });
 
 test('media retention drops expired uncommitted bytes on loopback restart and never reuses the RID', async t => {

@@ -108,7 +108,14 @@ export function workerMediaUploads(
       try {
         if (!itemId.test(id) || !Number.isSafeInteger(until) || until > now().getTime()) continue;
         const row = await stored(id);
-        if (!row || (row.item.retention !== 'temporary' && row.item.retention !== 'reserved') || row.item.pendingUntil !== until) await expiry.forget(id, until);
+        if (row?.item.retention === 'reserved' && row.item.pendingUntil <= until) {
+          // A page of interrupted writers must not starve later deadlines.
+          // Only move the hint. Never extend access or infer a graph outcome.
+          // Write first so a failure leaves the original retry reachable.
+          const next = (Math.floor(Math.max(now().getTime(), until) / 60_000) + 1) * 60_000;
+          await expiry.track(id, next);
+        }
+        if (!row || row.item.retention !== 'temporary' || row.item.pendingUntil !== until) await expiry.forget(id, until);
       } catch { failed = true; }
     }
     if (failed) throw new StoreError(503, 'UNAVAILABLE', 'MediaUploadStorageUnavailable');

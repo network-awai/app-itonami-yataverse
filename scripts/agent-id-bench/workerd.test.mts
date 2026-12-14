@@ -7520,7 +7520,8 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
   });
   await t.test('media reservations release rejected R2 writes and preserve uncertain commits', async () => {
     const { workerMediaUploads } = await import('../../worker/src/foundry-media-uploads.mts');
-    const { sweepMediaUploads } = await import('../../worker/src/foundry-media-expiry.mts');
+    const { sweepMediaUploads, mediaExpiryIndex } = await import('../../worker/src/foundry-media-expiry.mts');
+    const index = mediaExpiryIndex(bucket, ontology)!;
     const reader = { ontologyRid: ontology, subject: 'writer', clientId: 'writer' };
     const mediaStore = workerMediaUploads(bucket, uploadKey, reader, () => new Date());
     const view = { type: () => ({ properties: { media: { dataType: { type: 'mediaReference' } } } }) } as Parameters<typeof mediaStore.guardRevision>[0];
@@ -7535,6 +7536,8 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
       const result = guard(async () => {
         await sweepMediaUploads(source, () => new Date(due));
         assert.equal((await records.get(id))?.value.retention, 'reserved');
+        assert.ok(!(await index.due(due)).some(entry => entry.id === id));
+        assert.ok((await index.due(due + 60000)).some(entry => entry.id === id));
         if (outcome === 'unknown') throw new Error('lost reply');
         return outcome;
       });
@@ -7543,7 +7546,8 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
       const value = (await records.get(id))?.value;
       assert.equal(value?.retention, outcome === 'unknown' ? 'protected' : 'temporary');
       assert.equal(value?.reservations, undefined);
-      await sweepMediaUploads(source, () => new Date(due));
+      await sweepMediaUploads(source, () => new Date(due + 60000));
+      assert.ok(!(await index.due(due + 60000)).some(entry => entry.id === id));
       if (outcome === 'unknown') assert.equal((await records.get(id))?.value.data, record.value.data);
       else assert.deepEqual((await records.get(id))?.value, { expired: true });
     }
