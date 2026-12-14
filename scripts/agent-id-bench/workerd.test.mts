@@ -7499,7 +7499,25 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
     assert.ok(entry);
     assert.ok(await records.save(id, { ...entry.value, pendingUntil: 0 }, entry.etag));
   };
-  await expire(pending);
+  await t.test('media retention erases only uncommitted R2 uploads and leaves old records intact', async () => {
+    const { sweepMediaUploads } = await import('../../worker/src/foundry-media-expiry.mts');
+    const legacy = await (await upload(writer, 'legacy.png')).json();
+    const oldId = parts(legacy).mediaItemRid;
+    const original = await records.get(oldId);
+    assert.ok(original);
+    const { retention, ...old } = original.value;
+    assert.equal(retention, 'temporary');
+    assert.ok(await records.save(oldId, old, original.etag));
+    const due = Number(original.value.pendingUntil) + 1000;
+    const source = { FOUNDRY_ONTOLOGY_RID: ontology, FOUNDRY_MEDIA_UPLOADS: bucket, FOUNDRY_MEDIA_UPLOAD_KEY: uploadKey };
+    await sweepMediaUploads(source, () => new Date(due));
+    assert.deepEqual((await records.get(oldId))?.value, old);
+    assert.deepEqual((await records.get(supplied))?.value, { expired: true });
+    assert.equal((await records.get(parts(committed).mediaItemRid))?.value.retention, 'protected');
+    assert.equal((await upload(writer, 'reuse.png', supplied)).status, 409);
+    await sweepMediaUploads(source, () => new Date(due));
+    assert.deepEqual((await records.get(supplied))?.value, { expired: true });
+  });
   await expire(committed);
   assert.equal((await raw(contents(pending), writer)).status, 404);
   assert.deepEqual(new Uint8Array(await (await raw(contents(committed), reader)).arrayBuffer()), bytes);

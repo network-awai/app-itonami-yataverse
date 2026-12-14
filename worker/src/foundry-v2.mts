@@ -6,6 +6,7 @@ import { invalidMediaReadToken, mediaReadTokens } from './foundry-media-read-tok
 import { encryptCipherText, matchCipherEncryption } from '../../src/osdk/cipher-encryption.mts';
 import { CIPHER_TEXT_ROUTE, decryptCipherText } from './foundry-cipher-text.mts';
 import { isPublicMediaReference, referencedMediaItem, type PublicMediaReference } from '../../src/osdk/media-references.mts';
+import { mediaExpiryIndex } from './foundry-media-expiry.mts';
 import { MEDIA_UPLOAD_ROUTE, mediaNotFound, mediaReferenceKey, rowMediaReferences, validateStagedMedia, visibleMediaReference, workerMediaUploads } from './foundry-media-uploads.mts';
 import { AGENTS_READ_SCOPE, agentDefinitionVersionRoute, readAgentDefinitionVersion } from './foundry-agent-definitions.mts';
 import { AGENTS_WRITE_SCOPE, agentSessionMethod, agentSessionRoute, serveAgentSession, registerHostedAgents } from './foundry-agent-sessions.mts';
@@ -766,7 +767,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
     }
   }
-  const mediaUploads = workerMediaUploads(env.FOUNDRY_MEDIA_UPLOADS, env.FOUNDRY_MEDIA_UPLOAD_KEY, snapshotReader, now);
+  const mediaUploads = workerMediaUploads(env.FOUNDRY_MEDIA_UPLOADS, env.FOUNDRY_MEDIA_UPLOAD_KEY, snapshotReader, now,
+    mediaExpiryIndex(env.FOUNDRY_MEDIA_UPLOADS, ontology.rid));
   if (mediaUpload) {
     if (!supportsReadQuery(url, ['filename', 'mediaItemRid'])) return unsupportedQuery();
     const limited = await admitWriteRequest(request, env);
@@ -1605,11 +1607,13 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
               binding, bindings, body, historyActor, initialScope: scope, state, request, env: publicationConfig, operationId,
               ontology, readCapped, loadSnapshot, canUse: (store, rid) => canUseAttachment(store, scope.snapshot.attachments, uploads, rid),
               canUseMedia: (store, reference) => canUseMedia(store, scope.snapshot.mediaItems, reference),
+              protectMedia: mediaUploads.protectChanges,
               read: (nested, nestedUrl, transaction) => serveFoundryOntologies(nested, nestedUrl, publicationConfig,
                 readCapped, readSnapshot, importCar, fetchImpl, openStore, now, stagedActions, hostedQueries, transaction),
             });
           }
           const { output, edits, changes, linkEdits } = await plan(scope);
+          if (edits.length) await mediaUploads.protectChanges(carView(ontology, scope).context.store, changes);
           if (edits.length || linkEdits.length) await writeback.commit(commitBasis(scope, state, edits), edits, changes, linkEdits, operationId,
             historyWrite(scope, actionName, historyActor, { id: ontology.apiName }));
           return reply(output);
@@ -1626,6 +1630,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         const scope = await scenarioCarScope(scenarioRid, query.branch, env, basis, loadSnapshot);
         const { output, edits, changes, linkEdits } = await plan(scope);
         if (!edits.length && !linkEdits.length) return { output };
+        await mediaUploads.protectChanges(carView(ontology, scope).context.store, changes);
         return {
           history: { changes, actor: historyWrite(scope, actionName, historyActor, { id: ontology.apiName }) },
           output, next: {
@@ -2224,7 +2229,7 @@ function carView(ontology, scope) {
   return scope.observe ? { ...view, context: scope.observe(view.context) } : view;
 }
 
-async function runWorkerStagedAction({ binding, bindings, operationId, historyActor, body, initialScope, state, request, env, ontology, readCapped, loadSnapshot, canUse, canUseMedia, read }) {
+async function runWorkerStagedAction({ binding, bindings, operationId, historyActor, body, initialScope, state, request, env, ontology, readCapped, loadSnapshot, canUse, canUseMedia, protectMedia, read }) {
   const transaction = new WorkerStagedTransaction();
   const baseUrl = new URL(request.url).origin;
   const basisCid = initialScope.snapshot.basisCid;
@@ -2402,6 +2407,7 @@ async function runWorkerStagedAction({ binding, bindings, operationId, historyAc
       const { writeback, saved, scope } = await loadMain();
       const { context } = carView(ontology, scope);
       const prepared = transaction.prepareCommit(context, saved);
+      await protectMedia(context.store, prepared.changes);
       try {
         await writeback.commit(commitBasis(scope, saved, prepared.edits),
           prepared.edits, prepared.changes, prepared.linkEdits, operationId,

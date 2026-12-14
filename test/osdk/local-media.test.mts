@@ -49,12 +49,93 @@ async function mediaServer(t: import('node:test').TestContext, create = createCl
     return res;
   });
   return {
-    directory, type, add, log, sdk, token, ontology, open,
+    directory, type, add, log, sdk, token, ontology, open, uploadKey,
     get clock() { return clock; }, set clock(value: number) { clock = value; },
     get job() { return job; },
     get server() { return server; }, set server(value) { server = value; },
   };
 }
+
+test('media retention races preserve a winning reference and reject a link after expiry wins', async t => {
+  const { localSealedBucket } = await import('../../src/osdk/local-sealed-bucket.mts');
+  const { workerMediaUploads } = await import('../../worker/src/foundry-media-uploads.mts');
+  const directory = mkdtempSync(join(tmpdir(), 'osdk-retention-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const db = localSealedBucket(directory);
+  const model = deleteProbe();
+  model.objectTypes.ProbeItem.properties.media = { displayName: 'Picture', dataType: { type: 'mediaReference' } };
+  const reader = { ontologyRid: model.rid, subject: 'a', clientId: 'app' };
+  const key = randomBytes(32).toString('base64url');
+  const now = Date.now(), index = db.mediaExpiry(model.rid);
+  let intervene: (() => Promise<void>) | undefined;
+  const bucket = {
+    get: db.get,
+    async put(...args: Parameters<typeof db.put>) {
+      const other = intervene;
+      intervene = undefined;
+      await other?.();
+      return db.put(...args);
+    },
+  };
+  const uploader = workerMediaUploads(bucket, key, reader, () => new Date(now), index);
+  const cleaner = workerMediaUploads(bucket, key, reader, () => new Date(now + 3600000), index);
+  for (const winner of ['commit', 'expiry']) {
+    const request = new Request('https://example.invalid/?filename=a.bin', {
+      method: 'PUT', headers: { 'content-type': 'application/octet-stream' },
+    });
+    const media = await uploader.upload(new URL(request.url), request, async () => new Uint8Array([1, 2, 3]), async () => {});
+    const view = { type: () => model.objectTypes.ProbeItem };
+    const commit = () => uploader.protectChanges(view, [{
+      objectType: 'ProbeItem', primaryKey: '1', before: undefined, after: { media },
+    }]);
+    if (winner === 'commit') {
+      intervene = commit;
+      await cleaner.sweep();
+      assert.deepEqual((await cleaner.fromReference(media))?.bytes, new Uint8Array([1, 2, 3]));
+    } else {
+      intervene = cleaner.sweep;
+      await assert.rejects(commit(), { errorName: 'MediaItemNotFound' });
+      assert.equal(await uploader.fromReference(media), undefined);
+    }
+    assert.equal(intervene, undefined);
+    assert.deepEqual(await index.due(now + 3600000), []);
+  }
+});
+
+test('media retention drops expired uncommitted bytes on loopback restart and never reuses the RID', async t => {
+  const fixture = await mediaServer(t);
+  const { directory, uploadKey, token, ontology, open } = fixture;
+  const { localSealedBucket } = await import('../../src/osdk/local-sealed-bucket.mts');
+  const { sealedR2 } = await import('../../src/osdk/foundry-r2-envelope.mts');
+  const db = localSealedBucket(directory);
+  const records = sealedR2<Record<string, unknown>>(db, uploadKey, {
+    prefix: 'media/uploads/' + ontology.split('.').at(-1) + '/', type: 'yataverse-media-upload-v1', limit: 12 * 1024 * 1024,
+    unavailable: 'MediaUploadStorageUnavailable', tooLarge: 'MediaUploadTooLarge',
+  });
+  const id = 'ri.mio.main.media-item.' + randomUUID();
+  const upload = () => fetch(new URL('/api/v2/mediasets/media/upload?filename=a.bin&mediaItemRid=' + id, fixture.server.url), {
+    method: 'PUT', body: new Uint8Array([1, 2, 3]),
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/octet-stream' },
+  });
+  const pending = await (await upload()).json();
+  const validation = await fetch(new URL('/api/v2/ontologies/' + ontology + '/actions/add-picture/apply', fixture.server.url), {
+    method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify({ parameters: { id: 'validated', media: pending }, options: { mode: 'VALIDATE_ONLY' } }),
+  });
+  assert.equal(validation.status, 200);
+  await fixture.server.close();
+  fixture.clock += 3_599_999;
+  fixture.server = await open();
+  await fixture.server.close();
+  assert.equal((await records.get(id))?.value.data, 'AQID');
+  fixture.clock++;
+  fixture.server = await open();
+  await fixture.server.close();
+  assert.deepEqual((await records.get(id))?.value, { expired: true });
+  assert.deepEqual(await db.mediaExpiry(ontology).due(fixture.clock), []);
+  fixture.server = await open();
+  assert.equal((await upload()).status, 409);
+});
 
 test('official OSDK loopback Media Set upload, lifecycle, transform and persisted results honor owner and scopes', t =>
   exerciseMedialifecycle(t, createClient, createMediaFromReference, transformAndWait));

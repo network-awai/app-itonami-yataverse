@@ -67,7 +67,7 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
   const reader = { ontologyRid, subject, clientId };
   const scopes = new Set(config.scopes);
   const bucket = localSealedBucket(config.directory);
-  const uploads = workerMediaUploads(bucket, config.uploadKey, reader, now);
+  const uploads = workerMediaUploads(bucket, config.uploadKey, reader, now, bucket.mediaExpiry(ontologyRid));
   const jobs = jobStore(bucket);
   const signer = config.signing && mediaReadTokens(config.signing.key, { ...reader, issuer: config.signing.issuer }, now);
   if (config.signing && (!config.signing.issuer?.trim() || !signer)) throw new Error('Invalid media signing configuration');
@@ -109,7 +109,7 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
   }
 
   return {
-    direct, mediaItemResponse,
+    direct, mediaItemResponse, sweep: uploads.sweep,
     canReadProperty: scopes.has('api:ontologies-read'),
     async sign(result: unknown, branch?: string, scenarioRid?: string, options?: unknown) {
       if (options !== undefined && (!options || typeof options !== 'object' || Array.isArray(options)
@@ -129,7 +129,7 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
     },
     // Resolve durable references before entering the synchronous graph commit.
     // Only references in the checked plan may be introduced by the real commit.
-    async authorize(current: OntologyStore, changes: Change[]) {
+    async authorize(current: OntologyStore, changes: Change[], validateOnly: boolean) {
       const allowed = new Map<string, number>();
       for (const change of changes) {
         const type = current.type(change.objectType);
@@ -151,6 +151,7 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
           else throw mediaNotFound();
         }
       }
+      if (!validateOnly) await uploads.protectChanges(current, changes);
       return (name: string, properties: Record<string, unknown>) => {
         for (const ref of rowMediaReferences(current.type(name), properties)) {
           if (!scopes.has('api:ontologies-write')) throw denied('PermissionDenied');

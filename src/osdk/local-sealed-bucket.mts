@@ -2,11 +2,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import type { MediaExpiryIndex } from '../../worker/src/foundry-media-uploads.mts';
 import type { sealedR2 } from './foundry-r2-envelope.mts';
 
 // The protocol layer encrypts and authenticates each payload before this call.
 // No user-controlled path components. Conditional writes are atomic across processes.
-export function localSealedBucket(directory: string): NonNullable<Parameters<typeof sealedR2>[0]> {
+export function localSealedBucket(directory: string): NonNullable<Parameters<typeof sealedR2>[0]> & { mediaExpiry(ontology: string): MediaExpiryIndex } {
   async function access<T>(fn: (db: DatabaseSync) => T): Promise<T> {
     if (!directory) throw new Error('Missing storage directory');
     const root = join(directory, 'osdk-envelopes');
@@ -26,6 +27,25 @@ export function localSealedBucket(directory: string): NonNullable<Parameters<typ
   }
   const id = (key: string) => createHash('sha256').update(key).digest('hex');
   return {
+    mediaExpiry(ontology) {
+      const scope = id(ontology);
+      const index = <T,>(query: (db: DatabaseSync) => T) => access(db => {
+        db.exec('CREATE TABLE IF NOT EXISTS media_expiry (scope TEXT, due INTEGER, rid TEXT, PRIMARY KEY(scope,due,rid))');
+        return query(db);
+      });
+      return {
+        async track(rid, due) {
+          await index(db => db.prepare('INSERT OR IGNORE INTO media_expiry VALUES (?,?,?)').run(scope, due, rid));
+        },
+        async due(now) {
+          return index(db => db.prepare('SELECT rid AS id,due AS until FROM media_expiry WHERE scope=? AND due<=? ORDER BY due,rid LIMIT 32')
+            .all(scope, now) as { id: string; until: number }[]);
+        },
+        async forget(rid, due) {
+          await index(db => db.prepare('DELETE FROM media_expiry WHERE scope=? AND due=? AND rid=?').run(scope, due, rid));
+        },
+      };
+    },
     async get(key) {
       const row = await access(db => db.prepare('SELECT etag,payload FROM envelopes WHERE id=?').get(id(key)));
       if (!row) return null;

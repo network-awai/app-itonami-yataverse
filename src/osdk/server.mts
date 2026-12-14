@@ -1690,7 +1690,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           const current = store, version = store.version;
           const preview = store.commit(plan, { validateOnly: true });
           foreignLinks.length = 0;
-          checkMedia = await media.authorize(current, preview);
+          checkMedia = await media.authorize(current, preview, validateOnly);
           refreshScope();
           if (current !== store || current.version !== version || (scenario && scenario.store !== current)) {
             throw new HttpError(409, 'CONFLICT', 'OntologyTransactionConflict');
@@ -2120,7 +2120,16 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
 
   server.listen(options.port ?? 0, LOOPBACK);
   await once(server, 'listening');
+  let cleaningMedia: Promise<void> | undefined;
+  const cleanMedia = () => {
+    if (media && !cleaningMedia) {
+      cleaningMedia = media.sweep().catch(() => log({ level: 'error', message: 'OSDK media cleanup failed' }))
+        .finally(() => { cleaningMedia = undefined; });
+    }
+  };
+  cleanMedia();
   const attachmentSweep = setInterval(() => {
+    cleanMedia();
     try { sweepAttachments(); }
     catch { log({ level: 'error', message: 'OSDK attachment cleanup failed' }); }
   }, 60_000).unref();
@@ -2131,6 +2140,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       draining = true;
       await Promise.allSettled([...pendingActions]);
       clearInterval(attachmentSweep);
+      await cleaningMedia;
       localFunctionExecutions.close();
       for (const execution of stagedCredentials.values()) execution.active = false;
       stagedCredentials.clear();

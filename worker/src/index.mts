@@ -2,6 +2,7 @@ import { registerHostedQueries, type AsyncQuery, type QueryFunction } from '../.
 import { createFunctionExecutions, functionExecutionRoute } from '../../src/osdk/function-executions.mts';
 import { functionValueTypeRoute } from '../../src/osdk/function-value-types.mts';
 import { agentDefinitionVersionRoute } from './foundry-agent-definitions.mts';
+import { sweepMediaUploads } from './foundry-media-expiry.mts';
 import { agentSessionRoute, registerHostedAgents, type HostedAgent } from './foundry-agent-sessions.mts';
 import { functionsQueryRoute } from '../../src/osdk/functions-query.mts';
 // yataverse.com bytes-plane Worker: verified block reads and authenticated block writes,
@@ -1249,6 +1250,7 @@ export function createWorker({ stagedActions, streamingFunctions = [], functions
   const functionExecutions = createFunctionExecutions();
   const hostedAgents = registerHostedAgents(agents);
   return {
+    scheduled: async (_event, env) => { await sweepMediaUploads(env); },
     fetch: (request, env, executionContext?: { waitUntil(task: Promise<void>): void }) =>
       handleLogged(request, env, { stagedActions, hostedQueries, functionExecutions, executionContext, hostedAgents }),
   };

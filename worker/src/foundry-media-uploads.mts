@@ -17,7 +17,8 @@ export const MEDIA_UPLOAD_CAP = 8 * 1024 * 1024;
 const pendingTime = 60 * 60 * 1000;
 const itemId = /^ri\.mio\.main\.media-item\.[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$/;
 type Reader = { ontologyRid: string; subject: string; clientId?: string };
-type StoredMedia = Omit<PublicMediaItem, 'bytes'> & { data: string; reader: Reader; pendingUntil: number };
+type Expired = { expired: true };
+type StoredMedia = { retention?: 'temporary' | 'protected' } & Omit<PublicMediaItem, 'bytes'> & { data: string; reader: Reader; pendingUntil: number };
 type UploadedMedia = PublicMediaItem & { reader: Reader; pendingUntil: number };
 type UsableMedia = (reference: PublicMediaReference) => Promise<boolean>;
 
@@ -60,24 +61,93 @@ function referenceFor(item: Pick<PublicMediaItem, 'mediaSetRid' | 'mediaItemRid'
   };
 }
 
+export interface MediaExpiryIndex {
+  track(id: string, until: number): Promise<void>;
+  due(now: number): Promise<{ id: string; until: number }[]>;
+  forget(id: string, until: number): Promise<void>;
+}
+
 export function workerMediaUploads(
-  bucket: Parameters<typeof sealedR2>[0], key: unknown, reader: Reader, now: () => Date,
+  bucket: Parameters<typeof sealedR2>[0], key: unknown, reader: Reader, now: () => Date, expiry?: MediaExpiryIndex,
 ) {
   const scope = reader.ontologyRid.split('.').at(-1)!;
   const mediaSetRid = 'ri.mio.main.media-set.yataverse-uploads-' + scope;
   const mediaSetViewRid = 'ri.mio.main.view.yataverse-uploads-' + scope;
-  const store = () => sealedR2<StoredMedia>(bucket, key, {
+  const store = () => sealedR2<StoredMedia | Expired>(bucket, key, {
     prefix: 'media/uploads/' + scope + '/', type: 'yataverse-media-upload-v1', limit: 12 * 1024 * 1024,
     unavailable: 'MediaUploadStorageUnavailable', tooLarge: 'MediaUploadTooLarge',
   });
   function ownsReference(reference: PublicMediaReference) {
     return reference.reference.mediaSetViewItem.mediaSetRid === mediaSetRid;
   }
+  // Retention and content share an authenticated revision. A filtered view
+  // cannot prove absence of links in other views or old records.
+  async function stored(id: string) {
+    const storage = store();
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const entry = await storage.get(id);
+      if (!entry || 'expired' in entry.value) return;
+      const item = entry.value;
+      if (item.mediaItemRid !== id || item.mediaSetRid !== mediaSetRid || item.reader.ontologyRid !== reader.ontologyRid) {
+        throw mediaNotFound();
+      }
+      if (item.retention !== 'temporary' || !(item.pendingUntil <= now().getTime())) {
+        return { item, etag: entry.etag };
+      }
+      // Drop the bytes and principal but keep the RID unavailable for reuse.
+      if (await storage.save(id, { expired: true }, entry.etag)) return;
+    }
+    throw new StoreError(503, 'UNAVAILABLE', 'MediaUploadStorageUnavailable');
+  }
+
+  async function sweep() {
+    if (!expiry || !bucket || key === undefined) return;
+    const due = await expiry.due(now().getTime());
+    let failed = false;
+    for (const { id, until } of due) {
+      try {
+        if (!itemId.test(id) || !Number.isSafeInteger(until) || until > now().getTime()) continue;
+        const row = await stored(id);
+        if (!row || row.item.retention !== 'temporary' || row.item.pendingUntil !== until) await expiry.forget(id, until);
+      } catch { failed = true; }
+    }
+    if (failed) throw new StoreError(503, 'UNAVAILABLE', 'MediaUploadStorageUnavailable');
+  }
+
+  async function protect(reference: PublicMediaReference) {
+    const { mediaItemRid: id, mediaSetViewRid: view } = reference.reference.mediaSetViewItem;
+    if (!itemId.test(id) || view !== mediaSetViewRid) throw mediaNotFound();
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const row = await stored(id);
+      if (!row || row.item.mediaType !== reference.mimeType) throw mediaNotFound();
+      if (row.item.retention !== 'temporary') return;
+      if (!pendingForCaller(row.item)) throw mediaNotFound();
+      if (await store().save(id, { ...row.item, retention: 'protected' }, row.etag)) return;
+    }
+    throw new StoreError(503, 'UNAVAILABLE', 'MediaUploadStorageUnavailable');
+  }
+
+  async function protectChanges(store: Pick<ObjectView, 'type'>, changes: Change[]) {
+    const seen = new Set<string>();
+    for (const change of changes) {
+      if (!change.after) continue;
+      const type = store.type(change.objectType);
+      const before = new Set(rowMediaReferences(type, change.before ?? {}).map(mediaReferenceKey));
+      for (const ref of rowMediaReferences(type, change.after)) {
+        const id = mediaReferenceKey(ref);
+        if (ownsReference(ref) && !seen.has(id) && !before.has(id)) {
+          await protect(ref);
+          seen.add(id);
+        }
+      }
+    }
+  }
+
   async function get(set: string, id: string): Promise<UploadedMedia | undefined> {
     if (set !== mediaSetRid || !itemId.test(id) || !bucket || key === undefined) return undefined;
-    const entry = await store().get(id);
+    const entry = await stored(id);
     if (!entry) return undefined;
-    const { data, ...item } = entry.value;
+    const { data, retention: _retention, ...item } = entry.item;
     return { ...item, bytes: Uint8Array.from(base64url.decode(data)) };
   }
   async function fromReference(reference: PublicMediaReference) {
@@ -87,12 +157,12 @@ export function workerMediaUploads(
     const item = await get(parts.mediaSetRid, parts.mediaItemRid);
     return item?.mediaType === reference.mimeType ? item : undefined;
   }
-  function pendingForCaller(item: UploadedMedia) {
+  function pendingForCaller(item: Pick<UploadedMedia, 'reader' | 'pendingUntil'>) {
     return item.reader.ontologyRid === reader.ontologyRid && item.reader.subject === reader.subject
       && item.reader.clientId === reader.clientId && item.pendingUntil > now().getTime();
   }
   return {
-    mediaSetRid, ownsReference, fromReference, get, pendingForCaller,
+    mediaSetRid, ownsReference, fromReference, get, pendingForCaller, sweep, protectChanges,
     async upload(url: URL, request: Request, read: (request: Request, cap: number) => Promise<Uint8Array | null>,
       charge: (size: number) => Promise<void>) {
       const name = url.searchParams.get('filename');
@@ -107,12 +177,17 @@ export function workerMediaUploads(
       if (!bytes) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'MediaUploadTooLarge');
       await charge(bytes.byteLength);
       const id = (supplied ?? 'ri.mio.main.media-item.' + crypto.randomUUID()).toLowerCase();
+      if (supplied && await storage.get(id)) {
+        throw new StoreError(409, 'CONFLICT', 'MediaItemRidAlreadyExists', { mediaItemRid: id });
+      }
       const timestamp = now();
       const item: StoredMedia = {
         mediaSetRid, mediaItemRid: id, mediaSetViewRids: [mediaSetViewRid], mediaType: await inferMediaType(bytes, name),
         path: name, viewRid: mediaSetViewRid, logicalTimestamp: String(timestamp.getTime()),
-        data: base64url.encode(bytes), reader, pendingUntil: timestamp.getTime() + pendingTime,
+        data: base64url.encode(bytes), reader, retention: 'temporary', pendingUntil: timestamp.getTime() + pendingTime,
       };
+      // An orphan deadline is safe. Never acknowledge bytes without their deadline.
+      await expiry?.track(id, item.pendingUntil);
       if (!await storage.save(id, item)) {
         throw new StoreError(409, 'CONFLICT', 'MediaItemRidAlreadyExists', { mediaItemRid: id });
       }
