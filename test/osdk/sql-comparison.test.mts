@@ -56,6 +56,49 @@ test('fixed SQL requests and replay compare dry run, IPC schema, values and docu
   assert.doesNotMatch(JSON.stringify(local), /\.invalid|delete-probe|SELECT|errorMessage|9007199254740993/);
 });
 
+test('opt-in conversions compare executed casts, ordered set results and dry runs without changing default requests', async () => {
+  const data = await localSqlCases('conversions');
+  assert.equal(data.length, 48);
+  assert.equal(data.find(r => r.id === 'set-integer-first-run')?.status, 500);
+  assert.equal(data.find(r => r.id === 'set-integer-first-dry')?.status, 200);
+  assert.equal(data.find(r => r.id === 'set-double-first-run')?.rows, 3);
+  assert.equal(data.find(r => r.id === 'wide-empty-run')?.rows, 0);
+  const server = await startOsdkServer({ models: [deleteProbe()], token: env.FOUNDRY_TOKEN, seed: false });
+  let count = 0;
+  try {
+    const reference = await referenceSqlCases(env, async input => {
+      const request = new Request(input);
+      const path = '/api/v2/sqlQueries/executeOntology?preview=true';
+      assert.equal(request.url, env.FOUNDRY_BASE_URL + path);
+      assert.equal(request.method, 'POST');
+      assert.equal(request.redirect, 'error');
+      const body = await request.json();
+      assert.equal(body.dryRun, count++ % 2 === 0);
+      assert.equal(body.ontologyIdentifier, env.FOUNDRY_ONTOLOGY_RID);
+      assert.deepEqual(Object.keys(body).sort(), body.parameters
+        ? ['dryRun', 'ontologyIdentifier', 'parameters', 'query'] : ['dryRun', 'ontologyIdentifier', 'query']);
+      assert.match(body.query, /^SELECT /);
+      assert.doesNotMatch(body.query, /;|\b(?:FROM|INSERT|UPDATE|DELETE|MERGE|CREATE|DROP)\b/i);
+      // Model a permissive integer conversion and a changed sort order on the peer.
+      if (!body.dryRun) {
+        if (body.query === "SELECT CAST('1.5' AS INT) AS n") body.query = 'SELECT 1 AS n';
+        body.query = body.query.replace('ORDER BY 1 DESC', 'ORDER BY 1 ASC');
+      }
+      return fetch(new URL(path, server.url), { method: 'POST', headers: request.headers, body: JSON.stringify(body) });
+    }, 'conversions');
+    assert.equal(count, 48);
+    const diff = compareSql(data, reference, 'conversions').filter(r => r.different.length);
+    assert.deepEqual(diff.map(r => r.id), ['integer-text-int-run', 'set-order-run']);
+    assert.ok(diff[0].different.includes('status'));
+    assert.deepEqual(diff[1].different, ['values']);
+    assert.throws(() => compareSql(data, reference));
+    assert.throws(() => compareSql(data, local, 'conversions'));
+    const duplicate = [data[1], ...data.slice(1)];
+    assert.throws(() => compareSql(duplicate, reference, 'conversions'));
+    assert.doesNotMatch(JSON.stringify({ data, reference }), /\.invalid|delete-probe|SELECT|errorMessage|9223372036854775807/);
+  } finally { await server.close(); }
+});
+
 test('changed HTTP, schema, values and rejection contracts are differences even with the same input', async () => {
   let n = 0;
   const reference = await referenceSqlCases(env, async () => {
@@ -121,6 +164,17 @@ test('CLI local snapshot and offline replay cannot certify Foundry or echo a pri
     assert.equal(replay.status, 0);
     assert.deepEqual(JSON.parse(replay.stdout), {
       source: 'offline', foundryComparison: 'unverified', cases: 28, match: 28, differences: [],
+    });
+    assert.equal(run('--conversions', '--reference', path).status, 1);
+    const conversions = run('--conversions');
+    assert.equal(conversions.status, 0);
+    assert.equal(JSON.parse(conversions.stdout).foundryComparison, 'unverified');
+    writeFileSync(path, conversions.stdout);
+    assert.equal(run('--reference', path).status, 1);
+    const replayConversions = run('--conversions', '--reference', path);
+    assert.equal(replayConversions.status, 0);
+    assert.deepEqual(JSON.parse(replayConversions.stdout), {
+      source: 'offline', foundryComparison: 'unverified', cases: 48, match: 48, differences: [],
     });
     const changed = structuredClone(local);
     changed[1].values = 'private-value';

@@ -950,6 +950,7 @@ export function compileExpr(expr, scope, ErrorCtor, {
         expr: input,
         targetType: expr.targetType,
         tryCast: Boolean(expr.tryCast),
+        ansi: scope.dialect === 'palantir',
         sourceType,
       };
     }

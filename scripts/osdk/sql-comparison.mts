@@ -11,6 +11,7 @@ import { referenceTarget, type ComparisonTarget } from './reference-target.mts';
 type Fixture = Omit<ExecuteOntologySqlQueryRequest, 'ontologyIdentifier' | 'dryRun'> & {
   id: string;
   error?: 'parse' | 'execution';
+  rows?: number;
 };
 const fixtures: Fixture[] = [
   { id: 'scalar', query: 'SELECT 1 AS n' },
@@ -20,7 +21,7 @@ const fixtures: Fixture[] = [
   { id: 'decimal', query: "SELECT CAST('1.234567891234567890' AS DECIMAL(38,18)) * 2 AS product" },
   { id: 'decimal-cast', query: "SELECT CAST('1.234567891234567890' AS DECIMAL(38,18)) * CAST(2 AS INT) AS product" },
   { id: 'decimal-null', query: 'SELECT CAST(1.25 AS DECIMAL(4,2)) / NULL AS divisor, NULL / CAST(1.25 AS DECIMAL(4,2)) AS dividend' },
-  { id: 'empty', query: 'SELECT CAST(NULL AS SHORT) AS n WHERE FALSE' },
+  { id: 'empty', rows: 0, query: 'SELECT CAST(NULL AS SHORT) AS n WHERE FALSE' },
   { id: 'limit', query: 'SELECT x FROM (VALUES (2), (1)) AS inputs(x) ORDER BY x', rowLimit: 1 },
   { id: 'long', query: 'SELECT ? AS n',
     parameters: { type: 'unnamedParameterValues', values: [{ type: 'long', value: '9007199254740993' }] } },
@@ -31,12 +32,50 @@ const fixtures: Fixture[] = [
   { id: 'zero', query: 'SELECT 1 / 0 AS n', error: 'execution' },
 ];
 
-const samples = fixtures.flatMap(({ id, error, ...input }) => [true, false].map(dryRun => ({
-  id: id + (dryRun ? '-dry' : '-run'),
-  body: { ...input, dryRun },
-  expected: error === 'parse' ? 400 : error === 'execution' && !dryRun ? 500 : 200,
-})));
-type Sample = typeof samples[number];
+// Opt in separately so a normal live comparison keeps its original request
+// count. Specify row order whenever distinct results can span multiple rows.
+const wide = "CAST('9999999999999999999999999999' AS DECIMAL(38,10))";
+const small = "CAST('-0.12345678905000000000' AS DECIMAL(38,20))";
+const conversions: Fixture[] = [
+  ...['TINYINT', 'SMALLINT', 'INT', 'BIGINT'].map(type => ({
+    id: 'integer-text-' + type.toLowerCase(), query: "SELECT CAST('1.5' AS " + type + ") AS n",
+    error: 'execution' as const,
+  })),
+  { id: 'integer-decimal', query: 'SELECT CAST(-1.9 AS INT) AS n, CAST(2.5D AS SHORT) AS f' },
+  { id: 'integer-limit', query: "SELECT CAST(' +09223372036854775807 ' AS BIGINT) AS n" },
+  { id: 'integer-parameter', query: 'SELECT CAST(? AS BIGINT) AS n', error: 'execution',
+    parameters: { type: 'unnamedParameterValues', values: [{ type: 'string', value: '-1.0' }] } },
+  { id: 'integer-list', query: "SELECT CAST(ARRAY('1.5') AS ARRAY<INT>) AS n", error: 'execution' },
+  { id: 'integer-if', query: "SELECT IF(TRUE, '1.5', 1) AS n", error: 'execution' },
+  { id: 'integer-case', query: "SELECT CASE WHEN FALSE THEN 1 ELSE '1.5' END AS n", error: 'execution' },
+  { id: 'integer-coalesce', query: "SELECT COALESCE(NULL, '1.5', 1) AS n", error: 'execution' },
+  { id: 'integer-skipped', query: "SELECT IF(FALSE, '1.5', 1) AS n, COALESCE(2, '1.5') AS m" },
+  { id: 'wider-coalesce', query: "SELECT COALESCE(NULL, '1.5', 1, 1.5D) AS n" },
+  { id: 'set-integer-first', query: "SELECT 1 AS n UNION ALL SELECT '1.5' UNION ALL SELECT 1.5D ORDER BY 1",
+    error: 'execution' },
+  { id: 'set-double-first', query: "SELECT 1 AS n UNION ALL SELECT 1.5D UNION ALL SELECT '1.5' ORDER BY 1", rows: 3 },
+  { id: 'set-grouped', query: "SELECT 1 AS n UNION ALL (SELECT '1.5' UNION ALL SELECT 1.5D) ORDER BY 1", rows: 3 },
+  { id: 'set-distinct', query: "SELECT 1 AS n UNION SELECT '01'" },
+  { id: 'set-intersect', query: "SELECT 1 AS n INTERSECT ALL SELECT '01'" },
+  { id: 'set-except', query: "SELECT 1 AS n EXCEPT ALL SELECT '01'", rows: 0 },
+  { id: 'set-order', query: "SELECT 1 AS n UNION ALL SELECT '2' ORDER BY 1 DESC", rows: 2 },
+  { id: 'set-types', query: 'SELECT 1 AS n UNION ALL SELECT TRUE', error: 'parse' },
+  { id: 'wide-set', query: `SELECT ${wide} AS n UNION ALL SELECT ${small} ORDER BY n`, rows: 2 },
+  { id: 'wide-case', query: `SELECT CASE WHEN FALSE THEN ${wide} ELSE ${small} END AS n` },
+  { id: 'wide-empty', query: `SELECT ${wide} AS n WHERE FALSE UNION ALL SELECT ${small} WHERE FALSE`, rows: 0 },
+];
+
+type Suite = 'default' | 'conversions';
+function samplesFor(suite: Suite) {
+  const cases = suite === 'conversions' ? conversions : fixtures;
+  return cases.flatMap(({ id, error, rows = 1, ...input }) => [true, false].map(dryRun => ({
+    id: id + (dryRun ? '-dry' : '-run'),
+    body: { ...input, dryRun },
+    expected: error === 'parse' ? 400 : error === 'execution' && !dryRun ? 500 : 200,
+    expectedRows: dryRun ? 0 : rows,
+  })));
+}
+type Sample = ReturnType<typeof samplesFor>[number];
 type Observation = {
   id: string; request: string; status: number; media: string;
   schema?: string; values?: string; rows?: number;
@@ -47,7 +86,7 @@ function digest(value: unknown) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
-// These small queries have at most two rows. Bound both the SDK's JSON error
+// These small queries have at most three rows. Bound both the SDK's JSON error
 // reader and the Arrow reader, even when there is no Content-Length header.
 async function bounded(response: Response) {
   const reader = response.body?.getReader();
@@ -117,7 +156,8 @@ export class IncompleteSqlComparison extends Error {
   }
 }
 
-export async function localSqlCases() {
+export async function localSqlCases(suite: Suite = 'default') {
+  const samples = samplesFor(suite);
   const model = deleteProbe();
   const token = randomBytes(32).toString('hex');
   const server = await startOsdkServer({ models: [model], token, seed: false });
@@ -127,7 +167,7 @@ export async function localSqlCases() {
     for (const sample of samples) {
       const row = await observe(target, sample, fetch);
       if (row.status !== sample.expected || (row.status === 200
-          && row.rows !== (sample.body.dryRun || sample.id === 'empty-run' ? 0 : 1))) {
+          && row.rows !== sample.expectedRows)) {
         throw Error('Unexpected local fixture ' + sample.id);
       }
       data.push(row);
@@ -136,18 +176,23 @@ export async function localSqlCases() {
   } finally { await server.close(); }
 }
 
-export async function referenceSqlCases(env: NodeJS.ProcessEnv, send: typeof fetch = fetch) {
+export async function referenceSqlCases(env: NodeJS.ProcessEnv, send: typeof fetch = fetch,
+  suite: Suite = 'default') {
+  const samples = samplesFor(suite);
   const target = referenceTarget(env);
   const data = [];
   for (const sample of samples) data.push(await observe(target, sample, send));
   return data;
 }
 
-export function compareSql(local: Observation[], reference: unknown) {
+export function compareSql(local: Observation[], reference: unknown, suite: Suite = 'default') {
+  const samples = samplesFor(suite);
   if (!Array.isArray(reference) || reference.length !== samples.length || local.length !== samples.length) {
     throw Error('Incomplete SQL comparison');
   }
+  const requests = new Map(samples.map(sample => [sample.id, digest(sample.body)]));
   return local.map(row => {
+    if (requests.get(row.id) !== row.request || !requests.delete(row.id)) throw Error('Unexpected local SQL sample');
     const matches = reference.filter(x => x?.id === row.id);
     if (matches.length !== 1 || matches[0].request !== row.request) throw Error('Missing or changed request');
     const other = matches[0];

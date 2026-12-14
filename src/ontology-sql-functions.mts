@@ -298,7 +298,7 @@ export function extractDateField(field, val, ErrorCtor) {
 
 // --- CAST / TRY_CAST ---
 
-export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlArrowType) {
+export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlArrowType, ansi = false) {
   if (val === null || val === undefined) return null;
   if (sourceType === 'Float32' && typeof val === 'number') val = Math.fround(val);
   const t = String(targetType).toUpperCase();
@@ -314,7 +314,7 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
     // Nested STRUCT field names are case-sensitive in the Arrow schema.
     const element = String(targetType).slice(6, -1);
     const sourceElement = listElementType(sourceType);
-    return val.map(value => castValue(value, element, tryCast, ErrorCtor, sourceElement));
+    return val.map(value => castValue(value, element, tryCast, ErrorCtor, sourceElement, ansi));
   }
   if (t.startsWith('STRUCT<') && t.endsWith('>')) {
     const fields = parseOntologyType(String(targetType)).structFieldTypes;
@@ -328,7 +328,7 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
     // Spark converts struct fields by ordinal, using the target names for the result.
     return Object.fromEntries(fields.map(({ apiName, dataType }, i): [string, unknown] => {
       const input = Object.hasOwn(val, names[i]) ? val[names[i]] : null;
-      return [apiName, castValue(input, ontologyTypeName(dataType), tryCast, ErrorCtor, source?.[i].type)];
+      return [apiName, castValue(input, ontologyTypeName(dataType), tryCast, ErrorCtor, source?.[i].type, ansi)];
     }));
   }
   if (t.startsWith('MAP<') && t.endsWith('>')) {
@@ -338,7 +338,8 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
     const valueType = ontologyTypeName(map.valueType);
     try {
       return makeSqlMap(Array.from(val, ([key, value]) => [
-        castValue(key, keyType, tryCast, ErrorCtor), castValue(value, valueType, tryCast, ErrorCtor),
+        castValue(key, keyType, tryCast, ErrorCtor, undefined, ansi),
+        castValue(value, valueType, tryCast, ErrorCtor, undefined, ansi),
       ]), ErrorCtor);
     } catch (error) {
       if (tryCast) return null;
@@ -377,12 +378,21 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
       if (val instanceof SqlDecimal) n = val.coefficient / (10n ** BigInt(val.type.scale));
       else if (typeof val === 'boolean') n = val ? 1n : 0n;
       else if (typeof val === 'number' && Number.isFinite(val)) n = BigInt(Math.trunc(val));
+      // ANSI integer casts parse the entire string. Only numeric inputs
+      // truncate towards zero. Keep the legacy text rule in other dialects.
+      else if (typeof val === 'string' && ansi) n = parseInt64(val.trim());
       else if (typeof val === 'string' && /^[+-]?\d+(?:\.\d+)?$/.test(val.trim())) n = parseInt64(val.trim().split('.')[0]);
       else if (typeof val === 'bigint') n = val;
       else return fail('invalid integer literal');
       const bits = t === 'TINYINT' ? 8 : (t === 'SMALLINT' || t === 'SHORT') ? 16 : t === 'INT' || t === 'INTEGER' ? 32 : 64;
       const bound = 1n << BigInt(bits - 1);
-      if (n === undefined || n < -bound || n >= bound) return fail('integer out of range');
+      if (n === undefined || n < -bound || n >= bound) {
+        if (ansi && typeof val === 'string') {
+          if (tryCast) return null;
+          throw new ErrorCtor('sql-cast-error', 'Invalid integer text or out of range');
+        }
+        return fail('integer out of range');
+      }
       return bits === 64 ? n : Number(n);
     }
 

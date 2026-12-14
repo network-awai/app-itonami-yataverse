@@ -198,6 +198,34 @@ export async function assertOntologySqlNumeric(call: Call) {
   assert.deepEqual((await read(invalidSet, { dryRun: true })).rows, []);
   await assert.rejects(call(invalidSet, {}), { statusCode: 500, errorName: 'OntologyQueryFailed' });
 
+  // Only numeric values truncate. In ANSI mode decimal *text* cannot be parsed
+  // as an integer, including nested values and selected common-type branches.
+  for (const expr of [
+    "CAST('1.5' AS TINYINT)", "'-2.0'::SHORT", "CAST(' +00.01 ' AS INT)",
+    "CAST('9223372036854775807.1' AS BIGINT)", "CAST(ARRAY('1.5') AS ARRAY<INT>)",
+    "IF(TRUE, '1.5', 1)", "CASE WHEN FALSE THEN 1 ELSE '-3.0' END",
+    "COALESCE(CAST(NULL AS INT), '1.5')", "IF(TRUE, ARRAY('1.5'), ARRAY(1))",
+  ]) {
+    const sql = 'SELECT ' + expr + ' AS n';
+    assert.deepEqual((await read(sql, { dryRun: true })).rows, [], expr);
+    await assert.rejects(call(sql, {}), { statusCode: 500, errorName: 'OntologyQueryFailed' }, expr);
+  }
+  const boundCast = 'SELECT CAST(? AS BIGINT) AS n';
+  const bindText = (value: string): Bindings => ({
+    parameters: { type: 'unnamedParameterValues', values: [{ type: 'string', value }] },
+  });
+  await assert.rejects(call(boundCast, bindText('67891.25')), error => {
+    assert.equal(error.statusCode, 500);
+    assert.equal(error.errorName, 'OntologyQueryFailed');
+    assert.doesNotMatch(error.parameters.errorMessage, /67891/);
+    return true;
+  });
+  assert.deepEqual((await read(boundCast, bindText(' +00042 '))).rows, [{ n: 42 }]);
+  assert.deepEqual((await read(`SELECT CAST(-1.9 AS INT) AS d, CAST(2.5D AS SHORT) AS f,
+    IF(FALSE, '1.5', 1) AS i, CASE WHEN TRUE THEN 2 ELSE '1.5' END AS c,
+    COALESCE(3, '1.5') AS first_n, COALESCE(NULL, '1.5', 1, 1.5D) AS wide`)).rows,
+    [{ d: -1, f: 2, i: 1, c: 2, first_n: 3, wide: 1.5 }]);
+
   // DECIMAL(38,10) and DECIMAL(38,20) need 28 integral digits.
   // The fractional input rounds at the new scale, even in reverse order.
   const wide = "CAST('9999999999999999999999999999' AS DECIMAL(38,10))";

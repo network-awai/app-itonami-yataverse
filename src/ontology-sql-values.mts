@@ -86,24 +86,26 @@ export function castComparisonValue(value: unknown, source: SqlArrowType, target
     throw new Error('sql-cast-error', 'Invalid floating-point comparison operand');
   }
   try {
-    return castInlineValue(value, source, target, Error, true);
+    return castInlineValue(value, source, target, Error, 'comparison');
   } catch {
     throw new Error('sql-cast-error', 'Invalid SQL comparison operand');
   }
 }
 
-export function castInlineValue(value: unknown, source: SqlArrowType | undefined, target: SqlArrowType, Error: ErrorCtor, strictNested = false): unknown {
+export function castInlineValue(value: unknown, source: SqlArrowType | undefined, target: SqlArrowType,
+  Error: ErrorCtor, mode: 'legacy' | 'ansi' | 'comparison'): unknown {
   if (value == null || target === 'Null') return value ?? null;
   if (typeof target === 'string') {
-    const converted = castValue(value, castNames[target], false, Error, source);
+    const converted = castValue(value, castNames[target], false, Error, source, mode !== 'legacy');
     return target === 'Float32' ? Math.fround(converted) : converted;
   }
   if (target.kind === 'Decimal') {
     return castValue(value, 'DECIMAL(' + target.precision + ',' + target.scale + ')', false, Error, source);
   }
-  // Keep comparison and set casts strict through every container level.
+  // Apply the same conversion rules at every container level.
   const nested = (item: unknown, from: SqlArrowType | undefined, to: SqlArrowType) =>
-    strictNested && from ? castComparisonValue(item, from, to, Error) : castInlineValue(item, from, to, Error);
+    mode === 'comparison' && from ? castComparisonValue(item, from, to, Error)
+      : castInlineValue(item, from, to, Error, mode);
   if (target.kind === 'List' && Array.isArray(value)) {
     return value.map(item => nested(item, typeof source === 'object' && source.kind === 'List' ? source.element : undefined,
       target.element));

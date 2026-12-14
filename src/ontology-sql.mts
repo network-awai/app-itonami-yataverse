@@ -1822,7 +1822,7 @@ function resolveDeclaresAndBindings(ast, tablesMap, opts, statementTime = new Da
           val = null;
         }
         if (decl.dataType && val !== null && val !== undefined) {
-          val = castValue(val, decl.dataType, false, SqlError, sourceType);
+          val = castValue(val, decl.dataType, false, SqlError, sourceType, opts.dialect === 'palantir');
         }
         scalarBindings.set(low, val);
         if (opts.dialect === 'palantir') {
@@ -2000,12 +2000,12 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
       // Implicit casts add no user-supplied nesting.
       const value: unknown = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth, ctx);
       return expr.comparison ? castComparisonValue(value, expr.sourceType, expr.target, SqlError)
-        : castInlineValue(value, expr.sourceType, expr.target, SqlError);
+        : castInlineValue(value, expr.sourceType, expr.target, SqlError, 'ansi');
     }
     case 'cast': {
       const literal = expr.targetType.startsWith('DECIMAL(') ? numericLiteralText(expr.expr) : undefined;
       const v = literal ?? evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
-      return castValue(v, expr.targetType, expr.tryCast, SqlError, expr.sourceType);
+      return castValue(v, expr.targetType, expr.tryCast, SqlError, expr.sourceType, expr.ansi);
     }
     case 'extract': {
       const v = evalCompiled(expr.expr, rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
@@ -4599,7 +4599,7 @@ function executeInlineValues(node, ctx) {
       checkTimeout();
       const name = columns[index];
       const target = columnTypes.get(name);
-      setSafeProp(record, name, target ? castInlineValue(value, type, target, SqlError) : value ?? null);
+      setSafeProp(record, name, target ? castInlineValue(value, type, target, SqlError, ctx.dialect === 'palantir' ? 'ansi' : 'legacy') : value ?? null);
     }
     return record;
   });
