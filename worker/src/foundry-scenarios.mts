@@ -25,12 +25,15 @@ export interface ScenarioRevision {
   envelope: string;
   expiresAt: number | null;
 }
+import type { ActionClaim } from '../../src/osdk/action-idempotency.mts';
 export interface ScenarioRevisions {
   getByName(rid: string): {
     getRevision(): Promise<ScenarioRevision | null>;
+    reserveAction?(digest: string): Promise<{ id: string; state: 'reserved' | 'running' | 'completed' }>;
+    settleAction?(claim: ActionClaim, success: boolean): Promise<boolean>;
     beginAction?(): Promise<string | null>;
     finishAction?(id: string, status: 'succeeded' | 'failed'): Promise<boolean>;
-    compareAndSet(expected: string | null, next: ScenarioRevision, expectedPublication?: string | null, operationId?: string):
+    compareAndSet(expected: string | null, next: ScenarioRevision, expectedPublication?: string | null, operationId?: string | ActionClaim):
       Promise<'committed' | 'conflict' | 'expired'>;
   };
 }
@@ -131,7 +134,7 @@ export function workerScenarios(
   }
 
   async function update<T>(
-    rid: string, plan: (basis: ScenarioBasis) => Promise<{ output: T; next?: ScenarioBasis }>,
+    rid: string, plan: (basis: ScenarioBasis) => Promise<{ output: T; next?: ScenarioBasis }>, claim?: ActionClaim,
   ): Promise<T> {
     const { key, basis, revision } = await load(rid);
     const { output, next } = await plan(basis);
@@ -143,7 +146,7 @@ export function workerScenarios(
     try {
       result = await revisions.getByName(rid).compareAndSet(revision, {
         revision: crypto.randomUUID(), envelope, expiresAt: basis.expiresAt,
-      });
+      }, null, claim);
     } catch {
       throw unavailable();
     }

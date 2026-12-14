@@ -6,6 +6,7 @@ import path from 'node:path';
 import type { Rows } from './store.mts';
 
 export interface ScenarioFile {
+  actionKeys?: import('./action-idempotency.mts').ActionClaim[];
   version: 1;
   rid: string;
   ontologyId: string;

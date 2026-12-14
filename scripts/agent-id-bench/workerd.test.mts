@@ -2859,14 +2859,43 @@ test('official applyAsync uses authorized main writes and durable single-use Act
   const second = await submit(staged.apiName, { mode: 'commit' });
   assert.equal(await wait(second.operationId), 'succeeded');
   assert.equal((await main(stagedChild).fetchOne('new')).label, 'staged');
+
+  const key = randomUUID();
+  const keyed = (label: string, auth = bearer, mode = 'VALIDATE_AND_EXECUTE', value = key) =>
+    fetcher(endpoint.replace('applyAsync', 'applyWithOverrides') + '?idempotencyKey=' + value, {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + auth },
+      body: JSON.stringify({ request: { parameters: { id: 'other', label }, options: { mode } },
+        overrides: { uniqueIdentifierLinkIdValues: {} } }),
+    });
+  assert.equal((await keyed('test', bearer, undefined, 'malformed')).status, 400);
+  assert.equal((await keyed('test', bearer, 'VALIDATE_ONLY')).status, 200);
+  assert.equal((await main(stagedChild).fetchOne('other')).label, 'updated');
+  const pair = await Promise.all([keyed('first'), keyed('second')]);
+  assert.deepEqual(pair.map(r => r.status).sort(), [200, 409]);
+  const winner = pair[0].status === 200 ? 'first' : 'second';
+  const duplicate = await pair.find(r => r.status === 409)!.json();
+  assert.equal(duplicate.errorCode, 'CONFLICT');
+  assert.match(duplicate.errorName, /^ApplyActionAlready(Started|Completed)$/);
+  assert.equal(duplicate.parameters.idempotencyKey, key);
+  assert.match(duplicate.parameters.actionRid, /^[a-f0-9-]{36}$/);
+  assert.equal((await main(stagedChild).fetchOne('other')).label, winner);
+  assert.equal((await keyed('blocked', await jwt('delegated'))).status, 403);
+  assert.equal((await keyed('blocked', await jwt(writer, 'api:ontologies-read'))).status, 403);
+  const keyedRevision = (await readRevision(saved)).revision;
   await running.mf.dispose();
   running = await start(env, b2, root);
   const restored = await coordinator();
+  const retry = await keyed('never');
+  assert.equal(retry.status, 409);
+  const conflict = await retry.json();
+  assert.equal(conflict.errorName, 'ApplyActionAlreadyCompleted');
+  assert.deepEqual(conflict.parameters, duplicate.parameters);
+  assert.equal((await readRevision(restored)).revision, keyedRevision);
   assert.equal(await restored.actionStatus(first.operationId), 'succeeded');
   assert.equal(await restored.actionStatus(second.operationId), 'succeeded');
   assert.equal(await restored.actionStatus(failed.operationId), 'failed');
   assert.equal((await main(stagedChild).fetchOne('new')).label, 'staged');
-  assert.equal((await main(stagedChild).fetchOne('other')).label, 'updated');
+  assert.equal((await main(stagedChild).fetchOne('other')).label, winner);
 });
 
 test('Worker runs the official WriteableClient inside an authorized staged Action', { timeout: 30_000 }, async t => {
@@ -3163,6 +3192,19 @@ test('official Platform SDK applies generated value overrides only to authorized
   assert.equal(updated.copyId, undefined);
   assert.equal(updated.label, 'event');
   assert.equal((await entries.fetchPage()).data.length, 4);
+
+  const key = randomUUID();
+  const keyed = (id: string, token = write) => mf.dispatchFetch(base + '/api/v2/ontologies/' + identifier
+    + '/actions/' + name + '/applyWithOverrides?scenarioRid=' + scenarioRid + '&idempotencyKey=' + key, {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+    body: JSON.stringify({ request: { parameters }, overrides: overrides(id) }),
+  });
+  assert.equal((await keyed('created-once')).status, 200);
+  const again = await keyed('must-not-exist');
+  assert.equal(again.status, 409);
+  assert.equal((await again.json()).errorName, 'ApplyActionAlreadyCompleted');
+  assert.equal((await keyed('forbidden', read)).status, 403);
+  assert.equal((await entries.fetchPage()).data.length, 5);
 });
 
 test('official SDK edits, subscribes to and rebases Worker Ontology views', { timeout: 25000 }, async (t) => {

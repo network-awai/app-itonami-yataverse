@@ -1,3 +1,4 @@
+import type { ActionClaim } from '../../src/osdk/action-idempotency.mts';
 import { ACTION_RUN_MS, admitAction, finishAction, interruptActions, type ActionReceipt } from '../../src/osdk/action-receipts.mts';
 import { DurableObject } from 'cloudflare:workers';
 import type { MainPublicationState, PublicationRevision } from './foundry-publication.mts';
@@ -8,6 +9,26 @@ import {
 const revisionKey = 'revision';
 const publicationKey = 'publication';
 const actionKey = 'action-receipts';
+type Reservation = { id: string; started: number; completed: boolean };
+function reservationKey(digest: string): string {
+  if (!/^[a-f0-9]{64}$/.test(digest)) throw new Error('Invalid Action digest');
+  return 'apply/' + digest;
+}
+
+// A late commit must never overwrite the decision made by another attempt.
+// Only the ID and timing are stored under a scoped digest. No input or response.
+async function settle(txn: DurableObjectTransaction, claim: ActionClaim, success: boolean): Promise<boolean> {
+  const key = reservationKey(claim.digest);
+  const record = await txn.get(key) as Reservation | undefined;
+  if (!record || record.id !== claim.id) return false;
+  if (record.completed) return false;
+  if (!success) await txn.delete(key);
+  else {
+    if (record.started + ACTION_RUN_MS <= Date.now()) return false;
+    await txn.put(key, { ...record, completed: true });
+  }
+  return true;
+}
 // Fence a late writer if a request is interrupted and its waitUntil never finishes.
 const active = (items: ActionReceipt[] = []) => interruptActions(items, Date.now() - ACTION_RUN_MS);
 
@@ -40,6 +61,28 @@ export class FoundryScenarioRevision extends DurableObject {
     };
   }
 
+  async reserveAction(digest: string) {
+    const key = reservationKey(digest);
+    const id = crypto.randomUUID();
+    return this.#storage.transaction(async txn => {
+      const previous = await txn.get(key) as Reservation | undefined;
+      if (previous && (previous.completed || previous.started + ACTION_RUN_MS > Date.now())) {
+        return { id: previous.id, state: previous.completed ? 'completed' as const : 'running' as const };
+      }
+      await txn.put(key, { id, started: Date.now(), completed: false });
+      return { id, state: 'reserved' as const };
+    });
+  }
+
+  async settleAction(claim: ActionClaim, success: boolean) {
+    return this.#storage.transaction(async txn => {
+      // Successful revisions already recorded completion in compareAndSet.
+      const record = await txn.get(reservationKey(claim.digest)) as Reservation | undefined;
+      if (record?.id === claim.id && record.completed) return success;
+      return settle(txn, claim, success);
+    });
+  }
+
   async beginAction(): Promise<string | null> {
     const id = crypto.randomUUID();
     return this.#storage.transaction(async txn => {
@@ -65,7 +108,7 @@ export class FoundryScenarioRevision extends DurableObject {
     });
   }
 
-  async compareAndSet(expected: string | null, next: ScenarioRevision, expectedPublication: string | null = null, operationId?: string):
+  async compareAndSet(expected: string | null, next: ScenarioRevision, expectedPublication: string | null = null, operationId?: string | ActionClaim):
     Promise<'committed' | 'conflict' | 'expired'> {
     const cap = next.expiresAt === null ? WORKER_MAIN_ENVELOPE_CAP : WORKER_PINNED_SCENARIO_ENVELOPE_CAP;
     if (typeof next.envelope !== 'string' || next.envelope.length === 0 || next.envelope.length > cap
@@ -83,7 +126,9 @@ export class FoundryScenarioRevision extends DurableObject {
       if (current && (next.expiresAt !== current.expiresAt || next.revision === current.revision)) {
         throw new Error('Invalid ontology revision transition');
       }
-      if (operationId !== undefined) {
+      if (typeof operationId === 'object') {
+        if (!await settle(txn, operationId, true)) return 'expired';
+      } else if (operationId !== undefined) {
         if (next.expiresAt !== null) throw new Error('Async Action requires a main revision');
         const done = finishAction(active(await txn.get(actionKey) as ActionReceipt[] | undefined), operationId, 'succeeded');
         if (!done) return 'expired';

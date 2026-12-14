@@ -36,6 +36,7 @@ import { projectResident, type ActionTypeModel, type OntologyModel, type Residen
 import { OntologyStore, StoreError, pkKey, type Change, type PrimaryKey, type Row, type Rows } from './store.mts';
 import { validateAggregateOptions } from './aggregation-validation.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
+import { actionKeyFor, type ActionClaim } from './action-idempotency.mts';
 import { ACTION_RUN_MS } from './action-receipts.mts';
 import { actionEdits, actionRequest, editsResponse, linkTypeMappings, validateAction, type ActionArguments } from './actions.mts';
 import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from './action-metadata.mts';
@@ -856,6 +857,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         || (parts.length === 5 && parts[2] === 'queries' && parts[4] === 'execute'))));
     const asyncAction = method === 'POST' && parts.length === 5 && parts[0] === 'ontologies'
       && parts[2] === 'actions' && parts[4] === 'applyAsync';
+    const keyedMain = method === 'POST' && parts.length === 5 && parts[0] === 'ontologies'
+      && parts[2] === 'actions' && parts[4] === 'applyWithOverrides' && url.searchParams.has('idempotencyKey')
+      && !transaction && !scenarioQuery && (branchQuery === 'main' || branchQuery === 'master');
     if (asyncAction) {
       for (const [key, value] of url.searchParams) {
         if (!['branch', 'preview', 'sdkPackageRid', 'sdkVersion'].includes(key) || !value
@@ -873,7 +877,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       (method === 'GET' && (parts.length === 4 || parts.length === 5
         || (parts[5] === 'links' && (parts.length === 7 || parts.length === 8))))
       || (method === 'POST' && parts.length === 5 && ['search', 'aggregate', 'count', 'loadLinks'].includes(parts[4])));
-    if (branchQuery && !scenarioQuery && !timeSeries && !directObjectRead && !objectSetRead && !metadataOrQueryBranch && !asyncAction) {
+    if (branchQuery && !scenarioQuery && !timeSeries && !directObjectRead && !objectSetRead && !metadataOrQueryBranch && !asyncAction && !keyedMain) {
       throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'branch' });
     }
 
@@ -1445,6 +1449,12 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       if (staged && (scenario || batch)) {
         throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedStagedActionScope');
       }
+      // The loopback server has one authenticated owner per profile. Do not
+      // persist its bearer token, even indirectly, as part of the key.
+      const key = url.searchParams.has('idempotencyKey') ? await actionKeyFor(url, b!, body.options?.mode === 'VALIDATE_ONLY',
+        [model.rid, options.profile ?? 'full', a, scenarioQuery, transactionQuery]) : undefined;
+      if (key) refreshScope();
+      let claim: ActionClaim | undefined;
       const linkChanges: PairEdit[] = [];
       const foreignLinks: LinkEdit[] = [];
       const returnedLinks = () => [...linkChanges.map(edit => wirePair(model, edit)), ...foreignLinks];
@@ -1495,7 +1505,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           if (existingRids.size) attachments.markLinked(existingRids);
         };
         if (transaction && !validateOnly) return transaction.stage(plan, linkChanges);
-        return scenario && !validateOnly ? scenarios.commit(scenario, plan, linkChanges) : store.commit(plan, { validateOnly, operationId, linkChanges });
+        return scenario && !validateOnly ? scenarios.commit(scenario, plan, linkChanges, claim) : store.commit(plan, { validateOnly, operationId, claim, linkChanges });
       };
       const applyOne = async (operationId?: string): Promise<[number, Json]> => {
         const checked = validateAction(store, action, body.parameters ?? {}, canReadAttachment, body.overrides, view.interfaces);
@@ -1519,8 +1529,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           const run = new StagedOntologyTransaction(owner, model);
           activeTransactions.add(run);
           try {
-            const returnValue = await invokeStagedAction(staged, run, values, operationId !== undefined);
-            const edits = editsResponse(model, run.commit(operationId), body.options?.returnEdits, run.linkEdits);
+            const returnValue = await invokeStagedAction(staged, run, values, operationId !== undefined || !!claim);
+            const edits = editsResponse(model, run.commit(operationId, claim), body.options?.returnEdits, run.linkEdits);
             return [200, { validation, returnValue, ...(edits ? { edits } : {}) }];
           } finally {
             run.close();
@@ -1547,6 +1557,18 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         pendingActions.add(task);
         void task.finally(() => pendingActions.delete(task));
         return [200, { operationId }];
+      }
+      if (key) {
+        const keys = (transaction ?? store).actionKeys;
+        claim = keys.reserve(key);
+        try {
+          const result = await applyOne();
+          // Nested actions have no durable writes until their parent commits.
+          if (transaction && result[1].validation?.result === 'VALID') keys.complete(claim);
+          return result;
+        } finally {
+          keys.release(claim);
+        }
       }
       if (!batch) return applyOne();
       const requests: Json[] = Array.isArray(body.requests) ? body.requests : [];

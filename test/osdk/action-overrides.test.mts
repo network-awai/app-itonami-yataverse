@@ -5,7 +5,7 @@ import { createClient, createPlatformClient } from '@osdk/client';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makerInput } from './maker-input.mts';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -577,6 +577,104 @@ test('official Action overrides bind repeated IDs and timestamps per item, with 
   await invalid('applyBatch', { requests: [first] }, 'InvalidActionRequest');
   await invalid('applyWithOverrides', { parameters, overrides }, 'InvalidActionRequest');
   assert.equal(store.all('Entry').length, 4);
+});
+
+test('keyed applyWithOverrides journals completion with edits and isolates scenarios after restart', async t => {
+  const ontology = model();
+  const token = randomBytes(32).toString('hex');
+  const dataDir = mkdtempSync(join(fileURLToPath(new URL('../../.agent-output/', import.meta.url)), 'apply-replay-'));
+  const start = () => startOsdkServer({ models: [ontology], token, dataDir, seed: false });
+  let server = await start();
+  t.after(async () => { await server.close(); rmSync(dataDir, { recursive: true }); });
+  const key = randomUUID();
+  const post = (path: string, body: unknown, auth = token) => fetch(server.url + 'api/v2/ontologies/decisions/' + path, {
+    method: 'POST', headers: { authorization: 'Bearer ' + auth, 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const apply = (id: string, suffix = '', mode = 'VALIDATE_AND_EXECUTE', auth = token, value = key) =>
+    post('actions/' + name + '/applyWithOverrides?idempotencyKey=' + value + suffix, {
+      request: { parameters: { id, detail: 'ok' }, options: { mode } }, overrides: { uniqueIdentifierLinkIdValues: {} },
+    }, auth);
+  const conflict = async (response: Response, value = key) => {
+    assert.equal(response.status, 409);
+    const body = await response.json();
+    assert.equal(body.errorCode, 'CONFLICT');
+    assert.equal(body.errorName, 'ApplyActionAlreadyCompleted');
+    assert.deepEqual(body.parameters, { idempotencyKey: value, actionRid: body.parameters.actionRid });
+    assert.match(body.parameters.actionRid, /^[a-f0-9-]{36}$/);
+    return body.parameters.actionRid;
+  };
+  assert.equal((await apply('bad', '&idempotencyKey=' + key)).status, 400);
+  assert.equal((await apply('bad', '', undefined, token, 'bad')).status, 400);
+  assert.equal((await apply('one', '', 'VALIDATE_ONLY')).status, 200);
+  const store = server.stores.get(ontology.id)!;
+  assert.equal(store.all('Decision').length, 0);
+  assert.equal((await apply('one', '&branch=main')).status, 200);
+  const main = await conflict(await apply('two'));
+  assert.equal(await conflict(await apply('two', '', undefined, token, key.toUpperCase()), key.toUpperCase()), main);
+  assert.equal((await apply('two', '', undefined, 'wrong')).status, 401);
+  const replay = new OntologyStore(ontology, dataDir);
+  assert.ok(replay.load({ readOnly: true }));
+  assert.equal(replay.actionKeys.snapshot()?.[0].id, main);
+  assert.equal(replay.all('Decision').length, 1);
+  const scenario = await post('scenarios/create', {});
+  assert.equal(scenario.status, 200);
+  const scope = '&scenarioRid=' + (await scenario.json()).scenarioRid;
+  assert.equal((await apply('two', scope)).status, 200);
+  const local = await conflict(await apply('three', scope));
+  assert.notEqual(local, main);
+  await server.close();
+  server = await start();
+  assert.equal(await conflict(await apply('two')), main);
+  assert.equal(await conflict(await apply('three', scope)), local);
+  assert.equal(server.stores.get(ontology.id)!.all('Decision').length, 1);
+  const retry = randomUUID();
+  const failed = await apply('one', '', undefined, token, retry);
+  assert.ok(failed.status >= 400);
+  assert.equal((await apply('next', '', undefined, token, retry)).status, 200);
+  await conflict(await apply('again', '', undefined, token, retry), retry);
+});
+
+test('concurrent keyed staged applyWithOverrides returns one stable operation and executes only once', { timeout: 10000 }, async t => {
+  const ontology = model();
+  const token = randomBytes(32).toString('hex');
+  const gate = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>();
+  const staged = 'keyed-write';
+  ontology.actionTypes[staged] = { ...ontology.actionTypes[name], apiName: staged, rules: [] };
+  let calls = 0;
+  const server = await startOsdkServer({ models: [ontology], token, seed: false, stagedActions: [{
+    ontology: ontology.id, actionType: staged, invokeActions: [name], editObjectTypes: ['Decision'],
+    async execute({ baseUrl, token, transactionId }) {
+      calls++;
+      entered.resolve();
+      await gate.promise;
+      await Actions.apply(createPlatformClient(baseUrl, async () => token), ontology.rid, name,
+        { parameters: { id: 'one', detail: 'ok' } }, { transactionId });
+    },
+  }] });
+  t.after(() => { gate.resolve(); return server.close(); });
+  const key = randomUUID();
+  const post = () => fetch(server.url + 'api/v2/ontologies/decisions/actions/' + staged + '/applyWithOverrides?idempotencyKey=' + key, {
+    method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify({ request: { parameters: { id: 'one', detail: 'ok' } }, overrides: { uniqueIdentifierLinkIdValues: {} } }),
+  });
+  const first = post();
+  const early = await Promise.race([entered.promise, first]);
+  if (early) assert.fail(await early.text());
+  const pending = await post();
+  assert.equal(pending.status, 409);
+  const before = await pending.json();
+  assert.equal(before.errorName, 'ApplyActionAlreadyStarted');
+  assert.equal(before.parameters.idempotencyKey, key);
+  gate.resolve();
+  assert.equal((await first).status, 200);
+  const after = await post();
+  assert.equal(after.status, 409);
+  const done = await after.json();
+  assert.equal(done.errorName, 'ApplyActionAlreadyCompleted');
+  assert.deepEqual(done.parameters, before.parameters);
+  assert.equal(calls, 1);
+  assert.equal(server.stores.get(ontology.id)!.all('Decision').length, 1);
 });
 
 test('official applyAsync returns before a staged action finishes and shutdown drains accepted work', { timeout: 8000 }, async t => {

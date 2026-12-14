@@ -1,6 +1,7 @@
 import {
   pairKey, LinkPairs, pairSides, visiblePairs, wirePair, type GraphEdit, type GraphPlan, type PairEdit,
 } from './link-pairs.mts';
+import { ActionKeys, type ActionClaim } from './action-idempotency.mts';
 import { randomUUID } from 'node:crypto';
 import type { LinkModel, OntologyModel } from './model.mts';
 import { record, scalar } from './object-set-validation.mts';
@@ -63,6 +64,7 @@ class TransactionView extends OntologyStore {
 
 /** Current committed rows overlaid by one Action's private edit batch. */
 export class StagedOntologyTransaction {
+  readonly actionKeys = new ActionKeys();
   readonly id = `ri.ontology.yataverse.transaction.${randomUUID()}`;
   readonly #observed = new Map<string, Row | undefined>();
   readonly #conflicts = new Set<string>();
@@ -193,7 +195,7 @@ export class StagedOntologyTransaction {
     return this.#linkEdits.slice();
   }
 
-  commit(operationId?: string): Change[] {
+  commit(operationId?: string, claim?: ActionClaim): Change[] {
     if (this.#failed) throw new StoreError(500, 'INTERNAL', 'StagedActionExecutionFailed');
     this.assertActive();
     for (const [type, changes] of this.#writes) {
@@ -219,9 +221,9 @@ export class StagedOntologyTransaction {
       }
     }
     this.close();
-    if (!this.#journal.length && !operationId) return [];
+    if (!this.#journal.length && !operationId && !claim) return [];
     const linkChanges: PairEdit[] = [];
-    const changes = this.owner.commit(this.#journal, { operationId, linkChanges });
+    const changes = this.owner.commit(this.#journal, { operationId, linkChanges, claim });
     for (const change of linkChanges) {
       if (this.model.links.some(link => link.linkTypeId === change.relationRid)) {
         this.#linkEdits.push(wirePair(this.model, change));

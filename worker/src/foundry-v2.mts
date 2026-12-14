@@ -1,4 +1,6 @@
 import { MAX_INTERFACE_SCAN_ROWS, restoreSavedLinks, restoreScenarioLinks } from './foundry-saved-links.mts';
+import { actionKeyFor, ActionKeys, type ActionClaim } from '../../src/osdk/action-idempotency.mts';
+import { runKeyedAction } from './foundry-keyed-action.mts';
 import { actionRequest } from '../../src/osdk/actions.mts';
 import { invalidMediaReadToken, mediaReadTokens } from './foundry-media-read-token.mts';
 import { CIPHER_TEXT_ROUTE, decryptCipherText } from './foundry-cipher-text.mts';
@@ -1406,7 +1408,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     if (scenarioAction && action[3] === 'applyAsync') return unsupportedQuery();
     try {
       const query = carReadQuery(url);
-      if (!supportsReadQuery(query.url)) return unsupportedQuery();
+      if (!supportsReadQuery(query.url, action[3] === 'applyWithOverrides' ? ['idempotencyKey'] : [])) return unsupportedQuery();
       if (mainAction) {
         if (claims.client_id !== env.FOUNDRY_MAIN_WRITER_CLIENT_ID || claims.sub !== claims.client_id) {
           return error(403, 'PERMISSION_DENIED', 'PermissionDenied');
@@ -1430,6 +1432,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       if (bytesLimited) return scenarioWriteLimit(bytesLimited);
       const parsed = actionRequest(action[3], body);
       body = parsed.body;
+      const key = await actionKeyFor(url, action[3], body.options?.mode === 'VALIDATE_ONLY',
+        [claims.sub, claims.client_id, ontology.rid, actionName, scenarioRid]);
       const scenarios = subjectScenarios();
       const plan = scope => {
         const { context } = carView(ontology, scope);
@@ -1466,7 +1470,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         requireUnrestrictedSnapshot(scope.snapshot);
         const bindings = stagedActions.filter(binding => binding.ontology === ontology.rid || binding.ontology === ontology.apiName);
         const binding = bindings.find(candidate => candidate.actionType === actionName);
-        const execute = async (operationId?: string) => {
+        const execute = async (operationId?: string | ActionClaim) => {
           if (binding) {
             if (parsed.batch) throw new StoreError(400, 'INVALID_ARGUMENT', 'StagedActionBatchUnsupported');
             return runWorkerStagedAction({
@@ -1486,9 +1490,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
           if (definition.execution === 'staged' && !binding) throw new StoreError(503, 'UNAVAILABLE', 'StagedActionNotRegistered');
           return reply(await writeback.submit(executionContext, execute));
         }
+        if (key) return await runKeyedAction(env.FOUNDRY_SCENARIO_REVISIONS, mainRevisionName(ontology.rid), key, execute);
         return await execute();
       }
-      const result = await scenarios.update(scenarioRid, async basis => {
+      const updateScenario = async (claim?: ActionClaim) => reply(await scenarios.update(scenarioRid, async basis => {
         const scope = await scenarioCarScope(scenarioRid, query.branch, env, basis, loadSnapshot);
         const { output, edits, linkEdits } = await plan(scope);
         if (!edits.length && !linkEdits.length) return { output };
@@ -1498,8 +1503,12 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
             linkEdits: mergeCarLinkEdits(commitBasis(scope, basis, edits).linkEdits ?? [], linkEdits),
           },
         };
-      });
-      return reply(result);
+      }, claim));
+      if (!key) return await updateScenario();
+      // Check ownership, visibility and branch before disclosing any previous attempt.
+      const basis = await scenarios.get(scenarioRid);
+      await scenarioCarScope(scenarioRid, query.branch, env, basis, loadSnapshot);
+      return await runKeyedAction(env.FOUNDRY_SCENARIO_REVISIONS, scenarioRid, key, updateScenario);
     } catch (failure) {
       if (!(failure instanceof StoreError)) throw failure;
       return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
@@ -2080,6 +2089,7 @@ async function runWorkerStagedAction({ binding, bindings, operationId, body, ini
   const baseUrl = new URL(request.url).origin;
   const basisCid = initialScope.snapshot.basisCid;
   const readCap = 32 * 1024;
+  const nestedKeys = new ActionKeys();
   const actionFor = name => bindings.find(candidate => candidate.actionType === name);
   const rejectScenarioMerge = () => {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'StagedActionScopeUnsupported');
@@ -2171,26 +2181,35 @@ async function runWorkerStagedAction({ binding, bindings, operationId, body, ini
         url.searchParams.delete('transactionId');
         if (route === 'actions') {
           if (source.method !== 'POST' || tail.length) throw transactionNotFound();
-          if (!supportsReadQuery(url)) return unsupportedQuery();
+          if (!supportsReadQuery(url, operation === 'applyWithOverrides' ? ['idempotencyKey'] : [])) return unsupportedQuery();
           if (!['apply', 'applyWithOverrides'].includes(operation) || !registered.invokeActions?.includes(name)
               || name === importCarAction.apiName) {
             return error(403, 'PERMISSION_DENIED', 'TransactionActionNotPermitted', {}, { actionType: name });
           }
           const { body: input } = actionRequest(operation, await readBoundedJson(source, readCapped, readCap));
-          const nested = actionFor(name);
-          if (nested) {
-            const { context } = await currentView();
-            const { output, values } = await validateRegistered(context, nested, input);
-            if (output.validation?.result !== 'VALID' || input.options?.mode === 'VALIDATE_ONLY') return reply(output);
-            return reply({ ...output, returnValue: await invoke(nested, values) });
+          const key = await actionKeyFor(url, operation, input.options?.mode === 'VALIDATE_ONLY', [transaction.id, name]);
+          const claim = key && nestedKeys.reserve(key);
+          try {
+            const nested = actionFor(name);
+            let output;
+            if (nested) {
+              const { context } = await currentView();
+              const checked = await validateRegistered(context, nested, input);
+              output = checked.output;
+              if (output.validation?.result !== 'VALID' || input.options?.mode === 'VALIDATE_ONLY') return reply(output);
+              output = { ...output, returnValue: await invoke(nested, checked.values) };
+            } else {
+              await stageRequest(async context => {
+                const plan = await validate(context, name, input, registered);
+                output = plan.output;
+                return [...plan.edits, ...plan.linkEdits];
+              }, () => active);
+            }
+            if (claim && output.validation?.result === 'VALID') nestedKeys.complete(claim);
+            return reply(output);
+          } finally {
+            if (claim) nestedKeys.release(claim);
           }
-          let output;
-          await stageRequest(async context => {
-            const plan = await validate(context, name, input, registered);
-            output = plan.output;
-            return [...plan.edits, ...plan.linkEdits];
-          }, () => active);
-          return reply(output);
         }
         if (!['objects', 'objectSets', 'objectTypes', 'interfaceTypes', 'actionTypes', 'queries', 'queryTypes'].includes(route)
             || (route === 'objectSets' && !objectSetRead(['objectSets', name]))) throw transactionNotFound();

@@ -1,3 +1,4 @@
+import { ActionKeys, type ActionClaim } from './action-idempotency.mts';
 import { admitAction, finishAction, interruptActions, type ActionReceipt } from './action-receipts.mts';
 import { cipherChannel } from './cipher-text.mts';
 import { geotimeReference, isSeriesId } from './time-series.mts';
@@ -184,6 +185,7 @@ export class OntologyStore {
   #rows = new Map<string, Map<string, Row>>();
   #listeners = new Set<(changes: Change[], links: readonly PairEdit[]) => void>();
   #receipts: ActionReceipt[] = [];
+  readonly actionKeys = new ActionKeys();
   #journalLines = 0;
   #seq = 0;
   #pairs = new LinkPairs();
@@ -305,7 +307,8 @@ export class OntologyStore {
   }
 
   /** Apply edits atomically. Returns the changes, in order. */
-  commit(edits: GraphEdit[] | GraphPlan, { persist = true, writeSnapshot, validateOnly = false, operationId, linkChanges }: {
+  commit(edits: GraphEdit[] | GraphPlan, { persist = true, writeSnapshot, validateOnly = false, operationId, claim, linkChanges }: {
+    claim?: ActionClaim;
     operationId?: string;
     persist?: boolean;
     validateOnly?: boolean;
@@ -386,8 +389,9 @@ export class OntologyStore {
         }));
         writeSnapshot(objects, (pendingPairs ?? this.#pairs).rows());
       } else if (this.dir) {
-        this.#appendJournal(this.#seq + 1, journal, completed?.find(item => item.id === operationId));
+        this.#appendJournal(this.#seq + 1, journal, completed?.find(item => item.id === operationId), claim);
       }
+      if (claim) this.actionKeys.complete(claim);
       if (completed) this.#receipts = completed;
       this.#seq += 1;
       if (!writeSnapshot) this.#revisions.record(changes, this.#seq);
@@ -450,7 +454,7 @@ export class OntologyStore {
     const file = path.join(this.dir, 'objects.json');
     const temp = `${file}.${process.pid}.tmp`;
     writeFileSync(temp, JSON.stringify({ ontology: this.model.id, source: this.model.source?.sha256 ?? null, seq: this.#seq, objects: this.snapshotData(),
-      objectRevisions: this.#revisions.snapshot(),
+      objectRevisions: this.#revisions.snapshot(), actionKeys: this.actionKeys.snapshot(),
       ...(this.model.links.some(link => link.pairSide) ? { linkPairs: this.linkPairs() } : {}),
       ...(this.#receipts.length ? { actionReceipts: this.#receipts } : {}) }));
     renameSync(temp, file);
@@ -482,6 +486,7 @@ export class OntologyStore {
     }
     this.#restorePairs(saved.linkPairs ?? []);
     this.#receipts = saved.actionReceipts ?? [];
+    this.actionKeys.restore(saved.actionKeys);
     const legacy = typeof saved.seq !== 'number';
     this.#seq = legacy ? 0 : saved.seq;
     this.#revisions.restore(saved.objectRevisions, this.#seq);
@@ -506,6 +511,7 @@ export class OntologyStore {
           if (!legacy && entry.seq <= saved.seq) { rewrite = true; continue; } // already in the snapshot
           if (entry.seq !== this.#seq + 1) throw new Error(`${journal}: sequence gap, expected ${this.#seq + 1} but found ${entry.seq}`);
         }
+        if (entry.claim !== undefined) this.actionKeys.restore([entry.claim]);
         if (entry.receipt) {
           const { id, status, started } = entry.receipt;
           const next = status === 'running' ? admitAction(this.#receipts, id, started)
@@ -528,9 +534,9 @@ export class OntologyStore {
     return true;
   }
 
-  #appendJournal(seq: number, edits: GraphEdit[], receipt?: ActionReceipt): void {
+  #appendJournal(seq: number, edits: GraphEdit[], receipt?: ActionReceipt, claim?: ActionClaim): void {
     mkdirSync(this.dir!, { recursive: true });
-    appendFileSync(path.join(this.dir!, 'edits.jsonl'), JSON.stringify({ seq, at: new Date().toISOString(), edits, receipt }) + '\n');
+    appendFileSync(path.join(this.dir!, 'edits.jsonl'), JSON.stringify({ seq, at: new Date().toISOString(), edits, receipt, claim }) + '\n');
     this.#journalLines += 1;
     if (this.#journalLines >= JOURNAL_COMPACT_LINES) queueMicrotask(() => this.snapshot());
   }

@@ -1,3 +1,4 @@
+import type { ActionClaim } from '../../src/osdk/action-idempotency.mts';
 import { base64url, CompactEncrypt, compactDecrypt } from 'jose';
 import type { EvalContext } from '../../src/osdk/query.mts';
 import type { MainPublicationState } from './foundry-publication.mts';
@@ -151,7 +152,7 @@ export function workerMainWriteback(
       return { operationId };
     },
 
-    async commit(saved: MainRevision, edits: Edit[], changes: Change[], linkEdits: CarLinkEdit[], operationId?: string): Promise<void> {
+    async commit(saved: MainRevision, edits: Edit[], changes: Change[], linkEdits: CarLinkEdit[], operationId?: string | ActionClaim): Promise<void> {
       if (!revisions) throw unavailable();
       const revision = crypto.randomUUID();
       const nextLinks = linkEdits.length

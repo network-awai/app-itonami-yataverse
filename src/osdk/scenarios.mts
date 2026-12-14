@@ -1,3 +1,4 @@
+import type { ActionClaim } from './action-idempotency.mts';
 import { LinkPairs, visiblePairs, type GraphEdit, type GraphPlan, type LinkPair, type PairEdit } from './link-pairs.mts';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -100,6 +101,7 @@ export class OntologyScenarios {
       const baseLinks = store.linkPairs();
       const base = store.snapshotData();
       store.replaceAll(saved.objects, saved.links);
+      store.actionKeys.restore(saved.actionKeys);
       const { rid, branch, expiresAt, schema } = saved;
       this.#entries.set(rid, { rid, owner, store, branch, expiresAt, schema, base, baseLinks, baseSeq: saved.baseSeq, revision: saved.revision ?? randomUUID() });
     }
@@ -112,19 +114,20 @@ export class OntologyScenarios {
   }
 
   #write(scenario: Scenario, base: Rows, objects: Rows, revision: string, baseSeq: number | undefined,
-    baseLinks: LinkPair[], links: LinkPair[]): void {
+    baseLinks: LinkPair[], links: LinkPair[], claim?: ActionClaim): void {
     this.#files?.write({
       version: 1, rid: scenario.rid, ontologyId: scenario.owner.model.id, ontologyRid: scenario.owner.model.rid,
+      actionKeys: scenario.store.actionKeys.snapshot(claim),
       schema: scenario.schema, branch: scenario.branch, expiresAt: scenario.expiresAt, base, objects, baseSeq, revision,
       ...(baseLinks.length || links.length ? { baseLinks, links } : {}),
     });
   }
 
-  commit(scenario: Scenario, edits: GraphEdit[] | GraphPlan, linkChanges?: PairEdit[]): Change[] {
+  commit(scenario: Scenario, edits: GraphEdit[] | GraphPlan, linkChanges?: PairEdit[], claim?: ActionClaim): Change[] {
     const revision = randomUUID();
     const writeSnapshot = this.#files && ((objects: Rows, links: LinkPair[]) =>
-      this.#write(scenario, scenario.base, objects, revision, scenario.baseSeq, scenario.baseLinks, links));
-    const changes = scenario.store.commit(edits, { writeSnapshot, linkChanges });
+      this.#write(scenario, scenario.base, objects, revision, scenario.baseSeq, scenario.baseLinks, links, claim));
+    const changes = scenario.store.commit(edits, { writeSnapshot, linkChanges, claim });
     scenario.revision = revision;
     return changes;
   }
