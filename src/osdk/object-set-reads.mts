@@ -79,10 +79,14 @@ export type OrderedHits = Iterable<Hit> & {
   range(start: number, end: number): Iterable<Hit>;
   slice(start: number, end: number): Hit[];
 };
-type PageInput = Omit<ObjectSetResult, 'hits'> & { hits: Hit[] | OrderedHits };
+type PageInput = Omit<ObjectSetResult, 'hits'> & {
+  hits: Hit[] | OrderedHits;
+  /** Validated per-implementation selection for the direct /interfaces endpoints. */
+  concreteFields?: ReadonlyMap<string, readonly string[]>;
+};
 
 export function loadObjectsPage(
-  model: OntologyModel, { types, hits, scope, includeAllBaseObjectProperties, derivedProperties, hasRelevance }: PageInput,
+  model: OntologyModel, { types, hits, scope, includeAllBaseObjectProperties, derivedProperties, hasRelevance, concreteFields }: PageInput,
   body: Json, pagination: ObjectSetPagination, operation: ObjectSetPage, materialize = false, lookupMarkings?: PropertyMarkingLookup, snapshot?: { maxBytes: number; stream: boolean; verifiedFactBytes?: number },
 ): Json & { data: Json[] } {
   const carriesPropertySecurities = operation === 'loadObjects' || operation === 'loadObjectsMultipleObjectTypes';
@@ -134,6 +138,12 @@ export function loadObjectsPage(
     ? sorted.slice(range.offset, range.end) : sorted.range(range.offset, range.end);
   const excludeRid = body.excludeRid === true;
   const project = (hit: Hit, indices?: Map<string, number>): Json => {
+    if (concreteFields) {
+      const fields = concreteFields.get(hit.type);
+      if (!fields?.length) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidSearchProjection');
+      const object = wireObject(model, hit.type, hit.row, [...fields], excludeRid);
+      return Object.fromEntries(Object.entries(object).filter(([, value]) => value != null));
+    }
     const { select, apply } = projections.get(hit.type)!;
     const derived = hit.derived && Object.fromEntries(Object.entries(hit.derived).filter(([name]) => !select || select.includes(name)));
     if (derived && derivedProperties) {

@@ -31,6 +31,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { interfaceReadRoute, interfaceRequest, readInterfaceObjects } from './interface-reads.mts';
 import { interfaceMetadata, runtimeInterfaceMetadata, interfaceScopes, requireInterface, requireInterfaceLink, type InterfaceDeclaration, type InterfaceScope } from './interface-sets.mts';
 import { projectResident, type ActionTypeModel, type OntologyModel, type ResidentActionMode } from './model.mts';
 import { OntologyStore, StoreError, pkKey, type Change, type PrimaryKey, type Row, type Rows } from './store.mts';
@@ -756,6 +757,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       try { return decodeURIComponent(part); } catch { throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidPath'); }
     });
     const method = request.method ?? 'GET';
+    const interfaceRead = interfaceReadRoute(url.pathname);
     const actionMetadata = parts[0] === 'ontologies' ? actionMetadataRoute(parts.slice(2), method) : undefined;
     const queryCatalog = parts[0] === 'ontologies' ? queryTypeCatalogRoute(parts.slice(2), method) : undefined;
     const bulkLinks = method === 'POST' && parts.length === 5 && parts[0] === 'ontologies'
@@ -880,7 +882,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       (method === 'GET' && (parts.length === 4 || parts.length === 5
         || (parts[5] === 'links' && (parts.length === 7 || parts.length === 8))))
       || (method === 'POST' && parts.length === 5 && ['search', 'aggregate', 'count', 'loadLinks'].includes(parts[4])));
-    if (branchQuery && !scenarioQuery && !timeSeries && !directObjectRead && !objectSetRead && !metadataOrQueryBranch && !asyncAction && !keyedMain) {
+    if (branchQuery && !scenarioQuery && !timeSeries && !directObjectRead && !interfaceRead && !objectSetRead && !metadataOrQueryBranch && !asyncAction && !keyedMain) {
       throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'branch' });
     }
 
@@ -1315,6 +1317,18 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         }
         throw err;
       }
+    }
+    if (interfaceRead) {
+      if (interfaceRead.method !== method) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+      const body = interfaceRequest(interfaceRead, url, post ? await readJson(request) : undefined);
+      const context = readContext();
+      const scope = [pagePath, branchQuery, model.rid, options.profile];
+      const load = (materialize: boolean) => readInterfaceObjects(interfaceRead, body, model, context, scope, materialize);
+      if (!wantsSnapshotPage(body)) return [200, load(false)];
+      return [200, await readSnapshotPage({
+        body, scope, now: Date.now, store: snapshotPages,
+        materialize: () => ({ result: load(true) as Json & { data: Json[] }, cids: [] }),
+      })];
     }
     if (collection === 'objects' && a !== undefined) {
       const type = typeIn(view, store, a);

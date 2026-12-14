@@ -12,6 +12,7 @@ import { once } from 'node:events';
 import test from 'node:test';
 import WebSocket from 'ws';
 import { createClient, createPlatformClient, createScenario } from '@osdk/client';
+import { OntologyInterfaces as DirectInterfaces } from 'osdk-ontologies-293';
 import * as OntologyInterface from '@osdk/foundry.ontologies/OntologyInterface';
 import { OntologyObjectSets } from '@osdk/foundry.ontologies';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
@@ -37,6 +38,51 @@ const rows = {
   ProbeItem: [{ itemId: 'i', label: 'Item', weight: 1 }],
   ProbeParent: [{ parentId: 'p', label: 'Parent' }],
 };
+
+test('direct interface reads bind snapshots to projections and branches across heterogeneous implementations', async t => {
+  const token = randomBytes(32).toString('base64url');
+  const model = deleteProbe();
+  const server = await startOsdkServer({
+    models: [model], token, seed: false, interfaces: declarations,
+    branches: { beta: { modifies: [{ objectType: 'ProbeItem', primaryKey: 'i', properties: { label: 'Changed' } }] } },
+  });
+  t.after(() => server.close());
+  const store = server.stores.get(model.id)!;
+  store.replaceAll(rows);
+  const platform = createPlatformClient(server.url, async () => token);
+  const list = (options: Parameters<typeof DirectInterfaces.listObjectsForInterface>[3]) =>
+    DirectInterfaces.listObjectsForInterface(platform, model.rid, 'Component', options);
+  const preview = { preview: true };
+  const projection = {
+    selectedInterfacePropertyTypes: ['quantity'], selectedSharedPropertyTypes: [], selectedObjectTypes: [],
+    otherInterfaceTypes: [], augmentedProperties: {}, augmentedSharedPropertyTypes: {}, augmentedInterfacePropertyTypes: {},
+    orderBy: { fields: [{ field: 'name', direction: 'asc' }] },
+  };
+  const found = await DirectInterfaces.search(platform, model.rid, 'Component', projection, preview);
+  assert.deepEqual(found.data.map(row => [row.__apiName, row.weight, row.label, row.__primaryKey]),
+    [['ProbeItem', 1, undefined, 'i'], ['ProbeParent', undefined, undefined, 'p']]);
+  const augmented = await DirectInterfaces.search(platform, model.rid, 'Component',
+    { ...projection, augmentedProperties: { ProbeParent: ['label'] } }, { ...preview, branch: 'beta' });
+  assert.deepEqual(augmented.data.map(row => row.label), [undefined, 'Parent']);
+  const overlay = await list({ ...preview, select: ['name'], branch: 'beta', orderBy: 'p.name' });
+  assert.deepEqual(overlay.data.map(row => row.label), ['Changed', 'Parent']);
+  const base = { ...preview, select: ['name'], orderBy: 'p.name', pageSize: 1, snapshot: true };
+  const first = await list(base);
+  assert.ok(first.nextPageToken?.startsWith('ys1.'));
+  store.replaceAll({ ...rows, ProbeParent: [{ parentId: 'p', label: 'Updated' }] });
+  const continued = { ...base, pageToken: first.nextPageToken };
+  assert.equal((await list(continued)).data[0].label, 'Parent');
+  await assert.rejects(list({ ...continued, branch: 'beta' }), { statusCode: 400, errorName: 'InvalidPageToken' });
+  await assert.rejects(list({ ...continued, select: ['quantity'] }), { statusCode: 400, errorName: 'InvalidPageToken' });
+  await assert.rejects(list({ ...base, orderBy: 'name:random' }), { statusCode: 400, errorName: 'UnsupportedSearchOrdering' });
+  await assert.rejects(list({ ...base, pageSize: 0 }), { statusCode: 400, errorName: 'InvalidPageSize' });
+  await assert.rejects(DirectInterfaces.aggregate(platform, model.rid, 'Component',
+    { aggregation: [{ type: 'sum', field: 'weight' }], groupBy: [] }, preview),
+  { statusCode: 400, errorName: 'PropertyNotFound' });
+  await assert.rejects(DirectInterfaces.search(platform, model.rid, 'Component',
+    { ...projection, augmentedProperties: { ProbeItem: ['unavailable'] } }, preview),
+  { statusCode: 400, errorName: 'PropertiesNotFound' });
+});
 
 test('official OSDK reads and casts Interface sets and the Platform SDK queries them as SQL providers', async (t) => {
   const token = randomBytes(32).toString('base64url');

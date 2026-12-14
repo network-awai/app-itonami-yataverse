@@ -393,7 +393,7 @@ function requiresFilterTypeValidation(where: Json | undefined, depth = 0): boole
     || isGeoFilter(where.type) || where.fuzzy === true || where.analyzerSelection === 'PHONETIC_ANALYZER';
 }
 
-function followInterfaceLink(source: ObjectSetResult, ctx: EvalContext, apiName: string): ObjectSetResult {
+export function followInterfaceLink(source: ObjectSetResult, ctx: EvalContext, apiName: string): ObjectSetResult {
   if (!source.scope) throw bad('UnsupportedObjectSet', { interfaceLink: apiName });
   const definition = requireInterfaceLink(source.scope, apiName);
   const target = definition.linkedEntityApiName;

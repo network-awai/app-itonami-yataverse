@@ -1778,6 +1778,33 @@ test('official OSDK reads and aggregates Interface Object Sets from the approved
     createClient('https://yataverse.com', rid, async () => bearer, undefined, fetcher(nextBindings));
   const platform = (credential = bearer) => createPlatformClient('https://yataverse.com', async () => credential, undefined, fetcher());
 
+  const direct = { preview: true, select: ['label'], orderBy: 'p.label:asc' };
+  const listDirect = await OntologyInterface.listObjectsForInterface(platform(), rid, 'NamedPart', direct);
+  assert.equal(listDirect.totalCount, '2');
+  assert.deepEqual(listDirect.data.map(row => [row.__apiName, row.label ?? row.display, row.detail, row.rating, row.rank]),
+    [['Device', 'Alpha', undefined, undefined, undefined], ['Component', 'Beta', undefined, undefined, undefined]]);
+  const requested = {
+    selectedInterfacePropertyTypes: ['label'], selectedSharedPropertyTypes: [], selectedObjectTypes: [],
+    otherInterfaceTypes: [], augmentedProperties: { Device: ['detail'] },
+    augmentedSharedPropertyTypes: {}, augmentedInterfacePropertyTypes: {},
+  };
+  const matchDirect = await OntologyInterface.search(platform(), rid, 'NamedPart',
+    { ...requested, where: { type: 'lt', field: 'score', value: 5 } }, { preview: true });
+  assert.equal(matchDirect.totalCount, '1');
+  assert.deepEqual(matchDirect.data.map(row => [row.__primaryKey, row.display, row.detail, row.rating]),
+    [['a', 'Alpha', 'Device-only property', undefined]]);
+  const sumDirect = await OntologyInterface.aggregate(platform(), rid, 'NamedPart',
+    { aggregation: [{ type: 'sum', field: 'score', name: 'total' }], groupBy: [] }, { preview: true });
+  assert.equal(Number(sumDirect.data[0].metrics[0].value), 10);
+  await assert.rejects(OntologyInterface.search(platform(), rid, 'NamedPart', {
+    ...requested, where: { type: 'eq', field: 'detail', value: 'Device-only property' },
+  }, { preview: true }), { statusCode: 400 });
+  await assert.rejects(OntologyInterface.listObjectsForInterface(platform(await token({ scope: 'api:functions-read' })),
+    rid, 'NamedPart', direct), { statusCode: 403 });
+  await assert.rejects(OntologyInterface.listObjectsForInterface(platform(), rid, 'NamedPart', { ...direct, branch: 'missing' }),
+    { statusCode: 404, errorName: 'OntologyBranchNotFound' });
+  const anonymous = await fetcher()('https://yataverse.com/api/v2/ontologies/' + rid + '/interfaces/NamedPart');
+  assert.equal(anonymous.status, 401);
   const metadata = await OntologyInterface.get(platform(), rid, namedPart.apiName, { preview: true, sdkVersion: '1.0.0' });
   assert.deepEqual(metadata.implementedByObjectTypes.sort(), ['Component', 'Device']);
   assert.deepEqual(Object.keys(metadata.allPropertiesV2).sort(), ['identifier', 'label', 'score']);
@@ -1834,6 +1861,15 @@ test('official OSDK reads and aggregates Interface Object Sets from the approved
     error => error.errorName === 'AggregationAccuracyNotSupported');
 
   assert.ok(store.log.every(entry => entry.method !== 'PUT'));
+  const snap = { ...direct, pageSize: 1, snapshot: true, orderBy: 'p.label:desc' };
+  const startDirect = await OntologyInterface.listObjectsForInterface(platform(), rid, 'NamedPart', snap);
+  assert.ok(startDirect.nextPageToken?.startsWith('ys1.'));
+  const changed = createPlatformClient('https://yataverse.com', async () => bearer, undefined, fetcher(replacementBindings));
+  const endDirect = await OntologyInterface.listObjectsForInterface(changed, rid, 'NamedPart',
+    { ...snap, pageToken: startDirect.nextPageToken });
+  assert.equal(endDirect.data[0].display, 'Alpha');
+  await assert.rejects(OntologyInterface.listObjectsForInterface(changed, rid, 'NamedPart',
+    { ...snap, pageToken: startDirect.nextPageToken, excludeRid: true }), { statusCode: 400, errorName: 'InvalidPageToken' });
   const writer = platform(await token({ scope: 'api:ontologies-read api:ontologies-write' }));
   const { objectSetRid } = await OntologyObjectSets.createTemporary(writer, rid, { objectSet: definition }, { preview: true });
   const saved = await OntologyObjectSets.loadObjectsOrInterfaces(platform(), rid, {

@@ -66,7 +66,7 @@ function directStaticLoad(set: unknown): set is { type: 'static'; objects: strin
     && set.objects.length <= MAX_PAGE_SIZE && set.objects.every((id: unknown) => typeof id === 'string');
 }
 
-async function readObjectSetJson(request: Request, readBody: ReadBody, mode?: 'bulkLinks' | 'load'): Promise<unknown> {
+export async function readObjectSetJson(request: Request, readBody: ReadBody, mode?: 'bulkLinks' | 'load'): Promise<unknown> {
   const limit = mode ? bulkBytes : objectSetBytes;
   const bytes = await readBody(request, limit);
   if (!bytes) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');

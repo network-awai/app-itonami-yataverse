@@ -5,7 +5,7 @@ import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createPlatformClient } from '@osdk/client';
-import { OntologiesV2 as Ontologies293, ObjectTypesV2 as ObjectTypes293 } from 'osdk-ontologies-293';
+import { OntologiesV2 as Ontologies293, ObjectTypesV2 as ObjectTypes293, OntologyInterfaces as Interfaces293 } from 'osdk-ontologies-293';
 import { generateClientSdkVersionTwoPointZero } from '@osdk/generator';
 import { build } from 'esbuild';
 import { validateIr } from '../../src/osdk/acceptance.mts';
@@ -103,6 +103,53 @@ export async function assertLinkActions(url: string, rid: string, token: string,
   const metadata = await response.json();
   for (const name of [employee, task]) assert.equal(metadata.objectTypes[name].objectType.titleProperty, 'label');
   const platform293 = createPlatformClient(url, async () => token, undefined, fetcher);
+  const preview = { preview: true };
+  const list = await Interfaces293.listObjectsForInterface(platform293, rid, work,
+    { ...preview, select: ['title'], orderBy: 'properties.title:asc', pageSize: 2, excludeRid: true });
+  assert.equal(list.totalCount, '3');
+  assert.ok(list.nextPageToken);
+  assert.deepEqual(list.data.map(row => [row.__apiName, row.label, row.__rid, row.employeeId]),
+    [[task, 'First', undefined, undefined], [task, 'Second', undefined, undefined]]);
+  const next = await Interfaces293.listObjectsForInterface(platform293, rid, work,
+    { ...preview, select: ['title'], orderBy: 'properties.title:asc', pageSize: 2, excludeRid: true, pageToken: list.nextPageToken });
+  assert.deepEqual(next.data.map(row => row.label), ['Third']);
+  await assert.rejects(Interfaces293.listObjectsForInterface(platform293, rid, person,
+    { ...preview, select: ['title'], pageSize: 2, excludeRid: true, pageToken: list.nextPageToken }),
+  { statusCode: 400, errorName: 'InvalidPageToken' });
+  const projection = {
+    selectedInterfacePropertyTypes: ['title'], selectedSharedPropertyTypes: [], selectedObjectTypes: [task],
+    otherInterfaceTypes: [], augmentedProperties: {}, augmentedSharedPropertyTypes: {}, augmentedInterfacePropertyTypes: {},
+  };
+  const match = { type: 'eq' as const, field: 'title', value: 'First' };
+  const found = await Interfaces293.search(platform293, rid, work, { ...projection, where: match }, preview);
+  assert.equal(found.totalCount, '1');
+  assert.equal(found.data[0].label, 'First');
+  assert.equal(found.data[0].employeeId, undefined);
+  assert.ok(found.data[0].__rid);
+  const count = await Interfaces293.aggregate(platform293, rid, work, {
+    aggregation: [{ type: 'count', name: 'total' }], groupBy: [], where: match,
+  }, preview);
+  assert.equal(count.accuracy, 'ACCURATE');
+  assert.equal(Number(count.data[0].metrics[0].value), 1);
+  const linked = await Interfaces293.listInterfaceLinkedObjects(platform293, rid, person, employee, String(e1), forward,
+    { ...preview, select: ['title'], orderBy: 'p.title:desc', pageSize: 1 });
+  assert.equal(Object.hasOwn(linked, 'totalCount'), false);
+  assert.deepEqual(linked.data.map(row => row.label), ['Second']);
+  assert.ok(linked.nextPageToken);
+  const last = await Interfaces293.listInterfaceLinkedObjects(platform293, rid, person, employee, String(e1), forward,
+    { ...preview, select: ['title'], orderBy: 'p.title:desc', pageSize: 1, pageToken: linked.nextPageToken });
+  assert.deepEqual(last.data.map(row => row.label), ['First']);
+  const reversePage = await Interfaces293.listInterfaceLinkedObjects(platform293, rid, work, task, String(t3), reverse,
+    { ...preview, select: ['title'] });
+  assert.deepEqual(reversePage.data.map(row => row.label), ['Sam']);
+  await assert.rejects(Interfaces293.listInterfaceLinkedObjects(platform293, rid, person, task, String(t1), forward,
+    { ...preview, select: [] }), { statusCode: 404, errorName: 'ObjectTypeNotFound' });
+  await assert.rejects(Interfaces293.listInterfaceLinkedObjects(platform293, rid, person, employee, String(e1), 'missing',
+    { ...preview, select: [] }), { statusCode: 404, errorName: 'InterfaceLinkTypeNotFound' });
+  await assert.rejects(Interfaces293.search(platform293, rid, work, { ...projection, selectedObjectTypes: [employee] }, preview),
+    { statusCode: 404, errorName: 'ObjectTypeNotFound' });
+  await assert.rejects(Interfaces293.listObjectsForInterface(platform293, rid, work, { ...preview, select: ['employeeId'] }),
+    { statusCode: 400, errorName: 'PropertiesNotFound' });
   const selected293 = await Ontologies293.loadMetadata(platform293, rid, {
     objectTypes: [employee, task], interfaceTypes: [], linkTypes: ['tasks', 'assignee'], actionTypes: [], queryTypes: [],
   }, { preview: true });
