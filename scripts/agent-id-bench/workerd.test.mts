@@ -120,6 +120,27 @@ import {
   WIDGET_SET_RID,
 } from '../../test/foundry/third-party-apps-lm-widgets.mts';
 import {
+  assertMediaTransformsLlmProxyClients,
+  buildLlmProxyRoutesForSubjects,
+  buildMediaTransformFixtureItems,
+  mediaReferenceFor,
+  PARITY_MEDIA_SET_RID,
+  PARITY_ONTOLOGY_RID,
+  PARITY_PNG_ITEM_RID,
+  PROXY_ATTRIBUTION_RID,
+  PROXY_CHAT_MODEL,
+  PROXY_CLIENT_ID,
+  PROXY_EMBEDDING_MODEL,
+  PROXY_ISSUER,
+  PROXY_UPSTREAM_BEARER,
+} from '../../test/foundry/media-transforms-llm-proxy.mts';
+import {
+  CHAT_COMPLETIONS_PATH,
+  EMBEDDINGS_PATH,
+  LMS_EXECUTE_SCOPE,
+  createDeterministicOpenAiProxyBackend,
+} from '../../src/osdk/llm-openai-proxy.mts';
+import {
   ASYNC_SQL_LAB_BRANCH,
   ASYNC_SQL_MEASUREMENT_ROWS,
   assertAsyncSqlClients,
@@ -2622,6 +2643,288 @@ test('Admin v2 Enrollments/AuthProviders/RoleAssignments/Hosts/ExpirationPolicy/
   }
 
   assert.equal(outboundCalls, 0);
+});
+
+test('Media Transforms (3) + LLM OpenAI Proxy (2) parity across 3 official OSDK versions on workerd with zero egress', { timeout: 60000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const base = 'https://yataverse.com';
+  const scope = `api:mediasets-read api:mediasets-transform api:ontologies-read ${LMS_EXECUTE_SCOPE}`;
+  const jwks = JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'media-llm-proxy-parity' }] });
+  const items = await buildMediaTransformFixtureItems();
+  const snapshot = buildOntologySnapshot({
+    id: 'media-llm-parity',
+    objectTypes: [{ id: 'Asset', key: ['id'], attributes: { id: 'string', media: 'mediaReference' } }],
+    connectors: [{ id: 'assets', objectType: 'Asset' }],
+    facts: items.map((item, idx) => ({
+      connectorId: 'assets',
+      id: `asset-${idx}`,
+      media: mediaReferenceFor(item.mediaItemRid, item.mediaType),
+    })),
+    mediaItems: items,
+  });
+  let unexpectedOutbound = 0;
+
+  await assertMediaTransformsLlmProxyClients(t, async version => {
+    const subject = `media-llm-parity-${version}`;
+    const { chatRoutes, embeddingRoutes } = buildLlmProxyRoutesForSubjects([subject]);
+    const backend = createDeterministicOpenAiProxyBackend();
+    const b2 = fakeB2();
+    for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+    const baseOutbound = b2.outbound;
+    const { mf } = await start(
+      {
+        FOUNDRY_ONTOLOGY_RID: PARITY_ONTOLOGY_RID,
+        FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+        FOUNDRY_MEDIA_TRANSFORM_KEY: randomBytes(32).toString('base64url'),
+        FOUNDRY_OAUTH_JWKS: jwks,
+        FOUNDRY_LMS_ROUTES: JSON.stringify(chatRoutes),
+        FOUNDRY_LMS_UPSTREAM_BEARER: PROXY_UPSTREAM_BEARER,
+        FOUNDRY_LMS_EMBEDDING_ROUTES: JSON.stringify(embeddingRoutes),
+        FOUNDRY_LMS_EMBEDDING_UPSTREAM_BEARER: PROXY_UPSTREAM_BEARER,
+      },
+      {
+        ...b2,
+        outbound: async req => {
+          const host = new URL(req.url).host;
+          if (host !== 's3.us-west-004.backblazeb2.com') {
+            unexpectedOutbound++;
+            throw new Error('Unexpected external egress during offline Media Transforms + LLM Proxy test: ' + req.url);
+          }
+          return baseOutbound(req);
+        },
+      },
+      undefined,
+      false,
+      undefined,
+      {
+        FOUNDRY_LMS_UPSTREAM: async req =>
+          backend.chat.fetch(req.url, { method: req.method, headers: req.headers, body: await req.text() }),
+        FOUNDRY_LMS_EMBEDDING_UPSTREAM: async req =>
+          backend.embeddings.fetch(req.url, { method: req.method, headers: req.headers, body: await req.text() }),
+      },
+    );
+    const token = await new SignJWT({ scope, client_id: PROXY_CLIENT_ID })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'media-llm-proxy-parity' })
+      .setIssuer(PROXY_ISSUER)
+      .setAudience(base)
+      .setSubject(subject)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+    return {
+      base,
+      token,
+      ontologyRid: PARITY_ONTOLOGY_RID,
+      transport: async (input, init) => {
+        const request = new Request(input, init);
+        const body = request.method === 'GET' || request.method === 'HEAD'
+          ? undefined
+          : new Uint8Array(await request.arrayBuffer());
+        const res = await mf.dispatchFetch(request.url, {
+          method: request.method,
+          headers: Object.fromEntries(request.headers),
+          ...(body !== undefined ? { body } : {}),
+        });
+        return new Response(await res.arrayBuffer(), {
+          status: res.status,
+          headers: Object.fromEntries(res.headers),
+        });
+      },
+      close: () => mf.dispose(),
+    };
+  });
+  assert.equal(unexpectedOutbound, 0);
+});
+
+test('Media Transforms (3) + LLM OpenAI Proxy (2) enforce OAuth scopes, ACLs, isolation, CORS and zero egress on workerd', { timeout: 30000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const base = 'https://yataverse.com';
+  const issue = (subject: string, scope: string, clientId = PROXY_CLIENT_ID) =>
+    new SignJWT({ scope, client_id: clientId })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'media-llm-sec' })
+      .setIssuer(PROXY_ISSUER)
+      .setAudience(base)
+      .setSubject(subject)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+
+  const items = await buildMediaTransformFixtureItems();
+  const snapshot = buildOntologySnapshot({
+    id: 'media-llm-sec',
+    objectTypes: [{ id: 'Asset', key: ['id'], attributes: { id: 'string', media: 'mediaReference' } }],
+    connectors: [{ id: 'assets', objectType: 'Asset' }],
+    facts: [{ connectorId: 'assets', id: 'png', media: mediaReferenceFor(PARITY_PNG_ITEM_RID, 'image/png') }],
+    mediaItems: [items[0]],
+  });
+  const { chatRoutes, embeddingRoutes } = buildLlmProxyRoutesForSubjects(['owner-a']);
+  const backend = createDeterministicOpenAiProxyBackend();
+  const b2 = fakeB2();
+  for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+  const baseOutbound = b2.outbound;
+  let unexpectedOutbound = 0;
+
+  const { mf } = await start(
+    {
+      FOUNDRY_ONTOLOGY_RID: PARITY_ONTOLOGY_RID,
+      FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+      FOUNDRY_MEDIA_TRANSFORM_KEY: randomBytes(32).toString('base64url'),
+      FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'media-llm-sec' }] }),
+      FOUNDRY_LMS_ROUTES: JSON.stringify(chatRoutes),
+      FOUNDRY_LMS_UPSTREAM_BEARER: PROXY_UPSTREAM_BEARER,
+      FOUNDRY_LMS_EMBEDDING_ROUTES: JSON.stringify(embeddingRoutes),
+      FOUNDRY_LMS_EMBEDDING_UPSTREAM_BEARER: PROXY_UPSTREAM_BEARER,
+    },
+    {
+      ...b2,
+      outbound: async req => {
+        if (new URL(req.url).host !== 's3.us-west-004.backblazeb2.com') {
+          unexpectedOutbound++;
+          throw new Error('Unexpected external egress: ' + req.url);
+        }
+        return baseOutbound(req);
+      },
+    },
+    undefined,
+    false,
+    undefined,
+    {
+      FOUNDRY_LMS_UPSTREAM: async req =>
+        backend.chat.fetch(req.url, { method: req.method, headers: req.headers, body: await req.text() }),
+      FOUNDRY_LMS_EMBEDDING_UPSTREAM: async req =>
+        backend.embeddings.fetch(req.url, { method: req.method, headers: req.headers, body: await req.text() }),
+    },
+  );
+  t.after(() => mf.dispose());
+
+  const ownerFull = await issue('owner-a', `api:mediasets-read api:mediasets-transform ${LMS_EXECUTE_SCOPE}`);
+  const ownerB = await issue('owner-b', `api:mediasets-read api:mediasets-transform ${LMS_EXECUTE_SCOPE}`);
+  const mediaReadOnly = await issue('owner-a', 'api:mediasets-read');
+  const mediaTransformOnly = await issue('owner-a', 'api:mediasets-transform');
+  const ontologyOnly = await issue('owner-a', 'api:ontologies-read');
+
+  const transformPath = `/api/v2/mediasets/${PARITY_MEDIA_SET_RID}/items/${PARITY_PNG_ITEM_RID}/transform?preview=true`;
+  const transformPayload = JSON.stringify({
+    transformation: { type: 'image', encoding: { type: 'png' }, operations: [{ type: 'grayscale' }] },
+  });
+
+  // 1. OAuth scope enforcement for Media Transforms (3 ops)
+  for (const bearer of [mediaReadOnly, mediaTransformOnly]) {
+    const denied = await mf.dispatchFetch(base + transformPath, {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' },
+      body: transformPayload,
+    });
+    assert.equal(denied.status, 403);
+    assert.equal((await denied.json()).errorName, 'TransformMediaItemPermissionDenied');
+  }
+
+  const started = await mf.dispatchFetch(base + transformPath, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + ownerFull, 'content-type': 'application/json' },
+    body: transformPayload,
+  });
+  assert.equal(started.status, 200);
+  const { jobId } = await started.json() as { jobId: string; status: string };
+
+  const statusPath = `/api/v2/mediasets/${PARITY_MEDIA_SET_RID}/items/${PARITY_PNG_ITEM_RID}/transformationJobs/${jobId}?preview=true`;
+  const resultPath = `/api/v2/mediasets/${PARITY_MEDIA_SET_RID}/items/${PARITY_PNG_ITEM_RID}/transformationJobs/${jobId}/result?preview=true`;
+
+  const statusDenied = await mf.dispatchFetch(base + statusPath, {
+    headers: { authorization: 'Bearer ' + mediaReadOnly },
+  });
+  assert.equal(statusDenied.status, 403);
+  assert.equal((await statusDenied.json()).errorName, 'GetTransformationJobStatusPermissionDenied');
+
+  const resultDenied = await mf.dispatchFetch(base + resultPath, {
+    headers: { authorization: 'Bearer ' + mediaReadOnly },
+  });
+  assert.equal(resultDenied.status, 403);
+  assert.equal((await resultDenied.json()).errorName, 'GetTransformationJobResultPermissionDenied');
+
+  // Existing job readable with transform-only scope for same owner
+  const transformOnlyStatus = await mf.dispatchFetch(base + statusPath, {
+    headers: { authorization: 'Bearer ' + mediaTransformOnly },
+  });
+  assert.equal(transformOnlyStatus.status, 200);
+
+  // 2. Cross-principal isolation: owner-b cannot inspect or download owner-a's job
+  for (const path of [statusPath, resultPath]) {
+    const isolated = await mf.dispatchFetch(base + path, {
+      headers: { authorization: 'Bearer ' + ownerB },
+    });
+    assert.equal(isolated.status, 404);
+    assert.equal((await isolated.json()).errorName, 'TransformationJobNotFound');
+  }
+
+  // 3. OAuth scope & ACL enforcement for LLM OpenAI Proxy (2 ops)
+  const chatNoScope = await mf.dispatchFetch(base + CHAT_COMPLETIONS_PATH, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + ontologyOnly, 'content-type': 'application/json' },
+    body: JSON.stringify({ model: PROXY_CHAT_MODEL, messages: [{ role: 'user', content: 'hi' }] }),
+  });
+  assert.equal(chatNoScope.status, 403);
+  assert.equal((await chatNoScope.json()).errorName, 'ChatCompletionPermissionDenied');
+  assert.match(chatNoScope.headers.get('www-authenticate') ?? '', /api:use-language-models-execute/);
+
+  const embedNoScope = await mf.dispatchFetch(base + EMBEDDINGS_PATH, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + ontologyOnly, 'content-type': 'application/json' },
+    body: JSON.stringify({ model: PROXY_EMBEDDING_MODEL, input: 'hi' }),
+  });
+  assert.equal(embedNoScope.status, 403);
+  assert.equal((await embedNoScope.json()).errorName, 'PermissionDenied');
+  assert.match(embedNoScope.headers.get('www-authenticate') ?? '', /api:use-language-models-execute/);
+
+  // Unlisted principal owner-b gets 404 LanguageModelNotFound on both proxy endpoints
+  const chatOther = await mf.dispatchFetch(base + CHAT_COMPLETIONS_PATH, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + ownerB, 'content-type': 'application/json' },
+    body: JSON.stringify({ model: PROXY_CHAT_MODEL, messages: [{ role: 'user', content: 'hi' }] }),
+  });
+  assert.equal(chatOther.status, 404);
+  assert.equal((await chatOther.json()).errorName, 'LanguageModelNotFound');
+
+  const embedOther = await mf.dispatchFetch(base + EMBEDDINGS_PATH, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + ownerB, 'content-type': 'application/json' },
+    body: JSON.stringify({ model: PROXY_EMBEDDING_MODEL, input: 'hi' }),
+  });
+  assert.equal(embedOther.status, 404);
+  assert.equal((await embedOther.json()).errorName, 'LanguageModelNotFound');
+
+  // 4. CORS preflight across all 5 paths
+  for (const [path, reqMethod, reqHeaders, expectedAllow] of [
+    [`/api/v2/mediasets/${PARITY_MEDIA_SET_RID}/items/${PARITY_PNG_ITEM_RID}/transform`, 'POST', 'authorization, content-type, token', 'GET, POST'],
+    [`/api/v2/mediasets/${PARITY_MEDIA_SET_RID}/items/${PARITY_PNG_ITEM_RID}/transformationJobs/${jobId}`, 'GET', 'authorization, token', 'GET, POST'],
+    [`/api/v2/mediasets/${PARITY_MEDIA_SET_RID}/items/${PARITY_PNG_ITEM_RID}/transformationJobs/${jobId}/result`, 'GET', 'authorization, token', 'GET, POST'],
+    [CHAT_COMPLETIONS_PATH, 'POST', 'authorization, content-type, attribution, traceparent, tracestate, x-palantir-session-id', 'POST'],
+    [EMBEDDINGS_PATH, 'POST', 'authorization, content-type, attribution, traceparent, tracestate, x-palantir-session-id', 'POST'],
+  ] as const) {
+    const preflight = await mf.dispatchFetch(base + path, {
+      method: 'OPTIONS',
+      headers: {
+        origin: 'http://localhost:5173',
+        'access-control-request-method': reqMethod,
+        'access-control-request-headers': reqHeaders,
+      },
+    });
+    assert.equal(preflight.status, 204, `OPTIONS ${path}`);
+    assert.equal(preflight.headers.get('access-control-allow-methods'), expectedAllow);
+  }
+
+  // Verify authorized attribution works on embeddings
+  const embedWithAttribution = await mf.dispatchFetch(base + EMBEDDINGS_PATH, {
+    method: 'POST',
+    headers: {
+      authorization: 'Bearer ' + ownerFull,
+      'content-type': 'application/json',
+      attribution: PROXY_ATTRIBUTION_RID,
+    },
+    body: JSON.stringify({ model: PROXY_EMBEDDING_MODEL, input: 'authorized' }),
+  });
+  assert.equal(embedWithAttribution.status, 200);
+  assert.equal(unexpectedOutbound, 0);
 });
 
 test('Datasets v2 Views enforce OAuth scopes, browser block, isolation and restart persistence on workerd', { timeout: 30000 }, async t => {

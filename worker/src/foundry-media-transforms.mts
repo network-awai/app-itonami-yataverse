@@ -2,6 +2,7 @@ import { base64url } from 'jose';
 import { sealedR2 } from './foundry-r2-envelope.mts';
 import { PDFDocument } from 'pdf-lib';
 import { isMediaType, type PublicMediaItem } from '../../src/osdk/media-references.mts';
+import { MEDIA_TRANSFORM_SCOPE, mediaTransformRoute, type MediaTransformRoute as Route } from '../../src/osdk/media-transforms.mts';
 import { requireStreamingQueryPreview } from '../../src/osdk/streaming-query.mts';
 import { StoreError } from '../../src/osdk/store.mts';
 import { audioWaveform, encodeDecodedAudio, isAudioType, transformAudio, WAV_CHANNEL_LIMIT, WAV_RATE_LIMIT,
@@ -21,8 +22,7 @@ import { convertVideoContainer, isVideoContainerFormat, type VideoChunk, type Vi
 import { detectVideoScenes, extractVideoFrame, sceneThresholds, type VideoSceneSensitivity } from './foundry-media-video.mts';
 import { workerMediaTransformJobs, type MediaTransformJobStorage } from './foundry-media-transform-jobs.mts';
 
-export const MEDIA_TRANSFORM_SCOPE = 'api:mediasets-transform';
-const transformPath = /^\/api\/v2\/mediasets\/([^/]+)\/items\/([^/]+)\/(?:transform|transformationJobs\/([^/]+)(?:\/(result))?)$/;
+export { MEDIA_TRANSFORM_SCOPE, mediaTransformRoute };
 const previewOnly = new Set(['preview']);
 const inputLimit = 20_000_000;
 const outputLimit = 4 * 1024 * 1024;
@@ -70,17 +70,11 @@ type MediaJob = {
   source: { mediaSetRid: string; mediaItemRid: string; digest: string };
   result?: { contentType: string; data: string };
 };
-type Route = { item: string[]; jobId?: string; result: boolean };
 type ReadBody = (body: Request | Response, cap: number) => Promise<Uint8Array<ArrayBuffer> | null>;
 
 const unavailable = () => new StoreError(503, 'UNAVAILABLE', 'MediaTransformationUnavailable');
 const invalid = (parameter: string) => new StoreError(400, 'INVALID_ARGUMENT', 'InvalidArgument', { parameter });
 const unsupported = () => new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedMediaTransformation');
-
-export function mediaTransformRoute(path: string): Route | undefined {
-  const match = transformPath.exec(path);
-  if (match) return { item: [match[1], match[2]], jobId: match[3], result: match[4] === 'result' };
-}
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);

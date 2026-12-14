@@ -63,6 +63,20 @@ import {
   type LanguageModelsConfig,
 } from './language-models.mts';
 import {
+  EMBEDDINGS_PATH,
+  isLmsPath,
+  LMS_REQUEST_HEADERS,
+  llmProxyAllowedMethods,
+  serveChatCompletion,
+  serveEmbeddings,
+  type LlmProxyConfig,
+} from './llm-openai-proxy.mts';
+import {
+  mediaTransformAllowedMethods,
+  mediaTransformPermissionErrorName,
+  mediaTransformRoute,
+} from './media-transforms.mts';
+import {
   adminUsersGroupsAllowedMethods,
   adminUsersGroupsRoute,
   createAdminUsersGroupsStore,
@@ -145,6 +159,8 @@ export interface OsdkServerOptions {
   developerReleases?: DeveloperReleases;
   /** Optional offline deterministic Language Models v2 catalog override. */
   languageModels?: LanguageModelsConfig;
+  /** Optional Foundry LLM OpenAI Proxy (/api/v2/llm/proxy/openai/v1/{chat/completions,embeddings}) configuration. */
+  llmProxy?: LlmProxyConfig;
   /** Optional offline Admin v2 Users/Groups directory for local parity. Ignored in resident mode. */
   adminDirectory?: AdminDirectoryConfig;
   /** Explicitly published SDKs visible to the full server's bearer. Ignored in resident mode. */
@@ -891,6 +907,20 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       if (propertyUpload) resolveStore(propertyUpload[1]);
       const result = await media.route(request, url);
       if (result) return [result.status, result];
+    }
+    const mediaTransformFallback = !media && !execution && options.profile !== 'resident'
+      ? mediaTransformRoute(url.pathname) : undefined;
+    if (mediaTransformFallback) {
+      if (request.headers.token !== undefined || request.headers.readtoken !== undefined) {
+        throw new HttpError(403, 'PERMISSION_DENIED', 'PermissionDenied');
+      }
+      const [set] = mediaTransformFallback.item;
+      if (!options.directMediaSetRids?.has(set)) {
+        throw new HttpError(403, 'PERMISSION_DENIED', mediaTransformPermissionErrorName(mediaTransformFallback));
+      }
+      requireMediaItem(options.mediaItems, mediaTransformFallback.item);
+      requireStreamingQueryPreview(url, new Set(['preview']));
+      throw new HttpError(503, 'UNAVAILABLE', 'MediaTransformationStorageUnavailable');
     }
     const mediaItem = MEDIA_ITEM_ROUTE.exec(url.pathname);
     const mediaProperty = MEDIA_PROPERTY_ROUTE.exec(url.pathname);
@@ -1973,6 +2003,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const developer = developerRoute(pathname, request.method === 'OPTIONS'
         ? String(request.headers['access-control-request-method'] ?? 'GET') : request.method);
       const languageModel = options.profile !== 'resident' ? languageModelRoute(pathname) : undefined;
+      const lms = options.profile !== 'resident' && isLmsPath(pathname);
+      const mediaTransform = options.profile !== 'resident' ? mediaTransformRoute(pathname) : undefined;
       const adminUsersGroups = options.profile !== 'resident' && adminUsersGroupsStore
         ? adminUsersGroupsRoute(pathname) : undefined;
       const adminMarkings = options.profile !== 'resident' && adminUsersGroupsStore
@@ -1994,7 +2026,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           'access-control-allow-methods': media && mediaSetWriteRoute(url.pathname)?.[2] === 'items/clearAtPath' ? 'DELETE'
             : media && url.pathname === '/api/v2/mediasets/media/upload' ? 'PUT'
             : developer ? websiteMethod(developer.kind)
-            : languageModel ? 'POST'
+            : (lms || languageModel) ? 'POST'
             : adminUsersGroups ? adminUsersGroupsAllowedMethods(adminUsersGroups).join(', ')
             : adminMarkings ? adminMarkingsAllowedMethods(adminMarkings).join(', ')
             : adminOrganizations ? adminOrganizationsAllowedMethods(adminOrganizations).join(', ')
@@ -2002,6 +2034,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             : lookup ? 'GET' : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS,
           'access-control-allow-headers': media && url.pathname.startsWith('/api/v2/mediasets/')
             ? CORS_ALLOW_HEADERS + ', Range, If-Range, ReadToken, Token'
+            : mediaTransform ? CORS_ALLOW_HEADERS + ', ReadToken, Token'
+            : lms ? CORS_ALLOW_HEADERS + ', ' + LMS_REQUEST_HEADERS.join(', ')
             : languageModel ? CORS_ALLOW_HEADERS + ', ' + LANGUAGE_MODELS_REQUEST_HEADERS.join(', ')
             : (options.initialGraph || media) && (MEDIA_ITEM_ROUTE.test(url.pathname) || MEDIA_PROPERTY_ROUTE.test(url.pathname))
             ? CORS_ALLOW_HEADERS + ', Range, If-Range' : CORS_ALLOW_HEADERS,
@@ -2021,7 +2055,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
       const token = bearer(request);
       const execution = token ? stagedCredentials.get(token) : undefined;
-      if (!tokenMatches(expected, token) && (!execution || origin !== undefined || conjure || lookup || developer || languageModel || adminUsersGroups || adminMarkings || adminOrganizations || adminEnrollmentAuth)) {
+      if (!tokenMatches(expected, token) && (!execution || origin !== undefined || conjure || lookup || developer || lms || languageModel || adminUsersGroups || adminMarkings || adminOrganizations || adminEnrollmentAuth)) {
         const publicApi = pathname.startsWith('/api/v2/');
         const errorName = publicApi && request.headers.authorization !== undefined
           ? 'Default:Unauthorized' : 'MissingCredentials';
@@ -2206,6 +2240,112 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           send(200, result.body as Json);
         }
         return;
+      }
+      if (lms) {
+        const allowedMethods = llmProxyAllowedMethods();
+        if (request.method !== 'POST') {
+          status = 405;
+          response.writeHead(405, {
+            'content-type': 'application/json',
+            'cache-control': 'no-store',
+            'x-content-type-options': 'nosniff',
+            allow: allowedMethods.join(', '),
+            ...cors,
+          });
+          response.end(JSON.stringify({
+            errorCode: 'METHOD_NOT_ALLOWED',
+            errorName: 'MethodNotAllowed',
+            errorDescription: actionConflictDescription('MethodNotAllowed'),
+            errorInstanceId: randomUUID(),
+            parameters: {},
+          }));
+          return;
+        }
+        const abortController = new AbortController();
+        const onClose = () => { if (!response.writableEnded) abortController.abort(); };
+        response.once('close', onClose);
+        try {
+          const reqHeaders = new Headers();
+          for (const [key, value] of Object.entries(request.headers)) {
+            if (typeof value === 'string') reqHeaders.set(key, value);
+            else if (Array.isArray(value)) reqHeaders.set(key, value.join(', '));
+          }
+          const webRequest = new Request(url, {
+            method: 'POST',
+            headers: reqHeaders,
+            signal: abortController.signal,
+          });
+          const readCapped = async (_req: Request, cap: number): Promise<Uint8Array | null> => {
+            if (Number(request.headers['content-length']) > cap) {
+              request.resume();
+              return null;
+            }
+            let size = 0;
+            const chunks: Buffer[] = [];
+            for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+              size += chunk.length;
+              if (size > cap) {
+                request.resume();
+                return null;
+              }
+              chunks.push(chunk);
+            }
+            return Uint8Array.from(Buffer.concat(chunks, size));
+          };
+          const proxy = options.llmProxy;
+          const principal = proxy?.principal ?? { issuer: '', subject: '' };
+          const endpoint = pathname === EMBEDDINGS_PATH ? proxy?.embeddings : proxy?.chat;
+          const result = pathname === EMBEDDINGS_PATH
+            ? await serveEmbeddings(webRequest, url, readCapped, principal,
+              endpoint?.upstream, endpoint?.routes, endpoint?.upstreamBearer)
+            : await serveChatCompletion(webRequest, url, readCapped, principal,
+              endpoint?.upstream, endpoint?.routes, endpoint?.upstreamBearer);
+          status = result.status;
+          const resHeaders: Record<string, string> = {
+            ...Object.fromEntries(result.headers),
+            'cache-control': 'no-store',
+            'x-content-type-options': 'nosniff',
+            ...cors,
+          };
+          response.writeHead(result.status, resHeaders);
+          const resContentType = result.headers.get('content-type') ?? '';
+          if (result.body && resContentType.startsWith('text/event-stream')) {
+            try {
+              await pipeline(
+                Readable.fromWeb(result.body as unknown as Parameters<typeof Readable.fromWeb>[0]),
+                response,
+              );
+            } catch (streamError) {
+              if (!abortController.signal.aborted) throw streamError;
+            }
+          } else {
+            response.end(new Uint8Array(await result.arrayBuffer()));
+          }
+        } finally {
+          response.off('close', onClose);
+        }
+        return;
+      }
+      if (mediaTransform && !execution) {
+        const allowedMethods = mediaTransformAllowedMethods(mediaTransform);
+        if (!allowedMethods.includes(request.method as 'POST' | 'GET')) {
+          status = 405;
+          response.writeHead(405, {
+            'content-type': 'application/json',
+            'cache-control': 'no-store',
+            'x-content-type-options': 'nosniff',
+            allow: allowedMethods.join(', '),
+            ...cors,
+          });
+          response.end(JSON.stringify({
+            errorCode: 'METHOD_NOT_ALLOWED',
+            errorName: 'MethodNotAllowed',
+            errorDescription: actionConflictDescription('MethodNotAllowed'),
+            errorInstanceId: randomUUID(),
+            parameters: {},
+          }));
+          return;
+        }
       }
       if (languageModel) {
         if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');

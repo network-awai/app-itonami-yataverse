@@ -1440,6 +1440,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     if (limited) throw new StoreError(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'MediaTransformationLimited');
   };
   if (mediaTransform) {
+    if (request.headers.has('readtoken')) return error(403, 'PERMISSION_DENIED', 'PermissionDenied');
     try {
       const item = await directMedia(mediaTransform.item);
       return await serveMediaTransform(mediaTransform, request, url, item, snapshotReader, readCapped,
