@@ -12,9 +12,10 @@ export const carReader = { subject: 'car-reader', clientId: 'reader-app' };
 
 export async function privateCarFixture(ontologyRid: string, snapshot = stagedSnapshot(),
   key = randomBytes(32).toString('base64url'),
+  limits?: Parameters<typeof sealPrivateOntologyCar>[3],
 ) {
   const car = encodeCarV1([snapshot.basisCid], [...snapshot.blocks].map(([cid, bytes]) => ({ cid, bytes })));
-  const { basisCid, envelope } = await sealPrivateOntologyCar(car, ontologyRid, key);
+  const { basisCid, envelope } = await sealPrivateOntologyCar(car, ontologyRid, key, limits);
   assert.equal(basisCid, snapshot.basisCid);
   return {
     snapshot, car, key, ontologyRid,

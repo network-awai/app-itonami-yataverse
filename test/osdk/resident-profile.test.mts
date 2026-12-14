@@ -12,6 +12,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createClient } from 'osdk-client-295';
+import { objectTypeRid } from '../../src/osdk/object-wire.mts';
 import { operationMapEntries, residentFindings } from '../../src/osdk/acceptance.mts';
 import { parseResidentProfile, projectResident, type OntologyModel, type ResidentProfile } from '../../src/osdk/model.mts';
 import { loadModels } from '../../src/osdk/models.mts';
@@ -154,6 +155,10 @@ test('resident server: validate-only preview is VALID; returnEdits, execute and 
       assert.equal(res.body.errorName, 'ActionNotPermitted');
       assert.equal(res.body.parameters.allowed, 'VALIDATE_ONLY');
     }
+    const deferred = await api.post('actions/preview-order-draft/applyAsync', { parameters: params });
+    assert.equal(deferred.status, 400);
+    assert.equal(deferred.body.errorName, 'ActionNotPermitted');
+    assert.equal(deferred.body.operationId, undefined);
     const batch = await api.post('actions/preview-order-draft/applyBatch', { requests: [{ parameters: params }] });
     assert.equal(batch.status, 400);
     assert.equal(batch.body.errorName, 'ActionNotPermitted');
@@ -177,6 +182,13 @@ test('resident server: object types and actions outside the profile are 404 ever
     assert.equal(selected.status, 200);
     assert.deepEqual(Object.keys(selected.body.objectTypes), ['Market']);
     assert.deepEqual(selected.body.objectTypes.Market.linkTypes, []);
+    const visible = selected.body.objectTypes.Market.objectType.rid;
+    const hidden = objectTypeRid(model, 'Position');
+    const sides = await api.post('outgoingLinkTypes/getByRidBatch?preview=true', {
+      requests: [visible, hidden].map(objectTypeRid => ({ objectTypeRid })),
+    });
+    assert.equal(sides.status, 200);
+    assert.deepEqual(sides.body, { data: { [visible]: [] } });
     assert.deepEqual(Object.keys(selected.body.actionTypes), ['preview-order-draft']);
     const action = await api.get('actionTypes/preview-order-draft/fullMetadata');
     assert.equal(action.status, 200);
@@ -351,6 +363,10 @@ test('itonami-torihiki (d0775a7) under its resident profile: only the validate-o
     const api = http(server, token, model.rid);
     const before = snapshot(server, model.id);
     const params = { draftId: 'fixture-757-test', side: 'sell', quantity: 2 };
+    const preview = client({ type: 'action', apiName: 'preview-order-draft' } as any);
+    for (const invalid of [{ draftId: 'other' }, { quantity: 0 }, { quantity: 1001 }]) {
+      assert.equal(((await preview.applyAction({ ...params, ...invalid }, { $validateOnly: true })) as Json).result, 'INVALID');
+    }
     assert.equal(((await client({ type: 'action', apiName: 'preview-order-draft' } as any).applyAction(params, { $validateOnly: true })) as Json).result, 'VALID');
     assert.equal(((await client({ type: 'action', apiName: 'preview-order-draft' } as any).applyAction({ ...params, side: 'hold' }, { $validateOnly: true })) as Json).result, 'INVALID');
     await assert.rejects(client({ type: 'action', apiName: 'preview-order-draft' } as any).applyAction(params, { $returnEdits: true }), (error: Json) => error.errorName === 'ActionNotPermitted');

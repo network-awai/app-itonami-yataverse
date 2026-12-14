@@ -1,6 +1,6 @@
 import { base64url } from 'jose';
 import {
-  ATTACHMENT_PENDING_TTL_MS, ATTACHMENT_UPLOAD_LIMIT, validAttachmentFilename, validAttachmentMediaType,
+  ATTACHMENT_PENDING_TTL_MS, ATTACHMENT_UPLOAD_LIMIT, isAttachmentRid, validAttachmentFilename, validAttachmentMediaType,
 } from '../../src/osdk/attachment-values.mts';
 import { StoreError } from '../../src/osdk/store.mts';
 import { MIB } from './write-limits.mts';
@@ -19,17 +19,32 @@ type PrivateStorage = {
   getPrivateAttachment(key: string): Promise<Response>;
   putPrivateAttachment(key: string, bytes: ByteArray): Promise<Response>;
 };
+type AttachmentIndex = {
+  attachmentStorageId(): Promise<string | null>;
+  publishAttachment(id: string): Promise<boolean>;
+};
+type AttachmentIndexes = { getByName(name: string): AttachmentIndex };
 type Owner = { subject: string; clientId?: string };
 export type PrivateAttachment = {
-  rid: string; ontology: string; owner: Owner; expiresAt: number;
+  rid: string; storageId?: string; ontology: string; owner: Owner; expiresAt: number;
   filename: string; mediaType: string; size: number;
 };
 type ReadBody = (source: Response, limit: number) => Promise<ByteArray | null>;
 
 const unavailable = () => new StoreError(503, 'UNAVAILABLE', 'AttachmentStorageUnavailable');
 const tooLarge = () => new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'AttachmentTooLarge');
-export const isPrivateAttachmentRid = (rid: string) => uploadRid.test(rid);
-const objectKey = (rid: string, item: string) => `${rid.slice(ridPrefix.length)}/${item}`;
+// Direct uploads also use ordinary attachment RIDs. Validate every new
+// reference against the current snapshot or an upload owned by the caller.
+export const isPrivateAttachmentRid = isAttachmentRid;
+const duplicate = (attachmentRid: string) => new StoreError(404, 'NOT_FOUND', 'AttachmentRidAlreadyExists', { attachmentRid });
+const objectKey = (rid: string, item: string, storageId?: string) => {
+  if (storageId !== undefined) {
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(storageId)) throw unavailable();
+    return `assigned-${storageId}/${item}`;
+  }
+  if (!uploadRid.test(rid)) throw unavailable();
+  return `${rid.slice(ridPrefix.length)}/${item}`;
+};
 
 async function seal(key: CryptoKey, context: ByteArray, plaintext: ByteArray): Promise<ByteArray> {
   const nonce = crypto.getRandomValues(new Uint8Array(nonceSize));
@@ -49,7 +64,7 @@ async function unseal(key: CryptoKey, context: ByteArray, envelope: ByteArray): 
 
 export function workerPrivateAttachments(
   openStore: () => PrivateStorage | null, encodedKey: unknown, read: ReadBody,
-  ontology: string, owner: Owner, now: () => Date,
+  ontology: string, owner: Owner, now: () => Date, indexes?: AttachmentIndexes,
 ) {
   async function configuration() {
     try {
@@ -67,11 +82,17 @@ export function workerPrivateAttachments(
     throw unavailable();
   }
 
-  const context = (rid: string, item: string) => encoder.encode(JSON.stringify([ontology, rid, item]));
+  async function index(rid: string) {
+    if (!indexes) throw unavailable();
+    const scope = encoder.encode(JSON.stringify([ontology, rid]));
+    return indexes.getByName('attachment:' + base64url.encode(new Uint8Array(await crypto.subtle.digest('SHA-256', scope))));
+  }
+  const context = (rid: string, item: string, storageId?: string) =>
+    encoder.encode(JSON.stringify(storageId ? [ontology, rid, item, storageId] : [ontology, rid, item]));
 
   return {
     async upload(
-      request: Request, filename: string, chargeBytes: (size: number) => Promise<void>,
+      request: Request, filename: string, chargeBytes: (size: number) => Promise<void>, requestedRid?: string,
     ): Promise<PrivateAttachment> {
       if (!validAttachmentFilename(filename)) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidAttachmentFilename');
       const mediaType = request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() || 'application/octet-stream';
@@ -80,7 +101,25 @@ export function workerPrivateAttachments(
       }
       if (Number(request.headers.get('content-length')) > ATTACHMENT_UPLOAD_LIMIT) throw tooLarge();
       const { store, key } = await configuration();
-      const rid = ridPrefix + 'upload-' + crypto.randomUUID();
+      const rid = requestedRid ?? ridPrefix + 'upload-' + crypto.randomUUID();
+      if (!isAttachmentRid(rid)) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidAttachmentRid');
+      const storageId = requestedRid ? crypto.randomUUID() : undefined;
+      let registry: AttachmentIndex | undefined;
+      if (requestedRid) {
+        try {
+          registry = await index(rid);
+          if (await registry.attachmentStorageId() !== null) throw duplicate(rid);
+          if (uploadRid.test(rid)) {
+            const legacy = await store.getPrivateAttachment(objectKey(rid, 'manifest'));
+            await legacy.body?.cancel();
+            if (legacy.ok) throw duplicate(rid);
+            if (legacy.status !== 404) throw unavailable();
+          }
+        } catch (failure) {
+          if (failure instanceof StoreError) throw failure;
+          throw unavailable();
+        }
+      }
       const reader = request.body?.getReader();
       let buffer = new Uint8Array(0);
       let buffered = 0;
@@ -88,7 +127,7 @@ export function workerPrivateAttachments(
       let chunks = 0;
 
       async function put(item: string, plaintext: ByteArray) {
-        const reply = await store.putPrivateAttachment(objectKey(rid, item), await seal(key, context(rid, item), plaintext));
+        const reply = await store.putPrivateAttachment(objectKey(rid, item, storageId), await seal(key, context(rid, item, storageId), plaintext));
         await reply.body?.cancel();
         if (!reply.ok) throw unavailable();
       }
@@ -123,12 +162,13 @@ export function workerPrivateAttachments(
           }
         }
         if (buffered || !total) await flush();
-        const file = { rid, ontology, owner, expiresAt: now().getTime() + ATTACHMENT_PENDING_TTL_MS,
+        const file = { rid, storageId, ontology, owner, expiresAt: now().getTime() + ATTACHMENT_PENDING_TTL_MS,
           filename, mediaType, size: total };
         const manifest = encoder.encode(JSON.stringify(file));
         if (manifest.byteLength + overhead > maxManifestSize) throw unavailable();
         // A partial upload has no readable manifest.
         await put('manifest', manifest);
+        if (registry && storageId && !(await registry.publishAttachment(storageId))) throw duplicate(rid);
         return file;
       } catch (failure) {
         if (reader) await reader.cancel().catch(() => undefined);
@@ -141,18 +181,31 @@ export function workerPrivateAttachments(
 
     async get(rid: string): Promise<PrivateAttachment | undefined> {
       if (!isPrivateAttachmentRid(rid)) return undefined;
-      const { store, key } = await configuration();
       try {
-        const reply = await store.getPrivateAttachment(objectKey(rid, 'manifest'));
+        let storageId: string | undefined;
+        const legacy = uploadRid.test(rid);
+        if (!legacy && (!indexes || encodedKey === undefined)) return undefined;
+        const { store, key } = await configuration();
+        let reply = legacy ? await store.getPrivateAttachment(objectKey(rid, 'manifest')) : undefined;
+        if (reply?.status === 404) {
+          await reply.body?.cancel();
+          reply = undefined;
+        }
+        if (!reply) {
+          if (!indexes) return undefined;
+          const assigned = await (await index(rid)).attachmentStorageId();
+          if (assigned === null) return undefined;
+          storageId = assigned;
+          reply = await store.getPrivateAttachment(objectKey(rid, 'manifest', storageId));
+        }
         if (!reply.ok) {
           await reply.body?.cancel();
-          if (reply.status === 404) return undefined;
           throw unavailable();
         }
         const payload = await read(reply, maxManifestSize);
         if (!payload) throw unavailable();
-        const file: PrivateAttachment = JSON.parse(decoder.decode(await unseal(key, context(rid, 'manifest'), payload)));
-        if (file.rid !== rid || file.ontology !== ontology || typeof file.owner?.subject !== 'string'
+        const file: PrivateAttachment = JSON.parse(decoder.decode(await unseal(key, context(rid, 'manifest', storageId), payload)));
+        if (file.rid !== rid || file.storageId !== storageId || file.ontology !== ontology || typeof file.owner?.subject !== 'string'
             || (file.owner.clientId !== undefined && typeof file.owner.clientId !== 'string')
             || !Number.isSafeInteger(file.expiresAt) || !Number.isSafeInteger(file.size) || file.size < 0 || file.size > ATTACHMENT_UPLOAD_LIMIT
             || !validAttachmentFilename(file.filename) || !validAttachmentMediaType(file.mediaType)) throw unavailable();
@@ -178,14 +231,14 @@ export function workerPrivateAttachments(
           }
           const item = String(index++);
           const size = Math.min(chunkSize, remaining);
-          const reply = await store.getPrivateAttachment(objectKey(file.rid, item));
+          const reply = await store.getPrivateAttachment(objectKey(file.rid, item, file.storageId));
           if (!reply.ok) {
             await reply.body?.cancel();
             throw unavailable();
           }
           const payload = await read(reply, size + overhead);
           if (payload?.byteLength !== size + overhead) throw unavailable();
-          const chunk = await unseal(key, context(file.rid, item), payload);
+          const chunk = await unseal(key, context(file.rid, item, file.storageId), payload);
           remaining -= chunk.byteLength;
           controller.enqueue(chunk);
         },

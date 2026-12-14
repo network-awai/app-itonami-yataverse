@@ -8,7 +8,8 @@
 // the ontologies already registered. Pure functions; the CLI is
 // scripts/osdk/accept-ontology.mts.
 import path from 'node:path';
-import { fromMakerIr, oneOfValues, projectResident, type OntologyModel, type ResidentProfile } from './model.mts';
+import { fromMakerIr, projectResident, type OntologyModel, type ResidentProfile } from './model.mts';
+import { makerNamespace } from './maker-namespace.mts';
 import type { RegistryEntry } from './sources.mts';
 
 type Json = Record<string, any>;
@@ -172,6 +173,9 @@ function scalarOf(type: Json): string | undefined {
     case 'doubleList': return 'double';
     case 'booleanList': return 'boolean';
     case 'timestampList': return 'timestamp';
+    case 'objectTypeReference':
+    case 'interfaceReference':
+    case 'interfaceReferenceList':
     case 'objectReference':
     case 'objectReferenceList': return 'object';
     default: return type.type;
@@ -183,10 +187,15 @@ function scalarOf(type: Json): string | undefined {
  * shape and features the loopback server implements. Returns the compiled
  * model when the IR converts.
  */
-export function validateIr(ir: unknown, id: string): { findings: Finding[]; model?: OntologyModel } {
+export function validateIr(ir: unknown, id: string, apiNamespace?: string): { findings: Finding[]; model?: OntologyModel } {
   const findings: Finding[] = [];
   const error = (code: string, message: string) => findings.push({ level: 'error', code, message });
   const warn = (code: string, message: string) => findings.push({ level: 'warning', code, message });
+  // Validate only the local name after an explicitly bound prefix. A qualified
+  // name from a different namespace must never pass by its last segment.
+  const prefix = apiNamespace === undefined ? '' : makerNamespace(apiNamespace);
+  const local = (name: string) => name.startsWith(prefix) ? name.slice(prefix.length) : '';
+  const expected = prefix ? 'begin with ' + prefix + ' followed by a local name in' : 'be';
   const ontology = (ir as Json)?.ontology;
   if (!ontology || typeof ontology !== 'object') {
     error('ir-shape', 'IR has no "ontology" object');
@@ -196,7 +205,7 @@ export function validateIr(ir: unknown, id: string): { findings: Finding[]; mode
   const actionTypes = ontology.actionTypes ?? {};
   if (typeof objectTypes !== 'object' || typeof actionTypes !== 'object') error('ir-shape', 'ontology.objectTypes and ontology.actionTypes must be objects');
   if (!Object.keys(objectTypes).length) error('ir-empty', 'the ontology defines no object types');
-  for (const unsupported of ['interfaceTypes', 'sharedPropertyTypes', 'valueTypes', 'importedTypes']) {
+  for (const unsupported of ['valueTypes', 'importedTypes']) {
     const value = ontology[unsupported] ?? (ir as Json)[unsupported];
     const count = Array.isArray(value) ? value.length : value && typeof value === 'object' ? Object.keys(value).filter((key) => {
       const inner = value[key];
@@ -209,7 +218,7 @@ export function validateIr(ir: unknown, id: string): { findings: Finding[]; mode
     const ot = block?.objectType;
     if (!ot) { error('ir-shape', `object type ${apiName} has no objectType block`); continue; }
     if (ot.apiName !== apiName) error('ir-shape', `object type key ${apiName} differs from its apiName ${ot.apiName}`);
-    if (!OBJECT_API_NAME.test(apiName)) error('object-api-name', `object type ${apiName} must be UpperCamelCase (${OBJECT_API_NAME})`);
+    if (!OBJECT_API_NAME.test(local(apiName))) error('object-api-name', `object type ${apiName} must ${expected} UpperCamelCase (${OBJECT_API_NAME})`);
     const props: Record<string, Json> = ot.propertyTypes ?? {};
     const pk = ot.primaryKeys?.[0];
     if (!pk || !props[pk]) error('primary-key', `object type ${apiName} has no primary key property`);
@@ -222,22 +231,20 @@ export function validateIr(ir: unknown, id: string): { findings: Finding[]; mode
     }
   }
 
+  const declared: Array<{ apiName: string; param: string; kind: string }> = [];
   for (const [apiName, block] of Object.entries<Json>(actionTypes)) {
     const at = block?.actionType;
     if (!at?.metadata) { error('ir-shape', `action ${apiName} has no actionType.metadata`); continue; }
-    if (!ACTION_API_NAME.test(apiName)) error('action-api-name', `action ${apiName} must be kebab-case (${ACTION_API_NAME})`);
+    if (prefix && at.metadata.apiName !== apiName) error('ir-shape', `action key ${apiName} differs from its apiName ${at.metadata.apiName}`);
+    if (!ACTION_API_NAME.test(local(apiName))) error('action-api-name', `action ${apiName} must ${expected} kebab-case (${ACTION_API_NAME})`);
     for (const [param, def] of Object.entries<Json>(at.metadata.parameters ?? {})) {
       const scalar = scalarOf(def?.type);
       if (!scalar || (scalar !== 'object' && !SUPPORTED_SCALARS.has(scalar))) error('parameter-type', `${apiName}.${param} has type ${JSON.stringify(def?.type?.type)}, which the server cannot validate`);
       const constraint = at.actionTypeLogic?.validation?.parameterValidations?.[param]?.defaultValidation?.validation?.allowedValues;
       // text/boolean/range/objectQuery with an empty body are maker's unconstrained defaults.
       const body = constraint?.[constraint?.type]?.[constraint?.type] ?? constraint?.[constraint?.type];
-      // A closed oneOf list is enforced by validateAction (oneOfValues); anything else is not.
-      const enforced = oneOfValues(constraint) !== undefined;
       const constrained = constraint?.type === 'oneOf' || (body && typeof body === 'object' && Object.keys(body).length > 0);
-      if (constrained && !enforced) {
-        warn('parameter-allowed-values', `${apiName}.${param} declares allowedValues (${constraint.type}) that the server does not enforce; it checks type, required and closed oneOf lists only, so a value outside it is accepted`);
-      }
+      if (constrained && !(def.type?.type === 'objectTypeReference' && constraint.type === 'objectTypeReference')) declared.push({ apiName, param, kind: constraint.type });
     }
     for (const rule of at.actionTypeLogic?.logic?.rules ?? []) {
       const body = rule?.[rule?.type] ?? {};
@@ -252,6 +259,16 @@ export function validateIr(ir: unknown, id: string): { findings: Finding[]; mode
   let model: OntologyModel | undefined;
   try {
     model = fromMakerIr(ir as Json, { id, displayName: id, description: id });
+    const imported = new Set(model.interfaces?.map(iface => iface.id));
+    for (const name of Object.keys(ontology.interfaceTypes ?? {})) {
+      if (!imported.has(name)) warn('ir-unsupported', `interface ${name} has no supported local implementation`);
+    }
+    for (const { apiName, param, kind } of declared) {
+      const p = model.actionTypes[apiName]?.parameters[param];
+      if (!p?.constraint && !p?.allowedValues && !p?.suggestedValues) {
+        warn('parameter-allowed-values', apiName + '.' + param + ' declares unsupported allowedValues (' + kind + ')');
+      }
+    }
   } catch (reason) {
     error('ir-convert', `the server cannot load this IR: ${(reason as Error).message}`);
   }

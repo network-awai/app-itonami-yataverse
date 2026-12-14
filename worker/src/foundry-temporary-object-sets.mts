@@ -19,7 +19,7 @@ const unavailable = () => new StoreError(503, 'UNAVAILABLE', 'TemporaryObjectSet
 
 export function workerTemporaryObjectSets(
   openStore: () => TemporaryStorage | null, encodedKey: unknown, read: ReadBody,
-  subject: string, ontology: string, now: () => Date,
+  subject: string, ontology: string, now: () => Date, reader?: { issuer: string; clientId?: string },
 ) {
   const at = now().getTime();
 
@@ -37,13 +37,14 @@ export function workerTemporaryObjectSets(
   }
 
   return {
-    async save(definition: Json): Promise<string> {
+    async save(definition: Json, clientBound = false): Promise<string> {
+      if (clientBound && (!reader?.issuer || !reader.clientId)) throw unavailable();
       const { store, key } = configuration();
       const id = crypto.randomUUID();
       const rid = TEMPORARY_OBJECT_SET_RID_PREFIX + id;
       try {
         const expiresAt = now().getTime() + TEMPORARY_OBJECT_SET_TTL_MS;
-        const encrypted = await new CompactEncrypt(encoder.encode(JSON.stringify({ rid, subject, ontology, expiresAt, definition })))
+        const encrypted = await new CompactEncrypt(encoder.encode(JSON.stringify({ rid, subject, ontology, expiresAt, definition, ...(clientBound ? { reader } : {}) })))
           .setProtectedHeader({ alg: 'dir', enc: 'A256GCM' }).encrypt(key);
         const bytes = encoder.encode(encrypted);
         if (bytes.byteLength > maximumEncryptedBytes) throw unavailable();
@@ -55,7 +56,7 @@ export function workerTemporaryObjectSets(
         throw unavailable();
       }
     },
-    async get(rid: unknown): Promise<Json> {
+    async get(rid: unknown, projectClientBound?: (definition: Json) => Promise<Json>): Promise<Json> {
       if (!isTemporaryObjectSetRid(rid)) throw objectSetNotFound(rid);
       const { store, key } = configuration();
       let saved: Json | undefined;
@@ -79,10 +80,12 @@ export function workerTemporaryObjectSets(
         throw unavailable();
       }
       if (saved?.rid !== rid || saved.ontology !== ontology || saved.subject !== subject
+          || (saved.reader !== undefined && (!reader?.clientId || saved.reader?.issuer !== reader.issuer
+            || saved.reader?.clientId !== reader.clientId))
           || !Number.isFinite(saved.expiresAt) || saved.expiresAt <= at) {
         throw objectSetNotFound(rid);
       }
-      return saved.definition;
+      return saved.reader && projectClientBound ? projectClientBound(saved.definition) : saved.definition;
     },
   };
 }

@@ -8,6 +8,7 @@ import {
   createInMemoryIpldBlockStore,
   createIngaHeadCas,
   createR2HeadCas,
+  createR2IpldBlockStore,
   encodeScenarioRevisionBlock,
   materializeFoundryDatoms,
   openCarV2RangeBlockStore,
@@ -15,6 +16,8 @@ import {
   type IngaCasTransitionReceipt,
   type IngaHeadCasClient,
   type IpldBlockStore,
+  type R2BlockBucket,
+  type R2BlockObject,
   type R2ConditionalBucket,
   type R2ConditionalPutOptions,
   type R2HeadObject,
@@ -25,6 +28,8 @@ import { STORAGE_BACKEND_PROFILES } from '../src/snapshot-v2/tier-router.mts';
 import {
   createAyatoriDatasetRevisions,
   createAyatoriScenarioRevisions,
+  createAyatoriWorkerDatasetRevisions,
+  resolveFoundryCoordinators,
 } from '../worker/src/ayatori-foundry-revisions.mts';
 import {
   WORKER_MAIN_ENVELOPE_CAP,
@@ -945,4 +950,207 @@ test('R2HeadCas adapter: conditional onlyIf etagDoesNotMatch / etagMatches CAS +
     await ds.getHead('main'),
     'ri.foundry.yataverse.transaction.99999999-9999-4999-8999-999999999999',
   );
+});
+
+// ── 7. PR #395 Zero-DO Parity: History, Actions, Attachments, Managed Datasets/Views/Ops & Env Resolver
+
+test('PR #395 Zero-DO Scenario parity: attachments, edit history, keyed & async actions on IPLD', async () => {
+  let clockMs = Date.parse('2026-12-15T06:00:00.000Z');
+  const blockStore = createInMemoryIpldBlockStore();
+  const headCas = createInMemoryHeadCas();
+  const scenarios = createAyatoriScenarioRevisions({ blockStore, headCas, now: () => clockMs });
+
+  // Attachment index one-time publish
+  const att = scenarios.getByName('attachment:scope-1');
+  assert.equal(await att.attachmentStorageId(), null);
+  const storageId = '11111111-2222-4333-8444-555555555555';
+  assert.equal(await att.publishAttachment(storageId), true);
+  assert.equal(await att.publishAttachment('aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'), false);
+  assert.equal(await att.attachmentStorageId(), storageId);
+
+  // Main coordinator: async action + keyed action + edit history pagination
+  const main = scenarios.getByName('main:ri.ontology.main.ontology.parity');
+  const op1 = await main.beginAction();
+  assert.ok(op1);
+  assert.equal(await main.actionStatus(op1), 'running');
+  assert.equal(
+    await main.compareAndSet(null, { revision: 'rev-1', envelope: 'env-1', expiresAt: null }, null, op1, 'hist-1'),
+    'committed',
+  );
+  assert.equal(await main.actionStatus(op1), 'succeeded');
+  assert.equal(await main.finishAction(op1, 'failed'), false);
+
+  const digest = 'a'.repeat(64);
+  const reserved = await main.reserveAction(digest);
+  assert.equal(reserved.state, 'reserved');
+  assert.equal((await main.reserveAction(digest)).state, 'running');
+  assert.equal(
+    await main.compareAndSet(
+      'rev-1',
+      { revision: 'rev-2', envelope: 'env-2', expiresAt: null },
+      null,
+      { digest, id: reserved.id },
+      'hist-2',
+    ),
+    'committed',
+  );
+  assert.equal((await main.reserveAction(digest)).state, 'completed');
+  assert.equal(await main.settleAction({ digest, id: reserved.id }, true), true);
+
+  // History page forward (oldest) & reverse (newest)
+  assert.equal(await main.getHistoryPage('wrong-rev', 0, true), null);
+  assert.deepEqual(await main.getHistoryPage('rev-2', 0, true), {
+    items: [
+      { revision: 'rev-1', envelope: 'hist-1' },
+      { revision: 'rev-2', envelope: 'hist-2' },
+    ],
+    more: false,
+  });
+  assert.deepEqual(await main.getHistoryPage('rev-2', 0, false), {
+    items: [
+      { revision: 'rev-2', envelope: 'hist-2' },
+      { revision: 'rev-1', envelope: 'hist-1' },
+    ],
+    more: false,
+  });
+
+  // CARv2 archive & Ayatori datoms include history entries
+  const mat = await main.materialize();
+  assert.ok(mat.index.byPredicateValue(':foundry.scenario.history/envelope', 'hist-2').length === 1);
+  const packed = await main.packCommitChainCarV2();
+  assert.ok(packed.archiveBytes.byteLength > 0);
+});
+
+test('PR #395 Zero-DO Dataset Worker parity: catalog, branches, views, ops, nullable anchor & env resolver', async () => {
+  const rawObjects = new Map<string, { bytes: Uint8Array; etag: string }>();
+  let seq = 0;
+  const r2Bucket: R2ConditionalBucket & R2BlockBucket = {
+    async get(key: string): Promise<(R2HeadObject & R2BlockObject) | null> {
+      const entry = rawObjects.get(key);
+      if (!entry) return null;
+      return {
+        etag: entry.etag,
+        async text() {
+          return new TextDecoder().decode(entry.bytes);
+        },
+        async arrayBuffer() {
+          return entry.bytes.slice().buffer;
+        },
+      };
+    },
+    async put(key: string, value: string | ArrayBuffer | Uint8Array, options?: R2ConditionalPutOptions) {
+      const existing = rawObjects.get(key);
+      const onlyIf = options?.onlyIf;
+      if (onlyIf?.etagDoesNotMatch === '*' && existing !== undefined) return null;
+      if (onlyIf?.etagMatches !== undefined && existing?.etag !== onlyIf.etagMatches) return null;
+      const bytes =
+        typeof value === 'string'
+          ? new TextEncoder().encode(value)
+          : value instanceof Uint8Array
+            ? value.slice()
+            : new Uint8Array(value.slice(0));
+      seq += 1;
+      const etag = `"etag-${seq}"`;
+      rawObjects.set(key, { bytes, etag });
+      return { etag };
+    },
+    async head(key: string) {
+      return rawObjects.has(key) ? {} : null;
+    },
+  };
+
+  // Fail-closed when FOUNDRY_AYATORI_ZERO_DO='true' without R2 bucket
+  const unconfigured = resolveFoundryCoordinators({
+    FOUNDRY_AYATORI_ZERO_DO: 'true',
+    FOUNDRY_SCENARIO_REVISIONS: { shouldNotBeUsed: true },
+    FOUNDRY_DATASET_REVISIONS: { shouldNotBeUsed: true },
+  });
+  assert.equal(unconfigured.mode, 'ayatori-ipld-unconfigured');
+  assert.equal(unconfigured.scenarioRevisions, undefined);
+  assert.equal(unconfigured.datasetRevisions, undefined);
+
+  // R2 zero-DO resolver ignores legacy DO bindings
+  const resolved = resolveFoundryCoordinators({
+    AYATORI_HEAD_CAS_BUCKET: r2Bucket,
+    FOUNDRY_SCENARIO_REVISIONS: { shouldNotBeUsed: true },
+    FOUNDRY_DATASET_REVISIONS: { shouldNotBeUsed: true },
+  });
+  assert.equal(resolved.mode, 'ayatori-ipld');
+  const datasets = createAyatoriWorkerDatasetRevisions({
+    blockStore: createR2IpldBlockStore(r2Bucket, { keyPrefix: 'foundry-ipld/' }),
+    headCas: createR2HeadCas(r2Bucket, { keyPrefix: 'foundry-heads/dataset/' }),
+  });
+
+  const catalog = datasets.getByName('["ont","__datasets_catalog__"]');
+  const dsRecord = {
+    rid: 'ri.foundry.yataverse.dataset.11111111-1111-4111-8111-111111111111',
+    name: 'orders',
+    parentFolderRid: 'ri.compass.main.folder.11111111-1111-4111-8111-111111111111',
+    defaultBranch: 'master',
+    owner: { subject: 'alice' },
+    createdTime: '2026-12-15T06:00:00.000Z',
+  };
+  assert.equal(await catalog.createDataset(dsRecord), 'created');
+  assert.equal(await catalog.createDataset({ ...dsRecord, rid: 'ri.foundry.yataverse.dataset.22222222-2222-4222-8222-222222222222' }), 'exists');
+  assert.deepEqual(await catalog.getDataset(dsRecord.rid), dsRecord);
+
+  // Managed empty dataset (anchor: null, parentTransactionRid: null) + branches + views + ops
+  const coord = datasets.getByName(`["ont","${dsRecord.rid}"]`);
+  assert.equal(await coord.createBranch({
+    name: 'dev',
+    initialTransactionRid: null,
+    anchor: null,
+    table: 'files',
+    createdTime: '2026-12-15T06:00:01.000Z',
+  }, ['master']), 'created');
+  assert.equal(await coord.createBranch({
+    name: 'master',
+    initialTransactionRid: null,
+    anchor: null,
+    table: 'files',
+    createdTime: '2026-12-15T06:00:01.000Z',
+  }, ['master']), 'exists');
+
+  const openTx = await coord.create({
+    branch: 'dev',
+    owner: 'owner-alice',
+    predecessor: { anchor: null, table: 'files', parentTransactionRid: null },
+    transaction: {
+      rid: 'ri.foundry.yataverse.transaction.aaaaaaaa-1111-4111-8111-111111111111',
+      transactionType: 'SNAPSHOT',
+      status: 'OPEN',
+      createdTime: '2026-12-15T06:00:02.000Z',
+    },
+  });
+  assert.ok(typeof openTx === 'object' && openTx.status === 'OPEN');
+  assert.equal(await coord.deleteBranch('dev', ['master']), 'open');
+  const committed = await coord.save(
+    openTx.rid,
+    'owner-alice',
+    null,
+    { anchor: null, table: 'files', parentTransactionRid: null, basisCid: 'bafy-empty-commit' },
+    '2026-12-15T06:00:03.000Z',
+  );
+  assert.ok(typeof committed === 'object' && committed !== null && committed.status === 'COMMITTED');
+  assert.equal(await coord.deleteBranch('master', ['master']), 'deleted');
+
+  // View branch & primary key
+  assert.equal(await coord.createViewBranch({
+    branch: 'master',
+    backingDatasets: [{ datasetRid: dsRecord.rid, branch: 'dev', stopPropagatingMarkingIds: [] }],
+  }), 'created');
+  const withPk = await coord.addViewPrimaryKey('master', { columns: ['id'], strategy: 'UNIQUE' });
+  assert.ok(typeof withPk === 'object' && withPk.primaryKey?.columns[0] === 'id');
+  assert.equal(await coord.addViewPrimaryKey('master', { columns: ['id'], strategy: 'UNIQUE' }), 'exists');
+
+  // Ops metadata + full published() shape
+  assert.equal(await coord.putOpsMetadata({
+    schedules: [{ scheduleRid: 'ri.scheduler.main.schedule.11111111-1111-1111-1111-111111111111', branchName: 'dev' }],
+  }), 'stored');
+  const pub = await coord.published();
+  assert.equal(pub.heads.length, 1);
+  assert.equal(pub.transactions.length, 1);
+  assert.equal(pub.branches.length, 1);
+  assert.deepEqual(pub.deletedBranches, ['master']);
+  assert.equal(pub.ops?.schedules?.length, 1);
 });

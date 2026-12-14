@@ -100,6 +100,7 @@ export class LocalAttachments {
   #entries = new Map<string, LocalAttachment>();
   #bodies = new Map<string, Buffer>();
   #inFlight = 0;
+  #uploading = new Set<string>();
 
   constructor(dataDir?: string) {
     if (!dataDir) return;
@@ -119,7 +120,8 @@ export class LocalAttachments {
     }
   }
 
-  async upload(filename: string, contentType: string | undefined, body: AsyncIterable<Buffer>, owner: string, now: () => number) {
+  async upload(filename: string, contentType: string | undefined, body: AsyncIterable<Buffer>, owner: string, now: () => number,
+    requestedRid?: string, referenced?: (rid: string) => boolean) {
     if (!validAttachmentFilename(filename)) {
       throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidAttachmentFilename');
     }
@@ -128,8 +130,17 @@ export class LocalAttachments {
       throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidAttachmentMediaType');
     }
     if (this.#inFlight >= 4) throw new StoreError(429, 'RESOURCE_EXHAUSTED', 'TooManyAttachmentUploads');
+    const rid = requestedRid ?? RID_PREFIX + randomUUID();
+    if (!isAttachmentRid(rid) || rid.length > 255) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidAttachmentRid');
+    const checkAvailable = () => {
+      if (this.#entries.has(rid) || (this.#root && existsSync(join(this.#root, rid))) || referenced?.(rid)) {
+        throw new StoreError(404, 'NOT_FOUND', 'AttachmentRidAlreadyExists', { attachmentRid: rid });
+      }
+    };
+    if (this.#uploading.has(rid)) throw new StoreError(404, 'NOT_FOUND', 'AttachmentRidAlreadyExists', { attachmentRid: rid });
+    checkAvailable();
+    this.#uploading.add(rid);
     this.#inFlight++;
-    const rid = RID_PREFIX + randomUUID();
     let size = 0;
     let staging: string | undefined;
     let fd: number | undefined;
@@ -154,6 +165,8 @@ export class LocalAttachments {
         closeSync(fd);
         fd = undefined;
       }
+      // A reference may have appeared while the request body was streaming.
+      if (requestedRid) checkAvailable();
       const file = { rid, filename, mediaType, size, owner, expiresAt: now() + ATTACHMENT_PENDING_TTL_MS };
       if (this.#root && staging) {
         writeFileSync(join(staging, 'attachment.json'), JSON.stringify(file), { mode: 0o600, flush: true });
@@ -163,6 +176,7 @@ export class LocalAttachments {
       this.#entries.set(rid, file);
       return file;
     } finally {
+      this.#uploading.delete(rid);
       this.#inFlight--;
       if (fd !== undefined) closeSync(fd);
       if (staging) rmSync(staging, { recursive: true, force: true });

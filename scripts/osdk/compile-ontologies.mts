@@ -34,9 +34,13 @@ if (resident) {
 
 if (process.argv[2] === '--child') {
   // Child mode: compile one copied source with the maker CLI entry point.
-  const [, , , input, output] = process.argv;
+  const [, , , input, output, apiNamespace] = process.argv;
   const maker = await import('@osdk/maker');
-  await maker.default(['node', 'maker', '-i', input, '-o', output, '-s', path.join(path.dirname(output), 'snapshots')]);
+  await maker.default(['node', 'maker', '-i', input, '-o', output, '-s', path.join(path.dirname(output), 'snapshots'),
+    ...(apiNamespace ? ['--apiNamespace=' + apiNamespace] : [])]);
+  const { preserveMakerLinks } = await import('./preserve-maker-links.mts');
+  const ir = JSON.parse(readFileSync(output, 'utf8'));
+  if (preserveMakerLinks(ir.ontology)) writeFileSync(output, JSON.stringify(ir, null, 2) + '\n');
   process.exit(0);
 }
 
@@ -207,7 +211,7 @@ for (const source of selected) {
     }
   } else {
     const irPath = path.join(scratch, 'ontology.ir.json');
-    execFileSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), '--child', copy, irPath], { stdio: ['ignore', 'ignore', 'inherit'] });
+    execFileSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), '--child', copy, irPath, ...(source.apiNamespace ? [source.apiNamespace] : [])], { stdio: ['ignore', 'ignore', 'inherit'] });
     irText = readFileSync(irPath, 'utf8');
     ir = JSON.parse(irText);
     const folderIr = path.join(path.dirname(source.path), 'ontology.json');

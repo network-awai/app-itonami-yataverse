@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { executeAsyncV2 } from 'osdk-functions-293/v2/Query';
+export { executeAsyncV2 };
 import * as fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -208,6 +210,31 @@ export async function assertAsyncFunctionsV2(platform: ReturnType<typeof createP
   await assert.rejects(Execution.cancel(platform, 'unknown-execution', preview),
     { statusCode: 404, errorName: 'ExecutionNotFound' });
 
+  const byRid = (rid: string) => ({ type: 'rid', rid } as const);
+  const byName = (apiName: string) => ({ type: 'ontology', apiName, ontology } as const);
+  for (const query of [byRid(sqlRid), byName(sqlName)]) {
+    assert.deepEqual(await executeAsyncV2(platform, { query, parameters: {} }, preview),
+      { type: 'completed', value: [{ price: 5 }] });
+  }
+  for (const [request, value] of [
+    [{ query: byName(scopedName) }, 5],
+    [{ query: byRid(scopedRid) }, 5],
+    [{ query: byRid(globalRid), version: '1.2.0' }, 7],
+    [{ query: byRid(globalRid), branch: branchRid }, 35],
+  ] as const) {
+    const job = await executeAsyncV2(platform, { ...request, parameters: { price: 5 } }, preview);
+    assert.equal(job.type, 'submitted');
+    assert.deepEqual(await Execution.getResult(platform, job.executionId, { timeout: 3 }, preview), { type: 'succeeded', value });
+  }
+  for (const rid of ['ri.function-registry.main.function.foreign-price', 'ri.function-registry.main.function.unknown']) {
+    await assert.rejects(executeAsyncV2(platform, { query: byRid(rid), parameters: { price: 5 } }, preview),
+      { statusCode: 404, errorName: 'QueryTypeNotFound' });
+  }
+  await assert.rejects(executeAsyncV2(platform, { query: byRid('invalid'), parameters: {} }, preview),
+    { statusCode: 400, errorName: 'InvalidFunctionRid' });
+  const mixed = { ...byName(scopedName), rid: globalRid };
+  await assert.rejects(executeAsyncV2(platform, { query: mixed, parameters: { price: 5 } }, preview),
+    { statusCode: 400, errorName: 'InvalidExecuteAsyncV2QueryRequest' });
   const sql = await Query.executeAsync(platform, sqlName, { ontology, parameters: {} }, preview);
   assert.deepEqual(sql, { type: 'completed', value: [{ price: 5 }] });
   const scoped = await Query.executeAsync(platform, scopedName, { ontology, parameters: { price: 5 } }, preview);

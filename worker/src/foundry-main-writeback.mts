@@ -1,15 +1,17 @@
+import { sealHistory, type HistoryWrite } from './foundry-edit-history.mts';
+import type { ActionClaim } from '../../src/osdk/action-idempotency.mts';
 import { base64url, CompactEncrypt, compactDecrypt } from 'jose';
 import type { EvalContext } from '../../src/osdk/query.mts';
 import type { MainPublicationState } from './foundry-publication.mts';
 import { pkKey, StoreError, type Change, type Edit, type PrimaryKey, type Row } from '../../src/osdk/store.mts';
 import { stageCarScenarioEdits } from './foundry-scenario-actions.mts';
 import { mergeCarLinkEdits, type CarLinkEdit } from './foundry-car-link-edits.mts';
-import { WORKER_MAIN_ENVELOPE_CAP, type ScenarioRevisions } from './foundry-scenarios.mts';
+import { WORKER_MAIN_ENVELOPE_CAP, type RevisionGuard, type ScenarioRevisions } from './foundry-scenarios.mts';
 
 type Store = EvalContext['store'];
 type ObjectLocator = { objectType: string; primaryKey: PrimaryKey };
 type UserEdit = ObjectLocator & { lastRevision?: string } & (
-  | { type: 'addObject'; row: Row }
+  | { type: 'addObject'; row: Row; createdRevision?: string }
   | { type: 'modifyObject'; values: Row; fallback: Row }
   | { type: 'deleteObject' }
 );
@@ -68,8 +70,12 @@ function mergeEdits(saved: MainRevision, edits: Edit[], changes: Change[], lastR
     const prior = merged.get(key);
     if (edit.type === 'deleteObject') {
       merged.set(key, { ...locator, type: 'deleteObject' });
-    } else if (edit.type === 'addObject' || prior?.type === 'addObject') {
-      merged.set(key, { ...locator, type: 'addObject', row: after! });
+    } else if (edit.type === 'addObject') {
+      merged.set(key, { ...locator, type: 'addObject', row: after!, createdRevision: lastRevision });
+    } else if (prior?.type === 'addObject') {
+      // A property edit preserves the lifetime of an inserted row, even for
+      // legacy records whose original creation revision was never recorded.
+      merged.set(key, { ...locator, type: 'addObject', row: after!, createdRevision: prior.createdRevision });
     } else {
       const values = { ...(prior?.type === 'modifyObject' ? prior.values : {}), ...edit.values };
       merged.set(key, { ...locator, type: 'modifyObject', values, fallback: after! });
@@ -113,7 +119,41 @@ export function workerMainWriteback(
       }
     },
 
-    async commit(saved: MainRevision, edits: Edit[], changes: Change[], linkEdits: CarLinkEdit[]): Promise<void> {
+    async submit(context: { waitUntil(task: Promise<void>): void } | undefined, run: (id: string) => Promise<Response>) {
+      if (!context || !revisions) throw unavailable();
+      key(); // Do not accept a write if the main encryption key is unavailable.
+      const coordinator = revisions.getByName(mainRevisionName(ontology));
+      if (!coordinator.beginAction || !coordinator.finishAction) throw unavailable();
+      let operationId;
+      try { operationId = await coordinator.beginAction(); } catch { throw unavailable(); }
+      if (!operationId) throw new StoreError(429, 'RESOURCE_EXHAUSTED', 'ActionOperationCapacityExceeded');
+      // Schedule before allowing any edits. A failed scheduler cannot start an unacknowledged write.
+      let start!: (accepted: boolean) => void;
+      const admission = new Promise<boolean>(resolve => { start = resolve; });
+      const task = admission.then(async accepted => {
+        let succeeded = false;
+        if (accepted) {
+          try {
+            const response = await run(operationId);
+            succeeded = response.ok && (await response.json() as { validation?: { result: string } }).validation?.result === 'VALID';
+          } catch { /* Record failure without exposing inputs or errors. */ }
+        }
+        // A successful write already marked the operation in the revision transaction.
+        // Only failures and no-op successes can still be running.
+        await coordinator.finishAction!(operationId, succeeded ? 'succeeded' : 'failed');
+      });
+      try {
+        context.waitUntil(task);
+      } catch {
+        start(false);
+        await task.catch(() => {});
+        throw unavailable();
+      }
+      start(true);
+      return { operationId };
+    },
+
+    async commit(saved: MainRevision, edits: Edit[], changes: Change[], linkEdits: CarLinkEdit[], operationId?: string | ActionClaim, actor?: HistoryWrite, guard?: RevisionGuard): Promise<void> {
       if (!revisions) throw unavailable();
       const revision = crypto.randomUUID();
       const nextLinks = linkEdits.length
@@ -132,14 +172,23 @@ export function workerMainWriteback(
       if (envelope.length > WORKER_MAIN_ENVELOPE_CAP) {
         throw new StoreError(400, 'INVALID_ARGUMENT', 'OntologyWritebackEditLimitExceeded');
       }
-      let result;
+      let sealed: string | undefined;
       try {
-        result = await revisions.getByName(mainRevisionName(ontology)).compareAndSet(saved.revision, {
-          revision, envelope, expiresAt: null,
-        }, pin?.publication?.revision ?? null);
+        sealed = await sealHistory(key(), ontology, mainRevisionName(ontology), revision, actor, changes,
+          typeof operationId === 'string' ? operationId : operationId?.id);
       } catch {
         throw unavailable();
       }
+      const write = async () => {
+        try {
+          return await revisions.getByName(mainRevisionName(ontology)).compareAndSet(saved.revision, {
+            revision, envelope, expiresAt: null,
+          }, pin?.publication?.revision ?? null, operationId, sealed);
+        } catch {
+          throw unavailable();
+        }
+      };
+      const result = await (guard ? guard(write) : write());
       if (result === 'conflict') throw new StoreError(409, 'CONFLICT', 'OntologyWritebackRevisionConflict');
       if (result !== 'committed') throw unavailable();
     },

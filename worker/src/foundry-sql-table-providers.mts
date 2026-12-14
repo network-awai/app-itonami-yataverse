@@ -1,7 +1,7 @@
 import type { OntologyModel } from '../../src/osdk/model.mts';
 import { evaluateObjectSet } from '../../src/osdk/query.mts';
 import { addSqlProviderTables, sqlObjectSetTable, sqlObjectSetView, type MaterializeSqlProviders, type SqlTable } from '../../src/osdk/sql-object-set-tables.mts';
-import { carObjectSetSchema, type Identity, type SnapshotRegistry } from './foundry-car-object-sets.mts';
+import { carObjectSetSchema, type Identity, type SnapshotRegistry } from '../../src/osdk/car-object-sets.mts';
 
 type Json = Record<string, any>;
 

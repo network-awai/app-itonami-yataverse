@@ -18,6 +18,7 @@ export const ontologySnapshot = {
 export const parentSnapshotLink = {
   apiName: 'parentSnapshot',
   displayName: 'Parent Snapshot',
+  forward: false,
   objectTypeApiName: ontologySnapshot.apiName,
   linkTypeRid: 'ri.ontology.main.link-type.5e98e0d7-17ae-4f28-90ed-d37c9bfc0d1e',
   cardinality: 'ONE',

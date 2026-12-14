@@ -29,7 +29,7 @@ function requestedKeys(where: Json): string[] | undefined {
       || (identifier.type === 'property' && identifier.apiName === primaryKey);
   if (!keyField) return undefined;
   if (where.type === 'eq' && typeof where.value === 'string') return [where.value];
-  if (where.type === 'in') return where.value.filter((cid: unknown): cid is string => typeof cid === 'string');
+  if (where.type === 'in' && where.value.length > 0) return where.value.filter((cid: unknown): cid is string => typeof cid === 'string');
   return undefined;
 }
 

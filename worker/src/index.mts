@@ -1,6 +1,9 @@
 import { registerHostedQueries, type AsyncQuery, type QueryFunction } from '../../src/osdk/async-query.mts';
 import { createFunctionExecutions, functionExecutionRoute } from '../../src/osdk/function-executions.mts';
 import { functionValueTypeRoute } from '../../src/osdk/function-value-types.mts';
+import { agentDefinitionVersionRoute } from './foundry-agent-definitions.mts';
+import { sweepMediaUploads } from './foundry-media-expiry.mts';
+import { agentSessionRoute, registerHostedAgents, type HostedAgent } from './foundry-agent-sessions.mts';
 import { functionsQueryRoute } from '../../src/osdk/functions-query.mts';
 // yataverse.com bytes-plane Worker: verified block reads and authenticated block writes,
 // with Backblaze B2 (S3-compatible API) as the block store.
@@ -83,6 +86,7 @@ import { admitWriteRequest, admitWriteBytes } from './write-limits.mts';
 import { isServiceAuth, verifyServiceAuth, IMPORT_CAR_LXM } from './service-auth.mts';
 import { signV4, regionFromEndpoint } from './sigv4.mts';
 import { isCacao, verifyCacao, issueNonce, blockResource, carResource, claimedCarDigest } from './cacao-auth.mts';
+import { serveWebsite, websiteHost } from './foundry-site.mts';
 import { isNameHost, underNameSuffix, handleName } from './names.mts';
 import {
   x402Config, decodePayment, requirementsFor, paymentMismatch, paymentRequired, verifyPayment, settlePayment, payerDid,
@@ -90,14 +94,24 @@ import {
 } from './x402-pay.mts';
 import { agentIdentityConfig, erasureServiceOpen, operatorAllowed, isAgentSiwe, isDenied, verifyAgentSiwe, ledgerFor, networkKeys, requesterHexes, requesterHmacs, ERASE_RESOURCE, DISCLOSE_RESOURCE, erasureAcceptance, erasureStatusText } from './agent-identity.mts';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
-import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
+import { handleOntology, isOntologyRoute, loadSnapshotFromStore, FOUNDRY_SNAPSHOT_LIMITS } from './ontology.mts';
 import { handleSnapshotV2, isSnapshotV2Route } from './snapshot-v2.mts';
+import { subscriptionUrl } from '../../src/osdk/branch-route.mts';
+import { developerRoute } from '../../src/osdk/developer-releases.mts';
+import { languageModelRoute } from '../../src/osdk/language-models.mts';
+import { sdkLookup } from '../../src/osdk/sdk-packages.mts';
 import { conjureLinksRoute } from '../../src/osdk/conjure-links.mts';
 import { STREAMING_QUERY_ROUTE } from '../../src/osdk/streaming-query.mts';
 import { FOUNDRY_DATASETS } from './foundry-dataset-reads.mts';
 import { FOUNDRY_ONTOLOGIES, FOUNDRY_SQL_QUERIES, FOUNDRY_SUBSCRIPTIONS, handleFoundryOntologies } from './foundry-v2.mts';
+import { aipStudioRoute } from './foundry-aip-studio.mts';
+import { adminUsersGroupsRoute } from './foundry-admin-users.mts';
+import { adminMarkingRoute } from './foundry-admin-markings.mts';
+import { adminOrganizationRoute } from './foundry-admin-organizations.mts';
+import { adminEnrollmentAuthRoute } from './foundry-admin-enrollment-auth.mts';
+import { isLmsPath } from './foundry-chat-completions.mts';
 import {
-  FOUNDRY_OAUTH_AUTHORIZE_PATH, FOUNDRY_OAUTH_ORIGIN, FOUNDRY_OAUTH_TOKEN_PATH,
+  FOUNDRY_OAUTH_AUTHORIZE_PATH, FOUNDRY_OAUTH_ORIGIN, FOUNDRY_OAUTH_REVOCATION_PATH, FOUNDRY_OAUTH_TOKEN_PATH,
   forwardFoundryOAuthToken, redirectFoundryOAuthAuthorization,
 } from './foundry-oauth-token.mts';
 import type { WorkerStagedAction } from './foundry-staged-actions.mts';
@@ -107,9 +121,6 @@ import { FOUNDRY_MEDIA_SETS } from './foundry-media.mts';
 import { byteRange } from './byte-range.mts';
 import { errorLogFields } from './log-redact.mts';
 import { LLMS_TXT, LLMS_FULL_TXT } from './agent-docs.generated.mts';
-
-// Foundry reads resolve deployment-pinned CIDs and enforce their source's access boundary.
-const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({ ...WORKER_SNAPSHOT_LIMITS });
 
 const DEFAULT_FETCH_IMPL = (input, init) => fetch(input, init);
 const fetchScopeIds = new WeakMap();
@@ -244,6 +255,11 @@ function b2(env, deps) {
     getTemporaryObjectSet: (id) => call('GET', `foundry-temporary-object-sets/${id}`),
     putTemporaryObjectSet: (id, bytes) => call('PUT', `foundry-temporary-object-sets/${id}`, {
       body: bytes, payloadHash: hex(sha256(bytes)), headers: { 'content-type': 'application/jose' },
+    }),
+    getMediaTransformJob: (id) => call('GET', 'foundry-media-transformations/' + id),
+    putMediaTransformJob: (id, bytes, digestHex) => call('PUT', 'foundry-media-transformations/' + id, {
+      body: bytes, payloadHash: digestHex,
+      headers: { 'content-type': 'application/jose', 'cache-control': 'no-store' },
     }),
     getSavedSql: (key) => call('GET', `foundry-sql-results/${key}`),
     putSavedSql: (key, bytes) => call('PUT', `foundry-sql-results/${key}`, {
@@ -1035,6 +1051,8 @@ export async function handle(request, env, deps = {}) {
   }
   // Any other host under a name suffix (its apex, deeper labels) is not a site and not the API.
   if (underNameSuffix(url.hostname, env)) return fail(404, 'not-a-name-host', { 'cache-control': 'no-store' });
+  const site = websiteHost(url, env.FOUNDRY_WEBSITE_HOSTS);
+  if (site !== undefined) return serveWebsite(request, url, env, deps.fetchImpl ?? fetch, site);
   if (url.pathname === '/ipfs' || url.pathname.startsWith('/ipfs/')) {
     const methods = (url.pathname === '/ipfs' || url.pathname === '/ipfs/') ? 'POST' : 'GET, HEAD';
     if (request.method === 'OPTIONS') return ipfsPreflight(request, env, methods);
@@ -1049,9 +1067,10 @@ async function handleCore(request, env, deps = {}) {
   // Call the global fetch unbound: Workers throws "Illegal invocation" when fetch runs
   // with another object as `this` (as `deps.fetchImpl(...)` would).
   deps = { fetchImpl: DEFAULT_FETCH_IMPL, now: () => new Date(), ...deps };
-  const url = new URL(request.url);
-  if (url.origin === FOUNDRY_OAUTH_ORIGIN && url.pathname === FOUNDRY_OAUTH_TOKEN_PATH) {
-    return forwardFoundryOAuthToken(request, readCapped, deps.fetchImpl);
+  const url = subscriptionUrl(new URL(request.url));
+  if (url.origin === FOUNDRY_OAUTH_ORIGIN
+      && (url.pathname === FOUNDRY_OAUTH_TOKEN_PATH || url.pathname === FOUNDRY_OAUTH_REVOCATION_PATH)) {
+    return forwardFoundryOAuthToken(request, url.pathname, readCapped, deps.fetchImpl);
   }
   if (url.origin === FOUNDRY_OAUTH_ORIGIN && url.pathname === FOUNDRY_OAUTH_AUTHORIZE_PATH) {
     return redirectFoundryOAuthAuthorization(request, url);
@@ -1062,11 +1081,12 @@ async function handleCore(request, env, deps = {}) {
   if (((url.pathname === FOUNDRY_ONTOLOGIES || url.pathname.startsWith(FOUNDRY_ONTOLOGIES + '/'))
       && !isPublicFoundryRequest(request, url))
       || STREAMING_QUERY_ROUTE.test(url.pathname) || functionsQueryRoute(url.pathname) || functionExecutionRoute(url.pathname)
-      || functionValueTypeRoute(url.pathname)
-      || conjureLinksRoute(url.pathname)
+      || functionValueTypeRoute(url.pathname) || agentDefinitionVersionRoute(url.pathname) || agentSessionRoute(url.pathname)
+      || aipStudioRoute(url.pathname, request.method) || isLmsPath(url.pathname) || languageModelRoute(url.pathname)
+      || adminUsersGroupsRoute(url.pathname) || adminMarkingRoute(url.pathname) || adminOrganizationRoute(url.pathname) || adminEnrollmentAuthRoute(url.pathname) || conjureLinksRoute(url.pathname) || sdkLookup(url.pathname) || developerRoute(url.pathname)
       || url.pathname.startsWith(FOUNDRY_MEDIA_SETS + '/')
       || url.pathname.startsWith(FOUNDRY_SUBSCRIPTIONS + '/')
-      || url.pathname.startsWith(FOUNDRY_DATASETS + '/')
+      || url.pathname === FOUNDRY_DATASETS || url.pathname.startsWith(FOUNDRY_DATASETS + '/')
       || url.pathname === FOUNDRY_SQL_QUERIES || url.pathname.startsWith(FOUNDRY_SQL_QUERIES + '/')) {
     return handleFoundryOntologies(request, url, env, readCapped, async (cid, reader, branch, scenario) => {
       const store = b2(env, deps);
@@ -1088,7 +1108,7 @@ async function handleCore(request, env, deps = {}) {
       } catch (failure) {
         return storeFailure(failure);
       }
-    }, deps.fetchImpl, () => b2(env, deps), deps.now, deps.stagedActions, deps.hostedQueries, deps.functionExecutions, deps.executionContext);
+    }, deps.fetchImpl, () => b2(env, deps), deps.now, deps.stagedActions, deps.hostedQueries, deps.functionExecutions, deps.executionContext, deps.hostedAgents);
   }
   if (url.pathname.startsWith('/agent-id/')) {
     const agent = agentIdentityConfig(env);
@@ -1253,16 +1273,19 @@ export async function handleLogged(request, env, deps = {}) {
   }
 }
 
-export function createWorker({ stagedActions, streamingFunctions = [], functions = [] }: {
+export function createWorker({ stagedActions, streamingFunctions = [], functions = [], agents = [] }: {
   stagedActions?: readonly WorkerStagedAction[];
   streamingFunctions?: readonly AsyncQuery[];
   functions?: readonly QueryFunction[];
+  agents?: readonly HostedAgent[];
 } = {}) {
   const hostedQueries = registerHostedQueries([...functions, ...streamingFunctions]);
   const functionExecutions = createFunctionExecutions();
+  const hostedAgents = registerHostedAgents(agents);
   return {
+    scheduled: async (_event, env) => { await sweepMediaUploads(env); },
     fetch: (request, env, executionContext?: { waitUntil(task: Promise<void>): void }) =>
-      handleLogged(request, env, { stagedActions, hostedQueries, functionExecutions, executionContext }),
+      handleLogged(request, env, { stagedActions, hostedQueries, functionExecutions, executionContext, hostedAgents }),
   };
 }
 

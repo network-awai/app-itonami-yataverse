@@ -1,5 +1,5 @@
 import { castDecimal } from './ontology-sql-decimal.mts';
-import { parseSqlTimestamp } from './ontology-sql-datetime.mts';
+import { isSqlTimestampType, parseSqlTimestamp } from './ontology-sql-datetime.mts';
 import { parseInt64 } from './ontology-sql-int64.mts';
 import { declaredColumnTypes, validStructFieldNames, type SqlArrowType } from './ontology-sql-types.mts';
 import type { SqlTable } from './osdk/sql-object-set-tables.mts';
@@ -34,7 +34,7 @@ function validCell(value: unknown, type: SqlArrowType): boolean {
   if (type === 'Binary') return value instanceof Uint8Array;
   if (type === 'Bool') return typeof value === 'boolean';
   if (type === 'Int64') return parseInt64(value) !== undefined;
-  if (type === 'TimestampMicrosecond') return typeof value === 'string' && Boolean(parseSqlTimestamp(value));
+  if (isSqlTimestampType(type)) return typeof value === 'string' && Boolean(parseSqlTimestamp(value, type));
   if (type === 'Date32') {
     return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Boolean(parseSqlTimestamp(value + 'T00:00:00Z'));
   }

@@ -1,11 +1,12 @@
 import { CODEC_DAG_CBOR, parseCid } from '../../src/cid.mts';
-import { applyOntologyOverlay, findOntologyBranch, firstOntologyFallbackBranch } from '../../src/ontology.mts';
+import { snapshotCarLimit, applyOntologyOverlay, findOntologyBranch, firstOntologyFallbackBranch } from '../../src/ontology.mts';
 import { openPrivateOntologyCar } from '../../src/osdk/private-ontology-car.mts';
 import { isScenarioRid } from '../../src/osdk/scenario-wire.mts';
 import { StoreError } from '../../src/osdk/store.mts';
 import { readDenied } from './read-deny.mts';
 import { accessViewRevision, parsePrivateAccessView, projectPrivateAccessView, restrictedOntologySnapshot,
   type PrivateAccessView } from './foundry-private-access-view.mts';
+import { restoreScenarioLinks } from './foundry-saved-links.mts';
 import { isMainBranch } from './foundry-main-writeback.mts';
 import type { ScenarioBasis } from './foundry-scenarios.mts';
 import type { WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
@@ -97,6 +98,36 @@ function assertReadable(cid: string, env: PrivateSnapshotSettings) {
   if (refusal) throw unavailable();
 }
 
+// The encrypted envelope can be larger than any individual block. Fill one
+// bounded buffer for a known identity response instead of retaining every
+// chunk and a second concatenated copy. Never trust the declared length alone.
+export async function readPrivateEnvelope(response: Response, cap: number, read: ReadBody) {
+  const header = response.headers.get('content-length');
+  if (header === null || response.headers.has('content-encoding')) return read(response, cap);
+  const length = Number(header);
+  if (!/^[0-9]+$/.test(header) || !Number.isSafeInteger(length) || length <= 0 || length > cap || !response.body) {
+    await response.body?.cancel();
+    return null;
+  }
+  const bytes = new Uint8Array(length);
+  const reader = response.body.getReader();
+  let offset = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return offset === length ? bytes : null;
+      if (value.length > length - offset) {
+        await reader.cancel();
+        return null;
+      }
+      bytes.set(value, offset);
+      offset += value.length;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export async function readPrivateOntologySnapshot(env: PrivateSnapshotSettings, cid: string, reader: SnapshotReader,
   openStore: () => Storage | null, read: ReadBody, limits: typeof WORKER_SNAPSHOT_LIMITS,
   selection?: SnapshotBranchSelection, scenario?: SnapshotScenarioSelection,
@@ -113,13 +144,15 @@ export async function readPrivateOntologySnapshot(env: PrivateSnapshotSettings, 
       await response.body?.cancel();
       throw unavailable();
     }
-    const envelope = await read(response, Math.ceil(limits.maxBytes * 4 / 3) + 4096);
+    const envelope = await readPrivateEnvelope(response, Math.ceil(snapshotCarLimit(limits) * 4 / 3) + 4096, read);
     if (!envelope) throw unavailable();
     snapshot = await openPrivateOntologyCar(envelope, reader.ontologyRid, cid, env.FOUNDRY_PRIVATE_SNAPSHOT_KEY, limits);
   } catch {
     throw unavailable();
   }
   for (const blockCid of snapshot.blocks.keys()) assertReadable(blockCid, env);
+  if (snapshot.packedFacts) assertReadable(snapshot.packedFacts.contentCid, env);
+  if (snapshot.packedRdf) assertReadable(snapshot.packedRdf.contentCid, env);
   if (snapshot.parentBasisCid) assertReadable(snapshot.parentBasisCid, env);
   if (!grant.view) return snapshot;
   const revision = accessViewRevision(env.FOUNDRY_PRIVATE_SNAPSHOTS)!;
@@ -132,7 +165,6 @@ export async function readPrivateOntologySnapshot(env: PrivateSnapshotSettings, 
     : undefined;
   if (!main && canonicalName === undefined) throw restrictedOntologySnapshot();
   let view = main ? grant.view : canonicalName ? grant.branches?.get(canonicalName) : undefined;
-  let effectiveOverlay = overlay;
   if (scenario) {
     const authorization = grant.scenarios?.get(scenario.rid);
     if (!authorization || scenario.state.basisCid !== cid || authorization.revision !== scenario.state.revision) {
@@ -144,13 +176,22 @@ export async function readPrivateOntologySnapshot(env: PrivateSnapshotSettings, 
       if (!sameBranch) throw new StoreError(400, 'INVALID_ARGUMENT', 'ScenarioBranchMismatch', { branch: scenario.requestedBranch });
     }
     view = authorization.view;
-    effectiveOverlay = { ...overlay, edits: [...(overlay?.edits ?? []), ...(scenario.state.baseEdits ?? []), ...(scenario.state.edits ?? [])] };
   }
   if (!view) throw restrictedOntologySnapshot();
   try {
     const branchIdentity = canonicalName ? { name: canonicalName, rid: overlay.rid } : undefined;
     const scenarioIdentity = scenario ? { rid: scenario.rid, revision: scenario.state.revision } : undefined;
-    return projectPrivateAccessView(applyOntologyOverlay(snapshot, effectiveOverlay), view, revision, limits, branchIdentity, scenarioIdentity);
+    // Apply legacy FK edits before redaction, never reattach their edges to
+    // filtered tables when a property or an endpoint was not granted.
+    const saved = scenario && restoreScenarioLinks(snapshot, overlay, scenario.state);
+    const effectiveOverlay = saved ? {
+      ...overlay, edits: [...(overlay?.edits ?? []), ...(saved.baseEdits ?? []), ...(saved.edits ?? [])],
+    } : overlay;
+    const projected = projectPrivateAccessView(applyOntologyOverlay(snapshot, effectiveOverlay), view, revision, limits, branchIdentity, scenarioIdentity);
+    // The projection is new for this request. Spreading it would load its RDF.
+    return saved ? Object.assign(projected, {
+      accessViewLinkEdits: [...(saved.baseLinkEdits ?? []), ...(saved.linkEdits ?? [])],
+    }) : projected;
   } catch {
     throw unavailable();
   }

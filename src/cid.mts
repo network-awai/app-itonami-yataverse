@@ -63,8 +63,14 @@ const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest();
 /** CIDv1 / raw / sha2-256, base32 lower — e.g. bafkrei... */
 /** CIDv1/sha2-256 of bytes under a single-byte multicodec (raw 0x55, dag-pb 0x70, dag-cbor 0x71). */
 export function cidFor(bytes, codec) {
+  return cidForDigest(sha256(bytes), codec);
+}
+
+/** CID for an already finalized incremental SHA-256 hash. */
+export function cidForDigest(digest: Uint8Array, codec: number) {
+  if (digest.length !== 32) throw new RangeError('invalid SHA-256 length');
   if (codec !== CODEC_RAW && codec !== CODEC_DAG_CBOR && codec !== CODEC_DAG_PB) throw new RangeError('codec not supported for writing');
-  return 'b' + base32(Buffer.concat([Buffer.from([0x01, codec, SHA2_256, 0x20]), sha256(bytes)]));
+  return 'b' + base32(Buffer.concat([Buffer.from([0x01, codec, SHA2_256, 0x20]), digest]));
 }
 
 export function rawCid(bytes) { return cidFor(bytes, CODEC_RAW); }

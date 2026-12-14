@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
-import { generateClientSdkVersionTwoPointZero } from '@osdk/generator';
+import { generateCheckedSdk } from '../../src/osdk/generate-sdk.mts';
 import { shipmentModel, shipmentObservedOn, startShipmentCatalog } from './shipment.mts';
 
 const out = resolve(process.argv[2] ?? '.agent-output/android-shipment');
@@ -38,7 +38,7 @@ try {
 
   const sdk = join(workspace, 'sdk');
   const archive = join(workspace, 'archive.json');
-  await generateClientSdkVersionTwoPointZero({ ...metadata, actionTypesFullMetadata: {} }, shipmentModel.id, fs, sdk, 'module');
+  await generateCheckedSdk({ ...metadata, actionTypesFullMetadata: {} }, shipmentModel.id, sdk);
   await fs.writeFile(archive, JSON.stringify({
     ontology: metadata.ontology, objectTypes: metadata.objectTypes, revision: shipmentObservedOn,
     objects: { AndroidShipmentCheckpoint: checkpoints, AndroidSource: sources },

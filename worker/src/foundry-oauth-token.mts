@@ -4,6 +4,8 @@ export const FOUNDRY_OAUTH_ORIGIN = 'https://yataverse.com';
 export const FOUNDRY_OAUTH_ISSUER = FOUNDRY_OAUTH_ORIGIN + '/multipass';
 export const FOUNDRY_OAUTH_AUTHORIZE_PATH = '/multipass/api/oauth2/authorize';
 export const FOUNDRY_OAUTH_TOKEN_PATH = '/multipass/api/oauth2/token';
+export const FOUNDRY_OAUTH_REVOCATION_PATH = '/multipass/api/oauth2/revoke_token';
+type TokenPath = typeof FOUNDRY_OAUTH_TOKEN_PATH | typeof FOUNDRY_OAUTH_REVOCATION_PATH;
 const awaiIssuer = 'https://auth.awai.network';
 const formType = 'application/x-www-form-urlencoded';
 const basicChallenge = 'Basic realm="OAuth"';
@@ -12,7 +14,12 @@ const tokenResponseLimit = 8192;
 const timeoutMs = 10_000;
 const authorizationLimit = 1030;
 const confidentialFields = new Set(['grant_type', 'resource', 'scope', 'client_id', 'client_secret']);
-const browserFields = new Set(['grant_type', 'resource', 'client_id', 'redirect_uri', 'code', 'code_verifier']);
+const codeRequired = ['client_id', 'redirect_uri', 'code', 'code_verifier'];
+const refreshRequired = ['client_id', 'refresh_token'];
+const revocationRequired = ['client_id', 'token'];
+const codeFields = new Set([...codeRequired, 'grant_type', 'resource']);
+const refreshFields = new Set([...refreshRequired, 'grant_type', 'scope', 'resource']);
+const revocationFields = new Set([...revocationRequired, 'token_type_hint']);
 const issuerStatuses = new Set([200, 400, 401, 429, 503]);
 
 type ReadCapped = (message: Request | Response, cap: number) => Promise<Uint8Array | null>;
@@ -42,7 +49,8 @@ export function redirectFoundryOAuthAuthorization(request: Request, url: URL): R
 }
 
 async function relayTokenRequest(
-  request: Request, url: string, headers: Headers, readCapped: ReadCapped, fetchImpl: typeof fetch, body?: URLSearchParams,
+  request: Request, url: string, headers: Headers, readCapped: ReadCapped, fetchImpl: typeof fetch,
+  body?: URLSearchParams,
 ): Promise<Response> {
   try {
     const response = await fetchImpl(url, {
@@ -58,6 +66,11 @@ async function relayTokenRequest(
       responseHeaders.set('access-control-allow-methods', 'POST');
       responseHeaders.set('access-control-allow-headers', 'accept, content-type');
       return new Response(null, { status: 204, headers: responseHeaders });
+    }
+    // RFC 7009 returns 200 and the caller ignores the response body.
+    if (request.method === 'POST' && url === awaiIssuer + FOUNDRY_OAUTH_REVOCATION_PATH && response.status === 200) {
+      await response.body?.cancel();
+      return new Response(null, { status: 200, headers: responseHeaders });
     }
     if (!issuerStatuses.has(response.status)
       || response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
@@ -78,11 +91,21 @@ async function relayTokenRequest(
   }
 }
 
+export async function browserAccessIsActive(token: string, fetchImpl: typeof fetch): Promise<boolean> {
+  const response = await fetchImpl(awaiIssuer + '/multipass/api/oauth2/token_status', {
+    method: 'POST', headers: { authorization: 'Bearer ' + token },
+    redirect: 'manual', signal: AbortSignal.timeout(timeoutMs),
+  });
+  await response.body?.cancel();
+  if (response.status !== 204 && response.status !== 401) throw new Error('Browser grant status unavailable');
+  return response.status === 204;
+}
+
 export async function forwardFoundryOAuthToken(
-  request: Request, readCapped: ReadCapped, fetchImpl: typeof fetch,
+  request: Request, path: TokenPath, readCapped: ReadCapped, fetchImpl: typeof fetch,
 ): Promise<Response> {
   const origin = request.headers.get('origin');
-  const browserTokenUrl = awaiIssuer + FOUNDRY_OAUTH_TOKEN_PATH;
+  const browserTokenUrl = awaiIssuer + path;
   if (new URL(request.url).search) return reply({ error: 'invalid_request' }, 400);
   if (request.method === 'OPTIONS' && origin !== null) {
     const method = request.headers.get('access-control-request-method');
@@ -109,18 +132,19 @@ export async function forwardFoundryOAuthToken(
     return reply({ error: 'invalid_request' }, 400);
   }
   const grantType = grant.get('grant_type');
-  const browser = grantType === 'authorization_code';
-  const allowed = browser ? browserFields : confidentialFields;
+  const [required, allowed] = path === FOUNDRY_OAUTH_REVOCATION_PATH ? [revocationRequired, revocationFields]
+    : grantType === 'authorization_code' ? [codeRequired, codeFields]
+      : grantType === 'refresh_token' ? [refreshRequired, refreshFields]
+        : [null, confidentialFields];
   const fields = [...grant.keys()];
-  if (!grantType || fields.some(field => !allowed.has(field)) || new Set(fields).size !== fields.length) {
+  if ((!required && !grantType) || fields.some(field => !allowed.has(field)) || new Set(fields).size !== fields.length) {
     return reply({ error: 'invalid_request' }, 400);
   }
 
   const headers = new Headers({ accept: 'application/json', 'content-type': formType });
   let authorization = request.headers.get('authorization');
-  if (browser) {
-    if (authorization !== null || !grant.get('client_id') || !grant.get('redirect_uri')
-      || !grant.get('code') || !grant.get('code_verifier')) {
+  if (required) {
+    if (authorization !== null || required.some(field => !grant.get(field))) {
       return reply({ error: 'invalid_request' }, 400);
     }
     if (origin !== null) headers.set('origin', origin);

@@ -1,6 +1,9 @@
-import { loadBulkObjectLinks, loadObjectLinksPage, loadObjectsPage, parseBulkObjectLinks, type ObjectSetPagination } from '../../src/osdk/object-set-reads.mts';
-import { aggregate, evaluateObjectSet, validAggregationDuration, validateFilterFields, type ReadOntologyStore } from '../../src/osdk/query.mts';
-import { field, record, scalar, supportsObjectSet, supportsWhere } from '../../src/osdk/object-set-validation.mts';
+import { supportsProjection } from '../../src/osdk/property-load.mts';
+import { loadBulkObjectLinks, loadObjectLinksPage, loadObjectsPage, parseBulkObjectLinks, validatePageOptions, type ObjectSetPagination } from '../../src/osdk/object-set-reads.mts';
+import { aggregate, evaluateObjectSet, MAX_PAGE_SIZE, validateFilterFields, type ReadOntologyStore } from '../../src/osdk/query.mts';
+import { validateAggregateOptions } from '../../src/osdk/aggregation-validation.mts';
+export { supportsGroup, supportsMetric } from '../../src/osdk/aggregation-validation.mts';
+import { record, supportsObjectSet, supportsWhere } from '../../src/osdk/object-set-validation.mts';
 import { StoreError, type OntologyStore } from '../../src/osdk/store.mts';
 
 type Json = Record<string, any>;
@@ -32,15 +35,6 @@ export function supportsReadQuery(url: URL, extra: readonly string[] = []): bool
     && url.searchParams.getAll(key).length === 1 && (key !== 'preview' || value === 'true'));
 }
 
-function supportsProjection(body: Json, search = false): boolean {
-  return (body.select === undefined || (Array.isArray(body.select) && body.select.every((name) => typeof name === 'string')))
-    && (body.selectV2 === undefined || (Array.isArray(body.selectV2)
-      && body.selectV2.every((entry) => record(entry) && (
-        (entry.type === 'property' && typeof entry.apiName === 'string')
-        || (search && ['primaryKeyProperty', 'titleProperty'].includes(entry.type))
-      ))));
-}
-
 function supportsOrdering(orderBy: unknown): boolean {
   if (record(orderBy) && orderBy.orderType === 'relevance') {
     return orderBy.fields === undefined || (Array.isArray(orderBy.fields) && orderBy.fields.length === 0);
@@ -50,46 +44,46 @@ function supportsOrdering(orderBy: unknown): boolean {
       && (entry.direction === undefined || ['ASC', 'DESC', 'asc', 'desc'].includes(entry.direction))));
 }
 
+function supportsReferenceSigning(options: unknown): boolean {
+  return options === undefined || (record(options)
+    && Object.keys(options).every(key => key === 'signMediaReferences')
+    && (options.signMediaReferences === undefined || typeof options.signMediaReferences === 'boolean'));
+}
+
 function supportsLoadOptions(body: Json, operation: ObjectSetOperation): boolean {
   return supportsProjection(body) && supportsOrdering(body.orderBy)
     && (body.snapshot === undefined || typeof body.snapshot === 'boolean')
     && (body.loadPropertySecurities === undefined || body.loadPropertySecurities === false
       || (body.loadPropertySecurities === true && (operation === 'loadObjects' || operation === 'loadObjectsMultipleObjectTypes')))
-    && body.defaultLoadLevel === undefined;
+    && supportsReferenceSigning(body.referenceSigningOptions);
 }
 
-function supportsGroup(spec: unknown): boolean {
-  if (!record(spec) || !field(spec)) return false;
-  switch (spec.type) {
-    case 'exact': return (spec.defaultValue === undefined || scalar(spec.defaultValue))
-      && (spec.includeNullValues === undefined || typeof spec.includeNullValues === 'boolean')
-      && (spec.maxGroupCount === undefined || (Number.isInteger(spec.maxGroupCount) && spec.maxGroupCount >= 0));
-    case 'fixedWidth': return typeof spec.fixedWidth === 'number' && Number.isFinite(spec.fixedWidth) && spec.fixedWidth > 0;
-    case 'duration': return validAggregationDuration(spec);
-    case 'ranges': return Array.isArray(spec.ranges) && spec.ranges.every((range: unknown) => record(range)
-      && (range.startValue === undefined || scalar(range.startValue))
-      && (range.endValue === undefined || scalar(range.endValue)));
-    default: return false;
-  }
+const objectSetBytes = 32 * 1024;
+const bulkBytes = 1024 * 1024;
+
+function directStaticLoad(set: unknown): set is { type: 'static'; objects: string[] } {
+  return record(set) && set.type === 'static' && Array.isArray(set.objects)
+    && set.objects.length <= MAX_PAGE_SIZE && set.objects.every((id: unknown) => typeof id === 'string');
 }
 
-async function readObjectSetJson(request: Request, readBody: ReadBody, limit = 32 * 1024): Promise<unknown> {
+export async function readObjectSetJson(request: Request, readBody: ReadBody, mode?: 'bulkLinks' | 'load'): Promise<unknown> {
+  const limit = mode ? bulkBytes : objectSetBytes;
   const bytes = await readBody(request, limit);
   if (!bytes) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
+  let body: unknown;
   try {
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
   }
-}
-
-function validatePageOptions(body: Json) {
-  if (body.pageSize !== undefined && (!Number.isInteger(body.pageSize) || body.pageSize < 1 || body.pageSize > 10_000)) {
-    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageSize');
+  if (mode === 'load' && bytes.length > objectSetBytes) {
+    // Only the direct RID array gets the larger budget. Count the original
+    // bytes outside that array, including padding and unrecognized options.
+    const set = record(body) ? body.objectSet : undefined;
+    const extra = directStaticLoad(set) ? new TextEncoder().encode(JSON.stringify(set.objects)).length - 2 : 0;
+    if (bytes.length - extra > objectSetBytes) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
   }
-  if (body.pageToken !== undefined && typeof body.pageToken !== 'string') {
-    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageToken');
-  }
+  return body;
 }
 
 const searchFields = new Set([
@@ -97,30 +91,6 @@ const searchFields = new Set([
   'loadOntologyDefinedDerivedProperties', 'excludeRid', 'snapshot', 'referenceSigningOptions',
 ]);
 const aggregateFields = new Set(['where', 'aggregation', 'groupBy', 'accuracy']);
-const aggregationTypes = ['count', 'exactDistinct', 'approximateDistinct', 'min', 'max', 'avg', 'sum', 'approximatePercentile'];
-
-function searchWhere(where: Json): Json {
-  if (where.type === 'and' || where.type === 'or') return { ...where, value: where.value.map(searchWhere) };
-  if (where.type === 'not') return { ...where, value: searchWhere(where.value) };
-  return where.type === 'startsWith' ? { ...where, type: 'containsAllTermsInOrderPrefixLastTerm' } : where;
-}
-
-function supportsMetric(metric: unknown, direct: boolean): boolean {
-  if (!record(metric) || !aggregationTypes.includes(metric.type) || (metric.type !== 'count' && !field(metric))
-      || (metric.name !== undefined && typeof metric.name !== 'string')
-      || (metric.direction !== undefined && !['ASC', 'DESC', 'asc', 'desc'].includes(metric.direction))) return false;
-  const percentile = metric.approximatePercentile;
-  if (percentile === undefined) return !direct || metric.type !== 'approximatePercentile';
-  return typeof percentile === 'number' && percentile >= 0 && percentile <= 1;
-}
-
-function validateAggregateOptions(body: Json, direct = false) {
-  if ((body.aggregation !== undefined && (!Array.isArray(body.aggregation) || !body.aggregation.every(metric => supportsMetric(metric, direct))))
-    || (body.groupBy !== undefined && (!Array.isArray(body.groupBy) || !body.groupBy.every(supportsGroup)))
-    || (body.accuracy !== undefined && !['REQUIRE_ACCURATE', 'ALLOW_APPROXIMATE'].includes(body.accuracy))) {
-    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedAggregation');
-  }
-}
 
 export async function readAggregateObjectsRequest(request: Request, url: URL, objectType: string, readBody: ReadBody): Promise<Json> {
   if (!supportsReadQuery(url)) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
@@ -134,7 +104,7 @@ export async function readAggregateObjectsRequest(request: Request, url: URL, ob
   validateAggregateOptions(body, true);
   const base = { type: 'base', objectType };
   const { where, ...options } = body;
-  return { ...options, objectSet: where ? { type: 'filter', objectSet: base, where: searchWhere(where) } : base };
+  return { ...options, objectSet: where ? { type: 'filter', objectSet: base, where } : base };
 }
 
 export async function readCountObjectsRequest(request: Request, url: URL, objectType: string, readBody: ReadBody): Promise<Json> {
@@ -146,7 +116,7 @@ export async function readCountObjectsRequest(request: Request, url: URL, object
 }
 
 export async function readBulkObjectLinksRequest(request: Request, url: URL, objectType: string, readBody: ReadBody) {
-  const bulkLinks = parseBulkObjectLinks(await readObjectSetJson(request, readBody, 1024 * 1024), url);
+  const bulkLinks = parseBulkObjectLinks(await readObjectSetJson(request, readBody, 'bulkLinks'), url);
   return { bulkLinks, objectSet: { type: 'base', objectType } };
 }
 
@@ -166,26 +136,28 @@ export async function readSearchObjectsRequest(request: Request, url: URL, objec
   if (!supportsOrdering(body.orderBy) || (body.orderBy?.orderType !== undefined && body.orderBy.orderType !== 'fields')) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedSearchOrdering');
   }
-  if (!supportsProjection(body, true) || (body.select?.length && body.selectV2?.length)) {
+  if (!supportsProjection(body) || (body.select?.length && body.selectV2?.length)) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidSearchProjection');
   }
   const flags = ['loadOntologyDefinedDerivedProperties', 'excludeRid', 'snapshot'];
   if (flags.some(flag => body[flag] !== undefined && typeof body[flag] !== 'boolean')
-      || (body.defaultLoadLevel !== undefined && (!record(body.defaultLoadLevel) || body.defaultLoadLevel.type !== 'noLoadLevel'))
-      || body.referenceSigningOptions !== undefined) {
+      || !supportsReferenceSigning(body.referenceSigningOptions)) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedSearchOption');
   }
   const base = { type: 'base', objectType };
   const { where, ...options } = body;
-  return { ...options, objectSet: where ? { type: 'filter', objectSet: base, where: searchWhere(where) } : base };
+  return { ...options, objectSet: where ? { type: 'filter', objectSet: base, where } : base };
 }
 
 export async function readObjectSetRequest(request: Request, url: URL, operation: ObjectSetOperation, readBody: ReadBody): Promise<Json> {
   if (operation !== 'createTemporary' && !supportsReadQuery(url)) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
   }
-  const body = await readObjectSetJson(request, readBody);
-  if (!record(body) || !supportsObjectSet(body.objectSet)) {
+  // A flat load resolves in the authorized view. Keep the usual per-node
+  // limit for composed expressions, links, saved definitions and aggregates.
+  const load = operation === 'loadObjects' || operation === 'loadObjectsMultipleObjectTypes';
+  const body = await readObjectSetJson(request, readBody, load ? 'load' : undefined);
+  if (!record(body) || !(supportsObjectSet(body.objectSet) || (load && directStaticLoad(body.objectSet)))) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSet');
   }
   if (operation === 'createTemporary') return body;
@@ -218,7 +190,7 @@ export function queryObjectSet(store: OntologyStore, operation: ObjectSetRead, b
 }
 
 export async function resolveObjectSetReferences(
-  objectSet: Json, load: (rid: unknown) => Promise<Json>, onlyObjectType?: string,
+  objectSet: Json, load: (rid: unknown) => Promise<Json>, usesSnapshot?: (set: Json) => boolean,
 ): Promise<Json> {
   const references = new Map<string, Json>();
   let visited = 0;
@@ -241,17 +213,21 @@ export async function resolveObjectSetReferences(
         return inner === set.objectSet ? set : { ...set, objectSet: inner };
       }
       case 'union': case 'intersect': case 'subtract': {
-        const [base, reference] = set.objectSets;
-        if (onlyObjectType && set.type === 'intersect' && set.objectSets.length === 2
-            && base.type === 'base' && base.objectType === onlyObjectType && reference.type === 'reference') {
-          // hydrateObjectSetFromRid uses this intersection to constrain the result type.
-          // The snapshot catalog has just this type, including explicitly published roots.
-          const resolved = await resolve(reference, depth + 1);
-          // Interface sets use the CAR's object types, outside the snapshot metadata catalog.
-          return usesInterfaceObjectSet(resolved) ? { ...set, objectSets: [base, resolved] } : resolved;
-        }
         const objectSets = [];
         for (const child of set.objectSets) objectSets.push(await resolve(child, depth + 1));
+        const [base, resolved] = objectSets;
+        if (usesSnapshot && set.type === 'intersect' && set.objectSets.length === 2
+            && set.objectSets[0].type === 'base'
+            && set.objectSets[1].type === 'reference' && !usesInterfaceObjectSet(resolved)) {
+          const snapshotBase = usesSnapshot(base);
+          if (snapshotBase !== usesSnapshot(resolved)) {
+            // The snapshot catalog and concrete CAR types are disjoint. Keep the
+            // requested base for schema checks, aggregation and SQL column types.
+            return { ...set, objectSets: [base, { type: 'static', objects: [] }] };
+          }
+          // A saved snapshot selector can include published roots beyond the primary.
+          if (snapshotBase) return resolved;
+        }
         return { ...set, objectSets };
       }
       default: return set;

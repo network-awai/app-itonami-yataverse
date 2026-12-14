@@ -1,7 +1,12 @@
+import { sealHistory, type HistoryWrite, type HistoryPage } from './foundry-edit-history.mts';
+import type { Change } from '../../src/osdk/store.mts';
 import { base64url, CompactEncrypt, compactDecrypt } from 'jose';
 import { SCENARIO_RID_PREFIX, isScenarioRid, scenarioNotFound } from '../../src/osdk/scenario-wire.mts';
 import { StoreError, type Edit } from '../../src/osdk/store.mts';
 import type { CarLinkEdit } from './foundry-car-link-edits.mts';
+
+type RevisionWrite = () => Promise<'committed' | 'conflict' | 'expired'>;
+export type RevisionGuard = (write: RevisionWrite) => ReturnType<RevisionWrite>;
 
 export interface ScenarioBase {
   basisCid: string;
@@ -25,11 +30,17 @@ export interface ScenarioRevision {
   envelope: string;
   expiresAt: number | null;
 }
+import type { ActionClaim } from '../../src/osdk/action-idempotency.mts';
 export interface ScenarioRevisions {
   getByName(rid: string): {
     getRevision(): Promise<ScenarioRevision | null>;
-    compareAndSet(expected: string | null, next: ScenarioRevision, expectedPublication?: string | null):
-      Promise<'committed' | 'conflict' | 'expired'>;
+    getHistoryPage?(expected: string, offset: number, oldest: boolean): Promise<HistoryPage | null>;
+    reserveAction?(digest: string): Promise<{ id: string; state: 'reserved' | 'running' | 'completed' }>;
+    settleAction?(claim: ActionClaim, success: boolean): Promise<boolean>;
+    beginAction?(): Promise<string | null>;
+    finishAction?(id: string, status: 'succeeded' | 'failed'): Promise<boolean>;
+    compareAndSet(expected: string | null, next: ScenarioRevision, expectedPublication?: string | null, operationId?: string | ActionClaim, history?: string):
+      ReturnType<RevisionWrite>;
   };
 }
 type ReadBody = (source: Response, limit: number) => Promise<Uint8Array | null>;
@@ -129,22 +140,31 @@ export function workerScenarios(
   }
 
   async function update<T>(
-    rid: string, plan: (basis: ScenarioBasis) => Promise<{ output: T; next?: ScenarioBasis }>,
+    rid: string, plan: (basis: ScenarioBasis) => Promise<{ output: T; next?: ScenarioBasis; guard?: RevisionGuard; history?: { actor: HistoryWrite; changes: Change[] } }>, claim?: ActionClaim,
   ): Promise<T> {
     const { key, basis, revision } = await load(rid);
-    const { output, next } = await plan(basis);
+    const { output, next, history, guard } = await plan(basis);
     if (basis.expiresAt <= now().getTime()) throw scenarioNotFound(rid);
     if (!next) return output;
     if (!revisions) throw unavailable();
     const envelope = await encrypt(rid, next, key);
-    let result;
+    const id = crypto.randomUUID();
+    let sealed: string | undefined;
     try {
-      result = await revisions.getByName(rid).compareAndSet(revision, {
-        revision: crypto.randomUUID(), envelope, expiresAt: basis.expiresAt,
-      });
+      sealed = history && await sealHistory(key, ontology, rid, id, history.actor, history.changes, claim?.id);
     } catch {
       throw unavailable();
     }
+    const write = async () => {
+      try {
+        return await revisions.getByName(rid).compareAndSet(revision, {
+          revision: id, envelope, expiresAt: basis.expiresAt,
+        }, null, claim, sealed);
+      } catch {
+        throw unavailable();
+      }
+    };
+    const result = await (guard ? guard(write) : write());
     if (result === 'expired') throw scenarioNotFound(rid);
     if (result === 'conflict') throw new StoreError(409, 'CONFLICT', 'OntologyScenarioRevisionConflict', { scenarioRid: rid });
     if (result !== 'committed') throw unavailable();

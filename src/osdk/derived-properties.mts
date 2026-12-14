@@ -1,3 +1,5 @@
+import { int64ToJson } from '../ontology-sql-int64.mts';
+import { longExpression, longOperand } from './long-calculations.mts';
 import { compareSqlTimestamps } from '../ontology-sql-datetime.mts';
 import type { ObjectTypeModel, WireDataType } from './model.mts';
 import { supportsDerivedProperties } from './object-set-validation.mts';
@@ -78,15 +80,20 @@ function compileSelection(node: Json, type: ObjectTypeModel, ctx: EvalContext, c
     read(hit) {
       const rows = source.read(hit).map(item => item.row);
       if (operation.type === 'sum' && !rows.some(row => row[field] != null)) return undefined;
-      return propertyMetric({ ...operation, field }, rows, source.type);
+      const value = propertyMetric({ ...operation, field }, rows, source.type);
+      if (dataType.type !== 'long' || value === undefined) return value;
+      // Linked sum, mean and percentile are declared doubles. Min and max
+      // retain the selected property type until the object is projected.
+      if (resultType.type === 'double') return Number(value);
+      return typeof value === 'bigint' ? int64ToJson(value) : value;
     },
   };
 }
 
 function numericValue(value: unknown, type: WireDataType): number | undefined {
   if (value == null) return undefined;
+  if (type.type === 'long') return Number(longOperand(value));
   if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (type.type === 'long' && typeof value === 'string' && Number.isSafeInteger(Number(value))) return Number(value);
   throw invalid('InvalidDerivedPropertyOperand', { type: type.type });
 }
 
@@ -147,6 +154,7 @@ function compileExpression(node: Json, type: ObjectTypeModel, input: ObjectSetRe
   return {
     dataType,
     read(hit) {
+      if (dataType.type === 'long') return longExpression(node.type, operands.map(operand => operand.read(hit)));
       const values = operands.map(operand => numericValue(operand.read(hit), operand.dataType));
       const present = values.filter((value): value is number => value !== undefined);
       if (!present.length) return undefined;

@@ -6,8 +6,9 @@
 // and sort strategy planning (index-order / top-n-heap / full-sort) from execution.
 
 import { compareCodeUnits, FORBIDDEN_OBJECT_KEYS } from './ontology.mts';
-import { commonSqlType, containsSqlDecimal, containsSqlInt64, containsSqlTimestamp, encodeSqlBinary, expressionSqlType, listElementType, needsSqlValueDecoding } from './ontology-sql-types.mts';
-import { compareSqlTimestamps, SqlTimestamp } from './ontology-sql-datetime.mts';
+import { commonSqlType, containsSqlDecimal, containsSqlInt64, containsSqlMap, containsSqlTimestamp, encodeSqlBinary, expressionSqlType, listElementType, nativeSqlType, needsSqlValueDecoding, type SqlArrowType } from './ontology-sql-types.mts';
+import { compareSqlTimestamps, isSqlTimestampType, SqlTimestamp } from './ontology-sql-datetime.mts';
+import { commonInlineType, comparisonPlan } from './ontology-sql-values.mts';
 import { fitsInt64, isSqlIntegerType, parseInt64 } from './ontology-sql-int64.mts';
 import { castDecimal, compareDecimals, decimalAggregateType, decimalArithmeticType, decimalFromLiteral, decimalRoundType, decimalType, isDecimalType, numericLiteralText, SqlDecimal } from './ontology-sql-decimal.mts';
 
@@ -16,6 +17,10 @@ export const MAX_SECONDARY_INDEXES_PER_TABLE = 16;
 export const TOP_N_HEAP_MIN_ROWS = 16;
 
 const NUMERIC_STRING_RE = /^-?\d+(\.\d+)?$/;
+const INTEGER_PAGINATION_FUNCTIONS = new Set([
+  'DAY', 'DAYOFMONTH', 'DAYOFWEEK', 'DAYOFYEAR', 'HOUR', 'MINUTE', 'SECOND', 'MONTH', 'YEAR',
+  'DATEDIFF', 'DATE_DIFF', 'WEEKOFYEAR', 'INSTR',
+]);
 
 // --- Bounded LRU Cache for Parsed SQL ASTs ---
 
@@ -81,6 +86,25 @@ export function compareValues(a, b) {
   }
   if (typeof a === 'number' && typeof b === 'number') return a - b;
   if (typeof a === 'boolean' && typeof b === 'boolean') return (a ? 1 : 0) - (b ? 1 : 0);
+  if (Array.isArray(a) && Array.isArray(b)) {
+    const len = Math.min(a.length, b.length);
+    for (let i = 0; i < len; i++) {
+      const c = compareValues(a[i], b[i]);
+      if (c !== 0) return c;
+    }
+    return a.length - b.length;
+  }
+  if (typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)
+      && !(a instanceof Map) && !(b instanceof Map) && !(a instanceof Date) && !(b instanceof Date)) {
+    const aKeys = Object.keys(a);
+    const bKeys = Object.keys(b);
+    const len = Math.min(aKeys.length, bKeys.length);
+    for (let i = 0; i < len; i++) {
+      const c = compareValues(a[aKeys[i]], b[bKeys[i]]);
+      if (c !== 0) return c;
+    }
+    return aKeys.length - bKeys.length;
+  }
   const na = typeof a === 'number' ? a : (typeof a === 'string' && NUMERIC_STRING_RE.test(a.trim()) ? Number(a) : NaN);
   const nb = typeof b === 'number' ? b : (typeof b === 'string' && NUMERIC_STRING_RE.test(b.trim()) ? Number(b) : NaN);
   if (Number.isFinite(na) && Number.isFinite(nb) && typeof a !== typeof b) return na - nb;
@@ -369,16 +393,17 @@ export function hasAggregate(expr, maxDepth = 64, ErrorCtor = Error, depth = 0) 
   if (depth > maxDepth) throw new ErrorCtor('sql-expression-too-deep', `exceeded max nesting depth ${maxDepth}`);
   if (expr.kind === 'agg') return true;
   if (expr.kind === 'window') {
-    return (expr.args ?? []).some((a) => hasAggregate(a, maxDepth, ErrorCtor, depth + 1))
-      || (expr.partitionBy ?? []).some((a) => hasAggregate(a, maxDepth, ErrorCtor, depth + 1))
-      || (expr.orderBy ?? []).some((o) => hasAggregate(o.expr, maxDepth, ErrorCtor, depth + 1));
+    const src = expr.spec ?? expr;
+    return (src.args ?? []).some((a) => hasAggregate(a, maxDepth, ErrorCtor, depth + 1))
+      || (src.partitionBy ?? []).some((a) => hasAggregate(a, maxDepth, ErrorCtor, depth + 1))
+      || (src.orderBy ?? []).some((o) => hasAggregate(o.expr, maxDepth, ErrorCtor, depth + 1));
   }
   if (expr.kind === 'binary') {
     return hasAggregate(expr.left, maxDepth, ErrorCtor, depth + 1)
       || hasAggregate(expr.right, maxDepth, ErrorCtor, depth + 1);
   }
   if (expr.kind === 'explode') return hasAggregate(expr.arg, maxDepth, ErrorCtor, depth + 1);
-  if (expr.kind === 'unary' || expr.kind === 'not' || expr.kind === 'is_null' || expr.kind === 'cast' || expr.kind === 'extract' || expr.kind === 'field_access') {
+  if (expr.kind === 'unary' || expr.kind === 'not' || expr.kind === 'is_null' || expr.kind === 'cast' || expr.kind === 'coerce' || expr.kind === 'extract' || expr.kind === 'field_access') {
     return hasAggregate(expr.expr, maxDepth, ErrorCtor, depth + 1);
   }
   if (expr.kind === 'index_access') {
@@ -415,12 +440,16 @@ export function hasWindow(expr, maxDepth = 64, ErrorCtor = Error, depth = 0) {
   if (!expr) return false;
   if (depth > maxDepth) throw new ErrorCtor('sql-expression-too-deep', `exceeded max nesting depth ${maxDepth}`);
   if (expr.kind === 'window') return true;
+  if (expr.kind === 'agg') {
+    return hasWindow(expr.arg, maxDepth, ErrorCtor, depth + 1)
+      || (expr.extraArgs ?? []).some((a) => hasWindow(a, maxDepth, ErrorCtor, depth + 1));
+  }
   if (expr.kind === 'binary') {
     return hasWindow(expr.left, maxDepth, ErrorCtor, depth + 1)
       || hasWindow(expr.right, maxDepth, ErrorCtor, depth + 1);
   }
   if (expr.kind === 'explode') return hasWindow(expr.arg, maxDepth, ErrorCtor, depth + 1);
-  if (expr.kind === 'unary' || expr.kind === 'not' || expr.kind === 'is_null' || expr.kind === 'cast' || expr.kind === 'extract' || expr.kind === 'field_access') {
+  if (expr.kind === 'unary' || expr.kind === 'not' || expr.kind === 'is_null' || expr.kind === 'cast' || expr.kind === 'coerce' || expr.kind === 'extract' || expr.kind === 'field_access') {
     return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1);
   }
   if (expr.kind === 'index_access') {
@@ -437,9 +466,13 @@ export function hasWindow(expr, maxDepth = 64, ErrorCtor = Error, depth = 0) {
     return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1)
       || expr.items.some((a) => hasWindow(a, maxDepth, ErrorCtor, depth + 1));
   }
+  if (expr.kind === 'in_subquery') {
+    return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1);
+  }
   if (expr.kind === 'like' || expr.kind === 'rlike') {
     return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1)
-      || hasWindow(expr.pattern, maxDepth, ErrorCtor, depth + 1);
+      || hasWindow(expr.pattern, maxDepth, ErrorCtor, depth + 1)
+      || hasWindow(expr.escape, maxDepth, ErrorCtor, depth + 1);
   }
   if (expr.kind === 'between') {
     return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1)
@@ -574,9 +607,11 @@ function ensureColumnMap(table) {
 
 function resolveUnqualifiedInScope(colLower, scope) {
   const matches = [];
-  for (let i = 0; i < scope.tables.length; i++) {
-    const canonical = scope.tables[i].columnMap.get(colLower);
-    if (canonical) matches.push({ slot: i, key: canonical });
+  const count = scope.visibleSlots?.length ?? scope.tables.length;
+  for (let index = 0; index < count; index++) {
+    const slot = scope.visibleSlots?.[index] ?? index;
+    const canonical = scope.tables[slot].columnMap.get(colLower);
+    if (canonical) matches.push({ slot, key: canonical });
   }
   return matches;
 }
@@ -702,33 +737,257 @@ function collectReferencedSlots(
 
 function bindTypedColumn(column, tableScope) {
   const valueType = tableScope.table.columnTypes?.get(column.key);
-  return needsSqlValueDecoding(valueType) ? { ...column, valueType } : column;
+  return needsSqlValueDecoding(valueType) || (tableScope.integerId && column.key === 'id')
+    ? { ...column, valueType } : column;
 }
 
-function decimalRemainderOperandType(expr, type) {
-  if (!isSqlIntegerType(type) || numericLiteralText(expr) === undefined) return type;
+// An outer column's slot belongs to its parent, not the inner type sources.
+// Record correlation only after resolving local aliases and column shadowing.
+function bindOuterColumn(scope: { isSingleTable: boolean; tables: TypeSources; dialect?: string; onReference?: () => void },
+  { slot, key }: { slot: number; key: string }) {
+  const column = { kind: 'col_outer', slot, key, outerIsSingle: scope.isSingleTable };
+  if (scope.dialect !== 'palantir') return bindTypedColumn(column, scope.tables[slot]);
+  scope.onReference?.();
+  return { ...column, valueType: scope.tables[slot].table.columnTypes?.get(key) };
+}
+
+// Spark's DataTypeUtils.fromLiteral narrows SHORT, INT and LONG, but
+// keeps BYTE at precision 3. Columns and explicit casts keep their width.
+function decimalArithmeticOperandType(expr, type) {
+  if (!isSqlIntegerType(type) || type === 'Int8' || numericLiteralText(expr) === undefined) return type;
   const literal = extractConstant(expr);
   if (!literal.ok) return type;
   const digits = String(literal.value).replace(/^-/, '').length;
   return decimalType(digits, 0) ?? type;
 }
 
+// Validate the declared shape even on dryRun and empty inputs, before reading any values.
+function compatibleStructFields(source?: SqlArrowType, target?: SqlArrowType): boolean {
+  if (source === undefined || source === 'Null' || typeof target !== 'object') return true;
+  if (target.kind === 'List') {
+    return typeof source === 'object' && source.kind === 'List' && compatibleStructFields(source.element, target.element);
+  }
+  if (target.kind !== 'Struct') return true;
+  return typeof source === 'object' && source.kind === 'Struct'
+    && source.fields.length === target.fields.length
+    && target.fields.every((field, i) => compatibleStructFields(source.fields[i].type, field.type));
+}
+
+function compatibleListCast(source?: SqlArrowType, target?: SqlArrowType): boolean {
+  if (source === undefined || source === 'Null' || target === undefined || target === 'Null') return true;
+  if (typeof target === 'object' && target.kind === 'List') {
+    return typeof source === 'object' && source.kind === 'List' && compatibleListCast(source.element, target.element);
+  }
+  if (typeof source === 'object' && source.kind === 'List') return target === 'Utf8';
+  return true;
+}
+
+type TypeSources = Parameters<typeof expressionSqlType>[1];
+type SqlErrorCtor = new (code: string, message: string) => Error;
+
+function planComparison(left: unknown, right: unknown, sources: TypeSources, ErrorCtor: SqlErrorCtor) {
+  return comparisonPlan(expressionSqlType(left, sources), expressionSqlType(right, sources), ErrorCtor);
+}
+
+function requirePredicate(predicate: unknown, sources: TypeSources, ErrorCtor: SqlErrorCtor) {
+  const type = expressionSqlType(predicate, sources);
+  if (type !== undefined && type !== 'Null' && type !== 'Bool') {
+    throw new ErrorCtor('sql-syntax-error', 'Expected a boolean condition');
+  }
+}
+
+// Merge declared types before reading rows. Insert conversions on the individual
+// expressions so CASE, IF and COALESCE never evaluate a skipped branch.
+function coerceResults(fn: string, results: unknown[], sources: TypeSources, ErrorCtor: SqlErrorCtor) {
+  const types = results.map(result => expressionSqlType(result, sources));
+  const mode = fn === 'GREATEST' || fn === 'LEAST' ? 'extremum' : 'conditional';
+  let target: SqlArrowType = 'Null';
+  for (const type of types) {
+    if (type === undefined) continue;
+    const common = commonInlineType(target, type, mode);
+    if (common === undefined) throw new ErrorCtor('sql-syntax-error', fn + ' requires compatible result types');
+    target = common;
+  }
+  // An untyped expression may widen the result further. Keep dynamic inference
+  // for it instead of coercing to the type of only the known operands.
+  if (types.includes(undefined)) return results;
+  if (mode === 'extremum' && containsSqlMap(target)) {
+    throw new ErrorCtor('sql-syntax-error', fn + ' requires orderable arguments');
+  }
+  return results.map((expr, i) => types[i] === target ? expr : {
+    kind: 'coerce', expr, sourceType: types[i], target, comparison: fn === 'IN',
+  });
+}
+
+const NUMERIC_AGGREGATE_FUNCTIONS = new Set(['SUM', 'AVG', 'STDDEV', 'STDDEV_SAMP', 'STDDEV_POP']);
+
+function isNumericAggregateInput(type: SqlArrowType | undefined): boolean {
+  return type === undefined || type === 'Null' || isDecimalType(type)
+    || isSqlIntegerType(type) || type === 'Float32' || type === 'Float64';
+}
+
+function compiledExprEquals(a: any, b: any): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (a.kind !== b.kind) return false;
+  switch (a.kind) {
+    case 'literal':
+      if (a.value instanceof SqlDecimal && b.value instanceof SqlDecimal) {
+        return a.value.coefficient === b.value.coefficient
+          && a.value.type.precision === b.value.type.precision
+          && a.value.type.scale === b.value.type.scale;
+      }
+      if (a.value instanceof SqlTimestamp && b.value instanceof SqlTimestamp) {
+        return a.value.microsSinceEpoch === b.value.microsSinceEpoch && a.value.type === b.value.type;
+      }
+      return a.value === b.value && a.arrowType === b.arrowType;
+    case 'col_single':
+      return a.key === b.key;
+    case 'col_slot':
+    case 'col_outer':
+      return a.slot === b.slot && a.key === b.key;
+    case 'col_null':
+      return true;
+    case 'unary':
+      return a.op === b.op && compiledExprEquals(a.expr, b.expr);
+    case 'not':
+      return compiledExprEquals(a.expr, b.expr);
+    case 'is_null':
+      return a.negated === b.negated && compiledExprEquals(a.expr, b.expr);
+    case 'cast':
+      return a.targetType === b.targetType && a.tryCast === b.tryCast && compiledExprEquals(a.expr, b.expr);
+    case 'coerce':
+      return JSON.stringify(a.target) === JSON.stringify(b.target) && compiledExprEquals(a.expr, b.expr);
+    case 'extract':
+      return a.field === b.field && compiledExprEquals(a.expr, b.expr);
+    case 'field_access':
+      return a.field.toLowerCase() === b.field.toLowerCase() && compiledExprEquals(a.expr, b.expr);
+    case 'index_access':
+      return compiledExprEquals(a.expr, b.expr) && compiledExprEquals(a.index, b.index);
+    case 'binary':
+      return a.op === b.op && compiledExprEquals(a.left, b.left) && compiledExprEquals(a.right, b.right);
+    case 'call':
+      return a.fn === b.fn && a.args.length === b.args.length
+        && a.args.every((arg, i) => compiledExprEquals(arg, b.args[i]));
+    case 'case':
+      return compiledExprEquals(a.subject, b.subject)
+        && a.branches.length === b.branches.length
+        && a.branches.every((br, i) => compiledExprEquals(br.when, b.branches[i].when)
+          && compiledExprEquals(br.then, b.branches[i].then))
+        && compiledExprEquals(a.elseExpr, b.elseExpr);
+    case 'between':
+      return a.negated === b.negated && compiledExprEquals(a.expr, b.expr)
+        && compiledExprEquals(a.low, b.low) && compiledExprEquals(a.high, b.high);
+    case 'like':
+      return a.negated === b.negated && a.caseInsensitive === b.caseInsensitive
+        && compiledExprEquals(a.expr, b.expr) && compiledExprEquals(a.pattern, b.pattern)
+        && compiledExprEquals(a.escape, b.escape);
+    case 'rlike':
+      return a.negated === b.negated && compiledExprEquals(a.expr, b.expr)
+        && compiledExprEquals(a.pattern, b.pattern);
+    case 'in':
+      return a.negated === b.negated && compiledExprEquals(a.expr, b.expr)
+        && a.items.length === b.items.length && a.items.every((item, i) => compiledExprEquals(item, b.items[i]));
+    default:
+      return false;
+  }
+}
+
+function validateGroupedExpr(expr: any, groupExprs: any[], ErrorCtor: SqlErrorCtor) {
+  if (!expr) return;
+  if (groupExprs.some(g => compiledExprEquals(expr, g))) return;
+  switch (expr.kind) {
+    case 'agg':
+    case 'literal':
+    case 'col_null':
+    case 'col_outer':
+    case 'col_projected':
+    case 'star':
+    case 'subquery_scalar':
+    case 'exists':
+      return;
+    case 'col_single':
+    case 'col_slot':
+    case 'col_ambiguous':
+      throw new ErrorCtor('sql-syntax-error',
+        `Column "${expr.key ?? expr.column}" must appear in GROUP BY or be used in an aggregate function`);
+    case 'window':
+      for (const a of expr.spec.args ?? []) validateGroupedExpr(a, groupExprs, ErrorCtor);
+      for (const p of expr.spec.partitionBy ?? []) validateGroupedExpr(p, groupExprs, ErrorCtor);
+      for (const o of expr.spec.orderBy ?? []) validateGroupedExpr(o.expr, groupExprs, ErrorCtor);
+      return;
+    case 'binary':
+      validateGroupedExpr(expr.left, groupExprs, ErrorCtor);
+      validateGroupedExpr(expr.right, groupExprs, ErrorCtor);
+      return;
+    case 'unary':
+    case 'not':
+    case 'is_null':
+    case 'cast':
+    case 'coerce':
+    case 'extract':
+    case 'field_access':
+      validateGroupedExpr(expr.expr, groupExprs, ErrorCtor);
+      return;
+    case 'index_access':
+      validateGroupedExpr(expr.expr, groupExprs, ErrorCtor);
+      validateGroupedExpr(expr.index, groupExprs, ErrorCtor);
+      return;
+    case 'call':
+      for (const a of expr.args ?? []) validateGroupedExpr(a, groupExprs, ErrorCtor);
+      return;
+    case 'case':
+      validateGroupedExpr(expr.subject, groupExprs, ErrorCtor);
+      for (const b of expr.branches) {
+        validateGroupedExpr(b.when, groupExprs, ErrorCtor);
+        validateGroupedExpr(b.then, groupExprs, ErrorCtor);
+      }
+      validateGroupedExpr(expr.elseExpr, groupExprs, ErrorCtor);
+      return;
+    case 'in':
+      validateGroupedExpr(expr.expr, groupExprs, ErrorCtor);
+      for (const item of expr.items) validateGroupedExpr(item, groupExprs, ErrorCtor);
+      return;
+    case 'in_subquery':
+      validateGroupedExpr(expr.expr, groupExprs, ErrorCtor);
+      return;
+    case 'like':
+    case 'rlike':
+      validateGroupedExpr(expr.expr, groupExprs, ErrorCtor);
+      validateGroupedExpr(expr.pattern, groupExprs, ErrorCtor);
+      validateGroupedExpr(expr.escape, groupExprs, ErrorCtor);
+      return;
+    case 'between':
+      validateGroupedExpr(expr.expr, groupExprs, ErrorCtor);
+      validateGroupedExpr(expr.low, groupExprs, ErrorCtor);
+      validateGroupedExpr(expr.high, groupExprs, ErrorCtor);
+      return;
+  }
+}
+
 export function compileExpr(expr, scope, ErrorCtor, {
   singleTableSlot = null,
   projectedAliases = null,
   inlineAliasExprs = null,
+  fallbackAliasExprs = null,
   outerScope = null,
   windowSpecs = null,
 } = {}) {
   if (!expr) return null;
-  const subOpts = { singleTableSlot, projectedAliases, inlineAliasExprs, outerScope, windowSpecs };
+  const subOpts = { singleTableSlot, projectedAliases, inlineAliasExprs, fallbackAliasExprs, outerScope, windowSpecs };
   switch (expr.kind) {
     case 'literal':
+      if (scope.paginationExpression && expr.arrowType === undefined && typeof expr.value === 'number') {
+        const integer = Number.isInteger(expr.value) && expr.value >= -2147483648 && expr.value <= 2147483647;
+        return { ...expr, arrowType: integer ? 'Int32' : 'Float64' };
+      }
+      return expr;
     case 'star':
       return expr;
     case 'column': {
       const missingColumn = () => {
-        if (scope.strictColumns) {
+        const hiddenColumn = scope.hiddenSlots?.some(slot => scope.tables[slot].columnMap.has(expr.column.toLowerCase()));
+        if (scope.strictColumns || hiddenColumn) {
           throw new ErrorCtor('sql-unknown-column', expr.table ? `${expr.table}.${expr.column}` : expr.column);
         }
         return { kind: 'col_null' };
@@ -765,13 +1024,13 @@ export function compileExpr(expr, scope, ErrorCtor, {
           if (outerSlot !== undefined) {
             const canonical = outerScope.tables[outerSlot].columnMap.get(expr.column.toLowerCase()) ?? null;
             if (!canonical) return missingColumn();
-            return bindTypedColumn({ kind: 'col_outer', slot: outerSlot, key: canonical, outerIsSingle: outerScope.isSingleTable }, outerScope.tables[outerSlot]);
+            return bindOuterColumn(outerScope, { slot: outerSlot, key: canonical });
           }
           const outerStruct = resolveUnqualifiedInScope(tblLower, outerScope);
           if (outerStruct.length === 1) {
             return {
               kind: 'field_access',
-              expr: bindTypedColumn({ kind: 'col_outer', ...outerStruct[0], outerIsSingle: outerScope.isSingleTable }, outerScope.tables[outerStruct[0].slot]),
+              expr: bindOuterColumn(outerScope, outerStruct[0]),
               field: expr.column,
             };
           }
@@ -793,7 +1052,7 @@ export function compileExpr(expr, scope, ErrorCtor, {
         } else if (outerScope) {
           const om = resolveUnqualifiedInScope(colLower, outerScope);
           if (om.length === 1) {
-            resolvedBase = bindTypedColumn({ kind: 'col_outer', ...om[0], outerIsSingle: outerScope.isSingleTable }, outerScope.tables[om[0].slot]);
+            resolvedBase = bindOuterColumn(outerScope, om[0]);
           } else {
             resolvedBase = { kind: 'col_null' };
           }
@@ -806,7 +1065,7 @@ export function compileExpr(expr, scope, ErrorCtor, {
           if (outerScope) {
             const om = resolveUnqualifiedInScope(colLower, outerScope);
             if (om.length === 1) {
-              resolvedBase = bindTypedColumn({ kind: 'col_outer', ...om[0], outerIsSingle: outerScope.isSingleTable }, outerScope.tables[om[0].slot]);
+              resolvedBase = bindOuterColumn(outerScope, om[0]);
             } else {
               resolvedBase = { kind: 'col_null' };
             }
@@ -824,6 +1083,9 @@ export function compileExpr(expr, scope, ErrorCtor, {
       if (projectedAliases && projectedAliases.has(expr.column)) {
         return { kind: 'col_projected', name: expr.column, fallback: resolvedBase };
       }
+      if (resolvedBase.kind === 'col_null' && fallbackAliasExprs && fallbackAliasExprs.has(expr.column)) {
+        return fallbackAliasExprs.get(expr.column);
+      }
       if (resolvedBase.kind === 'col_null') return missingColumn();
       if (resolvedBase.kind === 'col_ambiguous' && scope.strictColumns) {
         throw new ErrorCtor('sql-ambiguous-column', expr.column);
@@ -836,31 +1098,64 @@ export function compileExpr(expr, scope, ErrorCtor, {
         expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
         field: expr.field,
       };
-    case 'index_access':
-      return {
-        kind: 'index_access',
-        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
-        index: compileExpr(expr.index, scope, ErrorCtor, subOpts),
-      };
-    case 'case':
-      return {
-        kind: 'case',
-        subject: expr.subject ? compileExpr(expr.subject, scope, ErrorCtor, subOpts) : null,
-        branches: expr.branches.map((b) => ({
-          when: compileExpr(b.when, scope, ErrorCtor, subOpts),
-          then: compileExpr(b.then, scope, ErrorCtor, subOpts),
-        })),
-        elseExpr: expr.elseExpr ? compileExpr(expr.elseExpr, scope, ErrorCtor, subOpts) : null,
-      };
+    case 'index_access': {
+      const parent = compileExpr(expr.expr, scope, ErrorCtor, subOpts);
+      const index = compileExpr(expr.index, scope, ErrorCtor, subOpts);
+      if (scope.dialect === 'palantir') {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        const parentType = expressionSqlType(parent, sources);
+        const indexType = expressionSqlType(index, sources);
+        if (parentType !== undefined && parentType !== 'Null') {
+          if (typeof parentType === 'object' && parentType.kind === 'List') {
+            if (indexType !== undefined && indexType !== 'Null' && !isSqlIntegerType(indexType)) {
+              throw new ErrorCtor('sql-syntax-error', 'Array subscript requires an integer index');
+            }
+          } else if (typeof parentType !== 'object' || (parentType.kind !== 'Map' && parentType.kind !== 'Struct')) {
+            throw new ErrorCtor('sql-syntax-error', 'Subscript access requires an array, map or struct');
+          }
+        }
+      }
+      return { kind: 'index_access', expr: parent, index };
+    }
+    case 'case': {
+      const subject: unknown = expr.subject ? compileExpr(expr.subject, scope, ErrorCtor, subOpts) : null;
+      const branches: { when: unknown; then: unknown; comparison?: ReturnType<typeof comparisonPlan> }[] = expr.branches.map((b: { when: unknown; then: unknown }) => ({
+        when: compileExpr(b.when, scope, ErrorCtor, subOpts),
+        then: compileExpr(b.then, scope, ErrorCtor, subOpts),
+      }));
+      let elseExpr: unknown = expr.elseExpr ? compileExpr(expr.elseExpr, scope, ErrorCtor, subOpts) : null;
+      if (scope.dialect === 'palantir') {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        for (const branch of branches) {
+          if (subject) branch.comparison = planComparison(subject, branch.when, sources, ErrorCtor);
+          else requirePredicate(branch.when, sources, ErrorCtor);
+        }
+        const results = branches.map(b => b.then);
+        if (elseExpr) results.push(elseExpr);
+        const coerced = coerceResults('CASE', results, sources, ErrorCtor);
+        for (const [i, branch] of branches.entries()) branch.then = coerced[i];
+        if (elseExpr) elseExpr = coerced[branches.length];
+      }
+      return { kind: 'case', subject, branches, elseExpr };
+    }
     case 'cast': {
       const input = compileExpr(expr.expr, scope, ErrorCtor, subOpts);
       const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+      const sourceType = scope.dialect === 'palantir' ? expressionSqlType(input, sources) : undefined;
+      const targetType = nativeSqlType(expr.targetType);
+      if (expr.targetType.includes('STRUCT<') && !compatibleStructFields(sourceType, targetType)) {
+        throw new ErrorCtor('sql-syntax-error', 'CAST to STRUCT requires a struct with the same field count');
+      }
+      if (scope.dialect === 'palantir' && !compatibleListCast(sourceType, targetType)) {
+        throw new ErrorCtor('sql-syntax-error', 'Incompatible ARRAY CAST types');
+      }
       return {
         kind: 'cast',
         expr: input,
         targetType: expr.targetType,
         tryCast: Boolean(expr.tryCast),
-        sourceType: scope.dialect === 'palantir' ? expressionSqlType(input, sources) : undefined,
+        ansi: scope.dialect === 'palantir',
+        sourceType,
       };
     }
     case 'extract':
@@ -869,12 +1164,17 @@ export function compileExpr(expr, scope, ErrorCtor, {
         field: expr.field,
         expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
       };
-    case 'unary':
+    case 'unary': {
+      const child = compileExpr(expr.expr, scope, ErrorCtor, subOpts);
+      const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
       return {
         kind: 'unary',
         op: expr.op,
-        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
+        expr: child,
+        checkedIntegerType: scope.paginationExpression || scope.dialect === 'palantir'
+          ? expressionSqlType(child, sources) : undefined,
       };
+    }
     case 'not':
       return {
         kind: 'not',
@@ -887,8 +1187,12 @@ export function compileExpr(expr, scope, ErrorCtor, {
         expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
       };
     case 'in': {
-      const compiledExpr = compileExpr(expr.expr, scope, ErrorCtor, subOpts);
-      const compiledItems = expr.items.map((it) => compileExpr(it, scope, ErrorCtor, subOpts));
+      let compiledExpr = compileExpr(expr.expr, scope, ErrorCtor, subOpts);
+      let compiledItems = expr.items.map((it) => compileExpr(it, scope, ErrorCtor, subOpts));
+      if (scope.dialect === 'palantir') {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        [compiledExpr, ...compiledItems] = coerceResults('IN', [compiledExpr, ...compiledItems], sources, ErrorCtor);
+      }
       let constSet = null;
       let constHasNull = false;
       let constType = null;
@@ -919,21 +1223,22 @@ export function compileExpr(expr, scope, ErrorCtor, {
         constHasNull,
       };
     }
-    case 'in_subquery':
-      return {
-        kind: 'in_subquery',
-        negated: expr.negated,
-        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
-        query: expr.query,
-        scope,
-      };
+    case 'in_subquery': {
+      const input: unknown = compileExpr(expr.expr, scope, ErrorCtor, subOpts);
+      const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+      const inputType = scope.dialect === 'palantir' ? expressionSqlType(input, sources) : undefined;
+      comparisonPlan(inputType, scope.resolveSubquery?.(expr.query, scope, true), ErrorCtor);
+      return { kind: 'in_subquery', negated: expr.negated, expr: input, query: expr.query, scope, inputType };
+    }
     case 'subquery_scalar':
       return {
         kind: 'subquery_scalar',
+        valueType: scope.resolveSubquery?.(expr.query, scope, true),
         query: expr.query,
         scope,
       };
     case 'exists':
+      scope.resolveSubquery?.(expr.query, scope, false);
       return {
         kind: 'exists',
         negated: expr.negated,
@@ -943,6 +1248,7 @@ export function compileExpr(expr, scope, ErrorCtor, {
     case 'like':
       return {
         kind: 'like',
+        strictEscape: expr.strictEscape,
         negated: expr.negated,
         caseInsensitive: Boolean(expr.caseInsensitive),
         expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
@@ -956,14 +1262,18 @@ export function compileExpr(expr, scope, ErrorCtor, {
         expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
         pattern: compileExpr(expr.pattern, scope, ErrorCtor, subOpts),
       };
-    case 'between':
+    case 'between': {
+      const input: unknown = compileExpr(expr.expr, scope, ErrorCtor, subOpts);
+      const low: unknown = compileExpr(expr.low, scope, ErrorCtor, subOpts);
+      const high: unknown = compileExpr(expr.high, scope, ErrorCtor, subOpts);
+      const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+      const ansi = scope.dialect === 'palantir';
       return {
-        kind: 'between',
-        negated: expr.negated,
-        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
-        low: compileExpr(expr.low, scope, ErrorCtor, subOpts),
-        high: compileExpr(expr.high, scope, ErrorCtor, subOpts),
+        kind: 'between', negated: expr.negated, expr: input, low, high, ansi,
+        lowerComparison: ansi ? planComparison(input, low, sources, ErrorCtor) : undefined,
+        upperComparison: ansi ? planComparison(input, high, sources, ErrorCtor) : undefined,
       };
+    }
     case 'explode':
       throw new ErrorCtor('sql-unsupported-construct', `${expr.fn}() is only allowed as a top-level SELECT expression`);
     case 'call': {
@@ -971,31 +1281,81 @@ export function compileExpr(expr, scope, ErrorCtor, {
       if (fn === 'MOD' && scope.dialect === 'palantir') {
         return compileExpr({ kind: 'binary', op: '%', left: expr.args[0], right: expr.args[1] }, scope, ErrorCtor, subOpts);
       }
-      const args = expr.args.map(a => compileExpr(a, scope, ErrorCtor, subOpts));
+      let args = expr.args.map(a => compileExpr(a, scope, ErrorCtor, subOpts));
+      if (scope.dialect === 'palantir' && fn === 'NULLIF') {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        return { ...expr, args, comparison: planComparison(args[0], args[1], sources, ErrorCtor), ansi: true };
+      }
+      if (scope.dialect === 'palantir' && ['IF', 'COALESCE', 'GREATEST', 'LEAST'].includes(fn)) {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        if (fn === 'IF') {
+          requirePredicate(args[0], sources, ErrorCtor);
+          args = [args[0], ...coerceResults(fn, args.slice(1), sources, ErrorCtor)];
+        } else {
+          args = coerceResults(fn, args, sources, ErrorCtor);
+        }
+      }
+      if (scope.dialect === 'palantir' && (fn === 'DATE_ADD' || fn === 'DATE_SUB')) {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        const days = expressionSqlType(args[1], sources);
+        if (days !== undefined && days !== 'Null' && !isSqlIntegerType(days)) {
+          throw new ErrorCtor('sql-syntax-error', fn + ' requires an integer number of days');
+        }
+      }
       if (fn === 'QUARTER') {
         const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
         return { ...expr, args, sourceType: expressionSqlType(args[0], sources) };
       }
+      if (fn === 'ABS' && scope.dialect === 'palantir' && !scope.paginationExpression) {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        return { ...expr, args, numericInput: expressionSqlType(args[0], sources) };
+      }
       if (fn === 'ROUND' && scope.dialect === 'palantir') {
         const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
         const input = expressionSqlType(args[0], sources);
-        if (isDecimalType(input)) {
-          if (args.length === 1) return { ...expr, args, decimalOutput: decimalRoundType(input, 0) };
+        let scale = 0;
+        if (args.length === 2) {
           const references = collectReferencedSlots(expr.args[1], scope, ErrorCtor, undefined, outerScope);
           if (references.slots.size || references.hasSubquery || references.hasOuterRef || references.hasAmbiguous) {
             throw new ErrorCtor('sql-invalid-argument', 'ROUND scale must be constant');
           }
           const constant = extractConstant(args[1]);
           const places = constant.ok ? constant.value : scope.evaluateConstant?.(args[1]);
-          const scale = typeof places === 'bigint' ? Number(places) : places;
+          scale = typeof places === 'bigint' ? Number(places) : places;
           if (scale !== null && (!Number.isInteger(scale) || scale < -2147483648 || scale > 2147483647)) {
             throw new ErrorCtor('sql-invalid-argument', 'ROUND scale must be a 32-bit integer constant');
           }
-          return {
-            ...expr, args: [args[0], { kind: 'literal', value: scale }],
-            decimalOutput: decimalRoundType(input, scale ?? 0),
-          };
         }
+        return {
+          ...expr, args: [args[0], { kind: 'literal', value: scale }], numericInput: input,
+          decimalOutput: isDecimalType(input) ? decimalRoundType(input, scale ?? 0) : undefined,
+        };
+      }
+      if (scope.dialect === 'palantir' && fn === 'ARRAY' && args.length > 0) {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        args = coerceResults('ARRAY', args, sources, ErrorCtor);
+      }
+      if (scope.dialect === 'palantir' && fn === 'ARRAY_CONTAINS') {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        const [arrayType, needleType] = args.map(arg => expressionSqlType(arg, sources));
+        const element = listElementType(arrayType);
+        if (arrayType !== undefined && arrayType !== 'Null' && element === undefined) {
+          throw new ErrorCtor('sql-syntax-error', 'ARRAY_CONTAINS requires an array as its first argument');
+        }
+        return { ...expr, args, comparison: comparisonPlan(element, needleType, ErrorCtor), ansi: true };
+      }
+      // SIZE and CARDINALITY support arrays but not their map overloads on executeOntology.
+      if (expr.arrayOnly) {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        const type = expressionSqlType(args[0], sources);
+        if (type !== undefined && type !== 'Null' && listElementType(type) === undefined) {
+          if (typeof type === 'object' && type.kind === 'Map') {
+            throw new ErrorCtor('sql-unsupported-function', fn + ' requires an array in Ontology SQL');
+          }
+          throw new ErrorCtor('sql-syntax-error', fn + ' requires an array');
+        }
+        // Keep the runtime array check when a static type is unavailable.
+        return { ...expr, args, fn: 'ARRAY_SIZE' };
       }
       if (fn === 'GET' || fn === 'ARRAY_SIZE' || fn === 'ARRAY_JOIN') {
         const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
@@ -1017,13 +1377,41 @@ export function compileExpr(expr, scope, ErrorCtor, {
           return { ...expr, args, sourceElementType: scope.dialect === 'palantir' ? element : undefined };
         }
       }
+      if (scope.paginationExpression) {
+        if (INTEGER_PAGINATION_FUNCTIONS.has(fn)) return { ...expr, args, paginationType: 'Int32' };
+        if (fn === 'ABS' || fn === 'GREATEST' || fn === 'LEAST') {
+          const types = args.map(arg => expressionSqlType(arg, scope.tables));
+          const paginationType = types.reduce(commonSqlType, 'Null');
+          return { ...expr, args, paginationType };
+        }
+      }
       return { ...expr, args };
     }
     case 'agg': {
+      const palantir = scope.dialect === 'palantir';
+      if (palantir) {
+        if (hasAggregate(expr.arg, 64, ErrorCtor) || (expr.extraArgs ?? []).some(a => hasAggregate(a, 64, ErrorCtor))) {
+          throw new ErrorCtor('sql-syntax-error', 'Aggregate functions cannot be nested');
+        }
+        if (hasWindow(expr.arg, 64, ErrorCtor) || (expr.extraArgs ?? []).some(a => hasWindow(a, 64, ErrorCtor))) {
+          throw new ErrorCtor('sql-syntax-error', 'Window functions are not allowed inside aggregate functions');
+        }
+      }
       const innerOpts = { singleTableSlot, projectedAliases: null, inlineAliasExprs: null, outerScope };
       const arg = compileExpr(expr.arg, scope, ErrorCtor, innerOpts);
       const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
       const inputType = expressionSqlType(arg, sources);
+      if (palantir) {
+        if (expr.fn === 'COUNT' && expr.distinct && containsSqlMap(inputType)) {
+          throw new ErrorCtor('sql-unsupported-construct', 'COUNT DISTINCT does not support Map arguments');
+        }
+        if ((expr.fn === 'MIN' || expr.fn === 'MAX') && containsSqlMap(inputType)) {
+          throw new ErrorCtor('sql-unsupported-construct', `${expr.fn} does not support Map arguments`);
+        }
+        if (NUMERIC_AGGREGATE_FUNCTIONS.has(expr.fn) && !isNumericAggregateInput(inputType)) {
+          throw new ErrorCtor('sql-syntax-error', `${expr.fn} requires a numeric argument`);
+        }
+      }
       return {
         kind: 'agg',
         fn: expr.fn,
@@ -1036,16 +1424,105 @@ export function compileExpr(expr, scope, ErrorCtor, {
       };
     }
     case 'window': {
+      const palantir = scope.dialect === 'palantir';
+      if (palantir && (
+        (expr.args ?? []).some(a => hasWindow(a, 64, ErrorCtor))
+        || (expr.partitionBy ?? []).some(p => hasWindow(p, 64, ErrorCtor))
+        || (expr.orderBy ?? []).some(o => hasWindow(o.expr, 64, ErrorCtor))
+      )) {
+        throw new ErrorCtor('sql-syntax-error', 'Window functions cannot be nested');
+      }
       const innerOpts = { singleTableSlot, projectedAliases: null, inlineAliasExprs: null, outerScope };
       const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
       const args = (expr.args ?? []).map(a => compileExpr(a, scope, ErrorCtor, innerOpts));
+      const partitionBy = (expr.partitionBy ?? []).map(p => compileExpr(p, scope, ErrorCtor, innerOpts));
       const orderBy = (expr.orderBy ?? []).map(o => ({
         dir: o.dir,
         nulls: o.nulls ?? null,
         expr: compileExpr(o.expr, scope, ErrorCtor, innerOpts),
       }));
-      const inputType = expressionSqlType(args[0], sources);
+      let inputType = expressionSqlType(args[0], sources);
+      const fn = expr.fn;
+      if (palantir) {
+        if (partitionBy.some(p => containsSqlMap(expressionSqlType(p, sources)))) {
+          throw new ErrorCtor('sql-unsupported-construct', 'PARTITION BY does not support Map expressions');
+        }
+        if (orderBy.some(o => containsSqlMap(expressionSqlType(o.expr, sources)))) {
+          throw new ErrorCtor('sql-unsupported-construct', 'Window ORDER BY does not support Map expressions');
+        }
+        if (fn === 'COUNT' && expr.distinct && containsSqlMap(inputType)) {
+          throw new ErrorCtor('sql-unsupported-construct', 'COUNT DISTINCT does not support Map arguments');
+        }
+        if ((fn === 'MIN' || fn === 'MAX') && containsSqlMap(inputType)) {
+          throw new ErrorCtor('sql-unsupported-construct', `${fn} does not support Map arguments`);
+        }
+        if (NUMERIC_AGGREGATE_FUNCTIONS.has(fn) && !isNumericAggregateInput(inputType)) {
+          throw new ErrorCtor('sql-syntax-error', `${fn} requires a numeric argument`);
+        }
+      }
       const rangeOrderType = expressionSqlType(orderBy[0]?.expr, sources);
+      let ignoreNulls = expr.ignoreNulls ?? false;
+      let nthOffset;
+      let relativeOffset;
+      let nullMode;
+      const readOffset = minimum => {
+        const references = collectReferencedSlots(expr.args[1], scope, ErrorCtor, undefined, outerScope);
+        if (references.slots.size || references.hasSubquery || references.hasOuterRef || references.hasAmbiguous) {
+          throw new ErrorCtor('sql-syntax-error', `${fn} offset must be constant`);
+        }
+        const constant = extractConstant(args[1]);
+        const value = constant.ok ? constant.value : scope.evaluateConstant?.(args[1]);
+        const offset = typeof value === 'bigint' ? Number(value) : value;
+        if (!Number.isInteger(offset) || offset < minimum || offset > 2147483647) {
+          const requirement = minimum > 0 ? 'a positive 32-bit integer' : 'a signed 32-bit integer';
+          throw new ErrorCtor('sql-syntax-error', `${fn} offset must be ${requirement} constant`);
+        }
+        return offset;
+      };
+
+      if (palantir && (fn === 'ROW_NUMBER' || fn === 'RANK' || fn === 'DENSE_RANK')) {
+        if (args.length !== 0) {
+          throw new ErrorCtor('sql-syntax-error', `${fn}() takes no arguments`);
+        }
+        if (orderBy.length === 0) {
+          throw new ErrorCtor('sql-syntax-error', `${fn} requires ORDER BY in its window`);
+        }
+        if (expr.frame) {
+          throw new ErrorCtor('sql-syntax-error', `${fn} does not support a window frame`);
+        }
+      } else if (fn === 'NTH_VALUE') {
+        if (args.length < 2 || args.length > 3) {
+          throw new ErrorCtor('sql-syntax-error', 'NTH_VALUE requires a value, an offset and an optional boolean');
+        }
+        if (orderBy.length === 0) throw new ErrorCtor('sql-syntax-error', 'NTH_VALUE requires ORDER BY in its window');
+        nthOffset = readOffset(1);
+        nullMode = args[2];
+      } else if (palantir && (fn === 'FIRST_VALUE' || fn === 'LAST_VALUE')) {
+        if (args.length < 1 || args.length > 2) {
+          throw new ErrorCtor('sql-syntax-error', `${fn} requires a value and an optional boolean`);
+        }
+        nullMode = args[1];
+      } else if (palantir && (fn === 'LAG' || fn === 'LEAD')) {
+        if (args.length < 1 || args.length > 4) {
+          throw new ErrorCtor('sql-syntax-error', `${fn} requires a value, with optional offset, default and boolean`);
+        }
+        if (orderBy.length === 0) throw new ErrorCtor('sql-syntax-error', `${fn} requires ORDER BY in its window`);
+        if (expr.frame) throw new ErrorCtor('sql-syntax-error', `${fn} does not support a window frame`);
+        relativeOffset = args.length >= 2 ? readOffset(-2147483648) : 1;
+        if (args.length >= 3) {
+          const [coercedInput, coercedDefault] = coerceResults(fn, [args[0], args[2]], sources, ErrorCtor);
+          args[0] = coercedInput;
+          args[2] = coercedDefault;
+          inputType = expressionSqlType(args[0], sources);
+        }
+        nullMode = args[3];
+      }
+      if (nullMode) {
+        if (nullMode.kind !== 'literal' || typeof nullMode.value !== 'boolean') {
+          throw new ErrorCtor('sql-syntax-error', `${fn} null mode must be a boolean literal`);
+        }
+        ignoreNulls = palantir ? ignoreNulls || nullMode.value : expr.ignoreNulls ?? nullMode.value;
+      }
       let frame = expr.frame ?? null;
       if (frame?.mode === 'RANGE' && [frame.start, frame.end].some(bound => bound.offset !== undefined)) {
         if (rangeOrderType && !isDecimalType(rangeOrderType)
@@ -1077,10 +1554,13 @@ export function compileExpr(expr, scope, ErrorCtor, {
         decimalInput: isDecimalType(inputType) ? inputType : undefined,
         decimalOutput: decimalAggregateType(expr.fn, inputType),
         integerAggregate: (expr.fn === 'SUM' || expr.fn === 'AVG') && isSqlIntegerType(inputType),
-        partitionBy: (expr.partitionBy ?? []).map(p => compileExpr(p, scope, ErrorCtor, innerOpts)),
+        partitionBy,
         orderBy,
         rangeOrderType,
         frame,
+        ignoreNulls,
+        nthOffset,
+        relativeOffset,
       };
       if (windowSpecs) windowSpecs.push(spec);
       return { kind: 'window', winId: spec.winId, spec };
@@ -1100,21 +1580,35 @@ export function compileExpr(expr, scope, ErrorCtor, {
         const value = decimalFromLiteral(left);
         if (value) { left = { kind: 'literal', value }; leftType = value.type; }
       }
-      if (expr.op === '%' && scope.dialect === 'palantir' && (isDecimalType(leftType) || isDecimalType(rightType))) {
-        // Spark narrows integer literal precision when finding a decimal remainder type.
-        leftType = decimalRemainderOperandType(left, leftType);
-        rightType = decimalRemainderOperandType(right, rightType);
+      const palantir = scope.dialect === 'palantir';
+      if (palantir && ['=', '!=', '>', '>=', '<', '<=', '<=>'].includes(expr.op)) {
+        if (expr.truthTest) requirePredicate(left, sources, ErrorCtor);
+        return { kind: 'binary', op: expr.op, left, right, comparison: comparisonPlan(leftType, rightType, ErrorCtor) };
       }
-      const commonType = commonSqlType(leftType, rightType);
-      const numericType = ['+', '-', '*', '/', '%'].includes(expr.op)
+      const arithmetic = ['+', '-', '*', '/', '%'].includes(expr.op);
+      if (palantir && arithmetic && (isDecimalType(leftType) || isDecimalType(rightType))) {
+        leftType = decimalArithmeticOperandType(left, leftType);
+        rightType = decimalArithmeticOperandType(right, rightType);
+        // Spark resolves division before implicit NULL casts. An untyped
+        // NULL dividend takes the double path, a DECIMAL dividend keeps its type.
+        if (leftType === 'Null') leftType = expr.op === '/' ? 'Float64' : rightType;
+        if (rightType === 'Null') rightType = leftType;
+      }
+      // ANSI arithmetic promotes mixed integral and FLOAT operands to DOUBLE
+      // before evaluation. Rounding the integer to FLOAT first loses low bits.
+      const mixedFloat = (leftType === 'Float32' && isSqlIntegerType(rightType))
+        || (rightType === 'Float32' && isSqlIntegerType(leftType));
+      const commonType = palantir && mixedFloat ? 'Float64' : commonSqlType(leftType, rightType);
+      const numericType = arithmetic
         ? commonType === 'Int64' || commonType === 'Float32' || commonType === 'Float64'
+          || ((scope.paginationExpression || palantir) && isSqlIntegerType(commonType))
           ? expr.op === '/' ? 'Float64' : commonType
           : undefined
         : undefined;
       return {
         kind: 'binary', op: expr.op, left, right,
         arithmeticType: decimalArithmeticType(expr.op, leftType, rightType) ?? numericType,
-        failOnDecimalRemainderByZero: expr.op === '%' && scope.dialect === 'palantir',
+        failOnZeroDivisor: palantir && (expr.op === '/' || expr.op === '%'),
       };
     }
     default:
@@ -1130,6 +1624,7 @@ function resolveSingleTableColumn(expr, tableEntry, aliasLower) {
   const canonical = tableEntry.columnMap.get(expr.column.toLowerCase()) ?? null;
   // Raw JSON indexes cannot compare canonical numeric values stored as strings.
   const type = canonical ? tableEntry.table.columnTypes?.get(canonical) : undefined;
+  if (canonical === 'id' && tableEntry.integerId) return null;
   return containsSqlDecimal(type) || containsSqlInt64(type) || containsSqlTimestamp(type) ? null : canonical;
 }
 
@@ -1206,8 +1701,14 @@ function planTableAccessPath(tableEntry, pushedAstPreds, scope, ErrorCtor) {
     }
   };
 
+  const compiledPushed = pushedAstPreds.map((p) => compileExpr(p, scope, ErrorCtor, { singleTableSlot: slot }));
   for (let i = 0; i < pushedAstPreds.length; i++) {
     const pred = pushedAstPreds[i];
+    const compiled = compiledPushed[i];
+    // A raw lookup cannot see converted keys (e.g. '01' = 1) or cast failures.
+    if (compiled.comparison || compiled.lowerComparison || compiled.upperComparison ||
+        (compiled.kind === 'in' && (compiled.expr.kind === 'coerce' ||
+          compiled.items.some((item: { kind: string }) => item.kind === 'coerce')))) continue;
     if (pred.kind === 'binary') {
       const op = pred.op;
       if (op === '=' || op === '<' || op === '<=' || op === '>' || op === '>=') {
@@ -1291,9 +1792,6 @@ function planTableAccessPath(tableEntry, pushedAstPreds, scope, ErrorCtor) {
       }
     }
   }
-
-  // Compile all pushed predicates for single-table row evaluation
-  const compiledPushed = pushedAstPreds.map((p) => compileExpr(p, scope, ErrorCtor, { singleTableSlot: slot }));
 
   // Check for empty-contradiction first (e.g., col = NULL or col BETWEEN 10 AND 5)
   const emptyEq = eqCandidates.find((c) => c.isEmpty);
@@ -1447,14 +1945,17 @@ function extractEquiKeysAndResidual(predAsts, leftSlotsSet, rightSlot, scope, Er
         const rightType = expressionSqlType(rightCompiled, [rightEntry]);
         // Two declared BIGINT columns use decoded keys without a raw-value index.
         const typedInt64Pair = leftCompiled.valueType === 'Int64' && rightCompiled.valueType === 'Int64';
-        const typedTimestampPair = leftType === 'TimestampMicrosecond' && rightType === 'TimestampMicrosecond';
+        const typedTimestampPair = isSqlTimestampType(leftType) && isSqlTimestampType(rightType);
         const rawCompatible = !containsSqlDecimal(leftType) && !containsSqlDecimal(rightType)
           && !containsSqlInt64(leftType) && !containsSqlInt64(rightType)
           && !containsSqlTimestamp(leftType) && !containsSqlTimestamp(rightType);
         if (rawCompatible || typedInt64Pair || typedTimestampPair) {
+          const plan = scope.dialect === 'palantir' ? comparisonPlan(leftType, rightType, ErrorCtor) : undefined;
+          const key = (expr: unknown, sourceType?: SqlArrowType) => plan && sourceType !== plan.target
+            ? { kind: 'coerce', expr, sourceType, target: plan.target, comparison: true } : expr;
           equiKeys.push({
-            leftAst, rightAst, leftCompiled, rightCompiled,
-            rightColumn: resolveSingleTableColumn(rightAst, rightEntry, rightEntry.aliasLower),
+            leftAst, rightAst, leftCompiled: key(leftCompiled, leftType), rightCompiled: key(rightCompiled, rightType),
+            rightColumn: plan ? null : resolveSingleTableColumn(rightAst, rightEntry, rightEntry.aliasLower),
           });
           continue;
         }
@@ -1522,6 +2023,7 @@ export function compileQueryPlan(
   ast,
   ErrorCtor,
   { virtualTables = null, outerScope = null, dialect = 'yataverse', tablesMap = null, strictColumns = false, evaluateConstant = null } = {},
+  resolveSubquery?: (query: object, scope: object, singleColumn: boolean) => SqlArrowType | undefined,
 ) {
   const baseTables = tablesMap ?? snapshot.tables;
   const loadTable = (tableName) => {
@@ -1560,9 +2062,11 @@ export function compileQueryPlan(
       tableName,
       alias,
       aliasLower,
-      joinKind, // 'base' | 'inner' | 'left' | 'right' | 'full' | 'cross'
+      joinKind,
       table,
       columnMap: ensureColumnMap(table),
+      // Snapshot identities are stored as strings even for declared integer properties.
+      integerId: dialect === 'palantir' && table.tableKind === 'ontology' && isSqlIntegerType(table.columnTypes?.get('id')),
     };
     tables.push(entry);
     aliasToSlot.set(aliasLower, slot);
@@ -1581,10 +2085,13 @@ export function compileQueryPlan(
     );
   }
 
+  const existenceSlots = tables.filter(table => table.joinKind === 'semi' || table.joinKind === 'anti')
+    .map(table => table.slot);
   const scope = {
     tables,
     aliasToSlot,
     dialect,
+    resolveSubquery,
     isSingleTable: tables.length === 1,
     hasOntologyTable,
     hasDatasetTable,
@@ -1592,10 +2099,32 @@ export function compileQueryPlan(
     evaluateConstant,
   };
 
-  // Identify leading contiguous INNER JOIN prefix (slot 0 .. innerPrefixEnd inclusive)
+  const joinScopes = new Map();
+  const projectTables = tables.filter(table => !existenceSlots.includes(table.slot));
+  if (existenceSlots.length > 0) {
+    const withVisibility = (entries, hiddenSlots = existenceSlots) => ({
+      ...scope,
+      aliasToSlot: new Map(entries.map(({ aliasLower, slot }) => [aliasLower, slot])),
+      visibleSlots: entries.map(({ slot }) => slot),
+      hiddenSlots,
+    });
+    const visible = [tables[0]];
+    const hidden = [];
+    for (const table of tables.slice(1)) {
+      joinScopes.set(table.slot, withVisibility([...visible, table], [...hidden]));
+      if (existenceSlots.includes(table.slot)) hidden.push(table.slot);
+      else visible.push(table);
+    }
+    Object.assign(scope, withVisibility(projectTables));
+  }
+
+  // Keep the lexical ON scope for joins when a prior semi/anti join can remove
+  // a table from visibility. Ordinary inner-join prefixes keep their optimizer.
   let innerPrefixEnd = 0;
-  while (innerPrefixEnd + 1 < tables.length && tables[innerPrefixEnd + 1].joinKind === 'inner') {
-    innerPrefixEnd += 1;
+  if (existenceSlots.length === 0) {
+    while (innerPrefixEnd + 1 < tables.length && tables[innerPrefixEnd + 1].joinKind === 'inner') {
+      innerPrefixEnd += 1;
+    }
   }
 
   // Nullable slots: never push WHERE predicates onto nullable sides of OUTER joins
@@ -1666,6 +2195,7 @@ export function compileQueryPlan(
   for (let j = innerPrefixEnd; j < ast.joins.length; j++) {
     const rightSlot = j + 1;
     const joinKind = ast.joins[j].kind;
+    const onScope = joinScopes.get(rightSlot) ?? scope;
     if (joinKind === 'cross') {
       postPrefixJoinOnConjuncts.set(rightSlot, []);
       continue;
@@ -1674,11 +2204,11 @@ export function compileQueryPlan(
     const keptOn = [];
     for (let k = 0; k < onConjuncts.length; k++) {
       const pred = onConjuncts[k];
-      const ref = collectReferencedSlots(pred, scope, ErrorCtor, undefined, outerScope);
+      const ref = collectReferencedSlots(pred, onScope, ErrorCtor, undefined, outerScope);
       // Push single-table ON predicates referencing ONLY rightSlot onto rightSlot's scan
-      // ONLY for INNER / LEFT joins (NEVER for RIGHT / FULL joins, where unmatched right rows must be emitted!)
+      // Right-only ON predicates can move to the scan when this join cannot emit unmatched right rows.
       if (
-        (joinKind === 'inner' || joinKind === 'left')
+        (joinKind === 'inner' || joinKind === 'left' || joinKind === 'semi' || joinKind === 'anti')
         && !ref.hasSubquery
         && !ref.hasOuterRef
         && !ref.hasAmbiguous
@@ -1694,7 +2224,7 @@ export function compileQueryPlan(
   }
 
   // 4. Plan AccessPath for every table
-  const scanBySlot = tables.map((entry, s) => planTableAccessPath(entry, pushedPredsBySlot[s], scope, ErrorCtor));
+  const scanBySlot = tables.map((entry, s) => planTableAccessPath(entry, pushedPredsBySlot[s], joinScopes.get(s) ?? scope, ErrorCtor));
 
   // 5. Cardinality-Aware Join Ordering for leading INNER JOIN prefix
   let baseSlot = 0;
@@ -1857,7 +2387,7 @@ export function compileQueryPlan(
         onPreds,
         placedSoFar,
         rightSlot,
-        scope,
+        joinScopes.get(rightSlot) ?? scope,
         ErrorCtor,
       );
       joinSteps.push({
@@ -1871,15 +2401,32 @@ export function compileQueryPlan(
         reordered: false,
       });
     }
-    placedSoFar.add(rightSlot);
+    if (!existenceSlots.includes(rightSlot)) placedSoFar.add(rightSlot);
   }
 
   // 6. Compile residual WHERE, SELECT, GROUP BY, HAVING, ORDER BY
   const singleSlotArg = scope.isSingleTable ? 0 : null;
+  if (dialect === 'palantir') {
+    if (hasAggregate(ast.where, 64, ErrorCtor)) {
+      throw new ErrorCtor('sql-syntax-error', 'Aggregate functions are not allowed in WHERE');
+    }
+    if (hasWindow(ast.where, 64, ErrorCtor)) {
+      throw new ErrorCtor('sql-syntax-error', 'Window functions are not allowed in WHERE');
+    }
+    for (const join of ast.joins) {
+      if (hasAggregate(join.on, 64, ErrorCtor)) {
+        throw new ErrorCtor('sql-syntax-error', 'Aggregate functions are not allowed in JOIN ON');
+      }
+      if (hasWindow(join.on, 64, ErrorCtor)) {
+        throw new ErrorCtor('sql-syntax-error', 'Window functions are not allowed in JOIN ON');
+      }
+    }
+  }
   const residualWhereCompiled = residualWhereAsts.map((p) =>
     compileExpr(p, scope, ErrorCtor, { singleTableSlot: singleSlotArg, outerScope }));
 
   const isAggregate = Boolean(ast.groupBy)
+    || (dialect === 'palantir' && Boolean(ast.having))
     || ast.select.some((s) => hasAggregate(s.expr, 64, ErrorCtor))
     || hasAggregate(ast.having, 64, ErrorCtor);
 
@@ -1929,34 +2476,53 @@ export function compileQueryPlan(
       rawExpr: item.expr,
     };
   });
-  const hasWindows = windowSpecs.length > 0;
   const hasExplode = explodePlan !== null;
-  if (hasExplode && hasWindows) {
-    throw new ErrorCtor('sql-unsupported-construct', 'EXPLODE / EXPLODE_OUTER cannot be combined with window functions in the same SELECT (use a CTE or subquery)');
-  }
 
-  // Track projected column names for ORDER BY alias resolution
+  // Track projected column names for ORDER BY / GROUP BY / HAVING alias resolution
   const projectedAliases = new Set();
   const inlineAliasExprs = new Map();
+  const explicitAliasExprs = new Map();
   for (let i = 0; i < compiledSelect.length; i++) {
     const item = compiledSelect[i];
     if (!item.isStar) {
       projectedAliases.add(item.colName);
       inlineAliasExprs.set(item.colName, item.expr);
+      if (item.alias) explicitAliasExprs.set(item.alias, item.expr);
     }
   }
 
+  const fallbackAliasExprs = dialect === 'palantir' ? explicitAliasExprs : null;
   const compiledGroupBy = ast.groupBy
-    ? ast.groupBy.map((g) => compileExpr(g, scope, ErrorCtor, { singleTableSlot: singleSlotArg, outerScope }))
+    ? ast.groupBy.map((g) => compileExpr(g, scope, ErrorCtor, { singleTableSlot: singleSlotArg, fallbackAliasExprs, outerScope }))
     : null;
+
+  if (dialect === 'palantir' && compiledGroupBy) {
+    for (const g of compiledGroupBy) {
+      if (hasAggregate(g, 64, ErrorCtor)) {
+        throw new ErrorCtor('sql-syntax-error', 'Aggregate functions are not allowed in GROUP BY');
+      }
+      if (hasWindow(g, 64, ErrorCtor)) {
+        throw new ErrorCtor('sql-syntax-error', 'Window functions are not allowed in GROUP BY');
+      }
+    }
+  }
 
   const compiledHaving = ast.having
-    ? compileExpr(ast.having, scope, ErrorCtor, { singleTableSlot: singleSlotArg, outerScope })
+    ? compileExpr(ast.having, scope, ErrorCtor, { singleTableSlot: singleSlotArg, fallbackAliasExprs, outerScope })
     : null;
 
+  if (dialect === 'palantir' && compiledHaving) {
+    if (hasWindow(ast.having, 64, ErrorCtor) || hasWindow(compiledHaving, 64, ErrorCtor)) {
+      throw new ErrorCtor('sql-syntax-error', 'Window functions are not allowed in HAVING');
+    }
+    const sources = singleSlotArg === null ? scope.tables : [scope.tables[singleSlotArg]];
+    requirePredicate(compiledHaving, sources, ErrorCtor);
+  }
+
+  const hasOrderWindows = Boolean(ast.orderBy?.some(spec => hasWindow(spec.expr, 64, ErrorCtor)));
   // Can we sort/Top-N BEFORE projecting?
   // Yes when !isAggregate && !hasWindows && !hasExplode && !ast.distinct && orderBy exists!
-  const canSortBeforeProject = Boolean(!isAggregate && !hasWindows && !hasExplode && !ast.distinct && ast.orderBy && ast.orderBy.length > 0);
+  const canSortBeforeProject = Boolean(!isAggregate && windowSpecs.length === 0 && !hasOrderWindows && !hasExplode && !ast.distinct && ast.orderBy && ast.orderBy.length > 0);
 
   const compiledOrderBy = ast.orderBy
     ? ast.orderBy.map((spec) => ({
@@ -1968,9 +2534,26 @@ export function compileQueryPlan(
         projectedAliases: canSortBeforeProject ? null : projectedAliases,
         inlineAliasExprs: canSortBeforeProject ? inlineAliasExprs : null,
         outerScope,
+        windowSpecs: canSortBeforeProject ? null : windowSpecs,
       }),
     }))
     : null;
+
+  const hasWindows = windowSpecs.length > 0;
+  if (hasExplode && hasWindows) {
+    throw new ErrorCtor('sql-unsupported-construct', 'EXPLODE / EXPLODE_OUTER cannot be combined with window functions in the same SELECT (use a CTE or subquery)');
+  }
+
+  if (dialect === 'palantir' && isAggregate) {
+    const groupExprs = compiledGroupBy ?? [];
+    for (const item of compiledSelect) {
+      if (!item.isStar) validateGroupedExpr(item.expr, groupExprs, ErrorCtor);
+    }
+    if (compiledHaving) validateGroupedExpr(compiledHaving, groupExprs, ErrorCtor);
+    if (compiledOrderBy) {
+      for (const spec of compiledOrderBy) validateGroupedExpr(spec.expr, groupExprs, ErrorCtor);
+    }
+  }
 
   // 7. Determine SortPlan & Index-Order eligibility
   const baseScan = scanBySlot[baseSlot];
@@ -1992,7 +2575,7 @@ export function compileQueryPlan(
       && ast.limit !== null
     ) {
       const ordExpr = compiledOrderBy[0].expr;
-      if (ordExpr.kind === 'col_single' && !needsSqlValueDecoding(ordExpr.valueType)) {
+      if (ordExpr.kind === 'col_single' && !ordExpr.valueType) {
         const existingRange = getExistingRangeIndex(baseScan.table, ordExpr.key);
         if (existingRange && existingRange.valueType !== 'mixed') {
           sortStrategy = 'index-order';
@@ -2035,6 +2618,8 @@ export function compileQueryPlan(
     baseSlot,
     baseScan,
     scanBySlot,
+    projectTables,
+    joinScopes,
     joins: joinSteps,
     residualWhere: residualWhereCompiled,
     isAggregate,
@@ -2110,7 +2695,7 @@ function buildExplainSummary({
           && baseScan.estimatedRows * 8 < j.rightScan.table.rows.length
           && j.rightScan.table.rows.length >= 64;
         if (canPkProbe || canSecProbe) probeMode = 'index-probe';
-        else if (j.kind === 'left') probeMode = 'build-right';
+        else if (j.kind === 'left' || j.kind === 'semi' || j.kind === 'anti') probeMode = 'build-right';
         else probeMode = j.rightScan.estimatedRows <= baseScan.estimatedRows ? 'build-right' : 'build-left';
       }
     }

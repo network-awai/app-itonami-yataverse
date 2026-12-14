@@ -1,10 +1,9 @@
-import * as fs from 'node:fs/promises';
-import { generateClientSdkVersionTwoPointZero } from '@osdk/generator';
+import { generateCheckedSdk } from '../src/osdk/generate-sdk.mts';
 import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAction, listAwaiPublicResources, snapshotTypeMetadata } from './yataverse.mts';
 
 export async function generateYataverseSdk(directory: string, rid: string) {
   const objectMetadata = snapshotTypeMetadata();
-  await generateClientSdkVersionTwoPointZero({
+  await generateCheckedSdk({
     ontology: { rid, apiName: 'yataverse', displayName: 'Yataverse', description: 'Yataverse ontology' },
     objectTypes: {
       [objectMetadata.objectType.apiName]: objectMetadata,
@@ -18,5 +17,5 @@ export async function generateYataverseSdk(directory: string, rid: string) {
       [getAwaiVmUiPolicy.apiName]: getAwaiVmUiPolicy,
     }, interfaceTypes: {},
     sharedPropertyTypes: {}, valueTypes: {},
-  }, 'yataverse-sdk', fs, directory, 'module');
+  }, 'yataverse-sdk', directory);
 }

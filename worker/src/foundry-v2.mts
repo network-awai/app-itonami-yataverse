@@ -1,3 +1,17 @@
+import { MAX_INTERFACE_SCAN_ROWS, restoreSavedLinks, restoreScenarioLinks } from './foundry-saved-links.mts';
+import { actionConflictDescription, actionKeyFor, ActionKeys, type ActionClaim } from '../../src/osdk/action-idempotency.mts';
+import { runKeyedAction } from './foundry-keyed-action.mts';
+import { actionRequest } from '../../src/osdk/actions.mts';
+import { invalidMediaReadToken, mediaReadTokens } from './foundry-media-read-token.mts';
+import { encryptCipherText, matchCipherEncryption } from '../../src/osdk/cipher-encryption.mts';
+import { CIPHER_TEXT_ROUTE, decryptCipherText } from './foundry-cipher-text.mts';
+import { isPublicMediaReference, referencedMediaItem, type PublicMediaReference } from '../../src/osdk/media-references.mts';
+import { mediaExpiryIndex } from './foundry-media-expiry.mts';
+import { MEDIA_CATALOG_ROUTE, mediaSetWriteRoute, readMediaCatalog, resolveMediaPath } from '../../src/osdk/media-catalog.mts';
+import { MEDIA_PROPERTY_UPLOAD_ROUTE } from '../../src/osdk/media-read.mts';
+import { MEDIA_UPLOAD_ROUTE, mediaNotFound, mediaReferenceKey, rowMediaReferences, validateStagedMedia, visibleMediaReference, workerMediaUploads } from './foundry-media-uploads.mts';
+import { AGENTS_READ_SCOPE, agentDefinitionVersionRoute, readAgentDefinitionVersion } from './foundry-agent-definitions.mts';
+import { AGENTS_WRITE_SCOPE, agentSessionMethod, agentSessionRoute, serveAgentSession, registerHostedAgents } from './foundry-agent-sessions.mts';
 import {
   asyncQueryNeedsStreaming, executeQueryFunction, hostedOntologyQueryType, hostedQueryEvents, isAsyncQuery, requireQueryParameters,
   type HostedQueryRegistry,
@@ -6,36 +20,89 @@ import {
   type createFunctionExecutions, functionExecutionRoute, parseFunctionResultTimeout, requireFunctionExecutionPreview,
 } from '../../src/osdk/function-executions.mts';
 import {
-  functionValueTypeRoute, parseFunctionValueTypes, readFunctionValueType, registerFunctionValueTypes,
+  functionValueTypeRoute, ontologyValueTypes, parseFunctionValueTypes, readFunctionValueType, readOntologyValueType, registerFunctionValueTypes,
 } from '../../src/osdk/function-value-types.mts';
 import { remoteFunctionExecutions } from '../../src/osdk/remote-function-executions.mts';
-import { FUNCTIONS_READ_SCOPE, functionsQueryRoute, readFunctionsQueryMetadata, requireFunctionsQueryPreview } from '../../src/osdk/functions-query.mts';
+import { FUNCTIONS_READ_SCOPE, functionsQueryRoute, functionVersionsByRid, parseAsyncFunction, readFunctionsQueryMetadata, requireFunctionsQueryPreview } from '../../src/osdk/functions-query.mts';
 import {
   FUNCTION_EVENT_STREAM, FUNCTIONS_EXECUTE_SCOPE, STREAMING_QUERY_ROUTE, functionDataEvent, functionErrorEvent,
   ontologyQueryExecution, parseStreamingQueryRequest, queryNotFound, requireStreamingQueryPreview,
   selectOntologyQueryVersion, selectStreamingQuery, type OntologyQuerySelection,
 } from '../../src/osdk/streaming-query.mts';
+import { remoteWebsites } from './foundry-websites.mts';
+import { createMemoryWebsiteStore, type DevModeState } from '../../src/osdk/widget-dev-mode.mts';
+import { widgetDenied } from '../../src/osdk/widget-releases.mts';
+import { websiteDenied, websiteMethod } from '../../src/osdk/website-versions.mts';
+import { developerRoute, developerScope, isSite, readDeveloperRelease } from '../../src/osdk/developer-releases.mts';
+import {
+  handleLanguageModelRequest, LANGUAGE_MODELS_EXECUTE_SCOPE, LANGUAGE_MODELS_REQUEST_HEADERS,
+  languageModelOperationPath, languageModelPermissionError, languageModelRoute,
+} from '../../src/osdk/language-models.mts';
+import { readPublishedSdk, sdkLookup } from '../../src/osdk/sdk-packages.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology, type ConjureView } from '../../src/osdk/conjure-links.mts';
 import { base64url, createLocalJWKSet, jwtVerify } from 'jose';
-import { FOUNDRY_OAUTH_ISSUER } from './foundry-oauth-token.mts';
+import { browserAccessIsActive, FOUNDRY_OAUTH_ISSUER } from './foundry-oauth-token.mts';
+import { restrictedOperationGrant, usesRestrictedScopes } from './foundry-restricted-apps.mts';
+import type { ObjectQueryOperation } from './foundry-aip-studio-object-query.mts';
+import { resolveStudioFunction, type FunctionLocator } from './foundry-aip-studio-functions.mts';
+import { aipStudioAllowedMethods, aipStudioOperation, aipStudioRoute, aipStudioScope, serveAipStudio } from './foundry-aip-studio.mts';
+import { ADMIN_READ_SCOPE } from './foundry-admin-view.mts';
+import { CHAT_COMPLETIONS_PATH, EMBEDDINGS_PATH, isLmsPath, LMS_EXECUTE_SCOPE, LMS_PERMISSION_DENIED,
+  LMS_REQUEST_HEADERS, serveChatCompletion, serveEmbeddings } from './foundry-chat-completions.mts';
+import { prepareTextNeighbors, requestEmbeddings, requestEmbeddingTexts, type QueryEmbedding } from './foundry-text-nearest-neighbors.mts';
+import {
+  adminUsersGroupsAllowedMethods,
+  adminUsersGroupsOperationPath,
+  adminUsersGroupsPermissionError,
+  adminUsersGroupsRequiredScopes,
+  adminUsersGroupsRoute,
+  handleAdminUsersGroupsRequest,
+} from './foundry-admin-users.mts';
+import {
+  adminMarkingRoute,
+  adminMarkingsAllowedMethods,
+  adminMarkingsOperationPath,
+  adminMarkingsPermissionError,
+  adminMarkingsRequiredScopes,
+  handleAdminMarkingsRequest,
+} from './foundry-admin-markings.mts';
+import {
+  adminOrganizationRoute,
+  adminOrganizationsAllowedMethods,
+  adminOrganizationsOperationPath,
+  adminOrganizationsPermissionError,
+  adminOrganizationsRequiredScopes,
+  handleAdminOrganizationsRequest,
+} from './foundry-admin-organizations.mts';
+import {
+  adminEnrollmentAuthAllowedMethods,
+  adminEnrollmentAuthOperationPath,
+  adminEnrollmentAuthPermissionError,
+  adminEnrollmentAuthRequiredScopes,
+  adminEnrollmentAuthRoute,
+  handleAdminEnrollmentAuthRequest,
+} from './foundry-admin-enrollment-auth.mts';
 import { androidListingQuery, androidOntologyCatalogs, androidOntologyByIdentifier, androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
-import { carObjectSetSchema } from './foundry-car-object-sets.mts';
+import { supportsObjectSet } from '../../src/osdk/object-set-validation.mts';
+import { carObjectSetSchema } from '../../src/osdk/car-object-sets.mts';
 import { mergeCarLinkEdits, projectCarLinkTables, wireCarLink } from './foundry-car-link-edits.mts';
-import { objectSetRead, queryObjectSet, readAggregateObjectsRequest, readBulkObjectLinksRequest, readCountObjectsRequest, readObjectSetRequest, readSearchObjectsRequest, resolveObjectSetReferences, supportsReadQuery, usesInterfaceObjectSet, validateSearchFields } from './foundry-object-sets.mts';
+import { interfaceReadRoute, interfaceRequest, readInterfaceObjects } from '../../src/osdk/interface-reads.mts';
+import { objectSetRead, queryObjectSet, readObjectSetJson, readAggregateObjectsRequest, readBulkObjectLinksRequest, readCountObjectsRequest, readObjectSetRequest, readSearchObjectsRequest, resolveObjectSetReferences, supportsReadQuery, usesInterfaceObjectSet, validateSearchFields } from './foundry-object-sets.mts';
 import { workerTemporaryObjectSets } from './foundry-temporary-object-sets.mts';
-import { workerSnapshotPages } from './foundry-snapshot-pages.mts';
+import { MAX_CAR_PAGE_RESULT_BYTES, workerSnapshotPages } from './foundry-snapshot-pages.mts';
 import { requirePrivateSnapshotReader, type SnapshotBranchSelection, type SnapshotScenarioSelection } from './foundry-private-snapshots.mts';
 import { accessViewRevision, matchingPrivateAccessBranch, requireUnrestrictedSnapshot } from './foundry-private-access-view.mts';
 import { SCENARIO_REVISION_FEED_PATH, workerScenarios } from './foundry-scenarios.mts';
 import { serveScenarioSubscriptions } from './foundry-scenario-subscriptions.mts';
 import { isMainBranch, mainObjectRevisions, mainRevisionName, projectMainEdits, workerMainWriteback } from './foundry-main-writeback.mts';
 import { readScenarioListing, scenarioListing } from './foundry-scenario-reads.mts';
+import { resolveFoundryCoordinators } from './ayatori-foundry-revisions.mts';
 import {
   approvedSnapshot, loadPublicationScope, mainPublicationPin, publicationCoordinator, publicationEnabled,
   publicationScope, publicationUnavailable,
 } from './foundry-publication.mts';
 import { carScenarioChanges, findCarAction, planCarScenarioAction, stageCarScenarioEdits, validateStagedAttachments } from './foundry-scenario-actions.mts';
-import { transactionEdits, transactionNotFound, WorkerStagedTransaction, type WorkerStagedAction } from './foundry-staged-actions.mts';
+import { requireNestedEdit, transactionEdits, transactionNotFound, WorkerStagedTransaction, type WorkerStagedAction } from './foundry-staged-actions.mts';
 import { isScenarioRid, parseScenarioCreate, scenarioNotFound, scenarioQueryParameters } from '../../src/osdk/scenario-wire.mts';
 import { catalogSqlTableProviders, workerSqlTableProviders } from './foundry-sql-table-providers.mts';
 import { isDurableSavedSqlId, workerSavedSql } from './foundry-saved-sql-results.mts';
@@ -43,47 +110,63 @@ import { isAsyncSavedSqlId, savedSqlCoordinator, sqlExecutionUnavailable } from 
 import { foundryDatasetTables } from './foundry-dataset-sql.mts';
 import { datasetFilesRoute, fileContentPermissionParameters, readFoundryDatasetFiles } from './foundry-dataset-files.mts';
 import {
-  DATASETS_READ_SCOPE, DATASET_SCHEMA_BATCH_BODY_LIMIT, DATASET_SCHEMA_BATCH_PATH, type DatasetResolver,
+  DATASETS_READ_SCOPE, DATASET_SCHEMA_BATCH_BODY_LIMIT, DATASET_SCHEMA_BATCH_PATH, FOUNDRY_DATASETS,
+  type DatasetResolver,
   datasetHistoryPermissionParameters, datasetReadRoute, datasetTransactionRoute, decodeSegment,
   readFoundryDataset, readFoundryDatasetSchemaBatch, readFoundryDatasetTransactions,
 } from './foundry-dataset-reads.mts';
 import { DATASETS_WRITE_SCOPE, datasetCloseRoute, datasetTransactionWriter, datasetUploadRoute } from './foundry-dataset-transactions.mts';
 import { datasetTransactionCars } from './foundry-dataset-cars.mts';
 import { datasetPutSchemaRoute, datasetSchemaRegistry, type DatasetSchemaRegistry } from './foundry-dataset-schemas.mts';
+import { handleFoundryDatasetViews } from './foundry-dataset-views.mts';
+import { handleFoundryDatasetOps } from './foundry-dataset-ops.mts';
+import {
+  allowedDatasetOpsMethods, datasetOpsPermissionErrorName, datasetOpsPermissionParameters,
+  datasetOpsRequiredScopes, matchDatasetOpsRoute,
+} from '../../src/foundry-dataset-ops.mts';
+import {
+  allowedDatasetViewMethods, isDatasetViewWriteRoute, matchDatasetViewRoute,
+} from '../../src/foundry-dataset-views.mts';
 import { fileDatasetSource } from './foundry-dataset-file-table.mts';
-import { datasetSqlReferences } from '../../src/foundry-dataset-reference.mts';
+import { datasetSqlReferences, isDatasetBranch } from '../../src/foundry-dataset-reference.mts';
 import type { SavedSqlExecutionOutcome, SavedSqlScope } from '../../src/osdk/saved-sql-execution-state.mts';
-import { TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
+import { isTemporaryObjectSetRid, TEMPORARY_OBJECT_SET_RID_PREFIX, validateTemporaryObjectSetQuery } from '../../src/osdk/temporary-object-set.mts';
 import { pageRequestKey, projectSnapshotRows, readSnapshotPage, staleSnapshot, wantsSnapshotPage } from '../../src/osdk/object-set-snapshot.mts';
 import { admitWriteBytes, admitWriteRequest } from './write-limits.mts';
 import { readSnapshotObjectSet, snapshotLinkCatalog, snapshotModel } from './foundry-snapshot-object-sets.mts';
-import { ATTACHMENT_PROPERTY_ROUTE, ATTACHMENT_ROUTE, ATTACHMENT_UPLOAD_ROUTE, attachmentMetadata, canUseAttachment, readAttachmentByRid, readAttachmentProperty } from './foundry-attachments.mts';
+import { ATTACHMENT_PROPERTY_ROUTE, ATTACHMENT_ROUTE, attachmentUploadRoute, attachmentMetadata, hasAttachmentReference, canUseAttachment, readAttachmentByRid, readAttachmentProperty } from './foundry-attachments.mts';
 import { isPrivateAttachmentRid, workerPrivateAttachments } from './foundry-private-attachments.mts';
-import { rowAttachmentRids } from '../../src/osdk/attachment-values.mts';
-import { MEDIA_ITEM_ROUTE, MEDIA_PROPERTY_ROUTE, MEDIA_SET_READ_SCOPE, readMediaItem, readMediaProperty } from './foundry-media.mts';
-import { TIME_SERIES_ROUTE, readTimeSeries } from './foundry-time-series.mts';
+import { isAttachmentRid, rowAttachmentRids } from '../../src/osdk/attachment-values.mts';
+import { FOUNDRY_MEDIA_SETS, MEDIA_ITEM_ROUTE, MEDIA_PROPERTY_ROUTE, MEDIA_SET_READ_SCOPE, mediaItemResponse, mediaPathSegments, readMediaProperty, requireMediaItem } from './foundry-media.mts';
+import { MEDIA_TRANSFORM_SCOPE, mediaTransformRoute, serveMediaThumbnail, serveMediaTransform } from './foundry-media-transforms.mts';
+import { matchSeriesRoute, readTimeSeries } from '../../src/osdk/time-series-reads.mts';
 import { OntologyStore, pkKey, StoreError, type PrimaryKey } from '../../src/osdk/store.mts';
-import { applyOverlayToTables, findOntologyBranch } from '../../src/ontology.mts';
+import { applyOverlayToTables, buildOntologySnapshot, findOntologyBranch } from '../../src/ontology.mts';
 import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts';
-import { interfaceMetadata, requireInterface, requireInterfaceLink } from '../../src/osdk/interface-sets.mts';
+import { interfaceMetadata, runtimeInterfaceMetadata, requireInterface, requireInterfaceLink } from '../../src/osdk/interface-sets.mts';
 import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from '../../src/osdk/action-metadata.mts';
 import {
   queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, queryTypeLookup, queryTypeMetadataEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
 } from '../../src/osdk/ontology-query-catalog.mts';
 import { loadBulkObjectLinks, loadObjectLinksPage, loadObjectsPage, objectListingQuery, selection } from '../../src/osdk/object-set-reads.mts';
-import { metadataOptions, metadataSelection, ontologyFullMetadata, selectedQueryMetadata, type MetadataSelection } from '../../src/osdk/ontology-metadata.mts';
-import { fullMetadata, objectNotFoundParameters, objectTypeRid, objectTypeV2, ontologyV2, wireObject } from '../../src/osdk/object-wire.mts';
-import { aggregate, evaluateObjectSet, findLink, order, page, parseObjectRid, type EvalContext } from '../../src/osdk/query.mts';
-import { editsResponse, linkTypeMappings } from '../../src/osdk/actions.mts';
+import { metadataOptions, metadataSelection, objectBatchRoute, objectMetadataBatch, outgoingLinkBatch, ontologyFullMetadata, selectedQueryMetadata, type MetadataSelection } from '../../src/osdk/ontology-metadata.mts';
+import { fullMetadata, linkTypeSide, objectNotFoundParameters, objectTypeRid, objectTypeV2, ontologyV2, wireObject } from '../../src/osdk/object-wire.mts';
+import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, parseObjectRid, type EvalContext } from '../../src/osdk/query.mts';
+import { HISTORY_ROUTE, readEditHistory } from '../../src/osdk/edit-history.mts';
+import { historyWrite, workerHistory } from './foundry-edit-history.mts';
+import { editsResponse } from '../../src/osdk/actions.mts';
 import { CORS_ALLOW_METHODS, isAllowedOrigin } from '../../src/osdk/cors.mts';
 import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAction, listAwaiPublicResources, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
 
 import uiPolicy from '../../ontology/awai-vm-ui.json' with { type: 'json' };
 import { forecastAwaiVm } from '../../src/awai-vm-forecast.mts';
-import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, ontologySqlFunctionMetadata, ontologySqlSchemaTables, parseSql, sqlJsonRows, SqlError } from '../../src/ontology-sql.mts';
+import { executeSql, executeOntologySqlFunction, defineOntologySqlFunction, ontologySqlFunctionMetadata, ontologySqlSchemaTables, withOntologySqlTables, parseSql, sqlJsonRows, SqlError } from '../../src/ontology-sql.mts';
 import {
-  savedSqlFormat, SAVED_SQL_READ_SCOPE, serializeSavedSql, validateSavedSqlFormat,
+  savedSqlCanceledResultsError, savedSqlFailedResultsError, savedSqlFormat, savedSqlRunningResultsError,
+  savedSqlStatusBody, SAVED_SQL_READ_SCOPE, serializeSavedSql, validateSavedSqlFallbackBranches,
+  validateSavedSqlFormat, validateSavedSqlQueryParams,
 } from '../../src/foundry-saved-sql.mts';
+import { foundrySqlContentType } from '../../src/foundry-sql-media.mts';
 import {
   executeFoundryOntologySql, ONTOLOGY_SQL_BODY_LIMIT, ONTOLOGY_SQL_CONTENT_TYPE,
   ONTOLOGY_SQL_EXECUTE_SCOPE, parseOntologySqlRequest, requireOntologySqlPreview,
@@ -91,6 +174,7 @@ import {
 
 export const FOUNDRY_ONTOLOGIES = '/api/v2/ontologies';
 export const FOUNDRY_SUBSCRIPTIONS = '/api/v2/ontologySubscriptions';
+const workerDevModeMemoryStore = createMemoryWebsiteStore<DevModeState>();
 export const FOUNDRY_SQL_QUERIES = '/api/v2/sqlQueries';
 const MAIN_PUBLICATION = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/publications\/main$/;
 const directObjectReads = {
@@ -100,7 +184,6 @@ const directObjectReads = {
   loadLinks: { operation: 'loadLinksByType', read: readBulkObjectLinksRequest },
 } as const;
 const MAX_CACHED_SQL_QUERIES = 64;
-const MAX_INTERFACE_SCAN_ROWS = 50_000;
 const WORKER_FOUNDRY_SQL_LIMITS = Object.freeze({
   maxQueryBytes: 32 * 1024,
   maxScanRows: 50_000,
@@ -120,6 +203,14 @@ function storeSqlQueryResult(entry) {
 const issuer = 'https://auth.awai.network';
 const audience = 'https://yataverse.com';
 const readScope = 'api:ontologies-read';
+const elevatedBrowserScopes = new Set([
+  `${readScope} ${ONTOLOGY_SQL_EXECUTE_SCOPE}`,
+  `${readScope} ${ADMIN_READ_SCOPE}`,
+  `${readScope} ${ONTOLOGY_SQL_EXECUTE_SCOPE} ${ADMIN_READ_SCOPE}`,
+]);
+const restrictedBrowserScopes = new Set([
+  'api:use-ontologies-read', 'api:use-admin-read', 'api:use-datasets-read', 'api:use-sql-queries-execute',
+]);
 const writeScope = 'api:ontologies-write';
 const maxActionCarBytes = 1024 * 1024;
 const maxCarBase64 = 4 * Math.ceil(maxActionCarBytes / 3);
@@ -133,7 +224,8 @@ function reply(body, status = 200, headers = {}) {
 }
 
 function error(status, errorCode, errorName, headers, parameters = {}) {
-  return reply({ errorCode, errorName, errorInstanceId: crypto.randomUUID(), parameters }, status, headers);
+  return reply({ errorCode, errorName, errorDescription: actionConflictDescription(errorName),
+    errorInstanceId: crypto.randomUUID(), parameters }, status, headers);
 }
 
 function configuredOntology(env) {
@@ -144,7 +236,7 @@ function configuredOntology(env) {
   return { rid, apiName: 'yataverse', displayName: 'Yataverse', description: 'Yataverse ontology' };
 }
 
-function configuredKeys(env) {
+export function configuredKeys(env) {
   const jwks = JSON.parse(env.FOUNDRY_OAUTH_JWKS ?? 'null');
   if (!Array.isArray(jwks?.keys) || !jwks.keys.length
       || jwks.keys.some(key => !key || !['RSA', 'EC', 'OKP'].includes(key.kty) || 'd' in key)) {
@@ -158,10 +250,20 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
   hostedQueries?: HostedQueryRegistry,
   executions?: ReturnType<typeof createFunctionExecutions>,
   executionContext?: { waitUntil(task: Promise<void>): void },
+  hostedAgents?: ReturnType<typeof registerHostedAgents>,
 ) {
+  const coordinators = resolveFoundryCoordinators(env, now);
+  if (coordinators.mode !== 'legacy-do') {
+    env = {
+      ...env,
+      FOUNDRY_SCENARIO_REVISIONS: coordinators.scenarioRevisions,
+      FOUNDRY_DATASET_REVISIONS: coordinators.datasetRevisions,
+    };
+  }
   const origin = request.headers.get('origin');
   const headers = new Headers({ vary: 'Origin', 'cache-control': 'no-store' });
   const mediaRead = MEDIA_PROPERTY_ROUTE.test(url.pathname) || MEDIA_ITEM_ROUTE.test(url.pathname);
+  const mediaCapability = MEDIA_ITEM_ROUTE.test(url.pathname) || Boolean(mediaTransformRoute(url.pathname));
   if (origin !== null) {
     // Explicit allowlist: the configured https production origin, plus the
     // loopback and Tauri WebView origins of local React UIs (src/osdk/cors.mts).
@@ -172,10 +274,14 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     }
     // Browser pages stay read-only on the public Worker (AWAI-4238); Actions
     // from a React UI go to the loopback server, which allows them.
-    if (/\/actions\/[^/]+\/apply(?:Batch)?$/.test(url.pathname)) {
+    if (/\/actions\/[^/]+\/apply(?:Async|(?:Batch)?(?:WithOverrides)?)$/.test(url.pathname)) {
       return error(403, 'PERMISSION_DENIED', 'BrowserActionNotAllowed', headers);
     }
-    if (url.pathname === ATTACHMENT_UPLOAD_ROUTE && request.method === 'POST') {
+    if (mediaSetWriteRoute(url.pathname) || url.pathname === MEDIA_UPLOAD_ROUTE || MEDIA_PROPERTY_UPLOAD_ROUTE.test(url.pathname)) {
+      return error(403, 'PERMISSION_DENIED', 'BrowserMediaUploadNotAllowed', headers);
+    }
+    if (attachmentUploadRoute(url.pathname) && (request.method === 'POST' ||
+        (request.method === 'OPTIONS' && request.headers.get('access-control-request-method') === 'POST'))) {
       return error(403, 'PERMISSION_DENIED', 'BrowserAttachmentUploadNotAllowed', headers);
     }
     if (request.method === 'PUT' && MAIN_PUBLICATION.test(url.pathname)) {
@@ -183,10 +289,16 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     }
     const method = request.method === 'OPTIONS' ? request.headers.get('access-control-request-method') : request.method;
     const files = datasetFilesRoute.exec(url.pathname);
-    if ((method === 'POST' && (datasetTransactionRoute(url.pathname)?.kind === 'dataset'
+    const branchMatch = datasetReadRoute.exec(url.pathname);
+    const viewMatch = matchDatasetViewRoute(url.pathname);
+    if ((method === 'POST' && (url.pathname === FOUNDRY_DATASETS
+          || (viewMatch && isDatasetViewWriteRoute(viewMatch) && allowedDatasetViewMethods(viewMatch).includes('POST'))
+          || (branchMatch?.[2] === 'branches' && !branchMatch[3])
+          || datasetTransactionRoute(url.pathname)?.kind === 'dataset'
           || datasetCloseRoute.test(url.pathname) || datasetUploadRoute.test(url.pathname)))
-        || (method === 'DELETE' && files?.[2] && !files[3])
-        || (method === 'PUT' && datasetPutSchemaRoute.test(url.pathname))) {
+        || (method === 'DELETE' && ((files?.[2] && !files[3]) || (branchMatch?.[2] === 'branches' && Boolean(branchMatch[3]))))
+        || (method === 'PUT' && (datasetPutSchemaRoute.test(url.pathname)
+          || (viewMatch && isDatasetViewWriteRoute(viewMatch) && allowedDatasetViewMethods(viewMatch).includes('PUT'))))) {
       return error(403, 'PERMISSION_DENIED', 'BrowserDatasetWriteNotAllowed', headers);
     }
     headers.set('access-control-allow-origin', origin);
@@ -197,9 +309,25 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     const requested = request.headers.get('access-control-request-method');
     const names = (request.headers.get('access-control-request-headers') ?? '')
       .split(',').map(name => name.trim().toLowerCase()).filter(Boolean);
-    const allowedHeaders = mediaRead ? [...browserHeaders, 'range'] : browserHeaders;
+    const lms = isLmsPath(url.pathname);
+    const languageModel = languageModelRoute(url.pathname);
+    const allowedHeaders = [...browserHeaders, ...(mediaRead ? ['range'] : []), ...(mediaCapability ? ['readtoken', 'token'] : []),
+      ...(lms ? LMS_REQUEST_HEADERS : []), ...(languageModel ? LANGUAGE_MODELS_REQUEST_HEADERS : [])];
     const conjure = conjureLinksRoute(url.pathname);
-    const methods = conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS;
+    const developer = developerRoute(url.pathname, requested ?? 'GET');
+    const adminUsersGroups = adminUsersGroupsRoute(url.pathname);
+    const adminMarking = adminMarkingRoute(url.pathname);
+    const adminOrganization = adminOrganizationRoute(url.pathname);
+    const adminEnrollmentAuth = adminEnrollmentAuthRoute(url.pathname);
+    const studio = aipStudioRoute(url.pathname, requested ?? 'GET');
+    const methods = developer ? websiteMethod(developer.kind) : (lms || languageModel) ? 'POST'
+      : studio ? aipStudioAllowedMethods(studio).join(', ')
+      : adminUsersGroups ? adminUsersGroupsAllowedMethods(adminUsersGroups).join(', ')
+      : adminMarking ? adminMarkingsAllowedMethods(adminMarking).join(', ')
+      : adminOrganization ? adminOrganizationsAllowedMethods(adminOrganization).join(', ')
+      : adminEnrollmentAuth ? adminEnrollmentAuthAllowedMethods(adminEnrollmentAuth).join(', ')
+      : sdkLookup(url.pathname) ? 'GET'
+      : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS;
     if (origin === null || !methods.split(', ').includes(requested) || names.some(name => !allowedHeaders.includes(name))) {
       return error(403, 'PERMISSION_DENIED', 'BrowserPreflightNotAllowed', headers);
     }
@@ -208,10 +336,14 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     headers.set('access-control-max-age', '600');
     return new Response(null, { status: 204, headers });
   }
-  const response = await serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now, stagedActions, hostedQueries, undefined, executions, executionContext);
+  const response = await serveFoundryOntologies(request, url, env, readCapped, loadSnapshot, importCar, fetchImpl, openStore, now, stagedActions, hostedQueries, undefined, executions, executionContext, hostedAgents);
   if (response.status === 101) return response;
   const responseHeaders = new Headers(response.headers);
-  for (const [key, value] of headers) responseHeaders.set(key, value);
+  for (const [key, value] of headers) {
+    if (key === 'vary' && responseHeaders.has(key)) {
+      if (responseHeaders.get(key)?.trim() !== '*') responseHeaders.append(key, value);
+    } else responseHeaders.set(key, value);
+  }
   return new Response(response.body, { status: response.status, headers: responseHeaders });
 }
 
@@ -229,17 +361,40 @@ type StagedRead = {
 async function serveFoundryOntologies(request, url, env, readCapped, readSnapshot, importCar, fetchImpl, openStore, now,
   stagedActions: readonly WorkerStagedAction[], hostedQueries?: HostedQueryRegistry, staged?: StagedRead,
   executions?: ReturnType<typeof createFunctionExecutions>, executionContext?: { waitUntil(task: Promise<void>): void },
+  hostedAgents?: ReturnType<typeof registerHostedAgents>,
 ) {
-  if (!staged && (url.searchParams.has('transactionId') || /^\/api\/v2\/ontologies\/[^/]+\/transactions(?:\/|$)/.test(url.pathname))) {
+  const adminUser = adminUsersGroupsRoute(url.pathname);
+  const adminMarking = adminMarkingRoute(url.pathname);
+  const adminOrganization = adminOrganizationRoute(url.pathname);
+  const adminEnrollmentAuth = adminEnrollmentAuthRoute(url.pathname);
+  const adminRoute = adminUser || adminMarking || adminOrganization || adminEnrollmentAuth;
+  const lms = isLmsPath(url.pathname);
+  const languageModel = languageModelRoute(url.pathname);
+  const managedMedia = mediaSetWriteRoute(url.pathname);
+  const clearingMedia = managedMedia?.[2] === 'items/clearAtPath';
+  const registeringMedia = managedMedia?.[2] === 'items/register';
+  const managedUpload = ((managedMedia?.[2] === 'items' || registeringMedia) && request.method === 'POST')
+    || (clearingMedia && request.method === 'DELETE');
+  if (!lms && !languageModel && !adminRoute && !staged && ((!managedUpload && url.searchParams.has('transactionId')) || /^\/api\/v2\/ontologies\/[^/]+\/transactions(?:\/|$)/.test(url.pathname))) {
     return error(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
   }
   const streamingQuery = STREAMING_QUERY_ROUTE.exec(url.pathname);
-  const functionRoute = functionsQueryRoute(url.pathname);
+  const functionRoute = functionsQueryRoute(url.pathname, request.method);
   const functionExecution = functionExecutionRoute(url.pathname);
   const valueType = functionValueTypeRoute(url.pathname);
+  const agentVersion = agentDefinitionVersionRoute(url.pathname);
+  const agentSession = agentSessionRoute(url.pathname);
+  const studio = aipStudioRoute(url.pathname, request.method);
+  const agentWrite = agentSession && agentSessionMethod(agentSession) === 'POST';
   const stream = /^\/api\/v2\/ontologySubscriptions\/ontologies\/([a-zA-Z0-9_.-]+)\/(streamSubscriptions|linkTypeSubscriptions)$/.exec(url.pathname);
   const publicationRoute = MAIN_PUBLICATION.exec(url.pathname);
   const conjure = conjureLinksRoute(url.pathname);
+  const sdk = sdkLookup(url.pathname);
+  const developer = developerRoute(url.pathname, request.method);
+  const datasetCreateRoot = url.pathname === FOUNDRY_DATASETS;
+  const datasetViews = matchDatasetViewRoute(url.pathname);
+  const datasetOps = matchDatasetOpsRoute(url.pathname);
+  const datasetViewWrite = datasetViews && isDatasetViewWriteRoute(datasetViews) ? datasetViews : undefined;
   const datasetSchemaBatch = url.pathname === DATASET_SCHEMA_BATCH_PATH;
   const datasetSchemaPut = datasetPutSchemaRoute.exec(url.pathname);
   const datasetTransactions = datasetTransactionRoute(url.pathname);
@@ -248,10 +403,12 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const datasetUpload = datasetUploadRoute.exec(url.pathname);
   const datasetDelete = request.method === 'DELETE' && datasetFiles?.[2] && !datasetFiles[3] ? datasetFiles : undefined;
   const datasetCreate = request.method === 'POST' && datasetTransactions?.kind === 'dataset' ? datasetTransactions : undefined;
-  const datasetWriting = Boolean(datasetCreate || datasetClose || datasetUpload || datasetDelete || datasetSchemaPut);
-  const datasetMatch = datasetSchemaBatch || datasetTransactions || datasetFiles ? undefined : datasetReadRoute.exec(url.pathname);
+  const datasetMatch = datasetCreateRoot || datasetViews || datasetOps || datasetSchemaBatch || datasetTransactions || datasetFiles ? undefined : datasetReadRoute.exec(url.pathname);
   const datasetRead = datasetMatch && (!datasetMatch[3] || datasetMatch[2] === 'branches') ? datasetMatch : undefined;
-  const datasetRoute = Boolean(datasetRead || datasetFiles || datasetTransactions || datasetSchemaBatch || datasetClose || datasetUpload || datasetSchemaPut);
+  const datasetBranchCreate = request.method === 'POST' && datasetRead?.[2] === 'branches' && !datasetRead[3] ? datasetRead : undefined;
+  const datasetBranchDelete = request.method === 'DELETE' && datasetRead?.[2] === 'branches' && Boolean(datasetRead[3]) ? datasetRead : undefined;
+  const datasetWriting = Boolean(datasetCreateRoot || datasetViewWrite || datasetBranchCreate || datasetBranchDelete || datasetCreate || datasetClose || datasetUpload || datasetDelete || datasetSchemaPut);
+  const datasetRoute = Boolean(datasetCreateRoot || datasetViews || datasetOps || datasetRead || datasetFiles || datasetTransactions || datasetSchemaBatch || datasetClose || datasetUpload || datasetSchemaPut);
   const sqlExecute = url.pathname === `${FOUNDRY_SQL_QUERIES}/execute`;
   const sqlStatus = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getStatus$/.exec(url.pathname);
   const sqlResults = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getResults$/.exec(url.pathname);
@@ -262,28 +419,38 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const scenarioRid = url.searchParams.get('scenarioRid');
   const scenarioPath = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/scenarios\/(?:create|([^/]+)\/(.+))$/.exec(url.pathname);
   const scenarioList = scenarioPath?.[3] && scenarioListing(scenarioPath[3]);
-  const scenarioRoute = scenarioPath && (scenarioList || !scenarioPath[3] || ['editedEntityTypes', 'rebase'].includes(scenarioPath[3]))
+  const scenarioRoute = scenarioPath && (scenarioList || !scenarioPath[3] || scenarioPath[3] === 'rebase')
     ? scenarioPath : undefined;
   const createScenario = scenarioRoute && scenarioRoute[2] === undefined;
   const rebaseScenario = scenarioRoute?.[3] === 'rebase';
+  const scenarioWrite = createScenario || rebaseScenario;
   const androidOntology = androidOntologyPath(url.pathname);
   const detail = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)$/.exec(url.pathname);
   const objects = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot(?:\/([a-z0-9]+))?$/.exec(url.pathname);
-  const attachmentUpload = url.pathname === ATTACHMENT_UPLOAD_ROUTE;
+  const attachmentUpload = attachmentUploadRoute(url.pathname);
   const attachment = !attachmentUpload && ATTACHMENT_ROUTE.exec(url.pathname);
   const attachmentProperty = ATTACHMENT_PROPERTY_ROUTE.exec(url.pathname);
   const mediaProperty = MEDIA_PROPERTY_ROUTE.exec(url.pathname);
-  const mediaItem = MEDIA_ITEM_ROUTE.exec(url.pathname);
-  const timeSeries = TIME_SERIES_ROUTE.exec(url.pathname);
-  const streamTimeSeries = timeSeries && ['streamPoints', 'streamValues'].includes(timeSeries[5]);
+  const historyRoute = HISTORY_ROUTE.exec(url.pathname);
+  const cipherEncryption = matchCipherEncryption(url.pathname);
+  const cipherText = cipherEncryption ?? CIPHER_TEXT_ROUTE.exec(url.pathname);
+  const mediaCatalog = MEDIA_CATALOG_ROUTE.exec(url.pathname);
+  const mediaItem = mediaCatalog || clearingMedia || registeringMedia ? null : MEDIA_ITEM_ROUTE.exec(url.pathname);
+  const propertyUpload = MEDIA_PROPERTY_UPLOAD_ROUTE.exec(url.pathname);
+  const mediaUpload = !!managedMedia || !!propertyUpload || url.pathname === MEDIA_UPLOAD_ROUTE;
+  const mediaTransform = mediaTransformRoute(url.pathname);
+  const startTransform = mediaTransform && mediaTransform.jobId === undefined;
+  const timeSeries = matchSeriesRoute(url.pathname);
+  const streamTimeSeries = timeSeries && ['streamPoints', 'streamValues', 'loadEntries'].includes(timeSeries[5]);
   const links = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot\/([a-z0-9]+)\/links\/parentSnapshot$/.exec(url.pathname);
+  const interfaceRead = interfaceReadRoute(url.pathname);
   const objectRead = request.method === 'POST'
     && /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/(search|aggregate|count|loadLinks)$/.exec(url.pathname);
   const objectSearch = objectRead?.[3] === 'search';
   const objectLinks = objectRead?.[3] === 'loadLinks';
   const carObject = !objectRead && !androidOntology && !objects && !links
     && /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)(?:\/([^/]+)(?:\/links\/([^/]+)(?:\/([^/]+))?)?)?$/.exec(url.pathname);
-  const action = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/actions\/([a-zA-Z0-9_.-]+)\/(apply|applyBatch)$/.exec(url.pathname);
+  const action = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/actions\/([a-zA-Z0-9_.-]+)\/(apply(?:Async|(?:Batch)?(?:WithOverrides)?))$/.exec(url.pathname);
   const scenarioAction = action && scenarioRid !== null && action[2] !== importCarAction.apiName;
   const mainAction = action && scenarioRid === null && action[2] !== importCarAction.apiName && env.FOUNDRY_MAIN_WRITER_CLIENT_ID;
   const actionType = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/(actionTypes|actionTypesFullMetadata)(?:\/([a-zA-Z0-9_.-]+)(?:\/([a-zA-Z0-9_.-]+))?)?$/.exec(url.pathname);
@@ -297,20 +464,34 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const createTemporary = load?.[2] === 'createTemporary';
   const getTemporary = load?.[2].startsWith(TEMPORARY_OBJECT_SET_RID_PREFIX);
   const objectSetRoute = loadOperation || createTemporary || getTemporary;
+  const ontologyValue = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/valueTypes(?:\/([a-zA-Z0-9_.-]+))?$/.exec(url.pathname);
   const interfaceTypes = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/interfaceTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(outgoingLinkTypes)(?:\/([a-zA-Z0-9_.-]+))?)?)?$/.exec(url.pathname);
-  const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(fullMetadata))?)?$/.exec(url.pathname);
-  const fullOntology = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/(fullMetadata|metadata)$/.exec(url.pathname);
+  const metadata = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes(?:\/([a-zA-Z0-9_.-]+)(?:\/(fullMetadata|outgoingLinkTypes))?)?$/.exec(url.pathname)
+    ?? /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/([a-zA-Z0-9_.-]+)\/(outgoingLinkTypes)\/([a-zA-Z0-9_.-]+)$/.exec(url.pathname);
+  const objectBatch = metadata && !metadata[3] && objectBatchRoute(request.method, metadata[2]);
+  const objectOutgoing = metadata?.[3] === 'outgoingLinkTypes';
+  const fullOntology = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/(fullMetadata|metadata|outgoingLinkTypes\/getByRidBatch)$/.exec(url.pathname);
+  const batchLinks = fullOntology?.[2] === 'outgoingLinkTypes/getByRidBatch';
   const selectiveMetadata = fullOntology?.[2] === 'metadata';
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !conjure && !stream && !publicationRoute && !isSqlRoute && !datasetRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !timeSeries && !metadata && !fullOntology && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !action && !actionMetadata) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !lms && !languageModel && !adminRoute && !studio && !conjure && !sdk && !developer && !stream && !publicationRoute && !isSqlRoute && !datasetRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !mediaCatalog && !historyRoute && !cipherText && !mediaUpload && !mediaTransform && !timeSeries && !metadata && !fullOntology && !ontologyValue && !interfaceRead && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !agentVersion && !agentSession && !action && !actionMetadata) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
-  const method = datasetSchemaBatch || selectiveMetadata || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
-  const methods = publicationRoute ? ['GET', 'PUT']
+  const method = historyRoute || cipherEncryption || lms || languageModel || datasetSchemaBatch || selectiveMetadata || batchLinks || objectBatch || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || startTransform || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
+  const methods = developer ? [websiteMethod(developer.kind)] : studio ? [...aipStudioAllowedMethods(studio)] : mediaUpload ? [clearingMedia ? 'DELETE' : propertyUpload || managedMedia ? 'POST' : 'PUT'] : publicationRoute ? ['GET', 'PUT']
+    : adminUser ? [...adminUsersGroupsAllowedMethods(adminUser)]
+    : adminMarking ? [...adminMarkingsAllowedMethods(adminMarking)]
+    : adminOrganization ? [...adminOrganizationsAllowedMethods(adminOrganization)]
+    : adminEnrollmentAuth ? [...adminEnrollmentAuthAllowedMethods(adminEnrollmentAuth)]
+    : datasetCreateRoot ? ['POST']
+    : datasetViews ? [...allowedDatasetViewMethods(datasetViews)]
+    : datasetOps ? [...allowedDatasetOpsMethods(datasetOps)]
+    : datasetRead?.[2] === 'branches' && !datasetRead[3] ? ['GET', 'POST']
+    : datasetRead?.[2] === 'branches' && Boolean(datasetRead[3]) ? ['GET', 'DELETE']
     : datasetSchemaPut ? ['PUT']
     : datasetClose || datasetUpload ? ['POST']
     : datasetFiles?.[2] && !datasetFiles[3] ? ['GET', 'DELETE']
     : datasetTransactions?.kind === 'dataset' ? ['GET', 'POST']
-    : [functionRoute?.method ?? actionMetadata?.method ?? queryCatalog?.method ?? (conjure ? conjureLinksMethod(conjure) : method)];
+    : [interfaceRead?.method ?? functionRoute?.method ?? actionMetadata?.method ?? queryCatalog?.method ?? (conjure ? conjureLinksMethod(conjure) : agentSession ? agentSessionMethod(agentSession) : method)];
   if (!methods.includes(request.method)) {
     return error(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed', { allow: methods.join(', ') });
   }
@@ -326,17 +507,23 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     }
     authorization ||= wsAuthorization ?? '';
   }
+  // Foundry v2 distinguishes a missing header from a rejected credential.
+  // Keep the WebSocket handshake and non-v2 protocols on their own contract.
+  const credentialError = !stream && url.pathname.startsWith('/api/v2/')
+    ? (request.headers.has('authorization') ? 'Default:Unauthorized' : 'MissingCredentials')
+    : 'Unauthorized';
   if (authorization.length > 8192 || !/^Bearer [A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2}$/i.test(authorization)) {
-    return error(401, 'UNAUTHORIZED', 'Unauthorized', { 'www-authenticate': 'Bearer' });
+    return error(401, 'UNAUTHORIZED', credentialError, { 'www-authenticate': 'Bearer' });
   }
 
   let keys;
   let ontology;
   try {
     keys = configuredKeys(env);
-    ontology = configuredOntology(env);
+    if (!adminRoute && !lms && !languageModel && !studio && !developer) ontology = configuredOntology(env);
   } catch {
-    return error(503, 'UNAVAILABLE', 'OntologyApiUnavailable');
+    return error(503, 'UNAVAILABLE', (lms || languageModel) ? 'LanguageModelServiceUnavailable'
+      : adminRoute ? 'AdminApiUnavailable' : 'OntologyApiUnavailable');
   }
 
   let claims;
@@ -346,24 +533,171 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       requiredClaims: ['exp', 'iat', 'sub'],
     }));
     if (typeof claims.sub !== 'string' || !claims.sub) throw new Error('Missing subject');
-    if (claims.iss === FOUNDRY_OAUTH_ISSUER && claims.scope !== readScope) throw new Error('Invalid browser scope');
+    if (claims.iss === FOUNDRY_OAUTH_ISSUER) {
+      if (claims.client_mode === 'restricted') {
+        const operations = typeof claims.scope === 'string' ? claims.scope.split(' ') : [];
+        if (typeof claims.sid !== 'string' || !operations.length || new Set(operations).size !== operations.length
+            || operations.some(scope => !restrictedBrowserScopes.has(scope))) throw new Error('Invalid restricted browser scope');
+      } else if (claims.client_mode !== undefined || (claims.scope !== readScope
+          && (typeof claims.scope !== 'string' || !elevatedBrowserScopes.has(claims.scope) || typeof claims.sid !== 'string'))) {
+        throw new Error('Invalid browser scope');
+      }
+    }
   } catch {
-    return error(401, 'UNAUTHORIZED', 'Unauthorized', { 'www-authenticate': 'Bearer error="invalid_token"' });
+    return error(401, 'UNAUTHORIZED', credentialError, { 'www-authenticate': 'Bearer error="invalid_token"' });
+  }
+  // Multipass JWTs issued before grant tracking have their original short expiry.
+  const verifyActivity = claims.iss === FOUNDRY_OAUTH_ISSUER && claims.sid !== undefined
+    ? () => browserAccessIsActive(authorization.slice(7), fetchImpl) : undefined;
+  if (verifyActivity) {
+    try {
+      if (!await verifyActivity()) return error(401, 'UNAUTHORIZED', credentialError, { 'www-authenticate': 'Bearer error="invalid_token"' });
+    } catch {
+      return error(503, 'UNAVAILABLE', 'OntologyApiUnavailable');
+    }
   }
   const scopes = typeof claims.scope === 'string' ? claims.scope.split(' ') : [];
   const executingFunction = functionRoute?.kind === 'execute' || functionRoute?.kind === 'executeAsync';
   const functionScope = executingFunction || functionExecution || streamingQuery ? FUNCTIONS_EXECUTE_SCOPE
     : functionRoute || valueType ? FUNCTIONS_READ_SCOPE : undefined;
+  const mediaToken = mediaTransform ? request.headers.get('token') : mediaItem ? request.headers.get('readtoken') : null;
+  const sourceReadScope = mediaToken === null ? MEDIA_SET_READ_SCOPE : readScope;
   const savedSqlScope = sqlExecute || sqlCancel ? ONTOLOGY_SQL_EXECUTE_SCOPE
     : sqlStatus || sqlResults ? SAVED_SQL_READ_SCOPE : undefined;
-  const requiredScopes = sqlExecuteOntology ? [readScope, ONTOLOGY_SQL_EXECUTE_SCOPE]
-    : [datasetWriting ? DATASETS_WRITE_SCOPE : datasetRoute ? DATASETS_READ_SCOPE : savedSqlScope ?? functionScope ?? (attachmentUpload ? writeScope : mediaItem ? MEDIA_SET_READ_SCOPE : readScope)];
-  if (requiredScopes.some(scope => !scopes.includes(scope))) {
-    const name = sqlExecuteOntology ? 'ExecuteOntologySqlQueryPermissionDenied'
+  // Temporary sets persist an encrypted query definition, even when the input is read-only.
+  const requiredScopes = managedMedia ? ['api:mediasets-write'] : mediaUpload || createTemporary ? [readScope, writeScope]
+    : mediaTransform ? (startTransform || mediaToken !== null ? [sourceReadScope, MEDIA_TRANSFORM_SCOPE] : [MEDIA_TRANSFORM_SCOPE])
+    : lms ? [LMS_EXECUTE_SCOPE]
+    : languageModel ? [LANGUAGE_MODELS_EXECUTE_SCOPE]
+    : developer ? [developerScope(developer, scopes)]
+    : adminUser ? [...adminUsersGroupsRequiredScopes(adminUser, request.method)]
+    : adminMarking ? [...adminMarkingsRequiredScopes(adminMarking, request.method)]
+    : adminOrganization ? [...adminOrganizationsRequiredScopes(adminOrganization, request.method)]
+    : adminEnrollmentAuth ? [...adminEnrollmentAuthRequiredScopes(adminEnrollmentAuth, request.method)]
+    : studio ? [aipStudioScope(studio)]
+    : agentVersion || agentSession ? [agentWrite ? AGENTS_WRITE_SCOPE : AGENTS_READ_SCOPE] : sqlExecuteOntology ? [readScope, ONTOLOGY_SQL_EXECUTE_SCOPE]
+    : datasetOps ? [...datasetOpsRequiredScopes(datasetOps)]
+    : [datasetWriting ? DATASETS_WRITE_SCOPE : datasetRoute ? DATASETS_READ_SCOPE : savedSqlScope ?? functionScope ?? (attachmentUpload ? writeScope : mediaCatalog ? MEDIA_SET_READ_SCOPE : mediaItem ? sourceReadScope : readScope)];
+  const clientId = typeof claims.client_id === 'string' ? claims.client_id : undefined;
+  const requestClient = { issuer: String(claims.iss), clientId };
+  const restricted = claims.client_mode !== undefined || usesRestrictedScopes(scopes, LMS_EXECUTE_SCOPE);
+  const hasOntologyWrite = scopes.includes(restricted ? 'api:use-ontologies-write' : writeScope);
+  const browserSavedSql = claims.iss === FOUNDRY_OAUTH_ISSUER && savedSqlScope !== undefined;
+  let grant: ReturnType<typeof restrictedOperationGrant>;
+  if (restricted) {
+    const ontologyRead = detail || metadata || interfaceRead || ontologyValue || interfaceTypes || fullOntology || queryType || actionMetadata
+      || objects || links || carObject || objectRead || loadOperation || getTemporary || query;
+    const publicDatasetRead = datasetRead && (!datasetRead[2] || datasetRead[2] === 'getSchema');
+    const actionWrite = action && action[2] !== importCarAction.apiName;
+    const publicReadScope = adminUser
+      ? (requiredScopes.length === 1 && requiredScopes[0] === ADMIN_READ_SCOPE ? ADMIN_READ_SCOPE : undefined)
+      : adminMarking
+      ? (requiredScopes.length === 1 && requiredScopes[0] === ADMIN_READ_SCOPE ? ADMIN_READ_SCOPE : undefined)
+      : adminOrganization
+      ? (requiredScopes.length === 1 && requiredScopes[0] === ADMIN_READ_SCOPE ? ADMIN_READ_SCOPE : undefined)
+      : adminEnrollmentAuth
+      ? (requiredScopes.length === 1 && requiredScopes[0] === ADMIN_READ_SCOPE ? ADMIN_READ_SCOPE : undefined)
+      : publicDatasetRead ? DATASETS_READ_SCOPE
+      : (mediaCatalog || mediaItem) && mediaToken === null ? MEDIA_SET_READ_SCOPE : ontologyRead || actionWrite || scenarioRoute ? readScope : undefined;
+    const publicScopes = createTemporary || isSqlRoute || functionScope || lms || languageModel || agentVersion || agentSession || studio
+      || (adminUser && requiredScopes.length === 0) ? requiredScopes
+      : publicReadScope && requiredScopes.every(scope => scope === publicReadScope)
+        ? [publicReadScope] : undefined;
+    const requiresOntologyWrite = actionWrite || scenarioWrite;
+    const scenarioOperation = scenarioRoute && isScenarioRid(scenarioRoute[2])
+      ? `${FOUNDRY_ONTOLOGIES}/${scenarioRoute[1]}/scenarios/{scenarioRid}/${scenarioRoute[3]}` : undefined;
+    const sqlOperation = sqlStatus ? 'getStatus' : sqlResults ? 'getResults' : sqlCancel ? 'cancel' : undefined;
+    const sqlOperationPath = sqlOperation ? `${FOUNDRY_SQL_QUERIES}/{sqlQueryId}/${sqlOperation}` : undefined;
+    const temporaryOperation = getTemporary && isTemporaryObjectSetRid(load?.[2])
+      ? `${FOUNDRY_ONTOLOGIES}/${load[1]}/objectSets/{objectSetRid}` : undefined;
+    const executionOperation = functionExecution
+      ? `/api/v2/functions/executions/{executionId}/${functionExecution.cancel ? 'cancel' : 'getResult'}` : undefined;
+    const agentSessionOperation = agentSession && agentSession.kind !== 'create'
+      ? '/api/v2/agents/agentSessions/{agentSessionId}' + (agentSession.kind === 'get' ? '' : '/' + agentSession.kind) : undefined;
+    const appIdentity = claims.iss === issuer && claims.sub === clientId;
+    const browserIdentity = claims.iss === FOUNDRY_OAUTH_ISSUER && verifyActivity !== undefined;
+    if (claims.client_mode !== 'restricted' || !clientId || (!appIdentity && !browserIdentity)
+        || conjure || sdk || developer || stream || browserSavedSql || !publicScopes?.every(scope => scopes.includes(
+          scope === LMS_EXECUTE_SCOPE ? scope : scope.replace('api:', 'api:use-')))
+        || (requiresOntologyWrite && !hasOntologyWrite)) {
+      return error(403, 'PERMISSION_DENIED', 'ApiUsageDenied');
+    }
+    grant = restrictedOperationGrant(env.FOUNDRY_RESTRICTED_CLIENT_OPERATIONS, clientId, request.method,
+      url.pathname, scenarioOperation ?? sqlOperationPath ?? executionOperation ?? agentSessionOperation ?? temporaryOperation
+        ?? (adminUser ? adminUsersGroupsOperationPath(adminUser) : undefined)
+        ?? (adminMarking ? adminMarkingsOperationPath(adminMarking) : undefined)
+        ?? (adminOrganization ? adminOrganizationsOperationPath(adminOrganization) : undefined)
+        ?? (adminEnrollmentAuth ? adminEnrollmentAuthOperationPath(adminEnrollmentAuth) : undefined)
+        ?? (languageModel ? languageModelOperationPath(languageModel) : undefined)
+        ?? (studio ? aipStudioOperation(studio) : undefined));
+    if (!grant) return error(403, 'PERMISSION_DENIED', 'ApiUsageDenied');
+  }
+  const functionRids = grant?.functionRids;
+  const allowedFunctions = functionRids === undefined ? undefined : new Set(functionRids);
+  const allowsFunction = (rid: string) => allowedFunctions === undefined || allowedFunctions.has(rid);
+  // Restricted clients already checked both use-scopes and their operation grant above.
+  // Include both OAuth scopes in the challenge even if only one is missing.
+  const oauthScopes = scenarioWrite || scenarioAction || mainAction ? [readScope, writeScope] : requiredScopes;
+  if (!restricted && (browserSavedSql || oauthScopes.some(scope => !scopes.includes(scope)))) {
+    if (developer && websiteMethod(developer.kind) !== 'GET') {
+      const failure = isSite(developer) ? websiteDenied(developer) : widgetDenied(developer);
+      return error(403, failure.errorCode, failure.errorName, {
+        'www-authenticate': `Bearer error="insufficient_scope", scope="${oauthScopes.join(' ')}"`,
+      }, failure.parameters);
+    }
+    if (languageModel) {
+      const failure = languageModelPermissionError(languageModel);
+      return error(403, 'PERMISSION_DENIED', failure.errorName, {
+        'www-authenticate': `Bearer error="insufficient_scope", scope="${oauthScopes.join(' ')}"`,
+      }, failure.parameters);
+    }
+    if (adminUser) {
+      const failure = adminUsersGroupsPermissionError(adminUser, request.method);
+      return error(403, 'PERMISSION_DENIED', failure.errorName, {
+        'www-authenticate': `Bearer error="insufficient_scope", scope="${oauthScopes.join(' ')}"`,
+      }, failure.parameters);
+    }
+    if (adminMarking) {
+      const failure = adminMarkingsPermissionError(adminMarking, request.method);
+      return error(403, 'PERMISSION_DENIED', failure.errorName, {
+        'www-authenticate': `Bearer error="insufficient_scope", scope="${oauthScopes.join(' ')}"`,
+      }, failure.parameters);
+    }
+    if (adminOrganization) {
+      const failure = adminOrganizationsPermissionError(adminOrganization, request.method);
+      return error(403, 'PERMISSION_DENIED', failure.errorName, {
+        'www-authenticate': `Bearer error="insufficient_scope", scope="${oauthScopes.join(' ')}"`,
+      }, failure.parameters);
+    }
+    if (adminEnrollmentAuth) {
+      const failure = adminEnrollmentAuthPermissionError(adminEnrollmentAuth, request.method);
+      return error(403, 'PERMISSION_DENIED', failure.errorName, {
+        'www-authenticate': `Bearer error="insufficient_scope", scope="${oauthScopes.join(' ')}"`,
+      }, failure.parameters);
+    }
+    const name = developer ? 'DeveloperReleasePermissionDenied' : sdk ? 'StandaloneSdkPermissionDenied' : mediaUpload ? 'UploadMediaPermissionDenied' : mediaTransform ? (startTransform ? 'TransformMediaItemPermissionDenied'
+      : mediaTransform.result ? 'GetTransformationJobResultPermissionDenied' : 'GetTransformationJobStatusPermissionDenied')
+      : url.pathname === CHAT_COMPLETIONS_PATH ? LMS_PERMISSION_DENIED
+      : agentVersion ? 'GetAgentDefinitionVersionPermissionDenied'
+      : agentSession ? ({
+        create: 'CreateAgentSessionPermissionDenied', get: 'GetSessionPermissionDenied',
+        getSessionState: 'GetSessionStatePermissionDenied', sendEvent: 'SendEventPermissionDenied',
+      })[agentSession.kind]
+      : sqlExecuteOntology ? 'ExecuteOntologySqlQueryPermissionDenied'
       : sqlExecute ? 'ExecuteSqlQueryPermissionDenied'
       : sqlCancel ? 'CancelSqlQueryPermissionDenied'
       : sqlStatus ? 'GetStatusSqlQueryPermissionDenied'
       : sqlResults ? 'GetResultsSqlQueryPermissionDenied'
+      : datasetCreateRoot ? 'CreateDatasetPermissionDenied'
+      : datasetViewWrite ? ({
+        'view.create': 'CreateViewPermissionDenied',
+        'view.addBackingDatasets': 'AddBackingDatasetsPermissionDenied',
+        'view.replaceBackingDatasets': 'ReplaceBackingDatasetsPermissionDenied',
+        'view.removeBackingDatasets': 'RemoveBackingDatasetsPermissionDenied',
+        'view.addPrimaryKey': 'AddPrimaryKeyPermissionDenied',
+      })[datasetViewWrite.kind]
+      : datasetBranchCreate ? 'CreateBranchPermissionDenied'
+      : datasetBranchDelete ? 'DeleteBranchPermissionDenied'
       : datasetSchemaPut ? 'PutDatasetSchemaPermissionDenied'
       : datasetCreate ? 'CreateTransactionPermissionDenied'
       : datasetClose ? (datasetClose[3] === 'commit' ? 'CommitTransactionPermissionDenied' : 'AbortTransactionPermissionDenied')
@@ -372,6 +706,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       : datasetTransactions?.kind === 'branch' ? 'GetBranchTransactionHistoryPermissionDenied'
       : datasetRead?.[2] === 'getSchema' ? 'GetDatasetSchemaPermissionDenied'
       : datasetRead?.[2] === 'readTable' ? 'ReadTableDatasetPermissionDenied'
+      : datasetOps ? datasetOpsPermissionErrorName(datasetOps)
       : streamingQuery?.[2] === 'streamingExecuteEvents' ? 'StreamingExecuteEventsQueryPermissionDenied'
       : streamingQuery ? 'StreamingExecuteQueryPermissionDenied'
       : functionRoute?.kind === 'execute' ? 'ExecuteQueryPermissionDenied'
@@ -380,26 +715,342 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       : functionRoute?.kind === 'rid' ? 'GetByRidPermissionDenied' : 'PermissionDenied';
     let writeParameters;
     try {
+      if (datasetViewWrite && datasetViewWrite.kind !== 'view.create') {
+        writeParameters = { viewDatasetRid: decodeSegment(datasetViewWrite.view) };
+      }
+      if (datasetBranchCreate) writeParameters = { datasetRid: decodeSegment(datasetBranchCreate[1]) };
+      if (datasetBranchDelete) writeParameters = { datasetRid: decodeSegment(datasetBranchDelete[1]), branchName: decodeSegment(datasetBranchDelete[3]) };
       if (datasetSchemaPut) writeParameters = { datasetRid: decodeSegment(datasetSchemaPut[1]) };
       if (datasetCreate) writeParameters = { datasetRid: decodeSegment(datasetCreate.dataset) };
       if (datasetClose) writeParameters = { datasetRid: decodeSegment(datasetClose[1]), transactionRid: decodeSegment(datasetClose[2]) };
       if (datasetUpload || datasetDelete) writeParameters = fileContentPermissionParameters(datasetUpload ?? datasetDelete!);
     } catch { /* malformed paths disclose no parameters */ }
     return error(403, 'PERMISSION_DENIED', name, {
-      'www-authenticate': `Bearer error="insufficient_scope", scope="${requiredScopes.join(' ')}"`,
-    }, streamingQuery ? { queryApiName: streamingQuery[1] } : executingFunction ? { queryApiName: functionRoute.apiName }
-      : functionExecution ? { executionId: functionExecution.id } : datasetRead ? { datasetRid: datasetRead[1] }
-      : datasetWriting ? writeParameters : datasetTransactions ? datasetHistoryPermissionParameters(datasetTransactions)
-      : datasetFiles?.[3] ? fileContentPermissionParameters(datasetFiles) : undefined);
+      'www-authenticate': `Bearer error="insufficient_scope", scope="${oauthScopes.join(' ')}"`,
+    }, streamingQuery ? { queryApiName: streamingQuery[1] } : executingFunction && functionRoute.apiName ? { queryApiName: functionRoute.apiName }
+      : functionExecution ? { executionId: functionExecution.id } : datasetWriting ? writeParameters
+      : datasetOps ? datasetOpsPermissionParameters(datasetOps)
+      : datasetRead ? { datasetRid: datasetRead[1] } : datasetTransactions ? datasetHistoryPermissionParameters(datasetTransactions)
+      : datasetFiles?.[3] ? fileContentPermissionParameters(datasetFiles)
+      : agentSession && agentSession.kind !== 'create' ? { agentSessionId: agentSession.id } : undefined);
   }
-  const snapshotReader = {
-    ontologyRid: ontology.rid, subject: claims.sub, clientId: typeof claims.client_id === 'string' ? claims.client_id : undefined,
-  };
+  if (languageModel) {
+    try {
+      const result = await handleLanguageModelRequest(languageModel, url.searchParams, {
+        contentType: request.headers.get('content-type') ?? undefined,
+        attribution: request.headers.get('attribution') ?? undefined,
+        body: max => readCapped(request, max),
+      }, env.FOUNDRY_LANGUAGE_MODELS, {
+        issuer: String(claims.iss), subject: claims.sub, clientId,
+      });
+      return reply(result);
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
+  }
+  if (developer) {
+    try {
+      const hasRemoteWidgetStore = Boolean(
+        env.FOUNDRY_EXECUTION_COORDINATOR_URL
+        && env.FOUNDRY_EXECUTION_COORDINATOR_KEY
+        && env.FOUNDRY_WIDGET_RELEASE_KEY,
+      );
+      const result = await readDeveloperRelease(developer, url.searchParams, env.FOUNDRY_DEVELOPER_RELEASES, {
+        issuer: String(claims.iss), subject: claims.sub, clientId,
+      }, {
+        store: () => remoteWebsites(env, fetchImpl),
+        widgets: () => remoteWebsites(env, fetchImpl, true),
+        devMode: () => hasRemoteWidgetStore
+          ? remoteWebsites<DevModeState>(env, fetchImpl, true)
+          : workerDevModeMemoryStore,
+        contentType: request.headers.get('content-type') ?? undefined,
+        async body(max) {
+          const limited = await admitWriteRequest(request, env);
+          if (limited) throw new StoreError(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'WebsiteWriteLimited');
+          const bytes = await readCapped(request, max);
+          if (bytes && await admitWriteBytes(request, env, bytes.byteLength)) {
+            throw new StoreError(429, 'RESOURCE_EXHAUSTED', 'WebsiteWriteLimited');
+          }
+          return bytes;
+        },
+      });
+      return result === undefined ? new Response(null, { status: 204 }) : reply(result);
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
+  }
+  if (sdk) {
+    if (url.search) return unsupportedQuery();
+    try {
+      return reply(readPublishedSdk(sdk, env.FOUNDRY_SDK_PACKAGES, ontology.rid, {
+        issuer: String(claims.iss), subject: claims.sub, clientId,
+      }));
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
+  }
+  const embeddingIdentity = { issuer: String(claims.iss), subject: claims.sub, clientId };
+  const embed = requestEmbeddings(request, embeddingIdentity, readCapped, env.FOUNDRY_VECTOR_EMBEDDING_MODELS,
+    env.FOUNDRY_LMS_EMBEDDING_UPSTREAM, env.FOUNDRY_LMS_EMBEDDING_ROUTES, env.FOUNDRY_LMS_EMBEDDING_UPSTREAM_BEARER);
+  if (studio) {
+    try {
+      const charge = async () => {
+        const limited = await admitWriteRequest(request, env);
+        if (limited) throw new StoreError(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'AipStudioWriteLimited');
+      };
+      const objectScope = restricted ? 'api:use-ontologies-read' : readScope;
+      const objectOperationAllowed = (operation: ObjectQueryOperation, studioOntology: ReturnType<typeof configuredOntology>) =>
+        !restricted || [studioOntology.rid, studioOntology.apiName].some(selector => restrictedOperationGrant(
+          env.FOUNDRY_RESTRICTED_CLIENT_OPERATIONS, clientId!, 'POST', `${FOUNDRY_ONTOLOGIES}/${selector}/objectSets/${operation}`,
+        ));
+      const openObjects = async (operation: ObjectQueryOperation = 'loadObjects') => {
+        const denied = () => new StoreError(403, 'PERMISSION_DENIED', 'ApiUsageDenied');
+        if (!scopes.includes(objectScope)) throw denied();
+        let studioOntology;
+        try {
+          studioOntology = configuredOntology(env);
+        } catch {
+          throw new StoreError(503, 'UNAVAILABLE', 'OntologyApiUnavailable');
+        }
+        if (!objectOperationAllowed(operation, studioOntology)) throw denied();
+        const reader = { ontologyRid: studioOntology.rid, subject: claims.sub, clientId };
+        const scope = await publishedCarScope(env, undefined, cid => readSnapshot(cid, reader), studioOntology);
+        const view = carView(studioOntology, scope);
+        const sets = workerTemporaryObjectSets(openStore, env.FOUNDRY_TEMPORARY_OBJECT_SET_KEY,
+          readCapped, claims.sub, studioOntology.rid, now, requestClient);
+        const save = (objectRids: string[]) => {
+          if (visibleSetObjects(view.context, objectRids).length !== objectRids.length) {
+            throw new StoreError(404, 'NOT_FOUND', 'ObjectContextNotFound');
+          }
+          return sets.save({ type: 'static', objects: objectRids }, true);
+        };
+        return { context: view.context, resolve: set => resolveObjectSetReferences(set, sets.get), save, embed };
+      };
+      const objectQuery = {
+        allows(operation: ObjectQueryOperation) {
+          if (!scopes.includes(objectScope)) return false;
+          let studioOntology;
+          try {
+            studioOntology = configuredOntology(env);
+          } catch {
+            return false;
+          }
+          return objectOperationAllowed(operation, studioOntology);
+        },
+        open: openObjects,
+      };
+      const openFunction = (source: FunctionLocator) => {
+        if (!allowsFunction(source.functionRid)) return;
+        let identities: (string | undefined)[] = [undefined];
+        let paths = [`/api/v2/functions/queries/${source.apiName}/execute`];
+        let scope = FUNCTIONS_EXECUTE_SCOPE;
+        if (source.ontology !== undefined) {
+          try {
+            const { rid, apiName } = configuredOntology(env);
+            if (source.ontology !== rid && source.ontology !== apiName) return;
+            identities = [rid, apiName];
+            paths = identities.map(selector => `${FOUNDRY_ONTOLOGIES}/${selector}/queries/${source.apiName}/execute`);
+            scope = readScope;
+          } catch (failure) {
+            if (failure instanceof StoreError) return;
+            throw failure;
+          }
+        }
+        if (!scopes.includes(restricted ? scope.replace('api:', 'api:use-') : scope)) return;
+        if (restricted && !paths.some(path => {
+          const executionGrant = restrictedOperationGrant(env.FOUNDRY_RESTRICTED_CLIENT_OPERATIONS, clientId!, 'POST', path);
+          return executionGrant && (executionGrant.functionRids === undefined || executionGrant.functionRids.includes(source.functionRid));
+        })) return;
+        try {
+          return resolveStudioFunction(hostedQueries, source, identities);
+        } catch (failure) {
+          if (failure instanceof StoreError && failure.status === 404) return;
+          throw failure;
+        }
+      };
+      const documents = {
+        readBody: readCapped,
+        embed: requestEmbeddingTexts(request, embeddingIdentity, readCapped, env.FOUNDRY_LMS_EMBEDDING_UPSTREAM,
+          env.FOUNDRY_LMS_EMBEDDING_ROUTES, env.FOUNDRY_LMS_EMBEDDING_UPSTREAM_BEARER),
+        async readMedia(source, signal: AbortSignal) {
+          const path = `${FOUNDRY_MEDIA_SETS}/${encodeURIComponent(source.mediaSetRid)}/items/${encodeURIComponent(source.mediaItemRid)}/content`;
+          const target = new URL(path, url.origin);
+          const get = new Request(target, { headers: { authorization }, signal });
+          const result = await serveFoundryOntologies(get, target, env, readCapped, readSnapshot, importCar, fetchImpl, openStore, now,
+            stagedActions, hostedQueries, staged, executions, executionContext, hostedAgents);
+          if (!result.ok) {
+            await result.body?.cancel();
+            if (result.status === 403) throw new StoreError(403, 'PERMISSION_DENIED', 'ApiUsageDenied');
+            if (result.status === 404) throw new StoreError(404, 'NOT_FOUND', 'MediaItemNotFound');
+            throw new StoreError(503, 'UNAVAILABLE', 'DocumentContextUnavailable');
+          }
+          return result;
+        },
+      };
+      return await serveAipStudio(studio, request, url, readCapped, { issuer: String(claims.iss), subject: claims.sub, clientId },
+        env, fetchImpl, now, charge, hostedQueries, allowsFunction, openObjects,
+        async objectRids => (await openObjects()).save(objectRids), documents, openFunction, objectQuery);
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
+  }
+  if (lms) {
+    try {
+      return url.pathname === EMBEDDINGS_PATH
+        ? await serveEmbeddings(request, url, readCapped, embeddingIdentity,
+          env.FOUNDRY_LMS_EMBEDDING_UPSTREAM, env.FOUNDRY_LMS_EMBEDDING_ROUTES, env.FOUNDRY_LMS_EMBEDDING_UPSTREAM_BEARER)
+        : await serveChatCompletion(request, url, readCapped, embeddingIdentity,
+          env.FOUNDRY_LMS_UPSTREAM, env.FOUNDRY_LMS_ROUTES, env.FOUNDRY_LMS_UPSTREAM_BEARER);
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
+  }
+  if (adminUser || adminMarking || adminOrganization || adminEnrollmentAuth) {
+    try {
+      const principal = { issuer: String(claims.iss), subject: claims.sub, clientId };
+      const directory = env.FOUNDRY_ADMIN_USER_DIRECTORY;
+      if (adminUser) {
+        const result = await handleAdminUsersGroupsRequest(adminUser, request.method, url, {
+          contentType: request.headers.get('content-type') ?? undefined,
+          body: max => readCapped(request, max),
+        }, directory, principal);
+        if (result.kind === 'empty') {
+          return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+        }
+        if (result.kind === 'binary') {
+          return new Response(result.bytes, {
+            status: 200,
+            headers: {
+              'content-type': result.contentType,
+              'cache-control': 'no-store',
+              'x-content-type-options': 'nosniff',
+            },
+          });
+        }
+        return reply(result.body);
+      }
+      if (adminMarking) {
+        const result = await handleAdminMarkingsRequest(adminMarking, request.method, url, {
+          contentType: request.headers.get('content-type') ?? undefined,
+          body: max => readCapped(request, max),
+        }, directory, principal);
+        if (result.kind === 'empty') {
+          return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+        }
+        return reply(result.body);
+      }
+      if (adminOrganization) {
+        const result = await handleAdminOrganizationsRequest(adminOrganization, request.method, url, {
+          contentType: request.headers.get('content-type') ?? undefined,
+          body: max => readCapped(request, max),
+        }, directory, principal);
+        if (result.kind === 'empty') {
+          return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+        }
+        return reply(result.body);
+      }
+      const result = await handleAdminEnrollmentAuthRequest(adminEnrollmentAuth!, request.method, url, {
+        contentType: request.headers.get('content-type') ?? undefined,
+        body: max => readCapped(request, max),
+      }, directory, principal);
+      if (result.kind === 'empty') {
+        return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+      }
+      return reply(result.body);
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
+  }
+  const snapshotReader = { ontologyRid: ontology.rid, subject: claims.sub, clientId };
+  const readTokens = mediaReadTokens(env.FOUNDRY_MEDIA_READ_TOKEN_KEY, { ...snapshotReader, issuer: String(claims.iss) }, now);
   const loadSnapshot = (cid: string, branch?: SnapshotBranchSelection, scenario?: SnapshotScenarioSelection) =>
     readSnapshot(cid, snapshotReader, branch, scenario);
+  const agentReader = { ...snapshotReader, agentApiNames: grant?.agentApiNames };
+  if (agentVersion) {
+    try {
+      return reply(readAgentDefinitionVersion(agentVersion, url, env.FOUNDRY_AGENT_DEFINITIONS, ontology, agentReader));
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
+  }
+  if (agentSession) {
+    const charge = async () => {
+      const limited = await admitWriteRequest(request, env);
+      if (limited) throw new StoreError(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'AgentSessionWriteLimited');
+    };
+    const read = async (body: Request, limit: number) => {
+      const bytes = await readCapped(body, limit);
+      if (bytes) {
+        const limited = await admitWriteBytes(request, env, bytes.byteLength);
+        if (limited) throw new StoreError(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'AgentSessionWriteLimited');
+      }
+      return bytes;
+    };
+    try {
+      return reply(await serveAgentSession(agentSession, request, url, read, env.FOUNDRY_AGENT_DEFINITIONS,
+        env.FOUNDRY_AGENT_SESSIONS, env.FOUNDRY_AGENT_SESSION_KEY, ontology, agentReader, hostedAgents, charge,
+        executionContext ? work => executionContext.waitUntil(work()) : undefined));
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
+  }
+  const mediaUploads = workerMediaUploads(env.FOUNDRY_MEDIA_UPLOADS, env.FOUNDRY_MEDIA_UPLOAD_KEY, snapshotReader, now,
+    mediaExpiryIndex(env.FOUNDRY_MEDIA_UPLOADS, ontology.rid), env.FOUNDRY_MEDIA_PROPERTY_BACKINGS, env.FOUNDRY_MEDIA_SET_CATALOG,
+    env.FOUNDRY_FEDERATED_MEDIA);
+  if (mediaUpload) {
+    if (staged) return error(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
+    if (request.headers.has('token') || request.headers.has('readtoken')) return error(403, 'PERMISSION_DENIED', 'UploadMediaPermissionDenied');
+    if (propertyUpload) {
+      if (propertyUpload[1] !== ontology.apiName && propertyUpload[1] !== ontology.rid) return error(404, 'NOT_FOUND', 'OntologyNotFound');
+    } else if (!managedMedia && !supportsReadQuery(url, ['filename', 'mediaItemRid'])) return unsupportedQuery();
+    const limited = await admitWriteRequest(request, env);
+    if (limited) return error(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'MediaUploadLimited', limited[2]);
+    try {
+      const charge = async (size: number) => {
+        const limit = await admitWriteBytes(request, env, size);
+        if (limit) throw new StoreError(limit[0], limit[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'MediaUploadLimited');
+      };
+      if (managedMedia) {
+        const supplied = managedMedia[2] === 'items' ? url.searchParams.get('mediaItemRid')?.toLowerCase() : undefined;
+        if (supplied) {
+          const snapshot = await loadApprovedCar(approvedSnapshot(env), loadSnapshot);
+          if (snapshot.mediaItems?.has(managedMedia[1] + '/' + supplied)) {
+            throw new StoreError(409, 'CONFLICT', 'MediaItemRidAlreadyExists', { mediaItemRid: supplied });
+          }
+        }
+        return await mediaUploads.writeSet(managedMedia, url, request, readCapped, charge);
+      }
+      let backing;
+      if (propertyUpload) {
+        const scope = await publishedCarScope(env, undefined, loadSnapshot, ontology);
+        requireUnrestrictedSnapshot(scope.snapshot);
+        backing = mediaUploads.propertyTarget(carView(ontology, scope).context.store, propertyUpload, url);
+      }
+      return reply(await mediaUploads.upload(url, request, readCapped, charge, backing));
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
+  }
+  const uploadedMedia = (reference: unknown) => isPublicMediaReference(reference) ? mediaUploads.fromReference(reference) : undefined;
+  const canUseMedia = async (store, items, reference: PublicMediaReference) => {
+    const snapshotItem = referencedMediaItem(reference, items);
+    if (snapshotItem) return mediaUploads.visible(snapshotItem, reference.reference.mediaSetViewItem.mediaSetViewRid);
+    const item = await mediaUploads.fromReference(reference);
+    return Boolean(item && (mediaUploads.pendingForCaller(item) || visibleMediaReference(store, item)));
+  };
   const publicationConfig = env;
   const uploads = workerPrivateAttachments(openStore, env.FOUNDRY_ATTACHMENT_KEY, readCapped, ontology.rid,
-    { subject: claims.sub, clientId: typeof claims.client_id === 'string' ? claims.client_id : undefined }, now);
+    { subject: claims.sub, clientId: typeof claims.client_id === 'string' ? claims.client_id : undefined }, now,
+    env.FOUNDRY_SCENARIO_REVISIONS);
   if (attachmentUpload) {
     const filename = url.searchParams.get('filename');
     if (!supportsReadQuery(url, ['filename'])) return unsupportedQuery();
@@ -407,10 +1058,25 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     const limited = await admitWriteRequest(request, env);
     if (limited) return error(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'AttachmentUploadLimited', limited[2]);
     try {
+      let requestedRid: string | undefined;
+      if (attachmentUpload.segment !== undefined) {
+        try { requestedRid = decodeURIComponent(attachmentUpload.segment); }
+        catch { throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPath'); }
+        if (!isAttachmentRid(requestedRid)) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidAttachmentRid');
+        const publication = await loadPublicationScope(env, mainRevisionName(ontology.rid));
+        if (publication.FOUNDRY_SNAPSHOT_CID) {
+          const scope = await publishedCarScope(publication, undefined, loadSnapshot, ontology);
+          requireUnrestrictedSnapshot(scope.snapshot);
+          if (scope.snapshot.attachments?.has(requestedRid)
+              || hasAttachmentReference(carView(ontology, scope).context.store, requestedRid)) {
+            throw new StoreError(404, 'NOT_FOUND', 'AttachmentRidAlreadyExists', { attachmentRid: requestedRid });
+          }
+        }
+      }
       const file = await uploads.upload(request, filename, async size => {
         const limited = await admitWriteBytes(request, env, size);
         if (limited) throw new StoreError(429, 'RESOURCE_EXHAUSTED', 'AttachmentUploadLimited');
-      });
+      }, requestedRid);
       return reply(attachmentMetadata(file));
     } catch (failure) {
       if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
@@ -454,6 +1120,14 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
           const limit = await admitWriteBytes(request, env, size);
           if (limit) throw new StoreError(limit[0], limit[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', limitName);
         };
+        if (datasetCreateRoot) return await transactions.createDataset(request, url, readCapped, now);
+        if (datasetViewWrite) {
+          return await handleFoundryDatasetViews(
+            datasetViewWrite, request, url, snapshotReader, resolver(), transactions, readCapped, now, schemas,
+          );
+        }
+        if (datasetBranchCreate) return await transactions.createBranch(datasetBranchCreate[1], request, url, resolver(), readCapped, now);
+        if (datasetBranchDelete) return await transactions.deleteBranch(datasetBranchDelete[1], datasetBranchDelete[3], url, resolver());
         if (datasetSchemaPut) {
           if (!schemas) return error(503, 'UNAVAILABLE', 'DatasetSchemaUnavailable');
           return await schemas.put(datasetSchemaPut[1], request, url, resolver(), readCapped, charge);
@@ -463,6 +1137,16 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         const operation = datasetUpload ?? datasetDelete!;
         return await transactions.stage({ mode: datasetUpload ? 'upload' : 'delete', dataset: operation[1], file: operation[2] },
           request, url, resolver, readCapped, now, charge);
+      }
+      if (datasetViews) {
+        return await handleFoundryDatasetViews(
+          datasetViews, request, url, snapshotReader, resolver(), transactions, readCapped, now, schemas,
+        );
+      }
+      if (datasetOps) {
+        return await handleFoundryDatasetOps(
+          datasetOps, request, url, snapshotReader, resolver(), readCapped, transactions.get,
+        );
       }
       if (datasetFiles) return await readFoundryDatasetFiles(datasetFiles, url, snapshotReader, resolver());
       if (datasetTransactions) return await readFoundryDatasetTransactions(datasetTransactions, url, snapshotReader, resolver(), transactions.get);
@@ -560,10 +1244,11 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     }
     const revisions = env.FOUNDRY_SCENARIO_REVISIONS;
     if (!revisions) return error(503, 'UNAVAILABLE', 'OntologyScenariosUnavailable');
-    const sets = workerTemporaryObjectSets(openStore, env.FOUNDRY_TEMPORARY_OBJECT_SET_KEY, readCapped, claims.sub, ontology.rid, now);
+    const sets = workerTemporaryObjectSets(openStore, env.FOUNDRY_TEMPORARY_OBJECT_SET_KEY, readCapped, claims.sub, ontology.rid, now, requestClient);
     const scenarios = subjectScenarios();
     return serveScenarioSubscriptions({
       protocol, expiresAt: claims.exp * 1000, now, urlScope: scenarioRid, urlBranch: url.searchParams.get('branch'),
+      verifyActivity,
       mainScope: mainName, linkStream: stream[2] === 'linkTypeSubscriptions',
       resolveObjectSet: objectSet => resolveObjectSetReferences(objectSet, sets.get),
       readView: async (rid, branch, read) => {
@@ -571,7 +1256,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         const scope = rid === mainName
           ? await publishedCarScope(publication, branch, loadSnapshot, ontology)
           : await scopedScenario(rid, branch, publication, scenarios, loadSnapshot);
-        const result = await read(carView(ontology, scope).context);
+        const result = await read(carView(ontology, scope).context, scope.snapshot.timeSeries);
         if (scope.snapshot.accessViewRevision !== undefined) {
           // An encrypted CAR or saved Object Set read can span a committed revision change.
           const pin = publication[mainPublicationPin];
@@ -599,11 +1284,14 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     });
   }
   if (scenarioRid !== null && (!scenarioRid || url.searchParams.getAll('scenarioRid').length !== 1
-      || androidOntology || (!loadOperation && !carObject && !attachment && !attachmentProperty && !mediaProperty && !scenarioAction))) {
+      || androidOntology || (!loadOperation && !carObject && !attachment && !attachmentProperty && !mediaProperty && !historyRoute && !scenarioAction))) {
     return error(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', {}, { parameter: 'scenarioRid' });
   }
   if (sqlExecuteOntology) {
-    return handleExecuteOntologySql({ request, url, env, ontology, readCapped, loadSnapshot, openStore, now, subject: claims.sub });
+    if (url.searchParams.has('branch')) {
+      return error(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', {}, { parameter: 'branch' });
+    }
+    return handleExecuteOntologySql({ request, url, env, ontology, readCapped, loadSnapshot, openStore, now, subject: claims.sub, requestClient });
   }
   if (isSqlRoute) {
     try {
@@ -617,6 +1305,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         now,
         snapshotReader,
         owner: JSON.stringify([ontology.rid, claims.sub, claims.client_id ?? null]),
+        publicDatasetSql: restricted,
         sqlExecute,
         sqlStatus,
         sqlResults,
@@ -629,9 +1318,26 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
     }
   }
-  const selector = (scenarioRoute || carObject || objectRead || attachmentProperty || mediaProperty || timeSeries || objects || links || load || metadata || fullOntology || interfaceTypes || query || queryType || action || actionType || detail)?.[1];
+  const selector = interfaceRead?.ontology ?? (historyRoute || scenarioRoute || carObject || objectRead || attachmentProperty || mediaProperty || cipherText || timeSeries || objects || links || load || metadata || fullOntology || ontologyValue || interfaceTypes || query || queryType || action || actionType || detail)?.[1];
   if (!androidOntology && selector && selector !== ontology.apiName && selector !== ontology.rid) {
     return error(404, 'NOT_FOUND', 'OntologyNotFound');
+  }
+  function publishedValueTypes() {
+    try {
+      return registerFunctionValueTypes(parseFunctionValueTypes(env.FOUNDRY_VALUE_TYPES));
+    } catch {
+      throw new StoreError(503, 'UNAVAILABLE', 'FunctionValueTypesUnavailable');
+    }
+  }
+  if (ontologyValue) {
+    if (staged) return error(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
+    try {
+      const rid = androidOntology?.catalog.model.rid ?? ontology.rid;
+      return reply(readOntologyValueType(url, publishedValueTypes(), rid, ontologyValue[2]));
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
   }
   if (attachment || attachmentProperty) {
     try {
@@ -651,23 +1357,140 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       throw failure;
     }
   }
+  const historyActor = { userId: claims.sub, issuer: String(claims.iss), clientId };
+  if (historyRoute) {
+    try {
+      if (staged || androidOntology) return error(404, 'NOT_FOUND', 'EndpointNotFound');
+      const query = carReadQuery(url);
+      if (!supportsReadQuery(query.url)) return unsupportedQuery();
+      if (scenarioRid === null && !isMainBranch(query.branch)) return error(400, 'INVALID_ARGUMENT', 'OntologyBranchHistoryUnsupported');
+      const body = await readBoundedJson(request, readCapped, 128 * 1024).catch(() => null);
+      const scope = scenarioRid === null
+        ? await publishedCarScope(env, query.branch, loadSnapshot, ontology)
+        : await scopedScenario(scenarioRid, query.branch, env, subjectScenarios(), loadSnapshot);
+      requireUnrestrictedSnapshot(scope.snapshot);
+      const { context: { store } } = carView(ontology, scope);
+      const type = store.type(decodeObjectType(historyRoute[2]));
+      const revision = scope.revision ?? null;
+      const source = workerHistory(env.FOUNDRY_SCENARIO_REVISIONS,
+        scenarioRid === null ? env.FOUNDRY_MAIN_WRITE_KEY : env.FOUNDRY_SCENARIO_KEY,
+        ontology.rid, scenarioRid ?? mainRevisionName(ontology.rid), revision, scope.snapshot.basisCid, historyActor);
+      return reply(await readEditHistory(type, body, source,
+        [...pageScope(query.branch), historyActor.issuer, scope.snapshot.basisCid, revision], claims.sub));
+    } catch (failure) {
+      if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+      throw failure;
+    }
+  }
+  if (cipherText) {
+    try {
+      if (cipherEncryption) {
+        if (androidOntology || staged || scenarioRid !== null) return error(404, 'NOT_FOUND', 'RouteNotFound');
+        const query = carReadQuery(url);
+        const body = await readBoundedJson(request, readCapped, 128 * 1024).catch(() => null);
+        const scope = await publishedCarScope(env, query.branch, loadSnapshot, ontology);
+        const { context: { store } } = carView(ontology, scope);
+        return reply(await encryptCipherText(store, cipherEncryption, url, body, env.FOUNDRY_CIPHER_AUTHORITY,
+          { ...snapshotReader, issuer: String(claims.iss) }, ontology.rid, scope.branchName ?? 'main',
+          request.signal, scope.snapshot.accessViewRevision !== undefined));
+      }
+      const query = carReadQuery(url);
+      if (!supportsReadQuery(query.url)) return unsupportedQuery();
+      const scope = await publishedCarScope(env, query.branch, loadSnapshot, ontology);
+      const { context: { store } } = carView(ontology, scope);
+      return reply(await decryptCipherText(store, cipherText, env.FOUNDRY_CIPHER_AUTHORITY, {
+        ...snapshotReader, issuer: String(claims.iss),
+      }, scope.branchName ?? 'main', request.signal));
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
+  }
+  const directMedia = async (path: string[]) => {
+    const [set, id] = mediaPathSegments(path);
+    if (mediaToken !== null) {
+      if (!readTokens) throw invalidMediaReadToken();
+      const grant = await readTokens.open(mediaToken);
+      const itemRef = grant.reference.reference.mediaSetViewItem;
+      if (itemRef.mediaSetRid !== set || itemRef.mediaItemRid !== id) throw invalidMediaReadToken();
+      try {
+        const scope = grant.scenarioRid === undefined ? await publishedCarScope(env, grant.branch, loadSnapshot, ontology)
+          : await scopedScenario(grant.scenarioRid, grant.branch, env, subjectScenarios(), loadSnapshot);
+        const { store } = carView(ontology, scope).context;
+        const reference = store.get(grant.type, grant.key)?.[grant.property];
+        if (store.model.objectTypes[grant.type]?.properties[grant.property]?.dataType.type !== 'mediaReference'
+            || !isPublicMediaReference(reference) || mediaReferenceKey(reference) !== mediaReferenceKey(grant.reference)) {
+          throw invalidMediaReadToken();
+        }
+        const snapshotItem = referencedMediaItem(reference, scope.snapshot.mediaItems);
+        if (snapshotItem && !await mediaUploads.visible(snapshotItem, itemRef.mediaSetViewRid)) throw invalidMediaReadToken();
+        const item = snapshotItem ?? await uploadedMedia(reference);
+        if (!item) throw invalidMediaReadToken();
+        return { ...item, viewRid: itemRef.mediaSetViewRid };
+      } catch (failure) {
+        if (failure instanceof StoreError && (failure.status === 403 || failure.status === 404)) throw invalidMediaReadToken();
+        throw failure;
+      }
+    }
+    const item = await mediaUploads.get(set, id);
+    if (!item && set !== mediaUploads.mediaSetRid) {
+      const snapshot = await loadApprovedCar(approvedSnapshot(env), loadSnapshot);
+      const stored = requireMediaItem(snapshot.mediaItems, path);
+      if (!await mediaUploads.visible(stored)) throw mediaNotFound();
+      return stored;
+    }
+    if (!item) throw mediaNotFound();
+    if (!mediaUploads.pendingForCaller(item)) {
+      const scope = await publishedCarScope(env, undefined, loadSnapshot, ontology);
+      if (!visibleMediaReference(carView(ontology, scope).context.store, item)) throw mediaNotFound();
+    }
+    return item;
+  };
+  const chargeMedia = async (bytes?: number) => {
+    const limited = bytes === undefined ? await admitWriteRequest(request, env) : await admitWriteBytes(request, env, bytes);
+    if (limited) throw new StoreError(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'MediaTransformationLimited');
+  };
+  if (mediaTransform) {
+    if (request.headers.has('readtoken')) return error(403, 'PERMISSION_DENIED', 'PermissionDenied');
+    try {
+      const item = await directMedia(mediaTransform.item);
+      return await serveMediaTransform(mediaTransform, request, url, item, snapshotReader, readCapped,
+        openStore, env.FOUNDRY_MEDIA_TRANSFORM_KEY, env.FOUNDRY_MEDIA_IMAGES, chargeMedia,
+        mediaToken !== null ? 'token' : scopes.includes(MEDIA_SET_READ_SCOPE) ? 'full' : 'existing');
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
+  }
+  if (mediaCatalog) {
+    if (staged || request.headers.has('readtoken') || request.headers.has('token')) return error(403, 'PERMISSION_DENIED', 'PermissionDenied');
+    try {
+      return await readMediaCatalog(mediaCatalog, url, env.FOUNDRY_MEDIA_SET_CATALOG, (set, view, branch, path) =>
+        resolveMediaPath(set, view, branch, path, mediaUploads.lookup,
+          async () => (await loadApprovedCar(approvedSnapshot(env), loadSnapshot)).mediaItems, directMedia));
+    } catch (failure) {
+      if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+      throw failure;
+    }
+  }
   if (mediaItem || mediaProperty) {
     try {
       if (androidOntology) return error(404, 'NOT_FOUND', 'MediaItemNotFound');
       if (!supportsReadQuery(url, mediaProperty ? ['branch', 'scenarioRid'] : [])) return unsupportedQuery();
-      if (mediaProperty && url.searchParams.get('preview') !== 'true') {
+      if ((mediaProperty || mediaItem?.[3] === 'reference' || mediaItem?.[3]?.startsWith('transform/')) && url.searchParams.get('preview') !== 'true') {
         return error(400, 'INVALID_ARGUMENT', 'PreviewModeRequired');
       }
-      if (mediaItem) {
-        const snapshot = await loadApprovedCar(approvedSnapshot(env), loadSnapshot);
-        return readMediaItem(snapshot.mediaItems, mediaItem, request);
+      if (mediaItem?.[3]?.startsWith('transform/')) {
+        return await serveMediaThumbnail(mediaItem[3], await directMedia(mediaItem.slice(1, 3)), snapshotReader,
+          readCapped, env.FOUNDRY_MEDIA_UPLOADS, env.FOUNDRY_MEDIA_TRANSFORM_KEY, env.FOUNDRY_MEDIA_IMAGES, chargeMedia);
       }
+      if (mediaItem) return await mediaItemResponse(await directMedia(mediaItem.slice(1, 3)), mediaItem[3], request);
       const branch = url.searchParams.get('branch') ?? undefined;
       const scope = staged ? await staged.read() : scenarioRid === null
         ? await publishedCarScope(env, branch, loadSnapshot, ontology)
         : await scopedScenario(scenarioRid, branch, env, subjectScenarios(), loadSnapshot);
       const { context: { store } } = carView(ontology, scope);
-      return readMediaProperty(store, scope.snapshot.mediaItems, mediaProperty!, request);
+      return await readMediaProperty(store, scope.snapshot.mediaItems, mediaProperty!, request, async reference => uploadedMedia(reference), mediaUploads.visible);
     } catch (failure) {
       if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
       throw failure;
@@ -677,8 +1500,11 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     try {
       if (androidOntology) return error(404, 'NOT_FOUND', 'PropertyNotFound');
       const format = url.searchParams.get('format');
+      if (timeSeries[5] === 'loadEntries' && !url.searchParams.has('preview')) {
+        return error(400, 'INVALID_ARGUMENT', 'PreviewModeRequired');
+      }
       const allowed = timeSeries[5] === 'streamPoints' ? ['branch', 'format'] : ['branch'];
-      if (!supportsReadQuery(url, allowed) || (format !== null && format !== 'JSON')) return unsupportedQuery();
+      if (!supportsReadQuery(url, allowed) || (format !== null && format !== 'JSON' && format !== 'ARROW')) return unsupportedQuery();
       let body;
       if (streamTimeSeries) {
         try { body = await readBoundedJson(request, readCapped); }
@@ -687,7 +1513,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       }
       const scope = staged ? await staged.read() : await publishedCarScope(env, url.searchParams.get('branch') ?? undefined, loadSnapshot, ontology);
       const { context: { store } } = carView(ontology, scope);
-      return readTimeSeries(store, scope.snapshot.timeSeries, timeSeries, body, now());
+      return readTimeSeries(store, scope.snapshot.timeSeries, timeSeries, body, now(), format ?? 'JSON',
+        [...pageScope(url.searchParams.get('branch') ?? undefined), scope.snapshot.basisCid, scope.revision]);
     } catch (failure) {
       if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
       throw failure;
@@ -706,25 +1533,13 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
           const { context } = carView(ontology, { ...scope, edits: scope.baseEdits, linkEdits: scope.baseLinkEdits });
           const cursor = [url.pathname, claims.sub, claims.client_id, ontology.rid, saved.revision,
             scope.snapshot.basisCid, saved.baseRevision, url.searchParams.get('pageSize')];
-          return reply(await readScenarioListing(scenarioList, url, context, saved, cursor, async () => {
+          return reply(await readScenarioListing(scenarioList, url, context, {
+            ...saved, edits: scope.scenarioEdits, linkEdits: scope.scenarioLinkEdits,
+          }, cursor, async () => {
             const current = await publishedCarScope(env, saved.branch, loadSnapshot, ontology);
             return { context: carView(ontology, current).context, basisCid: current.snapshot.basisCid,
               revision: current.revision, objectRevisions: current.objectRevisions };
           }));
-        }
-        if (!createScenario && !rebaseScenario) {
-          const scope = await scopedScenario(scenarioRoute[2], undefined, env, scenarios, loadSnapshot);
-          requireUnrestrictedSnapshot(scope.snapshot);
-          const model = carObjectSetSchema(ontology, branchRegistry(scope.snapshot, scope.branch), MAX_INTERFACE_SCAN_ROWS).model;
-          return reply({
-            objectTypes: [...new Set((scope.scenarioEdits ?? []).map(edit => edit.objectType))].sort(),
-            linkTypes: linkTypeMappings(model, (scope.scenarioLinkEdits ?? []).map(edit => edit.relationRid)),
-          });
-        }
-        if (!scopes.includes(writeScope)) {
-          return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
-            'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope} ${writeScope}"`,
-          });
         }
         const limited = await admitWriteRequest(request, env);
         if (limited) return scenarioWriteLimit(limited);
@@ -740,7 +1555,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
                 && (base.basisCid !== basis.basisCid || base.baseRevision !== basis.baseRevision)) {
               try {
                 const { context } = carView(ontology, scope);
-                stageCarScenarioEdits(context.store, [...(basis.edits ?? []), ...(basis.linkEdits ?? [])], context);
+                const restored = restoreScenarioLinks(scope.snapshot, scope.branch, { ...basis, ...base });
+                stageCarScenarioEdits(context.store, [...(restored.edits ?? []), ...(restored.linkEdits ?? [])], context);
               } catch (failure) {
                 if (!(failure instanceof StoreError)) throw failure;
                 throw new StoreError(409, 'CONFLICT', 'OntologyScenarioRebaseConflict', {
@@ -779,43 +1595,81 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       remaining.searchParams.delete('select');
       const flags = listing ? ['excludeRid', 'loadOntologyDefinedDerivedProperties', 'snapshot']
         : ['excludeRid', 'loadOntologyDefinedDerivedProperties'];
+      const body = objectListingQuery(query.url);
       const allowed = listing ? [...flags, 'pageSize', 'pageToken', 'orderBy'] : flags;
       if (!supportsReadQuery(remaining, allowed) || flags.some(key => remaining.searchParams.has(key)
           && !['true', 'false'].includes(remaining.searchParams.get(key)))) return unsupportedQuery();
-      const body = objectListingQuery(query.url);
       if (staged && wantsSnapshotPage(body)) return unsupportedQuery();
       const scenarioScope = scenarioRid === null ? undefined
         : await scopedScenario(scenarioRid, query.branch, env, scenarios, loadSnapshot);
       const loadScope = () => staged?.read() ?? scenarioScope ?? publishedCarScope(env, query.branch, loadSnapshot, ontology);
       const principal = [claims.sub, claims.client_id, ...(staged ? [staged.id] : []), ...scenarioPageScope(scenarioScope)];
-      if (!staged && listing && wantsSnapshotPage(body)) {
-        return reply(await consistentPage(body, query.branch, async () => {
-          const scope = await loadScope();
-          return { result: readCarObject(ontology, scope, query.url, pathParts, scenarioRid, body, principal, true), cids: [scope.snapshot.basisCid] };
-        }, scenarioScope));
-      }
-      return reply(readCarObject(ontology, await loadScope(), query.url, pathParts, scenarioRid, body, principal));
+      let loadedScope;
+      const result = !staged && listing && wantsSnapshotPage(body)
+        ? await consistentPage(body, query.branch, async () => {
+          loadedScope = await loadScope();
+          return { result: readCarObject(ontology, loadedScope, query.url, pathParts, scenarioRid, body, principal, true), cids: [loadedScope.snapshot.basisCid] };
+        }, scenarioScope)
+        : readCarObject(ontology, loadedScope = await loadScope(), query.url, pathParts, scenarioRid, body, principal);
+      return reply(readTokens && !staged && scopes.includes(readScope)
+        ? await readTokens.attach(result, { branch: query.branch, scenarioRid: scenarioRid ?? undefined },
+          async () => carView(ontology, loadedScope ?? await loadScope()).context.store)
+        : result);
     } catch (failure) {
       if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
       throw failure;
     }
   }
-  if (objectSetRoute) {
-    // Creation stores an encrypted query definition and requires the same scopes as Foundry.
-    if (createTemporary && !scopes.includes(writeScope)) {
-      return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
-        'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope} ${writeScope}"`,
-      });
-    }
-    const sets = workerTemporaryObjectSets(openStore, env.FOUNDRY_TEMPORARY_OBJECT_SET_KEY, readCapped,
-      claims.sub, androidOntology?.catalog.model.rid ?? ontology.rid, now);
+  if (interfaceRead) {
+    if (staged) return error(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     try {
-      const query = loadOperation && !androidOntology ? carReadQuery(url) : { url, branch: undefined };
+      const body = interfaceRequest(interfaceRead, url,
+        request.method === 'POST' ? await readObjectSetJson(request, readCapped) : undefined);
+      if (androidOntology) throw new StoreError(404, 'NOT_FOUND', 'InterfaceTypeNotFound',
+        { interfaceType: decodeObjectType(interfaceRead.name) });
+      const { branch } = carReadQuery(url);
+      const loadScope = () => publishedCarScope(env, branch, loadSnapshot, ontology);
+      let loadedScope;
+      const loadPage = async (materialize: boolean) => {
+        const scope = loadedScope = await loadScope();
+        const { context } = carView(ontology, scope);
+        const key = [...pageScope(branch), scope.snapshot.basisCid, scope.revision];
+        return readInterfaceObjects(interfaceRead, body, context.store.model, context, key, materialize, {
+          maxBytes: MAX_CAR_PAGE_RESULT_BYTES, stream: true,
+          derived: name => scope.snapshot.registry.objectTypes.find(item => item.id === name)?.derivedProperties,
+        });
+      };
+      const result = wantsSnapshotPage(body)
+        ? await consistentPage(body, branch, async () => {
+          const result = await loadPage(true) as { data: Record<string, unknown>[] };
+          return { result, cids: [loadedScope.snapshot.basisCid] };
+        })
+        : await loadPage(false);
+      return reply(readTokens && interfaceRead.kind !== 'aggregate' && scopes.includes(readScope)
+        ? await readTokens.attach(result, { branch, scenarioRid: undefined },
+          async () => carView(ontology, loadedScope ?? await loadScope()).context.store)
+        : result);
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
+  }
+  if (objectSetRoute) {
+    const sets = workerTemporaryObjectSets(openStore, env.FOUNDRY_TEMPORARY_OBJECT_SET_KEY, readCapped,
+      claims.sub, androidOntology?.catalog.model.rid ?? ontology.rid, now, requestClient);
+    try {
+      const query = (loadOperation || createTemporary) && !androidOntology ? carReadQuery(url) : { url, branch: undefined };
       const scope = staged ? await staged.read()
         : scenarioRid === null ? undefined : await scopedScenario(scenarioRid, query.branch, env, subjectScenarios(), loadSnapshot);
       if (getTemporary) {
         validateTemporaryObjectSetQuery(query.url, false);
-        return reply(await sets.get(load[2]));
+        return reply(await sets.get(load[2], async definition => {
+          if (definition?.type !== 'static' || !Array.isArray(definition.objects)) {
+            throw new StoreError(503, 'UNAVAILABLE', 'TemporaryObjectSetsUnavailable');
+          }
+          const current = await publishedCarScope(env, undefined, loadSnapshot, ontology);
+          return { type: 'static', objects: visibleSetObjects(carView(ontology, current).context, definition.objects) };
+        }));
       }
       if (createTemporary) {
         validateTemporaryObjectSetQuery(query.url, true);
@@ -833,22 +1687,39 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
           }
           return bytes;
         });
+      if (!createTemporary && body.referenceSigningOptions?.signMediaReferences === true && !readTokens) {
+        return error(503, 'UNAVAILABLE', 'MediaReferenceSigningUnavailable');
+      }
+      const metadataModel = androidOntology ? undefined : snapshotModel(ontology);
+      const usesSnapshot = metadataModel && ((set: Record<string, unknown>) =>
+        usesSnapshotMetadata(set, metadataModel, ontologySnapshot.apiName));
       const objectSet = objectRead ? body.objectSet
-        : await resolveObjectSetReferences(body.objectSet, sets.get, androidOntology ? undefined : ontologySnapshot.apiName);
+        : await resolveObjectSetReferences(body.objectSet, sets.get, usesSnapshot);
       const resolved = createTemporary ? { objectSet, pageSize: 1 } : { ...body, objectSet };
       if (staged && wantsSnapshotPage(body)) return unsupportedQuery();
       const readOperation = createTemporary ? 'loadObjectsMultipleObjectTypes' : loadOperation;
-      const catalog = !androidOntology && usesSnapshotMetadata(objectSet, snapshotModel(ontology), ontologySnapshot.apiName);
+      const catalog = usesSnapshot?.(objectSet);
+      // Snapshot metadata can require a separate block read per RID.
+      // Preserve its fan-out bound and the Android catalog's existing limit.
+      if ((catalog || androidOntology) && body.objectSet.type === 'static' && !supportsObjectSet(body.objectSet)) {
+        throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSet');
+      }
       if (catalog && !scope && query.branch !== undefined && query.branch !== 'main' && query.branch !== 'master') return unsupportedQuery();
       const cids = new Set<string>();
       const paginated = !createTemporary && !['aggregate', 'aggregateObjects', 'countObjects', 'loadLinks', 'loadLinksByType'].includes(readOperation);
       const snapshot = !staged && paginated && wantsSnapshotPage(body);
       // Bind live traversal to the original request, before replacing references with CID-specific selectors.
       const requestKey = paginated && !snapshot && !objectSearch ? pageRequestKey(pageScope(query.branch, scope), body) : undefined;
-      const pagination = (previousPath: string) => requestKey ? { requestKey, previousPath } : previousPath;
+      const pagination = (previousPath: string) => {
+        // Bind grouped link pages to both the original definition and the
+        // authorized view, including the CAR revision and any staged edits.
+        if (readOperation === 'loadLinks') return pageRequestKey([...pageScope(query.branch, scope), previousPath], body);
+        return requestKey ? { requestKey, previousPath } : previousPath;
+      };
       const searchPath = objectSearch
         ? JSON.stringify([url.pathname, claims.sub, claims.client_id, scenarioRid, query.branch, ...(staged ? [staged.id] : [])])
         : undefined;
+      let resultScope;
       const evaluatePage = async (materialize: boolean) => {
         const read = materialize ? (cid: string, branch?: string) => {
           cids.add(cid);
@@ -874,22 +1745,25 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
             (cid) => approvedSnapshot(env, cid), (cid) => approvedParent(env, cid), read, materialize);
         }
         const carScope = scope ?? await publishedCarScope(env, query.branch, read, ontology);
+        resultScope = carScope;
         const path = objectLinks
           ? JSON.stringify([...pageScope(query.branch), carScope.snapshot.basisCid, carScope.branchName, carScope.revision])
           : searchPath ?? JSON.stringify([url.pathname, scenarioRid, carScope.snapshot.basisCid, carScope.branchName, carScope.revision]);
-        return readCarObjectSet(ontology, carScope, readOperation, resolved, pagination(path), materialize);
+        return readCarObjectSet(ontology, carScope, readOperation, resolved, pagination(path), materialize, embed, request.signal);
       };
       if (createTemporary) {
         await evaluatePage(false);
         return reply({ objectSetRid: await sets.save(body.objectSet) });
       }
-      if (snapshot) {
-        return reply(await consistentPage(body, query.branch, async () => {
-          const result = await evaluatePage(true);
-          return { result: result as { data: Record<string, unknown>[] }, cids: [...cids] };
-        }, scope));
-      }
-      return reply(await evaluatePage(false));
+      const result = snapshot ? await consistentPage(body, query.branch, async () => {
+        const result = await evaluatePage(true);
+        return { result: result as { data: Record<string, unknown>[] }, cids: [...cids] };
+      }, scope) : await evaluatePage(false);
+      return reply(readTokens && !staged && !androidOntology && !catalog && paginated && scopes.includes(readScope)
+        && body.referenceSigningOptions?.signMediaReferences !== false
+        ? await readTokens.attach(result, { branch: query.branch, scenarioRid: scenarioRid ?? undefined },
+          async () => carView(ontology, resultScope ?? scope ?? await publishedCarScope(env, query.branch, loadSnapshot, ontology)).context.store)
+        : result);
     } catch (failure) {
       if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
       throw failure;
@@ -899,7 +1773,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   if (queryCatalog) {
     return readCarQueryTypeCatalog({
       route: queryCatalog, url, request, readCapped, ontology, env, loadSnapshot, hostedQueries, builtInQueries,
-      android: Boolean(androidOntology), staged, scope: pageScope(url.searchParams.get('branch') ?? undefined),
+      android: Boolean(androidOntology), staged, allowsFunction,
+      scope: [...pageScope(url.searchParams.get('branch') ?? undefined), ...(functionRids ? [functionRids] : [])],
     });
   }
   if (actionMetadata) {
@@ -908,12 +1783,30 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   }
   if (androidOntology) {
     try {
-      if (selectiveMetadata) {
+      if (objectOutgoing) {
+        const [, , objectName, , linkName] = metadata;
+        if (!supportsLinkMetadataQuery(url, linkName)) return unsupportedQuery();
+        const branch = url.searchParams.get('branch') ?? undefined;
+        if (!isMainBranch(branch)) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
+        const { model, store } = androidOntology.catalog;
+        store.type(objectName);
+        return outgoingLinkMetadata(url, objectName, linkName,
+          linksFrom(model, objectName).map(link => linkTypeSide(model, link)), [model.rid, branch]);
+      }
+      if (objectBatch) {
+        const branch = url.searchParams.get('branch') ?? undefined;
+        if (!isMainBranch(branch)) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
+        return reply(objectMetadataBatch(androidOntology.catalog.model, [], objectBatch, url,
+          await readBoundedJson(request, readCapped, 1024 * 1024)));
+      }
+      if (selectiveMetadata || batchLinks) {
         const { url: options, branch } = carReadQuery(url);
         if (!supportsReadQuery(options)) return unsupportedQuery();
         if (!isMainBranch(branch)) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
-        const selected = metadataSelection(await readBoundedJson(request, readCapped, 1024 * 1024));
+        const input = await readBoundedJson(request, readCapped, 1024 * 1024);
         const { model } = androidOntology.catalog;
+        if (batchLinks) return reply(outgoingLinkBatch(model, input));
+        const selected = metadataSelection(input);
         return reply(ontologyFullMetadata(ontologyV2(model, model), model, [],
           { actions: selected.includeActionTypeFullMetadata, datasources: true }, {}, selected));
       }
@@ -923,7 +1816,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
           result: await readAndroidOntology(url, androidOntology, listing, true) as { data: Record<string, unknown>[] }, cids: [],
         })));
       }
-      return reply(await readAndroidOntology(url, androidOntology, listing));
+      const valueTypes = fullOntology ? ontologyValueTypes(publishedValueTypes(), androidOntology.catalog.model.rid) : undefined;
+      return reply(await readAndroidOntology(url, androidOntology, listing, false, valueTypes));
     } catch (failure) {
       if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
       if (failure instanceof SyntaxError || failure instanceof URIError) {
@@ -934,19 +1828,16 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   }
   if (interfaceTypes) {
     return readCarMetadata(ontology, approvedSnapshot(env), loadSnapshot, url, {
+      fetchUserAgent: request.headers.get('fetch-user-agent'),
       interfaceName: interfaceTypes[2], outgoing: Boolean(interfaceTypes[3]), linkName: interfaceTypes[4],
     });
   }
   const actionName = action?.[2];
   if (scenarioAction || mainAction) {
+    if (scenarioAction && action[3] === 'applyAsync') return unsupportedQuery();
     try {
       const query = carReadQuery(url);
-      if (!supportsReadQuery(query.url)) return unsupportedQuery();
-      if (!scopes.includes(writeScope)) {
-        return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
-          'www-authenticate': `Bearer error="insufficient_scope", scope="${readScope} ${writeScope}"`,
-        });
-      }
+      if (!supportsReadQuery(query.url, action[3] === 'applyWithOverrides' ? ['idempotencyKey'] : [])) return unsupportedQuery();
       if (mainAction) {
         if (claims.client_id !== env.FOUNDRY_MAIN_WRITER_CLIENT_ID || claims.sub !== claims.client_id) {
           return error(403, 'PERMISSION_DENIED', 'PermissionDenied');
@@ -968,11 +1859,16 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       if (!body) return error(400, 'INVALID_ARGUMENT', 'InvalidActionRequest');
       const bytesLimited = await admitWriteBytes(request, env, bytes.byteLength);
       if (bytesLimited) return scenarioWriteLimit(bytesLimited);
+      const parsed = actionRequest(action[3], body);
+      body = parsed.body;
+      const key = await actionKeyFor(url, action[3], body.options?.mode === 'VALIDATE_ONLY',
+        [claims.sub, claims.client_id, ontology.rid, actionName, scenarioRid]);
       const scenarios = subjectScenarios();
       const plan = scope => {
         const { context } = carView(ontology, scope);
         const sourceAttachments = new Set<string>();
-        return planCarScenarioAction(context, actionName, body, action[3] === 'applyBatch',
+        const sourceMedia = new Set<string>();
+        return planCarScenarioAction(context, actionName, body, parsed.batch,
           async rid => {
             if (rid === scenarioRid) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidOntologyScenarioMerge', { scenarioRid: rid });
             const source = await scopedScenario(rid, undefined, env, scenarios, loadSnapshot);
@@ -982,11 +1878,18 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
             for (const change of changes.changes) {
               if (!change.after) continue;
               for (const file of rowAttachmentRids(base.store.type(change.objectType), change.after)) {
-                if (isPrivateAttachmentRid(file) && await uploads.get(file)) sourceAttachments.add(file);
+                if (!source.snapshot.attachments?.has(file) && isPrivateAttachmentRid(file) && await uploads.get(file)) sourceAttachments.add(file);
+              }
+              for (const reference of rowMediaReferences(base.store.type(change.objectType), change.after)) {
+                if (await mediaUploads.fromReference(reference)) {
+                  sourceMedia.add(mediaReferenceKey(reference));
+                }
               }
             }
             return changes;
           }, async rid => sourceAttachments.has(rid) || canUseAttachment(context.store, scope.snapshot.attachments, uploads, rid),
+          false, async reference => sourceMedia.has(mediaReferenceKey(reference))
+            || canUseMedia(context.store, scope.snapshot.mediaItems, reference),
         );
       };
       if (mainAction) {
@@ -996,38 +1899,57 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         requireUnrestrictedSnapshot(scope.snapshot);
         const bindings = stagedActions.filter(binding => binding.ontology === ontology.rid || binding.ontology === ontology.apiName);
         const binding = bindings.find(candidate => candidate.actionType === actionName);
-        if (binding) {
-          if (action?.[3] === 'applyBatch') throw new StoreError(400, 'INVALID_ARGUMENT', 'StagedActionBatchUnsupported');
-          return await runWorkerStagedAction({
-            binding, bindings, body, initialScope: scope, state, request, env: publicationConfig,
-            ontology, readCapped, loadSnapshot, canUse: (store, rid) => canUseAttachment(store, scope.snapshot.attachments, uploads, rid),
-            read: (nested, nestedUrl, transaction) => serveFoundryOntologies(nested, nestedUrl, publicationConfig,
-              readCapped, readSnapshot, importCar, fetchImpl, openStore, now, stagedActions, hostedQueries, transaction),
-          });
+        const execute = async (operationId?: string | ActionClaim) => {
+          if (binding) {
+            if (parsed.batch) throw new StoreError(400, 'INVALID_ARGUMENT', 'StagedActionBatchUnsupported');
+            return runWorkerStagedAction({
+              binding, bindings, body, historyActor, initialScope: scope, state, request, env: publicationConfig, operationId,
+              ontology, readCapped, loadSnapshot, canUse: (store, rid) => canUseAttachment(store, scope.snapshot.attachments, uploads, rid),
+              canUseMedia: (store, reference) => canUseMedia(store, scope.snapshot.mediaItems, reference),
+              protectMedia: mediaUploads.guardRevision,
+              read: (nested, nestedUrl, transaction) => serveFoundryOntologies(nested, nestedUrl, publicationConfig,
+                readCapped, readSnapshot, importCar, fetchImpl, openStore, now, stagedActions, hostedQueries, transaction),
+            });
+          }
+          const { output, edits, changes, linkEdits } = await plan(scope);
+          if (edits.length || linkEdits.length) await writeback.commit(commitBasis(scope, state, edits), edits, changes, linkEdits, operationId,
+            historyWrite(scope, actionName, historyActor, { id: ontology.apiName }),
+            mediaUploads.guardRevision(carView(ontology, scope).context.store, changes));
+          return reply(output);
+        };
+        if (action[3] === 'applyAsync') {
+          const definition = findCarAction(carView(ontology, scope).context.store, actionName);
+          if (definition.execution === 'staged' && !binding) throw new StoreError(503, 'UNAVAILABLE', 'StagedActionNotRegistered');
+          return reply(await writeback.submit(executionContext, execute));
         }
-        const { output, edits, changes, linkEdits } = await plan(scope);
-        if (edits.length || linkEdits.length) await writeback.commit(state, edits, changes, linkEdits);
-        return reply(output);
+        if (key) return await runKeyedAction(env.FOUNDRY_SCENARIO_REVISIONS, mainRevisionName(ontology.rid), key, execute);
+        return await execute();
       }
-      const result = await scenarios.update(scenarioRid, async basis => {
+      const updateScenario = async (claim?: ActionClaim) => reply(await scenarios.update(scenarioRid, async basis => {
         const scope = await scenarioCarScope(scenarioRid, query.branch, env, basis, loadSnapshot);
-        const { output, edits, linkEdits } = await plan(scope);
+        const { output, edits, changes, linkEdits } = await plan(scope);
         if (!edits.length && !linkEdits.length) return { output };
         return {
+          guard: mediaUploads.guardRevision(carView(ontology, scope).context.store, changes),
+          history: { changes, actor: historyWrite(scope, actionName, historyActor, { id: ontology.apiName }) },
           output, next: {
             ...basis, edits: [...(basis.edits ?? []), ...edits],
-            linkEdits: linkEdits.length ? mergeCarLinkEdits(basis.linkEdits ?? [], linkEdits) : basis.linkEdits,
+            linkEdits: mergeCarLinkEdits(commitBasis(scope, basis, edits).linkEdits ?? [], linkEdits),
           },
         };
-      });
-      return reply(result);
+      }, claim));
+      if (!key) return await updateScenario();
+      // Check ownership, visibility and branch before disclosing any previous attempt.
+      const basis = await scenarios.get(scenarioRid);
+      await scenarioCarScope(scenarioRid, query.branch, env, basis, loadSnapshot);
+      return await runKeyedAction(env.FOUNDRY_SCENARIO_REVISIONS, scenarioRid, key, updateScenario);
     } catch (failure) {
       if (!(failure instanceof StoreError)) throw failure;
       return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
     }
   }
   if (actionName) {
-    if (actionName !== importCarAction.apiName || action?.[3] === 'applyBatch') return error(404, 'NOT_FOUND', 'ActionTypeNotFound');
+    if (actionName !== importCarAction.apiName || action?.[3] !== 'apply') return error(404, 'NOT_FOUND', 'ActionTypeNotFound');
     if (url.search) return unsupportedQuery();
     if (!scopes.includes(writeScope)) {
       return error(403, 'PERMISSION_DENIED', 'PermissionDenied', {
@@ -1067,14 +1989,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   };
   if (valueType) {
     if (staged) return error(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
-    let valueTypes;
     try {
-      valueTypes = registerFunctionValueTypes(parseFunctionValueTypes(env.FOUNDRY_VALUE_TYPES));
-    } catch {
-      return error(503, 'UNAVAILABLE', 'FunctionValueTypesUnavailable');
-    }
-    try {
-      return reply(readFunctionValueType(valueType, url, valueTypes, rid => rid === ontology.rid));
+      return reply(readFunctionValueType(valueType, url, publishedValueTypes(), rid => rid === ontology.rid));
     } catch (failure) {
       if (!(failure instanceof StoreError)) throw failure;
       return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
@@ -1094,26 +2010,30 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         const registry = executionRegistry();
         if (!registry) throw new StoreError(503, 'UNAVAILABLE', 'FunctionExecutionUnavailable');
         const { id, cancel } = functionExecution;
-        if (cancel) return reply(await registry.cancel(id, owner));
+        if (cancel) return reply(await registry.cancel(id, owner, functionRids));
         const body = await readBoundedJson(request, readCapped, 1024);
-        return reply(await registry.result(id, owner, parseFunctionResultTimeout(body)));
+        return reply(await registry.result(id, owner, parseFunctionResultTimeout(body), functionRids));
       }
       requireFunctionsQueryPreview(functionRoute, url);
       if (staged || url.searchParams.has('transactionId')) throw transactionNotFound();
       if (functionRoute.kind === 'execute') {
         const input = parseStreamingQueryRequest(await readBoundedJson(request, readCapped, 32 * 1024), false);
         const hosted = hostedQueries?.get([undefined], functionRoute.apiName, input.branch, input);
-        if (!hosted) throw queryNotFound(functionRoute.apiName);
+        if (!hosted || !allowsFunction(hosted.rid)) throw queryNotFound(functionRoute.apiName);
         return reply(await executeQueryFunction(hosted, input.parameters, request.signal));
       }
       if (functionRoute.kind === 'executeAsync') {
-        const input = parseStreamingQueryRequest(await readBoundedJson(request, readCapped, 32 * 1024));
+        const { apiName, rid, input } = parseAsyncFunction(functionRoute.apiName,
+          await readBoundedJson(request, readCapped, 32 * 1024));
+        if (rid && !allowsFunction(rid)) throw queryNotFound(rid);
         if (input.ontology !== undefined && input.ontology !== ontology.rid && input.ontology !== ontology.apiName) {
           throw new StoreError(404, 'NOT_FOUND', 'OntologyNotFound');
         }
         const identity = input.ontology === undefined ? [undefined] : [ontology.rid, ontology.apiName];
-        const hosted = hostedQueries?.get(identity, functionRoute.apiName, input.branch, input);
+        const hosted = rid ? hostedQueries?.getByRid([ontology.rid, ontology.apiName], rid, input.branch, input)
+          : hostedQueries?.get(identity, apiName, input.branch, input);
         if (hosted) {
+          if (!allowsFunction(hosted.rid)) throw queryNotFound(apiName);
           if (isAsyncQuery(hosted)) asyncQueryNeedsStreaming(hosted);
           requireQueryParameters(hosted, input.parameters);
           const registry = executionRegistry();
@@ -1122,10 +2042,13 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
             async signal => (await executeQueryFunction(hosted, input.parameters, signal)).value,
             task => executionContext.waitUntil(task)));
         }
-        if (input.ontology === undefined) throw queryNotFound(functionRoute.apiName);
-        const definition = selectStreamingQuery(builtInQueries, functionRoute.apiName, input);
+        if (!rid && input.ontology === undefined) throw queryNotFound(apiName);
+        const versions = rid ? functionVersionsByRid(builtInQueries, rid) : builtInQueries;
+        const definition = selectStreamingQuery(versions, rid ? versions[0]?.apiName ?? rid : apiName, input);
+        if (rid && versions.length && !definition) throw queryNotFound(rid);
         let result: Response | null;
         if (definition) {
+          if (!allowsFunction(definition.rid)) throw queryNotFound(apiName);
           if (!isMainBranch(input.branch)) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch: input.branch });
           const source = new Request(request.url, {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ parameters: input.parameters }),
@@ -1133,16 +2056,16 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
           result = await executeBuiltInQuery(definition, source);
         } else {
           result = await handlePublishedSqlFunction({
-            request, env, readCapped, loadSnapshot, functionName: functionRoute.apiName, isMetadata: false, streaming: input,
+            request, env, readCapped, loadSnapshot, functionName: apiName, functionRid: rid, isMetadata: false, streaming: input, allowsFunction,
             scopedSnapshot: publishedSqlSnapshot(input.branch),
           });
         }
-        if (!result) throw queryNotFound(functionRoute.apiName);
+        if (!result) throw queryNotFound(apiName);
         if (!result.ok) return result;
         return reply({ type: 'completed', value: (await result.json()).value });
       }
       const body = functionRoute.kind === 'batch' ? await readBoundedJson(request, readCapped, 32 * 1024, true) : undefined;
-      const catalog = [...(hostedQueries?.catalog ?? []), ...builtInQueries];
+      const catalog = [...(hostedQueries?.catalog ?? []), ...builtInQueries].filter(definition => allowsFunction(definition.rid));
       let published: ReturnType<typeof publishedSqlFunctionScope> | undefined;
       return reply(await readFunctionsQueryMetadata(functionRoute, url, body, catalog, async matches => {
         const { allFns } = await (published ??= publishedSqlFunctionScope({ env, loadSnapshot }));
@@ -1150,7 +2073,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
           if (typeof item?.apiName !== 'string') return [];
           const apiName = item.apiName.trim();
           const rid = item.rid ?? `ri.function-registry.main.function.${apiName}`;
-          return matches({ apiName, rid }) ? [{ ...ontologySqlFunctionMetadata(publishedSqlDefinition(item)), publishedAt: item.publishedAt }] : [];
+          return allowsFunction(rid) && matches({ apiName, rid }) ? [{ ...ontologySqlFunctionMetadata(publishedSqlDefinition(item)), publishedAt: item.publishedAt }] : [];
         });
       }));
     } catch (failure) {
@@ -1177,8 +2100,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       const identity = input.ontology === undefined ? [undefined] : [ontology.rid, ontology.apiName];
       const hosted = hostedQueries?.get(identity, name, input.branch, input);
       if (hosted) {
+        if (!allowsFunction(hosted.rid)) throw queryNotFound(name);
         if (staged) throw transactionNotFound();
-        return new Response(await hostedQueryEvents(hosted, input.parameters, request.signal), {
+        return new Response(hostedQueryEvents(hosted, input.parameters, request.signal), {
           headers: { 'content-type': FUNCTION_EVENT_STREAM, 'cache-control': 'no-store' },
         });
       }
@@ -1186,7 +2110,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       let result;
       if (builtInQueries.some(item => item.apiName === name)) {
         const definition = selectStreamingQuery(builtInQueries, name, input);
-        if (!definition) throw queryNotFound(name);
+        if (!definition || !allowsFunction(definition.rid)) throw queryNotFound(name);
         if (staged) throw transactionNotFound();
         if (!isMainBranch(input.branch)) {
           throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch: input.branch });
@@ -1197,7 +2121,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         result = await executeBuiltInQuery(definition, source);
       } else {
         result = await handlePublishedSqlFunction({
-          request, env, readCapped, loadSnapshot, functionName: name, isMetadata: false, streaming: input,
+          request, env, readCapped, loadSnapshot, functionName: name, isMetadata: false, streaming: input, allowsFunction,
           scopedSnapshot: stagedSqlSnapshot || publishedSqlSnapshot(input.branch),
         });
       }
@@ -1221,6 +2145,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         : { kind: 'ontologyQuery', version: options.searchParams.get('version') ?? undefined };
       const hosted = hostedQueries?.get([ontology.rid, ontology.apiName], functionName, branch, selection);
       if (hosted) {
+        if (!allowsFunction(hosted.rid)) throw queryNotFound(functionName);
         if (queryType) return reply(hostedOntologyQueryType(hosted));
         if (staged) throw transactionNotFound();
         const body = await readBoundedJson(request, readCapped);
@@ -1238,14 +2163,14 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         if (!overlay || definition) throw queryNotFound(functionName);
       }
       if (definition) {
-        if (!selectOntologyQueryVersion([definition], functionName, selection)) throw queryNotFound(functionName);
+        if (!allowsFunction(definition.rid) || !selectOntologyQueryVersion([definition], functionName, selection)) throw queryNotFound(functionName);
         if (!isMainBranch(branch)) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch });
         if (queryType) return reply(definition);
         return executeBuiltInQuery(definition, request);
       }
       // Check published Ontology SQL Functions on the configured snapshot or env binding.
       const sqlFnRes = await handlePublishedSqlFunction({
-        request, env, readCapped, loadSnapshot, functionName, isMetadata: Boolean(queryType), version: selection,
+        request, env, readCapped, loadSnapshot, functionName, isMetadata: Boolean(queryType), version: selection, allowsFunction,
         scopedSnapshot: metadataSnapshot ? () => ({ snapshot: metadataSnapshot })
           : stagedSqlSnapshot || (branch !== undefined ? publishedSqlSnapshot(branch) : undefined),
       });
@@ -1259,16 +2184,26 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   }
   if (fullOntology || metadata) {
     const cid = approvedSnapshot(env);
-    if (metadata?.[2] === ontologySnapshot.apiName) {
+    if (metadata?.[2] === ontologySnapshot.apiName && !objectOutgoing) {
       if (!supportsReadQuery(url)) return unsupportedQuery();
       if (!cid) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
       const definition = snapshotTypeMetadata();
       return reply(metadata[3] ? definition : definition.objectType);
     }
     let selected: MetadataSelection | undefined;
-    if (selectiveMetadata) {
+    if (selectiveMetadata || batchLinks || objectBatch) {
       try {
-        selected = metadataSelection(await readBoundedJson(request, readCapped, 1024 * 1024));
+        const input = await readBoundedJson(request, readCapped, 1024 * 1024);
+        if (batchLinks || objectBatch) {
+          if (!supportsReadQuery(url, objectBatch === 'getFullMetadataBatch' ? ['branch', 'includeDatasources'] : ['branch'])) return unsupportedQuery();
+          const branchName = url.searchParams.get('branch') ?? undefined;
+          const snapshot = await loadApprovedCar(cid, loadSnapshot, branchName);
+          const branch = scenarioBranch(snapshot, branchName);
+          const { model, interfaces } = carObjectSetSchema(ontology, branchRegistry(snapshot, branch), MAX_INTERFACE_SCAN_ROWS);
+          if (objectBatch) return reply(objectMetadataBatch(model, interfaces, objectBatch, url, input, snapshotTypeMetadata()));
+          return reply(outgoingLinkBatch(model, input, { rid: ontologySnapshot.rid, links: [parentSnapshotLink] }));
+        }
+        selected = metadataSelection(input);
       } catch (failure) {
         if (failure instanceof SyntaxError || failure instanceof TypeError) return error(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
         if (!(failure instanceof StoreError)) throw failure;
@@ -1276,15 +2211,17 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       }
     }
     return readCarMetadata(ontology, cid, loadSnapshot, url, {
-      objectTypes: Boolean(metadata), objectName: metadata?.[2], fullObject: Boolean(metadata?.[3]),
-      selected,
+      fetchUserAgent: request.headers.get('fetch-user-agent'),
+      objectTypes: Boolean(metadata), objectName: metadata?.[2], fullObject: metadata?.[3] === 'fullMetadata',
+      outgoing: objectOutgoing, linkName: metadata?.[4], selected,
       loadQueries: fullOntology ? async (snapshot, branch, requested?: MetadataSelection['queryTypes']) => {
         const { allFns } = await publishedSqlFunctionScope({ env, loadSnapshot, scopedSnapshot: () => ({ snapshot }) });
-        const { overlay, sources } = workerQueryTypeSources({ ontology, branch, snapshot, allFns, hostedQueries, builtInQueries });
+        const { overlay, sources } = workerQueryTypeSources({ ontology, branch, snapshot, allFns, hostedQueries, builtInQueries, allowsFunction });
         const queries = requested === undefined
           ? Object.fromEntries(queryTypeMetadataEntries(sources))
           : selectedQueryMetadata(requested, queryTypeLookup(sources));
-        return { overlay, queries };
+        const valueTypes = requested === undefined ? ontologyValueTypes(publishedValueTypes(), ontology.rid) : {};
+        return { overlay, queries, valueTypes };
       } : undefined,
     });
   }
@@ -1376,7 +2313,7 @@ function readableDatasetTables(env, snapshotReader, loadSnapshot,
   const resolver: DatasetResolver = foundryDatasetTables(env.FOUNDRY_SQL_DATASETS, snapshotReader, cid => {
     if (!approvedSnapshot(env, cid)) throw new StoreError(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
     return loadApprovedCar(cid, loadSnapshot);
-  }, env.FOUNDRY_DATASET_REVISIONS ? { published: transactions.published, load: cars.load } : undefined,
+  }, env.FOUNDRY_DATASET_REVISIONS ? { published: transactions.published, load: cars.load, getDataset: transactions.getDataset } : undefined,
   schemas ? (resource, selected, range) => fileDatasetSource(resolver, schemas, resource, selected, range) : undefined);
   return resolver;
 }
@@ -1428,18 +2365,20 @@ async function scenarioCarScope(rid, requestedBranch, env, saved, loadSnapshot, 
   const snapshot = await loadApprovedCar(cid, loadSnapshot, undefined, selection);
   if (snapshot.accessViewScenario) {
     return { snapshot, branchName: snapshot.accessViewBranch?.name, revision: snapshot.accessViewScenario.revision,
-      linkEdits: [...(saved.baseLinkEdits ?? []), ...(saved.linkEdits ?? [])] };
+      linkEdits: snapshot.accessViewLinkEdits };
   }
   requireUnrestrictedSnapshot(snapshot);
   const branch = scenarioBranch(snapshot, saved.branch);
   if (requestedBranch !== undefined && scenarioBranch(snapshot, requestedBranch) !== branch) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'ScenarioBranchMismatch', { branch: requestedBranch });
   }
+  saved = restoreScenarioLinks(snapshot, branch, saved);
   const edits = [...(saved.baseEdits ?? []), ...(saved.edits ?? [])];
   const linkEdits = [...(saved.baseLinkEdits ?? []), ...(saved.linkEdits ?? [])];
   return { snapshot, branch, branchName: branch ? saved.branch : undefined, edits,
     linkEdits, baseEdits: saved.baseEdits, scenarioEdits: saved.edits,
-    baseLinkEdits: saved.baseLinkEdits, scenarioLinkEdits: saved.linkEdits, revision: saved.revision };
+    baseLinkEdits: saved.baseLinkEdits, scenarioLinkEdits: saved.linkEdits, revision: saved.revision,
+    retainedAfter: saved.retainedAfter };
 }
 
 function mainWriteback(env, ontology) {
@@ -1543,13 +2482,22 @@ async function publishedCarScope(env, branchName, loadSnapshot, ontology?, state
   const saved = state ?? await mainWriteback(env, ontology).load();
   if (saved.revision === null) return { ...scope, objectRevisions: {} };
   requireUnrestrictedSnapshot(snapshot);
+  const { store } = carView(ontology, scope).context;
+  const edits = projectMainEdits(store, saved);
+  const restored = restoreSavedLinks(store.model, saved.linkEdits ?? [],
+    () => edits.length ? carView(ontology, { ...scope, edits }).context.store : store);
   return {
     ...scope,
-    edits: projectMainEdits(carView(ontology, scope).context.store, saved),
-    linkEdits: saved.linkEdits,
+    edits: [...edits, ...restored.edits],
+    linkEdits: restored.links,
+    retainedAfter: restored.retainedAfter,
     revision: saved.revision,
     objectRevisions: mainObjectRevisions(saved),
   };
+}
+
+function commitBasis(scope, saved, edits) {
+  return scope.retainedAfter ? { ...saved, linkEdits: scope.retainedAfter(edits) } : saved;
 }
 
 function branchRegistry(snapshot, branch) {
@@ -1566,17 +2514,26 @@ function carTables(ontology, { snapshot, branch, edits, linkEdits }, schema?) {
   return projectCarLinkTables(tables, model.view(tables, true), linkEdits ?? [], edits ?? []);
 }
 
+function visibleSetObjects({ store }: EvalContext, objects: string[]) {
+  return objects.filter(rid => {
+    const parsed = parseObjectRid(store.model, rid);
+    return parsed && Object.hasOwn(store.model.objectTypes, parsed.type)
+      && objectRid(store.model, parsed.type, parsed.pk) === rid && store.get(parsed.type, parsed.pk);
+  });
+}
+
 function carView(ontology, scope) {
   const schema = carObjectSetSchema(ontology, branchRegistry(scope.snapshot, scope.branch), MAX_INTERFACE_SCAN_ROWS);
-  const view = schema.view(carTables(ontology, scope, schema), true);
+  const view = schema.view(carTables(ontology, scope, schema), true, scope.snapshot.stats.facts);
   return scope.observe ? { ...view, context: scope.observe(view.context) } : view;
 }
 
-async function runWorkerStagedAction({ binding, bindings, body, initialScope, state, request, env, ontology, readCapped, loadSnapshot, canUse, read }) {
+async function runWorkerStagedAction({ binding, bindings, operationId, historyActor, body, initialScope, state, request, env, ontology, readCapped, loadSnapshot, canUse, canUseMedia, protectMedia, read }) {
   const transaction = new WorkerStagedTransaction();
   const baseUrl = new URL(request.url).origin;
   const basisCid = initialScope.snapshot.basisCid;
   const readCap = 32 * 1024;
+  const nestedKeys = new ActionKeys();
   const actionFor = name => bindings.find(candidate => candidate.actionType === name);
   const rejectScenarioMerge = () => {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'StagedActionScopeUnsupported');
@@ -1611,10 +2568,14 @@ async function runWorkerStagedAction({ binding, bindings, body, initialScope, st
     const scope = await stagedScope();
     return { context: carView(ontology, scope).context, saved: scope.saved };
   };
-  const stageRequest = (plan, active) => transaction.stage(currentView, plan,
-    ({ store }, changes) => validateStagedAttachments(store, changes, rid => canUse(store, rid)), active);
-  const validate = (context, name, input, batch = false, registered = false) => planCarScenarioAction(
-    context, name, input, batch, rejectScenarioMerge, rid => canUse(context.store, rid), registered,
+  const stageRequest = (plan, active) => transaction.stage(currentView, plan, async ({ store }, changes) => {
+    await validateStagedAttachments(store, changes, rid => canUse(store, rid));
+    await validateStagedMedia(store, changes, reference => canUseMedia(store, reference));
+  }, active);
+  const validate = (context, name, input, caller: WorkerStagedAction | 'registered') => planCarScenarioAction(
+    context, name, input, false, rejectScenarioMerge, rid => canUse(context.store, rid), caller === 'registered',
+    reference => canUseMedia(context.store, reference),
+    caller === 'registered' ? undefined : edit => requireNestedEdit(context, caller, edit),
   );
   const runs = new Set<string>();
 
@@ -1663,28 +2624,39 @@ async function runWorkerStagedAction({ binding, bindings, body, initialScope, st
         if (ids.length > 1 || (ids.length === 1 && ids[0] !== transaction.id)) throw transactionNotFound();
         url.searchParams.delete('transactionId');
         if (route === 'actions') {
-          if (source.method !== 'POST' || !['apply', 'applyBatch'].includes(operation) || tail.length) throw transactionNotFound();
-          if (!supportsReadQuery(url)) return unsupportedQuery();
-          if (!registered.invokeActions?.includes(name) || name === importCarAction.apiName) {
-            return error(403, 'PERMISSION_DENIED', 'NestedActionNotPermitted', {}, { actionType: name });
+          if (source.method !== 'POST' || tail.length) throw transactionNotFound();
+          if (!supportsReadQuery(url, operation === 'applyWithOverrides' ? ['idempotencyKey'] : [])) return unsupportedQuery();
+          if (!['apply', 'applyWithOverrides'].includes(operation) || !registered.invokeActions?.includes(name)
+              || name === importCarAction.apiName) {
+            return error(403, 'PERMISSION_DENIED', 'TransactionActionNotPermitted', {}, { actionType: name });
           }
-          const input = await readBoundedJson(source, readCapped, readCap);
-          if (!input) return error(400, 'INVALID_ARGUMENT', 'InvalidActionRequest');
-          const nested = actionFor(name);
-          if (nested) {
-            if (operation === 'applyBatch') return error(400, 'INVALID_ARGUMENT', 'StagedActionBatchUnsupported');
-            const { context } = await currentView();
-            const { output, values } = await validateRegistered(context, nested, input);
-            if (output.validation?.result !== 'VALID' || input.options?.mode === 'VALIDATE_ONLY') return reply(output);
-            return reply({ ...output, returnValue: await invoke(nested, values) });
+          const { body: input } = actionRequest(operation, await readBoundedJson(source, readCapped, readCap));
+          const key = await actionKeyFor(url, operation, input.options?.mode === 'VALIDATE_ONLY', [transaction.id, name]);
+          const claim = key && nestedKeys.reserve(key);
+          try {
+            const nested = actionFor(name);
+            let output;
+            if (nested) {
+              const { context } = await currentView();
+              const checked = await validateRegistered(context, nested, input);
+              output = checked.output;
+              if (output.validation?.result !== 'VALID' || input.options?.mode === 'VALIDATE_ONLY') return reply(output);
+              output = { ...output, returnValue: await invoke(nested, checked.values) };
+            } else {
+              await stageRequest(async context => {
+                const plan = await validate(context, name, input, registered);
+                output = plan.output;
+                return [...plan.edits, ...plan.linkEdits];
+              }, () => active);
+            }
+            if (claim && output.validation?.result === 'VALID') {
+              nestedKeys.complete(claim);
+              output = { ...output, operationId: claim.id };
+            }
+            return reply(output);
+          } finally {
+            if (claim) nestedKeys.release(claim);
           }
-          let output;
-          await stageRequest(async context => {
-            const plan = await validate(context, name, input, operation === 'applyBatch');
-            output = plan.output;
-            return [...plan.edits, ...plan.linkEdits];
-          }, () => active);
-          return reply(output);
         }
         if (!['objects', 'objectSets', 'objectTypes', 'interfaceTypes', 'actionTypes', 'queries', 'queryTypes'].includes(route)
             || (route === 'objectSets' && !objectSetRead(['objectSets', name]))) throw transactionNotFound();
@@ -1720,7 +2692,7 @@ async function runWorkerStagedAction({ binding, bindings, body, initialScope, st
     if (findCarAction(context.store, registered.actionType).execution !== 'staged') {
       throw new StoreError(503, 'UNAVAILABLE', 'StagedActionRegistrationInvalid');
     }
-    return validate(context, registered.actionType, input, false, true);
+    return validate(context, registered.actionType, input, 'registered');
   }
 
   try {
@@ -1735,12 +2707,14 @@ async function runWorkerStagedAction({ binding, bindings, body, initialScope, st
       const { context } = carView(ontology, scope);
       const prepared = transaction.prepareCommit(context, saved);
       try {
-        await writeback.commit(saved, prepared.edits, prepared.changes, prepared.linkEdits);
+        await writeback.commit(commitBasis(scope, saved, prepared.edits),
+          prepared.edits, prepared.changes, prepared.linkEdits, operationId,
+          historyWrite(scope, binding.actionType, historyActor, context.store.model), protectMedia(context.store, prepared.changes));
       } catch (failure) {
         if (failure instanceof StoreError && failure.errorName === 'OntologyWritebackRevisionConflict') continue;
         throw failure;
       }
-      const edits = editsResponse(prepared.changes, body.options?.returnEdits,
+      const edits = editsResponse(context.store.model, prepared.changes, body.options?.returnEdits,
         prepared.linkChanges.map(edit => wireCarLink(context.store.model, edit)));
       return reply(edits ? { ...output, edits } : output);
     }
@@ -1796,13 +2770,27 @@ function readCarObject(ontology, scope, url, pathParts, scenarioRid, body, princ
   return { ...result, totalCount: String(ordered.length), data: projectSnapshotRows(result.data, hit => wire(hit.row), materialize) };
 }
 
-function readCarObjectSet(ontology, scope, operation, body, pagination, materialize = false) {
-  const { context, sourceTable, sqlRow } = carView(ontology, scope);
+async function readCarObjectSet(ontology, scope, operation, body, pagination, materialize: boolean,
+  embed: QueryEmbedding, signal: AbortSignal) {
+  const { context, sourceTable, sqlRow, orderedBase } = carView(ontology, scope);
   const { store } = context;
   if (operation === 'loadLinksByType') {
     return loadBulkObjectLinks(store.model, store, body.objectSet.objectType, body.bulkLinks, pagination, context.followLink);
   }
   if (operation === 'searchObjects' || operation === 'aggregateObjects') validateSearchFields(store, body.objectSet);
+  const markings = scope.snapshot.propertyMarkings;
+  const pageFor = (result: Parameters<typeof loadObjectsPage>[1]) => loadObjectsPage(store.model, result, body, pagination, operation, materialize, markings && ((hit, property, element) => {
+    const column = sourceTable(hit.type).pkColumn;
+    const original = sqlRow(hit.row);
+    return column && original ? markings(hit.type, original[column], property, element) : undefined;
+  }), { maxBytes: MAX_CAR_PAGE_RESULT_BYTES, stream: true, verifiedFactBytes: scope.snapshot.packedFacts?.size });
+  if (!scope.observe && body.objectSet.type === 'base'
+      && (operation === 'loadObjects' || operation === 'loadObjectsMultipleObjectTypes' || operation === 'loadObjectsOrInterfaces')) {
+    const name = body.objectSet.objectType;
+    const hits = orderedBase(name, body.orderBy);
+    if (hits) return pageFor({ types: new Set([name]), hits });
+  }
+  await prepareTextNeighbors(body.objectSet, context, embed, signal);
   const result = evaluateObjectSet(body.objectSet, context);
   if (operation === 'countObjects') return { count: result.hits.length };
   if (operation === 'aggregate' || operation === 'aggregateObjects') return aggregate(result, store.model, body);
@@ -1818,12 +2806,7 @@ function readCarObjectSet(ontology, scope, operation, body, pagination, material
       select: Object.entries(store.model.objectTypes[typeName].properties)
         .filter(([name, property]) => !Object.hasOwn(derived, name) && property.dataType.type !== 'vector').map(([name]) => name) };
   }
-  const markings = scope.snapshot.propertyMarkings;
-  return loadObjectsPage(store.model, result, body, pagination, operation, materialize, markings && ((hit, property, element) => {
-    const column = sourceTable(hit.type).pkColumn;
-    const original = sqlRow(hit.row);
-    return column && original ? markings(hit.type, original[column], property, element) : undefined;
-  }));
+  return pageFor(result);
 }
 
 function queryTypeBranchOverlay(branch, snapshot, hasHostedQueries) {
@@ -1833,7 +2816,7 @@ function queryTypeBranchOverlay(branch, snapshot, hasHostedQueries) {
   return overlay;
 }
 
-function workerQueryTypeSources({ ontology, branch, snapshot, allFns, hostedQueries, builtInQueries }) {
+function workerQueryTypeSources({ ontology, branch, snapshot, allFns, hostedQueries, builtInQueries, allowsFunction }) {
   const main = isMainBranch(branch);
   const hosted = hostedQueries?.ontologyCatalog([ontology.rid, ontology.apiName], branch) ?? [];
   const overlay = queryTypeBranchOverlay(branch, snapshot, hosted.length > 0);
@@ -1844,9 +2827,10 @@ function workerQueryTypeSources({ ontology, branch, snapshot, allFns, hostedQuer
     return [{ ...definition, rid: definition.rid ?? `ri.function-registry.main.function.${definition.apiName}` }];
   }) : [];
   const sources = [
-    { entries: queryTypeEntries(hosted, hostedOntologyQueryType) },
-    { entries: main ? queryTypeEntries(builtInQueries, definition => ({ ...definition, typeReferences: definition.typeReferences ?? {} })) : [] },
-    { entries: queryTypeEntries(sql, definition => {
+    { entries: queryTypeEntries(hosted.filter(definition => allowsFunction(definition.rid)), hostedOntologyQueryType) },
+    { entries: main ? queryTypeEntries(builtInQueries.filter(definition => allowsFunction(definition.rid)),
+      definition => ({ ...definition, typeReferences: definition.typeReferences ?? {} })) : [] },
+    { entries: queryTypeEntries(sql.filter(definition => allowsFunction(definition.rid)), definition => {
       try {
         return ontologySqlFunctionMetadata(defineOntologySqlFunction(definition));
       } catch (failure) {
@@ -1859,7 +2843,7 @@ function workerQueryTypeSources({ ontology, branch, snapshot, allFns, hostedQuer
 }
 
 async function readCarQueryTypeCatalog({
-  route, url, request, readCapped, ontology, env, loadSnapshot, hostedQueries, builtInQueries, android, staged, scope,
+  route, url, request, readCapped, ontology, env, loadSnapshot, hostedQueries, builtInQueries, android, staged, scope, allowsFunction,
 }) {
   try {
     validateQueryTypeCatalogQuery(route, url);
@@ -1875,7 +2859,7 @@ async function readCarQueryTypeCatalog({
     const { snapshot, allFns } = await publishedSqlFunctionScope({
       env, loadSnapshot, branch, scopedSnapshot: staged ? () => staged.read() : undefined,
     });
-    const { sources } = workerQueryTypeSources({ ontology, branch, snapshot, allFns, hostedQueries, builtInQueries });
+    const { sources } = workerQueryTypeSources({ ontology, branch, snapshot, allFns, hostedQueries, builtInQueries, allowsFunction });
     return reply(readQueryTypeCatalog(sources, url, [...scope, snapshot?.basisCid], requests));
   } catch (failure) {
     if (failure instanceof SyntaxError) return error(400, 'INVALID_ARGUMENT', 'InvalidJsonBody');
@@ -1918,8 +2902,24 @@ async function readCarActionMetadata(ontology, cid, loadSnapshot, url, route, re
   }
 }
 
+function supportsLinkMetadataQuery(url: URL, linkName?: string) {
+  return supportsReadQuery(url, linkName ? ['branch'] : ['branch', 'pageSize', 'pageToken']);
+}
+
+function outgoingLinkMetadata<T extends { apiName: string }>(
+  url: URL, objectType: string, linkName: string | undefined, links: T[], scope: unknown[],
+) {
+  if (linkName) {
+    const definition = links.find(link => link.apiName === linkName);
+    return definition ? reply(definition) : error(404, 'NOT_FOUND', 'LinkTypeNotFound', {}, { objectType, linkType: linkName });
+  }
+  const size = url.searchParams.get('pageSize');
+  return reply(page(links.sort((a, b) => a.apiName.localeCompare(b.apiName)), size, url.searchParams.get('pageToken'),
+    [url.pathname, size, ...scope]));
+}
+
 async function readCarMetadata(ontology, cid, loadSnapshot, url, {
-  interfaceName, outgoing, linkName, objectTypes, objectName, fullObject, selected, loadQueries,
+  interfaceName, outgoing, linkName, objectTypes, objectName, fullObject, selected, loadQueries, fetchUserAgent,
 }) {
   const paginated = !loadQueries && (outgoing ? !linkName : !interfaceName && !objectName);
   const supported = selected ? ['branch'] : loadQueries ? ['branch', 'includeActionTypeFullMetadata', 'includeDatasources']
@@ -1927,6 +2927,11 @@ async function readCarMetadata(ontology, cid, loadSnapshot, url, {
   if (!supportsReadQuery(url, supported)) return unsupportedQuery();
   try {
     const branchName = url.searchParams.get('branch') ?? undefined;
+    const snapshotLinks = outgoing && objectName === ontologySnapshot.apiName;
+    if (snapshotLinks && isMainBranch(branchName)) {
+      if (!cid) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
+      return outgoingLinkMetadata(url, objectName, linkName, [parentSnapshotLink], [cid, branchName]);
+    }
     const snapshot = await loadApprovedCar(cid, loadSnapshot, branchName);
     const queryMetadata = loadQueries && await loadQueries(snapshot, branchName, selected?.queryTypes);
     const branch = queryMetadata ? queryMetadata.overlay : scenarioBranch(snapshot, branchName);
@@ -1937,18 +2942,27 @@ async function readCarMetadata(ontology, cid, loadSnapshot, url, {
       return reply(ontologyFullMetadata(metadata, model, interfaces, flags, {
         objects: { [ontologySnapshot.apiName]: snapshotTypeMetadata() },
         actions: !selected || isMainBranch(branchName) ? { [importCarAction.apiName]: importCarAction } : {},
-        queries: queryMetadata.queries,
+        queries: queryMetadata.queries, valueTypes: queryMetadata.valueTypes,
       }, selected));
     }
     if (objectName) {
+      if (snapshotLinks) {
+        return outgoingLinkMetadata(url, objectName, linkName, [parentSnapshotLink], [cid, branchName]);
+      }
       if (!Object.hasOwn(model.objectTypes, objectName)) {
         return error(404, 'NOT_FOUND', 'ObjectTypeNotFound', {}, { objectType: objectName });
       }
       const type = model.objectTypes[objectName];
-      return reply(fullObject ? fullMetadata(model, type, interfaces) : objectTypeV2(model, type));
+      if (outgoing) {
+        return outgoingLinkMetadata(url, objectName, linkName,
+          linksFrom(model, objectName).map(link => linkTypeSide(model, link)), [cid, branchName]);
+      }
+      return fullObject
+        ? reply(fullMetadata(model, type, interfaces, { fetchUserAgent }), 200, { vary: 'Fetch-User-Agent' })
+        : reply(objectTypeV2(model, type));
     }
     const scope = interfaceName ? requireInterface(interfaces, interfaceName) : undefined;
-    if (scope && !outgoing) return reply(interfaceMetadata(scope));
+    if (scope && !outgoing) return reply(runtimeInterfaceMetadata(scope, fetchUserAgent), 200, { vary: 'Fetch-User-Agent' });
     if (scope && linkName) return reply(requireInterfaceLink(scope, linkName));
     const size = url.searchParams.get('pageSize');
     const token = url.searchParams.get('pageToken');
@@ -2129,7 +3143,7 @@ function usesSnapshotMetadata(set, model, apiName) {
   }
 }
 
-async function handleExecuteOntologySql({ request, url, env, ontology, readCapped, loadSnapshot, openStore, now, subject }) {
+async function handleExecuteOntologySql({ request, url, env, ontology, readCapped, loadSnapshot, openStore, now, subject, requestClient }) {
   try {
     requireOntologySqlPreview(url.searchParams);
     let body;
@@ -2189,7 +3203,7 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
       const definitions = new Map();
       const fixedTables = new Map();
       const sets = workerTemporaryObjectSets(openStore, env.FOUNDRY_TEMPORARY_OBJECT_SET_KEY, readCapped, subject,
-        catalog?.model.rid ?? ontology.rid, now);
+        catalog?.model.rid ?? ontology.rid, now, requestClient);
       const cached = new Map();
       async function loadReference(rid) {
         if (!cached.has(rid)) {
@@ -2200,9 +3214,11 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
       }
       const metadataModel = snapshotModel(ontology);
       const metadataType = metadataModel.objectTypes[ontologySnapshot.apiName];
+      const usesSnapshot = catalog ? undefined : (set: Record<string, unknown>) =>
+        usesSnapshotMetadata(set, metadataModel, metadataType.apiName);
       for (const [name, definition] of sqlRequest.tableProviders) {
-        const resolved = await resolveObjectSetReferences(definition, loadReference, catalog ? undefined : metadataType.apiName);
-        if (!catalog && usesSnapshotMetadata(resolved, metadataModel, metadataType.apiName)) {
+        const resolved = await resolveObjectSetReferences(definition, loadReference, usesSnapshot);
+        if (usesSnapshot?.(resolved)) {
           const metadataSchema = evaluateObjectSet(resolved, {
             store: new OntologyStore(metadataModel), temporary: new Map(), validateFilterSchema: true,
           }).derivedProperties;
@@ -2231,14 +3247,16 @@ async function handleExecuteOntologySql({ request, url, env, ontology, readCappe
       }
     }
     if (scope) {
-      snapshot = {
-        ...snapshot,
-        tables: sqlRequest.dryRun ? ontologySqlSchemaTables(snapshot, scope.branch) : carTables(ontology, scope),
-      };
+      snapshot = withOntologySqlTables(snapshot,
+        sqlRequest.dryRun ? ontologySqlSchemaTables(snapshot, scope.branch) : carTables(ontology, scope));
     }
-    const arrow = executeFoundryOntologySql(snapshot, sqlRequest, WORKER_FOUNDRY_SQL_LIMITS, providers);
+    const arrow = executeFoundryOntologySql(snapshot, sqlRequest, WORKER_FOUNDRY_SQL_LIMITS, providers,
+      catalog || providers ? undefined : snapshot.stats.facts, env.YATAVERSE_SQL_EXTENSIONS === 'true');
     return new Response(arrow, {
-      headers: { 'content-type': ONTOLOGY_SQL_CONTENT_TYPE, 'cache-control': 'no-store' },
+      headers: {
+        'content-type': foundrySqlContentType(request.headers.get('accept'), ONTOLOGY_SQL_CONTENT_TYPE),
+        'cache-control': 'no-store', vary: 'Accept',
+      },
     });
   } catch (failure) {
     if (!(failure instanceof StoreError)) throw failure;
@@ -2261,6 +3279,7 @@ async function handleFoundrySqlRoute({
   now,
   snapshotReader,
   owner,
+  publicDatasetSql,
   sqlExecute,
   sqlStatus,
   sqlResults,
@@ -2268,12 +3287,16 @@ async function handleFoundrySqlRoute({
   fetchImpl,
   executionContext,
 }) {
+  validateSavedSqlQueryParams(url.searchParams, Boolean(sqlResults));
   const id = (sqlStatus ?? sqlResults ?? sqlCancel)?.[1];
   const asynchronous = sqlExecute ? env.FOUNDRY_SQL_ASYNC_ENABLED === 'true' : id && isAsyncSavedSqlId(id);
   const durable = asynchronous || (sqlExecute ? env.FOUNDRY_SQL_RESULT_KEY !== undefined : id && isDurableSavedSqlId(id));
   const storage = durable ? workerSavedSql(openStore, env.FOUNDRY_SQL_RESULT_KEY, readCapped, now) : undefined;
+  const configuredWait = env.FOUNDRY_SQL_RESULT_WAIT_MS !== undefined ? Number(env.FOUNDRY_SQL_RESULT_WAIT_MS) : undefined;
+  const waitMs = configuredWait !== undefined && Number.isSafeInteger(configuredWait) && configuredWait > 0 && configuredWait <= 60_000
+    ? configuredWait : undefined;
   const coordinator = asynchronous
-    ? savedSqlCoordinator(env.FOUNDRY_EXECUTION_COORDINATOR_URL, env.FOUNDRY_EXECUTION_COORDINATOR_KEY, fetchImpl, owner)
+    ? savedSqlCoordinator(env.FOUNDRY_EXECUTION_COORDINATOR_URL, env.FOUNDRY_EXECUTION_COORDINATOR_KEY, fetchImpl, owner, waitMs)
     : undefined;
 
   async function save(entry) {
@@ -2292,9 +3315,10 @@ async function handleFoundrySqlRoute({
 
   async function authorize(scope: SavedSqlScope) {
     if (scope.datasetInputs) {
-      await datasetResolver().authorize(scope.datasetInputs);
+      if (scope.datasetInputs.length) await datasetResolver().authorize(scope.datasetInputs);
       return;
     }
+    if (publicDatasetSql) return error(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
     const cid = approvedSnapshot(env, scope.basisCid);
     if (!cid) return error(403, 'PERMISSION_DENIED', 'ReadQueryInputsPermissionDenied');
     try {
@@ -2326,6 +3350,10 @@ async function handleFoundrySqlRoute({
     if (!body || typeof body.query !== 'string' || !body.query.trim()) {
       return error(400, 'INVALID_ARGUMENT', 'InvalidSqlQuery');
     }
+    if (publicDatasetSql && Object.keys(body).some(field => !['query', 'serializationFormat', 'fallbackBranchIds'].includes(field))) {
+      return error(400, 'INVALID_ARGUMENT', 'InvalidSqlQuery');
+    }
+    validateSavedSqlFallbackBranches(body.fallbackBranchIds);
     const serializationFormat = savedSqlFormat(body.serializationFormat);
     if (!serializationFormat) return error(400, 'INVALID_ARGUMENT', 'InvalidSerializationFormat');
     const dialect = body.dialect ?? 'palantir';
@@ -2335,7 +3363,11 @@ async function handleFoundrySqlRoute({
       catch (failure) {
         // Keep the established saved-query failure response when the SQL parser rejects the input.
         if (!(failure instanceof SqlError)) throw failure;
+        if (publicDatasetSql) return error(400, 'INVALID_ARGUMENT', 'QueryParseError', {}, { errorMessage: failure.message });
       }
+    }
+    if (publicDatasetSql && (ast.explain || ast.declares?.length)) {
+      return error(400, 'INVALID_ARGUMENT', 'QueryParseError', {}, { errorMessage: 'Dataset queries require SELECT' });
     }
     const references = ast ? datasetSqlReferences(ast) : [];
     let snapshot;
@@ -2348,6 +3380,10 @@ async function handleFoundrySqlRoute({
       const data = await datasetResolver().resolve(references, body.fallbackBranchIds);
       snapshot = data.snapshot;
       scope = { basisCid: snapshot.basisCid, datasetInputs: data.datasetInputs };
+    } else if (publicDatasetSql) {
+      // A source-free SELECT has no Dataset or Ontology view to load.
+      snapshot = buildOntologySnapshot({ id: 'foundry-sql-without-inputs' });
+      scope = { basisCid: snapshot.basisCid, datasetInputs: [] };
     } else {
       const cid = approvedSnapshot(env, body.basisCid ?? env.FOUNDRY_SNAPSHOT_CID);
       if (!cid) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
@@ -2367,6 +3403,7 @@ async function handleFoundrySqlRoute({
       const res = executeSql(snapshot, body.query, {
         dialect,
         preserveBigInt: true,
+        describeResult: dialect === 'palantir',
         parameters: body.parameters,
         objectSets: body.objectSets,
         branch: restricted ? undefined : body.branch,
@@ -2402,7 +3439,7 @@ async function handleFoundrySqlRoute({
         catch { /* The coordinator provides a terminal timeout if this request cannot commit. */ }
       };
       executionContext.waitUntil(background());
-      return reply({ queryId, type: 'running', status: { type: 'running', queryId } });
+      return reply(savedSqlStatusBody(queryId, 'running'));
     }
 
     const queryId = (storage ? 'ysq1-' : '') + crypto.randomUUID();
@@ -2410,7 +3447,7 @@ async function handleFoundrySqlRoute({
       const res = execute();
       await save({ ...res, queryId });
       return reply({
-        queryId, type: 'succeeded', status: { type: 'succeeded', queryId },
+        ...savedSqlStatusBody(queryId, 'succeeded'),
         columns: res.columns, rowCount: res.rowCount, basisCid: res.basisCid,
       });
     } catch (err) {
@@ -2420,8 +3457,8 @@ async function handleFoundrySqlRoute({
         columns: [], rows: [], rowCount: 0, errorMessage: err.message,
       });
       return reply({
-        queryId, type: 'failed', status: { type: 'failed', errorMessage: err.message },
-        errorMessage: err.message, errorCode: 'INVALID_ARGUMENT', errorName: err.code,
+        ...savedSqlStatusBody(queryId, 'failed', err.message),
+        errorCode: 'INVALID_ARGUMENT', errorName: err.code,
         errorInstanceId: crypto.randomUUID(), parameters: {},
       }, 400);
     }
@@ -2434,8 +3471,7 @@ async function handleFoundrySqlRoute({
     if (refusal) return refusal;
     if (sqlStatus) {
       const { outcome } = current;
-      const status = outcome.type === 'failed' ? { type: 'failed', errorMessage: outcome.errorMessage } : { type: outcome.type, queryId: id };
-      return reply({ ...status, queryId: id, status });
+      return reply(savedSqlStatusBody(id, outcome.type, outcome.type === 'failed' ? outcome.errorMessage : undefined));
     }
     if (sqlCancel) {
       await coordinator.cancel(id);
@@ -2444,12 +3480,9 @@ async function handleFoundrySqlRoute({
     const waited = await coordinator.wait(id, current, request.signal);
     const denied = waited === current ? undefined : await authorize(waited.scope);
     if (denied) return denied;
-    if (waited.outcome.type === 'running') return error(400, 'INVALID_ARGUMENT', 'QueryRunning');
-    if (waited.outcome.type === 'canceled') return error(400, 'INVALID_ARGUMENT', 'QueryCanceled');
-    if (waited.outcome.type === 'failed') {
-      const { errorMessage } = waited.outcome;
-      return error(500, 'INTERNAL', 'QueryFailed', {}, { errorMessage });
-    }
+    if (waited.outcome.type === 'running') throw savedSqlRunningResultsError();
+    if (waited.outcome.type === 'canceled') throw savedSqlCanceledResultsError();
+    if (waited.outcome.type === 'failed') throw savedSqlFailedResultsError(waited.outcome.errorMessage);
   }
 
   const entry = storage ? await storage.get(id, owner) : sqlQueryCache.get(id);
@@ -2457,25 +3490,19 @@ async function handleFoundrySqlRoute({
   const refusal = await authorize(entry);
   if (refusal) return refusal;
   if (sqlStatus) {
-    return reply({
-      queryId: id, type: entry.status, status: entry.status === 'failed'
-        ? { type: 'failed', errorMessage: entry.errorMessage }
-        : { type: entry.status, queryId: id },
-    });
+    return reply(savedSqlStatusBody(id, entry.status, entry.errorMessage));
   }
   if (sqlCancel) return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
-  if (entry.status === 'canceled') return error(400, 'INVALID_ARGUMENT', 'SqlQueryCanceled');
-  if (entry.status === 'failed') {
-    return reply({
-      queryId: id, type: 'failed', status: { type: 'failed', errorMessage: entry.errorMessage },
-      errorMessage: entry.errorMessage,
-    }, 400);
-  }
+  if (entry.status === 'canceled') throw savedSqlCanceledResultsError();
+  if (entry.status === 'failed') throw savedSqlFailedResultsError(entry.errorMessage);
   if (url.searchParams.get('format') !== 'json') {
     const { bytes, contentType } = entry.result
       ? { bytes: base64url.decode(entry.result.base64), contentType: entry.result.contentType }
       : serializeSavedSql(entry.serializationFormat, entry);
-    return new Response(bytes, { headers: { 'content-type': contentType, 'cache-control': 'no-store' } });
+    return new Response(bytes, { headers: {
+      'content-type': foundrySqlContentType(request.headers.get('accept'), contentType),
+      'cache-control': 'no-store', vary: 'Accept',
+    } });
   }
   const rows = sqlJsonRows(entry.rows);
   return reply({ queryId: id, columns: entry.columns, rows, data: rows, rowCount: entry.rowCount, basisCid: entry.basisCid });
@@ -2522,7 +3549,8 @@ function selectPublishedSqlFunction(definitions, name, requested: string | Ontol
     ?? (version === undefined ? definitions.find(definition => definition?.apiName === name) : undefined);
 }
 
-async function handlePublishedSqlFunction({ request, env, readCapped, loadSnapshot, functionName, isMetadata, version = undefined, scopedSnapshot = undefined, streaming = undefined }) {
+async function handlePublishedSqlFunction({ request, env, readCapped, loadSnapshot, functionName, functionRid = undefined, isMetadata, allowsFunction,
+  version = undefined, scopedSnapshot = undefined, streaming = undefined }) {
   let scope;
   try {
     scope = await publishedSqlFunctionScope({ env, loadSnapshot, scopedSnapshot });
@@ -2531,9 +3559,11 @@ async function handlePublishedSqlFunction({ request, env, readCapped, loadSnapsh
     return snapshotError(failure);
   }
   const { allFns, snapshot, visible } = scope;
-  const rawFn = selectPublishedSqlFunction(allFns, functionName, version, streaming);
+  const candidates = functionRid ? functionVersionsByRid(allFns, functionRid) : allFns;
+  const rawFn = selectPublishedSqlFunction(candidates, functionRid ? candidates[0]?.apiName : functionName, version, streaming);
   if (!rawFn) return null;
   const fnDef = publishedSqlDefinition(rawFn);
+  if ((functionRid && functionRid !== fnDef.rid) || !allowsFunction(fnDef.rid)) return null;
   if (isMetadata) return reply(ontologySqlFunctionMetadata(fnDef));
   if (!snapshot) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
   let body = {};

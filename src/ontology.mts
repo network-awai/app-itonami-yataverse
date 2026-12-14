@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
+import { cipherChannel, validCipherChannel } from './osdk/cipher-text.mts';
 // Pure IPLD / DAG-CBOR ontology snapshot store, vocabulary/provenance registry,
 // fail-closed JSON-LD/RDF quad ingestion, and relational projection.
 //
@@ -10,12 +13,16 @@
 
 import { isDatasetFilePath } from './foundry-dataset-reference.mts';
 import { normalizeDatasetTables } from './foundry-dataset-tables.mts';
+import { withModifiers } from './osdk/property-modifiers.mts';
 import { declaredColumnTypes, parseOntologyType } from './ontology-sql-types.mts';
-import { cidFor, cidToBytes, cidFromBytes, parseCid, CODEC_DAG_CBOR, SHA2_256 } from './cid.mts';
-import { encodeDagCbor, decodeDagCborWithLinks } from './dag-cbor.mts';
+import { parseInt64 } from './ontology-sql-int64.mts';
+import { cidFor, cidForDigest, cidToBytes, cidFromBytes, parseCid, verifyBlock, CODEC_DAG_CBOR, SHA2_256 } from './cid.mts';
+import { encodeDagCbor, encodeDagCborChunks, decodeDagCbor, decodeDagCborWithLinks, decodeDagCborChunks, DagCborError, type ArrayVisitor } from './dag-cbor.mts';
 import { verifyWritableBlock } from './block.mts';
 import { encodeCarV1, parseCar, CarError } from './car.mts';
 import { linksOf, linksFromDagCborRaw } from './dag.mts';
+import { carCatalog, validateSharedBindings } from './osdk/car-shared-properties.mts';
+import { inheritedMembers, registryInterfaces } from './osdk/interface-inheritance.mts';
 import { validateCarActionTypes } from './osdk/car-action-types.mts';
 import { attachmentCardinality, attachmentReferences, isAttachmentRid } from './osdk/attachment-values.mts';
 import { isMediaRid, isMediaType, mediaItemKey, referencedMediaItem } from './osdk/media-references.mts';
@@ -220,6 +227,32 @@ function normalizeObjectType(raw) {
     })
     : [];
   const out = { id, name, attributes: attrs, key };
+  if (raw.titleProperty !== undefined) {
+    const titleProperty = normalizeKeyword(raw.titleProperty);
+    if (!titleProperty || (!Object.hasOwn(attrs, titleProperty) && !key.includes(titleProperty))) {
+      bad('invalid-title-property', id);
+    }
+    Object.assign(out, { titleProperty });
+  }
+  if (raw.defaultCipherChannelRids !== undefined) {
+    const channels = raw.defaultCipherChannelRids;
+    if (!channels || typeof channels !== 'object' || Array.isArray(channels)) bad('invalid-cipher-channels', id);
+    for (const [name, channel] of Object.entries(channels)) {
+      if (!Object.hasOwn(attrs, name) || key.includes(name) || parseOntologyType(attrs[name]).type !== 'cipherText'
+          || !validCipherChannel(channel)) bad('invalid-cipher-channel', id + '.' + name);
+    }
+    Object.assign(out, { defaultCipherChannelRids: channels });
+  }
+  if (raw.propertyModifiers !== undefined) {
+    const configs = raw.propertyModifiers;
+    if (!configs || typeof configs !== 'object' || Array.isArray(configs)) bad('invalid-property-modifiers', id);
+    for (const [name, config] of Object.entries(configs)) {
+      if (!Object.hasOwn(attrs, name) || key.includes(name)) bad('invalid-property-modifiers', id + '.' + name);
+      try { withModifiers(parseOntologyType(attrs[name]), config); }
+      catch { bad('invalid-property-modifiers', id + '.' + name); }
+    }
+    Object.assign(out, { propertyModifiers: configs });
+  }
   if (raw.rid !== undefined && raw.rid !== null) {
     if (typeof raw.rid !== 'string' || !IDENTIFIER_128_RE.test(raw.rid.trim())) {
       bad('invalid-object-type-rid', String(raw.rid));
@@ -235,6 +268,9 @@ function normalizeObjectType(raw) {
       return item.trim();
     });
     if (impls.length > 0) out.implements = impls;
+  }
+  if (raw.sharedPropertyTypeMapping !== undefined) {
+    Object.assign(out, { sharedPropertyTypeMapping: raw.sharedPropertyTypeMapping });
   }
   if (raw.propertyMapping !== undefined && raw.propertyMapping !== null) {
     if (typeof raw.propertyMapping !== 'object' || Array.isArray(raw.propertyMapping)) {
@@ -377,6 +413,12 @@ function normalizeInterface(raw) {
     }
   }
   const out = { id, name, properties: props };
+  if (raw.sharedProperties !== undefined) Object.assign(out, { sharedProperties: raw.sharedProperties });
+  if (raw.extendsInterfaces !== undefined) {
+    if (!Array.isArray(raw.extendsInterfaces) || raw.extendsInterfaces.some((parent: unknown) =>
+      typeof parent !== 'string' || !IDENTIFIER_128_RE.test(parent))) bad('invalid-interface-inheritance', id);
+    if (raw.extendsInterfaces.length) Object.assign(out, { extendsInterfaces: [...raw.extendsInterfaces] });
+  }
   if (raw.rid !== undefined && raw.rid !== null) {
     if (typeof raw.rid !== 'string' || !IDENTIFIER_128_RE.test(raw.rid.trim())) {
       bad('invalid-interface-rid', String(raw.rid));
@@ -451,7 +493,8 @@ function validateInterfaceLinks(typeMap, interfaceMap, relationMap) {
           if (targets?.size !== 1) bad('invalid-interface-link-mapping', `${type.id}.${key}.${apiName} -> ${name}`);
           const [linkedType] = targets;
           const matches = target.type === 'objectTypeApiName' ? linkedType === target.apiName
-            : typeMap.get(linkedType).implements?.some(id => interfaces.get(id) === interfaceMap.get(target.apiName));
+            : interfaceMap.get(target.apiName)?.implementingTypes?.includes(linkedType)
+              || typeMap.get(linkedType).implements?.some(id => interfaces.get(id) === interfaceMap.get(target.apiName));
           if (!matches) bad('invalid-interface-link-mapping', `${type.id}.${key}.${apiName} -> ${name}`);
         }
       }
@@ -489,6 +532,7 @@ export function createRegistry({
   connectors = [],
   relations = [],
   interfaces = [],
+  sharedPropertyTypes = undefined,
   actionTypes = undefined,
   includeDefaults = true,
 } = {}) {
@@ -527,10 +571,28 @@ export function createRegistry({
     const ni = normalizeInterface(iface);
     interfaceMap.set(ni.id, ni);
   }
-  validateInterfaceLinks(typeMap, interfaceMap, relationMap);
+  // Keep direct declarations in the CAR. Validation and projection must see
+  // the same resolved fields and implementations as the OSDK server.
+  let effective = interfaceMap;
+  if ([...interfaceMap.values()].some(item => item.extendsInterfaces || item.sharedProperties)) {
+    try {
+      const declarations = registryInterfaces({ objectTypes: [...typeMap.values()], interfaces: [...interfaceMap.values()] });
+      effective = new Map(inheritedMembers(declarations).map(item => [item.id, item]));
+    } catch (failure) {
+      bad('invalid-interface-inheritance', failure instanceof Error ? failure.message : String(failure));
+    }
+  }
+  let shared;
+  try {
+    shared = carCatalog(sharedPropertyTypes);
+    validateSharedBindings(shared, typeMap.values(), effective.values());
+  } catch (failure) {
+    bad('invalid-shared-properties', failure instanceof Error ? failure.message : String(failure));
+  }
+  validateInterfaceLinks(typeMap, effective, relationMap);
   let actions;
   try {
-    actions = validateCarActionTypes(actionTypes, typeMap, relationMap);
+    actions = validateCarActionTypes(actionTypes, typeMap, relationMap, effective);
   } catch (failure) {
     bad('invalid-action-types', failure.message);
   }
@@ -540,6 +602,7 @@ export function createRegistry({
     objectTypes: [...typeMap.values()].sort((a, b) => compareCodeUnits(a.id, b.id)),
     connectors: [...connectorMap.values()].sort((a, b) => compareCodeUnits(a.id, b.id)),
     relations: [...relationMap.values()].sort((a, b) => compareCodeUnits(a.rid, b.rid)),
+    ...(shared && Object.keys(shared).length ? { sharedPropertyTypes: shared } : {}),
     interfaces: [...interfaceMap.values()].sort((a, b) => compareCodeUnits(a.id, b.id)),
     ...(Object.keys(actions).length ? { actionTypes: actions } : {}),
     objectTypesById: typeMap,
@@ -969,7 +1032,7 @@ function expandIri(value, ctx, { vocab = false, depth = 0, seen = null } = {}) {
  * Ingest a JSON-LD document into canonical RDF quads.
  * Remote `@context` URLs are refused unless explicitly supplied in `pinnedContexts`.
  */
-export function ingestJsonLd(input, { pinnedContexts = {}, defaultGraph = null, maxQuads = DEFAULT_LIMITS.maxQuads } = {}) {
+export function ingestJsonLd(input, { pinnedContexts = {}, defaultGraph = null, maxQuads = Number(DEFAULT_LIMITS.maxQuads) } = {}) {
   let doc = input;
   if (typeof input === 'string') {
     try { doc = JSON.parse(input); }
@@ -1145,14 +1208,103 @@ function dedupeAndSortQuads(quads) {
   return [...seen.entries()].sort((a, b) => compareCodeUnits(a[0], b[0])).map(([, q]) => q);
 }
 
+type Quad = ReturnType<typeof normalizeQuad>;
+type QuadSequence = Iterable<Quad> & { readonly length: number };
+
+// All rows projected from a fact share one subject. Keep one descriptor per
+// input, then sort and deduplicate only the rows whose key ranges overlap.
+// Count first for the canonical CBOR array header, then replay into the encoder.
+function orderedQuadSource(facts: object[], explicit: Quad[], baseIri: string, maximum: number): QuadSequence {
+  type Source = { prefix: string; ordinal: number } & ({ fact: object } | { quad: Quad });
+  const sources: Source[] = [];
+  for (const fact of facts) {
+    const subject = iriTerm(factSubjectIri(normalizeFactKeys(fact), baseIri));
+    sources.push({ prefix: rdfTermKey(subject) + '|', ordinal: sources.length, fact });
+  }
+  for (const quad of explicit) {
+    sources.push({ prefix: rdfTermKey(quad.subject) + '|', ordinal: sources.length, quad });
+  }
+  sources.sort((a, b) => compareCodeUnits(a.prefix, b.prefix));
+
+  function* rows(): Generator<Quad> {
+    for (let start = 0; start < sources.length;) {
+      const first = sources[start];
+      let end = start + 1;
+      // The existing key format permits '|' in an IRI. Include all nested
+      // prefixes and restore input order so the first equal key still wins.
+      while (end < sources.length && sources[end].prefix.startsWith(first.prefix)) end++;
+      const group = end === start + 1 ? [first] : sources.slice(start, end).sort((a, b) => a.ordinal - b.ordinal);
+      function* project() {
+        for (const source of group) {
+          if ('fact' in source) yield* factToQuads(source.fact, { baseIri });
+          else yield source.quad;
+        }
+      }
+      yield* dedupeAndSortQuads(project());
+      start = end;
+    }
+  }
+
+  let length = 0;
+  for (const _ of rows()) {
+    if (++length > maximum) bad('limit-exceeded', `maxQuads (${maximum})`);
+  }
+  return { length, [Symbol.iterator]: rows };
+}
+
 export function attachProvenance(row, sources, jurisdictions) {
+  return bindRowProvenance(row, Object.freeze({ sources, jurisdictions }));
+}
+
+function bindRowProvenance<T>(row: T, provenance: object): T {
   Object.defineProperty(row, ROW_PROVENANCE, {
-    value: Object.freeze({ sources, jurisdictions }),
+    value: provenance,
     enumerable: false,
     configurable: false,
     writable: false,
   });
   return row;
+}
+
+type Origin = string | null;
+
+function singleOrigin(source: Origin, jurisdiction: Origin) {
+  return Object.freeze({
+    src: source, jur: jurisdiction,
+    provenance: Object.freeze({
+      sources: Object.freeze([source]),
+      jurisdictions: Object.freeze([jurisdiction]),
+    }),
+  });
+}
+
+// Capture the identity and permission inputs during projection. Construct the
+// lookup only if a caller asks for RDF. Re-reading a mutable fact or table on
+// first use could associate a subject with a different connector or jurisdiction.
+function deferredOrigins() {
+  const subjects: string[] = [];
+  const origins: ReturnType<typeof singleOrigin>[] = [];
+  let last: ReturnType<typeof singleOrigin> | undefined;
+  return {
+    capture(subject: string, src: Origin, jur: Origin) {
+      if (!last || last.src !== src || last.jur !== jur) {
+        last = singleOrigin(src, jur);
+      }
+      // Last fact wins for a shared subject, exactly as in the eager Map.
+      if (subjects.length && subjects[subjects.length - 1] === subject) {
+        origins[origins.length - 1] = last;
+      } else {
+        subjects.push(subject);
+        origins.push(last);
+      }
+      return last.provenance;
+    },
+    index() {
+      const bySubject = new Map<string, ReturnType<typeof singleOrigin>>();
+      for (let i = 0; i < subjects.length; i++) bySubject.set(subjects[i], origins[i]);
+      return bySubject;
+    },
+  };
 }
 
 function buildColumnMap(rows, seedColumns = []) {
@@ -1182,9 +1334,21 @@ function buildColumnMap(rows, seedColumns = []) {
  * Bounds materialized join rows via `maxJoinedRows` and tags every data/quad/join row with
  * non-enumerable `ROW_PROVENANCE` so visibility policies stay fail-closed across every table.
  */
-export function projectTables(
-  snapshot,
-  { maxJoinedRows = DEFAULT_LIMITS.maxJoinedRows, derivedEvaluator = registeredDerivedEvaluator, requireVisibleLinkEndpoints = false } = {},
+type ProjectionOptions = {
+  maxJoinedRows?: number;
+  derivedEvaluator?: typeof registeredDerivedEvaluator;
+  requireVisibleLinkEndpoints?: boolean;
+  deferQuadRows?: boolean;
+};
+
+export function projectTables(snapshot, options: ProjectionOptions = {}) {
+  return projectVerifiedTables(snapshot, options);
+}
+
+function projectVerifiedTables(
+  snapshot: any,
+  { maxJoinedRows = Number(DEFAULT_LIMITS.maxJoinedRows), derivedEvaluator = registeredDerivedEvaluator, requireVisibleLinkEndpoints = false, deferQuadRows = false } = {},
+  source?: Pick<ReturnType<typeof packedFactSource>, 'scan' | 'bind'>,
 ) {
   const tables = new Map();
   const addTable = (
@@ -1227,7 +1391,8 @@ export function projectTables(
   const factsByType = new Map();
   const typeMeta = new Map();
   const typeDefsById = new Map();
-  const subjectProvenance = new Map();
+  const deferred = deferQuadRows ? deferredOrigins() : null;
+  const subjectProvenance = new Map<string, { src: Origin; jur: Origin }>();
   for (const t of snapshot.registry.objectTypes) {
     factsByType.set(t.id, []);
     typeDefsById.set(t.id, t);
@@ -1254,17 +1419,17 @@ export function projectTables(
       seenCols,
     });
   }
-  const allFactRows = [];
+  const allFactRows: Record<string, unknown>[] = [];
   const allFactCols = new Map();
   const allFactSeen = new Set();
   for (const c of STANDARD_FACT_COLS) { allFactSeen.add(c); allFactCols.set(c.toLowerCase(), c); }
 
-  for (const f of snapshot.facts) {
+  function appendFact(f: any) {
     const src = normalizeKeyword(f['ontology/source']) ?? null;
     const jur = f.jurisdiction !== undefined && f.jurisdiction !== null
       ? (normalizeKeyword(String(f.jurisdiction)) ?? String(f.jurisdiction))
       : null;
-    subjectProvenance.set(factSubjectIri(f, baseIri), { src, jur });
+    const subject = factSubjectIri(f, baseIri);
 
     const row = {
       id: f.id,
@@ -1289,7 +1454,13 @@ export function projectTables(
       if (k === 'id' || PROVENANCE_KEYS.has(k)) continue;
       const col = k.replace(/[./-]/g, '_');
       assertSafeKey(col, 'projected-column');
-      row[col] = v;
+      // Stable primary keys and provenance remain directly available.
+      // Read large text fields from the authenticated row on demand.
+      if (source && typeof v === 'string' && v.length >= 128 && col !== meta.pkColumn && !Object.hasOwn(row, col)) {
+        source.bind(row, col, k);
+      } else {
+        row[col] = v;
+      }
       if (!meta.seenCols.has(col)) {
         meta.seenCols.add(col);
         const lower = col.toLowerCase();
@@ -1301,7 +1472,12 @@ export function projectTables(
         if (!allFactCols.has(lower)) allFactCols.set(lower, col);
       }
     }
-    attachProvenance(row, [src], [jur]);
+    if (deferred) {
+      bindRowProvenance(row, deferred.capture(subject, src, jur));
+    } else {
+      subjectProvenance.set(subject, { src, jur });
+      attachProvenance(row, [src], [jur]);
+    }
     allFactRows.push(row);
     const list = factsByType.get(typeId) ?? [];
     list.push(row);
@@ -1320,6 +1496,9 @@ export function projectTables(
       }
     }
   }
+
+  if (source) source.scan(appendFact);
+  else for (const fact of snapshot.facts) appendFact(fact);
 
   // Evaluate declared derivedProperties on each object type when evaluator is available
   for (const [typeId, rows] of factsByType.entries()) {
@@ -1415,7 +1594,7 @@ export function projectTables(
         };
         const sRow = lookupRow(sourceTable, sourcePk);
         const tRow = lookupRow(targetTable, targetPk);
-        if (requireVisibleLinkEndpoints && (!sRow || !tRow)) continue;
+        if ((requireVisibleLinkEndpoints || rel.requireVisibleLinkEndpoints) && (!sRow || !tRow)) continue;
         const sources = [];
         const jurisdictions = [];
         if (sRow?.[ROW_PROVENANCE]) {
@@ -1456,13 +1635,13 @@ export function projectTables(
 
   // Project Interfaces (union of all implementing object types projected onto shared interface properties)
   const interfaces = Array.isArray(snapshot.registry.interfaces) ? snapshot.registry.interfaces : [];
-  for (const iface of interfaces) {
+  const projected = inheritedMembers(registryInterfaces({ interfaces, objectTypes: snapshot.registry.objectTypes }));
+  for (const iface of projected) {
     const propNames = Object.keys(iface.properties ?? {});
     const ifaceRows = [];
     for (const t of snapshot.registry.objectTypes) {
-      const impls = t.implements ?? [];
-      if (!impls.includes(iface.id) && (!iface.rid || !impls.includes(iface.rid))) continue;
-      const mapping = t.propertyMapping?.[iface.id] ?? (iface.rid ? t.propertyMapping?.[iface.rid] : null) ?? null;
+      if (!iface.implementingTypes?.includes(t.id)) continue;
+      const mapping = iface.propertyMapping?.[t.id];
       const srcRows = factsByType.get(t.id) ?? [];
       for (let i = 0; i < srcRows.length; i++) {
         const sRow = srcRows[i];
@@ -1502,20 +1681,32 @@ export function projectTables(
 
   addTable('ontology_facts', allFactRows, { columnMap: allFactCols, tableKind: 'dataset' });
   const quadSeedCols = ['subject', 'subject_type', 'predicate', 'object', 'object_type', 'datatype', 'language', 'graph'];
-  addTable('ontology_quads', snapshot.quads.map((q) => {
-    const prov = subjectProvenance.get(q.subject.value);
-    const row = {
-      subject: q.subject.value,
-      subject_type: q.subject.rdfType,
-      predicate: q.predicate.value,
-      object: q.object.value,
-      object_type: q.object.rdfType,
-      datatype: q.object.datatype ?? null,
-      language: q.object.language ?? null,
-      graph: q.graph?.value ?? null,
-    };
-    return attachProvenance(row, [prov?.src ?? null], [prov?.jur ?? null]);
-  }), { columnMap: buildColumnMap([], quadSeedCols), tableKind: 'dataset' });
+  const quadRows = () => {
+    const bySubject = deferred?.index() ?? subjectProvenance;
+    // Private views replay only granted terms, without a second full array.
+    type Term = { value: string; rdfType: string; datatype?: string; language?: string };
+    const terms: Iterable<{
+      subject: Term; predicate: Term; object: Omit<Term, 'value'> & { value: unknown }; graph?: Term;
+    }> = snapshot.quads;
+    return Array.from(terms, q => {
+      const prov = bySubject.get(q.subject.value);
+      const row = {
+        subject: q.subject.value,
+        subject_type: q.subject.rdfType,
+        predicate: q.predicate.value,
+        object: q.object.value,
+        object_type: q.object.rdfType,
+        datatype: q.object.datatype ?? null,
+        language: q.object.language ?? null,
+        graph: q.graph?.value ?? null,
+      };
+      return attachProvenance(row, [prov?.src ?? null], [prov?.jur ?? null]);
+    });
+  };
+  const quadTable = addTable('ontology_quads', deferQuadRows ? [] : quadRows(), {
+    columnMap: buildColumnMap([], quadSeedCols), tableKind: 'dataset',
+  });
+  if (deferQuadRows) defineLazyValue(quadTable, 'rows', quadRows);
   addTable('ontology_types', snapshot.registry.objectTypes.map((t) => ({
     id: t.id,
     name: t.name,
@@ -1608,7 +1799,15 @@ export function projectTables(
 /** Apply an overlay to facts and schema before projecting derived values or tables. */
 export function applyOntologyOverlay(snapshot, overlay) {
   if (!overlay || typeof overlay !== 'object') return snapshot;
-  const facts = snapshot.facts.map((f) => ({ ...f }));
+  const source = lazySource(snapshot);
+  // Each edit acts independently on every matching row. Remember where
+  // created rows enter the sequence so earlier deletes cannot touch them.
+  const created: { fact: Record<string, unknown>; start: number }[] = [];
+  const changes: {
+    typeId: string; pkCol: string | null; targetPk: unknown; targetId: unknown;
+    fields?: [string, unknown][];
+  }[] = [];
+  const targets = new Map<string, { pkCol: string | null; keys: Set<string> }>();
   const registry = snapshot.registry;
 
   const findTypeDef = (objectType) => {
@@ -1672,32 +1871,62 @@ export function applyOntologyOverlay(snapshot, overlay) {
       const idVal = clean.id ?? edit.id ?? (pkCol && clean[pkCol] !== undefined ? String(clean[pkCol]) : `overlay-${++synthCounter}`);
       const connId = normalizeKeyword(clean.connectorId ?? clean['ontology/source']) ?? defaultConnectorFor(typeId) ?? 'overlay';
       delete clean.connectorId;
-      facts.push({
+      created.push({ start: changes.length, fact: {
         ...clean,
         id: pkCol === 'id' ? idVal : String(idVal),
         'ontology/type': typeId,
         'ontology/source': connId,
-      });
-    } else if (rawKind === 'modify' || rawKind === 'modifyobject' || rawKind === 'update') {
-      const props = edit.properties ?? edit.values ?? {};
-      const targetPk = edit.primaryKey ?? (pkCol ? props[pkCol] : undefined);
-      const targetId = edit.id;
-      for (let i = 0; i < facts.length; i++) {
-        if (matchFact(facts[i], typeId, pkCol, targetPk, targetId)) {
-          for (const [k, v] of Object.entries(props)) {
-            assertSafeKey(k, 'overlay.modify');
-            if (v !== undefined) facts[i][k] = v;
-          }
-        }
+      } });
+      continue;
+    }
+    const modify = rawKind === 'modify' || rawKind === 'modifyobject' || rawKind === 'update';
+    if (!modify && rawKind !== 'delete' && rawKind !== 'deleteobject' && rawKind !== 'remove') continue;
+    const props = edit.properties ?? edit.values ?? {};
+    const targetPk = modify ? edit.primaryKey ?? (pkCol ? props[pkCol] : undefined) : edit.primaryKey;
+    const targetId = edit.id;
+    if (targetPk == null && targetId == null) continue;
+    const target = targets.get(typeId) ?? { pkCol, keys: new Set<string>() };
+    target.keys.add(String(targetPk ?? targetId));
+    targets.set(typeId, target);
+    const fields = modify ? Object.entries(props) : undefined;
+    if (fields) for (const [key] of fields) assertSafeKey(key, 'overlay.modify');
+    changes.push({ typeId, pkCol, targetPk, targetId, fields });
+  }
+
+  function replay(entry: ReplayRow, start: number): ReplayRow | undefined {
+    const { fact } = entry;
+    const target = targets.get(fact['ontology/type']);
+    // Fast rejection only. After the first match the identity can change,
+    // so compare subsequent edits against the updated row in input order.
+    if (!target || (!target.keys.has(String(fact.id))
+      && !(target.pkCol && target.keys.has(String(fact[target.pkCol]))))) return entry;
+    let row = fact;
+    for (let i = start; i < changes.length; i++) {
+      const { typeId, pkCol, targetPk, targetId, fields } = changes[i];
+      if (!matchFact(row, typeId, pkCol, targetPk, targetId)) continue;
+      if (!fields) return undefined;
+      if (row === fact) row = { ...fact };
+      for (const [key, value] of fields) if (value !== undefined) row[key] = value;
+    }
+    // A modified row no longer corresponds to the original stored columns.
+    return row === fact ? entry : { fact: row };
+  }
+
+  function* rows(): Generator<ReplayRow> {
+    if (source) {
+      for (const entry of source.rows()) {
+        const result = replay(entry, 0);
+        if (result) yield result;
       }
-    } else if (rawKind === 'delete' || rawKind === 'deleteobject' || rawKind === 'remove') {
-      const targetPk = edit.primaryKey;
-      const targetId = edit.id;
-      for (let i = facts.length - 1; i >= 0; i--) {
-        if (matchFact(facts[i], typeId, pkCol, targetPk, targetId)) {
-          facts.splice(i, 1);
-        }
+    } else {
+      for (const fact of snapshot.facts) {
+        const result = replay({ fact: { ...fact } }, 0);
+        if (result) yield result;
       }
+    }
+    for (const { fact, start } of created) {
+      const result = replay({ fact: { ...fact } }, start);
+      if (result) yield result;
     }
   }
 
@@ -1709,7 +1938,16 @@ export function applyOntologyOverlay(snapshot, overlay) {
     };
   }
 
-  return { ...snapshot, registry: overlaidRegistry, facts };
+  const materialize = () => Array.from(rows(), entry => entry.fact);
+  if (!source) return { ...snapshot, registry: overlaidRegistry, facts: materialize() };
+
+  // Do not invoke the original facts and RDF getters just to copy metadata.
+  const { facts: _facts, registry: _registry, quads, ...metadata } = Object.getOwnPropertyDescriptors(snapshot);
+  const result = Object.defineProperties({ registry: overlaidRegistry }, metadata);
+  if (quads.get) defineLazyValue(result, 'quads', quads.get);
+  else Object.defineProperty(result, 'quads', quads);
+  defineLazyFacts(result, materialize, rows, source.bind);
+  return result;
 }
 
 /** Project a branch or scenario overlay without mutating the original snapshot. */
@@ -1719,7 +1957,21 @@ export function applyOverlayToTables(
   { maxJoinedRows = DEFAULT_LIMITS.maxJoinedRows, derivedEvaluator = registeredDerivedEvaluator } = {},
 ) {
   const overlaid = applyOntologyOverlay(snapshot, overlay);
-  return overlaid === snapshot ? snapshot.tables : projectTables(overlaid, { maxJoinedRows, derivedEvaluator });
+  if (overlaid === snapshot) return snapshot.tables;
+  const source = lazySource(overlaid);
+  if (!source) return projectTables(overlaid, { maxJoinedRows, derivedEvaluator });
+  let current: ReplayRow;
+  return projectVerifiedTables(overlaid, { maxJoinedRows, derivedEvaluator, deferQuadRows: true }, {
+    scan(append) {
+      for (current of source.rows()) append(current.fact);
+    },
+    bind(row, column, key) {
+      // Deletes shift result indices. Use the position from the verified
+      // source, never the position in the projected table.
+      if (current.position !== undefined) source.bind(row, column, key, current.position);
+      else Reflect.set(row, column, current.fact[key]);
+    },
+  });
 }
 
 const BRANCH_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/;
@@ -1889,7 +2141,10 @@ function normalizeSnapshotMediaItems(input, maxBytes, { allowBase64 = false } = 
   const records = new Map();
   let totalBytes = 0;
   for (const record of input) {
-    const { mediaSetRid, mediaItemRid, mediaSetViewRids, mediaType, path, metadata } = record ?? {};
+    const {
+      mediaSetRid, mediaItemRid, mediaSetViewRids, mediaType, path, metadata,
+      viewRid, logicalTimestamp, originallyUploadedFileMimeType, attribution,
+    } = record ?? {};
     if (!isMediaRid(mediaSetRid, 'set') || !isMediaRid(mediaItemRid, 'item')) bad('invalid-media-item', 'invalid media RID');
     const key = mediaItemKey(mediaSetRid, mediaItemRid);
     const bytes = snapshotBlobBytes(record, maxBytes - totalBytes, allowBase64, 'invalid-media-content', mediaItemRid);
@@ -1902,10 +2157,29 @@ function normalizeSnapshotMediaItems(input, maxBytes, { allowBase64 = false } = 
     if (metadata !== undefined && (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)
         || typeof metadata.type !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(metadata.type)
         || ['sizeBytes', 'sizeBytesLong'].some(key => Object.hasOwn(metadata, key)))) bad('invalid-media-metadata', mediaItemRid);
+    const logicalTime = logicalTimestamp === undefined ? undefined : parseInt64(logicalTimestamp);
+    if (viewRid !== undefined && !mediaSetViewRids.includes(viewRid)) bad('invalid-media-view', mediaItemRid);
+    if (logicalTimestamp !== undefined && (logicalTime === undefined || logicalTime <= 0n)) {
+      bad('invalid-media-logical-timestamp', mediaItemRid);
+    }
+    if (originallyUploadedFileMimeType !== undefined && !isMediaType(originallyUploadedFileMimeType)) {
+      bad('invalid-media-original-type', mediaItemRid);
+    }
+    if (attribution !== undefined && (!isRecord(attribution) || Object.keys(attribution).length !== 2
+        || typeof attribution.creatorId !== 'string' || !attribution.creatorId.trim() || attribution.creatorId.length > 256
+        || typeof attribution.creationTimestamp !== 'string' || !attribution.creationTimestamp.trim() || attribution.creationTimestamp.length > 128)) {
+      bad('invalid-media-attribution', mediaItemRid);
+    }
     totalBytes += bytes.byteLength;
     if (totalBytes > maxBytes) bad('limit-exceeded', `maxBytes (${maxBytes})`);
     records.set(key, {
       mediaSetRid, mediaItemRid, mediaSetViewRids: [...mediaSetViewRids].sort(compareCodeUnits), mediaType,
+      ...(viewRid === undefined ? {} : { viewRid }),
+      ...(logicalTime === undefined ? {} : { logicalTimestamp: String(logicalTime) }),
+      ...(originallyUploadedFileMimeType === undefined ? {} : { originallyUploadedFileMimeType }),
+      ...(attribution === undefined ? {} : {
+        attribution: { creatorId: attribution.creatorId, creationTimestamp: attribution.creationTimestamp },
+      }),
       ...(path === undefined ? {} : { path }), ...(metadata === undefined ? {} : { metadata }), bytes: Uint8Array.from(bytes),
     });
   }
@@ -1991,10 +2265,13 @@ function normalizeSnapshotTimeSeries(input, maxPoints) {
     if (count > maxPoints) bad('limit-exceeded', `maxQuads (${maxPoints})`);
     const ordered = Array.from(points, point => {
       const instant = isRecord(point) ? timestampNanos(point.time) : undefined;
-      if (instant === undefined || Object.keys(point).length !== 2 || !isSeriesValue(kind, point.value)) {
+      const extra = kind === 'geo' && isRecord(point) && Object.hasOwn(point, 'properties');
+      if (instant === undefined || Object.keys(point).length !== (extra ? 3 : 2) || !isSeriesValue(kind, point.value)
+          || (extra && (!isRecord(point.properties) || Object.keys(point.properties).some(key =>
+            !isSeriesId(key) || key === 'time' || key === 'position')))) {
         bad('invalid-time-series-point', id);
       }
-      return { instant, point: { time: point.time, value: point.value } };
+      return { instant, point: { time: point.time, value: point.value, ...(extra ? { properties: point.properties } : {}) } };
     }).sort((a, b) => a.instant < b.instant ? -1 : a.instant > b.instant ? 1 : 0);
     for (let i = 1; i < ordered.length; i++) {
       if (ordered[i - 1].instant === ordered[i].instant) bad('duplicate-time-series-point', id);
@@ -2005,10 +2282,12 @@ function normalizeSnapshotTimeSeries(input, maxPoints) {
 }
 
 function verifySnapshotPropertyReferences(registry, facts, branches, attachments, mediaItems, timeSeries) {
+  const checks = new Map<string, (row: any) => void>();
   for (const type of registry.objectTypes) {
     const fields = Object.entries(type.attributes).flatMap(([name, rawType]) => {
       const parsed = parseOntologyType(rawType);
       if (parsed.type === 'mediaReference') return [[name, 'mediaReference']];
+      if (parsed.type === 'cipherText') return [[name, 'cipherText']];
       if (isTimeSeriesProperty(parsed.type)) return [[name, parsed.type]];
       const cardinality = attachmentCardinality(parsed);
       return cardinality ? [[name, cardinality]] : [];
@@ -2016,22 +2295,20 @@ function verifySnapshotPropertyReferences(registry, facts, branches, attachments
     if (!fields.length) continue;
     for (const [name, kind] of fields) {
       if (type.key.includes(name)) {
-        const label = kind === 'mediaReference' ? 'media' : isTimeSeriesProperty(kind) ? 'time-series' : 'attachment';
+        const label = kind === 'mediaReference' ? 'media' : kind === 'cipherText' ? 'ciphertext' : isTimeSeriesProperty(kind) ? 'time-series' : 'attachment';
         bad(`invalid-${label}-key`, type.id);
       }
     }
-    const rows = facts.filter(fact => fact['ontology/type'] === type.id);
-    for (const branch of Object.values(branches ?? {})) {
-      for (const edit of branch.edits) {
-        if (edit.objectType === type.id && edit.properties) rows.push(edit.properties);
-      }
-    }
-    for (const row of rows) {
+    checks.set(type.id, row => {
       for (const [name, cardinality] of fields) {
         if (cardinality === 'mediaReference') {
           if (row[name] != null && !referencedMediaItem(row[name], mediaItems)) {
             bad('invalid-media-reference', `${type.id}.${name}`);
           }
+          continue;
+        }
+        if (cardinality === 'cipherText') {
+          if (row[name] != null && !cipherChannel(row[name])) bad('invalid-ciphertext', `${type.id}.${name}`);
           continue;
         }
         if (isTimeSeriesProperty(cardinality)) {
@@ -2045,8 +2322,24 @@ function verifySnapshotPropertyReferences(registry, facts, branches, attachments
           bad('invalid-attachment-reference', `${type.id}.${name}`);
         }
       }
+    });
+  }
+  const check = (fact: any) => checks.get(fact['ontology/type'])?.(fact);
+  if (checks.size) {
+    for (const fact of facts) check(fact);
+    for (const branch of Object.values(branches ?? {})) {
+      for (const edit of branch.edits) {
+        if (edit.properties) checks.get(edit.objectType)?.(edit.properties);
+      }
     }
   }
+  return check;
+}
+
+// Dataset rows and file changes continue to use maxFacts independently.
+export function checkOntologyFacts(count: number, limits: { maxFacts: number; maxOntologyFacts?: number }, budget?: PayloadBudget) {
+  const maximum = budget?.maxOntologyFacts ?? limits.maxOntologyFacts ?? limits.maxFacts;
+  if (count > maximum) bad('limit-exceeded', `maxFacts (${maximum})`);
 }
 
 function encodeBlock(payload) {
@@ -2055,8 +2348,31 @@ function encodeBlock(payload) {
   return { cid, bytes };
 }
 
-function defineLazyCarBytes(target, rootCid, blockList) {
-  let cached = null;
+// Keep the existing CID whenever the original source section fits. The
+// writer threshold is independent of any tighter caller admission limits.
+function encodeFactsBlock(facts: object[], budget: PayloadBudget, overhead: number) {
+  const doc = { schema: ONTOLOGY_FACTS_SCHEMA, version: 1, facts };
+  if (!budget.packed) return { block: encodeBlock(doc), packed: undefined };
+  const policy = budget.factFrames;
+  return encodeFrames(doc, facts, budget, 'facts',
+    policy ? policy.thresholdBytes - overhead : Infinity, false, policy?.maxBytes ?? sectionLimit(budget));
+}
+
+function defineLazyValue(target: object, name: string, load: () => unknown) {
+  Object.defineProperty(target, name, {
+    enumerable: true, configurable: true,
+    get() {
+      const value = load();
+      Object.defineProperty(target, name, { value, enumerable: true, configurable: true, writable: true });
+      return value;
+    },
+  });
+}
+
+function defineLazyCarBytes<T extends object>(
+  target: T, rootCid: string, blockList: { cid: string; bytes: Uint8Array }[],
+): asserts target is T & { readonly carBytes: Uint8Array } {
+  let cached: Uint8Array | null = null;
   Object.defineProperty(target, 'carBytes', {
     enumerable: true,
     configurable: false,
@@ -2093,6 +2409,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     connectors: input.connectors ?? [],
     relations: input.relations ?? [],
     interfaces: input.interfaces ?? [],
+    sharedPropertyTypes: Reflect.get(input, 'sharedPropertyTypes'),
     actionTypes: input.actionTypes,
     includeDefaults: input.includeDefaults !== false,
   });
@@ -2100,7 +2417,8 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   if (registry.connectors.length > limits.maxConnectors) bad('limit-exceeded', 'maxConnectors');
 
   const rawFacts = Array.isArray(input.facts) ? input.facts : [];
-  if (rawFacts.length > limits.maxFacts) bad('limit-exceeded', `maxFacts (${limits.maxFacts})`);
+  const budget = snapshotPayloadBudget(limits, input);
+  checkOntologyFacts(rawFacts.length, limits, budget);
 
   const normalizedFacts = [];
   const factQuads = [];
@@ -2131,13 +2449,8 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
       bad('fact-does-not-conform', `fact[${i}] (${tagged.id}) does not conform to objectType "${tagged['ontology/type']}"`);
     }
     normalizedFacts.push(tagged);
-    factQuads.push(...factToQuads(tagged, { baseIri }));
+    if (!budget.packed) for (const quad of factToQuads(tagged, { baseIri })) factQuads.push(quad);
   }
-
-  normalizedFacts.sort((a, b) => {
-    const t = compareCodeUnits(a['ontology/type'], b['ontology/type']);
-    return t !== 0 ? t : compareCodeUnits(a.id, b.id);
-  });
 
   const explicitQuads = [];
   if (Array.isArray(input.quads)) {
@@ -2145,12 +2458,18 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   }
   const jsonLdDocs = input.jsonLd === undefined ? [] : (Array.isArray(input.jsonLd) ? input.jsonLd : [input.jsonLd]);
   for (const doc of jsonLdDocs) {
-    const ingested = ingestJsonLd(doc, { pinnedContexts: input.pinnedContexts ?? {}, maxQuads: limits.maxQuads });
-    explicitQuads.push(...ingested);
+    const ingested = ingestJsonLd(doc, { pinnedContexts: input.pinnedContexts ?? {}, maxQuads: budget.maxQuads });
+    for (const quad of ingested) explicitQuads.push(quad);
   }
 
-  const allQuads = dedupeAndSortQuads(explicitQuads.length ? [...factQuads, ...explicitQuads] : factQuads);
-  if (allQuads.length > limits.maxQuads) bad('limit-exceeded', `maxQuads (${limits.maxQuads})`);
+  const allQuads = budget.packed
+    ? orderedQuadSource(normalizedFacts, explicitQuads, baseIri, budget.maxQuads)
+    : dedupeAndSortQuads(explicitQuads.length ? [...factQuads, ...explicitQuads] : factQuads);
+  normalizedFacts.sort((a, b) => {
+    const t = compareCodeUnits(a['ontology/type'], b['ontology/type']);
+    return t !== 0 ? t : compareCodeUnits(a.id, b.id);
+  });
+  if (allQuads.length > budget.maxQuads) bad('limit-exceeded', `maxQuads (${budget.maxQuads})`);
 
   const rawJoins = Array.isArray(input.joinMappings) ? input.joinMappings : [];
   if (rawJoins.length > limits.maxJoins) bad('limit-exceeded', `maxJoins (${limits.maxJoins})`);
@@ -2176,18 +2495,9 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   };
   if (registry.relations.length > 0) registryPayload.relations = registry.relations;
   if (registry.interfaces.length > 0) registryPayload.interfaces = registry.interfaces;
+  if (registry.sharedPropertyTypes) Object.assign(registryPayload, { sharedPropertyTypes: registry.sharedPropertyTypes });
   if (registry.actionTypes) registryPayload.actionTypes = registry.actionTypes;
   const registryBlock = encodeBlock(registryPayload);
-  const factsBlock = encodeBlock({
-    schema: ONTOLOGY_FACTS_SCHEMA,
-    version: 1,
-    facts: normalizedFacts,
-  });
-  const quadsBlock = encodeBlock({
-    schema: ONTOLOGY_QUADS_SCHEMA,
-    version: 1,
-    quads: allQuads,
-  });
   const joinsBlock = encodeBlock({
     schema: ONTOLOGY_JOINS_SCHEMA,
     version: 1,
@@ -2236,8 +2546,9 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     id,
     baseIri,
     registry: { cid: cidToBytes(registryBlock.cid) },
-    facts: { cid: cidToBytes(factsBlock.cid) },
-    quads: { cid: cidToBytes(quadsBlock.cid) },
+    // All DAG-CBOR child CIDs have the same width. Replace these after sizing.
+    facts: { cid: cidToBytes(registryBlock.cid) },
+    quads: { cid: cidToBytes(registryBlock.cid) },
     joins: { cid: cidToBytes(joinsBlock.cid) },
     stats,
   };
@@ -2255,8 +2566,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   if (sqlFunctionsBlock) rootPayload.sqlFunctions = { cid: cidToBytes(sqlFunctionsBlock.cid) };
   if (datasetTablesBlock) rootPayload.datasetTables = { cid: cidToBytes(datasetTablesBlock.cid) };
   if (datasetFilesBlock) rootPayload.datasetFileChanges = { cid: cidToBytes(datasetFilesBlock.cid) };
-  const rootBlock = encodeBlock(rootPayload);
-  const blockListRaw = [rootBlock, registryBlock, factsBlock, quadsBlock, joinsBlock];
+  const blockListRaw = [joinsBlock];
   if (branchesBlock) blockListRaw.push(branchesBlock);
   if (attachmentsBlock) blockListRaw.push(attachmentsBlock);
   if (mediaBlock) blockListRaw.push(mediaBlock);
@@ -2264,6 +2574,17 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
   if (sqlFunctionsBlock) blockListRaw.push(sqlFunctionsBlock);
   if (datasetTablesBlock) blockListRaw.push(datasetTablesBlock);
   if (datasetFilesBlock) blockListRaw.push(datasetFilesBlock);
+  const overhead = registryBlock.bytes.length + encodeBlock(rootPayload).bytes.length
+    + blockListRaw.reduce((sum, block) => sum + block.bytes.length, 0);
+  const { block: factsBlock, packed: packedFacts } = encodeFactsBlock(normalizedFacts, budget, overhead);
+  rootPayload.facts = { cid: cidToBytes(factsBlock.cid) };
+  const fixed = overhead + factsBlock.bytes.length;
+  // Keep the old raw-to-packed threshold and therefore existing CIDs.
+  // Final accounting below uses distinct CIDs, not the size estimate.
+  const { block: quadsBlock, packedRdf } = encodeQuadBlock(allQuads, budget, sectionLimit(budget) - fixed);
+  rootPayload.quads = { cid: cidToBytes(quadsBlock.cid) };
+  const rootBlock = encodeBlock(rootPayload);
+  blockListRaw.unshift(rootBlock, registryBlock, factsBlock, quadsBlock);
   const blocks = new Map();
   let totalBytes = 0;
   for (const b of blockListRaw) {
@@ -2273,7 +2594,8 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     }
   }
   if (blocks.size > limits.maxBlocks) bad('limit-exceeded', `maxBlocks (${limits.maxBlocks})`);
-  if (totalBytes > limits.maxBytes) bad('limit-exceeded', `maxBytes (${limits.maxBytes})`);
+  checkSnapshotStorage(budget, totalBytes, packedRdf ? quadsBlock.bytes.length : 0);
+  checkSnapshotBudget(budget, totalBytes, allQuads.length, packedRdf, packedFacts);
 
   const blockList = [...blocks.entries()].map(([cid, bytes]) => ({ cid, bytes }));
   const snapshot = {
@@ -2303,7 +2625,7 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     blockList,
     registry,
     facts: normalizedFacts,
-    quads: allQuads,
+    quads: Array.isArray(allQuads) ? allQuads : [],
     joinMappings,
     ...(branchesBlock ? { branches } : {}),
     ...(attachmentsBlock ? { attachments } : {}),
@@ -2314,10 +2636,13 @@ export function buildOntologySnapshot(input = {}, opts = {}) {
     ...(datasetTablesBlock ? { datasetTables } : {}),
     ...(datasetFilesBlock ? { datasetFileChanges } : {}),
     stats,
+    ...(packedRdf ? { packedRdf } : {}),
+    ...(packedFacts ? { packedFacts } : {}),
   };
   defineLazyCarBytes(snapshot, rootBlock.cid, blockList);
-  snapshot.tables = projectTables(snapshot, { maxJoinedRows: limits.maxJoinedRows });
-  return snapshot;
+  const deferQuadRows = !Array.isArray(allQuads);
+  if (deferQuadRows) deferQuadBlock(snapshot, quadsBlock.cid, quadsBlock.bytes, budget);
+  return Object.assign(snapshot, { tables: projectTables(snapshot, { maxJoinedRows: limits.maxJoinedRows, deferQuadRows }) });
 }
 
 export function extractLinkCid(val, fieldName, { requireDagCbor = true } = {}) {
@@ -2325,7 +2650,7 @@ export function extractLinkCid(val, fieldName, { requireDagCbor = true } = {}) {
     bad('missing-cid-link', fieldName);
   }
   const cid = cidFromBytes(val.cid);
-  if (!cid) bad('invalid-cid-link', fieldName);
+  if (!cid) return bad('invalid-cid-link', fieldName);
   const parsed = parseCid(cid);
   if (!parsed || parsed.version !== 1 || parsed.hashCode !== SHA2_256) {
     bad('invalid-cid-link', fieldName);
@@ -2338,7 +2663,7 @@ export function extractLinkCid(val, fieldName, { requireDagCbor = true } = {}) {
 
 export function ontologySnapshotRootLinks(root) {
   const requireDagCbor = { requireDagCbor: true };
-  const children = {
+  const children: Record<string, string> = {
     registry: extractLinkCid(root.registry, 'registry', requireDagCbor),
     facts: extractLinkCid(root.facts, 'facts', requireDagCbor),
     quads: extractLinkCid(root.quads, 'quads', requireDagCbor),
@@ -2355,20 +2680,428 @@ export function ontologySnapshotRootLinks(root) {
   return { children, parentBasisCid };
 }
 
+type PayloadBudget = {
+  maxBytes: number; maxQuads: number; maxOntologyFacts?: number; framingBytes?: number; maxSectionBytes?: number;
+  maxStoredAndExpandedBytes?: number;
+  factFrames?: { maxBytes: number; thresholdBytes: number };
+  packed?: { maxBytes: number; maxLegacyQuads: number };
+};
+type ReadBudget = PayloadBudget & { objectPayload?: PayloadBudget & { framingBytes: number } };
+
+/** The caller sets these limits. Never select the wider profile from snapshot metadata alone. */
+export function snapshotPayloadBudget(limits: ReadBudget, children: object): PayloadBudget {
+  const objects = limits.objectPayload;
+  if (!objects || ['datasetTables', 'datasetFileChanges', 'mediaItems', 'attachments', 'timeSeries']
+    .some(field => Object.hasOwn(children, field))) return limits;
+  return objects;
+}
+
+function sectionLimit(budget: PayloadBudget) {
+  return Math.min(budget.maxBytes, budget.maxSectionBytes ?? budget.maxBytes);
+}
+
+/** Only a dedicated, verified packed projection earns a separate section.
+ * During fetch we can reserve its actual bytes provisionally. The verifier
+ * must charge them to the source if the block turns out to be raw. */
+export function checkSnapshotStorage(budget: PayloadBudget, total: number, projection = 0) {
+  const section = sectionLimit(budget);
+  const separate = budget.packed ? projection : 0;
+  if (total > budget.maxBytes) bad('limit-exceeded', `maxBytes (${budget.maxBytes})`);
+  if (separate > section || total - separate > section) {
+    bad('limit-exceeded', `maxBytes per section (${section})`);
+  }
+}
+
+/** Bound input before parsing. Recheck the actual block sum and root kind after decoding. */
+export function snapshotCarLimit(limits: ReadBudget): number {
+  const objects = limits.objectPayload;
+  if (!objects) return limits.maxBytes;
+  const sections = objects.packed ? 2 : 1;
+  return Math.min(objects.maxBytes, sections * sectionLimit(objects)) + objects.framingBytes;
+}
+
+export function checkSnapshotBudget(budget: PayloadBudget, bytes: number, quads: number, packed?: PackedBlock, facts?: PackedBlock) {
+  const combined = budget.maxStoredAndExpandedBytes;
+  if (combined !== undefined && (!Number.isSafeInteger(combined)
+      || bytes + (packed?.size ?? 0) + (facts?.size ?? 0) > combined)) {
+    bad('limit-exceeded', 'stored and expanded bytes');
+  }
+  if (bytes > budget.maxBytes) bad('limit-exceeded', `maxBytes (${budget.maxBytes})`);
+  if (packed && (!budget.packed || packed.size > budget.packed.maxBytes)) bad('limit-exceeded', 'expanded RDF bytes');
+  const maximum = !packed && budget.packed ? Math.min(budget.maxQuads, budget.packed.maxLegacyQuads) : budget.maxQuads;
+  if (quads > maximum) bad('limit-exceeded', `maxQuads (${maximum})`);
+}
+
+// Store the original canonical block, including explicit quads and JSON-LD.
+// The inner CID is an integrity commitment, not an external DAG link.
+const PACKED_FACTS_SCHEMA = 'yataverse.ontology.facts.deflate/v1';
+const PACKED_QUADS_SCHEMA = 'yataverse.ontology.quads.deflate/v1';
+const BLOCK_FRAME_BYTES = 1024 * 1024;
+const MAX_QUAD_ROW_BYTES = 64 * BLOCK_FRAME_BYTES;
+type PackedBlock = { contentCid: string; size: number };
+
+function containsBlockLink(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || value instanceof Uint8Array) return false;
+  return ('cid' in value && value.cid instanceof Uint8Array) || Object.values(value).some(containsBlockLink);
+}
+
+// All root child links use the same fixed-width CID format. Size the root
+// once with a placeholder, then commit the actual RDF CID before publication.
+function encodeQuadBlock(quads: QuadSequence, budget: PayloadBudget, available: number) {
+  const doc = { schema: ONTOLOGY_QUADS_SCHEMA, version: 1, quads };
+  const policy = budget.packed;
+  if (!policy) return { block: encodeBlock(doc), packedRdf: undefined };
+  const { block, packed } = encodeFrames(doc, quads, budget, 'quads', available,
+    quads.length > policy.maxLegacyQuads, policy.maxBytes);
+  return { block, packedRdf: packed };
+}
+
+function encodeFrames(doc: object, rows: Iterable<unknown> & { length: number }, budget: PayloadBudget,
+  kind: 'facts' | 'quads', available: number, force: boolean, maximum: number) {
+  const rdf = kind === 'quads';
+  const hash = createHash('sha256');
+  const frames: Uint8Array[] = [];
+  const pending: Uint8Array[] = [];
+  let frame = new Uint8Array(BLOCK_FRAME_BYTES);
+  let used = 0;
+  let size = 0;
+  let compressed = 0;
+  let pack = force;
+  function compress(bytes: Uint8Array) {
+    const part = deflateRawSync(bytes, { level: 6 });
+    compressed += part.length;
+    checkSnapshotStorage(budget, compressed, rdf ? compressed : 0);
+    frames.push(part);
+  }
+  function flush() {
+    const bytes = frame.subarray(0, used);
+    if (pack) compress(bytes);
+    else pending.push(bytes);
+    used = 0;
+  }
+
+  let linked = false;
+  encodeDagCborChunks(doc, {
+    array: rows,
+    maxRowBytes: rdf ? MAX_QUAD_ROW_BYTES : DEFAULT_LIMITS.maxBytes,
+    prepare(row) {
+      const prepared = toDagCborSafe(row, 2);
+      linked ||= containsBlockLink(prepared);
+      return prepared;
+    },
+    write(chunk) {
+      size += chunk.length;
+      if (!pack && size > available) {
+        pack = true;
+        for (const bytes of pending) compress(bytes);
+        pending.length = 0;
+      }
+      if ((pack || !rdf) && size > maximum) bad('limit-exceeded', rdf ? 'expanded RDF bytes' : 'expanded facts bytes');
+      hash.update(chunk);
+      for (let start = 0; start < chunk.length;) {
+        const n = Math.min(frame.length - used, chunk.length - start);
+        frame.set(chunk.subarray(start, start + n), used);
+        used += n;
+        start += n;
+        if (used === frame.length) {
+          flush();
+          if (!pack) frame = new Uint8Array(BLOCK_FRAME_BYTES);
+        }
+      }
+    },
+  });
+  if (used) flush();
+  const cid = cidForDigest(hash.digest(), CODEC_DAG_CBOR);
+  if (!pack) {
+    const bytes = new Uint8Array(size);
+    let at = 0;
+    for (const part of pending) { bytes.set(part, at); at += part.length; }
+    return { block: { cid, bytes }, packed: undefined };
+  }
+  if (linked) bad(rdf ? 'invalid-quads-block' : 'invalid-facts-block', 'cannot pack linked content');
+  const packed = { size, contentCid: cid };
+  const block = encodeBlock({ schema: rdf ? PACKED_QUADS_SCHEMA : PACKED_FACTS_SCHEMA, version: 1, ...packed, frames });
+  return { block, packed };
+}
+
+export function checkPackedFacts(budget: PayloadBudget, packed?: PackedBlock) {
+  if (packed && (!budget.packed || !budget.factFrames || packed.size > budget.factFrames.maxBytes)) {
+    bad('limit-exceeded', 'expanded facts bytes');
+  }
+}
+
+function unpackFrames(value: unknown, budget: PayloadBudget, kind: 'facts' | 'quads') {
+  const rdf = kind === 'quads';
+  const code = rdf ? 'invalid-quads-block' : 'invalid-facts-block';
+  if (!budget.packed || !(value instanceof Map) || value.get('schema') !== (rdf ? PACKED_QUADS_SCHEMA : PACKED_FACTS_SCHEMA)
+      || value.get('version') !== 1n || value.size !== 5) return bad(code, 'unexpected packed block');
+  const size = Number(value.get('size'));
+  const contentCid = value.get('contentCid');
+  const frames = value.get('frames');
+  if (typeof value.get('size') !== 'bigint' || typeof contentCid !== 'string'
+      || !Number.isSafeInteger(size) || size < 1 || !Array.isArray(frames)
+      || frames.length !== Math.ceil(size / BLOCK_FRAME_BYTES)) return bad(code, 'invalid framing');
+  const packed: PackedBlock = Object.freeze({ size, contentCid });
+  if (rdf) checkSnapshotBudget(budget, 0, 0, packed);
+  else {
+    checkPackedFacts(budget, packed);
+    // The CAR belongs to the caller. Capture the authenticated compressed
+    // bytes so later changes cannot affect column access or raw replay.
+    for (let i = 0; i < frames.length; i++) {
+      if (!(frames[i] instanceof Uint8Array)) bad(code, 'expected compressed bytes');
+      frames[i] = new Uint8Array(frames[i]);
+    }
+  }
+  function frameAt(index: number) {
+    const expected = Math.min(BLOCK_FRAME_BYTES, size - index * BLOCK_FRAME_BYTES);
+    const frame = frames[index];
+    if (!(frame instanceof Uint8Array)) throw new OntologyError(code, 'expected compressed bytes');
+    try {
+      // workerd can reject a valid partial frame when the zlib ceiling
+      // equals its exact length (e.g. 339,769 bytes). Bound inflation to
+      // one frame, then require the exact declared size before hashing.
+      const decoded = inflateRawSync(frame, { maxOutputLength: BLOCK_FRAME_BYTES });
+      if (decoded.length !== expected) throw new Error('incorrect frame size');
+      return decoded;
+    } catch {
+      throw new OntologyError(code, 'invalid compressed frame');
+    }
+  }
+  const hash = createHash('sha256');
+  let index = 0;
+  const source = {
+    size,
+    // Keep the old whole-block ceiling for a single row or metadata.
+    maxValueBytes: rdf ? MAX_QUAD_ROW_BYTES : DEFAULT_LIMITS.maxBytes,
+    rejectLinks: true,
+    next(): Uint8Array {
+      const decoded = frameAt(index++);
+      hash.update(decoded);
+      return decoded;
+    },
+  };
+  function finish() {
+    if (index !== frames.length || cidForDigest(hash.digest(), CODEC_DAG_CBOR) !== contentCid) {
+      bad(code, 'invalid packed content');
+    }
+  }
+  return { source, packed, finish, frameAt };
+}
+
+function verifyFrameContent(raw: ReturnType<typeof unpackFrames>, visitor: ArrayVisitor, code: string) {
+  // Exactly one layer. The canonical inner block must have the declared
+  // digest and no hidden graph edges. Always validate even the final row.
+  try {
+    const decoded = decodeDagCborChunks(raw.source, visitor);
+    raw.finish();
+    if (decoded.links?.length) bad(code, 'unexpected inner links');
+    return { error: null, codec: CODEC_DAG_CBOR, value: decoded.value, links: [] };
+  } catch (e) {
+    if (e instanceof DagCborError) bad(code, e.message);
+    throw e;
+  }
+}
+
+// Only the packed, dedicated facts block takes this path. Snapshot tables
+// are constructed during verification. The original array is replayed only
+// when a consumer actually requests it (e.g. an overlay or a raw export).
+function packedFactSource(raw: ReturnType<typeof unpackFrames>, limits: { maxFacts: number }, budget: PayloadBudget) {
+  let offsets: Uint32Array;
+  let index = 0;
+  function scan(append: (row: any) => void) {
+    const inner = verifyFrameContent(raw, {
+      field: 'facts',
+      checkLength(length) {
+        checkOntologyFacts(length, limits, budget);
+        offsets = new Uint32Array(length + 1);
+      },
+      visit(value, start, end) {
+        offsets[index] = start;
+        offsets[index + 1] = end;
+        append(fromDagCborSafe(value, 2));
+        index++;
+      },
+    }, 'invalid-facts-block');
+    const doc = fromDagCborSafe(inner.value);
+    if (doc?.schema !== ONTOLOGY_FACTS_SCHEMA || doc.version !== 1 || !Array.isArray(doc.facts)
+        || !offsets || index + 1 !== offsets.length) bad('invalid-facts-block', 'invalid facts array');
+  }
+
+  // The initial pass authenticates every byte, including the last row.
+  // Keep at most one decoded frame and row for adjacent column lookups.
+  let frameNumber = -1, rowNumber = -1;
+  let frame: Uint8Array;
+  let last: any;
+  function rowAt(i: number) {
+    if (i === rowNumber) return last;
+    let start = offsets[i];
+    const end = offsets[i + 1];
+    const parts: Uint8Array[] = [];
+    while (start < end) {
+      const number = Math.floor(start / BLOCK_FRAME_BYTES);
+      if (number !== frameNumber) {
+        frame = raw.frameAt(number);
+        frameNumber = number;
+      }
+      const offset = start % BLOCK_FRAME_BYTES;
+      const part = frame.subarray(offset, offset + end - start);
+      parts.push(part);
+      start += part.byteLength;
+    }
+    const bytes = parts.length === 1 ? parts[0] : Buffer.concat(parts);
+    last = fromDagCborSafe(decodeDagCbor(bytes).value, 2);
+    rowNumber = i;
+    return last;
+  }
+  const position = Symbol('packed fact position');
+  const getters = new Map<string, PropertyDescriptor>();
+  function bind(row: object, column: string, key: string, at = index) {
+    if (!Object.hasOwn(row, position)) Object.defineProperty(row, position, { value: at });
+    let descriptor = getters.get(key);
+    if (!descriptor) {
+      descriptor = {
+        enumerable: true, configurable: true,
+        get(this: { [position]: number }) { return rowAt(this[position])[key]; },
+        set(value) { Object.defineProperty(this, column, { value, writable: true, enumerable: true, configurable: true }); },
+      };
+      getters.set(key, descriptor);
+    }
+    Object.defineProperty(row, column, descriptor);
+  }
+  function materialize() {
+    const facts = Array.from({ length: index }, (_, i) => rowAt(i));
+    // Explicit raw-array consumers can mutate their copy.
+    rowNumber = frameNumber = -1;
+    last = undefined;
+    return facts;
+  }
+  function* rows() {
+    for (let i = 0; i < index; i++) {
+      const row = rowAt(i);
+      // Do not share a mutable object with subsequent column lookups.
+      rowNumber = -1;
+      last = undefined;
+      yield { fact: row, position: i };
+    }
+  }
+  return { scan, bind, materialize, rows };
+}
+
+// Bind replay to the original verified object and its unmodified lazy
+// property. Copies, restricted views and overlays must use their own facts.
+type ReplayRow = { fact: any; position?: number };
+type FactReplay = {
+  getter: () => unknown;
+  rows: () => Iterable<ReplayRow>;
+  bind: ReturnType<typeof packedFactSource>['bind'];
+};
+const lazyFactRows = new WeakMap<object, FactReplay>();
+
+function defineLazyFacts(snapshot: object, load: () => unknown, rows: FactReplay['rows'], bind: FactReplay['bind']) {
+  defineLazyValue(snapshot, 'facts', load);
+  lazyFactRows.set(snapshot, { getter: Object.getOwnPropertyDescriptor(snapshot, 'facts')!.get!, rows, bind });
+}
+
+function lazySource(snapshot: object) {
+  const source = lazyFactRows.get(snapshot);
+  if (source && Object.getOwnPropertyDescriptor(snapshot, 'facts')?.get === source.getter) return source;
+}
+
+export function* snapshotFactRows<T>(snapshot: { facts: T[] }): Generator<T> {
+  const source = lazySource(snapshot);
+  if (source) {
+    for (const row of source.rows()) yield row.fact;
+  } else {
+    yield* snapshot.facts;
+  }
+}
+
+// A large source should never need both a full array of DAG-CBOR Maps and
+// its normalized facts. Check the declared length before visiting any rows.
+function verifyFactsBlock(cid: string, bytes: Uint8Array, limits: { maxFacts: number }, budget: PayloadBudget) {
+  const facts: ReturnType<typeof fromDagCborSafe>[] = [];
+  let seenArray = false;
+  const visitor: ArrayVisitor = {
+    field: 'facts',
+    checkLength(length) {
+      checkOntologyFacts(length, limits, budget);
+      seenArray = true;
+    },
+    visit(value) { facts.push(fromDagCborSafe(value, 2)); },
+  };
+  let entry = verifyWritableBlock(cid, bytes, visitor);
+  if (entry.error) bad('invalid-block', cid + ': ' + entry.error);
+  let packedFacts: PackedBlock | undefined;
+  if (!seenArray && budget.factFrames) {
+    if (entry.links?.length) return bad('invalid-facts-block', 'unexpected frame links');
+    const raw = unpackFrames(entry.value, budget, 'facts');
+    return { entry, facts, packedFacts: raw.packed, source: packedFactSource(raw, limits, budget) };
+  }
+  if (!seenArray) return bad('invalid-facts-block', cid);
+  return { entry, facts, packedFacts };
+}
+
+// Validate each RDF term even when a private request only needs the count.
+// Rows requested later are decoded from the current request's verified bytes.
+function verifyQuadBlock(cid: string, bytes: Uint8Array, budget: PayloadBudget, retain: boolean | 'unpacked') {
+  let packedRdf: PackedBlock | undefined;
+  const rows: ReturnType<typeof normalizeQuad>[] = [];
+  let count: number | undefined;
+  const visitor: ArrayVisitor = {
+    field: 'quads',
+    checkLength(length) {
+      checkSnapshotBudget(budget, 0, length, packedRdf);
+      count = length;
+    },
+    visit(value) {
+      const quad = normalizeQuad(fromDagCborSafe(value, 2));
+      if (retain === true || (retain === 'unpacked' && !packedRdf)) rows.push(quad);
+    },
+  };
+  let entry = verifyWritableBlock(cid, bytes, visitor);
+  if (entry.error) bad('invalid-block', cid + ': ' + entry.error);
+  if (count === undefined && budget.packed) {
+    if (entry.links?.length) return bad('invalid-quads-block', 'unexpected frame links');
+    const raw = unpackFrames(entry.value, budget, 'quads');
+    packedRdf = raw.packed;
+    entry = verifyFrameContent(raw, visitor, 'invalid-quads-block');
+  }
+  if (count === undefined) return bad('invalid-quads-block', cid);
+  return { entry, rows, count, packedRdf };
+}
+
+function deferQuadBlock(snapshot: object, cid: string, bytes: Uint8Array, budget: PayloadBudget) {
+  // Capture only this block, never the verifier's maps of other decoded blocks.
+  defineLazyValue(snapshot, 'quads', () => verifyQuadBlock(cid, bytes, budget, true).rows);
+}
+
+// One validation result per isolate. A CID identifies immutable bytes, never an
+// authorization decision. Retain no decrypted rows, block buffers or key material.
+let lastVerifiedQuads: { cid: string; count: number; packedRdf?: PackedBlock } | undefined;
+
 /**
  * Verify an IPLD DAG-CBOR ontology snapshot from a CARv1/CARv2 buffer, a Map<cid, bytes>, or [{cid, bytes}].
  * Checks CIDv1 sha2-256 digests, canonical DAG-CBOR, complete closure, bounds, schema, and provenance conformance.
  */
 export function verifyOntologySnapshot(
   blocksOrCar,
-  { expectedBasisCid = null, rootCid = null, limits: customLimits = {}, preverified = null } = {},
+  { expectedBasisCid = null, rootCid = null, limits: customLimits = {}, preverified = null, reuseVerifiedQuads = false }: {
+    expectedBasisCid?: string | null;
+    rootCid?: string | null;
+    limits?: Partial<Record<keyof typeof DEFAULT_LIMITS, number>> & Pick<ReadBudget, 'objectPayload'> & { maxOntologyFacts?: number };
+    reuseVerifiedQuads?: boolean;
+    preverified?: ReadonlyMap<string, ReturnType<typeof verifyWritableBlock> & { bytes: Uint8Array; decodedSafe?: unknown }> | null;
+  } = {},
 ) {
   const limits = { ...DEFAULT_LIMITS, ...customLimits };
   const blocks = new Map();
   let resolvedRoot = rootCid;
+  let carLength = 0;
 
   if (blocksOrCar instanceof Uint8Array || Buffer.isBuffer(blocksOrCar)) {
-    if (blocksOrCar.length > limits.maxBytes) bad('limit-exceeded', `maxBytes (${limits.maxBytes})`);
+    carLength = blocksOrCar.length;
+    const maximum = snapshotCarLimit(limits);
+    if (carLength > maximum) bad('limit-exceeded', `maxBytes (${maximum})`);
     let car;
     try { car = parseCar(blocksOrCar, { maxBlocks: limits.maxBlocks }); }
     catch (e) { if (e instanceof CarError) bad(`car-${e.code}`, e.message); throw e; }
@@ -2384,7 +3117,7 @@ export function verifyOntologySnapshot(
     bad('invalid-snapshot-input', 'expected CAR bytes, Map, or block list');
   }
 
-  if (!resolvedRoot) bad('missing-root-cid', 'rootCid is required when input is not a CAR');
+  if (!resolvedRoot) return bad('missing-root-cid', 'rootCid is required when input is not a CAR');
   if (expectedBasisCid && resolvedRoot !== expectedBasisCid) {
     bad('basis-cid-mismatch', `expected ${expectedBasisCid}, got ${resolvedRoot}`);
   }
@@ -2397,20 +3130,27 @@ export function verifyOntologySnapshot(
 
   // Single-pass verify + decode + link extraction per block (1x SHA-256, 1x DAG-CBOR decode).
   const verifiedBlocks = new Map();
-  let totalBytes = 0;
-  for (const [cid, bytes] of blocks.entries()) {
-    totalBytes += bytes.length;
-    if (totalBytes > limits.maxBytes) bad('limit-exceeded', `maxBytes (${limits.maxBytes})`);
+  if (!blocks.has(resolvedRoot)) bad('root-block-missing', resolvedRoot);
+  let decoded: ReturnType<typeof verifyQuadBlock> | undefined;
+  const verifyEntry = (cid: string, bytes: Uint8Array, quadBudget?: PayloadBudget, retain: boolean | 'unpacked' = true) => {
     const cached = preverified instanceof Map ? preverified.get(cid) : null;
-    if (cached && cached.bytes === bytes && cached.error === null) {
+    if (!quadBudget && cached && cached.bytes === bytes && cached.error === null) {
       verifiedBlocks.set(cid, cached);
-      continue;
+      return;
+    }
+    if (quadBudget) {
+      decoded = verifyQuadBlock(cid, bytes, quadBudget, retain);
+      verifiedBlocks.set(cid, decoded.entry);
+      return;
     }
     const res = verifyWritableBlock(cid, bytes);
-    if (res.error) bad('invalid-block', `${cid}: ${res.error}`);
+    if (res.error) bad('invalid-block', cid + ': ' + res.error);
     verifiedBlocks.set(cid, res);
-  }
-  if (!blocks.has(resolvedRoot)) bad('root-block-missing', resolvedRoot);
+  };
+  // Verify the root first even if the CAR lists its children before it.
+  const rootBytes = blocks.get(resolvedRoot);
+  checkSnapshotBudget(limits, rootBytes.length, 0);
+  verifyEntry(resolvedRoot, rootBytes);
 
   const rootEntry = verifiedBlocks.get(resolvedRoot);
   const rootDecoded = rootEntry.decodedSafe ?? fromDagCborSafe(rootEntry.value);
@@ -2424,6 +3164,53 @@ export function verifyOntologySnapshot(
     datasetTables: datasetTablesCid, datasetFileChanges: datasetFilesCid } = links.children;
   const parentBasisCid = links.parentBasisCid;
 
+  const budget = snapshotPayloadBudget(limits, links.children);
+  let totalBytes = 0;
+  for (const bytes of blocks.values()) totalBytes += bytes.length;
+  const dedicatedBlock = (cid: string) => cid !== resolvedRoot
+    && Object.values(links.children).filter(child => child === cid).length === 1;
+  const projectionBytes = dedicatedBlock(quadsCid) ? blocks.get(quadsCid)?.length ?? 0 : 0;
+  checkSnapshotStorage(budget, totalBytes, projectionBytes);
+  if (carLength) {
+    const maximum = budget === limits ? limits.maxBytes : totalBytes + (budget.framingBytes ?? 0);
+    if (carLength > maximum) bad('limit-exceeded', `maxBytes (${maximum})`);
+  }
+  const streamFacts = budget !== limits && dedicatedBlock(factsCid) && !preverified?.has(factsCid);
+  let streamedFacts: ReturnType<typeof fromDagCborSafe>[] | undefined;
+  let packedSource: ReturnType<typeof packedFactSource> | undefined;
+  let packedFacts: PackedBlock | undefined;
+  // Only decrypted CAR readers opt in. Never accept a validation result from
+  // caller-supplied preverified entries or apply it to another block role.
+  const reusable = reuseVerifiedQuads && carLength > 0 && !preverified && budget !== limits
+    && dedicatedBlock(quadsCid);
+  // Keep eager rows for ordinary uncompressed CARs. Sealers can validate
+  // packed inputs without retaining the whole expanded projection.
+  const canDefer = budget !== limits && dedicatedBlock(quadsCid) && !preverified?.has(quadsCid);
+  const retain = !canDefer ? true : carLength && !reusable ? 'unpacked' : false;
+  const prior = reusable && lastVerifiedQuads?.cid === quadsCid ? lastVerifiedQuads : undefined;
+  for (const [cid, bytes] of blocks) {
+    if (cid === resolvedRoot) continue;
+    if (prior && cid === prior.cid) {
+      if (!verifyBlock(cid, bytes)) bad('invalid-block', cid + ': bytes-do-not-hash-to-cid');
+      checkSnapshotBudget(budget, totalBytes, prior.count, prior.packedRdf);
+      continue;
+    }
+    if (streamFacts && cid === factsCid) {
+      const result = verifyFactsBlock(cid, bytes, limits, budget);
+      verifiedBlocks.set(cid, result.entry);
+      streamedFacts = result.facts;
+      packedSource = result.source;
+      packedFacts = result.packedFacts;
+      continue;
+    }
+    verifyEntry(cid, bytes, cid === quadsCid ? budget : undefined, retain);
+  }
+  // A root link by itself never proves that the referenced bytes were
+  // packed. This also covers repeated private reads using the verified CID.
+  if (!(prior?.packedRdf ?? decoded?.packedRdf)) checkSnapshotStorage(budget, totalBytes);
+  // Both headers are known regardless of CAR order. The packed facts have
+  // not yet been inflated. Reused RDF still consumes its full allowance.
+  checkSnapshotBudget(budget, totalBytes, 0, prior?.packedRdf ?? decoded?.packedRdf, packedFacts);
   const expectedChildCids = new Set([resolvedRoot, ...Object.values(links.children)]);
   for (const needed of expectedChildCids) {
     if (!blocks.has(needed)) bad('closure-incomplete', needed);
@@ -2440,6 +3227,7 @@ export function verifyOntologySnapshot(
       if (cid === parentBasisCid) continue;
       bad('closure-incomplete', cid);
     }
+    if (cid === prior?.cid) continue; // Previously verified to contain no outgoing links.
     const entry = verifiedBlocks.get(cid);
     const links = entry?.codec === CODEC_DAG_CBOR
       ? linksFromDagCborRaw(cid, entry.links)
@@ -2464,29 +3252,41 @@ export function verifyOntologySnapshot(
     connectors: rawConnectors,
     relations: Array.isArray(regDoc.relations) ? regDoc.relations : [],
     interfaces: Array.isArray(regDoc.interfaces) ? regDoc.interfaces : [],
+    sharedPropertyTypes: regDoc.sharedPropertyTypes,
     actionTypes: regDoc.actionTypes,
     includeDefaults: false,
   });
 
-  const factsDoc = fromDagCborSafe(verifiedBlocks.get(factsCid).value);
-  if (factsDoc?.schema !== ONTOLOGY_FACTS_SCHEMA || factsDoc.version !== 1 || !Array.isArray(factsDoc.facts)) {
-    bad('invalid-facts-block', factsCid);
+  // Packed facts validate their schema and declared count in source.scan.
+  let facts = streamedFacts ?? [];
+  if (!packedSource) {
+    const doc = fromDagCborSafe(verifiedBlocks.get(factsCid).value);
+    if (doc?.schema !== ONTOLOGY_FACTS_SCHEMA || doc.version !== 1 || !Array.isArray(doc.facts)) {
+      bad('invalid-facts-block', factsCid);
+    }
+    facts = streamedFacts ?? doc.facts;
+    checkOntologyFacts(facts.length, limits, budget);
   }
-  if (factsDoc.facts.length > limits.maxFacts) bad('limit-exceeded', `maxFacts (${limits.maxFacts})`);
-  for (let i = 0; i < factsDoc.facts.length; i++) {
-    const f = factsDoc.facts[i];
+  function checkProvenance(f: any, i: number) {
     const source = normalizeKeyword(f?.['ontology/source']);
     if (!source || !taggedConforms(registry, source, f)) {
       bad('fact-provenance-invalid', `fact[${i}] fails connector provenance or conformance check`);
     }
   }
 
-  const quadsDoc = fromDagCborSafe(verifiedBlocks.get(quadsCid).value);
-  if (quadsDoc?.schema !== ONTOLOGY_QUADS_SCHEMA || quadsDoc.version !== 1 || !Array.isArray(quadsDoc.quads)) {
-    bad('invalid-quads-block', quadsCid);
+  facts.forEach(checkProvenance);
+
+  let quads: ReturnType<typeof normalizeQuad>[] = [];
+  if (!prior) {
+    const quadsDoc = fromDagCborSafe(verifiedBlocks.get(quadsCid).value);
+    if (quadsDoc?.schema !== ONTOLOGY_QUADS_SCHEMA || quadsDoc.version !== 1 || !Array.isArray(quadsDoc.quads)) {
+      bad('invalid-quads-block', quadsCid);
+    }
+    checkSnapshotBudget(budget, totalBytes, quadsDoc.quads.length);
+    quads = decoded?.rows ?? quadsDoc.quads.map(normalizeQuad);
   }
-  if (quadsDoc.quads.length > limits.maxQuads) bad('limit-exceeded', `maxQuads (${limits.maxQuads})`);
-  const quads = quadsDoc.quads.map(normalizeQuad);
+  const quadCount = prior?.count ?? decoded?.count ?? quads.length;
+  const packedRdf = prior?.packedRdf ?? decoded?.packedRdf;
 
   const joinsDoc = fromDagCborSafe(verifiedBlocks.get(joinsCid).value);
   if (joinsDoc?.schema !== ONTOLOGY_JOINS_SCHEMA || joinsDoc.version !== 1 || !Array.isArray(joinsDoc.joinMappings)) {
@@ -2551,7 +3351,7 @@ export function verifyOntologySnapshot(
     }
     datasetFileChanges = normalizeDatasetFileChanges(block.changes, limits);
   }
-  verifySnapshotPropertyReferences(registry, factsDoc.facts, branches, attachments, mediaItems, timeSeries);
+  const checkReferences = verifySnapshotPropertyReferences(registry, facts, branches, attachments, mediaItems, timeSeries);
 
   const blockList = [...blocks.entries()].map(([cid, bytes]) => ({ cid, bytes }));
   const snapshot = {
@@ -2580,8 +3380,10 @@ export function verifyOntologySnapshot(
     blocks,
     blockList,
     registry,
-    facts: factsDoc.facts,
+    facts,
     quads,
+    ...(packedRdf ? { packedRdf } : {}),
+    ...(packedFacts ? { packedFacts } : {}),
     joinMappings,
     ...(branches ? { branches } : {}),
     ...(attachments ? { attachments } : {}),
@@ -2593,14 +3395,32 @@ export function verifyOntologySnapshot(
     stats: {
       objectTypes: registry.objectTypes.length,
       connectors: registry.connectors.length,
-      facts: factsDoc.facts.length,
-      quads: quads.length,
+      facts: facts.length,
+      quads: quadCount,
       joins: joinMappings.length,
     },
   };
+  const deferQuads = retain === false || (retain === 'unpacked' && !!packedRdf);
+  if (deferQuads) deferQuadBlock(snapshot, quadsCid, blocks.get(quadsCid), budget);
   defineLazyCarBytes(snapshot, resolvedRoot, blockList);
-  snapshot.tables = projectTables(snapshot, { maxJoinedRows: limits.maxJoinedRows });
-  return snapshot;
+  const source = packedSource;
+  const tables = projectVerifiedTables(snapshot, { maxJoinedRows: limits.maxJoinedRows, deferQuadRows: deferQuads },
+    source && {
+      bind: source.bind,
+      scan(append) {
+        source.scan(fact => {
+          checkProvenance(fact, snapshot.stats.facts);
+          checkReferences(fact);
+          append(fact);
+          snapshot.stats.facts++;
+        });
+      },
+    });
+  if (source) defineLazyFacts(snapshot, source.materialize, source.rows, source.bind);
+  if (reusable && !prior && verifiedBlocks.get(quadsCid).links?.length === 0) {
+    lastVerifiedQuads = { cid: quadsCid, count: quadCount, packedRdf };
+  }
+  return Object.assign(snapshot, { tables });
 }
 
 /**

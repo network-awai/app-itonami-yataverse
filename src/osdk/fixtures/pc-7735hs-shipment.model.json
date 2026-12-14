@@ -9437,12 +9437,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "blockers"
+          },
           "required": false,
           "displayName": "ShipmentId"
         },
         "candidateId": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "candidateId"
           },
           "required": false,
           "displayName": "ShipmentId"
@@ -9451,12 +9461,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "cid"
+          },
           "required": false,
           "displayName": "ShipmentId"
         },
         "claimedFiles": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "claimedFiles"
           },
           "required": false,
           "displayName": "ShipmentId"
@@ -9465,12 +9485,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "claimedResources"
+          },
           "required": false,
           "displayName": "ShipmentId"
         },
         "expiresAt": {
           "dataType": {
             "type": "timestamp"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "expiresAt"
           },
           "required": false,
           "displayName": "ObservedAt"
@@ -9479,12 +9509,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "jobName"
+          },
           "required": false,
           "displayName": "ShipmentId"
         },
         "kind": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "kind"
           },
           "required": false,
           "displayName": "ShipmentId"
@@ -9493,6 +9533,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "leaseTargets"
+          },
           "required": false,
           "displayName": "ShipmentId"
         },
@@ -9500,12 +9545,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "measuredMinutes"
+          },
           "required": false,
           "displayName": "Progress"
         },
         "namespacePaths": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "namespacePaths"
           },
           "required": false,
           "displayName": "ShipmentId"
@@ -9523,12 +9578,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ownerActor"
+          },
           "required": false,
           "displayName": "ShipmentId"
         },
         "ownerDispatchId": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ownerDispatchId"
           },
           "required": false,
           "displayName": "ShipmentId"
@@ -9537,12 +9602,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ownerItemRef"
+          },
           "required": false,
           "displayName": "ShipmentId"
         },
         "phaseId": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "phaseId"
           },
           "required": false,
           "displayName": "ShipmentId"
@@ -9551,12 +9626,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "receiptDir"
+          },
           "required": false,
           "displayName": "ShipmentId"
         },
         "shipmentId": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "shipmentId"
           },
           "required": false,
           "displayName": "ShipmentId"
@@ -9565,12 +9650,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "unit"
+          },
           "required": false,
           "displayName": "ShipmentId"
         },
         "updatedAt": {
           "dataType": {
             "type": "timestamp"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "updatedAt"
           },
           "required": false,
           "displayName": "ObservedAt"

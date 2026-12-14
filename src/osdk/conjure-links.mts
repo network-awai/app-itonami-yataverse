@@ -4,6 +4,7 @@ import { record, scalar } from './object-set-validation.mts';
 import { linkTypeRid, objectTypeRid, propertyTypeRid } from './object-wire.mts';
 import { page, traverse, type EvalContext, type ReadOntologyStore } from './query.mts';
 import { pkKey, StoreError, type PrimaryKey } from './store.mts';
+import { wirePrimaryKey } from './wire-values.mts';
 
 const routes = {
   '/ontology-metadata/api/ontology/ontology/ontologies/load/all': 'ontologies',
@@ -104,7 +105,7 @@ function linkDefinitions(model: OntologyModel): LinkDefinition[] {
     definitions.set(rid, group);
   }
   return [...definitions].map(([rid, group]) => {
-    const reverse = group.find(link => link.cardinality === 'ONE');
+    const reverse = group.find(link => link.pairSide === 'B' || link.cardinality === 'ONE');
     const forward = group.find(link => link !== reverse);
     return { rid, forward, reverse: reverse ?? group[1] };
   });
@@ -304,7 +305,8 @@ async function loadLinkPage(body: Record<string, unknown>, resolve: ResolveType,
         const targetProperty = propertyTypeRid(targetRid, targetType.primaryKey);
         const valueType = propertyValueType(targetType.properties[targetType.primaryKey].dataType);
         for (const target of view.followLink ? view.followLink(link, source) : traverse(view.store, link, source)) {
-          const value = { type: valueType, [valueType]: target[targetType.primaryKey] };
+          const targetKey = wirePrimaryKey(view.model, targetType.apiName, target[targetType.primaryKey] as PrimaryKey);
+          const value = { type: valueType, [valueType]: targetKey };
           const targetLocator = { objectTypeRid: targetRid, objectPrimaryKey: { [targetProperty]: value } };
           const sides = [objectIdentifier.objectLocatorV2, targetLocator];
           if (side === 'TARGET') sides.reverse();

@@ -12,7 +12,15 @@ import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontolog
 import { datasetSqlTable } from '../../src/foundry-dataset-tables.mts';
 import { fromMakerIr } from '../../src/osdk/model.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
-import { assertOntologySqlParameterTransport } from '../foundry/ontology-sql-parameter-fixture.mts';
+import {
+  ASYNC_SQL_LAB_BRANCH,
+  ASYNC_SQL_MEASUREMENT_ROWS,
+  assertAsyncSqlClients,
+  assertAsyncSqlLifecycleClients,
+  assertOntologySqlClients,
+  type AsyncSqlGate,
+} from '../foundry/ontology-sql-clients.mts';
+import { assertOntologySqlMediaNegotiation, assertOntologySqlParameterTransport } from '../foundry/ontology-sql-parameter-fixture.mts';
 import { deleteProbe } from './load.mts';
 
 test('Ontology SQL publishes declared Arrow types for rows, nulls, and empty Object Sets', async (t) => {
@@ -28,7 +36,7 @@ test('Ontology SQL publishes declared Arrow types for rows, nulls, and empty Obj
     observedAt: { dataType: { type: 'timestamp' } },
   });
   const token = randomBytes(32).toString('base64url');
-  const server = await startOsdkServer({ models: [model], token, seed: false });
+  const server = await startOsdkServer({ models: [model], token, seed: false, ontologySqlExtensions: true });
   t.after(() => server.close());
   server.stores.get(model.id)!.replaceAll({ ProbeItem: [
     { itemId: 'empty' },
@@ -106,7 +114,7 @@ test('Ontology SQL formats typed floating-point values as Spark text', async t =
     wide: { dataType: { type: 'double' } },
   });
   const token = randomBytes(32).toString('base64url');
-  const server = await startOsdkServer({ models: [model], token, seed: false });
+  const server = await startOsdkServer({ models: [model], token, seed: false, ontologySqlExtensions: true });
   t.after(() => server.close());
   server.stores.get(model.id)!.replaceAll({
     ProbeItem: [{ itemId: 'typed', single: 1.2, wide: 1 }, { itemId: 'nulls' }],
@@ -284,7 +292,7 @@ test('Foundry long and Ontology SQL BIGINT retain signed 64-bit values through A
   const model = deleteProbe();
   model.objectTypes.ProbeItem.properties.longValue = { dataType: { type: 'long' } };
   const token = randomBytes(32).toString('base64url');
-  const server = await startOsdkServer({ models: [model], token, seed: false });
+  const server = await startOsdkServer({ models: [model], token, seed: false, ontologySqlExtensions: true });
   t.after(() => server.close());
   const low = '-9223372036854775808';
   const high = '9223372036854775807';
@@ -526,7 +534,7 @@ test('declared lists and nested lists preserve nulls, element types and SQL arra
     matrix: { dataType: nestedIntList },
   });
   const token = randomBytes(32).toString('base64url');
-  const server = await startOsdkServer({ models: [model], token, seed: false, interfaces: [{
+  const server = await startOsdkServer({ models: [model], token, seed: false, ontologySqlExtensions: true, interfaces: [{
     id: 'Labeled',
     properties: { names: 'array<string>' },
     implementingTypes: ['ProbeItem'],
@@ -603,7 +611,7 @@ test('Maker Struct declarations and SQL constructors retain ordered nested Arrow
     } } } },
   }, { id: 'struct-probe', displayName: 'Struct probe', description: '' });
   const token = randomBytes(32).toString('base64url');
-  const server = await startOsdkServer({ models: [model], token, seed: false });
+  const server = await startOsdkServer({ models: [model], token, seed: false, ontologySqlExtensions: true });
   t.after(() => server.close());
   const store = server.stores.get(model.id)!;
   const sample = { name: 'example', samples: [{ count: 3, valid: null }, null, { count: null, valid: false }] };
@@ -615,6 +623,10 @@ test('Maker Struct declarations and SQL constructors retain ordered nested Arrow
   const client = createClient(server.url, model.rid, async () => token);
   const object = await client({ type: 'object', apiName: 'Probe' }).fetchOne('c');
   assert.deepEqual(object.profile, sample);
+  const profileKeys = async (name: unknown) => (await client({ type: 'object', apiName: 'Probe' })
+    .where({ profile: { name } }).fetchPage({ $orderBy: { id: 'asc' } })).data.map(row => row.$primaryKey);
+  assert.deepEqual(await profileKeys('example'), ['c']);
+  assert.deepEqual(await profileKeys({ $isNull: true }), ['a', 'b']);
 
   const platform = createPlatformClient(server.url, async () => token);
   const run = async (query: string, extra = {}) => {
@@ -653,7 +665,7 @@ test('Ontology SQL retains typed Map keys, nullable values, empty maps and zero-
     dataType: { type: 'map', keyType: { type: 'integer' }, valueType: { type: 'array', subType: { type: 'string' } } },
   };
   const token = randomBytes(32).toString('base64url');
-  const server = await startOsdkServer({ models: [model], token, seed: false });
+  const server = await startOsdkServer({ models: [model], token, seed: false, ontologySqlExtensions: true });
   t.after(() => server.close());
   server.stores.get(model.id)!.replaceAll({ ProbeItem: [
     { itemId: 'a' }, { itemId: 'b', samples: [] }, { itemId: 'c', samples: [[7, ['ready', null]], [2, null]] },
@@ -722,7 +734,7 @@ test('qualified DECIMAL retains precision in official SDK queries over stored va
     series: { dataType: { type: 'array', subType: decimal } },
   });
   const token = randomBytes(32).toString('base64url');
-  const server = await startOsdkServer({ models: [model], token, seed: false });
+  const server = await startOsdkServer({ models: [model], token, seed: false, ontologySqlExtensions: true });
   t.after(() => server.close());
   const high = '9007199254740993.125';
   const low = '9007199254740993.124';
@@ -1062,14 +1074,42 @@ test('Dataset SQL compares and groups independently stored binary values by cont
     [{ bytes: 3, text: '夏' }]);
 });
 
+test('Ontology SQL keeps no-capture regex defaults separate across cached dialects', () => {
+  const snapshot = buildOntologySnapshot({ id: 'regex-dialect', objectTypes: [], connectors: [], facts: [] });
+  const sql = "SELECT regexp_extract('hello123', '[0-9]+') AS digits, regexp_extract('hello123', '[0-9]+', 1) AS explicitGroup";
+  assert.deepEqual(executeSql(snapshot, sql).rows, [{ digits: '', explicitGroup: '' }]);
+  assert.deepEqual(executeSql(snapshot, sql, { dialect: 'palantir' }).rows, [{ digits: '123', explicitGroup: '' }]);
+  assert.deepEqual(executeSql(snapshot, sql).rows, [{ digits: '', explicitGroup: '' }]);
+});
+
+test('Ontology SQL isolates Spark replacements and LIKE escapes across cached dialects and enforces output limits', () => {
+  const snapshot = buildOntologySnapshot({ id: 'pattern-dialects', objectTypes: [], connectors: [], facts: [] });
+  const sql = "SELECT regexp_replace('ab', '(.)', '[$0]') AS rendered";
+  const palantir = { dialect: 'palantir' } as const;
+  assert.deepEqual(executeSql(snapshot, sql).rows, [{ rendered: '[$0][$0]' }]);
+  assert.deepEqual(executeSql(snapshot, sql, palantir).rows, [{ rendered: '[a][b]' }]);
+  assert.deepEqual(executeSql(snapshot, sql).rows, [{ rendered: '[$0][$0]' }]);
+  const like = "SELECT 'ab' LIKE 'a!b' ESCAPE '!' AS ok";
+  assert.deepEqual(executeSql(snapshot, like).rows, [{ ok: true }]);
+  assert.throws(() => executeSql(snapshot, like, palantir), { code: 'sql-invalid-argument' });
+  assert.deepEqual(executeSql(snapshot, like).rows, [{ ok: true }]);
+  const expand = "SELECT length(regexp_replace('abcdefgh', '(.+)', '" + '$1'.repeat(40) + "')) AS n";
+  assert.deepEqual(executeSql(snapshot, expand, palantir).rows, [{ n: 320 }]);
+  assert.throws(() => executeSql(snapshot, expand, { ...palantir, maxOutputBytes: 256 }), { code: 'output-size-exceeded' });
+});
+
 test('Ontology SQL preserves the official SDK parameter types over loopback HTTP', async t => {
   const model = deleteProbe();
   const token = randomBytes(32).toString('base64url');
   const server = await startOsdkServer({ models: [model], token, seed: false });
   t.after(() => server.close());
-  const platform = createPlatformClient(server.url, async () => token);
-  await assertOntologySqlParameterTransport((query, options) =>
-    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, ...options }, { preview: true }));
+  await assertOntologySqlClients(t, server.url, model.rid, token, fetch);
+  await assertOntologySqlMediaNegotiation((accept, query) => fetch(`${server.url}api/v2/sqlQueries/executeOntology?preview=true`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json',
+      ...(accept === undefined ? {} : { accept }) },
+    body: JSON.stringify({ query, ontologyIdentifier: model.rid }),
+  }));
 });
 
 test('Ontology SQL allows execution before 20 seconds and classifies deadline exhaustion', t => {
@@ -1091,4 +1131,134 @@ test('Ontology SQL allows execution before 20 seconds and classifies deadline ex
   assert.throws(() => executeFoundryOntologySql(snapshot, parseOntologySqlRequest({ query: 'SELECT (' })), {
     status: 400, errorCode: 'INVALID_ARGUMENT', errorName: 'QueryParseError',
   });
+});
+
+test('Ontology SQL refreshes the clock on each execution of the same statement', t => {
+  const snapshot = buildOntologySnapshot({ id: 'statement-time', objectTypes: [], connectors: [], facts: [] });
+  const query = 'SELECT CURRENT_TIMESTAMP AS ts, CURRENT_DATE AS today';
+  const before = '2024-02-29T23:59:59.999Z';
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(before) });
+  const run = () => executeSql(snapshot, query, { dialect: 'palantir' }).rows;
+  assert.deepEqual(run(), [{ ts: before, today: '2024-02-29' }]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(run(), [{ ts: '2024-03-01T00:00:00.000Z', today: '2024-03-01' }]);
+});
+
+test('Ontology SQL function profile is server-controlled and isolated across cached parses', async t => {
+  const model = deleteProbe();
+  const token = randomBytes(32).toString('base64url');
+  const client = async (ontologySqlExtensions?: boolean) => {
+    const server = await startOsdkServer({ models: [model], token, seed: false, ontologySqlExtensions });
+    t.after(() => server.close());
+    return createPlatformClient(server.url, async () => token);
+  };
+  const strict = await client();
+  const extended = await client(true);
+  const execute = (platform: typeof strict, query: string, dryRun: boolean) =>
+    SqlQueries.executeOntology(platform, { query, ontologyIdentifier: model.rid, dryRun }, { preview: true });
+  for (const query of [
+    "SELECT try_cast('7' AS INT) AS x",
+    ...[
+      "ELEMENT_AT(ARRAY(1,2), 1)", "MAP('a', 1)", "MAP_KEYS(MAP('a', 1))", "MAP_VALUES(MAP('a', 1))",
+      "ELEMENT_AT(MAP('a', 1), 'a')", "SIZE(MAP('a', 1))", "CARDINALITY(MAP('a', 1))", "STRUCT(1, 'x')",
+      "MINUTE(TIMESTAMP '2024-01-01 05:06:07')", "SECOND(TIMESTAMP '2024-01-01 05:06:07')",
+      "DATE_TRUNC('day', TIMESTAMP '2024-01-01 05:06:07')", "TO_DATE('2024-01-01')",
+      "TO_TIMESTAMP('2024-01-01 05:06:07')", "DAYOFMONTH(DATE '2024-01-01')",
+      "LN(1)", "CONCAT_WS(':', 'a', 'b')", "INITCAP('hello')", "LPAD('a', 3, 'b')", "RPAD('b', 3, 'c')",
+      "LTRIM(' a')", "RTRIM('b ')", "RIGHT('ab', 1)", "SPLIT('a:b', ':')", "INSTR('ab', 'b')",
+      "REGEXP_LIKE('abc', '[a-z]')", "RLIKE('abc', '[a-z]')",
+    ].map(expression => 'SELECT ' + expression + ' AS x'),
+    ...[
+      'VARIANCE(x)', 'VAR_SAMP(x)', 'COLLECT_LIST(x)', 'COLLECT_SET(x)', 'PERCENTILE(x, 0.5)',
+      'APPROX_PERCENTILE(x, 0.5)',
+    ].map(expression => 'SELECT ' + expression + ' AS v FROM VALUES (1), (2) AS t(x)'),
+    'SELECT /* an alias */ pOw (3, 2) AS x',
+    'WITH q AS (SELECT NVL(NULL, 1) AS x) SELECT x FROM q',
+    'SELECT CASE WHEN TRUE THEN 1 ELSE HOUR(CURRENT_TIMESTAMP()) END AS x',
+    'SELECT 1 AS x WHERE FALSE UNION ALL SELECT IFNULL(NULL, 2) AS x',
+    'SELECT (SELECT LOG10(100) AS x) AS result',
+    'SELECT VAR_POP(x) AS v FROM VALUES (1), (2) AS t(x)',
+    'SELECT NTILE(2) OVER (ORDER BY x) AS bucket FROM VALUES (1), (2) AS t(x)',
+  ]) {
+    for (const dryRun of [false, true]) {
+      assert.equal((await execute(extended, query, dryRun)).status, 200);
+      await assert.rejects(execute(strict, query, dryRun), { errorName: 'OntologyQueryFailed' });
+    }
+  }
+  const response = await execute(strict, "SELECT 'POW(2,3)' AS text, POWER(2,3) AS `POW`", false);
+  assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer())).rows, [{ text: 'POW(2,3)', POW: 8 }]);
+  await assertOntologySqlParameterTransport((query, options) =>
+    SqlQueries.executeOntology(extended, { query, ontologyIdentifier: model.rid, ...options }, { preview: true }), true);
+});
+
+function asyncSqlMeasurementModel() {
+  const model = deleteProbe();
+  model.objectTypes.Measurement = {
+    apiName: 'Measurement',
+    displayName: 'Measurement',
+    pluralDisplayName: 'Measurements',
+    primaryKey: 'id',
+    titleProperty: 'id',
+    status: 'ACTIVE',
+    visibility: 'NORMAL',
+    properties: {
+      id: { dataType: { type: 'string' }, displayName: 'Id' },
+      reading: { dataType: { type: 'long' }, displayName: 'Reading' },
+      amount: { dataType: { type: 'decimal', precision: 22, scale: 3 }, displayName: 'Amount' },
+      observed: { dataType: { type: 'timestamp' }, displayName: 'Observed' },
+    },
+  };
+  return model;
+}
+
+test('Async SQL Queries v2 (ID 51-54) contract matches across three official TypeScript clients on Node', async t => {
+  const model = asyncSqlMeasurementModel();
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({
+    models: [model],
+    token,
+    seed: false,
+    branches: { lab: ASYNC_SQL_LAB_BRANCH },
+  });
+  t.after(() => server.close());
+  server.stores.get(model.id)!.replaceAll({ Measurement: [...ASYNC_SQL_MEASUREMENT_ROWS] });
+  await assertAsyncSqlClients(t, server.url, model.rid, token, fetch);
+});
+
+test('Async SQL Queries v2 (ID 51-54) running, cancel and failure lifecycle matches across three official clients on Node', async t => {
+  const model = asyncSqlMeasurementModel();
+  const token = randomBytes(32).toString('base64url');
+  let pendingGate: { entering: () => void; resume: Promise<void> } | undefined;
+  const releases: Array<() => void> = [];
+  const gate: AsyncSqlGate = {
+    blockNext() {
+      const entering = Promise.withResolvers<void>();
+      const resume = Promise.withResolvers<void>();
+      pendingGate = { entering: entering.resolve, resume: resume.promise };
+      releases.push(resume.resolve);
+      return { entered: entering.promise, release: resume.resolve };
+    },
+  };
+  const server = await startOsdkServer({
+    models: [model],
+    token,
+    seed: false,
+    branches: { lab: ASYNC_SQL_LAB_BRANCH },
+    asyncSql: {
+      resultWaitMs: 400,
+      defer: async () => {
+        if (!pendingGate) return;
+        const active = pendingGate;
+        pendingGate = undefined;
+        active.entering();
+        await active.resume;
+      },
+    },
+  });
+  t.after(async () => {
+    for (const release of releases) release();
+    await server.close();
+  });
+  server.stores.get(model.id)!.replaceAll({ Measurement: [...ASYNC_SQL_MEASUREMENT_ROWS] });
+  await assertAsyncSqlLifecycleClients(t, server.url, token, fetch, gate);
 });

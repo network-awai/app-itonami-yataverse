@@ -1,10 +1,13 @@
+import { interfaceFieldName } from './interface-field.mts';
+import { projection, supportsProjection } from './property-load.mts';
 import { interfacePropertyMappings, interfaceRow } from './interface-sets.mts';
-import { projectSnapshotRows } from './object-set-snapshot.mts';
-import { objectPropertySecurityTable, type PropertyMarkingLookup } from './property-security.mts';
+import { projectSnapshotRows, snapshotProjection, staleSnapshot, type SnapshotProjection } from './object-set-snapshot.mts';
+import { objectPropertySecurityTable, remapPropertySecurities, type PropertyMarkingLookup } from './property-security.mts';
 import type { OntologyModel, PropertyModel } from './model.mts';
+import { wirePrimaryKey, wireProperty } from './wire-values.mts';
 import { wireObject } from './object-wire.mts';
-import { findLink, MAX_PAGE_SIZE, order, page, pageIterable, traverse, type EvalContext, type Hit, type ObjectSetResult, type ReadOntologyStore } from './query.mts';
-import { pkKey, StoreError, type OntologyStore } from './store.mts';
+import { continuationToken, findLink, MAX_PAGE_SIZE, order, page, pageIterable, pageRange, traverse, type EvalContext, type Hit, type ObjectSetResult, type ReadOntologyStore } from './query.mts';
+import { pkKey, type PrimaryKey, StoreError } from './store.mts';
 import { record } from './object-set-validation.mts';
 
 type Json = Record<string, any>;
@@ -22,9 +25,25 @@ export function orderByFromQuery(url: URL): Json | undefined {
   };
 }
 
+/** JSON fields must retain their wire types. GET parameters arrive as strings. */
+export function validatePageOptions(body: Json): void {
+  if (body.pageSize !== undefined && (!Number.isInteger(body.pageSize) || body.pageSize < 1 || body.pageSize > MAX_PAGE_SIZE)) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageSize');
+  }
+  if (body.pageToken !== undefined && (typeof body.pageToken !== 'string' || !body.pageToken)) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageToken');
+  }
+}
+
 export function objectListingQuery(url: URL) {
   const params = url.searchParams;
   const snapshot = params.get('snapshot');
+  if (params.getAll('pageToken').length > 1 || params.get('pageToken') === '') {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageToken');
+  }
+  if (params.getAll('pageSize').length > 1 || (params.has('pageSize') && !/^\d+$/.test(params.get('pageSize')!))) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageSize');
+  }
   if (params.getAll('snapshot').length > 1 || (snapshot !== null && snapshot !== 'true' && snapshot !== 'false')) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidSnapshotOption');
   }
@@ -39,16 +58,9 @@ export function objectListingQuery(url: URL) {
   };
 }
 
-function selectedNames(body: Json): string[] {
-  return [
-    ...(Array.isArray(body.select) ? body.select : []),
-    ...(Array.isArray(body.selectV2) ? body.selectV2.map((entry: Json) => entry.type === 'property' ? entry.apiName : entry.propertyIdentifier?.apiName) : []),
-  ].filter((name): name is string => typeof name === 'string');
-}
-
 export function selection(model: OntologyModel, types: Iterable<string>, body: Json,
   derivedProperties?: Record<string, PropertyModel>): string[] | undefined {
-  const names = selectedNames(body);
+  const names: string[] = body.select ?? [];
   if (!names.length) return undefined;
   for (const typeName of types) {
     const type = model.objectTypes[typeName];
@@ -61,9 +73,21 @@ export function selection(model: OntologyModel, types: Iterable<string>, body: J
   return names;
 }
 
+/** A source whose primary keys and requested order have already been checked. */
+export type OrderedHits = Iterable<Hit> & {
+  length: number;
+  range(start: number, end: number): Iterable<Hit>;
+  slice(start: number, end: number): Hit[];
+};
+type PageInput = Omit<ObjectSetResult, 'hits'> & {
+  hits: Hit[] | OrderedHits;
+  /** Validated per-implementation selection for the direct /interfaces endpoints. */
+  concreteFields?: ReadonlyMap<string, readonly string[]>;
+};
+
 export function loadObjectsPage(
-  model: OntologyModel, { types, hits, scope, includeAllBaseObjectProperties, derivedProperties, hasRelevance }: ObjectSetResult,
-  body: Json, pagination: ObjectSetPagination, operation: ObjectSetPage, materialize = false, lookupMarkings?: PropertyMarkingLookup,
+  model: OntologyModel, { types, hits, scope, includeAllBaseObjectProperties, derivedProperties, hasRelevance, concreteFields }: PageInput,
+  body: Json, pagination: ObjectSetPagination, operation: ObjectSetPage, materialize = false, lookupMarkings?: PropertyMarkingLookup, snapshot?: { maxBytes: number; stream: boolean; verifiedFactBytes?: number },
 ): Json & { data: Json[] } {
   const carriesPropertySecurities = operation === 'loadObjects' || operation === 'loadObjectsMultipleObjectTypes';
   const loadSecurities = body.loadPropertySecurities === true;
@@ -74,44 +98,58 @@ export function loadObjectsPage(
   if (scope && operation === 'loadObjects') {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');
   }
-  let select: string[] | undefined;
+  if (!supportsProjection(body)) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSet');
+  // Resolve title and primary key against each concrete type, including types with no hits.
+  const projections = new Map<string, ReturnType<typeof projection>>();
   if (scope) {
-    const names = selectedNames(body);
-    const missing = names.filter(name => !Object.hasOwn(scope.type.properties, name)
+    const plan = projection(body, undefined, name => derivedProperties && Object.hasOwn(derivedProperties, name)
+      ? name : interfaceFieldName(name, scope.type));
+    const missing = plan.select?.filter(name => !Object.hasOwn(scope.type.properties, name)
       && !(derivedProperties && Object.hasOwn(derivedProperties, name)));
-    if (missing.length) throw new StoreError(400, 'INVALID_ARGUMENT', 'PropertiesNotFound', {
+    if (missing?.length) throw new StoreError(400, 'INVALID_ARGUMENT', 'PropertiesNotFound', {
       interfaceType: scope.type.apiName, properties: missing,
     });
-    if (names.length) select = names;
+    for (const name of types) projections.set(name, plan);
   } else {
-    const [typeName] = types;
-    const type = typeName && model.objectTypes[typeName];
-    const selectors = operation === 'searchObjects' && type && Array.isArray(body.selectV2)
-      ? body.selectV2.map((entry: Json) => {
-        if (entry.type === 'primaryKeyProperty') return { type: 'property', apiName: type.primaryKey };
-        if (entry.type === 'titleProperty') return { type: 'property', apiName: type.titleProperty };
-        return entry;
-      })
-      : body.selectV2;
-    select = selection(model, types, selectors === body.selectV2 ? body : { ...body, selectV2: selectors }, derivedProperties);
+    for (const name of types) {
+      const plan = projection(body, model.objectTypes[name]);
+      selection(model, [name], plan, derivedProperties);
+      projections.set(name, plan);
+    }
     if (operation === 'searchObjects' && body.orderBy?.fields?.length) {
       selection(model, types, { select: body.orderBy.fields.map(({ field }: { field: string }) => field.split('.').pop()) });
     }
   }
   const includeScore = hasRelevance && body.orderBy?.orderType === 'relevance' && !body.orderBy?.fields?.length;
-  const sorted = order(hits, model, body.orderBy?.orderType === 'relevance' && !includeScore ? undefined : body.orderBy, scope);
+  const sorted = !Array.isArray(hits) ? hits : order(hits, model, body.orderBy?.orderType === 'relevance' && !includeScore ? undefined : body.orderBy, scope, derivedProperties);
   const live = typeof pagination !== 'string';
   const path = live ? pagination.previousPath : pagination;
+  const select = projections.values().next().value?.select;
   const previousContext = [path, body.objectSet, body.orderBy ?? null, select ?? null, body.pageSize ?? null, model.id];
   if (operation === 'searchObjects') previousContext.push(body.excludeRid === true, body.loadOntologyDefinedDerivedProperties === true);
   if (loadSecurities) previousContext.push(true);
+  if (body.defaultLoadLevel || body.selectV2?.some((entry: Json) => entry.type !== 'property')) {
+    previousContext.push(body.selectV2 ?? [], body.defaultLoadLevel ?? null);
+  }
   const context = live ? ['objectSet', pagination.requestKey] : previousContext;
-  const result = materialize ? { data: sorted }
-    : page(sorted, body.pageSize, body.pageToken, context, live ? previousContext : undefined);
+  const range = pageRange(sorted.length, body.pageSize, materialize ? undefined : body.pageToken,
+    context, live ? previousContext : undefined);
+  const hitsForPage = materialize ? sorted : Array.isArray(sorted)
+    ? sorted.slice(range.offset, range.end) : sorted.range(range.offset, range.end);
   const excludeRid = body.excludeRid === true;
-  const project = (hit: Hit): Json => {
-    const derived = hit.derived && select
-      ? Object.fromEntries(Object.entries(hit.derived).filter(([name]) => select.includes(name))) : hit.derived;
+  const project = (hit: Hit, indices?: Map<string, number>): Json => {
+    if (concreteFields) {
+      const fields = concreteFields.get(hit.type);
+      if (!fields?.length) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidSearchProjection');
+      const object = wireObject(model, hit.type, hit.row, [...fields], excludeRid);
+      return Object.fromEntries(Object.entries(object).filter(([, value]) => value != null));
+    }
+    const { select, apply } = projections.get(hit.type)!;
+    const derived = hit.derived && Object.fromEntries(Object.entries(hit.derived).filter(([name]) => !select || select.includes(name)));
+    if (derived && derivedProperties) {
+      for (const name of Object.keys(derived)) derived[name] = wireProperty(derivedProperties[name]?.dataType, derived[name]);
+      apply(derived, derivedProperties);
+    }
     const mapping = scope?.mappings.get(hit.type);
     const interfaceSelection = scope && (select ?? Object.keys(scope.type.properties)
       .filter(name => scope.type.properties[name].dataType.type !== 'vector'));
@@ -119,12 +157,18 @@ export function loadObjectsPage(
       ? interfaceSelection!.flatMap(name => Object.hasOwn(mapping, name) ? [mapping[name]] : [])
       : mapping ? undefined : select;
     const row = wireObject(model, hit.type, hit.row, concreteSelection, excludeRid);
+    const useInterface = scope && operation === 'loadObjectsOrInterfaces' && !(includeAllBaseObjectProperties && !select);
+    if (!useInterface) apply(row, model.objectTypes[hit.type].properties, mapping, indices);
     if (includeScore && hit.score !== undefined && (operation === 'loadObjects' || operation === 'searchObjects')) row.__score = hit.score;
     if (operation === 'loadObjects' || operation === 'searchObjects') return derived ? { ...row, ...derived } : row;
     const { __apiName, __primaryKey, __rid, __title, ...concrete } = row;
-    const properties = scope && operation === 'loadObjectsOrInterfaces' && !(includeAllBaseObjectProperties && !select)
+    const properties = useInterface
       ? Object.fromEntries(Object.entries(interfaceRow(scope, hit.type, hit.row)).filter(([name]) => interfaceSelection!.includes(name)))
       : concreteSelection?.length === 0 ? { [model.objectTypes[hit.type].primaryKey]: __primaryKey } : concrete;
+    if (useInterface) {
+      for (const name of Object.keys(properties)) properties[name] = wireProperty(scope.type.properties[name]?.dataType, properties[name]);
+      apply(properties, scope.type.properties);
+    }
     return {
       ...properties, ...derived, $apiName: __apiName, $primaryKey: __primaryKey,
       ...(includeScore && hit.score !== undefined ? { $score: hit.score } : {}),
@@ -133,13 +177,56 @@ export function loadObjectsPage(
     };
   };
   const security = loadSecurities ? objectPropertySecurityTable(lookupMarkings) : undefined;
-  const data = projectSnapshotRows(result.data, security ? hit => {
+  const render = security ? (hit: Hit) => {
     const type = model.objectTypes[hit.type];
-    return security.secure(project(hit), hit, type.primaryKey, type.titleProperty);
-  } : project, materialize);
-  const out: Json & { data: Json[] } = { data, totalCount: String(sorted.length) };
-  if (result.nextPageToken) out.nextPageToken = result.nextPageToken;
+    const sourceIndices = new Map<string, number>();
+    return security.secure(project(hit, sourceIndices), hit, type.primaryKey, type.titleProperty, sourceIndices);
+  } : project;
+  const out: Json & { data: Json[]; [snapshotProjection]?: SnapshotProjection } = {
+    data: [], totalCount: String(sorted.length),
+  };
   if (carriesPropertySecurities) out.propertySecurities = security?.securities ?? [];
+  if (!materialize && range.nextPageToken) out.nextPageToken = range.nextPageToken;
+  if (!snapshot?.stream) {
+    out.data = projectSnapshotRows(hitsForPage, render, materialize, snapshot?.maxBytes);
+  } else {
+    // Stream large snapshots to storage. A request for the whole set may
+    // still need a cursor if its wire representation exceeds one page.
+    function* projected() {
+      for (const hit of hitsForPage) yield render(hit);
+    }
+    const rows = projected();
+    if (materialize && range.nextPageToken) {
+      out[snapshotProjection] = { length: sorted.length, rows };
+    } else {
+      let bytes = 0;
+      for (let item = rows.next(); !item.done; item = rows.next()) {
+        bytes += Buffer.byteLength(JSON.stringify(item.value)) + 1;
+        if (bytes > snapshot.maxBytes) {
+          if (!out.data.length) throw staleSnapshot();
+          if (materialize) {
+            // Replay only the already rendered prefix, then resume the
+            // original iterator. Markings must not be evaluated twice.
+            const prefix = out.data;
+            prefix.push(item.value);
+            out.data = [];
+            out[snapshotProjection] = { length: sorted.length, rows: (function* () {
+              yield* prefix;
+              yield* rows;
+            })() };
+          } else {
+            out.nextPageToken = continuationToken(sorted.length, range.offset + out.data.length, context);
+            // Drop any security metadata for the first omitted row.
+            if (security) Object.assign(out, remapPropertySecurities(out.data, security.securities));
+          }
+          break;
+        }
+        out.data.push(item.value);
+      }
+    }
+  }
+  const projectedRows = out[snapshotProjection];
+  if (projectedRows && snapshot?.verifiedFactBytes !== undefined) projectedRows.verifiedFactBytes = snapshot.verifiedFactBytes;
   if (operation === 'loadObjectsMultipleObjectTypes') {
     out.interfaceToObjectTypeMappings = {};
     out.interfaceToObjectTypeMappingsV2 = scope ? {
@@ -150,7 +237,7 @@ export function loadObjectsPage(
 }
 
 export function loadObjectLinksPage(
-  model: OntologyModel, store: OntologyStore, hits: Hit[], body: Json, pathKey: string,
+  model: OntologyModel, store: ReadOntologyStore, hits: Hit[], body: Json, pathKey: string,
   followLink?: EvalContext['followLink'],
 ): Json {
   const names = body.links ?? [];
@@ -165,7 +252,7 @@ export function loadObjectLinksPage(
     if (linksRemaining === 0) break;
     const sourceObject = {
       __apiName: hit.type,
-      __primaryKey: hit.row[model.objectTypes[hit.type].primaryKey],
+      __primaryKey: wirePrimaryKey(model, hit.type, hit.row[model.objectTypes[hit.type].primaryKey] as PrimaryKey),
     };
     const linkedObjects = [];
     for (const name of linkTypes) {
@@ -173,7 +260,7 @@ export function loadObjectLinksPage(
       const link = findLink(model, hit.type, name);
       const pk = model.objectTypes[link.targetType].primaryKey;
       for (const row of followLink ? followLink(link, hit.row) : traverse(store, link, hit.row)) {
-        linkedObjects.push({ linkType: name, targetObject: { __apiName: link.targetType, __primaryKey: row[pk] } });
+        linkedObjects.push({ linkType: name, targetObject: { __apiName: link.targetType, __primaryKey: wirePrimaryKey(model, link.targetType, row[pk] as PrimaryKey) } });
         if (--linksRemaining === 0) break;
       }
     }
@@ -210,12 +297,7 @@ export function parseBulkObjectLinks(body: unknown, url: URL): BulkObjectLinksRe
       || body.links.some(name => typeof name !== 'string' || !name)) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidLinkTypes');
   }
-  if (body.pageSize !== undefined && (!Number.isInteger(body.pageSize) || body.pageSize < 1 || body.pageSize > MAX_PAGE_SIZE)) {
-    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageSize');
-  }
-  if (body.pageToken !== undefined && (typeof body.pageToken !== 'string' || !body.pageToken)) {
-    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageToken');
-  }
+  validatePageOptions(body);
   return { primaryKeys: body.primaryKeys, links: body.links, pageSize: body.pageSize, pageToken: body.pageToken };
 }
 
@@ -237,11 +319,11 @@ export function loadBulkObjectLinks(
       if (sourceKeys && !sourceKeys.has(id)) continue;
       const row = store.get(typeName, key);
       if (!row) continue;
-      const sourceObject = { __apiName: typeName, __primaryKey: row[type.primaryKey] };
+      const sourceObject = { __apiName: typeName, __primaryKey: wirePrimaryKey(model, typeName, row[type.primaryKey] as PrimaryKey) };
       for (const link of links) {
         const pk = model.objectTypes[link.targetType].primaryKey;
         for (const target of followLink ? followLink(link, row) : traverse(store, link, row)) {
-          yield { sourceObject, linkType: link.apiName, targetObject: { __apiName: link.targetType, __primaryKey: target[pk] } };
+          yield { sourceObject, linkType: link.apiName, targetObject: { __apiName: link.targetType, __primaryKey: wirePrimaryKey(model, link.targetType, target[pk] as PrimaryKey) } };
         }
       }
     }

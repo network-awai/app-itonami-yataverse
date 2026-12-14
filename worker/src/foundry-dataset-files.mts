@@ -131,13 +131,23 @@ export async function readFoundryDatasetFiles(
     throw notFound(name, { datasetRid, ...parameters });
   };
   const defaultBranch = branchName ?? resource.defaultBranch;
+  const branchPin = resource.branches.get(defaultBranch);
+  const emptyBranch = Boolean(branchPin && 'managedEmpty' in branchPin);
   const needsHead = end === undefined || branchName !== undefined;
-  const head = needsHead ? await read(defaultBranch) : undefined;
-  if (needsHead && !head) return missingSelection('BranchNotFound', { branchName: defaultBranch });
+  const head = needsHead && !emptyBranch ? await read(defaultBranch) : undefined;
+  if (needsHead && !emptyBranch && !head) return missingSelection('BranchNotFound', { branchName: defaultBranch });
+  if (end === undefined && emptyBranch) {
+    if (path !== undefined) {
+      throw notFound('FileNotFoundOnBranch', { datasetRid, branchName: defaultBranch, path });
+    }
+    const prefix = url.searchParams.get('pathPrefix') ?? '';
+    return Response.json(page([], url.searchParams.get('pageSize'), url.searchParams.get('pageToken'),
+      ['datasetFiles', datasetRid, branchName, start, null, prefix, reader.subject, reader.clientId, []]));
+  }
   const selected = end === undefined ? head! : await read(undefined, end);
   if (!selected) return missingSelection('TransactionNotFound', { transactionRid: end! });
   if (end !== undefined && branchName !== undefined &&
-      !Array.from(transactionLineage(resource, head!.endTransactionRid)).some(entry => entry.rid === end)) throw invalidRange(url);
+      (emptyBranch || !Array.from(transactionLineage(resource, head!.endTransactionRid)).some(entry => entry.rid === end))) throw invalidRange(url);
 
   const { files, bindings } = await datasetFileView(resolver, resource, selected.endTransactionRid,
     start === undefined ? undefined : { start, url });

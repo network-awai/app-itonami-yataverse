@@ -57,10 +57,10 @@ export function createFunctionExecutions() {
     }
   }
 
-  function get(id: string, owner: string) {
+  function get(id: string, owner: string, functionRids?: readonly string[]) {
     sweep();
     const job = jobs.get(id);
-    if (!job || job.owner !== owner) throw executionNotFound(id);
+    if (!job || job.owner !== owner || (functionRids && !functionRids.includes(job.identity.functionRid))) throw executionNotFound(id);
     return job;
   }
 
@@ -105,16 +105,16 @@ export function createFunctionExecutions() {
       waitUntil?.(task);
       return { type: 'submitted', executionId: id } as const;
     },
-    async result(id: string, owner: string, timeoutMs: number) {
-      const job = get(id, owner);
+    async result(id: string, owner: string, timeoutMs: number, functionRids?: readonly string[]) {
+      const job = get(id, owner, functionRids);
       const deadline = Date.now() + timeoutMs;
       while (job.outcome.type === 'running' && Date.now() < deadline) {
         await new Promise<void>(resolve => setTimeout(resolve, Math.min(stateCheckMs, deadline - Date.now())));
       }
       return exposeExecutionResult(job.outcome);
     },
-    cancel(id: string, owner: string) {
-      cancel(get(id, owner));
+    cancel(id: string, owner: string, functionRids?: readonly string[]) {
+      cancel(get(id, owner, functionRids));
       return { id };
     },
     close() {

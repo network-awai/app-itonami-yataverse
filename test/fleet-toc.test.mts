@@ -287,13 +287,13 @@ test('OSDK control-plane recording validates and applies every action against re
         parameters?: Record<string, unknown>;
         options?: { mode?: string };
       };
-      const { validation, values } = validateAction(entry.store, action, body.parameters ?? {});
+      const { validation, values, omitted } = validateAction(entry.store, action, body.parameters ?? {});
       if (validation.result === 'INVALID' || body.options?.mode === 'VALIDATE_ONLY') {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ validation }));
         return;
       }
-      entry.store.commit(planEdits(entry.store, action, values));
+      entry.store.commit(planEdits(entry.store, action, { values, omitted }));
       appliedActions.push(`${ont}/${actName}`);
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ validation, edits: { type: 'edits', edits: [] } }));

@@ -57,7 +57,8 @@ export function parseOntologySqlRequest(body: unknown) {
 
 export function executeFoundryOntologySql(
   snapshot: Snapshot, request: ReturnType<typeof parseOntologySqlRequest>, hardLimits?: SqlLimits,
-  materializeTableProviders?: MaterializeSqlProviders,
+  materializeTableProviders?: MaterializeSqlProviders, verifiedSourceRows?: number,
+  allowExtensions = false,
 ): Uint8Array {
   if (request.scenarioRid !== undefined) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'scenarioRid' });
@@ -67,11 +68,12 @@ export function executeFoundryOntologySql(
   }
   const options = {
     dialect: 'palantir',
+    ontologyFunctions: !allowExtensions,
     parameters: request.parameters,
     parameterTypes: request.parameterTypes,
     branch: request.branch,
     resultRowLimit: request.rowLimit ?? PALANTIR_MAX_RESULT_ROWS,
-    hardLimits,
+    hardLimits, verifiedSourceRows,
     materializeTableProviders,
     describeResult: true,
   };
@@ -100,7 +102,9 @@ export function executeFoundryOntologySql(
         nestedObjectSetSize: scannedRows, maxAllowedNestedObjectSetSize: maxScanRows,
       });
     }
-    const syntax = ['sql-syntax-error', 'sql-write-refused', 'sql-unsupported-construct', 'sql-query-too-large'].includes(err.code);
+    const invalidPagination = err.code === 'result-limit-exceeded' && err.parameters?.paginationLimit !== undefined;
+    const syntax = invalidPagination
+      || ['sql-syntax-error', 'sql-write-refused', 'sql-unsupported-construct', 'sql-query-too-large', 'sql-unbound-parameter'].includes(err.code);
     throw new StoreError(
       syntax ? 400 : 500,
       syntax ? 'INVALID_ARGUMENT' : 'INTERNAL',

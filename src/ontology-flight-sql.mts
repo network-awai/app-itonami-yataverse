@@ -3,7 +3,7 @@
 
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { commonSqlType, mapOf, MAX_ARROW_NESTING, validStructFieldNames, type SqlArrowType } from './ontology-sql-types.mts';
-import { parseSqlTimestamp, SqlTimestamp } from './ontology-sql-datetime.mts';
+import { isSqlTimestampType, parseSqlTimestamp, SqlTimestamp } from './ontology-sql-datetime.mts';
 import { castDecimal, decimalType, SqlDecimal } from './ontology-sql-decimal.mts';
 import { checkSqlMapKey, sqlMapEntries, type SqlMapKey } from './ontology-sql-map.mts';
 import { stringifySqlJson } from './ontology-sql-int64.mts';
@@ -30,6 +30,7 @@ const ARROW_TYPE_DATE = 8;
 const ARROW_TYPE_TIMESTAMP = 10;
 const ARROW_TYPE_LIST = 12;
 const ARROW_TYPE_STRUCT = 13;
+const ARROW_TYPE_UNION = 14;
 const ARROW_TYPE_FIXED_SIZE_BINARY = 15;
 const ARROW_TYPE_MAP = 17;
 const ARROW_TYPE_LARGE_BINARY = 19;
@@ -37,12 +38,13 @@ const ARROW_TYPE_LARGE_BINARY = 19;
 const PRECISION_SINGLE = 1;
 const PRECISION_DOUBLE = 2;
 const TIME_UNIT_MICROSECOND = 2;
+const TIME_UNIT_NANOSECOND = 3;
 const timestampUnits = new Map([[0, 1_000_000n], [1, 1_000n], [2, 1n]]);
 const MILLIS_PER_DAY = 86_400_000;
 const integerBits = new Map([['Int8', 8], ['Int16', 16], ['Int32', 32], ['Int64', 64]]);
 const fixedWidths = new Map([
   ['Int8', 1], ['Int16', 2], ['Int32', 4], ['Int64', 8],
-  ['Decimal', 16], ['Float32', 4], ['Float64', 8], ['Date32', 4], ['TimestampMicrosecond', 8],
+  ['Decimal', 16], ['Float32', 4], ['Float64', 8], ['Date32', 4], ['TimestampMicrosecond', 8], ['TimestampMicrosecondNTZ', 8], ['TimestampNanosecond', 8],
 ]);
 
 const textEncoder = new TextEncoder();
@@ -310,7 +312,7 @@ function inferMapComponent(value: unknown, depth: number): SqlArrowType | undefi
   if (typeof value === 'boolean') return 'Bool';
   if (typeof value === 'bigint') return 'Int64';
   if (value instanceof SqlDecimal) return value.type;
-  if (value instanceof SqlTimestamp) return 'TimestampMicrosecond';
+  if (value instanceof SqlTimestamp) return value.type;
   if (typeof value === 'number') return Number.isSafeInteger(value) ? 'Int64' : 'Float64';
   if (value instanceof Map) {
     let key: SqlArrowType | undefined = 'Null';
@@ -448,12 +450,23 @@ function encodeSchemaMessageBytes(schemaFields) {
       b.startObject(1);
       b.addFieldInt16(0, 0, 1); // DateUnit.DAY, whose default is MILLISECOND
       typeTableOff = b.endObject();
-    } else if (f.type === 'TimestampMicrosecond') {
-      typeEnum = ARROW_TYPE_TIMESTAMP;
-      const timezone = b.createString('UTC');
+    } else if (f.type === 'DenseUnion') {
+      const count = f.children?.length ?? 0;
+      if (!count || count > 128) throw new Error('Invalid Arrow dense union children');
+      typeEnum = ARROW_TYPE_UNION;
+      b.startVector(4, count, 4);
+      for (let id = count - 1; id >= 0; id--) b.addInt32(id);
+      const typeIds = b.endVector();
       b.startObject(2);
-      b.addFieldInt16(0, TIME_UNIT_MICROSECOND, 0);
-      b.addFieldOffset(1, timezone);
+      b.addFieldInt16(0, 1, 0); // UnionMode.Dense
+      b.addFieldOffset(1, typeIds);
+      typeTableOff = b.endObject();
+    } else if (f.type === 'TimestampNanosecond' || isSqlTimestampType(f.type)) {
+      typeEnum = ARROW_TYPE_TIMESTAMP;
+      const timezone = f.type === 'TimestampMicrosecondNTZ' ? null : b.createString('UTC');
+      b.startObject(2);
+      b.addFieldInt16(0, f.type === 'TimestampNanosecond' ? TIME_UNIT_NANOSECOND : TIME_UNIT_MICROSECOND, 0);
+      if (timezone !== null) b.addFieldOffset(1, timezone);
       typeTableOff = b.endObject();
     } else if (f.type === 'List') {
       typeEnum = ARROW_TYPE_LIST;
@@ -479,7 +492,7 @@ function encodeSchemaMessageBytes(schemaFields) {
 
     if (f.type === 'List' && f.children?.length !== 1) throw new Error('Arrow List requires exactly one child field');
     if (f.type === 'Map') mapFields(f.children);
-    const children = (f.type === 'List' || f.type === 'Struct' || f.type === 'Map')
+    const children = (f.type === 'List' || f.type === 'Struct' || f.type === 'Map' || f.type === 'DenseUnion')
       ? (f.children ?? []).map(child => writeField(child, depth + 1)) : [];
     const childrenOff = b.createOffsetVector(children);
     const metaOff = buildKeyValueVector(b, f.metadata);
@@ -541,6 +554,10 @@ function writeFixedValue(view, offset, field, value) {
     view.setBigInt64(offset + 8, decimal.coefficient >> 64n, true);
     return;
   }
+  if (type === 'TimestampNanosecond') {
+    view.setBigInt64(offset, checkedInteger(value, 64), true);
+    return;
+  }
   const bits = integerBits.get(type);
   if (bits) {
     const integer = checkedInteger(value, bits);
@@ -559,8 +576,8 @@ function writeFixedValue(view, offset, field, value) {
     view.setInt32(offset, days, true);
     return;
   }
-  if (type === 'TimestampMicrosecond') {
-    const timestamp = parseSqlTimestamp(value);
+  if (isSqlTimestampType(type)) {
+    const timestamp = parseSqlTimestamp(value, type);
     if (!timestamp) throw new SqlError('sql-arrow-invalid-timestamp', 'result value is not a timestamp');
     view.setBigInt64(offset, timestamp.microsSinceEpoch, true);
     return;
@@ -590,7 +607,8 @@ function readFixedValue(view, offset, field) {
     case 'Float32': return view.getFloat32(offset, true);
     case 'Float64': return view.getFloat64(offset, true);
     case 'Date32': return new Date(view.getInt32(offset, true) * MILLIS_PER_DAY).toISOString().split('T', 1)[0];
-    case 'TimestampMicrosecond': {
+    case 'TimestampMicrosecond':
+    case 'TimestampMicrosecondNTZ': {
       const raw = view.getBigInt64(offset, true);
       const unit = field.timestampUnit ?? TIME_UNIT_MICROSECOND;
       if (unit === 3 && raw % 1_000n !== 0n) throw new Error('Arrow timestamp cannot be represented in microseconds');
@@ -598,7 +616,8 @@ function readFixedValue(view, offset, field) {
       const remainder = (micros % 1_000_000n + 1_000_000n) % 1_000_000n;
       const second = new Date(Number((micros - remainder) / 1_000n)).toISOString();
       const digits = remainder.toString().padStart(6, '0');
-      return `${second.slice(0, -4)}${digits.endsWith('000') ? digits.slice(0, 3) : digits}Z`;
+      const suffix = field.type === 'TimestampMicrosecondNTZ' ? '' : 'Z';
+      return `${second.slice(0, -4)}${digits.endsWith('000') ? digits.slice(0, 3) : digits}${suffix}`;
     }
   }
 }
@@ -622,6 +641,28 @@ function encodeRecordBatchMessage(schemaFields, rows) {
       return;
     }
 
+    // IPC V5 unions have type IDs and offsets instead of a parent validity bitmap.
+    if (field.type === 'DenseUnion') {
+      const children: unknown[][] = field.children.map(() => []);
+      const ids = new Uint8Array(length);
+      const offsets = new Uint8Array(length * 4);
+      const view = new DataView(offsets.buffer);
+      for (let i = 0; i < length; i++) {
+        const entry = get(i);
+        const id = entry?.typeId;
+        if (!Number.isInteger(id) || id < 0 || id >= children.length || entry.value == null) {
+          throw new Error('Invalid non-null Arrow union value');
+        }
+        ids[i] = id;
+        view.setInt32(i * 4, children[id].length, true);
+        children[id].push(entry.value);
+      }
+      fieldNodes.push({ length, nullCount: 0 });
+      pushBuffer(ids);
+      pushBuffer(offsets);
+      children.forEach((values, i) => writeColumn(field.children[i], values.length, j => values[j]));
+      return;
+    }
     const validity = new Uint8Array(Math.ceil(length / 8));
     let nullCount = 0;
     for (let i = 0; i < length; i++) {
@@ -654,7 +695,7 @@ function encodeRecordBatchMessage(schemaFields, rows) {
       const view = new DataView(offsets.buffer);
       const elements = [];
       const map = field.type === 'Map' ? mapFields(field.children) : undefined;
-      const timestamp = map?.key.type === 'TimestampMicrosecond' ? new DataView(new ArrayBuffer(8)) : undefined;
+      const timestamp = isSqlTimestampType(map?.key.type) ? new DataView(new ArrayBuffer(8)) : undefined;
       for (let i = 0; i < length; i++) {
         const value = get(i);
         if (value != null && map) {
@@ -787,35 +828,26 @@ function frameIpcMessage(metaBytes, bodyBytes = null) {
   return frame;
 }
 
-/**
- * Encode `{ columns, rows, schema? }` into a spec-compliant Apache Arrow IPC Stream (`Uint8Array`).
- */
+/** Emit a schema, one IPC frame per batch, and EOS without retaining earlier batches. */
+export function* arrowIpcFrames(schemaFields: readonly object[], batches: Iterable<readonly object[]>) {
+  yield frameIpcMessage(encodeSchemaMessageBytes(schemaFields));
+  for (const rows of batches) {
+    const { metaBytes, body } = encodeRecordBatchMessage(schemaFields, rows);
+    yield frameIpcMessage(metaBytes, body);
+  }
+  const eos = new Uint8Array(8);
+  new DataView(eos.buffer).setInt32(0, ARROW_CONTINUATION, true);
+  yield eos;
+}
+
+/** Encode a complete Apache Arrow IPC stream. Empty results still carry a batch. */
 export function encodeArrowIpcStream({ columns = [], rows = [], schema = null, columnTypes = undefined, batchSize = 4096 } = {}) {
   const schemaFields = schema ?? inferArrowSchema(columns, rows, columnTypes);
-  const frames = [];
-
-  // 1. Schema Message
-  const schemaMeta = encodeSchemaMessageBytes(schemaFields);
-  frames.push(frameIpcMessage(schemaMeta));
-
-  // 2. RecordBatch Message(s)
-  if (rows.length === 0) {
-    const { metaBytes, body } = encodeRecordBatchMessage(schemaFields, []);
-    frames.push(frameIpcMessage(metaBytes, body));
-  } else {
-    for (let start = 0; start < rows.length; start += batchSize) {
-      const slice = rows.slice(start, start + batchSize);
-      const { metaBytes, body } = encodeRecordBatchMessage(schemaFields, slice);
-      frames.push(frameIpcMessage(metaBytes, body));
-    }
+  function* batches() {
+    if (rows.length === 0) yield [];
+    for (let start = 0; start < rows.length; start += batchSize) yield rows.slice(start, start + batchSize);
   }
-
-  // 3. EOS marker (0xFFFFFFFF, 0x00000000)
-  const eos = new Uint8Array(8);
-  const eosView = new DataView(eos.buffer);
-  eosView.setInt32(0, ARROW_CONTINUATION, true);
-  eosView.setInt32(4, 0, true);
-  frames.push(eos);
+  const frames = Array.from(arrowIpcFrames(schemaFields, batches()));
 
   let total = 0;
   for (const f of frames) total += f.byteLength;
@@ -905,7 +937,7 @@ export function decodeArrowIpcStream(bytes, { parseJsonComplex = true, strictTyp
           const unit = r.readInt16(typePos, 0, 0);
           if (!timestampUnits.has(unit) && unit !== 3) throw new Error('Unsupported Arrow timestamp unit');
           if (unit !== TIME_UNIT_MICROSECOND) timestamp = { timestampUnit: unit };
-          type = 'TimestampMicrosecond';
+          type = r.readString(typePos, 1) ? 'TimestampMicrosecond' : 'TimestampMicrosecondNTZ';
         } else if (typeEnum === ARROW_TYPE_LIST) {
           type = 'List';
         } else if (typeEnum === ARROW_TYPE_MAP) {

@@ -1,3 +1,4 @@
+import GeometryFactory from 'jsts/org/locationtech/jts/geom/GeometryFactory.js';
 import GeoJSONReader from 'jsts/org/locationtech/jts/io/GeoJSONReader.js';
 import IsValidOp from 'jsts/org/locationtech/jts/operation/valid/IsValidOp.js';
 import RelateOp from 'jsts/org/locationtech/jts/operation/relate/RelateOp.js';
@@ -10,7 +11,7 @@ type GeoFilter = { pointOnly?: boolean; matches: (value: GeoJson) => boolean };
 
 const maxPositions = 8192;
 const maxGeoJsonLength = 512 * 1024;
-const reader = new GeoJSONReader();
+const reader = new GeoJSONReader(new GeometryFactory());
 const compiled = new WeakMap<Json, GeoFilter | null>();
 const distanceFactors = new Map([
   ['CENTIMETERS', 0.01], ['METERS', 1], ['KILOMETERS', 1000],

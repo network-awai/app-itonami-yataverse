@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
-import { generateClientSdkVersionTwoPointZero, type WireOntologyDefinition } from '@osdk/generator';
+import { generateCheckedSdk, type WireOntologyDefinition } from '../../src/osdk/generate-sdk.mts';
 import { verifyOntologySnapshot } from '../../src/ontology.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { OntologyStore } from '../../src/osdk/store.mts';
@@ -46,7 +46,7 @@ try {
   })));
   const sdk = join(workspace, 'sdk');
   const archive = join(workspace, 'archive.json');
-  await generateClientSdkVersionTwoPointZero(metadata, 'yataverse-architecture', fs, sdk, 'module');
+  await generateCheckedSdk(metadata, 'yataverse-architecture', sdk);
   await fs.writeFile(archive, JSON.stringify({ ontology: metadata.ontology, objectTypes: metadata.objectTypes, objects, revision, basisCid: snapshot.basisCid, readback: Boolean(readbackCar) }));
   const { outputFiles } = await build({
     entryPoints: [join(import.meta.dirname, 'dashboard.tsx')],

@@ -3,8 +3,8 @@
 //
 // Zero external dependencies. Fail-closed on ReDoS-prone regex patterns and invalid casts.
 
-import { castDecimal, decimalIntegral, parseDecimalType, roundDecimal, SqlDecimal } from './ontology-sql-decimal.mts';
-import { formatSqlCalendar, parseSqlCalendar, parseSqlTimestamp, SqlTimestamp } from './ontology-sql-datetime.mts';
+import { castDecimal, decimalIntegral, parseDecimalType, roundDecimal, roundPrimitive, SqlDecimal } from './ontology-sql-decimal.mts';
+import { formatSqlCalendar, isSqlTimestampType, parseSqlCalendar, parseSqlTimestamp, SqlTimestamp } from './ontology-sql-datetime.mts';
 import { fitsInt64, parseInt64, stringifySqlJson } from './ontology-sql-int64.mts';
 import { listElementType, ontologyTypeName, parseOntologyType, validStructFieldNames, type SqlArrowType } from './ontology-sql-types.mts';
 import { isSqlFloatingType, sparkFloatText } from './ontology-sql-float-text.mts';
@@ -41,9 +41,13 @@ export const WINDOW_ONLY_FUNC_NAMES = new Set([
   'LEAD',
   'FIRST_VALUE',
   'LAST_VALUE',
+  'NTH_VALUE',
 ]);
 
+export const WINDOW_DEVIATIONS = new Set(['STDDEV', 'STDDEV_POP', 'STDDEV_SAMP']);
+
 export const WINDOW_AGGREGATE_FUNC_NAMES = new Set([
+  ...WINDOW_DEVIATIONS,
   'COUNT',
   'SUM',
   'AVG',
@@ -150,12 +154,108 @@ export const CAST_TYPE_NAMES = new Set([
   'INT', 'INTEGER', 'SMALLINT', 'TINYINT', 'BIGINT', 'LONG',
   'DOUBLE', 'FLOAT', 'REAL', 'DECIMAL', 'NUMERIC',
   'BOOLEAN', 'BOOL',
-  'DATE', 'TIMESTAMP',
+  'DATE', 'TIMESTAMP', 'TIMESTAMP_NTZ',
 ]);
 
 const NESTED_QUANTIFIER_RE = /\([^)]*[+*?][^)]*\)[+*?]/;
 
-export function compileBoundedRegex(pattern, ErrorCtor) {
+// The two Foundry regex functions use Spark's Java pattern syntax.
+// Keep native SQL on its original matcher. Generated assertions and
+// alternations must not add captures: both functions expose group numbers.
+const JAVA_SPACES = new Map([
+  ['s', '\\x09-\\x0d\\x20'],
+  ['h', '\\t\\x20\\xa0\\u1680\\u180e\\u2000-\\u200a\\u202f\\u205f\\u3000'],
+  ['v', '\\x0a-\\x0d\\x85\\u2028\\u2029'],
+]);
+
+const JAVA_NON_SPACES = new Map([
+  ['S', '\\x00-\\x08\\x0e-\\x1f\\x21-\\u{10ffff}'],
+  ['H', '\\x00-\\x08\\x0a-\\x1f\\x21-\\x9f\\xa1-\\u167f\\u1681-\\u180d\\u180f-\\u1fff\\u200b-\\u202e\\u2030-\\u205e\\u2060-\\u2fff\\u3001-\\u{10ffff}'],
+  ['V', '\\x00-\\x09\\x0e-\\x84\\x86-\\u2027\\u202a-\\u{10ffff}'],
+]);
+
+function sparkPattern(pattern: string): RegExp {
+  let start = 0;
+  const flags = new Set<string>();
+  for (;;) {
+    const prefix = /^\(\?([dimsu]+)\)/.exec(pattern.slice(start));
+    if (!prefix) break;
+    for (const flag of prefix[1]) flags.add(flag);
+    start += prefix[0].length;
+  }
+  const unix = flags.has('d');
+  const single = flags.has('s');
+  const multi = flags.has('m');
+  const asciiFold = flags.has('i') && !flags.has('u');
+  const line = unix ? '\\n' : '(?:\\r\\n|(?<!\\r)\\n|[\\r\\x85\\u2028\\u2029])';
+  const finalLine = '(?=$|' + line + '$)';
+  const begin = unix ? '(?:^|(?<=\\n))' : '(?:^|(?<=[\\n\\x85\\u2028\\u2029])|(?<=\\r)(?!\\n))';
+  const literal = (c: string) => '\\u{' + c.codePointAt(0)!.toString(16) + '}';
+  const opposite = (c: string) => c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase();
+  let source = '';
+  let inClass = false;
+  let quoted = false;
+  for (let i = start; i < pattern.length; i++) {
+    const c = pattern[i];
+    if (quoted) {
+      if (pattern.startsWith('\\E', i)) { quoted = false; i++; continue; }
+      const point = String.fromCodePoint(pattern.codePointAt(i)!);
+      source += asciiFold && /[a-zA-Z]/.test(point)
+        ? (inClass ? point + opposite(point) : '[' + point + opposite(point) + ']')
+        : literal(point);
+      i += point.length - 1;
+      continue;
+    }
+    if (c === '\\') {
+      const next = pattern[++i];
+      if (!next) throw new SyntaxError('incomplete regex escape');
+      if (next === 'Q') { quoted = true; continue; }
+      if (!inClass && next === 'A') { source += '^'; continue; }
+      if (!inClass && next === 'z') { source += '$'; continue; }
+      if (!inClass && next === 'Z') { source += finalLine; continue; }
+      if (!inClass && next === 'R') { source += '(?:\\r\\n|[' + JAVA_SPACES.get('v') + '])'; continue; }
+      const chars = JAVA_SPACES.get(next.toLowerCase());
+      if (chars) {
+        const negative = next === next.toUpperCase();
+        source += inClass ? (JAVA_NON_SPACES.get(next) ?? chars) : '[' + (negative ? '^' : '') + chars + ']';
+        continue;
+      }
+      // Preserve names and escape bodies even in ASCII case-insensitive mode.
+      const atom = /^(?:[pP]\{[^}]+\}|k<[a-zA-Z][a-zA-Z0-9]*>|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|c[A-Za-z])/.exec(pattern.slice(i));
+      if (atom) {
+        source += '\\' + atom[0];
+        i += atom[0].length - 1;
+      } else if (!/[a-zA-Z0-9]/.test(next)) {
+        source += literal(next);
+      } else source += '\\' + next;
+      continue;
+    }
+    if (!inClass && c === '(') {
+      const named = /^\(\?<([a-zA-Z][a-zA-Z0-9]*)>/.exec(pattern.slice(i));
+      if (named) { source += named[0]; i += named[0].length - 1; continue; }
+    }
+    if (!inClass && c === '.') {
+      source += single ? '[\\s\\S]' : unix ? '[^\\n]' : '[^\\r\\n\\x85\\u2028\\u2029]';
+    } else if (!inClass && c === '$') {
+      source += multi ? '(?=$|' + line + ')' : finalLine;
+    } else if (!inClass && c === '^' && multi) {
+      source += '(?=[\\s\\S])' + begin;
+    } else if (asciiFold && /[a-zA-Z]/.test(c)) {
+      const range = inClass && /^(?:[a-z]-[a-z]|[A-Z]-[A-Z])/.exec(pattern.slice(i));
+      if (range) {
+        source += range[0] + opposite(c) + '-' + opposite(pattern[i + 2]);
+        i += 2;
+      } else source += inClass ? c + opposite(c) : '[' + c + opposite(c) + ']';
+    } else {
+      if (c === '[') inClass = true;
+      if (c === ']') inClass = false;
+      source += c;
+    }
+  }
+  return new RegExp(source, flags.has('i') && !asciiFold ? 'iu' : 'u');
+}
+
+export function compileBoundedRegex(pattern, ErrorCtor, spark = false) {
   if (typeof pattern !== 'string') return null;
   if (pattern.length > MAX_REGEX_PATTERN_LENGTH) {
     throw new ErrorCtor('sql-invalid-regex', `regex pattern exceeds ${MAX_REGEX_PATTERN_LENGTH} characters`);
@@ -164,17 +264,89 @@ export function compileBoundedRegex(pattern, ErrorCtor) {
     throw new ErrorCtor('sql-invalid-regex', 'nested quantifiers are refused to prevent ReDoS');
   }
   try {
-    return new RegExp(pattern);
+    return spark ? sparkPattern(pattern) : new RegExp(pattern);
   } catch (e) {
     throw new ErrorCtor('sql-invalid-regex', e.message);
   }
+}
+
+// Spark uses Matcher.appendReplacement. Parse on the first match only:
+// an unused replacement (even a malformed one) never contributes to a row.
+type Substitution = string | number | { name: string };
+
+function replacementParts(template: string, first: RegExpMatchArray, ErrorCtor): Substitution[] {
+  const parts: Substitution[] = [];
+  const invalid = (): never => {
+    throw new ErrorCtor('sql-invalid-argument', 'invalid REGEXP_REPLACE replacement');
+  };
+  let literal = 0;
+  for (let i = 0; i < template.length; i++) {
+    const c = template[i];
+    if (c !== '\\' && c !== '$') continue;
+    if (literal < i) parts.push(template.slice(literal, i));
+    if (++i === template.length) invalid();
+    if (c === '\\') {
+      parts.push(template[i]);
+    } else if (template[i] === '{') {
+      const end = template.indexOf('}', i + 1);
+      if (end === -1) invalid();
+      const name = template.slice(i + 1, end);
+      if (!/^[A-Za-z][A-Za-z0-9]*$/.test(name) || !first.groups || !Object.hasOwn(first.groups, name)) invalid();
+      parts.push({ name });
+      i = end;
+    } else {
+      // Group zero is the whole match. Consume additional digits only
+      // while the capture exists, leaving the rest as literal text.
+      let index = template.charCodeAt(i) - 48;
+      if (index < 0 || index > 9 || index >= first.length) invalid();
+      while (i + 1 < template.length) {
+        const digit = template.charCodeAt(i + 1) - 48;
+        const next = index * 10 + digit;
+        if (digit < 0 || digit > 9 || next >= first.length) break;
+        index = next;
+        i++;
+      }
+      parts.push(index);
+    }
+    literal = i + 1;
+  }
+  if (literal < template.length) parts.push(template.slice(literal));
+  return parts;
+}
+
+function replaceSpark(input: string, re: RegExp, template: string, ErrorCtor, maxOutputBytes: number,
+  checkTimeout?: () => void) {
+  let parts: Substitution[] | undefined;
+  let output = '';
+  let previous = 0;
+  function append(text: string) {
+    checkTimeout?.();
+    // Each UTF-16 code unit requires at least one byte of UTF-8.
+    if (output.length + text.length > maxOutputBytes) {
+      throw new ErrorCtor('output-size-exceeded', 'REGEXP_REPLACE exceeds the output limit');
+    }
+    output += text;
+  }
+  for (const match of input.matchAll(re)) {
+    parts ??= replacementParts(template, match, ErrorCtor);
+    append(input.slice(previous, match.index));
+    for (const part of parts) {
+      if (typeof part === 'string') append(part);
+      else if (typeof part === 'number') append(match[part] ?? '');
+      else append(match.groups![part.name] ?? '');
+    }
+    previous = match.index! + match[0].length;
+  }
+  if (!parts) return input;
+  append(input.slice(previous));
+  return output;
 }
 
 /**
  * SQL LIKE / ILIKE matcher supporting optional single-character ESCAPE clause.
  * Returns `null` (SQL UNKNOWN) when value or pattern is null/undefined.
  */
-export function likeMatch(value, pattern, { escapeChar = null, caseInsensitive = false } = {}) {
+export function likeMatch(value, pattern, { escapeChar = null, caseInsensitive = false } = {}, ErrorCtor?) {
   if (value === null || value === undefined || pattern === null || pattern === undefined) return null;
   // SQL's single-character wildcard consumes one code point.
   const s = [...(caseInsensitive ? String(value).toLowerCase() : String(value))];
@@ -186,6 +358,9 @@ export function likeMatch(value, pattern, { escapeChar = null, caseInsensitive =
   for (let i = 0; i < p.length; i++) {
     const ch = p[i];
     if (ch === esc) {
+      if (ErrorCtor && p[i + 1] !== '%' && p[i + 1] !== '_' && p[i + 1] !== esc) {
+        throw new ErrorCtor('sql-invalid-argument', 'invalid escape in LIKE pattern');
+      }
       if (i + 1 < p.length) {
         toks.push({ kind: 'lit', ch: p[i + 1] });
         i += 1;
@@ -227,11 +402,13 @@ export function likeMatch(value, pattern, { escapeChar = null, caseInsensitive =
 
 // --- UTC Date / Time Helpers ---
 
-const ISO_DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const ISO_DATE_ONLY_RE = /^(?:\d{4}|[+-]\d{4,6})-\d{2}-\d{2}$/;
 const ISO_TS_SPACE_RE = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}(?:\.\d+)?)(Z|[+-]\d{2}:?\d{2})?$/;
 
 export function parseSqlDate(val) {
-  if (val instanceof SqlTimestamp) val = val.toString();
+  if (val instanceof SqlTimestamp) {
+    val = val.toString() + (val.type === 'TimestampMicrosecondNTZ' ? 'Z' : '');
+  }
   if (val === null || val === undefined) return null;
   if (val instanceof Date) return Number.isNaN(val.getTime()) ? null : val;
   if (typeof val === 'number') {
@@ -242,15 +419,7 @@ export function parseSqlDate(val) {
   if (typeof val !== 'string') return null;
   const s = val.trim();
   if (!s) return null;
-  const dm = ISO_DATE_ONLY_RE.exec(s);
-  if (dm) {
-    const y = Number(dm[1]);
-    const m = Number(dm[2]);
-    const day = Number(dm[3]);
-    const d = new Date(Date.UTC(y, m - 1, day));
-    if (d.getUTCFullYear() !== y || d.getUTCMonth() !== m - 1 || d.getUTCDate() !== day) return null;
-    return d;
-  }
+  if (ISO_DATE_ONLY_RE.test(s)) return parseSqlCalendar(s, true)?.date ?? null;
   const tm = ISO_TS_SPACE_RE.exec(s);
   if (tm) {
     const iso = `${tm[1]}T${tm[2]}${tm[3] ?? 'Z'}`;
@@ -264,10 +433,7 @@ export function parseSqlDate(val) {
 }
 
 export function formatIsoDate(d) {
-  const y = String(d.getUTCFullYear()).padStart(4, '0');
-  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(d.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return d.toISOString().split('T', 1)[0];
 }
 
 export function formatIsoTimestamp(d) {
@@ -303,22 +469,40 @@ export function extractDateField(field, val, ErrorCtor) {
 
 // --- CAST / TRY_CAST ---
 
-export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlArrowType) {
+export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlArrowType, ansi = false) {
   if (val === null || val === undefined) return null;
   if (sourceType === 'Float32' && typeof val === 'number') val = Math.fround(val);
   const t = String(targetType).toUpperCase();
   const fail = (detail) => {
     if (tryCast) return null;
-    throw new ErrorCtor('sql-cast-error', `cannot CAST ${stringifySqlJson(val)} AS ${t}${detail ? `: ${detail}` : ''}`);
+    throw new ErrorCtor('sql-cast-error', ansi
+      ? `cannot CAST value AS ${t}${detail ? `: ${detail}` : ''}`
+      : `cannot CAST ${stringifySqlJson(val)} AS ${t}${detail ? `: ${detail}` : ''}`);
   };
 
   const decimal = parseDecimalType(t);
   if (decimal) return castDecimal(val, decimal) ?? fail('invalid decimal or precision exceeded');
   if (t.startsWith('ARRAY<') && t.endsWith('>')) {
     if (!Array.isArray(val)) return fail('expected an array');
-    const element = t.slice(6, -1);
+    // Nested STRUCT field names are case-sensitive in the Arrow schema.
+    const element = String(targetType).slice(6, -1);
     const sourceElement = listElementType(sourceType);
-    return val.map(value => castValue(value, element, tryCast, ErrorCtor, sourceElement));
+    return val.map(value => castValue(value, element, tryCast, ErrorCtor, sourceElement, ansi));
+  }
+  if (t.startsWith('STRUCT<') && t.endsWith('>')) {
+    const fields = parseOntologyType(String(targetType)).structFieldTypes;
+    if (!fields || typeof val !== 'object' || Array.isArray(val) || val instanceof Map
+        || val instanceof Uint8Array || val instanceof SqlDecimal || val instanceof SqlTimestamp) {
+      return fail('expected a struct');
+    }
+    const source = typeof sourceType === 'object' && sourceType.kind === 'Struct' ? sourceType.fields : undefined;
+    const names = source?.map(field => field.name) ?? Object.keys(val);
+    if (names.length !== fields.length) return fail('struct field count mismatch');
+    // Spark converts struct fields by ordinal, using the target names for the result.
+    return Object.fromEntries(fields.map(({ apiName, dataType }, i): [string, unknown] => {
+      const input = Object.hasOwn(val, names[i]) ? val[names[i]] : null;
+      return [apiName, castValue(input, ontologyTypeName(dataType), tryCast, ErrorCtor, source?.[i].type, ansi)];
+    }));
   }
   if (t.startsWith('MAP<') && t.endsWith('>')) {
     const map = parseOntologyType(String(targetType));
@@ -327,7 +511,8 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
     const valueType = ontologyTypeName(map.valueType);
     try {
       return makeSqlMap(Array.from(val, ([key, value]) => [
-        castValue(key, keyType, tryCast, ErrorCtor), castValue(value, valueType, tryCast, ErrorCtor),
+        castValue(key, keyType, tryCast, ErrorCtor, undefined, ansi),
+        castValue(value, valueType, tryCast, ErrorCtor, undefined, ansi),
       ]), ErrorCtor);
     } catch (error) {
       if (tryCast) return null;
@@ -344,6 +529,9 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
       if (isSqlFloatingType(sourceType) && (typeof val === 'number' || typeof val === 'bigint' || val instanceof SqlDecimal)) {
         return sparkFloatText(Number(val), sourceType);
       }
+      if (val instanceof SqlTimestamp && val.type === 'TimestampMicrosecondNTZ') {
+        return val.toString().replace('T', ' ').replace(/\.?0+$/, '');
+      }
       if (val instanceof SqlDecimal || val instanceof SqlTimestamp) return val.toString();
       if (typeof val === 'object') return stringifySqlJson(val);
       return String(val);
@@ -354,36 +542,52 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
 
     case 'INT':
     case 'INTEGER':
+    case 'SHORT':
     case 'SMALLINT':
     case 'TINYINT':
+    case 'BYTE':
     case 'BIGINT':
     case 'LONG': {
       let n: bigint | undefined;
       if (val instanceof SqlDecimal) n = val.coefficient / (10n ** BigInt(val.type.scale));
       else if (typeof val === 'boolean') n = val ? 1n : 0n;
       else if (typeof val === 'number' && Number.isFinite(val)) n = BigInt(Math.trunc(val));
+      // ANSI integer casts parse the entire string. Only numeric inputs
+      // truncate towards zero. Keep the legacy text rule in other dialects.
+      else if (typeof val === 'string' && ansi) n = parseInt64(val.trim());
       else if (typeof val === 'string' && /^[+-]?\d+(?:\.\d+)?$/.test(val.trim())) n = parseInt64(val.trim().split('.')[0]);
       else if (typeof val === 'bigint') n = val;
       else return fail('invalid integer literal');
-      const bits = t === 'TINYINT' ? 8 : t === 'SMALLINT' ? 16 : t === 'INT' || t === 'INTEGER' ? 32 : 64;
+      const bits = (t === 'TINYINT' || t === 'BYTE') ? 8 : (t === 'SMALLINT' || t === 'SHORT') ? 16 : t === 'INT' || t === 'INTEGER' ? 32 : 64;
       const bound = 1n << BigInt(bits - 1);
-      if (n === undefined || n < -bound || n >= bound) return fail('integer out of range');
+      if (n === undefined || n < -bound || n >= bound) {
+        if (ansi && typeof val === 'string') {
+          if (tryCast) return null;
+          throw new ErrorCtor('sql-cast-error', 'Invalid integer text or out of range');
+        }
+        return fail('integer out of range');
+      }
       return bits === 64 ? n : Number(n);
     }
 
     case 'DOUBLE':
     case 'FLOAT':
     case 'REAL': {
-      if (val instanceof SqlDecimal) return Number(val.toString());
+      const finishFloat = (n: number) => {
+        const out = t === 'DOUBLE' ? n : Math.fround(n);
+        return Number.isFinite(out) ? out : fail('non-finite number');
+      };
+      if (val instanceof SqlDecimal) return finishFloat(Number(val.toString()));
       if (typeof val === 'boolean') return val ? 1 : 0;
-      if (typeof val === 'bigint') return Number(val);
-      if (typeof val === 'number') return Number.isFinite(val) ? val : fail('non-finite number');
+      if (typeof val === 'bigint') return finishFloat(Number(val));
+      if (typeof val === 'number') return Number.isFinite(val) ? finishFloat(val) : fail('non-finite number');
       if (typeof val === 'string') {
         const s = val.trim();
         if (!s) return fail('empty string');
+        if (ansi && !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(s)) return fail('invalid number');
         const n = Number(s);
         if (!Number.isFinite(n)) return fail('invalid number');
-        return n;
+        return finishFloat(n);
       }
       return fail('unsupported source type');
     }
@@ -404,14 +608,19 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
     }
 
     case 'DATE': {
-      const d = val instanceof SqlTimestamp ? parseSqlCalendar(val)?.date : parseSqlDate(val);
+      const d = ansi ? parseSqlCalendar(val)?.date
+        : (val instanceof SqlTimestamp ? parseSqlCalendar(val)?.date : parseSqlDate(val));
       if (!d) return fail('invalid date');
       return formatIsoDate(d);
     }
 
     case 'TIMESTAMP': {
-      return parseSqlTimestamp(val) ?? parseSqlTimestamp(parseSqlDate(val)) ?? fail('invalid timestamp');
+      return (ansi ? parseSqlTimestamp(val) : (parseSqlTimestamp(val) ?? parseSqlTimestamp(parseSqlDate(val))))
+        ?? fail('invalid timestamp');
     }
+
+    case 'TIMESTAMP_NTZ':
+      return parseSqlTimestamp(val, 'TimestampMicrosecondNTZ', true) ?? fail('invalid timestamp without time zone');
 
     default:
       throw new ErrorCtor('sql-unsupported-type', `unsupported CAST target type "${targetType}"`);
@@ -447,7 +656,8 @@ function toFiniteNumber(v) {
 
 // --- Scalar Function Evaluator ---
 
-export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutputBytes, sourceType?: SqlArrowType) {
+export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutputBytes, sourceType?: SqlArrowType,
+  matchWithoutCaptures = false, sparkRegex = false, checkTimeout?: () => void) {
   const n = args.length;
   switch (fn) {
     // --- General / Null handling ---
@@ -648,9 +858,12 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
       if (idx < 0) {
         throw new ErrorCtor('sql-invalid-argument', 'REGEXP_EXTRACT group index must be non-negative');
       }
-      const re = compileBoundedRegex(String(args[1]), ErrorCtor);
+      const re = compileBoundedRegex(String(args[1]), ErrorCtor, sparkRegex);
       const match = re.exec(String(args[0]));
       if (!match) return '';
+      // Foundry documents regexp_extract('hello123', '[0-9]+') without a capture.
+      // A group that did not participate still occupies a slot and must stay empty.
+      if (matchWithoutCaptures && match.length === 1) return match[0];
       return idx < match.length && match[idx] !== undefined ? match[idx] : '';
     }
     case 'REGEXP_REPLACE': {
@@ -658,8 +871,9 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
         throw new ErrorCtor('sql-syntax-error', 'REGEXP_REPLACE requires 3 arguments');
       }
       if (args[0] == null || args[1] == null || args[2] == null) return null;
-      const re = compileBoundedRegex(String(args[1]), ErrorCtor);
+      const re = compileBoundedRegex(String(args[1]), ErrorCtor, sparkRegex);
       const globalRe = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
+      if (sparkRegex) return replaceSpark(String(args[0]), globalRe, String(args[2]), ErrorCtor, maxOutputBytes, checkTimeout);
       return String(args[0]).replace(globalRe, String(args[2]));
     }
 
@@ -678,7 +892,7 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
     }
     case 'QUARTER': {
       if (args[0] == null) return null;
-      const instant = parseSqlCalendar(args[0], sourceType !== 'TimestampMicrosecond');
+      const instant = parseSqlCalendar(args[0], !isSqlTimestampType(sourceType));
       if (!instant) throw new ErrorCtor('sql-invalid-argument', 'QUARTER requires a valid date or timestamp');
       return extractDateField('QUARTER', instant.date, ErrorCtor);
     }
@@ -689,7 +903,10 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
       const days = Math.trunc(Number(args[1]));
       if (!d || !Number.isFinite(days)) return null;
       const delta = fn === 'DATE_ADD' ? days : -days;
-      const out = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + delta));
+      // Date.UTC interprets years 0..99 as 1900..1999. Work in whole UTC
+      // days, including negative epochs and sub-day timestamp inputs.
+      const out = new Date((Math.floor(d.getTime() / 86_400_000) + delta) * 86_400_000);
+      if (!Number.isFinite(out.getTime())) throw new ErrorCtor('sql-invalid-argument', fn + ' result out of range');
       return formatIsoDate(out);
     }
     case 'DATE_DIFF':
@@ -698,9 +915,7 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
       const end = parseSqlDate(args[0]);
       const start = parseSqlDate(args[1]);
       if (!end || !start) return null;
-      const endUtc = Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate());
-      const startUtc = Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate());
-      return Math.round((endUtc - startUtc) / 86_400_000);
+      return Math.floor(end.getTime() / 86_400_000) - Math.floor(start.getTime() / 86_400_000);
     }
     case 'TO_DATE': {
       if (args[0] == null) return null;
@@ -791,26 +1006,27 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
       return Number.isFinite(v) ? Math.abs(v) : null;
     }
     case 'ROUND': {
+      if (args[0] == null || (n >= 2 && args[1] == null)) return null;
+      const places = n >= 2 ? Number(args[1]) : 0;
+      if (!Number.isInteger(places) || places < -2147483648 || places > 2147483647) {
+        throw new ErrorCtor('sql-invalid-argument', 'ROUND scale must be a 32-bit integer');
+      }
       if (args[0] instanceof SqlDecimal) {
-        if (n >= 2 && args[1] == null) return null;
-        const places = n >= 2 ? Number(args[1]) : 0;
-        if (!Number.isInteger(places) || places < -2147483648 || places > 2147483647) {
-          throw new ErrorCtor('sql-invalid-argument', 'ROUND scale must be a 32-bit integer');
-        }
         const result = roundDecimal(args[0], places);
         if (!result) throw new ErrorCtor('sql-decimal-overflow', 'ROUND exceeds its DECIMAL precision');
         return result;
       }
-      const v = toFiniteNumber(args[0]);
-      if (!Number.isFinite(v)) return null;
-      const scale = n >= 2 && args[1] != null ? Math.trunc(Number(args[1])) : 0;
-      if (!Number.isFinite(scale)) return null;
-      const factor = 10 ** scale;
-      const res = Math.round((v + Number.EPSILON * Math.sign(v)) * factor) / factor;
-      return Object.is(res, -0) ? 0 : res;
+      const v = typeof args[0] === 'bigint' ? args[0] : toFiniteNumber(args[0]);
+      if (typeof v !== 'bigint' && !Number.isFinite(v)) return null;
+      const result = roundPrimitive(v, places);
+      if (typeof result === 'bigint' && !fitsInt64(result)) {
+        throw new ErrorCtor('sql-int64-overflow', 'ROUND exceeds BIGINT');
+      }
+      return result;
     }
     case 'CEIL':
     case 'CEILING': {
+      if (typeof args[0] === 'bigint') return args[0];
       if (args[0] instanceof SqlDecimal) return decimalIntegral(args[0], true);
       const v = toFiniteNumber(args[0]);
       if (!Number.isFinite(v)) return null;
@@ -818,6 +1034,7 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
       return Object.is(r, -0) ? 0 : r;
     }
     case 'FLOOR': {
+      if (typeof args[0] === 'bigint') return args[0];
       if (args[0] instanceof SqlDecimal) return decimalIntegral(args[0], false);
       const v = toFiniteNumber(args[0]);
       if (!Number.isFinite(v)) return null;
@@ -1013,9 +1230,142 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
 
 // --- Extended Aggregate Evaluator ---
 
-function valueDedupeKey(v) {
+// Preserve nested field and element boundaries for grouping, partitions and aggregates.
+export function valueDedupeKey(v: unknown) {
+  if (v instanceof SqlDecimal) {
+    const text = v.toString();
+    return `d:${v.type.scale === 0 ? text : text.replace(/0+$/, '').replace(/\.$/, '')}`;
+  }
   if (v !== null && typeof v === 'object') return `o:${stringifySqlJson(v)}`;
   return `${typeof v}:${String(v)}`;
+}
+
+// A moving frame can lose all its variance when a large outlier leaves.
+// Keep both moments exact in units of 1 / (10^places * 2^bits). The scale
+// grows only when an input needs more precision, never with the row count.
+export function windowDeviation(values: unknown[], population: boolean, checkTimeout: () => void) {
+  const view = new DataView(new ArrayBuffer(8));
+  let bits = 0, places = 0;
+  let sum = 0n, squares = 0n, count = 0n;
+  let start = 0, end = 0;
+
+  function update(value: unknown, sign: bigint) {
+    checkTimeout();
+    if (value == null) return;
+    let coefficient: bigint;
+    let decimalPlaces = 0, binaryPlaces = 0;
+    if (value instanceof SqlDecimal) {
+      coefficient = value.coefficient;
+      decimalPlaces = value.type.scale;
+    } else if (typeof value === 'bigint') {
+      coefficient = value;
+    } else {
+      const x = Number(value);
+      if (!Number.isFinite(x)) return;
+      if (Number.isInteger(x)) {
+        coefficient = BigInt(x);
+      } else {
+        // Binary64 has 52 fraction bits and an exponent bias of 1023.
+        // Subnormals share the first normal exponent but lack its leading bit.
+        view.setFloat64(0, Math.abs(x));
+        const exponent = view.getUint16(0) >> 4;
+        const leading = 1n << 52n;
+        coefficient = view.getBigUint64(0) & (leading - 1n);
+        if (exponent) coefficient += leading;
+        if (x < 0) coefficient = -coefficient;
+        binaryPlaces = 52 + 1023 - Math.max(1, exponent);
+      }
+    }
+    if (decimalPlaces > places || binaryPlaces > bits) {
+      const factor = 10n ** BigInt(Math.max(0, decimalPlaces - places)) << BigInt(Math.max(0, binaryPlaces - bits));
+      sum *= factor;
+      squares *= factor * factor;
+      places = Math.max(places, decimalPlaces);
+      bits = Math.max(bits, binaryPlaces);
+    }
+    const scaled = coefficient * 10n ** BigInt(places - decimalPlaces) << BigInt(bits - binaryPlaces);
+    count += sign;
+    sum += sign * scaled;
+    squares += sign * scaled * scaled;
+  }
+
+  // Unordered partitions and RANGE peers share the entire calculation.
+  let previous: number | null = null;
+  return (lo: number, hi: number) => {
+    if (lo === start && hi + 1 === end) return previous;
+    if (lo < start || hi + 1 < end || lo >= end) {
+      start = end = lo;
+      sum = squares = count = 0n;
+      bits = places = 0;
+    }
+    while (start < lo) update(values[start++], -1n);
+    while (end <= hi) update(values[end++], 1n);
+    previous = null;
+    if (!count || (!population && count === 1n)) return null;
+
+    const numerator = count * squares - sum * sum;
+    const divisor = count * (population ? count : count - 1n) * 10n ** BigInt(2 * places);
+    // The variance may overflow a double even when its square root fits.
+    // Remove an even power of two and restore half of it after sqrt.
+    const shift = numerator >= (1n << 1023n) ? Math.floor(numerator.toString(2).length / 2) - 500 : 0;
+    const variance = Number(numerator >> BigInt(2 * shift)) / Number(divisor);
+    previous = Math.sqrt(variance) * 2 ** (shift - bits);
+    return previous;
+  };
+}
+
+// For DECIMAL and integer inputs, keep the variance numerator exact. The
+// difference between adjacent BIGINTs can disappear in a double conversion.
+function deviation(values: unknown[], population: boolean, stddev: boolean): number | null {
+  const present = values.filter(v => v != null);
+  if (present.length === 0 || (!population && present.length < 2)) return null;
+  if (present.every(v => v instanceof SqlDecimal || typeof v === 'bigint' || Number.isSafeInteger(v))) {
+    let scale = 0;
+    for (const value of present) {
+      if (value instanceof SqlDecimal) scale = Math.max(scale, value.type.scale);
+    }
+    let sum = 0n;
+    let squares = 0n;
+    for (const value of present) {
+      const coefficient = value instanceof SqlDecimal ? value.coefficient : BigInt(value as number | bigint);
+      const places = scale - (value instanceof SqlDecimal ? value.type.scale : 0);
+      const x = places ? coefficient * 10n ** BigInt(places) : coefficient;
+      sum += x;
+      squares += x * x;
+    }
+    const count = BigInt(present.length);
+    const numerator = count * squares - sum * sum;
+    const denominator = count * (population ? count : count - 1n) * 10n ** BigInt(2 * scale);
+    const variance = Number(numerator) / Number(denominator);
+    return stddev ? Math.sqrt(variance) : variance;
+  }
+
+  // Center before summation, then work in units of the spread. For inputs
+  // spanning zero even max - min can overflow, so use zero as the origin.
+  const numbers: number[] = [];
+  let low = Infinity;
+  let high = -Infinity;
+  for (const value of present) {
+    const x = Number(value);
+    if (!Number.isFinite(x)) continue;
+    numbers.push(x);
+    low = Math.min(low, x);
+    high = Math.max(high, x);
+  }
+  if (!numbers.length || (!population && numbers.length < 2)) return null;
+  if (low === high) return 0;
+  const origin = low < 0 && high > 0 ? 0 : low;
+  const spread = Math.max(origin - low, high - origin);
+  let sum = 0;
+  for (let i = 0; i < numbers.length; i++) {
+    numbers[i] = (numbers[i] - origin) / spread;
+    sum += numbers[i];
+  }
+  const mean = sum / numbers.length;
+  let squares = 0;
+  for (const x of numbers) squares += (x - mean) ** 2;
+  const variance = squares / (population ? numbers.length : numbers.length - 1);
+  return stddev ? Math.sqrt(variance) * spread : variance * spread * spread;
 }
 
 export function evalExtendedAggregate(fn, values, distinct, extraArgs, compareValues, ErrorCtor) {
@@ -1060,31 +1410,8 @@ export function evalExtendedAggregate(fn, values, distinct, extraArgs, compareVa
     case 'STDDEV_POP':
     case 'VARIANCE':
     case 'VAR_SAMP':
-    case 'VAR_POP': {
-      const nums = [];
-      let sum = 0;
-      for (let i = 0; i < vals.length; i++) {
-        const v = vals[i];
-        if (v === null || v === undefined) continue;
-        const num = typeof v === 'number' ? v : Number(v);
-        if (Number.isFinite(num)) {
-          nums.push(num);
-          sum += num;
-        }
-      }
-      const isPop = fn === 'STDDEV_POP' || fn === 'VAR_POP';
-      const isStd = fn === 'STDDEV' || fn === 'STDDEV_SAMP' || fn === 'STDDEV_POP';
-      if (nums.length === 0) return null;
-      if (!isPop && nums.length < 2) return null;
-      const mean = sum / nums.length;
-      let sumSq = 0;
-      for (let i = 0; i < nums.length; i++) {
-        const d = nums[i] - mean;
-        sumSq += d * d;
-      }
-      const variance = sumSq / (isPop ? nums.length : nums.length - 1);
-      return isStd ? Math.sqrt(variance) : variance;
-    }
+    case 'VAR_POP':
+      return deviation(vals, fn === 'STDDEV_POP' || fn === 'VAR_POP', fn.startsWith('STDDEV'));
     case 'PERCENTILE':
     case 'APPROX_PERCENTILE': {
       const nums = [];

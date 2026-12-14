@@ -1,0 +1,32 @@
+diff --git a/browser.js b/browser.js
+index b16bd55bd296c35efbd2aae2a01da78339ffbb93..deb5c236bcd8fa49467b27f5a8636190402e0437 100644
+--- a/browser.js
++++ b/browser.js
+@@ -13,5 +13,9 @@
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
+  */
+-
+-export default Worker;
++// Allow imports on runtimes that only use the synchronous decoder.
++export default globalThis.Worker ?? class UnavailableWorker {
++  constructor() {
++    throw new Error('Web Workers are unavailable in this runtime');
++  }
++};
+diff --git a/cjs/browser.js b/cjs/browser.js
+index e9a5c1e9cdc8c6eea714b8a2122851517f317a63..fee58d8224fc4d710119f3a98c1754ef4777ff33 100644
+--- a/cjs/browser.js
++++ b/cjs/browser.js
+@@ -13,4 +13,9 @@
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
+  */
+-module.exports = Worker;
+\ No newline at end of file
++// Allow imports on runtimes that only use the synchronous decoder.
++module.exports = globalThis.Worker ?? class UnavailableWorker {
++  constructor() {
++    throw new Error('Web Workers are unavailable in this runtime');
++  }
++};

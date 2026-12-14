@@ -1,5 +1,8 @@
 import { MAX_VECTOR_NEIGHBORS, vectorValues } from '../ontology-vector-types.mts';
 import { compileGeoFilter, isGeoFilter } from './geo-filters.mts';
+import { compileRegexFilter } from './regex-filter.mts';
+import { compileIntervalFilter } from './interval-filter.mts';
+import { supportsTermSearch } from './search-terms.mts';
 
 type Json = Record<string, any>;
 
@@ -20,6 +23,12 @@ export function field(spec: Json): boolean {
       || (identifier.type === 'property' && typeof identifier.apiName === 'string'));
 }
 
+function structFieldSelector(value: unknown): boolean {
+  return record(value) && value.type === 'structField'
+    && typeof value.propertyApiName === 'string' && value.propertyApiName.length > 0
+    && typeof value.structFieldApiName === 'string' && value.structFieldApiName.length > 0;
+}
+
 export function supportsWhere(where: unknown, depth: number, maxDepth = 12): boolean {
   if (!record(where) || depth > maxDepth) return false;
   const { type, value } = where;
@@ -27,15 +36,14 @@ export function supportsWhere(where: unknown, depth: number, maxDepth = 12): boo
     return Array.isArray(value) && value.length <= 128 && value.every((item) => supportsWhere(item, depth + 1, maxDepth));
   }
   if (type === 'not') return supportsWhere(value, depth + 1, maxDepth);
-  if (!field(where)) return false;
+  if (!field(where) && !structFieldSelector(where.propertyIdentifier)) return false;
   if (isGeoFilter(type)) return compileGeoFilter(where) !== undefined;
   if (type === 'in') return Array.isArray(value) && value.length <= 128 && value.every(scalar);
   if (type === 'isNull') return value === undefined || typeof value === 'boolean';
   if (['eq', 'lt', 'gt', 'lte', 'gte', 'contains'].includes(type)) return scalar(value);
-  // The local evaluator's regular expressions use the JS engine, so that
-  // operator needs a bounded implementation before it can run on the Worker.
-  return ['startsWith', 'containsAnyTerm', 'containsAllTerms', 'containsAllTermsInOrder',
-    'containsAllTermsInOrderPrefixLastTerm'].includes(type) && typeof value === 'string';
+  if (type === 'regex') return compileRegexFilter(where) !== undefined;
+  if (type === 'interval') return compileIntervalFilter(where) !== undefined;
+  return supportsTermSearch(where);
 }
 
 const derivedAggregations = new Set([

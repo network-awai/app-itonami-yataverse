@@ -1,4 +1,8 @@
-import { isLinkActionRule, type ActionRuleModel, type ActionTypeModel } from './model.mts';
+import { checkActionConstraints } from './action-constraints.mts';
+import { checkInterfaceLinkRule, isInterfaceLinkRule } from './interface-link-actions.mts';
+import type { InterfaceLinkDeclaration } from './interface-sets.mts';
+import { interfaceFieldName } from './interface-field.mts';
+import { actionInterfaceName, isInterfaceActionRule, isLinkActionRule, type WireDataType, type ActionRuleModel, type ActionTypeModel } from './model.mts';
 import { parseOntologyType } from '../ontology-sql-types.mts';
 
 type CarObjectType = { key: string[]; attributes?: Record<string, unknown> };
@@ -10,7 +14,8 @@ const safeName = (name: unknown): name is string => typeof name === 'string'
 
 /** Validate the compiled OSDK Action model against the types declared in this CAR. */
 export function validateCarActionTypes(input: unknown, objectTypes: ReadonlyMap<string, CarObjectType>,
-  relations: ReadonlyMap<string, CarRelation>): Record<string, ActionTypeModel> {
+  relations: ReadonlyMap<string, CarRelation>,
+  interfaces: ReadonlyMap<string, { properties: Record<string, string>; links?: Record<string, InterfaceLinkDeclaration> }> = new Map()): Record<string, ActionTypeModel> {
   if (input === undefined) return {};
   if (!record(input) || Object.keys(input).length > 128) throw new Error('expected at most 128 action definitions');
   return Object.fromEntries(Object.entries(input).map(([name, action]) => {
@@ -34,6 +39,12 @@ export function validateCarActionTypes(input: unknown, objectTypes: ReadonlyMap<
             || parameter.allowedValues.some(value => !['string', 'number', 'boolean'].includes(typeof value))))) {
         throw new Error(`invalid Action parameter ${name}.${key}`);
       }
+    }
+    const earlier = new Map<string, WireDataType>();
+    for (const key of action.parameterOrdering) {
+      const entry = action.parameters[key];
+      checkActionConstraints(entry, earlier, name + '.' + key);
+      earlier.set(key, entry.dataType);
     }
     const parameter = (name: string) => safeName(name) && Object.hasOwn(action.parameters, name) && action.parameters[name];
     const supportedRelation = (rid: string) => {
@@ -65,12 +76,40 @@ export function validateCarActionTypes(input: unknown, objectTypes: ReadonlyMap<
         }
         continue;
       }
+      if (isInterfaceLinkRule(rule)) {
+        checkInterfaceLinkRule(rule, action.parameters, interfaces.get(rule.interfaceType), name);
+        continue;
+      }
       if (isLinkActionRule(rule)) {
         const relation = supportedRelation(rule.relationRid);
         if (!relation || !linkEndpoint(rule.sourceParameter, relation.sourceObjectType)
             || !linkEndpoint(rule.targetParameter, relation.targetObjectType)
             || Object.keys(rule).some(key => !['type', 'relationRid', 'sourceParameter', 'targetParameter'].includes(key))) {
           throw new Error(`invalid Link Action rule in ${name}`);
+        }
+        continue;
+      }
+      if (isInterfaceActionRule(rule)) {
+        const target = parameter(rule.objectParameter);
+        const iface = interfaces.get(rule.interfaceType);
+        if (!iface || !target || actionInterfaceName(target.dataType) !== rule.interfaceType
+            || (rule.type === 'addInterface') !== (target.dataType.type === 'objectType')
+            || !record(rule.propertyValues) || (rule.type === 'deleteInterface') !== (Object.keys(rule.propertyValues).length === 0)
+            || Object.keys(rule).some(key => !['type', 'interfaceType', 'objectParameter', 'propertyValues'].includes(key))) {
+          throw new Error(`invalid interface Action target in ${name}`);
+        }
+        const fields = new Set<string>();
+        for (const [key, source] of Object.entries(rule.propertyValues)) {
+          const field = interfaceFieldName(key, { apiName: rule.interfaceType, properties: iface.properties });
+          if (!safeName(key) || !Object.hasOwn(iface.properties, field) || fields.has(field) || !record(source)
+              || !((source.type === 'parameterId' && parameter(source.parameterId))
+              || (source.type === 'staticValue' && Object.hasOwn(source, 'value'))
+              || (source.type === 'uniqueIdentifier' && typeof source.linkId === 'string' && source.linkId
+                && iface.properties[field] === 'string')
+              || (source.type === 'currentTime' && iface.properties[field] === 'timestamp'))) {
+            throw new Error(`invalid interface Action property assignment ${name}.${key}`);
+          }
+          fields.add(field);
         }
         continue;
       }
@@ -92,7 +131,10 @@ export function validateCarActionTypes(input: unknown, objectTypes: ReadonlyMap<
       for (const [property, source] of Object.entries(rule.propertyValues)) {
         if (!safeName(property) || property === 'connectorId' || !(type.key.includes(property) || Object.hasOwn(type.attributes ?? {}, property))
             || !record(source) || !((source.type === 'parameterId' && Object.hasOwn(action.parameters, source.parameterId))
-            || (source.type === 'staticValue' && Object.hasOwn(source, 'value')))) {
+            || (source.type === 'staticValue' && Object.hasOwn(source, 'value'))
+            || (source.type === 'uniqueIdentifier' && typeof source.linkId === 'string' && source.linkId.length > 0
+              && (type.attributes?.[property] ?? 'string') === 'string')
+            || (source.type === 'currentTime' && type.attributes?.[property] === 'timestamp'))) {
           throw new Error(`invalid Action property assignment ${name}.${property}`);
         }
       }

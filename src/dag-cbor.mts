@@ -101,11 +101,57 @@ function compareKeyedEntries(a, b) {
   return compareKeys(a[0], b[0]);
 }
 
-function decodeInternal(input, offset, whole, links) {
-  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+/** Consume one root map field row by row. The returned map retains an empty
+ * array for that field. Discard all emitted rows if decoding later fails. */
+export type ArrayVisitor = {
+  field: string;
+  checkLength: (length: number) => void;
+  visit: (value: unknown, start: number, end: number) => void;
+};
+
+type ChunkSource = { size: number; next: () => Uint8Array; maxValueBytes: number; rejectLinks?: boolean };
+
+function decodeInternal(input, offset, whole, links, visitor?: ArrayVisitor, source?: ChunkSource) {
+  let bytes: Uint8Array = input instanceof Uint8Array ? input : new Uint8Array(input);
+  let view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let pos = offset;
-  const need = (n) => { if (pos + n > bytes.length) bad('truncated'); };
+  let base = 0;
+  const size = source?.size ?? bytes.length;
+  let limit = source?.maxValueBytes ?? size;
+  let remainder: Uint8Array | undefined;
+  function more(): Uint8Array {
+    if (!source) return bad('truncated');
+    const chunk = remainder ?? source.next();
+    remainder = undefined;
+    if (!chunk.length) return bad('truncated');
+    return chunk;
+  }
+
+  // Keep only the active frame. A scalar crossing frames needs contiguous
+  // bytes (including split UTF-8 and numeric arguments), never the entire DAG.
+  function need(n: number) {
+    if (source && base + pos + n > limit) bad('value-too-large');
+    if (pos + n <= bytes.length) return;
+    if (!source || base + pos + n > size) return bad('truncated');
+    base += pos;
+    let tail = bytes.subarray(pos);
+    pos = 0;
+    if (!tail.length) tail = more();
+    if (tail.length >= n) {
+      bytes = tail;
+    } else {
+      bytes = new Uint8Array(n);
+      bytes.set(tail);
+      for (let filled = tail.length; filled < n;) {
+        const next = more();
+        const used = Math.min(n - filled, next.length);
+        bytes.set(next.subarray(0, used), filled);
+        if (used < next.length) remainder = next.subarray(used);
+        filled += used;
+      }
+    }
+    view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  }
 
   function argument(info) {
     if (info < 24) return BigInt(info);
@@ -119,11 +165,16 @@ function decodeInternal(input, offset, whole, links) {
 
   function length(info) {
     const n = argument(info);
-    if (n > BigInt(bytes.length - pos)) bad('length-exceeds-block');
+    if (n > BigInt(size - base - pos)) bad('length-exceeds-block');
+    need(Number(n));
     return Number(n);
   }
 
-  function item(depth) {
+  function textValue(raw: Uint8Array) {
+    try { return utf8.decode(raw); } catch { bad('text-not-utf8'); }
+  }
+
+  function item(depth, field?: unknown) {
     if (depth > MAX_DEPTH) bad('too-deep');
     need(1);
     const ib = bytes[pos++];
@@ -134,36 +185,59 @@ function decodeInternal(input, offset, whole, links) {
       case 2: { const n = length(info); const v = bytes.subarray(pos, pos + n); pos += n; return v; }
       case 3: {
         const n = length(info);
-        let s; try { s = utf8.decode(bytes.subarray(pos, pos + n)); } catch { bad('text-not-utf8'); }
+        const s = textValue(bytes.subarray(pos, pos + n));
         pos += n; return s;
       }
       case 4: {
         const n = argument(info);
-        if (n > BigInt(bytes.length - pos)) bad('length-exceeds-block');   // each element is >= 1 byte
+        if (n > BigInt(size - base - pos)) bad('length-exceeds-block');   // each element is >= 1 byte
         const len = Number(n);
+        if (visitor && depth === 1 && field === visitor.field) {
+          visitor.checkLength(len);
+          // Bound each visited row independently. The bytes outside the
+          // array share one budget, even when the field is in the middle.
+          const start = base + pos;
+          const previous = limit;
+          for (let i = 0; i < len; i++) {
+            if (source) limit = base + pos + source.maxValueBytes;
+            const rowStart = base + pos;
+            const value = item(depth + 1);
+            visitor.visit(value, rowStart, base + pos);
+          }
+          limit = previous + base + pos - start;
+          return [];
+        }
+        if (source && len > limit - base - pos) bad('value-too-large');
         const out = new Array(len);
         for (let i = 0; i < len; i++) out[i] = item(depth + 1);
         return out;
       }
       case 5: {
         const n = argument(info);
-        if (n * 2n > BigInt(bytes.length - pos)) bad('length-exceeds-block');
+        if (n * 2n > BigInt(size - base - pos)) bad('length-exceeds-block');
         const out = new Map(); let prev = null;
         for (let i = 0n; i < n; i++) {
           need(1);
           if (bytes[pos] >> 5 !== 3) bad('map-key-not-text');
-          const ks = pos; const key = item(depth + 1); const raw = bytes.subarray(ks, pos);
+          if (depth === MAX_DEPTH) bad('too-deep');
+          // Minimal text headers preserve length-first order. Compare the
+          // payload bytes directly so a key can span a frame boundary.
+          const keyLength = length(bytes[pos++] & 0x1f);
+          const raw = bytes.subarray(pos, pos + keyLength);
+          pos += keyLength;
+          const key = textValue(raw);
           if (prev) {
             const c = compareKeys(prev, raw);
             if (c === 0) bad('map-key-duplicate');
             if (c > 0) bad('map-keys-not-sorted');
           }
           prev = raw;
-          out.set(key, item(depth + 1));
+          out.set(key, item(depth + 1, key));
         }
         return out;
       }
       case 6: {
+        if (source?.rejectLinks) bad('unexpected-link');
         const tag = argument(info);
         if (tag !== 42n) bad('tag-not-42');
         need(1);
@@ -190,7 +264,8 @@ function decodeInternal(input, offset, whole, links) {
 
   if (pos >= bytes.length) bad('empty');
   const value = item(0);
-  if (whole && pos !== bytes.length) bad('trailing-bytes');
+  if (whole && (base + pos !== size || pos !== bytes.length || remainder)) bad('trailing-bytes');
+  pos += base;
   return links !== null ? { value, links, end: pos } : { value, end: pos };
 }
 
@@ -206,8 +281,18 @@ export function decodeDagCbor(input, { offset = 0, whole = true } = {}) {
  * Single-pass strict canonical DAG-CBOR decode that also collects every tag-42 binary CID link
  * in encounter order. Returns { value, links, end }. Throws DagCborError.
  */
-export function decodeDagCborWithLinks(input, { offset = 0, whole = true } = {}) {
-  return decodeInternal(input, offset, whole, []);
+export function decodeDagCborWithLinks(input, { offset = 0, whole = true, visitor }: {
+  offset?: number; whole?: boolean; visitor?: ArrayVisitor;
+} = {}) {
+  return decodeInternal(input, offset, whole, [], visitor);
+}
+
+/** Demand-driven strict decode. Chunks must be immutable and total exactly
+ * size bytes. All visitor output is provisional until verification succeeds. */
+export function decodeDagCborChunks(source: ChunkSource, visitor: ArrayVisitor) {
+  const first = source.next();
+  if (!first.length || first.length > source.size) bad('invalid-frame-size');
+  return decodeInternal(first, 0, true, [], visitor, source);
 }
 
 /** -> null when `bytes` is one canonical DAG-CBOR item, else an error code. */
@@ -231,12 +316,37 @@ export function linksIn(value, out = []) {
  * Writes directly into a growable Uint8Array with canonical invariants enforced inline.
  */
 export function encodeDagCbor(value) {
-  let buf = new Uint8Array(256);
+  return encodeInternal(value);
+}
+
+type ChunkSink = {
+  write: (bytes: Uint8Array) => void;
+  array: Iterable<unknown> & { readonly length: number };
+  prepare: (row: unknown) => unknown;
+  maxRowBytes?: number;
+};
+
+/** Write one canonical item, preparing a large source array one row at
+ * a time. The sink must consume or copy each chunk before returning. */
+export function encodeDagCborChunks(value: unknown, sink: ChunkSink): void {
+  encodeInternal(value, sink);
+}
+
+function encodeInternal(value: unknown, sink?: ChunkSink) {
+  let emitted = 0;
+  let buf = new Uint8Array(sink ? 64 * 1024 : 256);
   let pos = 0;
 
   function ensure(n) {
     const needed = pos + n;
     if (needed <= buf.length) return;
+    if (sink) {
+      if (pos) sink.write(buf.subarray(0, pos));
+      emitted += pos;
+      pos = 0;
+      if (n > buf.length) buf = new Uint8Array(n);
+      return;
+    }
     let cap = buf.length * 2;
     while (cap < needed) cap *= 2;
     const next = new Uint8Array(cap);
@@ -355,6 +465,20 @@ export function encodeDagCbor(value) {
     }
     if (typeof v === 'string') { writeString(v); return; }
     if (v instanceof Uint8Array) { writeHeadNum(2, v.length); writeBytes(v); return; }
+    if (sink && v === sink.array) {
+      const len = sink.array.length;
+      if (!Number.isSafeInteger(len) || len < 0) bad('invalid-array-length');
+      writeHeadNum(4, len);
+      let count = 0;
+      for (const row of sink.array) {
+        if (++count > len) bad('invalid-array-length');
+        const start = emitted + pos;
+        item(sink.prepare(row), depth + 1);
+        if (sink.maxRowBytes !== undefined && emitted + pos - start > sink.maxRowBytes) bad('value-too-large');
+      }
+      if (count !== len) bad('invalid-array-length');
+      return;
+    }
     if (Array.isArray(v)) {
       const len = v.length;
       writeHeadNum(4, len);
@@ -413,5 +537,6 @@ export function encodeDagCbor(value) {
   }
 
   item(value, 0);
-  return buf.slice(0, pos);
+  if (sink && pos) sink.write(buf.subarray(0, pos));
+  return buf.slice(0, sink ? 0 : pos);
 }

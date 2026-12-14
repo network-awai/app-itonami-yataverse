@@ -9,7 +9,7 @@ const maxComponents = 20_000_000;
 const invalid = (errorName: string, parameters: Json = {}) =>
   new StoreError(400, 'INVALID_ARGUMENT', errorName, parameters);
 
-function scoreVector(metric: VectorMetric, query: number[]): (value: number[]) => number | undefined {
+export function vectorScorer(metric: VectorMetric, query: number[]): (value: number[]) => number | undefined {
   if (metric === 'COSINE_SIMILARITY') {
     const size = Math.hypot(...query);
     if (size === 0) throw invalid('InvalidNearestNeighborsVector');
@@ -36,34 +36,39 @@ function scoreVector(metric: VectorMetric, query: number[]): (value: number[]) =
   };
 }
 
-export function nearestNeighbors(node: Json, input: ObjectSetResult, model: OntologyModel): ObjectSetResult {
-  if (!supportsNearestNeighbors(node)) throw invalid('InvalidNearestNeighborsRequest');
+export function nearestNeighborProperty(input: ObjectSetResult, model: OntologyModel, apiName: string) {
   const [typeName] = input.types;
   const type = input.scope?.type ?? (input.types.size === 1 ? model.objectTypes[typeName] : undefined);
   if (!type) throw invalid('UnsupportedNearestNeighborsObjectTypes');
-  const { apiName } = node.propertyIdentifier;
   if (!Object.hasOwn(type.properties, apiName)) throw invalid('PropertyNotFound', { objectType: type.apiName, property: apiName });
   const config = type.properties[apiName].dataType;
   const metric = Array.isArray(config.supportsSearchWith) ? config.supportsSearchWith[0]?.value : undefined;
   if (config.type !== 'vector' || !vectorDimension(config.dimension) || !vectorMetric(metric)) {
     throw invalid('PropertyDoesNotSupportNearestNeighbors', { objectType: type.apiName, property: apiName });
   }
+  return { type, config, dimension: config.dimension, metric };
+}
+
+export function nearestNeighbors(node: Json, input: ObjectSetResult, model: OntologyModel): ObjectSetResult {
+  if (!supportsNearestNeighbors(node)) throw invalid('InvalidNearestNeighborsRequest');
+  const { apiName } = node.propertyIdentifier;
+  const { type, dimension, metric } = nearestNeighborProperty(input, model, apiName);
   if (node.query.type === 'text') {
     throw new StoreError(503, 'UNAVAILABLE', 'EmbeddingModelUnavailable', { objectType: type.apiName, property: apiName });
   }
-  if (!vectorValues(node.query.value, config.dimension)) {
-    throw invalid('InvalidNearestNeighborsVectorDimension', { expectedDimension: config.dimension, actualDimension: node.query.value.length });
+  if (!vectorValues(node.query.value, dimension)) {
+    throw invalid('InvalidNearestNeighborsVectorDimension', { expectedDimension: dimension, actualDimension: node.query.value.length });
   }
-  if (input.hits.length * config.dimension > maxComponents) {
+  if (input.hits.length * dimension > maxComponents) {
     throw invalid('NearestNeighborsScanLimitExceeded', { maxComponents });
   }
-  const score = scoreVector(metric, node.query.value);
+  const score = vectorScorer(metric, node.query.value);
   const scored: { hit: Hit; score: number; key: string }[] = [];
   for (const hit of input.hits) {
     const field = input.scope ? input.scope.mappings.get(hit.type)?.[apiName] : apiName;
     const value = field === undefined ? undefined : hit.row[field];
     if (value == null) continue;
-    if (!vectorValues(value, config.dimension)) {
+    if (!vectorValues(value, dimension)) {
       throw invalid('InvalidStoredVector', { objectType: hit.type, property: apiName });
     }
     const relevance = score(value);

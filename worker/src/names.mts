@@ -41,7 +41,10 @@ const TYPES = {
   mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav', mp4: 'video/mp4', webm: 'video/webm',
   edn: 'application/edn; charset=utf-8', kotoba: 'text/plain; charset=utf-8', md: 'text/markdown; charset=utf-8',
 };
-const typeOf = (name) => TYPES[(/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? '').toLowerCase()] ?? 'application/octet-stream';
+export function staticContentType(name: string) {
+  const extension = (/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? '').toLowerCase();
+  return Object.hasOwn(TYPES, extension) ? TYPES[extension] : 'application/octet-stream';
+}
 
 const json = (status, body, extra = {}) => new Response(JSON.stringify(body), { status, headers: {
   'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...extra } });
@@ -181,7 +184,7 @@ export async function handleName(request, url, env, deps, readBlock, denied = nu
     // `denied(cid)` -> null or [status, code], without a store read.
     if (denied) await checkChunks(at.node, load, denied);
     const headers = {
-      'content-type': typeOf(name), 'content-length': String(at.node.size), etag: `"${at.cid}"`,
+      'content-type': staticContentType(name), 'content-length': String(at.node.size), etag: `"${at.cid}"`,
       // Store publishes digests of the decoded files resolved by DNSLink (AWAI-4208).
       'cache-control': url.hostname === 'store.itonami.app'
         ? 'public, max-age=300, no-transform' : 'public, max-age=300',

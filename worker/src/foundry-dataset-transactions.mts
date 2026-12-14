@@ -3,13 +3,17 @@ import type { Transaction } from '@osdk/foundry.datasets';
 import {
   isDatasetBranch, isDatasetFilePath, isDatasetTransactionRid, looksLikeDatasetResourceId,
 } from '../../src/foundry-dataset-reference.mts';
+import {
+  DEFAULT_DATASET_BRANCH, parseCreateBranchRequest, parseCreateDatasetRequest, parseCreateTransactionRequest,
+} from '../../src/foundry-datasets.mts';
 import type { DatasetFileChange } from '../../src/ontology.mts';
 import { StoreError } from '../../src/osdk/store.mts';
 import {
   decodeSegment, denyHidden, notFound, readableDataset, visibleBranches, type DatasetResource, type DatasetResolver,
 } from './foundry-dataset-reads.mts';
 import type {
-  DatasetPredecessor, DatasetSchemaHead, DatasetSchemaRecord, DatasetTransactionRecord, FoundryDatasetRevision,
+  DatasetAnchor, DatasetPredecessor, DatasetSchemaHead, DatasetSchemaRecord, DatasetTransactionRecord,
+  FoundryDatasetRevision, ManagedDatasetRecord, ManagedViewBranchRecord,
 } from './foundry-dataset-revision-do.mts';
 import {
   datasetFileBytesLimit, datasetTransactionUnavailable, type DatasetTransactionCars,
@@ -24,7 +28,9 @@ export const datasetCloseRoute = /^\/api\/v2\/datasets\/([^/]+)\/transactions\/(
 export const datasetUploadRoute = /^\/api\/v2\/datasets\/([^/]+)\/files\/([^/]+)\/upload$/;
 
 type Coordinator = Pick<FoundryDatasetRevision,
-  'create' | 'abort' | 'getTransaction' | 'published' | 'save' | 'publishImplicit' | 'getDatasetSchema' | 'putDatasetSchema'>;
+  'createDataset' | 'getDataset' | 'createBranch' | 'deleteBranch'
+  | 'createViewBranch' | 'getViewBranch' | 'putViewBranch' | 'addViewPrimaryKey'
+  | 'create' | 'abort' | 'getTransaction' | 'published' | 'save' | 'publishImplicit' | 'getDatasetSchema' | 'putDatasetSchema'>;
 type Namespace = { getByName(name: string): Coordinator };
 type ReadBody = (source: Request, limit: number) => Promise<Uint8Array | null>;
 type FileChangeRequest = { mode: 'upload' | 'delete'; dataset: string; file: string };
@@ -58,6 +64,10 @@ async function requireFileBase(resolver: DatasetResolver, resource: DatasetResou
   transactionRid: string, transactionType: Transaction['transactionType'], filePath: string,
 ) {
   if (transactionType === 'SNAPSHOT') return;
+  if (base.parentTransactionRid === null) {
+    if (transactionType === 'DELETE') throw missingFile(resource.rid, branch, filePath);
+    return;
+  }
   const { files } = await datasetFileView(resolver, resource, base.parentTransactionRid);
   if (transactionType === 'DELETE' && !files.has(filePath)) throw missingFile(resource.rid, branch, filePath);
   if (transactionType === 'APPEND' && files.has(filePath)) throw duplicateFile(resource.rid, transactionRid, filePath);
@@ -83,18 +93,35 @@ function fileChangeResponse(transactionRid: string, change: DatasetFileChange) {
   });
 }
 
+function predecessorTable(base: DatasetPredecessor): string {
+  return base.anchor?.table ?? base.table ?? 'files';
+}
+
+function sameAnchor(left: DatasetAnchor | null, right: DatasetAnchor | null) {
+  if (left === null && right === null) return true;
+  if (left === null || right === null) return false;
+  return left.basisCid === right.basisCid && left.table === right.table && left.transactionRid === right.transactionRid;
+}
+
 function predecessor(resource: DatasetResource, branch: string): DatasetPredecessor {
   const pin = resource.branches.get(branch)!;
+  if ('managedEmpty' in pin) {
+    return { anchor: null, table: pin.table, parentTransactionRid: null };
+  }
   const { basisCid, table, transactionRid } = pin;
-  return { anchor: pin.managed?.anchor ?? { basisCid, table, transactionRid }, parentTransactionRid: transactionRid };
+  return {
+    anchor: pin.managed ? pin.managed.anchor : { basisCid, table, transactionRid },
+    table,
+    parentTransactionRid: transactionRid,
+  };
 }
 
 function currentPredecessor(resource: DatasetResource, record: DatasetTransactionRecord): DatasetPredecessor {
   const selected = predecessor(resource, record.branch);
   const expected = record.predecessor;
-  if (expected && (expected.anchor.basisCid !== selected.anchor.basisCid || expected.anchor.table !== selected.anchor.table
-      || expected.anchor.transactionRid !== selected.anchor.transactionRid ||
-      expected.parentTransactionRid !== selected.parentTransactionRid)) {
+  if (expected && (!sameAnchor(expected.anchor, selected.anchor)
+      || predecessorTable(expected) !== predecessorTable(selected)
+      || expected.parentTransactionRid !== selected.parentTransactionRid)) {
     throw conflict(resource.rid);
   }
   return selected;
@@ -111,6 +138,10 @@ export function datasetTransactionWriter(namespace: Namespace | undefined, reade
     if (!namespace) throw datasetTransactionUnavailable();
     return namespace.getByName(JSON.stringify([reader.ontologyRid, datasetRid]));
   }
+  function catalogCoordinator() {
+    if (!namespace) throw datasetTransactionUnavailable();
+    return namespace.getByName(JSON.stringify([reader.ontologyRid, '__datasets_catalog__']));
+  }
   async function rpc<T>(call: () => Promise<T>): Promise<T> {
     try { return await call(); }
     catch { throw datasetTransactionUnavailable(); }
@@ -123,6 +154,8 @@ export function datasetTransactionWriter(namespace: Namespace | undefined, reade
   }
 
   async function readableBranch(resource: DatasetResource, branch: string, resolver: DatasetResolver) {
+    const pin = resource.branches.get(branch);
+    if (pin && 'managedEmpty' in pin) return true;
     return resolver.read(resource, branch).catch(error => denyHidden(error, true));
   }
 
@@ -145,12 +178,13 @@ export function datasetTransactionWriter(namespace: Namespace | undefined, reade
     for (let attempt = 0; attempt < 4; attempt++) {
       await requireBranch(resource, branch, resolver);
       const base = predecessor(resource, branch);
+      const table = predecessorTable(base);
       await requireFileBase(resolver, resource, branch, base, rid, transactionType, operation.filePath);
       if (!candidate) {
         const change = await readFileChange(operation.upload, operation.filePath, operation.request, operation.read, createdTime, operation.charge);
-        candidate = { change, table: base.anchor.table, basisCid: await cars.save(datasetRid, rid, base.anchor.table, [change]) };
+        candidate = { change, table, basisCid: await cars.save(datasetRid, rid, table, [change]) };
       }
-      if (candidate.table !== base.anchor.table) throw conflict(datasetRid);
+      if (candidate.table !== table) throw conflict(datasetRid);
       const draft = { ...base, basisCid: candidate.basisCid };
       const transaction = {
         rid, transactionType, status: 'COMMITTED' as const, createdTime,
@@ -189,11 +223,102 @@ export function datasetTransactionWriter(namespace: Namespace | undefined, reade
 
   return {
     canWrite,
+    createCatalogDataset: (record: ManagedDatasetRecord) => rpc(() => catalogCoordinator().createDataset(record)),
+    getDataset: (datasetRid: string) => rpc(() => catalogCoordinator().getDataset(datasetRid)),
+    createViewBranch: (viewDatasetRid: string, record: ManagedViewBranchRecord) =>
+      rpc(() => coordinator(viewDatasetRid).createViewBranch(record)),
+    getViewBranch: (viewDatasetRid: string, branch: string) =>
+      rpc(() => coordinator(viewDatasetRid).getViewBranch(branch)),
+    putViewBranch: (viewDatasetRid: string, record: ManagedViewBranchRecord) =>
+      rpc(() => coordinator(viewDatasetRid).putViewBranch(record)),
+    addViewPrimaryKey: (viewDatasetRid: string, branch: string, primaryKey: NonNullable<ManagedViewBranchRecord['primaryKey']>) =>
+      rpc(() => coordinator(viewDatasetRid).addViewPrimaryKey(branch, primaryKey)),
     getDatasetSchema: (datasetRid: string, view: string, versionId?: string) =>
       rpc(() => coordinator(datasetRid).getDatasetSchema(view, versionId)),
     putDatasetSchema: (datasetRid: string, view: string, record: DatasetSchemaRecord, head?: DatasetSchemaHead) =>
       rpc(() => coordinator(datasetRid).putDatasetSchema(view, record, head)),
     published: (datasetRid: string) => rpc(() => coordinator(datasetRid).published()),
+
+    async createDataset(request: Request, url: URL, read: ReadBody, now: () => Date) {
+      if (!supportsReadQuery(url)) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameters');
+      const bytes = await read(request, 4096);
+      if (!bytes) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
+      let body: unknown;
+      try { body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+      catch { throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidJsonBody'); }
+      const { name, parentFolderRid } = parseCreateDatasetRequest(body);
+      const rid = 'ri.foundry.yataverse.dataset.' + randomUUID();
+      const result = await rpc(() => catalogCoordinator().createDataset({
+        rid,
+        name,
+        parentFolderRid,
+        defaultBranch: DEFAULT_DATASET_BRANCH,
+        owner: { subject: reader.subject, clientId: reader.clientId },
+        createdTime: now().toISOString(),
+      }));
+      if (result === 'exists') {
+        throw new StoreError(409, 'CONFLICT', 'ResourceNameAlreadyExists', {
+          parentFolderRid, displayName: name,
+        });
+      }
+      return Response.json({ rid, name, parentFolderRid });
+    },
+
+    async createBranch(datasetSegment: string, request: Request, url: URL, resolver: DatasetResolver, read: ReadBody, now: () => Date) {
+      if (!supportsReadQuery(url)) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameters');
+      const datasetRid = decodeSegment(datasetSegment);
+      const bytes = await read(request, 4096);
+      if (!bytes) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
+      let body: unknown;
+      try { body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+      catch { throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidJsonBody'); }
+      const { name, transactionRid } = parseCreateBranchRequest(body);
+      const resource = await dataset(resolver, datasetRid);
+      if (!canWrite(resource)) throw permission('CreateBranchPermissionDenied', { datasetRid, branchName: name });
+      let anchor: DatasetAnchor | null = null;
+      let table = 'files';
+      if (transactionRid !== undefined) {
+        const pin = resource.transactions.get(transactionRid);
+        if (pin && await resolver.read(resource, undefined, transactionRid).catch(error => denyHidden(error, true))) {
+          anchor = pin.managed ? pin.managed.anchor : { transactionRid, basisCid: pin.basisCid, table: pin.table };
+          table = pin.table;
+        } else {
+          const draft = await find(resource, transactionRid, resolver);
+          if (draft) {
+            throw new StoreError(400, 'INVALID_ARGUMENT', 'TransactionNotCommitted', {
+              datasetRid, transactionRid, transactionStatus: draft.transaction.status,
+            });
+          }
+          throw transactionMissing(datasetRid, transactionRid);
+        }
+      }
+      const result = await rpc(() => coordinator(datasetRid).createBranch({
+        name,
+        initialTransactionRid: transactionRid ?? null,
+        anchor,
+        table,
+        createdTime: now().toISOString(),
+      }, [...resource.staticBranches]));
+      if (result === 'exists') {
+        throw new StoreError(409, 'CONFLICT', 'BranchAlreadyExists', { datasetRid, branchName: name });
+      }
+      return Response.json(transactionRid !== undefined ? { name, transactionRid } : { name });
+    },
+
+    async deleteBranch(datasetSegment: string, branchSegment: string, url: URL, resolver: DatasetResolver) {
+      if (!supportsReadQuery(url)) throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameters');
+      const datasetRid = decodeSegment(datasetSegment);
+      const branchName = checkedBranch(decodeSegment(branchSegment))!;
+      const resource = await dataset(resolver, datasetRid);
+      if (!canWrite(resource)) throw permission('DeleteBranchPermissionDenied', { datasetRid, branchName });
+      if (branchName === resource.defaultBranch) {
+        throw permission('DeleteBranchPermissionDenied', { datasetRid, branchName });
+      }
+      const result = await rpc(() => coordinator(datasetRid).deleteBranch(branchName, [...resource.staticBranches]));
+      if (result === 'open') throw alreadyOpen(datasetRid, branchName);
+      if (result === 'missing') throw notFound('BranchNotFound', { datasetRid, branchName });
+      return new Response(null, { status: 204 });
+    },
 
     async get(resource: DatasetResource, rid: string, resolver: DatasetResolver): Promise<Transaction | undefined> {
       const record = await find(resource, rid, resolver);
@@ -213,13 +338,7 @@ export function datasetTransactionWriter(namespace: Namespace | undefined, reade
       let body: unknown;
       try { body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
       catch { throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidJsonBody'); }
-      const input = body !== null && typeof body === 'object' && 'transactionType' in body ? body.transactionType : undefined;
-      const transactionType = datasetTransactionTypes.find(type => input === type);
-      if (!transactionType) {
-        throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidTransactionType', {
-          datasetRid, transactionType: typeof input === 'string' ? input.slice(0, 64) : undefined,
-        });
-      }
+      const { transactionType } = parseCreateTransactionRequest(datasetRid, body);
       const transaction = {
         rid: generatedTransactionRid(),
         transactionType, status: 'OPEN' as const, createdTime: now().toISOString(),
@@ -229,7 +348,7 @@ export function datasetTransactionWriter(namespace: Namespace | undefined, reade
       }));
       if (result === 'open') throw alreadyOpen(datasetRid, branch);
       if (result === 'conflict') throw conflict(datasetRid);
-      return Response.json(transaction);
+      return Response.json(result);
     },
 
     async close(route: RegExpExecArray, url: URL, resolver: DatasetResolver, now: () => Date) {
@@ -248,12 +367,14 @@ export function datasetTransactionWriter(namespace: Namespace | undefined, reade
         return Response.json(result);
       }
       const base = currentPredecessor(resource, record);
-      if (record.transaction.transactionType !== 'SNAPSHOT') await datasetFileView(resolver, resource, base.parentTransactionRid);
+      if (record.transaction.transactionType !== 'SNAPSHOT' && base.parentTransactionRid !== null) {
+        await datasetFileView(resolver, resource, base.parentTransactionRid);
+      }
       let basisCid = record.draft?.basisCid;
       if (basisCid) {
         await cars.load(datasetRid, rid, basisCid);
       } else {
-        basisCid = await cars.save(datasetRid, rid, base.anchor.table, []);
+        basisCid = await cars.save(datasetRid, rid, predecessorTable(base), []);
       }
       const draft = { ...base, basisCid };
       const result = await rpc(() => coordinator(datasetRid).save(rid, owner, record.draft?.basisCid ?? null, draft, now().toISOString()));
@@ -304,18 +425,19 @@ export function datasetTransactionWriter(namespace: Namespace | undefined, reade
         throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidTransactionType', { datasetRid, transactionRid: rid, transactionType });
       }
       const base = currentPredecessor(resource, record);
+      const table = predecessorTable(base);
       await requireFileBase(resolver, resource, record.branch, base, rid, transactionType, filePath);
       const change = await readFileChange(upload, filePath, request, read, now().toISOString(), charge);
       const owner = actor(datasetRid);
       for (let attempt = 0; attempt < 4; attempt++) {
         const previous = record.draft?.basisCid;
         const snapshot = previous ? await cars.load(datasetRid, rid, previous) : undefined;
-        const changes = snapshot ? snapshot.datasetFileChanges?.[base.anchor.table] : [];
+        const changes = snapshot ? snapshot.datasetFileChanges?.[table] : [];
         if (!changes) throw datasetTransactionUnavailable();
         if (changes.some(item => item.path === filePath)) {
           throw (upload ? duplicateFile(datasetRid, rid, filePath) : missingFile(datasetRid, record.branch, filePath));
         }
-        const basisCid = await cars.save(datasetRid, rid, base.anchor.table, [...changes, change]);
+        const basisCid = await cars.save(datasetRid, rid, table, [...changes, change]);
         const result = await rpc(() => coordinator(datasetRid).save(rid, owner, previous ?? null, { ...base, basisCid }));
         if (result === 'staged') return fileChangeResponse(rid, change);
         if (!result) throw transactionMissing(datasetRid, rid);

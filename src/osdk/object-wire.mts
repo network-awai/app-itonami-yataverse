@@ -1,5 +1,6 @@
+import { wirePrimaryKey, wireProperty } from './wire-values.mts';
 import { createHash } from 'node:crypto';
-import { interfacePropertyMappings, type InterfaceScope } from './interface-sets.mts';
+import { interfacePropertyMappings, runtimeInterfaceFields, withInterfaceAliases, type InterfaceScope } from './interface-sets.mts';
 import { geoPropertyValue, isGeoProperty } from './geo-filters.mts';
 import type { LinkModel, ObjectTypeModel, OntologyModel } from './model.mts';
 import { linksFrom, objectRid } from './query.mts';
@@ -61,12 +62,19 @@ export function objectTypeV2(model: OntologyModel, type: ObjectTypeModel): Json 
     }])),
     rid,
     icon: ICON,
+    aliases: [],
+    datasources: [],
     visibility: type.visibility,
   };
 }
 
 export function linkTypeSide(model: OntologyModel, link: LinkModel): Json {
+  // For an FK, the referenced side is forward even when the CAR relation
+  // was declared in the opposite order. Independent pairs designate A.
+  const forward = link.foreignKeyProperty ? link.cardinality === 'MANY'
+    : link.pairSide ? link.pairSide === 'A' : link.metadataForward;
   return {
+    ...(forward === undefined ? {} : { forward }),
     apiName: link.apiName,
     displayName: link.displayName,
     status: 'ACTIVE',
@@ -77,22 +85,27 @@ export function linkTypeSide(model: OntologyModel, link: LinkModel): Json {
   };
 }
 
-export function fullMetadata(model: OntologyModel, type: ObjectTypeModel, interfaces: readonly InterfaceScope[] = []): Json {
+export function fullMetadata(model: OntologyModel, type: ObjectTypeModel, interfaces: readonly InterfaceScope[] = [],
+  options: { bulk: true } | { bulk?: false; fetchUserAgent?: unknown } = {}): Json {
   const implementations = interfaces.filter(scope => scope.mappings.has(type.apiName));
   return {
     objectType: objectTypeV2(model, type),
     linkTypes: linksFrom(model, type.apiName).map((link) => linkTypeSide(model, link)),
     implementsInterfaces: implementations.map(scope => scope.type.apiName),
     implementsInterfaces2: Object.fromEntries(implementations.map(scope => [scope.type.apiName, {
-      apiName: scope.type.apiName, rid: scope.rid, properties: {},
-      propertiesV2: interfacePropertyMappings(scope, type.apiName),
+      apiName: scope.type.apiName, rid: scope.rid, properties: { ...scope.legacyBindings?.[type.apiName] },
+      // The stock generator copies implementation keys literally. Its
+      // generated $as types look up the relative interface property names.
+      propertiesV2: options.bulk
+        ? withInterfaceAliases(scope, interfacePropertyMappings(scope, type.apiName))
+        : runtimeInterfaceFields(scope, interfacePropertyMappings(scope, type.apiName), options.fetchUserAgent),
       links: Object.fromEntries([...scope.linkMappings].flatMap(([name, byType]) => {
         const links = byType.get(type.apiName);
         return links ? [[name, links.map(link => link.apiName)]] : [];
       })),
       actionTypes: {},
     }])),
-    sharedPropertyTypeMapping: {},
+    sharedPropertyTypeMapping: { ...type.sharedPropertyTypeMapping },
   };
 }
 
@@ -100,17 +113,17 @@ export function wireObject(model: OntologyModel, typeName: string, row: Row, sel
   const type = model.objectTypes[typeName];
   const pk = row[type.primaryKey] as PrimaryKey;
   const props = select?.length ? select : Object.keys(type.properties).filter(name => type.properties[name].dataType.type !== 'vector');
-  const out: Json = { __apiName: typeName, __primaryKey: pk };
+  const out: Json = { __apiName: typeName, __primaryKey: wirePrimaryKey(model, typeName, pk) };
   if (!excludeRid) out.__rid = objectRid(model, typeName, pk);
   const title = row[type.titleProperty];
-  if (title !== undefined) out.__title = String(title);
+  if (title != null) out.__title = String(title);
   for (const name of props) {
     if (row[name] === undefined) continue;
     const propertyType = type.properties[name]?.dataType.type;
     const value = propertyType && isGeoProperty(propertyType) ? geoPropertyValue(propertyType, row[name]) : row[name];
-    if (value !== undefined) out[name] = value;
+    if (value !== undefined) out[name] = wireProperty(type.properties[name]?.dataType, value);
   }
   // The primary key property is always present.
-  out[type.primaryKey] = pk;
+  out[type.primaryKey] = out.__primaryKey;
   return out;
 }
