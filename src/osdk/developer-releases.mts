@@ -1,5 +1,6 @@
 // Foundry Website metadata and the OSDK CLI's Widget Registry read contract.
 // Only publication metadata is returned. Never serve application bytes here.
+import { websiteDenied, websiteMethod, websiteOperation, websiteRoute, type WebsiteIO, type WebsiteRoute } from './website-versions.mts';
 import { StoreError } from './store.mts';
 
 interface Locator { repositoryRid: string; repositoryVersion: string }
@@ -7,6 +8,7 @@ interface Release { version: string; locator: Locator; description?: string }
 export interface DeveloperReleases {
   websites?: readonly {
     applicationRid: string;
+    managed?: boolean;
     subdomains: readonly string[];
     deployedVersion?: string;
     versions: readonly string[];
@@ -18,17 +20,17 @@ export interface DeveloperReleases {
   }[];
 }
 
-type Route = { kind: 'website' | 'versions'; rid: string }
+type Route = WebsiteRoute
   | { kind: 'releases' | 'release'; rid: string; version?: string };
-export function developerRoute(path: string): Route | undefined {
-  const site = /^\/api\/v2\/thirdPartyApplications\/([\w.-]+)\/website(\/versions)?$/.exec(path);
-  if (site) return { kind: site[2] ? 'versions' : 'website', rid: site[1] };
+export function developerRoute(path: string, method = 'GET'): Route | undefined {
+  const site = websiteRoute(path, method);
+  if (site) return site;
   const set = /^\/api\/v2\/widgets\/widgetSets\/([\w.-]+)\/releases(?:\/([^/]+))?$/.exec(path);
   if (set) return { kind: set[2] ? 'release' : 'releases', rid: set[1], version: set[2] };
 }
 
-function isSite(route: Route) {
-  return route.kind === 'website' || route.kind === 'versions';
+export function isSite(route: Route): route is WebsiteRoute {
+  return route.kind !== 'release' && route.kind !== 'releases';
 }
 
 export function developerScope(route: Route) {
@@ -51,6 +53,8 @@ function parameters(route: Route, query: URLSearchParams) {
   const list = route.kind === 'versions' || route.kind === 'releases';
   for (const [key, value] of query) {
     const allowed = key === 'preview' ? value === 'true'
+      : key === 'version' ? route.kind === 'uploadVersion' || route.kind === 'uploadSnapshotVersion'
+      : key === 'snapshotIdentifier' ? route.kind === 'uploadSnapshotVersion'
       : key === 'branch' ? route.kind === 'releases'
       : list && (key === 'pageSize' || key === 'pageToken');
     if (!allowed || !name(value) || query.getAll(key).length !== 1) {
@@ -83,7 +87,7 @@ async function page<T>(rows: T[], query: URLSearchParams, context: string[]) {
 }
 
 export function developerCatalog(config: DeveloperReleases) {
-  const sites = new Map<string, { subdomains: string[]; deployedVersion?: string; versions: string[] }>();
+  const sites = new Map<string, { subdomains: string[]; deployedVersion?: string; managed?: boolean; versions: string[] }>();
   type Entry = Release & { widgetSetRid: string };
   const sets = new Map<string, { defaultBranch: string; byVersion: Map<string, Entry>; branches: Map<string, Entry[]> }>();
   if (!config || typeof config !== 'object' || Array.isArray(config)
@@ -93,9 +97,11 @@ export function developerCatalog(config: DeveloperReleases) {
     if (!rid(site?.applicationRid) || sites.has(site.applicationRid)
       || !Array.isArray(site.subdomains) || !site.subdomains.every(name)
       || !Array.isArray(site.versions) || !site.versions.every(name) || new Set(site.versions).size !== site.versions.length
+      || (site.managed !== undefined && typeof site.managed !== 'boolean')
+      || (site.managed && site.versions.length > 0)
       || (site.deployedVersion !== undefined && !site.versions.includes(site.deployedVersion))) unavailable();
     sites.set(site.applicationRid, {
-      subdomains: [...site.subdomains], versions: [...site.versions], deployedVersion: site.deployedVersion,
+      managed: site.managed, subdomains: [...site.subdomains], versions: [...site.versions], deployedVersion: site.deployedVersion,
     });
   }
   for (const set of config.widgetSets ?? []) {
@@ -120,15 +126,13 @@ export function developerCatalog(config: DeveloperReleases) {
     sets.set(set.widgetSetRid, { defaultBranch, byVersion, branches });
   }
 
-  return async (route: Route, query: URLSearchParams, principal: string[] = []) => {
+  return async (route: Route, query: URLSearchParams, principal: string[] = [], io?: WebsiteIO) => {
     parameters(route, query);
     const context = [route.kind, route.rid, ...principal];
-    if (route.kind === 'website' || route.kind === 'versions') {
+    if (isSite(route)) {
       const site = sites.get(route.rid);
       if (!site) throw new StoreError(404, 'NOT_FOUND', 'WebsiteNotFound', { thirdPartyApplicationRid: route.rid });
-      const { versions, ...website } = site;
-      if (route.kind === 'website') return website;
-      return page(versions.map(version => ({ version })), query, context);
+      return websiteOperation(route, query, site, io, rows => page(rows, query, context));
     }
     const set = sets.get(route.rid);
     if (!set) throw new StoreError(404, 'NOT_FOUND', 'WidgetSetNotFound', { widgetSetRid: route.rid });
@@ -148,16 +152,20 @@ export function developerCatalog(config: DeveloperReleases) {
 interface Caller { issuer: string; subject: string; clientId?: string }
 interface Reader extends Caller { applicationRids?: string[]; widgetSetRids?: string[] }
 
-export function readDeveloperRelease(route: Route, query: URLSearchParams, raw: string | undefined, caller: Caller) {
+export function readDeveloperRelease(route: Route, query: URLSearchParams, raw: string | undefined, caller: Caller, io?: WebsiteIO) {
   if (!raw) throw new StoreError(404, 'NOT_FOUND', 'EndpointNotFound');
-  let config: DeveloperReleases & { readers: Reader[] };
+  let config: DeveloperReleases & { readers: Reader[]; writers?: Reader[] };
   try { config = JSON.parse(raw); } catch { unavailable(); }
   if (!Array.isArray(config?.readers)) unavailable();
   const { issuer, subject, clientId } = caller;
-  if (!clientId || !config.readers.some(reader => {
+  const matches = (reader: Reader) => {
     if (reader?.issuer !== issuer || reader.subject !== subject || reader.clientId !== clientId) return false;
     const resources = isSite(route) ? reader.applicationRids : reader.widgetSetRids;
     return Array.isArray(resources) && resources.every(rid) && resources.includes(route.rid);
-  })) throw new StoreError(403, 'PERMISSION_DENIED', 'DeveloperReleasePermissionDenied');
-  return developerCatalog(config)(route, query, [issuer, subject, clientId]);
+  };
+  const readable = clientId && config.readers.some(matches);
+  if (isSite(route) && websiteMethod(route.kind) !== 'GET'
+    && (!readable || !Array.isArray(config.writers) || !config.writers.some(matches))) throw websiteDenied(route);
+  if (!clientId || !readable) throw new StoreError(403, 'PERMISSION_DENIED', 'DeveloperReleasePermissionDenied');
+  return developerCatalog(config)(route, query, [issuer, subject, clientId], io);
 }

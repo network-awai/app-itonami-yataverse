@@ -43,6 +43,8 @@ import {
   queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, queryTypeLookup, queryTypeMetadataEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
 } from './ontology-query-catalog.mts';
 import { syntheticRows } from './seed.mts';
+import { localWebsites } from './website-storage.mts';
+import { websiteMethod } from './website-versions.mts';
 import { developerCatalog, developerRoute, type DeveloperReleases } from './developer-releases.mts';
 import { sdkCatalog, sdkLookup, type StandaloneSdkPackage } from './sdk-packages.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology } from './conjure-links.mts';
@@ -85,8 +87,9 @@ type Json = Record<string, any>;
 export interface OsdkServerOptions {
   /** Opt in to Yataverse SQL function extensions on executeOntology. */
   ontologySqlExtensions?: boolean;
-  /** Explicitly published SDKs visible to the full server's bearer. Ignored in resident mode. */
+  /** Set managed on an empty Website registration to enable persistent writes with dataDir. */
   developerReleases?: DeveloperReleases;
+  /** Explicitly published SDKs visible to the full server's bearer. Ignored in resident mode. */
   sdkPackages?: readonly StandaloneSdkPackage[];
   models: OntologyModel[];
   token: string;
@@ -1591,7 +1594,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       pathname = url.pathname;
       const conjure = conjureLinksRoute(pathname);
       const lookup = sdkLookup(pathname);
-      const developer = developerRoute(pathname);
+      const developer = developerRoute(pathname, request.method === 'OPTIONS'
+        ? String(request.headers['access-control-request-method'] ?? 'GET') : request.method);
       if (!hostAllowed(request, port)) { send(421, { errorCode: 'PERMISSION_DENIED', errorName: 'HostNotAllowed', parameters: {} }); return; }
       if (origin !== undefined && !isAllowedOrigin(origin)) { send(403, { errorCode: 'PERMISSION_DENIED', errorName: 'OriginNotAllowed', parameters: {} }); return; }
       if (request.method === 'OPTIONS') {
@@ -1602,7 +1606,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         const headers: Record<string, string> = {
           ...cors,
           vary: 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
-          'access-control-allow-methods': lookup || developer ? 'GET' : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS,
+          'access-control-allow-methods': developer ? websiteMethod(developer.kind) : lookup ? 'GET' : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS,
           'access-control-allow-headers': CORS_ALLOW_HEADERS,
           'access-control-max-age': '600',
           'cache-control': 'no-store',
@@ -1629,8 +1633,25 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         return;
       }
       if (developer && releases) {
-        if (request.method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
-        send(200, await releases(developer, url.searchParams));
+        if (request.method !== websiteMethod(developer.kind)) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+        const result = await releases(developer, url.searchParams, [], {
+          store: () => localWebsites(options.dataDir), contentType: request.headers['content-type'],
+          async body(max) {
+            let size = 0;
+            const chunks: Buffer[] = [];
+            for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+              size += chunk.length;
+              if (size > max) { request.resume(); return null; }
+              chunks.push(chunk);
+            }
+            return Buffer.concat(chunks);
+          },
+        });
+        if (result === undefined) {
+          status = 204;
+          response.writeHead(status, { ...cors, 'cache-control': 'no-store' });
+          response.end();
+        } else send(200, result);
         return;
       }
       if (lookup && sdk) {

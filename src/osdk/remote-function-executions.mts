@@ -21,7 +21,7 @@ export function delay(ms: number, signal?: AbortSignal) {
 }
 
 export function executionCoordinatorRpc(
-  endpoint: unknown, secret: unknown, send: typeof fetch, service: 'function-executions' | 'saved-sql-executions' | 'aip-studio-sessions',
+  endpoint: unknown, secret: unknown, send: typeof fetch, service: 'function-executions' | 'saved-sql-executions' | 'aip-studio-sessions' | 'website-revisions',
 ) {
   const url = typeof endpoint === 'string' ? URL.parse(endpoint) : null;
   if (!url || url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash

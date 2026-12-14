@@ -23,7 +23,9 @@ import {
   ontologyQueryExecution, parseStreamingQueryRequest, queryNotFound, requireStreamingQueryPreview,
   selectOntologyQueryVersion, selectStreamingQuery, type OntologyQuerySelection,
 } from '../../src/osdk/streaming-query.mts';
-import { developerRoute, developerScope, readDeveloperRelease } from '../../src/osdk/developer-releases.mts';
+import { remoteWebsites } from './foundry-websites.mts';
+import { websiteDenied, websiteMethod } from '../../src/osdk/website-versions.mts';
+import { developerRoute, developerScope, isSite, readDeveloperRelease } from '../../src/osdk/developer-releases.mts';
 import { readPublishedSdk, sdkLookup } from '../../src/osdk/sdk-packages.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology, type ConjureView } from '../../src/osdk/conjure-links.mts';
 import { base64url, createLocalJWKSet, jwtVerify } from 'jose';
@@ -236,8 +238,9 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     const allowedHeaders = [...browserHeaders, ...(mediaRead ? ['range'] : []), ...(mediaCapability ? ['readtoken', 'token'] : []),
       ...(lms ? LMS_REQUEST_HEADERS : [])];
     const conjure = conjureLinksRoute(url.pathname);
-    const methods = lms ? 'POST'
-      : adminUserRoute(url.pathname) || adminMarkingRoute(url.pathname) || sdkLookup(url.pathname) || developerRoute(url.pathname) ? 'GET'
+    const developer = developerRoute(url.pathname, requested ?? 'GET');
+    const methods = developer ? websiteMethod(developer.kind) : lms ? 'POST'
+      : adminUserRoute(url.pathname) || adminMarkingRoute(url.pathname) || sdkLookup(url.pathname) ? 'GET'
       : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS;
     if (origin === null || !methods.split(', ').includes(requested) || names.some(name => !allowedHeaders.includes(name))) {
       return error(403, 'PERMISSION_DENIED', 'BrowserPreflightNotAllowed', headers);
@@ -293,7 +296,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const publicationRoute = MAIN_PUBLICATION.exec(url.pathname);
   const conjure = conjureLinksRoute(url.pathname);
   const sdk = sdkLookup(url.pathname);
-  const developer = developerRoute(url.pathname);
+  const developer = developerRoute(url.pathname, request.method);
   const datasetSchemaBatch = url.pathname === DATASET_SCHEMA_BATCH_PATH;
   const datasetSchemaPut = datasetPutSchemaRoute.exec(url.pathname);
   const datasetTransactions = datasetTransactionRoute(url.pathname);
@@ -366,7 +369,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = lms || datasetSchemaBatch || selectiveMetadata || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || startTransform || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
-  const methods = studio ? [studio.method] : mediaUpload ? ['PUT'] : publicationRoute ? ['GET', 'PUT']
+  const methods = developer ? [websiteMethod(developer.kind)] : studio ? [studio.method] : mediaUpload ? ['PUT'] : publicationRoute ? ['GET', 'PUT']
     : datasetSchemaPut ? ['PUT']
     : datasetClose || datasetUpload ? ['POST']
     : datasetFiles?.[2] && !datasetFiles[3] ? ['GET', 'DELETE']
@@ -500,6 +503,12 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   // Include both OAuth scopes in the challenge even if only one is missing.
   const oauthScopes = scenarioWrite || scenarioAction || mainAction ? [readScope, writeScope] : requiredScopes;
   if (!restricted && (browserSavedSql || oauthScopes.some(scope => !scopes.includes(scope)))) {
+    if (developer && isSite(developer) && websiteMethod(developer.kind) !== 'GET') {
+      const failure = websiteDenied(developer);
+      return error(403, failure.errorCode, failure.errorName, {
+        'www-authenticate': `Bearer error="insufficient_scope", scope="${oauthScopes.join(' ')}"`,
+      }, failure.parameters);
+    }
     const name = developer ? 'DeveloperReleasePermissionDenied' : sdk ? 'StandaloneSdkPermissionDenied' : mediaUpload ? 'UploadMediaPermissionDenied' : mediaTransform ? (startTransform ? 'TransformMediaItemPermissionDenied'
       : mediaTransform.result ? 'GetTransformationJobResultPermissionDenied' : 'GetTransformationJobStatusPermissionDenied')
       : url.pathname === CHAT_COMPLETIONS_PATH ? LMS_PERMISSION_DENIED
@@ -546,9 +555,21 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   }
   if (developer) {
     try {
-      return reply(await readDeveloperRelease(developer, url.searchParams, env.FOUNDRY_DEVELOPER_RELEASES, {
+      const result = await readDeveloperRelease(developer, url.searchParams, env.FOUNDRY_DEVELOPER_RELEASES, {
         issuer: String(claims.iss), subject: claims.sub, clientId,
-      }));
+      }, {
+        store: () => remoteWebsites(env, fetchImpl), contentType: request.headers.get('content-type') ?? undefined,
+        async body(max) {
+          const limited = await admitWriteRequest(request, env);
+          if (limited) throw new StoreError(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'WebsiteWriteLimited');
+          const bytes = await readCapped(request, max);
+          if (bytes && await admitWriteBytes(request, env, bytes.byteLength)) {
+            throw new StoreError(429, 'RESOURCE_EXHAUSTED', 'WebsiteWriteLimited');
+          }
+          return bytes;
+        },
+      });
+      return result === undefined ? new Response(null, { status: 204 }) : reply(result);
     } catch (failure) {
       if (!(failure instanceof StoreError)) throw failure;
       return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);

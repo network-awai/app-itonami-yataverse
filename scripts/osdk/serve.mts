@@ -81,7 +81,9 @@ const models = car?.models ?? loadModels().map((model) => withCriteriaOverlay(mo
 const log = (entry: Record<string, unknown>) => process.stdout.write(JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n');
 
 // This explicit catalog is for the full, single-bearer development server only.
-// Metadata only. YATAVERSE_DEVELOPER_RELEASES is a DeveloperReleases JSON object.
+// YATAVERSE_DEVELOPER_RELEASES is a DeveloperReleases JSON object. A Website with
+// managed: true starts with versions: [] and uses --data-dir for its version history.
+// This API does not serve the contents of uploaded applications.
 const developerReleases = !car && profile === 'full' && process.env.YATAVERSE_DEVELOPER_RELEASES
   ? JSON.parse(process.env.YATAVERSE_DEVELOPER_RELEASES) : undefined;
 const sdkPackages = !car && profile === 'full' && process.env.YATAVERSE_SDK_PACKAGES

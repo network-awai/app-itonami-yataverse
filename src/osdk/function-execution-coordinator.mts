@@ -3,6 +3,8 @@ import { mkdirSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 import { once } from 'node:events';
 import { join } from 'node:path';
+import { websiteRows } from './website-storage.mts';
+import { websiteStateLimit } from './website-versions.mts';
 import { DatabaseSync } from 'node:sqlite';
 import { parseCid } from '../cid.mts';
 import { isDatasetBranch, isDatasetRid, isDatasetTransactionRid, maxDatasetInputs } from '../foundry-dataset-reference.mts';
@@ -34,12 +36,12 @@ type RequestBody = {
   envelope?: string;
 };
 
-async function bodyOf(request: IncomingMessage): Promise<RequestBody | undefined> {
+async function bodyOf(request: IncomingMessage, limit = maxRequestBytes): Promise<RequestBody | undefined> {
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     total += chunk.length;
-    if (total > maxRequestBytes) return undefined;
+    if (total > limit) return undefined;
     chunks.push(chunk);
   }
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
@@ -103,6 +105,8 @@ export async function startFunctionExecutionCoordinator(options: { directory: st
     + 'ON CONFLICT(owner) DO UPDATE SET revision=excluded.revision, envelope=excluded.envelope, expires=excluded.expires WHERE expires<=?',
   );
   const studioUpdate = database.prepare('UPDATE aip_studio_state SET revision=?, envelope=?, expires=? WHERE owner=? AND revision=? AND expires>?');
+  const websites = websiteRows(database);
+  const websiteEnvelopeLimit = 4 * Math.ceil(websiteStateLimit / 3) + 1024;
   const studioExpire = database.prepare('DELETE FROM aip_studio_state WHERE expires<=?');
   const expected = Buffer.from('Bearer ' + options.key);
   const server = createServer(async (request, response) => {
@@ -114,15 +118,23 @@ export async function startFunctionExecutionCoordinator(options: { directory: st
     const sql = request.url === '/v1/saved-sql-executions/' + route;
     const restricted = route === 'restrictedStatus' || route === 'restrictedCancel';
     const studio = request.url === '/v1/aip-studio-sessions/' + route && (route === 'get' || route === 'save');
-    if (!studio && (!routes.has(route) || (sql && restricted) || (!sql && request.url !== '/v1/function-executions/' + route))) {
+    const website = request.url === '/v1/website-revisions/' + route && (route === 'get' || route === 'save');
+    if (!website && !studio && (!routes.has(route) || (sql && restricted) || (!sql && request.url !== '/v1/function-executions/' + route))) {
       return reply(404, {});
     }
     if (request.method !== 'POST') return reply(405, {});
     const authorization = Buffer.from(request.headers.authorization ?? '');
     if (authorization.length !== expected.length || !timingSafeEqual(authorization, expected)) return reply(401, {});
     try {
-      const body = await bodyOf(request);
+      const body = await bodyOf(request, website && route === 'save' ? websiteEnvelopeLimit + 1024 : maxRequestBytes);
       if (typeof body?.owner !== 'string' || !body.owner || body.owner.length > 4096) return reply(400, {});
+      if (website) {
+        if (!/^[a-f0-9]{64}$/.test(body.owner)) return reply(400, {});
+        if (route === 'get') return reply(200, websites.get(body.owner) ?? null);
+        if (typeof body.envelope !== 'string' || !body.envelope || body.envelope.length > websiteEnvelopeLimit
+          || (body.revision !== null && (typeof body.revision !== 'string' || !idPattern.test(body.revision)))) return reply(400, {});
+        return reply(200, { saved: websites.save(body.owner, body.revision, body.envelope) });
+      }
       if (studio) {
         const owner = createHmac('sha256', options.key).update('\0aip-studio\0' + body.owner).digest('hex');
         const now = Date.now();

@@ -8862,3 +8862,84 @@ test('developer releases require separate website and widget scopes plus identit
     }
   }
 });
+
+test('website versions survive coordinator and workerd restarts without granting readers write access', async t => {
+  const { app, website } = await import('../../test/foundry/developer-releases-fixture.mts');
+  const { afterRestart, exerciseWebsite, managed, upload, zip, versions } =
+    await import('../../test/foundry/website-versions-fixture.mts');
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'website-'));
+  const key = randomBytes(32).toString('base64url');
+  const archiveKey = randomBytes(32).toString('base64url');
+  let coordinator = await startFunctionExecutionCoordinator({ directory, key });
+  const workers = [];
+  const close = async () => {
+    for (const worker of workers.splice(0)) await worker.dispose();
+    await coordinator.close();
+  };
+  t.after(async () => { await close(); await rm(directory, { recursive: true, force: true }); });
+  const b2 = fakeB2();
+  let failSave = false;
+  const egress = { ...b2, outbound: async request => {
+    const url = new URL(request.url);
+    if (url.hostname !== 'website-node.yataverse.test') return b2.outbound(request);
+    if (failSave && url.pathname.endsWith('/save')) return new Response(null, { status: 503 });
+    const payload = await request.text();
+    assert.ok(!payload.includes('1.0.0') && !payload.includes(app));
+    return fetch(new URL(url.pathname, coordinator.url), {
+      method: request.method, headers: request.headers, body: payload,
+    });
+  } };
+  const { publicKey, privateKey } = await generateKeyPair('ES256');
+  const issuer = 'https://auth.awai.network';
+  const base = 'https://yataverse.com';
+  const grant = { issuer, clientId: 'cli', applicationRids: [app] };
+  const readers = ['readonly', 'writer'].map(subject => ({ ...grant, subject }));
+  const bindings = {
+    FOUNDRY_EXECUTION_COORDINATOR_URL: 'https://website-node.yataverse.test',
+    FOUNDRY_EXECUTION_COORDINATOR_KEY: key, FOUNDRY_WEBSITE_KEY: archiveKey,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'cli' }] }),
+    FOUNDRY_DEVELOPER_RELEASES: JSON.stringify({ websites: [managed], readers, writers: [readers[1]] }),
+  };
+  const launch = async (extra = {}) => {
+    const { mf } = await start({ ...bindings, ...extra }, egress);
+    workers.push(mf);
+    return mf;
+  };
+  const client = async (mf, sub = 'writer', scope = 'third-party-application:deploy-application-website') => {
+    const token = await new SignJWT({ client_id: 'cli', scope }).setProtectedHeader({ alg: 'ES256', kid: 'cli', typ: 'at+jwt' })
+      .setIssuer(issuer).setAudience(base).setSubject(sub).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+    return (path: string, init?: RequestInit) => mf.dispatchFetch(base + path, {
+      ...init, headers: { ...init?.headers, authorization: 'Bearer ' + token },
+    });
+  };
+  const first = await launch();
+  const writer = await client(first);
+  const reader = await client(first, 'readonly');
+  const noScope = await client(first, 'writer', 'api:ontologies-read');
+  for (const read of [reader, noScope]) {
+    const denied = await read(upload('1.0.0'), zip());
+    assert.equal(denied.status, 403);
+    assert.equal((await denied.json()).errorName, 'UploadVersionPermissionDenied');
+  }
+  assert.equal((await reader(website)).status, 200);
+  for (const id of ['UploadSnapshotVersion', 'DeployWebsite', 'UndeployWebsite', 'DeleteVersion']) {
+    const path = id === 'DeleteVersion' ? versions + '/1.0.0'
+      : id === 'UploadSnapshotVersion' ? versions + '/uploadSnapshot?version=1.0.0'
+      : website + (id === 'DeployWebsite' ? '/deploy' : '/undeploy');
+    const response = await reader(path, { method: id === 'DeleteVersion' ? 'DELETE' : 'POST' });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).errorName, id + 'PermissionDenied');
+  }
+  await exerciseWebsite(writer, await client(await launch()));
+  await workers.pop().dispose();
+  failSave = true;
+  assert.equal((await writer(website + '/undeploy', { method: 'POST' })).status, 503);
+  failSave = false;
+  assert.equal((await (await reader(website)).json()).deployedVersion, '1.0.0');
+  await workers.pop().dispose();
+  const wrong = await client(await launch({ FOUNDRY_WEBSITE_KEY: randomBytes(32).toString('base64url') }));
+  assert.equal((await wrong(versions)).status, 503);
+  await close();
+  coordinator = await startFunctionExecutionCoordinator({ directory, key });
+  await afterRestart(await client(await launch()));
+});
