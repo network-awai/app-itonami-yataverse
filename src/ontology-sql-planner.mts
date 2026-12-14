@@ -393,16 +393,17 @@ export function hasAggregate(expr, maxDepth = 64, ErrorCtor = Error, depth = 0) 
   if (depth > maxDepth) throw new ErrorCtor('sql-expression-too-deep', `exceeded max nesting depth ${maxDepth}`);
   if (expr.kind === 'agg') return true;
   if (expr.kind === 'window') {
-    return (expr.args ?? []).some((a) => hasAggregate(a, maxDepth, ErrorCtor, depth + 1))
-      || (expr.partitionBy ?? []).some((a) => hasAggregate(a, maxDepth, ErrorCtor, depth + 1))
-      || (expr.orderBy ?? []).some((o) => hasAggregate(o.expr, maxDepth, ErrorCtor, depth + 1));
+    const src = expr.spec ?? expr;
+    return (src.args ?? []).some((a) => hasAggregate(a, maxDepth, ErrorCtor, depth + 1))
+      || (src.partitionBy ?? []).some((a) => hasAggregate(a, maxDepth, ErrorCtor, depth + 1))
+      || (src.orderBy ?? []).some((o) => hasAggregate(o.expr, maxDepth, ErrorCtor, depth + 1));
   }
   if (expr.kind === 'binary') {
     return hasAggregate(expr.left, maxDepth, ErrorCtor, depth + 1)
       || hasAggregate(expr.right, maxDepth, ErrorCtor, depth + 1);
   }
   if (expr.kind === 'explode') return hasAggregate(expr.arg, maxDepth, ErrorCtor, depth + 1);
-  if (expr.kind === 'unary' || expr.kind === 'not' || expr.kind === 'is_null' || expr.kind === 'cast' || expr.kind === 'extract' || expr.kind === 'field_access') {
+  if (expr.kind === 'unary' || expr.kind === 'not' || expr.kind === 'is_null' || expr.kind === 'cast' || expr.kind === 'coerce' || expr.kind === 'extract' || expr.kind === 'field_access') {
     return hasAggregate(expr.expr, maxDepth, ErrorCtor, depth + 1);
   }
   if (expr.kind === 'index_access') {
@@ -439,12 +440,16 @@ export function hasWindow(expr, maxDepth = 64, ErrorCtor = Error, depth = 0) {
   if (!expr) return false;
   if (depth > maxDepth) throw new ErrorCtor('sql-expression-too-deep', `exceeded max nesting depth ${maxDepth}`);
   if (expr.kind === 'window') return true;
+  if (expr.kind === 'agg') {
+    return hasWindow(expr.arg, maxDepth, ErrorCtor, depth + 1)
+      || (expr.extraArgs ?? []).some((a) => hasWindow(a, maxDepth, ErrorCtor, depth + 1));
+  }
   if (expr.kind === 'binary') {
     return hasWindow(expr.left, maxDepth, ErrorCtor, depth + 1)
       || hasWindow(expr.right, maxDepth, ErrorCtor, depth + 1);
   }
   if (expr.kind === 'explode') return hasWindow(expr.arg, maxDepth, ErrorCtor, depth + 1);
-  if (expr.kind === 'unary' || expr.kind === 'not' || expr.kind === 'is_null' || expr.kind === 'cast' || expr.kind === 'extract' || expr.kind === 'field_access') {
+  if (expr.kind === 'unary' || expr.kind === 'not' || expr.kind === 'is_null' || expr.kind === 'cast' || expr.kind === 'coerce' || expr.kind === 'extract' || expr.kind === 'field_access') {
     return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1);
   }
   if (expr.kind === 'index_access') {
@@ -461,9 +466,13 @@ export function hasWindow(expr, maxDepth = 64, ErrorCtor = Error, depth = 0) {
     return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1)
       || expr.items.some((a) => hasWindow(a, maxDepth, ErrorCtor, depth + 1));
   }
+  if (expr.kind === 'in_subquery') {
+    return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1);
+  }
   if (expr.kind === 'like' || expr.kind === 'rlike') {
     return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1)
-      || hasWindow(expr.pattern, maxDepth, ErrorCtor, depth + 1);
+      || hasWindow(expr.pattern, maxDepth, ErrorCtor, depth + 1)
+      || hasWindow(expr.escape, maxDepth, ErrorCtor, depth + 1);
   }
   if (expr.kind === 'between') {
     return hasWindow(expr.expr, maxDepth, ErrorCtor, depth + 1)
@@ -810,15 +819,162 @@ function coerceResults(fn: string, results: unknown[], sources: TypeSources, Err
   });
 }
 
+const NUMERIC_AGGREGATE_FUNCTIONS = new Set(['SUM', 'AVG', 'STDDEV', 'STDDEV_SAMP', 'STDDEV_POP']);
+
+function isNumericAggregateInput(type: SqlArrowType | undefined): boolean {
+  return type === undefined || type === 'Null' || isDecimalType(type)
+    || isSqlIntegerType(type) || type === 'Float32' || type === 'Float64';
+}
+
+function compiledExprEquals(a: any, b: any): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (a.kind !== b.kind) return false;
+  switch (a.kind) {
+    case 'literal':
+      if (a.value instanceof SqlDecimal && b.value instanceof SqlDecimal) {
+        return a.value.coefficient === b.value.coefficient
+          && a.value.type.precision === b.value.type.precision
+          && a.value.type.scale === b.value.type.scale;
+      }
+      if (a.value instanceof SqlTimestamp && b.value instanceof SqlTimestamp) {
+        return a.value.microsSinceEpoch === b.value.microsSinceEpoch && a.value.type === b.value.type;
+      }
+      return a.value === b.value && a.arrowType === b.arrowType;
+    case 'col_single':
+      return a.key === b.key;
+    case 'col_slot':
+    case 'col_outer':
+      return a.slot === b.slot && a.key === b.key;
+    case 'col_null':
+      return true;
+    case 'unary':
+      return a.op === b.op && compiledExprEquals(a.expr, b.expr);
+    case 'not':
+      return compiledExprEquals(a.expr, b.expr);
+    case 'is_null':
+      return a.negated === b.negated && compiledExprEquals(a.expr, b.expr);
+    case 'cast':
+      return a.targetType === b.targetType && a.tryCast === b.tryCast && compiledExprEquals(a.expr, b.expr);
+    case 'coerce':
+      return JSON.stringify(a.target) === JSON.stringify(b.target) && compiledExprEquals(a.expr, b.expr);
+    case 'extract':
+      return a.field === b.field && compiledExprEquals(a.expr, b.expr);
+    case 'field_access':
+      return a.field.toLowerCase() === b.field.toLowerCase() && compiledExprEquals(a.expr, b.expr);
+    case 'index_access':
+      return compiledExprEquals(a.expr, b.expr) && compiledExprEquals(a.index, b.index);
+    case 'binary':
+      return a.op === b.op && compiledExprEquals(a.left, b.left) && compiledExprEquals(a.right, b.right);
+    case 'call':
+      return a.fn === b.fn && a.args.length === b.args.length
+        && a.args.every((arg, i) => compiledExprEquals(arg, b.args[i]));
+    case 'case':
+      return compiledExprEquals(a.subject, b.subject)
+        && a.branches.length === b.branches.length
+        && a.branches.every((br, i) => compiledExprEquals(br.when, b.branches[i].when)
+          && compiledExprEquals(br.then, b.branches[i].then))
+        && compiledExprEquals(a.elseExpr, b.elseExpr);
+    case 'between':
+      return a.negated === b.negated && compiledExprEquals(a.expr, b.expr)
+        && compiledExprEquals(a.low, b.low) && compiledExprEquals(a.high, b.high);
+    case 'like':
+      return a.negated === b.negated && a.caseInsensitive === b.caseInsensitive
+        && compiledExprEquals(a.expr, b.expr) && compiledExprEquals(a.pattern, b.pattern)
+        && compiledExprEquals(a.escape, b.escape);
+    case 'rlike':
+      return a.negated === b.negated && compiledExprEquals(a.expr, b.expr)
+        && compiledExprEquals(a.pattern, b.pattern);
+    case 'in':
+      return a.negated === b.negated && compiledExprEquals(a.expr, b.expr)
+        && a.items.length === b.items.length && a.items.every((item, i) => compiledExprEquals(item, b.items[i]));
+    default:
+      return false;
+  }
+}
+
+function validateGroupedExpr(expr: any, groupExprs: any[], ErrorCtor: SqlErrorCtor) {
+  if (!expr) return;
+  if (groupExprs.some(g => compiledExprEquals(expr, g))) return;
+  switch (expr.kind) {
+    case 'agg':
+    case 'literal':
+    case 'col_null':
+    case 'col_outer':
+    case 'col_projected':
+    case 'star':
+    case 'subquery_scalar':
+    case 'exists':
+      return;
+    case 'col_single':
+    case 'col_slot':
+    case 'col_ambiguous':
+      throw new ErrorCtor('sql-syntax-error',
+        `Column "${expr.key ?? expr.column}" must appear in GROUP BY or be used in an aggregate function`);
+    case 'window':
+      for (const a of expr.spec.args ?? []) validateGroupedExpr(a, groupExprs, ErrorCtor);
+      for (const p of expr.spec.partitionBy ?? []) validateGroupedExpr(p, groupExprs, ErrorCtor);
+      for (const o of expr.spec.orderBy ?? []) validateGroupedExpr(o.expr, groupExprs, ErrorCtor);
+      return;
+    case 'binary':
+      validateGroupedExpr(expr.left, groupExprs, ErrorCtor);
+      validateGroupedExpr(expr.right, groupExprs, ErrorCtor);
+      return;
+    case 'unary':
+    case 'not':
+    case 'is_null':
+    case 'cast':
+    case 'coerce':
+    case 'extract':
+    case 'field_access':
+      validateGroupedExpr(expr.expr, groupExprs, ErrorCtor);
+      return;
+    case 'index_access':
+      validateGroupedExpr(expr.expr, groupExprs, ErrorCtor);
+      validateGroupedExpr(expr.index, groupExprs, ErrorCtor);
+      return;
+    case 'call':
+      for (const a of expr.args ?? []) validateGroupedExpr(a, groupExprs, ErrorCtor);
+      return;
+    case 'case':
+      validateGroupedExpr(expr.subject, groupExprs, ErrorCtor);
+      for (const b of expr.branches) {
+        validateGroupedExpr(b.when, groupExprs, ErrorCtor);
+        validateGroupedExpr(b.then, groupExprs, ErrorCtor);
+      }
+      validateGroupedExpr(expr.elseExpr, groupExprs, ErrorCtor);
+      return;
+    case 'in':
+      validateGroupedExpr(expr.expr, groupExprs, ErrorCtor);
+      for (const item of expr.items) validateGroupedExpr(item, groupExprs, ErrorCtor);
+      return;
+    case 'in_subquery':
+      validateGroupedExpr(expr.expr, groupExprs, ErrorCtor);
+      return;
+    case 'like':
+    case 'rlike':
+      validateGroupedExpr(expr.expr, groupExprs, ErrorCtor);
+      validateGroupedExpr(expr.pattern, groupExprs, ErrorCtor);
+      validateGroupedExpr(expr.escape, groupExprs, ErrorCtor);
+      return;
+    case 'between':
+      validateGroupedExpr(expr.expr, groupExprs, ErrorCtor);
+      validateGroupedExpr(expr.low, groupExprs, ErrorCtor);
+      validateGroupedExpr(expr.high, groupExprs, ErrorCtor);
+      return;
+  }
+}
+
 export function compileExpr(expr, scope, ErrorCtor, {
   singleTableSlot = null,
   projectedAliases = null,
   inlineAliasExprs = null,
+  fallbackAliasExprs = null,
   outerScope = null,
   windowSpecs = null,
 } = {}) {
   if (!expr) return null;
-  const subOpts = { singleTableSlot, projectedAliases, inlineAliasExprs, outerScope, windowSpecs };
+  const subOpts = { singleTableSlot, projectedAliases, inlineAliasExprs, fallbackAliasExprs, outerScope, windowSpecs };
   switch (expr.kind) {
     case 'literal':
       if (scope.paginationExpression && expr.arrowType === undefined && typeof expr.value === 'number') {
@@ -926,6 +1082,9 @@ export function compileExpr(expr, scope, ErrorCtor, {
 
       if (projectedAliases && projectedAliases.has(expr.column)) {
         return { kind: 'col_projected', name: expr.column, fallback: resolvedBase };
+      }
+      if (resolvedBase.kind === 'col_null' && fallbackAliasExprs && fallbackAliasExprs.has(expr.column)) {
+        return fallbackAliasExprs.get(expr.column);
       }
       if (resolvedBase.kind === 'col_null') return missingColumn();
       if (resolvedBase.kind === 'col_ambiguous' && scope.strictColumns) {
@@ -1229,12 +1388,29 @@ export function compileExpr(expr, scope, ErrorCtor, {
       return { ...expr, args };
     }
     case 'agg': {
+      const palantir = scope.dialect === 'palantir';
+      if (palantir) {
+        if (hasAggregate(expr.arg, 64, ErrorCtor) || (expr.extraArgs ?? []).some(a => hasAggregate(a, 64, ErrorCtor))) {
+          throw new ErrorCtor('sql-syntax-error', 'Aggregate functions cannot be nested');
+        }
+        if (hasWindow(expr.arg, 64, ErrorCtor) || (expr.extraArgs ?? []).some(a => hasWindow(a, 64, ErrorCtor))) {
+          throw new ErrorCtor('sql-syntax-error', 'Window functions are not allowed inside aggregate functions');
+        }
+      }
       const innerOpts = { singleTableSlot, projectedAliases: null, inlineAliasExprs: null, outerScope };
       const arg = compileExpr(expr.arg, scope, ErrorCtor, innerOpts);
       const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
       const inputType = expressionSqlType(arg, sources);
-      if (scope.dialect === 'palantir' && expr.fn === 'COUNT' && expr.distinct && containsSqlMap(inputType)) {
-        throw new ErrorCtor('sql-unsupported-construct', 'COUNT DISTINCT does not support Map arguments');
+      if (palantir) {
+        if (expr.fn === 'COUNT' && expr.distinct && containsSqlMap(inputType)) {
+          throw new ErrorCtor('sql-unsupported-construct', 'COUNT DISTINCT does not support Map arguments');
+        }
+        if ((expr.fn === 'MIN' || expr.fn === 'MAX') && containsSqlMap(inputType)) {
+          throw new ErrorCtor('sql-unsupported-construct', `${expr.fn} does not support Map arguments`);
+        }
+        if (NUMERIC_AGGREGATE_FUNCTIONS.has(expr.fn) && !isNumericAggregateInput(inputType)) {
+          throw new ErrorCtor('sql-syntax-error', `${expr.fn} requires a numeric argument`);
+        }
       }
       return {
         kind: 'agg',
@@ -1248,25 +1424,47 @@ export function compileExpr(expr, scope, ErrorCtor, {
       };
     }
     case 'window': {
+      const palantir = scope.dialect === 'palantir';
+      if (palantir && (
+        (expr.args ?? []).some(a => hasWindow(a, 64, ErrorCtor))
+        || (expr.partitionBy ?? []).some(p => hasWindow(p, 64, ErrorCtor))
+        || (expr.orderBy ?? []).some(o => hasWindow(o.expr, 64, ErrorCtor))
+      )) {
+        throw new ErrorCtor('sql-syntax-error', 'Window functions cannot be nested');
+      }
       const innerOpts = { singleTableSlot, projectedAliases: null, inlineAliasExprs: null, outerScope };
       const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
       const args = (expr.args ?? []).map(a => compileExpr(a, scope, ErrorCtor, innerOpts));
+      const partitionBy = (expr.partitionBy ?? []).map(p => compileExpr(p, scope, ErrorCtor, innerOpts));
       const orderBy = (expr.orderBy ?? []).map(o => ({
         dir: o.dir,
         nulls: o.nulls ?? null,
         expr: compileExpr(o.expr, scope, ErrorCtor, innerOpts),
       }));
-      const inputType = expressionSqlType(args[0], sources);
-      if (scope.dialect === 'palantir' && expr.fn === 'COUNT' && expr.distinct && containsSqlMap(inputType)) {
-        throw new ErrorCtor('sql-unsupported-construct', 'COUNT DISTINCT does not support Map arguments');
+      let inputType = expressionSqlType(args[0], sources);
+      const fn = expr.fn;
+      if (palantir) {
+        if (partitionBy.some(p => containsSqlMap(expressionSqlType(p, sources)))) {
+          throw new ErrorCtor('sql-unsupported-construct', 'PARTITION BY does not support Map expressions');
+        }
+        if (orderBy.some(o => containsSqlMap(expressionSqlType(o.expr, sources)))) {
+          throw new ErrorCtor('sql-unsupported-construct', 'Window ORDER BY does not support Map expressions');
+        }
+        if (fn === 'COUNT' && expr.distinct && containsSqlMap(inputType)) {
+          throw new ErrorCtor('sql-unsupported-construct', 'COUNT DISTINCT does not support Map arguments');
+        }
+        if ((fn === 'MIN' || fn === 'MAX') && containsSqlMap(inputType)) {
+          throw new ErrorCtor('sql-unsupported-construct', `${fn} does not support Map arguments`);
+        }
+        if (NUMERIC_AGGREGATE_FUNCTIONS.has(fn) && !isNumericAggregateInput(inputType)) {
+          throw new ErrorCtor('sql-syntax-error', `${fn} requires a numeric argument`);
+        }
       }
       const rangeOrderType = expressionSqlType(orderBy[0]?.expr, sources);
-      const fn = expr.fn;
       let ignoreNulls = expr.ignoreNulls ?? false;
       let nthOffset;
       let relativeOffset;
       let nullMode;
-      const palantir = scope.dialect === 'palantir';
       const readOffset = minimum => {
         const references = collectReferencedSlots(expr.args[1], scope, ErrorCtor, undefined, outerScope);
         if (references.slots.size || references.hasSubquery || references.hasOuterRef || references.hasAmbiguous) {
@@ -1282,7 +1480,17 @@ export function compileExpr(expr, scope, ErrorCtor, {
         return offset;
       };
 
-      if (fn === 'NTH_VALUE') {
+      if (palantir && (fn === 'ROW_NUMBER' || fn === 'RANK' || fn === 'DENSE_RANK')) {
+        if (args.length !== 0) {
+          throw new ErrorCtor('sql-syntax-error', `${fn}() takes no arguments`);
+        }
+        if (orderBy.length === 0) {
+          throw new ErrorCtor('sql-syntax-error', `${fn} requires ORDER BY in its window`);
+        }
+        if (expr.frame) {
+          throw new ErrorCtor('sql-syntax-error', `${fn} does not support a window frame`);
+        }
+      } else if (fn === 'NTH_VALUE') {
         if (args.length < 2 || args.length > 3) {
           throw new ErrorCtor('sql-syntax-error', 'NTH_VALUE requires a value, an offset and an optional boolean');
         }
@@ -1299,7 +1507,14 @@ export function compileExpr(expr, scope, ErrorCtor, {
           throw new ErrorCtor('sql-syntax-error', `${fn} requires a value, with optional offset, default and boolean`);
         }
         if (orderBy.length === 0) throw new ErrorCtor('sql-syntax-error', `${fn} requires ORDER BY in its window`);
+        if (expr.frame) throw new ErrorCtor('sql-syntax-error', `${fn} does not support a window frame`);
         relativeOffset = args.length >= 2 ? readOffset(-2147483648) : 1;
+        if (args.length >= 3) {
+          const [coercedInput, coercedDefault] = coerceResults(fn, [args[0], args[2]], sources, ErrorCtor);
+          args[0] = coercedInput;
+          args[2] = coercedDefault;
+          inputType = expressionSqlType(args[0], sources);
+        }
         nullMode = args[3];
       }
       if (nullMode) {
@@ -1339,7 +1554,7 @@ export function compileExpr(expr, scope, ErrorCtor, {
         decimalInput: isDecimalType(inputType) ? inputType : undefined,
         decimalOutput: decimalAggregateType(expr.fn, inputType),
         integerAggregate: (expr.fn === 'SUM' || expr.fn === 'AVG') && isSqlIntegerType(inputType),
-        partitionBy: (expr.partitionBy ?? []).map(p => compileExpr(p, scope, ErrorCtor, innerOpts)),
+        partitionBy,
         orderBy,
         rangeOrderType,
         frame,
@@ -2191,10 +2406,27 @@ export function compileQueryPlan(
 
   // 6. Compile residual WHERE, SELECT, GROUP BY, HAVING, ORDER BY
   const singleSlotArg = scope.isSingleTable ? 0 : null;
+  if (dialect === 'palantir') {
+    if (hasAggregate(ast.where, 64, ErrorCtor)) {
+      throw new ErrorCtor('sql-syntax-error', 'Aggregate functions are not allowed in WHERE');
+    }
+    if (hasWindow(ast.where, 64, ErrorCtor)) {
+      throw new ErrorCtor('sql-syntax-error', 'Window functions are not allowed in WHERE');
+    }
+    for (const join of ast.joins) {
+      if (hasAggregate(join.on, 64, ErrorCtor)) {
+        throw new ErrorCtor('sql-syntax-error', 'Aggregate functions are not allowed in JOIN ON');
+      }
+      if (hasWindow(join.on, 64, ErrorCtor)) {
+        throw new ErrorCtor('sql-syntax-error', 'Window functions are not allowed in JOIN ON');
+      }
+    }
+  }
   const residualWhereCompiled = residualWhereAsts.map((p) =>
     compileExpr(p, scope, ErrorCtor, { singleTableSlot: singleSlotArg, outerScope }));
 
   const isAggregate = Boolean(ast.groupBy)
+    || (dialect === 'palantir' && Boolean(ast.having))
     || ast.select.some((s) => hasAggregate(s.expr, 64, ErrorCtor))
     || hasAggregate(ast.having, 64, ErrorCtor);
 
@@ -2244,34 +2476,53 @@ export function compileQueryPlan(
       rawExpr: item.expr,
     };
   });
-  const hasWindows = windowSpecs.length > 0;
   const hasExplode = explodePlan !== null;
-  if (hasExplode && hasWindows) {
-    throw new ErrorCtor('sql-unsupported-construct', 'EXPLODE / EXPLODE_OUTER cannot be combined with window functions in the same SELECT (use a CTE or subquery)');
-  }
 
-  // Track projected column names for ORDER BY alias resolution
+  // Track projected column names for ORDER BY / GROUP BY / HAVING alias resolution
   const projectedAliases = new Set();
   const inlineAliasExprs = new Map();
+  const explicitAliasExprs = new Map();
   for (let i = 0; i < compiledSelect.length; i++) {
     const item = compiledSelect[i];
     if (!item.isStar) {
       projectedAliases.add(item.colName);
       inlineAliasExprs.set(item.colName, item.expr);
+      if (item.alias) explicitAliasExprs.set(item.alias, item.expr);
     }
   }
 
+  const fallbackAliasExprs = dialect === 'palantir' ? explicitAliasExprs : null;
   const compiledGroupBy = ast.groupBy
-    ? ast.groupBy.map((g) => compileExpr(g, scope, ErrorCtor, { singleTableSlot: singleSlotArg, outerScope }))
+    ? ast.groupBy.map((g) => compileExpr(g, scope, ErrorCtor, { singleTableSlot: singleSlotArg, fallbackAliasExprs, outerScope }))
     : null;
+
+  if (dialect === 'palantir' && compiledGroupBy) {
+    for (const g of compiledGroupBy) {
+      if (hasAggregate(g, 64, ErrorCtor)) {
+        throw new ErrorCtor('sql-syntax-error', 'Aggregate functions are not allowed in GROUP BY');
+      }
+      if (hasWindow(g, 64, ErrorCtor)) {
+        throw new ErrorCtor('sql-syntax-error', 'Window functions are not allowed in GROUP BY');
+      }
+    }
+  }
 
   const compiledHaving = ast.having
-    ? compileExpr(ast.having, scope, ErrorCtor, { singleTableSlot: singleSlotArg, outerScope })
+    ? compileExpr(ast.having, scope, ErrorCtor, { singleTableSlot: singleSlotArg, fallbackAliasExprs, outerScope })
     : null;
 
+  if (dialect === 'palantir' && compiledHaving) {
+    if (hasWindow(ast.having, 64, ErrorCtor) || hasWindow(compiledHaving, 64, ErrorCtor)) {
+      throw new ErrorCtor('sql-syntax-error', 'Window functions are not allowed in HAVING');
+    }
+    const sources = singleSlotArg === null ? scope.tables : [scope.tables[singleSlotArg]];
+    requirePredicate(compiledHaving, sources, ErrorCtor);
+  }
+
+  const hasOrderWindows = Boolean(ast.orderBy?.some(spec => hasWindow(spec.expr, 64, ErrorCtor)));
   // Can we sort/Top-N BEFORE projecting?
   // Yes when !isAggregate && !hasWindows && !hasExplode && !ast.distinct && orderBy exists!
-  const canSortBeforeProject = Boolean(!isAggregate && !hasWindows && !hasExplode && !ast.distinct && ast.orderBy && ast.orderBy.length > 0);
+  const canSortBeforeProject = Boolean(!isAggregate && windowSpecs.length === 0 && !hasOrderWindows && !hasExplode && !ast.distinct && ast.orderBy && ast.orderBy.length > 0);
 
   const compiledOrderBy = ast.orderBy
     ? ast.orderBy.map((spec) => ({
@@ -2283,9 +2534,26 @@ export function compileQueryPlan(
         projectedAliases: canSortBeforeProject ? null : projectedAliases,
         inlineAliasExprs: canSortBeforeProject ? inlineAliasExprs : null,
         outerScope,
+        windowSpecs: canSortBeforeProject ? null : windowSpecs,
       }),
     }))
     : null;
+
+  const hasWindows = windowSpecs.length > 0;
+  if (hasExplode && hasWindows) {
+    throw new ErrorCtor('sql-unsupported-construct', 'EXPLODE / EXPLODE_OUTER cannot be combined with window functions in the same SELECT (use a CTE or subquery)');
+  }
+
+  if (dialect === 'palantir' && isAggregate) {
+    const groupExprs = compiledGroupBy ?? [];
+    for (const item of compiledSelect) {
+      if (!item.isStar) validateGroupedExpr(item.expr, groupExprs, ErrorCtor);
+    }
+    if (compiledHaving) validateGroupedExpr(compiledHaving, groupExprs, ErrorCtor);
+    if (compiledOrderBy) {
+      for (const spec of compiledOrderBy) validateGroupedExpr(spec.expr, groupExprs, ErrorCtor);
+    }
+  }
 
   // 7. Determine SortPlan & Index-Order eligibility
   const baseScan = scanBySlot[baseSlot];

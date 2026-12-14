@@ -674,6 +674,12 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
       if (frame.start.kind === 'unbounded_following' || frame.end.kind === 'unbounded_preceding') {
         bad('sql-syntax-error', 'invalid unbounded window frame boundary');
       }
+      if (dialect === 'palantir' && (
+        (frame.start.kind === 'following' && (frame.end.kind === 'current_row' || frame.end.kind === 'preceding'))
+        || (frame.start.kind === 'current_row' && frame.end.kind === 'preceding')
+      )) {
+        bad('sql-syntax-error', 'window frame start cannot follow frame end');
+      }
       if (mode === 'RANGE' && [frame.start, frame.end].some(bound => bound.offset !== undefined) && orderBy.length !== 1) {
         bad('sql-syntax-error', 'RANGE with a value offset requires one ORDER BY expression');
       }
@@ -3396,17 +3402,9 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
         for (let p = 0; p < spec.partitionBy.length; p++) {
           pVals[p] = evalCompiled(spec.partitionBy[p], row, null, grp, checkTimeout, 0, ctx);
         }
-        let key;
-        if (pVals.some(value => value instanceof SqlDecimal)) {
-          key = stringifySqlJson(pVals.map(value => {
-            if (!(value instanceof SqlDecimal)) return [typeof value, value];
-            const text = value.toString();
-            const normalized = value.type.scale === 0 ? text : text.replace(/0+$/, '').replace(/\.$/, '');
-            return ['decimal', normalized];
-          }));
-        } else {
-          key = pVals.length !== 1 ? stringifySqlJson(pVals) : valueDedupeKey(pVals[0] ?? null);
-        }
+        const key = pVals.length === 1
+          ? (pVals[0] == null ? null : valueDedupeKey(pVals[0]))
+          : JSON.stringify(pVals.map(v => v == null ? null : valueDedupeKey(v)));
         let part = partitions.get(key);
         if (!part) { part = [i]; partitions.set(key, part); }
         else part.push(i);
@@ -4419,7 +4417,7 @@ function executeSelectNode(ast, ctx, preserveColumnPositions: boolean) {
           for (let g = 0; g < gCount; g++) {
             gVals[g] = evalCompiled(plan.groupBy[g], rowOrTuple, null, null, checkTimeout, 0, evalCtx);
           }
-          const keyStr = stringifySqlJson(gVals);
+          const keyStr = JSON.stringify(gVals.map(v => v == null ? null : valueDedupeKey(v)));
           let bucket = groups.get(keyStr);
           if (!bucket) { bucket = [rowOrTuple]; groups.set(keyStr, bucket); }
           else bucket.push(rowOrTuple);

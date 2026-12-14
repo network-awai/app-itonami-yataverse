@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import type { TestContext } from 'node:test';
 import { SqlQueries } from '@osdk/foundry.sqlqueries';
+import { assertOntologySqlAggregates } from './ontology-sql-aggregates.mts';
 import { assertOntologySqlArrays } from './ontology-sql-arrays.mts';
 import { assertOntologySqlCalendar } from './ontology-sql-calendar.mts';
 import { assertOntologySqlConditionals } from './ontology-sql-conditionals.mts';
 import { assertOntologySqlNumeric } from './ontology-sql-numeric.mts';
 import { assertOntologySqlParameterTransport } from './ontology-sql-parameter-fixture.mts';
 import { assertOntologySqlStrings } from './ontology-sql-strings.mts';
+import { assertOntologySqlWindows } from './ontology-sql-windows.mts';
 
 const implementations = [
   ['2.96.0', '@osdk/client'],
@@ -22,6 +24,8 @@ const suites = {
   numeric: assertOntologySqlNumeric,
   arrays: assertOntologySqlArrays,
   conditionals: assertOntologySqlConditionals,
+  aggregates: assertOntologySqlAggregates,
+  windows: assertOntologySqlWindows,
 };
 
 const digest = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');

@@ -1232,6 +1232,10 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
 
 // Preserve nested field and element boundaries for grouping, partitions and aggregates.
 export function valueDedupeKey(v: unknown) {
+  if (v instanceof SqlDecimal) {
+    const text = v.toString();
+    return `d:${v.type.scale === 0 ? text : text.replace(/0+$/, '').replace(/\.$/, '')}`;
+  }
   if (v !== null && typeof v === 'object') return `o:${stringifySqlJson(v)}`;
   return `${typeof v}:${String(v)}`;
 }

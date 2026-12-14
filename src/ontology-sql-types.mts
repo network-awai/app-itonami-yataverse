@@ -258,6 +258,7 @@ function aggregateSqlType(fn: string, arg: SqlArrowType | undefined): SqlArrowTy
   if (fn === 'COLLECT_LIST' || fn === 'COLLECT_SET') return listOf(arg);
   if (fn === 'MIN' || fn === 'MAX') return arg;
   if (isDecimalType(arg)) return decimalAggregateType(fn, arg);
+  if (arg === 'Null' && (fn === 'SUM' || fn === 'AVG')) return 'Float64';
   if (!numeric.some(type => type === arg)) return undefined;
   if (fn === 'AVG') return 'Float64';
   if (fn === 'SUM') return arg === 'Float32' || arg === 'Float64' ? 'Float64' : 'Int64';
