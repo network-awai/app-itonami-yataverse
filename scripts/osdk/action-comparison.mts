@@ -1,4 +1,5 @@
 // Compare synthetic fixtures only. Never execute an action or print a reference payload.
+import { referenceTarget, type ComparisonTarget } from './reference-target.mts';
 import { createPlatformClient } from '@osdk/client';
 import { Actions } from '@osdk/foundry.ontologies';
 import { ActionTypesV2 } from '@osdk/foundry.ontologies';
@@ -37,10 +38,9 @@ function casesFor({ action, inputs }: typeof suites[number]) {
   ];
 }
 type Sample = ReturnType<typeof casesFor>[number];
-type Target = { origin: string, token: string, ontology: string };
 type Result = Sample & { status?: number, parameters?: unknown, validation?: unknown, edits?: unknown };
 
-async function runCase(target: Target, sample: Sample, send: typeof fetch): Promise<Result> {
+async function runCase(target: ComparisonTarget, sample: Sample, send: typeof fetch): Promise<Result> {
   const { origin, token, ontology } = target;
   const prefix = origin + '/api/v2/ontologies/' + ontology;
   const metadata = sample.operation === 'getActionType';
@@ -105,16 +105,10 @@ function record(x: unknown): x is Record<string, unknown> {
 }
 
 export async function referenceCases(env: NodeJS.ProcessEnv, send: typeof fetch = fetch) {
-  const { FOUNDRY_BASE_URL: base, FOUNDRY_TOKEN: token, FOUNDRY_ONTOLOGY_RID: ontology } = env;
-  if (!base || !token?.trim() || !ontology || !/^ri\.ontology\.[\w-]+\.ontology\.[\w-]+$/.test(ontology)) {
-    throw Error('Missing or invalid Foundry configuration');
-  }
-  const { origin, hostname } = new URL(base);
-  if (!origin.startsWith('https://') || (base !== origin && base !== origin + '/')
-      || /(^|\.)gftd(\.|$)/i.test(hostname)) throw Error('Invalid Foundry origin');
+  const target = referenceTarget(env);
   const data = [];
   for (const sample of suites.flatMap(casesFor)) {
-    const row = await runCase({ origin, token, ontology }, sample, send);
+    const row = await runCase(target, sample, send);
     data.push(row);
     if (row.status !== 200 || 'edits' in row ||
         !record(sample.operation === 'getActionType' ? row.parameters : row.validation)) break;

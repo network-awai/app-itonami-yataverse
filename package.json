@@ -42,6 +42,7 @@
     "osdk:plist": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/ctl.mts plist",
     "osdk:import-history": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/import-history.mts",
     "osdk:compare-actions": "node scripts/osdk/compare-actions.mts",
+    "osdk:compare-sql": "node scripts/osdk/compare-sql.mts",
     "osdk:conformance": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/conformance.mts",
     "osdk:backup": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/backup.mts backup",
     "osdk:verify-backup": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/backup.mts verify",
