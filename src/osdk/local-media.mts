@@ -103,7 +103,12 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
     const [set, id] = mediaPathSegments(path);
     const item = await uploads.get(set, id);
     if (!item && set !== uploads.mediaSetRid) {
-      if (!sets.has(set)) throw denied('PermissionDenied');
+      if (!sets.has(set)) {
+        // A local managed set has no implied access to CAR contents.
+        // Unknown, aborted and still-pending RIDs must look identical.
+        if (uploads.managedSet(set)) throw mediaNotFound();
+        throw denied('PermissionDenied');
+      }
       return requireMediaItem(items, path);
     }
     if (!item || item.reader.ontologyRid !== ontologyRid

@@ -51,7 +51,8 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
       if (row && (row.value.set !== set || row.value.ontology !== principal.ontologyRid)) throw unavailable();
       return row;
     };
-    async function change(edit: (value: Manifest) => void, confirmed?: (value: Manifest) => boolean) {
+    async function change(edit: (value: Manifest) => void, confirmed?: (value: Manifest) => boolean,
+      uncertain?: () => void) {
       const revision = crypto.randomUUID();
       for (let attempt = 0; attempt < 8; attempt++) {
         const prior = await load();
@@ -67,6 +68,7 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
         try {
           if (await store.save(id, value, prior?.etag)) return;
         } catch (failure) {
+          uncertain?.();
           // A lost acknowledgement can follow a durable write.
           const check = await load().catch(() => undefined);
           if (check && (check.value.revision === revision || confirmed?.(check.value))) return;
@@ -92,12 +94,12 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
     state.published[entry.id] = view;
     if (entry.address) state.paths[entry.address] = entry.id;
   }
-  async function indexProperty(set: string, branch: string, view: string, address: string, id: string) {
+  async function indexProperty(set: string, branch: string, view: string, address: string, id: string, uncertain: () => void) {
     const target = writable(set);
     if (!target) return false;
     if (!target.branches.some(b => b.name === branch && b.viewRid === view)) throw unavailable();
     const manifest = await open(set);
-    await manifest.change(state => { state.paths[address] = id; }, state => state.paths[address] === id);
+    await manifest.change(state => { state.paths[address] = id; }, state => state.paths[address] === id, uncertain);
     return true;
   }
   async function lookup(set: string, address: string) {
@@ -180,15 +182,17 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
     if (!path && set.pathsRequired) throw bad('MissingMediaItemPath', { mediaSetRid: rid });
     const address = path ? await storage.address(rid, branch.viewRid, branch.name, path) : undefined;
     const id = await storage.stage(set, branch, request, read, charge, path, params.get('mediaItemRid'), transaction);
+    let uncertain = false;
     try {
       await manifest.change(state => {
         if (transaction) requireBatch(state).pending.push({ address, id });
         else publish(state, { address, id }, branch.viewRid);
-      }, state => Boolean(state.published[id] || state.batches.some(b => b.pending.some(e => e.id === id))));
+      }, state => Boolean(state.published[id] || state.batches.some(b => b.pending.some(e => e.id === id))),
+        () => { uncertain = true; });
     } catch (error) {
       // A commit or abort may have raced with the upload. Do not erase a
       // file on an ambiguous storage failure.
-      if (error instanceof StoreError && [404, 413].includes(error.status)) {
+      if (!uncertain) {
         await storage.discard(rid, id, transaction).catch(() => {});
       }
       throw error;

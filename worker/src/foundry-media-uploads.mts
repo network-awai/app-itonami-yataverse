@@ -26,7 +26,7 @@ const pendingTime = 60 * 60 * 1000;
 const itemId = /^ri\.mio\.main\.media-item\.[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$/;
 type Reader = { ontologyRid: string; subject: string; clientId?: string };
 type Expired = { expired: true };
-type StoredMedia = { managed?: { branch: string; tx?: string }; backing?: MediaPropertyBacking; retention?: 'temporary' | 'reserved' | 'protected'; reservations?: string[] } & Omit<PublicMediaItem, 'bytes' | 'originalFile'> & { data: string; reader: Reader; pendingUntil: number };
+type StoredMedia = { managed?: { branch: string; tx?: string; nonce: string }; backing?: MediaPropertyBacking; retention?: 'temporary' | 'reserved' | 'protected'; reservations?: string[] } & Omit<PublicMediaItem, 'bytes' | 'originalFile'> & { data: string; reader: Reader; pendingUntil: number };
 type UploadedMedia = PublicMediaItem & { reader: Reader; pendingUntil: number };
 type UsableMedia = (reference: PublicMediaReference) => Promise<boolean>;
 
@@ -169,11 +169,19 @@ export function workerMediaUploads(
         mediaSetRid: set.rid, mediaItemRid: id, viewRid: branch.viewRid, mediaSetViewRids: [branch.viewRid],
         mediaType: await inferMediaType(bytes, path ?? ''), path: path ?? undefined,
         logicalTimestamp: String(now().getTime()), data: base64url.encode(bytes), reader,
-        managed: { branch: branch.name, tx }, retention: 'protected', pendingUntil: 0,
+        managed: { branch: branch.name, tx, nonce: crypto.randomUUID() }, retention: 'protected', pendingUntil: 0,
       };
       const storage = propertyStore();
-      if (!await storage.save(id, item)) throw new StoreError(409, 'CONFLICT', 'MediaItemRidAlreadyExists', { mediaItemRid: id });
-      return id;
+      try {
+        if (await storage.save(id, item)) return id;
+      } catch (failure) {
+        // A caller can choose the RID. Only our private per-attempt nonce
+        // proves that a record found after a lost reply is our write.
+        const saved = (await storage.get(id).catch(() => undefined))?.value;
+        if (saved && !('expired' in saved) && saved.managed?.nonce === item.managed!.nonce) return id;
+        throw failure;
+      }
+      throw new StoreError(409, 'CONFLICT', 'MediaItemRidAlreadyExists', { mediaItemRid: id });
     },
     async discard(set, id, tx) {
       const storage = propertyStore();
@@ -200,8 +208,8 @@ export function workerMediaUploads(
     try {
       const address = await pathKey(backing.mediaSetRid, backing.mediaSetViewRid, backing.branch, path);
       if (transactions.writable(backing.mediaSetRid)) {
-        uncertain = true;
-        await transactions.indexProperty(backing.mediaSetRid, backing.branch, backing.mediaSetViewRid, address, id);
+        await transactions.indexProperty(backing.mediaSetRid, backing.branch, backing.mediaSetViewRid, address, id,
+          () => { uncertain = true; });
         return;
       }
       const paths = pathStore();
@@ -385,7 +393,7 @@ export function workerMediaUploads(
       && item.reader.clientId === reader.clientId && item.pendingUntil > now().getTime();
   }
   return {
-    mediaSetRid, writeSet: transactions.write, propertyTarget, lookup, ownsReference, fromReference, get, pendingForCaller, sweep, protectChanges, guardRevision,
+    mediaSetRid, managedSet: transactions.writable, writeSet: transactions.write, propertyTarget, lookup, ownsReference, fromReference, get, pendingForCaller, sweep, protectChanges, guardRevision,
     async upload(url: URL, request: Request, read: (request: Request, cap: number) => Promise<Uint8Array | null>,
       charge: (size: number) => Promise<void>, backing?: MediaPropertyBacking) {
       const name = url.searchParams.get(backing ? 'mediaItemPath' : 'filename');

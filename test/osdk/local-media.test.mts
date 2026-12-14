@@ -127,6 +127,101 @@ test('property path publication handles rejected writes, lost acknowledgements a
   assert.deepEqual((await uploads.get(backing.mediaSetRid, ids[0]))?.bytes, new Uint8Array([1]));
 });
 
+test('Media Set manifest faults preserve complete batches and allow interrupted aborts to resume', async t => {
+  const { localSealedBucket } = await import('../../src/osdk/local-sealed-bucket.mts');
+  const { sealedR2 } = await import('../../src/osdk/foundry-r2-envelope.mts');
+  const { mediaSetWriteRoute } = await import('../../src/osdk/media-catalog.mts');
+  const { workerMediaUploads } = await import('../../worker/src/foundry-media-uploads.mts');
+  const directory = mkdtempSync(join(tmpdir(), 'osdk-batch-fault-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const db = localSealedBucket(directory), key = randomBytes(32).toString('base64url');
+  const reader = { ontologyRid: deleteProbe().rid, subject: 'sam', clientId: 'media-app' };
+  const files = sealedR2<Record<string, unknown>>(db, key, {
+    prefix: 'media/properties/' + reader.ontologyRid.split('.').at(-1) + '/', type: 'yataverse-media-property-v1',
+    limit: 12 * 1024 * 1024, unavailable: 'MediaUploadStorageUnavailable', tooLarge: 'MediaUploadTooLarge',
+  });
+  let mode = '', refusals = 0, erasures = 0;
+  const bucket = {
+    get: db.get,
+    async put(...args: Parameters<typeof db.put>) {
+      const [name, , condition] = args;
+      const payload = name.includes('/properties/');
+      const manifest = name.includes('/set-manifests/');
+      if (mode === 'deny' && manifest) { refusals++; return null; }
+      if (mode === 'stop' && payload && 'etagMatches' in condition.onlyIf && ++erasures === 2) {
+        throw new Error('interrupted erase');
+      }
+      const stored = await db.put(...args);
+      if ((mode === 'lost-file' && payload) || (mode === 'lost-index' && manifest)) {
+        mode = '';
+        throw new Error('reply lost');
+      }
+      return stored;
+    },
+  };
+  const set = 'ri.mio.main.media-set.files', viewRid = 'ri.mio.main.view.files';
+  const connect = () => workerMediaUploads(bucket, key, reader, () => new Date(), undefined, [], [{
+    rid: set, mediaSchema: 'MULTIMODAL', defaultBranchName: 'main', transactionPolicy: { type: 'batchTransactions' },
+    writable: true, pathsRequired: true, branches: [{ name: 'main', rid: 'ri.mio.main.branch.files', viewRid }],
+  }]);
+  const request = (suffix: string, params: Record<string, string> = {}) => {
+    const url = new URL('https://example.invalid/api/v2/mediasets/' + set + '/' + suffix);
+    url.search = new URLSearchParams({ preview: 'true', ...params }).toString();
+    const input = new Request(url, { method: 'POST', headers: { 'content-type': 'application/octet-stream' } });
+    return connect().writeSet(mediaSetWriteRoute(url.pathname)!, url, input, async () => new Uint8Array([1, 2]), async () => {});
+  };
+  const begin = async () => await (await request('transactions')).json() as string;
+  const put = (transactionId: string, mediaItemPath: string, mediaItemRid: string) =>
+    request('items', { transactionId, mediaItemPath, mediaItemRid });
+  const finish = (tx: string, action: 'abort' | 'commit') => request('transactions/' + tx + '/' + action);
+  const file = () => 'ri.mio.main.media-item.' + randomUUID();
+  const lookup = (path: string) => connect().lookup(set, viewRid, 'main', path);
+  const erased = async (id: string) => assert.deepEqual((await files.get(id))?.value, { expired: true });
+  const first = await begin(), rejected = file(), a = file(), b = file();
+  mode = 'deny';
+  await assert.rejects(put(first, 'a', rejected), { status: 503 });
+  assert.equal(refusals, 8);
+  await erased(rejected);
+  mode = 'lost-file';
+  await put(first, 'a', a);
+  mode = 'lost-index';
+  await put(first, 'b', b);
+  mode = 'deny';
+  await assert.rejects(finish(first, 'commit'), { status: 503 });
+  for (const name of ['a', 'b']) assert.equal(await lookup(name), undefined);
+  mode = 'lost-index';
+  assert.equal((await finish(first, 'commit')).status, 204);
+  assert.equal(await lookup('a'), a);
+  assert.equal(await lookup('b'), b);
+  const second = await begin(), c = file(), d = file();
+  await put(second, 'a', c);
+  await put(second, 'b', d);
+  mode = 'stop';
+  await assert.rejects(finish(second, 'abort'), { status: 503 });
+  await erased(c);
+  assert.ok((await files.get(d))?.value.data);
+  await assert.rejects(finish(second, 'commit'), { status: 404 });
+  await assert.rejects(put(second, 'x', file()), { status: 404 });
+  await assert.rejects(begin(), { status: 409 });
+  mode = '';
+  assert.equal((await finish(second, 'abort')).status, 204);
+  await erased(c);
+  await erased(d);
+  assert.equal(await lookup('a'), a);
+  assert.equal(await lookup('b'), b);
+  const competing = await Promise.allSettled([begin(), begin()]);
+  const winner = competing.filter(result => result.status === 'fulfilled');
+  assert.equal(winner.length, 1);
+  const last = winner[0].value;
+  const finalItem = file();
+  await put(last, 'a', finalItem);
+  const [commit, abort] = await Promise.allSettled([finish(last, 'commit'), finish(last, 'abort')]);
+  assert.notEqual(commit.status, abort.status);
+  assert.equal(await lookup('a'), commit.status === 'fulfilled' ? finalItem : a);
+  if (abort.status === 'fulfilled') await erased(finalItem);
+  else assert.deepEqual((await connect().get(set, finalItem))?.bytes, new Uint8Array([1, 2]));
+});
+
 test('official MediaSets upload, commit and abort isolate branches and keep pending bytes invisible across restart', async t => {
   const set = 'ri.mio.main.media-set.batch', single = 'ri.mio.main.media-set.single';
   const branches = [{ name: 'main', rid: 'ri.mio.main.branch.photos', viewRid: 'ri.mio.main.view.photos' },
