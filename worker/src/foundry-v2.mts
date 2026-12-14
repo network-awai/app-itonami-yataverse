@@ -558,7 +558,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       const result = await readDeveloperRelease(developer, url.searchParams, env.FOUNDRY_DEVELOPER_RELEASES, {
         issuer: String(claims.iss), subject: claims.sub, clientId,
       }, {
-        store: () => remoteWebsites(env, fetchImpl), contentType: request.headers.get('content-type') ?? undefined,
+        store: () => remoteWebsites(env, fetchImpl), widgets: () => remoteWebsites(env, fetchImpl, true),
+        contentType: request.headers.get('content-type') ?? undefined,
         async body(max) {
           const limited = await admitWriteRequest(request, env);
           if (limited) throw new StoreError(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'WebsiteWriteLimited');

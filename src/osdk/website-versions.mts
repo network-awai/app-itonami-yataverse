@@ -3,6 +3,7 @@
 import { ZipReader, Uint8ArrayReader } from '@zip.js/zip.js/lib/zip-core-native.js';
 import { base64url } from 'jose';
 import semver from 'semver';
+import type { WidgetState, WidgetRoute } from './widget-releases.mts';
 import { StoreError } from './store.mts';
 
 type Kind = 'website' | 'versions' | 'getVersion' | 'deleteVersion' | 'deployWebsite' | 'undeployWebsite'
@@ -14,12 +15,13 @@ export type WebsiteState = {
   versions: Archive[];
   snapshots: Array<Archive & { identifier: string }>;
 };
-export type WebsiteStore = {
-  get(id: string): Promise<{ revision: string; state: WebsiteState } | undefined>;
-  save(id: string, revision: string | null, state: WebsiteState): Promise<boolean>;
+export type WebsiteStore<T = WebsiteState> = {
+  get(id: string): Promise<{ revision: string; state: T } | undefined>;
+  save(id: string, revision: string | null, state: T): Promise<boolean>;
 };
 export type WebsiteIO = {
   store(): WebsiteStore;
+  widgets?(): WebsiteStore<WidgetState>;
   contentType?: string;
   body(max: number): Promise<Uint8Array | null>;
 };
@@ -31,7 +33,7 @@ const fileCountLimit = 1000;
 const fileSizeBytesLimit = 20 * mib;
 // Independent local limits on compressed input, total expansion and storage.
 export const websiteStateLimit = 12 * mib;
-const maxArchive = 4 * mib;
+export const maxArchive = 4 * mib;
 const versionLimit = 100;
 
 export function websiteRoute(path: string, method: string): WebsiteRoute | undefined {
@@ -50,10 +52,10 @@ export function websiteRoute(path: string, method: string): WebsiteRoute | undef
   return { rid, version, kind: method === 'DELETE' ? 'deleteVersion' : 'getVersion' };
 }
 
-export function websiteMethod(kind: Kind | 'releases' | 'release') {
+export function websiteMethod(kind: Kind | WidgetRoute['kind']) {
   switch (kind) {
-    case 'deleteVersion': return 'DELETE';
-    case 'uploadVersion': case 'uploadSnapshotVersion': case 'deployWebsite': case 'undeployWebsite': return 'POST';
+    case 'deleteRelease': case 'deleteVersion': return 'DELETE';
+    case 'publishRelease': case 'uploadVersion': case 'uploadSnapshotVersion': case 'deployWebsite': case 'undeployWebsite': return 'POST';
     default: return 'GET';
   }
 }
@@ -78,7 +80,8 @@ function validVersion(value: unknown): string {
   return value;
 }
 
-async function checkedArchive(bytes: Uint8Array) {
+export async function checkedArchive(bytes: Uint8Array,
+  capture?: { path: string; files: Set<string>; data: Uint8Array | undefined }) {
   if (bytes[0] !== 80 || bytes[1] !== 75 || bytes[2] !== 3 || bytes[3] !== 4) invalid('InvalidWebsiteArchive');
   const reader = new ZipReader(new Uint8ArrayReader(bytes), { useWebWorkers: false });
   const names = new Set<string>();
@@ -103,14 +106,19 @@ async function checkedArchive(bytes: Uint8Array) {
         currentFilePath: path, currentFileSizeBytes: size, fileSizeBytesLimit,
       });
       if (size > remaining) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'WebsiteExpansionLimitExceeded');
+      capture?.files.add(path);
+      if (capture?.path === path && size > mib) invalid('InvalidWidgetSetManifest');
+      const captured = capture?.path === path ? new Uint8Array(size) : undefined;
       let written = 0;
       await entry.getData(new WritableStream<Uint8Array>({
         write(chunk) {
           written += chunk.length;
           if (written > size) invalid('InvalidWebsiteArchive');
+          captured?.set(chunk, written - chunk.length);
         },
       }), { checkSignature: true, useWebWorkers: false });
       if (written !== size) invalid('InvalidWebsiteArchive');
+      if (capture && captured) capture.data = captured;
       remaining -= written;
     }
     if (!files) invalid('InvalidWebsiteArchive');

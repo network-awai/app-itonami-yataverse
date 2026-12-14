@@ -87,7 +87,7 @@ type Json = Record<string, any>;
 export interface OsdkServerOptions {
   /** Opt in to Yataverse SQL function extensions on executeOntology. */
   ontologySqlExtensions?: boolean;
-  /** Set managed on an empty Website registration to enable persistent writes with dataDir. */
+  /** Set managed on an empty Website or Widget Set registration to enable persistent writes with dataDir. */
   developerReleases?: DeveloperReleases;
   /** Explicitly published SDKs visible to the full server's bearer. Ignored in resident mode. */
   sdkPackages?: readonly StandaloneSdkPackage[];
@@ -1635,7 +1635,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       if (developer && releases) {
         if (request.method !== websiteMethod(developer.kind)) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
         const result = await releases(developer, url.searchParams, [], {
-          store: () => localWebsites(options.dataDir), contentType: request.headers['content-type'],
+          store: () => localWebsites(options.dataDir), widgets: () => localWebsites(options.dataDir),
+          contentType: request.headers['content-type'],
           async body(max) {
             let size = 0;
             const chunks: Buffer[] = [];

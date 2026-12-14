@@ -5,12 +5,14 @@ import { sealedEnvelope } from './foundry-sealed-envelope.mts';
 
 // Each application owns its state, regardless of which authorized caller
 // uploaded a version. Keep the encryption key separate from the RPC key.
-export function remoteWebsites(env, fetcher: typeof fetch): WebsiteStore {
-  const envelope = sealedEnvelope<WebsiteState>(env.FOUNDRY_WEBSITE_KEY, {
-    type: 'yataverse-website-v1', limit: websiteStateLimit, unavailable: 'WebsiteStorageUnavailable',
-    tooLarge: 'WebsiteStorageLimitExceeded',
+export function remoteWebsites<S = WebsiteState>(env, fetcher: typeof fetch, widget = false): WebsiteStore<S> {
+  const kind = widget ? 'widget' : 'website';
+  const prefix = widget ? 'Widget' : 'Website';
+  const envelope = sealedEnvelope<S>(widget ? env.FOUNDRY_WIDGET_RELEASE_KEY : env.FOUNDRY_WEBSITE_KEY, {
+    type: 'yataverse-' + kind + '-v1', limit: websiteStateLimit, unavailable: prefix + 'StorageUnavailable',
+    tooLarge: prefix + 'StorageLimitExceeded',
   });
-  const ownerOf = (rid: string) => createHash('sha256').update('website-v1\0' + rid).digest('hex');
+  const ownerOf = (rid: string) => createHash('sha256').update(kind + '-v1\0' + rid).digest('hex');
   async function rpc<T>(operation: string, body: { owner: string; [field: string]: unknown }) {
     try {
       const call = executionCoordinatorRpc(env.FOUNDRY_EXECUTION_COORDINATOR_URL,

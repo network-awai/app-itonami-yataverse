@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { StoreError } from './store.mts';
-import { websiteStateLimit, websiteUnavailable, type WebsiteStore } from './website-versions.mts';
+import { websiteStateLimit, websiteUnavailable, type WebsiteState, type WebsiteStore } from './website-versions.mts';
 
 // The coordinator stores opaque authenticated envelopes. The local full
 // server uses the same atomic insert/update in its own private data directory.
@@ -25,7 +25,7 @@ export function websiteRows(db: DatabaseSync) {
   };
 }
 
-export function localWebsites(directory?: string): WebsiteStore {
+export function localWebsites<S = WebsiteState>(directory?: string): WebsiteStore<S> {
   if (!directory) throw websiteUnavailable();
   const path = join(directory, 'website-revisions');
   async function access<T>(fn: (rows: ReturnType<typeof websiteRows>) => T) {

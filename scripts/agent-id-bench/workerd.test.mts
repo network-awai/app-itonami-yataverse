@@ -8943,3 +8943,80 @@ test('website versions survive coordinator and workerd restarts without granting
   coordinator = await startFunctionExecutionCoordinator({ directory, key });
   await afterRestart(await client(await launch()));
 });
+
+test('widget releases require independent set and repository grants across workerd instances', async t => {
+  const { widget, releases } = await import('../../test/foundry/developer-releases-fixture.mts');
+  const { exerciseWidgets, registration, widgetRestart, repository, publish, upload } =
+    await import('../../test/foundry/widget-releases-fixture.mts');
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'widget-'));
+  const key = randomBytes(32).toString('base64url');
+  const archiveKey = randomBytes(32).toString('base64url');
+  let coordinator = await startFunctionExecutionCoordinator({ directory, key });
+  const workers = [];
+  const close = async () => {
+    for (const worker of workers.splice(0)) await worker.dispose();
+    await coordinator.close();
+  };
+  t.after(async () => { await close(); await rm(directory, { recursive: true, force: true }); });
+  const b2 = fakeB2();
+  const egress = { ...b2, outbound: async request => {
+    const url = new URL(request.url);
+    if (url.hostname !== 'widget-node.yataverse.test') return b2.outbound(request);
+    const payload = await request.text();
+    assert.ok(!payload.includes('1.0.0') && !payload.includes(widget));
+    return fetch(new URL(url.pathname, coordinator.url), {
+      method: request.method, headers: request.headers, body: payload,
+    });
+  } };
+  const { publicKey, privateKey } = await generateKeyPair('ES256');
+  const issuer = 'https://auth.awai.network';
+  const base = 'https://yataverse.com';
+  const identity = { issuer, clientId: 'cli' };
+  const secondSet = widget + '-second';
+  const readers = ['reader', 'direct', 'publisher', 'repository', 'split']
+    .map(subject => ({ ...identity, subject, widgetSetRids: [widget, secondSet] }));
+  const writers = [
+    { ...identity, subject: 'direct', widgetSetRids: [widget] },
+    { ...identity, subject: 'repository', repositoryRids: [repository] },
+    { ...identity, subject: 'split', widgetSetRids: [widget] },
+    { ...identity, subject: 'split', widgetSetRids: [secondSet], repositoryRids: [repository] },
+    { ...identity, subject: 'publisher', widgetSetRids: [widget], repositoryRids: [repository] },
+  ];
+  const bindings = {
+    FOUNDRY_EXECUTION_COORDINATOR_URL: 'https://widget-node.yataverse.test',
+    FOUNDRY_EXECUTION_COORDINATOR_KEY: key, FOUNDRY_WIDGET_RELEASE_KEY: archiveKey,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'cli' }] }),
+    FOUNDRY_DEVELOPER_RELEASES: JSON.stringify({
+      widgetSets: [registration, { ...registration, widgetSetRid: secondSet }], readers, writers,
+    }),
+  };
+  const launch = async () => {
+    const { mf } = await start(bindings, egress);
+    workers.push(mf);
+    return mf;
+  };
+  const client = async (mf, sub = 'publisher', scope = 'yataverse:widget-releases-read yataverse:widget-releases-write') => {
+    const token = await new SignJWT({ client_id: 'cli', scope }).setProtectedHeader({ alg: 'ES256', kid: 'cli', typ: 'at+jwt' })
+      .setIssuer(issuer).setAudience(base).setSubject(sub).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+    return (path: string, init?: RequestInit) => mf.dispatchFetch(base + path, {
+      ...init, headers: { ...init?.headers, authorization: 'Bearer ' + token },
+    });
+  };
+  const first = await launch();
+  for (const denied of [await client(first, 'reader'), await client(first, 'publisher', 'yataverse:widget-releases-read'),
+    await client(first, 'repository')]) {
+    assert.equal((await denied(publish(widget), upload())).status, 403);
+    assert.equal((await denied(publish(repository), upload())).status, 403);
+    assert.equal((await denied(releases + '/1.0.0', { method: 'DELETE' })).status, 403);
+  }
+  const direct = await client(first, 'direct');
+  assert.equal((await direct(publish(repository), upload())).status, 403);
+  // The repository is allowed on a different set. No union of independent grants.
+  const split = await client(first, 'split');
+  assert.equal((await split(publish(repository), upload())).status, 403);
+  assert.equal((await (await client(first))(publish(repository), upload(secondSet))).status, 403);
+  await exerciseWidgets(await client(first), await client(await launch()));
+  await close();
+  coordinator = await startFunctionExecutionCoordinator({ directory, key });
+  await widgetRestart(await client(await launch()));
+});
