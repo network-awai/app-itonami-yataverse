@@ -13,6 +13,7 @@ import { hasTiffSignature, TIFF_MEDIA_TYPE } from './foundry-media-image-pdf.mts
 import { CSV_MEDIA_TYPE, XLSX_MEDIA_TYPE, spreadsheetMetadata } from './foundry-media-spreadsheet.mts';
 import type { MediaSetEntry } from '../../src/osdk/media-catalog.mts';
 import { mediaSetTransactions } from './foundry-media-transactions.mts';
+import { federatedObject, registrationMetadata, type FederatedStore, type RegisteredSource } from './foundry-media-federation.mts';
 import { sealedR2 } from './foundry-r2-envelope.mts';
 
 export const MEDIA_UPLOAD_ROUTE = '/api/v2/mediasets/media/upload';
@@ -26,7 +27,8 @@ const pendingTime = 60 * 60 * 1000;
 const itemId = /^ri\.mio\.main\.media-item\.[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$/;
 type Reader = { ontologyRid: string; subject: string; clientId?: string };
 type Expired = { expired: true };
-type StoredMedia = { managed?: { branch: string; tx?: string; nonce: string }; backing?: MediaPropertyBacking; retention?: 'temporary' | 'reserved' | 'protected'; reservations?: string[] } & Omit<PublicMediaItem, 'bytes' | 'originalFile'> & { data: string; reader: Reader; pendingUntil: number };
+type StoredMedia = { managed?: { branch: string; tx?: string; nonce: string }; backing?: MediaPropertyBacking; retention?: 'temporary' | 'reserved' | 'protected'; reservations?: string[] } & Omit<PublicMediaItem, 'bytes' | 'originalFile'> & { reader: Reader; pendingUntil: number }
+  & ({ data: string; external?: never } | { external: RegisteredSource; data?: never });
 type UploadedMedia = PublicMediaItem & { reader: Reader; pendingUntil: number };
 type UsableMedia = (reference: PublicMediaReference) => Promise<boolean>;
 
@@ -79,6 +81,7 @@ export function workerMediaUploads(
   bucket: Parameters<typeof sealedR2>[0], key: unknown, reader: Reader, now: () => Date, expiry?: MediaExpiryIndex,
   propertyBackings?: readonly MediaPropertyBacking[] | string,
   catalog?: readonly MediaSetEntry[] | string,
+  federatedStore?: FederatedStore,
 ) {
   const scope = reader.ontologyRid.split('.').at(-1)!;
   const mediaSetRid = 'ri.mio.main.media-set.yataverse-uploads-' + scope;
@@ -153,32 +156,42 @@ export function workerMediaUploads(
   }
   const transactions = mediaSetTransactions(bucket, key, reader, catalog, {
     address: pathKey, validPath: filenamePath,
-    async stage(set, branch, request, read, charge, path, supplied, tx) {
+    async stage(set, branch, request, read, charge, path, supplied, tx, physicalItemName) {
       if (set.rid === mediaSetRid) throw new StoreError(503, 'UNAVAILABLE', 'MediaSetCatalogUnavailable');
       if (path !== null && !filenamePath(path)) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidMediaItemPath');
       if (supplied !== null && !itemId.test(supplied)) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidMediaItemRid', { mediaItemRid: supplied });
-      if (request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() !== 'application/octet-stream') {
-        throw new StoreError(415, 'INVALID_ARGUMENT', 'UnsupportedMediaType');
+      let payload: { data: string } | { external: RegisteredSource; metadata: Record<string, unknown> };
+      let mediaType: string;
+      if (physicalItemName !== undefined) {
+        const object = await federatedObject(federatedStore, set, reader, physicalItemName, MEDIA_UPLOAD_CAP, undefined, charge);
+        mediaType = await inferMediaType(object.bytes, physicalItemName);
+        payload = { external: object.source, metadata: await registrationMetadata(set, path, object.bytes, mediaType) };
+      } else {
+        if (request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() !== 'application/octet-stream') {
+          throw new StoreError(415, 'INVALID_ARGUMENT', 'UnsupportedMediaType');
+        }
+        const bytes = await read(request, MEDIA_UPLOAD_CAP);
+        if (!bytes) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'MediaUploadTooLarge');
+        await charge(bytes.byteLength);
+        if (!bytes.length) throw new StoreError(400, 'INVALID_ARGUMENT', 'MissingMediaItemContent', { mediaSetRid: set.rid, path });
+        mediaType = await inferMediaType(bytes, path ?? '');
+        payload = { data: base64url.encode(bytes) };
       }
-      const bytes = await read(request, MEDIA_UPLOAD_CAP);
-      if (!bytes) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'MediaUploadTooLarge');
-      await charge(bytes.byteLength);
-      if (!bytes.length) throw new StoreError(400, 'INVALID_ARGUMENT', 'MissingMediaItemContent', { mediaSetRid: set.rid, path });
       const id = (supplied ?? 'ri.mio.main.media-item.' + crypto.randomUUID()).toLowerCase();
       const item: StoredMedia = {
         mediaSetRid: set.rid, mediaItemRid: id, viewRid: branch.viewRid, mediaSetViewRids: [branch.viewRid],
-        mediaType: await inferMediaType(bytes, path ?? ''), path: path ?? undefined,
-        logicalTimestamp: String(now().getTime()), data: base64url.encode(bytes), reader,
+        ...payload, mediaType, path: path ?? undefined,
+        logicalTimestamp: String(now().getTime()), reader,
         managed: { branch: branch.name, tx, nonce: crypto.randomUUID() }, retention: 'protected', pendingUntil: 0,
       };
       const storage = propertyStore();
       try {
-        if (await storage.save(id, item)) return id;
+        if (await storage.save(id, item)) return { id, mediaType };
       } catch (failure) {
         // A caller can choose the RID. Only our private per-attempt nonce
         // proves that a record found after a lost reply is our write.
         const saved = (await storage.get(id).catch(() => undefined))?.value;
-        if (saved && !('expired' in saved) && saved.managed?.nonce === item.managed!.nonce) return id;
+        if (saved && !('expired' in saved) && saved.managed?.nonce === item.managed!.nonce) return { id, mediaType };
         throw failure;
       }
       throw new StoreError(409, 'CONFLICT', 'MediaItemRidAlreadyExists', { mediaItemRid: id });
@@ -377,10 +390,19 @@ export function workerMediaUploads(
     const record = set === mediaSetRid ? (await stored(id))?.item : await propertyItem(set, id);
     if (!record) return undefined;
     if (set !== mediaSetRid && !await transactions.visible(record, record.viewRid)) throw mediaNotFound();
-    const { data, retention: _retention, reservations: _private, backing, managed, ...item } = record;
-    // The upload envelope stores the input verbatim. Transform results live
-    // in separate records and can never stand in for the original.
-    const bytes = Uint8Array.from(base64url.decode(data));
+    const { data, external, retention: _retention, reservations: _private, backing, managed, ...item } = record;
+    let bytes: Uint8Array<ArrayBuffer>;
+    if (external) {
+      const current = transactions.writable(set);
+      if (!current || !managed || !item.metadata || (current.mediaSchema !== 'MULTIMODAL'
+        && current.mediaSchema !== String(item.metadata.type).toUpperCase())) throw mediaNotFound();
+      // Recheck the live grant and pin the registered bytes. Neither lookup
+      // nor an old read token permits a replacement object under the same key.
+      bytes = (await federatedObject(federatedStore, current, reader,
+        external.physicalItemName, MEDIA_UPLOAD_CAP, external)).bytes;
+    } else {
+      bytes = Uint8Array.from(base64url.decode(data));
+    }
     // Only the recorded owner may use an unlinked property upload. It
     // already belongs to a durable set, so it has no temporary deadline.
     return { ...item, pendingUntil: backing || managed ? Infinity : item.pendingUntil, bytes, originalFile: { bytes, mediaType: item.mediaType } };

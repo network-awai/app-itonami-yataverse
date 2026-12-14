@@ -15,7 +15,8 @@ import { deleteProbe } from './load.mts';
 async function mediaServer(t: import('node:test').TestContext, create = createClient, execute?: import('../../src/osdk/server.mts').StagedAction['execute'],
   propertyBackings?: import('../../src/osdk/local-media.mts').LocalMedia['propertyBackings'],
   setCatalog?: import('../../src/osdk/local-media.mts').LocalMedia['setCatalog'],
-  mediaItems?: import('../../src/osdk/media-read.mts').MediaRecords) {
+  mediaItems?: import('../../src/osdk/media-read.mts').MediaRecords,
+  federatedStore?: import('../../src/osdk/local-media.mts').LocalMedia['federatedStore']) {
   const directory = mkdtempSync(join(tmpdir(), 'osdk-local-media-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const token = generateToken(), uploadKey = randomBytes(32).toString('base64url'), transformKey = randomBytes(32).toString('base64url');
@@ -39,7 +40,7 @@ async function mediaServer(t: import('node:test').TestContext, create = createCl
     token, dataDir: directory, seed: false, models: [model],
     mediaItems, directMediaSetRids: mediaItems && new Set([...mediaItems.values()].map(item => item.mediaSetRid)),
     stagedActions: execute && [{ ontology, actionType: 'stage-picture', editObjectTypes: ['ProbeItem'], invokeActions: [add.apiName], execute }],
-    media: { ontologyRid: ontology, directory, subject: 'media-principal', clientId, uploadKey, transformKey, propertyBackings, setCatalog,
+    media: { ontologyRid: ontology, directory, subject: 'media-principal', clientId, uploadKey, transformKey, propertyBackings, setCatalog, federatedStore,
       signing: sign ? signing : undefined,
       scopes: sign ? ['api:ontologies-read', 'api:mediasets-transform'] : write ? ['api:mediasets-write', 'api:mediasets-read', 'api:mediasets-transform', 'api:ontologies-read', 'api:ontologies-write']
         : ['api:mediasets-read', 'api:ontologies-read'], now: () => new Date(clock) },
@@ -222,6 +223,95 @@ test('Media Set manifest faults preserve complete batches and allow interrupted 
   assert.equal(await lookup('a'), commit.status === 'fulfilled' ? finalItem : a);
   if (abort.status === 'fulfilled') await erased(finalItem);
   else assert.deepEqual((await connect().get(set, finalItem))?.bytes, new Uint8Array([1, 2]));
+});
+
+test('official MediaSets.register validates grants, pins source bytes and reopens a federated item', async t => {
+  const set = 'ri.mio.main.media-set.external';
+  const branch = { name: 'main', rid: 'ri.mio.main.branch.external', viewRid: 'ri.mio.main.view.external' };
+  const grants: { ontologyRid: string; subject: string; clientId: string }[] = [];
+  const federation = { prefix: 'tenant-a', grants };
+  const catalog = { rid: set, mediaSchema: 'IMAGERY', pathsRequired: true, writable: true, federation,
+    transactionPolicy: { type: 'noTransactions' }, defaultBranchName: 'main', branches: [branch] } as const;
+  const png = Uint8Array.from(Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAE0lEQVR4nGP4z8AARGAChv6DAQB1pAv148sEswAAAABJRU5ErkJggg==', 'base64'));
+  const body = { physicalItemName: 'private/原本 + one.png', mediaItemPath: '公開/photo.png' };
+  const key = federation.prefix + '/' + body.physicalItemName;
+  const preview = { preview: true };
+  const objects = new Map([[key, png]]);
+  const accesses: string[] = [];
+  let oversize = false;
+  const fixture = await mediaServer(t, directClients[0].createClient, undefined, undefined, [catalog], undefined, {
+    async get(name) {
+      accesses.push(name);
+      const bytes = objects.get(name);
+      return bytes ? { size: oversize ? 9 * 1024 * 1024 : bytes.length, body: new Blob([bytes]).stream() } : null;
+    },
+  });
+  const { sdk, open } = fixture;
+  const grant = { ontologyRid: fixture.ontology, subject: 'media-principal', clientId: 'writer' };
+  const register = (edits = {}, options = {}) => MediaSets.register(sdk(), set, { ...body, ...edits }, { ...preview, ...options });
+  await assert.rejects(register(), { statusCode: 403 });
+  grants.push(grant);
+  await assert.rejects(register({}, { preview: false }), { statusCode: 400 });
+  await assert.rejects(register({}, { viewRid: branch.viewRid, branchName: 'main' }), { statusCode: 400 });
+  await assert.rejects(register({ mediaItemPath: undefined }), { statusCode: 400, errorName: 'MissingMediaItemPath' });
+  await assert.rejects(register({ mediaItemPath: 'a'.repeat(256) }), { statusCode: 400 });
+  for (const physicalItemName of ['../other', '/outside', 'bad//name', 'https://example.invalid', '%2e%2e/other', 'bad\\name']) {
+    await assert.rejects(register({ physicalItemName }), { statusCode: 400 });
+  }
+  await assert.rejects(MediaSets.upload(sdk(), set, new Blob([png]), { ...preview, mediaItemPath: body.mediaItemPath }), { statusCode: 403 });
+  assert.deepEqual(accesses, []);
+  assert.ok(!JSON.stringify(await MediaSets.get(sdk(), set, preview)).includes(federation.prefix));
+  await assert.rejects(register({ physicalItemName: 'absent' }), { statusCode: 404 });
+  objects.set(key, png.slice(0, 10));
+  await assert.rejects(register(), { statusCode: 400, errorName: 'InvalidMediaItemSchema' });
+  objects.set(key, png);
+  oversize = true;
+  await assert.rejects(register(), { statusCode: 413 });
+  oversize = false;
+  const registered = await register({}, { viewRid: branch.viewRid });
+  const id = registered.mediaItemRid;
+  assert.deepEqual(registered, { mediaItemRid: id, mediaType: 'image/png' });
+  assert.equal(accesses.at(-1), key);
+  const read = () => readOriginal(sdk(), set, id);
+  const lookup = () => MediaSets.getRidByPath(sdk(), set, { ...preview, mediaItemPath: body.mediaItemPath });
+  const restart = async (client = 'writer', write = true) => {
+    await fixture.server.close();
+    fixture.server = await open(client, write);
+  };
+  await restart('other');
+  const count = accesses.length;
+  await assert.rejects(read(), { statusCode: 404 });
+  await assert.rejects(register(), { statusCode: 403 });
+  assert.equal(accesses.length, count);
+  await restart('writer', false);
+  await assert.rejects(register(), { statusCode: 403 });
+  assert.deepEqual(await lookup(), { mediaItemRid: id });
+  assert.deepEqual(new Uint8Array(await (await read()).arrayBuffer()), png);
+  const meta = await MediaSets.metadata(sdk(), set, id);
+  assert.equal(meta.type, 'imagery');
+  assert.equal(meta.format, 'PNG');
+  assert.equal(meta.sizeBytesLong, String(png.length));
+  assert.deepEqual(meta.dimensions, { width: 4, height: 2 });
+  assert.ok(!JSON.stringify(meta).includes(body.physicalItemName));
+  objects.set(key, png.map((x, i) => i === 40 ? x ^ 1 : x));
+  await assert.rejects(read(), { statusCode: 404 });
+  assert.deepEqual(await lookup(), {});
+  objects.delete(key);
+  await assert.rejects(read(), { statusCode: 404 });
+  objects.set(key, png);
+  grants.pop();
+  await assert.rejects(read(), { statusCode: 404 });
+  grants.push(grant);
+  await restart();
+  const next = await register({}, { branchName: 'main' });
+  assert.notEqual(next.mediaItemRid, id);
+  assert.deepEqual(await lookup(), { mediaItemRid: next.mediaItemRid });
+  assert.deepEqual(new Uint8Array(await (await read()).arrayBuffer()), png);
+  await MediaSets.clear(sdk(), set, { ...preview, mediaItemPath: body.mediaItemPath });
+  await assert.rejects(read(), { statusCode: 404 });
+  await assert.rejects(readOriginal(sdk(), set, next.mediaItemRid), { statusCode: 404 });
+  assert.equal(objects.get(key), png);
 });
 
 test('official MediaSets tile and tileJson locate projected and geographic images across restart', async t => {

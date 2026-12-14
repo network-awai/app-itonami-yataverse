@@ -2,6 +2,7 @@ import type { PublicMediaItem } from '../../src/osdk/media-references.mts';
 import { StoreError } from '../../src/osdk/store.mts';
 import { registeredMediaSet, type MediaSetEntry } from '../../src/osdk/media-catalog.mts';
 import { sealedR2 } from './foundry-r2-envelope.mts';
+import { hasStoreGrant, readRegistration } from './foundry-media-federation.mts';
 
 type Principal = { subject: string; clientId?: string; ontologyRid: string };
 type Branch = MediaSetEntry['branches'][number];
@@ -20,7 +21,7 @@ type Charge = (size: number) => Promise<void>;
 type Read = (request: Request, cap: number) => Promise<Uint8Array | null>;
 export type SetStorage = {
   stage: (set: MediaSetEntry, branch: Branch, request: Request, read: Read, charge: Charge, path: string | null,
-    supplied: string | null, tx: string | undefined) => Promise<string>;
+    supplied: string | null, tx: string | undefined, physicalItemName?: string) => Promise<{ id: string; mediaType: string }>;
   discard: (set: string, id: string, tx?: string) => Promise<void>;
   validPath: (path: string | null) => boolean;
   address: (set: string, view: string, branch: string, path: string) => Promise<string>;
@@ -155,9 +156,11 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
     const [, rid, resource, tx, close] = route;
     const clear = resource === 'items/clearAtPath';
     const upload = resource === 'items';
+    const register = resource === 'items/register';
     const params = url.searchParams;
     const allowed = ['preview', 'sdkPackageRid', 'sdkVersion', ...(close ? [] : ['branchName']),
       ...(upload || clear ? ['mediaItemPath', 'branchRid', 'viewRid', 'transactionId'] : []),
+      ...(register ? ['viewRid', 'transactionId'] : []),
       ...(upload ? ['mediaItemRid'] : [])];
     for (const [name, value] of params) {
       if (!allowed.includes(name) || !value || params.getAll(name).length !== 1) {
@@ -167,6 +170,8 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
     if (params.get('preview') !== 'true') throw bad('PreviewModeRequired');
     const set = registeredMediaSet(catalog, rid);
     if (set.writable !== true) throw denied();
+    if (register && !set.federation) throw bad('MediaSetNotFederated');
+    if (set.federation && (!hasStoreGrant(set, principal) || upload)) throw denied();
     const batchMode = set.transactionPolicy.type === 'batchTransactions';
     const manifest = await open(rid);
     if (close) {
@@ -198,7 +203,7 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
       : params.has('viewRid') ? b.viewRid === params.get('viewRid')
       : b.name === (params.get('branchName') ?? set.defaultBranchName));
     if (!branch) throw new StoreError(404, 'NOT_FOUND', 'MediaSetBranchNotFound');
-    if (!upload && !clear) {
+    if (!upload && !clear && !register) {
       if (!batchMode) throw bad('MediaSetTransactionsNotSupported');
       const created = crypto.randomUUID();
       await manifest.change(state => {
@@ -219,7 +224,8 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
       return batch;
     };
     if (transaction) requireBatch((await manifest.load())?.value);
-    const path = params.get('mediaItemPath');
+    const registration = register ? await readRegistration(request, read) : undefined;
+    const path = registration ? registration.path : params.get('mediaItemPath');
     if (!path && (set.pathsRequired || clear)) throw bad('MissingMediaItemPath', { mediaSetRid: rid });
     if (path && !storage.validPath(path)) throw bad('InvalidMediaItemPath');
     const address = path ? await storage.address(rid, branch.viewRid, branch.name, path) : undefined;
@@ -233,7 +239,8 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
       });
       return new Response(null, { status: 204 });
     }
-    const id = await storage.stage(set, branch, request, read, charge, path, params.get('mediaItemRid'), transaction);
+    const { id, mediaType } = await storage.stage(set, branch, request, read, charge, path,
+      params.get('mediaItemRid'), transaction, registration?.physicalItemName);
     let uncertain = false;
     try {
       await manifest.change(state => {
@@ -249,6 +256,7 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
       }
       throw error;
     }
+    if (register) return Response.json({ mediaItemRid: id, mediaType });
     return Response.json({ mediaItemRid: id, mediaSetViewRid: branch.viewRid });
   }
   return { lookup, published, visible, indexProperty, write, writable };

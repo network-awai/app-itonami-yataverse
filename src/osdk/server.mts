@@ -795,7 +795,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     const bulkLinks = method === 'POST' && parts.length === 5 && parts[0] === 'ontologies'
       && parts[2] === 'objects' && parts[4] === 'loadLinks';
     const resource = media && !execution ? mediaSetWriteRoute(url.pathname)?.[2] : undefined;
-    const managedUpload = (method === 'POST' && resource === 'items') || (method === 'DELETE' && resource === 'items/clearAtPath');
+    const managedUpload = (method === 'POST' && (resource === 'items' || resource === 'items/register')) || (method === 'DELETE' && resource === 'items/clearAtPath');
     if (!managedUpload && transactionQuery && transaction?.id !== transactionQuery) {
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     }

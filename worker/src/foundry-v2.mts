@@ -295,7 +295,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const lms = isLmsPath(url.pathname);
   const managedMedia = mediaSetWriteRoute(url.pathname);
   const clearingMedia = managedMedia?.[2] === 'items/clearAtPath';
-  const managedUpload = (managedMedia?.[2] === 'items' && request.method === 'POST')
+  const registeringMedia = managedMedia?.[2] === 'items/register';
+  const managedUpload = ((managedMedia?.[2] === 'items' || registeringMedia) && request.method === 'POST')
     || (clearingMedia && request.method === 'DELETE');
   if (!lms && !adminRoute && !staged && ((!managedUpload && url.searchParams.has('transactionId')) || /^\/api\/v2\/ontologies\/[^/]+\/transactions(?:\/|$)/.test(url.pathname))) {
     return error(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
@@ -351,7 +352,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const cipherEncryption = matchCipherEncryption(url.pathname);
   const cipherText = cipherEncryption ?? CIPHER_TEXT_ROUTE.exec(url.pathname);
   const mediaCatalog = MEDIA_CATALOG_ROUTE.exec(url.pathname);
-  const mediaItem = mediaCatalog || clearingMedia ? null : MEDIA_ITEM_ROUTE.exec(url.pathname);
+  const mediaItem = mediaCatalog || clearingMedia || registeringMedia ? null : MEDIA_ITEM_ROUTE.exec(url.pathname);
   const propertyUpload = MEDIA_PROPERTY_UPLOAD_ROUTE.exec(url.pathname);
   const mediaUpload = !!managedMedia || !!propertyUpload || url.pathname === MEDIA_UPLOAD_ROUTE;
   const mediaTransform = mediaTransformRoute(url.pathname);
@@ -776,7 +777,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     }
   }
   const mediaUploads = workerMediaUploads(env.FOUNDRY_MEDIA_UPLOADS, env.FOUNDRY_MEDIA_UPLOAD_KEY, snapshotReader, now,
-    mediaExpiryIndex(env.FOUNDRY_MEDIA_UPLOADS, ontology.rid), env.FOUNDRY_MEDIA_PROPERTY_BACKINGS, env.FOUNDRY_MEDIA_SET_CATALOG);
+    mediaExpiryIndex(env.FOUNDRY_MEDIA_UPLOADS, ontology.rid), env.FOUNDRY_MEDIA_PROPERTY_BACKINGS, env.FOUNDRY_MEDIA_SET_CATALOG,
+    env.FOUNDRY_FEDERATED_MEDIA);
   if (mediaUpload) {
     if (staged) return error(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     if (request.headers.has('token') || request.headers.has('readtoken')) return error(403, 'PERMISSION_DENIED', 'UploadMediaPermissionDenied');

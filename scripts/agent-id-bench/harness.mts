@@ -88,7 +88,7 @@ export async function start(extra = {}, b2 = fakeB2(), durableObjectsPersist?: s
       FOUNDRY_DATASET_REVISIONS: { className: 'FoundryDatasetRevision', useSQLite: true },
     },
     durableObjectsPersist,
-    r2Buckets: ['FOUNDRY_AGENT_SESSIONS', 'FOUNDRY_MEDIA_UPLOADS'],
+    r2Buckets: ['FOUNDRY_AGENT_SESSIONS', 'FOUNDRY_MEDIA_UPLOADS', 'FOUNDRY_FEDERATED_MEDIA'],
     images: { binding: 'FOUNDRY_MEDIA_IMAGES' },
     r2Persist,
     serviceBindings,

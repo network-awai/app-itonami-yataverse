@@ -14,6 +14,12 @@ export const MediaSets = fromClient('@osdk/foundry.mediasets').MediaSets as {
   calculate(client: unknown, set: string, item: string, options?: { preview?: boolean }, headers?: { ReadToken?: string }):
     Promise<{ type: 'successful' | 'pending' | 'failed' }>;
   retrieve(client: unknown, set: string, item: string, options?: { preview?: boolean }, headers?: { ReadToken?: string }): Promise<Response>;
+  register(client: unknown, set: string, body: { physicalItemName: string; mediaItemPath?: string },
+    options?: { branchName?: string; viewRid?: string; transactionId?: string; preview?: boolean }):
+    Promise<{ mediaItemRid: string; mediaType: string }>;
+  metadata(client: unknown, set: string, item: string, headers?: { ReadToken?: string }): Promise<{
+    type: string; format?: string; dimensions?: { width: number; height: number }; sizeBytesLong: string;
+  }>;
   clear(client: unknown, set: string, options: {
     mediaItemPath: string; branchName?: string; branchRid?: string; viewRid?: string; transactionId?: string; preview?: boolean;
   }): Promise<void>;

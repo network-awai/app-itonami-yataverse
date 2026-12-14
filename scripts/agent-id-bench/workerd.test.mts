@@ -7427,6 +7427,11 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
     FOUNDRY_MAIN_WRITER_CLIENT_ID: 'writer', FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
     FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'), FOUNDRY_MEDIA_UPLOAD_KEY: uploadKey,
     FOUNDRY_MEDIA_SET_CATALOG: JSON.stringify([{
+      rid: 'ri.mio.main.media-set.external', mediaSchema: 'IMAGERY', pathsRequired: true, writable: true,
+      federation: { prefix: 'remote', grants: [{ ontologyRid: ontology, subject: 'writer', clientId: 'media-app' }] },
+      transactionPolicy: { type: 'batchTransactions' }, defaultBranchName: 'main',
+      branches: [{ name: 'main', rid: 'ri.mio.main.branch.external', viewRid: 'ri.mio.main.view.external' }],
+    }, {
       rid: 'ri.mio.main.media-set.batch', mediaSchema: 'IMAGERY', pathsRequired: true, writable: true,
       transactionPolicy: { type: 'batchTransactions' }, defaultBranchName: 'main',
       branches: [{ name: 'main', rid: 'ri.mio.main.branch.batch', viewRid: 'ri.mio.main.view.batch' }],
@@ -8228,6 +8233,49 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
     assert.deepEqual(new Uint8Array(await (await read(newFile.mediaItemRid)).arrayBuffer()), bytes);
     await assert.rejects(read(pendingFile.mediaItemRid), { statusCode: 404 });
     assert.ok((await find({ mediaItemPath: 'private/more.png' })).mediaItemRid);
+  });
+  await t.test('official MediaSets.register on Worker keeps only an authorized reference through commit and abort', async () => {
+    const external = 'ri.mio.main.media-set.external';
+    const store = await mf.getR2Bucket('FOUNDRY_FEDERATED_MEDIA');
+    const body = { physicalItemName: 'private/source.png', mediaItemPath: 'photos/example.png' };
+    const path = { mediaItemPath: body.mediaItemPath, ...batchPreview };
+    const key = 'remote/' + body.physicalItemName;
+    await store.put(key, bytes);
+    const lookup = () => MediaSets.getRidByPath(batchClient(), external, path);
+    const create = () => MediaSets.create(batchClient(), external, batchPreview);
+    const register = (transactionId: string, client = batchClient()) =>
+      MediaSets.register(client, external, body, { ...batchPreview, transactionId });
+    await assert.rejects(MediaSets.register(batchClient(), batchSet, body, batchPreview), { statusCode: 400 });
+    await assert.rejects(MediaSets.register(batchClient(), external, body, batchPreview), { statusCode: 400 });
+    const discard = await create();
+    const cancelled = await register(discard);
+    await MediaSets.abort(batchClient(), external, discard, batchPreview);
+    await assert.rejects(readOriginal(batchClient(), external, cancelled.mediaItemRid), { statusCode: 404 });
+    assert.deepEqual(await lookup(), {});
+    assert.ok(await store.head(key));
+    const tx = await create();
+    const foreign = sdk(await issue('writer', 'other-app', permission));
+    await assert.rejects(register(tx, foreign), { statusCode: 403 });
+    await assert.rejects(register(tx, sdk(reader)), { statusCode: 403 });
+    const registered = await register(tx);
+    const id = registered.mediaItemRid;
+    assert.deepEqual(registered, { mediaItemRid: id, mediaType: 'image/png' });
+    await assert.rejects(readOriginal(batchClient(), external, id), { statusCode: 404 });
+    assert.deepEqual(await lookup(), {});
+    await MediaSets.commit(batchClient(), external, tx, batchPreview);
+    assert.deepEqual(await lookup(), { mediaItemRid: id });
+    await assert.rejects(readOriginal(foreign, external, id), { statusCode: 404 });
+    const read = () => readOriginal(batchClient(), external, id);
+    assert.deepEqual(new Uint8Array(await (await read()).arrayBuffer()), bytes);
+    assert.deepEqual((await MediaSets.metadata(batchClient(), external, id)).dimensions, { width: 4, height: 2 });
+    await store.put(key, bytes.map((v, i) => i === 30 ? v ^ 1 : v));
+    await assert.rejects(read(), { statusCode: 404 });
+    await store.put(key, bytes);
+    const clear = await create();
+    await MediaSets.clear(batchClient(), external, { ...path, transactionId: clear });
+    await MediaSets.commit(batchClient(), external, clear, batchPreview);
+    await assert.rejects(read(), { statusCode: 404 });
+    assert.deepEqual(new Uint8Array(await (await store.get(key))!.arrayBuffer()), bytes);
   });
   await t.test('official MediaSets tile and tileJson resolve Worker GeoTIFF cells only after commit', async () => {
     const { mapImage, checkMapImage } = await import('../../test/foundry/map-image.mts');

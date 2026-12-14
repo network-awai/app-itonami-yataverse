@@ -10,6 +10,11 @@ export type MediaSetEntry = {
   pathsRequired: boolean;
   /** Explicitly opt this set into local managed writes. Never returned as metadata. */
   writable?: boolean;
+  /** Private, operator-configured read-only object namespace. Never sent by readMediaCatalog. */
+  federation?: {
+    prefix: string;
+    grants: readonly { ontologyRid: string; subject: string; clientId: string }[];
+  };
   transactionPolicy: { type: 'noTransactions' | 'batchTransactions' };
   defaultBranchName: string;
   branches: readonly { name: string; rid: string; viewRid: string }[];
@@ -17,7 +22,7 @@ export type MediaSetEntry = {
 
 export const MEDIA_CATALOG_ROUTE = /^\/api\/v2\/mediasets\/(ri\.mio\.[a-zA-Z0-9_-]*\.media-set\.[a-zA-Z0-9_-]+)(\/items\/getRidByPath)?$/;
 
-export const MEDIA_SET_WRITE_ROUTE = /^\/api\/v2\/mediasets\/(ri\.mio\.[a-zA-Z0-9_-]*\.media-set\.[a-zA-Z0-9_-]+)\/(items(?:\/clearAtPath)?|transactions)(?:\/([A-Za-z0-9_-]+)\/(commit|abort))?$/;
+export const MEDIA_SET_WRITE_ROUTE = /^\/api\/v2\/mediasets\/(ri\.mio\.[a-zA-Z0-9_-]*\.media-set\.[a-zA-Z0-9_-]+)\/(items(?:\/(?:clearAtPath|register))?|transactions)(?:\/([A-Za-z0-9_-]+)\/(commit|abort))?$/;
 
 export function mediaSetWriteRoute(pathname: string) {
   const match = MEDIA_SET_WRITE_ROUTE.exec(pathname);
@@ -34,6 +39,12 @@ export function registeredMediaSet(config: readonly MediaSetEntry[] | string | u
   if (!selected.length || !isMediaRid(rid, 'set')) throw new StoreError(404, 'NOT_FOUND', 'MediaSetNotFound');
   const entry: MediaSetEntry = selected[0];
   const branches = entry.branches;
+  if (entry.federation !== undefined) {
+    const source = entry.federation;
+    if (!source || typeof source.prefix !== 'string' || !/^[A-Za-z0-9_-]{1,96}$/.test(source.prefix)
+        || !Array.isArray(source.grants) || !source.grants.every(g => g && [g.ontologyRid, g.subject, g.clientId]
+          .every(value => typeof value === 'string' && value.trim() && value.length <= 512))) throw invalid();
+  }
   if (selected.length !== 1 || (entry.writable !== undefined && typeof entry.writable !== 'boolean') || !schemas.includes(entry.mediaSchema) || typeof entry.pathsRequired !== 'boolean'
     || !['noTransactions', 'batchTransactions'].includes(entry.transactionPolicy?.type)
     || !Array.isArray(branches) || !branches.some(b => b?.name === entry.defaultBranchName)

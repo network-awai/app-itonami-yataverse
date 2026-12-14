@@ -25,6 +25,7 @@ export type LocalMedia = {
   uploadKey?: string;
   propertyBackings?: readonly MediaPropertyBacking[];
   setCatalog?: readonly MediaSetEntry[];
+  federatedStore?: Parameters<typeof workerMediaUploads>[7];
   transformKey?: string;
   signing?: { issuer: string; key: string };
   images?: Parameters<typeof serveMediaTransform>[8];
@@ -70,7 +71,7 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
   const reader = { ontologyRid, subject, clientId };
   const scopes = new Set(config.scopes);
   const bucket = localSealedBucket(config.directory);
-  const uploads = workerMediaUploads(bucket, config.uploadKey, reader, now, bucket.mediaExpiry(ontologyRid), config.propertyBackings, config.setCatalog);
+  const uploads = workerMediaUploads(bucket, config.uploadKey, reader, now, bucket.mediaExpiry(ontologyRid), config.propertyBackings, config.setCatalog, config.federatedStore);
   const jobs = jobStore(bucket);
   const signer = config.signing && mediaReadTokens(config.signing.key, { ...reader, issuer: config.signing.issuer }, now);
   if (config.signing && (!config.signing.issuer?.trim() || !signer)) throw new Error('Invalid media signing configuration');
