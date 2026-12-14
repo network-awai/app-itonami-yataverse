@@ -9020,3 +9020,43 @@ test('widget releases require independent set and repository grants across worke
   coordinator = await startFunctionExecutionCoordinator({ directory, key });
   await widgetRestart(await client(await launch()));
 });
+
+test('hosted Website delivers the selected ZIP and isolates previews from viewers and API routes', async t => {
+  const { app } = await import('../../test/foundry/developer-releases-fixture.mts');
+  const { managed } = await import('../../test/foundry/website-versions-fixture.mts');
+  const { checkHosting } = await import('../../test/foundry/hosted-website-fixture.mts');
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'hosting-'));
+  const key = randomBytes(32).toString('base64url');
+  const coordinator = await startFunctionExecutionCoordinator({ directory, key });
+  t.after(async () => { await coordinator.close(); await rm(directory, { recursive: true, force: true }); });
+  const { publicKey, privateKey } = await generateKeyPair('ES256');
+  const issuer = 'https://auth.awai.network';
+  const base = 'https://yataverse.com';
+  const writer = { issuer, clientId: 'cli', applicationRids: [app], subject: 'writer' };
+  const viewer = { ...writer, subject: 'viewer' };
+  const config = { websites: [managed], readers: [writer], writers: [writer], websiteViewers: [writer, viewer], websitePreviewers: [writer] };
+  const b2 = fakeB2();
+  const { mf } = await start({
+    FOUNDRY_WEBSITE_HOSTS: 'site.example.com',
+    FOUNDRY_EXECUTION_COORDINATOR_URL: 'https://website-node.yataverse.test',
+    FOUNDRY_EXECUTION_COORDINATOR_KEY: key, FOUNDRY_WEBSITE_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'cli' }] }),
+    FOUNDRY_DEVELOPER_RELEASES: JSON.stringify(config),
+  }, { ...b2, outbound: async request => {
+    const url = new URL(request.url);
+    assert.equal(url.hostname, 'website-node.yataverse.test');
+    return fetch(new URL(url.pathname, coordinator.url), {
+      method: request.method, headers: request.headers, body: await request.arrayBuffer(),
+    });
+  } });
+  try {
+    const client = async (subject, scope) => {
+      const token = await new SignJWT({ client_id: 'cli', scope }).setProtectedHeader({ alg: 'ES256', kid: 'cli', typ: 'at+jwt' })
+        .setIssuer(issuer).setAudience(base).setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+      return (path, init?: RequestInit) => mf.dispatchFetch(new URL(path, base), {
+        ...init, redirect: 'manual', headers: { ...init?.headers, authorization: 'Bearer ' + token },
+      });
+    };
+    await checkHosting(client, path => mf.dispatchFetch(path, { redirect: 'manual' }));
+  } finally { await mf.dispose(); }
+});

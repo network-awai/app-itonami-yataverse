@@ -176,7 +176,7 @@ function configuredOntology(env) {
   return { rid, apiName: 'yataverse', displayName: 'Yataverse', description: 'Yataverse ontology' };
 }
 
-function configuredKeys(env) {
+export function configuredKeys(env) {
   const jwks = JSON.parse(env.FOUNDRY_OAUTH_JWKS ?? 'null');
   if (!Array.isArray(jwks?.keys) || !jwks.keys.length
       || jwks.keys.some(key => !key || !['RSA', 'EC', 'OKP'].includes(key.kty) || 'd' in key)) {

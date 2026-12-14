@@ -85,6 +85,7 @@ import { admitWriteRequest, admitWriteBytes } from './write-limits.mts';
 import { isServiceAuth, verifyServiceAuth, IMPORT_CAR_LXM } from './service-auth.mts';
 import { signV4, regionFromEndpoint } from './sigv4.mts';
 import { isCacao, verifyCacao, issueNonce, blockResource, carResource, claimedCarDigest } from './cacao-auth.mts';
+import { serveWebsite, websiteHost } from './foundry-site.mts';
 import { isNameHost, underNameSuffix, handleName } from './names.mts';
 import {
   x402Config, decodePayment, requirementsFor, paymentMismatch, paymentRequired, verifyPayment, settlePayment, payerDid,
@@ -1037,6 +1038,8 @@ export async function handle(request, env, deps = {}) {
   }
   // Any other host under a name suffix (its apex, deeper labels) is not a site and not the API.
   if (underNameSuffix(url.hostname, env)) return fail(404, 'not-a-name-host', { 'cache-control': 'no-store' });
+  const site = websiteHost(url, env.FOUNDRY_WEBSITE_HOSTS);
+  if (site !== undefined) return serveWebsite(request, url, env, deps.fetchImpl ?? fetch, site);
   if (url.pathname === '/ipfs' || url.pathname.startsWith('/ipfs/')) {
     const methods = (url.pathname === '/ipfs' || url.pathname === '/ipfs/') ? 'POST' : 'GET, HEAD';
     if (request.method === 'OPTIONS') return ipfsPreflight(request, env, methods);

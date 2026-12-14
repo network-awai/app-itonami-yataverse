@@ -30,7 +30,8 @@ type Website = { versions: string[]; subdomains: string[]; deployedVersion?: str
 const mib = 1024 * 1024;
 // https://www.palantir.com/docs/foundry/developer-console/deploy-custom-application-on-foundry
 const fileCountLimit = 1000;
-const fileSizeBytesLimit = 20 * mib;
+export const websiteFileLimit = 20 * mib;
+const fileSizeBytesLimit = websiteFileLimit;
 // Independent local limits on compressed input, total expansion and storage.
 export const websiteStateLimit = 12 * mib;
 export const maxArchive = 4 * mib;
@@ -189,7 +190,7 @@ function notFound(thirdPartyApplicationRid: string, versionVersion: string) {
   return new StoreError(404, 'NOT_FOUND', 'VersionNotFound', { thirdPartyApplicationRid, versionVersion });
 }
 
-function validateState(state: WebsiteState) {
+export function validateWebsiteState(state: WebsiteState) {
   const complete = (entry: Archive) => typeof entry?.version === 'string' && !!semver.valid(entry.version)
     && typeof entry.zip === 'string' && entry.zip.length > 0;
   if (!Array.isArray(state?.versions) || !Array.isArray(state.snapshots)
@@ -221,7 +222,7 @@ export async function websiteOperation(route: WebsiteRoute, query: URLSearchPara
   for (let attempt = 0; attempt < 6; attempt++) {
     const current = await store.get(rid);
     const state: WebsiteState = current ? current.state : { versions: [], snapshots: [] };
-    validateState(state);
+    validateWebsiteState(state);
     if (!apply) return read(state.versions, state.deployedVersion);
     const result = apply(state);
     if (await store.save(rid, current?.revision ?? null, state)) {
