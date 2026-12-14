@@ -21,9 +21,11 @@ export async function runKeyedAction(
     const response = await execute(claim);
     // Invalid validation results are HTTP 200 too. Empty valid writes do
     // not produce a revision, so complete those via the coordinator here.
-    const result = await response.clone().json() as { validation?: { result: string } };
+    const result = await response.json() as { validation?: { result: string } };
     success = response.ok && result.validation?.result === 'VALID';
-    return response;
+    const headers = new Headers(response.headers);
+    headers.delete('content-length');
+    return Response.json(success ? { ...result, operationId: claim.id } : result, { status: response.status, headers });
   } finally {
     const settled = await owner.settleAction(claim, success).catch(() => false);
     if (success && !settled) throw unavailable();

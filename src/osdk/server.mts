@@ -36,7 +36,7 @@ import { projectResident, type ActionTypeModel, type OntologyModel, type Residen
 import { OntologyStore, StoreError, pkKey, type Change, type PrimaryKey, type Row, type Rows } from './store.mts';
 import { validateAggregateOptions } from './aggregation-validation.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
-import { actionKeyFor, type ActionClaim } from './action-idempotency.mts';
+import { actionConflictDescription, actionKeyFor, type ActionClaim } from './action-idempotency.mts';
 import { ACTION_RUN_MS } from './action-receipts.mts';
 import { actionEdits, actionRequest, editsResponse, linkTypeMappings, validateAction, type ActionArguments } from './actions.mts';
 import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from './action-metadata.mts';
@@ -1564,7 +1564,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         try {
           const result = await applyOne();
           // Nested actions have no durable writes until their parent commits.
-          if (transaction && result[1].validation?.result === 'VALID') keys.complete(claim);
+          if (result[1].validation?.result === 'VALID') {
+            if (transaction) keys.complete(claim);
+            result[1].operationId = claim.id;
+          }
           return result;
         } finally {
           keys.release(claim);
@@ -1726,7 +1729,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         return;
       }
       if (error instanceof StoreError) {
-        send(error.status, { errorCode: error.errorCode, errorName: error.errorName, errorInstanceId: randomUUID(), parameters: error.parameters });
+        send(error.status, { errorCode: error.errorCode, errorName: error.errorName,
+          errorDescription: actionConflictDescription(error.errorName), errorInstanceId: randomUUID(), parameters: error.parameters });
       } else {
         send(500, { errorCode: 'INTERNAL', errorName: 'Internal', errorInstanceId: randomUUID(), parameters: {} });
         log({ level: 'error', message: (error as Error)?.message ?? String(error) });

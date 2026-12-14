@@ -31,6 +31,7 @@ import { watchLinks } from '../../test/foundry/watch-links.mts';
 import { branchClientArgs } from '../../src/osdk/branch-transport.mts';
 import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { createAndFetchTempObjectSetRid, createMediaFromReference, hydrateObjectSetFromRid } from '@osdk/client/internal';
+import { Actions as KeyedActions } from 'osdk-ontologies-293';
 import { Actions, OntologiesV2, OntologyObjectSets, OntologyScenarios } from '@osdk/foundry.ontologies';
 import { execute as executeOntologyQuery } from '@osdk/foundry.ontologies/Query';
 import { get as getOntologyQueryType, getByRidBatch as getOntologyQueryTypeBatch, list as listOntologyQueryTypes } from '@osdk/foundry.ontologies/QueryType';
@@ -2877,6 +2878,8 @@ test('official applyAsync uses authorized main writes and durable single-use Act
   assert.equal(duplicate.errorCode, 'CONFLICT');
   assert.match(duplicate.errorName, /^ApplyActionAlready(Started|Completed)$/);
   assert.equal(duplicate.parameters.idempotencyKey, key);
+  const applied = await pair.find(r => r.status === 200)!.json();
+  assert.equal(applied.operationId, duplicate.parameters.actionRid);
   assert.match(duplicate.parameters.actionRid, /^[a-f0-9-]{36}$/);
   assert.equal((await main(stagedChild).fetchOne('other')).label, winner);
   assert.equal((await keyed('blocked', await jwt('delegated'))).status, 403);
@@ -2890,6 +2893,10 @@ test('official applyAsync uses authorized main writes and durable single-use Act
   const conflict = await retry.json();
   assert.equal(conflict.errorName, 'ApplyActionAlreadyCompleted');
   assert.deepEqual(conflict.parameters, duplicate.parameters);
+  assert.match(conflict.errorDescription, /operationId/);
+  await assert.rejects(KeyedActions.applyWithOverrides(sdk(), ontology, stagedSetLabel.apiName, {
+    request: { parameters: { id: 'other', label: 'blocked' } }, overrides: { uniqueIdentifierLinkIdValues: {} },
+  }, { idempotencyKey: key, preview: true }), { statusCode: 409, errorName: 'ApplyActionAlreadyCompleted' });
   assert.equal((await readRevision(restored)).revision, keyedRevision);
   assert.equal(await restored.actionStatus(first.operationId), 'succeeded');
   assert.equal(await restored.actionStatus(second.operationId), 'succeeded');
@@ -3199,10 +3206,15 @@ test('official Platform SDK applies generated value overrides only to authorized
     method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
     body: JSON.stringify({ request: { parameters }, overrides: overrides(id) }),
   });
-  assert.equal((await keyed('created-once')).status, 200);
+  const keyedResult = await KeyedActions.applyWithOverrides(sdk, identifier, name, {
+    request: { parameters }, overrides: overrides('created-once'),
+  }, { ...query, idempotencyKey: key });
+  assert.match(keyedResult.operationId!, /^[a-f0-9-]{36}$/);
   const again = await keyed('must-not-exist');
   assert.equal(again.status, 409);
-  assert.equal((await again.json()).errorName, 'ApplyActionAlreadyCompleted');
+  const repeated = await again.json();
+  assert.equal(repeated.errorName, 'ApplyActionAlreadyCompleted');
+  assert.equal(repeated.parameters.actionRid, keyedResult.operationId);
   assert.equal((await keyed('forbidden', read)).status, 403);
   assert.equal((await entries.fetchPage()).data.length, 5);
 });

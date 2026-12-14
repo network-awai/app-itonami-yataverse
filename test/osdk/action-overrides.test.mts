@@ -1,6 +1,7 @@
 import type { ActionMetadata } from '@osdk/api';
 import { ActionTypesV2 } from '@osdk/foundry.ontologies';
 import { Actions } from '@osdk/foundry.ontologies';
+import { Actions as KeyedActions } from 'osdk-ontologies-293';
 import { createClient, createPlatformClient } from '@osdk/client';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -599,6 +600,7 @@ test('keyed applyWithOverrides journals completion with edits and isolates scena
     const body = await response.json();
     assert.equal(body.errorCode, 'CONFLICT');
     assert.equal(body.errorName, 'ApplyActionAlreadyCompleted');
+    assert.match(body.errorDescription, /operationId/);
     assert.deepEqual(body.parameters, { idempotencyKey: value, actionRid: body.parameters.actionRid });
     assert.match(body.parameters.actionRid, /^[a-f0-9-]{36}$/);
     return body.parameters.actionRid;
@@ -608,8 +610,16 @@ test('keyed applyWithOverrides journals completion with edits and isolates scena
   assert.equal((await apply('one', '', 'VALIDATE_ONLY')).status, 200);
   const store = server.stores.get(ontology.id)!;
   assert.equal(store.all('Decision').length, 0);
-  assert.equal((await apply('one', '&branch=main')).status, 200);
+  const official = () => KeyedActions.applyWithOverrides(createPlatformClient(server.url, async () => token),
+    ontology.rid, name, {
+      request: { parameters: { id: 'one', detail: 'ok' }, options: { mode: 'VALIDATE_AND_EXECUTE' } },
+      overrides: { uniqueIdentifierLinkIdValues: {} },
+    }, { idempotencyKey: key, preview: true, branch: 'main' });
+  const applied = await official();
+  assert.equal(applied.validation?.result, 'VALID');
   const main = await conflict(await apply('two'));
+  assert.equal(applied.operationId, main);
+  await assert.rejects(official(), { statusCode: 409, errorName: 'ApplyActionAlreadyCompleted' });
   assert.equal(await conflict(await apply('two', '', undefined, token, key.toUpperCase()), key.toUpperCase()), main);
   assert.equal((await apply('two', '', undefined, 'wrong')).status, 401);
   const replay = new OntologyStore(ontology, dataDir);
@@ -619,8 +629,10 @@ test('keyed applyWithOverrides journals completion with edits and isolates scena
   const scenario = await post('scenarios/create', {});
   assert.equal(scenario.status, 200);
   const scope = '&scenarioRid=' + (await scenario.json()).scenarioRid;
-  assert.equal((await apply('two', scope)).status, 200);
+  const scenarioApplied = await apply('two', scope);
+  assert.equal(scenarioApplied.status, 200);
   const local = await conflict(await apply('three', scope));
+  assert.equal((await scenarioApplied.json()).operationId, local);
   assert.notEqual(local, main);
   await server.close();
   server = await start();
@@ -667,7 +679,10 @@ test('concurrent keyed staged applyWithOverrides returns one stable operation an
   assert.equal(before.errorName, 'ApplyActionAlreadyStarted');
   assert.equal(before.parameters.idempotencyKey, key);
   gate.resolve();
-  assert.equal((await first).status, 200);
+  const applied = await first;
+  assert.equal(applied.status, 200);
+  assert.equal((await applied.json()).operationId, before.parameters.actionRid);
+  assert.match(before.errorDescription, /still being processed/);
   const after = await post();
   assert.equal(after.status, 409);
   const done = await after.json();

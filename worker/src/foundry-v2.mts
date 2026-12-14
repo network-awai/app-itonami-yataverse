@@ -1,5 +1,5 @@
 import { MAX_INTERFACE_SCAN_ROWS, restoreSavedLinks, restoreScenarioLinks } from './foundry-saved-links.mts';
-import { actionKeyFor, ActionKeys, type ActionClaim } from '../../src/osdk/action-idempotency.mts';
+import { actionConflictDescription, actionKeyFor, ActionKeys, type ActionClaim } from '../../src/osdk/action-idempotency.mts';
 import { runKeyedAction } from './foundry-keyed-action.mts';
 import { actionRequest } from '../../src/osdk/actions.mts';
 import { invalidMediaReadToken, mediaReadTokens } from './foundry-media-read-token.mts';
@@ -168,7 +168,8 @@ function reply(body, status = 200, headers = {}) {
 }
 
 function error(status, errorCode, errorName, headers, parameters = {}) {
-  return reply({ errorCode, errorName, errorInstanceId: crypto.randomUUID(), parameters }, status, headers);
+  return reply({ errorCode, errorName, errorDescription: actionConflictDescription(errorName),
+    errorInstanceId: crypto.randomUUID(), parameters }, status, headers);
 }
 
 function configuredOntology(env) {
@@ -2205,7 +2206,10 @@ async function runWorkerStagedAction({ binding, bindings, operationId, body, ini
                 return [...plan.edits, ...plan.linkEdits];
               }, () => active);
             }
-            if (claim && output.validation?.result === 'VALID') nestedKeys.complete(claim);
+            if (claim && output.validation?.result === 'VALID') {
+              nestedKeys.complete(claim);
+              output = { ...output, operationId: claim.id };
+            }
             return reply(output);
           } finally {
             if (claim) nestedKeys.release(claim);

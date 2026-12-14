@@ -176,6 +176,9 @@ importers:
       osdk-client-295:
         specifier: npm:@osdk/client@2.95.0
         version: '@osdk/client@2.95.0'
+      osdk-ontologies-293:
+        specifier: npm:@osdk/foundry.ontologies@2.93.0
+        version: '@osdk/foundry.ontologies@2.93.0'
       react:
         specifier: 19.3.0
         version: 19.3.0
@@ -605,11 +608,17 @@ packages:
   '@osdk/foundry.core@2.90.0':
     resolution: {integrity: sha512-Qw8WaeQxRct1A/2VbZe3xQ8gziyOSaZUxdu0ApzjFzCMEY5r4gdLUhP7sVED4clF4UWlsb55NoEBag6qzi1LeA==}
 
+  '@osdk/foundry.core@2.93.0':
+    resolution: {integrity: sha512-oRLhCHFEBqv1Lv2DCrkXhePCd5S85rd4U+C4G0WfMmhSv8juH7jN4sCx2qv9AoUBQZxABy89P2uRgbt1T2r3mg==}
+
   '@osdk/foundry.datahealth@2.87.0':
     resolution: {integrity: sha512-GgPjzVcZPJKtVPbfcc0c4CH0yE5JaExu9AYUGZUvEYF+/AQ1rZrhjq1cGn3oJj2Z3CsBAlmZQhhk+/OpjJP6qA==}
 
   '@osdk/foundry.datahealth@2.90.0':
     resolution: {integrity: sha512-TffNSkSowMwXIqx4QqXUOyVo5RhD0y93Ip9OxCXHlWYruNaIAXWNpl9l8fMnaSf+rN7lZWeyHeChGBTMms9Q/A==}
+
+  '@osdk/foundry.datahealth@2.93.0':
+    resolution: {integrity: sha512-QVBat0RZp8UKPXpXJsqlTs109anJuMfVMXEW2kgoIiymfeRmNX7YKSOjmL089o++iPRbYJ4GwgM3tlEzgScJ6g==}
 
   '@osdk/foundry.datasets@2.87.0':
     resolution: {integrity: sha512-zC1a+v3hahjw0X83Ps+fJsgWX+z/YVIRhQ1A/6xwOleHH/WJ7q2Ksb/M7cmyzNfHJp+LXy7zpC6BZdDuC2BR1w==}
@@ -617,11 +626,17 @@ packages:
   '@osdk/foundry.datasets@2.90.0':
     resolution: {integrity: sha512-pRgfbB4DEPfrFb5wz5W/kXjFVMlueYyXZlwujKka4EvV8aG/tL0jpNpMuwB7mL3J5jVjfxDsoksaVmW9fW5MZQ==}
 
+  '@osdk/foundry.datasets@2.93.0':
+    resolution: {integrity: sha512-+NJjXW5DyBWiFgsKLF3qzxhQ8sWTf3eimH+p26XlzM+HhQItyUbnL/pL2PPErTHXce9eu21zernnWiLhm3MdPQ==}
+
   '@osdk/foundry.filesystem@2.87.0':
     resolution: {integrity: sha512-90rnO2dQpwt35s1/15LhiYOGAFTCy7m5Z3LEN9VTMebx3hchcSOz3KYSMbB+iKLEWWo/wu7OL/xoI2U75p1Mng==}
 
   '@osdk/foundry.filesystem@2.90.0':
     resolution: {integrity: sha512-rp4Pz82XsgIIDcOJBH5F+atOX0+QG5d/ry3CSUb4WLB4lYcDgckZefGbDSkpPyGYbzvrBZD0iWT6VbCkD+f69g==}
+
+  '@osdk/foundry.filesystem@2.93.0':
+    resolution: {integrity: sha512-vbewam+J3hrVC+CcCV5wVxsoqhbReQFo3O5y2pmI1lfzQUpDF7hvMavGzltUy+2dRlhQ1j0ay6rLeeb3mfWp4A==}
 
   '@osdk/foundry.functions@2.87.0':
     resolution: {integrity: sha512-uT6SJFqVxeyRDn5EGIFCczZTBXrDSiaePuyRklqiX5Z44t64d7AKK+mQSveWw6GZt3twXDzFPu8FS6WAWDfUBw==}
@@ -635,6 +650,9 @@ packages:
   '@osdk/foundry.geo@2.90.0':
     resolution: {integrity: sha512-KazA3xxhRoKmd0FJ3rHUVufQ371kZK/s+k2eW+DzMh7iRrRbhovMKw4se9itwtjfNW4VwyEvn0n6OfGU1+N+iw==}
 
+  '@osdk/foundry.geo@2.93.0':
+    resolution: {integrity: sha512-YvUY4MDMfvRGu/bHYG/Zh4hAhGTThon5TXeeUAGXTFtHQCgfYwU3LuQOCqG4MOcjFg+jsy5Q2FhvGe1xZmFUnQ==}
+
   '@osdk/foundry.mediasets@2.87.0':
     resolution: {integrity: sha512-EZHpsmf64aBQ0TnGh052+TBsQ9M3LYamiTCYhopS0ILOiXlcs4Ga+rHQv1WnraCw7dH0FkUbkGIBG9KY0cXlbw==}
 
@@ -646,6 +664,9 @@ packages:
 
   '@osdk/foundry.ontologies@2.90.0':
     resolution: {integrity: sha512-8ARdENN8KBZI9LvI0oeocePUqzzKP233PfAp2R6cgz5FsWe6ROVJ4XcwL4VBy4wxUhlJu5ll9P+L6OfpGc5Dsw==}
+
+  '@osdk/foundry.ontologies@2.93.0':
+    resolution: {integrity: sha512-7N2IsZ9hYal0I4iZZqEXfCRXRLWyzU11TY9W0p8s6xSnp6TXr7KYyfU55z/35KAkmblwHNWt93Hh57LiPa16Og==}
 
   '@osdk/foundry.sqlqueries@2.90.0':
     resolution: {integrity: sha512-VfqJl33QAu5nlcIYyQ7heANVGSo9i1eyp1r4WI+d0c1On3hEWVrdIvuT0Wy0Pr9tXRPR5IfuHNs0s53EeBLdUQ==}
@@ -2156,6 +2177,13 @@ snapshots:
       '@osdk/shared.client2': 1.0.0
       '@osdk/shared.net.platformapi': 1.9.0
 
+  '@osdk/foundry.core@2.93.0':
+    dependencies:
+      '@osdk/foundry.geo': 2.93.0
+      '@osdk/shared.client': 1.0.1
+      '@osdk/shared.client2': 1.0.0
+      '@osdk/shared.net.platformapi': 1.9.0
+
   '@osdk/foundry.datahealth@2.87.0':
     dependencies:
       '@osdk/foundry.core': 2.87.0
@@ -2166,6 +2194,13 @@ snapshots:
   '@osdk/foundry.datahealth@2.90.0':
     dependencies:
       '@osdk/foundry.core': 2.90.0
+      '@osdk/shared.client': 1.0.1
+      '@osdk/shared.client2': 1.0.0
+      '@osdk/shared.net.platformapi': 1.9.0
+
+  '@osdk/foundry.datahealth@2.93.0':
+    dependencies:
+      '@osdk/foundry.core': 2.93.0
       '@osdk/shared.client': 1.0.1
       '@osdk/shared.client2': 1.0.0
       '@osdk/shared.net.platformapi': 1.9.0
@@ -2188,6 +2223,15 @@ snapshots:
       '@osdk/shared.client2': 1.0.0
       '@osdk/shared.net.platformapi': 1.9.0
 
+  '@osdk/foundry.datasets@2.93.0':
+    dependencies:
+      '@osdk/foundry.core': 2.93.0
+      '@osdk/foundry.datahealth': 2.93.0
+      '@osdk/foundry.filesystem': 2.93.0
+      '@osdk/shared.client': 1.0.1
+      '@osdk/shared.client2': 1.0.0
+      '@osdk/shared.net.platformapi': 1.9.0
+
   '@osdk/foundry.filesystem@2.87.0':
     dependencies:
       '@osdk/foundry.core': 2.87.0
@@ -2198,6 +2242,13 @@ snapshots:
   '@osdk/foundry.filesystem@2.90.0':
     dependencies:
       '@osdk/foundry.core': 2.90.0
+      '@osdk/shared.client': 1.0.1
+      '@osdk/shared.client2': 1.0.0
+      '@osdk/shared.net.platformapi': 1.9.0
+
+  '@osdk/foundry.filesystem@2.93.0':
+    dependencies:
+      '@osdk/foundry.core': 2.93.0
       '@osdk/shared.client': 1.0.1
       '@osdk/shared.client2': 1.0.0
       '@osdk/shared.net.platformapi': 1.9.0
@@ -2225,6 +2276,12 @@ snapshots:
       '@osdk/shared.net.platformapi': 1.9.0
 
   '@osdk/foundry.geo@2.90.0':
+    dependencies:
+      '@osdk/shared.client': 1.0.1
+      '@osdk/shared.client2': 1.0.0
+      '@osdk/shared.net.platformapi': 1.9.0
+
+  '@osdk/foundry.geo@2.93.0':
     dependencies:
       '@osdk/shared.client': 1.0.1
       '@osdk/shared.client2': 1.0.0
@@ -2258,6 +2315,15 @@ snapshots:
       '@osdk/foundry.core': 2.90.0
       '@osdk/foundry.datasets': 2.90.0
       '@osdk/foundry.geo': 2.90.0
+      '@osdk/shared.client': 1.0.1
+      '@osdk/shared.client2': 1.0.0
+      '@osdk/shared.net.platformapi': 1.9.0
+
+  '@osdk/foundry.ontologies@2.93.0':
+    dependencies:
+      '@osdk/foundry.core': 2.93.0
+      '@osdk/foundry.datasets': 2.93.0
+      '@osdk/foundry.geo': 2.93.0
       '@osdk/shared.client': 1.0.1
       '@osdk/shared.client2': 1.0.0
       '@osdk/shared.net.platformapi': 1.9.0

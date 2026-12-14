@@ -21,6 +21,15 @@ export async function actionKeyFor(
   return { key, digest: Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('') };
 }
 
+// Literal errorDescription fields from Palantir @osdk/foundry.ontologies 2.93.0
+// (Apache-2.0), v2/_errors.d.ts. Keep them identical for typed error consumers.
+export function actionConflictDescription(errorName: string): string | undefined {
+  switch (errorName) {
+    case 'ApplyActionAlreadyStarted': return "An earlier request with the same idempotencyKey is still being processed, so the action was not applied again. Retry later with the same key to learn whether the earlier request succeeded.";
+    case 'ApplyActionAlreadyCompleted': return "An earlier request with the same idempotencyKey already succeeded, so the action was not applied again. actionRid is the operationId of the earlier request.";
+  }
+}
+
 export function duplicateAction(key: string, id: string, completed: boolean): StoreError {
   return new StoreError(409, 'CONFLICT', completed ? 'ApplyActionAlreadyCompleted' : 'ApplyActionAlreadyStarted',
     { idempotencyKey: key, actionRid: id });
