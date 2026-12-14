@@ -44,6 +44,7 @@ import { ACTION_RUN_MS } from './action-receipts.mts';
 import { MEDIA_ITEM_ROUTE, MEDIA_PROPERTY_ROUTE, mediaItemResponse, readMediaProperty, requireMediaItem, type MediaRecords } from './media-read.mts';
 import { agentDefinitionVersionRoute } from './foundry-agent-definitions.mts';
 import { agentSessionRoute } from './foundry-agent-sessions.mts';
+import type { LocalMedia } from './local-media.mts';
 import { localAgents, type LocalAgents } from './local-agents.mts';
 import { HISTORY_ROUTE, localHistory, readEditHistory } from './edit-history.mts';
 import { actionEdits, actionRequest, actionTypeRid, editsResponse, linkTypeMappings, validateAction, type ActionArguments } from './actions.mts';
@@ -145,6 +146,8 @@ export interface OsdkServerOptions {
   initialGraph?: { modelId: string; rows: Rows; links: LinkPair[] };
   /** Verified series catalogs keyed by model ID, scoped to the rows served by this instance. */
   mediaItems?: MediaRecords;
+  /** The configured principal is bound to one full server with one mounted ontology. */
+  media?: LocalMedia;
   /** Separate, explicit grant for set-wide access to the single mounted public CAR. */
   directMediaSetRids?: ReadonlySet<string>;
   timeSeriesByModel?: ReadonlyMap<string, ReadonlyMap<string, PublishedSeries>>;
@@ -275,6 +278,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
     stores.set(model.id, store);
   }
+  if (options.media && (options.profile === 'resident' || stores.size !== 1)) throw new Error('Media needs one full ontology');
+  const media = options.media && (await import('./local-media.mts')).localMedia(options.media,
+    stores.values().next().value!, options.mediaItems, options.directMediaSetRids);
   const temporary = new Map<string, { store: OntologyStore | StagedOntologyTransaction; definition: Json; expiresAt: number }>();
   const snapshotPages = localSnapshotPages();
   const sqlFunctionsMap = new Map<string, Json>();
@@ -790,11 +796,15 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       if (!agents || execution) throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
       return [200, await agents(request, url, agentVersion, agentSession) as Json];
     }
+    if (media && !execution && parts[0] === 'mediasets') {
+      const result = await media.route(request, url);
+      if (result) return [result.status, result];
+    }
     const mediaItem = MEDIA_ITEM_ROUTE.exec(url.pathname);
     const mediaProperty = MEDIA_PROPERTY_ROUTE.exec(url.pathname);
     function mediaRequest(property: boolean) {
       if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
-      if (!options.initialGraph || execution || options.profile === 'resident') throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
+      if ((!options.initialGraph && !media) || execution || options.profile === 'resident') throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
       if (request.headers.readtoken !== undefined) throw new HttpError(403, 'PERMISSION_DENIED', 'PermissionDenied');
       const allowed = ['sdkPackageRid', 'sdkVersion', 'preview', ...(property ? ['branch', 'scenarioRid'] : [])];
       for (const [name, value] of url.searchParams) {
@@ -813,8 +823,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
     if (mediaItem) {
       const input = mediaRequest(false);
-      if (!options.directMediaSetRids?.has(parts[1])) throw new HttpError(403, 'PERMISSION_DENIED', 'PermissionDenied');
-      const item = requireMediaItem(options.mediaItems, mediaItem.slice(1, 3));
+      if (!media && !options.directMediaSetRids?.has(parts[1])) throw new HttpError(403, 'PERMISSION_DENIED', 'PermissionDenied');
+      const item = media ? await media.direct(mediaItem.slice(1, 3)) : requireMediaItem(options.mediaItems, mediaItem.slice(1, 3));
       const response = await mediaItemResponse(item, mediaItem[3], input);
       return [response.status, response];
     }
@@ -1443,8 +1453,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const type = typeIn(view, store, a);
       if (mediaProperty) {
         const input = mediaRequest(true);
-        if (store.model.id !== options.initialGraph?.modelId) throw new HttpError(404, 'NOT_FOUND', 'MediaItemNotFound');
-        const response = await readMediaProperty(readContext().store, options.mediaItems, mediaProperty, input);
+        if (media && !media.canReadProperty) throw new HttpError(403, 'PERMISSION_DENIED', 'PermissionDenied');
+        if (!media && store.model.id !== options.initialGraph?.modelId) throw new HttpError(404, 'NOT_FOUND', 'MediaItemNotFound');
+        const response = await readMediaProperty(readContext().store, options.mediaItems, mediaProperty, input, media?.linked);
         return [response.status, response];
       }
       if (timeSeries) {
@@ -1614,7 +1625,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const linkChanges: PairEdit[] = [];
       const foreignLinks: LinkEdit[] = [];
       const returnedLinks = () => [...linkChanges.map(edit => wirePair(model, edit)), ...foreignLinks];
-      const executeActions = (requests: ActionArguments[], validateOnly = false, operationId?: string) => {
+      const executeActions = async (requests: ActionArguments[], validateOnly = false, operationId?: string) => {
+        let checkingMedia = !!media;
+        let checkMedia: ((name: string, properties: Row) => void) | undefined;
         const plan: GraphPlan = function* (read) {
           const existingRids = new Set<string>();
           for (const args of requests) {
@@ -1646,10 +1659,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
               if (execution) allowStagedObject(execution.binding, edit.objectType);
               const type = store.type(edit.objectType);
               const properties = edit.type === 'addObject' ? edit.row : edit.type === 'modifyObject' ? edit.values : {};
+              checkMedia?.(edit.objectType, properties);
               for (const rid of rowAttachmentRids(type, properties)) {
                 if (!canReadAttachment(rid)) throw attachmentMissing(rid);
               }
-              if (!execution && !validateOnly && attachments.size && edit.type !== 'addObject') {
+              if (!checkingMedia && !execution && !validateOnly && attachments.size && edit.type !== 'addObject') {
                 const before = store.get(edit.objectType, edit.primaryKey);
                 if (before) for (const rid of rowAttachmentRids(type, before)) existingRids.add(rid);
               }
@@ -1660,6 +1674,17 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           // fails, their existing object references still govern access.
           if (existingRids.size) attachments.markLinked(existingRids);
         };
+        if (media) {
+          const current = store, version = store.version;
+          const preview = store.commit(plan, { validateOnly: true });
+          foreignLinks.length = 0;
+          checkMedia = await media.authorize(current, preview);
+          refreshScope();
+          if (current !== store || current.version !== version || (scenario && scenario.store !== current)) {
+            throw new HttpError(409, 'CONFLICT', 'OntologyTransactionConflict');
+          }
+          checkingMedia = false;
+        }
         if (transaction && !validateOnly) return transaction.stage(plan, linkChanges);
         return scenario && !validateOnly ? scenarios.commit(scenario, plan, linkChanges, claim, actor) : store.commit(plan, { validateOnly, operationId, claim, linkChanges, actor });
       };
@@ -1674,7 +1699,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         }
         if (validation.result === 'INVALID') return [200, { validation }];
         if (body.options?.mode === 'VALIDATE_ONLY') {
-          if (action.rules.some(rule => isInterfaceLinkRule(rule) || rule.type === 'applyScenario' || rule.type === 'addLink' || rule.type === 'deleteLink')) executeActions([checked], true);
+          if (media || action.rules.some(rule => isInterfaceLinkRule(rule) || rule.type === 'applyScenario' || rule.type === 'addLink' || rule.type === 'deleteLink')) await executeActions([checked], true);
           return [200, { validation }];
         }
         if (staged) {
@@ -1694,7 +1719,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             for (const [rid, entry] of temporary) if (entry.store === run) temporary.delete(rid);
           }
         }
-        const changes = executeActions([checked], false, operationId);
+        const changes = await executeActions([checked], false, operationId);
         const edits = editsResponse(model, changes, body.options?.returnEdits, returnedLinks());
         return [200, { validation, ...(edits ? { edits } : {}) }];
       };
@@ -1738,7 +1763,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         if (validation.result === 'INVALID') throw new HttpError(400, 'INVALID_ARGUMENT', 'ActionValidationFailed', { actionType: a, requestIndex: index, validation });
         return checked;
       });
-      const changes = executeActions(validated);
+      const changes = await executeActions(validated);
       const edits = editsResponse(model, changes, body.options?.returnEdits, returnedLinks());
       return [200, edits ? { edits } : {}];
     }
@@ -1787,8 +1812,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         const headers: Record<string, string> = {
           ...cors,
           vary: 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
-          'access-control-allow-methods': developer ? websiteMethod(developer.kind) : lookup ? 'GET' : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS,
-          'access-control-allow-headers': options.initialGraph && (MEDIA_ITEM_ROUTE.test(url.pathname) || MEDIA_PROPERTY_ROUTE.test(url.pathname))
+          'access-control-allow-methods': media && url.pathname === '/api/v2/mediasets/media/upload' ? 'PUT' : developer ? websiteMethod(developer.kind) : lookup ? 'GET' : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS,
+          'access-control-allow-headers': (options.initialGraph || media) && (MEDIA_ITEM_ROUTE.test(url.pathname) || MEDIA_PROPERTY_ROUTE.test(url.pathname))
             ? CORS_ALLOW_HEADERS + ', Range, If-Range' : CORS_ALLOW_HEADERS,
           'access-control-max-age': '600',
           'cache-control': 'no-store',

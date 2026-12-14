@@ -13,6 +13,10 @@
   "files": [
     "bin",
     "src",
+    "worker/src/foundry-media-*.mts",
+    "worker/src/foundry-media-*.d.ts",
+    "worker/src/foundry-r2-envelope.mts",
+    "worker/src/foundry-sealed-envelope.mts",
     "node-subscriptions.js",
     "node-bulk-links.js",
     "bulk-links-plugin.js",
