@@ -84,9 +84,9 @@ import { isTemporaryObjectSetRid, TEMPORARY_OBJECT_SET_RID_PREFIX, validateTempo
 import { pageRequestKey, projectSnapshotRows, readSnapshotPage, staleSnapshot, wantsSnapshotPage } from '../../src/osdk/object-set-snapshot.mts';
 import { admitWriteBytes, admitWriteRequest } from './write-limits.mts';
 import { readSnapshotObjectSet, snapshotLinkCatalog, snapshotModel } from './foundry-snapshot-object-sets.mts';
-import { ATTACHMENT_PROPERTY_ROUTE, ATTACHMENT_ROUTE, ATTACHMENT_UPLOAD_ROUTE, attachmentMetadata, canUseAttachment, readAttachmentByRid, readAttachmentProperty } from './foundry-attachments.mts';
+import { ATTACHMENT_PROPERTY_ROUTE, ATTACHMENT_ROUTE, attachmentUploadRoute, attachmentMetadata, hasAttachmentReference, canUseAttachment, readAttachmentByRid, readAttachmentProperty } from './foundry-attachments.mts';
 import { isPrivateAttachmentRid, workerPrivateAttachments } from './foundry-private-attachments.mts';
-import { rowAttachmentRids } from '../../src/osdk/attachment-values.mts';
+import { isAttachmentRid, rowAttachmentRids } from '../../src/osdk/attachment-values.mts';
 import { FOUNDRY_MEDIA_SETS, MEDIA_ITEM_ROUTE, MEDIA_PROPERTY_ROUTE, MEDIA_SET_READ_SCOPE, mediaItemResponse, mediaPathSegments, readMediaProperty, requireMediaItem } from './foundry-media.mts';
 import { MEDIA_TRANSFORM_SCOPE, mediaTransformRoute, serveMediaTransform } from './foundry-media-transforms.mts';
 import { TIME_SERIES_ROUTE, readTimeSeries } from '../../src/osdk/time-series-reads.mts';
@@ -217,7 +217,8 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     if (url.pathname === MEDIA_UPLOAD_ROUTE) {
       return error(403, 'PERMISSION_DENIED', 'BrowserMediaUploadNotAllowed', headers);
     }
-    if (url.pathname === ATTACHMENT_UPLOAD_ROUTE && request.method === 'POST') {
+    if (attachmentUploadRoute(url.pathname) && (request.method === 'POST' ||
+        (request.method === 'OPTIONS' && request.headers.get('access-control-request-method') === 'POST'))) {
       return error(403, 'PERMISSION_DENIED', 'BrowserAttachmentUploadNotAllowed', headers);
     }
     if (request.method === 'PUT' && MAIN_PUBLICATION.test(url.pathname)) {
@@ -332,7 +333,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const androidOntology = androidOntologyPath(url.pathname);
   const detail = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)$/.exec(url.pathname);
   const objects = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot(?:\/([a-z0-9]+))?$/.exec(url.pathname);
-  const attachmentUpload = url.pathname === ATTACHMENT_UPLOAD_ROUTE;
+  const attachmentUpload = attachmentUploadRoute(url.pathname);
   const attachment = !attachmentUpload && ATTACHMENT_ROUTE.exec(url.pathname);
   const attachmentProperty = ATTACHMENT_PROPERTY_ROUTE.exec(url.pathname);
   const mediaProperty = MEDIA_PROPERTY_ROUTE.exec(url.pathname);
@@ -782,7 +783,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   };
   const publicationConfig = env;
   const uploads = workerPrivateAttachments(openStore, env.FOUNDRY_ATTACHMENT_KEY, readCapped, ontology.rid,
-    { subject: claims.sub, clientId: typeof claims.client_id === 'string' ? claims.client_id : undefined }, now);
+    { subject: claims.sub, clientId: typeof claims.client_id === 'string' ? claims.client_id : undefined }, now,
+    env.FOUNDRY_SCENARIO_REVISIONS);
   if (attachmentUpload) {
     const filename = url.searchParams.get('filename');
     if (!supportsReadQuery(url, ['filename'])) return unsupportedQuery();
@@ -790,10 +792,25 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     const limited = await admitWriteRequest(request, env);
     if (limited) return error(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'AttachmentUploadLimited', limited[2]);
     try {
+      let requestedRid: string | undefined;
+      if (attachmentUpload.segment !== undefined) {
+        try { requestedRid = decodeURIComponent(attachmentUpload.segment); }
+        catch { throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPath'); }
+        if (!isAttachmentRid(requestedRid)) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidAttachmentRid');
+        const publication = await loadPublicationScope(env, mainRevisionName(ontology.rid));
+        if (publication.FOUNDRY_SNAPSHOT_CID) {
+          const scope = await publishedCarScope(publication, undefined, loadSnapshot, ontology);
+          requireUnrestrictedSnapshot(scope.snapshot);
+          if (scope.snapshot.attachments?.has(requestedRid)
+              || hasAttachmentReference(carView(ontology, scope).context.store, requestedRid)) {
+            throw new StoreError(404, 'NOT_FOUND', 'AttachmentRidAlreadyExists', { attachmentRid: requestedRid });
+          }
+        }
+      }
       const file = await uploads.upload(request, filename, async size => {
         const limited = await admitWriteBytes(request, env, size);
         if (limited) throw new StoreError(429, 'RESOURCE_EXHAUSTED', 'AttachmentUploadLimited');
-      });
+      }, requestedRid);
       return reply(attachmentMetadata(file));
     } catch (failure) {
       if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
@@ -1515,7 +1532,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
             for (const change of changes.changes) {
               if (!change.after) continue;
               for (const file of rowAttachmentRids(base.store.type(change.objectType), change.after)) {
-                if (isPrivateAttachmentRid(file) && await uploads.get(file)) sourceAttachments.add(file);
+                if (!source.snapshot.attachments?.has(file) && isPrivateAttachmentRid(file) && await uploads.get(file)) sourceAttachments.add(file);
               }
               for (const reference of rowMediaReferences(base.store.type(change.objectType), change.after)) {
                 if (mediaUploads.ownsReference(reference) && await mediaUploads.fromReference(reference)) {

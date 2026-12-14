@@ -49,6 +49,21 @@ export class FoundryScenarioRevision extends DurableObject {
 
   get #storage() { return this.ctx.storage; }
 
+  // Dedicated attachment names share this coordinator class. Only an opaque
+  // storage ID is published after every encrypted chunk and manifest is durable.
+  async attachmentStorageId(): Promise<string | null> {
+    return (await this.#storage.get<string>('attachment-id')) ?? null;
+  }
+
+  async publishAttachment(id: string): Promise<boolean> {
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) throw new Error('Invalid attachment storage ID');
+    return this.#storage.transaction(async txn => {
+      if (await txn.get('attachment-id') !== undefined) return false;
+      await txn.put('attachment-id', id);
+      return true;
+    });
+  }
+
   async getRevision(): Promise<ScenarioRevision | null> {
     return (await this.#storage.get(revisionKey)) ?? null;
   }

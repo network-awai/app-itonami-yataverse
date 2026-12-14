@@ -8,6 +8,13 @@ type AttachmentRecords = Map<string, CarAttachment>;
 type Attachment = CarAttachment | PrivateAttachment;
 
 export const ATTACHMENT_UPLOAD_ROUTE = '/api/v2/ontologies/attachments/upload';
+export function attachmentUploadRoute(path: string) {
+  if (path === ATTACHMENT_UPLOAD_ROUTE) return { segment: undefined };
+  if (!path.startsWith(ATTACHMENT_UPLOAD_ROUTE + '/')) return undefined;
+  const segment = path.slice(ATTACHMENT_UPLOAD_ROUTE.length + 1);
+  if (!segment.includes('/')) return { segment };
+}
+
 export const ATTACHMENT_ROUTE = /^\/api\/v2\/ontologies\/attachments\/([^/]+)(?:\/(content))?$/;
 export const ATTACHMENT_PROPERTY_ROUTE = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/([^/]+)\/attachments\/([^/]+)(?:\/([^/]+))?(?:\/(content))?$/;
 

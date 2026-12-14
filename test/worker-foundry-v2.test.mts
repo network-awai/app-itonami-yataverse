@@ -553,6 +553,24 @@ test('Worker attachment upload enforces staging expiry, size, budget and encrypt
   assert.equal((await dispatch(attachment)).status, 404);
   assert.equal((await dispatch(attachment + '/content')).status, 404);
 
+  const supplied = 'ri.attachments.main.attachment.aac258aa-b95c-43a0-a5fc-fd7036162364';
+  let committed: string | null = null;
+  const indexed = { ...bindings, FOUNDRY_SCENARIO_REVISIONS: { getByName: () => ({
+    attachmentStorageId: async () => committed,
+    publishAttachment: async (id: string) => { if (committed !== null) return false; committed = id; return true; },
+  }) } };
+  const assign = (options = indexed) => dispatch('upload/' + supplied + '?filename=assigned.bin', owner,
+    { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: 'assigned' }, options);
+  assert.equal((await dispatch('upload/' + supplied + '?filename=offline.bin', owner, { method: 'POST', body: 'zero' })).status, 503);
+  assert.equal((await assign({ ...indexed, WRITE_MIB_LIMITER: { limit: async () => ({ success: false }) } })).status, 429);
+  assert.equal(committed, null);
+  assert.equal((await assign()).status, 200);
+  assert.equal((await dispatch(supplied, other, {}, indexed)).status, 404);
+  assert.equal(await (await dispatch(supplied + '/content', owner, {}, indexed)).text(), 'assigned');
+  elapsed += 3_600_000;
+  assert.equal((await dispatch(supplied, owner, {}, indexed)).status, 404);
+  assert.equal((await (await assign()).json()).errorName, 'AttachmentRidAlreadyExists');
+
   const existing = new Set(store.objects.keys());
   let allowedMiB = 8;
   const partial = await dispatch('upload?filename=partial.bin', owner, {

@@ -29,6 +29,7 @@ import { assertObjectRefresh, objectIds } from '../../test/foundry/object-refres
 import { assertUnsupportedSubscription } from '../../test/foundry/subscription-traversal.mts';
 import { watchLinks } from '../../test/foundry/watch-links.mts';
 import { branchClientArgs } from '../../src/osdk/branch-transport.mts';
+import { assignFile, checkAssignedFile, checkAssignedUploads } from '../../test/foundry/attachment-rid.mts';
 import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { createAndFetchTempObjectSetRid, createMediaFromReference, hydrateObjectSetFromRid } from '@osdk/client/internal';
 import { Actions as KeyedActions } from 'osdk-ontologies-293';
@@ -5244,6 +5245,26 @@ test('official SDK uploads private attachments through Worker Actions and reopen
   const rawAction = (path, body, credential = writer) => raw(path, credential, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
   });
+  const assignedClient = (credential: string) => createPlatformClient(base, async () => credential, undefined,
+    (input, init) => mf.dispatchFetch(input, init));
+  const assigned = await checkAssignedUploads(assignedClient(writer));
+  const assignedPath = attachments + 'upload/' + assigned.rid + '?filename=attempt.bin';
+  await assert.rejects(assignFile(assignedClient(reader), assigned.rid, bytes, 'denied.bin'), { statusCode: 403 });
+  await assert.rejects(assignFile(assignedClient(writer), pendingRid, bytes, 'duplicate.bin'),
+    { statusCode: 404, errorName: 'AttachmentRidAlreadyExists' });
+  for (const method of ['POST', 'OPTIONS']) {
+    assert.equal((await raw(assignedPath, writer, {
+      method, headers: { origin: 'http://localhost:3000', 'access-control-request-method': 'POST' },
+    })).status, 403);
+  }
+  assert.equal((await raw(attachments + assigned.rid, reader)).status, 404);
+  assert.equal((await raw(attachments + assigned.rid, scenarioWriter)).status, 404);
+  const invalidGrant = await rawAction(action + '/apply?scenarioRid=' + (await createScenario(sdk(scenarioWriter))).getScenarioReference(),
+    { parameters: { id: 'foreign-assigned', document: assigned.rid } }, scenarioWriter);
+  assert.equal((await invalidGrant.json()).validation.result, 'INVALID');
+  const attach = await rawAction(action + '/apply', { parameters: { id: 'assigned', document: assigned.rid } });
+  assert.equal(attach.status, 200);
+  await checkAssignedFile(assignedClient(reader), assigned.rid, assigned.bytes, assigned.filename);
   const missing = 'ri.attachments.main.attachment.upload-' + randomUUID();
   const rejected = await rawAction(action + '/applyBatch', { requests: [
     { parameters: { id: 'aborted', document: pendingRid } }, { parameters: { id: 'missing', document: missing } },
@@ -5265,6 +5286,9 @@ test('official SDK uploads private attachments through Worker Actions and reopen
 
   await mf.dispose();
   ({ mf } = await start(config, b2, directory));
+  await checkAssignedFile(assignedClient(reader), assigned.rid, assigned.bytes, assigned.filename);
+  await assert.rejects(assignFile(assignedClient(writer), assigned.rid, bytes, 'after-restart.bin'),
+    { statusCode: 404, errorName: 'AttachmentRidAlreadyExists' });
   const persisted = await sdk(reader)(item).fetchOne('uploaded');
   assert.equal((await persisted.document.fetchMetadata()).filename, '報告.pdf');
   assert.deepEqual(new Uint8Array(await (await persisted.document.fetchContents()).arrayBuffer()), large);
@@ -5335,6 +5359,10 @@ test('official SDK reads single and multiple CAR attachments through the Worker'
   const dispatch = (input, init) => mf.dispatchFetch(input, init);
   const sdk = (token: string, branch?: string) => createClient(host, ontology, async () => token,
     { UNSTABLE_DO_NOT_USE_BRANCH: branch }, dispatch);
+  for (const record of [primary, unreferenced]) {
+    await assert.rejects(assignFile(createPlatformClient(host, async () => write, undefined, dispatch),
+      record.rid, Uint8Array.of(0), 'overwrite.bin'), { statusCode: 404, errorName: 'AttachmentRidAlreadyExists' });
+  }
   const doc = await sdk(read)(item).fetchOne(key);
   assert.equal(doc.label, 'Main');
   assert.equal(doc.document.rid, primary.rid);

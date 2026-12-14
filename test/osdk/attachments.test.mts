@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { createAttachmentUpload, createClient, createScenario } from '@osdk/client';
+import { assignFile, checkAssignedFile, checkAssignedUploads } from '../foundry/attachment-rid.mts';
+import { createAttachmentUpload, createClient, createPlatformClient, createScenario } from '@osdk/client';
 import { attachmentCardinality } from '../../src/osdk/attachment-values.mts';
 import { ATTACHMENT_BACKUP_FORMAT, BACKUP_FORMAT, backupStores, restoreStores, verifyBackup } from '../../src/osdk/backup.mts';
 import { localAttachmentDirectory } from '../../src/osdk/local-attachments.mts';
@@ -51,6 +52,31 @@ function attachmentModel() {
   };
   return model;
 }
+
+test('official uploadWithRid creates one immutable file across competing writes and restarts', async t => {
+  const parent = fileURLToPath(new URL('../../.agent-output/', import.meta.url));
+  mkdirSync(parent, { recursive: true });
+  const dataDir = mkdtempSync(path.join(parent, 'assigned-attachments-'));
+  const model = attachmentModel();
+  const open = () => startOsdkServer({ models: [model], token, dataDir, seed: false });
+  let token = randomBytes(32).toString('base64url');
+  let server = await open();
+  t.after(async () => { await server.close(); rmSync(dataDir, { recursive: true, force: true }); });
+  const platform = () => createPlatformClient(server.url, async () => token);
+  const { rid, bytes, filename, empty } = await checkAssignedUploads(platform());
+  const response = await fetch(new URL(api + model.rid + '/actions/' + create.apiName + '/apply', server.url), {
+    method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify({ parameters: { itemId: 'assigned', label: 'assigned', weight: 1, document: rid } }),
+  });
+  assert.equal(response.status, 200);
+  await server.close();
+  token = randomBytes(32).toString('base64url');
+  server = await open();
+  await assert.rejects(assignFile(platform(), rid, new Uint8Array(), 'other.bin'), { errorName: 'AttachmentRidAlreadyExists' });
+  await checkAssignedFile(platform(), rid, bytes, filename);
+  const staged = await fetch(new URL(api + 'attachments/' + empty, server.url), { headers: { authorization: 'Bearer ' + token } });
+  assert.equal(staged.status, 404);
+});
 
 test('official SDK uploads into Actions with local persistence and attachment access following the object', async t => {
   const parent = fileURLToPath(new URL('../../.agent-output/', import.meta.url));

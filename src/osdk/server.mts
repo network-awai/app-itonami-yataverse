@@ -1041,8 +1041,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (parts[0] !== 'ontologies') throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
     if (parts[1] === 'attachments') {
       const [, , rid, suffix] = parts;
-      const upload = rid === 'upload' && parts.length === 3;
+      const upload = rid === 'upload' && (parts.length === 3 || parts.length === 4);
+      const assigned = upload && parts.length === 4;
       const allowed = new Set(upload ? ['filename', 'sdkPackageRid', 'sdkVersion'] : ['sdkPackageRid', 'sdkVersion']);
+      if (assigned && url.searchParams.get('preview') === 'true') allowed.add('preview');
       if ([...url.searchParams].some(([name, value]) => !allowed.has(name) || !value || url.searchParams.getAll(name).length !== 1)) {
         throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
       }
@@ -1054,7 +1056,16 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         }
         sweepAttachments();
         const file = await attachments.upload(filename, request.headers['content-type'],
-          request.iterator({ destroyOnReturn: false }), attachmentOwner, Date.now);
+          request.iterator({ destroyOnReturn: false }), attachmentOwner, Date.now, assigned ? suffix : undefined,
+          assigned ? candidate => {
+            for (const reference of attachmentRids(false)) if (reference === candidate) return true;
+            if (options.dataDir) {
+              for (const reference of inactiveAttachmentReferences(options.dataDir, new Set(stores.keys()), Date.now())) {
+                if (reference === candidate) return true;
+              }
+            }
+            return false;
+          } : undefined);
         return [200, localAttachmentMetadata(file)];
       }
       if (method === 'GET' && rid && (parts.length === 3 || (parts.length === 4 && suffix === 'content'))) {
