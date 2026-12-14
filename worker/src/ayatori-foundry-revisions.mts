@@ -22,8 +22,8 @@ import {
   FOUNDRY_SCENARIO_REVISION_SCHEMA,
   FOUNDRY_SCENARIO_SCOPE_HEAD_SCHEMA,
   assertAyatoriHeadCasCapable,
-  createR2HeadCas,
-  createR2IpldBlockStore,
+  createB2HeadCas,
+  createB2IpldBlockStore,
   createVerifiedBlockStore,
   encodeDatasetBranchHeadBlock,
   encodeDatasetSchemaVersionBlock,
@@ -37,6 +37,11 @@ import {
   getVerifiedFoundryNode,
   materializeFoundryDatoms,
   type AyatoriHeadCasPort,
+  type B2S3GetObjectResult,
+  type B2S3HeadObjectResult,
+  type B2S3ObjectStore,
+  type B2S3PutObjectOptions,
+  type B2S3PutObjectResult,
   type DatomVisibleFn,
   type FoundryActionReceiptValue,
   type FoundryActionReservationValue,
@@ -51,9 +56,8 @@ import {
   type HeadCasRecord,
   type IpldBlockStore,
   type MaterializeFoundryResult,
-  type R2BlockBucket,
-  type R2ConditionalBucket,
 } from '../../src/ayatori-foundry/index.mts';
+import { regionFromEndpoint, sha256Hex, signV4 } from './sigv4.mts';
 import {
   mergeDatasetOpsMetadata,
   validateDatasetOpsMetadata,
@@ -2059,16 +2063,43 @@ export function createAyatoriWorkerDatasetRevisions(
   return buildDatasetRevisionsInternal(options, true) as AyatoriWorkerDatasetRevisions;
 }
 
-// ── Worker Env Resolver (Zero-DO IPLD × Ayatori Primary Path) ────────────────
+// ── Worker Env Resolver (Zero-DO IPLD × Ayatori over Backblaze B2) ───────────
 
-export type AyatoriR2CoordinatorBucket = R2ConditionalBucket & R2BlockBucket;
+const B2_EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+const B2_AYATORI_TIMEOUT_MS = 30_000;
+const DEFAULT_FETCH_IMPL: typeof fetch = (input, init) => fetch(input, init);
+
+export interface WorkerAyatoriB2Store {
+  getAyatoriObject(key: string): Promise<Response>;
+  headAyatoriObject?(key: string): Promise<Response>;
+  putAyatoriObject(
+    key: string,
+    bytes: Uint8Array,
+    options?: B2S3PutObjectOptions,
+  ): Promise<Response>;
+}
 
 export interface FoundryCoordinatorEnv {
   FOUNDRY_AYATORI_ZERO_DO?: string;
-  AYATORI_HEAD_CAS_BUCKET?: AyatoriR2CoordinatorBucket;
-  AYATORI_IPLD_BLOCK_BUCKET?: R2BlockBucket;
+  B2_ENDPOINT?: string;
+  B2_BUCKET?: string;
+  B2_KEY_ID?: string;
+  B2_APP_KEY?: string;
+  B2_PREFIX?: string;
+  B2_REGION?: string;
+  AYATORI_HEAD_CAS_PREFIX?: string;
+  AYATORI_IPLD_BLOCK_PREFIX?: string;
+  /** Optional test/harness-injected in-memory B2 store (zero external egress). */
+  AYATORI_B2_STORE?: B2S3ObjectStore;
   FOUNDRY_SCENARIO_REVISIONS?: unknown;
   FOUNDRY_DATASET_REVISIONS?: unknown;
+}
+
+export interface ResolveFoundryCoordinatorsOptions {
+  readonly now?: () => Date;
+  readonly fetchImpl?: typeof fetch;
+  readonly openStore?: () => WorkerAyatoriB2Store | null | undefined;
+  readonly b2Store?: B2S3ObjectStore;
 }
 
 export interface ResolvedFoundryCoordinators {
@@ -2077,10 +2108,153 @@ export interface ResolvedFoundryCoordinators {
   readonly datasetRevisions: unknown;
 }
 
+async function drainResponseBody(res: Response): Promise<void> {
+  try {
+    if (res.body) await res.body.cancel();
+  } catch {
+    // Ignore body cancellation errors on already-consumed/aborted responses.
+  }
+}
+
+/** Adapt Yataverse's existing `worker/src/index.mts` `b2(env, deps)` store to `B2S3ObjectStore`. */
+export function createB2S3ObjectStoreFromWorkerStore(store: WorkerAyatoriB2Store): B2S3ObjectStore {
+  return {
+    async getObject(key: string): Promise<B2S3GetObjectResult> {
+      const res = await store.getAyatoriObject(key);
+      const etag = res.headers.get('etag');
+      if (res.status >= 200 && res.status < 300) {
+        return { status: res.status, etag, bytes: new Uint8Array(await res.arrayBuffer()) };
+      }
+      await drainResponseBody(res);
+      return { status: res.status, etag, bytes: new Uint8Array(0) };
+    },
+    async headObject(key: string): Promise<B2S3HeadObjectResult> {
+      const res = store.headAyatoriObject
+        ? await store.headAyatoriObject(key)
+        : await store.getAyatoriObject(key);
+      const etag = res.headers.get('etag');
+      await drainResponseBody(res);
+      return { status: res.status, etag };
+    },
+    async putObject(
+      key: string,
+      body: Uint8Array,
+      options?: B2S3PutObjectOptions,
+    ): Promise<B2S3PutObjectResult> {
+      const res = await store.putAyatoriObject(key, body, options);
+      const etag = res.headers.get('etag');
+      await drainResponseBody(res);
+      return { status: res.status, etag };
+    },
+  };
+}
+
+/**
+ * Create a SigV4-signed Backblaze B2 S3-compatible object store directly from
+ * Yataverse's canonical `B2_*` environment variables (`B2_ENDPOINT`, `B2_BUCKET`,
+ * `B2_KEY_ID`, `B2_APP_KEY`, `B2_PREFIX`, `B2_REGION`). Returns `null` when
+ * configuration is incomplete or invalid (fail-closed).
+ */
+export function createB2S3ObjectStoreFromEnv(
+  env: FoundryCoordinatorEnv,
+  options: { readonly fetchImpl?: typeof fetch; readonly now?: () => Date } = {},
+): B2S3ObjectStore | null {
+  if (!env.B2_ENDPOINT || !env.B2_BUCKET || !env.B2_KEY_ID || !env.B2_APP_KEY) return null;
+  let endpoint: URL;
+  try {
+    endpoint = new URL(env.B2_ENDPOINT);
+  } catch {
+    return null;
+  }
+  if (endpoint.protocol !== 'https:' || endpoint.pathname !== '/') return null;
+  const region = env.B2_REGION || regionFromEndpoint(env.B2_ENDPOINT);
+  if (!region) return null;
+  const prefix = env.B2_PREFIX ?? 'ipld/';
+  const fetchImpl = options.fetchImpl ?? DEFAULT_FETCH_IMPL;
+  const now = options.now ?? (() => new Date());
+  const keyId = env.B2_KEY_ID;
+  const secret = env.B2_APP_KEY;
+  const bucket = env.B2_BUCKET;
+
+  const objectUrl = (key: string): string => new URL(`/${bucket}/${prefix}${key}`, endpoint).toString();
+
+  const call = (
+    method: 'GET' | 'HEAD' | 'PUT',
+    key: string,
+    opts: { body?: Uint8Array; payloadHash?: string; headers?: Record<string, string> } = {},
+  ): Promise<Response> => {
+    const url = objectUrl(key);
+    const signed = signV4({
+      method,
+      url,
+      headers: opts.headers ?? {},
+      payloadHash: opts.payloadHash ?? B2_EMPTY_SHA256,
+      keyId,
+      secret,
+      region,
+      now: now(),
+    });
+    return fetchImpl(url, {
+      method,
+      headers: signed,
+      body: opts.body as BodyInit | undefined,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(B2_AYATORI_TIMEOUT_MS),
+    });
+  };
+
+  return {
+    async getObject(key: string): Promise<B2S3GetObjectResult> {
+      const res = await call('GET', key);
+      const etag = res.headers.get('etag');
+      if (res.status >= 200 && res.status < 300) {
+        return { status: res.status, etag, bytes: new Uint8Array(await res.arrayBuffer()) };
+      }
+      await drainResponseBody(res);
+      return { status: res.status, etag, bytes: new Uint8Array(0) };
+    },
+    async headObject(key: string): Promise<B2S3HeadObjectResult> {
+      const res = await call('HEAD', key);
+      const etag = res.headers.get('etag');
+      await drainResponseBody(res);
+      return { status: res.status, etag };
+    },
+    async putObject(
+      key: string,
+      body: Uint8Array,
+      putOptions?: B2S3PutObjectOptions,
+    ): Promise<B2S3PutObjectResult> {
+      const headers: Record<string, string> = {
+        'content-type': putOptions?.contentType ?? 'application/octet-stream',
+      };
+      if (putOptions?.ifNoneMatch !== undefined) headers['if-none-match'] = putOptions.ifNoneMatch;
+      if (putOptions?.ifMatch !== undefined) headers['if-match'] = putOptions.ifMatch;
+      const res = await call('PUT', key, {
+        body,
+        payloadHash: sha256Hex(body),
+        headers,
+      });
+      const etag = res.headers.get('etag');
+      await drainResponseBody(res);
+      return { status: res.status, etag };
+    },
+  };
+}
+
+function normalizePrefix(prefix: string | undefined, fallback: string): string {
+  const raw = prefix?.trim();
+  if (!raw) return fallback;
+  return raw.endsWith('/') ? raw : `${raw}/`;
+}
+
 export function resolveFoundryCoordinators(
   env: FoundryCoordinatorEnv,
-  now: () => Date = () => new Date(),
+  optionsOrNow?: ResolveFoundryCoordinatorsOptions | (() => Date),
 ): ResolvedFoundryCoordinators {
+  const options: ResolveFoundryCoordinatorsOptions =
+    typeof optionsOrNow === 'function' ? { now: optionsOrNow } : (optionsOrNow ?? {});
+  const now = options.now ?? (() => new Date());
+
   if (env.FOUNDRY_AYATORI_ZERO_DO === 'false') {
     return {
       mode: 'legacy-do',
@@ -2088,25 +2262,41 @@ export function resolveFoundryCoordinators(
       datasetRevisions: env.FOUNDRY_DATASET_REVISIONS,
     };
   }
-  if (env.AYATORI_HEAD_CAS_BUCKET) {
-    const headBucket = env.AYATORI_HEAD_CAS_BUCKET;
-    const blockBucket = env.AYATORI_IPLD_BLOCK_BUCKET ?? headBucket;
-    const blockStore = createR2IpldBlockStore(blockBucket, { keyPrefix: 'foundry-ipld/' });
-    const scenarioHeadCas = createR2HeadCas(headBucket, { keyPrefix: 'foundry-heads/scenario/' });
-    const datasetHeadCas = createR2HeadCas(headBucket, { keyPrefix: 'foundry-heads/dataset/' });
+
+  const explicitStore = options.b2Store ?? env.AYATORI_B2_STORE;
+  const wantsZeroDo = env.FOUNDRY_AYATORI_ZERO_DO === 'true' || explicitStore !== undefined;
+
+  if (wantsZeroDo) {
+    let b2Store: B2S3ObjectStore | null = explicitStore ?? null;
+    if (!b2Store && options.openStore) {
+      const workerStore = options.openStore();
+      if (workerStore && typeof workerStore.getAyatoriObject === 'function' && typeof workerStore.putAyatoriObject === 'function') {
+        b2Store = createB2S3ObjectStoreFromWorkerStore(workerStore);
+      }
+    }
+    if (!b2Store) {
+      b2Store = createB2S3ObjectStoreFromEnv(env, { fetchImpl: options.fetchImpl, now });
+    }
+    if (!b2Store) {
+      return {
+        mode: 'ayatori-ipld-unconfigured',
+        scenarioRevisions: undefined,
+        datasetRevisions: undefined,
+      };
+    }
+
+    const blockPrefix = normalizePrefix(env.AYATORI_IPLD_BLOCK_PREFIX, 'foundry-ipld/');
+    const headBase = normalizePrefix(env.AYATORI_HEAD_CAS_PREFIX, 'foundry-heads/');
+    const blockStore = createB2IpldBlockStore(b2Store, { keyPrefix: blockPrefix });
+    const scenarioHeadCas = createB2HeadCas(b2Store, { keyPrefix: `${headBase}scenario/` });
+    const datasetHeadCas = createB2HeadCas(b2Store, { keyPrefix: `${headBase}dataset/` });
     return {
       mode: 'ayatori-ipld',
       scenarioRevisions: createAyatoriScenarioRevisions({ blockStore, headCas: scenarioHeadCas, now }),
       datasetRevisions: createAyatoriWorkerDatasetRevisions({ blockStore, headCas: datasetHeadCas, now }),
     };
   }
-  if (env.FOUNDRY_AYATORI_ZERO_DO === 'true') {
-    return {
-      mode: 'ayatori-ipld-unconfigured',
-      scenarioRevisions: undefined,
-      datasetRevisions: undefined,
-    };
-  }
+
   return {
     mode: 'legacy-do',
     scenarioRevisions: env.FOUNDRY_SCENARIO_REVISIONS,

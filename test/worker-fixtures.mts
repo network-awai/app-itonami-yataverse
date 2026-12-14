@@ -49,7 +49,16 @@ export function assertGatewayKeyIsEnough(u, method, headers = {}, prefix = '/buc
 
 /** In-memory B2 plus an optional fallback reader. `mode` injects faults. */
 export function fakeStore({ mode = 'ok', fallback = new Map() } = {}) {
-  const objects = new Map(); const log = [];
+  const objects = new Map(); const etags = new Map(); const log = [];
+  let etagSeq = 0;
+  const currentEtag = (key, bytes) => {
+    let tag = etags.get(key);
+    if (!tag) {
+      tag = `"b2-init-${sha(bytes).slice(0, 16)}"`;
+      etags.set(key, tag);
+    }
+    return tag;
+  };
   const fetchImpl = async (url, init = {}) => {
     const u = new URL(url); const method = init.method ?? 'GET';
     const range = init.headers?.range ?? init.headers?.Range ?? null;
@@ -62,16 +71,30 @@ export function fakeStore({ mode = 'ok', fallback = new Map() } = {}) {
         if (mode === 'put-fails') return new Response(null, { status: 500 });
         const body = Buffer.from(init.body);
         assert.equal(init.headers['x-amz-content-sha256'], sha(body));
-        objects.set(key, mode === 'corrupt-store' ? Buffer.from('tampered') : body);
-        return new Response(null, { status: 200 });
+        const ifNoneMatch = init.headers['if-none-match'] ?? init.headers['If-None-Match'];
+        const ifMatch = init.headers['if-match'] ?? init.headers['If-Match'];
+        const existing = objects.get(key);
+        if (ifNoneMatch === '*' && existing !== undefined) return new Response(null, { status: 412 });
+        if (ifNoneMatch && ifNoneMatch !== '*' && existing !== undefined && currentEtag(key, existing) === ifNoneMatch) {
+          return new Response(null, { status: 412 });
+        }
+        if (ifMatch !== undefined && (existing === undefined || currentEtag(key, existing) !== ifMatch)) {
+          return new Response(null, { status: 412 });
+        }
+        const stored = mode === 'corrupt-store' ? Buffer.from('tampered') : body;
+        const etag = `"b2-${++etagSeq}-${sha(stored).slice(0, 16)}"`;
+        objects.set(key, stored);
+        etags.set(key, etag);
+        return new Response(null, { status: 200, headers: { etag } });
       }
       const b = objects.get(key);
       if (method === 'HEAD') {
         return b
-          ? new Response(null, { status: 200, headers: { 'content-length': String(b.length), 'accept-ranges': 'bytes' } })
+          ? new Response(null, { status: 200, headers: { etag: currentEtag(key, b), 'content-length': String(b.length), 'accept-ranges': 'bytes' } })
           : new Response(null, { status: 404 });
       }
       if (!b) return new Response(null, { status: 404 });
+      const etag = currentEtag(key, b);
       if (range !== null) {
         const r = byteRange(range, b.length);
         if (r?.unsatisfiable) {
@@ -85,6 +108,7 @@ export function fakeStore({ mode = 'ok', fallback = new Map() } = {}) {
           return new Response(part, {
             status: 206,
             headers: {
+              etag,
               'content-range': `bytes ${r.start}-${r.end}/${b.length}`,
               'content-length': String(part.length),
               'accept-ranges': 'bytes',
@@ -92,7 +116,7 @@ export function fakeStore({ mode = 'ok', fallback = new Map() } = {}) {
           });
         }
       }
-      return new Response(b, { status: 200, headers: { 'content-length': String(b.length), 'accept-ranges': 'bytes' } });
+      return new Response(b, { status: 200, headers: { etag, 'content-length': String(b.length), 'accept-ranges': 'bytes' } });
     }
     if (u.host === 'ipfs.yataverse.com') {
       const cid = u.pathname.split('/').pop(); const b = fallback.get(cid);
@@ -100,7 +124,7 @@ export function fakeStore({ mode = 'ok', fallback = new Map() } = {}) {
     }
     throw new Error(`unexpected host ${u.host}`);
   };
-  return { objects, log, fetchImpl };
+  return { objects, etags, log, fetchImpl };
 }
 
 /**

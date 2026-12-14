@@ -11,9 +11,10 @@ Cloudflare Durable Objects (`FoundryScenarioRevision`, `FoundryDatasetRevision`)
 
 Key properties:
 1. **Zero Cloudflare Durable Objects**: Every revision, publication, transaction lifecycle step, branch head, and schema version is an immutable SHA-256 CIDv1 DAG-CBOR (`0x71`) block linked to its parent CID.
-2. **Strict Separation of Immutable Range Storage vs Mutable HeadCAS**:
-   - **Backblaze B2 (`b2-immutable-range`, `:immutable-range-only`)** archives immutable CARv2 (`0x0401` `MultihashIndexSorted`) commit-history packs and serves lazy HTTP Range reads without whole-file download. Because B2 S3 returns HTTP `501 NotImplemented` on `If-None-Match`, passing a B2 `:immutable-range-only` tier to a mutable HeadCAS coordinator **fails closed** with `SnapshotV2Error(':ayatori.foundry/head-cas-unsupported')` — never silently simulating CAS.
-   - **Mutable HeadCAS (`:conditional-cas`)** accepts only conditional CAS backends: Cloudflare R2 conditional `onlyIf: { etagDoesNotMatch / etagMatches }` (`createR2HeadCas`), Inga 2f+1 quorum CAS with verified transition receipts (`createIngaHeadCas`), or atomic in-memory CAS (`createInMemoryHeadCas`) for tests and local harnesses.
+2. **Unified Backblaze B2 S3-Compatible Storage Plane (Zero R2 / Zero DO)**:
+   - **Backblaze B2 Conditional HeadCAS (`b2-conditional-cas`, `:conditional-cas`)** stores mutable scope head pointers (`yataverse.foundry.head-pointer/v1`) via Yataverse's existing Backblaze B2 S3-compatible configuration (`B2_ENDPOINT`, `B2_BUCKET`, `B2_KEY_ID`, `B2_APP_KEY`, `B2_PREFIX`) using atomic HTTP conditional writes (`If-None-Match: "*"` on initial create, `If-Match: <etag>` on updates; `412 Precondition Failed` surfaces CAS conflict; `501 NotImplemented` fails closed with `:ayatori.foundry/head-cas-unsupported`).
+   - **Backblaze B2 IPLD Block Store (`createB2IpldBlockStore`) & Immutable CARv2 (`0x0401`) Archives** store content-addressed DAG-CBOR commit blocks and cold CARv2 history packs under `<B2_PREFIX>foundry-ipld/` and serve lazy HTTP Range reads without whole-file download. Passing an `:immutable-range-only` archive tier (e.g. `b2-immutable-range`) to a mutable HeadCAS coordinator still **fails closed** with `SnapshotV2Error(':ayatori.foundry/head-cas-unsupported')` — never silently simulating CAS.
+   - Additional `:conditional-cas` ports: Inga 2f+1 quorum CAS with verified transition receipts (`createIngaHeadCas`), or zero-egress in-memory atomic CAS (`createInMemoryHeadCas` / `createInMemoryB2ObjectStore`) for tests and local harnesses.
 3. **100% Runtime-Neutral Core**: All modules under `src/ayatori-foundry/` have **zero `node:*` imports** and bundle cleanly with `esbuild --conditions=workerd` for Node 22/24, browsers, and Cloudflare `workerd`.
 4. **Fail-Closed Verification & Safe Redaction**:
    - Every IPLD block write (`put`) and read (`get`) passes `verifyBlock` (constant-time SHA-256 CIDv1 verification; CIDv0 refused fail-closed).
@@ -25,11 +26,11 @@ Key properties:
 
 | File | Responsibility | Runtime Constraints |
 | --- | --- | --- |
-| `src/ayatori-foundry/ipld-commits.mts` | Canonical DAG-CBOR commit schemas, `IpldBlockStore`, `createVerifiedBlockStore`, CARv2 `0x0401` export (`exportFoundryDagToCarV2`) & `AsyncRangeReader` store (`openCarV2RangeBlockStore`), `AyatoriHeadCasPort`, `assertAyatoriHeadCasCapable`, `createInMemoryHeadCas`, `createR2HeadCas`, `createIngaHeadCas` | Zero `node:*` imports |
+| `src/ayatori-foundry/ipld-commits.mts` | Canonical DAG-CBOR commit schemas, `IpldBlockStore`, `createVerifiedBlockStore`, `createB2IpldBlockStore`, CARv2 `0x0401` export (`exportFoundryDagToCarV2`) & `AsyncRangeReader` store (`openCarV2RangeBlockStore`), `AyatoriHeadCasPort`, `assertAyatoriHeadCasCapable`, `createInMemoryHeadCas`, `createInMemoryB2ObjectStore`, `createB2HeadCas`, `createIngaHeadCas` | Zero `node:*` imports |
 | `src/ayatori-foundry/materializer.mts` | Ayatori `[e, a, v]` datom materializer (`materializeFoundryDatoms`) & indexed safe Datalog engine (`AyatoriFoundryIndex`: `entityAttrs`, `byPredicate`, `byPredicateValue`, `refsTo`, `queryDatoms`) | Zero `node:*` imports |
 | `src/ayatori-foundry/index.mts` | Runtime-neutral barrel exports | Zero `node:*` imports |
-| `worker/src/ayatori-foundry-revisions.mts` | Drop-in zero-DO factories `createAyatoriScenarioRevisions` & `createAyatoriDatasetRevisions` with 1:1 behavioral parity to `FoundryScenarioRevision` and `FoundryDatasetRevision` | Zero `node:*` or `cloudflare:workers` runtime imports |
-| `test/ayatori-foundry-revisions.test.mts` | Parity, concurrent CAS race, CARv2 Range round-trip, Ayatori Datalog + redaction, tamper/B2 fail-closed, Inga receipt, and R2 conditional CAS test suite | `node:test` + `node:assert/strict` |
+| `worker/src/ayatori-foundry-revisions.mts` | Drop-in zero-DO factories `createAyatoriScenarioRevisions`, `createAyatoriDatasetRevisions`, `createAyatoriWorkerDatasetRevisions`, and Backblaze B2 env resolver `resolveFoundryCoordinators` with 1:1 behavioral parity to `FoundryScenarioRevision` and `FoundryDatasetRevision` | Zero `cloudflare:workers` runtime imports, zero DO |
+| `test/ayatori-foundry-revisions.test.mts` | Parity, concurrent CAS race, CARv2 Range round-trip, Ayatori Datalog + redaction, tamper/immutable-tier fail-closed, Inga receipt, and zero-egress Backblaze B2 conditional `If-None-Match`/`If-Match`/412/501 CAS + restart persistence test suite | `node:test` + `node:assert/strict` |
 
 ---
 
@@ -52,20 +53,22 @@ Atomic scope heads (`yataverse.foundry.scenario-scope-head/v1` and `yataverse.fo
 
 ---
 
-## 4. HeadCAS vs Immutable B2 CARv2 Separation
+## 4. Backblaze B2 Conditional HeadCAS & Immutable CARv2 Separation
 
 ```
   Mutable Head Pointer (Hot CAS)             Immutable History Archive (Cold Range)
   ──────────────────────────────             ──────────────────────────────────────
   AyatoriHeadCasPort (:conditional-cas)      CARv2 0x0401 Archive (:immutable-range-only)
-  - Cloudflare R2 (etagMatches /             - Backblaze B2 ($0 egress via Bandwidth Alliance)
-    etagDoesNotMatch: '*')                   - AsyncRangeReader / B2RangeReader
-  - Inga 2f+1 Quorum CAS                     - openCarV2RangeBlockStore(rangeReader)
-    (verified SHA-256 transition receipt)    - O(log N) 0x0401 index lookup + verifyBlock()
-  - In-Memory Atomic CAS (tests)
+  - Backblaze B2 S3 Conditional CAS          - Backblaze B2 ($0 egress via Bandwidth Alliance)
+    (If-None-Match: "*" / If-Match: <etag>,  - AsyncRangeReader / B2RangeReader
+     412 conflict, 501 fail-closed)          - openCarV2RangeBlockStore(rangeReader)
+  - Inga 2f+1 Quorum CAS                     - O(log N) 0x0401 index lookup + verifyBlock()
+    (verified SHA-256 transition receipt)
+  - In-Memory Atomic CAS (tests, 0 egress)
 ```
 
 - `assertAyatoriHeadCasCapable()` delegates to `assertHeadCasCapable()` in `src/snapshot-v2/tier-router.mts` and refuses `b2-immutable-range`, `edge-aligned-cache`, or any `:immutable-range-only` port fail-closed with `:ayatori.foundry/head-cas-unsupported`.
+- `createB2HeadCas()` declares `backendId: 'b2-conditional-cas'` and `capability: ':conditional-cas'`, and fails closed with `:ayatori.foundry/head-cas-unsupported` if a B2 endpoint answers HTTP `501 NotImplemented`.
 
 ---
 
@@ -90,27 +93,17 @@ Both materialization-time `visibleFn(datom, ctx)` and query-time `opts.visibleFn
 
 ---
 
-## 6. Post-PR #395 Integration Path for `worker/src/foundry-v2.mts`
+## 6. Worker Wiring (`worker/src/foundry-v2.mts` & `worker/src/index.mts`)
 
-Once concurrent PR #395 (`JUN-1661`) lands, `worker/src/foundry-v2.mts` and `worker/src/index.mts` can switch from Durable Objects to the zero-DO coordinators in a minimal follow-up wiring PR with zero changes to `foundry-scenarios.mts`, `foundry-main-writeback.mts`, `foundry-publication.mts`, `foundry-dataset-transactions.mts`, or `foundry-dataset-schemas.mts`:
+`worker/src/foundry-v2.mts` calls `resolveFoundryCoordinators(env, { now, fetchImpl, openStore })` using Yataverse's existing Backblaze B2 configuration (`B2_ENDPOINT`, `B2_BUCKET`, `B2_KEY_ID`, `B2_APP_KEY`, `B2_PREFIX`) — zero new Cloudflare Durable Objects and zero Cloudflare R2 bindings:
 
 ```ts
-import { createR2HeadCas, createVerifiedBlockStore } from '../../src/ayatori-foundry/index.mts';
-import {
-  createAyatoriDatasetRevisions,
-  createAyatoriScenarioRevisions,
-} from './ayatori-foundry-revisions.mts';
+import { resolveFoundryCoordinators } from './ayatori-foundry-revisions.mts';
 
-const headCas = createR2HeadCas(env.AYATORI_HEAD_CAS_BUCKET, {
-  keyPrefix: 'foundry-heads/',
-});
-const blockStore = createVerifiedBlockStore(r2OrB2IpldBlockStore);
-
-// Drop-in replacement for env.FOUNDRY_SCENARIO_REVISIONS:
-const scenarioRevisions = createAyatoriScenarioRevisions({ blockStore, headCas, now });
-
-// Drop-in replacement for env.FOUNDRY_DATASET_REVISIONS:
-const datasetRevisions = createAyatoriDatasetRevisions({ blockStore, headCas, now });
+// Enabled when FOUNDRY_AYATORI_ZERO_DO="true" (or an explicit test B2S3ObjectStore is injected).
+// Reuses worker/src/index.mts b2(env, deps) (SigV4 GET/HEAD/PUT under <B2_PREFIX>foundry-ipld/
+// and <B2_PREFIX>foundry-heads/{scenario,dataset}/).
+const coordinators = resolveFoundryCoordinators(env, { now, fetchImpl, openStore });
 ```
 
-Rollback safety: because both factories satisfy the exact `ScenarioRevisions`, `PublicationCoordinator`, and `Pick<FoundryDatasetRevision, ...>` contracts, toggling a Worker feature flag (`FOUNDRY_AYATORI_ZERO_DO=true|false`) switches cleanly between the zero-DO IPLD+Ayatori coordinators and legacy DO bindings without changing any HTTP route or client wire format.
+Rollback safety: because both factories satisfy the exact `ScenarioRevisions`, `PublicationCoordinator`, and `Pick<FoundryDatasetRevision, ...>` contracts, toggling `FOUNDRY_AYATORI_ZERO_DO=true|false` switches cleanly between the zero-DO Backblaze B2 IPLD+Ayatori coordinators and legacy DO bindings without changing any HTTP route or client wire format.

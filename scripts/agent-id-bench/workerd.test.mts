@@ -200,7 +200,6 @@ import { assertPrivateScenario, createScenarioRevisionFixture, editScenarioFixtu
 import { DEFAULT_LIMITS } from '../../worker/src/agent-identity.mts';
 import {
   resolveFoundryCoordinators,
-  type AyatoriR2CoordinatorBucket,
   type AyatoriScenarioRevisions,
   type AyatoriWorkerDatasetRevisions,
 } from '../../worker/src/ayatori-foundry-revisions.mts';
@@ -208,14 +207,29 @@ import { child as stagedChild, functionBranchRid, setLabel as stagedSetLabel, st
 
 const many = (n, f) => Promise.all(Array.from({ length: n }, (_, i) => f(i)));
 
-async function ayatoriScenarioRevisions(mf: Awaited<ReturnType<typeof start>>['mf']): Promise<AyatoriScenarioRevisions> {
-  const bucket = await mf.getR2Bucket('AYATORI_HEAD_CAS_BUCKET') as unknown as AyatoriR2CoordinatorBucket;
-  return resolveFoundryCoordinators({ AYATORI_HEAD_CAS_BUCKET: bucket }).scenarioRevisions as AyatoriScenarioRevisions;
+const WORKERD_B2_AYATORI_ENV = {
+  B2_ENDPOINT: 'https://s3.us-west-004.backblazeb2.com',
+  B2_BUCKET: 'bucket',
+  B2_KEY_ID: 'kid',
+  B2_APP_KEY: 'secret',
+  B2_PREFIX: 'ipld/',
+  FOUNDRY_AYATORI_ZERO_DO: 'true',
+} as const;
+
+type WorkerdB2Target = Pick<ReturnType<typeof fakeB2>, 'outbound'>;
+
+function b2FetchFor(b2: WorkerdB2Target): typeof fetch {
+  return (input, init) => b2.outbound(new Request(input, init));
 }
 
-async function ayatoriDatasetRevisions(mf: Awaited<ReturnType<typeof start>>['mf']): Promise<AyatoriWorkerDatasetRevisions> {
-  const bucket = await mf.getR2Bucket('AYATORI_HEAD_CAS_BUCKET') as unknown as AyatoriR2CoordinatorBucket;
-  return resolveFoundryCoordinators({ AYATORI_HEAD_CAS_BUCKET: bucket }).datasetRevisions as AyatoriWorkerDatasetRevisions;
+async function ayatoriScenarioRevisions(b2: WorkerdB2Target): Promise<AyatoriScenarioRevisions> {
+  return resolveFoundryCoordinators(WORKERD_B2_AYATORI_ENV, { fetchImpl: b2FetchFor(b2) })
+    .scenarioRevisions as AyatoriScenarioRevisions;
+}
+
+async function ayatoriDatasetRevisions(b2: WorkerdB2Target): Promise<AyatoriWorkerDatasetRevisions> {
+  return resolveFoundryCoordinators(WORKERD_B2_AYATORI_ENV, { fetchImpl: b2FetchFor(b2) })
+    .datasetRevisions as AyatoriWorkerDatasetRevisions;
 }
 
 async function readRevision(coordinator) {
@@ -407,7 +421,7 @@ for (const packed of [false, true]) test(
   t.after(async () => { await running.mf.dispose(); await rm(directory, { recursive: true, force: true }); });
   const fetcher: typeof fetch = (input, init) => running.mf.dispatchFetch(input, init);
   const scenarioRid = await createScenarioRevisionFixture(fetcher, fixture.ontologyRid, full);
-  const namespace = await ayatoriScenarioRevisions(running.mf);
+  const namespace = await ayatoriScenarioRevisions(running.b2);
   const stored = await readRevision(namespace.getByName(scenarioRid));
   assert.ok(stored?.revision);
   await running.mf.dispose();
@@ -1110,7 +1124,7 @@ test('Datasets v2 Ops/Health (6 ops) contract matches across three official Type
     token,
     (input, init) => mf.dispatchFetch(input, init),
     async (datasetRid, ops) => {
-      const ns = await ayatoriDatasetRevisions(mf);
+      const ns = await ayatoriDatasetRevisions(b2);
       await ns.getByName(JSON.stringify([ontology, datasetRid])).putOpsMetadata(ops);
     },
   );
@@ -1181,7 +1195,7 @@ test('Datasets v2 Ops/Health enforce OAuth scopes, browser CORS, isolation and r
     createdTime: '2026-12-10T00:00:00Z',
   };
 
-  const ns = await ayatoriDatasetRevisions(running.mf);
+  const ns = await ayatoriDatasetRevisions(running.b2);
   await ns.getByName(JSON.stringify([ontology, ds.rid])).putOpsMetadata({
     schedules: [{ scheduleRid: schedRid, branchName: 'master' }],
     jobs: [{
@@ -4230,7 +4244,7 @@ test('official SDK registers and reads Dataset schemas pinned to an authorized c
 
   const labSaved = await Datasets.putSchema(sdk, dataset, { branchName: branch, endTransactionRid: lab.endTransactionRid, schema });
   const view = createHash('sha256').update(JSON.stringify([branch, lab.endTransactionRid, snapshot.basisCid, snapshot.table])).digest('hex');
-  const coord = (await ayatoriDatasetRevisions(running.mf)).getByName(JSON.stringify([ontology, dataset]));
+  const coord = (await ayatoriDatasetRevisions(running.b2)).getByName(JSON.stringify([ontology, dataset]));
   const record = await coord.getDatasetSchema(view, labSaved.versionId);
   assert.equal(record.envelope.split('.').length, 5);
   assert.ok(!record.envelope.includes(marker));
@@ -5845,7 +5859,7 @@ test('official applyAsync uses authorized main writes and durable single-use Act
   const base = 'https://yataverse.com';
   const sdk = (token = bearer) => createPlatformClient(base, async () => token, undefined, fetcher);
   const main = createClient(base, ontology, async () => bearer, undefined, fetcher);
-  const coordinator = async () => (await ayatoriScenarioRevisions(running.mf)).getByName('main:' + ontology);
+  const coordinator = async () => (await ayatoriScenarioRevisions(running.b2)).getByName('main:' + ontology);
   const saved = await coordinator();
   const submit = (action, parameters, token = bearer) =>
     Actions.applyAsync(sdk(token), ontology, action, { parameters }, { preview: true, branch: 'main' });
@@ -6075,7 +6089,7 @@ test('Worker runs the official WriteableClient inside an authorized staged Actio
     method: 'POST', headers: { origin: 'http://localhost:3000', authorization: 'Bearer ' + bearer },
   });
   assert.equal((await browser.json()).errorName, 'BrowserActionNotAllowed');
-  const revisions = await ayatoriScenarioRevisions(mf);
+  const revisions = await ayatoriScenarioRevisions(b2);
   const saved = revisions.getByName('main:' + ontology);
   const denied = await fetcher('https://yataverse.com/api/v2/ontologies/yataverse/actions/stage-children/apply', {
     method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + bearer },
@@ -6116,9 +6130,12 @@ test('Worker runs the official WriteableClient inside an authorized staged Actio
 });
 
 test('Scenario revision has one winner under concurrency and its expiry alarm removes the record', async (t) => {
-  const { mf } = await start();
-  t.after(() => mf.dispose());
-  const namespace = await ayatoriScenarioRevisions(mf);
+  let running = await start();
+  t.after(() => running.mf.dispose());
+  const { b2 } = running;
+  // Confirm zero Cloudflare R2 HeadCAS bucket binding is provisioned in workerd.
+  await assert.rejects(() => running.mf.getR2Bucket('AYATORI_HEAD_CAS_BUCKET'));
+  const namespace = await ayatoriScenarioRevisions(b2);
   const coordinator = namespace.getByName('scenario-test');
   const separate = namespace.getByName('different-scenario');
   assert.equal(await coordinator.getRevision(), null);
@@ -6130,16 +6147,26 @@ test('Scenario revision has one winner under concurrency and its expiry alarm re
   const committed = results.filter(entry => entry.result === 'committed');
   assert.equal(committed.length, 1);
   assert.equal(results.filter(entry => entry.result === 'conflict').length, 11);
+  // 12 concurrent If-None-Match: "*" writes -> 1 winner + 11 HTTP 412 Precondition Failed, 0 egress.
+  assert.equal(b2.casStats.conditionalPuts, 12);
+  assert.equal(b2.casStats.preconditionFailures, 11);
+  assert.equal(b2.casStats.blockedEgress, 0);
   assert.deepEqual(await readRevision(coordinator), committed[0].revision);
   assert.equal(await separate.getRevision(), null);
   const next = { ...committed[0].revision, revision: randomUUID(), envelope: 'second-ciphertext' };
   assert.equal(await coordinator.compareAndSet(committed[0].revision.revision, next), 'committed');
   assert.equal(await coordinator.compareAndSet(committed[0].revision.revision, next), 'conflict');
   assert.deepEqual(await readRevision(coordinator), next);
+  // Restart workerd over the same Backblaze B2 store and verify persisted revision survives.
+  await running.mf.dispose();
+  running = await start({}, b2);
+  const restarted = await ayatoriScenarioRevisions(running.b2);
+  assert.deepEqual(await readRevision(restarted.getByName('scenario-test')), next);
   const deadline = expiresAt + 4000;
-  while ((await coordinator.getRevision()) !== null && Date.now() < deadline) await delay(50);
-  assert.equal(await coordinator.getRevision(), null);
-  assert.equal(await coordinator.compareAndSet(null, next), 'expired');
+  while ((await restarted.getByName('scenario-test').getRevision()) !== null && Date.now() < deadline) await delay(50);
+  assert.equal(await restarted.getByName('scenario-test').getRevision(), null);
+  assert.equal(await restarted.getByName('scenario-test').compareAndSet(null, next), 'expired');
+  assert.equal(b2.casStats.blockedEgress, 0);
 });
 
 test('official Platform SDK applies generated value overrides only to authorized Worker scenario items', async t => {
@@ -6640,9 +6667,11 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
     await use(published);
     await assert.rejects(scoped(read).EXPERIMENTAL_DO_NOT_USE_rebase(), { statusCode: 403 });
     await assert.rejects(scoped(other).EXPERIMENTAL_DO_NOT_USE_rebase(), { statusCode: 404, errorName: 'OntologyScenarioNotFound' });
-    const putBefore = b2.calls.put;
+    const scenarioObjectsBefore = [...b2.objects.keys()].filter(k => k.includes('/foundry-scenarios/')).sort();
+    const casPutsBefore = b2.casStats.conditionalPuts;
     await scoped(write).EXPERIMENTAL_DO_NOT_USE_rebase();
-    assert.equal(b2.calls.put, putBefore);
+    assert.deepEqual([...b2.objects.keys()].filter(k => k.includes('/foundry-scenarios/')).sort(), scenarioObjectsBefore);
+    assert.ok(b2.casStats.conditionalPuts > casPutsBefore);
     await assert.rejects(scoped(read).getEditedObjects(item, { pageSize: 1, pageToken: firstEdited.nextPageToken }),
       { statusCode: 400, errorName: 'InvalidPageToken' });
     assert.deepEqual((await scoped(read).EXPERIMENTAL_DO_NOT_USE_getConflictingObjects(item)).data, []);
@@ -6656,7 +6685,7 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
     assert.ok(afterRebase.nextPageToken);
     assert.deepEqual((await scoped(read)(item).fetchPage({ ...options, $nextPageToken: afterRebase.nextPageToken })).data
       .map(row => row.$primaryKey), ['c']);
-    const namespace = await ayatoriScenarioRevisions(running.mf);
+    const namespace = await ayatoriScenarioRevisions(running.b2);
     const record = await readRevision(namespace.getByName(rid));
     assert.equal(record.expiresAt, expiresAt.getTime());
     assert.match(record.envelope, /^[A-Za-z0-9_-]+\.\.[A-Za-z0-9_-]+\./);
@@ -6694,7 +6723,7 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
     }, { preview: true });
     assert.deepEqual(decodeArrowIpcStream(new Uint8Array(await selected.arrayBuffer())).rows, [{ label: 'Created' }]);
     await scoped(write).EXPERIMENTAL_DO_NOT_USE_rebase();
-    const restarted = await ayatoriScenarioRevisions(running.mf);
+    const restarted = await ayatoriScenarioRevisions(running.b2);
     assert.deepEqual(await readRevision(restarted.getByName(rid)), record);
 
     await t.test('main writeback uses service authorization and persists across CAR publication', async () => {
@@ -6727,7 +6756,7 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       assert.equal((await browser.json()).errorName, 'BrowserActionNotAllowed');
       assert.equal((await main(setVersion).applyAction({ device: 'a', version: 20 }, { $validateOnly: true })).result, 'VALID');
       assert.equal((await readers(item).fetchOne('a')).version, 0);
-      const mainNamespace = await ayatoriScenarioRevisions(running.mf);
+      const mainNamespace = await ayatoriScenarioRevisions(running.b2);
       const mainCoordinator = mainNamespace.getByName(`main:${identifier}`);
       assert.equal(await mainCoordinator.getRevision(), null);
 
@@ -6934,7 +6963,7 @@ test('official SDK applies Worker Scenario edits atomically to main and another 
   await conflict(rename).applyAction({ item: 'a', label: 'overlap' });
   await main(version).applyAction({ item: 'a', version: 10 });
   await main(add).applyAction({ id: 'net-zero', label: 'main only' });
-  const namespace = await ayatoriScenarioRevisions(running.mf);
+  const namespace = await ayatoriScenarioRevisions(running.b2);
   const coordinator = namespace.getByName(`main:${ontology}`);
   const baseline = await readRevision(coordinator);
 
@@ -8086,7 +8115,7 @@ test('authorized CAR publication updates live SDK subscriptions and preserves de
   assert.deepEqual(liveSearchNext.data.map(row => row.label), ['new']);
   assert.equal(searchNext.nextPageToken, undefined);
   assert.equal(liveSearchNext.nextPageToken, undefined);
-  const revisions = await ayatoriScenarioRevisions(mf);
+  const revisions = await ayatoriScenarioRevisions(b2);
   const coordinator = revisions.getByName(`main:${ontology}`);
   const mainState = await coordinator.getMainState();
   assert.equal(mainState.revision, null);
@@ -12266,7 +12295,7 @@ async function workerLinkTest(
   };
   if (legacy) {
     const { workerMainWriteback } = await import('../../worker/src/foundry-main-writeback.mts');
-    const revisions = await ayatoriScenarioRevisions(mf);
+    const revisions = await ayatoriScenarioRevisions(b2);
     const writer = workerMainWriteback(rid, key, revisions, true);
     const relationRid = car.registry.relations[0].rid;
     const move = [

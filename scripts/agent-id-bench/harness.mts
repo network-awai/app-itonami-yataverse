@@ -50,18 +50,67 @@ export async function workerScript() {
   return (script = out.outputFiles[0].text);
 }
 
-/** An in-memory B2 for the Worker's outbound requests; anything else is refused. */
+/** An in-memory B2 for the Worker's outbound requests (with S3 conditional HeadCAS); anything else is refused. */
 export function fakeB2() {
-  const objects = new Map(); const calls = { put: 0, get: 0, head: 0 };
-  async function outbound(req) {
+  const objects = new Map<string, Uint8Array>();
+  const etags = new Map<string, string>();
+  const calls = { put: 0, get: 0, head: 0 };
+  const casStats = { conditionalPuts: 0, preconditionFailures: 0, blockedEgress: 0 };
+  let etagSeq = 0;
+  const shaPrefix = (bytes: Uint8Array) => crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+  const currentEtag = (pathname: string, bytes: Uint8Array) => {
+    let tag = etags.get(pathname);
+    if (!tag) {
+      tag = `"b2-init-${shaPrefix(bytes)}"`;
+      etags.set(pathname, tag);
+    }
+    return tag;
+  };
+  async function outbound(req: Request) {
     const u = new URL(req.url);
-    if (u.host !== 's3.us-west-004.backblazeb2.com') return new Response('blocked', { status: 599 });
-    if (req.method === 'PUT') { calls.put++; objects.set(u.pathname, new Uint8Array(await req.arrayBuffer())); return new Response(null, { status: 200 }); }
+    if (u.host !== 's3.us-west-004.backblazeb2.com') {
+      casStats.blockedEgress++;
+      return new Response('blocked', { status: 599 });
+    }
+    if (req.method === 'PUT') {
+      const body = new Uint8Array(await req.arrayBuffer());
+      const ifNoneMatch = req.headers.get('if-none-match');
+      const ifMatch = req.headers.get('if-match');
+      const existing = objects.get(u.pathname);
+      if (ifNoneMatch !== null || ifMatch !== null) {
+        casStats.conditionalPuts++;
+        if (ifNoneMatch === '*' && existing !== undefined) {
+          casStats.preconditionFailures++;
+          return new Response(null, { status: 412 });
+        }
+        if (ifNoneMatch !== null && ifNoneMatch !== '*' && existing !== undefined && currentEtag(u.pathname, existing) === ifNoneMatch) {
+          casStats.preconditionFailures++;
+          return new Response(null, { status: 412 });
+        }
+        if (ifMatch !== null && (existing === undefined || currentEtag(u.pathname, existing) !== ifMatch)) {
+          casStats.preconditionFailures++;
+          return new Response(null, { status: 412 });
+        }
+      }
+      calls.put++;
+      const etag = `"b2-${++etagSeq}-${shaPrefix(body)}"`;
+      objects.set(u.pathname, body);
+      etags.set(u.pathname, etag);
+      return new Response(null, { status: 200, headers: { etag } });
+    }
     const b = objects.get(u.pathname);
-    if (req.method === 'HEAD') { calls.head++; return new Response(null, { status: b ? 200 : 404 }); }
-    calls.get++; return b ? new Response(b) : new Response(null, { status: 404 });
+    if (req.method === 'HEAD') {
+      calls.head++;
+      return b
+        ? new Response(null, { status: 200, headers: { etag: currentEtag(u.pathname, b), 'content-length': String(b.byteLength) } })
+        : new Response(null, { status: 404 });
+    }
+    calls.get++;
+    return b
+      ? new Response(b, { status: 200, headers: { etag: currentEtag(u.pathname, b) } })
+      : new Response(null, { status: 404 });
   }
-  return { objects, calls, outbound };
+  return { objects, etags, calls, casStats, outbound };
 }
 
 export async function start(extra = {}, b2 = fakeB2(), durableObjectsPersist?: string, directSocket = false, r2Persist?: string, serviceBindings?: WorkerOptions['serviceBindings']) {
@@ -86,9 +135,9 @@ export async function start(extra = {}, b2 = fakeB2(), durableObjectsPersist?: s
       AGENT_ID_LEDGER: { className: 'AgentIdLedger', useSQLite: true },
     },
     durableObjectsPersist,
-    r2Buckets: ['FOUNDRY_AGENT_SESSIONS', 'FOUNDRY_MEDIA_UPLOADS', 'FOUNDRY_FEDERATED_MEDIA', 'AYATORI_HEAD_CAS_BUCKET'],
+    r2Buckets: ['FOUNDRY_AGENT_SESSIONS', 'FOUNDRY_MEDIA_UPLOADS', 'FOUNDRY_FEDERATED_MEDIA'],
     images: { binding: 'FOUNDRY_MEDIA_IMAGES' },
-    r2Persist: r2Persist ?? (durableObjectsPersist ? `${durableObjectsPersist}/r2` : undefined),
+    r2Persist,
     serviceBindings,
     ratelimits: { WRITE_REQUEST_LIMITER: { namespace_id: '9000001', simple: { limit: 1e9, period: 60 } },
                   WRITE_MIB_LIMITER: { namespace_id: '9000002', simple: { limit: 1e9, period: 60 } } },
@@ -99,6 +148,7 @@ export async function start(extra = {}, b2 = fakeB2(), durableObjectsPersist?: s
       AGENT_ID_ERASURE_READY: 'on', AGENT_ID_OPERATOR_TOKEN_SHA256: crypto.createHash('sha256').update(crypto.randomBytes(24)).digest('hex'),
       RECEIPT_SIGNING_KEY: JSON.stringify(RECEIPT_KEY.jwk), RECEIPT_PUBLIC_KEYS: RECEIPT_KEY.keys, SOURCE_COMMIT: 'bench',
       B2_ENDPOINT: 'https://s3.us-west-004.backblazeb2.com', B2_BUCKET: 'bucket', B2_KEY_ID: 'kid', B2_APP_KEY: 'secret', B2_PREFIX: 'ipld/',
+      FOUNDRY_AYATORI_ZERO_DO: 'true',
       MAX_BLOCK_BYTES: String(1 << 20), ...extra,
     },
  });
