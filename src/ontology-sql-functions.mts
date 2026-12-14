@@ -159,7 +159,103 @@ export const CAST_TYPE_NAMES = new Set([
 
 const NESTED_QUANTIFIER_RE = /\([^)]*[+*?][^)]*\)[+*?]/;
 
-export function compileBoundedRegex(pattern, ErrorCtor, unicode = false) {
+// The two Foundry regex functions use Spark's Java pattern syntax.
+// Keep native SQL on its original matcher. Generated assertions and
+// alternations must not add captures: both functions expose group numbers.
+const JAVA_SPACES = new Map([
+  ['s', '\\x09-\\x0d\\x20'],
+  ['h', '\\t\\x20\\xa0\\u1680\\u180e\\u2000-\\u200a\\u202f\\u205f\\u3000'],
+  ['v', '\\x0a-\\x0d\\x85\\u2028\\u2029'],
+]);
+
+const JAVA_NON_SPACES = new Map([
+  ['S', '\\x00-\\x08\\x0e-\\x1f\\x21-\\u{10ffff}'],
+  ['H', '\\x00-\\x08\\x0a-\\x1f\\x21-\\x9f\\xa1-\\u167f\\u1681-\\u180d\\u180f-\\u1fff\\u200b-\\u202e\\u2030-\\u205e\\u2060-\\u2fff\\u3001-\\u{10ffff}'],
+  ['V', '\\x00-\\x09\\x0e-\\x84\\x86-\\u2027\\u202a-\\u{10ffff}'],
+]);
+
+function sparkPattern(pattern: string): RegExp {
+  let start = 0;
+  const flags = new Set<string>();
+  for (;;) {
+    const prefix = /^\(\?([dimsu]+)\)/.exec(pattern.slice(start));
+    if (!prefix) break;
+    for (const flag of prefix[1]) flags.add(flag);
+    start += prefix[0].length;
+  }
+  const unix = flags.has('d');
+  const single = flags.has('s');
+  const multi = flags.has('m');
+  const asciiFold = flags.has('i') && !flags.has('u');
+  const line = unix ? '\\n' : '(?:\\r\\n|(?<!\\r)\\n|[\\r\\x85\\u2028\\u2029])';
+  const finalLine = '(?=$|' + line + '$)';
+  const begin = unix ? '(?:^|(?<=\\n))' : '(?:^|(?<=[\\n\\x85\\u2028\\u2029])|(?<=\\r)(?!\\n))';
+  const literal = (c: string) => '\\u{' + c.codePointAt(0)!.toString(16) + '}';
+  const opposite = (c: string) => c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase();
+  let source = '';
+  let inClass = false;
+  let quoted = false;
+  for (let i = start; i < pattern.length; i++) {
+    const c = pattern[i];
+    if (quoted) {
+      if (pattern.startsWith('\\E', i)) { quoted = false; i++; continue; }
+      const point = String.fromCodePoint(pattern.codePointAt(i)!);
+      source += asciiFold && /[a-zA-Z]/.test(point)
+        ? (inClass ? point + opposite(point) : '[' + point + opposite(point) + ']')
+        : literal(point);
+      i += point.length - 1;
+      continue;
+    }
+    if (c === '\\') {
+      const next = pattern[++i];
+      if (!next) throw new SyntaxError('incomplete regex escape');
+      if (next === 'Q') { quoted = true; continue; }
+      if (!inClass && next === 'A') { source += '^'; continue; }
+      if (!inClass && next === 'z') { source += '$'; continue; }
+      if (!inClass && next === 'Z') { source += finalLine; continue; }
+      if (!inClass && next === 'R') { source += '(?:\\r\\n|[' + JAVA_SPACES.get('v') + '])'; continue; }
+      const chars = JAVA_SPACES.get(next.toLowerCase());
+      if (chars) {
+        const negative = next === next.toUpperCase();
+        source += inClass ? (JAVA_NON_SPACES.get(next) ?? chars) : '[' + (negative ? '^' : '') + chars + ']';
+        continue;
+      }
+      // Preserve names and escape bodies even in ASCII case-insensitive mode.
+      const atom = /^(?:[pP]\{[^}]+\}|k<[a-zA-Z][a-zA-Z0-9]*>|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|c[A-Za-z])/.exec(pattern.slice(i));
+      if (atom) {
+        source += '\\' + atom[0];
+        i += atom[0].length - 1;
+      } else if (!/[a-zA-Z0-9]/.test(next)) {
+        source += literal(next);
+      } else source += '\\' + next;
+      continue;
+    }
+    if (!inClass && c === '(') {
+      const named = /^\(\?<([a-zA-Z][a-zA-Z0-9]*)>/.exec(pattern.slice(i));
+      if (named) { source += named[0]; i += named[0].length - 1; continue; }
+    }
+    if (!inClass && c === '.') {
+      source += single ? '[\\s\\S]' : unix ? '[^\\n]' : '[^\\r\\n\\x85\\u2028\\u2029]';
+    } else if (!inClass && c === '$') {
+      source += multi ? '(?=$|' + line + ')' : finalLine;
+    } else if (!inClass && c === '^' && multi) {
+      source += '(?=[\\s\\S])' + begin;
+    } else if (asciiFold && /[a-zA-Z]/.test(c)) {
+      const range = inClass && /^(?:[a-z]-[a-z]|[A-Z]-[A-Z])/.exec(pattern.slice(i));
+      if (range) {
+        source += range[0] + opposite(c) + '-' + opposite(pattern[i + 2]);
+        i += 2;
+      } else source += inClass ? c + opposite(c) : '[' + c + opposite(c) + ']';
+    } else {
+      if (c === '[') inClass = true;
+      if (c === ']') inClass = false;
+      source += c;
+    }
+  }
+  return new RegExp(source, flags.has('i') && !asciiFold ? 'iu' : 'u');
+}
+
+export function compileBoundedRegex(pattern, ErrorCtor, spark = false) {
   if (typeof pattern !== 'string') return null;
   if (pattern.length > MAX_REGEX_PATTERN_LENGTH) {
     throw new ErrorCtor('sql-invalid-regex', `regex pattern exceeds ${MAX_REGEX_PATTERN_LENGTH} characters`);
@@ -168,7 +264,7 @@ export function compileBoundedRegex(pattern, ErrorCtor, unicode = false) {
     throw new ErrorCtor('sql-invalid-regex', 'nested quantifiers are refused to prevent ReDoS');
   }
   try {
-    return new RegExp(pattern, unicode ? 'u' : '');
+    return spark ? sparkPattern(pattern) : new RegExp(pattern);
   } catch (e) {
     throw new ErrorCtor('sql-invalid-regex', e.message);
   }

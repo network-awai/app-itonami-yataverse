@@ -78,6 +78,42 @@ export async function assertOntologySqlStrings(call: Call) {
     digits: '123', captured: '123', full: 'abc123', optionalGroup: '',
     absent: '', noncapturing: 'ab', skippedGroup: '', removed: 'ac',
   }]);
+  // Exercise Spark's Java pattern conventions through both SDK transports.
+  const javaPatterns = `SELECT regexp_extract('X.Y[0]💡', ?) AS quotedText,
+    regexp_extract('X[a]Y', ?) AS quotedClass, regexp_replace('A.b.a.B', ?, 'x') AS dots,
+    regexp_replace('aAÉé', '(?i)[a-z]', '_') AS asciiLetters,
+    regexp_replace('aAÉé', '(?iu)é', '_') AS bothCases,
+    regexp_replace('wOrd', '(?i)(?<text>word)', ?) AS preservedName,
+    regexp_extract(?, '(?s)a.b') AS acrossLines,
+    regexp_replace(?, '(?m)^([a-z])$', '<$1>') AS lines,
+    regexp_replace(?, ?, '/') AS breaks,
+    regexp_replace(?, ?, '_') AS horizontal,
+    regexp_replace(?, ?, '_') AS vertical,
+    regexp_replace(?, ?, '_') AS standardSpace,
+    regexp_extract(?, ?) AS lastLine,
+    regexp_extract(?, ?) AS absoluteEnd,
+    regexp_extract(?, 'a.b') AS notAcrossNel,
+    regexp_replace('A!a', ?, '_') AS punctuation`;
+  const lf = 'a\nb';
+  const javaBindings: Bindings = { parameters: { type: 'unnamedParameterValues', values: [
+    '\\Q.Y[0]💡\\E', '[\\Q[]\\E]', '(?i)\\Qa.b\\E', '(${text})',
+    lf, 'a\r\nb\u0085c\nd', 'a\r\nb\u2028c\u0085d\u000be', '\\R',
+    'a\tb\u2002c\n', '[\\h]', 'a\tb\u0085c\n', '\\v',
+    'a b\u00a0c\td', '\\s', 'end\r\n', '\\Aend\\Z', 'end\r\n', '\\Aend\\z', 'a\u0085b', '\\!',
+  ].map(value => ({ type: 'string' as const, value })) } };
+  assert.deepEqual(await read(javaPatterns, javaBindings), {
+    types: Array(16).fill('Utf8'),
+    rows: [{ quotedText: '.Y[0]💡', quotedClass: '[', dots: 'x.x', asciiLetters: '__Éé',
+      bothCases: 'aA__', preservedName: '(wOrd)', acrossLines: lf, lines: '<a>\r\n<b>\u0085<c>\n<d>',
+      breaks: 'a/b/c/d/e', horizontal: 'a_b_c\n', vertical: 'a\tb_c_', standardSpace: 'a_b\u00a0c_d',
+      lastLine: 'end', absoluteEnd: '', notAcrossNel: '', punctuation: 'A_a' }],
+  });
+  assert.deepEqual((await read(javaPatterns, { ...javaBindings, dryRun: true })).rows, []);
+  for (const pattern of ['(?i)(a+)+', 'a'.repeat(257), '\\']) {
+    await assert.rejects(call("SELECT regexp_extract('a', ?)", {
+      parameters: { type: 'unnamedParameterValues', values: [{ type: 'string', value: pattern }] },
+    }), { statusCode: 500, errorName: 'OntologyQueryFailed' });
+  }
   // The SQL parser must not interpret the replacement's dollars as
   // parameters. A match may contain a numeric or a named capture, or both.
   const substitutions = `SELECT regexp_replace('a1 b2', '([a-z])([0-9])', '$2-$1:$0') AS swapped,
