@@ -131,6 +131,37 @@ export function workerMediaUploads(
     if (!backing) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidMediaPropertyBacking', { objectType, property });
     return backing;
   }
+  // Path names stay out of storage keys. Derive a dedicated lookup key and
+  // bind each pointer to the ontology, backing set, view and branch.
+  const pathStore = () => sealedR2<{ id: string }>(bucket, key, {
+    prefix: 'media/paths/' + scope + '/', type: 'yataverse-media-path-v1', limit: 1024,
+    unavailable: 'MediaUploadStorageUnavailable', tooLarge: 'MediaUploadTooLarge',
+  });
+  async function pathKey(set: string, view: string, branch: string, path: string) {
+    try {
+      const encoder = new TextEncoder();
+      const base = await crypto.subtle.importKey('raw', Uint8Array.from(base64url.decode(String(key))), 'HKDF', false, ['deriveKey']);
+      const hmac = await crypto.subtle.deriveKey({
+        name: 'HKDF', hash: 'SHA-256', salt: encoder.encode(reader.ontologyRid), info: encoder.encode('yataverse-media-path-v1'),
+      }, base, { name: 'HMAC', hash: 'SHA-256', length: 256 }, false, ['sign']);
+      return base64url.encode(new Uint8Array(await crypto.subtle.sign('HMAC', hmac,
+        encoder.encode(JSON.stringify([set, view, branch, path])))));
+    } catch { throw new StoreError(503, 'UNAVAILABLE', 'MediaUploadStorageUnavailable'); }
+  }
+  async function lookup(set: string, view: string, branch: string, path: string) {
+    if (!bindings().some(b => b.mediaSetRid === set && b.mediaSetViewRid === view && b.branch === branch)) return;
+    const address = await pathKey(set, view, branch, path);
+    return (await pathStore().get(address))?.value.id;
+  }
+  async function publishPath(backing: MediaPropertyBacking, path: string, id: string) {
+    const address = await pathKey(backing.mediaSetRid, backing.mediaSetViewRid, backing.branch, path);
+    const paths = pathStore();
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const old = await paths.get(address);
+      if (await paths.save(address, { id }, old?.etag)) return;
+    }
+    throw new StoreError(503, 'UNAVAILABLE', 'MediaUploadStorageUnavailable');
+  }
   async function propertyItem(set: string, id: string) {
     if (!bindings().some(b => b.mediaSetRid === set)) return;
     const item = (await propertyStore().get(id))?.value;
@@ -278,7 +309,7 @@ export function workerMediaUploads(
       && item.reader.clientId === reader.clientId && item.pendingUntil > now().getTime();
   }
   return {
-    mediaSetRid, propertyTarget, ownsReference, fromReference, get, pendingForCaller, sweep, protectChanges, guardRevision,
+    mediaSetRid, propertyTarget, lookup, ownsReference, fromReference, get, pendingForCaller, sweep, protectChanges, guardRevision,
     async upload(url: URL, request: Request, read: (request: Request, cap: number) => Promise<Uint8Array | null>,
       charge: (size: number) => Promise<void>, backing?: MediaPropertyBacking) {
       const name = url.searchParams.get(backing ? 'mediaItemPath' : 'filename');
@@ -312,6 +343,7 @@ export function workerMediaUploads(
       if (!await storage.save(id, item)) {
         throw new StoreError(409, 'CONFLICT', 'MediaItemRidAlreadyExists', { mediaItemRid: id });
       }
+      if (backing && name) await publishPath(backing, name, id);
       return referenceFor(item);
     },
   };

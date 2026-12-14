@@ -3,6 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import { StoreError, type OntologyStore, type Change } from './store.mts';
 import { localSealedBucket } from './local-sealed-bucket.mts';
 import { isPublicMediaReference, referencedMediaItem } from './media-references.mts';
+import { MEDIA_CATALOG_ROUTE, readMediaCatalog, resolveMediaPath, type MediaSetEntry } from './media-catalog.mts';
 import { MEDIA_PROPERTY_UPLOAD_ROUTE, mediaPathSegments, requireMediaItem, type MediaRecords } from './media-read.mts';
 import { invalidMediaReadToken, mediaReadTokens } from '../../worker/src/foundry-media-read-token.mts';
 import type { EvalContext } from './query.mts';
@@ -23,6 +24,7 @@ export type LocalMedia = {
   scopes: readonly ('api:mediasets-read' | 'api:mediasets-transform' | 'api:ontologies-read' | 'api:ontologies-write')[];
   uploadKey?: string;
   propertyBackings?: readonly MediaPropertyBacking[];
+  setCatalog?: readonly MediaSetEntry[];
   transformKey?: string;
   signing?: { issuer: string; key: string };
   images?: Parameters<typeof serveMediaTransform>[8];
@@ -93,7 +95,7 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
           || !isPublicMediaReference(value) || mediaReferenceKey(value) !== mediaReferenceKey(ref)
           || grant.expires <= now().getTime()) throw invalidMediaReadToken();
     } catch { throw invalidMediaReadToken(); }
-    return item;
+    return { ...item, viewRid: target.mediaSetViewRid };
   }
   async function direct(path: string[], capability?: string, requireRead = true) {
     if (capability !== undefined) return redeem(path, capability);
@@ -160,6 +162,15 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
       };
     },
     async route(request: IncomingMessage, url: URL): Promise<Response | undefined> {
+      const catalog = MEDIA_CATALOG_ROUTE.exec(url.pathname);
+      if (catalog) {
+        if (request.method !== 'GET') throw new StoreError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+        if (!scopes.has('api:mediasets-read') || request.headers.token !== undefined || request.headers.readtoken !== undefined) {
+          throw denied('PermissionDenied');
+        }
+        return readMediaCatalog(catalog, url, config.setCatalog, (set, view, branch, path) =>
+          resolveMediaPath(set, view, branch, path, uploads.lookup, async () => sets.has(set) ? items : undefined, direct));
+      }
       const property = MEDIA_PROPERTY_UPLOAD_ROUTE.exec(url.pathname);
       const upload = !!property || url.pathname === MEDIA_UPLOAD_ROUTE;
       const transform = mediaTransformRoute(url.pathname);

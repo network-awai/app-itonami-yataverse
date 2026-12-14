@@ -7,6 +7,7 @@ import { encryptCipherText, matchCipherEncryption } from '../../src/osdk/cipher-
 import { CIPHER_TEXT_ROUTE, decryptCipherText } from './foundry-cipher-text.mts';
 import { isPublicMediaReference, referencedMediaItem, type PublicMediaReference } from '../../src/osdk/media-references.mts';
 import { mediaExpiryIndex } from './foundry-media-expiry.mts';
+import { MEDIA_CATALOG_ROUTE, readMediaCatalog, resolveMediaPath } from '../../src/osdk/media-catalog.mts';
 import { MEDIA_PROPERTY_UPLOAD_ROUTE } from '../../src/osdk/media-read.mts';
 import { MEDIA_UPLOAD_ROUTE, mediaNotFound, mediaReferenceKey, rowMediaReferences, validateStagedMedia, visibleMediaReference, workerMediaUploads } from './foundry-media-uploads.mts';
 import { AGENTS_READ_SCOPE, agentDefinitionVersionRoute, readAgentDefinitionVersion } from './foundry-agent-definitions.mts';
@@ -345,7 +346,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const historyRoute = HISTORY_ROUTE.exec(url.pathname);
   const cipherEncryption = matchCipherEncryption(url.pathname);
   const cipherText = cipherEncryption ?? CIPHER_TEXT_ROUTE.exec(url.pathname);
-  const mediaItem = MEDIA_ITEM_ROUTE.exec(url.pathname);
+  const mediaCatalog = MEDIA_CATALOG_ROUTE.exec(url.pathname);
+  const mediaItem = mediaCatalog ? null : MEDIA_ITEM_ROUTE.exec(url.pathname);
   const propertyUpload = MEDIA_PROPERTY_UPLOAD_ROUTE.exec(url.pathname);
   const mediaUpload = !!propertyUpload || url.pathname === MEDIA_UPLOAD_ROUTE;
   const mediaTransform = mediaTransformRoute(url.pathname);
@@ -383,7 +385,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const fullOntology = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/(fullMetadata|metadata|outgoingLinkTypes\/getByRidBatch)$/.exec(url.pathname);
   const batchLinks = fullOntology?.[2] === 'outgoingLinkTypes/getByRidBatch';
   const selectiveMetadata = fullOntology?.[2] === 'metadata';
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !lms && !adminRoute && !studio && !conjure && !sdk && !developer && !stream && !publicationRoute && !isSqlRoute && !datasetRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !historyRoute && !cipherText && !mediaUpload && !mediaTransform && !timeSeries && !metadata && !fullOntology && !ontologyValue && !interfaceRead && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !agentVersion && !agentSession && !action && !actionMetadata) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !lms && !adminRoute && !studio && !conjure && !sdk && !developer && !stream && !publicationRoute && !isSqlRoute && !datasetRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !mediaCatalog && !historyRoute && !cipherText && !mediaUpload && !mediaTransform && !timeSeries && !metadata && !fullOntology && !ontologyValue && !interfaceRead && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !agentVersion && !agentSession && !action && !actionMetadata) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = historyRoute || cipherEncryption || lms || datasetSchemaBatch || selectiveMetadata || batchLinks || objectBatch || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || startTransform || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
@@ -473,7 +475,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     : adminRoute ? [ADMIN_READ_SCOPE]
     : studio ? [aipStudioScope(studio)]
     : agentVersion || agentSession ? [agentWrite ? AGENTS_WRITE_SCOPE : AGENTS_READ_SCOPE] : sqlExecuteOntology ? [readScope, ONTOLOGY_SQL_EXECUTE_SCOPE]
-    : [datasetWriting ? DATASETS_WRITE_SCOPE : datasetRoute ? DATASETS_READ_SCOPE : savedSqlScope ?? functionScope ?? (attachmentUpload ? writeScope : mediaItem ? sourceReadScope : readScope)];
+    : [datasetWriting ? DATASETS_WRITE_SCOPE : datasetRoute ? DATASETS_READ_SCOPE : savedSqlScope ?? functionScope ?? (attachmentUpload ? writeScope : mediaCatalog ? MEDIA_SET_READ_SCOPE : mediaItem ? sourceReadScope : readScope)];
   const clientId = typeof claims.client_id === 'string' ? claims.client_id : undefined;
   const requestClient = { issuer: String(claims.iss), clientId };
   const restricted = claims.client_mode !== undefined || usesRestrictedScopes(scopes, LMS_EXECUTE_SCOPE);
@@ -486,7 +488,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     const publicDatasetRead = datasetRead && (!datasetRead[2] || datasetRead[2] === 'getSchema');
     const actionWrite = action && action[2] !== importCarAction.apiName;
     const publicReadScope = adminRoute ? ADMIN_READ_SCOPE : publicDatasetRead ? DATASETS_READ_SCOPE
-      : mediaItem && mediaToken === null ? MEDIA_SET_READ_SCOPE : ontologyRead || actionWrite || scenarioRoute ? readScope : undefined;
+      : (mediaCatalog || mediaItem) && mediaToken === null ? MEDIA_SET_READ_SCOPE : ontologyRead || actionWrite || scenarioRoute ? readScope : undefined;
     const publicScopes = createTemporary || isSqlRoute || functionScope || lms || agentVersion || agentSession || studio ? requiredScopes
       : publicReadScope && requiredScopes.every(scope => scope === publicReadScope)
         ? [publicReadScope] : undefined;
@@ -1157,7 +1159,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         }
         const item = referencedMediaItem(reference, scope.snapshot.mediaItems) ?? await uploadedMedia(reference);
         if (!item) throw invalidMediaReadToken();
-        return item;
+        return { ...item, viewRid: itemRef.mediaSetViewRid };
       } catch (failure) {
         if (failure instanceof StoreError && (failure.status === 403 || failure.status === 404)) throw invalidMediaReadToken();
         throw failure;
@@ -1190,11 +1192,22 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
     }
   }
+  if (mediaCatalog) {
+    if (staged || request.headers.has('readtoken') || request.headers.has('token')) return error(403, 'PERMISSION_DENIED', 'PermissionDenied');
+    try {
+      return await readMediaCatalog(mediaCatalog, url, env.FOUNDRY_MEDIA_SET_CATALOG, (set, view, branch, path) =>
+        resolveMediaPath(set, view, branch, path, mediaUploads.lookup,
+          async () => (await loadApprovedCar(approvedSnapshot(env), loadSnapshot)).mediaItems, directMedia));
+    } catch (failure) {
+      if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+      throw failure;
+    }
+  }
   if (mediaItem || mediaProperty) {
     try {
       if (androidOntology) return error(404, 'NOT_FOUND', 'MediaItemNotFound');
       if (!supportsReadQuery(url, mediaProperty ? ['branch', 'scenarioRid'] : [])) return unsupportedQuery();
-      if (mediaProperty && url.searchParams.get('preview') !== 'true') {
+      if ((mediaProperty || mediaItem?.[3] === 'reference') && url.searchParams.get('preview') !== 'true') {
         return error(400, 'INVALID_ARGUMENT', 'PreviewModeRequired');
       }
       if (mediaItem) return await mediaItemResponse(await directMedia(mediaItem.slice(1, 3)), mediaItem[3], request);

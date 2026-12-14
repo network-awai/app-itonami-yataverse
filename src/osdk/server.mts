@@ -833,6 +833,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
     if (mediaItem) {
       const input = mediaRequest(false);
+      if (mediaItem[3] === 'reference' && url.searchParams.get('preview') !== 'true') {
+        throw new HttpError(400, 'INVALID_ARGUMENT', 'PreviewModeRequired');
+      }
       if (!media && !options.directMediaSetRids?.has(parts[1])) throw new HttpError(403, 'PERMISSION_DENIED', 'PermissionDenied');
       const item = media ? await media.direct(mediaItem.slice(1, 3), request.headers.readtoken as string | undefined) : requireMediaItem(options.mediaItems, mediaItem.slice(1, 3));
       const response = await (media?.mediaItemResponse ?? mediaItemResponse)(item, mediaItem[3], input);

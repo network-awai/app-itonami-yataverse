@@ -2,7 +2,7 @@
 //   pnpm --dir scripts/agent-id-bench install --ignore-workspace --frozen-lockfile
 //   node --test scripts/agent-id-bench/workerd.test.mts
 import test from 'node:test';
-import { directClients, readOriginal } from '../../test/foundry/direct-client-versions.mts';
+import { directClients, MediaSets, readOriginal } from '../../test/foundry/direct-client-versions.mts';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
@@ -7426,6 +7426,11 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
     FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'media-upload' }] }),
     FOUNDRY_MAIN_WRITER_CLIENT_ID: 'writer', FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
     FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'), FOUNDRY_MEDIA_UPLOAD_KEY: uploadKey,
+    FOUNDRY_MEDIA_SET_CATALOG: JSON.stringify([{
+      rid: 'ri.mio.main.media-set.pictures', mediaSchema: 'IMAGERY', pathsRequired: true,
+      transactionPolicy: { type: 'noTransactions' }, defaultBranchName: 'main',
+      branches: [{ name: 'main', rid: 'ri.mio.main.branch.pictures', viewRid: 'ri.mio.main.view.pictures' }],
+    }]),
     FOUNDRY_MEDIA_PROPERTY_BACKINGS: JSON.stringify([{
       objectType: 'Picture', property: 'media', branch: 'main', requirePath: true,
       mediaSetRid: 'ri.mio.main.media-set.pictures', mediaSetViewRid: 'ri.mio.main.view.pictures',
@@ -7492,9 +7497,14 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
     assert.ok(paths.includes(route));
     assert.equal((await raw(contents(media), alternate)).status, 404);
     const objects = (await uploads.list()).objects;
-    assert.equal(objects.length, 1);
-    assert.ok(objects[0].key.includes('media/properties/'));
-    assert.ok(!objects[0].key.includes('source.png'));
+    assert.equal(objects.length, 2);
+    assert.ok(objects.some(file => file.key.includes('media/properties/')));
+    assert.ok(objects.some(file => file.key.includes('media/paths/')));
+    assert.ok(objects.every(file => !file.key.includes('source.png')));
+    const stored = parts(media);
+    const path = { preview: true, mediaItemPath: 'photos/source.png' };
+    assert.deepEqual(await MediaSets.getRidByPath(sdk(alternate), stored.mediaSetRid, path), {});
+    assert.deepEqual(await MediaSets.getRidByPath(sdk(writer), stored.mediaSetRid, path), { mediaItemRid: stored.mediaItemRid });
     assert.deepEqual(new Uint8Array(await (await raw(contents(media), writer)).arrayBuffer()), bytes);
     await sdk(writer)(add).applyAction({ id: 'property-upload', media });
     const linked = (await sdk(reader)(type).fetchOne('property-upload')).media;
@@ -8140,6 +8150,25 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
 
   await mf.dispose();
   ({ mf } = await start(config, b2, dir, false, dir));
+  await t.test('official MediaSets catalog reads recover authorized Worker paths and references after restart', async () => {
+    const set = 'ri.mio.main.media-set.pictures';
+    const file = (await sdk(reader)(type).fetchOne('property-upload')).media.getMediaReference();
+    const id = parts(file).mediaItemRid;
+    const path = { preview: true, mediaItemPath: 'photos/source.png' };
+    assert.deepEqual(await MediaSets.get(sdk(reader), set, { preview: true }), {
+      rid: set, defaultBranchName: 'main', mediaSchema: 'IMAGERY', pathsRequired: true,
+      transactionPolicy: { type: 'noTransactions' },
+    });
+    assert.deepEqual(await MediaSets.reference(sdk(reader), set, id, { preview: true }), file);
+    assert.deepEqual(await MediaSets.getRidByPath(sdk(reader), set, path), { mediaItemRid: id });
+    assert.deepEqual(await MediaSets.getRidByPath(sdk(reader), set, { ...path, branchRid: 'ri.mio.main.branch.pictures' }), { mediaItemRid: id });
+    await assert.rejects(MediaSets.getRidByPath(sdk(reader), set, { ...path, branchName: 'main', viewRid: 'ri.mio.main.view.pictures' }), { statusCode: 400 });
+    await assert.rejects(MediaSets.reference(sdk(reader), set, id), { statusCode: 400 });
+    await assert.rejects(MediaSets.get(sdk(reader), set), { statusCode: 400 });
+    const denied = await issue('denied', 'denied', 'api:ontologies-read');
+    await assert.rejects(MediaSets.get(sdk(denied), set, { preview: true }), { statusCode: 403 });
+    await assert.rejects(MediaSets.getRidByPath(sdk(denied), set, path), { statusCode: 403 });
+  });
   const persisted = (await sdk(reader)(type).fetchOne('property-upload')).media;
   assert.deepEqual(new Uint8Array(await (await persisted.fetchContents()).arrayBuffer()), bytes);
   const reopened = await sdk(reader)(type).fetchOne('committed');

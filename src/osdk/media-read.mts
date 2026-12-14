@@ -7,7 +7,7 @@ export const FOUNDRY_MEDIA_SETS = '/api/v2/mediasets';
 export const MEDIA_SET_READ_SCOPE = 'api:mediasets-read';
 export const MEDIA_PROPERTY_UPLOAD_ROUTE = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/([^/]+)\/media\/([^/]+)\/upload$/;
 export const MEDIA_PROPERTY_ROUTE = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/([^/]+)\/media\/([^/]+)\/(content|metadata)$/;
-export const MEDIA_ITEM_ROUTE = /^\/api\/v2\/mediasets\/([^/]+)\/items\/([^/]+)(?:\/(content|metadata|original))?$/;
+export const MEDIA_ITEM_ROUTE = /^\/api\/v2\/mediasets\/([^/]+)\/items\/([^/]+)(?:\/(content|metadata|original|reference))?$/;
 
 export type MediaRecords = ReadonlyMap<string, PublicMediaItem> | undefined;
 
@@ -71,6 +71,17 @@ export function requireMediaItem(items: MediaRecords, path: string[]): PublicMed
 export async function mediaItemResponse(item: PublicMediaItem, representation: string | undefined, request: Request,
   parse?: (item: PublicMediaItem) => Promise<object | undefined>): Promise<Response> {
   if (representation === 'content') return content(item, request);
+  if (representation === 'reference') {
+    const mediaSetViewRid = item.viewRid ?? (item.mediaSetViewRids.length === 1 ? item.mediaSetViewRids[0] : undefined);
+    if (!mediaSetViewRid || !item.mediaSetViewRids.includes(mediaSetViewRid)) {
+      throw new StoreError(404, 'NOT_FOUND', 'MediaItemNotFound');
+    }
+    return Response.json({ mimeType: item.mediaType, reference: {
+      type: 'mediaSetViewItem', mediaSetViewItem: {
+        mediaSetRid: item.mediaSetRid, mediaSetViewRid, mediaItemRid: item.mediaItemRid,
+      },
+    } });
+  }
   if (representation === 'original') {
     const original = item.originalFile;
     // Neither the displayed content nor its MIME type proves provenance.
