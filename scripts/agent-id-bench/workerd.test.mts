@@ -155,6 +155,21 @@ import {
   buildAipAgentsCatalogFixture,
 } from '../../test/foundry/aip-agents-catalog-sessions.mts';
 import {
+  AIP_EXEC_AGENT_RID,
+  AIP_EXEC_CLIENT_ID,
+  AIP_EXEC_INITIAL_ROWS,
+  AIP_EXEC_ISSUER,
+  AIP_EXEC_MISSING_SESSION_RID,
+  AIP_EXEC_MISSING_TRACE_ID,
+  AIP_EXEC_ONTOLOGY_RID,
+  AIP_EXEC_SUBJECT,
+  AIP_EXEC_UPSTREAM_BEARER,
+  assertAipAgentsExecutionTracesClients,
+  buildAipExecutionCatalogFixture,
+  buildAipExecutionLlmRoutes,
+  createAipExecutionOfflineLlmBackend,
+} from '../../test/foundry/aip-agents-execution-traces.mts';
+import {
   ASYNC_SQL_LAB_BRANCH,
   ASYNC_SQL_MEASUREMENT_ROWS,
   assertAsyncSqlClients,
@@ -3177,6 +3192,292 @@ test('AIP Agents 1/2 (8 ops) enforce OAuth scopes, restricted client grants, cro
     [`${AIP_AGENTS_ROOT}/allSessions`, 'GET', 'GET'],
     [`${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/sessions`, 'POST', 'GET, POST'],
     [`${AIP_AGENTS_ROOT}/${AIP_PRIMARY_AGENT_RID}/sessions/${created.rid}`, 'DELETE', 'GET, DELETE'],
+  ] as const) {
+    const preflight = await mf.dispatchFetch(base + path, {
+      method: 'OPTIONS',
+      headers: {
+        origin: 'http://localhost:5173',
+        'access-control-request-method': reqMethod,
+        'access-control-request-headers': 'authorization, content-type',
+      },
+    });
+    assert.equal(preflight.status, 204, `OPTIONS ${path}`);
+    assert.equal(preflight.headers.get('access-control-allow-methods'), expectedAllow);
+  }
+
+  assert.equal(unexpectedOutbound, 0);
+});
+
+test('AIP Agents 2/2 (7 ops: content, updateTitle, ragContext, blockingContinue, streamingContinue, cancel, sessionTraces) contract matches across three official TypeScript clients on workerd', { timeout: 60000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const base = 'https://yataverse.com';
+  const jwks = JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'aip-exec-parity' }] });
+  const scope = `${STUDIO_READ_SCOPE} ${STUDIO_WRITE_SCOPE} api:ontologies-read api:functions-execute`;
+  const snapshot = buildOntologySnapshot({
+    id: 'yataverse',
+    objectTypes: [{ id: 'OrderItem', key: ['id'], attributes: { id: 'string', label: 'string', amount: 'integer' } }],
+    connectors: [{ id: 'orders', objectType: 'OrderItem' }],
+    facts: AIP_EXEC_INITIAL_ROWS.OrderItem.map(row => ({ connectorId: 'orders', ...row })),
+  });
+  let unexpectedOutbound = 0;
+
+  await assertAipAgentsExecutionTracesClients(t, async () => {
+    const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'aip-exec-workerd-'));
+    const coordKey = randomBytes(32).toString('base64url');
+    const sessionKey = randomBytes(32).toString('base64url');
+    const tempSetKey = randomBytes(32).toString('base64url');
+    const coordinator = await startFunctionExecutionCoordinator({ directory, key: coordKey });
+    const llm = createAipExecutionOfflineLlmBackend();
+    const b2 = fakeB2();
+    for (const [cid, bytes] of snapshot.blocks) b2.objects.set('/bucket/ipld/' + cid, bytes);
+    const baseOutbound = b2.outbound;
+    const { mf } = await start(
+      {
+        FOUNDRY_ONTOLOGY_RID: AIP_EXEC_ONTOLOGY_RID,
+        FOUNDRY_SNAPSHOT_CID: snapshot.basisCid,
+        FOUNDRY_TEMPORARY_OBJECT_SET_KEY: tempSetKey,
+        FOUNDRY_OAUTH_JWKS: jwks,
+        FOUNDRY_EXECUTION_COORDINATOR_URL: 'https://aip-exec-node.yataverse.test',
+        FOUNDRY_EXECUTION_COORDINATOR_KEY: coordKey,
+        FOUNDRY_AIP_STUDIO_SESSION_KEY: sessionKey,
+        FOUNDRY_AIP_STUDIO_AGENTS: JSON.stringify(buildAipExecutionCatalogFixture([AIP_EXEC_SUBJECT])),
+        FOUNDRY_LMS_ROUTES: JSON.stringify(buildAipExecutionLlmRoutes([AIP_EXEC_SUBJECT])),
+        FOUNDRY_LMS_UPSTREAM_BEARER: AIP_EXEC_UPSTREAM_BEARER,
+      },
+      {
+        ...b2,
+        outbound: async req => {
+          const url = new URL(req.url);
+          if (url.hostname === 'aip-exec-node.yataverse.test') {
+            return fetch(new URL(url.pathname, coordinator.url), {
+              method: req.method,
+              headers: req.headers,
+              body: await req.arrayBuffer(),
+            });
+          }
+          if (url.host === 's3.us-west-004.backblazeb2.com') {
+            return baseOutbound(req);
+          }
+          unexpectedOutbound++;
+          throw new Error('Unexpected external egress during offline AIP Agents 2/2 test: ' + req.url);
+        },
+      },
+      undefined,
+      false,
+      undefined,
+      {
+        FOUNDRY_LMS_UPSTREAM: async req =>
+          llm.upstream.fetch(req.url, { method: req.method, headers: req.headers, body: await req.text(), signal: req.signal }),
+      },
+    );
+    const token = await new SignJWT({ scope, client_id: AIP_EXEC_CLIENT_ID })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'aip-exec-parity' })
+      .setIssuer(AIP_EXEC_ISSUER)
+      .setAudience(base)
+      .setSubject(AIP_EXEC_SUBJECT)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+    return {
+      base,
+      token,
+      llm,
+      transport: async (input, init) => {
+        const request = new Request(input, init);
+        const body = request.method === 'GET' || request.method === 'HEAD'
+          ? undefined
+          : new Uint8Array(await request.arrayBuffer());
+        const res = await mf.dispatchFetch(request.url, {
+          method: request.method,
+          headers: Object.fromEntries(request.headers),
+          ...(body !== undefined ? { body } : {}),
+        });
+        const contentType = res.headers.get('content-type') ?? '';
+        if (res.status === 200 && contentType.startsWith('application/octet-stream') && res.body) {
+          return new Response(res.body as unknown as ReadableStream<Uint8Array>, {
+            status: res.status,
+            headers: Object.fromEntries(res.headers),
+          });
+        }
+        return new Response(res.status === 204 ? null : await res.arrayBuffer(), {
+          status: res.status,
+          headers: Object.fromEntries(res.headers),
+        });
+      },
+      close: async () => {
+        llm.releaseGate();
+        await mf.dispose();
+        await coordinator.close();
+        await rm(directory, { recursive: true, force: true });
+      },
+    };
+  });
+  assert.equal(unexpectedOutbound, 0);
+});
+
+test('AIP Agents 2/2 (7 ops) enforce OAuth scopes, restricted client grants, CORS and zero egress on workerd', { timeout: 30000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const base = 'https://yataverse.com';
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'aip-exec-sec-'));
+  const coordKey = randomBytes(32).toString('base64url');
+  const sessionKey = randomBytes(32).toString('base64url');
+  const coordinator = await startFunctionExecutionCoordinator({ directory, key: coordKey });
+  const llm = createAipExecutionOfflineLlmBackend();
+  let unexpectedOutbound = 0;
+
+  const issue = (subject: string, scope: string, extra: Record<string, unknown> = {}, clientId = AIP_EXEC_CLIENT_ID) =>
+    new SignJWT({ scope, client_id: clientId, ...extra })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'aip-exec-sec' })
+      .setIssuer(AIP_EXEC_ISSUER)
+      .setAudience(base)
+      .setSubject(subject)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+
+  const restrictedClient = 'restricted-aip-exec-app';
+  const catalog = buildAipExecutionCatalogFixture([AIP_EXEC_SUBJECT]).map(entry => ({
+    ...entry,
+    readers: [...entry.readers, { issuer: AIP_EXEC_ISSUER, subject: restrictedClient, clientId: restrictedClient }],
+    writers: entry.rid === AIP_EXEC_AGENT_RID
+      ? [...entry.writers, { issuer: AIP_EXEC_ISSUER, subject: restrictedClient, clientId: restrictedClient }]
+      : entry.writers,
+  }));
+  const llmRoutes = buildAipExecutionLlmRoutes([AIP_EXEC_SUBJECT]).map(route => ({
+    ...route,
+    grants: [
+      ...route.grants,
+      { issuer: AIP_EXEC_ISSUER, subject: restrictedClient, clientId: restrictedClient, attribution: [] },
+    ],
+  }));
+
+  const b2 = fakeB2();
+  const { mf } = await start(
+    {
+      FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'aip-exec-sec' }] }),
+      FOUNDRY_EXECUTION_COORDINATOR_URL: 'https://aip-exec-sec.yataverse.test',
+      FOUNDRY_EXECUTION_COORDINATOR_KEY: coordKey,
+      FOUNDRY_AIP_STUDIO_SESSION_KEY: sessionKey,
+      FOUNDRY_AIP_STUDIO_AGENTS: JSON.stringify(catalog),
+      FOUNDRY_LMS_ROUTES: JSON.stringify(llmRoutes),
+      FOUNDRY_LMS_UPSTREAM_BEARER: AIP_EXEC_UPSTREAM_BEARER,
+      FOUNDRY_RESTRICTED_CLIENT_OPERATIONS: JSON.stringify([
+        {
+          clientId: restrictedClient,
+          operations: [
+            { method: 'POST', path: `${AIP_AGENTS_ROOT}/${AIP_EXEC_AGENT_RID}/sessions` },
+            { method: 'GET', path: `${AIP_AGENTS_ROOT}/${AIP_EXEC_AGENT_RID}/sessions/{sessionRid}/content` },
+            { method: 'PUT', path: `${AIP_AGENTS_ROOT}/${AIP_EXEC_AGENT_RID}/sessions/{sessionRid}/updateTitle` },
+          ],
+        },
+      ]),
+    },
+    {
+      ...b2,
+      outbound: async req => {
+        const url = new URL(req.url);
+        if (url.hostname === 'aip-exec-sec.yataverse.test') {
+          return fetch(new URL(url.pathname, coordinator.url), {
+            method: req.method,
+            headers: req.headers,
+            body: await req.arrayBuffer(),
+          });
+        }
+        unexpectedOutbound++;
+        throw new Error('Unexpected external egress during AIP Agents 2/2 security test: ' + req.url);
+      },
+    },
+    undefined,
+    false,
+    undefined,
+    {
+      FOUNDRY_LMS_UPSTREAM: async req =>
+        llm.upstream.fetch(req.url, { method: req.method, headers: req.headers, body: await req.text(), signal: req.signal }),
+    },
+  );
+  t.after(async () => {
+    llm.releaseGate();
+    await mf.dispose();
+    await coordinator.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  const [readOnlyScope, writeOnlyScope, restrictedToken] = await Promise.all([
+    issue(AIP_EXEC_SUBJECT, STUDIO_READ_SCOPE),
+    issue(AIP_EXEC_SUBJECT, STUDIO_WRITE_SCOPE),
+    issue(restrictedClient, 'api:use-aip-agents-read api:use-aip-agents-write', { client_mode: 'restricted' }, restrictedClient),
+  ]);
+
+  const sessionBase = `${AIP_AGENTS_ROOT}/${AIP_EXEC_AGENT_RID}/sessions/${AIP_EXEC_MISSING_SESSION_RID}`;
+
+  // 1. OAuth scope checks across all 7 AIP Agents 2/2 operations
+  for (const [method, suffix, body] of [
+    ['PUT', 'updateTitle', { title: 'denied' }],
+    ['PUT', 'ragContext', { userInput: { text: 'denied' } }],
+    ['POST', 'blockingContinue', { userInput: { text: 'denied' } }],
+    ['POST', 'streamingContinue', { userInput: { text: 'denied' } }],
+    ['POST', 'cancel', { messageId: '22222222-2222-4222-8222-222222222201' }],
+  ] as const) {
+    const res = await mf.dispatchFetch(`${base}${sessionBase}/${suffix}?preview=true`, {
+      method,
+      headers: { authorization: 'Bearer ' + readOnlyScope, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    assert.equal(res.status, 403, `readOnly ${method} ${suffix}`);
+    assert.match(res.headers.get('www-authenticate') ?? '', /scope="api:aip-agents-write"/);
+  }
+
+  for (const suffix of ['content', `sessionTraces/${AIP_EXEC_MISSING_TRACE_ID}`]) {
+    const res = await mf.dispatchFetch(`${base}${sessionBase}/${suffix}?preview=true`, {
+      headers: { authorization: 'Bearer ' + writeOnlyScope },
+    });
+    assert.equal(res.status, 403, `writeOnly GET ${suffix}`);
+    assert.match(res.headers.get('www-authenticate') ?? '', /scope="api:aip-agents-read"/);
+  }
+
+  // 2. Restricted client operation grants: granted ops succeed; ungranted ops fail with 403 ApiUsageDenied
+  const created = await (await mf.dispatchFetch(`${base}${AIP_AGENTS_ROOT}/${AIP_EXEC_AGENT_RID}/sessions?preview=true`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + restrictedToken, 'content-type': 'application/json' },
+    body: '{}',
+  })).json();
+  assert.equal((await mf.dispatchFetch(`${base}${AIP_AGENTS_ROOT}/${AIP_EXEC_AGENT_RID}/sessions/${created.rid}/content?preview=true`, {
+    headers: { authorization: 'Bearer ' + restrictedToken },
+  })).status, 200);
+  assert.equal((await mf.dispatchFetch(`${base}${AIP_AGENTS_ROOT}/${AIP_EXEC_AGENT_RID}/sessions/${created.rid}/updateTitle?preview=true`, {
+    method: 'PUT',
+    headers: { authorization: 'Bearer ' + restrictedToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Restricted OK' }),
+  })).status, 204);
+
+  for (const [method, suffix, body] of [
+    ['PUT', 'ragContext', { userInput: { text: 'denied' } }],
+    ['POST', 'blockingContinue', { userInput: { text: 'denied' } }],
+    ['POST', 'streamingContinue', { userInput: { text: 'denied' } }],
+    ['POST', 'cancel', { messageId: '22222222-2222-4222-8222-222222222201' }],
+    ['GET', `sessionTraces/${AIP_EXEC_MISSING_TRACE_ID}`, undefined],
+  ] as const) {
+    const res = await mf.dispatchFetch(`${base}${AIP_AGENTS_ROOT}/${AIP_EXEC_AGENT_RID}/sessions/${created.rid}/${suffix}?preview=true`, {
+      method,
+      headers: {
+        authorization: 'Bearer ' + restrictedToken,
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    assert.equal(res.status, 403, `restricted denied ${method} ${suffix}`);
+    assert.equal((await res.json()).errorName, 'ApiUsageDenied');
+  }
+
+  // 3. CORS preflight exact methods across all 7 paths
+  for (const [path, reqMethod, expectedAllow] of [
+    [`${AIP_AGENTS_ROOT}/${AIP_EXEC_AGENT_RID}/sessions/${created.rid}/content`, 'GET', 'GET'],
+    [`${AIP_AGENTS_ROOT}/${AIP_EXEC_AGENT_RID}/sessions/${created.rid}/updateTitle`, 'PUT', 'PUT'],
+    [`${AIP_AGENTS_ROOT}/${AIP_EXEC_AGENT_RID}/sessions/${created.rid}/ragContext`, 'PUT', 'PUT'],
+    [`${AIP_AGENTS_ROOT}/${AIP_EXEC_AGENT_RID}/sessions/${created.rid}/blockingContinue`, 'POST', 'POST'],
+    [`${AIP_AGENTS_ROOT}/${AIP_EXEC_AGENT_RID}/sessions/${created.rid}/streamingContinue`, 'POST', 'POST'],
+    [`${AIP_AGENTS_ROOT}/${AIP_EXEC_AGENT_RID}/sessions/${created.rid}/cancel`, 'POST', 'POST'],
+    [`${AIP_AGENTS_ROOT}/${AIP_EXEC_AGENT_RID}/sessions/${created.rid}/sessionTraces/${AIP_EXEC_MISSING_TRACE_ID}`, 'GET', 'GET'],
   ] as const) {
     const preflight = await mf.dispatchFetch(base + path, {
       method: 'OPTIONS',

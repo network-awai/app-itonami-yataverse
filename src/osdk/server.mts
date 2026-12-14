@@ -38,7 +38,7 @@ import { interfaceMetadata, runtimeInterfaceMetadata, interfaceScopes, requireIn
 import { projectResident, type ActionTypeModel, type OntologyModel, type ResidentActionMode } from './model.mts';
 import { OntologyStore, StoreError, pkKey, type Change, type PrimaryKey, type Row, type Rows } from './store.mts';
 import { validateAggregateOptions } from './aggregation-validation.mts';
-import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
+import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, parseObjectRid, traverse, type EvalContext, type Hit } from './query.mts';
 import { actionConflictDescription, actionKeyFor, type ActionClaim } from './action-idempotency.mts';
 import { ACTION_RUN_MS } from './action-receipts.mts';
 import { mediaSetWriteRoute } from './media-catalog.mts';
@@ -63,13 +63,24 @@ import {
   type LanguageModelsConfig,
 } from './language-models.mts';
 import {
-  aipAgentsCatalogSessionRoute,
   aipStudioAllowedMethods,
+  aipStudioRoute,
   aipStudioScope,
   createMemoryAipAgentsSessionStore,
-  handleAipAgentsCatalogSessionRequest,
+  readCappedWebBody,
+  serveAipAgentsRequest,
   type AipAgentsConfig,
 } from './aip-agents.mts';
+import {
+  resolveStudioFunction,
+  type DocumentAccess,
+  type FunctionLocator,
+  type ObjectQueryOperation,
+  type OpenFunctionTool,
+  type OpenObjectAccess,
+  type StudioObjectQueryAccess,
+} from './aip-agents-runtime.mts';
+import { requestEmbeddingTexts, requestEmbeddings } from './text-nearest-neighbors.mts';
 import {
   EMBEDDINGS_PATH,
   isLmsPath,
@@ -2018,7 +2029,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const languageModel = options.profile !== 'resident' ? languageModelRoute(pathname) : undefined;
       const lms = options.profile !== 'resident' && isLmsPath(pathname);
       const aipAgents = options.profile !== 'resident'
-        ? aipAgentsCatalogSessionRoute(pathname, request.method === 'OPTIONS'
+        ? aipStudioRoute(pathname, request.method === 'OPTIONS'
           ? String(request.headers['access-control-request-method'] ?? 'GET') : (request.method ?? 'GET'))
         : undefined;
       const mediaTransform = options.profile !== 'resident' ? mediaTransformRoute(pathname) : undefined;
@@ -2298,39 +2309,234 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           }));
           return;
         }
-        const readCapped = async (cap: number): Promise<Uint8Array | null> => {
-          if (Number(request.headers['content-length']) > cap) {
-            request.resume();
-            return null;
+        const abortController = new AbortController();
+        const onClose = () => { if (!response.writableEnded) abortController.abort(); };
+        response.once('close', onClose);
+        try {
+          const reqHeaders = new Headers();
+          for (const [key, value] of Object.entries(request.headers)) {
+            if (typeof value === 'string') reqHeaders.set(key, value);
+            else if (Array.isArray(value)) reqHeaders.set(key, value.join(', '));
           }
-          let size = 0;
-          const chunks: Buffer[] = [];
-          for await (const chunk of request.iterator({ destroyOnReturn: false })) {
-            size += chunk.length;
-            if (size > cap) {
+          const webRequest = new Request(url, {
+            method: request.method ?? 'GET',
+            headers: reqHeaders,
+            signal: abortController.signal,
+          });
+          const readRequestBody = async (cap: number): Promise<Uint8Array | null> => {
+            if (Number(request.headers['content-length']) > cap) {
               request.resume();
               return null;
             }
-            chunks.push(chunk);
+            let size = 0;
+            const chunks: Buffer[] = [];
+            for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+              size += chunk.length;
+              if (size > cap) {
+                request.resume();
+                return null;
+              }
+              chunks.push(chunk);
+            }
+            return Uint8Array.from(Buffer.concat(chunks, size));
+          };
+          const principal = options.aipAgents?.principal ?? { issuer: '', subject: '' };
+          const scopes = options.aipAgents?.scopes;
+          const hasScope = (scope: string) => scopes === undefined || scopes.includes(scope);
+          const llm = options.aipAgents?.llm ?? options.llmProxy?.chat;
+          const embeddings = options.aipAgents?.embeddings ?? options.llmProxy?.embeddings;
+          const embed = requestEmbeddings(
+            webRequest,
+            principal,
+            readCappedWebBody,
+            options.aipAgents?.vectorEmbeddingModels,
+            embeddings?.upstream,
+            embeddings?.routes,
+            embeddings?.upstreamBearer,
+          );
+          const allowsFunction = options.aipAgents?.allowsFunction ?? (() => true);
+          const resolveStudioOntologyStore = (): OntologyStore => {
+            if (options.aipAgents?.ontology !== undefined) {
+              try {
+                return resolveStore(options.aipAgents.ontology);
+              } catch {
+                throw new StoreError(503, 'UNAVAILABLE', 'OntologyApiUnavailable');
+              }
+            }
+            if (stores.size === 1) return stores.values().next().value!;
+            throw new StoreError(503, 'UNAVAILABLE', 'OntologyApiUnavailable');
+          };
+          const openObjects: OpenObjectAccess = async () => {
+            if (!hasScope('api:ontologies-read')) {
+              throw new StoreError(403, 'PERMISSION_DENIED', 'ApiUsageDenied');
+            }
+            const studioStore = resolveStudioOntologyStore();
+            return {
+              context: ctxFor(studioStore),
+              resolve: async set => set,
+              embed,
+            };
+          };
+          const saveObjects = async (objectRids: string[]) => {
+            const { context } = await openObjects();
+            const visible = objectRids.filter(rid => {
+              const parsed = parseObjectRid(context.store.model, rid);
+              return parsed && Object.hasOwn(context.store.model.objectTypes, parsed.type)
+                && objectRid(context.store.model, parsed.type, parsed.pk) === rid
+                && context.store.get(parsed.type, parsed.pk);
+            });
+            if (visible.length !== objectRids.length) {
+              throw new StoreError(404, 'NOT_FOUND', 'ObjectContextNotFound');
+            }
+            const rid = TEMPORARY_OBJECT_SET_RID_PREFIX + randomUUID();
+            temporary.set(rid, {
+              store: context.store,
+              definition: { type: 'static', objects: objectRids },
+              expiresAt: aipAgentsNow().getTime() + TEMPORARY_OBJECT_SET_TTL_MS,
+            });
+            return rid;
+          };
+          const objectQueryAccess: StudioObjectQueryAccess = {
+            allows(_operation: ObjectQueryOperation) {
+              if (!hasScope('api:ontologies-read')) return false;
+              try {
+                resolveStudioOntologyStore();
+                return true;
+              } catch {
+                return false;
+              }
+            },
+            open: openObjects,
+          };
+          const openFunction: OpenFunctionTool = (source: FunctionLocator) => {
+            if (!allowsFunction(source.functionRid)) return;
+            let identities: (string | undefined)[] = [undefined];
+            let scope = 'api:functions-execute';
+            if (source.ontology !== undefined) {
+              try {
+                const studioStore = resolveStudioOntologyStore();
+                if (source.ontology !== studioStore.model.rid && source.ontology !== studioStore.model.apiName) return;
+                identities = [studioStore.model.rid, studioStore.model.apiName];
+                scope = 'api:ontologies-read';
+              } catch {
+                return;
+              }
+            }
+            if (!hasScope(scope)) return;
+            try {
+              return resolveStudioFunction(hostedQueries, source, identities);
+            } catch (failure) {
+              if (failure instanceof StoreError && failure.status === 404) return;
+              throw failure;
+            }
+          };
+          const documentAccess: DocumentAccess = {
+            readBody: readCappedWebBody,
+            embed: requestEmbeddingTexts(
+              webRequest,
+              principal,
+              readCappedWebBody,
+              embeddings?.upstream,
+              embeddings?.routes,
+              embeddings?.upstreamBearer,
+            ),
+            async readMedia(source, signal) {
+              if (!hasScope('api:mediasets-read')) {
+                throw new StoreError(403, 'PERMISSION_DENIED', 'ApiUsageDenied');
+              }
+              if (!media && !options.directMediaSetRids?.has(source.mediaSetRid)) {
+                throw new StoreError(403, 'PERMISSION_DENIED', 'ApiUsageDenied');
+              }
+              try {
+                const item = media
+                  ? await media.direct([source.mediaSetRid, source.mediaItemRid])
+                  : requireMediaItem(options.mediaItems, [source.mediaSetRid, source.mediaItemRid]);
+                const mediaRes = await (media?.mediaItemResponse ?? mediaItemResponse)(
+                  item,
+                  'content',
+                  new Request(url, { signal }),
+                );
+                if (!mediaRes.ok) {
+                  await mediaRes.body?.cancel();
+                  if (mediaRes.status === 403) throw new StoreError(403, 'PERMISSION_DENIED', 'ApiUsageDenied');
+                  if (mediaRes.status === 404) throw new StoreError(404, 'NOT_FOUND', 'MediaItemNotFound');
+                  throw new StoreError(503, 'UNAVAILABLE', 'DocumentContextUnavailable');
+                }
+                return mediaRes;
+              } catch (failure) {
+                if (failure instanceof StoreError) {
+                  if (failure.status === 403) throw new StoreError(403, 'PERMISSION_DENIED', 'ApiUsageDenied');
+                  if (failure.status === 404) throw new StoreError(404, 'NOT_FOUND', 'MediaItemNotFound');
+                  throw failure;
+                }
+                throw new StoreError(503, 'UNAVAILABLE', 'DocumentContextUnavailable');
+              }
+            },
+            async extractPdfText(bytes, opts, maxBytes) {
+              const { extractPdfText } = await import('../../worker/src/foundry-media-pdf.mts');
+              return extractPdfText(bytes, opts, maxBytes);
+            },
+          };
+          const result = await serveAipAgentsRequest({
+            route: aipAgents,
+            requestUrl: url,
+            signal: abortController.signal,
+            readRequestBody,
+            readResponseBody: readCappedWebBody,
+            principal,
+            catalogSource: options.aipAgents?.agents,
+            store: aipAgentsStore,
+            now: aipAgentsNow,
+            llm,
+            hostedQueries,
+            allowsFunction,
+            openObjects,
+            saveObjects,
+            documentAccess,
+            openFunction,
+            objectQueryAccess,
+          });
+          status = result.status;
+          if (result.status === 204) {
+            response.writeHead(204, { ...cors, 'cache-control': 'no-store' });
+            response.end();
+          } else {
+            const resHeaders: Record<string, string> = {
+              ...Object.fromEntries(result.headers),
+              'cache-control': 'no-store',
+              'x-content-type-options': 'nosniff',
+              ...cors,
+            };
+            response.writeHead(result.status, resHeaders);
+            const resContentType = result.headers.get('content-type') ?? '';
+            if (result.body && resContentType.startsWith('application/octet-stream')) {
+              response.flushHeaders();
+              const reader = result.body.getReader();
+              try {
+                for (;;) {
+                  const { value, done } = await reader.read();
+                  if (done) break;
+                  if (abortController.signal.aborted || response.writableEnded) {
+                    await reader.cancel().catch(() => undefined);
+                    break;
+                  }
+                  if (!response.write(value)) {
+                    await once(response, 'drain');
+                  }
+                }
+                if (!response.writableEnded) response.end();
+              } catch {
+                await reader.cancel().catch(() => undefined);
+                if (!response.writableEnded) response.destroy();
+              } finally {
+                reader.releaseLock();
+              }
+            } else {
+              response.end(new Uint8Array(await result.arrayBuffer()));
+            }
           }
-          return Uint8Array.from(Buffer.concat(chunks, size));
-        };
-        const principal = options.aipAgents?.principal ?? { issuer: '', subject: '' };
-        const result = await handleAipAgentsCatalogSessionRequest(
-          aipAgents,
-          url,
-          readCapped,
-          principal,
-          options.aipAgents?.agents,
-          aipAgentsStore,
-          aipAgentsNow,
-        );
-        if (result.kind === 'empty') {
-          status = 204;
-          response.writeHead(204, { ...cors, 'cache-control': 'no-store' });
-          response.end();
-        } else {
-          send(200, result.body as Json);
+        } finally {
+          response.off('close', onClose);
         }
         return;
       }
