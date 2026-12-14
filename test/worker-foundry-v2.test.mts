@@ -555,10 +555,14 @@ test('Worker attachment upload enforces staging expiry, size, budget and encrypt
 
   const supplied = 'ri.attachments.main.attachment.aac258aa-b95c-43a0-a5fc-fd7036162364';
   let committed: string | null = null;
-  const indexed = { ...bindings, FOUNDRY_SCENARIO_REVISIONS: { getByName: () => ({
-    attachmentStorageId: async () => committed,
-    publishAttachment: async (id: string) => { if (committed !== null) return false; committed = id; return true; },
-  }) } };
+  const indexed = { ...bindings, FOUNDRY_SCENARIO_REVISIONS: { getByName: (name: string) => {
+    if (name.startsWith('main:')) return { getRevision: async () => null };
+    assert.match(name, /^attachment:[A-Za-z0-9_-]{43}$/);
+    return {
+      attachmentStorageId: async () => committed,
+      publishAttachment: async (id: string) => { if (committed !== null) return false; committed = id; return true; },
+    };
+  } } };
   const assign = (options = indexed) => dispatch('upload/' + supplied + '?filename=assigned.bin', owner,
     { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: 'assigned' }, options);
   assert.equal((await dispatch('upload/' + supplied + '?filename=offline.bin', owner, { method: 'POST', body: 'zero' })).status, 503);
