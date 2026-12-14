@@ -14,6 +14,7 @@
 
 import {
   CidLink,
+  MH_BLAKE3,
   MH_SHA2_256,
   SnapshotV2Error,
   cidToBytes,
@@ -24,10 +25,28 @@ import {
   encodeCanonicalDagCbor,
   encodeUvarint,
   parseCidBytes,
+  resolveAllowedMultihashes,
   verifyBlock,
+  type MultihashOptions,
 } from './codec.mts';
 
 export const CARV2_INDEX_MULTIHASH_SORTED = 0x0401;
+export const DEFAULT_MAX_INDEX_RECORDS = 1_000_000;
+const MAX_INDEX_MULTIHASH_CODES = 16;
+const DIGEST_BYTE_LEN_256 = 32;
+const INDEX_RECORD_WIDTH_256 = DIGEST_BYTE_LEN_256 + 8; // 40
+
+export interface CarV2IndexOptions extends MultihashOptions {
+  /** Upper bound on total decoded records across all multihash buckets. Default: `1_000_000`. */
+  readonly maxRecords?: number;
+}
+
+export interface PackCarV2Options extends MultihashOptions {
+  readonly includeIndex?: boolean;
+  readonly verifyInputBlocks?: boolean;
+}
+
+export interface CarV2ReadOptions extends CarV2IndexOptions {}
 export const CARV2_PRAGMA = Uint8Array.from([
   0x0a, 0xa1, 0x67, 0x76, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x02,
 ]);
@@ -104,17 +123,52 @@ interface DigestOffsetRecord {
   offset: number;
 }
 
-/** Encode CARv2 MultihashIndexSorted (0x0401) matching KOTOBA-984 byte-for-byte. */
-export function encodeMultihashIndexSorted(entries: readonly { cid: string; payloadOffset: number }[]): Uint8Array {
+/**
+ * Encode CARv2 MultihashIndexSorted (0x0401).
+ *
+ * By default (`allowBlake3: false`), strictly SHA-256 (`0x12`) only matching KOTOBA-984
+ * byte-for-byte and failing closed with `:carv2/blake3-index-forbidden` on BLAKE3 CIDs.
+ * When `{ allowBlake3: true }` (or explicit `allowedMultihashes`) is provided, emits
+ * canonical ascending multihash code buckets (`0x12` before `0x1e`).
+ */
+export function encodeMultihashIndexSorted(
+  entries: readonly { cid: string; payloadOffset: number }[],
+  options?: MultihashOptions,
+): Uint8Array {
+  const allowed = resolveAllowedMultihashes(options);
+  if (entries.length === 0) {
+    throw new SnapshotV2Error(':car/empty-index', 'cannot encode empty 0x0401 multihash index');
+  }
   const byCode = new Map<number, DigestOffsetRecord[]>();
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
+    if (!Number.isInteger(entry.payloadOffset) || entry.payloadOffset < 0) {
+      throw new SnapshotV2Error(
+        ':car/invalid-index-offset',
+        `invalid payloadOffset ${String(entry.payloadOffset)} at entry ${i}`,
+      );
+    }
     const raw = cidToBytes(entry.cid);
     const parsed = parseCidBytes(raw, 0);
-    if (parsed.mhCode !== MH_SHA2_256) {
+    if (parsed.nextOffset !== raw.length) {
+      throw new SnapshotV2Error(':cid/trailing-bytes', `trailing bytes in CID ${entry.cid}`);
+    }
+    if (!allowed.has(parsed.mhCode)) {
+      if (parsed.mhCode === MH_BLAKE3 || (!options?.allowBlake3 && !options?.allowedMultihashes)) {
+        throw new SnapshotV2Error(
+          ':carv2/blake3-index-forbidden',
+          `non-sha256 multihash 0x${parsed.mhCode.toString(16)} in 0x0401 index`,
+        );
+      }
       throw new SnapshotV2Error(
-        ':carv2/blake3-index-forbidden',
-        `non-sha256 multihash 0x${parsed.mhCode.toString(16)} in 0x0401 index`,
+        ':car/unsupported-index',
+        `multihash 0x${parsed.mhCode.toString(16)} not allowed in 0x0401 index`,
+      );
+    }
+    if (parsed.digest.length !== DIGEST_BYTE_LEN_256) {
+      throw new SnapshotV2Error(
+        ':car/invalid-index-width',
+        `expected ${DIGEST_BYTE_LEN_256}-byte digest for 0x${parsed.mhCode.toString(16)}, got ${parsed.digest.length}`,
       );
     }
     let list = byCode.get(parsed.mhCode);
@@ -154,7 +208,10 @@ export function encodeMultihashIndexSorted(entries: readonly { cid: string; payl
 
     for (const width of widths) {
       const ws = byWidth.get(width)!;
-      ws.sort((a, b) => compareBytes(a.digest, b.digest));
+      ws.sort((a, b) => {
+        const cmp = compareBytes(a.digest, b.digest);
+        return cmp !== 0 ? cmp : a.offset - b.offset;
+      });
       const runLen = width * ws.length;
       const widthHead = new Uint8Array(12);
       const wdv = new DataView(widthHead.buffer);
@@ -175,13 +232,33 @@ export function encodeMultihashIndexSorted(entries: readonly { cid: string; payl
   return concatBytes(parts);
 }
 
-export interface DecodedMultihashIndex {
-  recordWidth: number;
-  recordCount: number;
-  sortedTable: Uint8Array;
+export interface DecodedMultihashBucket {
+  readonly mhCode: number;
+  readonly digestLength: number;
+  readonly recordWidth: number;
+  readonly recordCount: number;
+  readonly sortedTable: Uint8Array;
 }
 
-export function decodeMultihashIndexSorted(idx: Uint8Array): DecodedMultihashIndex {
+export interface DecodedMultihashIndex {
+  readonly buckets: readonly DecodedMultihashBucket[];
+  readonly byCode: ReadonlyMap<number, DecodedMultihashBucket>;
+  readonly totalRecordCount: number;
+  readonly recordWidth: number;
+  readonly recordCount: number;
+  readonly sortedTable: Uint8Array;
+}
+
+export function decodeMultihashIndexSorted(
+  idx: Uint8Array,
+  options?: CarV2IndexOptions,
+): DecodedMultihashIndex {
+  const allowed = resolveAllowedMultihashes(options);
+  const maxRecords = options?.maxRecords ?? DEFAULT_MAX_INDEX_RECORDS;
+  if (!Number.isInteger(maxRecords) || maxRecords < 0) {
+    throw new SnapshotV2Error(':car/invalid-index-options', `invalid maxRecords: ${String(maxRecords)}`);
+  }
+
   const codec = decodeUvarint(idx, 0);
   if (codec.value !== CARV2_INDEX_MULTIHASH_SORTED) {
     throw new SnapshotV2Error(
@@ -196,38 +273,132 @@ export function decodeMultihashIndexSorted(idx: Uint8Array): DecodedMultihashInd
   const dv = new DataView(idx.buffer, idx.byteOffset, idx.byteLength);
   const nCodes = dv.getUint32(pos, true);
   pos += 4;
-  if (nCodes !== 1) {
-    throw new SnapshotV2Error(':car/unsupported-index', `expected 1 multihash group, got ${nCodes}`);
+  if (nCodes === 0) {
+    throw new SnapshotV2Error(':car/empty-index', '0x0401 index has numCodes === 0');
   }
-  if (pos + 12 > idx.length) {
-    throw new SnapshotV2Error(':car/index-overruns-buffer', 'truncated multihash group header');
+  if (nCodes > MAX_INDEX_MULTIHASH_CODES) {
+    throw new SnapshotV2Error(':car/unsupported-index', `too many multihash groups: ${nCodes}`);
   }
-  const mhCode = Number(dv.getBigUint64(pos, true));
-  const nWidths = dv.getUint32(pos + 8, true);
-  pos += 12;
-  if (mhCode !== MH_SHA2_256 || nWidths !== 1) {
+
+  const buckets: DecodedMultihashBucket[] = [];
+  const byCode = new Map<number, DecodedMultihashBucket>();
+  let totalRecordCount = 0;
+  let prevMhCode = -1;
+
+  for (let g = 0; g < nCodes; g++) {
+    if (pos + 12 > idx.length) {
+      throw new SnapshotV2Error(':car/index-overruns-buffer', 'truncated multihash group header');
+    }
+    const mhCodeBig = dv.getBigUint64(pos, true);
+    const nWidths = dv.getUint32(pos + 8, true);
+    pos += 12;
+    if (mhCodeBig > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw new SnapshotV2Error(':car/unsupported-index', `multihash code overflow: ${mhCodeBig.toString()}`);
+    }
+    const mhCode = Number(mhCodeBig);
+    if (g > 0) {
+      if (mhCode === prevMhCode) {
+        throw new SnapshotV2Error(
+          ':car/index-duplicate-code',
+          `duplicate multihash bucket 0x${mhCode.toString(16)}`,
+        );
+      }
+      if (mhCode < prevMhCode) {
+        throw new SnapshotV2Error(
+          ':car/index-unsorted-codes',
+          `unsorted multihash buckets: 0x${mhCode.toString(16)} after 0x${prevMhCode.toString(16)}`,
+        );
+      }
+    }
+    if (!allowed.has(mhCode)) {
+      if (mhCode === MH_BLAKE3) {
+        throw new SnapshotV2Error(
+          ':carv2/blake3-index-forbidden',
+          `BLAKE3 multihash bucket 0x1e refused without allowBlake3`,
+        );
+      }
+      throw new SnapshotV2Error(
+        ':car/unsupported-index',
+        `unsupported multihash bucket 0x${mhCode.toString(16)}`,
+      );
+    }
+    if (nWidths !== 1) {
+      throw new SnapshotV2Error(
+        ':car/unsupported-index',
+        `unexpected widths=${nWidths} for mhCode=0x${mhCode.toString(16)}`,
+      );
+    }
+    if (pos + 12 > idx.length) {
+      throw new SnapshotV2Error(':car/index-overruns-buffer', 'truncated width bucket header');
+    }
+    const width = dv.getUint32(pos, true);
+    const runLenBig = dv.getBigUint64(pos + 4, true);
+    pos += 12;
+    if (width !== INDEX_RECORD_WIDTH_256) {
+      throw new SnapshotV2Error(
+        ':car/invalid-index-width',
+        `expected record width ${INDEX_RECORD_WIDTH_256} (32B digest + 8B offset), got ${width}`,
+      );
+    }
+    if (runLenBig > BigInt(idx.length - pos) || runLenBig % BigInt(width) !== 0n) {
+      throw new SnapshotV2Error(
+        ':car/index-overruns-buffer',
+        `invalid width=${width} runLen=${runLenBig.toString()}`,
+      );
+    }
+    const runLen = Number(runLenBig);
+    const recordCount = runLen / width;
+    totalRecordCount += recordCount;
+    if (totalRecordCount > maxRecords) {
+      throw new SnapshotV2Error(
+        ':car/index-max-records',
+        `index record count ${totalRecordCount} exceeds maxRecords ${maxRecords}`,
+      );
+    }
+    const sortedTable = idx.subarray(pos, pos + runLen);
+    for (let i = 1; i < recordCount; i++) {
+      const prevOff = (i - 1) * width;
+      const currOff = i * width;
+      if (
+        compareBytes(
+          sortedTable.subarray(prevOff, prevOff + DIGEST_BYTE_LEN_256),
+          sortedTable.subarray(currOff, currOff + DIGEST_BYTE_LEN_256),
+        ) > 0
+      ) {
+        throw new SnapshotV2Error(
+          ':car/index-unsorted',
+          `unsorted digest entries in bucket 0x${mhCode.toString(16)} at record ${i}`,
+        );
+      }
+    }
+    const bucket: DecodedMultihashBucket = {
+      mhCode,
+      digestLength: DIGEST_BYTE_LEN_256,
+      recordWidth: width,
+      recordCount,
+      sortedTable,
+    };
+    buckets.push(bucket);
+    byCode.set(mhCode, bucket);
+    prevMhCode = mhCode;
+    pos += runLen;
+  }
+
+  if (pos !== idx.length) {
     throw new SnapshotV2Error(
-      ':car/unsupported-index',
-      `unexpected mhCode=0x${mhCode.toString(16)} widths=${nWidths}`,
+      ':car/index-trailing-bytes',
+      `trailing ${idx.length - pos} bytes after 0x0401 index`,
     );
   }
-  if (pos + 12 > idx.length) {
-    throw new SnapshotV2Error(':car/index-overruns-buffer', 'truncated width bucket header');
-  }
-  const width = dv.getUint32(pos, true);
-  const runLenBig = dv.getBigUint64(pos + 4, true);
-  pos += 12;
-  if (width !== 40 || runLenBig > BigInt(idx.length - pos) || runLenBig % 40n !== 0n) {
-    throw new SnapshotV2Error(
-      ':car/index-overruns-buffer',
-      `invalid width=${width} runLen=${runLenBig.toString()}`,
-    );
-  }
-  const runLen = Number(runLenBig);
+
+  const primary = byCode.get(MH_SHA2_256) ?? buckets[0];
   return {
-    recordWidth: width,
-    recordCount: runLen / width,
-    sortedTable: idx.subarray(pos, pos + runLen),
+    buckets,
+    byCode,
+    totalRecordCount,
+    recordWidth: primary.recordWidth,
+    recordCount: totalRecordCount,
+    sortedTable: primary.sortedTable,
   };
 }
 
@@ -242,10 +413,14 @@ export interface CarV2BlockInput {
 export function packCarV2(
   roots: readonly string[],
   blocks: readonly CarV2BlockInput[],
-  options: { includeIndex?: boolean; verifyInputBlocks?: boolean } = {},
+  options: PackCarV2Options = {},
 ): PackedCarV2 {
   const includeIndex = options.includeIndex ?? true;
   const verifyInput = options.verifyInputBlocks ?? false;
+  const mhOpts: MultihashOptions | undefined =
+    options.allowBlake3 !== undefined || options.allowedMultihashes !== undefined
+      ? { allowBlake3: options.allowBlake3, allowedMultihashes: options.allowedMultihashes }
+      : undefined;
   if (roots.length === 0) {
     throw new SnapshotV2Error(':car/no-roots', 'CARv2 archive requires at least one root CID');
   }
@@ -262,7 +437,7 @@ export function packCarV2(
     const { cid, bytes } = blocks[i];
     const cidRaw = cidToBytes(cid);
     if (verifyInput) {
-      verifyBlock(cid, bytes);
+      verifyBlock(cid, bytes, mhOpts);
     }
     const frameBodyLen = cidRaw.length + bytes.length;
     const varintPrefix = encodeUvarint(frameBodyLen);
@@ -293,7 +468,7 @@ export function packCarV2(
   const parts: Uint8Array[] = [CARV2_PRAGMA, header, v1Bytes];
   let indexSize = 0;
   if (includeIndex) {
-    const idxBytes = encodeMultihashIndexSorted(entries);
+    const idxBytes = encodeMultihashIndexSorted(entries, mhOpts);
     indexSize = idxBytes.length;
     parts.push(idxBytes);
   }
@@ -306,6 +481,15 @@ export function packCarV2(
     indexOffset,
     indexSize,
   };
+}
+
+/** Alias for `packCarV2` matching CARv2 encoder naming conventions. */
+export function encodeCarV2(
+  roots: readonly string[],
+  blocks: readonly CarV2BlockInput[],
+  options: PackCarV2Options = {},
+): PackedCarV2 {
+  return packCarV2(roots, blocks, options);
 }
 
 // ── Shared CARv2 header/index helpers ────────────────────────────────────────
@@ -324,6 +508,14 @@ function parseCarV2Header(head: Uint8Array, totalSize: number): ParsedCarV2Heade
   for (let i = 0; i < CARV2_PRAGMA.length; i++) {
     if (head[i] !== CARV2_PRAGMA[i]) {
       throw new SnapshotV2Error(':car/not-carv2', 'invalid CARv2 pragma');
+    }
+  }
+  for (let i = 11; i < 27; i++) {
+    if (head[i] !== 0) {
+      throw new SnapshotV2Error(
+        ':car/unsupported-characteristics',
+        `non-zero CARv2 characteristics bitfield at byte ${i - 11}`,
+      );
     }
   }
   const dv = new DataView(head.buffer, head.byteOffset, head.byteLength);
@@ -366,25 +558,34 @@ function parseCarV1HeaderRoots(buf: Uint8Array): { roots: string[]; headerFrameL
   return { roots, headerFrameLength: end };
 }
 
-function locateInIndex(index: DecodedMultihashIndex | null, cid: string): number | null {
+function locateInIndex(
+  index: DecodedMultihashIndex | null,
+  cid: string,
+  options?: MultihashOptions,
+): number | null {
   if (!index) return null;
   const raw = cidToBytes(cid);
   const parsed = parseCidBytes(raw, 0);
-  if (parsed.mhCode !== MH_SHA2_256) {
+  const allowed = resolveAllowedMultihashes(options);
+  if (!allowed.has(parsed.mhCode)) {
     throw new SnapshotV2Error(':unsupported-multihash', `unsupported multihash 0x${parsed.mhCode.toString(16)}`);
   }
+  const bucket = index.byCode.get(parsed.mhCode);
+  if (!bucket) return null;
   const target = parsed.digest;
-  const table = index.sortedTable;
+  if (target.length !== bucket.digestLength) return null;
+  const table = bucket.sortedTable;
   const dv = new DataView(table.buffer, table.byteOffset, table.byteLength);
-  const w = index.recordWidth;
+  const w = bucket.recordWidth;
+  const dLen = bucket.digestLength;
   let lo = 0;
-  let hi = index.recordCount - 1;
+  let hi = bucket.recordCount - 1;
   while (lo <= hi) {
     const mid = (lo + hi) >>> 1;
     const off = mid * w;
-    const cmp = compareBytes(table.subarray(off, off + 32), target);
+    const cmp = compareBytes(table.subarray(off, off + dLen), target);
     if (cmp === 0) {
-      return Number(dv.getBigUint64(off + 32, true));
+      return Number(dv.getBigUint64(off + dLen, true));
     }
     if (cmp < 0) lo = mid + 1;
     else hi = mid - 1;
@@ -395,6 +596,7 @@ function locateInIndex(index: DecodedMultihashIndex | null, cid: string): number
 function parseContiguousFrames(
   buf: Uint8Array,
   verify: boolean,
+  multihashOptions?: MultihashOptions,
 ): Map<string, Uint8Array> {
   const out = new Map<string, Uint8Array>();
   let pos = 0;
@@ -411,7 +613,7 @@ function parseContiguousFrames(
     }
     const payload = buf.slice(parsedCid.nextOffset, frameEnd);
     if (verify) {
-      verifyBlock(parsedCid.cid, payload);
+      verifyBlock(parsedCid.cid, payload, multihashOptions);
     }
     out.set(parsedCid.cid, payload);
     pos = frameEnd;
@@ -430,11 +632,16 @@ export class CarV2Reader {
   readonly roots: string[];
   readonly headerFrameLength: number;
   private readonly index: DecodedMultihashIndex | null;
+  private readonly multihashOptions: MultihashOptions | undefined;
   bytesRead = 0;
   readCalls = 0;
 
-  constructor(source: Uint8Array | SyncRangeReader) {
+  constructor(source: Uint8Array | SyncRangeReader, options: CarV2ReadOptions = {}) {
     this.reader = source instanceof Uint8Array ? new MemoryRangeReader(source) : source;
+    this.multihashOptions =
+      options.allowBlake3 !== undefined || options.allowedMultihashes !== undefined
+        ? { allowBlake3: options.allowBlake3, allowedMultihashes: options.allowedMultihashes }
+        : undefined;
     const head = this.readSlice(0, CARV2_DATA_OFFSET);
     const parsed = parseCarV2Header(head, this.reader.size);
     this.characteristics = parsed.characteristics;
@@ -450,7 +657,7 @@ export class CarV2Reader {
 
     if (this.indexOffset > 0) {
       const idxBytes = this.readSlice(this.indexOffset, this.reader.size - this.indexOffset);
-      this.index = decodeMultihashIndexSorted(idxBytes);
+      this.index = decodeMultihashIndexSorted(idxBytes, options);
     } else {
       this.index = null;
     }
@@ -469,18 +676,22 @@ export class CarV2Reader {
   }
 
   get indexedBlockCount(): number {
-    return this.index ? this.index.recordCount : 0;
+    return this.index ? this.index.totalRecordCount : 0;
+  }
+
+  get indexBuckets(): readonly DecodedMultihashBucket[] {
+    return this.index ? this.index.buckets : [];
   }
 
   locatePayloadOffset(cid: string): number | null {
-    return locateInIndex(this.index, cid);
+    return locateInIndex(this.index, cid, this.multihashOptions);
   }
 
   hasBlock(cid: string): boolean {
     return this.locatePayloadOffset(cid) !== null;
   }
 
-  /** Indexed O(log N) block read with mandatory CID & SHA-256 verification (verify=true default). */
+  /** Indexed O(log N) block read with mandatory CID & multihash digest verification (verify=true default). */
   getBlock(cid: string, options: { verify?: boolean } = {}): Uint8Array {
     const verify = options.verify ?? true;
     const payloadOff = this.locatePayloadOffset(cid);
@@ -511,7 +722,7 @@ export class CarV2Reader {
     }
     const block = frame.slice(gotCid.nextOffset, totalNeeded);
     if (verify) {
-      verifyBlock(cid, block);
+      verifyBlock(cid, block, this.multihashOptions);
     }
     return block;
   }
@@ -534,8 +745,15 @@ export class CarV2Reader {
     if (buf.length !== length) {
       throw new SnapshotV2Error(':car/truncated', `short range read: got ${buf.length}, expected ${length}`);
     }
-    return parseContiguousFrames(buf, verify);
+    return parseContiguousFrames(buf, verify, this.multihashOptions);
   }
+}
+
+export function openCarV2Sync(
+  source: Uint8Array | SyncRangeReader,
+  options: CarV2ReadOptions = {},
+): CarV2Reader {
+  return new CarV2Reader(source, options);
 }
 
 // ── Asynchronous CARv2 Range Reader (HTTP / R2 / Fetch compatible) ───────────
@@ -549,6 +767,7 @@ export class AsyncCarV2Reader {
   readonly roots: string[];
   readonly headerFrameLength: number;
   private readonly index: DecodedMultihashIndex | null;
+  private readonly multihashOptions: MultihashOptions | undefined;
   bytesRead = 0;
   readCalls = 0;
 
@@ -558,6 +777,7 @@ export class AsyncCarV2Reader {
     roots: string[],
     headerFrameLength: number,
     index: DecodedMultihashIndex | null,
+    multihashOptions: MultihashOptions | undefined,
     initialBytes: number,
     initialCalls: number,
   ) {
@@ -569,12 +789,20 @@ export class AsyncCarV2Reader {
     this.roots = roots;
     this.headerFrameLength = headerFrameLength;
     this.index = index;
+    this.multihashOptions = multihashOptions;
     this.bytesRead = initialBytes;
     this.readCalls = initialCalls;
   }
 
-  static async open(source: Uint8Array | AsyncRangeReader): Promise<AsyncCarV2Reader> {
+  static async open(
+    source: Uint8Array | AsyncRangeReader,
+    options: CarV2ReadOptions = {},
+  ): Promise<AsyncCarV2Reader> {
     const reader: AsyncRangeReader = source instanceof Uint8Array ? new MemoryRangeReader(source) : source;
+    const multihashOptions: MultihashOptions | undefined =
+      options.allowBlake3 !== undefined || options.allowedMultihashes !== undefined
+        ? { allowBlake3: options.allowBlake3, allowedMultihashes: options.allowedMultihashes }
+        : undefined;
     let bytesRead = 0;
     let readCalls = 0;
     const read = async (off: number, len: number): Promise<Uint8Array> => {
@@ -590,13 +818,34 @@ export class AsyncCarV2Reader {
     let index: DecodedMultihashIndex | null = null;
     if (parsed.indexOffset > 0) {
       const idxBytes = await read(parsed.indexOffset, reader.size - parsed.indexOffset);
-      index = decodeMultihashIndexSorted(idxBytes);
+      index = decodeMultihashIndexSorted(idxBytes, options);
     }
-    return new AsyncCarV2Reader(reader, parsed, roots, headerFrameLength, index, bytesRead, readCalls);
+    return new AsyncCarV2Reader(
+      reader,
+      parsed,
+      roots,
+      headerFrameLength,
+      index,
+      multihashOptions,
+      bytesRead,
+      readCalls,
+    );
+  }
+
+  get indexedBlockCount(): number {
+    return this.index ? this.index.totalRecordCount : 0;
+  }
+
+  get indexBuckets(): readonly DecodedMultihashBucket[] {
+    return this.index ? this.index.buckets : [];
   }
 
   locatePayloadOffset(cid: string): number | null {
-    return locateInIndex(this.index, cid);
+    return locateInIndex(this.index, cid, this.multihashOptions);
+  }
+
+  hasBlock(cid: string): boolean {
+    return this.locatePayloadOffset(cid) !== null;
   }
 
   async getBlock(cid: string, options: { verify?: boolean } = {}): Promise<Uint8Array> {
@@ -630,7 +879,7 @@ export class AsyncCarV2Reader {
     }
     const block = frame.slice(gotCid.nextOffset, totalNeeded);
     if (verify) {
-      verifyBlock(cid, block);
+      verifyBlock(cid, block, this.multihashOptions);
     }
     return block;
   }
@@ -654,6 +903,13 @@ export class AsyncCarV2Reader {
     if (buf.length !== length) {
       throw new SnapshotV2Error(':car/truncated', `short range read: got ${buf.length}, expected ${length}`);
     }
-    return parseContiguousFrames(buf, verify);
+    return parseContiguousFrames(buf, verify, this.multihashOptions);
   }
+}
+
+export function openCarV2Async(
+  source: Uint8Array | AsyncRangeReader,
+  options: CarV2ReadOptions = {},
+): Promise<AsyncCarV2Reader> {
+  return AsyncCarV2Reader.open(source, options);
 }
