@@ -13,7 +13,7 @@ import {
   functionValueTypeRoute, ontologyValueTypes, readFunctionValueType, readOntologyValueType, registerFunctionValueTypes, type FunctionValueType,
 } from './function-value-types.mts';
 import { remoteFunctionExecutions } from './remote-function-executions.mts';
-import { functionsQueryRoute, readFunctionsQueryMetadata, requireFunctionsQueryPreview } from './functions-query.mts';
+import { functionsQueryRoute, functionVersionsByRid, parseAsyncFunction, readFunctionsQueryMetadata, requireFunctionsQueryPreview } from './functions-query.mts';
 // Loopback Foundry Ontology API v2 server for the official @osdk/client.
 //
 // Binds 127.0.0.1 only, checks the Host header (DNS-rebinding guard) and a
@@ -781,7 +781,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         id, executionOwner, parseFunctionResultTimeout(await readJson(request)),
       )];
     }
-    const functionRoute = functionsQueryRoute(url.pathname);
+    const functionRoute = functionsQueryRoute(url.pathname, method);
     if (functionRoute) {
       if (method !== functionRoute.method) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
       requireFunctionsQueryPreview(functionRoute, url);
@@ -793,18 +793,22 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         return [200, await executeQueryFunction(hosted, input.parameters)];
       }
       if (functionRoute.kind === 'executeAsync') {
-        const input = parseStreamingQueryRequest(await readJson(request));
-        const owner = input.ontology === undefined ? undefined : resolveStore(input.ontology);
-        const hosted = hostedQueries.get(owner ? [owner.model.apiName, owner.model.rid] : [undefined],
-          functionRoute.apiName, input.branch, input);
+        const { apiName, rid, input } = parseAsyncFunction(functionRoute.apiName, await readJson(request));
+        // SQL functions need an unambiguous snapshot. A RID carries no ontology.
+        const owner = rid ? (stores.size === 1 ? stores.values().next().value : undefined)
+          : input.ontology === undefined ? undefined : resolveStore(input.ontology);
+        const hosted = rid ? hostedQueries.getByRid(
+          [...stores.values()].flatMap(store => [store.model.apiName, store.model.rid]), rid, input.branch, input)
+          : hostedQueries.get(owner ? [owner.model.apiName, owner.model.rid] : [undefined], apiName, input.branch, input);
         if (hosted) {
           if (isAsyncQuery(hosted)) asyncQueryNeedsStreaming(hosted);
           requireQueryParameters(hosted, input.parameters);
           return [200, await functionExecutions.submit(executionOwner, { functionRid: hosted.rid, functionVersion: hosted.version },
             async signal => (await executeQueryFunction(hosted, input.parameters, signal)).value)];
         }
-        const query = owner && selectStreamingQuery(sqlFunctionVersions.values(), functionRoute.apiName, input);
-        if (!owner || !query) throw queryNotFound(functionRoute.apiName);
+        const versions = rid ? functionVersionsByRid(sqlFunctionVersions.values(), rid) : [...sqlFunctionVersions.values()];
+        const query = owner && selectStreamingQuery(versions, rid ? versions[0]?.apiName ?? rid : apiName, input);
+        if (!owner || !query) throw queryNotFound(apiName);
         try {
           const result = executeOntologySqlFunction(functionSnapshot(owner, input.branch), query, input.parameters);
           return [200, { type: 'completed', value: result.value }];

@@ -19,7 +19,7 @@ import {
   functionValueTypeRoute, ontologyValueTypes, parseFunctionValueTypes, readFunctionValueType, readOntologyValueType, registerFunctionValueTypes,
 } from '../../src/osdk/function-value-types.mts';
 import { remoteFunctionExecutions } from '../../src/osdk/remote-function-executions.mts';
-import { FUNCTIONS_READ_SCOPE, functionsQueryRoute, readFunctionsQueryMetadata, requireFunctionsQueryPreview } from '../../src/osdk/functions-query.mts';
+import { FUNCTIONS_READ_SCOPE, functionsQueryRoute, functionVersionsByRid, parseAsyncFunction, readFunctionsQueryMetadata, requireFunctionsQueryPreview } from '../../src/osdk/functions-query.mts';
 import {
   FUNCTION_EVENT_STREAM, FUNCTIONS_EXECUTE_SCOPE, STREAMING_QUERY_ROUTE, functionDataEvent, functionErrorEvent,
   ontologyQueryExecution, parseStreamingQueryRequest, queryNotFound, requireStreamingQueryPreview,
@@ -290,7 +290,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     return error(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
   }
   const streamingQuery = STREAMING_QUERY_ROUTE.exec(url.pathname);
-  const functionRoute = functionsQueryRoute(url.pathname);
+  const functionRoute = functionsQueryRoute(url.pathname, request.method);
   const functionExecution = functionExecutionRoute(url.pathname);
   const valueType = functionValueTypeRoute(url.pathname);
   const agentVersion = agentDefinitionVersionRoute(url.pathname);
@@ -556,7 +556,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     } catch { /* malformed paths disclose no parameters */ }
     return error(403, 'PERMISSION_DENIED', name, {
       'www-authenticate': `Bearer error="insufficient_scope", scope="${oauthScopes.join(' ')}"`,
-    }, streamingQuery ? { queryApiName: streamingQuery[1] } : executingFunction ? { queryApiName: functionRoute.apiName }
+    }, streamingQuery ? { queryApiName: streamingQuery[1] } : executingFunction && functionRoute.apiName ? { queryApiName: functionRoute.apiName }
       : functionExecution ? { executionId: functionExecution.id } : datasetRead ? { datasetRid: datasetRead[1] }
       : datasetWriting ? writeParameters : datasetTransactions ? datasetHistoryPermissionParameters(datasetTransactions)
       : datasetFiles?.[3] ? fileContentPermissionParameters(datasetFiles)
@@ -1655,14 +1655,17 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         return reply(await executeQueryFunction(hosted, input.parameters, request.signal));
       }
       if (functionRoute.kind === 'executeAsync') {
-        const input = parseStreamingQueryRequest(await readBoundedJson(request, readCapped, 32 * 1024));
+        const { apiName, rid, input } = parseAsyncFunction(functionRoute.apiName,
+          await readBoundedJson(request, readCapped, 32 * 1024));
+        if (rid && !allowsFunction(rid)) throw queryNotFound(rid);
         if (input.ontology !== undefined && input.ontology !== ontology.rid && input.ontology !== ontology.apiName) {
           throw new StoreError(404, 'NOT_FOUND', 'OntologyNotFound');
         }
         const identity = input.ontology === undefined ? [undefined] : [ontology.rid, ontology.apiName];
-        const hosted = hostedQueries?.get(identity, functionRoute.apiName, input.branch, input);
+        const hosted = rid ? hostedQueries?.getByRid([ontology.rid, ontology.apiName], rid, input.branch, input)
+          : hostedQueries?.get(identity, apiName, input.branch, input);
         if (hosted) {
-          if (!allowsFunction(hosted.rid)) throw queryNotFound(functionRoute.apiName);
+          if (!allowsFunction(hosted.rid)) throw queryNotFound(apiName);
           if (isAsyncQuery(hosted)) asyncQueryNeedsStreaming(hosted);
           requireQueryParameters(hosted, input.parameters);
           const registry = executionRegistry();
@@ -1671,11 +1674,13 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
             async signal => (await executeQueryFunction(hosted, input.parameters, signal)).value,
             task => executionContext.waitUntil(task)));
         }
-        if (input.ontology === undefined) throw queryNotFound(functionRoute.apiName);
-        const definition = selectStreamingQuery(builtInQueries, functionRoute.apiName, input);
+        if (!rid && input.ontology === undefined) throw queryNotFound(apiName);
+        const versions = rid ? functionVersionsByRid(builtInQueries, rid) : builtInQueries;
+        const definition = selectStreamingQuery(versions, rid ? versions[0]?.apiName ?? rid : apiName, input);
+        if (rid && versions.length && !definition) throw queryNotFound(rid);
         let result: Response | null;
         if (definition) {
-          if (!allowsFunction(definition.rid)) throw queryNotFound(functionRoute.apiName);
+          if (!allowsFunction(definition.rid)) throw queryNotFound(apiName);
           if (!isMainBranch(input.branch)) throw new StoreError(404, 'NOT_FOUND', 'OntologyBranchNotFound', { branch: input.branch });
           const source = new Request(request.url, {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ parameters: input.parameters }),
@@ -1683,11 +1688,11 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
           result = await executeBuiltInQuery(definition, source);
         } else {
           result = await handlePublishedSqlFunction({
-            request, env, readCapped, loadSnapshot, functionName: functionRoute.apiName, isMetadata: false, streaming: input, allowsFunction,
+            request, env, readCapped, loadSnapshot, functionName: apiName, functionRid: rid, isMetadata: false, streaming: input, allowsFunction,
             scopedSnapshot: publishedSqlSnapshot(input.branch),
           });
         }
-        if (!result) throw queryNotFound(functionRoute.apiName);
+        if (!result) throw queryNotFound(apiName);
         if (!result.ok) return result;
         return reply({ type: 'completed', value: (await result.json()).value });
       }
@@ -3184,7 +3189,7 @@ function selectPublishedSqlFunction(definitions, name, requested: string | Ontol
     ?? (version === undefined ? definitions.find(definition => definition?.apiName === name) : undefined);
 }
 
-async function handlePublishedSqlFunction({ request, env, readCapped, loadSnapshot, functionName, isMetadata, allowsFunction,
+async function handlePublishedSqlFunction({ request, env, readCapped, loadSnapshot, functionName, functionRid = undefined, isMetadata, allowsFunction,
   version = undefined, scopedSnapshot = undefined, streaming = undefined }) {
   let scope;
   try {
@@ -3194,10 +3199,11 @@ async function handlePublishedSqlFunction({ request, env, readCapped, loadSnapsh
     return snapshotError(failure);
   }
   const { allFns, snapshot, visible } = scope;
-  const rawFn = selectPublishedSqlFunction(allFns, functionName, version, streaming);
+  const candidates = functionRid ? functionVersionsByRid(allFns, functionRid) : allFns;
+  const rawFn = selectPublishedSqlFunction(candidates, functionRid ? candidates[0]?.apiName : functionName, version, streaming);
   if (!rawFn) return null;
   const fnDef = publishedSqlDefinition(rawFn);
-  if (!allowsFunction(fnDef.rid)) return null;
+  if ((functionRid && functionRid !== fnDef.rid) || !allowsFunction(fnDef.rid)) return null;
   if (isMetadata) return reply(ontologySqlFunctionMetadata(fnDef));
   if (!snapshot) return error(503, 'UNAVAILABLE', 'SnapshotUnavailable');
   let body = {};

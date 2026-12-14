@@ -120,6 +120,7 @@
     "happy-dom": "21.0.4",
     "osdk-client-2105": "npm:@osdk/client@2.105.0",
     "osdk-client-295": "npm:@osdk/client@2.95.0",
+    "osdk-functions-293": "npm:@osdk/foundry.functions@2.93.0",
     "osdk-ontologies-293": "npm:@osdk/foundry.ontologies@2.93.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",

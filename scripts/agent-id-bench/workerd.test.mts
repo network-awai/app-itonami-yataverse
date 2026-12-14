@@ -57,7 +57,7 @@ import { startFunctionExecutionCoordinator } from '../../src/osdk/function-execu
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontology.mts';
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { page } from '../../src/osdk/query.mts';
-import { assertAsyncFunctionsV2, assertFunctionsV2, assertGeneratedQuerySdk, assertOntologyQueryCatalog, assertOntologyQueryVersions, branchRid, deferredName, Execution, globalName, preview, Query, sqlName, sqlPriceFunction } from '../../test/foundry/functions-query-fixture.mts';
+import { assertAsyncFunctionsV2, assertFunctionsV2, assertGeneratedQuerySdk, assertOntologyQueryCatalog, assertOntologyQueryVersions, branchRid, deferredName, Execution, executeAsyncV2, globalName, globalRid, preview, Query, sqlName, sqlPriceFunction } from '../../test/foundry/functions-query-fixture.mts';
 import { OntologyValueTypes } from 'osdk-ontologies-293';
 import { assertFunctionValueTypes, assertOntologyValueTypes, ValueType, VersionId } from '../../test/foundry/function-value-types-fixture.mts';
 import { previousValueType, valueTypeCatalog, valueTypeRid } from '../../test/foundry/function-value-types-model.mts';
@@ -2161,6 +2161,8 @@ test('official Platform SDK reads and executes preview Functions v2 through work
   }
 
   const reader = scopedClient('api:functions-read');
+  await assert.rejects(executeAsyncV2(reader, { query: { type: 'rid', rid: globalRid }, parameters: { price: 5 } }, preview),
+    { statusCode: 403, errorName: 'ExecuteAsyncQueryPermissionDenied' });
   await assert.rejects(Query.executeAsync(reader, globalName, { parameters: { price: 2 } }, preview),
     { statusCode: 403, errorName: 'ExecuteAsyncQueryPermissionDenied' });
   await assert.rejects(Execution.getResult(reader, id, {}, preview),

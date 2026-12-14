@@ -1,3 +1,4 @@
+import { functionVersionsByRid } from './functions-query.mts';
 import { StoreError } from './store.mts';
 import {
   functionDataEvent, functionErrorEvent, queryNotFound, selectOntologyQueryVersion, selectStreamingQuery,
@@ -69,6 +70,15 @@ export function registerHostedQueries(queries: readonly HostedQuery[]) {
     return candidates;
   }
   return {
+    getByRid(identities: readonly string[], rid: string, branch: string | undefined, selection: QuerySelection) {
+      const matches = functionVersionsByRid(queries.filter(query =>
+        (query.ontology === undefined || identities.includes(query.ontology))
+        && branchKey(query.branch) === branchKey(branch)), rid);
+      if (!matches.length) return undefined;
+      const selected = selectStreamingQuery(matches, matches[0].apiName, selection);
+      if (!selected) throw queryNotFound(rid);
+      return selected;
+    },
     ontologyCatalog(identities: readonly string[], branch?: string) {
       return Array.from(registrations.keys()).flatMap(name => scopedVersions(name, identities, branch));
     },

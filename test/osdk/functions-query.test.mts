@@ -2,12 +2,23 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
 import { createClient, createPlatformClient } from '@osdk/client';
+import { registerHostedQueries } from '../../src/osdk/async-query.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { assertAsyncFunctionsV2, assertFunctionsV2, assertGeneratedQuerySdk, assertOntologyQueryCatalog, assertOntologyQueryVersions, globalName, priceFunctions, scopedName, sqlPriceFunction } from '../foundry/functions-query-fixture.mts';
 import { ontologyValueTypes, registerFunctionValueTypes } from '../../src/osdk/function-value-types.mts';
 import { assertFunctionValueTypes, assertOntologyValueTypes } from '../foundry/function-value-types-fixture.mts';
 import { valueTypeCatalog } from '../foundry/function-value-types-model.mts';
 import { deleteProbe } from './load.mts';
+
+test('async function RID selection excludes unrelated versions with the same API name', () => {
+  const source = priceFunctions('local').find(query => query.apiName === globalName && query.version === '1.2.0')!;
+  const other = { ...source, version: '9.0.0', rid: 'ri.function-registry.main.function.other' };
+  const catalog = registerHostedQueries([source, other]);
+  const selector = { latestVersionResolution: 'SEMANTIC_VERSION' } as const;
+  assert.equal(catalog.getByRid(['local'], source.rid, undefined, selector), source);
+  assert.throws(() => catalog.getByRid(['local'], source.rid, undefined, { ...selector, version: '9.0.0' }),
+    { errorName: 'QueryTypeNotFound' });
+});
 
 test('ontology value types project nested fields and omit Functions-only reference IDs', () => {
   const [base] = valueTypeCatalog('ontology');

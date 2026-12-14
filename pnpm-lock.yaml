@@ -176,6 +176,9 @@ importers:
       osdk-client-295:
         specifier: npm:@osdk/client@2.95.0
         version: '@osdk/client@2.95.0'
+      osdk-functions-293:
+        specifier: npm:@osdk/foundry.functions@2.93.0
+        version: '@osdk/foundry.functions@2.93.0'
       osdk-ontologies-293:
         specifier: npm:@osdk/foundry.ontologies@2.93.0
         version: '@osdk/foundry.ontologies@2.93.0'
@@ -643,6 +646,9 @@ packages:
 
   '@osdk/foundry.functions@2.90.0':
     resolution: {integrity: sha512-SiGA6AZ9MFsB6J3EYk7mIYkTE7I3gpCq8JesTe7EKnxgWNfzb3VQHKrCZP8AiREFVxeAxy2qMSAvgdkgyMKVUw==}
+
+  '@osdk/foundry.functions@2.93.0':
+    resolution: {integrity: sha512-/XoIgLomFiMDoTRV4iSE9njkUU0U6p/b8iJWh+YfmMjkssFo7S5g+OB3oZ31m53eQfqxf0vXInMS61UV+cGDmw==}
 
   '@osdk/foundry.geo@2.87.0':
     resolution: {integrity: sha512-ktJ7dVFlZz1c/2qzrX0K5hy+1qr+TNyxvv+TqpOROUZo0uWdVaDAmhwuNA/XkneaXgfiR134G3prV+zaFsBb4Q==}
@@ -2265,6 +2271,14 @@ snapshots:
     dependencies:
       '@osdk/foundry.core': 2.90.0
       '@osdk/foundry.ontologies': 2.90.0
+      '@osdk/shared.client': 1.0.1
+      '@osdk/shared.client2': 1.0.0
+      '@osdk/shared.net.platformapi': 1.9.0
+
+  '@osdk/foundry.functions@2.93.0':
+    dependencies:
+      '@osdk/foundry.core': 2.93.0
+      '@osdk/foundry.ontologies': 2.93.0
       '@osdk/shared.client': 1.0.1
       '@osdk/shared.client2': 1.0.0
       '@osdk/shared.net.platformapi': 1.9.0

@@ -24,7 +24,10 @@ type QueryMetadata = {
   typeReferences?: unknown;
 };
 
-export function functionsQueryRoute(path: string) {
+export function functionsQueryRoute(path: string, method = 'GET') {
+  if (method === 'POST' && path === '/api/v2/functions/queries/executeAsyncV2') {
+    return { kind: 'executeAsync', method: 'POST', apiName: undefined } as const;
+  }
   const match = routePattern.exec(path);
   if (!match) return undefined;
   const apiName = match[1];
@@ -52,6 +55,37 @@ function requireRid(value: unknown) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidFunctionRid', { parameter: 'rid' });
   }
   return value;
+}
+
+// In V2 the identifier is a tagged union. Never fall back from an unknown
+// RID to an API name, or allow a top-level ontology to override the tag.
+export function parseAsyncFunction(apiName: string | undefined, body: unknown) {
+  if (apiName !== undefined) return { apiName, rid: undefined, input: parseStreamingQueryRequest(body) };
+  const invalid = () => new StoreError(400, 'INVALID_ARGUMENT', 'InvalidExecuteAsyncV2QueryRequest');
+  if (!body || typeof body !== 'object' || Array.isArray(body) || 'ontology' in body
+      || !('parameters' in body) || !('query' in body)) throw invalid();
+  const { query, ...rest } = body;
+  if (!query || typeof query !== 'object' || Array.isArray(query) || !('type' in query)) throw invalid();
+  if (query.type === 'rid' && 'rid' in query && Object.keys(query).length === 2) {
+    const rid = requireRid(query.rid);
+    return { apiName: rid, rid, input: parseStreamingQueryRequest(rest, false) };
+  }
+  if (query.type === 'ontology' && 'apiName' in query && 'ontology' in query && Object.keys(query).length === 3
+      && typeof query.apiName === 'string' && /^[A-Za-z0-9_-]+$/.test(query.apiName)
+      && typeof query.ontology === 'string' && query.ontology.trim()) {
+    return { apiName: query.apiName, rid: undefined, input: parseStreamingQueryRequest({ ...rest, ontology: query.ontology }) };
+  }
+  throw invalid();
+}
+
+export function functionVersionsByRid<T extends { apiName: string; rid?: string }>(entries: Iterable<T>, rid: string) {
+  const matched = [...entries].filter(entry => typeof entry?.apiName === 'string'
+    && (entry.rid ?? `ri.function-registry.main.function.${entry.apiName.trim()}`) === rid);
+  if (new Set(matched.map(entry => entry.apiName)).size > 1
+      || new Set(matched.map(entry => 'version' in entry ? entry.version ?? '1.0.0' : '1.0.0')).size !== matched.length) {
+    throw new StoreError(503, 'UNAVAILABLE', 'FunctionNameAmbiguous');
+  }
+  return matched;
 }
 
 function parseRidSelection(version: unknown, includePrerelease: unknown) {
