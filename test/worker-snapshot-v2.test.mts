@@ -7,14 +7,20 @@ import {
   B2RangeReader,
   HEADER_B2_BYTES_READ,
   HEADER_B2_RANGE_REQUESTS,
+  HEADER_EDGE_CACHE_HITS,
+  HEADER_EDGE_CACHE_MISSES,
   HEADER_PACK_TOTAL_BYTES,
   MAX_PREFETCH_WINDOW_BYTES,
+  MemoryEdgeSegmentCache,
+  createCloudflareEdgeSegmentCache,
+  edgeSegmentCacheUrl,
   parsePrefetchWindowBytes,
 } from '../worker/src/b2-range.mts';
 import { rawCid } from '../src/cid.mts';
 import { CAR_CONTENT_TYPE } from '../src/car.mts';
 import { verifyReceipt, envelopeFromJson } from '../src/receipt.mts';
 import {
+  COMPRESSED_PAGE_ENVELOPE_SCHEMA,
   CidLink,
   ExactF64,
   encodeDagCborBlock,
@@ -26,6 +32,7 @@ import {
   type EdgeRecord,
   type EntityRecord,
 } from '../src/snapshot-v2/index.mts';
+import { createNodeZstdCodec } from '../src/snapshot-v2/zstd-node-codec.mts';
 import { ENV, NOW, RECEIPT_KEY, TOKEN, dataKeys, fakeStore, sha } from './worker-fixtures.mts';
 
 const SCHEMA_CID = new CidLink(
@@ -833,4 +840,322 @@ test('READ_DENY_CIDS returns 451 on manifest, query, sql, and PUT containing a d
   assert.equal((await handle(new Request(`https://yataverse.com/ontology/v2/packs/${absentCid}`, { method: 'GET' }), ENV, deps)).status, 405);
   assert.equal((await handle(new Request(`https://yataverse.com/ontology/v2/query/${absentCid}`, { method: 'GET' }), ENV, deps)).status, 405);
   assert.equal((await handle(new Request(`https://yataverse.com/ontology/v2/sql/${absentCid}`, { method: 'GET' }), ENV, deps)).status, 405);
+});
+
+// ── 6. L0 Aligned-Segment Edge Cache + Fail-Closed READ_DENY_CIDS ────────────
+
+test('L0 Aligned-Segment Edge Cache serves warm manifest/query/sql with 0 B2 subrequests and never bypasses READ_DENY_CIDS', async () => {
+  const { entities, edges } = buildDataset(320, 'edge');
+  const written = writeSnapshotV2({
+    oacSchemaCid: SCHEMA_CID,
+    entities,
+    edges,
+    profile: { includeColumnDag: true, includePagedCsr: true, prollyPageSize: 64, columnPageSize: 128, csrPageSize: 128 },
+  });
+  const archive = written.carv2.archiveBytes;
+  const packCid = rawCid(archive);
+
+  const s = fakeStore();
+  const edgeCache = new MemoryEdgeSegmentCache();
+  const deps = { fetchImpl: s.fetchImpl, now: NOW, edgeCache };
+
+  // Store pack first
+  const putRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/packs/${packCid}`, {
+      method: 'PUT',
+      body: archive,
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': CAR_CONTENT_TYPE },
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(putRes.status, 201);
+
+  // Cold pointLookup populates aligned immutable 200 OK segments in EdgeSegmentCache
+  const logBeforeCold = s.log.length;
+  const coldPt = await handle(
+    new Request(`https://yataverse.com/ontology/v2/query/${packCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ op: 'pointLookup', eid: 150 }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(coldPt.status, 200);
+  const coldPtJson = await coldPt.json();
+  assert.equal(coldPtJson.result.found, true);
+  assert.equal(coldPtJson.result.entity.name, 'edge.00150');
+  assert.ok(Number(coldPt.headers.get(HEADER_B2_RANGE_REQUESTS)) >= 1);
+  assert.ok(Number(coldPt.headers.get(HEADER_EDGE_CACHE_MISSES)) >= 1);
+  assert.equal(Number(coldPt.headers.get(HEADER_EDGE_CACHE_HITS)), 0);
+  assert.ok(s.log.length > logBeforeCold);
+
+  // Verify synthetic immutable URL key format & Cache-Control header in EdgeSegmentCache
+  const seg0Url = edgeSegmentCacheUrl(packCid, coldPtJson.telemetry.alignedSegmentBytes, 0);
+  assert.equal(
+    seg0Url,
+    `https://pack-cache.yataverse.internal/v2/${packCid}/seg-${coldPtJson.telemetry.alignedSegmentBytes}/0`,
+  );
+  const cachedSeg0 = await edgeCache.match(seg0Url);
+  assert.ok(cachedSeg0);
+  assert.equal(cachedSeg0.status, 200);
+  assert.equal(cachedSeg0.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+
+  // Warm pointLookup -> ZERO B2 origin HTTP requests, edgeCacheHits > 0, edgeCacheMisses === 0!
+  const logBeforeWarm = s.log.length;
+  const warmPt = await handle(
+    new Request(`https://yataverse.com/ontology/v2/query/${packCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ op: 'pointLookup', eid: 150 }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(warmPt.status, 200);
+  const warmPtJson = await warmPt.json();
+  assert.deepEqual(warmPtJson.result, coldPtJson.result);
+  assert.equal(Number(warmPt.headers.get(HEADER_B2_RANGE_REQUESTS)), 0, 'warm L0 hit must issue 0 B2 requests');
+  assert.equal(Number(warmPt.headers.get(HEADER_B2_BYTES_READ)), 0, 'warm L0 hit must read 0 origin bytes');
+  assert.ok(Number(warmPt.headers.get(HEADER_EDGE_CACHE_HITS)) >= 1);
+  assert.equal(Number(warmPt.headers.get(HEADER_EDGE_CACHE_MISSES)), 0);
+  assert.equal(s.log.length, logBeforeWarm, 'warm L0 hit must never touch fakeStore B2');
+
+  // Warm manifest + SQL also reuse aligned segments
+  const warmManifest = await handle(
+    new Request(`https://yataverse.com/ontology/v2/manifest/${packCid}`),
+    ENV,
+    deps,
+  );
+  assert.equal(warmManifest.status, 200);
+  assert.equal(Number(warmManifest.headers.get(HEADER_B2_RANGE_REQUESTS)), 0);
+  assert.ok(Number(warmManifest.headers.get(HEADER_EDGE_CACHE_HITS)) >= 1);
+
+  // Fail-closed READ_DENY_CIDS invariant: even when segments are warm in EdgeSegmentCache,
+  // a denied packCid MUST return 451 BEFORE calling edgeCache.match or B2!
+  let matchCallsDuringDeny = 0;
+  const spyingCache = {
+    async match(keyUrl: string) {
+      matchCallsDuringDeny += 1;
+      return edgeCache.match(keyUrl);
+    },
+    async put(keyUrl: string, res: Response) {
+      return edgeCache.put(keyUrl, res);
+    },
+  };
+  const denyPackEnv = { ...ENV, READ_DENY_CIDS: packCid };
+  const deniedWarm = await handle(
+    new Request(`https://yataverse.com/ontology/v2/query/${packCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ op: 'pointLookup', eid: 150 }),
+    }),
+    denyPackEnv,
+    { ...deps, edgeCache: spyingCache },
+  );
+  assert.equal(deniedWarm.status, 451);
+  assert.equal(matchCallsDuringDeny, 0, 'denied packCid must never even consult EdgeSegmentCache');
+
+  // Denied inner manifestCid also fails closed with 451 even when segments are warm
+  const denyManifestEnv = { ...ENV, READ_DENY_CIDS: written.manifestCid };
+  const deniedInner = await handle(
+    new Request(`https://yataverse.com/ontology/v2/manifest/${packCid}`),
+    denyManifestEnv,
+    deps,
+  );
+  assert.equal(deniedInner.status, 451);
+
+  // Cloudflare Cache adapter smoke test with mock caches.default
+  const cfBacking = new Map<string, Response>();
+  const cfAdapter = createCloudflareEdgeSegmentCache({
+    async match(req) {
+      const k = typeof req === 'string' ? req : req.url;
+      return cfBacking.get(k)?.clone();
+    },
+    async put(req, res) {
+      const k = typeof req === 'string' ? req : req.url;
+      cfBacking.set(k, res.clone());
+    },
+  });
+  assert.ok(cfAdapter);
+  await cfAdapter.put(seg0Url, new Response(new Uint8Array([1, 2, 3]), { status: 200 }));
+  const matched = await cfAdapter.match(seg0Url);
+  assert.ok(matched);
+  assert.deepEqual(new Uint8Array(await matched.arrayBuffer()), new Uint8Array([1, 2, 3]));
+});
+
+// ── 7. Worker Per-Page Zstd transparent decompression (pure-TS zstd-pure) ────
+
+test('Worker routes transparently verify & decompress Per-Page Zstd packs via pure-TS zstd-pure and enforce maxDecompressedBytes fail-closed', async () => {
+  const zstd = createNodeZstdCodec({ level: 3 });
+  const { entities, edges } = buildDataset(400, 'zstd');
+  const rawSnap = writeSnapshotV2({
+    oacSchemaCid: SCHEMA_CID,
+    entities,
+    edges,
+    profile: { includeColumnDag: true, includePagedCsr: true, prollyPageSize: 64, columnPageSize: 128, csrPageSize: 128 },
+  });
+  const compSnap = writeSnapshotV2({
+    oacSchemaCid: SCHEMA_CID,
+    entities,
+    edges,
+    profile: { includeColumnDag: true, includePagedCsr: true, prollyPageSize: 64, columnPageSize: 128, csrPageSize: 128 },
+    compression: { compress: zstd.compress },
+  });
+
+  const archive = compSnap.carv2.archiveBytes;
+  const packCid = rawCid(archive);
+  assert.ok(
+    archive.length < rawSnap.carv2.archiveBytes.length * 0.7,
+    `expected Zstd pack (${archive.length}) significantly smaller than raw (${rawSnap.carv2.archiveBytes.length})`,
+  );
+
+  const s = fakeStore();
+  const edgeCache = new MemoryEdgeSegmentCache();
+  const deps = { fetchImpl: s.fetchImpl, now: NOW, edgeCache };
+
+  // 1. PUT /ontology/v2/packs/<packCid> verifies every Zstd envelope fail-closed before storing
+  const putRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/packs/${packCid}`, {
+      method: 'PUT',
+      body: archive,
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': CAR_CONTENT_TYPE },
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(putRes.status, 201, await putRes.clone().text());
+  const putJson = await putRes.json();
+  assert.equal(putJson.ok, true);
+  assert.ok(putJson.compressedBlocks > 0, 'PUT response must report compressedBlocks > 0');
+
+  // 2. GET /ontology/v2/manifest/<packCid>
+  const manifestRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/manifest/${packCid}`),
+    ENV,
+    deps,
+  );
+  assert.equal(manifestRes.status, 200);
+  const manifestJson = await manifestRes.json();
+  assert.equal(manifestJson.manifest.compression.mode, 'per-page-zstd');
+  assert.equal(manifestJson.manifest.compression.alg, 'zstd');
+
+  // 3. POST /ontology/v2/query/<packCid> across all 4 ops
+  const ptRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/query/${packCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ op: 'pointLookup', eid: 250 }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(ptRes.status, 200, await ptRes.clone().text());
+  const ptJson = await ptRes.json();
+  assert.equal(ptJson.result.found, true);
+  assert.equal(ptJson.result.entity.name, 'zstd.00250');
+  assert.equal(ptJson.result.entity.byteSize, 25_000);
+
+  const rangeRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/query/${packCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ op: 'rangeScan', lo: 10_000, hi: 11_000, preferColumnZoneMap: true }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(rangeRes.status, 200);
+  assert.equal((await rangeRes.json()).result.count, 10);
+
+  const projRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/query/${packCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ op: 'projectColumns' }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(projRes.status, 200);
+  const projJson = await projRes.json();
+  assert.equal(projJson.result.totalRows, 400);
+  assert.equal(projJson.result.rows[399].name, 'zstd.00400');
+
+  const travRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/query/${packCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ op: 'traverse2Hop', startEid: 10, relKind: ':kotoba/requires' }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(travRes.status, 200);
+  assert.deepEqual((await travRes.json()).result.reached, [11, 12, 13, 14]);
+
+  // 4. POST /ontology/v2/sql/<packCid> over Zstd-compressed columns + Paged CSR JOIN
+  const sqlRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/sql/${packCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        sql: `SELECT e.name AS src_name, r.dst_eid
+              FROM CompatModule e
+              INNER JOIN requires r ON e.eid = r.src_eid
+              WHERE e.eid = 1
+              ORDER BY r.dst_eid ASC`,
+        eidRange: { lo: 1, hi: 20 },
+      }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(sqlRes.status, 200, await sqlRes.clone().text());
+  const sqlJson = await sqlRes.json();
+  assert.equal(sqlJson.rowCount, 2);
+  assert.equal(sqlJson.rows[0].src_name, 'zstd.00001');
+  assert.equal(sqlJson.rows[0].dst_eid, 2);
+  assert.equal(sqlJson.rows[1].dst_eid, 3);
+
+  // 5. Fail-closed zip-bomb enforcement: declared uncompressed_bytes > SNAPSHOT_V2_MAX_DECOMPRESSED_BYTES
+  // refused on PUT (400) AND on read (502) BEFORE decompressing!
+  const tightEnv = { ...ENV, SNAPSHOT_V2_MAX_DECOMPRESSED_BYTES: '1024' };
+  const sFresh = fakeStore();
+  const putTooLarge = await handle(
+    new Request(`https://yataverse.com/ontology/v2/packs/${packCid}`, {
+      method: 'PUT',
+      body: archive,
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': CAR_CONTENT_TYPE },
+    }),
+    tightEnv,
+    { fetchImpl: sFresh.fetchImpl, now: NOW },
+  );
+  assert.equal(putTooLarge.status, 400);
+  assert.equal((await putTooLarge.json()).error, ':snapshot-v2/decompressed-size-exceeded');
+  assert.equal(dataKeys(sFresh).length, 0);
+
+  // Forged zip-bomb envelope declaring 64 MiB uncompressed_bytes rejected fail-closed before decode
+  const fakePlain = encodeRawBlock(encodeUtf8('bomb'));
+  const bombBlock = encodeDagCborBlock({
+    schema: COMPRESSED_PAGE_ENVELOPE_SCHEMA,
+    alg: 'zstd',
+    uncompressed_bytes: 64n * 1024n * 1024n,
+    plaintext_cid: new CidLink(fakePlain.cid),
+    payload: zstd.compress(encodeUtf8('bomb')),
+  });
+  const bombCar = packCarV2([bombBlock.cid], [{ cid: bombBlock.cid, bytes: bombBlock.raw }], { includeIndex: true });
+  const bombPackCid = rawCid(bombCar.archiveBytes);
+  const bombPut = await handle(
+    new Request(`https://yataverse.com/ontology/v2/packs/${bombPackCid}`, {
+      method: 'PUT',
+      body: bombCar.archiveBytes,
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': CAR_CONTENT_TYPE },
+    }),
+    ENV,
+    { fetchImpl: sFresh.fetchImpl, now: NOW },
+  );
+  assert.equal(bombPut.status, 400);
+  assert.equal((await bombPut.json()).error, ':snapshot-v2/decompressed-size-exceeded');
 });

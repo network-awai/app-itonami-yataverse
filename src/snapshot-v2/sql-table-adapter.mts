@@ -26,7 +26,9 @@ import {
   ExactF64,
   SnapshotV2Error,
   decodeCanonicalDagCbor,
+  type MultihashOptions,
 } from './codec.mts';
+import { maybeDecompressPageBlock, type PageCompressionOptions } from './page-compression.mts';
 import {
   CODE_TO_REL_KIND,
   REL_KIND_TO_CODE,
@@ -389,7 +391,7 @@ export class BasisCidSecondaryIndexCache {
 
 // ── Snapshot v2 -> SqlTable Materializer (Column DAG Pushdown + Paged CSR) ──
 
-const ALL_STANDARD_COLUMNS = [
+export const ALL_STANDARD_COLUMNS = [
   'eid',
   'class',
   'name',
@@ -406,7 +408,7 @@ const ALL_STANDARD_COLUMNS = [
   'tx_epoch',
 ] as const;
 
-type StandardColumnName = (typeof ALL_STANDARD_COLUMNS)[number];
+export type StandardColumnName = (typeof ALL_STANDARD_COLUMNS)[number];
 
 const STANDARD_COLUMN_ARROW_TYPES: Readonly<Record<StandardColumnName, SqlArrowType>> = Object.freeze({
   eid: 'Int64',
@@ -438,6 +440,11 @@ export interface OpenSnapshotV2SqlOptions {
   readonly indexCache?: BasisCidSecondaryIndexCache;
   /** Custom mapper from OaC `:ns/ClassName` to SQL table name. */
   readonly objectTypeNameMapper?: (entityClass: string) => string;
+  /** Optional BLAKE3 / multihash allowlist for CARv2 0x0401 index and block verification. */
+  readonly allowBlake3?: boolean;
+  readonly allowedMultihashes?: readonly number[] | ReadonlySet<number>;
+  /** Optional per-page Zstd decompression options (defaults to pure-TS zstdDecompress). */
+  readonly compression?: PageCompressionOptions;
 }
 
 export interface SnapshotV2SqlReadStats {
@@ -525,9 +532,20 @@ export async function openSnapshotV2SqlTables(
   source: Uint8Array | SyncRangeReader | AsyncRangeReader,
   options: OpenSnapshotV2SqlOptions = {},
 ): Promise<SnapshotV2SqlHandle> {
+  const mhOpts: MultihashOptions | undefined =
+    options.allowBlake3 !== undefined || options.allowedMultihashes !== undefined
+      ? { allowBlake3: options.allowBlake3, allowedMultihashes: options.allowedMultihashes }
+      : undefined;
   const instrumented =
     source instanceof InstrumentedAsyncRangeReader ? source : new InstrumentedAsyncRangeReader(source);
-  const carv2 = await AsyncCarV2Reader.open(instrumented);
+  const carv2 = await AsyncCarV2Reader.open(instrumented, mhOpts);
+  const readBlock = async (cid: string): Promise<Uint8Array> => {
+    const raw = await carv2.getBlock(cid, { verify: true });
+    return maybeDecompressPageBlock(cid, raw, {
+      ...options.compression,
+      ...(mhOpts ? { multihash: mhOpts } : {}),
+    }).bytes;
+  };
   const manifestCid = carv2.roots[0];
   const manifestRaw = await carv2.getBlock(manifestCid, { verify: true });
   const manifest = validateSnapshotV2Manifest(decodeCanonicalDagCbor(manifestRaw));
@@ -597,14 +615,14 @@ export async function openSnapshotV2SqlTables(
         continue;
       }
 
-      const rgBytes = await carv2.getBlock(g.cid.cid, { verify: true });
+      const rgBytes = await readBlock(g.cid.cid);
       const rg = decodeCanonicalDagCbor<{ cols: Record<string, CidLink> }>(rgBytes);
       const cols = rg.cols;
 
       const decodedCols: Partial<Record<StandardColumnName, unknown[]>> = {};
       const fetchCol = async (colName: StandardColumnName): Promise<Uint8Array> => {
         columnsFetched += 1;
-        return carv2.getBlock(cols[colName].cid, { verify: true });
+        return readBlock(cols[colName].cid);
       };
 
       const eids = unpackI64Column(await fetchCol('eid'));
@@ -688,7 +706,7 @@ export async function openSnapshotV2SqlTables(
         kind: string;
         entries?: Array<[string, unknown]>;
         children?: Array<[string, CidLink]>;
-      }>(await carv2.getBlock(cid, { verify: true }));
+      }>(await readBlock(cid));
       if (node.kind === 'leaf') {
         for (const [, val] of node.entries ?? []) {
           const d = cborValToDatom(val as unknown[]);
@@ -792,7 +810,7 @@ export async function openSnapshotV2SqlTables(
     for (const p of fwdPages) {
       if (options.eidRange && (p.max_eid < options.eidRange.lo || p.min_eid >= options.eidRange.hi)) continue;
       csrPagesFetched += 1;
-      const csr = unpackCsrPage(await carv2.getBlock(p.cid.cid, { verify: true }));
+      const csr = unpackCsrPage(await readBlock(p.cid.cid));
       for (let i = 0; i < csr.eids.length; i++) {
         const srcEid = csr.eids[i];
         if (options.eidRange && (srcEid < options.eidRange.lo || srcEid >= options.eidRange.hi)) continue;
@@ -846,7 +864,7 @@ export async function openSnapshotV2SqlTables(
       for (const p of fwdPages) {
         if (p.min_eid <= eid && eid <= p.max_eid) {
           csrPagesFetched += 1;
-          const csr = unpackCsrPage(await carv2.getBlock(p.cid.cid, { verify: true }));
+          const csr = unpackCsrPage(await readBlock(p.cid.cid));
           const found = csr.outNeighbors(eid, relCode);
           if (found !== null) return found;
         }

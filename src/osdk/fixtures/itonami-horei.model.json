@@ -1,0 +1,6209 @@
+{
+  "id": "itonami-horei",
+  "apiName": "itonami-horei",
+  "rid": "ri.ontology.yataverse.ontology.itonami-horei",
+  "displayName": "Itonami Horei",
+  "description": "Read-only public legal metadata, primary-source allowlist, and Green-Cross Yataverse CIDv1 receipt ontology (fullTextBytesHeld=0, zero user PII in resident profile).",
+  "source": {
+    "label": "github.com/cloud-itonami/app-itonami-horei/ontology",
+    "path": "github.com/cloud-itonami/app-itonami-horei/ontology/ontology.mts",
+    "sha256": "7ea1d54e6e32f7e63ce4422349727b2d2285a53e448847af0b703653247f8e38",
+    "makerVersion": "0.94.0",
+    "irSha256": "2f99d6e4de56e63bcafb4310ab53a063af00e3fd7c733df47a4c6af1aad6c223",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "HoreiAmendmentWatch": {
+      "apiName": "HoreiAmendmentWatch",
+      "displayName": "Horei Amendment Watch",
+      "pluralDisplayName": "Horei Amendment Watches",
+      "primaryKey": "watchId",
+      "titleProperty": "changeSummary",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "aozoraDraftNoticeIncluded": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "AozoraDraftNoticeIncluded"
+        },
+        "changeSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ChangeSummary"
+        },
+        "detectedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DetectedAt"
+        },
+        "diffKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DiffKind"
+        },
+        "effectiveAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EffectiveAt"
+        },
+        "instrumentKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InstrumentKey"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "JurisdictionCode"
+        },
+        "newCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "NewCid"
+        },
+        "newRevisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "NewRevisionId"
+        },
+        "newSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "NewSha256"
+        },
+        "previousCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PreviousCid"
+        },
+        "previousRevisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PreviousRevisionId"
+        },
+        "previousSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PreviousSha256"
+        },
+        "promulgatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PromulgatedAt"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "verificationStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "VerificationStatus"
+        },
+        "watchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WatchId"
+        }
+      }
+    },
+    "HoreiAuditRecord": {
+      "apiName": "HoreiAuditRecord",
+      "displayName": "Horei Audit Record",
+      "pluralDisplayName": "Horei Audit Records",
+      "primaryKey": "auditId",
+      "titleProperty": "summary",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actionApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActionApiName"
+        },
+        "actorId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorId"
+        },
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorKind"
+        },
+        "auditId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AuditId"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "JurisdictionCode"
+        },
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OperationId"
+        },
+        "receiptDigestSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReceiptDigestSha256"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "RecordedAt"
+        },
+        "route": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Route"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Summary"
+        },
+        "targetObjectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TargetObjectId"
+        },
+        "targetObjectType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TargetObjectType"
+        },
+        "validationResult": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ValidationResult"
+        }
+      }
+    },
+    "HoreiBotProfile": {
+      "apiName": "HoreiBotProfile",
+      "displayName": "Horei Bot Profile",
+      "pluralDisplayName": "Horei Bot Profiles",
+      "primaryKey": "profileId",
+      "titleProperty": "profileName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "authorityMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AuthorityMode"
+        },
+        "cadence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Cadence"
+        },
+        "domainJa": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DomainJa"
+        },
+        "evidenceScript": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceScript"
+        },
+        "lastStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LastStatus"
+        },
+        "profileId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProfileId"
+        },
+        "profileName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProfileName"
+        },
+        "sourceCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "SourceCount"
+        },
+        "treeChecksumSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TreeChecksumSha256"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "HoreiCourtRuling": {
+      "apiName": "HoreiCourtRuling",
+      "displayName": "Horei Court Ruling",
+      "pluralDisplayName": "Horei Court Rulings",
+      "primaryKey": "rulingId",
+      "titleProperty": "caseTitle",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "caseNumber": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CaseNumber"
+        },
+        "caseTitle": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CaseTitle"
+        },
+        "citedInstrumentKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CitedInstrumentKey"
+        },
+        "courtCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CourtCode"
+        },
+        "courtName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CourtName"
+        },
+        "courtTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CourtTier"
+        },
+        "decidedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DecidedAt"
+        },
+        "fullTextCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FullTextCid"
+        },
+        "fullTextSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FullTextSha256"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "JurisdictionCode"
+        },
+        "officialUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OfficialUrl"
+        },
+        "rulingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RulingId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "HoreiHarassmentAssessment": {
+      "apiName": "HoreiHarassmentAssessment",
+      "displayName": "Horei Harassment Assessment",
+      "pluralDisplayName": "Horei Harassment Assessments",
+      "primaryKey": "assessmentId",
+      "titleProperty": "summary",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "assessmentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AssessmentId"
+        },
+        "behaviorSignals": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BehaviorSignals"
+        },
+        "constraintGateId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ConstraintGateId"
+        },
+        "constraintGateStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ConstraintGateStatus"
+        },
+        "contextFactors": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ContextFactors"
+        },
+        "criteriaCheckSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CriteriaCheckSummary"
+        },
+        "crossBorderConflictNote": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CrossBorderConflictNote"
+        },
+        "harassmentCategory": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HarassmentCategory"
+        },
+        "includesAudio": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "IncludesAudio"
+        },
+        "includesUnconsentedAudio": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "IncludesUnconsentedAudio"
+        },
+        "inferenceBackend": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InferenceBackend"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "JurisdictionCode"
+        },
+        "localEvidenceDigestSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LocalEvidenceDigestSha256"
+        },
+        "mode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Mode"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "RecordedAt"
+        },
+        "recordingParticipant": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RecordingParticipant"
+        },
+        "reframingSuggestion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReframingSuggestion"
+        },
+        "ruleProfileId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RuleProfileId"
+        },
+        "secondaryJurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SecondaryJurisdictionCode"
+        },
+        "subdivisionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SubdivisionCode"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Summary"
+        }
+      }
+    },
+    "HoreiHarassmentRuleProfile": {
+      "apiName": "HoreiHarassmentRuleProfile",
+      "displayName": "Horei Harassment Rule Profile",
+      "pluralDisplayName": "Horei Harassment Rule Profiles",
+      "primaryKey": "ruleProfileId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "burdenOfProofRule": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BurdenOfProofRule"
+        },
+        "elementsSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ElementsSummary"
+        },
+        "harassmentCategory": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HarassmentCategory"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "JurisdictionCode"
+        },
+        "limitationDeadlineSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LimitationDeadlineSummary"
+        },
+        "officialSourceUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OfficialSourceUrl"
+        },
+        "primaryInstrumentKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PrimaryInstrumentKey"
+        },
+        "requiresProtectedCharacteristic": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiresProtectedCharacteristic"
+        },
+        "reviewBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReviewBy"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReviewStatus"
+        },
+        "ruleProfileId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RuleProfileId"
+        },
+        "singleIncidentSufficient": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SingleIncidentSufficient"
+        },
+        "statutoryCitation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StatutoryCitation"
+        },
+        "subdivisionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SubdivisionCode"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Title"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "HoreiInstitutionPack": {
+      "apiName": "HoreiInstitutionPack",
+      "displayName": "Horei Institution Pack",
+      "pluralDisplayName": "Horei Institution Packs",
+      "primaryKey": "packId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "JurisdictionCode"
+        },
+        "knownGaps": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KnownGaps"
+        },
+        "packId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PackId"
+        },
+        "packKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PackKind"
+        },
+        "reviewBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReviewBy"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReviewStatus"
+        },
+        "sourceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceSha256"
+        },
+        "statutoryGlossaryVerified": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "StatutoryGlossaryVerified"
+        },
+        "subdivisionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SubdivisionCode"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Title"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "yataverseCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "YataverseCid"
+        }
+      }
+    },
+    "HoreiInstrument": {
+      "apiName": "HoreiInstrument",
+      "displayName": "Horei Instrument",
+      "pluralDisplayName": "Horei Instruments",
+      "primaryKey": "instrumentKey",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "canonicalUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CanonicalUrl"
+        },
+        "domainTag": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DomainTag"
+        },
+        "effectiveAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EffectiveAt"
+        },
+        "eliUri": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EliUri"
+        },
+        "fullTextBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "FullTextBytes"
+        },
+        "fullTextCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FullTextCid"
+        },
+        "fullTextFormat": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FullTextFormat"
+        },
+        "fullTextSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FullTextSha256"
+        },
+        "instrumentClass": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InstrumentClass"
+        },
+        "instrumentKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InstrumentKey"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "JurisdictionCode"
+        },
+        "language": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Language"
+        },
+        "lawNumber": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LawNumber"
+        },
+        "localId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LocalId"
+        },
+        "promulgatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PromulgatedAt"
+        },
+        "repealedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RepealedAt"
+        },
+        "revisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RevisionId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Title"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "yataverseStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "YataverseStatus"
+        }
+      }
+    },
+    "HoreiJudgmentBenchmark": {
+      "apiName": "HoreiJudgmentBenchmark",
+      "displayName": "Horei Judgment Benchmark",
+      "pluralDisplayName": "Horei Judgment Benchmarks",
+      "primaryKey": "benchmarkId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "affirmativeFactors": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AffirmativeFactors"
+        },
+        "authorityName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AuthorityName"
+        },
+        "benchmarkId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BenchmarkId"
+        },
+        "citedRulingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CitedRulingId"
+        },
+        "countervailingFactors": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CountervailingFactors"
+        },
+        "fullTextCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FullTextCid"
+        },
+        "fullTextSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FullTextSha256"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "JurisdictionCode"
+        },
+        "officialUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OfficialUrl"
+        },
+        "remedyAndChannelSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RemedyAndChannelSummary"
+        },
+        "ruleProfileId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RuleProfileId"
+        },
+        "standardOfReview": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StandardOfReview"
+        },
+        "subdivisionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SubdivisionCode"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Title"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "HoreiJurisdiction": {
+      "apiName": "HoreiJurisdiction",
+      "displayName": "Horei Jurisdiction",
+      "pluralDisplayName": "Horei Jurisdictions",
+      "primaryKey": "jurisdictionCode",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "courtCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "CourtCount"
+        },
+        "coverageStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CoverageStatus"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "JurisdictionCode"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "lawCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "LawCount"
+        },
+        "legalSystem": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LegalSystem"
+        },
+        "legislatureCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "LegislatureCount"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "regulationCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "RegulationCount"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "HoreiJurisdictionConstraintGate": {
+      "apiName": "HoreiJurisdictionConstraintGate",
+      "displayName": "Horei Jurisdiction Constraint Gate",
+      "pluralDisplayName": "Horei Jurisdiction Constraint Gates",
+      "primaryKey": "gateId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "aiRegulationTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AiRegulationTier"
+        },
+        "defaultExternalTransmissionBlocked": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "DefaultExternalTransmissionBlocked"
+        },
+        "emotionRecognitionProhibited": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "EmotionRecognitionProhibited"
+        },
+        "gateId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "GateId"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "JurisdictionCode"
+        },
+        "personScoringProhibited": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "PersonScoringProhibited"
+        },
+        "privacyFramework": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PrivacyFramework"
+        },
+        "recordingConsentMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RecordingConsentMode"
+        },
+        "recordingWarningText": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RecordingWarningText"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReviewStatus"
+        },
+        "subdivisionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SubdivisionCode"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Title"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "uplBoundaryCitation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UplBoundaryCitation"
+        }
+      }
+    },
+    "HoreiPrimarySource": {
+      "apiName": "HoreiPrimarySource",
+      "displayName": "Horei Primary Source",
+      "pluralDisplayName": "Horei Primary Sources",
+      "primaryKey": "sourceId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "attributionRequired": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "AttributionRequired"
+        },
+        "attributionText": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AttributionText"
+        },
+        "dataladDataset": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DataladDataset"
+        },
+        "distributionGate": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DistributionGate"
+        },
+        "family": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Family"
+        },
+        "ingestionStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "IngestionStatus"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "JurisdictionCode"
+        },
+        "licenseBasis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LicenseBasis"
+        },
+        "licenseName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LicenseName"
+        },
+        "licenseProvenance": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LicenseProvenance"
+        },
+        "licenseTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LicenseTier"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "officialUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OfficialUrl"
+        },
+        "scopeExclusions": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScopeExclusions"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "termsUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TermsUrl"
+        },
+        "termsVerifiedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TermsVerifiedAt"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "urlProvenance": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UrlProvenance"
+        }
+      }
+    },
+    "HoreiProhibitedVendor": {
+      "apiName": "HoreiProhibitedVendor",
+      "displayName": "Horei Prohibited Vendor",
+      "pluralDisplayName": "Horei Prohibited Vendors",
+      "primaryKey": "vendorId",
+      "titleProperty": "name",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "charterBasis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CharterBasis"
+        },
+        "domainPatterns": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DomainPatterns"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Name"
+        },
+        "reason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Reason"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "vendorId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "VendorId"
+        }
+      }
+    },
+    "HoreiRegulatoryObligation": {
+      "apiName": "HoreiRegulatoryObligation",
+      "displayName": "Horei Regulatory Obligation",
+      "pluralDisplayName": "Horei Regulatory Obligations",
+      "primaryKey": "obligationId",
+      "titleProperty": "summary",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "articleCitation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ArticleCitation"
+        },
+        "deadlineRule": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DeadlineRule"
+        },
+        "electronicRetentionRule": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ElectronicRetentionRule"
+        },
+        "instrumentKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InstrumentKey"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "JurisdictionCode"
+        },
+        "obligationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ObligationId"
+        },
+        "obligationType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ObligationType"
+        },
+        "regulatoryAuthority": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RegulatoryAuthority"
+        },
+        "reviewBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReviewBy"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReviewStatus"
+        },
+        "sectorCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SectorCode"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Summary"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "HoreiRelationEdge": {
+      "apiName": "HoreiRelationEdge",
+      "displayName": "Horei Relation Edge",
+      "pluralDisplayName": "Horei Relation Edges",
+      "primaryKey": "edgeId",
+      "titleProperty": "relationKind",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "edgeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EdgeId"
+        },
+        "effectiveAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EffectiveAt"
+        },
+        "evidenceText": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceText"
+        },
+        "fromInstrumentKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FromInstrumentKey"
+        },
+        "provenance": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Provenance"
+        },
+        "relationKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RelationKind"
+        },
+        "resolvedInCorpus": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ResolvedInCorpus"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "toInstrumentKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ToInstrumentKey"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "HoreiSoudanHandoffPackage": {
+      "apiName": "HoreiSoudanHandoffPackage",
+      "displayName": "Horei Soudan Handoff Package",
+      "pluralDisplayName": "Horei Soudan Handoff Packages",
+      "primaryKey": "handoffId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "applicableDeadlines": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ApplicableDeadlines"
+        },
+        "assessmentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AssessmentId"
+        },
+        "consentScopeNotice": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ConsentScopeNotice"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "CreatedAt"
+        },
+        "digestTargetSpec": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DigestTargetSpec"
+        },
+        "evidenceDigestSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceDigestSha256"
+        },
+        "evidenceItemsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceItemsJson"
+        },
+        "externalTransmissionPerformed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ExternalTransmissionPerformed"
+        },
+        "handoffId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HandoffId"
+        },
+        "institutionPackId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InstitutionPackId"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "JurisdictionCode"
+        },
+        "schemaVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SchemaVersion"
+        },
+        "structuredDeadlinesJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StructuredDeadlinesJson"
+        },
+        "targetChannel": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TargetChannel"
+        },
+        "timelineSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TimelineSummary"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Title"
+        },
+        "userConfirmedSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UserConfirmedSummary"
+        },
+        "userExplicitConsentRecorded": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "UserExplicitConsentRecorded"
+        }
+      }
+    },
+    "HoreiYataverseReceipt": {
+      "apiName": "HoreiYataverseReceipt",
+      "displayName": "Horei Yataverse Receipt",
+      "pluralDisplayName": "Horei Yataverse Receipts",
+      "primaryKey": "receiptId",
+      "titleProperty": "cid",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "bytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Bytes"
+        },
+        "cid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Cid"
+        },
+        "localAwaiFsCached": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "LocalAwaiFsCached"
+        },
+        "receiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReceiptId"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Sha256"
+        },
+        "storeClass": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "StoreClass"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TargetId"
+        },
+        "targetKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TargetKind"
+        },
+        "verificationState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "VerificationState"
+        },
+        "verifiedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "VerifiedAt"
+        },
+        "yataverseEndpoint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "YataverseEndpoint"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "instrument",
+      "displayName": "Instrument",
+      "linkTypeId": "horei-instrument-watches",
+      "sourceType": "HoreiAmendmentWatch",
+      "targetType": "HoreiInstrument",
+      "cardinality": "ONE",
+      "sourceKey": "instrumentKey",
+      "targetKey": "instrumentKey",
+      "foreignKeyProperty": "instrumentKey"
+    },
+    {
+      "apiName": "primarySource",
+      "displayName": "PrimarySource",
+      "linkTypeId": "horei-source-watches",
+      "sourceType": "HoreiAmendmentWatch",
+      "targetType": "HoreiPrimarySource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "jurisdiction",
+      "displayName": "Jurisdiction",
+      "linkTypeId": "horei-jurisdiction-audits",
+      "sourceType": "HoreiAuditRecord",
+      "targetType": "HoreiJurisdiction",
+      "cardinality": "ONE",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "citedInstrument",
+      "displayName": "CitedInstrument",
+      "linkTypeId": "horei-instrument-rulings",
+      "sourceType": "HoreiCourtRuling",
+      "targetType": "HoreiInstrument",
+      "cardinality": "ONE",
+      "sourceKey": "citedInstrumentKey",
+      "targetKey": "instrumentKey",
+      "foreignKeyProperty": "citedInstrumentKey"
+    },
+    {
+      "apiName": "jurisdiction",
+      "displayName": "Jurisdiction",
+      "linkTypeId": "horei-jurisdiction-rulings",
+      "sourceType": "HoreiCourtRuling",
+      "targetType": "HoreiJurisdiction",
+      "cardinality": "ONE",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "primarySource",
+      "displayName": "PrimarySource",
+      "linkTypeId": "horei-source-rulings",
+      "sourceType": "HoreiCourtRuling",
+      "targetType": "HoreiPrimarySource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "handoffs",
+      "displayName": "Handoffs",
+      "linkTypeId": "horei-assessment-handoffs",
+      "sourceType": "HoreiHarassmentAssessment",
+      "targetType": "HoreiSoudanHandoffPackage",
+      "cardinality": "MANY",
+      "sourceKey": "assessmentId",
+      "targetKey": "assessmentId",
+      "foreignKeyProperty": "assessmentId"
+    },
+    {
+      "apiName": "jurisdiction",
+      "displayName": "Jurisdiction",
+      "linkTypeId": "horei-jurisdiction-harassment-assessments",
+      "sourceType": "HoreiHarassmentAssessment",
+      "targetType": "HoreiJurisdiction",
+      "cardinality": "ONE",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "ruleProfile",
+      "displayName": "RuleProfile",
+      "linkTypeId": "horei-rule-assessments",
+      "sourceType": "HoreiHarassmentAssessment",
+      "targetType": "HoreiHarassmentRuleProfile",
+      "cardinality": "ONE",
+      "sourceKey": "ruleProfileId",
+      "targetKey": "ruleProfileId",
+      "foreignKeyProperty": "ruleProfileId"
+    },
+    {
+      "apiName": "assessments",
+      "displayName": "Assessments",
+      "linkTypeId": "horei-rule-assessments",
+      "sourceType": "HoreiHarassmentRuleProfile",
+      "targetType": "HoreiHarassmentAssessment",
+      "cardinality": "MANY",
+      "sourceKey": "ruleProfileId",
+      "targetKey": "ruleProfileId",
+      "foreignKeyProperty": "ruleProfileId"
+    },
+    {
+      "apiName": "benchmarks",
+      "displayName": "Benchmarks",
+      "linkTypeId": "horei-rule-benchmarks",
+      "sourceType": "HoreiHarassmentRuleProfile",
+      "targetType": "HoreiJudgmentBenchmark",
+      "cardinality": "MANY",
+      "sourceKey": "ruleProfileId",
+      "targetKey": "ruleProfileId",
+      "foreignKeyProperty": "ruleProfileId"
+    },
+    {
+      "apiName": "jurisdiction",
+      "displayName": "Jurisdiction",
+      "linkTypeId": "horei-jurisdiction-harassment-rules",
+      "sourceType": "HoreiHarassmentRuleProfile",
+      "targetType": "HoreiJurisdiction",
+      "cardinality": "ONE",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "jurisdiction",
+      "displayName": "Jurisdiction",
+      "linkTypeId": "horei-jurisdiction-packs",
+      "sourceType": "HoreiInstitutionPack",
+      "targetType": "HoreiJurisdiction",
+      "cardinality": "ONE",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "jurisdiction",
+      "displayName": "Jurisdiction",
+      "linkTypeId": "horei-jurisdiction-instruments",
+      "sourceType": "HoreiInstrument",
+      "targetType": "HoreiJurisdiction",
+      "cardinality": "ONE",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "obligations",
+      "displayName": "Obligations",
+      "linkTypeId": "horei-instrument-obligations",
+      "sourceType": "HoreiInstrument",
+      "targetType": "HoreiRegulatoryObligation",
+      "cardinality": "MANY",
+      "sourceKey": "instrumentKey",
+      "targetKey": "instrumentKey",
+      "foreignKeyProperty": "instrumentKey"
+    },
+    {
+      "apiName": "outgoingEdges",
+      "displayName": "OutgoingEdges",
+      "linkTypeId": "horei-instrument-edges-out",
+      "sourceType": "HoreiInstrument",
+      "targetType": "HoreiRelationEdge",
+      "cardinality": "MANY",
+      "sourceKey": "instrumentKey",
+      "targetKey": "fromInstrumentKey",
+      "foreignKeyProperty": "fromInstrumentKey"
+    },
+    {
+      "apiName": "primarySource",
+      "displayName": "PrimarySource",
+      "linkTypeId": "horei-source-instruments",
+      "sourceType": "HoreiInstrument",
+      "targetType": "HoreiPrimarySource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "rulings",
+      "displayName": "Rulings",
+      "linkTypeId": "horei-instrument-rulings",
+      "sourceType": "HoreiInstrument",
+      "targetType": "HoreiCourtRuling",
+      "cardinality": "MANY",
+      "sourceKey": "instrumentKey",
+      "targetKey": "citedInstrumentKey",
+      "foreignKeyProperty": "citedInstrumentKey"
+    },
+    {
+      "apiName": "watches",
+      "displayName": "Watches",
+      "linkTypeId": "horei-instrument-watches",
+      "sourceType": "HoreiInstrument",
+      "targetType": "HoreiAmendmentWatch",
+      "cardinality": "MANY",
+      "sourceKey": "instrumentKey",
+      "targetKey": "instrumentKey",
+      "foreignKeyProperty": "instrumentKey"
+    },
+    {
+      "apiName": "jurisdiction",
+      "displayName": "Jurisdiction",
+      "linkTypeId": "horei-jurisdiction-judgment-benchmarks",
+      "sourceType": "HoreiJudgmentBenchmark",
+      "targetType": "HoreiJurisdiction",
+      "cardinality": "ONE",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "ruleProfile",
+      "displayName": "RuleProfile",
+      "linkTypeId": "horei-rule-benchmarks",
+      "sourceType": "HoreiJudgmentBenchmark",
+      "targetType": "HoreiHarassmentRuleProfile",
+      "cardinality": "ONE",
+      "sourceKey": "ruleProfileId",
+      "targetKey": "ruleProfileId",
+      "foreignKeyProperty": "ruleProfileId"
+    },
+    {
+      "apiName": "audits",
+      "displayName": "Audits",
+      "linkTypeId": "horei-jurisdiction-audits",
+      "sourceType": "HoreiJurisdiction",
+      "targetType": "HoreiAuditRecord",
+      "cardinality": "MANY",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "constraintGates",
+      "displayName": "ConstraintGates",
+      "linkTypeId": "horei-jurisdiction-constraint-gates",
+      "sourceType": "HoreiJurisdiction",
+      "targetType": "HoreiJurisdictionConstraintGate",
+      "cardinality": "MANY",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "harassmentAssessments",
+      "displayName": "HarassmentAssessments",
+      "linkTypeId": "horei-jurisdiction-harassment-assessments",
+      "sourceType": "HoreiJurisdiction",
+      "targetType": "HoreiHarassmentAssessment",
+      "cardinality": "MANY",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "harassmentRules",
+      "displayName": "HarassmentRules",
+      "linkTypeId": "horei-jurisdiction-harassment-rules",
+      "sourceType": "HoreiJurisdiction",
+      "targetType": "HoreiHarassmentRuleProfile",
+      "cardinality": "MANY",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "instruments",
+      "displayName": "Instruments",
+      "linkTypeId": "horei-jurisdiction-instruments",
+      "sourceType": "HoreiJurisdiction",
+      "targetType": "HoreiInstrument",
+      "cardinality": "MANY",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "judgmentBenchmarks",
+      "displayName": "JudgmentBenchmarks",
+      "linkTypeId": "horei-jurisdiction-judgment-benchmarks",
+      "sourceType": "HoreiJurisdiction",
+      "targetType": "HoreiJudgmentBenchmark",
+      "cardinality": "MANY",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "obligations",
+      "displayName": "Obligations",
+      "linkTypeId": "horei-jurisdiction-obligations",
+      "sourceType": "HoreiJurisdiction",
+      "targetType": "HoreiRegulatoryObligation",
+      "cardinality": "MANY",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "packs",
+      "displayName": "Packs",
+      "linkTypeId": "horei-jurisdiction-packs",
+      "sourceType": "HoreiJurisdiction",
+      "targetType": "HoreiInstitutionPack",
+      "cardinality": "MANY",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "rulings",
+      "displayName": "Rulings",
+      "linkTypeId": "horei-jurisdiction-rulings",
+      "sourceType": "HoreiJurisdiction",
+      "targetType": "HoreiCourtRuling",
+      "cardinality": "MANY",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "sources",
+      "displayName": "Sources",
+      "linkTypeId": "horei-jurisdiction-sources",
+      "sourceType": "HoreiJurisdiction",
+      "targetType": "HoreiPrimarySource",
+      "cardinality": "MANY",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "jurisdiction",
+      "displayName": "Jurisdiction",
+      "linkTypeId": "horei-jurisdiction-constraint-gates",
+      "sourceType": "HoreiJurisdictionConstraintGate",
+      "targetType": "HoreiJurisdiction",
+      "cardinality": "ONE",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "instruments",
+      "displayName": "Instruments",
+      "linkTypeId": "horei-source-instruments",
+      "sourceType": "HoreiPrimarySource",
+      "targetType": "HoreiInstrument",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "jurisdiction",
+      "displayName": "Jurisdiction",
+      "linkTypeId": "horei-jurisdiction-sources",
+      "sourceType": "HoreiPrimarySource",
+      "targetType": "HoreiJurisdiction",
+      "cardinality": "ONE",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "obligations",
+      "displayName": "Obligations",
+      "linkTypeId": "horei-source-obligations",
+      "sourceType": "HoreiPrimarySource",
+      "targetType": "HoreiRegulatoryObligation",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "rulings",
+      "displayName": "Rulings",
+      "linkTypeId": "horei-source-rulings",
+      "sourceType": "HoreiPrimarySource",
+      "targetType": "HoreiCourtRuling",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "watches",
+      "displayName": "Watches",
+      "linkTypeId": "horei-source-watches",
+      "sourceType": "HoreiPrimarySource",
+      "targetType": "HoreiAmendmentWatch",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "instrument",
+      "displayName": "Instrument",
+      "linkTypeId": "horei-instrument-obligations",
+      "sourceType": "HoreiRegulatoryObligation",
+      "targetType": "HoreiInstrument",
+      "cardinality": "ONE",
+      "sourceKey": "instrumentKey",
+      "targetKey": "instrumentKey",
+      "foreignKeyProperty": "instrumentKey"
+    },
+    {
+      "apiName": "jurisdiction",
+      "displayName": "Jurisdiction",
+      "linkTypeId": "horei-jurisdiction-obligations",
+      "sourceType": "HoreiRegulatoryObligation",
+      "targetType": "HoreiJurisdiction",
+      "cardinality": "ONE",
+      "sourceKey": "jurisdictionCode",
+      "targetKey": "jurisdictionCode",
+      "foreignKeyProperty": "jurisdictionCode"
+    },
+    {
+      "apiName": "primarySource",
+      "displayName": "PrimarySource",
+      "linkTypeId": "horei-source-obligations",
+      "sourceType": "HoreiRegulatoryObligation",
+      "targetType": "HoreiPrimarySource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "fromInstrument",
+      "displayName": "FromInstrument",
+      "linkTypeId": "horei-instrument-edges-out",
+      "sourceType": "HoreiRelationEdge",
+      "targetType": "HoreiInstrument",
+      "cardinality": "ONE",
+      "sourceKey": "fromInstrumentKey",
+      "targetKey": "instrumentKey",
+      "foreignKeyProperty": "fromInstrumentKey"
+    },
+    {
+      "apiName": "assessment",
+      "displayName": "Assessment",
+      "linkTypeId": "horei-assessment-handoffs",
+      "sourceType": "HoreiSoudanHandoffPackage",
+      "targetType": "HoreiHarassmentAssessment",
+      "cardinality": "ONE",
+      "sourceKey": "assessmentId",
+      "targetKey": "assessmentId",
+      "foreignKeyProperty": "assessmentId"
+    }
+  ],
+  "actionTypes": {
+    "mark-awaifs-cache-state": {
+      "apiName": "mark-awaifs-cache-state",
+      "displayName": "Mark Awai FS Cache State",
+      "description": "Record verified on-device Awai FS block cache status after user-consented yataverse.com/ipfs/<cid>?format=raw fetch.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "targetKind",
+        "targetId",
+        "sha256",
+        "cid",
+        "bytes",
+        "storeClass",
+        "yataverseEndpoint",
+        "localAwaiFsCached",
+        "verificationState",
+        "verifiedAt"
+      ],
+      "parameters": {
+        "bytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Bytes"
+        },
+        "cid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Cid"
+        },
+        "localAwaiFsCached": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "LocalAwaiFsCached"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "HoreiYataverseReceipt",
+            "objectTypeApiName": "HoreiYataverseReceipt"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Sha256"
+        },
+        "storeClass": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "StoreClass"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetId"
+        },
+        "targetKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetKind"
+        },
+        "verificationState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "VerificationState"
+        },
+        "verifiedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "VerifiedAt"
+        },
+        "yataverseEndpoint": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "YataverseEndpoint"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "HoreiYataverseReceipt",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "targetKind": {
+              "type": "parameterId",
+              "parameterId": "targetKind"
+            },
+            "targetId": {
+              "type": "parameterId",
+              "parameterId": "targetId"
+            },
+            "sha256": {
+              "type": "parameterId",
+              "parameterId": "sha256"
+            },
+            "cid": {
+              "type": "parameterId",
+              "parameterId": "cid"
+            },
+            "bytes": {
+              "type": "parameterId",
+              "parameterId": "bytes"
+            },
+            "storeClass": {
+              "type": "parameterId",
+              "parameterId": "storeClass"
+            },
+            "yataverseEndpoint": {
+              "type": "parameterId",
+              "parameterId": "yataverseEndpoint"
+            },
+            "localAwaiFsCached": {
+              "type": "parameterId",
+              "parameterId": "localAwaiFsCached"
+            },
+            "verificationState": {
+              "type": "parameterId",
+              "parameterId": "verificationState"
+            },
+            "verifiedAt": {
+              "type": "parameterId",
+              "parameterId": "verifiedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "prepare-soudan-handoff": {
+      "apiName": "prepare-soudan-handoff",
+      "displayName": "Prepare Soudan Handoff",
+      "description": "Prepare a consent-gated, local-only evidence digest package for Soudan, Bengoshi, or official labor agency channels (zero automatic egress).",
+      "parameterOrdering": [
+        "handoffId",
+        "assessmentId",
+        "schemaVersion",
+        "jurisdictionCode",
+        "targetChannel",
+        "title",
+        "timelineSummary",
+        "userConfirmedSummary",
+        "digestTargetSpec",
+        "evidenceDigestSha256",
+        "evidenceItemsJson",
+        "applicableDeadlines",
+        "structuredDeadlinesJson",
+        "institutionPackId",
+        "consentScopeNotice",
+        "userExplicitConsentRecorded",
+        "externalTransmissionPerformed",
+        "createdAt"
+      ],
+      "parameters": {
+        "applicableDeadlines": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ApplicableDeadlines"
+        },
+        "assessmentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AssessmentId"
+        },
+        "consentScopeNotice": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ConsentScopeNotice"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "CreatedAt"
+        },
+        "digestTargetSpec": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DigestTargetSpec"
+        },
+        "evidenceDigestSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceDigestSha256"
+        },
+        "evidenceItemsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceItemsJson"
+        },
+        "externalTransmissionPerformed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "ExternalTransmissionPerformed"
+        },
+        "handoffId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HandoffId"
+        },
+        "institutionPackId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InstitutionPackId"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "JurisdictionCode"
+        },
+        "schemaVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SchemaVersion"
+        },
+        "structuredDeadlinesJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StructuredDeadlinesJson"
+        },
+        "targetChannel": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetChannel"
+        },
+        "timelineSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TimelineSummary"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title"
+        },
+        "userConfirmedSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UserConfirmedSummary"
+        },
+        "userExplicitConsentRecorded": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "UserExplicitConsentRecorded"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "HoreiSoudanHandoffPackage",
+          "propertyValues": {
+            "handoffId": {
+              "type": "parameterId",
+              "parameterId": "handoffId"
+            },
+            "assessmentId": {
+              "type": "parameterId",
+              "parameterId": "assessmentId"
+            },
+            "schemaVersion": {
+              "type": "parameterId",
+              "parameterId": "schemaVersion"
+            },
+            "jurisdictionCode": {
+              "type": "parameterId",
+              "parameterId": "jurisdictionCode"
+            },
+            "targetChannel": {
+              "type": "parameterId",
+              "parameterId": "targetChannel"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "timelineSummary": {
+              "type": "parameterId",
+              "parameterId": "timelineSummary"
+            },
+            "userConfirmedSummary": {
+              "type": "parameterId",
+              "parameterId": "userConfirmedSummary"
+            },
+            "digestTargetSpec": {
+              "type": "parameterId",
+              "parameterId": "digestTargetSpec"
+            },
+            "evidenceDigestSha256": {
+              "type": "parameterId",
+              "parameterId": "evidenceDigestSha256"
+            },
+            "evidenceItemsJson": {
+              "type": "parameterId",
+              "parameterId": "evidenceItemsJson"
+            },
+            "applicableDeadlines": {
+              "type": "parameterId",
+              "parameterId": "applicableDeadlines"
+            },
+            "structuredDeadlinesJson": {
+              "type": "parameterId",
+              "parameterId": "structuredDeadlinesJson"
+            },
+            "institutionPackId": {
+              "type": "parameterId",
+              "parameterId": "institutionPackId"
+            },
+            "consentScopeNotice": {
+              "type": "parameterId",
+              "parameterId": "consentScopeNotice"
+            },
+            "userExplicitConsentRecorded": {
+              "type": "parameterId",
+              "parameterId": "userExplicitConsentRecorded"
+            },
+            "externalTransmissionPerformed": {
+              "type": "parameterId",
+              "parameterId": "externalTransmissionPerformed"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-amendment-watch": {
+      "apiName": "record-amendment-watch",
+      "displayName": "Record Amendment Watch",
+      "description": "Record an observed revision or sha256/CID change detected by Horei bot profiles for an instrument.",
+      "parameterOrdering": [
+        "watchId",
+        "instrumentKey",
+        "jurisdictionCode",
+        "sourceId",
+        "previousRevisionId",
+        "newRevisionId",
+        "previousSha256",
+        "newSha256",
+        "previousCid",
+        "newCid",
+        "diffKind",
+        "changeSummary",
+        "promulgatedAt",
+        "effectiveAt",
+        "aozoraDraftNoticeIncluded",
+        "detectedAt",
+        "verificationStatus",
+        "updatedAt"
+      ],
+      "parameters": {
+        "aozoraDraftNoticeIncluded": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "AozoraDraftNoticeIncluded"
+        },
+        "changeSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ChangeSummary"
+        },
+        "detectedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DetectedAt"
+        },
+        "diffKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DiffKind"
+        },
+        "effectiveAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EffectiveAt"
+        },
+        "instrumentKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InstrumentKey"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "JurisdictionCode"
+        },
+        "newCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "NewCid"
+        },
+        "newRevisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "NewRevisionId"
+        },
+        "newSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "NewSha256"
+        },
+        "previousCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PreviousCid"
+        },
+        "previousRevisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PreviousRevisionId"
+        },
+        "previousSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PreviousSha256"
+        },
+        "promulgatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PromulgatedAt"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "verificationStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "VerificationStatus"
+        },
+        "watchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WatchId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "HoreiAmendmentWatch",
+          "propertyValues": {
+            "watchId": {
+              "type": "parameterId",
+              "parameterId": "watchId"
+            },
+            "instrumentKey": {
+              "type": "parameterId",
+              "parameterId": "instrumentKey"
+            },
+            "jurisdictionCode": {
+              "type": "parameterId",
+              "parameterId": "jurisdictionCode"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            },
+            "previousRevisionId": {
+              "type": "parameterId",
+              "parameterId": "previousRevisionId"
+            },
+            "newRevisionId": {
+              "type": "parameterId",
+              "parameterId": "newRevisionId"
+            },
+            "previousSha256": {
+              "type": "parameterId",
+              "parameterId": "previousSha256"
+            },
+            "newSha256": {
+              "type": "parameterId",
+              "parameterId": "newSha256"
+            },
+            "previousCid": {
+              "type": "parameterId",
+              "parameterId": "previousCid"
+            },
+            "newCid": {
+              "type": "parameterId",
+              "parameterId": "newCid"
+            },
+            "diffKind": {
+              "type": "parameterId",
+              "parameterId": "diffKind"
+            },
+            "changeSummary": {
+              "type": "parameterId",
+              "parameterId": "changeSummary"
+            },
+            "promulgatedAt": {
+              "type": "parameterId",
+              "parameterId": "promulgatedAt"
+            },
+            "effectiveAt": {
+              "type": "parameterId",
+              "parameterId": "effectiveAt"
+            },
+            "aozoraDraftNoticeIncluded": {
+              "type": "parameterId",
+              "parameterId": "aozoraDraftNoticeIncluded"
+            },
+            "detectedAt": {
+              "type": "parameterId",
+              "parameterId": "detectedAt"
+            },
+            "verificationStatus": {
+              "type": "parameterId",
+              "parameterId": "verificationStatus"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-audit": {
+      "apiName": "record-audit",
+      "displayName": "Record Audit",
+      "description": "Append an immutable human or AI-agent governance and legal-boundary audit record.",
+      "parameterOrdering": [
+        "auditId",
+        "jurisdictionCode",
+        "actionApiName",
+        "targetObjectType",
+        "targetObjectId",
+        "actorKind",
+        "actorId",
+        "operationId",
+        "route",
+        "validationResult",
+        "receiptDigestSha256",
+        "summary",
+        "recordedAt"
+      ],
+      "parameters": {
+        "actionApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ActionApiName"
+        },
+        "actorId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ActorId"
+        },
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ActorKind"
+        },
+        "auditId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AuditId"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "JurisdictionCode"
+        },
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OperationId"
+        },
+        "receiptDigestSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReceiptDigestSha256"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "RecordedAt"
+        },
+        "route": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Route"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Summary"
+        },
+        "targetObjectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetObjectId"
+        },
+        "targetObjectType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetObjectType"
+        },
+        "validationResult": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ValidationResult"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "HoreiAuditRecord",
+          "propertyValues": {
+            "auditId": {
+              "type": "parameterId",
+              "parameterId": "auditId"
+            },
+            "jurisdictionCode": {
+              "type": "parameterId",
+              "parameterId": "jurisdictionCode"
+            },
+            "actionApiName": {
+              "type": "parameterId",
+              "parameterId": "actionApiName"
+            },
+            "targetObjectType": {
+              "type": "parameterId",
+              "parameterId": "targetObjectType"
+            },
+            "targetObjectId": {
+              "type": "parameterId",
+              "parameterId": "targetObjectId"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            },
+            "actorId": {
+              "type": "parameterId",
+              "parameterId": "actorId"
+            },
+            "operationId": {
+              "type": "parameterId",
+              "parameterId": "operationId"
+            },
+            "route": {
+              "type": "parameterId",
+              "parameterId": "route"
+            },
+            "validationResult": {
+              "type": "parameterId",
+              "parameterId": "validationResult"
+            },
+            "receiptDigestSha256": {
+              "type": "parameterId",
+              "parameterId": "receiptDigestSha256"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-court-ruling": {
+      "apiName": "record-court-ruling",
+      "displayName": "Record Court Ruling",
+      "description": "Record a supreme, constitutional, or international court judgment with official URL and optional Yataverse CID locator.",
+      "parameterOrdering": [
+        "rulingId",
+        "jurisdictionCode",
+        "sourceId",
+        "courtCode",
+        "courtName",
+        "courtTier",
+        "caseNumber",
+        "caseTitle",
+        "decidedAt",
+        "citedInstrumentKey",
+        "fullTextSha256",
+        "fullTextCid",
+        "officialUrl",
+        "updatedAt"
+      ],
+      "parameters": {
+        "caseNumber": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CaseNumber"
+        },
+        "caseTitle": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CaseTitle"
+        },
+        "citedInstrumentKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CitedInstrumentKey"
+        },
+        "courtCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CourtCode"
+        },
+        "courtName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CourtName"
+        },
+        "courtTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CourtTier"
+        },
+        "decidedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DecidedAt"
+        },
+        "fullTextCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FullTextCid"
+        },
+        "fullTextSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FullTextSha256"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "JurisdictionCode"
+        },
+        "officialUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OfficialUrl"
+        },
+        "rulingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RulingId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "HoreiCourtRuling",
+          "propertyValues": {
+            "rulingId": {
+              "type": "parameterId",
+              "parameterId": "rulingId"
+            },
+            "jurisdictionCode": {
+              "type": "parameterId",
+              "parameterId": "jurisdictionCode"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            },
+            "courtCode": {
+              "type": "parameterId",
+              "parameterId": "courtCode"
+            },
+            "courtName": {
+              "type": "parameterId",
+              "parameterId": "courtName"
+            },
+            "courtTier": {
+              "type": "parameterId",
+              "parameterId": "courtTier"
+            },
+            "caseNumber": {
+              "type": "parameterId",
+              "parameterId": "caseNumber"
+            },
+            "caseTitle": {
+              "type": "parameterId",
+              "parameterId": "caseTitle"
+            },
+            "decidedAt": {
+              "type": "parameterId",
+              "parameterId": "decidedAt"
+            },
+            "citedInstrumentKey": {
+              "type": "parameterId",
+              "parameterId": "citedInstrumentKey"
+            },
+            "fullTextSha256": {
+              "type": "parameterId",
+              "parameterId": "fullTextSha256"
+            },
+            "fullTextCid": {
+              "type": "parameterId",
+              "parameterId": "fullTextCid"
+            },
+            "officialUrl": {
+              "type": "parameterId",
+              "parameterId": "officialUrl"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-harassment-assessment": {
+      "apiName": "record-harassment-assessment",
+      "displayName": "Record Harassment Assessment",
+      "description": "Record an on-device, behavior-level (non-person-scoring, non-verdict) harassment criteria check and optional constructive rewrite.",
+      "parameterOrdering": [
+        "assessmentId",
+        "jurisdictionCode",
+        "subdivisionCode",
+        "secondaryJurisdictionCode",
+        "mode",
+        "harassmentCategory",
+        "ruleProfileId",
+        "constraintGateId",
+        "behaviorSignals",
+        "contextFactors",
+        "includesAudio",
+        "recordingParticipant",
+        "includesUnconsentedAudio",
+        "criteriaCheckSummary",
+        "reframingSuggestion",
+        "crossBorderConflictNote",
+        "constraintGateStatus",
+        "inferenceBackend",
+        "localEvidenceDigestSha256",
+        "summary",
+        "recordedAt"
+      ],
+      "parameters": {
+        "assessmentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AssessmentId"
+        },
+        "behaviorSignals": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BehaviorSignals"
+        },
+        "constraintGateId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ConstraintGateId"
+        },
+        "constraintGateStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ConstraintGateStatus"
+        },
+        "contextFactors": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ContextFactors"
+        },
+        "criteriaCheckSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CriteriaCheckSummary"
+        },
+        "crossBorderConflictNote": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CrossBorderConflictNote"
+        },
+        "harassmentCategory": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HarassmentCategory"
+        },
+        "includesAudio": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IncludesAudio"
+        },
+        "includesUnconsentedAudio": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IncludesUnconsentedAudio"
+        },
+        "inferenceBackend": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InferenceBackend"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "JurisdictionCode"
+        },
+        "localEvidenceDigestSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LocalEvidenceDigestSha256"
+        },
+        "mode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Mode"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "RecordedAt"
+        },
+        "recordingParticipant": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RecordingParticipant"
+        },
+        "reframingSuggestion": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReframingSuggestion"
+        },
+        "ruleProfileId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RuleProfileId"
+        },
+        "secondaryJurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SecondaryJurisdictionCode"
+        },
+        "subdivisionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SubdivisionCode"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Summary"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "HoreiHarassmentAssessment",
+          "propertyValues": {
+            "assessmentId": {
+              "type": "parameterId",
+              "parameterId": "assessmentId"
+            },
+            "jurisdictionCode": {
+              "type": "parameterId",
+              "parameterId": "jurisdictionCode"
+            },
+            "subdivisionCode": {
+              "type": "parameterId",
+              "parameterId": "subdivisionCode"
+            },
+            "secondaryJurisdictionCode": {
+              "type": "parameterId",
+              "parameterId": "secondaryJurisdictionCode"
+            },
+            "mode": {
+              "type": "parameterId",
+              "parameterId": "mode"
+            },
+            "harassmentCategory": {
+              "type": "parameterId",
+              "parameterId": "harassmentCategory"
+            },
+            "ruleProfileId": {
+              "type": "parameterId",
+              "parameterId": "ruleProfileId"
+            },
+            "constraintGateId": {
+              "type": "parameterId",
+              "parameterId": "constraintGateId"
+            },
+            "behaviorSignals": {
+              "type": "parameterId",
+              "parameterId": "behaviorSignals"
+            },
+            "contextFactors": {
+              "type": "parameterId",
+              "parameterId": "contextFactors"
+            },
+            "includesAudio": {
+              "type": "parameterId",
+              "parameterId": "includesAudio"
+            },
+            "recordingParticipant": {
+              "type": "parameterId",
+              "parameterId": "recordingParticipant"
+            },
+            "includesUnconsentedAudio": {
+              "type": "parameterId",
+              "parameterId": "includesUnconsentedAudio"
+            },
+            "criteriaCheckSummary": {
+              "type": "parameterId",
+              "parameterId": "criteriaCheckSummary"
+            },
+            "reframingSuggestion": {
+              "type": "parameterId",
+              "parameterId": "reframingSuggestion"
+            },
+            "crossBorderConflictNote": {
+              "type": "parameterId",
+              "parameterId": "crossBorderConflictNote"
+            },
+            "constraintGateStatus": {
+              "type": "parameterId",
+              "parameterId": "constraintGateStatus"
+            },
+            "inferenceBackend": {
+              "type": "parameterId",
+              "parameterId": "inferenceBackend"
+            },
+            "localEvidenceDigestSha256": {
+              "type": "parameterId",
+              "parameterId": "localEvidenceDigestSha256"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-judgment-benchmark": {
+      "apiName": "record-judgment-benchmark",
+      "displayName": "Record Judgment Benchmark",
+      "description": "Record a country-specific court or administrative judgment benchmark with affirmative/countervailing factors and official URL.",
+      "parameterOrdering": [
+        "benchmarkId",
+        "jurisdictionCode",
+        "subdivisionCode",
+        "ruleProfileId",
+        "citedRulingId",
+        "title",
+        "authorityName",
+        "standardOfReview",
+        "affirmativeFactors",
+        "countervailingFactors",
+        "remedyAndChannelSummary",
+        "officialUrl",
+        "fullTextSha256",
+        "fullTextCid",
+        "updatedAt"
+      ],
+      "parameters": {
+        "affirmativeFactors": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AffirmativeFactors"
+        },
+        "authorityName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AuthorityName"
+        },
+        "benchmarkId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BenchmarkId"
+        },
+        "citedRulingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CitedRulingId"
+        },
+        "countervailingFactors": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CountervailingFactors"
+        },
+        "fullTextCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FullTextCid"
+        },
+        "fullTextSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FullTextSha256"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "JurisdictionCode"
+        },
+        "officialUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OfficialUrl"
+        },
+        "remedyAndChannelSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RemedyAndChannelSummary"
+        },
+        "ruleProfileId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RuleProfileId"
+        },
+        "standardOfReview": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StandardOfReview"
+        },
+        "subdivisionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SubdivisionCode"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "HoreiJudgmentBenchmark",
+          "propertyValues": {
+            "benchmarkId": {
+              "type": "parameterId",
+              "parameterId": "benchmarkId"
+            },
+            "jurisdictionCode": {
+              "type": "parameterId",
+              "parameterId": "jurisdictionCode"
+            },
+            "subdivisionCode": {
+              "type": "parameterId",
+              "parameterId": "subdivisionCode"
+            },
+            "ruleProfileId": {
+              "type": "parameterId",
+              "parameterId": "ruleProfileId"
+            },
+            "citedRulingId": {
+              "type": "parameterId",
+              "parameterId": "citedRulingId"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "authorityName": {
+              "type": "parameterId",
+              "parameterId": "authorityName"
+            },
+            "standardOfReview": {
+              "type": "parameterId",
+              "parameterId": "standardOfReview"
+            },
+            "affirmativeFactors": {
+              "type": "parameterId",
+              "parameterId": "affirmativeFactors"
+            },
+            "countervailingFactors": {
+              "type": "parameterId",
+              "parameterId": "countervailingFactors"
+            },
+            "remedyAndChannelSummary": {
+              "type": "parameterId",
+              "parameterId": "remedyAndChannelSummary"
+            },
+            "officialUrl": {
+              "type": "parameterId",
+              "parameterId": "officialUrl"
+            },
+            "fullTextSha256": {
+              "type": "parameterId",
+              "parameterId": "fullTextSha256"
+            },
+            "fullTextCid": {
+              "type": "parameterId",
+              "parameterId": "fullTextCid"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-prohibited-vendor": {
+      "apiName": "record-prohibited-vendor",
+      "displayName": "Record Prohibited Vendor",
+      "description": "Record an ingestion-prohibited commercial legal vendor under Charter Rider §2(c)/§2(e).",
+      "parameterOrdering": [
+        "vendorId",
+        "name",
+        "domainPatterns",
+        "charterBasis",
+        "reason",
+        "updatedAt"
+      ],
+      "parameters": {
+        "charterBasis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CharterBasis"
+        },
+        "domainPatterns": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DomainPatterns"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "reason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Reason"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "vendorId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "VendorId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "HoreiProhibitedVendor",
+          "propertyValues": {
+            "vendorId": {
+              "type": "parameterId",
+              "parameterId": "vendorId"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "domainPatterns": {
+              "type": "parameterId",
+              "parameterId": "domainPatterns"
+            },
+            "charterBasis": {
+              "type": "parameterId",
+              "parameterId": "charterBasis"
+            },
+            "reason": {
+              "type": "parameterId",
+              "parameterId": "reason"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-relation-edge": {
+      "apiName": "record-relation-edge",
+      "displayName": "Record Relation Edge",
+      "description": "Record an upstream structured amendment/repeal/citation relation edge (keeps dangling historical targets honestly).",
+      "parameterOrdering": [
+        "edgeId",
+        "fromInstrumentKey",
+        "toInstrumentKey",
+        "relationKind",
+        "sourceId",
+        "resolvedInCorpus",
+        "provenance",
+        "evidenceText",
+        "effectiveAt",
+        "updatedAt"
+      ],
+      "parameters": {
+        "edgeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EdgeId"
+        },
+        "effectiveAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EffectiveAt"
+        },
+        "evidenceText": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceText"
+        },
+        "fromInstrumentKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FromInstrumentKey"
+        },
+        "provenance": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Provenance"
+        },
+        "relationKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RelationKind"
+        },
+        "resolvedInCorpus": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "ResolvedInCorpus"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "toInstrumentKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ToInstrumentKey"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "HoreiRelationEdge",
+          "propertyValues": {
+            "edgeId": {
+              "type": "parameterId",
+              "parameterId": "edgeId"
+            },
+            "fromInstrumentKey": {
+              "type": "parameterId",
+              "parameterId": "fromInstrumentKey"
+            },
+            "toInstrumentKey": {
+              "type": "parameterId",
+              "parameterId": "toInstrumentKey"
+            },
+            "relationKind": {
+              "type": "parameterId",
+              "parameterId": "relationKind"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            },
+            "resolvedInCorpus": {
+              "type": "parameterId",
+              "parameterId": "resolvedInCorpus"
+            },
+            "provenance": {
+              "type": "parameterId",
+              "parameterId": "provenance"
+            },
+            "evidenceText": {
+              "type": "parameterId",
+              "parameterId": "evidenceText"
+            },
+            "effectiveAt": {
+              "type": "parameterId",
+              "parameterId": "effectiveAt"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "register-jurisdiction": {
+      "apiName": "register-jurisdiction",
+      "displayName": "Register Jurisdiction",
+      "description": "Register or update a sovereign/supranational/international-court jurisdiction catalog entry.",
+      "parameterOrdering": [
+        "jurisdictionCode",
+        "name",
+        "kind",
+        "legalSystem",
+        "legislatureCount",
+        "courtCount",
+        "lawCount",
+        "regulationCount",
+        "coverageStatus",
+        "updatedAt"
+      ],
+      "parameters": {
+        "courtCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CourtCount"
+        },
+        "coverageStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CoverageStatus"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "JurisdictionCode"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Kind"
+        },
+        "lawCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "LawCount"
+        },
+        "legalSystem": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LegalSystem"
+        },
+        "legislatureCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "LegislatureCount"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "regulationCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "RegulationCount"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "HoreiJurisdiction",
+          "propertyValues": {
+            "jurisdictionCode": {
+              "type": "parameterId",
+              "parameterId": "jurisdictionCode"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "legalSystem": {
+              "type": "parameterId",
+              "parameterId": "legalSystem"
+            },
+            "legislatureCount": {
+              "type": "parameterId",
+              "parameterId": "legislatureCount"
+            },
+            "courtCount": {
+              "type": "parameterId",
+              "parameterId": "courtCount"
+            },
+            "lawCount": {
+              "type": "parameterId",
+              "parameterId": "lawCount"
+            },
+            "regulationCount": {
+              "type": "parameterId",
+              "parameterId": "regulationCount"
+            },
+            "coverageStatus": {
+              "type": "parameterId",
+              "parameterId": "coverageStatus"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "register-primary-source": {
+      "apiName": "register-primary-source",
+      "displayName": "Register Primary Source",
+      "description": "Register an official primary legislation, regulation, gazette, or court source (rejects prohibited commercial vendors).",
+      "parameterOrdering": [
+        "sourceId",
+        "jurisdictionCode",
+        "family",
+        "name",
+        "officialUrl",
+        "urlProvenance",
+        "licenseName",
+        "licenseTier",
+        "licenseProvenance",
+        "licenseBasis",
+        "attributionRequired",
+        "attributionText",
+        "termsUrl",
+        "termsVerifiedAt",
+        "scopeExclusions",
+        "ingestionStatus",
+        "dataladDataset",
+        "distributionGate",
+        "updatedAt"
+      ],
+      "parameters": {
+        "attributionRequired": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "AttributionRequired"
+        },
+        "attributionText": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AttributionText"
+        },
+        "dataladDataset": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DataladDataset"
+        },
+        "distributionGate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DistributionGate"
+        },
+        "family": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Family"
+        },
+        "ingestionStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "IngestionStatus"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "JurisdictionCode"
+        },
+        "licenseBasis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LicenseBasis"
+        },
+        "licenseName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LicenseName"
+        },
+        "licenseProvenance": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LicenseProvenance"
+        },
+        "licenseTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LicenseTier"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "officialUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OfficialUrl"
+        },
+        "scopeExclusions": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScopeExclusions"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "termsUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TermsUrl"
+        },
+        "termsVerifiedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TermsVerifiedAt"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "urlProvenance": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UrlProvenance"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "HoreiPrimarySource",
+          "propertyValues": {
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            },
+            "jurisdictionCode": {
+              "type": "parameterId",
+              "parameterId": "jurisdictionCode"
+            },
+            "family": {
+              "type": "parameterId",
+              "parameterId": "family"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "officialUrl": {
+              "type": "parameterId",
+              "parameterId": "officialUrl"
+            },
+            "urlProvenance": {
+              "type": "parameterId",
+              "parameterId": "urlProvenance"
+            },
+            "licenseName": {
+              "type": "parameterId",
+              "parameterId": "licenseName"
+            },
+            "licenseTier": {
+              "type": "parameterId",
+              "parameterId": "licenseTier"
+            },
+            "licenseProvenance": {
+              "type": "parameterId",
+              "parameterId": "licenseProvenance"
+            },
+            "licenseBasis": {
+              "type": "parameterId",
+              "parameterId": "licenseBasis"
+            },
+            "attributionRequired": {
+              "type": "parameterId",
+              "parameterId": "attributionRequired"
+            },
+            "attributionText": {
+              "type": "parameterId",
+              "parameterId": "attributionText"
+            },
+            "termsUrl": {
+              "type": "parameterId",
+              "parameterId": "termsUrl"
+            },
+            "termsVerifiedAt": {
+              "type": "parameterId",
+              "parameterId": "termsVerifiedAt"
+            },
+            "scopeExclusions": {
+              "type": "parameterId",
+              "parameterId": "scopeExclusions"
+            },
+            "ingestionStatus": {
+              "type": "parameterId",
+              "parameterId": "ingestionStatus"
+            },
+            "dataladDataset": {
+              "type": "parameterId",
+              "parameterId": "dataladDataset"
+            },
+            "distributionGate": {
+              "type": "parameterId",
+              "parameterId": "distributionGate"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "review-regulatory-obligation": {
+      "apiName": "review-regulatory-obligation",
+      "displayName": "Review Regulatory Obligation",
+      "description": "Record Legal or specialist review status and reviewBy horizon on a regulatory obligation.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "instrumentKey",
+        "jurisdictionCode",
+        "sourceId",
+        "regulatoryAuthority",
+        "sectorCode",
+        "obligationType",
+        "articleCitation",
+        "summary",
+        "deadlineRule",
+        "electronicRetentionRule",
+        "reviewStatus",
+        "reviewBy",
+        "updatedAt"
+      ],
+      "parameters": {
+        "articleCitation": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ArticleCitation"
+        },
+        "deadlineRule": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DeadlineRule"
+        },
+        "electronicRetentionRule": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ElectronicRetentionRule"
+        },
+        "instrumentKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InstrumentKey"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "JurisdictionCode"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "HoreiRegulatoryObligation",
+            "objectTypeApiName": "HoreiRegulatoryObligation"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "obligationType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObligationType"
+        },
+        "regulatoryAuthority": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RegulatoryAuthority"
+        },
+        "reviewBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReviewBy"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReviewStatus"
+        },
+        "sectorCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SectorCode"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Summary"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "HoreiRegulatoryObligation",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "instrumentKey": {
+              "type": "parameterId",
+              "parameterId": "instrumentKey"
+            },
+            "jurisdictionCode": {
+              "type": "parameterId",
+              "parameterId": "jurisdictionCode"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            },
+            "regulatoryAuthority": {
+              "type": "parameterId",
+              "parameterId": "regulatoryAuthority"
+            },
+            "sectorCode": {
+              "type": "parameterId",
+              "parameterId": "sectorCode"
+            },
+            "obligationType": {
+              "type": "parameterId",
+              "parameterId": "obligationType"
+            },
+            "articleCitation": {
+              "type": "parameterId",
+              "parameterId": "articleCitation"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "deadlineRule": {
+              "type": "parameterId",
+              "parameterId": "deadlineRule"
+            },
+            "electronicRetentionRule": {
+              "type": "parameterId",
+              "parameterId": "electronicRetentionRule"
+            },
+            "reviewStatus": {
+              "type": "parameterId",
+              "parameterId": "reviewStatus"
+            },
+            "reviewBy": {
+              "type": "parameterId",
+              "parameterId": "reviewBy"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "sync-bot-profile-status": {
+      "apiName": "sync-bot-profile-status",
+      "displayName": "Sync Bot Profile Status",
+      "description": "Update verified tree checksum, source count, and last evidence run status for one of the 6 Horei bot profiles.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "profileName",
+        "domainJa",
+        "cadence",
+        "authorityMode",
+        "evidenceScript",
+        "treeChecksumSha256",
+        "sourceCount",
+        "lastStatus",
+        "updatedAt"
+      ],
+      "parameters": {
+        "authorityMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AuthorityMode"
+        },
+        "cadence": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Cadence"
+        },
+        "domainJa": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DomainJa"
+        },
+        "evidenceScript": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceScript"
+        },
+        "lastStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LastStatus"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "HoreiBotProfile",
+            "objectTypeApiName": "HoreiBotProfile"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "profileName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProfileName"
+        },
+        "sourceCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "SourceCount"
+        },
+        "treeChecksumSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TreeChecksumSha256"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "HoreiBotProfile",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "profileName": {
+              "type": "parameterId",
+              "parameterId": "profileName"
+            },
+            "domainJa": {
+              "type": "parameterId",
+              "parameterId": "domainJa"
+            },
+            "cadence": {
+              "type": "parameterId",
+              "parameterId": "cadence"
+            },
+            "authorityMode": {
+              "type": "parameterId",
+              "parameterId": "authorityMode"
+            },
+            "evidenceScript": {
+              "type": "parameterId",
+              "parameterId": "evidenceScript"
+            },
+            "treeChecksumSha256": {
+              "type": "parameterId",
+              "parameterId": "treeChecksumSha256"
+            },
+            "sourceCount": {
+              "type": "parameterId",
+              "parameterId": "sourceCount"
+            },
+            "lastStatus": {
+              "type": "parameterId",
+              "parameterId": "lastStatus"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-instrument-yataverse-status": {
+      "apiName": "update-instrument-yataverse-status",
+      "displayName": "Update Instrument Yataverse Status",
+      "description": "Record verified full-text sha256, derived CIDv1 raw, byte count, and Yataverse registration status.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "jurisdictionCode",
+        "sourceId",
+        "localId",
+        "instrumentClass",
+        "domainTag",
+        "status",
+        "lawNumber",
+        "title",
+        "language",
+        "canonicalUrl",
+        "eliUri",
+        "revisionId",
+        "promulgatedAt",
+        "effectiveAt",
+        "repealedAt",
+        "fullTextSha256",
+        "fullTextCid",
+        "fullTextBytes",
+        "fullTextFormat",
+        "yataverseStatus",
+        "updatedAt"
+      ],
+      "parameters": {
+        "canonicalUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CanonicalUrl"
+        },
+        "domainTag": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DomainTag"
+        },
+        "effectiveAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EffectiveAt"
+        },
+        "eliUri": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EliUri"
+        },
+        "fullTextBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "FullTextBytes"
+        },
+        "fullTextCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FullTextCid"
+        },
+        "fullTextFormat": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FullTextFormat"
+        },
+        "fullTextSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FullTextSha256"
+        },
+        "instrumentClass": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InstrumentClass"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "JurisdictionCode"
+        },
+        "language": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Language"
+        },
+        "lawNumber": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LawNumber"
+        },
+        "localId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LocalId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "HoreiInstrument",
+            "objectTypeApiName": "HoreiInstrument"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "promulgatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PromulgatedAt"
+        },
+        "repealedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepealedAt"
+        },
+        "revisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RevisionId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "yataverseStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "YataverseStatus"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "HoreiInstrument",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "jurisdictionCode": {
+              "type": "parameterId",
+              "parameterId": "jurisdictionCode"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            },
+            "localId": {
+              "type": "parameterId",
+              "parameterId": "localId"
+            },
+            "instrumentClass": {
+              "type": "parameterId",
+              "parameterId": "instrumentClass"
+            },
+            "domainTag": {
+              "type": "parameterId",
+              "parameterId": "domainTag"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "lawNumber": {
+              "type": "parameterId",
+              "parameterId": "lawNumber"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "language": {
+              "type": "parameterId",
+              "parameterId": "language"
+            },
+            "canonicalUrl": {
+              "type": "parameterId",
+              "parameterId": "canonicalUrl"
+            },
+            "eliUri": {
+              "type": "parameterId",
+              "parameterId": "eliUri"
+            },
+            "revisionId": {
+              "type": "parameterId",
+              "parameterId": "revisionId"
+            },
+            "promulgatedAt": {
+              "type": "parameterId",
+              "parameterId": "promulgatedAt"
+            },
+            "effectiveAt": {
+              "type": "parameterId",
+              "parameterId": "effectiveAt"
+            },
+            "repealedAt": {
+              "type": "parameterId",
+              "parameterId": "repealedAt"
+            },
+            "fullTextSha256": {
+              "type": "parameterId",
+              "parameterId": "fullTextSha256"
+            },
+            "fullTextCid": {
+              "type": "parameterId",
+              "parameterId": "fullTextCid"
+            },
+            "fullTextBytes": {
+              "type": "parameterId",
+              "parameterId": "fullTextBytes"
+            },
+            "fullTextFormat": {
+              "type": "parameterId",
+              "parameterId": "fullTextFormat"
+            },
+            "yataverseStatus": {
+              "type": "parameterId",
+              "parameterId": "yataverseStatus"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-source-license-gate": {
+      "apiName": "update-source-license-gate",
+      "displayName": "Update Source License Gate",
+      "description": "Update Legal-verified license tier, legal basis, and distribution gate (fail-closed if basis is absent).",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "jurisdictionCode",
+        "family",
+        "name",
+        "officialUrl",
+        "urlProvenance",
+        "licenseName",
+        "licenseTier",
+        "licenseProvenance",
+        "licenseBasis",
+        "attributionRequired",
+        "attributionText",
+        "termsUrl",
+        "termsVerifiedAt",
+        "scopeExclusions",
+        "ingestionStatus",
+        "dataladDataset",
+        "distributionGate",
+        "updatedAt"
+      ],
+      "parameters": {
+        "attributionRequired": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "AttributionRequired"
+        },
+        "attributionText": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AttributionText"
+        },
+        "dataladDataset": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DataladDataset"
+        },
+        "distributionGate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DistributionGate"
+        },
+        "family": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Family"
+        },
+        "ingestionStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "IngestionStatus"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "JurisdictionCode"
+        },
+        "licenseBasis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LicenseBasis"
+        },
+        "licenseName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LicenseName"
+        },
+        "licenseProvenance": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LicenseProvenance"
+        },
+        "licenseTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LicenseTier"
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "HoreiPrimarySource",
+            "objectTypeApiName": "HoreiPrimarySource"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "officialUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OfficialUrl"
+        },
+        "scopeExclusions": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScopeExclusions"
+        },
+        "termsUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TermsUrl"
+        },
+        "termsVerifiedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TermsVerifiedAt"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "urlProvenance": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UrlProvenance"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "HoreiPrimarySource",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "jurisdictionCode": {
+              "type": "parameterId",
+              "parameterId": "jurisdictionCode"
+            },
+            "family": {
+              "type": "parameterId",
+              "parameterId": "family"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "officialUrl": {
+              "type": "parameterId",
+              "parameterId": "officialUrl"
+            },
+            "urlProvenance": {
+              "type": "parameterId",
+              "parameterId": "urlProvenance"
+            },
+            "licenseName": {
+              "type": "parameterId",
+              "parameterId": "licenseName"
+            },
+            "licenseTier": {
+              "type": "parameterId",
+              "parameterId": "licenseTier"
+            },
+            "licenseProvenance": {
+              "type": "parameterId",
+              "parameterId": "licenseProvenance"
+            },
+            "licenseBasis": {
+              "type": "parameterId",
+              "parameterId": "licenseBasis"
+            },
+            "attributionRequired": {
+              "type": "parameterId",
+              "parameterId": "attributionRequired"
+            },
+            "attributionText": {
+              "type": "parameterId",
+              "parameterId": "attributionText"
+            },
+            "termsUrl": {
+              "type": "parameterId",
+              "parameterId": "termsUrl"
+            },
+            "termsVerifiedAt": {
+              "type": "parameterId",
+              "parameterId": "termsVerifiedAt"
+            },
+            "scopeExclusions": {
+              "type": "parameterId",
+              "parameterId": "scopeExclusions"
+            },
+            "ingestionStatus": {
+              "type": "parameterId",
+              "parameterId": "ingestionStatus"
+            },
+            "dataladDataset": {
+              "type": "parameterId",
+              "parameterId": "dataladDataset"
+            },
+            "distributionGate": {
+              "type": "parameterId",
+              "parameterId": "distributionGate"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-harassment-rule-profile": {
+      "apiName": "upsert-harassment-rule-profile",
+      "displayName": "Upsert Harassment Rule Profile",
+      "description": "Register or update a jurisdiction/subdivision substantive harassment criteria profile referencing primary statutory sources (non-advisory).",
+      "parameterOrdering": [
+        "ruleProfileId",
+        "jurisdictionCode",
+        "subdivisionCode",
+        "title",
+        "harassmentCategory",
+        "primaryInstrumentKey",
+        "statutoryCitation",
+        "requiresProtectedCharacteristic",
+        "singleIncidentSufficient",
+        "elementsSummary",
+        "burdenOfProofRule",
+        "limitationDeadlineSummary",
+        "officialSourceUrl",
+        "reviewStatus",
+        "reviewBy",
+        "updatedAt"
+      ],
+      "parameters": {
+        "burdenOfProofRule": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BurdenOfProofRule"
+        },
+        "elementsSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ElementsSummary"
+        },
+        "harassmentCategory": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HarassmentCategory"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "JurisdictionCode"
+        },
+        "limitationDeadlineSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LimitationDeadlineSummary"
+        },
+        "officialSourceUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OfficialSourceUrl"
+        },
+        "primaryInstrumentKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PrimaryInstrumentKey"
+        },
+        "requiresProtectedCharacteristic": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RequiresProtectedCharacteristic"
+        },
+        "reviewBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReviewBy"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReviewStatus"
+        },
+        "ruleProfileId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RuleProfileId"
+        },
+        "singleIncidentSufficient": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "SingleIncidentSufficient"
+        },
+        "statutoryCitation": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StatutoryCitation"
+        },
+        "subdivisionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SubdivisionCode"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "HoreiHarassmentRuleProfile",
+          "propertyValues": {
+            "ruleProfileId": {
+              "type": "parameterId",
+              "parameterId": "ruleProfileId"
+            },
+            "jurisdictionCode": {
+              "type": "parameterId",
+              "parameterId": "jurisdictionCode"
+            },
+            "subdivisionCode": {
+              "type": "parameterId",
+              "parameterId": "subdivisionCode"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "harassmentCategory": {
+              "type": "parameterId",
+              "parameterId": "harassmentCategory"
+            },
+            "primaryInstrumentKey": {
+              "type": "parameterId",
+              "parameterId": "primaryInstrumentKey"
+            },
+            "statutoryCitation": {
+              "type": "parameterId",
+              "parameterId": "statutoryCitation"
+            },
+            "requiresProtectedCharacteristic": {
+              "type": "parameterId",
+              "parameterId": "requiresProtectedCharacteristic"
+            },
+            "singleIncidentSufficient": {
+              "type": "parameterId",
+              "parameterId": "singleIncidentSufficient"
+            },
+            "elementsSummary": {
+              "type": "parameterId",
+              "parameterId": "elementsSummary"
+            },
+            "burdenOfProofRule": {
+              "type": "parameterId",
+              "parameterId": "burdenOfProofRule"
+            },
+            "limitationDeadlineSummary": {
+              "type": "parameterId",
+              "parameterId": "limitationDeadlineSummary"
+            },
+            "officialSourceUrl": {
+              "type": "parameterId",
+              "parameterId": "officialSourceUrl"
+            },
+            "reviewStatus": {
+              "type": "parameterId",
+              "parameterId": "reviewStatus"
+            },
+            "reviewBy": {
+              "type": "parameterId",
+              "parameterId": "reviewBy"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-institution-pack": {
+      "apiName": "upsert-institution-pack",
+      "displayName": "Upsert Institution Pack",
+      "description": "Register a country-specific institution pack (AWAI-4080) with verified statutory terminology and reviewBy date.",
+      "parameterOrdering": [
+        "packId",
+        "jurisdictionCode",
+        "subdivisionCode",
+        "packKind",
+        "title",
+        "statutoryGlossaryVerified",
+        "reviewStatus",
+        "reviewBy",
+        "sourceSha256",
+        "yataverseCid",
+        "knownGaps",
+        "updatedAt"
+      ],
+      "parameters": {
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "JurisdictionCode"
+        },
+        "knownGaps": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KnownGaps"
+        },
+        "packId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PackId"
+        },
+        "packKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PackKind"
+        },
+        "reviewBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReviewBy"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReviewStatus"
+        },
+        "sourceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceSha256"
+        },
+        "statutoryGlossaryVerified": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "StatutoryGlossaryVerified"
+        },
+        "subdivisionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SubdivisionCode"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "yataverseCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "YataverseCid"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "HoreiInstitutionPack",
+          "propertyValues": {
+            "packId": {
+              "type": "parameterId",
+              "parameterId": "packId"
+            },
+            "jurisdictionCode": {
+              "type": "parameterId",
+              "parameterId": "jurisdictionCode"
+            },
+            "subdivisionCode": {
+              "type": "parameterId",
+              "parameterId": "subdivisionCode"
+            },
+            "packKind": {
+              "type": "parameterId",
+              "parameterId": "packKind"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "statutoryGlossaryVerified": {
+              "type": "parameterId",
+              "parameterId": "statutoryGlossaryVerified"
+            },
+            "reviewStatus": {
+              "type": "parameterId",
+              "parameterId": "reviewStatus"
+            },
+            "reviewBy": {
+              "type": "parameterId",
+              "parameterId": "reviewBy"
+            },
+            "sourceSha256": {
+              "type": "parameterId",
+              "parameterId": "sourceSha256"
+            },
+            "yataverseCid": {
+              "type": "parameterId",
+              "parameterId": "yataverseCid"
+            },
+            "knownGaps": {
+              "type": "parameterId",
+              "parameterId": "knownGaps"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-jurisdiction-constraint-gate": {
+      "apiName": "upsert-jurisdiction-constraint-gate",
+      "displayName": "Upsert Jurisdiction Constraint Gate",
+      "description": "Register or update per-country recording consent, EU AI Act emotion-recognition ban, privacy, and UPL constraint gates.",
+      "parameterOrdering": [
+        "gateId",
+        "jurisdictionCode",
+        "subdivisionCode",
+        "title",
+        "recordingConsentMode",
+        "recordingWarningText",
+        "aiRegulationTier",
+        "emotionRecognitionProhibited",
+        "personScoringProhibited",
+        "uplBoundaryCitation",
+        "privacyFramework",
+        "defaultExternalTransmissionBlocked",
+        "reviewStatus",
+        "updatedAt"
+      ],
+      "parameters": {
+        "aiRegulationTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AiRegulationTier"
+        },
+        "defaultExternalTransmissionBlocked": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "DefaultExternalTransmissionBlocked"
+        },
+        "emotionRecognitionProhibited": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "EmotionRecognitionProhibited"
+        },
+        "gateId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "GateId"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "JurisdictionCode"
+        },
+        "personScoringProhibited": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "PersonScoringProhibited"
+        },
+        "privacyFramework": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PrivacyFramework"
+        },
+        "recordingConsentMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RecordingConsentMode"
+        },
+        "recordingWarningText": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RecordingWarningText"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReviewStatus"
+        },
+        "subdivisionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SubdivisionCode"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "uplBoundaryCitation": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UplBoundaryCitation"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "HoreiJurisdictionConstraintGate",
+          "propertyValues": {
+            "gateId": {
+              "type": "parameterId",
+              "parameterId": "gateId"
+            },
+            "jurisdictionCode": {
+              "type": "parameterId",
+              "parameterId": "jurisdictionCode"
+            },
+            "subdivisionCode": {
+              "type": "parameterId",
+              "parameterId": "subdivisionCode"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "recordingConsentMode": {
+              "type": "parameterId",
+              "parameterId": "recordingConsentMode"
+            },
+            "recordingWarningText": {
+              "type": "parameterId",
+              "parameterId": "recordingWarningText"
+            },
+            "aiRegulationTier": {
+              "type": "parameterId",
+              "parameterId": "aiRegulationTier"
+            },
+            "emotionRecognitionProhibited": {
+              "type": "parameterId",
+              "parameterId": "emotionRecognitionProhibited"
+            },
+            "personScoringProhibited": {
+              "type": "parameterId",
+              "parameterId": "personScoringProhibited"
+            },
+            "uplBoundaryCitation": {
+              "type": "parameterId",
+              "parameterId": "uplBoundaryCitation"
+            },
+            "privacyFramework": {
+              "type": "parameterId",
+              "parameterId": "privacyFramework"
+            },
+            "defaultExternalTransmissionBlocked": {
+              "type": "parameterId",
+              "parameterId": "defaultExternalTransmissionBlocked"
+            },
+            "reviewStatus": {
+              "type": "parameterId",
+              "parameterId": "reviewStatus"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-legal-instrument": {
+      "apiName": "upsert-legal-instrument",
+      "displayName": "Upsert Legal Instrument",
+      "description": "Register a statute, regulation, directive, treaty, or ordinance using sha256/CIDv1 full-text locator (zero full-text embedded).",
+      "parameterOrdering": [
+        "instrumentKey",
+        "jurisdictionCode",
+        "sourceId",
+        "localId",
+        "instrumentClass",
+        "domainTag",
+        "status",
+        "lawNumber",
+        "title",
+        "language",
+        "canonicalUrl",
+        "eliUri",
+        "revisionId",
+        "promulgatedAt",
+        "effectiveAt",
+        "repealedAt",
+        "fullTextSha256",
+        "fullTextCid",
+        "fullTextBytes",
+        "fullTextFormat",
+        "yataverseStatus",
+        "updatedAt"
+      ],
+      "parameters": {
+        "canonicalUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CanonicalUrl"
+        },
+        "domainTag": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DomainTag"
+        },
+        "effectiveAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EffectiveAt"
+        },
+        "eliUri": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EliUri"
+        },
+        "fullTextBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "FullTextBytes"
+        },
+        "fullTextCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FullTextCid"
+        },
+        "fullTextFormat": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FullTextFormat"
+        },
+        "fullTextSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FullTextSha256"
+        },
+        "instrumentClass": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InstrumentClass"
+        },
+        "instrumentKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InstrumentKey"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "JurisdictionCode"
+        },
+        "language": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Language"
+        },
+        "lawNumber": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LawNumber"
+        },
+        "localId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LocalId"
+        },
+        "promulgatedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PromulgatedAt"
+        },
+        "repealedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RepealedAt"
+        },
+        "revisionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RevisionId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Status"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "yataverseStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "YataverseStatus"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "HoreiInstrument",
+          "propertyValues": {
+            "instrumentKey": {
+              "type": "parameterId",
+              "parameterId": "instrumentKey"
+            },
+            "jurisdictionCode": {
+              "type": "parameterId",
+              "parameterId": "jurisdictionCode"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            },
+            "localId": {
+              "type": "parameterId",
+              "parameterId": "localId"
+            },
+            "instrumentClass": {
+              "type": "parameterId",
+              "parameterId": "instrumentClass"
+            },
+            "domainTag": {
+              "type": "parameterId",
+              "parameterId": "domainTag"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "lawNumber": {
+              "type": "parameterId",
+              "parameterId": "lawNumber"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "language": {
+              "type": "parameterId",
+              "parameterId": "language"
+            },
+            "canonicalUrl": {
+              "type": "parameterId",
+              "parameterId": "canonicalUrl"
+            },
+            "eliUri": {
+              "type": "parameterId",
+              "parameterId": "eliUri"
+            },
+            "revisionId": {
+              "type": "parameterId",
+              "parameterId": "revisionId"
+            },
+            "promulgatedAt": {
+              "type": "parameterId",
+              "parameterId": "promulgatedAt"
+            },
+            "effectiveAt": {
+              "type": "parameterId",
+              "parameterId": "effectiveAt"
+            },
+            "repealedAt": {
+              "type": "parameterId",
+              "parameterId": "repealedAt"
+            },
+            "fullTextSha256": {
+              "type": "parameterId",
+              "parameterId": "fullTextSha256"
+            },
+            "fullTextCid": {
+              "type": "parameterId",
+              "parameterId": "fullTextCid"
+            },
+            "fullTextBytes": {
+              "type": "parameterId",
+              "parameterId": "fullTextBytes"
+            },
+            "fullTextFormat": {
+              "type": "parameterId",
+              "parameterId": "fullTextFormat"
+            },
+            "yataverseStatus": {
+              "type": "parameterId",
+              "parameterId": "yataverseStatus"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-regulatory-obligation": {
+      "apiName": "upsert-regulatory-obligation",
+      "displayName": "Upsert Regulatory Obligation",
+      "description": "Record a structured regulatory, licensing, deadline, or electronic-retention obligation citing an official statute or regulation (non-advisory).",
+      "parameterOrdering": [
+        "obligationId",
+        "instrumentKey",
+        "jurisdictionCode",
+        "sourceId",
+        "regulatoryAuthority",
+        "sectorCode",
+        "obligationType",
+        "articleCitation",
+        "summary",
+        "deadlineRule",
+        "electronicRetentionRule",
+        "reviewStatus",
+        "reviewBy",
+        "updatedAt"
+      ],
+      "parameters": {
+        "articleCitation": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ArticleCitation"
+        },
+        "deadlineRule": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DeadlineRule"
+        },
+        "electronicRetentionRule": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ElectronicRetentionRule"
+        },
+        "instrumentKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InstrumentKey"
+        },
+        "jurisdictionCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "JurisdictionCode"
+        },
+        "obligationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObligationId"
+        },
+        "obligationType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObligationType"
+        },
+        "regulatoryAuthority": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RegulatoryAuthority"
+        },
+        "reviewBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReviewBy"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReviewStatus"
+        },
+        "sectorCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SectorCode"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Summary"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "HoreiRegulatoryObligation",
+          "propertyValues": {
+            "obligationId": {
+              "type": "parameterId",
+              "parameterId": "obligationId"
+            },
+            "instrumentKey": {
+              "type": "parameterId",
+              "parameterId": "instrumentKey"
+            },
+            "jurisdictionCode": {
+              "type": "parameterId",
+              "parameterId": "jurisdictionCode"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            },
+            "regulatoryAuthority": {
+              "type": "parameterId",
+              "parameterId": "regulatoryAuthority"
+            },
+            "sectorCode": {
+              "type": "parameterId",
+              "parameterId": "sectorCode"
+            },
+            "obligationType": {
+              "type": "parameterId",
+              "parameterId": "obligationType"
+            },
+            "articleCitation": {
+              "type": "parameterId",
+              "parameterId": "articleCitation"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "deadlineRule": {
+              "type": "parameterId",
+              "parameterId": "deadlineRule"
+            },
+            "electronicRetentionRule": {
+              "type": "parameterId",
+              "parameterId": "electronicRetentionRule"
+            },
+            "reviewStatus": {
+              "type": "parameterId",
+              "parameterId": "reviewStatus"
+            },
+            "reviewBy": {
+              "type": "parameterId",
+              "parameterId": "reviewBy"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "verify-yataverse-cid-receipt": {
+      "apiName": "verify-yataverse-cid-receipt",
+      "displayName": "Verify Yataverse CID Receipt",
+      "description": "Record a verified SHA-256 -> CIDv1 raw sha2-256 Yataverse storage receipt (storeClass 1/2).",
+      "parameterOrdering": [
+        "receiptId",
+        "targetKind",
+        "targetId",
+        "sha256",
+        "cid",
+        "bytes",
+        "storeClass",
+        "yataverseEndpoint",
+        "localAwaiFsCached",
+        "verificationState",
+        "verifiedAt"
+      ],
+      "parameters": {
+        "bytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Bytes"
+        },
+        "cid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Cid"
+        },
+        "localAwaiFsCached": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "LocalAwaiFsCached"
+        },
+        "receiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReceiptId"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Sha256"
+        },
+        "storeClass": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "StoreClass"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetId"
+        },
+        "targetKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetKind"
+        },
+        "verificationState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "VerificationState"
+        },
+        "verifiedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "VerifiedAt"
+        },
+        "yataverseEndpoint": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "YataverseEndpoint"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "HoreiYataverseReceipt",
+          "propertyValues": {
+            "receiptId": {
+              "type": "parameterId",
+              "parameterId": "receiptId"
+            },
+            "targetKind": {
+              "type": "parameterId",
+              "parameterId": "targetKind"
+            },
+            "targetId": {
+              "type": "parameterId",
+              "parameterId": "targetId"
+            },
+            "sha256": {
+              "type": "parameterId",
+              "parameterId": "sha256"
+            },
+            "cid": {
+              "type": "parameterId",
+              "parameterId": "cid"
+            },
+            "bytes": {
+              "type": "parameterId",
+              "parameterId": "bytes"
+            },
+            "storeClass": {
+              "type": "parameterId",
+              "parameterId": "storeClass"
+            },
+            "yataverseEndpoint": {
+              "type": "parameterId",
+              "parameterId": "yataverseEndpoint"
+            },
+            "localAwaiFsCached": {
+              "type": "parameterId",
+              "parameterId": "localAwaiFsCached"
+            },
+            "verificationState": {
+              "type": "parameterId",
+              "parameterId": "verificationState"
+            },
+            "verifiedAt": {
+              "type": "parameterId",
+              "parameterId": "verifiedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

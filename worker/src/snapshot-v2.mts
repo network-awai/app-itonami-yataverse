@@ -24,12 +24,16 @@ import { CODEC_RAW, SHA2_256, cidToBytes, parseCid, rawCid } from '../../src/cid
 import { CAR_CONTENT_TYPE } from '../../src/car.mts';
 import { KIND } from '../../src/receipt.mts';
 import { executeSql, SqlError } from '../../src/ontology-sql.mts';
+import type { SqlArrowType } from '../../src/ontology-sql-types.mts';
+import type { SqlTable } from '../../src/osdk/sql-object-set-tables.mts';
 import { int64ToJson, parseInt64 } from '../../src/ontology-sql-int64.mts';
 import {
   AsyncCarV2Reader,
   CARV2_DATA_OFFSET,
+  CODE_TO_REL_KIND,
   CarV2Reader,
   CidLink,
+  DEFAULT_MAX_DECOMPRESSED_BYTES,
   DEFAULT_ORDERED_MAP_PROFILE,
   ExactF64,
   PRIVATE_PAGE_DIRECTORY_SCHEMA,
@@ -42,6 +46,7 @@ import {
   encodeEidKey,
   encodeI64Key,
   escapeLexStr,
+  maybeDecompressPageBlock,
   openPrivateSnapshotServerView,
   openPrivateSnapshotV2,
   openSnapshotV2,
@@ -53,19 +58,25 @@ import {
   unpackI64Column,
   unpackUtf8Column,
   validateSnapshotV2Manifest,
+  zstdDecompress,
   type ByteSizeScanHit,
+  type CarV2ReadOptions,
   type EntityRecord,
+  type PageCompressionOptions,
   type ProjectedRow,
   type SnapshotV2Manifest,
+  type SnapshotV2SqlReadStats,
 } from '../../src/snapshot-v2/index.mts';
 import {
   B2RangeError,
   B2RangeReader,
+  createCloudflareEdgeSegmentCache,
   openB2RangeReader,
   parseContentRange,
   telemetryHeaders,
   type B2RangeAdapter,
   type B2RangeTelemetry,
+  type EdgeSegmentCache,
 } from './b2-range.mts';
 import { blockResource, carResource, claimedCarDigest, isCacao, verifyCacao } from './cacao-auth.mts';
 import { FOUNDRY_OAUTH_ISSUER } from './foundry-oauth-token.mts';
@@ -473,6 +484,56 @@ async function authenticatePrivateV2Reader(
   return { keyBytes32, grant: matched };
 }
 
+function parseAllowBlake3(env: Record<string, unknown>): boolean {
+  const raw = env?.SNAPSHOT_V2_ALLOW_BLAKE3;
+  return raw === true || raw === '1' || raw === 'true';
+}
+
+function parseMaxDecompressedBytes(env: Record<string, unknown>): number {
+  const raw = env?.SNAPSHOT_V2_MAX_DECOMPRESSED_BYTES;
+  if (raw === undefined || raw === null || raw === '') {
+    return DEFAULT_MAX_DECOMPRESSED_BYTES;
+  }
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return DEFAULT_MAX_DECOMPRESSED_BYTES;
+  return Math.max(1024, Math.min(DEFAULT_MAX_DECOMPRESSED_BYTES, Math.floor(n)));
+}
+
+function workerCarReadOptions(env: Record<string, unknown>): CarV2ReadOptions {
+  return parseAllowBlake3(env) ? { allowBlake3: true } : {};
+}
+
+function workerCompressionOptions(env: Record<string, unknown>): PageCompressionOptions {
+  const allowBlake3 = parseAllowBlake3(env);
+  return {
+    decompress: zstdDecompress,
+    maxDecompressedBytes: parseMaxDecompressedBytes(env),
+    ...(allowBlake3 ? { multihash: { allowBlake3: true } } : {}),
+  };
+}
+
+function resolveEdgeCache(
+  deps: Record<string, unknown> | undefined,
+  env: Record<string, unknown>,
+): EdgeSegmentCache | undefined {
+  const disabled = env?.SNAPSHOT_V2_DISABLE_EDGE_CACHE;
+  if (disabled === true || disabled === '1' || disabled === 'true') {
+    return undefined;
+  }
+  if (deps && 'edgeCache' in deps) {
+    const candidate = deps.edgeCache;
+    if (candidate === null || candidate === false) return undefined;
+    if (
+      candidate &&
+      typeof (candidate as EdgeSegmentCache).match === 'function' &&
+      typeof (candidate as EdgeSegmentCache).put === 'function'
+    ) {
+      return candidate as EdgeSegmentCache;
+    }
+  }
+  return createCloudflareEdgeSegmentCache() ?? undefined;
+}
+
 // ── Async Public Snapshot v2 Reader (Lazy over B2 Range) ─────────────────────
 
 class AsyncPublicSnapshotV2Reader {
@@ -480,6 +541,7 @@ class AsyncPublicSnapshotV2Reader {
   readonly manifestCid: string;
   readonly manifest: SnapshotV2Manifest;
   private readonly env: Record<string, unknown>;
+  private readonly compressionOpts: PageCompressionOptions;
   private readonly blockCache = new Map<string, Uint8Array>();
 
   private constructor(
@@ -487,30 +549,42 @@ class AsyncPublicSnapshotV2Reader {
     manifestCid: string,
     manifest: SnapshotV2Manifest,
     env: Record<string, unknown>,
+    compressionOpts: PageCompressionOptions,
   ) {
     this.carv2 = carv2;
     this.manifestCid = manifestCid;
     this.manifest = manifest;
     this.env = env;
+    this.compressionOpts = compressionOpts;
   }
 
   static async open(rangeReader: B2RangeReader, env: Record<string, unknown>): Promise<AsyncPublicSnapshotV2Reader> {
-    const carv2 = await AsyncCarV2Reader.open(rangeReader);
+    const carOpts = workerCarReadOptions(env);
+    const compressionOpts = workerCompressionOptions(env);
+    const carv2 = await AsyncCarV2Reader.open(rangeReader, carOpts);
     const manifestCid = carv2.roots[0];
     assertCidsNotDenied([manifestCid], env);
-    const manifestBytes = await carv2.getBlock(manifestCid, { verify: true });
-    const manifest = validateSnapshotV2Manifest(decodeCanonicalDagCbor(manifestBytes));
+    const manifestRaw = await carv2.getBlock(manifestCid, { verify: true });
+    const manifestUnwrapped = maybeDecompressPageBlock(manifestCid, manifestRaw, compressionOpts);
+    if (manifestUnwrapped.wasCompressed && manifestUnwrapped.plaintextCid !== manifestCid) {
+      assertCidsNotDenied([manifestUnwrapped.plaintextCid], env);
+    }
+    const manifest = validateSnapshotV2Manifest(decodeCanonicalDagCbor(manifestUnwrapped.bytes));
     assertCidsNotDenied(manifestReferencedCids(manifestCid, manifest), env);
-    return new AsyncPublicSnapshotV2Reader(carv2, manifestCid, manifest, env);
+    return new AsyncPublicSnapshotV2Reader(carv2, manifestCid, manifest, env, compressionOpts);
   }
 
   async getBlock(cid: string): Promise<Uint8Array> {
     const cached = this.blockCache.get(cid);
     if (cached) return cached;
     assertCidsNotDenied([cid], this.env);
-    const bytes = await this.carv2.getBlock(cid, { verify: true });
-    this.blockCache.set(cid, bytes);
-    return bytes;
+    const raw = await this.carv2.getBlock(cid, { verify: true });
+    const unwrapped = maybeDecompressPageBlock(cid, raw, this.compressionOpts);
+    if (unwrapped.wasCompressed && unwrapped.plaintextCid !== cid) {
+      assertCidsNotDenied([unwrapped.plaintextCid], this.env);
+    }
+    this.blockCache.set(cid, unwrapped.bytes);
+    return unwrapped.bytes;
   }
 
   async getCbor<T = Record<string, unknown>>(cid: string): Promise<T> {
@@ -876,8 +950,10 @@ async function validateFullPackBeforeStore(
   bytes: Uint8Array,
   isPrivate: boolean,
   env: Record<string, unknown>,
-): Promise<{ manifestCid: string; manifest: SnapshotV2Manifest; blockCount: number }> {
-  const carv2 = new CarV2Reader(bytes);
+): Promise<{ manifestCid: string; manifest: SnapshotV2Manifest; blockCount: number; compressedBlocks: number }> {
+  const carOpts = workerCarReadOptions(env);
+  const compressionOpts = workerCompressionOptions(env);
+  const carv2 = new CarV2Reader(bytes, carOpts);
   if (carv2.indexOffset === 0 || carv2.indexedBlockCount === 0) {
     throw new RouteHttpError(400, 'carv2-index-required', 'snapshot/v2 pack requires CARv2 0x0401 MultihashIndexSorted');
   }
@@ -887,7 +963,7 @@ async function validateFullPackBeforeStore(
     throw new RouteHttpError(400, 'carv2-empty-payload', 'CARv2 archive contains no blocks');
   }
 
-  // Verify every block's CIDv1 encoding (rejects CIDv0 fail-closed) and SHA-256 digest sequentially.
+  // Verify every block's CIDv1 encoding (rejects CIDv0 fail-closed) and multihash digest sequentially.
   const blocks = carv2.readContiguousRange(payloadStart, payloadLen, { verify: true });
   if (blocks.size !== carv2.indexedBlockCount) {
     throw new RouteHttpError(400, 'carv2-index-count-mismatch', `blocks=${blocks.size} != indexed=${carv2.indexedBlockCount}`);
@@ -901,7 +977,25 @@ async function validateFullPackBeforeStore(
   assertCidsNotDenied(blocks.keys(), env);
 
   if (!isPrivate) {
-    const snap = openSnapshotV2(bytes);
+    // Validate and transparently decompress every `yataverse.snapshot-v2.compressed-page/v1` block
+    // fail-closed (enforcing maxDecompressedBytes, RFC 8878 checksums, and plaintext_cid digest)
+    // and check READ_DENY_CIDS against unwrapped plaintext CIDs before persisting to B2.
+    let compressedBlocks = 0;
+    const unwrappedPlaintextCids: string[] = [];
+    for (const [cid, rawBlock] of blocks.entries()) {
+      const dec = maybeDecompressPageBlock(cid, rawBlock, compressionOpts);
+      if (dec.wasCompressed) {
+        compressedBlocks += 1;
+        if (dec.plaintextCid !== cid) {
+          unwrappedPlaintextCids.push(dec.plaintextCid);
+        }
+      }
+    }
+    if (unwrappedPlaintextCids.length > 0) {
+      assertCidsNotDenied(unwrappedPlaintextCids, env);
+    }
+
+    const snap = openSnapshotV2(bytes, { ...carOpts, compression: compressionOpts });
     if (snap.manifest.encryption.mode !== 'none') {
       throw new RouteHttpError(400, 'public-pack-must-not-be-encrypted', 'use /ontology/v2/private-packs/<packCid> for encrypted packs');
     }
@@ -916,7 +1010,7 @@ async function validateFullPackBeforeStore(
         throw new RouteHttpError(400, 'snapshot-v2-missing-root-block', `missing declared root block ${rootCid}`);
       }
     }
-    return { manifestCid: snap.manifestCid, manifest: snap.manifest, blockCount: blocks.size };
+    return { manifestCid: snap.manifestCid, manifest: snap.manifest, blockCount: blocks.size, compressedBlocks };
   }
 
   const serverView = await openPrivateSnapshotServerView(bytes);
@@ -959,7 +1053,7 @@ async function validateFullPackBeforeStore(
     dirCidsToCheck.push(pLink.cid, cLink.cid);
   }
   assertCidsNotDenied(dirCidsToCheck, env);
-  return { manifestCid: serverView.manifestCid, manifest: serverView.manifest, blockCount: blocks.size };
+  return { manifestCid: serverView.manifestCid, manifest: serverView.manifest, blockCount: blocks.size, compressedBlocks: 0 };
 }
 
 async function storeAndConfirmPack(
@@ -1165,6 +1259,7 @@ async function handlePutPack(
       private: isPrivate,
       bytes: bytes.length,
       blocks: validated.blockCount,
+      compressedBlocks: validated.compressedBlocks,
       stats: serializeValue(validated.manifest.stats),
       verified: true,
       receipt: receipt.json,
@@ -1178,18 +1273,24 @@ async function handleManifest(
   request: Request,
   packCid: string,
   env: Record<string, unknown>,
+  deps: Record<string, unknown>,
   store: SnapshotV2Store | null,
 ): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return failRes(405, 'method-not-allowed', undefined, { allow: 'GET, HEAD' });
   }
   parsePackCid(packCid);
+  // Fail-closed security invariant: check READ_DENY_CIDS BEFORE consulting EdgeSegmentCache or B2.
   assertCidsNotDenied([packCid], env);
   if (!store) return failRes(503, 'store-not-configured');
 
   let rangeReader: B2RangeReader | undefined;
   try {
-    rangeReader = await openB2RangeReader(adapterFor(store, packCid, false), env);
+    const edgeCache = resolveEdgeCache(deps, env);
+    rangeReader = await openB2RangeReader(adapterFor(store, packCid, false), env, {
+      edgeCache,
+      packCid,
+    });
     const reader = await AsyncPublicSnapshotV2Reader.open(rangeReader, env);
     const telemetry = rangeReader.telemetry();
     const payload = JSON.stringify({
@@ -1235,6 +1336,7 @@ async function handlePublicQuery(
   request: Request,
   packCid: string,
   env: Record<string, unknown>,
+  deps: Record<string, unknown>,
   store: SnapshotV2Store | null,
   helpers: SnapshotV2WorkerHelpers,
 ): Promise<Response> {
@@ -1242,6 +1344,7 @@ async function handlePublicQuery(
     return failRes(405, 'method-not-allowed', undefined, { allow: 'POST' });
   }
   parsePackCid(packCid);
+  // Fail-closed security invariant: check READ_DENY_CIDS BEFORE consulting EdgeSegmentCache or B2.
   assertCidsNotDenied([packCid], env);
   if (!store) return failRes(503, 'store-not-configured');
 
@@ -1253,7 +1356,11 @@ async function handlePublicQuery(
 
   let rangeReader: B2RangeReader | undefined;
   try {
-    rangeReader = await openB2RangeReader(adapterFor(store, packCid, false), env);
+    const edgeCache = resolveEdgeCache(deps, env);
+    rangeReader = await openB2RangeReader(adapterFor(store, packCid, false), env, {
+      edgeCache,
+      packCid,
+    });
     const reader = await AsyncPublicSnapshotV2Reader.open(rangeReader, env);
 
     let result: unknown;
@@ -1314,6 +1421,7 @@ async function handlePrivateQuery(
   request: Request,
   packCid: string,
   env: Record<string, unknown>,
+  deps: Record<string, unknown>,
   store: SnapshotV2Store | null,
   helpers: SnapshotV2WorkerHelpers,
 ): Promise<Response> {
@@ -1321,6 +1429,7 @@ async function handlePrivateQuery(
     return failRes(405, 'method-not-allowed', undefined, { allow: 'POST' });
   }
   parsePackCid(packCid);
+  // Fail-closed security invariant: check READ_DENY_CIDS BEFORE auth/EdgeSegmentCache/B2.
   assertCidsNotDenied([packCid], env);
   if (!store) return failRes(503, 'store-not-configured');
 
@@ -1333,7 +1442,11 @@ async function handlePrivateQuery(
 
   let rangeReader: B2RangeReader | undefined;
   try {
-    rangeReader = await openB2RangeReader(adapterFor(store, packCid, true), env);
+    const edgeCache = resolveEdgeCache(deps, env);
+    rangeReader = await openB2RangeReader(adapterFor(store, packCid, true), env, {
+      edgeCache,
+      packCid,
+    });
 
     // Server-side `rangeScan` on an encrypted `:opaque-unordered` pack MUST fail closed with HTTP 400
     // `:kotobase.storage/opaque-unordered-range-refused` without decrypting any pages.
@@ -1399,10 +1512,392 @@ async function handlePrivateQuery(
   }
 }
 
+// ── Worker SQL Materializer (Transparent Zstd + Multi-Hash + READ_DENY_CIDS) ─
+
+const WORKER_SQL_STANDARD_COLUMNS = [
+  'eid',
+  'class',
+  'name',
+  'domain',
+  'rel_path',
+  'byte_size',
+  'line_count',
+  'symbol_count',
+  'export_count',
+  'comment_ratio',
+  'is_pure_form',
+  'has_exports',
+  'source_cid',
+  'tx_epoch',
+] as const;
+
+type WorkerSqlColumnName = (typeof WORKER_SQL_STANDARD_COLUMNS)[number];
+
+const WORKER_SQL_ARROW_TYPES: Readonly<Record<WorkerSqlColumnName, SqlArrowType>> = Object.freeze({
+  eid: 'Int64',
+  class: 'Utf8',
+  name: 'Utf8',
+  domain: 'Utf8',
+  rel_path: 'Utf8',
+  byte_size: 'Int64',
+  line_count: 'Int64',
+  symbol_count: 'Int64',
+  export_count: 'Int64',
+  comment_ratio: 'Float64',
+  is_pure_form: 'Bool',
+  has_exports: 'Bool',
+  source_cid: 'Utf8',
+  tx_epoch: 'Int64',
+});
+
+function classToSqlTableName(entityClass: string): string {
+  const trimmed = entityClass.startsWith(':') ? entityClass.slice(1) : entityClass;
+  const slash = trimmed.indexOf('/');
+  const local = slash >= 0 ? trimmed.slice(slash + 1) : trimmed;
+  return local.replace(/[./-]/g, '_');
+}
+
+function buildWorkerSqlTable(
+  name: string,
+  rows: Record<string, unknown>[],
+  columnNames: readonly string[],
+  columnTypeMap: ReadonlyMap<string, SqlArrowType>,
+  options: { pkColumn: string | null; ontologyKind: 'objectType' | 'relation' },
+): SqlTable {
+  const columnMap = new Map<string, string>();
+  const columnTypes = new Map<string, SqlArrowType>();
+  for (const col of columnNames) {
+    columnMap.set(col.toLowerCase(), col);
+    const t = columnTypeMap.get(col);
+    if (t) columnTypes.set(col, t);
+  }
+  const pkIndex = options.pkColumn
+    ? new Map(rows.map((r) => [String(r[options.pkColumn!]), r]))
+    : null;
+  return {
+    name,
+    rows,
+    columnMap,
+    columnTypes,
+    tableKind: 'ontology',
+    ontologyKind: options.ontologyKind,
+    pkColumn: options.pkColumn,
+    pkIndex,
+    palantirDeclaredCols: new Set(columnNames),
+  };
+}
+
+async function materializeWorkerSqlHandle(
+  reader: AsyncPublicSnapshotV2Reader,
+  rangeReader: B2RangeReader,
+  options: {
+    byteSizeRange?: { lo: bigint; hi: bigint };
+    eidRange?: { lo: bigint; hi: bigint };
+    columns?: string[];
+    includeCsrLinkTables: boolean;
+  },
+): Promise<{
+  basisCid: string;
+  tables: Map<string, SqlTable>;
+  branches: readonly unknown[];
+  readStats(): SnapshotV2SqlReadStats;
+}> {
+  const wantedColsSet = new Set<WorkerSqlColumnName>(
+    options.columns && options.columns.length > 0
+      ? options.columns
+          .map((c) => c.toLowerCase() as WorkerSqlColumnName)
+          .filter((c): c is WorkerSqlColumnName => (WORKER_SQL_STANDARD_COLUMNS as readonly string[]).includes(c))
+      : WORKER_SQL_STANDARD_COLUMNS,
+  );
+  wantedColsSet.add('eid');
+  wantedColsSet.add('class');
+  if (options.byteSizeRange) wantedColsSet.add('byte_size');
+  const activeCols = WORKER_SQL_STANDARD_COLUMNS.filter((c) => wantedColsSet.has(c));
+
+  let groupsTotal = 0;
+  let groupsPruned = 0;
+  let columnsFetched = 0;
+  let csrPagesFetched = 0;
+
+  const allRows: Record<string, unknown>[] = [];
+  const rowsByClass = new Map<string, Record<string, unknown>[]>();
+  const pushRow = (row: Record<string, unknown>): void => {
+    allRows.push(row);
+    const cls = String(row.class ?? ':kotoba/Resource');
+    let list = rowsByClass.get(cls);
+    if (!list) {
+      list = [];
+      rowsByClass.set(cls, list);
+    }
+    list.push(row);
+  };
+
+  if (reader.manifest.views.columnDag) {
+    const colRoot = await reader.getCbor<Record<string, unknown>>(reader.manifest.views.columnDag.root.cid);
+    const groups: Array<{
+      min_eid: bigint;
+      max_eid: bigint;
+      min_byte_size: bigint;
+      max_byte_size: bigint;
+      count: bigint;
+      cid: CidLink;
+    }> = [];
+    if (colRoot.root_mode === 'single-root') {
+      groups.push(...(colRoot.groups as typeof groups));
+    } else {
+      const shards = colRoot.shards as Record<string, CidLink>;
+      const bounds = colRoot.shard_bounds as Record<string, [bigint, bigint]>;
+      for (const cname of Object.keys(shards).sort(compareLexUtf8)) {
+        const [lo, hi] = bounds[cname];
+        if (options.eidRange && (hi < options.eidRange.lo || lo >= options.eidRange.hi)) continue;
+        const sub = await reader.getCbor<{ groups: typeof groups }>(shards[cname].cid);
+        groups.push(...sub.groups);
+      }
+    }
+
+    groupsTotal = groups.length;
+    for (const g of groups) {
+      if (options.byteSizeRange && (g.max_byte_size < options.byteSizeRange.lo || g.min_byte_size >= options.byteSizeRange.hi)) {
+        groupsPruned += 1;
+        continue;
+      }
+      if (options.eidRange && (g.max_eid < options.eidRange.lo || g.min_eid >= options.eidRange.hi)) {
+        groupsPruned += 1;
+        continue;
+      }
+      const rg = await reader.getCbor<{ cols: Record<string, CidLink> }>(g.cid.cid);
+      const cols = rg.cols;
+      const decodedCols: Partial<Record<WorkerSqlColumnName, unknown[]>> = {};
+      const fetchCol = async (colName: WorkerSqlColumnName): Promise<Uint8Array> => {
+        columnsFetched += 1;
+        return reader.getBlock(cols[colName].cid);
+      };
+
+      const eids = unpackI64Column(await fetchCol('eid'));
+      decodedCols.eid = Array.from(eids);
+
+      let byteSizes: BigInt64Array | null = null;
+      if (wantedColsSet.has('byte_size')) {
+        byteSizes = unpackI64Column(await fetchCol('byte_size'));
+        decodedCols.byte_size = Array.from(byteSizes);
+      }
+
+      const keepIndices: number[] = [];
+      for (let i = 0; i < eids.length; i++) {
+        if (options.eidRange && (eids[i] < options.eidRange.lo || eids[i] >= options.eidRange.hi)) continue;
+        if (options.byteSizeRange && byteSizes && (byteSizes[i] < options.byteSizeRange.lo || byteSizes[i] >= options.byteSizeRange.hi)) {
+          continue;
+        }
+        keepIndices.push(i);
+      }
+      if (keepIndices.length === 0) continue;
+
+      for (const colName of activeCols) {
+        if (colName === 'eid' || colName === 'byte_size') continue;
+        const raw = await fetchCol(colName);
+        switch (colName) {
+          case 'class':
+          case 'name':
+          case 'domain':
+          case 'rel_path':
+            decodedCols[colName] = unpackUtf8Column(raw);
+            break;
+          case 'line_count':
+          case 'symbol_count':
+          case 'export_count':
+          case 'tx_epoch':
+            decodedCols[colName] = Array.from(unpackI64Column(raw));
+            break;
+          case 'comment_ratio':
+            decodedCols[colName] = unpackF64Column(raw).map((f) => f.toNumber());
+            break;
+          case 'is_pure_form':
+          case 'has_exports':
+            decodedCols[colName] = unpackBoolColumn(raw);
+            break;
+          case 'source_cid':
+            decodedCols[colName] = unpackCidColumn(raw).map((c) => c.cid);
+            break;
+        }
+      }
+
+      for (const idx of keepIndices) {
+        const row: Record<string, unknown> = {};
+        for (const colName of activeCols) {
+          row[colName] = decodedCols[colName]![idx];
+        }
+        pushRow(row);
+      }
+    }
+  } else {
+    const prollyRoot = await reader.getCbor<Record<string, unknown>>(reader.manifest.views.prollySelective.root.cid);
+    const eavtRoots: string[] = [];
+    if (prollyRoot.root_mode === 'single-root') {
+      const idx = prollyRoot.indexes as Record<string, CidLink | undefined>;
+      if (idx.EAVT) eavtRoots.push(idx.EAVT.cid);
+    } else {
+      const shards = prollyRoot.shards as Record<string, CidLink>;
+      for (const cname of Object.keys(shards).sort(compareLexUtf8)) {
+        const sub = await reader.getCbor<{ indexes: Record<string, CidLink | undefined> }>(shards[cname].cid);
+        if (sub.indexes.EAVT) eavtRoots.push(sub.indexes.EAVT.cid);
+      }
+    }
+    const byEid = new Map<bigint, Record<string, unknown>>();
+    const attrToCol: Record<string, WorkerSqlColumnName> = {
+      ':kotoba/entity-class': 'class',
+      ':kotoba/name': 'name',
+      ':kotoba/domain': 'domain',
+      ':kotoba/rel-path': 'rel_path',
+      ':kotoba/byte-size': 'byte_size',
+      ':kotoba/line-count': 'line_count',
+      ':kotoba/symbol-count': 'symbol_count',
+      ':kotoba/export-count': 'export_count',
+      ':kotoba/comment-ratio': 'comment_ratio',
+      ':kotoba/is-pure-form': 'is_pure_form',
+      ':kotoba/has-exports': 'has_exports',
+      ':kotoba/source-cid': 'source_cid',
+    };
+    const walk = async (cid: string): Promise<void> => {
+      const node = await reader.getCbor<{
+        kind: string;
+        entries?: Array<[string, unknown]>;
+        children?: Array<[string, CidLink]>;
+      }>(cid);
+      if (node.kind === 'leaf') {
+        for (const [, val] of node.entries ?? []) {
+          const d = cborValToDatom(val as unknown[]);
+          if (d.vType === 'Ref') continue;
+          let rec = byEid.get(d.e);
+          if (!rec) {
+            rec = { eid: d.e, tx_epoch: d.tx };
+            byEid.set(d.e, rec);
+          }
+          const col = attrToCol[d.a];
+          if (col) {
+            rec[col] = d.v instanceof ExactF64 ? d.v.toNumber() : d.v instanceof CidLink ? d.v.cid : d.v;
+          }
+        }
+      } else {
+        for (const [, link] of node.children ?? []) {
+          await walk(link.cid);
+        }
+      }
+    };
+    for (const root of eavtRoots) await walk(root);
+    for (const eid of [...byEid.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+      const row = byEid.get(eid)!;
+      if (options.eidRange && (eid < options.eidRange.lo || eid >= options.eidRange.hi)) continue;
+      if (options.byteSizeRange) {
+        const bs = row.byte_size as bigint | undefined;
+        if (bs === undefined || bs < options.byteSizeRange.lo || bs >= options.byteSizeRange.hi) continue;
+      }
+      pushRow(row);
+    }
+  }
+
+  const colTypeMap = new Map<string, SqlArrowType>(activeCols.map((c) => [c, WORKER_SQL_ARROW_TYPES[c]]));
+  const tables = new Map<string, SqlTable>();
+  for (const [entityClass, rows] of rowsByClass.entries()) {
+    const tblName = classToSqlTableName(entityClass);
+    tables.set(
+      tblName.toLowerCase(),
+      buildWorkerSqlTable(tblName, rows, activeCols, colTypeMap, { pkColumn: 'eid', ontologyKind: 'objectType' }),
+    );
+  }
+  if (!tables.has('entities')) {
+    tables.set(
+      'entities',
+      buildWorkerSqlTable('entities', allRows, activeCols, colTypeMap, { pkColumn: 'eid', ontologyKind: 'objectType' }),
+    );
+  }
+
+  if (options.includeCsrLinkTables && reader.manifest.views.pagedCsr) {
+    const csrRoot = await reader.getCbor<Record<string, unknown>>(reader.manifest.views.pagedCsr.root.cid);
+    const fwdPages: Array<{ min_eid: bigint; max_eid: bigint; count: bigint; cid: CidLink }> = [];
+    if (csrRoot.root_mode === 'single-root') {
+      fwdPages.push(...(csrRoot.fwd_pages as typeof fwdPages));
+    } else {
+      const shards = csrRoot.shards as Record<string, CidLink>;
+      for (const cname of Object.keys(shards).sort(compareLexUtf8)) {
+        const sub = await reader.getCbor<{ fwd_pages: typeof fwdPages }>(shards[cname].cid);
+        fwdPages.push(...sub.fwd_pages);
+      }
+    }
+    const edgeRows: Record<string, unknown>[] = [];
+    const edgesByRel = new Map<string, Record<string, unknown>[]>();
+    for (const p of fwdPages) {
+      if (options.eidRange && (p.max_eid < options.eidRange.lo || p.min_eid >= options.eidRange.hi)) continue;
+      csrPagesFetched += 1;
+      const csr = unpackCsrPage(await reader.getBlock(p.cid.cid));
+      for (let i = 0; i < csr.eids.length; i++) {
+        const srcEid = csr.eids[i];
+        if (options.eidRange && (srcEid < options.eidRange.lo || srcEid >= options.eidRange.hi)) continue;
+        const start = csr.indptr[i];
+        const end = csr.indptr[i + 1];
+        for (let eIdx = start; eIdx < end; eIdx++) {
+          const dstEid = BigInt(csr.targets[eIdx]);
+          const relKind = CODE_TO_REL_KIND[csr.relCodes[eIdx]] ?? `:kotoba/rel-${csr.relCodes[eIdx]}`;
+          const row = { src_eid: srcEid, rel_kind: relKind, dst_eid: dstEid };
+          edgeRows.push(row);
+          const relShort = classToSqlTableName(relKind);
+          let relList = edgesByRel.get(relShort);
+          if (!relList) {
+            relList = [];
+            edgesByRel.set(relShort, relList);
+          }
+          relList.push(row);
+        }
+      }
+    }
+    const edgeColTypes = new Map<string, SqlArrowType>([
+      ['src_eid', 'Int64'],
+      ['rel_kind', 'Utf8'],
+      ['dst_eid', 'Int64'],
+    ]);
+    tables.set(
+      'edges',
+      buildWorkerSqlTable('edges', edgeRows, ['src_eid', 'rel_kind', 'dst_eid'], edgeColTypes, {
+        pkColumn: null,
+        ontologyKind: 'relation',
+      }),
+    );
+    for (const [relName, relRows] of edgesByRel.entries()) {
+      if (!tables.has(relName.toLowerCase())) {
+        tables.set(
+          relName.toLowerCase(),
+          buildWorkerSqlTable(relName, relRows, ['src_eid', 'rel_kind', 'dst_eid'], edgeColTypes, {
+            pkColumn: null,
+            ontologyKind: 'relation',
+          }),
+        );
+      }
+    }
+  }
+
+  return {
+    basisCid: reader.manifestCid,
+    tables,
+    branches: [],
+    readStats: (): SnapshotV2SqlReadStats => {
+      const t = rangeReader.telemetry();
+      return {
+        carReadCalls: reader.carv2.readCalls,
+        carBytesRead: reader.carv2.bytesRead,
+        archiveBytesTotal: t.totalPackBytes,
+        groupsTotal,
+        groupsPruned,
+        columnsFetched,
+        csrPagesFetched,
+      };
+    },
+  };
+}
+
 async function handleSqlQuery(
   request: Request,
   packCid: string,
   env: Record<string, unknown>,
+  deps: Record<string, unknown>,
   store: SnapshotV2Store | null,
   helpers: SnapshotV2WorkerHelpers,
 ): Promise<Response> {
@@ -1410,6 +1905,7 @@ async function handleSqlQuery(
     return failRes(405, 'method-not-allowed', undefined, { allow: 'POST' });
   }
   parsePackCid(packCid);
+  // Fail-closed security invariant: check READ_DENY_CIDS BEFORE consulting EdgeSegmentCache or B2.
   assertCidsNotDenied([packCid], env);
   if (!store) return failRes(503, 'store-not-configured');
 
@@ -1454,19 +1950,32 @@ async function handleSqlQuery(
 
   let rangeReader: B2RangeReader | undefined;
   try {
-    rangeReader = await openB2RangeReader(adapterFor(store, packCid, false), env);
+    const edgeCache = resolveEdgeCache(deps, env);
+    rangeReader = await openB2RangeReader(adapterFor(store, packCid, false), env, {
+      edgeCache,
+      packCid,
+    });
     // Validate manifest & READ_DENY_CIDS before materializing SQL tables (subsequent reads hit B2RangeReader cache).
     const preflight = await AsyncPublicSnapshotV2Reader.open(rangeReader, env);
     if (preflight.manifest.encryption.mode !== 'none') {
       throw new RouteHttpError(400, 'encrypted-pack-requires-private-route');
     }
 
-    const sqlHandle = await openSnapshotV2SqlTables(rangeReader, {
-      byteSizeRange,
-      eidRange,
-      columns,
-      includeCsrLinkTables,
-    });
+    const useDecompressingMaterializer =
+      preflight.manifest.compression !== undefined || parseAllowBlake3(env);
+    const sqlHandle = useDecompressingMaterializer
+      ? await materializeWorkerSqlHandle(preflight, rangeReader, {
+          byteSizeRange,
+          eidRange,
+          columns,
+          includeCsrLinkTables,
+        })
+      : await openSnapshotV2SqlTables(rangeReader, {
+          byteSizeRange,
+          eidRange,
+          columns,
+          includeCsrLinkTables,
+        });
 
     const sqlResult = executeSql(sqlHandle, body.sql, {
       basisCid: sqlHandle.basisCid,
@@ -1516,16 +2025,16 @@ export async function handleSnapshotV2(
     if (privPack) return await handlePutPack(request, privPack[1], true, env, deps, store, helpers);
 
     const manifest = ROUTE_MANIFEST.exec(pathname);
-    if (manifest) return await handleManifest(request, manifest[1], env, store);
+    if (manifest) return await handleManifest(request, manifest[1], env, deps, store);
 
     const query = ROUTE_QUERY.exec(pathname);
-    if (query) return await handlePublicQuery(request, query[1], env, store, helpers);
+    if (query) return await handlePublicQuery(request, query[1], env, deps, store, helpers);
 
     const privQuery = ROUTE_PRIVATE_QUERY.exec(pathname);
-    if (privQuery) return await handlePrivateQuery(request, privQuery[1], env, store, helpers);
+    if (privQuery) return await handlePrivateQuery(request, privQuery[1], env, deps, store, helpers);
 
     const sql = ROUTE_SQL.exec(pathname);
-    if (sql) return await handleSqlQuery(request, sql[1], env, store, helpers);
+    if (sql) return await handleSqlQuery(request, sql[1], env, deps, store, helpers);
 
     return failRes(404, 'not-found');
   } catch (err) {

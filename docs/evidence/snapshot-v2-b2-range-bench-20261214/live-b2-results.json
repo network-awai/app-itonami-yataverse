@@ -1,0 +1,1173 @@
+{
+  "environment": {
+    "recordedAt": "2026-12-14T16:09:51.820Z",
+    "nodeVersion": "v26.0.0",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpus": 10,
+    "cpuModel": "Apple M1 Max",
+    "totalMemGiB": 32,
+    "warmupIters": 2,
+    "timedIters": 7,
+    "totalDurationSec": 1160.56
+  },
+  "liveBackblazeB2": {
+    "executed": true,
+    "measuredAt": "2026-12-14T16:09:51.820Z",
+    "endpoint": "https://s3.us-west-004.backblazeb2.com",
+    "bucket": "yataverse-blocks",
+    "region": "us-west-004",
+    "prefix": "ipld/bench-snapshot-v2-20261214",
+    "totalUploadedBytes": 132941141,
+    "objects": [
+      {
+        "label": "real-repo-2746-raw",
+        "packCid": "bafkreic2dn6pne4oxduikexywk7rnrbadoq3czxgbuwwd23egii6gsilzi",
+        "objectKey": "ipld/bench-snapshot-v2-20261214/bafkreic2dn6pne4oxduikexywk7rnrbadoq3czxgbuwwd23egii6gsilzi",
+        "bytes": 6411876,
+        "isPrivate": false,
+        "compressed": false,
+        "uploadStatus": 200,
+        "uploadMs": 481.65,
+        "reusedExisting": true
+      },
+      {
+        "label": "real-repo-2746-zstd",
+        "packCid": "bafkreie3mtx7ewgigxvwrhjulhtlsv3mehee37pphpd347rh5sobmx7nxq",
+        "objectKey": "ipld/bench-snapshot-v2-20261214/bafkreie3mtx7ewgigxvwrhjulhtlsv3mehee37pphpd347rh5sobmx7nxq",
+        "bytes": 1304451,
+        "isPrivate": false,
+        "compressed": true,
+        "uploadStatus": 200,
+        "uploadMs": 533.68,
+        "reusedExisting": true
+      },
+      {
+        "label": "scaled-16384-raw",
+        "packCid": "bafkreigdzjxet2pey2t3wkgsqesemllfjizxqb3yrqq7yjkac6ucoaobkq",
+        "objectKey": "ipld/bench-snapshot-v2-20261214/bafkreigdzjxet2pey2t3wkgsqesemllfjizxqb3yrqq7yjkac6ucoaobkq",
+        "bytes": 37737575,
+        "isPrivate": false,
+        "compressed": false,
+        "uploadStatus": 200,
+        "uploadMs": 497.46,
+        "reusedExisting": true
+      },
+      {
+        "label": "scaled-16384-zstd",
+        "packCid": "bafkreihea22wdgpnikpnjubxwvmkltxllqy545opacilxhybip5j5yusde",
+        "objectKey": "ipld/bench-snapshot-v2-20261214/bafkreihea22wdgpnikpnjubxwvmkltxllqy545opacilxhybip5j5yusde",
+        "bytes": 7685845,
+        "isPrivate": false,
+        "compressed": true,
+        "uploadStatus": 200,
+        "uploadMs": 525.48,
+        "reusedExisting": true
+      },
+      {
+        "label": "scaled-16384-private-aead",
+        "packCid": "bafkreih2ddnhysixkiwvc6ynigxkkagjf2wugprcfnm6gxtcjsan7x4bpe",
+        "objectKey": "ipld/bench-snapshot-v2-20261214/bafkreih2ddnhysixkiwvc6ynigxkkagjf2wugprcfnm6gxtcjsan7x4bpe",
+        "bytes": 38376064,
+        "isPrivate": true,
+        "compressed": false,
+        "uploadStatus": 200,
+        "uploadMs": 4567.02,
+        "reusedExisting": false
+      },
+      {
+        "label": "scaled-100000-zstd",
+        "packCid": "bafkreibdcz2bsbqlrn6djubw46ie5ywqggmo5zdn5bxv42vpeqjpt5tdia",
+        "objectKey": "ipld/bench-snapshot-v2-20261214/bafkreibdcz2bsbqlrn6djubw46ie5ywqggmo5zdn5bxv42vpeqjpt5tdia",
+        "bytes": 41425330,
+        "isPrivate": false,
+        "compressed": true,
+        "uploadStatus": 200,
+        "uploadMs": 505.3,
+        "reusedExisting": true
+      }
+    ],
+    "liveMeasurements": {
+      "real-repo-2746-raw": {
+        "packCid": "bafkreic2dn6pne4oxduikexywk7rnrbadoq3czxgbuwwd23egii6gsilzi",
+        "objectKey": "ipld/bench-snapshot-v2-20261214/bafkreic2dn6pne4oxduikexywk7rnrbadoq3czxgbuwwd23egii6gsilzi",
+        "packBytes": 6411876,
+        "ops": {
+          "manifest": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 2223.194,
+              "p50Ms": 2235.703,
+              "p95Ms": 2352.808,
+              "meanMs": 2267.391,
+              "maxMs": 2368.276,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 3,
+              "b2BytesRead": 108240,
+              "readAmplificationRatio": 0.01688,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 0.358,
+              "p50Ms": 0.466,
+              "p95Ms": 0.502,
+              "meanMs": 0.46,
+              "maxMs": 0.613,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 2,
+              "edgeCacheMisses": 0
+            }
+          },
+          "pointLookup": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 5370.862,
+              "p50Ms": 5763.873,
+              "p95Ms": 5776.135,
+              "meanMs": 5672.931,
+              "maxMs": 5778.533,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 7,
+              "b2BytesRead": 370384,
+              "readAmplificationRatio": 0.05777,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 1.789,
+              "p50Ms": 2.103,
+              "p95Ms": 2.256,
+              "meanMs": 2.057,
+              "maxMs": 2.285,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 6,
+              "edgeCacheMisses": 0
+            }
+          },
+          "rangeScan": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 8923.066,
+              "p50Ms": 9128.738,
+              "p95Ms": 9293.885,
+              "meanMs": 9129.108,
+              "maxMs": 9295.668,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 11,
+              "b2BytesRead": 632528,
+              "readAmplificationRatio": 0.09865,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 1.758,
+              "p50Ms": 1.998,
+              "p95Ms": 2.035,
+              "meanMs": 1.943,
+              "maxMs": 2.124,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 9,
+              "edgeCacheMisses": 0
+            }
+          },
+          "projectColumns": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 11273.16,
+              "p50Ms": 11807.343,
+              "p95Ms": 11913.222,
+              "meanMs": 11720.096,
+              "maxMs": 11929.824,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 14,
+              "b2BytesRead": 829136,
+              "readAmplificationRatio": 0.12931,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 10.1,
+              "p50Ms": 12.424,
+              "p95Ms": 34.006,
+              "meanMs": 25.959,
+              "maxMs": 68.753,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 9,
+              "edgeCacheMisses": 0
+            }
+          },
+          "traverse2Hop": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 3696.303,
+              "p50Ms": 3810.179,
+              "p95Ms": 3896.456,
+              "meanMs": 3820.458,
+              "maxMs": 3921.146,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 5,
+              "b2BytesRead": 197111,
+              "readAmplificationRatio": 0.03074,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 0.69,
+              "p50Ms": 0.935,
+              "p95Ms": 0.991,
+              "meanMs": 0.91,
+              "maxMs": 1.097,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 4,
+              "edgeCacheMisses": 0
+            }
+          },
+          "sql": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 4711.467,
+              "p50Ms": 4838.643,
+              "p95Ms": 4859.157,
+              "meanMs": 4810.273,
+              "maxMs": 4957.517,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 6,
+              "b2BytesRead": 304848,
+              "readAmplificationRatio": 0.04754,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 1.925,
+              "p50Ms": 2.246,
+              "p95Ms": 2.565,
+              "meanMs": 2.361,
+              "maxMs": 3.185,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 6,
+              "edgeCacheMisses": 0
+            }
+          }
+        }
+      },
+      "real-repo-2746-zstd": {
+        "packCid": "bafkreie3mtx7ewgigxvwrhjulhtlsv3mehee37pphpd347rh5sobmx7nxq",
+        "objectKey": "ipld/bench-snapshot-v2-20261214/bafkreie3mtx7ewgigxvwrhjulhtlsv3mehee37pphpd347rh5sobmx7nxq",
+        "packBytes": 1304451,
+        "ops": {
+          "manifest": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 1838.633,
+              "p50Ms": 2250.057,
+              "p95Ms": 2348.555,
+              "meanMs": 2228.433,
+              "maxMs": 2354.91,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 3,
+              "b2BytesRead": 108406,
+              "readAmplificationRatio": 0.0831,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 0.259,
+              "p50Ms": 0.301,
+              "p95Ms": 0.358,
+              "meanMs": 0.331,
+              "maxMs": 0.496,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 2,
+              "edgeCacheMisses": 0
+            }
+          },
+          "pointLookup": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 5513.354,
+              "p50Ms": 5730.668,
+              "p95Ms": 5767.335,
+              "meanMs": 5691.848,
+              "maxMs": 5789.32,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 7,
+              "b2BytesRead": 370550,
+              "readAmplificationRatio": 0.28407,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 4.21,
+              "p50Ms": 4.701,
+              "p95Ms": 5.411,
+              "meanMs": 4.844,
+              "maxMs": 5.473,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 5,
+              "edgeCacheMisses": 0
+            }
+          },
+          "rangeScan": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 5503.442,
+              "p50Ms": 5770.281,
+              "p95Ms": 5771.025,
+              "meanMs": 5710.258,
+              "maxMs": 5780.78,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 7,
+              "b2BytesRead": 370550,
+              "readAmplificationRatio": 0.28407,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 5.074,
+              "p50Ms": 5.589,
+              "p95Ms": 5.958,
+              "meanMs": 5.632,
+              "maxMs": 6.13,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 5,
+              "edgeCacheMisses": 0
+            }
+          },
+          "projectColumns": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 5315.672,
+              "p50Ms": 5770.523,
+              "p95Ms": 5775.015,
+              "meanMs": 5706.951,
+              "maxMs": 5778.158,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 7,
+              "b2BytesRead": 370550,
+              "readAmplificationRatio": 0.28407,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 12.725,
+              "p50Ms": 12.969,
+              "p95Ms": 14.66,
+              "meanMs": 13.47,
+              "maxMs": 14.892,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 5,
+              "edgeCacheMisses": 0
+            }
+          },
+          "traverse2Hop": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 3592.314,
+              "p50Ms": 3801.526,
+              "p95Ms": 3912.189,
+              "meanMs": 3798.356,
+              "maxMs": 3934.85,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 5,
+              "b2BytesRead": 197483,
+              "readAmplificationRatio": 0.15139,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 1.014,
+              "p50Ms": 1.218,
+              "p95Ms": 2.323,
+              "meanMs": 1.606,
+              "maxMs": 2.385,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 3,
+              "edgeCacheMisses": 0
+            }
+          },
+          "sql": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 4654.181,
+              "p50Ms": 4844.595,
+              "p95Ms": 4895.323,
+              "meanMs": 4811.679,
+              "maxMs": 4974.151,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 6,
+              "b2BytesRead": 305014,
+              "readAmplificationRatio": 0.23383,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 3.222,
+              "p50Ms": 4.11,
+              "p95Ms": 6.074,
+              "meanMs": 4.451,
+              "maxMs": 6.857,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 5,
+              "edgeCacheMisses": 0
+            }
+          }
+        }
+      },
+      "scaled-16384-raw": {
+        "packCid": "bafkreigdzjxet2pey2t3wkgsqesemllfjizxqb3yrqq7yjkac6ucoaobkq",
+        "objectKey": "ipld/bench-snapshot-v2-20261214/bafkreigdzjxet2pey2t3wkgsqesemllfjizxqb3yrqq7yjkac6ucoaobkq",
+        "packBytes": 37737575,
+        "ops": {
+          "manifest": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 2588.394,
+              "p50Ms": 2618.654,
+              "p95Ms": 2640.629,
+              "meanMs": 2621.736,
+              "maxMs": 2645.695,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 3,
+              "b2BytesRead": 246142,
+              "readAmplificationRatio": 0.00652,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 0.404,
+              "p50Ms": 0.488,
+              "p95Ms": 0.533,
+              "meanMs": 0.481,
+              "maxMs": 0.547,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 3,
+              "edgeCacheMisses": 0
+            }
+          },
+          "pointLookup": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 5885.307,
+              "p50Ms": 6277.071,
+              "p95Ms": 6302.901,
+              "meanMs": 6217.607,
+              "maxMs": 6332.547,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 7,
+              "b2BytesRead": 508286,
+              "readAmplificationRatio": 0.01347,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 2.545,
+              "p50Ms": 2.971,
+              "p95Ms": 3.448,
+              "meanMs": 3.067,
+              "maxMs": 3.673,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 10,
+              "edgeCacheMisses": 0
+            }
+          },
+          "rangeScan": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 31208.722,
+              "p50Ms": 31460.555,
+              "p95Ms": 31842.971,
+              "meanMs": 31532.358,
+              "maxMs": 31979.002,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 36,
+              "b2BytesRead": 2408830,
+              "readAmplificationRatio": 0.06383,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 9.27,
+              "p50Ms": 10.599,
+              "p95Ms": 12.506,
+              "meanMs": 11.118,
+              "maxMs": 14.616,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 31,
+              "edgeCacheMisses": 0
+            }
+          },
+          "traverse2Hop": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 6010.208,
+              "p50Ms": 6190.492,
+              "p95Ms": 6290.867,
+              "meanMs": 6195.296,
+              "maxMs": 6293.245,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 7,
+              "b2BytesRead": 508286,
+              "readAmplificationRatio": 0.01347,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 1.635,
+              "p50Ms": 1.714,
+              "p95Ms": 1.804,
+              "meanMs": 1.733,
+              "maxMs": 1.847,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 7,
+              "edgeCacheMisses": 0
+            }
+          },
+          "sql": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 4944.111,
+              "p50Ms": 5239.61,
+              "p95Ms": 5258.805,
+              "meanMs": 5198.281,
+              "maxMs": 5272.459,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 6,
+              "b2BytesRead": 442750,
+              "readAmplificationRatio": 0.01173,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 2.093,
+              "p50Ms": 2.298,
+              "p95Ms": 2.342,
+              "meanMs": 2.285,
+              "maxMs": 2.582,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 7,
+              "edgeCacheMisses": 0
+            }
+          }
+        }
+      },
+      "scaled-16384-zstd": {
+        "packCid": "bafkreihea22wdgpnikpnjubxwvmkltxllqy545opacilxhybip5j5yusde",
+        "objectKey": "ipld/bench-snapshot-v2-20261214/bafkreihea22wdgpnikpnjubxwvmkltxllqy545opacilxhybip5j5yusde",
+        "packBytes": 7685845,
+        "ops": {
+          "manifest": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 2386.344,
+              "p50Ms": 2610.744,
+              "p95Ms": 2625.366,
+              "meanMs": 2583.519,
+              "maxMs": 2633.12,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 3,
+              "b2BytesRead": 246302,
+              "readAmplificationRatio": 0.03205,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 0.437,
+              "p50Ms": 0.557,
+              "p95Ms": 0.751,
+              "meanMs": 0.579,
+              "maxMs": 0.761,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 4,
+              "edgeCacheMisses": 0
+            }
+          },
+          "pointLookup": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 6009.316,
+              "p50Ms": 6156.086,
+              "p95Ms": 6288.533,
+              "meanMs": 6176.443,
+              "maxMs": 6297.384,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 7,
+              "b2BytesRead": 508446,
+              "readAmplificationRatio": 0.06615,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 3.211,
+              "p50Ms": 3.569,
+              "p95Ms": 4.621,
+              "meanMs": 3.824,
+              "maxMs": 4.801,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 9,
+              "edgeCacheMisses": 0
+            }
+          },
+          "rangeScan": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 11022.338,
+              "p50Ms": 11530.858,
+              "p95Ms": 11535.057,
+              "meanMs": 11418.181,
+              "maxMs": 11559.72,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 13,
+              "b2BytesRead": 901662,
+              "readAmplificationRatio": 0.11731,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 14.123,
+              "p50Ms": 15.035,
+              "p95Ms": 20.97,
+              "meanMs": 16.768,
+              "maxMs": 22.912,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 13,
+              "edgeCacheMisses": 0
+            }
+          },
+          "traverse2Hop": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 6040.783,
+              "p50Ms": 6169.524,
+              "p95Ms": 6290.177,
+              "meanMs": 6180.719,
+              "maxMs": 6292.757,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 7,
+              "b2BytesRead": 508446,
+              "readAmplificationRatio": 0.06615,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 2.614,
+              "p50Ms": 2.883,
+              "p95Ms": 5.067,
+              "meanMs": 3.793,
+              "maxMs": 6.536,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 8,
+              "edgeCacheMisses": 0
+            }
+          },
+          "sql": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 5216.667,
+              "p50Ms": 5235.884,
+              "p95Ms": 5252.464,
+              "meanMs": 5241.145,
+              "maxMs": 5282.322,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 6,
+              "b2BytesRead": 442910,
+              "readAmplificationRatio": 0.05763,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 3.38,
+              "p50Ms": 4.054,
+              "p95Ms": 4.078,
+              "meanMs": 3.944,
+              "maxMs": 4.203,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 7,
+              "edgeCacheMisses": 0
+            }
+          }
+        }
+      },
+      "scaled-16384-private-aead": {
+        "packCid": "bafkreih2ddnhysixkiwvc6ynigxkkagjf2wugprcfnm6gxtcjsan7x4bpe",
+        "objectKey": "ipld/bench-snapshot-v2-20261214/bafkreih2ddnhysixkiwvc6ynigxkkagjf2wugprcfnm6gxtcjsan7x4bpe",
+        "packBytes": 38376064,
+        "serverSideRangeScanRefusal": {
+          "status": 400,
+          "error": ":kotobase.storage/opaque-unordered-range-refused"
+        },
+        "ops": {
+          "pointLookup": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 1425.038,
+              "p50Ms": 1575.031,
+              "p95Ms": 1724.574,
+              "meanMs": 1723.013,
+              "maxMs": 2621.279,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 8,
+              "b2BytesRead": 736059,
+              "readAmplificationRatio": 0.01918,
+              "privateStats": {
+                "encryptedBlocksFetched": 4,
+                "pagesDecrypted": 4,
+                "totalEncryptedPages": 2875,
+                "carReadCalls": 6,
+                "carBytesRead": 91952,
+                "archiveBytesTotal": 38376064
+              },
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 17.774,
+              "p50Ms": 18.363,
+              "p95Ms": 18.59,
+              "meanMs": 18.384,
+              "maxMs": 19.457,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 11,
+              "edgeCacheMisses": 0
+            }
+          },
+          "traverse2Hop": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 1556.919,
+              "p50Ms": 1572.967,
+              "p95Ms": 1577.039,
+              "meanMs": 1572.935,
+              "maxMs": 1586.753,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 8,
+              "b2BytesRead": 736059,
+              "readAmplificationRatio": 0.01918,
+              "privateStats": {
+                "encryptedBlocksFetched": 4,
+                "pagesDecrypted": 4,
+                "totalEncryptedPages": 2875,
+                "carReadCalls": 4,
+                "carBytesRead": 65536,
+                "archiveBytesTotal": 38376064
+              },
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 16.933,
+              "p50Ms": 17.641,
+              "p95Ms": 31.584,
+              "meanMs": 21.422,
+              "maxMs": 31.735,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 11,
+              "edgeCacheMisses": 0
+            }
+          },
+          "projectColumns": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 6435.855,
+              "p50Ms": 6927.438,
+              "p95Ms": 7918.734,
+              "meanMs": 7184.486,
+              "maxMs": 8783.868,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 32,
+              "b2BytesRead": 2308923,
+              "readAmplificationRatio": 0.06017,
+              "privateStats": {
+                "encryptedBlocksFetched": 163,
+                "pagesDecrypted": 163,
+                "totalEncryptedPages": 2875,
+                "carReadCalls": 164,
+                "carBytesRead": 2672799,
+                "archiveBytesTotal": 38376064
+              },
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 77.977,
+              "p50Ms": 81.668,
+              "p95Ms": 82.996,
+              "meanMs": 84.142,
+              "maxMs": 102.876,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 36,
+              "edgeCacheMisses": 0
+            }
+          }
+        }
+      },
+      "scaled-100000-zstd": {
+        "packCid": "bafkreibdcz2bsbqlrn6djubw46ie5ywqggmo5zdn5bxv42vpeqjpt5tdia",
+        "objectKey": "ipld/bench-snapshot-v2-20261214/bafkreibdcz2bsbqlrn6djubw46ie5ywqggmo5zdn5bxv42vpeqjpt5tdia",
+        "packBytes": 41425330,
+        "ops": {
+          "manifest": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 2903.17,
+              "p50Ms": 3016.699,
+              "p95Ms": 3145.78,
+              "meanMs": 3052.425,
+              "maxMs": 3161.988,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 3,
+              "b2BytesRead": 484022,
+              "readAmplificationRatio": 0.01168,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 0.978,
+              "p50Ms": 1.908,
+              "p95Ms": 2.017,
+              "meanMs": 1.721,
+              "maxMs": 2.19,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 8,
+              "edgeCacheMisses": 0
+            }
+          },
+          "pointLookup": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 6042.9,
+              "p50Ms": 6537.682,
+              "p95Ms": 6663.855,
+              "meanMs": 6495.983,
+              "maxMs": 6844.909,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 7,
+              "b2BytesRead": 746166,
+              "readAmplificationRatio": 0.01801,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 4.225,
+              "p50Ms": 5.705,
+              "p95Ms": 12.735,
+              "meanMs": 9.54,
+              "maxMs": 24.947,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 12,
+              "edgeCacheMisses": 0
+            }
+          },
+          "rangeScan": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 0,
+              "p50Ms": 0,
+              "p95Ms": 0,
+              "meanMs": 0,
+              "maxMs": 0,
+              "failures": 7,
+              "failureRate": 1,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "readAmplificationRatio": 0,
+              "error": "HTTP 422: {\"ok\":false,\"error\":\"b2-range-subrequest-limit-exceeded\",\"detail\":\"exceeded maxSubrequests=45\"}"
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 70.345,
+              "p50Ms": 71.321,
+              "p95Ms": 72.836,
+              "meanMs": 74.398,
+              "maxMs": 93.308,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 53,
+              "edgeCacheMisses": 0
+            }
+          },
+          "traverse2Hop": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 5520.847,
+              "p50Ms": 5627.355,
+              "p95Ms": 5633.035,
+              "meanMs": 5597.088,
+              "maxMs": 5635.247,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 6,
+              "b2BytesRead": 680630,
+              "readAmplificationRatio": 0.01643,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 3.882,
+              "p50Ms": 4.408,
+              "p95Ms": 4.71,
+              "meanMs": 4.377,
+              "maxMs": 4.891,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 11,
+              "edgeCacheMisses": 0
+            }
+          },
+          "sql": {
+            "coldLiveB2": {
+              "iterations": 7,
+              "minMs": 5444.644,
+              "p50Ms": 5634.908,
+              "p95Ms": 5766.612,
+              "meanMs": 5637.662,
+              "maxMs": 5770.558,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 6,
+              "b2BytesRead": 680630,
+              "readAmplificationRatio": 0.01643,
+              "error": null
+            },
+            "warmL0EdgeCache": {
+              "iterations": 7,
+              "minMs": 4.077,
+              "p50Ms": 4.629,
+              "p95Ms": 4.924,
+              "meanMs": 4.584,
+              "maxMs": 4.999,
+              "failures": 0,
+              "failureRate": 0,
+              "b2RangeSubrequests": 0,
+              "b2BytesRead": 0,
+              "edgeCacheHits": 11,
+              "edgeCacheMisses": 0
+            }
+          }
+        }
+      }
+    },
+    "liveSegmentSweep": {
+      "seg_16384": {
+        "segmentBytes": 16384,
+        "pointLookup": {
+          "iterations": 7,
+          "minMs": 4342.905,
+          "p50Ms": 4392.108,
+          "p95Ms": 4521.067,
+          "meanMs": 4448.764,
+          "maxMs": 4730.725,
+          "failures": 0,
+          "failureRate": 0,
+          "b2RangeSubrequests": 8,
+          "b2BytesRead": 136800
+        },
+        "traverse2Hop": {
+          "iterations": 7,
+          "minMs": 2653.995,
+          "p50Ms": 2797.7,
+          "p95Ms": 2928.634,
+          "meanMs": 2795.657,
+          "maxMs": 2960.863,
+          "failures": 0,
+          "failureRate": 0,
+          "b2RangeSubrequests": 5,
+          "b2BytesRead": 86446
+        }
+      },
+      "seg_32768": {
+        "segmentBytes": 32768,
+        "pointLookup": {
+          "iterations": 7,
+          "minMs": 5237.594,
+          "p50Ms": 5583.322,
+          "p95Ms": 5611.314,
+          "meanMs": 5543.139,
+          "maxMs": 5630.257,
+          "failures": 0,
+          "failureRate": 0,
+          "b2RangeSubrequests": 8,
+          "b2BytesRead": 239312
+        },
+        "traverse2Hop": {
+          "iterations": 7,
+          "minMs": 3362.926,
+          "p50Ms": 3504.76,
+          "p95Ms": 3518.966,
+          "meanMs": 3476.697,
+          "maxMs": 3531.89,
+          "failures": 0,
+          "failureRate": 0,
+          "b2RangeSubrequests": 5,
+          "b2BytesRead": 131575
+        }
+      },
+      "seg_65536": {
+        "segmentBytes": 65536,
+        "pointLookup": {
+          "iterations": 7,
+          "minMs": 5509.101,
+          "p50Ms": 5765.446,
+          "p95Ms": 5769.965,
+          "meanMs": 5711.22,
+          "maxMs": 5770.551,
+          "failures": 0,
+          "failureRate": 0,
+          "b2RangeSubrequests": 7,
+          "b2BytesRead": 370384
+        },
+        "traverse2Hop": {
+          "iterations": 7,
+          "minMs": 3773.575,
+          "p50Ms": 3918.772,
+          "p95Ms": 3921.867,
+          "meanMs": 3882.042,
+          "maxMs": 3950.763,
+          "failures": 0,
+          "failureRate": 0,
+          "b2RangeSubrequests": 5,
+          "b2BytesRead": 197111
+        }
+      },
+      "seg_131072": {
+        "segmentBytes": 131072,
+        "pointLookup": {
+          "iterations": 7,
+          "minMs": 6185.815,
+          "p50Ms": 6295.092,
+          "p95Ms": 6422.108,
+          "meanMs": 6327.698,
+          "maxMs": 6437.647,
+          "failures": 0,
+          "failureRate": 0,
+          "b2RangeSubrequests": 7,
+          "b2BytesRead": 698064
+        },
+        "traverse2Hop": {
+          "iterations": 7,
+          "minMs": 3964.807,
+          "p50Ms": 4193.28,
+          "p95Ms": 4334.615,
+          "meanMs": 4181.211,
+          "maxMs": 4349.688,
+          "failures": 0,
+          "failureRate": 0,
+          "b2RangeSubrequests": 5,
+          "b2BytesRead": 328183
+        }
+      }
+    }
+  }
+}
