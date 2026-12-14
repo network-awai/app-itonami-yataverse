@@ -7,6 +7,7 @@ import { encryptCipherText, matchCipherEncryption } from '../../src/osdk/cipher-
 import { CIPHER_TEXT_ROUTE, decryptCipherText } from './foundry-cipher-text.mts';
 import { isPublicMediaReference, referencedMediaItem, type PublicMediaReference } from '../../src/osdk/media-references.mts';
 import { mediaExpiryIndex } from './foundry-media-expiry.mts';
+import { MEDIA_PROPERTY_UPLOAD_ROUTE } from '../../src/osdk/media-read.mts';
 import { MEDIA_UPLOAD_ROUTE, mediaNotFound, mediaReferenceKey, rowMediaReferences, validateStagedMedia, visibleMediaReference, workerMediaUploads } from './foundry-media-uploads.mts';
 import { AGENTS_READ_SCOPE, agentDefinitionVersionRoute, readAgentDefinitionVersion } from './foundry-agent-definitions.mts';
 import { AGENTS_WRITE_SCOPE, agentSessionMethod, agentSessionRoute, serveAgentSession, registerHostedAgents } from './foundry-agent-sessions.mts';
@@ -218,7 +219,7 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     if (/\/actions\/[^/]+\/apply(?:Async|(?:Batch)?(?:WithOverrides)?)$/.test(url.pathname)) {
       return error(403, 'PERMISSION_DENIED', 'BrowserActionNotAllowed', headers);
     }
-    if (url.pathname === MEDIA_UPLOAD_ROUTE) {
+    if (url.pathname === MEDIA_UPLOAD_ROUTE || MEDIA_PROPERTY_UPLOAD_ROUTE.test(url.pathname)) {
       return error(403, 'PERMISSION_DENIED', 'BrowserMediaUploadNotAllowed', headers);
     }
     if (attachmentUploadRoute(url.pathname) && (request.method === 'POST' ||
@@ -345,7 +346,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const cipherEncryption = matchCipherEncryption(url.pathname);
   const cipherText = cipherEncryption ?? CIPHER_TEXT_ROUTE.exec(url.pathname);
   const mediaItem = MEDIA_ITEM_ROUTE.exec(url.pathname);
-  const mediaUpload = url.pathname === MEDIA_UPLOAD_ROUTE;
+  const propertyUpload = MEDIA_PROPERTY_UPLOAD_ROUTE.exec(url.pathname);
+  const mediaUpload = !!propertyUpload || url.pathname === MEDIA_UPLOAD_ROUTE;
   const mediaTransform = mediaTransformRoute(url.pathname);
   const startTransform = mediaTransform && mediaTransform.jobId === undefined;
   const timeSeries = matchSeriesRoute(url.pathname);
@@ -385,7 +387,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = historyRoute || cipherEncryption || lms || datasetSchemaBatch || selectiveMetadata || batchLinks || objectBatch || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || startTransform || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
-  const methods = developer ? [websiteMethod(developer.kind)] : studio ? [studio.method] : mediaUpload ? ['PUT'] : publicationRoute ? ['GET', 'PUT']
+  const methods = developer ? [websiteMethod(developer.kind)] : studio ? [studio.method] : mediaUpload ? [propertyUpload ? 'POST' : 'PUT'] : publicationRoute ? ['GET', 'PUT']
     : datasetSchemaPut ? ['PUT']
     : datasetClose || datasetUpload ? ['POST']
     : datasetFiles?.[2] && !datasetFiles[3] ? ['GET', 'DELETE']
@@ -768,16 +770,26 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     }
   }
   const mediaUploads = workerMediaUploads(env.FOUNDRY_MEDIA_UPLOADS, env.FOUNDRY_MEDIA_UPLOAD_KEY, snapshotReader, now,
-    mediaExpiryIndex(env.FOUNDRY_MEDIA_UPLOADS, ontology.rid));
+    mediaExpiryIndex(env.FOUNDRY_MEDIA_UPLOADS, ontology.rid), env.FOUNDRY_MEDIA_PROPERTY_BACKINGS);
   if (mediaUpload) {
-    if (!supportsReadQuery(url, ['filename', 'mediaItemRid'])) return unsupportedQuery();
+    if (staged) return error(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
+    if (request.headers.has('token') || request.headers.has('readtoken')) return error(403, 'PERMISSION_DENIED', 'UploadMediaPermissionDenied');
+    if (propertyUpload) {
+      if (propertyUpload[1] !== ontology.apiName && propertyUpload[1] !== ontology.rid) return error(404, 'NOT_FOUND', 'OntologyNotFound');
+    } else if (!supportsReadQuery(url, ['filename', 'mediaItemRid'])) return unsupportedQuery();
     const limited = await admitWriteRequest(request, env);
     if (limited) return error(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'MediaUploadLimited', limited[2]);
     try {
+      let backing;
+      if (propertyUpload) {
+        const scope = await publishedCarScope(env, undefined, loadSnapshot, ontology);
+        requireUnrestrictedSnapshot(scope.snapshot);
+        backing = mediaUploads.propertyTarget(carView(ontology, scope).context.store, propertyUpload, url);
+      }
       return reply(await mediaUploads.upload(url, request, readCapped, async size => {
         const limit = await admitWriteBytes(request, env, size);
         if (limit) throw new StoreError(limit[0], limit[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'MediaUploadLimited');
-      }));
+      }, backing));
     } catch (failure) {
       if (!(failure instanceof StoreError)) throw failure;
       return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
@@ -785,7 +797,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   }
   const uploadedMedia = (reference: unknown) => isPublicMediaReference(reference) ? mediaUploads.fromReference(reference) : undefined;
   const canUseMedia = async (store, items, reference: PublicMediaReference) => {
-    if (!mediaUploads.ownsReference(reference)) return Boolean(referencedMediaItem(reference, items));
+    if (referencedMediaItem(reference, items)) return true;
     const item = await mediaUploads.fromReference(reference);
     return Boolean(item && (mediaUploads.pendingForCaller(item) || visibleMediaReference(store, item)));
   };
@@ -1151,11 +1163,11 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         throw failure;
       }
     }
-    if (set !== mediaUploads.mediaSetRid) {
+    const item = await mediaUploads.get(set, id);
+    if (!item && set !== mediaUploads.mediaSetRid) {
       const snapshot = await loadApprovedCar(approvedSnapshot(env), loadSnapshot);
       return requireMediaItem(snapshot.mediaItems, path);
     }
-    const item = await mediaUploads.get(set, id);
     if (!item) throw mediaNotFound();
     if (!mediaUploads.pendingForCaller(item)) {
       const scope = await publishedCarScope(env, undefined, loadSnapshot, ontology);
@@ -1582,7 +1594,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
                 if (!source.snapshot.attachments?.has(file) && isPrivateAttachmentRid(file) && await uploads.get(file)) sourceAttachments.add(file);
               }
               for (const reference of rowMediaReferences(base.store.type(change.objectType), change.after)) {
-                if (mediaUploads.ownsReference(reference) && await mediaUploads.fromReference(reference)) {
+                if (await mediaUploads.fromReference(reference)) {
                   sourceMedia.add(mediaReferenceKey(reference));
                 }
               }

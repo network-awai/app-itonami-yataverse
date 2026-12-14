@@ -3,14 +3,14 @@ import type { IncomingMessage } from 'node:http';
 import { StoreError, type OntologyStore, type Change } from './store.mts';
 import { localSealedBucket } from './local-sealed-bucket.mts';
 import { isPublicMediaReference, referencedMediaItem } from './media-references.mts';
-import { mediaPathSegments, requireMediaItem, type MediaRecords } from './media-read.mts';
+import { MEDIA_PROPERTY_UPLOAD_ROUTE, mediaPathSegments, requireMediaItem, type MediaRecords } from './media-read.mts';
 import { invalidMediaReadToken, mediaReadTokens } from '../../worker/src/foundry-media-read-token.mts';
 import type { EvalContext } from './query.mts';
 import { installMediaAssetLoader } from '../../worker/src/foundry-media-assets.mts';
 import { loadLocalMediaAsset } from './local-media-assets.mts';
 import { mediaItemResponse } from '../../worker/src/foundry-media.mts';
 import { localImages } from './local-media-images.mts';
-import { MEDIA_UPLOAD_ROUTE, workerMediaUploads, mediaNotFound, mediaReferenceKey, rowMediaReferences,
+import { MEDIA_UPLOAD_ROUTE, type MediaPropertyBacking, workerMediaUploads, mediaNotFound, mediaReferenceKey, rowMediaReferences,
   visibleMediaReference } from '../../worker/src/foundry-media-uploads.mts';
 import { mediaTransformRoute, serveMediaTransform } from '../../worker/src/foundry-media-transforms.mts';
 import type { MediaTransformJobStorage } from '../../worker/src/foundry-media-transform-jobs.mts';
@@ -22,6 +22,7 @@ export type LocalMedia = {
   clientId: string;
   scopes: readonly ('api:mediasets-read' | 'api:mediasets-transform' | 'api:ontologies-read' | 'api:ontologies-write')[];
   uploadKey?: string;
+  propertyBackings?: readonly MediaPropertyBacking[];
   transformKey?: string;
   signing?: { issuer: string; key: string };
   images?: Parameters<typeof serveMediaTransform>[8];
@@ -67,7 +68,7 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
   const reader = { ontologyRid, subject, clientId };
   const scopes = new Set(config.scopes);
   const bucket = localSealedBucket(config.directory);
-  const uploads = workerMediaUploads(bucket, config.uploadKey, reader, now, bucket.mediaExpiry(ontologyRid));
+  const uploads = workerMediaUploads(bucket, config.uploadKey, reader, now, bucket.mediaExpiry(ontologyRid), config.propertyBackings);
   const jobs = jobStore(bucket);
   const signer = config.signing && mediaReadTokens(config.signing.key, { ...reader, issuer: config.signing.issuer }, now);
   if (config.signing && (!config.signing.issuer?.trim() || !signer)) throw new Error('Invalid media signing configuration');
@@ -98,11 +99,11 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
     if (capability !== undefined) return redeem(path, capability);
     if (requireRead && !scopes.has('api:mediasets-read')) throw denied('PermissionDenied');
     const [set, id] = mediaPathSegments(path);
-    if (set !== uploads.mediaSetRid) {
+    const item = await uploads.get(set, id);
+    if (!item && set !== uploads.mediaSetRid) {
       if (!sets.has(set)) throw denied('PermissionDenied');
       return requireMediaItem(items, path);
     }
-    const item = await uploads.get(set, id);
     if (!item || item.reader.ontologyRid !== ontologyRid
         || (!uploads.pendingForCaller(item) && !visibleMediaReference(store, item))) throw mediaNotFound();
     return item;
@@ -139,8 +140,7 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
         for (const ref of rowMediaReferences(type, change.after)) {
           const key = mediaReferenceKey(ref);
           if (allowed.has(key)) continue;
-          if (!uploads.ownsReference(ref)) {
-            if (!referencedMediaItem(ref, items)) throw mediaNotFound();
+          if (referencedMediaItem(ref, items)) {
             allowed.set(key, Infinity);
             continue;
           }
@@ -160,11 +160,12 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
       };
     },
     async route(request: IncomingMessage, url: URL): Promise<Response | undefined> {
-      const upload = url.pathname === MEDIA_UPLOAD_ROUTE;
+      const property = MEDIA_PROPERTY_UPLOAD_ROUTE.exec(url.pathname);
+      const upload = !!property || url.pathname === MEDIA_UPLOAD_ROUTE;
       const transform = mediaTransformRoute(url.pathname);
       if (!upload && !transform) return;
       const start = transform && !transform.jobId;
-      const method = upload ? 'PUT' : start ? 'POST' : 'GET';
+      const method = property || start ? 'POST' : upload ? 'PUT' : 'GET';
       if (request.method !== method) throw new StoreError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
       const capability = request.headers.token;
       if ((upload && capability !== undefined) || Array.isArray(capability) || request.headers.readtoken !== undefined) throw denied('PermissionDenied');
@@ -182,6 +183,10 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
       };
       if (upload) {
         if (!scopes.has('api:ontologies-read') || !scopes.has('api:ontologies-write')) throw denied('UploadMediaPermissionDenied');
+        if (property) {
+          const target = uploads.propertyTarget(store, property, url);
+          return Response.json(await uploads.upload(url, input, read, async () => {}, target));
+        }
         for (const [key, value] of url.searchParams) {
           if (!['filename', 'mediaItemRid', 'preview', 'sdkPackageRid', 'sdkVersion'].includes(key)
               || url.searchParams.getAll(key).length !== 1 || (key === 'preview' && !['true','false'].includes(value))) {

@@ -7426,6 +7426,10 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
     FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'media-upload' }] }),
     FOUNDRY_MAIN_WRITER_CLIENT_ID: 'writer', FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url'),
     FOUNDRY_SCENARIO_KEY: randomBytes(32).toString('base64url'), FOUNDRY_MEDIA_UPLOAD_KEY: uploadKey,
+    FOUNDRY_MEDIA_PROPERTY_BACKINGS: JSON.stringify([{
+      objectType: 'Picture', property: 'media', branch: 'main', requirePath: true,
+      mediaSetRid: 'ri.mio.main.media-set.pictures', mediaSetViewRid: 'ri.mio.main.view.pictures',
+    }]),
     FOUNDRY_MEDIA_TRANSFORM_KEY: randomBytes(32).toString('base64url'),
   };
   const dir = await mkdtemp(join(process.cwd(), '.agent-output', 'media-upload-store-'));
@@ -7460,6 +7464,43 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
   assert.ok(paths.includes(uploadPath));
   assert.ok(!paths.some(path => path.endsWith('/actions/add-picture/apply')));
   assert.deepEqual((await uploads.list()).objects, []);
+
+  await t.test('official MediaReferenceProperties.upload writes the Worker backing set and enforces its scope', async () => {
+    const { MediaReferenceProperties } = await import('osdk-ontologies-293');
+    const route = '/api/v2/ontologies/' + ontology + '/objectTypes/Picture/media/media/upload';
+    const query = '?preview=true&mediaItemPath=photos%2Fsource.png';
+    const post = (path = route + query, headers = {}) => raw(path, writer, {
+      method: 'POST', headers: { 'content-type': 'application/octet-stream', ...headers }, body: bytes,
+    });
+    const write = (bearer: string, property = 'media') =>
+      MediaReferenceProperties.upload(sdk(bearer), ontology, 'Picture', property,
+        new Blob([bytes]), { mediaItemPath: 'photos/source.png', preview: true });
+    await assert.rejects(write(reader), { statusCode: 403 });
+    await assert.rejects(write(writer, 'id'), { statusCode: 404 });
+    assert.equal((await post(route + query, { origin: 'http://localhost:5173' })).status, 403);
+    assert.equal((await post(route + query, { ReadToken: 'wrong' })).status, 403);
+    assert.equal((await post(route + query, { 'content-type': 'image/png' })).status, 415);
+    assert.equal((await post(route + query + '&branch=other')).status, 400);
+    assert.equal((await post(route + query + '&mediaItemPath=duplicate')).status, 400);
+    assert.equal((await post(route + '?preview=true')).status, 400);
+    assert.equal((await post(route.replace(ontology, 'other') + query)).status, 404);
+    assert.equal((await raw(route + query, writer)).status, 405);
+    assert.deepEqual((await uploads.list()).objects, []);
+    const media = await write(writer);
+    assert.equal(parts(media).mediaSetRid, 'ri.mio.main.media-set.pictures');
+    assert.equal(media.reference.mediaSetViewItem.mediaSetViewRid, 'ri.mio.main.view.pictures');
+    assert.ok(paths.includes(route));
+    assert.equal((await raw(contents(media), alternate)).status, 404);
+    const objects = (await uploads.list()).objects;
+    assert.equal(objects.length, 1);
+    assert.ok(objects[0].key.includes('media/properties/'));
+    assert.ok(!objects[0].key.includes('source.png'));
+    assert.deepEqual(new Uint8Array(await (await raw(contents(media), writer)).arrayBuffer()), bytes);
+    await sdk(writer)(add).applyAction({ id: 'property-upload', media });
+    const linked = (await sdk(reader)(type).fetchOne('property-upload')).media;
+    assert.equal((await linked.fetchMetadata()).path, 'photos/source.png');
+    assert.deepEqual(new Uint8Array(await (await linked.fetchContents()).arrayBuffer()), bytes);
+  });
 
   assert.equal((await upload(reader, 'denied.png')).status, 403);
   assert.equal((await upload(writer, 'browser.png', undefined, { origin: 'http://localhost:5173' })).status, 403);
@@ -8099,6 +8140,8 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
 
   await mf.dispose();
   ({ mf } = await start(config, b2, dir, false, dir));
+  const persisted = (await sdk(reader)(type).fetchOne('property-upload')).media;
+  assert.deepEqual(new Uint8Array(await (await persisted.fetchContents()).arrayBuffer()), bytes);
   const reopened = await sdk(reader)(type).fetchOne('committed');
   assert.deepEqual(new Uint8Array(await (await reopened.media.fetchContents()).arrayBuffer()), bytes);
 });

@@ -41,7 +41,7 @@ import { validateAggregateOptions } from './aggregation-validation.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
 import { actionConflictDescription, actionKeyFor, type ActionClaim } from './action-idempotency.mts';
 import { ACTION_RUN_MS } from './action-receipts.mts';
-import { MEDIA_ITEM_ROUTE, MEDIA_PROPERTY_ROUTE, mediaItemResponse, readMediaProperty, requireMediaItem, type MediaRecords } from './media-read.mts';
+import { MEDIA_ITEM_ROUTE, MEDIA_PROPERTY_UPLOAD_ROUTE, MEDIA_PROPERTY_ROUTE, mediaItemResponse, readMediaProperty, requireMediaItem, type MediaRecords } from './media-read.mts';
 import { agentDefinitionVersionRoute } from './foundry-agent-definitions.mts';
 import { agentSessionRoute } from './foundry-agent-sessions.mts';
 import type { LocalMedia } from './local-media.mts';
@@ -802,7 +802,9 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       if (!agents || execution) throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
       return [200, await agents(request, url, agentVersion, agentSession) as Json];
     }
-    if (media && !execution && parts[0] === 'mediasets') {
+    const propertyUpload = MEDIA_PROPERTY_UPLOAD_ROUTE.exec(url.pathname);
+    if (media && !execution && (parts[0] === 'mediasets' || propertyUpload)) {
+      if (propertyUpload) resolveStore(propertyUpload[1]);
       const result = await media.route(request, url);
       if (result) return [result.status, result];
     }

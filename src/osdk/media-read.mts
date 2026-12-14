@@ -5,6 +5,7 @@ import { byteRange } from './byte-range.mts';
 
 export const FOUNDRY_MEDIA_SETS = '/api/v2/mediasets';
 export const MEDIA_SET_READ_SCOPE = 'api:mediasets-read';
+export const MEDIA_PROPERTY_UPLOAD_ROUTE = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objectTypes\/([^/]+)\/media\/([^/]+)\/upload$/;
 export const MEDIA_PROPERTY_ROUTE = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/([^/]+)\/media\/([^/]+)\/(content|metadata)$/;
 export const MEDIA_ITEM_ROUTE = /^\/api\/v2\/mediasets\/([^/]+)\/items\/([^/]+)(?:\/(content|metadata|original))?$/;
 

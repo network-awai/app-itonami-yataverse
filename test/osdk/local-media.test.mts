@@ -12,7 +12,8 @@ import { generateToken } from '../../src/osdk/token.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { deleteProbe } from './load.mts';
 
-async function mediaServer(t: import('node:test').TestContext, create = createClient, execute?: import('../../src/osdk/server.mts').StagedAction['execute']) {
+async function mediaServer(t: import('node:test').TestContext, create = createClient, execute?: import('../../src/osdk/server.mts').StagedAction['execute'],
+  propertyBackings?: import('../../src/osdk/local-media.mts').LocalMedia['propertyBackings']) {
   const directory = mkdtempSync(join(tmpdir(), 'osdk-local-media-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const token = generateToken(), uploadKey = randomBytes(32).toString('base64url'), transformKey = randomBytes(32).toString('base64url');
@@ -35,7 +36,7 @@ async function mediaServer(t: import('node:test').TestContext, create = createCl
   const open = (clientId = 'writer', write = true, sign = false) => startOsdkServer({
     token, dataDir: directory, seed: false, models: [model],
     stagedActions: execute && [{ ontology, actionType: 'stage-picture', editObjectTypes: ['ProbeItem'], invokeActions: [add.apiName], execute }],
-    media: { ontologyRid: ontology, directory, subject: 'media-principal', clientId, uploadKey, transformKey,
+    media: { ontologyRid: ontology, directory, subject: 'media-principal', clientId, uploadKey, transformKey, propertyBackings,
       signing: sign ? signing : undefined,
       scopes: sign ? ['api:ontologies-read', 'api:mediasets-transform'] : write ? ['api:mediasets-read', 'api:mediasets-transform', 'api:ontologies-read', 'api:ontologies-write']
         : ['api:mediasets-read', 'api:ontologies-read'], now: () => new Date(clock) },
@@ -59,6 +60,77 @@ async function mediaServer(t: import('node:test').TestContext, create = createCl
     get server() { return server; }, set server(value) { server = value; },
   };
 }
+
+test('official MediaReferenceProperties.upload persists the bound loopback file independently of an Action', async t => {
+  const { MediaReferenceProperties: legacy } = await import('@osdk/foundry.ontologies');
+  const { MediaReferenceProperties: current } = await import('osdk-ontologies-293');
+  const { localSealedBucket } = await import('../../src/osdk/local-sealed-bucket.mts');
+  const backing = {
+    objectType: 'ProbeItem', property: 'media', branch: 'main', requirePath: true,
+    mediaSetRid: 'ri.mio.main.media-set.photos', mediaSetViewRid: 'ri.mio.main.view.photos',
+  };
+  const fixture = await mediaServer(t, directClients[0].createClient, undefined, [backing]);
+  const { ontology, token, sdk, open } = fixture;
+  const bytes = new Uint8Array([1, 2, 3]);
+  const write = (name?: string, property = 'media', type = 'ProbeItem', rid = ontology) =>
+    current.upload(sdk(), rid, type, property, new Blob([bytes]), { preview: true, mediaItemPath: name });
+  await assert.rejects(write(), { statusCode: 400, errorName: 'InvalidMediaItemPath' });
+  await assert.rejects(write('../x'), { statusCode: 400 });
+  await assert.rejects(write('x', 'itemId'), { statusCode: 404, errorName: 'PropertyNotFound' });
+  await assert.rejects(write('x', 'media', 'Missing'), { statusCode: 404 });
+  await assert.rejects(write('x', 'media', 'ProbeItem', 'other'), { statusCode: 404 });
+  await assert.rejects(legacy.upload(sdk(), ontology, 'ProbeItem', 'media', new Blob([bytes])),
+    { statusCode: 400, errorName: 'PreviewModeRequired' });
+  const reference = await write('photos/表紙.bin');
+  const parts = reference.reference.mediaSetViewItem;
+  assert.equal(parts.mediaSetRid, backing.mediaSetRid);
+  assert.equal(parts.mediaSetViewRid, backing.mediaSetViewRid);
+  const read = () => readOriginal(sdk(), parts.mediaSetRid, parts.mediaItemRid);
+  const path = '/api/v2/mediasets/' + parts.mediaSetRid + '/items/' + parts.mediaItemRid;
+  const headers = { authorization: 'Bearer ' + token };
+  assert.equal((await (await fetch(new URL(path, fixture.server.url), { headers })).json()).path, 'photos/表紙.bin');
+  assert.ok(fixture.log.includes('POST /api/v2/ontologies/' + ontology + '/objectTypes/ProbeItem/media/media/upload'));
+  assert.deepEqual(await localSealedBucket(fixture.directory).mediaExpiry(ontology).due(Number.MAX_SAFE_INTEGER), []);
+  await fixture.server.close();
+  fixture.clock += 7200000;
+  fixture.server = await open('other');
+  await assert.rejects(read(), { statusCode: 404 });
+  await fixture.server.close();
+  fixture.server = await open('writer', false);
+  await assert.rejects(write('denied.bin'), { statusCode: 403 });
+  await fixture.server.close();
+  fixture.server = await open();
+  assert.deepEqual(new Uint8Array(await (await read()).arrayBuffer()), bytes);
+  const link = await fetch(new URL('/api/v2/ontologies/' + ontology + '/actions/add-picture/apply', fixture.server.url), {
+    method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
+    body: JSON.stringify({ parameters: { id: 'property', media: reference } }),
+  });
+  assert.equal(link.status, 200, await link.text());
+  await fixture.server.close();
+  fixture.server = await open('other');
+  assert.deepEqual(new Uint8Array(await (await read()).arrayBuffer()), bytes);
+  const linked = await (sdk()(fixture.type) as any).fetchOne('property');
+  assert.deepEqual(new Uint8Array(await (await linked.media.fetchContents()).arrayBuffer()), bytes);
+});
+
+test('loopback property uploads reject ambiguous backings and allow pathless sets only when declared', async t => {
+  const { MediaReferenceProperties } = await import('@osdk/foundry.ontologies');
+  const backing = {
+    objectType: 'ProbeItem', property: 'media', branch: 'main',
+    mediaSetRid: 'ri.mio.main.media-set.assets', mediaSetViewRid: 'ri.mio.main.view.assets',
+  };
+  for (const targets of [[], [backing, { ...backing, branch: 'dev' }],
+    [backing, { ...backing, mediaSetRid: 'ri.mio.main.media-set.other' }], [backing]]) {
+    const fixture = await mediaServer(t, createClient, undefined, targets);
+    const upload = () => MediaReferenceProperties.upload(fixture.sdk(), fixture.ontology, 'ProbeItem', 'media',
+      new Blob(['original']), { preview: true });
+    if (targets.length !== 1) await assert.rejects(upload(), { statusCode: 400, errorName: 'InvalidMediaPropertyBacking' });
+    else {
+      const { mediaSetRid, mediaItemRid } = (await upload()).reference.mediaSetViewItem;
+      assert.equal(await (await readOriginal(fixture.sdk(), mediaSetRid, mediaItemRid)).text(), 'original');
+    }
+  }
+});
 
 test('original media requires original bytes even when the displayed type matches', async () => {
   const { mediaItemResponse } = await import('../../src/osdk/media-read.mts');
