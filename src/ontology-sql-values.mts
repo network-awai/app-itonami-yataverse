@@ -30,13 +30,16 @@ export function commonInlineType(left: SqlArrowType, right: SqlArrowType,
     const other = left === 'Float32' ? right : left;
     if (other === 'Int32' || (mode !== 'values' && integerPrecision.has(other))) return 'Float64';
   }
-  if (isDecimalType(left) || isDecimalType(right)) {
-    const other = isDecimalType(left) ? right : left;
-    if (other === 'Float32' || other === 'Float64') return 'Float64';
-    const precision = integerPrecision.get(other);
-    if (precision !== undefined) {
-      return commonSqlType(isDecimalType(left) ? left : right, decimalType(precision, 0));
-    }
+  if (isDecimalType(right) && !isDecimalType(left)) return commonInlineType(right, left, mode);
+  if (isDecimalType(left)) {
+    if (right === 'Float32' || right === 'Float64') return 'Float64';
+    const otherDigits = isDecimalType(right) ? right.precision - right.scale : integerPrecision.get(right);
+    if (otherDigits === undefined) return undefined;
+    // Spark 4 common types reserve integral digits before reducing scale.
+    // Arithmetic precision and scale follow separate operator-specific rules.
+    const integral = Math.max(left.precision - left.scale, otherDigits);
+    const scale = Math.min(38 - integral, Math.max(left.scale, isDecimalType(right) ? right.scale : 0));
+    return decimalType(integral + scale, scale);
   }
   if (left === 'Date32' && isSqlTimestampType(right)) return right;
   if (right === 'Date32' && isSqlTimestampType(left)) return left;

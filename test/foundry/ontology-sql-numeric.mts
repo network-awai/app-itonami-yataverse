@@ -198,6 +198,26 @@ export async function assertOntologySqlNumeric(call: Call) {
   assert.deepEqual((await read(invalidSet, { dryRun: true })).rows, []);
   await assert.rejects(call(invalidSet, {}), { statusCode: 500, errorName: 'OntologyQueryFailed' });
 
+  // DECIMAL(38,10) and DECIMAL(38,20) need 28 integral digits.
+  // The fractional input rounds at the new scale, even in reverse order.
+  const wide = "CAST('9999999999999999999999999999' AS DECIMAL(38,10))";
+  const fraction = "CAST('-0.12345678905000000000' AS DECIMAL(38,20))";
+  const large = '9999999999999999999999999999.0000000000';
+  for (const empty of [false, true]) {
+    const response = await call(`SELECT ${wide} AS n, ${fraction} AS reverse_n
+      UNION ALL SELECT ${fraction}, ${wide} ORDER BY n DESC${empty ? ' LIMIT 0' : ''}`, {});
+    const { schema, rows } = decodeArrowIpcStream(new Uint8Array(await response.arrayBuffer()), { strictTypes: true });
+    assert.deepEqual(schema.map(f => [f.type, f.precision, f.scale, f.bitWidth]), [
+      ['Decimal', 38, 10, 128], ['Decimal', 38, 10, 128],
+    ]);
+    assert.deepEqual(rows, empty ? [] : [
+      { n: large, reverse_n: '-0.1234567891' }, { n: '-0.1234567891', reverse_n: large },
+    ]);
+  }
+  assert.deepEqual((await read(`SELECT COALESCE(${wide}, ${fraction}) AS n,
+    IF(FALSE, CAST(1 AS DECIMAL(38,0)), CAST('-0.50' AS DECIMAL(38,2))) AS whole,
+    CASE WHEN TRUE THEN 9223372036854775807L ELSE CAST(0 AS DECIMAL(38,30)) END AS mixed`)).rows,
+  [{ n: large, whole: '-1', mixed: '9223372036854775807.000000000000000000' }]);
   // Check each operation before an outer expression can hide an overflow.
   for (const expr of ['(127Y + 1Y) - 1Y', '-32768S - 1S', '50000 * 50000',
     '-(-2147483648) - 1', '1 / 0', '5L % 0L', 'MOD(3,0)', '1D / -0D', '3F % 0F',
