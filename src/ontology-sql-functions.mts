@@ -475,7 +475,9 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
   const t = String(targetType).toUpperCase();
   const fail = (detail) => {
     if (tryCast) return null;
-    throw new ErrorCtor('sql-cast-error', `cannot CAST ${stringifySqlJson(val)} AS ${t}${detail ? `: ${detail}` : ''}`);
+    throw new ErrorCtor('sql-cast-error', ansi
+      ? `cannot CAST value AS ${t}${detail ? `: ${detail}` : ''}`
+      : `cannot CAST ${stringifySqlJson(val)} AS ${t}${detail ? `: ${detail}` : ''}`);
   };
 
   const decimal = parseDecimalType(t);
@@ -543,6 +545,7 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
     case 'SHORT':
     case 'SMALLINT':
     case 'TINYINT':
+    case 'BYTE':
     case 'BIGINT':
     case 'LONG': {
       let n: bigint | undefined;
@@ -555,7 +558,7 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
       else if (typeof val === 'string' && /^[+-]?\d+(?:\.\d+)?$/.test(val.trim())) n = parseInt64(val.trim().split('.')[0]);
       else if (typeof val === 'bigint') n = val;
       else return fail('invalid integer literal');
-      const bits = t === 'TINYINT' ? 8 : (t === 'SMALLINT' || t === 'SHORT') ? 16 : t === 'INT' || t === 'INTEGER' ? 32 : 64;
+      const bits = (t === 'TINYINT' || t === 'BYTE') ? 8 : (t === 'SMALLINT' || t === 'SHORT') ? 16 : t === 'INT' || t === 'INTEGER' ? 32 : 64;
       const bound = 1n << BigInt(bits - 1);
       if (n === undefined || n < -bound || n >= bound) {
         if (ansi && typeof val === 'string') {
@@ -570,16 +573,21 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
     case 'DOUBLE':
     case 'FLOAT':
     case 'REAL': {
-      if (val instanceof SqlDecimal) return Number(val.toString());
+      const finishFloat = (n: number) => {
+        const out = t === 'DOUBLE' ? n : Math.fround(n);
+        return Number.isFinite(out) ? out : fail('non-finite number');
+      };
+      if (val instanceof SqlDecimal) return finishFloat(Number(val.toString()));
       if (typeof val === 'boolean') return val ? 1 : 0;
-      if (typeof val === 'bigint') return Number(val);
-      if (typeof val === 'number') return Number.isFinite(val) ? val : fail('non-finite number');
+      if (typeof val === 'bigint') return finishFloat(Number(val));
+      if (typeof val === 'number') return Number.isFinite(val) ? finishFloat(val) : fail('non-finite number');
       if (typeof val === 'string') {
         const s = val.trim();
         if (!s) return fail('empty string');
+        if (ansi && !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(s)) return fail('invalid number');
         const n = Number(s);
         if (!Number.isFinite(n)) return fail('invalid number');
-        return n;
+        return finishFloat(n);
       }
       return fail('unsupported source type');
     }
@@ -600,13 +608,15 @@ export function castValue(val, targetType, tryCast, ErrorCtor, sourceType?: SqlA
     }
 
     case 'DATE': {
-      const d = val instanceof SqlTimestamp ? parseSqlCalendar(val)?.date : parseSqlDate(val);
+      const d = ansi ? parseSqlCalendar(val)?.date
+        : (val instanceof SqlTimestamp ? parseSqlCalendar(val)?.date : parseSqlDate(val));
       if (!d) return fail('invalid date');
       return formatIsoDate(d);
     }
 
     case 'TIMESTAMP': {
-      return parseSqlTimestamp(val) ?? parseSqlTimestamp(parseSqlDate(val)) ?? fail('invalid timestamp');
+      return (ansi ? parseSqlTimestamp(val) : (parseSqlTimestamp(val) ?? parseSqlTimestamp(parseSqlDate(val))))
+        ?? fail('invalid timestamp');
     }
 
     case 'TIMESTAMP_NTZ':

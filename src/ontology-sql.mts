@@ -131,6 +131,7 @@ const PALANTIR_FIXED_ARITY = new Map([
   ['MOD', 2], ['NULLIF', 2], ['IF', 3],
   ['LOWER', 1], ['UPPER', 1], ['LENGTH', 1], ['CHAR_LENGTH', 1], ['CHARACTER_LENGTH', 1],
   ['CONTAINS', 2], ['STARTSWITH', 2], ['REGEXP_REPLACE', 3],
+  ['ARRAY_CONTAINS', 2],
 ]);
 const CALENDAR_ARITY = new Map([
   ['CURRENT_TIMESTAMP', 0], ['CURRENT_DATE', 0],
@@ -2178,6 +2179,26 @@ function evalCompiled(expr, rowOrTuple, projected, groupRows, checkTimeout, dept
     }
     case 'call': {
       const args = expr.args;
+      if (expr.fn === 'ARRAY_CONTAINS' && expr.ansi) {
+        const arr: unknown = evalCompiled(args[0], rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+        if (arr == null) return null;
+        if (!Array.isArray(arr)) bad('sql-syntax-error', 'ARRAY_CONTAINS requires an array as its first argument');
+        const needle: unknown = evalCompiled(args[1], rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
+        if (needle == null) return null;
+        const plan = expr.comparison;
+        const targetNeedle = plan ? castComparisonValue(needle, plan.right, plan.target, SqlError) : needle;
+        let hasNull = false;
+        for (let i = 0; i < arr.length; i++) {
+          const item = arr[i];
+          if (item == null) {
+            hasNull = true;
+          } else {
+            const candidate = plan ? castComparisonValue(item, plan.left, plan.target, SqlError) : item;
+            if (compareValues(candidate, targetNeedle) === 0) return true;
+          }
+        }
+        return hasNull ? null : false;
+      }
       if (expr.fn === 'NULLIF' && expr.ansi) {
         const first: unknown = evalCompiled(args[0], rowOrTuple, projected, groupRows, checkTimeout, depth + 1, ctx);
         if (first == null) return null;

@@ -86,6 +86,25 @@ export function compareValues(a, b) {
   }
   if (typeof a === 'number' && typeof b === 'number') return a - b;
   if (typeof a === 'boolean' && typeof b === 'boolean') return (a ? 1 : 0) - (b ? 1 : 0);
+  if (Array.isArray(a) && Array.isArray(b)) {
+    const len = Math.min(a.length, b.length);
+    for (let i = 0; i < len; i++) {
+      const c = compareValues(a[i], b[i]);
+      if (c !== 0) return c;
+    }
+    return a.length - b.length;
+  }
+  if (typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)
+      && !(a instanceof Map) && !(b instanceof Map) && !(a instanceof Date) && !(b instanceof Date)) {
+    const aKeys = Object.keys(a);
+    const bKeys = Object.keys(b);
+    const len = Math.min(aKeys.length, bKeys.length);
+    for (let i = 0; i < len; i++) {
+      const c = compareValues(a[aKeys[i]], b[bKeys[i]]);
+      if (c !== 0) return c;
+    }
+    return aKeys.length - bKeys.length;
+  }
   const na = typeof a === 'number' ? a : (typeof a === 'string' && NUMERIC_STRING_RE.test(a.trim()) ? Number(a) : NaN);
   const nb = typeof b === 'number' ? b : (typeof b === 'string' && NUMERIC_STRING_RE.test(b.trim()) ? Number(b) : NaN);
   if (Number.isFinite(na) && Number.isFinite(nb) && typeof a !== typeof b) return na - nb;
@@ -745,6 +764,15 @@ function compatibleStructFields(source?: SqlArrowType, target?: SqlArrowType): b
     && target.fields.every((field, i) => compatibleStructFields(source.fields[i].type, field.type));
 }
 
+function compatibleListCast(source?: SqlArrowType, target?: SqlArrowType): boolean {
+  if (source === undefined || source === 'Null' || target === undefined || target === 'Null') return true;
+  if (typeof target === 'object' && target.kind === 'List') {
+    return typeof source === 'object' && source.kind === 'List' && compatibleListCast(source.element, target.element);
+  }
+  if (typeof source === 'object' && source.kind === 'List') return target === 'Utf8';
+  return true;
+}
+
 type TypeSources = Parameters<typeof expressionSqlType>[1];
 type SqlErrorCtor = new (code: string, message: string) => Error;
 
@@ -911,12 +939,25 @@ export function compileExpr(expr, scope, ErrorCtor, {
         expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
         field: expr.field,
       };
-    case 'index_access':
-      return {
-        kind: 'index_access',
-        expr: compileExpr(expr.expr, scope, ErrorCtor, subOpts),
-        index: compileExpr(expr.index, scope, ErrorCtor, subOpts),
-      };
+    case 'index_access': {
+      const parent = compileExpr(expr.expr, scope, ErrorCtor, subOpts);
+      const index = compileExpr(expr.index, scope, ErrorCtor, subOpts);
+      if (scope.dialect === 'palantir') {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        const parentType = expressionSqlType(parent, sources);
+        const indexType = expressionSqlType(index, sources);
+        if (parentType !== undefined && parentType !== 'Null') {
+          if (typeof parentType === 'object' && parentType.kind === 'List') {
+            if (indexType !== undefined && indexType !== 'Null' && !isSqlIntegerType(indexType)) {
+              throw new ErrorCtor('sql-syntax-error', 'Array subscript requires an integer index');
+            }
+          } else if (typeof parentType !== 'object' || (parentType.kind !== 'Map' && parentType.kind !== 'Struct')) {
+            throw new ErrorCtor('sql-syntax-error', 'Subscript access requires an array, map or struct');
+          }
+        }
+      }
+      return { kind: 'index_access', expr: parent, index };
+    }
     case 'case': {
       const subject: unknown = expr.subject ? compileExpr(expr.subject, scope, ErrorCtor, subOpts) : null;
       const branches: { when: unknown; then: unknown; comparison?: ReturnType<typeof comparisonPlan> }[] = expr.branches.map((b: { when: unknown; then: unknown }) => ({
@@ -942,8 +983,12 @@ export function compileExpr(expr, scope, ErrorCtor, {
       const input = compileExpr(expr.expr, scope, ErrorCtor, subOpts);
       const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
       const sourceType = scope.dialect === 'palantir' ? expressionSqlType(input, sources) : undefined;
-      if (expr.targetType.includes('STRUCT<') && !compatibleStructFields(sourceType, nativeSqlType(expr.targetType))) {
+      const targetType = nativeSqlType(expr.targetType);
+      if (expr.targetType.includes('STRUCT<') && !compatibleStructFields(sourceType, targetType)) {
         throw new ErrorCtor('sql-syntax-error', 'CAST to STRUCT requires a struct with the same field count');
+      }
+      if (scope.dialect === 'palantir' && !compatibleListCast(sourceType, targetType)) {
+        throw new ErrorCtor('sql-syntax-error', 'Incompatible ARRAY CAST types');
       }
       return {
         kind: 'cast',
@@ -1127,12 +1172,28 @@ export function compileExpr(expr, scope, ErrorCtor, {
           decimalOutput: isDecimalType(input) ? decimalRoundType(input, scale ?? 0) : undefined,
         };
       }
+      if (scope.dialect === 'palantir' && fn === 'ARRAY' && args.length > 0) {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        args = coerceResults('ARRAY', args, sources, ErrorCtor);
+      }
+      if (scope.dialect === 'palantir' && fn === 'ARRAY_CONTAINS') {
+        const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
+        const [arrayType, needleType] = args.map(arg => expressionSqlType(arg, sources));
+        const element = listElementType(arrayType);
+        if (arrayType !== undefined && arrayType !== 'Null' && element === undefined) {
+          throw new ErrorCtor('sql-syntax-error', 'ARRAY_CONTAINS requires an array as its first argument');
+        }
+        return { ...expr, args, comparison: comparisonPlan(element, needleType, ErrorCtor), ansi: true };
+      }
       // SIZE and CARDINALITY support arrays but not their map overloads on executeOntology.
       if (expr.arrayOnly) {
         const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
         const type = expressionSqlType(args[0], sources);
         if (type !== undefined && type !== 'Null' && listElementType(type) === undefined) {
-          throw new ErrorCtor('sql-unsupported-function', fn + ' requires an array in Ontology SQL');
+          if (typeof type === 'object' && type.kind === 'Map') {
+            throw new ErrorCtor('sql-unsupported-function', fn + ' requires an array in Ontology SQL');
+          }
+          throw new ErrorCtor('sql-syntax-error', fn + ' requires an array');
         }
         // Keep the runtime array check when a static type is unavailable.
         return { ...expr, args, fn: 'ARRAY_SIZE' };
