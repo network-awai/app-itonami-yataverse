@@ -69,6 +69,18 @@ import {
   USER_DELETED_ID,
 } from '../../test/foundry/admin-users-groups.mts';
 import {
+  assertAdminMarkingsClients,
+  CAT_AUDIENCE_ID,
+  CAT_LEVEL_ID,
+  CAT_MANDATORY_ID,
+  CAT_ORG_ID,
+  CAT_RETIRED_ID,
+  createAdminMarkingsFixture,
+  MARKING_HIGH_ID,
+  MARKING_INTERNAL_ID,
+  MARKING_RELEASE_A_ID,
+} from '../../test/foundry/admin-markings.mts';
+import {
   ANTHROPIC_MODEL,
   APP_RID,
   assertThirdPartyAppsLmWidgetsClients,
@@ -1656,6 +1668,266 @@ test('Admin v2 Users/Groups/GroupMembers/GroupMemberships enforce OAuth scopes, 
   });
   assert.equal(groupItemPreflight.status, 204);
   assert.equal(groupItemPreflight.headers.get('access-control-allow-methods'), 'GET, PUT, DELETE');
+
+  assert.equal(outboundCalls, 0);
+});
+
+test('Admin v2 Markings/MarkingCategories/MarkingMembers/MarkingRoleAssignments (18 ops) parity across 3 official OSDK versions on workerd with zero egress', { timeout: 45000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issuer = 'https://auth.awai.network';
+  const base = 'https://yataverse.com';
+  const clientId = 'admin-markings-parity';
+  const scope = 'api:admin-read api:admin-write';
+  const jwks = JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'admin-markings-parity' }] });
+  let outboundCalls = 0;
+
+  await assertAdminMarkingsClients(t, async version => {
+    const subject = `admin-markings-parity-${version}`;
+    const baseFixture = createAdminMarkingsFixture();
+    const directory = {
+      ...baseFixture,
+      readers: [
+        {
+          issuer,
+          subject,
+          clientId,
+          currentUserId: USER_ALICE_ID,
+          users: [USER_ALICE_ID, USER_BOB_ID, USER_CAROL_ID, USER_DELETED_ID],
+          markingUsers: [USER_ALICE_ID, USER_BOB_ID, USER_CAROL_ID, USER_DELETED_ID],
+          markingCategories: [CAT_LEVEL_ID, CAT_AUDIENCE_ID, CAT_MANDATORY_ID, CAT_ORG_ID, CAT_RETIRED_ID],
+          cbac: true,
+          groups: [GROUP_ENG_ID, GROUP_PLATFORM_ID, GROUP_SECURITY_ID],
+          allGroups: true,
+          manageUsers: true,
+          manageGroups: true,
+          manageMarkingCategories: true,
+          manageMarkings: true,
+        },
+      ],
+    };
+    const b2 = fakeB2();
+    const { mf } = await start({
+      FOUNDRY_OAUTH_JWKS: jwks,
+      FOUNDRY_ADMIN_USER_DIRECTORY: JSON.stringify(directory),
+    }, {
+      ...b2,
+      outbound: async req => {
+        outboundCalls++;
+        throw new Error('Unexpected outbound egress during offline Admin 2/4 test: ' + req.url);
+      },
+    });
+    const token = await new SignJWT({ scope, client_id: clientId })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'admin-markings-parity' })
+      .setIssuer(issuer)
+      .setAudience(base)
+      .setSubject(subject)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+    return {
+      base,
+      token,
+      transport: (input, init) => mf.dispatchFetch(input, init),
+      close: () => mf.dispose(),
+    };
+  });
+  assert.equal(outboundCalls, 0);
+});
+
+test('Admin v2 Markings/MarkingCategories/MarkingMembers/MarkingRoleAssignments enforce OAuth scopes, ACLs, CORS and zero egress on workerd', { timeout: 30000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issuer = 'https://auth.awai.network';
+  const base = 'https://yataverse.com';
+  const clientId = 'admin-markings-sec';
+  const issue = (subject: string, scope: string, cid = clientId) =>
+    new SignJWT({ scope, client_id: cid })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'admin-markings-sec' })
+      .setIssuer(issuer)
+      .setAudience(base)
+      .setSubject(subject)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+
+  const fixture = createAdminMarkingsFixture();
+  const directory = {
+    ...fixture,
+    readers: [
+      {
+        issuer,
+        subject: 'admin-full',
+        clientId,
+        currentUserId: USER_ALICE_ID,
+        users: [USER_ALICE_ID, USER_BOB_ID, USER_CAROL_ID, USER_DELETED_ID],
+        markingUsers: [USER_ALICE_ID, USER_BOB_ID, USER_CAROL_ID],
+        markingCategories: [CAT_LEVEL_ID, CAT_AUDIENCE_ID, CAT_MANDATORY_ID, CAT_ORG_ID, CAT_RETIRED_ID],
+        cbac: true,
+        groups: [GROUP_ENG_ID, GROUP_PLATFORM_ID, GROUP_SECURITY_ID],
+        allGroups: true,
+        manageMarkingCategories: true,
+        manageMarkings: true,
+      },
+      {
+        issuer,
+        subject: 'reader-limited',
+        clientId,
+        currentUserId: USER_ALICE_ID,
+        users: [USER_ALICE_ID, USER_BOB_ID],
+        markingUsers: [USER_ALICE_ID],
+        markingCategories: [CAT_LEVEL_ID],
+        cbac: false,
+        groups: [GROUP_ENG_ID],
+        allGroups: false,
+        manageMarkingCategories: false,
+        manageMarkings: false,
+        markingRoleAssignmentsDenied: [MARKING_HIGH_ID],
+      },
+    ],
+  };
+
+  let outboundCalls = 0;
+  const b2 = fakeB2();
+  const { mf } = await start({
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'admin-markings-sec' }] }),
+    FOUNDRY_ADMIN_USER_DIRECTORY: JSON.stringify(directory),
+  }, {
+    ...b2,
+    outbound: async req => {
+      outboundCalls++;
+      throw new Error('Unexpected outbound egress: ' + req.url);
+    },
+  });
+  t.after(() => mf.dispose());
+
+  const adminReadOnly = await issue('admin-full', 'api:admin-read');
+  const adminWriteOnly = await issue('admin-full', 'api:admin-write');
+  const limitedFullScope = await issue('reader-limited', 'api:admin-read api:admin-write');
+
+  const call = (token: string, path: string, init: RequestInit = {}) =>
+    mf.dispatchFetch(base + path, {
+      ...init,
+      headers: { authorization: 'Bearer ' + token, ...init.headers },
+    });
+
+  // 1. OAuth write-scope enforcement (including MarkingMembers.list which requires api:admin-write!)
+  for (const [method, path, expectedError, expectedParams, body] of [
+    ['POST', '/api/v2/admin/markingCategories?preview=true', 'CreateMarkingCategoryPermissionDenied', {}, JSON.stringify({
+      name: 'Blocked', description: '', initialPermissions: { organizationRids: [ADMIN_ORG_ALPHA], roles: [{ role: 'ADMINISTER', principalId: USER_ALICE_ID }], isPublic: false },
+    })],
+    ['PUT', `/api/v2/admin/markingCategories/${CAT_MANDATORY_ID}?preview=true`, 'ReplaceMarkingCategoryPermissionDenied', { markingCategoryId: CAT_MANDATORY_ID }, JSON.stringify({ name: 'X', description: '' })],
+    ['POST', '/api/v2/admin/markings', 'CreateMarkingPermissionDenied', {}, JSON.stringify({
+      categoryId: CAT_MANDATORY_ID, name: 'Blocked', initialMembers: [], initialRoleAssignments: [{ role: 'ADMINISTER', principalId: USER_ALICE_ID }],
+    })],
+    ['PUT', `/api/v2/admin/markings/${MARKING_INTERNAL_ID}`, 'ReplaceMarkingPermissionDenied', { markingId: MARKING_INTERNAL_ID }, JSON.stringify({ name: 'X' })],
+    ['GET', `/api/v2/admin/markings/${MARKING_INTERNAL_ID}/markingMembers`, 'ListMarkingMembersPermissionDenied', { markingId: MARKING_INTERNAL_ID }, undefined],
+    ['POST', `/api/v2/admin/markings/${MARKING_INTERNAL_ID}/markingMembers/add`, 'AddMarkingMembersPermissionDenied', { markingId: MARKING_INTERNAL_ID }, JSON.stringify({ principalIds: [USER_BOB_ID] })],
+    ['POST', `/api/v2/admin/markings/${MARKING_INTERNAL_ID}/markingMembers/remove`, 'RemoveMarkingMembersPermissionDenied', { markingId: MARKING_INTERNAL_ID }, JSON.stringify({ principalIds: [USER_ALICE_ID] })],
+    ['POST', `/api/v2/admin/markings/${MARKING_INTERNAL_ID}/roleAssignments/add`, 'AddMarkingRoleAssignmentsPermissionDenied', { markingId: MARKING_INTERNAL_ID }, JSON.stringify({ roleAssignments: [{ role: 'USE', principalId: USER_BOB_ID }] })],
+    ['POST', `/api/v2/admin/markings/${MARKING_INTERNAL_ID}/roleAssignments/remove`, 'RemoveMarkingRoleAssignmentsPermissionDenied', { markingId: MARKING_INTERNAL_ID }, JSON.stringify({ roleAssignments: [{ role: 'USE', principalId: USER_BOB_ID }] })],
+  ] as const) {
+    const res = await call(adminReadOnly, path, {
+      method,
+      headers: body ? { 'content-type': 'application/json' } : {},
+      body,
+    });
+    assert.equal(res.status, 403, `${method} ${path}`);
+    const payload = await res.json();
+    assert.equal(payload.errorName, expectedError);
+    assert.deepEqual(payload.parameters, expectedParams);
+    assert.match(res.headers.get('www-authenticate') ?? '', /scope="api:admin-write"/);
+  }
+
+  // MarkingMembers.list succeeds with api:admin-write alone
+  const membersWithWrite = await call(adminWriteOnly, `/api/v2/admin/markings/${MARKING_INTERNAL_ID}/markingMembers`);
+  assert.equal(membersWithWrite.status, 200);
+  assert.deepEqual((await membersWithWrite.json()).data, [{ principalType: 'USER', principalId: USER_ALICE_ID }]);
+
+  // 2. OAuth read-scope enforcement
+  for (const [method, path, expectedError, body] of [
+    ['GET', `/api/v2/admin/markingCategories/${CAT_LEVEL_ID}`, 'GetMarkingCategoryPermissionDenied', undefined],
+    ['GET', `/api/v2/admin/markings/${MARKING_HIGH_ID}`, 'GetMarkingPermissionDenied', undefined],
+    ['POST', '/api/v2/admin/markings/canonicalize?preview=true', 'CanonicalizeMarkingsPermissionDenied', JSON.stringify({ markingIds: [MARKING_HIGH_ID] })],
+    ['POST', '/api/v2/admin/markings/flatten?preview=true', 'FlattenMarkingExpressionsPermissionDenied', JSON.stringify({ markingExpressions: [] })],
+    ['POST', '/api/v2/admin/markings/parseClassifications', 'ParseClassificationsPermissionDenied', JSON.stringify({ classificationStrings: ['H'] })],
+    ['GET', `/api/v2/admin/markings/${MARKING_INTERNAL_ID}/roleAssignments`, 'ListMarkingRoleAssignmentsPermissionDenied', undefined],
+  ] as const) {
+    const res = await call(adminWriteOnly, path, {
+      method,
+      headers: body ? { 'content-type': 'application/json' } : {},
+      body,
+    });
+    assert.equal(res.status, 403, `${method} ${path}`);
+    assert.equal((await res.json()).errorName, expectedError);
+    assert.match(res.headers.get('www-authenticate') ?? '', /scope="api:admin-read"/);
+  }
+
+  // 3. Principal ACL enforcement (even with api:admin-read + api:admin-write)
+  const hiddenCategory = await call(limitedFullScope, `/api/v2/admin/markingCategories/${CAT_AUDIENCE_ID}`);
+  assert.equal(hiddenCategory.status, 403);
+  assert.equal((await hiddenCategory.json()).errorName, 'GetMarkingCategoryPermissionDenied');
+
+  const hiddenMarking = await call(limitedFullScope, `/api/v2/admin/markings/${MARKING_RELEASE_A_ID}`);
+  assert.equal(hiddenMarking.status, 403);
+  assert.equal((await hiddenMarking.json()).errorName, 'GetMarkingPermissionDenied');
+
+  const deniedFlatten = await call(limitedFullScope, '/api/v2/admin/markings/flatten?preview=true', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ markingExpressions: [{ and: [{ or: [MARKING_RELEASE_A_ID] }] }] }),
+  });
+  assert.equal(deniedFlatten.status, 403);
+  assert.equal((await deniedFlatten.json()).errorName, 'FlattenMarkingExpressionsPermissionDenied');
+
+  const deniedCanonicalize = await call(limitedFullScope, '/api/v2/admin/markings/canonicalize?preview=true', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ markingIds: [MARKING_HIGH_ID] }),
+  });
+  assert.equal(deniedCanonicalize.status, 403);
+  assert.equal((await deniedCanonicalize.json()).errorName, 'CanonicalizeMarkingsPermissionDenied');
+
+  const deniedParse = await call(limitedFullScope, '/api/v2/admin/markings/parseClassifications', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ classificationStrings: ['H'] }),
+  });
+  assert.equal(deniedParse.status, 403);
+  assert.equal((await deniedParse.json()).errorName, 'ParseClassificationsPermissionDenied');
+
+  const deniedRoles = await call(limitedFullScope, `/api/v2/admin/markings/${MARKING_HIGH_ID}/roleAssignments`);
+  assert.equal(deniedRoles.status, 403);
+  assert.equal((await deniedRoles.json()).errorName, 'ListMarkingRoleAssignmentsPermissionDenied');
+
+  const deniedCreateCat = await call(limitedFullScope, '/api/v2/admin/markingCategories?preview=true', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      name: 'Unauthorized', description: '',
+      initialPermissions: { organizationRids: [ADMIN_ORG_ALPHA], roles: [{ role: 'ADMINISTER', principalId: USER_ALICE_ID }], isPublic: false },
+    }),
+  });
+  assert.equal(deniedCreateCat.status, 403);
+  assert.equal((await deniedCreateCat.json()).errorName, 'CreateMarkingCategoryPermissionDenied');
+
+  // 4. CORS preflight exposes exact per-path methods
+  for (const [path, reqMethod, expectedAllow] of [
+    ['/api/v2/admin/markings', 'POST', 'GET, POST'],
+    [`/api/v2/admin/markings/${MARKING_HIGH_ID}`, 'PUT', 'GET, PUT'],
+    ['/api/v2/admin/markings/canonicalize', 'POST', 'POST'],
+    ['/api/v2/admin/markingCategories', 'POST', 'GET, POST'],
+    [`/api/v2/admin/markingCategories/${CAT_LEVEL_ID}`, 'PUT', 'GET, PUT'],
+  ] as const) {
+    const preflight = await mf.dispatchFetch(base + path, {
+      method: 'OPTIONS',
+      headers: {
+        origin: 'http://localhost:5173',
+        'access-control-request-method': reqMethod,
+        'access-control-request-headers': 'authorization, content-type',
+      },
+    });
+    assert.equal(preflight.status, 204, `OPTIONS ${path}`);
+    assert.equal(preflight.headers.get('access-control-allow-methods'), expectedAllow);
+  }
 
   assert.equal(outboundCalls, 0);
 });

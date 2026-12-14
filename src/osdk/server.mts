@@ -69,6 +69,11 @@ import {
   handleAdminUsersGroupsRequest,
   type AdminDirectoryConfig,
 } from './admin-users-groups.mts';
+import {
+  adminMarkingRoute,
+  adminMarkingsAllowedMethods,
+  handleAdminMarkingsRequest,
+} from './admin-markings.mts';
 import { sdkCatalog, sdkLookup, type StandaloneSdkPackage } from './sdk-packages.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology } from './conjure-links.mts';
 import {
@@ -1960,6 +1965,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const languageModel = options.profile !== 'resident' ? languageModelRoute(pathname) : undefined;
       const adminUsersGroups = options.profile !== 'resident' && adminUsersGroupsStore
         ? adminUsersGroupsRoute(pathname) : undefined;
+      const adminMarkings = options.profile !== 'resident' && adminUsersGroupsStore
+        ? adminMarkingRoute(pathname) : undefined;
       if (!hostAllowed(request, port)) { send(421, { errorCode: 'PERMISSION_DENIED', errorName: 'HostNotAllowed', parameters: {} }); return; }
       if (origin !== undefined && !isAllowedOrigin(origin)) { send(403, { errorCode: 'PERMISSION_DENIED', errorName: 'OriginNotAllowed', parameters: {} }); return; }
       if (request.method === 'OPTIONS') {
@@ -1975,6 +1982,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             : developer ? websiteMethod(developer.kind)
             : languageModel ? 'POST'
             : adminUsersGroups ? adminUsersGroupsAllowedMethods(adminUsersGroups).join(', ')
+            : adminMarkings ? adminMarkingsAllowedMethods(adminMarkings).join(', ')
             : lookup ? 'GET' : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS,
           'access-control-allow-headers': media && url.pathname.startsWith('/api/v2/mediasets/')
             ? CORS_ALLOW_HEADERS + ', Range, If-Range, ReadToken, Token'
@@ -1997,7 +2005,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
       const token = bearer(request);
       const execution = token ? stagedCredentials.get(token) : undefined;
-      if (!tokenMatches(expected, token) && (!execution || origin !== undefined || conjure || lookup || developer || languageModel || adminUsersGroups)) {
+      if (!tokenMatches(expected, token) && (!execution || origin !== undefined || conjure || lookup || developer || languageModel || adminUsersGroups || adminMarkings)) {
         const publicApi = pathname.startsWith('/api/v2/');
         const errorName = publicApi && request.headers.authorization !== undefined
           ? 'Default:Unauthorized' : 'MissingCredentials';
@@ -2052,6 +2060,48 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             ...cors,
           });
           response.end(result.bytes);
+        } else {
+          send(200, result.body as Json);
+        }
+        return;
+      }
+      if (adminMarkings && adminUsersGroupsStore) {
+        const allowedMethods = adminMarkingsAllowedMethods(adminMarkings);
+        if (!allowedMethods.includes(request.method ?? '')) {
+          status = 405;
+          response.writeHead(405, {
+            'content-type': 'application/json',
+            'cache-control': 'no-store',
+            'x-content-type-options': 'nosniff',
+            allow: allowedMethods.join(', '),
+            ...cors,
+          });
+          response.end(JSON.stringify({
+            errorCode: 'METHOD_NOT_ALLOWED',
+            errorName: 'MethodNotAllowed',
+            errorDescription: actionConflictDescription('MethodNotAllowed'),
+            errorInstanceId: randomUUID(),
+            parameters: {},
+          }));
+          return;
+        }
+        const result = await handleAdminMarkingsRequest(adminMarkings, request.method ?? 'GET', url, {
+          contentType: request.headers['content-type'],
+          async body(max) {
+            let size = 0;
+            const chunks: Buffer[] = [];
+            for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+              size += chunk.length;
+              if (size > max) { request.resume(); return null; }
+              chunks.push(chunk);
+            }
+            return Buffer.concat(chunks);
+          },
+        }, adminUsersGroupsStore);
+        if (result.kind === 'empty') {
+          status = 204;
+          response.writeHead(204, { ...cors, 'cache-control': 'no-store' });
+          response.end();
         } else {
           send(200, result.body as Json);
         }

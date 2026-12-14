@@ -96,6 +96,12 @@ export interface AdminReaderConfig {
   writableGroups?: string[];
   profilePictureDeniedUsers?: string[];
   groupMembersDenied?: string[];
+  manageMarkingCategories?: boolean;
+  manageMarkings?: boolean;
+  writableMarkingCategories?: string[];
+  writableMarkings?: string[];
+  markingMembersDenied?: string[];
+  markingRoleAssignmentsDenied?: string[];
 }
 
 export interface AdminDirectoryConfig {
@@ -136,20 +142,20 @@ export type AdminUsersGroupsResult =
   | { kind: 'empty' }
   | { kind: 'binary'; bytes: Uint8Array; contentType: string };
 
-interface InternalUserEntry {
+export interface InternalUserEntry {
   user: AdminUser;
   markings?: string[];
   profilePicture?: { bytes?: Uint8Array; contentType: string; invalid?: boolean };
   revokedCount: number;
 }
 
-interface InternalGroupEntry {
+export interface InternalGroupEntry {
   group: AdminGroup;
   members: Map<string, AdminGroupMember>;
   expirationPolicy?: AdminGroupExpirationPolicy;
 }
 
-interface InternalReader {
+export interface InternalReader {
   currentUserId?: string;
   users: Set<string>;
   markingUsers: Set<string>;
@@ -163,9 +169,20 @@ interface InternalReader {
   writableGroups: Set<string>;
   profilePictureDeniedUsers: Set<string>;
   groupMembersDenied: Set<string>;
+  manageMarkingCategories: boolean;
+  manageMarkings: boolean;
+  writableMarkingCategories: Set<string>;
+  writableMarkings: Set<string>;
+  markingMembersDenied: Set<string>;
+  markingRoleAssignmentsDenied: Set<string>;
 }
 
-interface AdminRuntimeState {
+export interface AdminMarkingRuntimeHook {
+  getUserEffectiveMarkings(userId: string, staticMarkings?: string[]): string[];
+  onPrincipalDeleted(principalType: AdminPrincipalType, principalId: string): void;
+}
+
+export interface AdminRuntimeState {
   revision: string;
   mutationVersion: number;
   nextGroupSeq: number;
@@ -174,6 +191,8 @@ interface AdminRuntimeState {
   users: Map<string, InternalUserEntry>;
   groups: Map<string, InternalGroupEntry>;
   readers: Map<string, InternalReader>;
+  rawMarkingDirectory?: unknown;
+  markingRuntime?: AdminMarkingRuntimeHook;
 }
 
 export interface AdminUsersGroupsStore {
@@ -191,6 +210,13 @@ const RESERVED_GROUP_SEGMENTS = new Set(['getBatch', 'listCurrent', 'search']);
 const ORG_RID_RE = /^ri\.[\w.-]+$/;
 
 const workerStateCache = new Map<string, AdminRuntimeState>();
+let markingRuntimeInitializer: ((state: AdminRuntimeState) => AdminMarkingRuntimeHook | undefined) | undefined;
+
+export function registerMarkingRuntimeInitializer(
+  initializer: (state: AdminRuntimeState) => AdminMarkingRuntimeHook | undefined,
+): void {
+  markingRuntimeInitializer = initializer;
+}
 
 export function adminUsersGroupsRoute(path: string): AdminUsersGroupsRoute | undefined {
   if (path === USERS_PATH) return { kind: 'users.list' };
@@ -460,8 +486,12 @@ function parseGroupEntry(input: unknown): InternalGroupEntry {
   return { group, members, expirationPolicy };
 }
 
-function principalKey(principal: AdminPrincipal): string {
+export function getAdminPrincipalKey(principal: AdminPrincipal): string {
   return JSON.stringify([principal.issuer, principal.subject, principal.clientId]);
+}
+
+function principalKey(principal: AdminPrincipal): string {
+  return getAdminPrincipalKey(principal);
 }
 
 function buildRuntimeState(configInput: unknown, revision: string, requireReaders: boolean): AdminRuntimeState {
@@ -516,6 +546,10 @@ function buildRuntimeState(configInput: unknown, revision: string, requireReader
     const writableGroups = row.writableGroups === undefined ? [] : asStringArray(row.writableGroups);
     const profilePictureDeniedUsers = row.profilePictureDeniedUsers === undefined ? [] : asStringArray(row.profilePictureDeniedUsers);
     const groupMembersDenied = row.groupMembersDenied === undefined ? [] : asStringArray(row.groupMembersDenied);
+    const writableMarkingCategories = row.writableMarkingCategories === undefined ? [] : asStringArray(row.writableMarkingCategories);
+    const writableMarkings = row.writableMarkings === undefined ? [] : asStringArray(row.writableMarkings);
+    const markingMembersDenied = row.markingMembersDenied === undefined ? [] : asStringArray(row.markingMembersDenied);
+    const markingRoleAssignmentsDenied = row.markingRoleAssignmentsDenied === undefined ? [] : asStringArray(row.markingRoleAssignmentsDenied);
     readers.set(key, {
       currentUserId,
       users: new Set(visibleUsers),
@@ -530,6 +564,12 @@ function buildRuntimeState(configInput: unknown, revision: string, requireReader
       writableGroups: new Set(writableGroups),
       profilePictureDeniedUsers: new Set(profilePictureDeniedUsers),
       groupMembersDenied: new Set(groupMembersDenied),
+      manageMarkingCategories: row.manageMarkingCategories === true,
+      manageMarkings: row.manageMarkings === true,
+      writableMarkingCategories: new Set(writableMarkingCategories),
+      writableMarkings: new Set(writableMarkings),
+      markingMembersDenied: new Set(markingMembersDenied),
+      markingRoleAssignmentsDenied: new Set(markingRoleAssignmentsDenied),
     });
   }
 
@@ -559,6 +599,7 @@ function buildRuntimeState(configInput: unknown, revision: string, requireReader
     users,
     groups,
     readers,
+    rawMarkingDirectory: config.markingDirectory,
   };
 }
 
@@ -874,7 +915,16 @@ function wouldCreateGroupCycle(state: AdminRuntimeState, targetGroupId: string, 
   return false;
 }
 
-function collectGroupMembers(
+export function resolveAdminRuntimeState(rawOrStore: unknown): AdminRuntimeState {
+  const isStore = Boolean(
+    rawOrStore && typeof rawOrStore === 'object' && 'state' in (rawOrStore as Record<string, unknown>),
+  );
+  return isStore
+    ? (rawOrStore as AdminUsersGroupsStore).state
+    : loadWorkerRuntimeState(rawOrStore);
+}
+
+export function collectGroupMembers(
   state: AdminRuntimeState,
   groupId: string,
   transitive: boolean,
@@ -911,7 +961,7 @@ function collectGroupMembers(
   );
 }
 
-function collectUserGroupIds(state: AdminRuntimeState, userId: string, transitive: boolean): string[] {
+export function collectUserGroupIds(state: AdminRuntimeState, userId: string, transitive: boolean): string[] {
   const direct: string[] = [];
   for (const [gid, entry] of state.groups) {
     const m = entry.members.get(userId);
@@ -1128,11 +1178,12 @@ export async function handleAdminUsersGroupsRequest(
           throw new StoreError(400, 'INVALID_ARGUMENT', 'UserDeleted', { principalId: entry.user.id });
         }
         entry.user.status = 'DELETED';
-        // Remove deleted user from group memberships.
+        // Remove deleted user from group memberships and marking memberships.
         for (const groupEntry of state.groups.values()) {
           const member = groupEntry.members.get(id);
           if (member && member.principalType === 'USER') groupEntry.members.delete(id);
         }
+        state.markingRuntime?.onPrincipalDeleted('USER', id);
         state.mutationVersion++;
         return { kind: 'empty' };
       }
@@ -1155,7 +1206,23 @@ export async function handleAdminUsersGroupsRequest(
       }
       const entry = state.users.get(id)!;
       requireUserStatus(entry.user, 'ACTIVE');
-      return { kind: 'json', body: { view: [...(entry.markings ?? [])] } };
+      let view: string[];
+      if (state.rawMarkingDirectory !== undefined) {
+        let runtime = state.markingRuntime;
+        if (!runtime && markingRuntimeInitializer) {
+          try {
+            runtime = markingRuntimeInitializer(state);
+          } catch {
+            runtime = undefined;
+          }
+        }
+        view = runtime
+          ? runtime.getUserEffectiveMarkings(id, entry.markings)
+          : [...(entry.markings ?? [])];
+      } else {
+        view = [...(entry.markings ?? [])];
+      }
+      return { kind: 'json', body: { view } };
     }
 
     case 'users.profilePicture': {
@@ -1342,6 +1409,7 @@ export async function handleAdminUsersGroupsRequest(
           r.groups.delete(id);
           r.writableGroups.delete(id);
         }
+        state.markingRuntime?.onPrincipalDeleted('GROUP', id);
         state.mutationVersion++;
         return { kind: 'empty' };
       }
