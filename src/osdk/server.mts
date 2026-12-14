@@ -1,3 +1,4 @@
+import { encryptCipherText, matchCipherEncryption, type CipherAuthority, type CipherPrincipal } from './cipher-encryption.mts';
 import { wirePrimaryKey } from './wire-values.mts';
 import { groupedEdges, pairSides, pairTable, wirePair, type GraphEdit, type GraphPlan, type LinkPair, type PairEdit } from './link-pairs.mts';
 import { Readable } from 'node:stream';
@@ -87,6 +88,8 @@ import {
 type Json = Record<string, any>;
 
 export interface OsdkServerOptions {
+  /** The single full-server bearer represents this principal at the private key holder. */
+  cipherEncryption?: { authority: CipherAuthority; principal: CipherPrincipal };
   /** Opt in to Yataverse SQL function extensions on executeOntology. */
   ontologySqlExtensions?: boolean;
   /** Set managed on an empty Website or Widget Set registration to enable persistent writes with dataDir. */
@@ -881,12 +884,13 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     const objectSetRead = method === 'POST' && parts.length === 4 && parts[0] === 'ontologies'
       && parts[2] === 'objectSets' && ['loadObjects', 'loadObjectsMultipleObjectTypes', 'loadObjectsOrInterfaces',
         'aggregate', 'createTemporary', 'loadLinks'].includes(parts[3]);
+    const cipherEncryption = matchCipherEncryption(url.pathname);
     const timeSeries = matchSeriesRoute(url.pathname);
     const directObjectRead = parts[0] === 'ontologies' && parts[2] === 'objects' && (
       (method === 'GET' && (parts.length === 4 || parts.length === 5
         || (parts[5] === 'links' && (parts.length === 7 || parts.length === 8))))
       || (method === 'POST' && parts.length === 5 && ['search', 'aggregate', 'count', 'loadLinks'].includes(parts[4])));
-    if (branchQuery && !scenarioQuery && !timeSeries && !directObjectRead && !interfaceRead && !objectSetRead && !metadataOrQueryBranch && !asyncAction && !keyedMain) {
+    if (branchQuery && !scenarioQuery && !cipherEncryption && !timeSeries && !directObjectRead && !interfaceRead && !objectSetRead && !metadataOrQueryBranch && !asyncAction && !keyedMain) {
       throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'branch' });
     }
 
@@ -1344,6 +1348,16 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         body, scope, now: Date.now, store: snapshotPages,
         materialize: () => ({ result: load(true) as Json & { data: Json[] }, cids: [] }),
       })];
+    }
+    if (cipherEncryption && a !== undefined) {
+      if (!post) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+      if (execution || scenario || options.profile === 'resident') throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
+      typeIn(view, store, a);
+      const body = await readJson(request, false, 128 * 1024);
+      refreshScope();
+      const binding = options.cipherEncryption;
+      return [200, await encryptCipherText(readContext().store, cipherEncryption, url, body,
+        binding?.authority, binding?.principal, model.rid, branchQuery && branchQuery !== 'master' ? branchQuery : 'main')];
     }
     if (collection === 'objects' && a !== undefined) {
       const type = typeIn(view, store, a);

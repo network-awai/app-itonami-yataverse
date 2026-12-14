@@ -3,6 +3,7 @@ import { actionConflictDescription, actionKeyFor, ActionKeys, type ActionClaim }
 import { runKeyedAction } from './foundry-keyed-action.mts';
 import { actionRequest } from '../../src/osdk/actions.mts';
 import { invalidMediaReadToken, mediaReadTokens } from './foundry-media-read-token.mts';
+import { encryptCipherText, matchCipherEncryption } from '../../src/osdk/cipher-encryption.mts';
 import { CIPHER_TEXT_ROUTE, decryptCipherText } from './foundry-cipher-text.mts';
 import { isPublicMediaReference, referencedMediaItem, type PublicMediaReference } from '../../src/osdk/media-references.mts';
 import { MEDIA_UPLOAD_ROUTE, mediaNotFound, mediaReferenceKey, rowMediaReferences, validateStagedMedia, visibleMediaReference, workerMediaUploads } from './foundry-media-uploads.mts';
@@ -337,7 +338,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const attachment = !attachmentUpload && ATTACHMENT_ROUTE.exec(url.pathname);
   const attachmentProperty = ATTACHMENT_PROPERTY_ROUTE.exec(url.pathname);
   const mediaProperty = MEDIA_PROPERTY_ROUTE.exec(url.pathname);
-  const cipherText = CIPHER_TEXT_ROUTE.exec(url.pathname);
+  const cipherEncryption = matchCipherEncryption(url.pathname);
+  const cipherText = cipherEncryption ?? CIPHER_TEXT_ROUTE.exec(url.pathname);
   const mediaItem = MEDIA_ITEM_ROUTE.exec(url.pathname);
   const mediaUpload = url.pathname === MEDIA_UPLOAD_ROUTE;
   const mediaTransform = mediaTransformRoute(url.pathname);
@@ -378,7 +380,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   if (url.pathname !== FOUNDRY_ONTOLOGIES && !lms && !adminRoute && !studio && !conjure && !sdk && !developer && !stream && !publicationRoute && !isSqlRoute && !datasetRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !cipherText && !mediaUpload && !mediaTransform && !timeSeries && !metadata && !fullOntology && !ontologyValue && !interfaceRead && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !agentVersion && !agentSession && !action && !actionMetadata) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
-  const method = lms || datasetSchemaBatch || selectiveMetadata || batchLinks || objectBatch || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || startTransform || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
+  const method = cipherEncryption || lms || datasetSchemaBatch || selectiveMetadata || batchLinks || objectBatch || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || startTransform || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
   const methods = developer ? [websiteMethod(developer.kind)] : studio ? [studio.method] : mediaUpload ? ['PUT'] : publicationRoute ? ['GET', 'PUT']
     : datasetSchemaPut ? ['PUT']
     : datasetClose || datasetUpload ? ['POST']
@@ -1072,6 +1074,16 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   }
   if (cipherText) {
     try {
+      if (cipherEncryption) {
+        if (androidOntology || staged || scenarioRid !== null) return error(404, 'NOT_FOUND', 'RouteNotFound');
+        const query = carReadQuery(url);
+        const body = await readBoundedJson(request, readCapped, 128 * 1024).catch(() => null);
+        const scope = await publishedCarScope(env, query.branch, loadSnapshot, ontology);
+        const { context: { store } } = carView(ontology, scope);
+        return reply(await encryptCipherText(store, cipherEncryption, url, body, env.FOUNDRY_CIPHER_AUTHORITY,
+          { ...snapshotReader, issuer: String(claims.iss) }, ontology.rid, scope.branchName ?? 'main',
+          request.signal, scope.snapshot.accessViewRevision !== undefined));
+      }
       const query = carReadQuery(url);
       if (!supportsReadQuery(query.url)) return unsupportedQuery();
       const scope = await publishedCarScope(env, query.branch, loadSnapshot, ontology);

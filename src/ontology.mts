@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
-import { cipherChannel } from './osdk/cipher-text.mts';
+import { cipherChannel, validCipherChannel } from './osdk/cipher-text.mts';
 // Pure IPLD / DAG-CBOR ontology snapshot store, vocabulary/provenance registry,
 // fail-closed JSON-LD/RDF quad ingestion, and relational projection.
 //
@@ -233,6 +233,15 @@ function normalizeObjectType(raw) {
       bad('invalid-title-property', id);
     }
     Object.assign(out, { titleProperty });
+  }
+  if (raw.defaultCipherChannelRids !== undefined) {
+    const channels = raw.defaultCipherChannelRids;
+    if (!channels || typeof channels !== 'object' || Array.isArray(channels)) bad('invalid-cipher-channels', id);
+    for (const [name, channel] of Object.entries(channels)) {
+      if (!Object.hasOwn(attrs, name) || key.includes(name) || parseOntologyType(attrs[name]).type !== 'cipherText'
+          || !validCipherChannel(channel)) bad('invalid-cipher-channel', id + '.' + name);
+    }
+    Object.assign(out, { defaultCipherChannelRids: channels });
   }
   if (raw.propertyModifiers !== undefined) {
     const configs = raw.propertyModifiers;

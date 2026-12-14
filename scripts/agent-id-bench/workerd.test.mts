@@ -29,6 +29,7 @@ import { assertObjectRefresh, objectIds } from '../../test/foundry/object-refres
 import { assertUnsupportedSubscription } from '../../test/foundry/subscription-traversal.mts';
 import { watchLinks } from '../../test/foundry/watch-links.mts';
 import { branchClientArgs } from '../../src/osdk/branch-transport.mts';
+import { checkCipherEncryption, defaultChannel, encryptionCalls, plaintext as cipherInput } from '../../test/foundry/cipher-encryption.mts';
 import { checkGeotemporal, observations } from '../../test/foundry/geotemporal.mts';
 import { loadGeotemporalSeriesEntries } from 'osdk-ontologies-293/v2/GeotemporalSeriesProperty';
 import { assignFile, checkAssignedFile, checkAssignedUploads } from '../../test/foundry/attachment-rid.mts';
@@ -7984,7 +7985,8 @@ test('official OSDK decrypts CipherText through the licensed key holder and resp
   const lab = await encrypt('branch secret', 'é/read', 'lab');
   const input = {
     id: 'ciphertext-fixture',
-    objectTypes: [{ id: object.apiName, key: ['id'], attributes: { id: 'string', label: 'string', secure: 'cipherText' } }],
+    objectTypes: [{ id: object.apiName, key: ['id'], attributes: { id: 'string', label: 'string', secure: 'cipherText' },
+      defaultCipherChannelRids: { secure: defaultChannel } }],
     connectors: [{ id: 'rows', objectType: object.apiName }],
     facts: [
       { connectorId: 'rows', id: 'é/read', label: 'ordinary text', secure: main },
@@ -8021,6 +8023,15 @@ test('official OSDK decrypts CipherText through the licensed key holder and resp
   let redirectResponse = false;
   const { mf } = await start(bindings, b2, undefined, false, undefined, {
     FOUNDRY_CIPHER_AUTHORITY: async request => {
+      if (request.url === 'https://cipher-authority.invalid/v1/encrypt') {
+        assert.equal(request.headers.get('authorization'), null);
+        const body = await request.json();
+        if (body.subject !== carReader.subject || body.clientId !== carReader.clientId || body.ontologyRid !== ontology
+            || body.objectType !== object.apiName || body.property !== 'secure' || body.issuer !== 'https://auth.awai.network'
+            || ![channelRid, defaultChannel].includes(body.channelRid)) return Response.json({ internal: 'denied' }, { status: 403 });
+        return Response.json({ ciphertext: await encrypt(body.plaintext, body.primaryKey ?? 'default', body.branch, body.channelRid),
+          internal: 'holder metadata' });
+      }
       assert.equal(request.url, 'https://cipher-authority.invalid/v1/decrypt');
       assert.equal(request.method, 'POST');
       assert.equal(request.headers.get('authorization'), null);
@@ -8098,6 +8109,21 @@ test('official OSDK decrypts CipherText through the licensed key holder and resp
   const callsBeforeRedirect = calls.length;
   assert.equal((await raw(token)).status, 503);
   assert.equal(calls.length, callsBeforeRedirect + 1);
+  redirectResponse = false;
+  const platformCipher = (bearer: string) => createPlatformClient(origin, async () => bearer, undefined,
+    (input, init) => mf.dispatchFetch(input, init));
+  const firstCipher = await checkCipherEncryption(platformCipher(token), ontology, object.apiName, channelRid);
+  const opened = await compactDecrypt(firstCipher.split('::')[2], key);
+  assert.equal(utf8.decode(opened.plaintext), cipherInput);
+  assert.equal(opened.protectedHeader.id, 'é/read');
+  const cipherFor = (bearer: string) => encryptionCalls(platformCipher(bearer), ontology, object.apiName);
+  const labResult = await cipherFor(token).value('é/read', 'PREFER_DEFAULT', 'lab');
+  assert.equal((await compactDecrypt(labResult.ciphertext.split('::')[2], key)).protectedHeader.branch, 'lab');
+  await assert.rejects(cipherFor(denied).byType(), { statusCode: 403, errorName: 'UnauthorizedCipherOperation' });
+  await assert.rejects(cipherFor(masked).value(), { statusCode: 404 });
+  await assert.rejects(cipherFor(missingScope).value(), { statusCode: 403 });
+  await assert.rejects(cipherFor(token).value('other-channel'), { statusCode: 403, errorName: 'UnauthorizedCipherOperation' });
+  assert.equal(await row.secure.decrypt(), 'main secret 復号');
   const unbound = await start(bindings, b2);
   try {
     const response = await unbound.mf.dispatchFetch(origin + '/api/v2/ontologies/' + ontology + '/objects/'

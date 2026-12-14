@@ -26,6 +26,7 @@ export interface StructFieldModel {
 }
 
 export interface PropertyModel {
+  defaultCipherChannelRid?: string;
   dataType: WireDataType;
   displayName?: string;
   description?: string;

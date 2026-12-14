@@ -13,6 +13,7 @@ export type SnapshotRegistry = {
     id: string; name: string; key: string[]; titleProperty?: string;
     attributes?: Record<string, string>; derivedProperties?: Record<string, unknown>;
     propertyModifiers?: Record<string, PropertyModifiers>;
+    defaultCipherChannelRids?: Record<string, string>;
     sharedPropertyTypeMapping?: Record<string, string>;
     implements?: string[]; propertyMapping?: Record<string, Record<string, string>>;
     linkMapping?: Record<string, Record<string, string[]>>;
@@ -48,7 +49,9 @@ export function carObjectSetSchema(ontology: Identity, registry: SnapshotRegistr
     const properties = Object.fromEntries(entries.map(([key, declared]) => {
       const dataType = parseOntologyType(declared);
       const config = type.propertyModifiers && Object.hasOwn(type.propertyModifiers, key) ? type.propertyModifiers[key] : undefined;
-      return [key, { dataType: config === undefined ? dataType : withModifiers(dataType, config) }];
+      const channels = type.defaultCipherChannelRids;
+      return [key, { dataType: config === undefined ? dataType : withModifiers(dataType, config),
+        ...(channels && Object.hasOwn(channels, key) && { defaultCipherChannelRid: channels[key] }) }];
     }));
     return [[type.id, {
       ...(type.sharedPropertyTypeMapping ? { sharedPropertyTypeMapping: type.sharedPropertyTypeMapping } : {}),
