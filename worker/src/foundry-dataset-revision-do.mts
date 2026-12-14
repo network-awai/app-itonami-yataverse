@@ -1,5 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Transaction } from '@osdk/foundry.datasets';
+import {
+  mergeDatasetOpsMetadata, validateDatasetOpsMetadata,
+  type DatasetOpsMetadata,
+} from '../../src/foundry-dataset-ops.mts';
 import type { FoundryViewBackingDatasetWire, FoundryViewPrimaryKeyWire } from '../../src/foundry-dataset-views.mts';
 
 type Open = Omit<Transaction, 'status' | 'closedTime'> & { status: 'OPEN' };
@@ -53,6 +57,7 @@ const transactionKey = (rid: string) => 'transaction/' + rid;
 const openKey = (branch: string) => 'open/' + branch;
 const headKey = (branch: string) => 'head/' + branch;
 const publishedKey = (rid: string) => 'published/' + rid;
+const opsMetadataKey = 'ops/metadata';
 const closeTime = (record: DatasetTransactionRecord, now: string) =>
   now < record.transaction.createdTime ? record.transaction.createdTime : now;
 
@@ -171,18 +176,35 @@ export class FoundryDatasetRevision extends DurableObject {
     transactions: PublishedDatasetTransaction[];
     branches: ManagedBranchRecord[];
     deletedBranches: string[];
+    ops: DatasetOpsMetadata | null;
   }> {
     return this.ctx.storage.transaction(async txn => {
       const heads = await txn.list<string>({ prefix: 'head/' });
       const transactions = await txn.list<PublishedDatasetTransaction>({ prefix: 'published/' });
       const branches = await txn.list<ManagedBranchRecord>({ prefix: 'branch/' });
       const deleted = await txn.list<boolean>({ prefix: 'deletedBranch/' });
+      const ops = (await txn.get<DatasetOpsMetadata>(opsMetadataKey)) ?? null;
       return {
         heads: [...heads].map(([key, rid]) => [key.slice(5), rid]),
         transactions: [...transactions.values()],
         branches: [...branches.values()],
         deletedBranches: [...deleted.keys()].map(key => key.slice('deletedBranch/'.length)),
+        ops,
       };
+    });
+  }
+
+  async getOpsMetadata(): Promise<DatasetOpsMetadata | null> {
+    return (await this.ctx.storage.get<DatasetOpsMetadata>(opsMetadataKey)) ?? null;
+  }
+
+  async putOpsMetadata(ops: DatasetOpsMetadata, defaultBranch = 'master'): Promise<'stored'> {
+    const validated = validateDatasetOpsMetadata(ops, defaultBranch);
+    return this.ctx.storage.transaction(async txn => {
+      const existing = await txn.get<DatasetOpsMetadata>(opsMetadataKey);
+      const merged = mergeDatasetOpsMetadata(existing, validated);
+      if (merged) await txn.put(opsMetadataKey, merged);
+      return 'stored' as const;
     });
   }
 

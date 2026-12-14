@@ -54,6 +54,7 @@ import { Branches, Datasets, Files, Transactions, Views } from '@osdk/foundry.da
 import { assertDatasetsCoreClients } from '../../test/foundry/datasets-core.mts';
 import { assertDatasetsViewsClients } from '../../test/foundry/datasets-views.mts';
 import { assertDatasetsSchemaReadsClients } from '../../test/foundry/datasets-schema-reads.mts';
+import { assertDatasetsOpsHealthClients } from '../../test/foundry/datasets-ops-health.mts';
 import {
   ASYNC_SQL_LAB_BRANCH,
   ASYNC_SQL_MEASUREMENT_ROWS,
@@ -951,6 +952,203 @@ test('Datasets v2 Schema/Table/History (6 ops) contract matches across three off
   t.after(() => mf.dispose());
   await assertDatasetsSchemaReadsClients(t, 'https://yataverse.com', token,
     (input, init) => mf.dispatchFetch(input, init));
+});
+
+test('Datasets v2 Ops/Health (6 ops) contract matches across three official TypeScript clients on workerd', { timeout: 30000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.44443333-2222-1111-0000-999988887777';
+  const b2 = fakeB2();
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const token = await new SignJWT({
+    scope: 'api:datasets-read api:datasets-write api:orchestration-read api:data-health-read',
+    client_id: 'datasets-ops-health-parity',
+  })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'datasets-ops-health-parity' })
+    .setIssuer('https://auth.awai.network')
+    .setAudience('https://yataverse.com')
+    .setSubject('datasets-ops-health-parity-user')
+    .setIssuedAt()
+    .setExpirationTime('5m')
+    .sign(privateKey);
+  const { mf } = await start({
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_DATASET_TRANSACTION_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'datasets-ops-health-parity' }] }),
+  }, b2);
+  t.after(() => mf.dispose());
+  await assertDatasetsOpsHealthClients(
+    t,
+    'https://yataverse.com',
+    token,
+    (input, init) => mf.dispatchFetch(input, init),
+    async (datasetRid, ops) => {
+      const ns = await mf.getDurableObjectNamespace('FOUNDRY_DATASET_REVISIONS') as unknown as {
+        getByName(name: string): { putOpsMetadata(data: unknown): Promise<'stored'> };
+      };
+      await ns.getByName(JSON.stringify([ontology, datasetRid])).putOpsMetadata(ops);
+    },
+  );
+});
+
+test('Datasets v2 Ops/Health enforce OAuth scopes, browser CORS, isolation and restart persistence on workerd', { timeout: 30000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.33332222-1111-0000-9999-888877776666';
+  const folder = 'ri.compass.main.folder.cccccccc-dddd-eeee-ffff-000000000001';
+  const b2 = fakeB2();
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (subject: string, scope: string, clientId = 'ops-health-cli') =>
+    new SignJWT({ scope, client_id: clientId })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'ops-health-sec' })
+      .setIssuer('https://auth.awai.network')
+      .setAudience('https://yataverse.com')
+      .setSubject(subject)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+  const bindings = {
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_DATASET_TRANSACTION_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'ops-health-sec' }] }),
+  };
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'datasets-ops-restart-'));
+  let running: Awaited<ReturnType<typeof start>> | undefined;
+  t.after(async () => {
+    await running?.mf.dispose();
+    await rm(directory, { recursive: true, force: true });
+  });
+  running = await start(bindings, b2, directory);
+  const client = (jwt: string) => createPlatformClient('https://yataverse.com', async () => jwt, undefined,
+    (input, init) => running!.mf.dispatchFetch(input, init));
+
+  const fullScope = 'api:datasets-read api:datasets-write api:orchestration-read api:data-health-read';
+  const ownerToken = await issue('ops-owner-a', fullScope);
+  const datasetsOnlyToken = await issue('ops-owner-a', 'api:datasets-read');
+  const orchestrationOnlyToken = await issue('ops-owner-a', 'api:orchestration-read');
+  const ontologyOnlyToken = await issue('ops-owner-a', 'api:ontologies-read');
+  const otherUserToken = await issue('ops-owner-b', fullScope);
+
+  const ownerSdk = client(ownerToken);
+  const datasetsOnlySdk = client(datasetsOnlyToken);
+  const orchestrationOnlySdk = client(orchestrationOnlyToken);
+  const ontologyOnlySdk = client(ontologyOnlyToken);
+  const otherUserSdk = client(otherUserToken);
+
+  const ds = await Datasets.create(ownerSdk, { name: 'persisted-ops-ds', parentFolderRid: folder });
+  const txOpen = await Transactions.create(ownerSdk, ds.rid, { transactionType: 'SNAPSHOT' });
+  const tx = await Transactions.commit(ownerSdk, ds.rid, txOpen.rid);
+
+  const schedRid = 'ri.scheduler.main.schedule.11111111-1111-1111-1111-111111111111';
+  const buildRid = 'ri.foundry.main.build.11111111-1111-1111-1111-111111111111';
+  const jobRid = 'ri.foundry.main.job.11111111-1111-1111-1111-111111111111';
+  const check = {
+    rid: 'ri.data-health.main.check.11111111-1111-1111-1111-111111111111',
+    groups: [] as string[],
+    config: {
+      type: 'buildStatus' as const,
+      subject: { datasetRid: ds.rid, branchId: 'master' },
+      statusCheckConfig: { severity: 'CRITICAL' as const },
+    },
+  };
+  const report = {
+    rid: 'ri.data-health.main.check-report.11111111-1111-1111-1111-111111111111',
+    check,
+    result: { status: 'PASSED' as const, message: 'OK' },
+    createdTime: '2026-12-10T00:00:00Z',
+  };
+
+  const ns = await running.mf.getDurableObjectNamespace('FOUNDRY_DATASET_REVISIONS') as unknown as {
+    getByName(name: string): { putOpsMetadata(data: unknown): Promise<'stored'> };
+  };
+  await ns.getByName(JSON.stringify([ontology, ds.rid])).putOpsMetadata({
+    schedules: [{ scheduleRid: schedRid, branchName: 'master' }],
+    jobs: [{
+      jobRid,
+      buildRid,
+      branchName: 'master',
+      transactionRid: tx.rid,
+      submittedTime: '2026-12-10T00:00:00Z',
+      startedTime: '2026-12-10T00:00:05Z',
+      finishedTime: '2026-12-10T00:01:00Z',
+    }],
+    healthChecks: [{ check, branchName: 'master', latestReport: report }],
+  });
+
+  // OAuth scope enforcement across all 6 endpoints
+  await assert.rejects(
+    Datasets.getSchedules(datasetsOnlySdk, ds.rid),
+    { statusCode: 403, errorName: 'GetDatasetSchedulesPermissionDenied', parameters: { datasetRid: ds.rid } },
+  );
+  await assert.rejects(
+    Datasets.getSchedules(orchestrationOnlySdk, ds.rid),
+    { statusCode: 403, errorName: 'GetDatasetSchedulesPermissionDenied', parameters: { datasetRid: ds.rid } },
+  );
+  await assert.rejects(
+    Transactions.build(datasetsOnlySdk, ds.rid, tx.rid, { preview: true }),
+    { statusCode: 403, errorName: 'BuildTransactionPermissionDenied', parameters: { datasetRid: ds.rid, transactionRid: tx.rid } },
+  );
+  await assert.rejects(
+    Datasets.jobs(ontologyOnlySdk, ds.rid, { orderBy: [] }, { preview: true }),
+    { statusCode: 403, errorName: 'GetDatasetJobsPermissionDenied', parameters: { datasetRid: ds.rid } },
+  );
+  await assert.rejects(
+    Transactions.job(ontologyOnlySdk, ds.rid, tx.rid, { preview: true }),
+    { statusCode: 403, errorName: 'JobTransactionPermissionDenied', parameters: { datasetRid: ds.rid, transactionRid: tx.rid } },
+  );
+  await assert.rejects(
+    Datasets.getHealthChecks(datasetsOnlySdk, ds.rid, { preview: true }),
+    { statusCode: 403, errorName: 'GetDatasetHealthChecksPermissionDenied', parameters: { datasetRid: ds.rid } },
+  );
+  await assert.rejects(
+    Datasets.getHealthCheckReports(datasetsOnlySdk, ds.rid, { preview: true }),
+    { statusCode: 403, errorName: 'GetDatasetHealthCheckReportsPermissionDenied', parameters: { datasetRid: ds.rid } },
+  );
+
+  // Verify WWW-Authenticate scope challenge on dual-scope endpoints
+  const schedDenied = await running.mf.dispatchFetch(`https://yataverse.com/api/v2/datasets/${ds.rid}/getSchedules`, {
+    headers: { authorization: 'Bearer ' + datasetsOnlyToken },
+  });
+  assert.equal(schedDenied.status, 403);
+  assert.match(schedDenied.headers.get('www-authenticate') ?? '', /scope="api:orchestration-read api:datasets-read"/);
+
+  const healthDenied = await running.mf.dispatchFetch(`https://yataverse.com/api/v2/datasets/${ds.rid}/getHealthChecks?preview=true`, {
+    headers: { authorization: 'Bearer ' + datasetsOnlyToken },
+  });
+  assert.equal(healthDenied.status, 403);
+  assert.match(healthDenied.headers.get('www-authenticate') ?? '', /scope="api:data-health-read api:datasets-read"/);
+
+  // Browser origin checks: disallowed origin rejected, allowed origin succeeds on read/query POST /jobs
+  const evilOrigin = await running.mf.dispatchFetch(`https://yataverse.com/api/v2/datasets/${ds.rid}/getSchedules`, {
+    headers: { origin: 'https://evil.example', authorization: 'Bearer ' + ownerToken },
+  });
+  assert.equal(evilOrigin.status, 403);
+  assert.equal((await evilOrigin.json()).errorName, 'BrowserOriginNotAllowed');
+
+  const allowedBrowserJobs = await running.mf.dispatchFetch(`https://yataverse.com/api/v2/datasets/${ds.rid}/jobs?preview=true`, {
+    method: 'POST',
+    headers: { origin: 'http://localhost:5173', authorization: 'Bearer ' + ownerToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ orderBy: [] }),
+  });
+  assert.equal(allowedBrowserJobs.status, 200);
+  assert.equal(allowedBrowserJobs.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+  assert.deepEqual(await allowedBrowserJobs.json(), { data: [{ jobRid }] });
+
+  // Cross-user isolation: another user with full scopes cannot read owner's dataset ops/health (404)
+  await assert.rejects(Datasets.getSchedules(otherUserSdk, ds.rid), { statusCode: 404, errorName: 'DatasetNotFound' });
+  await assert.rejects(Datasets.jobs(otherUserSdk, ds.rid, { orderBy: [] }, { preview: true }), { statusCode: 404, errorName: 'DatasetNotFound' });
+  await assert.rejects(Transactions.build(otherUserSdk, ds.rid, tx.rid, { preview: true }), { statusCode: 404, errorName: 'DatasetNotFound' });
+  await assert.rejects(Transactions.job(otherUserSdk, ds.rid, tx.rid, { preview: true }), { statusCode: 404, errorName: 'DatasetNotFound' });
+  await assert.rejects(Datasets.getHealthChecks(otherUserSdk, ds.rid, { preview: true }), { statusCode: 404, errorName: 'DatasetNotFound' });
+  await assert.rejects(Datasets.getHealthCheckReports(otherUserSdk, ds.rid, { preview: true }), { statusCode: 404, errorName: 'DatasetNotFound' });
+
+  // Restart Miniflare and verify DO persistence across cold restart
+  await running.mf.dispose();
+  running = undefined;
+  running = await start(bindings, b2, directory);
+
+  assert.deepEqual(await Datasets.getSchedules(ownerSdk, ds.rid), { data: [schedRid] });
+  assert.deepEqual(await Datasets.jobs(ownerSdk, ds.rid, { orderBy: [] }, { preview: true }), { data: [{ jobRid }] });
+  assert.equal(await Transactions.build(ownerSdk, ds.rid, tx.rid, { preview: true }), buildRid);
+  assert.equal(await Transactions.job(ownerSdk, ds.rid, tx.rid, { preview: true }), jobRid);
+  assert.deepEqual(await Datasets.getHealthChecks(ownerSdk, ds.rid, { preview: true }), { data: [check.rid] });
+  assert.deepEqual(await Datasets.getHealthCheckReports(ownerSdk, ds.rid, { preview: true }), { data: { [check.rid]: report } });
 });
 
 test('Datasets v2 Views enforce OAuth scopes, browser block, isolation and restart persistence on workerd', { timeout: 30000 }, async t => {

@@ -12,6 +12,13 @@ import {
 } from './foundry-dataset-schema.mts';
 import type { DatasetTable } from './foundry-dataset-tables.mts';
 import {
+  allowedDatasetOpsMethods, DATASET_OPS_BODY_LIMIT, evaluateDatasetJobs, matchDatasetOpsRoute,
+  mergeDatasetOpsMetadata, parseDatasetPageSize, parseGetDatasetJobsRequest, requireDatasetPreviewMode,
+  selectDatasetHealthCheckReports, selectDatasetHealthChecks, selectDatasetSchedules, selectTransactionBuild,
+  selectTransactionJob, validateDatasetOpsMetadata,
+  type DatasetOpsMetadata, type DatasetOpsRoute,
+} from './foundry-dataset-ops.mts';
+import {
   allowedDatasetViewMethods, DATASET_VIEW_BODY_LIMIT, DEFAULT_VIEW_BRANCH, deduplicateViewBackingDatasets,
   matchDatasetViewRoute, parseAddPrimaryKeyRequest, parseBackingDatasetsMutationRequest, parseCreateViewRequest,
   removeViewBackingDatasets, validateViewPrimaryKeyAgainstSchemas,
@@ -175,6 +182,7 @@ const datasetFilesRoute = /^\/api\/v2\/datasets\/([^/]+)\/files(?:\/([^/]+)(?:\/
 
 export type LocalDatasetRoute =
   | DatasetViewRoute
+  | DatasetOpsRoute
   | { kind: 'dataset.create' }
   | { kind: 'dataset.schemaBatch' }
   | { kind: 'dataset.get'; dataset: string }
@@ -197,6 +205,8 @@ export function matchLocalDatasetRoute(pathname: string): LocalDatasetRoute | un
   if (datasetSchemaBatchRoute.test(pathname)) return { kind: 'dataset.schemaBatch' };
   const view = matchDatasetViewRoute(pathname);
   if (view) return view;
+  const ops = matchDatasetOpsRoute(pathname);
+  if (ops) return ops;
   const branchTxns = datasetBranchTransactionsRoute.exec(pathname);
   if (branchTxns) return { kind: 'branch.transactions', dataset: branchTxns[1], branch: branchTxns[2] };
   const branch = datasetBranchesRoute.exec(pathname);
@@ -238,6 +248,13 @@ export function allowedLocalDatasetMethods(route: LocalDatasetRoute): readonly s
     case 'view.removeBackingDatasets':
     case 'view.addPrimaryKey':
       return allowedDatasetViewMethods(route);
+    case 'dataset.getSchedules':
+    case 'dataset.jobs':
+    case 'transaction.build':
+    case 'transaction.job':
+    case 'dataset.getHealthChecks':
+    case 'dataset.getHealthCheckReports':
+      return allowedDatasetOpsMethods(route);
     case 'dataset.create': return ['POST'];
     case 'dataset.schemaBatch': return ['POST'];
     case 'dataset.get': return ['GET'];
@@ -261,6 +278,7 @@ export function localDatasetJsonBodyLimit(route: LocalDatasetRoute): number {
   switch (route.kind) {
     case 'dataset.schemaBatch': return DATASET_SCHEMA_BATCH_BODY_LIMIT;
     case 'dataset.putSchema': return DATASET_SCHEMA_BODY_LIMIT;
+    case 'dataset.jobs': return DATASET_OPS_BODY_LIMIT;
     case 'view.create':
     case 'view.addBackingDatasets':
     case 'view.replaceBackingDatasets':
@@ -320,6 +338,7 @@ interface LocalDataset {
   openByBranch: Map<string, string>;
   schemas: Map<string, LocalSchemaViewHistory>;
   viewBranches: Map<string, LocalViewBranch>;
+  ops?: DatasetOpsMetadata;
 }
 
 export type LocalDatasetResult =
@@ -337,6 +356,12 @@ export class LocalFoundryDatasets {
 
   constructor(decoders: DatasetFileDecoders = { CSV: decodeCsvDataset }) {
     this.#decoders = decoders;
+  }
+
+  putOpsMetadata(datasetRid: string, ops: DatasetOpsMetadata): void {
+    const dataset = this.#requireDataset(datasetRid);
+    const validated = validateDatasetOpsMetadata(ops, dataset.defaultBranch);
+    dataset.ops = mergeDatasetOpsMetadata(dataset.ops, validated);
   }
 
   #requireDataset(datasetRid: string): LocalDataset {
@@ -726,6 +751,93 @@ export class LocalFoundryDatasets {
             name: dataset.name,
             parentFolderRid: dataset.parentFolderRid,
           } satisfies FoundryDatasetWire,
+        };
+      }
+
+      case 'dataset.getSchedules': {
+        if (!checkDatasetQueryParams(url, ['branchName', 'pageSize', 'pageToken'])) {
+          throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameters');
+        }
+        const datasetRid = decodeDatasetPathSegment(route.dataset);
+        const branchParam = checkDatasetBranchParam(url.searchParams.get('branchName'));
+        const rawSize = parseDatasetPageSize(url);
+        const dataset = this.#requireDataset(datasetRid);
+        const branchName = branchParam ?? dataset.defaultBranch;
+        if (!dataset.branches.has(branchName)) {
+          throw new StoreError(404, 'NOT_FOUND', 'BranchNotFound', { datasetRid: dataset.rid, branchName });
+        }
+        const schedules = selectDatasetSchedules(dataset.ops, branchName, dataset.defaultBranch);
+        return {
+          status: 200,
+          json: page(schedules, rawSize, url.searchParams.get('pageToken'),
+            ['datasetSchedules', dataset.rid, branchName, schedules]),
+        };
+      }
+
+      case 'dataset.jobs': {
+        requireDatasetPreviewMode(url);
+        if (!checkDatasetQueryParams(url, ['branchName', 'pageSize', 'pageToken'])) {
+          throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameters');
+        }
+        const datasetRid = decodeDatasetPathSegment(route.dataset);
+        const branchParam = checkDatasetBranchParam(url.searchParams.get('branchName'));
+        const rawSize = parseDatasetPageSize(url);
+        const parsed = parseGetDatasetJobsRequest(await readJsonBody());
+        const dataset = this.#requireDataset(datasetRid);
+        const branchName = branchParam ?? dataset.defaultBranch;
+        if (!dataset.branches.has(branchName)) {
+          throw new StoreError(404, 'NOT_FOUND', 'BranchNotFound', { datasetRid: dataset.rid, branchName });
+        }
+        const jobs = evaluateDatasetJobs(dataset.ops, branchName, dataset.defaultBranch, parsed);
+        return {
+          status: 200,
+          json: page(jobs, rawSize, url.searchParams.get('pageToken'),
+            ['datasetJobs', dataset.rid, branchName, parsed.normalized, jobs]),
+        };
+      }
+
+      case 'transaction.build':
+      case 'transaction.job': {
+        requireDatasetPreviewMode(url);
+        if (!checkDatasetQueryParams(url)) {
+          throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameters');
+        }
+        const datasetRid = decodeDatasetPathSegment(route.dataset);
+        const transactionRid = decodeDatasetPathSegment(route.transaction);
+        const dataset = this.#requireDataset(datasetRid);
+        const txn = dataset.transactions.get(transactionRid);
+        if (!txn) {
+          throw new StoreError(404, 'NOT_FOUND', 'TransactionNotFound', { datasetRid: dataset.rid, transactionRid });
+        }
+        const resultRid = route.kind === 'transaction.build'
+          ? selectTransactionBuild(dataset.ops, transactionRid)
+          : selectTransactionJob(dataset.ops, transactionRid);
+        if (resultRid === undefined) return { status: 204, body: null };
+        return { status: 200, json: resultRid };
+      }
+
+      case 'dataset.getHealthChecks':
+      case 'dataset.getHealthCheckReports': {
+        requireDatasetPreviewMode(url);
+        if (!checkDatasetQueryParams(url, ['branchName'])) {
+          throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameters');
+        }
+        const datasetRid = decodeDatasetPathSegment(route.dataset);
+        const branchParam = checkDatasetBranchParam(url.searchParams.get('branchName'));
+        const dataset = this.#requireDataset(datasetRid);
+        const branchName = branchParam ?? dataset.defaultBranch;
+        if (!dataset.branches.has(branchName)) {
+          throw new StoreError(404, 'NOT_FOUND', 'BranchNotFound', { datasetRid: dataset.rid, branchName });
+        }
+        if (route.kind === 'dataset.getHealthChecks') {
+          return {
+            status: 200,
+            json: { data: selectDatasetHealthChecks(dataset.ops, branchName, dataset.defaultBranch) },
+          };
+        }
+        return {
+          status: 200,
+          json: { data: selectDatasetHealthCheckReports(dataset.ops, branchName, dataset.defaultBranch) },
         };
       }
 

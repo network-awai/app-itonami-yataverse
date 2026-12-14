@@ -184,6 +184,7 @@ export interface OsdkServer {
   url: string;
   port: number;
   stores: Map<string, OntologyStore>;
+  datasets?: LocalFoundryDatasets;
   close(): Promise<void>;
 }
 
@@ -2283,5 +2284,5 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       scenarios.close();
     }
   };
-  return { url: `http://${LOOPBACK}:${port}/`, port, stores, close: () => closed ??= close() };
+  return { url: `http://${LOOPBACK}:${port}/`, port, stores, datasets, close: () => closed ??= close() };
 }

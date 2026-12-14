@@ -83,6 +83,11 @@ import { DATASETS_WRITE_SCOPE, datasetCloseRoute, datasetTransactionWriter, data
 import { datasetTransactionCars } from './foundry-dataset-cars.mts';
 import { datasetPutSchemaRoute, datasetSchemaRegistry, type DatasetSchemaRegistry } from './foundry-dataset-schemas.mts';
 import { handleFoundryDatasetViews } from './foundry-dataset-views.mts';
+import { handleFoundryDatasetOps } from './foundry-dataset-ops.mts';
+import {
+  allowedDatasetOpsMethods, datasetOpsPermissionErrorName, datasetOpsPermissionParameters,
+  datasetOpsRequiredScopes, matchDatasetOpsRoute,
+} from '../../src/foundry-dataset-ops.mts';
 import {
   allowedDatasetViewMethods, isDatasetViewWriteRoute, matchDatasetViewRoute,
 } from '../../src/foundry-dataset-views.mts';
@@ -329,6 +334,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const developer = developerRoute(url.pathname, request.method);
   const datasetCreateRoot = url.pathname === FOUNDRY_DATASETS;
   const datasetViews = matchDatasetViewRoute(url.pathname);
+  const datasetOps = matchDatasetOpsRoute(url.pathname);
   const datasetViewWrite = datasetViews && isDatasetViewWriteRoute(datasetViews) ? datasetViews : undefined;
   const datasetSchemaBatch = url.pathname === DATASET_SCHEMA_BATCH_PATH;
   const datasetSchemaPut = datasetPutSchemaRoute.exec(url.pathname);
@@ -338,12 +344,12 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const datasetUpload = datasetUploadRoute.exec(url.pathname);
   const datasetDelete = request.method === 'DELETE' && datasetFiles?.[2] && !datasetFiles[3] ? datasetFiles : undefined;
   const datasetCreate = request.method === 'POST' && datasetTransactions?.kind === 'dataset' ? datasetTransactions : undefined;
-  const datasetMatch = datasetCreateRoot || datasetViews || datasetSchemaBatch || datasetTransactions || datasetFiles ? undefined : datasetReadRoute.exec(url.pathname);
+  const datasetMatch = datasetCreateRoot || datasetViews || datasetOps || datasetSchemaBatch || datasetTransactions || datasetFiles ? undefined : datasetReadRoute.exec(url.pathname);
   const datasetRead = datasetMatch && (!datasetMatch[3] || datasetMatch[2] === 'branches') ? datasetMatch : undefined;
   const datasetBranchCreate = request.method === 'POST' && datasetRead?.[2] === 'branches' && !datasetRead[3] ? datasetRead : undefined;
   const datasetBranchDelete = request.method === 'DELETE' && datasetRead?.[2] === 'branches' && Boolean(datasetRead[3]) ? datasetRead : undefined;
   const datasetWriting = Boolean(datasetCreateRoot || datasetViewWrite || datasetBranchCreate || datasetBranchDelete || datasetCreate || datasetClose || datasetUpload || datasetDelete || datasetSchemaPut);
-  const datasetRoute = Boolean(datasetCreateRoot || datasetViews || datasetRead || datasetFiles || datasetTransactions || datasetSchemaBatch || datasetClose || datasetUpload || datasetSchemaPut);
+  const datasetRoute = Boolean(datasetCreateRoot || datasetViews || datasetOps || datasetRead || datasetFiles || datasetTransactions || datasetSchemaBatch || datasetClose || datasetUpload || datasetSchemaPut);
   const sqlExecute = url.pathname === `${FOUNDRY_SQL_QUERIES}/execute`;
   const sqlStatus = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getStatus$/.exec(url.pathname);
   const sqlResults = /^\/api\/v2\/sqlQueries\/([a-zA-Z0-9_-]+)\/getResults$/.exec(url.pathname);
@@ -415,6 +421,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const methods = developer ? [websiteMethod(developer.kind)] : studio ? [studio.method] : mediaUpload ? [clearingMedia ? 'DELETE' : propertyUpload || managedMedia ? 'POST' : 'PUT'] : publicationRoute ? ['GET', 'PUT']
     : datasetCreateRoot ? ['POST']
     : datasetViews ? [...allowedDatasetViewMethods(datasetViews)]
+    : datasetOps ? [...allowedDatasetOpsMethods(datasetOps)]
     : datasetRead?.[2] === 'branches' && !datasetRead[3] ? ['GET', 'POST']
     : datasetRead?.[2] === 'branches' && Boolean(datasetRead[3]) ? ['GET', 'DELETE']
     : datasetSchemaPut ? ['PUT']
@@ -502,6 +509,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     : adminRoute ? [ADMIN_READ_SCOPE]
     : studio ? [aipStudioScope(studio)]
     : agentVersion || agentSession ? [agentWrite ? AGENTS_WRITE_SCOPE : AGENTS_READ_SCOPE] : sqlExecuteOntology ? [readScope, ONTOLOGY_SQL_EXECUTE_SCOPE]
+    : datasetOps ? [...datasetOpsRequiredScopes(datasetOps)]
     : [datasetWriting ? DATASETS_WRITE_SCOPE : datasetRoute ? DATASETS_READ_SCOPE : savedSqlScope ?? functionScope ?? (attachmentUpload ? writeScope : mediaCatalog ? MEDIA_SET_READ_SCOPE : mediaItem ? sourceReadScope : readScope)];
   const clientId = typeof claims.client_id === 'string' ? claims.client_id : undefined;
   const requestClient = { issuer: String(claims.iss), clientId };
@@ -589,6 +597,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       : datasetTransactions?.kind === 'branch' ? 'GetBranchTransactionHistoryPermissionDenied'
       : datasetRead?.[2] === 'getSchema' ? 'GetDatasetSchemaPermissionDenied'
       : datasetRead?.[2] === 'readTable' ? 'ReadTableDatasetPermissionDenied'
+      : datasetOps ? datasetOpsPermissionErrorName(datasetOps)
       : streamingQuery?.[2] === 'streamingExecuteEvents' ? 'StreamingExecuteEventsQueryPermissionDenied'
       : streamingQuery ? 'StreamingExecuteQueryPermissionDenied'
       : functionRoute?.kind === 'execute' ? 'ExecuteQueryPermissionDenied'
@@ -611,6 +620,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       'www-authenticate': `Bearer error="insufficient_scope", scope="${oauthScopes.join(' ')}"`,
     }, streamingQuery ? { queryApiName: streamingQuery[1] } : executingFunction && functionRoute.apiName ? { queryApiName: functionRoute.apiName }
       : functionExecution ? { executionId: functionExecution.id } : datasetWriting ? writeParameters
+      : datasetOps ? datasetOpsPermissionParameters(datasetOps)
       : datasetRead ? { datasetRid: datasetRead[1] } : datasetTransactions ? datasetHistoryPermissionParameters(datasetTransactions)
       : datasetFiles?.[3] ? fileContentPermissionParameters(datasetFiles)
       : agentSession && agentSession.kind !== 'create' ? { agentSessionId: agentSession.id } : undefined);
@@ -952,6 +962,11 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       if (datasetViews) {
         return await handleFoundryDatasetViews(
           datasetViews, request, url, snapshotReader, resolver(), transactions, readCapped, now, schemas,
+        );
+      }
+      if (datasetOps) {
+        return await handleFoundryDatasetOps(
+          datasetOps, request, url, snapshotReader, resolver(), readCapped, transactions.get,
         );
       }
       if (datasetFiles) return await readFoundryDatasetFiles(datasetFiles, url, snapshotReader, resolver());

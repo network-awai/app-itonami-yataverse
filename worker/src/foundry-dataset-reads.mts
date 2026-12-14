@@ -72,7 +72,7 @@ export async function* visibleBranches(resolver: DatasetResolver, resource: Data
   }
 }
 
-async function visibleTransaction(resolver: DatasetResolver, resource: DatasetResource, rid: string) {
+export async function visibleTransaction(resolver: DatasetResolver, resource: DatasetResource, rid: string) {
   const pin = resource.transactions.get(rid);
   if (!pin?.metadata) return undefined;
   const selected = await resolver.read(resource, pin.branch, rid).catch(failure => denyHidden(failure, true));

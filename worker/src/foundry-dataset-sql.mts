@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import { CODEC_DAG_CBOR, SHA2_256, parseCid } from '../../src/cid.mts';
 import {
+  mergeDatasetOpsMetadata, validateDatasetOpsMetadata,
+  type DatasetOpsMetadata,
+} from '../../src/foundry-dataset-ops.mts';
+import {
   datasetSqlTableKey, isDatasetBranch, isDatasetPath, isDatasetRid, isDatasetTransactionRid, maxDatasetInputs,
   type DatasetSqlReference,
 } from '../../src/foundry-dataset-reference.mts';
@@ -36,6 +40,7 @@ type Resource = {
   isView?: boolean;
   staticBranches: Set<string>;
   branches: Map<string, Head>; transactions: Map<string, Transaction>;
+  ops?: DatasetOpsMetadata;
 };
 type Snapshot = {
   basisCid: string;
@@ -181,10 +186,16 @@ function readCatalog(encoded: unknown, allowEmpty = false): Map<string, Resource
       });
     }
     validateTransactionLineage(transactions);
+    let ops: DatasetOpsMetadata | undefined;
+    if (item.ops !== undefined) {
+      try { ops = validateDatasetOpsMetadata(item.ops, defaultBranch); }
+      catch { throw invalidCatalog(); }
+    }
     const resource: Resource = {
       rid: item.rid, path: item.path, parentFolderRid, defaultBranch,
       readers: readIdentities(item.readers), writers: readIdentities(item.writers),
       staticBranches: new Set(branches.keys()), branches, transactions,
+      ...(ops !== undefined ? { ops } : {}),
     };
     catalog.set(item.rid, resource);
     catalog.set(item.path, resource);
@@ -194,7 +205,8 @@ function readCatalog(encoded: unknown, allowEmpty = false): Map<string, Resource
 
 function overlayPublication(resource: Resource, published: Awaited<ReturnType<ManagedDatasets['published']>>): Resource {
   if (!published.transactions.length && !published.heads.length
-      && !published.branches.length && !published.deletedBranches.length) return resource;
+      && !published.branches.length && !published.deletedBranches.length
+      && !published.ops) return resource;
   const branches = new Map(resource.branches);
   const transactions = new Map(resource.transactions);
   for (const deleted of published.deletedBranches) branches.delete(deleted);
@@ -228,7 +240,8 @@ function overlayPublication(resource: Resource, published: Awaited<ReturnType<Ma
     if (!transaction?.managed || transaction.branch !== name) throw invalidCatalog();
     branches.set(name, { ...transaction, transactionRid: rid });
   }
-  return { ...resource, branches, transactions };
+  const ops = mergeDatasetOpsMetadata(resource.ops, published.ops ?? undefined);
+  return { ...resource, branches, transactions, ...(ops !== undefined ? { ops } : {}) };
 }
 
 export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Load, managed?: ManagedDatasets, fileTable?: FileTable) {
