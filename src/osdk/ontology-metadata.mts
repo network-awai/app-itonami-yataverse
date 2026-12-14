@@ -153,6 +153,7 @@ export function ontologyFullMetadata(
     objects?: Record<string, ReturnType<typeof fullMetadata>>;
     actions?: Record<string, ActionTypeV2>;
     queries?: Record<string, unknown>;
+    valueTypes?: Record<string, unknown>;
   } = {},
   selection?: MetadataSelection,
 ) {
@@ -194,6 +195,6 @@ export function ontologyFullMetadata(
     queryTypes: extras.queries ?? {},
     interfaceTypes: Object.fromEntries(selectedInterfaces.map(scope => [scope.type.apiName, interfaceMetadata(scope)])),
     sharedPropertyTypes,
-    valueTypes: {},
+    valueTypes: extras.valueTypes ?? {},
   };
 }

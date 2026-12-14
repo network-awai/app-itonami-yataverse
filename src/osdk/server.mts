@@ -10,7 +10,7 @@ import {
   createFunctionExecutions, functionExecutionRoute, parseFunctionResultTimeout, requireFunctionExecutionPreview,
 } from './function-executions.mts';
 import {
-  functionValueTypeRoute, readFunctionValueType, registerFunctionValueTypes, type FunctionValueType,
+  functionValueTypeRoute, ontologyValueTypes, readFunctionValueType, readOntologyValueType, registerFunctionValueTypes, type FunctionValueType,
 } from './function-value-types.mts';
 import { remoteFunctionExecutions } from './remote-function-executions.mts';
 import { functionsQueryRoute, readFunctionsQueryMetadata, requireFunctionsQueryPreview } from './functions-query.mts';
@@ -1213,7 +1213,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const ontology = ontologyV2(model, [model, view.interfaces.map(interfaceMetadata)]);
       if (collection === undefined) return [200, ontology];
       const queries = Object.fromEntries(queryTypeMetadataEntries(queryTypeSources(branchQuery ?? undefined)));
-      return [200, ontologyFullMetadata(ontology, model, view.interfaces, metadataOptions(url), { queries })];
+      const valueTypes = ontologyValueTypes(functionValueTypes, model.rid);
+      return [200, ontologyFullMetadata(ontology, model, view.interfaces, metadataOptions(url), { queries, valueTypes })];
     }
     if (collection === 'outgoingLinkTypes' && a === 'getByRidBatch' && b === undefined) {
       if (!post) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
@@ -1273,8 +1274,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         return [200, requireInterfaceLink(scope, c)];
       }
     }
-    if (collection === 'valueTypes' && get && a === undefined) {
-      return [200, { data: [] }];
+    if (collection === 'valueTypes' && get && b === undefined) {
+      return [200, readOntologyValueType(url, functionValueTypes, model.rid, a)];
     }
     if (queryCatalog) {
       if (method !== queryCatalog.method) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');

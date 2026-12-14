@@ -65,7 +65,7 @@ export function androidListingQuery(url: URL, parts: string[]) {
 export async function readAndroidOntology(
   url: URL,
   { catalog: { model, store }, parts }: NonNullable<ReturnType<typeof androidOntologyPath>>,
-  listing = androidListingQuery(url, parts), materialize = false,
+  listing = androidListingQuery(url, parts), materialize = false, valueTypes?: Record<string, unknown>,
 ): Promise<object> {
   const [collection, typeName, key, links, linkName, linkedKey] = parts;
   const metadataPreview = collection === 'objectTypes' && key === 'fullMetadata' && url.search === '?preview=true';
@@ -90,7 +90,7 @@ export async function readAndroidOntology(
       data: projectSnapshotRows(result.data, row => wireObject(model, type, row, fields, excludeRid), materialize) };
   }
   if (!parts.length) return ontologyV2(model, model);
-  if (fullOntology) return ontologyFullMetadata(ontologyV2(model, model), model, [], metadataOptions(url));
+  if (fullOntology) return ontologyFullMetadata(ontologyV2(model, model), model, [], metadataOptions(url), { valueTypes });
   if (listTypes) {
     const size = url.searchParams.get('pageSize');
     return page(Object.values(model.objectTypes).map(type => objectTypeV2(model, type)),

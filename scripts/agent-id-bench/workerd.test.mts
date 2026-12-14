@@ -58,7 +58,8 @@ import { buildOntologySnapshot, verifyOntologySnapshot } from '../../src/ontolog
 import { decodeArrowIpcStream } from '../../src/ontology-flight-sql.mts';
 import { page } from '../../src/osdk/query.mts';
 import { assertAsyncFunctionsV2, assertFunctionsV2, assertGeneratedQuerySdk, assertOntologyQueryCatalog, assertOntologyQueryVersions, branchRid, deferredName, Execution, globalName, preview, Query, sqlName, sqlPriceFunction } from '../../test/foundry/functions-query-fixture.mts';
-import { assertFunctionValueTypes, ValueType, VersionId } from '../../test/foundry/function-value-types-fixture.mts';
+import { OntologyValueTypes } from 'osdk-ontologies-293';
+import { assertFunctionValueTypes, assertOntologyValueTypes, ValueType, VersionId } from '../../test/foundry/function-value-types-fixture.mts';
 import { previousValueType, valueTypeCatalog, valueTypeRid } from '../../test/foundry/function-value-types-model.mts';
 import { assertGroupedItems, groupedItems } from '../../test/foundry/grouped-items.mts';
 import { fakeB2, start } from './harness.mts';
@@ -2179,6 +2180,9 @@ test('official Platform SDK reads and executes preview Functions v2 through work
   await assert.rejects(Query.get(ontologyReader, globalName, preview), { statusCode: 403 });
   await assertOntologyQueryVersions(ontologyReader, ontology);
   const full = await assertOntologyQueryCatalog(ontologyReader, ontology);
+  await assertOntologyValueTypes(ontologyReader, ontology, full.valueTypes);
+  await assert.rejects(OntologyValueTypes.list(reader, ontology, preview), { statusCode: 403 });
+  await assert.rejects(ValueType.get(ontologyReader, valueTypeRid, preview), { statusCode: 403 });
   const sdk = createClient('https://yataverse.com', ontology,
     () => auth('api:ontologies-read', 'functions-user', 'functions-client'), undefined,
     (input, init) => mf.dispatchFetch(input, init));

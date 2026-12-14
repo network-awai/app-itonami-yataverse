@@ -77,6 +77,81 @@ export function registerFunctionValueTypes(definitions: readonly FunctionValueTy
   return catalog;
 }
 
+// Functions stores versioned definitions. Ontology metadata exposes only the selected
+// version, with a different discriminator for references and no internal version IDs.
+function ontologyField(value: unknown, depth = 0): TaggedValue {
+  const invalid = () => new StoreError(503, 'UNAVAILABLE', 'OntologyValueTypesUnavailable');
+  if (!isTaggedValue(value) || depth > 64) throw invalid();
+  const nested = (v: unknown): TaggedValue => ontologyField(v, depth + 1);
+  const { type } = value;
+  switch (type) {
+    case 'date': case 'string': case 'byte': case 'double': case 'integer': case 'float':
+    case 'long': case 'boolean': case 'binary': case 'short': case 'decimal': case 'timestamp':
+      return { type };
+    case 'valueTypeReference': return { type: 'reference' };
+    case 'array': return { type, subType: nested(value.subType) };
+    case 'optional': return { type, wrappedType: nested(value.wrappedType) };
+    case 'map': return { type, keyType: nested(value.keyType), valueType: nested(value.valueType) };
+    case 'union':
+      if (!Array.isArray(value.memberTypes)) throw invalid();
+      return { type, memberTypes: value.memberTypes.map(nested) };
+    case 'struct':
+      if (!Array.isArray(value.fields)) throw invalid();
+      return { type, fields: value.fields.map(field => {
+        if (!field || typeof field.name !== 'string') throw invalid();
+        return { name: field.name, fieldType: nested(field.fieldType) };
+      }) };
+    default: throw invalid();
+  }
+}
+
+function ontologyConstraint(value: TaggedValue, depth = 0): TaggedValue {
+  if (!isTaggedValue(value) || depth > 64) throw new StoreError(503, 'UNAVAILABLE', 'OntologyValueTypesUnavailable');
+  const { type } = value;
+  switch (type) {
+    case 'regex': return { type, pattern: value.pattern, partialMatch: value.partialMatch };
+    case 'length': return { type, minimumLength: value.minimumLength, maximumLength: value.maximumLength };
+    case 'range': return { type, minimumValue: value.minimumValue, maximumValue: value.maximumValue };
+    case 'rid': case 'uuid': return { type };
+    case 'enum': return { type, options: value.options };
+    case 'array': return {
+      type, minimumSize: value.minimumSize, maximumSize: value.maximumSize, uniqueValues: value.uniqueValues,
+      valueConstraint: value.valueConstraint === undefined ? undefined
+        : ontologyConstraint(value.valueConstraint as TaggedValue, depth + 1),
+    };
+    case 'struct': return { type, properties: value.fields };
+    default: return { type: 'unsupported', unsupportedType: type, params: {} };
+  }
+}
+
+export function ontologyValueTypes(catalog: ReturnType<typeof registerFunctionValueTypes>, ontologyRid: string) {
+  const types = new Map<string, Record<string, unknown>>();
+  for (const entry of catalog.values()) {
+    if (entry.ontologyRid !== ontologyRid) continue;
+    const current = entry.versions.get(entry.latestVersionId)!;
+    // Functions can publish a version without a base type. Ontology requires fieldType.
+    if (!current.baseType) continue;
+    const { apiName, rid, displayName, description, version } = current;
+    if (types.has(apiName)) throw new StoreError(503, 'UNAVAILABLE', 'OntologyValueTypesUnavailable');
+    types.set(apiName, {
+      apiName, rid, displayName, description, version, fieldType: ontologyField(current.baseType),
+      constraints: current.constraints.map(item => ontologyConstraint(item)),
+    });
+  }
+  return Object.fromEntries([...types].sort(([a], [b]) => a.localeCompare(b)));
+}
+
+export function readOntologyValueType(url: URL, catalog: ReturnType<typeof registerFunctionValueTypes>,
+  ontologyRid: string, name?: string) {
+  requireStreamingQueryPreview(url, previewFields);
+  const types = ontologyValueTypes(catalog, ontologyRid);
+  if (name === undefined) return { data: Object.values(types) };
+  if (!Object.hasOwn(types, name)) {
+    throw new StoreError(404, 'NOT_FOUND', 'ValueTypeNotFound', { valueType: name });
+  }
+  return types[name];
+}
+
 export function readFunctionValueType(
   route: ValueTypeRoute, url: URL, catalog: ReturnType<typeof registerFunctionValueTypes>,
   permitsOntology: (rid: string) => boolean,
