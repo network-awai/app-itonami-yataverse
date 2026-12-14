@@ -769,6 +769,7 @@ test('Workerd runtime-neutrality: zero node:* imports in all core src/snapshot-v
   const snapshotDir = path.join(repoRoot, 'src/snapshot-v2');
   const nodeOnlyAllowlist = new Set([
     'fs-persistence.mts',
+    'fs-durable-wal.mts',
     'native-subprocess.mts',
     'zstd-node-codec.mts',
     'cli-runner.mts',
