@@ -50,8 +50,10 @@ import { tableFromIPC } from 'apache-arrow';
 import WebSocket from 'ws';
 import { __EXPERIMENTAL__NOT_SUPPORTED_YET__executeStreamingFunction as streamingFunction, transformAndWait, type MediaTransformation } from '@osdk/api/unstable';
 import { SqlQueries, type ExecuteOntologySqlQueryRequest } from '@osdk/foundry.sqlqueries';
-import { Branches, Datasets, Files, Transactions } from '@osdk/foundry.datasets';
+import { Branches, Datasets, Files, Transactions, Views } from '@osdk/foundry.datasets';
 import { assertDatasetsCoreClients } from '../../test/foundry/datasets-core.mts';
+import { assertDatasetsViewsClients } from '../../test/foundry/datasets-views.mts';
+import { assertDatasetsSchemaReadsClients } from '../../test/foundry/datasets-schema-reads.mts';
 import {
   ASYNC_SQL_LAB_BRANCH,
   ASYNC_SQL_MEASUREMENT_ROWS,
@@ -905,6 +907,156 @@ test('Datasets v2 core (15 ops) contract matches across three official TypeScrip
   t.after(() => mf.dispose());
   await assertDatasetsCoreClients(t, 'https://yataverse.com', token,
     (input, init) => mf.dispatchFetch(input, init));
+});
+
+test('Datasets v2 Views (6 ops) contract matches across three official TypeScript clients on workerd', { timeout: 30000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.77776666-5555-4444-3333-222211110000';
+  const b2 = fakeB2();
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const token = await new SignJWT({ scope: 'api:datasets-read api:datasets-write', client_id: 'datasets-views-parity' })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'datasets-views-parity' })
+    .setIssuer('https://auth.awai.network')
+    .setAudience('https://yataverse.com')
+    .setSubject('datasets-views-parity-user')
+    .setIssuedAt()
+    .setExpirationTime('5m')
+    .sign(privateKey);
+  const { mf } = await start({
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_DATASET_TRANSACTION_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'datasets-views-parity' }] }),
+  }, b2);
+  t.after(() => mf.dispose());
+  await assertDatasetsViewsClients(t, 'https://yataverse.com', token,
+    (input, init) => mf.dispatchFetch(input, init));
+});
+
+test('Datasets v2 Schema/Table/History (6 ops) contract matches across three official TypeScript clients on workerd', { timeout: 30000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.66665555-4444-3333-2222-111100009999';
+  const b2 = fakeB2();
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const token = await new SignJWT({ scope: 'api:datasets-read api:datasets-write', client_id: 'datasets-schema-reads-parity' })
+    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'datasets-schema-reads-parity' })
+    .setIssuer('https://auth.awai.network')
+    .setAudience('https://yataverse.com')
+    .setSubject('datasets-schema-reads-parity-user')
+    .setIssuedAt()
+    .setExpirationTime('5m')
+    .sign(privateKey);
+  const { mf } = await start({
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_DATASET_TRANSACTION_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'datasets-schema-reads-parity' }] }),
+  }, b2);
+  t.after(() => mf.dispose());
+  await assertDatasetsSchemaReadsClients(t, 'https://yataverse.com', token,
+    (input, init) => mf.dispatchFetch(input, init));
+});
+
+test('Datasets v2 Views enforce OAuth scopes, browser block, isolation and restart persistence on workerd', { timeout: 30000 }, async t => {
+  const ontology = 'ri.ontology.main.ontology.55554444-3333-2222-1111-000099998888';
+  const folder = 'ri.compass.main.folder.bbbbbbbb-cccc-dddd-eeee-ffffffffffff';
+  const b2 = fakeB2();
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issue = (subject: string, scope: string, clientId = 'views-cli') =>
+    new SignJWT({ scope, client_id: clientId })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'views-sec' })
+      .setIssuer('https://auth.awai.network')
+      .setAudience('https://yataverse.com')
+      .setSubject(subject)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+  const bindings = {
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_DATASET_TRANSACTION_KEY: randomBytes(32).toString('base64url'),
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'views-sec' }] }),
+  };
+  const directory = await mkdtemp(join(process.cwd(), '.agent-output', 'datasets-views-restart-'));
+  let running: Awaited<ReturnType<typeof start>> | undefined;
+  t.after(async () => {
+    await running?.mf.dispose();
+    await rm(directory, { recursive: true, force: true });
+  });
+  running = await start(bindings, b2, directory);
+  const client = (jwt: string) => createPlatformClient('https://yataverse.com', async () => jwt, undefined,
+    (input, init) => running!.mf.dispatchFetch(input, init));
+
+  const ownerToken = await issue('view-owner-a', 'api:datasets-read api:datasets-write');
+  const readOnlyToken = await issue('view-owner-a', 'api:datasets-read');
+  const otherUserToken = await issue('view-owner-b', 'api:datasets-read api:datasets-write');
+  const ownerSdk = client(ownerToken);
+  const readOnlySdk = client(readOnlyToken);
+  const otherUserSdk = client(otherUserToken);
+
+  const backing = await Datasets.create(ownerSdk, { name: 'backing-sec', parentFolderRid: folder });
+
+  // Missing api:datasets-write scope -> exact View permission denied error names
+  await assert.rejects(
+    Views.create(readOnlySdk, { parentFolderRid: folder, viewName: 'denied', backingDatasets: [] }),
+    { statusCode: 403, errorName: 'CreateViewPermissionDenied' },
+  );
+
+  // Browser origin blocked on View write routes
+  const browserCreate = await running.mf.dispatchFetch('https://yataverse.com/api/v2/datasets/views', {
+    method: 'POST',
+    headers: { origin: 'http://localhost:5173', authorization: 'Bearer ' + ownerToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ parentFolderRid: folder, viewName: 'browser-view', backingDatasets: [] }),
+  });
+  assert.equal(browserCreate.status, 403);
+  assert.equal((await browserCreate.json()).errorName, 'BrowserDatasetWriteNotAllowed');
+
+  const view = await Views.create(ownerSdk, {
+    parentFolderRid: folder,
+    viewName: 'persisted-view',
+    backingDatasets: [{ datasetRid: backing.rid, stopPropagatingMarkingIds: ['m1'] }],
+  });
+  const withPk = await Views.addPrimaryKey(ownerSdk, view.datasetRid, {
+    primaryKey: { columns: ['id'], resolution: { type: 'unique' } },
+  });
+
+  // Read-only scope denied on all 4 view mutation endpoints with exact errorName + parameters
+  await assert.rejects(
+    Views.addBackingDatasets(readOnlySdk, view.datasetRid, { backingDatasets: [] }),
+    { statusCode: 403, errorName: 'AddBackingDatasetsPermissionDenied', parameters: { viewDatasetRid: view.datasetRid } },
+  );
+  await assert.rejects(
+    Views.replaceBackingDatasets(readOnlySdk, view.datasetRid, { backingDatasets: [] }),
+    { statusCode: 403, errorName: 'ReplaceBackingDatasetsPermissionDenied', parameters: { viewDatasetRid: view.datasetRid } },
+  );
+  await assert.rejects(
+    Views.removeBackingDatasets(readOnlySdk, view.datasetRid, { backingDatasets: [] }),
+    { statusCode: 403, errorName: 'RemoveBackingDatasetsPermissionDenied', parameters: { viewDatasetRid: view.datasetRid } },
+  );
+  await assert.rejects(
+    Views.addPrimaryKey(readOnlySdk, view.datasetRid, { primaryKey: { columns: ['id'], resolution: { type: 'unique' } } }),
+    { statusCode: 403, errorName: 'AddPrimaryKeyPermissionDenied', parameters: { viewDatasetRid: view.datasetRid } },
+  );
+
+  // Browser origin blocked on PUT replaceBackingDatasets
+  const browserReplace = await running.mf.dispatchFetch(`https://yataverse.com/api/v2/datasets/views/${view.datasetRid}/replaceBackingDatasets`, {
+    method: 'PUT',
+    headers: { origin: 'http://localhost:5173', authorization: 'Bearer ' + ownerToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ backingDatasets: [] }),
+  });
+  assert.equal(browserReplace.status, 403);
+  assert.equal((await browserReplace.json()).errorName, 'BrowserDatasetWriteNotAllowed');
+
+  // Other user cannot see or mutate owner's view (404 ViewNotFound)
+  await assert.rejects(
+    Views.get(otherUserSdk, view.datasetRid),
+    { statusCode: 404, errorName: 'ViewNotFound', parameters: { viewDatasetRid: view.datasetRid, branch: 'master' } },
+  );
+  await assert.rejects(
+    Views.addBackingDatasets(otherUserSdk, view.datasetRid, { backingDatasets: [] }),
+    { statusCode: 404, errorName: 'ViewNotFound', parameters: { viewDatasetRid: view.datasetRid, branch: 'master' } },
+  );
+
+  // Restart Miniflare and verify persistence
+  await running.mf.dispose();
+  running = undefined;
+  running = await start(bindings, b2, directory);
+  assert.deepEqual(await Views.get(ownerSdk, view.datasetRid), withPk);
 });
 
 

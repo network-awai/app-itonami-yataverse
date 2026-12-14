@@ -12,7 +12,8 @@ import {
   decodeSegment, denyHidden, notFound, readableDataset, visibleBranches, type DatasetResource, type DatasetResolver,
 } from './foundry-dataset-reads.mts';
 import type {
-  DatasetAnchor, DatasetPredecessor, DatasetSchemaHead, DatasetSchemaRecord, DatasetTransactionRecord, FoundryDatasetRevision,
+  DatasetAnchor, DatasetPredecessor, DatasetSchemaHead, DatasetSchemaRecord, DatasetTransactionRecord,
+  FoundryDatasetRevision, ManagedDatasetRecord, ManagedViewBranchRecord,
 } from './foundry-dataset-revision-do.mts';
 import {
   datasetFileBytesLimit, datasetTransactionUnavailable, type DatasetTransactionCars,
@@ -28,6 +29,7 @@ export const datasetUploadRoute = /^\/api\/v2\/datasets\/([^/]+)\/files\/([^/]+)
 
 type Coordinator = Pick<FoundryDatasetRevision,
   'createDataset' | 'getDataset' | 'createBranch' | 'deleteBranch'
+  | 'createViewBranch' | 'getViewBranch' | 'putViewBranch' | 'addViewPrimaryKey'
   | 'create' | 'abort' | 'getTransaction' | 'published' | 'save' | 'publishImplicit' | 'getDatasetSchema' | 'putDatasetSchema'>;
 type Namespace = { getByName(name: string): Coordinator };
 type ReadBody = (source: Request, limit: number) => Promise<Uint8Array | null>;
@@ -221,7 +223,16 @@ export function datasetTransactionWriter(namespace: Namespace | undefined, reade
 
   return {
     canWrite,
+    createCatalogDataset: (record: ManagedDatasetRecord) => rpc(() => catalogCoordinator().createDataset(record)),
     getDataset: (datasetRid: string) => rpc(() => catalogCoordinator().getDataset(datasetRid)),
+    createViewBranch: (viewDatasetRid: string, record: ManagedViewBranchRecord) =>
+      rpc(() => coordinator(viewDatasetRid).createViewBranch(record)),
+    getViewBranch: (viewDatasetRid: string, branch: string) =>
+      rpc(() => coordinator(viewDatasetRid).getViewBranch(branch)),
+    putViewBranch: (viewDatasetRid: string, record: ManagedViewBranchRecord) =>
+      rpc(() => coordinator(viewDatasetRid).putViewBranch(record)),
+    addViewPrimaryKey: (viewDatasetRid: string, branch: string, primaryKey: NonNullable<ManagedViewBranchRecord['primaryKey']>) =>
+      rpc(() => coordinator(viewDatasetRid).addViewPrimaryKey(branch, primaryKey)),
     getDatasetSchema: (datasetRid: string, view: string, versionId?: string) =>
       rpc(() => coordinator(datasetRid).getDatasetSchema(view, versionId)),
     putDatasetSchema: (datasetRid: string, view: string, record: DatasetSchemaRecord, head?: DatasetSchemaHead) =>
@@ -337,7 +348,7 @@ export function datasetTransactionWriter(namespace: Namespace | undefined, reade
       }));
       if (result === 'open') throw alreadyOpen(datasetRid, branch);
       if (result === 'conflict') throw conflict(datasetRid);
-      return Response.json(transaction);
+      return Response.json(result);
     },
 
     async close(route: RegExpExecArray, url: URL, resolver: DatasetResolver, now: () => Date) {

@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Transaction } from '@osdk/foundry.datasets';
+import type { FoundryViewBackingDatasetWire, FoundryViewPrimaryKeyWire } from '../../src/foundry-dataset-views.mts';
 
 type Open = Omit<Transaction, 'status' | 'closedTime'> & { status: 'OPEN' };
 type Closed = Omit<Transaction, 'status' | 'closedTime'> & { closedTime: string; status: 'ABORTED' | 'COMMITTED' };
@@ -13,6 +14,12 @@ export type ManagedDatasetRecord = {
   defaultBranch: string;
   owner: { subject: string; clientId?: string };
   createdTime: string;
+  isView?: boolean;
+};
+export type ManagedViewBranchRecord = {
+  branch: string;
+  backingDatasets: FoundryViewBackingDatasetWire[];
+  primaryKey?: FoundryViewPrimaryKeyWire;
 };
 export type ManagedBranchRecord = {
   name: string;
@@ -38,6 +45,8 @@ const schemaKey = (view: string, version: string) => 'schema/' + view + '/' + ve
 
 const datasetKey = (rid: string) => 'dataset/' + rid;
 const datasetNameKey = (parentFolderRid: string, name: string) => 'name/' + JSON.stringify([parentFolderRid, name]);
+const viewBranchKey = (branch: string) => 'view/' + branch;
+const lastCreatedMsKey = 'meta/lastCreatedMs';
 const branchKey = (name: string) => 'branch/' + name;
 const deletedBranchKey = (name: string) => 'deletedBranch/' + name;
 const transactionKey = (rid: string) => 'transaction/' + rid;
@@ -84,6 +93,40 @@ export class FoundryDatasetRevision extends DurableObject {
 
   async getDataset(rid: string): Promise<ManagedDatasetRecord | null> {
     return (await this.ctx.storage.get<ManagedDatasetRecord>(datasetKey(rid))) ?? null;
+  }
+
+  async createViewBranch(record: ManagedViewBranchRecord): Promise<'created' | 'exists'> {
+    const key = viewBranchKey(record.branch);
+    return this.ctx.storage.transaction(async txn => {
+      if (await txn.get<ManagedViewBranchRecord>(key) !== undefined) return 'exists' as const;
+      await txn.put(key, record);
+      return 'created' as const;
+    });
+  }
+
+  async getViewBranch(branch: string): Promise<ManagedViewBranchRecord | null> {
+    return (await this.ctx.storage.get<ManagedViewBranchRecord>(viewBranchKey(branch))) ?? null;
+  }
+
+  async putViewBranch(record: ManagedViewBranchRecord): Promise<'stored'> {
+    await this.ctx.storage.put(viewBranchKey(record.branch), record);
+    return 'stored' as const;
+  }
+
+  async addViewPrimaryKey(
+    branch: string,
+    primaryKey: FoundryViewPrimaryKeyWire,
+  ): Promise<ManagedViewBranchRecord | 'missing' | 'exists' | 'no_backing'> {
+    const key = viewBranchKey(branch);
+    return this.ctx.storage.transaction(async txn => {
+      const existing = await txn.get<ManagedViewBranchRecord>(key);
+      if (!existing) return 'missing' as const;
+      if (existing.primaryKey !== undefined) return 'exists' as const;
+      if (existing.backingDatasets.length === 0) return 'no_backing' as const;
+      const updated: ManagedViewBranchRecord = { ...existing, primaryKey };
+      await txn.put(key, updated);
+      return updated;
+    });
   }
 
   async createBranch(branch: ManagedBranchRecord, existingStaticBranches: string[]): Promise<'created' | 'exists'> {
@@ -161,7 +204,7 @@ export class FoundryDatasetRevision extends DurableObject {
     });
   }
 
-  async create(record: DatasetTransactionRecord & { transaction: Open; predecessor: DatasetPredecessor }) {
+  async create(record: DatasetTransactionRecord & { transaction: Open; predecessor: DatasetPredecessor }): Promise<Open | 'open' | 'conflict'> {
     const lock = openKey(record.branch);
     const key = transactionKey(record.transaction.rid);
     return this.ctx.storage.transaction(async txn => {
@@ -172,8 +215,17 @@ export class FoundryDatasetRevision extends DurableObject {
       if (await currentBranchHead(txn, record.branch, record.predecessor) !== record.predecessor.parentTransactionRid) {
         return 'conflict' as const;
       }
-      await txn.put({ [lock]: record.transaction.rid, [key]: record });
-      return 'created' as const;
+      const prevMs = await txn.get<number>(lastCreatedMsKey);
+      const parsedMs = Date.parse(record.transaction.createdTime);
+      const monotonicMs = prevMs !== undefined && parsedMs <= prevMs ? prevMs + 1 : parsedMs;
+      const createdTime = monotonicMs === parsedMs ? record.transaction.createdTime : new Date(monotonicMs).toISOString();
+      const transaction: Open = { ...record.transaction, createdTime };
+      await txn.put({
+        [lock]: transaction.rid,
+        [key]: { ...record, transaction },
+        [lastCreatedMsKey]: monotonicMs,
+      });
+      return transaction;
     });
   }
 
@@ -211,7 +263,13 @@ export class FoundryDatasetRevision extends DurableObject {
       if (state.has(lock)) return 'open' as const;
       if (state.has(key) || transaction.status !== 'COMMITTED') throw new Error('Invalid implicit Dataset transaction');
       if (await currentBranchHead(txn, branch, draft) !== draft.parentTransactionRid) return 'conflict' as const;
-      await this.#publish(txn, branch, owner, transaction, draft);
+      const prevMs = await txn.get<number>(lastCreatedMsKey);
+      const parsedMs = Date.parse(transaction.createdTime);
+      const monotonicMs = prevMs !== undefined && parsedMs <= prevMs ? prevMs + 1 : parsedMs;
+      const createdTime = monotonicMs === parsedMs ? transaction.createdTime : new Date(monotonicMs).toISOString();
+      const closedTime = transaction.closedTime < createdTime ? createdTime : transaction.closedTime;
+      await this.#publish(txn, branch, owner, { ...transaction, createdTime, closedTime }, draft);
+      await txn.put(lastCreatedMsKey, monotonicMs);
       return 'committed' as const;
     });
   }

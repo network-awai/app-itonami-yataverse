@@ -4,6 +4,7 @@ import {
   datasetSqlTableKey, isDatasetBranch, isDatasetPath, isDatasetRid, isDatasetTransactionRid, maxDatasetInputs,
   type DatasetSqlReference,
 } from '../../src/foundry-dataset-reference.mts';
+import { datasetReferenceUuid } from '../../src/foundry-dataset-schema.mts';
 import { datasetSqlTable, type DatasetTable } from '../../src/foundry-dataset-tables.mts';
 import type { DatasetFileChange } from '../../src/ontology.mts';
 import { parseSqlTimestamp } from '../../src/ontology-sql-datetime.mts';
@@ -32,6 +33,7 @@ export type Head = PinnedHead | EmptyHead;
 type Transaction = TransactionPin & { branch: string };
 type Resource = {
   rid: string; path: string; parentFolderRid: string; defaultBranch: string; readers?: Reader[]; writers?: Reader[];
+  isView?: boolean;
   staticBranches: Set<string>;
   branches: Map<string, Head>; transactions: Map<string, Transaction>;
 };
@@ -59,14 +61,7 @@ const denied = (rid: string) => new StoreError(403, 'PERMISSION_DENIED', 'ReadQu
 const invalidSelection = (message: string) => new StoreError(400, 'INVALID_ARGUMENT', 'QueryParseError', { errorMessage: message });
 const binding = (pin: Pin) => createHash('sha256').update(JSON.stringify([pin.basisCid, pin.table])).digest('hex');
 
-/** Stable local UUIDs for immutable references that were not supplied in an import. */
-export function datasetReferenceUuid(...parts: string[]): string {
-  const bytes = createHash('sha256').update(JSON.stringify(parts)).digest().subarray(0, 16);
-  bytes[6] = (bytes[6] & 0x0f) | 0x80;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = bytes.toString('hex');
-  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
-}
+export { datasetReferenceUuid };
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -257,6 +252,7 @@ export function foundryDatasetTables(encoded: unknown, reader: Reader, load: Loa
       defaultBranch: record.defaultBranch,
       readers: [owner],
       writers: [owner],
+      isView: record.isView,
       staticBranches: new Set(),
       branches: new Map([[record.defaultBranch, { managedEmpty: true, table: 'files' }]]),
       transactions: new Map(),

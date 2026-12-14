@@ -96,7 +96,8 @@ import { foundrySqlContentType } from '../foundry-sql-media.mts';
 import {
   executeFoundryOntologySql, ONTOLOGY_SQL_CONTENT_TYPE, parseOntologySqlRequest, requireOntologySqlPreview,
 } from '../foundry-ontology-sql.mts';
-import { LocalFoundryDatasets, matchLocalDatasetRoute } from '../foundry-datasets.mts';
+import { LocalFoundryDatasets, localDatasetJsonBodyLimit, matchLocalDatasetRoute } from '../foundry-datasets.mts';
+import { nodeDatasetFileDecoders } from './dataset-file-decoders.mts';
 
 type Json = Record<string, any>;
 
@@ -272,7 +273,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
   const sdk = options.profile !== 'resident' && options.sdkPackages
     ? sdkCatalog(options.sdkPackages, new Set(options.models.map(model => model.rid))) : undefined;
   const agents = options.agents && options.profile !== 'resident' ? localAgents(options.agents, options.models) : undefined;
-  const datasets = options.profile !== 'resident' ? new LocalFoundryDatasets() : undefined;
+  const datasets = options.profile !== 'resident' ? new LocalFoundryDatasets(nodeDatasetFileDecoders) : undefined;
   const expected = digest(options.token);
   const attachmentOwner = expected.toString('hex');
   const attachments = new LocalAttachments(options.dataDir);
@@ -804,7 +805,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         return Buffer.concat(chunks);
       };
       const readDatasetJson = async (): Promise<unknown> => {
-        const bytes = await readRawBytes(4096);
+        const bytes = await readRawBytes(localDatasetJsonBodyLimit(datasetRoute));
         if (!bytes) throw new HttpError(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
         try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
         catch { throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidJsonBody'); }
