@@ -2425,7 +2425,7 @@ function subqueryHasOuterRef(ast, outerScope) {
 
 function evalSubqueryInExpr(subAst, outerScope, rowOrTuple, ctx) {
   if (!ctx) bad('sql-unsupported-construct', 'subquery requires execution context');
-  const isCorr = subqueryHasOuterRef(subAst, outerScope);
+  const isCorr = ctx.subqueryBindings?.get(subAst)?.correlated ?? subqueryHasOuterRef(subAst, outerScope);
   if (!isCorr && ctx.uncorrelatedCache.has(subAst)) {
     return ctx.uncorrelatedCache.get(subAst);
   }
@@ -4097,20 +4097,43 @@ function executeSetOpNode(node, ctx, preserveColumnPositions: boolean) {
   return { columns: cols, rows, columnTypes, columnLabels, tableKind };
 }
 
+// Bind without evaluating rows, even in an unselected CASE branch. A parsed
+// query can be reused with different types, so cache only for this invocation.
+// The runtime result cache remains separate and excludes correlated queries.
+type SubqueryBinding = { correlated: boolean; type: SqlArrowType | undefined };
+
+function subqueryResolver(ctx: { dialect: string; subqueryBindings: WeakMap<object, SubqueryBinding> }) {
+  if (ctx.dialect !== 'palantir') return undefined;
+  return (query: object, scope: object, singleColumn: boolean): SqlArrowType | undefined => {
+    const existing = ctx.subqueryBindings.get(query);
+    if (existing) return existing.type;
+    let correlated = false;
+    const outerScope = { ...scope, onReference() { correlated = true; } };
+    // Count output positions before duplicate aliases can collapse into one key.
+    const result = executeQueryNode(query, {
+      ...ctx, outerScope, outerBindings: null, validateOnly: true, describeResult: true,
+    }, singleColumn);
+    if (singleColumn && result.columns.length !== 1) {
+      bad('sql-syntax-error', 'scalar and IN subqueries must project exactly one column');
+    }
+    const type = result.columnTypes?.get(result.columns[0]);
+    ctx.subqueryBindings.set(query, { correlated, type });
+    return type;
+  };
+}
+
 function validateExpressionSubqueries(expressions, ctx, scope) {
   const pending = [expressions];
   while (pending.length) {
     const node = pending.pop();
     if (!node || typeof node !== 'object' || node.kind === 'literal') continue;
     if (node.kind === 'subquery_scalar' || node.kind === 'in_subquery' || node.kind === 'exists') {
+      if (node.kind === 'in_subquery') pending.push(node.expr);
+      if (ctx.subqueryBindings?.has(node.query)) continue;
       const outerScope = subqueryHasOuterRef(node.query, scope) ? scope : null;
       const result = executeQueryNode(node.query, { ...ctx, outerScope });
       if (node.kind !== 'exists' && result.columns.length !== 1) {
         bad('sql-syntax-error', 'scalar and IN subqueries must project exactly one column');
-      }
-      if (node.kind === 'in_subquery') {
-        comparisonPlan(scope.inSubqueryTypes?.get(node.query), result.columnTypes?.get(result.columns[0]), SqlError);
-        pending.push(node.expr);
       }
       continue;
     }
@@ -4144,6 +4167,7 @@ function executeSelectNode(ast, ctx, preserveColumnPositions: boolean) {
     effectiveAst = { ...ast, from: newFrom, joins: newJoins };
   }
 
+  const evalCtx = { ...ctx, virtualTables: localVirtual };
   const compiled = compileQueryPlan(snapshot, effectiveAst, SqlError, {
     virtualTables: localVirtual,
     outerScope,
@@ -4151,7 +4175,7 @@ function executeSelectNode(ast, ctx, preserveColumnPositions: boolean) {
     tablesMap,
     strictColumns: ctx.validateOnly,
     evaluateConstant: evaluateCompiledConstant,
-  });
+  }, subqueryResolver(evalCtx));
   const description = describeProjection(compiled, ctx.validateOnly || preserveColumnPositions);
   const projectedColumns = preserveColumnPositions ? keyProjectionByPosition(description.columns) : description.columns;
   const columnLabels = projectedColumns === description.columns ? undefined : description.columns.map(column => column.name);
@@ -4178,7 +4202,6 @@ function executeSelectNode(ast, ctx, preserveColumnPositions: boolean) {
     tableKind,
   });
 
-  const evalCtx = { ...ctx, virtualTables: localVirtual };
   if (ctx.validateOnly) {
     const { select, where, groupBy, having, orderBy, joins } = effectiveAst;
     validateExpressionSubqueries([select, where, groupBy, having, orderBy], evalCtx, plan.scope);
@@ -4745,7 +4768,10 @@ export function validateSql(snapshot, sql, opts = {}) {
   const rawAst = parseSql(sql, { maxQueryBytes: limits.maxQueryBytes, dialect, ontologyFunctions });
   const tablesMap = resolveTablesForQuery(snapshot, opts, true);
   const { ast, virtualTables } = resolveDeclaresAndBindings(rawAst, tablesMap, opts);
-  executeQueryNode(ast, { snapshot, tablesMap, virtualTables, limits, dialect, describeResult: true, validateOnly: true });
+  executeQueryNode(ast, {
+    snapshot, tablesMap, virtualTables, limits, dialect, describeResult: true, validateOnly: true,
+    subqueryBindings: new WeakMap<object, SubqueryBinding>(),
+  });
 }
 
 /**
@@ -4773,7 +4799,10 @@ export function explainSql(snapshot, sql, opts = {}) {
     };
   }
 
-  const plan = compileQueryPlan(snapshot, ast, SqlError, { virtualTables, dialect, tablesMap, evaluateConstant: evaluateCompiledConstant });
+  const context = { snapshot, virtualTables, dialect, tablesMap, limits, subqueryBindings: new WeakMap<object, SubqueryBinding>() };
+  const plan = compileQueryPlan(snapshot, ast, SqlError, {
+    virtualTables, dialect, tablesMap, evaluateConstant: evaluateCompiledConstant,
+  }, subqueryResolver(context));
   return {
     basisCid: snapshot.basisCid,
     query: sql,
@@ -4888,7 +4917,7 @@ export function executeSql(snapshot, sql, opts = {}) {
     if (count > fromSource) tickScan(count - fromSource);
   };
   const { columns, rows, columnTypes } = executeQueryNode(cappedAst, {
-    ...ctx, rootSelect: cappedAst, sourceMeter, verifiedSourceRows,
+    ...ctx, rootSelect: cappedAst, sourceMeter, verifiedSourceRows, subqueryBindings: new WeakMap<object, SubqueryBinding>(),
   });
   checkTimeoutNow();
 

@@ -273,7 +273,7 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
     case 'col_null': return 'Null';
     case 'col_single': return expr.valueType ?? sources[0]?.table.columnTypes?.get(expr.key);
     case 'col_slot': return expr.valueType ?? sources[expr.slot]?.table.columnTypes?.get(expr.key);
-    case 'col_outer': return expr.valueType;
+    case 'col_outer': case 'subquery_scalar': return expr.valueType;
     case 'field_access': return structFieldType(typeOf(expr.expr), expr.field, true);
     case 'index_access': {
       const parent = typeOf(expr.expr);

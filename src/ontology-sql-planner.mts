@@ -713,6 +713,16 @@ function bindTypedColumn(column, tableScope) {
     ? { ...column, valueType } : column;
 }
 
+// An outer column's slot belongs to its parent, not the inner type sources.
+// Record correlation only after resolving local aliases and column shadowing.
+function bindOuterColumn(scope: { isSingleTable: boolean; tables: TypeSources; dialect?: string; onReference?: () => void },
+  { slot, key }: { slot: number; key: string }) {
+  const column = { kind: 'col_outer', slot, key, outerIsSingle: scope.isSingleTable };
+  if (scope.dialect !== 'palantir') return bindTypedColumn(column, scope.tables[slot]);
+  scope.onReference?.();
+  return { ...column, valueType: scope.tables[slot].table.columnTypes?.get(key) };
+}
+
 // Spark's DataTypeUtils.fromLiteral narrows SHORT, INT and LONG, but
 // keeps BYTE at precision 3. Columns and explicit casts keep their width.
 function decimalArithmeticOperandType(expr, type) {
@@ -830,13 +840,13 @@ export function compileExpr(expr, scope, ErrorCtor, {
           if (outerSlot !== undefined) {
             const canonical = outerScope.tables[outerSlot].columnMap.get(expr.column.toLowerCase()) ?? null;
             if (!canonical) return missingColumn();
-            return bindTypedColumn({ kind: 'col_outer', slot: outerSlot, key: canonical, outerIsSingle: outerScope.isSingleTable }, outerScope.tables[outerSlot]);
+            return bindOuterColumn(outerScope, { slot: outerSlot, key: canonical });
           }
           const outerStruct = resolveUnqualifiedInScope(tblLower, outerScope);
           if (outerStruct.length === 1) {
             return {
               kind: 'field_access',
-              expr: bindTypedColumn({ kind: 'col_outer', ...outerStruct[0], outerIsSingle: outerScope.isSingleTable }, outerScope.tables[outerStruct[0].slot]),
+              expr: bindOuterColumn(outerScope, outerStruct[0]),
               field: expr.column,
             };
           }
@@ -858,7 +868,7 @@ export function compileExpr(expr, scope, ErrorCtor, {
         } else if (outerScope) {
           const om = resolveUnqualifiedInScope(colLower, outerScope);
           if (om.length === 1) {
-            resolvedBase = bindTypedColumn({ kind: 'col_outer', ...om[0], outerIsSingle: outerScope.isSingleTable }, outerScope.tables[om[0].slot]);
+            resolvedBase = bindOuterColumn(outerScope, om[0]);
           } else {
             resolvedBase = { kind: 'col_null' };
           }
@@ -871,7 +881,7 @@ export function compileExpr(expr, scope, ErrorCtor, {
           if (outerScope) {
             const om = resolveUnqualifiedInScope(colLower, outerScope);
             if (om.length === 1) {
-              resolvedBase = bindTypedColumn({ kind: 'col_outer', ...om[0], outerIsSingle: outerScope.isSingleTable }, outerScope.tables[om[0].slot]);
+              resolvedBase = bindOuterColumn(outerScope, om[0]);
             } else {
               resolvedBase = { kind: 'col_null' };
             }
@@ -1012,18 +1022,18 @@ export function compileExpr(expr, scope, ErrorCtor, {
       const input: unknown = compileExpr(expr.expr, scope, ErrorCtor, subOpts);
       const sources = singleTableSlot === null ? scope.tables : [scope.tables[singleTableSlot]];
       const inputType = scope.dialect === 'palantir' ? expressionSqlType(input, sources) : undefined;
-      // dryRun visits the original subquery AST. Keep binding-specific types
-      // on this plan, never on the cached AST.
-      if (inputType) scope.inSubqueryTypes?.set(expr.query, inputType);
+      comparisonPlan(inputType, scope.resolveSubquery?.(expr.query, scope, true), ErrorCtor);
       return { kind: 'in_subquery', negated: expr.negated, expr: input, query: expr.query, scope, inputType };
     }
     case 'subquery_scalar':
       return {
         kind: 'subquery_scalar',
+        valueType: scope.resolveSubquery?.(expr.query, scope, true),
         query: expr.query,
         scope,
       };
     case 'exists':
+      scope.resolveSubquery?.(expr.query, scope, false);
       return {
         kind: 'exists',
         negated: expr.negated,
@@ -1735,6 +1745,7 @@ export function compileQueryPlan(
   ast,
   ErrorCtor,
   { virtualTables = null, outerScope = null, dialect = 'yataverse', tablesMap = null, strictColumns = false, evaluateConstant = null } = {},
+  resolveSubquery?: (query: object, scope: object, singleColumn: boolean) => SqlArrowType | undefined,
 ) {
   const baseTables = tablesMap ?? snapshot.tables;
   const loadTable = (tableName) => {
@@ -1802,7 +1813,7 @@ export function compileQueryPlan(
     tables,
     aliasToSlot,
     dialect,
-    inSubqueryTypes: new WeakMap<object, SqlArrowType>(),
+    resolveSubquery,
     isSingleTable: tables.length === 1,
     hasOntologyTable,
     hasDatasetTable,

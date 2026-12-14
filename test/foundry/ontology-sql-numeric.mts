@@ -104,6 +104,42 @@ export async function assertOntologySqlNumeric(call: Call) {
     assert.deepEqual((await read(sql, { dryRun: true })).rows, []);
     await assert.rejects(call(sql, {}), { statusCode: 500, errorName: 'OntologyQueryFailed' }, sql);
   }
+  // A scalar subquery carries its projected type even when no row is produced.
+  // Planning must not evaluate a skipped branch or cache its first outer row.
+  const scalar = `SELECT (SELECT 7Y WHERE FALSE) AS absent, (SELECT (SELECT 8S)) AS nested,
+    CASE WHEN TRUE THEN 4 ELSE (SELECT 1 / 0) END AS skipped,
+    (SELECT 16777217) - 16777216F AS delta, (SELECT 'yes') = TRUE AS same`;
+  const scalarTypes = ['Int8', 'Int16', 'Float64', 'Float64', 'Bool'];
+  assert.deepEqual(await read(scalar), {
+    types: scalarTypes, rows: [{ absent: null, nested: 8, skipped: 4, delta: 1, same: true }],
+  });
+  assert.deepEqual(await read(scalar + ' WHERE FALSE'), { types: scalarTypes, rows: [] });
+  assert.deepEqual(await read(`SELECT (SELECT x) AS inherited, (SELECT t.x) AS qualified,
+    (SELECT x FROM (VALUES (7Y)) AS s(x)) AS shadowed, EXISTS (SELECT 1 WHERE x = 2) AS present
+    FROM (VALUES (1Y),(2Y)) AS t(x) ORDER BY t.x`), {
+    types: ['Int8', 'Int8', 'Int8', 'Bool'],
+    rows: [
+      { inherited: 1, qualified: 1, shadowed: 7, present: false },
+      { inherited: 2, qualified: 2, shadowed: 7, present: true },
+    ],
+  });
+  for (const dryRun of [true, false]) {
+    for (const expr of ['1 = (SELECT TRUE)', '(SELECT 1) IN (SELECT TRUE)', '(SELECT 1 AS x, 2 AS x)',
+      '1 IN (SELECT 1 AS x, 2 AS x)', 'CASE WHEN FALSE THEN (SELECT 1,2) ELSE 0 END']) {
+      await assert.rejects(call('SELECT ' + expr + ' WHERE FALSE', { dryRun }),
+        { statusCode: 400, errorName: 'QueryParseError' }, expr);
+    }
+    const sql = 'SELECT (SELECT ?) = TRUE AS ok';
+    await assert.rejects(call(sql, { ...params, dryRun }), { errorName: 'QueryParseError' });
+    const rebound = await read(sql, { dryRun, parameters: {
+      type: 'unnamedParameterValues', values: [{ type: 'boolean', value: true }],
+    } });
+    assert.deepEqual(rebound.rows, dryRun ? [] : [{ ok: true }]);
+  }
+  for (const sql of ['SELECT (SELECT 127Y) + 1Y', 'SELECT (SELECT 1 UNION ALL SELECT 2)', "SELECT 1 = (SELECT 'bad')"]) {
+    assert.deepEqual((await read(sql, { dryRun: true })).rows, []);
+    await assert.rejects(call(sql, {}), { statusCode: 500, errorName: 'OntologyQueryFailed' }, sql);
+  }
   // Check each operation before an outer expression can hide an overflow.
   for (const expr of ['(127Y + 1Y) - 1Y', '-32768S - 1S', '50000 * 50000',
     '-(-2147483648) - 1', '1 / 0', '5L % 0L', 'MOD(3,0)', '1D / -0D', '3F % 0F',
