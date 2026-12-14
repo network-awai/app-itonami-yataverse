@@ -89,7 +89,7 @@ import { isPrivateAttachmentRid, workerPrivateAttachments } from './foundry-priv
 import { isAttachmentRid, rowAttachmentRids } from '../../src/osdk/attachment-values.mts';
 import { FOUNDRY_MEDIA_SETS, MEDIA_ITEM_ROUTE, MEDIA_PROPERTY_ROUTE, MEDIA_SET_READ_SCOPE, mediaItemResponse, mediaPathSegments, readMediaProperty, requireMediaItem } from './foundry-media.mts';
 import { MEDIA_TRANSFORM_SCOPE, mediaTransformRoute, serveMediaTransform } from './foundry-media-transforms.mts';
-import { TIME_SERIES_ROUTE, readTimeSeries } from '../../src/osdk/time-series-reads.mts';
+import { matchSeriesRoute, readTimeSeries } from '../../src/osdk/time-series-reads.mts';
 import { OntologyStore, pkKey, StoreError, type PrimaryKey } from '../../src/osdk/store.mts';
 import { applyOverlayToTables, buildOntologySnapshot, findOntologyBranch } from '../../src/ontology.mts';
 import { sqlTableFromObjectRows } from '../../src/osdk/sql-object-set-tables.mts';
@@ -342,8 +342,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const mediaUpload = url.pathname === MEDIA_UPLOAD_ROUTE;
   const mediaTransform = mediaTransformRoute(url.pathname);
   const startTransform = mediaTransform && mediaTransform.jobId === undefined;
-  const timeSeries = TIME_SERIES_ROUTE.exec(url.pathname);
-  const streamTimeSeries = timeSeries && ['streamPoints', 'streamValues'].includes(timeSeries[5]);
+  const timeSeries = matchSeriesRoute(url.pathname);
+  const streamTimeSeries = timeSeries && ['streamPoints', 'streamValues', 'loadEntries'].includes(timeSeries[5]);
   const links = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/OntologySnapshot\/([a-z0-9]+)\/links\/parentSnapshot$/.exec(url.pathname);
   const interfaceRead = interfaceReadRoute(url.pathname);
   const objectRead = request.method === 'POST'
@@ -1158,6 +1158,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     try {
       if (androidOntology) return error(404, 'NOT_FOUND', 'PropertyNotFound');
       const format = url.searchParams.get('format');
+      if (timeSeries[5] === 'loadEntries' && !url.searchParams.has('preview')) {
+        return error(400, 'INVALID_ARGUMENT', 'PreviewModeRequired');
+      }
       const allowed = timeSeries[5] === 'streamPoints' ? ['branch', 'format'] : ['branch'];
       if (!supportsReadQuery(url, allowed) || (format !== null && format !== 'JSON' && format !== 'ARROW')) return unsupportedQuery();
       let body;
@@ -1168,7 +1171,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       }
       const scope = staged ? await staged.read() : await publishedCarScope(env, url.searchParams.get('branch') ?? undefined, loadSnapshot, ontology);
       const { context: { store } } = carView(ontology, scope);
-      return readTimeSeries(store, scope.snapshot.timeSeries, timeSeries, body, now(), format ?? 'JSON');
+      return readTimeSeries(store, scope.snapshot.timeSeries, timeSeries, body, now(), format ?? 'JSON',
+        [...pageScope(url.searchParams.get('branch') ?? undefined), scope.snapshot.basisCid, scope.revision]);
     } catch (failure) {
       if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
       throw failure;

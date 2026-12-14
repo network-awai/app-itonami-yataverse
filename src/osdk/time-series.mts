@@ -1,8 +1,14 @@
 export const TIME_SERIES_ROUTE = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/([^/]+)\/timeseries\/([^/]+)\/(firstPoint|lastPoint|streamPoints|latestValue|streamValues)$/;
 
+export const GEOTEMPORAL_SERIES_ROUTE = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/objects\/([^/]+)\/([^/]+)\/geotemporalSeries\/([^/]+)\/(loadEntries)$/;
+
+export function matchSeriesRoute(path: string) {
+  return TIME_SERIES_ROUTE.exec(path) ?? GEOTEMPORAL_SERIES_ROUTE.exec(path);
+}
+
 export type SeriesKind = 'numeric' | 'string' | 'sensor' | 'geo';
 export type SeriesValue = number | string | { type: 'Point'; coordinates: number[] };
-export type SeriesPoint = { time: string; value: SeriesValue };
+export type SeriesPoint = { time: string; value: SeriesValue; properties?: Record<string, unknown> };
 export type PublishedSeries = { id: string; kind: SeriesKind; integrationRid?: string; points: SeriesPoint[] };
 
 export function isRecord(value: unknown): value is Record<string, unknown> {

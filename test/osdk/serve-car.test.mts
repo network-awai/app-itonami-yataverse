@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test, type TestContext } from 'node:test';
-import { createClient } from '@osdk/client';
+import { createClient, createPlatformClient } from '@osdk/client';
+import { checkGeotemporal, observations } from '../foundry/geotemporal.mts';
 import { buildOntologySnapshot, DEFAULT_LIMITS } from '../../src/ontology.mts';
 import { branchClientArgs } from '../../src/osdk/branch-transport.mts';
 import { generateToken } from '../../src/osdk/token.mts';
@@ -27,12 +28,13 @@ function fixture(t: TestContext) {
   const snapshot = buildOntologySnapshot({
     id, objectTypes: [{ id: objectType, key: ['id'], attributes: {
       id: 'string', temperature: 'numericTimeseries', status: 'stringTimeseries', sample: 'sensorTimeseries',
-      track: 'geotimeSeriesReference',
+      track: 'geotimeSeriesReference', history: 'geotimeSeriesReference',
     } }, { id: 'Zone', key: ['id'], attributes: { id: 'integer' } }],
     connectors: [{ id: 'stations', objectType }, { id: 'zones', objectType: 'Zone' }],
     relations: [{ sourceObjectType: 'Zone', targetObjectType: objectType,
       sourceRelationApiName: 'stations', targetRelationApiName: 'zones', links: [{ source: 1, target: primaryKey }] }],
     facts: [{ connectorId: 'stations', id: primaryKey, temperature: 'reading', status: 'label', sample: 'mixed',
+      history: { geotimeSeriesId: 'history', geotimeSeriesIntegrationRid: integrationRid },
       track: { geotimeSeriesId: 'coords', geotimeSeriesIntegrationRid: integrationRid } }, { connectorId: 'zones', id: 1 }],
     branches: { lab: { rid: branch, modifies: [{ objectType, primaryKey, properties: {
       temperature: 'other', status: 'otherLabel', sample: 'otherMixed',
@@ -47,6 +49,7 @@ function fixture(t: TestContext) {
       { id: 'mixed', kind: 'sensor', points: [point] },
       { id: 'empty', kind: 'geo', integrationRid, points: [] },
       { id: 'coords', kind: 'geo', integrationRid, points: [position] },
+      { id: 'history', kind: 'geo', integrationRid, points: observations },
     ],
   });
   assert.ok('carBytes' in snapshot && snapshot.carBytes instanceof Uint8Array);
@@ -107,6 +110,8 @@ test('isolated loopback CLI serves verified CAR series and branch values to the 
     assert.equal((await items.pivotTo('zones').fetchPage()).data[0].$primaryKey, 1);
     assert.equal((await zones.pivotTo('stations').fetchPage()).data[0].$primaryKey, primaryKey);
     const row = await load();
+    await checkGeotemporal(createPlatformClient(url, async () => token), rid);
+    assert.deepEqual(await row.history.getLatestValue(), { time: observations[3].time, value: observations[3].value });
     assert.deepEqual(await row.track.getLatestValue(), position);
     assert.deepEqual(await row.track.getAllValues(), [position]);
     assert.deepEqual(await row.temperature.getFirstPoint(), point);

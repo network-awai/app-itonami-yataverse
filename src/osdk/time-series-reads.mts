@@ -3,11 +3,11 @@ import {
   isRecord, isTimeSeriesProperty, NANOS_PER_MILLISECOND, seriesForProperty, timestampNanos,
   type PublishedSeries, type SeriesPoint,
 } from './time-series.mts';
-import type { EvalContext } from './query.mts';
+import { pageRange, type EvalContext } from './query.mts';
 import { StoreError } from './store.mts';
 import { aggregateTimeSeries, type TimeBounds } from './time-series-aggregate.mts';
 
-export { TIME_SERIES_ROUTE } from './time-series.mts';
+export { TIME_SERIES_ROUTE, matchSeriesRoute } from './time-series.mts';
 
 const relativeUnits = {
   MILLISECONDS: 1n, SECONDS: 1_000n, MINUTES: 60_000n, HOURS: 3_600_000n, DAYS: 86_400_000n, WEEKS: 604_800_000n,
@@ -124,9 +124,43 @@ function arrowPoints(points: readonly SeriesPoint[], [start, end]: [number, numb
   }), { headers: { 'content-type': ARROW_IPC_MIME, 'cache-control': 'no-store' } });
 }
 
+function geotemporalPage(
+  series: PublishedSeries, request: Record<string, unknown> | undefined, path: string, scope: readonly unknown[],
+) {
+  if (!isRecord(request) || Object.keys(request).some(key =>
+    !['range', 'additionalProperties', 'pageToken', 'pageSize'].includes(key))) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidLoadGeotemporalSeriesRequest');
+  }
+  const { range, additionalProperties = [], pageToken, pageSize } = request;
+  if (!isRecord(range) || Object.keys(range).some(key => key !== 'startTime' && key !== 'endTime')) throw invalidRange();
+  const start = timestampNanos(range.startTime), end = timestampNanos(range.endTime);
+  if (start === undefined || end === undefined || start > end) throw invalidRange();
+  if (!Array.isArray(additionalProperties) || !additionalProperties.every(p => typeof p === 'string' && p.trim())) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidLoadGeotemporalSeriesRequest');
+  }
+  if (pageToken !== undefined && (typeof pageToken !== 'string' || !pageToken)) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageToken');
+  }
+  if (pageSize !== undefined && !Number.isSafeInteger(pageSize)) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidPageSize');
+  }
+  const { points } = series;
+  const from = pointIndex(points, start), until = pointIndex(points, end);
+  const fields = [...new Set<string>(additionalProperties)].filter(name => name !== 'time' && name !== 'position').sort();
+  const result = pageRange(until - from, pageSize, pageToken, [
+    scope, path, series.integrationRid, series.id, start.toString(), end.toString(), fields, pageSize ?? null,
+  ]);
+  const data = points.slice(from + result.offset, from + result.end).map(({ time, value, properties }) => {
+    const metadata = properties ? fields.filter(name => Object.hasOwn(properties, name)).map(name => [name, properties[name]]) : [];
+    return { ...Object.fromEntries(metadata), time, position: value };
+  });
+  return Response.json({ data, nextPageToken: result.nextPageToken }, { headers: { 'cache-control': 'no-store' } });
+}
+
 export function readTimeSeries(
   store: EvalContext['store'], catalog: ReadonlyMap<string, PublishedSeries> | undefined,
   route: RegExpExecArray, body: Record<string, unknown> | undefined, now: Date, format: 'JSON' | 'ARROW' = 'JSON',
+  pageScope: readonly unknown[] = [],
 ): Response {
   let typeName, rawKey, property;
   try { [typeName, rawKey, property] = route.slice(2, 5).map(decodeURIComponent); }
@@ -137,12 +171,13 @@ export function readTimeSeries(
   const row = store.get(type.apiName, primaryKey);
   if (!row) throw new StoreError(404, 'NOT_FOUND', 'ObjectNotFound', { objectType: type.apiName, primaryKey });
   const propertyType = Object.hasOwn(type.properties, property) ? type.properties[property].dataType.type : '';
-  if (!isTimeSeriesProperty(propertyType)
+  if (!isTimeSeriesProperty(propertyType) || (operation === 'loadEntries' && propertyType !== 'geotimeSeriesReference')
       || (propertyType === 'geotimeSeriesReference' && ['streamPoints', 'firstPoint', 'lastPoint'].includes(operation))) {
     throw new StoreError(404, 'NOT_FOUND', 'PropertyNotFound', { objectType: type.apiName, property });
   }
   const series = seriesForProperty(propertyType, row[property], catalog);
   if (!series) throw new StoreError(404, 'NOT_FOUND', 'PropertyNotFoundOnObject', { objectType: type.apiName, primaryKey, property });
+  if (operation === 'loadEntries') return geotemporalPage(series, body, route[0], pageScope);
   const { points } = series;
   if (body) {
     const keys = operation === 'streamPoints' ? ['range', 'aggregate'] : ['range'];
@@ -162,5 +197,5 @@ export function readTimeSeries(
     return format === 'ARROW' ? arrowPoints(points, bounds, series.kind) : streamPoints(points, bounds);
   }
   const point = operation === 'firstPoint' ? points[0] : points.at(-1);
-  return point ? Response.json(point) : new Response(null, { status: 204 });
+  return point ? Response.json({ time: point.time, value: point.value }) : new Response(null, { status: 204 });
 }

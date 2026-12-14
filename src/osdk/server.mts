@@ -63,7 +63,7 @@ import { fullMetadata, linkTypeSide, objectNotFoundParameters, objectTypeV2, ont
 import { selection, loadObjectsPage, loadBulkObjectLinks, loadObjectLinksPage, objectListingQuery, parseBulkObjectLinks, validatePageOptions } from './object-set-reads.mts';
 import { localSnapshotPages, projectSnapshotRows, readSnapshotPage, wantsSnapshotPage } from './object-set-snapshot.mts';
 import { createLinkSubscription, type LinkSubscription } from './link-subscriptions.mts';
-import { TIME_SERIES_ROUTE, readTimeSeries } from './time-series-reads.mts';
+import { matchSeriesRoute, readTimeSeries } from './time-series-reads.mts';
 import type { PublishedSeries } from './time-series.mts';
 import { subscriptionUrl } from './branch-route.mts';
 import { captureObjectMembership, diffObjectMembership, groupSubscriptions, subscriptionError, subscriptionFields, subscriptionFrames, subscriptionKey } from './subscription-wire.mts';
@@ -881,7 +881,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     const objectSetRead = method === 'POST' && parts.length === 4 && parts[0] === 'ontologies'
       && parts[2] === 'objectSets' && ['loadObjects', 'loadObjectsMultipleObjectTypes', 'loadObjectsOrInterfaces',
         'aggregate', 'createTemporary', 'loadLinks'].includes(parts[3]);
-    const timeSeries = TIME_SERIES_ROUTE.exec(url.pathname);
+    const timeSeries = matchSeriesRoute(url.pathname);
     const directObjectRead = parts[0] === 'ontologies' && parts[2] === 'objects' && (
       (method === 'GET' && (parts.length === 4 || parts.length === 5
         || (parts[5] === 'links' && (parts.length === 7 || parts.length === 8))))
@@ -1348,8 +1348,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (collection === 'objects' && a !== undefined) {
       const type = typeIn(view, store, a);
       if (timeSeries) {
-        const stream = ['streamPoints', 'streamValues'].includes(timeSeries[5]);
+        const stream = ['streamPoints', 'streamValues', 'loadEntries'].includes(timeSeries[5]);
         if (stream ? !post : !get) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+        if (timeSeries[5] === 'loadEntries' && !url.searchParams.has('preview')) {
+          throw new HttpError(400, 'INVALID_ARGUMENT', 'PreviewModeRequired');
+        }
         const allowed = ['branch', 'preview', 'sdkPackageRid', 'sdkVersion', ...(timeSeries[5] === 'streamPoints' ? ['format'] : [])];
         for (const [key, value] of url.searchParams) {
           if (!allowed.includes(key) || !value || url.searchParams.getAll(key).length !== 1
@@ -1360,7 +1363,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         const body = stream ? await readJson(request, false, 4096) : undefined;
         refreshScope();
         const result = readTimeSeries(readContext().store, options.timeSeriesByModel?.get(store.model.id),
-          timeSeries, body, new Date(), url.searchParams.get('format') === 'ARROW' ? 'ARROW' : 'JSON');
+          timeSeries, body, new Date(), url.searchParams.get('format') === 'ARROW' ? 'ARROW' : 'JSON',
+          [pagePath, branchQuery, model.rid, options.profile, executionOwner]);
         return [result.status, { __streamBody: result.body, __contentType: result.headers.get('content-type') }];
       }
       if (post && c === undefined && b === 'search') {

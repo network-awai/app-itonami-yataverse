@@ -29,6 +29,8 @@ import { assertObjectRefresh, objectIds } from '../../test/foundry/object-refres
 import { assertUnsupportedSubscription } from '../../test/foundry/subscription-traversal.mts';
 import { watchLinks } from '../../test/foundry/watch-links.mts';
 import { branchClientArgs } from '../../src/osdk/branch-transport.mts';
+import { checkGeotemporal, observations } from '../../test/foundry/geotemporal.mts';
+import { loadGeotemporalSeriesEntries } from 'osdk-ontologies-293/v2/GeotemporalSeriesProperty';
 import { assignFile, checkAssignedFile, checkAssignedUploads } from '../../test/foundry/attachment-rid.mts';
 import { createAttachmentUpload, createClient, createPlatformClient, createScenario, withScenario } from '@osdk/client';
 import { createAndFetchTempObjectSetRid, createMediaFromReference, hydrateObjectSetFromRid } from '@osdk/client/internal';
@@ -5631,17 +5633,18 @@ test('official SDK reads and streams time series across approved Worker CAR publ
     { id: 'empty', kind: 'numeric', points: [] },
     { id: 'track', kind: 'geo', integrationRid, points: positions },
     { id: 'inactive-track', kind: 'geo', integrationRid, points: [] },
+    { id: 'history', kind: 'geo', integrationRid, points: observations },
     { id: 'mixed', kind: 'sensor', points: samples },
   ];
   const input = {
     id: 'time-series-workerd',
     objectTypes: [{ id: type.apiName, key: ['id'], attributes: {
       id: 'string', temperature: 'numericTimeseries', status: 'stringTimeseries', sensor: 'sensorTimeseries',
-      track: 'geotimeSeriesReference', idleTrack: 'geotimeSeriesReference', mixed: 'sensorTimeseries',
+      history: 'geotimeSeriesReference', track: 'geotimeSeriesReference', idleTrack: 'geotimeSeriesReference', mixed: 'sensorTimeseries',
     } }],
     connectors: [{ id: 'stations', objectType: type.apiName }],
     facts: [{ connectorId: 'stations', id, temperature: 'main', status: 'categories', sensor: 'empty',
-      track, idleTrack: { ...track, geotimeSeriesId: 'inactive-track' }, mixed: 'mixed' }],
+      history: { ...track, geotimeSeriesId: 'history' }, track, idleTrack: { ...track, geotimeSeriesId: 'inactive-track' }, mixed: 'mixed' }],
     branches: { lab: { modifies: [{ objectType: type.apiName, primaryKey: id, properties: {
       temperature: 'lab', track: { ...track, geotimeSeriesId: 'inactive-track' },
     } }] } },
@@ -5701,6 +5704,13 @@ test('official SDK reads and streams time series across approved Worker CAR publ
     track: GeotimeSeriesProperty<{ type: 'Point'; coordinates: number[] }>;
     idleTrack: GeotimeSeriesProperty<{ type: 'Point'; coordinates: number[] }>;
   };
+  const geoClient = (credential: string) => createPlatformClient(host, async () => credential, undefined, fetcher);
+  const geoNext = await checkGeotemporal(geoClient(read), ontology);
+  const loadGeo = (credential: string) => loadGeotemporalSeriesEntries(geoClient(credential), ontology, type.apiName,
+    id, 'history', geoNext, { preview: true });
+  await assert.rejects(loadGeo(noRead), { statusCode: 403 });
+  await assert.rejects(loadGeo(await issue('api:ontologies-read', 'another-reader')),
+    { statusCode: 400, errorName: 'InvalidPageToken' });
   const station = await sdk()(type).fetchOne(id) as unknown as Station;
   assert.deepEqual(await station.temperature.getFirstPoint(), points[0]);
   assert.deepEqual(await station.temperature.getLastPoint(), points.at(-1));
@@ -5780,6 +5790,9 @@ test('official SDK reads and streams time series across approved Worker CAR publ
   const denied = await start({ ...config, READ_DENY_CIDS: snapshot.blockCids.timeSeries }, b2);
   t.after(() => denied.mf.dispose());
   assert.equal((await denied.mf.dispatchFetch(at, { headers: { authorization: `Bearer ${read}` } })).status, 451);
+  const blockedGeo = createPlatformClient(host, async () => read, undefined, (input, init) => denied.mf.dispatchFetch(input, init));
+  await assert.rejects(loadGeotemporalSeriesEntries(blockedGeo, ontology, type.apiName, id, 'history', geoNext,
+    { preview: true }), { statusCode: 451 });
   const publishSnapshot = (basisCid: string) => call(root + '/publications/main', { basisCid, expectedRevision: null }, publish, 'PUT');
   const wire = await watchWire((await mf.ready).origin, ontology, read, 'streamSubscriptions');
   const blocked = await watchWire((await denied.mf.ready).origin, ontology, read, 'streamSubscriptions');
@@ -5809,6 +5822,7 @@ test('official SDK reads and streams time series across approved Worker CAR publ
     assert.equal((await publishSnapshot(unapproved.basisCid)).status, 404);
     assert.equal((await publishSnapshot(replacement.basisCid)).status, 200);
     await changed.promise;
+    await assert.rejects(loadGeo(read), { statusCode: 400, errorName: 'InvalidPageToken' });
     assert.deepEqual(events, [['ADDED_OR_UPDATED', id, latest, undefined]]);
     assert.deepEqual(await wire.next(), { type: 'objectSetChanged', id: main.id, updates: [{
       type: 'reference', objectType: type.apiName, primaryKey: { id }, property: 'track',

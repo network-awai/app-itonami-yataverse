@@ -2256,10 +2256,13 @@ function normalizeSnapshotTimeSeries(input, maxPoints) {
     if (count > maxPoints) bad('limit-exceeded', `maxQuads (${maxPoints})`);
     const ordered = Array.from(points, point => {
       const instant = isRecord(point) ? timestampNanos(point.time) : undefined;
-      if (instant === undefined || Object.keys(point).length !== 2 || !isSeriesValue(kind, point.value)) {
+      const extra = kind === 'geo' && isRecord(point) && Object.hasOwn(point, 'properties');
+      if (instant === undefined || Object.keys(point).length !== (extra ? 3 : 2) || !isSeriesValue(kind, point.value)
+          || (extra && (!isRecord(point.properties) || Object.keys(point.properties).some(key =>
+            !isSeriesId(key) || key === 'time' || key === 'position')))) {
         bad('invalid-time-series-point', id);
       }
-      return { instant, point: { time: point.time, value: point.value } };
+      return { instant, point: { time: point.time, value: point.value, ...(extra ? { properties: point.properties } : {}) } };
     }).sort((a, b) => a.instant < b.instant ? -1 : a.instant > b.instant ? 1 : 0);
     for (let i = 1; i < ordered.length; i++) {
       if (ordered[i - 1].instant === ordered[i].instant) bad('duplicate-time-series-point', id);

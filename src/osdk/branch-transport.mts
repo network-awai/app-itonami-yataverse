@@ -1,6 +1,6 @@
 import { branchPrefix } from './branch-route.mts';
 import type { createClient } from '@osdk/client';
-import { TIME_SERIES_ROUTE } from './time-series.mts';
+import { matchSeriesRoute } from './time-series.mts';
 
 type ClientArgs = Parameters<typeof createClient>;
 type ExplicitOptions = NonNullable<ClientArgs[3]> & { UNSTABLE_DO_NOT_USE_BRANCH: string | null };
@@ -35,9 +35,9 @@ export function branchClientArgs(
     if (branch !== null && url.pathname.startsWith(socketBase.pathname)) {
       url.pathname = prefix + url.pathname.slice(socketBase.pathname.length);
     }
-    const route = TIME_SERIES_ROUTE.exec(url.pathname.slice(prefix.length - 1));
+    const route = matchSeriesRoute(url.pathname.slice(prefix.length - 1));
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
-    if (route && route[1] === await ontologyRid && method === (route[5].startsWith('stream') ? 'POST' : 'GET')) {
+    if (route && route[1] === await ontologyRid && method === (route[5].startsWith('stream') || route[5] === 'loadEntries' ? 'POST' : 'GET')) {
       const supplied = url.searchParams.getAll('branch');
       if (supplied.length > 1 || (supplied.length === 1 && supplied[0] !== branch)) {
         throw new TypeError('Conflicting time series branch');
