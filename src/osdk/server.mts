@@ -57,6 +57,11 @@ import { syntheticRows } from './seed.mts';
 import { localWebsites } from './website-storage.mts';
 import { websiteMethod } from './website-versions.mts';
 import { developerCatalog, developerRoute, type DeveloperReleases } from './developer-releases.mts';
+import { createMemoryWebsiteStore, type DevModeState } from './widget-dev-mode.mts';
+import {
+  handleLanguageModelRequest, LANGUAGE_MODELS_REQUEST_HEADERS, languageModelRoute, normalizeLanguageModelsConfig,
+  type LanguageModelsConfig,
+} from './language-models.mts';
 import { sdkCatalog, sdkLookup, type StandaloneSdkPackage } from './sdk-packages.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology } from './conjure-links.mts';
 import {
@@ -116,6 +121,8 @@ export interface OsdkServerOptions {
   asyncSql?: { defer?: (queryId: string) => Promise<void>; resultWaitMs?: number };
   /** Set managed on an empty Website or Widget Set registration to enable persistent writes with dataDir. */
   developerReleases?: DeveloperReleases;
+  /** Optional offline deterministic Language Models v2 catalog override. */
+  languageModels?: LanguageModelsConfig;
   /** Explicitly published SDKs visible to the full server's bearer. Ignored in resident mode. */
   sdkPackages?: readonly StandaloneSdkPackage[];
   models: OntologyModel[];
@@ -271,6 +278,10 @@ export async function startOsdkServer(options: OsdkServerOptions): Promise<OsdkS
 async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyScenarios): Promise<OsdkServer> {
   const releases = options.profile !== 'resident' && options.developerReleases
     ? developerCatalog(options.developerReleases) : undefined;
+  if (options.profile !== 'resident' && options.languageModels) {
+    normalizeLanguageModelsConfig(options.languageModels);
+  }
+  const devModeMemoryStore = createMemoryWebsiteStore<DevModeState>();
   const sdk = options.profile !== 'resident' && options.sdkPackages
     ? sdkCatalog(options.sdkPackages, new Set(options.models.map(model => model.rid))) : undefined;
   const agents = options.agents && options.profile !== 'resident' ? localAgents(options.agents, options.models) : undefined;
@@ -1935,6 +1946,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const lookup = sdkLookup(pathname);
       const developer = developerRoute(pathname, request.method === 'OPTIONS'
         ? String(request.headers['access-control-request-method'] ?? 'GET') : request.method);
+      const languageModel = options.profile !== 'resident' ? languageModelRoute(pathname) : undefined;
       if (!hostAllowed(request, port)) { send(421, { errorCode: 'PERMISSION_DENIED', errorName: 'HostNotAllowed', parameters: {} }); return; }
       if (origin !== undefined && !isAllowedOrigin(origin)) { send(403, { errorCode: 'PERMISSION_DENIED', errorName: 'OriginNotAllowed', parameters: {} }); return; }
       if (request.method === 'OPTIONS') {
@@ -1946,9 +1958,14 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           ...cors,
           vary: 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
           'access-control-allow-methods': media && mediaSetWriteRoute(url.pathname)?.[2] === 'items/clearAtPath' ? 'DELETE'
-            : media && url.pathname === '/api/v2/mediasets/media/upload' ? 'PUT' : developer ? websiteMethod(developer.kind) : lookup ? 'GET' : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS,
+            : media && url.pathname === '/api/v2/mediasets/media/upload' ? 'PUT'
+            : developer ? websiteMethod(developer.kind)
+            : languageModel ? 'POST'
+            : lookup ? 'GET' : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS,
           'access-control-allow-headers': media && url.pathname.startsWith('/api/v2/mediasets/')
-            ? CORS_ALLOW_HEADERS + ', Range, If-Range, ReadToken, Token' : (options.initialGraph || media) && (MEDIA_ITEM_ROUTE.test(url.pathname) || MEDIA_PROPERTY_ROUTE.test(url.pathname))
+            ? CORS_ALLOW_HEADERS + ', Range, If-Range, ReadToken, Token'
+            : languageModel ? CORS_ALLOW_HEADERS + ', ' + LANGUAGE_MODELS_REQUEST_HEADERS.join(', ')
+            : (options.initialGraph || media) && (MEDIA_ITEM_ROUTE.test(url.pathname) || MEDIA_PROPERTY_ROUTE.test(url.pathname))
             ? CORS_ALLOW_HEADERS + ', Range, If-Range' : CORS_ALLOW_HEADERS,
           'access-control-max-age': '600',
           'cache-control': 'no-store',
@@ -1966,7 +1983,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
       const token = bearer(request);
       const execution = token ? stagedCredentials.get(token) : undefined;
-      if (!tokenMatches(expected, token) && (!execution || origin !== undefined || conjure || lookup || developer)) {
+      if (!tokenMatches(expected, token) && (!execution || origin !== undefined || conjure || lookup || developer || languageModel)) {
         const publicApi = pathname.startsWith('/api/v2/');
         const errorName = publicApi && request.headers.authorization !== undefined
           ? 'Default:Unauthorized' : 'MissingCredentials';
@@ -1974,10 +1991,32 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           ...(publicApi ? { errorInstanceId: randomUUID() } : {}) });
         return;
       }
+      if (languageModel) {
+        if (request.method !== 'POST') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+        const attributionHeader = request.headers.attribution;
+        const result = await handleLanguageModelRequest(languageModel, url.searchParams, {
+          contentType: request.headers['content-type'],
+          attribution: Array.isArray(attributionHeader) ? attributionHeader.join(',') : attributionHeader,
+          async body(max) {
+            let size = 0;
+            const chunks: Buffer[] = [];
+            for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+              size += chunk.length;
+              if (size > max) { request.resume(); return null; }
+              chunks.push(chunk);
+            }
+            return Buffer.concat(chunks);
+          },
+        }, options.languageModels);
+        send(200, result);
+        return;
+      }
       if (developer && releases) {
         if (request.method !== websiteMethod(developer.kind)) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
         const result = await releases(developer, url.searchParams, [], {
-          store: () => localWebsites(options.dataDir), widgets: () => localWebsites(options.dataDir),
+          store: () => localWebsites(options.dataDir),
+          widgets: () => localWebsites(options.dataDir),
+          devMode: () => options.dataDir ? localWebsites<DevModeState>(options.dataDir) : devModeMemoryStore,
           contentType: request.headers['content-type'],
           async body(max) {
             let size = 0;

@@ -98,6 +98,7 @@ import { handleOntology, isOntologyRoute, loadSnapshotFromStore, FOUNDRY_SNAPSHO
 import { handleSnapshotV2, isSnapshotV2Route } from './snapshot-v2.mts';
 import { subscriptionUrl } from '../../src/osdk/branch-route.mts';
 import { developerRoute } from '../../src/osdk/developer-releases.mts';
+import { languageModelRoute } from '../../src/osdk/language-models.mts';
 import { sdkLookup } from '../../src/osdk/sdk-packages.mts';
 import { conjureLinksRoute } from '../../src/osdk/conjure-links.mts';
 import { STREAMING_QUERY_ROUTE } from '../../src/osdk/streaming-query.mts';
@@ -1079,7 +1080,7 @@ async function handleCore(request, env, deps = {}) {
       && !isPublicFoundryRequest(request, url))
       || STREAMING_QUERY_ROUTE.test(url.pathname) || functionsQueryRoute(url.pathname) || functionExecutionRoute(url.pathname)
       || functionValueTypeRoute(url.pathname) || agentDefinitionVersionRoute(url.pathname) || agentSessionRoute(url.pathname)
-      || aipStudioRoute(url.pathname, request.method) || isLmsPath(url.pathname)
+      || aipStudioRoute(url.pathname, request.method) || isLmsPath(url.pathname) || languageModelRoute(url.pathname)
       || adminUserRoute(url.pathname) || adminMarkingRoute(url.pathname) || conjureLinksRoute(url.pathname) || sdkLookup(url.pathname) || developerRoute(url.pathname)
       || url.pathname.startsWith(FOUNDRY_MEDIA_SETS + '/')
       || url.pathname.startsWith(FOUNDRY_SUBSCRIPTIONS + '/')

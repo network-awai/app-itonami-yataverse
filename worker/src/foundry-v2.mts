@@ -30,9 +30,14 @@ import {
   selectOntologyQueryVersion, selectStreamingQuery, type OntologyQuerySelection,
 } from '../../src/osdk/streaming-query.mts';
 import { remoteWebsites } from './foundry-websites.mts';
+import { createMemoryWebsiteStore, type DevModeState } from '../../src/osdk/widget-dev-mode.mts';
 import { widgetDenied } from '../../src/osdk/widget-releases.mts';
 import { websiteDenied, websiteMethod } from '../../src/osdk/website-versions.mts';
 import { developerRoute, developerScope, isSite, readDeveloperRelease } from '../../src/osdk/developer-releases.mts';
+import {
+  handleLanguageModelRequest, LANGUAGE_MODELS_EXECUTE_SCOPE, LANGUAGE_MODELS_REQUEST_HEADERS,
+  languageModelOperationPath, languageModelPermissionError, languageModelRoute,
+} from '../../src/osdk/language-models.mts';
 import { readPublishedSdk, sdkLookup } from '../../src/osdk/sdk-packages.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology, type ConjureView } from '../../src/osdk/conjure-links.mts';
 import { base64url, createLocalJWKSet, jwtVerify } from 'jose';
@@ -138,6 +143,7 @@ import {
 
 export const FOUNDRY_ONTOLOGIES = '/api/v2/ontologies';
 export const FOUNDRY_SUBSCRIPTIONS = '/api/v2/ontologySubscriptions';
+const workerDevModeMemoryStore = createMemoryWebsiteStore<DevModeState>();
 export const FOUNDRY_SQL_QUERIES = '/api/v2/sqlQueries';
 const MAIN_PUBLICATION = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/publications\/main$/;
 const directObjectReads = {
@@ -265,11 +271,12 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     const names = (request.headers.get('access-control-request-headers') ?? '')
       .split(',').map(name => name.trim().toLowerCase()).filter(Boolean);
     const lms = isLmsPath(url.pathname);
+    const languageModel = languageModelRoute(url.pathname);
     const allowedHeaders = [...browserHeaders, ...(mediaRead ? ['range'] : []), ...(mediaCapability ? ['readtoken', 'token'] : []),
-      ...(lms ? LMS_REQUEST_HEADERS : [])];
+      ...(lms ? LMS_REQUEST_HEADERS : []), ...(languageModel ? LANGUAGE_MODELS_REQUEST_HEADERS : [])];
     const conjure = conjureLinksRoute(url.pathname);
     const developer = developerRoute(url.pathname, requested ?? 'GET');
-    const methods = developer ? websiteMethod(developer.kind) : lms ? 'POST'
+    const methods = developer ? websiteMethod(developer.kind) : (lms || languageModel) ? 'POST'
       : adminUserRoute(url.pathname) || adminMarkingRoute(url.pathname) || sdkLookup(url.pathname) ? 'GET'
       : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS;
     if (origin === null || !methods.split(', ').includes(requested) || names.some(name => !allowedHeaders.includes(name))) {
@@ -311,12 +318,13 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const adminMarking = adminMarkingRoute(url.pathname);
   const adminRoute = adminUser || adminMarking;
   const lms = isLmsPath(url.pathname);
+  const languageModel = languageModelRoute(url.pathname);
   const managedMedia = mediaSetWriteRoute(url.pathname);
   const clearingMedia = managedMedia?.[2] === 'items/clearAtPath';
   const registeringMedia = managedMedia?.[2] === 'items/register';
   const managedUpload = ((managedMedia?.[2] === 'items' || registeringMedia) && request.method === 'POST')
     || (clearingMedia && request.method === 'DELETE');
-  if (!lms && !adminRoute && !staged && ((!managedUpload && url.searchParams.has('transactionId')) || /^\/api\/v2\/ontologies\/[^/]+\/transactions(?:\/|$)/.test(url.pathname))) {
+  if (!lms && !languageModel && !adminRoute && !staged && ((!managedUpload && url.searchParams.has('transactionId')) || /^\/api\/v2\/ontologies\/[^/]+\/transactions(?:\/|$)/.test(url.pathname))) {
     return error(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
   }
   const streamingQuery = STREAMING_QUERY_ROUTE.exec(url.pathname);
@@ -414,10 +422,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const fullOntology = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/(fullMetadata|metadata|outgoingLinkTypes\/getByRidBatch)$/.exec(url.pathname);
   const batchLinks = fullOntology?.[2] === 'outgoingLinkTypes/getByRidBatch';
   const selectiveMetadata = fullOntology?.[2] === 'metadata';
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !lms && !adminRoute && !studio && !conjure && !sdk && !developer && !stream && !publicationRoute && !isSqlRoute && !datasetRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !mediaCatalog && !historyRoute && !cipherText && !mediaUpload && !mediaTransform && !timeSeries && !metadata && !fullOntology && !ontologyValue && !interfaceRead && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !agentVersion && !agentSession && !action && !actionMetadata) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !lms && !languageModel && !adminRoute && !studio && !conjure && !sdk && !developer && !stream && !publicationRoute && !isSqlRoute && !datasetRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !mediaCatalog && !historyRoute && !cipherText && !mediaUpload && !mediaTransform && !timeSeries && !metadata && !fullOntology && !ontologyValue && !interfaceRead && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !agentVersion && !agentSession && !action && !actionMetadata) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
-  const method = historyRoute || cipherEncryption || lms || datasetSchemaBatch || selectiveMetadata || batchLinks || objectBatch || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || startTransform || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
+  const method = historyRoute || cipherEncryption || lms || languageModel || datasetSchemaBatch || selectiveMetadata || batchLinks || objectBatch || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || startTransform || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
   const methods = developer ? [websiteMethod(developer.kind)] : studio ? [studio.method] : mediaUpload ? [clearingMedia ? 'DELETE' : propertyUpload || managedMedia ? 'POST' : 'PUT'] : publicationRoute ? ['GET', 'PUT']
     : datasetCreateRoot ? ['POST']
     : datasetViews ? [...allowedDatasetViewMethods(datasetViews)]
@@ -457,9 +465,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   let ontology;
   try {
     keys = configuredKeys(env);
-    if (!adminRoute && !lms && !studio && !developer) ontology = configuredOntology(env);
+    if (!adminRoute && !lms && !languageModel && !studio && !developer) ontology = configuredOntology(env);
   } catch {
-    return error(503, 'UNAVAILABLE', lms ? 'LanguageModelServiceUnavailable'
+    return error(503, 'UNAVAILABLE', (lms || languageModel) ? 'LanguageModelServiceUnavailable'
       : adminRoute ? 'AdminApiUnavailable' : 'OntologyApiUnavailable');
   }
 
@@ -505,6 +513,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const requiredScopes = managedMedia ? ['api:mediasets-write'] : mediaUpload || createTemporary ? [readScope, writeScope]
     : mediaTransform ? (startTransform || mediaToken !== null ? [sourceReadScope, MEDIA_TRANSFORM_SCOPE] : [MEDIA_TRANSFORM_SCOPE])
     : lms ? [LMS_EXECUTE_SCOPE]
+    : languageModel ? [LANGUAGE_MODELS_EXECUTE_SCOPE]
     : developer ? [developerScope(developer, scopes)]
     : adminRoute ? [ADMIN_READ_SCOPE]
     : studio ? [aipStudioScope(studio)]
@@ -524,7 +533,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     const actionWrite = action && action[2] !== importCarAction.apiName;
     const publicReadScope = adminRoute ? ADMIN_READ_SCOPE : publicDatasetRead ? DATASETS_READ_SCOPE
       : (mediaCatalog || mediaItem) && mediaToken === null ? MEDIA_SET_READ_SCOPE : ontologyRead || actionWrite || scenarioRoute ? readScope : undefined;
-    const publicScopes = createTemporary || isSqlRoute || functionScope || lms || agentVersion || agentSession || studio ? requiredScopes
+    const publicScopes = createTemporary || isSqlRoute || functionScope || lms || languageModel || agentVersion || agentSession || studio ? requiredScopes
       : publicReadScope && requiredScopes.every(scope => scope === publicReadScope)
         ? [publicReadScope] : undefined;
     const requiresOntologyWrite = actionWrite || scenarioWrite;
@@ -548,6 +557,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     }
     grant = restrictedOperationGrant(env.FOUNDRY_RESTRICTED_CLIENT_OPERATIONS, clientId, request.method,
       url.pathname, scenarioOperation ?? sqlOperationPath ?? executionOperation ?? agentSessionOperation ?? temporaryOperation
+        ?? (languageModel ? languageModelOperationPath(languageModel) : undefined)
         ?? (studio ? aipStudioOperation(studio) : undefined));
     if (!grant) return error(403, 'PERMISSION_DENIED', 'ApiUsageDenied');
   }
@@ -561,6 +571,12 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     if (developer && websiteMethod(developer.kind) !== 'GET') {
       const failure = isSite(developer) ? websiteDenied(developer) : widgetDenied(developer);
       return error(403, failure.errorCode, failure.errorName, {
+        'www-authenticate': `Bearer error="insufficient_scope", scope="${oauthScopes.join(' ')}"`,
+      }, failure.parameters);
+    }
+    if (languageModel) {
+      const failure = languageModelPermissionError(languageModel);
+      return error(403, 'PERMISSION_DENIED', failure.errorName, {
         'www-authenticate': `Bearer error="insufficient_scope", scope="${oauthScopes.join(' ')}"`,
       }, failure.parameters);
     }
@@ -625,12 +641,36 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       : datasetFiles?.[3] ? fileContentPermissionParameters(datasetFiles)
       : agentSession && agentSession.kind !== 'create' ? { agentSessionId: agentSession.id } : undefined);
   }
+  if (languageModel) {
+    try {
+      const result = await handleLanguageModelRequest(languageModel, url.searchParams, {
+        contentType: request.headers.get('content-type') ?? undefined,
+        attribution: request.headers.get('attribution') ?? undefined,
+        body: max => readCapped(request, max),
+      }, env.FOUNDRY_LANGUAGE_MODELS, {
+        issuer: String(claims.iss), subject: claims.sub, clientId,
+      });
+      return reply(result);
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
+  }
   if (developer) {
     try {
+      const hasRemoteWidgetStore = Boolean(
+        env.FOUNDRY_EXECUTION_COORDINATOR_URL
+        && env.FOUNDRY_EXECUTION_COORDINATOR_KEY
+        && env.FOUNDRY_WIDGET_RELEASE_KEY,
+      );
       const result = await readDeveloperRelease(developer, url.searchParams, env.FOUNDRY_DEVELOPER_RELEASES, {
         issuer: String(claims.iss), subject: claims.sub, clientId,
       }, {
-        store: () => remoteWebsites(env, fetchImpl), widgets: () => remoteWebsites(env, fetchImpl, true),
+        store: () => remoteWebsites(env, fetchImpl),
+        widgets: () => remoteWebsites(env, fetchImpl, true),
+        devMode: () => hasRemoteWidgetStore
+          ? remoteWebsites<DevModeState>(env, fetchImpl, true)
+          : workerDevModeMemoryStore,
         contentType: request.headers.get('content-type') ?? undefined,
         async body(max) {
           const limited = await admitWriteRequest(request, env);

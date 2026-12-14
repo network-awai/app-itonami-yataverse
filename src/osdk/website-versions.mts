@@ -3,10 +3,11 @@
 import { ZipReader, Uint8ArrayReader } from '@zip.js/zip.js/lib/zip-core-native.js';
 import { base64url } from 'jose';
 import semver from 'semver';
+import type { DevModeState } from './widget-dev-mode.mts';
 import type { WidgetState, WidgetRoute } from './widget-releases.mts';
 import { StoreError } from './store.mts';
 
-type Kind = 'website' | 'versions' | 'getVersion' | 'deleteVersion' | 'deployWebsite' | 'undeployWebsite'
+type Kind = 'application' | 'website' | 'versions' | 'getVersion' | 'deleteVersion' | 'deployWebsite' | 'undeployWebsite'
   | 'uploadVersion' | 'uploadSnapshotVersion';
 export type WebsiteRoute = { kind: Kind; rid: string; version?: string };
 type Archive = { version: string; zip: string };
@@ -22,6 +23,7 @@ export type WebsiteStore<T = WebsiteState> = {
 export type WebsiteIO = {
   store(): WebsiteStore;
   widgets?(): WebsiteStore<WidgetState>;
+  devMode?(): WebsiteStore<DevModeState>;
   contentType?: string;
   body(max: number): Promise<Uint8Array | null>;
 };
@@ -38,6 +40,8 @@ export const maxArchive = 4 * mib;
 const versionLimit = 100;
 
 export function websiteRoute(path: string, method: string): WebsiteRoute | undefined {
+  const app = /^\/api\/v2\/thirdPartyApplications\/([\w.-]+)$/.exec(path);
+  if (app) return { rid: app[1], kind: 'application' };
   const match = /^\/api\/v2\/thirdPartyApplications\/([\w.-]+)\/website(?:\/(deploy|undeploy|versions)(?:\/([^/]+))?)?$/.exec(path);
   if (!match) return;
   const [, rid, operation, version] = match;
@@ -56,7 +60,9 @@ export function websiteRoute(path: string, method: string): WebsiteRoute | undef
 export function websiteMethod(kind: Kind | WidgetRoute['kind']) {
   switch (kind) {
     case 'deleteRelease': case 'deleteVersion': return 'DELETE';
-    case 'publishRelease': case 'uploadVersion': case 'uploadSnapshotVersion': case 'deployWebsite': case 'undeployWebsite': return 'POST';
+    case 'publishRelease': case 'uploadVersion': case 'uploadSnapshotVersion': case 'deployWebsite': case 'undeployWebsite':
+    case 'devModeEnable': case 'devModeSetWidgetSetById': case 'devModeV2Enable': case 'devModeV2SetWidgetSetManifest':
+      return 'POST';
     default: return 'GET';
   }
 }
@@ -214,6 +220,7 @@ export function validateWebsiteState(state: WebsiteState) {
 export async function websiteOperation(route: WebsiteRoute, query: URLSearchParams, site: Website,
   io: WebsiteIO | undefined, list: (rows: { version: string }[]) => Promise<{ data: { version: string }[]; nextPageToken?: string }>) {
   const { rid, kind } = route;
+  if (kind === 'application') return { rid };
   const writing = websiteMethod(kind) !== 'GET';
   if (writing && !site.managed) throw websiteDenied(route);
   if (site.managed && !io) throw websiteUnavailable();

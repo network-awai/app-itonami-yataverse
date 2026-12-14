@@ -56,6 +56,23 @@ import { assertDatasetsViewsClients } from '../../test/foundry/datasets-views.mt
 import { assertDatasetsSchemaReadsClients } from '../../test/foundry/datasets-schema-reads.mts';
 import { assertDatasetsOpsHealthClients } from '../../test/foundry/datasets-ops-health.mts';
 import {
+  ANTHROPIC_MODEL,
+  APP_RID,
+  assertThirdPartyAppsLmWidgetsClients,
+  ATTRIBUTION_RID,
+  KNOWN_WIDGET_ID,
+  MISSING_APP_RID,
+  MISSING_REPO_RID,
+  MISSING_WIDGET_SET_RID,
+  OPENAI_MODEL,
+  PLATFORM_DOMAINS_CATALOG,
+  PLATFORM_DOMAINS_MODELS,
+  REPO_RID,
+  STANDALONE_REPO_RID,
+  WIDGET_SET_NO_REPO_RID,
+  WIDGET_SET_RID,
+} from '../../test/foundry/third-party-apps-lm-widgets.mts';
+import {
   ASYNC_SQL_LAB_BRANCH,
   ASYNC_SQL_MEASUREMENT_ROWS,
   assertAsyncSqlClients,
@@ -1149,6 +1166,251 @@ test('Datasets v2 Ops/Health enforce OAuth scopes, browser CORS, isolation and r
   assert.equal(await Transactions.job(ownerSdk, ds.rid, tx.rid, { preview: true }), jobRid);
   assert.deepEqual(await Datasets.getHealthChecks(ownerSdk, ds.rid, { preview: true }), { data: [check.rid] });
   assert.deepEqual(await Datasets.getHealthCheckReports(ownerSdk, ds.rid, { preview: true }), { data: { [check.rid]: report } });
+});
+
+test('ThirdPartyApps + LanguageModels + Widgets (9 ops) contract matches across three official TypeScript clients on workerd', { timeout: 30000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issuer = 'https://auth.awai.network';
+  const base = 'https://yataverse.com';
+  const clientId = 'platform-domains-parity';
+  const scope = 'third-party-application:deploy-application-website api:language-models-execute api:widgets-read api:widgets-write';
+  const subjects = ['2.96.0', '2.95.0', '2.105.0'].map(v => `platform-parity-${v}`);
+  const readers = subjects.map(subject => ({
+    issuer,
+    subject,
+    clientId,
+    applicationRids: [APP_RID, MISSING_APP_RID],
+    widgetSetRids: [WIDGET_SET_RID, WIDGET_SET_NO_REPO_RID, MISSING_WIDGET_SET_RID],
+    repositoryRids: [REPO_RID, STANDALONE_REPO_RID, MISSING_REPO_RID],
+  }));
+  const writers = subjects.map(subject => ({
+    issuer,
+    subject,
+    clientId,
+    widgetSetRids: [WIDGET_SET_RID, WIDGET_SET_NO_REPO_RID, MISSING_WIDGET_SET_RID],
+  }));
+  const b2 = fakeB2();
+  let outboundCalls = 0;
+  const { mf } = await start({
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'platform-domains-parity' }] }),
+    FOUNDRY_DEVELOPER_RELEASES: JSON.stringify({ ...PLATFORM_DOMAINS_CATALOG, readers, writers }),
+    FOUNDRY_LANGUAGE_MODELS: JSON.stringify(PLATFORM_DOMAINS_MODELS),
+  }, {
+    ...b2,
+    outbound: async req => {
+      outboundCalls++;
+      throw new Error('Unexpected outbound egress during offline platform domains test: ' + req.url);
+    },
+  });
+  t.after(() => mf.dispose());
+
+  await assertThirdPartyAppsLmWidgetsClients(t, async version => {
+    const token = await new SignJWT({ scope, client_id: clientId })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'platform-domains-parity' })
+      .setIssuer(issuer)
+      .setAudience(base)
+      .setSubject(`platform-parity-${version}`)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+    return {
+      base,
+      token,
+      transport: (input, init) => mf.dispatchFetch(input, init),
+    };
+  });
+  assert.equal(outboundCalls, 0);
+});
+
+test('ThirdPartyApps + LanguageModels + Widgets (9 ops) enforce OAuth scopes, ACLs, isolation, CORS and zero egress on workerd', { timeout: 30000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issuer = 'https://auth.awai.network';
+  const base = 'https://yataverse.com';
+  const clientId = 'platform-domains-sec';
+  const issue = (subject: string, scope: string, cid = clientId) =>
+    new SignJWT({ scope, client_id: cid })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'platform-domains-sec' })
+      .setIssuer(issuer)
+      .setAudience(base)
+      .setSubject(subject)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+
+  const readers = [
+    {
+      issuer, subject: 'owner-a', clientId,
+      applicationRids: [APP_RID],
+      widgetSetRids: [WIDGET_SET_RID],
+      repositoryRids: [REPO_RID, STANDALONE_REPO_RID],
+    },
+    {
+      issuer, subject: 'owner-b', clientId,
+      applicationRids: [],
+      widgetSetRids: [WIDGET_SET_NO_REPO_RID],
+      repositoryRids: [],
+    },
+  ];
+  const writers = [
+    { issuer, subject: 'owner-a', clientId, widgetSetRids: [WIDGET_SET_RID] },
+    { issuer, subject: 'owner-b', clientId, widgetSetRids: [WIDGET_SET_NO_REPO_RID] },
+  ];
+  const modelsWithGrants = {
+    models: PLATFORM_DOMAINS_MODELS.models.map(m => ({
+      ...m,
+      grants: [{ issuer, subject: 'owner-a', clientId, attribution: [ATTRIBUTION_RID] }],
+    })),
+  };
+  let outboundCalls = 0;
+  const b2 = fakeB2();
+  const { mf } = await start({
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'platform-domains-sec' }] }),
+    FOUNDRY_DEVELOPER_RELEASES: JSON.stringify({ ...PLATFORM_DOMAINS_CATALOG, readers, writers }),
+    FOUNDRY_LANGUAGE_MODELS: JSON.stringify(modelsWithGrants),
+  }, {
+    ...b2,
+    outbound: async req => {
+      outboundCalls++;
+      throw new Error('Unexpected outbound egress: ' + req.url);
+    },
+  });
+  t.after(() => mf.dispose());
+
+  const fullScope = 'third-party-application:deploy-application-website api:language-models-execute api:widgets-read api:widgets-write';
+  const ownerAToken = await issue('owner-a', fullScope);
+  const ownerBToken = await issue('owner-b', fullScope);
+  const readOnlyWidgets = await issue('owner-a', 'api:widgets-read');
+  const wrongScope = await issue('owner-a', 'api:ontologies-read');
+
+  const call = (token: string, path: string, init: RequestInit = {}) =>
+    mf.dispatchFetch(base + path, {
+      ...init,
+      headers: { authorization: 'Bearer ' + token, ...init.headers },
+    });
+
+  // 1. OAuth scope enforcement (403 + exact errorName + WWW-Authenticate)
+  const appScopeDenied = await call(wrongScope, `/api/v2/thirdPartyApplications/${APP_RID}?preview=true`);
+  assert.equal(appScopeDenied.status, 403);
+  assert.equal((await appScopeDenied.json()).errorName, 'DeveloperReleasePermissionDenied');
+  assert.match(appScopeDenied.headers.get('www-authenticate') ?? '', /scope="third-party-application:deploy-application-website"/);
+
+  const anthropicScopeDenied = await call(wrongScope, `/api/v2/languageModels/anthropic/${ANTHROPIC_MODEL}/messages?preview=true`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ messages: [{ role: 'USER', content: [{ type: 'text', text: 'hi' }] }], maxTokens: 16 }),
+  });
+  assert.equal(anthropicScopeDenied.status, 403);
+  assert.deepEqual((await anthropicScopeDenied.json()).parameters, { anthropicModelModelId: ANTHROPIC_MODEL });
+  assert.match(anthropicScopeDenied.headers.get('www-authenticate') ?? '', /scope="api:language-models-execute"/);
+
+  const openAiScopeDenied = await call(wrongScope, `/api/v2/languageModels/openAi/${OPENAI_MODEL}/embeddings?preview=true`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ input: ['hi'] }),
+  });
+  assert.equal(openAiScopeDenied.status, 403);
+  const openAiScopeBody = await openAiScopeDenied.json();
+  assert.equal(openAiScopeBody.errorName, 'OpenAiEmbeddingsPermissionDenied');
+  assert.deepEqual(openAiScopeBody.parameters, { openAiModelModelId: OPENAI_MODEL });
+  assert.match(openAiScopeDenied.headers.get('www-authenticate') ?? '', /scope="api:language-models-execute"/);
+
+  for (const [path, expectedError] of [
+    ['/api/v2/widgets/devModeSettings/enable?preview=true', 'EnableDevModeSettingsPermissionDenied'],
+    ['/api/v2/widgets/devModeSettings/setWidgetSetById?preview=true', 'SetWidgetSetDevModeSettingsByIdPermissionDenied'],
+    ['/api/v2/widgets/devModeSettingsV2/enable?preview=true', 'EnableDevModeSettingsV2PermissionDenied'],
+    ['/api/v2/widgets/devModeSettingsV2/setWidgetSetManifest?preview=true', 'SetWidgetSetManifestDevModeSettingsV2PermissionDenied'],
+  ] as const) {
+    const res = await call(readOnlyWidgets, path, { method: 'POST' });
+    assert.equal(res.status, 403, path);
+    assert.equal((await res.json()).errorName, expectedError);
+    assert.match(res.headers.get('www-authenticate') ?? '', /scope="api:widgets-write"/);
+  }
+
+  // 2. Principal & attribution ACL enforcement on Language Models
+  const lmDeniedUser = await call(ownerBToken, `/api/v2/languageModels/anthropic/${ANTHROPIC_MODEL}/messages?preview=true`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ messages: [{ role: 'USER', content: [{ type: 'text', text: 'hi' }] }], maxTokens: 16 }),
+  });
+  assert.equal(lmDeniedUser.status, 403);
+  assert.equal((await lmDeniedUser.json()).errorName, 'LanguageModelPermissionDenied');
+
+  const lmBadAttribution = await call(ownerAToken, `/api/v2/languageModels/openAi/${OPENAI_MODEL}/embeddings?preview=true`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', attribution: 'ri.compass.main.project.forbidden' },
+    body: JSON.stringify({ input: ['hi'] }),
+  });
+  assert.equal(lmBadAttribution.status, 403);
+  assert.equal((await lmBadAttribution.json()).errorName, 'LanguageModelPermissionDenied');
+
+  const lmOkAttribution = await call(ownerAToken, `/api/v2/languageModels/openAi/${OPENAI_MODEL}/embeddings?preview=true`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', attribution: ATTRIBUTION_RID },
+    body: JSON.stringify({ input: ['ok'] }),
+  });
+  assert.equal(lmOkAttribution.status, 200);
+
+  // 3. Per-principal isolation on DevModeSettings v1 & v2 and ACL on widgetSets/repositories
+  assert.equal((await call(ownerBToken, `/api/v2/thirdPartyApplications/${APP_RID}?preview=true`)).status, 403);
+  assert.equal((await call(ownerBToken, `/api/v2/widgets/widgetSets/${WIDGET_SET_RID}?preview=true`)).status, 403);
+  assert.equal((await call(ownerBToken, `/api/v2/widgets/repositories/${REPO_RID}?preview=true`)).status, 403);
+
+  const ownerASet = await call(ownerAToken, '/api/v2/widgets/devModeSettings/setWidgetSetById?preview=true', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      widgetSetRid: WIDGET_SET_RID,
+      settings: {
+        baseHref: 'http://localhost:5173',
+        widgetSettings: {
+          [KNOWN_WIDGET_ID]: {
+            scriptEntrypoints: [{ filePath: 'http://localhost:5173/a.js', scriptType: 'MODULE' }],
+            stylesheetEntrypoints: [],
+          },
+        },
+      },
+    }),
+  });
+  assert.equal(ownerASet.status, 200);
+
+  // owner-b cannot mutate owner-a's widgetSet
+  const ownerBForbiddenSet = await call(ownerBToken, '/api/v2/widgets/devModeSettings/setWidgetSetById?preview=true', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      widgetSetRid: WIDGET_SET_RID,
+      settings: { baseHref: 'http://localhost:5173', widgetSettings: {} },
+    }),
+  });
+  assert.equal(ownerBForbiddenSet.status, 403);
+  assert.equal((await ownerBForbiddenSet.json()).errorName, 'SetWidgetSetDevModeSettingsByIdPermissionDenied');
+
+  // owner-b's own devModeSettings stay completely isolated from owner-a
+  const ownerBEnable = await call(ownerBToken, '/api/v2/widgets/devModeSettings/enable?preview=true', { method: 'POST' });
+  assert.equal(ownerBEnable.status, 200);
+  assert.deepEqual(await ownerBEnable.json(), { status: 'ENABLED', widgetSetSettings: {} });
+
+  // 4. CORS preflight checks (attribution allowed on languageModels; disallowed origin rejected)
+  const lmPreflight = await mf.dispatchFetch(base + `/api/v2/languageModels/anthropic/${ANTHROPIC_MODEL}/messages?preview=true`, {
+    method: 'OPTIONS',
+    headers: {
+      origin: 'http://localhost:5173',
+      'access-control-request-method': 'POST',
+      'access-control-request-headers': 'authorization, content-type, attribution',
+    },
+  });
+  assert.equal(lmPreflight.status, 204);
+  assert.equal(lmPreflight.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+  assert.equal(lmPreflight.headers.get('access-control-allow-methods'), 'POST');
+  assert.match(lmPreflight.headers.get('access-control-allow-headers') ?? '', /attribution/);
+
+  const evilOrigin = await call(ownerAToken, `/api/v2/thirdPartyApplications/${APP_RID}?preview=true`, {
+    headers: { origin: 'https://evil.example' },
+  });
+  assert.equal(evilOrigin.status, 403);
+  assert.equal((await evilOrigin.json()).errorName, 'BrowserOriginNotAllowed');
+
+  assert.equal(outboundCalls, 0);
 });
 
 test('Datasets v2 Views enforce OAuth scopes, browser block, isolation and restart persistence on workerd', { timeout: 30000 }, async t => {

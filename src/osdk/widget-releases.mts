@@ -3,11 +3,16 @@
 import semver from 'semver';
 import { StoreError } from './store.mts';
 import { checkedArchive, invalidReleaseVersion, maxArchive, type WebsiteIO } from './website-versions.mts';
+import type { DevModeRouteKind } from './widget-dev-mode.mts';
 
 export type WidgetRoute = {
-  kind: 'releases' | 'release' | 'publishRelease' | 'deleteRelease';
+  kind: 'widgetSet' | 'repository' | 'releases' | 'release' | 'publishRelease' | 'deleteRelease' | DevModeRouteKind;
   rid: string;
   version?: string;
+};
+export type WidgetRepository = {
+  rid: string;
+  widgetSetRid?: string;
 };
 export type WidgetRelease = {
   widgetSetRid: string;
@@ -23,11 +28,25 @@ export type WidgetSet = {
   byVersion: Map<string, WidgetRelease>;
   branches: Map<string, WidgetRelease[]>;
   repositories: Set<string>;
+  publishRepositoryRid?: string;
+  widgets?: Map<string, string>;
   managed: boolean;
 };
 
 export function widgetDenied(route: WidgetRoute) {
   // Report only identifiers from the request URL, never the target discovered in an archive.
+  if (route.kind === 'devModeEnable') {
+    return new StoreError(403, 'PERMISSION_DENIED', 'EnableDevModeSettingsPermissionDenied');
+  }
+  if (route.kind === 'devModeSetWidgetSetById') {
+    return new StoreError(403, 'PERMISSION_DENIED', 'SetWidgetSetDevModeSettingsByIdPermissionDenied');
+  }
+  if (route.kind === 'devModeV2Enable') {
+    return new StoreError(403, 'PERMISSION_DENIED', 'EnableDevModeSettingsV2PermissionDenied');
+  }
+  if (route.kind === 'devModeV2SetWidgetSetManifest') {
+    return new StoreError(403, 'PERMISSION_DENIED', 'SetWidgetSetManifestDevModeSettingsV2PermissionDenied');
+  }
   if (route.kind === 'deleteRelease') {
     let releaseVersion = route.version!;
     try { releaseVersion = decodeURIComponent(releaseVersion); } catch { /* retain the denied URL segment */ }
