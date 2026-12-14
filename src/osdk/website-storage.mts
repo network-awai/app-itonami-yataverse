@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,11 +28,14 @@ export function websiteRows(db: DatabaseSync) {
 export function localWebsites(directory?: string): WebsiteStore {
   if (!directory) throw websiteUnavailable();
   const path = join(directory, 'website-revisions');
-  function access<T>(fn: (rows: ReturnType<typeof websiteRows>) => T) {
+  async function access<T>(fn: (rows: ReturnType<typeof websiteRows>) => T) {
     try {
       mkdirSync(path, { recursive: true, mode: 0o700 });
       const stat = lstatSync(path);
       if (!stat.isDirectory() || (stat.mode & 0o077)) throw websiteUnavailable();
+      // Loading node:sqlite at server import time emits a Node 22 warning on
+      // stderr, breaking the SQL comparison CLI's JSON-only error contract.
+      const { DatabaseSync } = await import('node:sqlite');
       const db = new DatabaseSync(join(path, 'state.sqlite'));
       try {
         db.exec('PRAGMA busy_timeout=5000');

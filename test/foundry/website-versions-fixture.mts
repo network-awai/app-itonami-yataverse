@@ -30,6 +30,28 @@ export async function exerciseWebsite(call: Client, other: Client) {
   await bad(upload('1.0.0') + '&version=2.0.0', zip(), 400, 'InvalidQueryParameter');
   await bad(upload('1.0.0'), deploy('1.0.0'), 400, 'InvalidContentType');
   await bad(website + '/deploy', deploy('1.0.0'), 404, 'VersionNotFound');
+  const entry = strToU8('x');
+  const files = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => ['dist/f' + i, entry]));
+  const directory = { 'dist/': new Uint8Array() };
+  const overCount = zipSync({ ...directory, ...files, 'dist/one-more': entry }, { level: 0 });
+  const maxFile = 20 * 1024 * 1024;
+  const oversize = zipSync({ 'big.txt': new Uint8Array(maxFile + 1) });
+  const check = async (bytes: Uint8Array, errorName: string, parameters: Record<string, unknown>) => {
+    const response = await call(upload('3.0.0'), zip(bytes));
+    assert.equal(response.status, 400, errorName);
+    const error = await response.json();
+    assert.equal(error.errorName, errorName);
+    assert.deepEqual(error.parameters, parameters);
+  };
+  await check(overCount, 'FileCountLimitExceeded', { fileCountLimit: 1000 });
+  await check(oversize, 'FileSizeLimitExceeded', {
+    currentFilePath: 'big.txt', currentFileSizeBytes: maxFile + 1, fileSizeBytesLimit: maxFile,
+  });
+  assert.deepEqual(await (await call(versions)).json(), { data: [] });
+  const exact = zipSync({ ...directory, ...files, 'dist/f0': new Uint8Array(maxFile) });
+  const response = await call(upload('3.0.0'), zip(exact));
+  assert.equal(response.status, 200);
+  assert.equal((await call(versions + '/3.0.0', { method: 'DELETE' })).status, 204);
   const snapshot = versions + '/uploadSnapshot?preview=true&version=1.0.0&snapshotIdentifier=review';
   assert.deepEqual(await (await call(snapshot, zip())).json(), { version: '1.0.0' });
   assert.deepEqual(await (await other(versions)).json(), { data: [] });

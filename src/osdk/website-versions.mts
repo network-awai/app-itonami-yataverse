@@ -25,11 +25,13 @@ export type WebsiteIO = {
 };
 type Website = { versions: string[]; subdomains: string[]; deployedVersion?: string; managed?: boolean };
 
-// Local admission limits, independent of the Foundry tenant's own quotas.
 const mib = 1024 * 1024;
+// https://www.palantir.com/docs/foundry/developer-console/deploy-custom-application-on-foundry
+const fileCountLimit = 1000;
+const fileSizeBytesLimit = 20 * mib;
+// Independent local limits on compressed input, total expansion and storage.
 export const websiteStateLimit = 12 * mib;
 const maxArchive = 4 * mib;
-const fileCountLimit = 2048;
 const versionLimit = 100;
 
 export function websiteRoute(path: string, method: string): WebsiteRoute | undefined {
@@ -89,16 +91,18 @@ async function checkedArchive(bytes: Uint8Array) {
           || path.split('/').some(part => !part || part === '.' || part === '..') || names.has(path)
           || (entry.externalFileAttributes >>> 16 & 0xf000) === 0xa000) invalid('InvalidWebsiteArchive');
       names.add(path);
-      if (names.size > fileCountLimit) invalid('FileCountLimitExceeded', { fileCountLimit });
+      if (names.size > 4096) invalid('InvalidWebsiteArchive');
       if (entry.directory) {
         if (entry.uncompressedSize) invalid('InvalidWebsiteArchive');
         continue;
       }
-      files++;
+      if (++files > fileCountLimit) invalid('FileCountLimitExceeded', { fileCountLimit });
       const size = entry.uncompressedSize;
-      if (!Number.isSafeInteger(size) || size < 0 || size > remaining) invalid('FileSizeLimitExceeded', {
-        currentFilePath: path, currentFileSizeBytes: size, fileSizeBytesLimit: remaining,
+      if (!Number.isSafeInteger(size) || size < 0) invalid('InvalidWebsiteArchive');
+      if (size > fileSizeBytesLimit) invalid('FileSizeLimitExceeded', {
+        currentFilePath: path, currentFileSizeBytes: size, fileSizeBytesLimit,
       });
+      if (size > remaining) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'WebsiteExpansionLimitExceeded');
       let written = 0;
       await entry.getData(new WritableStream<Uint8Array>({
         write(chunk) {
