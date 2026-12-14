@@ -935,6 +935,10 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
             if (!WINDOW_AGGREGATE_FUNC_NAMES.has(fn) || (dialect !== 'palantir' && WINDOW_DEVIATIONS.has(fn))) {
               bad('sql-unsupported-construct', `${fn}() is not supported as a window function`);
             }
+            // Ontology supports standard deviation as an aggregate only.
+            if (ontologyFunctions && WINDOW_DEVIATIONS.has(fn)) {
+              bad('sql-unsupported-function', fn + ' OVER is unsupported in Ontology SQL');
+            }
             return parseWindowExpression({ kind: 'window', fn, distinct, args: [arg, ...extraArgs] }, depth + 1);
           }
           if (ignoreNulls !== undefined) bad('sql-syntax-error', `${fn}() null mode requires an OVER clause`);
