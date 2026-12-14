@@ -79,6 +79,11 @@ import {
   adminOrganizationsAllowedMethods,
   handleAdminOrganizationsRequest,
 } from './admin-organizations.mts';
+import {
+  adminEnrollmentAuthAllowedMethods,
+  adminEnrollmentAuthRoute,
+  handleAdminEnrollmentAuthRequest,
+} from './admin-enrollment-auth.mts';
 import { sdkCatalog, sdkLookup, type StandaloneSdkPackage } from './sdk-packages.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology } from './conjure-links.mts';
 import {
@@ -1974,6 +1979,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         ? adminMarkingRoute(pathname) : undefined;
       const adminOrganizations = options.profile !== 'resident' && adminUsersGroupsStore
         ? adminOrganizationRoute(pathname) : undefined;
+      const adminEnrollmentAuth = options.profile !== 'resident' && adminUsersGroupsStore
+        ? adminEnrollmentAuthRoute(pathname) : undefined;
       if (!hostAllowed(request, port)) { send(421, { errorCode: 'PERMISSION_DENIED', errorName: 'HostNotAllowed', parameters: {} }); return; }
       if (origin !== undefined && !isAllowedOrigin(origin)) { send(403, { errorCode: 'PERMISSION_DENIED', errorName: 'OriginNotAllowed', parameters: {} }); return; }
       if (request.method === 'OPTIONS') {
@@ -1991,6 +1998,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
             : adminUsersGroups ? adminUsersGroupsAllowedMethods(adminUsersGroups).join(', ')
             : adminMarkings ? adminMarkingsAllowedMethods(adminMarkings).join(', ')
             : adminOrganizations ? adminOrganizationsAllowedMethods(adminOrganizations).join(', ')
+            : adminEnrollmentAuth ? adminEnrollmentAuthAllowedMethods(adminEnrollmentAuth).join(', ')
             : lookup ? 'GET' : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS,
           'access-control-allow-headers': media && url.pathname.startsWith('/api/v2/mediasets/')
             ? CORS_ALLOW_HEADERS + ', Range, If-Range, ReadToken, Token'
@@ -2013,7 +2021,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       }
       const token = bearer(request);
       const execution = token ? stagedCredentials.get(token) : undefined;
-      if (!tokenMatches(expected, token) && (!execution || origin !== undefined || conjure || lookup || developer || languageModel || adminUsersGroups || adminMarkings || adminOrganizations)) {
+      if (!tokenMatches(expected, token) && (!execution || origin !== undefined || conjure || lookup || developer || languageModel || adminUsersGroups || adminMarkings || adminOrganizations || adminEnrollmentAuth)) {
         const publicApi = pathname.startsWith('/api/v2/');
         const errorName = publicApi && request.headers.authorization !== undefined
           ? 'Default:Unauthorized' : 'MissingCredentials';
@@ -2136,6 +2144,48 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           return;
         }
         const result = await handleAdminOrganizationsRequest(adminOrganizations, request.method ?? 'GET', url, {
+          contentType: request.headers['content-type'],
+          async body(max) {
+            let size = 0;
+            const chunks: Buffer[] = [];
+            for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+              size += chunk.length;
+              if (size > max) { request.resume(); return null; }
+              chunks.push(chunk);
+            }
+            return Buffer.concat(chunks);
+          },
+        }, adminUsersGroupsStore);
+        if (result.kind === 'empty') {
+          status = 204;
+          response.writeHead(204, { ...cors, 'cache-control': 'no-store' });
+          response.end();
+        } else {
+          send(200, result.body as Json);
+        }
+        return;
+      }
+      if (adminEnrollmentAuth && adminUsersGroupsStore) {
+        const allowedMethods = adminEnrollmentAuthAllowedMethods(adminEnrollmentAuth);
+        if (!allowedMethods.includes(request.method ?? '')) {
+          status = 405;
+          response.writeHead(405, {
+            'content-type': 'application/json',
+            'cache-control': 'no-store',
+            'x-content-type-options': 'nosniff',
+            allow: allowedMethods.join(', '),
+            ...cors,
+          });
+          response.end(JSON.stringify({
+            errorCode: 'METHOD_NOT_ALLOWED',
+            errorName: 'MethodNotAllowed',
+            errorDescription: actionConflictDescription('MethodNotAllowed'),
+            errorInstanceId: randomUUID(),
+            parameters: {},
+          }));
+          return;
+        }
+        const result = await handleAdminEnrollmentAuthRequest(adminEnrollmentAuth, request.method ?? 'GET', url, {
           contentType: request.headers['content-type'],
           async body(max) {
             let size = 0;

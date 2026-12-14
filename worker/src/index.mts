@@ -108,6 +108,7 @@ import { aipStudioRoute } from './foundry-aip-studio.mts';
 import { adminUsersGroupsRoute } from './foundry-admin-users.mts';
 import { adminMarkingRoute } from './foundry-admin-markings.mts';
 import { adminOrganizationRoute } from './foundry-admin-organizations.mts';
+import { adminEnrollmentAuthRoute } from './foundry-admin-enrollment-auth.mts';
 import { isLmsPath } from './foundry-chat-completions.mts';
 import {
   FOUNDRY_OAUTH_AUTHORIZE_PATH, FOUNDRY_OAUTH_ORIGIN, FOUNDRY_OAUTH_REVOCATION_PATH, FOUNDRY_OAUTH_TOKEN_PATH,
@@ -1082,7 +1083,7 @@ async function handleCore(request, env, deps = {}) {
       || STREAMING_QUERY_ROUTE.test(url.pathname) || functionsQueryRoute(url.pathname) || functionExecutionRoute(url.pathname)
       || functionValueTypeRoute(url.pathname) || agentDefinitionVersionRoute(url.pathname) || agentSessionRoute(url.pathname)
       || aipStudioRoute(url.pathname, request.method) || isLmsPath(url.pathname) || languageModelRoute(url.pathname)
-      || adminUsersGroupsRoute(url.pathname) || adminMarkingRoute(url.pathname) || adminOrganizationRoute(url.pathname) || conjureLinksRoute(url.pathname) || sdkLookup(url.pathname) || developerRoute(url.pathname)
+      || adminUsersGroupsRoute(url.pathname) || adminMarkingRoute(url.pathname) || adminOrganizationRoute(url.pathname) || adminEnrollmentAuthRoute(url.pathname) || conjureLinksRoute(url.pathname) || sdkLookup(url.pathname) || developerRoute(url.pathname)
       || url.pathname.startsWith(FOUNDRY_MEDIA_SETS + '/')
       || url.pathname.startsWith(FOUNDRY_SUBSCRIPTIONS + '/')
       || url.pathname === FOUNDRY_DATASETS || url.pathname.startsWith(FOUNDRY_DATASETS + '/')

@@ -42,6 +42,7 @@ export interface AdminUserConfigEntry {
   profile: AdminUser;
   markings?: string[];
   profilePicture?: AdminProfilePictureConfig | null;
+  providerId?: string;
 }
 
 export interface AdminGroup {
@@ -77,6 +78,7 @@ export interface AdminGroupConfigEntry {
   attributes: Record<string, string[]>;
   members?: AdminGroupMember[];
   expirationPolicy?: AdminGroupExpirationPolicy;
+  providerId?: string;
 }
 
 export interface AdminReaderConfig {
@@ -111,6 +113,21 @@ export interface AdminReaderConfig {
   roleAssignmentsDeniedOrganizations?: string[];
   roles?: string[];
   allRoles?: boolean;
+  enrollments?: string[];
+  allEnrollments?: boolean;
+  manageEnrollments?: boolean;
+  writableEnrollments?: string[];
+  getCurrentEnrollmentDenied?: boolean;
+  roleAssignmentsDeniedEnrollments?: string[];
+  hostsDeniedEnrollments?: string[];
+  authProviders?: string[];
+  allAuthProviders?: boolean;
+  writableAuthProviders?: string[];
+  providerInfoDeniedUsers?: string[];
+  providerInfoDeniedGroups?: string[];
+  writableUserProviderInfos?: string[];
+  writableGroupProviderInfos?: string[];
+  cbacDeniedResources?: string[];
 }
 
 export interface AdminDirectoryConfig {
@@ -121,6 +138,7 @@ export interface AdminDirectoryConfig {
   currentUserId?: string;
   markingDirectory?: unknown;
   organizationDirectory?: unknown;
+  enrollmentDirectory?: unknown;
 }
 
 export type AdminUsersGroupsRoute =
@@ -157,12 +175,14 @@ export interface InternalUserEntry {
   markings?: string[];
   profilePicture?: { bytes?: Uint8Array; contentType: string; invalid?: boolean };
   revokedCount: number;
+  providerId?: string;
 }
 
 export interface InternalGroupEntry {
   group: AdminGroup;
   members: Map<string, AdminGroupMember>;
   expirationPolicy?: AdminGroupExpirationPolicy;
+  providerId?: string;
 }
 
 export interface InternalReader {
@@ -194,15 +214,54 @@ export interface InternalReader {
   roleAssignmentsDeniedOrganizations: Set<string>;
   roles: Set<string>;
   allRoles: boolean;
+  enrollments: Set<string>;
+  allEnrollments: boolean;
+  manageEnrollments: boolean;
+  writableEnrollments: Set<string>;
+  getCurrentEnrollmentDenied: boolean;
+  roleAssignmentsDeniedEnrollments: Set<string>;
+  hostsDeniedEnrollments: Set<string>;
+  authProviders: Set<string>;
+  allAuthProviders: boolean;
+  writableAuthProviders: Set<string>;
+  providerInfoDeniedUsers: Set<string>;
+  providerInfoDeniedGroups: Set<string>;
+  writableUserProviderInfos: Set<string>;
+  writableGroupProviderInfos: Set<string>;
+  cbacDeniedResources: Set<string>;
+}
+
+export interface AdminCbacBanner {
+  classificationString: string;
+  markings: string[];
+  textColor: string;
+  backgroundColors: string[];
 }
 
 export interface AdminMarkingRuntimeHook {
   getUserEffectiveMarkings(userId: string, staticMarkings?: string[]): string[];
   onPrincipalDeleted(principalType: AdminPrincipalType, principalId: string): void;
   registerOrganizationMarking?(orgRid: string, markingId: string, name: string, createdBy?: string): void;
+  hasCbacPolicy?(): boolean;
+  renderCbacBannerForMarkings?(
+    markingIds: readonly string[],
+    displayType: 'PORTION_MARKING' | 'BANNER_LINE',
+    reader: InternalReader | undefined,
+    deniedErrorName: string,
+    deniedParameters?: Record<string, unknown>,
+  ): AdminCbacBanner;
 }
 
 export interface AdminOrganizationRuntimeHook {
+  onPrincipalDeleted(principalType: AdminPrincipalType, principalId: string): void;
+  getOrganizationEnrollmentRid?(orgRid: string): string | undefined;
+  getOrganizationMarkingId?(orgRid: string): string | undefined;
+  hasOrganization?(orgRid: string): boolean;
+  hasRole?(roleId: string): boolean;
+  listOrganizationHostsForEnrollment?(enrollmentRid: string): string[];
+}
+
+export interface AdminEnrollmentRuntimeHook {
   onPrincipalDeleted(principalType: AdminPrincipalType, principalId: string): void;
 }
 
@@ -210,6 +269,8 @@ export interface AdminRuntimeState {
   revision: string;
   mutationVersion: number;
   nextGroupSeq: number;
+  nextPreregUserSeq: number;
+  nextPreregGroupSeq: number;
   defaultRealm: string;
   defaultCurrentUserId?: string;
   users: Map<string, InternalUserEntry>;
@@ -219,6 +280,8 @@ export interface AdminRuntimeState {
   markingRuntime?: AdminMarkingRuntimeHook;
   rawOrganizationDirectory?: unknown;
   organizationRuntime?: AdminOrganizationRuntimeHook;
+  rawEnrollmentDirectory?: unknown;
+  enrollmentRuntime?: AdminEnrollmentRuntimeHook;
 }
 
 export interface AdminUsersGroupsStore {
@@ -238,6 +301,7 @@ const ORG_RID_RE = /^ri\.[\w.-]+$/;
 const workerStateCache = new Map<string, AdminRuntimeState>();
 let markingRuntimeInitializer: ((state: AdminRuntimeState) => AdminMarkingRuntimeHook | undefined) | undefined;
 let organizationRuntimeInitializer: ((state: AdminRuntimeState) => AdminOrganizationRuntimeHook | undefined) | undefined;
+let enrollmentRuntimeInitializer: ((state: AdminRuntimeState) => AdminEnrollmentRuntimeHook | undefined) | undefined;
 
 export function registerMarkingRuntimeInitializer(
   initializer: (state: AdminRuntimeState) => AdminMarkingRuntimeHook | undefined,
@@ -257,6 +321,16 @@ export function registerOrganizationRuntimeInitializer(
 
 export function getOrganizationRuntimeInitializer(): ((state: AdminRuntimeState) => AdminOrganizationRuntimeHook | undefined) | undefined {
   return organizationRuntimeInitializer;
+}
+
+export function registerEnrollmentRuntimeInitializer(
+  initializer: (state: AdminRuntimeState) => AdminEnrollmentRuntimeHook | undefined,
+): void {
+  enrollmentRuntimeInitializer = initializer;
+}
+
+export function getEnrollmentRuntimeInitializer(): ((state: AdminRuntimeState) => AdminEnrollmentRuntimeHook | undefined) | undefined {
+  return enrollmentRuntimeInitializer;
 }
 
 export function adminUsersGroupsRoute(path: string): AdminUsersGroupsRoute | undefined {
@@ -474,7 +548,8 @@ function parseUserEntry(input: unknown): InternalUserEntry {
       profilePicture = { bytes: Uint8Array.from(Buffer.from(b64, 'base64')), contentType };
     }
   }
-  return { user, markings, profilePicture, revokedCount: 0 };
+  const providerId = row.providerId === undefined ? undefined : asNonempty(row.providerId);
+  return { user, markings, profilePicture, revokedCount: 0, ...(providerId !== undefined ? { providerId } : {}) };
 }
 
 function parseGroupEntry(input: unknown): InternalGroupEntry {
@@ -524,7 +599,8 @@ function parseGroupEntry(input: unknown): InternalGroupEntry {
       expirationPolicy.maximumDuration = ep.maximumDuration;
     }
   }
-  return { group, members, expirationPolicy };
+  const providerId = row.providerId === undefined ? undefined : asNonempty(row.providerId);
+  return { group, members, expirationPolicy, ...(providerId !== undefined ? { providerId } : {}) };
 }
 
 export function getAdminPrincipalKey(principal: AdminPrincipal): string {
@@ -597,6 +673,17 @@ function buildRuntimeState(configInput: unknown, revision: string, requireReader
     const guestMembersDeniedOrganizations = row.guestMembersDeniedOrganizations === undefined ? [] : asStringArray(row.guestMembersDeniedOrganizations);
     const roleAssignmentsDeniedOrganizations = row.roleAssignmentsDeniedOrganizations === undefined ? [] : asStringArray(row.roleAssignmentsDeniedOrganizations);
     const visibleRoles = row.roles === undefined ? [] : asStringArray(row.roles);
+    const visibleEnrollments = row.enrollments === undefined ? [] : asStringArray(row.enrollments);
+    const writableEnrollments = row.writableEnrollments === undefined ? [] : asStringArray(row.writableEnrollments);
+    const roleAssignmentsDeniedEnrollments = row.roleAssignmentsDeniedEnrollments === undefined ? [] : asStringArray(row.roleAssignmentsDeniedEnrollments);
+    const hostsDeniedEnrollments = row.hostsDeniedEnrollments === undefined ? [] : asStringArray(row.hostsDeniedEnrollments);
+    const visibleAuthProviders = row.authProviders === undefined ? [] : asStringArray(row.authProviders);
+    const writableAuthProviders = row.writableAuthProviders === undefined ? [] : asStringArray(row.writableAuthProviders);
+    const providerInfoDeniedUsers = row.providerInfoDeniedUsers === undefined ? [] : asStringArray(row.providerInfoDeniedUsers);
+    const providerInfoDeniedGroups = row.providerInfoDeniedGroups === undefined ? [] : asStringArray(row.providerInfoDeniedGroups);
+    const writableUserProviderInfos = row.writableUserProviderInfos === undefined ? [] : asStringArray(row.writableUserProviderInfos);
+    const writableGroupProviderInfos = row.writableGroupProviderInfos === undefined ? [] : asStringArray(row.writableGroupProviderInfos);
+    const cbacDeniedResources = row.cbacDeniedResources === undefined ? [] : asStringArray(row.cbacDeniedResources);
     readers.set(key, {
       currentUserId,
       users: new Set(visibleUsers),
@@ -626,6 +713,21 @@ function buildRuntimeState(configInput: unknown, revision: string, requireReader
       roleAssignmentsDeniedOrganizations: new Set(roleAssignmentsDeniedOrganizations),
       roles: new Set(visibleRoles),
       allRoles: row.allRoles === true,
+      enrollments: new Set(visibleEnrollments),
+      allEnrollments: row.allEnrollments === true,
+      manageEnrollments: row.manageEnrollments === true,
+      writableEnrollments: new Set(writableEnrollments),
+      getCurrentEnrollmentDenied: row.getCurrentEnrollmentDenied === true,
+      roleAssignmentsDeniedEnrollments: new Set(roleAssignmentsDeniedEnrollments),
+      hostsDeniedEnrollments: new Set(hostsDeniedEnrollments),
+      authProviders: new Set(visibleAuthProviders),
+      allAuthProviders: row.allAuthProviders === true,
+      writableAuthProviders: new Set(writableAuthProviders),
+      providerInfoDeniedUsers: new Set(providerInfoDeniedUsers),
+      providerInfoDeniedGroups: new Set(providerInfoDeniedGroups),
+      writableUserProviderInfos: new Set(writableUserProviderInfos),
+      writableGroupProviderInfos: new Set(writableGroupProviderInfos),
+      cbacDeniedResources: new Set(cbacDeniedResources),
     });
   }
 
@@ -650,6 +752,8 @@ function buildRuntimeState(configInput: unknown, revision: string, requireReader
     revision,
     mutationVersion: 0,
     nextGroupSeq: 1,
+    nextPreregUserSeq: 1,
+    nextPreregGroupSeq: 1,
     defaultRealm,
     defaultCurrentUserId,
     users,
@@ -657,6 +761,7 @@ function buildRuntimeState(configInput: unknown, revision: string, requireReader
     readers,
     rawMarkingDirectory: config.markingDirectory,
     rawOrganizationDirectory: config.organizationDirectory,
+    rawEnrollmentDirectory: config.enrollmentDirectory,
   };
 }
 
@@ -1242,6 +1347,7 @@ export async function handleAdminUsersGroupsRequest(
         }
         state.markingRuntime?.onPrincipalDeleted('USER', id);
         state.organizationRuntime?.onPrincipalDeleted('USER', id);
+        state.enrollmentRuntime?.onPrincipalDeleted('USER', id);
         state.mutationVersion++;
         return { kind: 'empty' };
       }
@@ -1469,6 +1575,7 @@ export async function handleAdminUsersGroupsRequest(
         }
         state.markingRuntime?.onPrincipalDeleted('GROUP', id);
         state.organizationRuntime?.onPrincipalDeleted('GROUP', id);
+        state.enrollmentRuntime?.onPrincipalDeleted('GROUP', id);
         state.mutationVersion++;
         return { kind: 'empty' };
       }

@@ -610,6 +610,30 @@ function buildMarkingRuntime(state: AdminRuntimeState): MarkingRuntimeState {
         orgCategory.category.markings.push(markingId);
       }
     },
+
+    hasCbacPolicy(): boolean {
+      return runtime.policy !== undefined;
+    },
+
+    renderCbacBannerForMarkings(
+      markingIds: readonly string[],
+      displayType: ClassificationBannerDisplayType,
+      reader: InternalReader | undefined,
+      deniedErrorName: string,
+      deniedParameters: Record<string, unknown> = {},
+    ) {
+      if (reader && !reader.cbac) {
+        throw new StoreError(403, 'PERMISSION_DENIED', deniedErrorName, deniedParameters);
+      }
+      if (!runtime.policy) throw argumentError('CbacUnavailable');
+      const requested = [...new Set(markingIds)].sort();
+      const marks = new Set(requested.filter(id => runtime.knownCbac.has(id)));
+      const ctx: MarkingAccessContext = { state, runtime, reader };
+      if ([...marks].some(id => !canSeeCategory(ctx, runtime.knownCbac.get(id)!))) {
+        throw new StoreError(403, 'PERMISSION_DENIED', deniedErrorName, deniedParameters);
+      }
+      return renderBanner(marks, runtime.policy, displayType);
+    },
   };
 
   state.markingRuntime = runtime;

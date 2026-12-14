@@ -91,6 +91,18 @@ import {
   ROLE_ORG_VIEWER_ID,
 } from '../../test/foundry/admin-organizations.mts';
 import {
+  ADMIN_ENROLLMENT_SECONDARY_RID,
+  assertAdminEnrollmentAuthClients,
+  AUTH_PROVIDER_OIDC_RID,
+  AUTH_PROVIDER_SAML_RID,
+  createAdminEnrollmentAuthFixture,
+  GROUP_PROTECTED_ID,
+  RESOURCE_DOC_HIGH_RID,
+  RESOURCE_DOC_RELEASE_A_RID,
+  ROLE_ENROLLMENT_VIEWER_ID,
+  USER_PROTECTED_ID,
+} from '../../test/foundry/admin-enrollment-auth.mts';
+import {
   ANTHROPIC_MODEL,
   APP_RID,
   assertThirdPartyAppsLmWidgetsClients,
@@ -2235,6 +2247,367 @@ test('Admin v2 Organizations/OrganizationGuestMembers/OrganizationRoleAssignment
     [`/api/v2/admin/organizations/${encAlpha}/roleAssignments/remove`, 'POST', 'POST'],
     [`/api/v2/admin/roles/${encAdminRole}`, 'GET', 'GET'],
     ['/api/v2/admin/roles/getBatch', 'POST', 'POST'],
+  ] as const) {
+    const preflight = await mf.dispatchFetch(base + path, {
+      method: 'OPTIONS',
+      headers: {
+        origin: 'http://localhost:5173',
+        'access-control-request-method': reqMethod,
+        'access-control-request-headers': 'authorization, content-type',
+      },
+    });
+    assert.equal(preflight.status, 204, `OPTIONS ${path}`);
+    assert.equal(preflight.headers.get('access-control-allow-methods'), expectedAllow);
+  }
+
+  assert.equal(outboundCalls, 0);
+});
+
+test('Admin v2 Enrollments/AuthenticationProviders/EnrollmentRoleAssignments/Hosts/ExpirationPolicy/ProviderInfos/CbacBanner.getForResources (17 ops) parity across 3 official OSDK versions on workerd with zero egress', { timeout: 45000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issuer = 'https://auth.awai.network';
+  const base = 'https://yataverse.com';
+  const clientId = 'admin-enrollment-auth-parity';
+  const scope = 'api:admin-read api:admin-write';
+  const jwks = JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'admin-enrollment-auth-parity' }] });
+  let outboundCalls = 0;
+
+  await assertAdminEnrollmentAuthClients(t, async version => {
+    const subject = `admin-enrollment-auth-parity-${version}`;
+    const baseFixture = createAdminEnrollmentAuthFixture();
+    const directory = {
+      ...baseFixture,
+      readers: [
+        {
+          issuer,
+          subject,
+          clientId,
+          currentUserId: USER_ALICE_ID,
+          users: [USER_ALICE_ID, USER_BOB_ID, USER_CAROL_ID, USER_PROTECTED_ID, USER_DELETED_ID],
+          markingUsers: [USER_ALICE_ID, USER_BOB_ID, USER_CAROL_ID, USER_PROTECTED_ID, USER_DELETED_ID],
+          markingCategories: [CAT_LEVEL_ID, CAT_AUDIENCE_ID, CAT_ORG_ID],
+          cbac: true,
+          groups: [GROUP_ENG_ID, GROUP_PLATFORM_ID, GROUP_SECURITY_ID, GROUP_PROTECTED_ID],
+          allGroups: true,
+          manageUsers: true,
+          manageGroups: true,
+          organizations: [ADMIN_ORG_ALPHA, ADMIN_ORG_BETA],
+          allOrganizations: true,
+          manageOrganizations: true,
+          roles: [ROLE_ORG_ADMIN_ID, ROLE_ORG_EDITOR_ID, ROLE_ORG_VIEWER_ID, ROLE_ENROLLMENT_ADMIN_ID, ROLE_ENROLLMENT_VIEWER_ID],
+          allRoles: true,
+          enrollments: [ADMIN_ENROLLMENT_RID, ADMIN_ENROLLMENT_SECONDARY_RID],
+          allEnrollments: true,
+          manageEnrollments: true,
+          authProviders: [AUTH_PROVIDER_OIDC_RID, AUTH_PROVIDER_SAML_RID],
+          allAuthProviders: true,
+        },
+      ],
+    };
+    const b2 = fakeB2();
+    const { mf } = await start({
+      FOUNDRY_OAUTH_JWKS: jwks,
+      FOUNDRY_ADMIN_USER_DIRECTORY: JSON.stringify(directory),
+    }, {
+      ...b2,
+      outbound: async req => {
+        outboundCalls++;
+        throw new Error('Unexpected outbound egress during offline Admin 4/4 test: ' + req.url);
+      },
+    });
+    const token = await new SignJWT({ scope, client_id: clientId })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'admin-enrollment-auth-parity' })
+      .setIssuer(issuer)
+      .setAudience(base)
+      .setSubject(subject)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+    return {
+      base,
+      token,
+      transport: (input, init) => mf.dispatchFetch(input, init),
+      close: () => mf.dispose(),
+    };
+  });
+  assert.equal(outboundCalls, 0);
+});
+
+test('Admin v2 Enrollments/AuthProviders/RoleAssignments/Hosts/ExpirationPolicy/ProviderInfos/CbacBanner enforce OAuth scopes, ACLs, CORS and zero egress on workerd', { timeout: 30000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issuer = 'https://auth.awai.network';
+  const base = 'https://yataverse.com';
+  const clientId = 'admin-enrollment-auth-sec';
+  const issue = (subject: string, scope: string, cid = clientId) =>
+    new SignJWT({ scope, client_id: cid })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'admin-enrollment-auth-sec' })
+      .setIssuer(issuer)
+      .setAudience(base)
+      .setSubject(subject)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+
+  const fixture = createAdminEnrollmentAuthFixture();
+  const directory = {
+    ...fixture,
+    readers: [
+      {
+        issuer,
+        subject: 'full-admin',
+        clientId,
+        currentUserId: USER_ALICE_ID,
+        users: [USER_ALICE_ID, USER_BOB_ID, USER_CAROL_ID, USER_PROTECTED_ID, USER_DELETED_ID],
+        markingUsers: [USER_ALICE_ID, USER_BOB_ID, USER_CAROL_ID, USER_PROTECTED_ID, USER_DELETED_ID],
+        markingCategories: [CAT_LEVEL_ID, CAT_AUDIENCE_ID, CAT_ORG_ID],
+        cbac: true,
+        groups: [GROUP_ENG_ID, GROUP_PLATFORM_ID, GROUP_SECURITY_ID, GROUP_PROTECTED_ID],
+        allGroups: true,
+        manageUsers: true,
+        manageGroups: true,
+        organizations: [ADMIN_ORG_ALPHA, ADMIN_ORG_BETA],
+        allOrganizations: true,
+        manageOrganizations: true,
+        roles: [ROLE_ORG_ADMIN_ID, ROLE_ORG_EDITOR_ID, ROLE_ORG_VIEWER_ID, ROLE_ENROLLMENT_ADMIN_ID, ROLE_ENROLLMENT_VIEWER_ID],
+        allRoles: true,
+        enrollments: [ADMIN_ENROLLMENT_RID, ADMIN_ENROLLMENT_SECONDARY_RID],
+        allEnrollments: true,
+        manageEnrollments: true,
+        authProviders: [AUTH_PROVIDER_OIDC_RID, AUTH_PROVIDER_SAML_RID],
+        allAuthProviders: true,
+      },
+      {
+        issuer,
+        subject: 'limited-reader',
+        clientId,
+        currentUserId: USER_ALICE_ID,
+        users: [USER_ALICE_ID],
+        markingUsers: [USER_ALICE_ID],
+        markingCategories: [CAT_LEVEL_ID],
+        cbac: true,
+        groups: [GROUP_ENG_ID],
+        organizations: [ADMIN_ORG_ALPHA],
+        enrollments: [ADMIN_ENROLLMENT_RID],
+        authProviders: [AUTH_PROVIDER_OIDC_RID],
+        getCurrentEnrollmentDenied: true,
+        roleAssignmentsDeniedEnrollments: [ADMIN_ENROLLMENT_RID],
+        hostsDeniedEnrollments: [ADMIN_ENROLLMENT_RID],
+        providerInfoDeniedUsers: [USER_ALICE_ID],
+        providerInfoDeniedGroups: [GROUP_ENG_ID],
+        cbacDeniedResources: [RESOURCE_DOC_HIGH_RID],
+      },
+    ],
+  };
+
+  let outboundCalls = 0;
+  const b2 = fakeB2();
+  const { mf } = await start({
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'admin-enrollment-auth-sec' }] }),
+    FOUNDRY_ADMIN_USER_DIRECTORY: JSON.stringify(directory),
+  }, {
+    ...b2,
+    outbound: async req => {
+      outboundCalls++;
+      throw new Error('Unexpected outbound egress: ' + req.url);
+    },
+  });
+  t.after(() => mf.dispose());
+
+  const readOnly = await issue('full-admin', 'api:admin-read');
+  const writeOnly = await issue('full-admin', 'api:admin-write');
+  const limitedFullScope = await issue('limited-reader', 'api:admin-read api:admin-write');
+  const call = (token: string, path: string, init?: RequestInit) =>
+    mf.dispatchFetch(base + path, {
+      ...init,
+      headers: { ...init?.headers, authorization: `Bearer ${token}` },
+    });
+
+  const encEnroll = encodeURIComponent(ADMIN_ENROLLMENT_RID);
+  const encSecondary = encodeURIComponent(ADMIN_ENROLLMENT_SECONDARY_RID);
+  const encOidc = encodeURIComponent(AUTH_PROVIDER_OIDC_RID);
+  const encSaml = encodeURIComponent(AUTH_PROVIDER_SAML_RID);
+  const encGroup = encodeURIComponent(GROUP_ENG_ID);
+  const encUser = encodeURIComponent(USER_ALICE_ID);
+
+  // 1. Write routes reject read-only tokens with exact SDK error names + insufficient_scope
+  for (const [method, path, body, expectedError, expectedParams] of [
+    [
+      'POST',
+      `/api/v2/admin/enrollments/${encEnroll}/authenticationProviders/${encOidc}/preregisterUser?preview=true`,
+      { username: 'blocked.user', organization: ADMIN_ORG_ALPHA },
+      'PreregisterUserPermissionDenied',
+      { enrollmentRid: ADMIN_ENROLLMENT_RID, authenticationProviderRid: AUTH_PROVIDER_OIDC_RID },
+    ],
+    [
+      'POST',
+      `/api/v2/admin/enrollments/${encEnroll}/authenticationProviders/${encOidc}/preregisterGroup?preview=true`,
+      { name: 'Blocked Group', organizations: [ADMIN_ORG_ALPHA] },
+      'PreregisterGroupPermissionDenied',
+      { enrollmentRid: ADMIN_ENROLLMENT_RID, authenticationProviderRid: AUTH_PROVIDER_OIDC_RID },
+    ],
+    [
+      'POST',
+      `/api/v2/admin/enrollments/${encEnroll}/roleAssignments/add?preview=true`,
+      { roleAssignments: [{ roleId: ROLE_ENROLLMENT_VIEWER_ID, principalId: USER_BOB_ID }] },
+      'AddEnrollmentRoleAssignmentsPermissionDenied',
+      { enrollmentRid: ADMIN_ENROLLMENT_RID },
+    ],
+    [
+      'POST',
+      `/api/v2/admin/enrollments/${encEnroll}/roleAssignments/remove?preview=true`,
+      { roleAssignments: [{ roleId: ROLE_ENROLLMENT_VIEWER_ID, principalId: GROUP_ENG_ID }] },
+      'RemoveEnrollmentRoleAssignmentsPermissionDenied',
+      { enrollmentRid: ADMIN_ENROLLMENT_RID },
+    ],
+    [
+      'PUT',
+      `/api/v2/admin/groups/${encGroup}/membershipExpirationPolicy?preview=true`,
+      { maximumDuration: 3600 },
+      'ReplaceGroupMembershipExpirationPolicyPermissionDenied',
+      { groupId: GROUP_ENG_ID },
+    ],
+    [
+      'PUT',
+      `/api/v2/admin/groups/${encGroup}/providerInfo`,
+      { providerId: 'blocked-group-provider' },
+      'ReplaceGroupProviderInfoPermissionDenied',
+      { groupId: GROUP_ENG_ID },
+    ],
+    [
+      'PUT',
+      `/api/v2/admin/users/${encUser}/providerInfo`,
+      { providerId: 'blocked-user-provider' },
+      'ReplaceUserProviderInfoPermissionDenied',
+      { userId: USER_ALICE_ID },
+    ],
+  ] as const) {
+    const res = await call(readOnly, path, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    assert.equal(res.status, 403, `read-only ${method} ${path}`);
+    assert.ok(res.headers.get('www-authenticate')?.includes('api:admin-write'));
+    const payload = await res.json();
+    assert.equal(payload.errorName, expectedError);
+    assert.deepEqual(payload.parameters, expectedParams);
+  }
+
+  // 2. Read routes reject write-only tokens with api:admin-read challenge
+  for (const [method, path, body, expectedError, expectedParams] of [
+    ['GET', '/api/v2/admin/enrollments/getCurrent?preview=true', undefined, 'GetCurrentEnrollmentPermissionDenied', {}],
+    ['GET', `/api/v2/admin/enrollments/${encEnroll}?preview=true`, undefined, 'PermissionDenied', {}],
+    ['GET', `/api/v2/admin/enrollments/${encEnroll}/authenticationProviders?preview=true`, undefined, 'PermissionDenied', {}],
+    ['GET', `/api/v2/admin/enrollments/${encEnroll}/authenticationProviders/${encOidc}?preview=true`, undefined, 'PermissionDenied', {}],
+    ['GET', `/api/v2/admin/enrollments/${encEnroll}/roleAssignments?preview=true`, undefined, 'ListEnrollmentRoleAssignmentsPermissionDenied', { enrollmentRid: ADMIN_ENROLLMENT_RID }],
+    ['GET', `/api/v2/admin/enrollments/${encEnroll}/hosts?preview=true`, undefined, 'ListHostsPermissionDenied', { enrollmentRid: ADMIN_ENROLLMENT_RID }],
+    ['GET', `/api/v2/admin/groups/${encGroup}/membershipExpirationPolicy?preview=true`, undefined, 'PermissionDenied', {}],
+    ['GET', `/api/v2/admin/groups/${encGroup}/providerInfo`, undefined, 'GetGroupProviderInfoPermissionDenied', { groupId: GROUP_ENG_ID }],
+    ['GET', `/api/v2/admin/users/${encUser}/providerInfo`, undefined, 'GetUserProviderInfoPermissionDenied', { userId: USER_ALICE_ID }],
+    ['POST', '/api/v2/admin/cbacBanner/getForResources?preview=true', { resourceRids: [RESOURCE_DOC_HIGH_RID] }, 'GetForResourcesPermissionDenied', {}],
+  ] as const) {
+    const res = await call(writeOnly, path, {
+      method,
+      ...(body !== undefined ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}),
+    });
+    assert.equal(res.status, 403, `write-only ${method} ${path}`);
+    assert.ok(res.headers.get('www-authenticate')?.includes('api:admin-read'));
+    const payload = await res.json();
+    assert.equal(payload.errorName, expectedError);
+    assert.deepEqual(payload.parameters, expectedParams);
+  }
+
+  // 3. Limited reader ACL enforcement (visibility isolation + explicit denies)
+  assert.equal((await call(limitedFullScope, `/api/v2/admin/enrollments/${encEnroll}?preview=true`)).status, 200);
+  const hiddenEnroll = await call(limitedFullScope, `/api/v2/admin/enrollments/${encSecondary}?preview=true`);
+  assert.equal(hiddenEnroll.status, 404);
+  assert.equal((await hiddenEnroll.json()).errorName, 'EnrollmentNotFound');
+
+  const deniedCurrent = await call(limitedFullScope, '/api/v2/admin/enrollments/getCurrent?preview=true');
+  assert.equal(deniedCurrent.status, 403);
+  assert.equal((await deniedCurrent.json()).errorName, 'GetCurrentEnrollmentPermissionDenied');
+
+  const filteredProviders = await call(limitedFullScope, `/api/v2/admin/enrollments/${encEnroll}/authenticationProviders?preview=true`);
+  assert.equal(filteredProviders.status, 200);
+  assert.deepEqual((await filteredProviders.json()).data.map((p: { rid: string }) => p.rid), [AUTH_PROVIDER_OIDC_RID]);
+
+  const hiddenSaml = await call(limitedFullScope, `/api/v2/admin/enrollments/${encEnroll}/authenticationProviders/${encSaml}?preview=true`);
+  assert.equal(hiddenSaml.status, 404);
+  assert.equal((await hiddenSaml.json()).errorName, 'AuthenticationProviderNotFound');
+
+  const deniedPreregUser = await call(limitedFullScope, `/api/v2/admin/enrollments/${encEnroll}/authenticationProviders/${encOidc}/preregisterUser?preview=true`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'unauth.user', organization: ADMIN_ORG_ALPHA }),
+  });
+  assert.equal(deniedPreregUser.status, 403);
+  assert.equal((await deniedPreregUser.json()).errorName, 'PreregisterUserPermissionDenied');
+
+  const deniedPreregGroup = await call(limitedFullScope, `/api/v2/admin/enrollments/${encEnroll}/authenticationProviders/${encOidc}/preregisterGroup?preview=true`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Unauth Group', organizations: [ADMIN_ORG_ALPHA] }),
+  });
+  assert.equal(deniedPreregGroup.status, 403);
+  assert.equal((await deniedPreregGroup.json()).errorName, 'PreregisterGroupPermissionDenied');
+
+  const deniedEnrollRoles = await call(limitedFullScope, `/api/v2/admin/enrollments/${encEnroll}/roleAssignments?preview=true`);
+  assert.equal(deniedEnrollRoles.status, 403);
+  assert.equal((await deniedEnrollRoles.json()).errorName, 'ListEnrollmentRoleAssignmentsPermissionDenied');
+
+  const deniedHosts = await call(limitedFullScope, `/api/v2/admin/enrollments/${encEnroll}/hosts?preview=true`);
+  assert.equal(deniedHosts.status, 403);
+  assert.equal((await deniedHosts.json()).errorName, 'ListHostsPermissionDenied');
+
+  const deniedUserProvGet = await call(limitedFullScope, `/api/v2/admin/users/${encUser}/providerInfo`);
+  assert.equal(deniedUserProvGet.status, 403);
+  assert.equal((await deniedUserProvGet.json()).errorName, 'GetUserProviderInfoPermissionDenied');
+
+  const deniedGroupProvGet = await call(limitedFullScope, `/api/v2/admin/groups/${encGroup}/providerInfo`);
+  assert.equal(deniedGroupProvGet.status, 403);
+  assert.equal((await deniedGroupProvGet.json()).errorName, 'GetGroupProviderInfoPermissionDenied');
+
+  const deniedPolicyPut = await call(limitedFullScope, `/api/v2/admin/groups/${encGroup}/membershipExpirationPolicy?preview=true`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ maximumDuration: 60 }),
+  });
+  assert.equal(deniedPolicyPut.status, 403);
+  assert.equal((await deniedPolicyPut.json()).errorName, 'ReplaceGroupMembershipExpirationPolicyPermissionDenied');
+
+  // CBAC resource deny & hidden category deny both return GetForResourcesPermissionDenied
+  const deniedCbacRes = await call(limitedFullScope, '/api/v2/admin/cbacBanner/getForResources?preview=true', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ resourceRids: [RESOURCE_DOC_HIGH_RID] }),
+  });
+  assert.equal(deniedCbacRes.status, 403);
+  assert.equal((await deniedCbacRes.json()).errorName, 'GetForResourcesPermissionDenied');
+
+  const hiddenCategoryCbac = await call(limitedFullScope, '/api/v2/admin/cbacBanner/getForResources?preview=true', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ resourceRids: [RESOURCE_DOC_RELEASE_A_RID] }),
+  });
+  assert.equal(hiddenCategoryCbac.status, 403);
+  assert.equal((await hiddenCategoryCbac.json()).errorName, 'GetForResourcesPermissionDenied');
+
+  // 4. CORS preflight exposes exact per-path methods across all 14 paths (17 ops)
+  for (const [path, reqMethod, expectedAllow] of [
+    ['/api/v2/admin/enrollments/getCurrent', 'GET', 'GET'],
+    [`/api/v2/admin/enrollments/${encEnroll}`, 'GET', 'GET'],
+    [`/api/v2/admin/enrollments/${encEnroll}/authenticationProviders`, 'GET', 'GET'],
+    [`/api/v2/admin/enrollments/${encEnroll}/authenticationProviders/${encOidc}`, 'GET', 'GET'],
+    [`/api/v2/admin/enrollments/${encEnroll}/authenticationProviders/${encOidc}/preregisterUser`, 'POST', 'POST'],
+    [`/api/v2/admin/enrollments/${encEnroll}/authenticationProviders/${encOidc}/preregisterGroup`, 'POST', 'POST'],
+    [`/api/v2/admin/enrollments/${encEnroll}/roleAssignments`, 'GET', 'GET'],
+    [`/api/v2/admin/enrollments/${encEnroll}/roleAssignments/add`, 'POST', 'POST'],
+    [`/api/v2/admin/enrollments/${encEnroll}/roleAssignments/remove`, 'POST', 'POST'],
+    [`/api/v2/admin/enrollments/${encEnroll}/hosts`, 'GET', 'GET'],
+    [`/api/v2/admin/groups/${encGroup}/membershipExpirationPolicy`, 'PUT', 'GET, PUT'],
+    [`/api/v2/admin/groups/${encGroup}/providerInfo`, 'PUT', 'GET, PUT'],
+    [`/api/v2/admin/users/${encUser}/providerInfo`, 'PUT', 'GET, PUT'],
+    ['/api/v2/admin/cbacBanner/getForResources', 'POST', 'POST'],
   ] as const) {
     const preflight = await mf.dispatchFetch(base + path, {
       method: 'OPTIONS',

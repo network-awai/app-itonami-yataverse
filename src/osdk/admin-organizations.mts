@@ -497,6 +497,32 @@ function buildOrganizationRuntime(state: AdminRuntimeState): OrganizationRuntime
         }
       }
     },
+
+    getOrganizationEnrollmentRid(orgRid: string): string | undefined {
+      return organizations.get(orgRid)?.enrollmentRid;
+    },
+
+    getOrganizationMarkingId(orgRid: string): string | undefined {
+      return organizations.get(orgRid)?.organization.markingId;
+    },
+
+    hasOrganization(orgRid: string): boolean {
+      return organizations.has(orgRid);
+    },
+
+    hasRole(roleId: string): boolean {
+      return roles.has(roleId);
+    },
+
+    listOrganizationHostsForEnrollment(enrollmentRid: string): string[] {
+      const hosts: string[] = [];
+      for (const entry of organizations.values()) {
+        if (entry.enrollmentRid === enrollmentRid && entry.organization.host) {
+          hosts.push(entry.organization.host);
+        }
+      }
+      return hosts;
+    },
   };
 
   state.organizationRuntime = runtime;

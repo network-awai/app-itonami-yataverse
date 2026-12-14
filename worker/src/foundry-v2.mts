@@ -74,6 +74,14 @@ import {
   adminOrganizationsRequiredScopes,
   handleAdminOrganizationsRequest,
 } from './foundry-admin-organizations.mts';
+import {
+  adminEnrollmentAuthAllowedMethods,
+  adminEnrollmentAuthOperationPath,
+  adminEnrollmentAuthPermissionError,
+  adminEnrollmentAuthRequiredScopes,
+  adminEnrollmentAuthRoute,
+  handleAdminEnrollmentAuthRequest,
+} from './foundry-admin-enrollment-auth.mts';
 import { androidListingQuery, androidOntologyCatalogs, androidOntologyByIdentifier, androidOntologyPath, readAndroidOntology } from './foundry-android-module.mts';
 import { supportsObjectSet } from '../../src/osdk/object-set-validation.mts';
 import { carObjectSetSchema } from '../../src/osdk/car-object-sets.mts';
@@ -301,10 +309,12 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
     const adminUsersGroups = adminUsersGroupsRoute(url.pathname);
     const adminMarking = adminMarkingRoute(url.pathname);
     const adminOrganization = adminOrganizationRoute(url.pathname);
+    const adminEnrollmentAuth = adminEnrollmentAuthRoute(url.pathname);
     const methods = developer ? websiteMethod(developer.kind) : (lms || languageModel) ? 'POST'
       : adminUsersGroups ? adminUsersGroupsAllowedMethods(adminUsersGroups).join(', ')
       : adminMarking ? adminMarkingsAllowedMethods(adminMarking).join(', ')
       : adminOrganization ? adminOrganizationsAllowedMethods(adminOrganization).join(', ')
+      : adminEnrollmentAuth ? adminEnrollmentAuthAllowedMethods(adminEnrollmentAuth).join(', ')
       : sdkLookup(url.pathname) ? 'GET'
       : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS;
     if (origin === null || !methods.split(', ').includes(requested) || names.some(name => !allowedHeaders.includes(name))) {
@@ -345,7 +355,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const adminUser = adminUsersGroupsRoute(url.pathname);
   const adminMarking = adminMarkingRoute(url.pathname);
   const adminOrganization = adminOrganizationRoute(url.pathname);
-  const adminRoute = adminUser || adminMarking || adminOrganization;
+  const adminEnrollmentAuth = adminEnrollmentAuthRoute(url.pathname);
+  const adminRoute = adminUser || adminMarking || adminOrganization || adminEnrollmentAuth;
   const lms = isLmsPath(url.pathname);
   const languageModel = languageModelRoute(url.pathname);
   const managedMedia = mediaSetWriteRoute(url.pathname);
@@ -459,6 +470,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     : adminUser ? [...adminUsersGroupsAllowedMethods(adminUser)]
     : adminMarking ? [...adminMarkingsAllowedMethods(adminMarking)]
     : adminOrganization ? [...adminOrganizationsAllowedMethods(adminOrganization)]
+    : adminEnrollmentAuth ? [...adminEnrollmentAuthAllowedMethods(adminEnrollmentAuth)]
     : datasetCreateRoot ? ['POST']
     : datasetViews ? [...allowedDatasetViewMethods(datasetViews)]
     : datasetOps ? [...allowedDatasetOpsMethods(datasetOps)]
@@ -550,6 +562,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     : adminUser ? [...adminUsersGroupsRequiredScopes(adminUser, request.method)]
     : adminMarking ? [...adminMarkingsRequiredScopes(adminMarking, request.method)]
     : adminOrganization ? [...adminOrganizationsRequiredScopes(adminOrganization, request.method)]
+    : adminEnrollmentAuth ? [...adminEnrollmentAuthRequiredScopes(adminEnrollmentAuth, request.method)]
     : studio ? [aipStudioScope(studio)]
     : agentVersion || agentSession ? [agentWrite ? AGENTS_WRITE_SCOPE : AGENTS_READ_SCOPE] : sqlExecuteOntology ? [readScope, ONTOLOGY_SQL_EXECUTE_SCOPE]
     : datasetOps ? [...datasetOpsRequiredScopes(datasetOps)]
@@ -570,6 +583,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       : adminMarking
       ? (requiredScopes.length === 1 && requiredScopes[0] === ADMIN_READ_SCOPE ? ADMIN_READ_SCOPE : undefined)
       : adminOrganization
+      ? (requiredScopes.length === 1 && requiredScopes[0] === ADMIN_READ_SCOPE ? ADMIN_READ_SCOPE : undefined)
+      : adminEnrollmentAuth
       ? (requiredScopes.length === 1 && requiredScopes[0] === ADMIN_READ_SCOPE ? ADMIN_READ_SCOPE : undefined)
       : publicDatasetRead ? DATASETS_READ_SCOPE
       : (mediaCatalog || mediaItem) && mediaToken === null ? MEDIA_SET_READ_SCOPE : ontologyRead || actionWrite || scenarioRoute ? readScope : undefined;
@@ -601,6 +616,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         ?? (adminUser ? adminUsersGroupsOperationPath(adminUser) : undefined)
         ?? (adminMarking ? adminMarkingsOperationPath(adminMarking) : undefined)
         ?? (adminOrganization ? adminOrganizationsOperationPath(adminOrganization) : undefined)
+        ?? (adminEnrollmentAuth ? adminEnrollmentAuthOperationPath(adminEnrollmentAuth) : undefined)
         ?? (languageModel ? languageModelOperationPath(languageModel) : undefined)
         ?? (studio ? aipStudioOperation(studio) : undefined));
     if (!grant) return error(403, 'PERMISSION_DENIED', 'ApiUsageDenied');
@@ -638,6 +654,12 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     }
     if (adminOrganization) {
       const failure = adminOrganizationsPermissionError(adminOrganization, request.method);
+      return error(403, 'PERMISSION_DENIED', failure.errorName, {
+        'www-authenticate': `Bearer error="insufficient_scope", scope="${oauthScopes.join(' ')}"`,
+      }, failure.parameters);
+    }
+    if (adminEnrollmentAuth) {
+      const failure = adminEnrollmentAuthPermissionError(adminEnrollmentAuth, request.method);
       return error(403, 'PERMISSION_DENIED', failure.errorName, {
         'www-authenticate': `Bearer error="insufficient_scope", scope="${oauthScopes.join(' ')}"`,
       }, failure.parameters);
@@ -877,7 +899,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
     }
   }
-  if (adminUser || adminMarking || adminOrganization) {
+  if (adminUser || adminMarking || adminOrganization || adminEnrollmentAuth) {
     try {
       const principal = { issuer: String(claims.iss), subject: claims.sub, clientId };
       const directory = env.FOUNDRY_ADMIN_USER_DIRECTORY;
@@ -911,7 +933,17 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         }
         return reply(result.body);
       }
-      const result = await handleAdminOrganizationsRequest(adminOrganization!, request.method, url, {
+      if (adminOrganization) {
+        const result = await handleAdminOrganizationsRequest(adminOrganization, request.method, url, {
+          contentType: request.headers.get('content-type') ?? undefined,
+          body: max => readCapped(request, max),
+        }, directory, principal);
+        if (result.kind === 'empty') {
+          return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+        }
+        return reply(result.body);
+      }
+      const result = await handleAdminEnrollmentAuthRequest(adminEnrollmentAuth!, request.method, url, {
         contentType: request.headers.get('content-type') ?? undefined,
         body: max => readCapped(request, max),
       }, directory, principal);
