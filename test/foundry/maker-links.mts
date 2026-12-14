@@ -118,6 +118,19 @@ export async function assertLinkActions(url: string, rid: string, token: string,
   }));
   assert.deepEqual(sides.map(side => side.forward), [true, false]);
   assert.equal(sides[0].linkTypeRid, sides[1].linkTypeRid);
+  const rids = [employee, task].map(type => metadata.objectTypes[type].objectType.rid);
+  const batch = (ids: string[], filterLinkTypeRids: string[] = []) =>
+    ObjectTypes293.getOutgoingLinkTypesByObjectTypeRidBatch(platform293, rid, {
+      requests: ids.map(objectTypeRid => ({ objectTypeRid })), filterLinkTypeRids,
+    }, { preview: true });
+  const absent = 'ri.ontology.main.object-type.00000000-0000-4000-8000-000000000001';
+  const both = { data: { [rids[0]]: [sides[0]], [rids[1]]: [sides[1]] } };
+  assert.deepEqual(await batch([...rids, absent, ...rids]), both);
+  assert.deepEqual(await batch(rids, [sides[0].linkTypeRid]), both);
+  assert.deepEqual(await batch(rids, ['ri.ontology.main.link-type.00000000-0000-4000-8000-000000000002']),
+    { data: { [rids[0]]: [], [rids[1]]: [] } });
+  assert.deepEqual(await batch(Array(100).fill(rids[0])), { data: { [rids[0]]: [sides[0]] } });
+  await assert.rejects(batch(Array(101).fill(rids[0])), { statusCode: 400, errorName: 'InvalidBatchRequest' });
   assert.equal(sides[0].foreignKeyPropertyApiName, undefined);
   if (backed) assert.equal(sides[1].foreignKeyPropertyApiName, 'employeeId');
   for (const [name, type] of [['create-assignment', 'createInterfaceLink'], ['delete-assignment', 'deleteInterfaceLink']]) {

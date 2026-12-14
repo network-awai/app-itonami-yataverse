@@ -4,7 +4,7 @@ import { interfaceMetadata, type InterfaceScope } from './interface-sets.mts';
 import type { OntologyModel } from './model.mts';
 import { sharedMetadata } from './shared-properties.mts';
 import { record } from './object-set-validation.mts';
-import { fullMetadata } from './object-wire.mts';
+import { fullMetadata, linkTypeSide, objectTypeRid } from './object-wire.mts';
 import { StoreError } from './store.mts';
 
 export function metadataOptions(url: URL) {
@@ -35,6 +35,41 @@ export function metadataSelection(body: unknown): MetadataSelection {
   const include = body.includeActionTypeFullMetadata;
   if (include != null && typeof include !== 'boolean') throw invalid('includeActionTypeFullMetadata');
   return { ...Object.fromEntries(entries), includeActionTypeFullMetadata: include === true } as MetadataSelection;
+}
+
+/** Resolve against the already authorized view. Never echo unknown or hidden object RIDs. */
+export function outgoingLinkBatch(
+  model: OntologyModel, input: unknown, extra?: { rid: string; links: { linkTypeRid: string }[] },
+) {
+  const invalid = (parameter: string) =>
+    new StoreError(400, 'INVALID_ARGUMENT', 'InvalidBatchRequest', { parameter, maximumBatchSize: 100 });
+  if (!record(input)) throw invalid('body');
+  const { requests = [], filterLinkTypeRids = [] } = input;
+  if (!Array.isArray(requests) || requests.length > 100) throw invalid('requests');
+  if (!Array.isArray(filterLinkTypeRids) || !filterLinkTypeRids.every(id => typeof id === 'string' && id)) {
+    throw invalid('filterLinkTypeRids');
+  }
+  const requested = new Set<string>();
+  for (const item of requests) {
+    if (!record(item) || typeof item.objectTypeRid !== 'string' || !item.objectTypeRid) throw invalid('objectTypeRid');
+    requested.add(item.objectTypeRid);
+  }
+  const filter = new Set<string>(filterLinkTypeRids);
+  const include = (link: { linkTypeRid: string }) => !filter.size || filter.has(link.linkTypeRid);
+  const data = new Map<string, Record<string, unknown>[]>();
+  for (const name of Object.keys(model.objectTypes)) {
+    const rid = objectTypeRid(model, name);
+    if (requested.has(rid)) data.set(rid, []);
+  }
+  for (const link of model.links) {
+    if (!Object.hasOwn(model.objectTypes, link.sourceType) || !Object.hasOwn(model.objectTypes, link.targetType)) continue;
+    const links = data.get(objectTypeRid(model, link.sourceType));
+    if (!links) continue;
+    const side = linkTypeSide(model, link);
+    if (!filter.size || filter.has(side.linkTypeRid)) links.push(side);
+  }
+  if (extra && requested.has(extra.rid)) data.set(extra.rid, extra.links.filter(include));
+  return { data: Object.fromEntries(data) };
 }
 
 export function selectedQueryMetadata(

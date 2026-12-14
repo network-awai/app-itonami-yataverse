@@ -57,7 +57,7 @@ import {
 import { isInterfaceLinkRule } from './interface-link-actions.mts';
 import { StagedOntologyTransaction, planDirectedLink, type LinkEdit } from './staged-transaction.mts';
 import { CORS_ALLOW_HEADERS, CORS_ALLOW_METHODS, isAllowedOrigin } from './cors.mts';
-import { metadataOptions, metadataSelection, ontologyFullMetadata, selectedQueryMetadata } from './ontology-metadata.mts';
+import { metadataOptions, metadataSelection, outgoingLinkBatch, ontologyFullMetadata, selectedQueryMetadata } from './ontology-metadata.mts';
 import { fullMetadata, linkTypeSide, objectNotFoundParameters, objectTypeV2, ontologyV2, wireObject } from './object-wire.mts';
 import { selection, loadObjectsPage, loadBulkObjectLinks, loadObjectLinksPage, objectListingQuery, parseBulkObjectLinks, validatePageOptions } from './object-set-reads.mts';
 import { localSnapshotPages, projectSnapshotRows, readSnapshotPage, wantsSnapshotPage } from './object-set-snapshot.mts';
@@ -854,6 +854,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       (method === 'GET' && (['queryTypes', 'objectTypes', 'interfaceTypes'].includes(parts[2]) || (parts.length === 3 && parts[2] === 'fullMetadata')))
       || actionMetadata?.method === method || queryCatalog?.method === method
       || (method === 'POST' && ((parts.length === 3 && parts[2] === 'metadata')
+        || (parts.length === 4 && parts[2] === 'outgoingLinkTypes' && parts[3] === 'getByRidBatch')
         || (parts.length === 5 && parts[2] === 'queries' && parts[4] === 'execute'))));
     const asyncAction = method === 'POST' && parts.length === 5 && parts[0] === 'ontologies'
       && parts[2] === 'actions' && parts[4] === 'applyAsync';
@@ -1211,6 +1212,17 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       if (collection === undefined) return [200, ontology];
       const queries = Object.fromEntries(queryTypeMetadataEntries(queryTypeSources(branchQuery ?? undefined)));
       return [200, ontologyFullMetadata(ontology, model, view.interfaces, metadataOptions(url), { queries })];
+    }
+    if (collection === 'outgoingLinkTypes' && a === 'getByRidBatch' && b === undefined) {
+      if (!post) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+      for (const [parameter, value] of url.searchParams) {
+        if (!['branch', 'preview', 'sdkPackageRid', 'sdkVersion'].includes(parameter) || !value
+            || url.searchParams.getAll(parameter).length !== 1 || (parameter === 'preview' && value !== 'true')) {
+          throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter', { parameter });
+        }
+      }
+      branchOverlay(branchQuery ?? undefined);
+      return [200, outgoingLinkBatch(model, await readJson(request))];
     }
     if (collection === 'metadata' && post && a === undefined) {
       const sources = queryTypeSources(branchQuery ?? undefined);

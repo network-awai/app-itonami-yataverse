@@ -12,6 +12,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createClient } from 'osdk-client-295';
+import { objectTypeRid } from '../../src/osdk/object-wire.mts';
 import { operationMapEntries, residentFindings } from '../../src/osdk/acceptance.mts';
 import { parseResidentProfile, projectResident, type OntologyModel, type ResidentProfile } from '../../src/osdk/model.mts';
 import { loadModels } from '../../src/osdk/models.mts';
@@ -181,6 +182,13 @@ test('resident server: object types and actions outside the profile are 404 ever
     assert.equal(selected.status, 200);
     assert.deepEqual(Object.keys(selected.body.objectTypes), ['Market']);
     assert.deepEqual(selected.body.objectTypes.Market.linkTypes, []);
+    const visible = selected.body.objectTypes.Market.objectType.rid;
+    const hidden = objectTypeRid(model, 'Position');
+    const sides = await api.post('outgoingLinkTypes/getByRidBatch?preview=true', {
+      requests: [visible, hidden].map(objectTypeRid => ({ objectTypeRid })),
+    });
+    assert.equal(sides.status, 200);
+    assert.deepEqual(sides.body, { data: { [visible]: [] } });
     assert.deepEqual(Object.keys(selected.body.actionTypes), ['preview-order-draft']);
     const action = await api.get('actionTypes/preview-order-draft/fullMetadata');
     assert.equal(action.status, 200);

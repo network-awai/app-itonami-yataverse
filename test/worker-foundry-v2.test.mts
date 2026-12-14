@@ -2651,6 +2651,13 @@ test('official Platform SDK reads outgoing link type metadata on Worker catalogs
   const reverseSide = await ObjectTypesV2.getOutgoingLinkType(platform, rid, targetType, 'firstSources', { branch });
   assert.equal(reverseSide.forward, false);
   assert.equal(reverseSide.linkTypeRid, detail.linkTypeRid);
+  const typeRid = (await ObjectTypesV2.get(platform, rid, sourceType, { branch })).rid;
+  const batchPath = origin + '/api/v2/ontologies/' + rid + '/outgoingLinkTypes/getByRidBatch?branch=' + branch;
+  const rawBatch = { requests: [{ objectTypeRid: typeRid }] };
+  assert.equal((await fetcher(batchPath, { method: 'POST', body: JSON.stringify(rawBatch) })).status, 401);
+  const result = await ObjectTypesV2.getOutgoingLinkTypesByObjectTypeRidBatch(platform, rid,
+    { ...rawBatch, filterLinkTypeRids: [detail.linkTypeRid] }, { branch, preview: true });
+  assert.deepEqual(result.data[typeRid], [detail]);
   await assert.rejects(ObjectTypesV2.listOutgoingLinkTypes(platform, rid, sourceType, continuation),
     { statusCode: 400, errorName: 'InvalidPageToken' });
   await assert.rejects(ObjectTypesV2.getOutgoingLinkType(platform, rid, sourceType, 'missing', { branch }),
@@ -2663,6 +2670,10 @@ test('official Platform SDK reads outgoing link type metadata on Worker catalogs
   const snapshotLinks = await ObjectTypesV2.listOutgoingLinkTypes(platform, 'yataverse', 'OntologySnapshot', {});
   assert.equal(snapshotLinks.data.length, 1);
   assert.equal(snapshotLinks.data[0].forward, false);
+  const snapshotType = await ObjectTypesV2.get(platform, rid, 'OntologySnapshot', {});
+  const snapshotBatch = await ObjectTypesV2.getOutgoingLinkTypesByObjectTypeRidBatch(platform, rid,
+    { requests: [{ objectTypeRid: snapshotType.rid }], filterLinkTypeRids: [] }, { preview: true });
+  assert.deepEqual(snapshotBatch.data[snapshotType.rid], snapshotLinks.data);
   assert.equal(snapshotLinks.data[0].foreignKeyPropertyApiName, undefined);
   assert.deepEqual(await ObjectTypesV2.getOutgoingLinkType(platform, rid, 'OntologySnapshot', 'parentSnapshot', {}),
     snapshotLinks.data[0]);
@@ -2676,6 +2687,9 @@ test('official Platform SDK reads outgoing link type metadata on Worker catalogs
   const type = types.find(type => type.linkTypes.length > 0);
   assert.ok(type);
   const catalogLinks = await ObjectTypesV2.listOutgoingLinkTypes(platform, android, type.objectType.apiName, {});
+  const catalogBatch = await ObjectTypesV2.getOutgoingLinkTypesByObjectTypeRidBatch(platform, android,
+    { requests: [{ objectTypeRid: type.objectType.rid }], filterLinkTypeRids: [] }, { preview: true });
+  assert.deepEqual(catalogBatch.data[type.objectType.rid], type.linkTypes);
   assert.deepEqual(catalogLinks.data, type.linkTypes.toSorted((a, b) => a.apiName.localeCompare(b.apiName)));
   assert.deepEqual(await ObjectTypesV2.getOutgoingLinkType(platform, android, type.objectType.apiName,
     catalogLinks.data[0].apiName, {}), catalogLinks.data[0]);
