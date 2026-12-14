@@ -23,6 +23,7 @@ import {
   ontologyQueryExecution, parseStreamingQueryRequest, queryNotFound, requireStreamingQueryPreview,
   selectOntologyQueryVersion, selectStreamingQuery, type OntologyQuerySelection,
 } from '../../src/osdk/streaming-query.mts';
+import { readPublishedSdk, sdkLookup } from '../../src/osdk/sdk-packages.mts';
 import { conjureLinksMethod, conjureLinksRoute, serveConjureLinks, type ConjureOntology, type ConjureView } from '../../src/osdk/conjure-links.mts';
 import { base64url, createLocalJWKSet, jwtVerify } from 'jose';
 import { browserAccessIsActive, FOUNDRY_OAUTH_ISSUER } from './foundry-oauth-token.mts';
@@ -235,7 +236,7 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
       ...(lms ? LMS_REQUEST_HEADERS : [])];
     const conjure = conjureLinksRoute(url.pathname);
     const methods = lms ? 'POST'
-      : adminUserRoute(url.pathname) || adminMarkingRoute(url.pathname) ? 'GET'
+      : adminUserRoute(url.pathname) || adminMarkingRoute(url.pathname) || sdkLookup(url.pathname) ? 'GET'
       : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS;
     if (origin === null || !methods.split(', ').includes(requested) || names.some(name => !allowedHeaders.includes(name))) {
       return error(403, 'PERMISSION_DENIED', 'BrowserPreflightNotAllowed', headers);
@@ -290,6 +291,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const stream = /^\/api\/v2\/ontologySubscriptions\/ontologies\/([a-zA-Z0-9_.-]+)\/(streamSubscriptions|linkTypeSubscriptions)$/.exec(url.pathname);
   const publicationRoute = MAIN_PUBLICATION.exec(url.pathname);
   const conjure = conjureLinksRoute(url.pathname);
+  const sdk = sdkLookup(url.pathname);
   const datasetSchemaBatch = url.pathname === DATASET_SCHEMA_BATCH_PATH;
   const datasetSchemaPut = datasetPutSchemaRoute.exec(url.pathname);
   const datasetTransactions = datasetTransactionRoute(url.pathname);
@@ -358,7 +360,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const objectOutgoing = metadata?.[3] === 'outgoingLinkTypes';
   const fullOntology = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/(fullMetadata|metadata)$/.exec(url.pathname);
   const selectiveMetadata = fullOntology?.[2] === 'metadata';
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !lms && !adminRoute && !studio && !conjure && !stream && !publicationRoute && !isSqlRoute && !datasetRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !cipherText && !mediaUpload && !mediaTransform && !timeSeries && !metadata && !fullOntology && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !agentVersion && !agentSession && !action && !actionMetadata) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !lms && !adminRoute && !studio && !conjure && !sdk && !stream && !publicationRoute && !isSqlRoute && !datasetRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !cipherText && !mediaUpload && !mediaTransform && !timeSeries && !metadata && !fullOntology && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !agentVersion && !agentSession && !action && !actionMetadata) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = lms || datasetSchemaBatch || selectiveMetadata || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || startTransform || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
@@ -478,7 +480,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     const appIdentity = claims.iss === issuer && claims.sub === clientId;
     const browserIdentity = claims.iss === FOUNDRY_OAUTH_ISSUER && verifyActivity !== undefined;
     if (claims.client_mode !== 'restricted' || !clientId || (!appIdentity && !browserIdentity)
-        || conjure || stream || browserSavedSql || !publicScopes?.every(scope => scopes.includes(
+        || conjure || sdk || stream || browserSavedSql || !publicScopes?.every(scope => scopes.includes(
           scope === LMS_EXECUTE_SCOPE ? scope : scope.replace('api:', 'api:use-')))
         || (requiresOntologyWrite && !hasOntologyWrite)) {
       return error(403, 'PERMISSION_DENIED', 'ApiUsageDenied');
@@ -495,7 +497,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   // Include both OAuth scopes in the challenge even if only one is missing.
   const oauthScopes = scenarioWrite || scenarioAction || mainAction ? [readScope, writeScope] : requiredScopes;
   if (!restricted && (browserSavedSql || oauthScopes.some(scope => !scopes.includes(scope)))) {
-    const name = mediaUpload ? 'UploadMediaPermissionDenied' : mediaTransform ? (startTransform ? 'TransformMediaItemPermissionDenied'
+    const name = sdk ? 'StandaloneSdkPermissionDenied' : mediaUpload ? 'UploadMediaPermissionDenied' : mediaTransform ? (startTransform ? 'TransformMediaItemPermissionDenied'
       : mediaTransform.result ? 'GetTransformationJobResultPermissionDenied' : 'GetTransformationJobStatusPermissionDenied')
       : url.pathname === CHAT_COMPLETIONS_PATH ? LMS_PERMISSION_DENIED
       : adminUser ? adminUserPermissionError(adminUser)
@@ -538,6 +540,17 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       : datasetWriting ? writeParameters : datasetTransactions ? datasetHistoryPermissionParameters(datasetTransactions)
       : datasetFiles?.[3] ? fileContentPermissionParameters(datasetFiles)
       : agentSession && agentSession.kind !== 'create' ? { agentSessionId: agentSession.id } : undefined);
+  }
+  if (sdk) {
+    if (url.search) return unsupportedQuery();
+    try {
+      return reply(readPublishedSdk(sdk, env.FOUNDRY_SDK_PACKAGES, ontology.rid, {
+        issuer: String(claims.iss), subject: claims.sub, clientId,
+      }));
+    } catch (failure) {
+      if (!(failure instanceof StoreError)) throw failure;
+      return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+    }
   }
   const embeddingIdentity = { issuer: String(claims.iss), subject: claims.sub, clientId };
   const embed = requestEmbeddings(request, embeddingIdentity, readCapped, env.FOUNDRY_VECTOR_EMBEDDING_MODELS,

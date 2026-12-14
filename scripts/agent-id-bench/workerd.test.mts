@@ -8774,3 +8774,45 @@ async function workerLinkTest(
     assertLinkActions(url, rid, token, fetcher, backed, rows) : assertLinkPivots;
   await check('https://yataverse.com', rid, token, fetcher);
 }
+
+test('standalone SDK package and repository reads have independent identity grants', async t => {
+  const { checkPublication, packagePath, publication, repositoryRid, sdkRid, versionPath } =
+    await import('../../test/foundry/sdk-package-fixture.mts');
+  const { ontologySnapshot } = await import('../../ontology/yataverse.mts');
+  const ontology = 'ri.ontology.main.ontology.' + randomUUID();
+  const { publicKey, privateKey } = await generateKeyPair('ES256');
+  const issuer = 'https://auth.awai.network';
+  const base = 'https://yataverse.com';
+  const identity = { issuer, clientId: 'build-app' };
+  const readers = [
+    { ...identity, subject: 'generator', packageRids: [sdkRid], repositoryRids: [repositoryRid] },
+    { ...identity, subject: 'packages', packageRids: [sdkRid] },
+    { ...identity, subject: 'versions', repositoryRids: [repositoryRid] },
+  ];
+  const { mf } = await start({
+    FOUNDRY_ONTOLOGY_RID: ontology,
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'sdk' }] }),
+    FOUNDRY_SDK_PACKAGES: JSON.stringify({ packages: [publication(ontology, ontologySnapshot.rid)], readers }),
+  }, fakeB2());
+  t.after(() => mf.dispose());
+  const client = async (subject: string, clientId = identity.clientId, scope = 'api:ontologies-read') => {
+    const token = await new SignJWT({ client_id: clientId, scope }).setProtectedHeader({ alg: 'ES256', kid: 'sdk', typ: 'at+jwt' })
+      .setIssuer(issuer).setAudience(base).setSubject(subject).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+    return (path: string, method = 'GET') => mf.dispatchFetch(base + path, { method, headers: { authorization: 'Bearer ' + token } });
+  };
+  await checkPublication(await client('generator'), ontology, ontologySnapshot.rid);
+  const packages = await client('packages');
+  const versions = await client('versions');
+  assert.equal((await packages(packagePath)).status, 200);
+  assert.equal((await versions(versionPath)).status, 200);
+  assert.equal((await packages(versionPath)).status, 403);
+  assert.equal((await versions(packagePath)).status, 403);
+  for (const path of [packagePath, versionPath]) {
+    assert.equal((await mf.dispatchFetch(base + path)).status, 401);
+    for (const denied of [await client('other'), await client('generator', 'other'),
+      await client('generator', identity.clientId, 'api:datasets-read'),
+      await client('generator', identity.clientId, 'api:use-ontologies-read')]) {
+      assert.equal((await denied(path)).status, 403);
+    }
+  }
+});

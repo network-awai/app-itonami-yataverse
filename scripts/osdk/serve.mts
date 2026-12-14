@@ -21,6 +21,8 @@
 //                 "resident" profile allows (docs/osdk-ontology-acceptance.md).
 //                 full ignores the profiles; use it only for synthetic data.
 // Set YATAVERSE_SQL_EXTENSIONS=true to allow additional functions on executeOntology.
+// YATAVERSE_SDK_PACKAGES accepts a JSON array of StandaloneSdkPackage declarations
+// for the full development profile. Every entry is visible to the shared bearer.
 // FOUNDRY_VALUE_TYPES may contain the published Function Value Type catalog as JSON.
 // Logs are JSON lines on stdout: method, path, status, duration. No headers,
 // bodies, query strings or tokens are logged.
@@ -78,13 +80,16 @@ const car = isolated ? (await import('../../src/osdk/loopback-car.mts')).loopbac
 const models = car?.models ?? loadModels().map((model) => withCriteriaOverlay(model, overlay[model.id]));
 const log = (entry: Record<string, unknown>) => process.stdout.write(JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n');
 
+// This explicit catalog is for the full, single-bearer development server only.
+const sdkPackages = !car && profile === 'full' && process.env.YATAVERSE_SDK_PACKAGES
+  ? JSON.parse(process.env.YATAVERSE_SDK_PACKAGES) : undefined;
 const valueTypes = car ? undefined : parseFunctionValueTypes(process.env.FOUNDRY_VALUE_TYPES);
 const coordinatorUrl = process.env.FOUNDRY_EXECUTION_COORDINATOR_URL;
 const coordinatorKey = process.env.FOUNDRY_EXECUTION_COORDINATOR_KEY;
 const executionCoordinator = coordinatorUrl !== undefined || coordinatorKey !== undefined
   ? { url: coordinatorUrl ?? '', key: coordinatorKey ?? '' } : undefined;
 const server = await startOsdkServer({
-  ...(car ?? { models, dataDir: values['data-dir'], log, seed: values['seed-synthetic'], profile, valueTypes, executionCoordinator }),
+  ...(car ?? { models, dataDir: values['data-dir'], log, seed: values['seed-synthetic'], profile, valueTypes, sdkPackages, executionCoordinator }),
   token, port, ontologySqlExtensions: process.env.YATAVERSE_SQL_EXTENSIONS === 'true',
 });
 token = '';
