@@ -42,15 +42,36 @@ function resize(frame: Raster, op: Operation): Raster {
   return { width, height, channels, data: output };
 }
 
+async function webpEncoder() {
+  const { readFile } = await import('node:fs/promises');
+  const { createHash } = await import('node:crypto');
+  const path = new URL(import.meta.resolve('@jsquash/webp/codec/enc/webp_enc.wasm'));
+  if (path.protocol !== 'file:') throw new Error('Expected local WebP encoder');
+  const wasmBinary = await readFile(path);
+  if (createHash('sha256').update(wasmBinary).digest('hex') !== 'b6085bb6702f144e9dc6016d58d230b34a84976bf0d080b7390b4b4b137d6ab7') {
+    throw new Error('Invalid WebP encoder');
+  }
+  const { default: initialize } = await import('@jsquash/webp/codec/enc/webp_enc.js');
+  return initialize({ wasmBinary, noInitialRun: true });
+}
+let encoder: ReturnType<typeof webpEncoder> | undefined;
+
 async function encode(frame: Raster, format: string) {
   if (format === 'image/png') return encodeRaster(frame, 'png');
-  if (format !== 'image/jpeg') throw new Error('Unsupported local image format');
+  if (format !== 'image/jpeg' && format !== 'image/webp') throw new Error('Unsupported local image format');
   const { width, height, channels, data } = frame;
   const rgba = Buffer.alloc(width * height * 4);
   const scale = data instanceof Uint16Array ? 257 : 1;
   for (let i = 0; i < width * height; i++) {
     for (let c = 0; c < 3; c++) rgba[i * 4 + c] = Math.round(data[i * channels + (channels < 3 ? 0 : c)] / scale);
-    rgba[i * 4 + 3] = 255;
+    rgba[i * 4 + 3] = channels === 2 || channels === 4 ? Math.round(data[i * channels + channels - 1] / scale) : 255;
+  }
+  if (format === 'image/webp') {
+    const { defaultOptions } = await import('@jsquash/webp/meta.js');
+    const module = await (encoder ??= webpEncoder());
+    const bytes = module.encode(Uint8Array.from(rgba), width, height, defaultOptions);
+    if (!bytes) throw new Error('WebP encoding failed');
+    return Uint8Array.from(bytes);
   }
   const { default: jpeg } = await import('jpeg-js');
   return Uint8Array.from(jpeg.encode({ width, height, data: rgba }, 90).data);

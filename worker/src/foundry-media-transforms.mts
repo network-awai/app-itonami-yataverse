@@ -1,4 +1,5 @@
 import { base64url } from 'jose';
+import { sealedR2 } from './foundry-r2-envelope.mts';
 import { PDFDocument } from 'pdf-lib';
 import { isMediaType, type PublicMediaItem } from '../../src/osdk/media-references.mts';
 import { requireStreamingQueryPreview } from '../../src/osdk/streaming-query.mts';
@@ -427,6 +428,58 @@ async function runImages(
   const bytes = await readBody(response, outputLimit);
   if (!bytes?.byteLength) throw new Error('Image transform exceeded the result limit or produced no data');
   return bytes;
+}
+
+function isThumbnail(bytes: Uint8Array) {
+  if (bytes.length < 30) return false;
+  const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (header.getUint32(0) !== 0x52494646 || header.getUint32(8) !== 0x57454250
+      || header.getUint32(4, true) + 8 !== bytes.length) return false;
+  switch (header.getUint32(12)) {
+    case 0x56503820: return (header.getUint16(26, true) & 0x3fff) === 200; // VP8
+    case 0x5650384c: return bytes[20] === 0x2f && (header.getUint16(21, true) & 0x3fff) === 199; // VP8L
+    case 0x56503858: return bytes[26] === 0 && header.getUint16(24, true) === 199; // VP8X
+    default: return false;
+  }
+}
+
+// Both routes resolve the source and its grant afresh before opening the derivative.
+export async function serveMediaThumbnail(
+  operation: string, item: PublicMediaItem, reader: Reader, readBody: ReadBody,
+  bucket: Parameters<typeof sealedR2>[0], key: string | undefined, images: Images | undefined,
+  charge?: (bytes?: number) => Promise<void>,
+) {
+  const store = sealedR2<{ data: string }>(bucket, key, {
+    prefix: 'media/thumbnails/', type: 'media-thumbnail-v1', limit: 6 * 1024 * 1024,
+    unavailable: 'MediaTransformationUnavailable', tooLarge: 'MediaTransformationTooLarge',
+  });
+  const binding = [reader.ontologyRid, reader.subject, reader.clientId, await fingerprint(item),
+    item.viewRid, item.mediaSetViewRids, item.mediaType];
+  const id = base64url.encode(new Uint8Array(await crypto.subtle.digest('SHA-256',
+    new TextEncoder().encode(JSON.stringify(binding)))));
+  const saved = await store.get(id);
+  const headers = { 'cache-control': 'private, no-store' };
+  if (operation.endsWith('/retrieve')) {
+    if (!saved) throw new StoreError(404, 'NOT_FOUND', 'TransformationNotFound');
+    const bytes = Uint8Array.from(base64url.decode(saved.value.data));
+    if (!isThumbnail(bytes)) throw unavailable();
+    return new Response(bytes, { headers: { ...headers, 'content-type': 'image/webp' } });
+  }
+  if (!saved) {
+    if (!images) throw unavailable();
+    await charge?.();
+    let bytes: Uint8Array<ArrayBuffer>;
+    try {
+      if (!item.mediaType.startsWith('image/') || item.bytes.length > inputLimit) throw new Error('Invalid image');
+      bytes = await runImages(item.bytes, images, 'image/webp', readBody, { width: 200 });
+      if (!isThumbnail(bytes)) throw new Error('Unexpected thumbnail dimensions');
+    } catch {
+      return Response.json({ type: 'failed' }, { headers });
+    }
+    await charge?.(bytes.length);
+    if (!await store.save(id, { data: base64url.encode(bytes) }) && !await store.get(id)) throw unavailable();
+  }
+  return Response.json({ type: 'successful' }, { headers });
 }
 
 const sceneFileExtensions = {

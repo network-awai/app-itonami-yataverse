@@ -13,7 +13,7 @@ import { mediaItemResponse } from '../../worker/src/foundry-media.mts';
 import { localImages } from './local-media-images.mts';
 import { MEDIA_UPLOAD_ROUTE, type MediaPropertyBacking, workerMediaUploads, mediaNotFound, mediaReferenceKey, rowMediaReferences,
   visibleMediaReference } from '../../worker/src/foundry-media-uploads.mts';
-import { mediaTransformRoute, serveMediaTransform } from '../../worker/src/foundry-media-transforms.mts';
+import { mediaTransformRoute, serveMediaThumbnail, serveMediaTransform } from '../../worker/src/foundry-media-transforms.mts';
 import type { MediaTransformJobStorage } from '../../worker/src/foundry-media-transform-jobs.mts';
 
 export type LocalMedia = {
@@ -124,6 +124,8 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
   }
 
   return {
+    thumbnail: (item: Parameters<typeof serveMediaThumbnail>[1], operation: string) =>
+      serveMediaThumbnail(operation, item, reader, readLimited, bucket, transformKey, images),
     direct, visible: uploads.visible, mediaItemResponse, sweep: uploads.sweep, protectChanges: uploads.protectChanges,
     canReadProperty: scopes.has('api:ontologies-read'),
     async sign(result: unknown, branch?: string, scenarioRid?: string, options?: unknown) {

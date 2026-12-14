@@ -92,7 +92,7 @@ import { ATTACHMENT_PROPERTY_ROUTE, ATTACHMENT_ROUTE, attachmentUploadRoute, att
 import { isPrivateAttachmentRid, workerPrivateAttachments } from './foundry-private-attachments.mts';
 import { isAttachmentRid, rowAttachmentRids } from '../../src/osdk/attachment-values.mts';
 import { FOUNDRY_MEDIA_SETS, MEDIA_ITEM_ROUTE, MEDIA_PROPERTY_ROUTE, MEDIA_SET_READ_SCOPE, mediaItemResponse, mediaPathSegments, readMediaProperty, requireMediaItem } from './foundry-media.mts';
-import { MEDIA_TRANSFORM_SCOPE, mediaTransformRoute, serveMediaTransform } from './foundry-media-transforms.mts';
+import { MEDIA_TRANSFORM_SCOPE, mediaTransformRoute, serveMediaThumbnail, serveMediaTransform } from './foundry-media-transforms.mts';
 import { matchSeriesRoute, readTimeSeries } from '../../src/osdk/time-series-reads.mts';
 import { OntologyStore, pkKey, StoreError, type PrimaryKey } from '../../src/osdk/store.mts';
 import { applyOverlayToTables, buildOntologySnapshot, findOntologyBranch } from '../../src/ontology.mts';
@@ -1197,15 +1197,15 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     }
     return item;
   };
+  const chargeMedia = async (bytes?: number) => {
+    const limited = bytes === undefined ? await admitWriteRequest(request, env) : await admitWriteBytes(request, env, bytes);
+    if (limited) throw new StoreError(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'MediaTransformationLimited');
+  };
   if (mediaTransform) {
     try {
       const item = await directMedia(mediaTransform.item);
-      const charge = async (bytes?: number) => {
-        const limited = bytes === undefined ? await admitWriteRequest(request, env) : await admitWriteBytes(request, env, bytes);
-        if (limited) throw new StoreError(limited[0], limited[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'MediaTransformationLimited');
-      };
       return await serveMediaTransform(mediaTransform, request, url, item, snapshotReader, readCapped,
-        openStore, env.FOUNDRY_MEDIA_TRANSFORM_KEY, env.FOUNDRY_MEDIA_IMAGES, charge,
+        openStore, env.FOUNDRY_MEDIA_TRANSFORM_KEY, env.FOUNDRY_MEDIA_IMAGES, chargeMedia,
         mediaToken !== null ? 'token' : scopes.includes(MEDIA_SET_READ_SCOPE) ? 'full' : 'existing');
     } catch (failure) {
       if (!(failure instanceof StoreError)) throw failure;
@@ -1227,8 +1227,12 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     try {
       if (androidOntology) return error(404, 'NOT_FOUND', 'MediaItemNotFound');
       if (!supportsReadQuery(url, mediaProperty ? ['branch', 'scenarioRid'] : [])) return unsupportedQuery();
-      if ((mediaProperty || mediaItem?.[3] === 'reference') && url.searchParams.get('preview') !== 'true') {
+      if ((mediaProperty || mediaItem?.[3] === 'reference' || mediaItem?.[3]?.startsWith('transform/')) && url.searchParams.get('preview') !== 'true') {
         return error(400, 'INVALID_ARGUMENT', 'PreviewModeRequired');
+      }
+      if (mediaItem?.[3]?.startsWith('transform/')) {
+        return await serveMediaThumbnail(mediaItem[3], await directMedia(mediaItem.slice(1, 3)), snapshotReader,
+          readCapped, env.FOUNDRY_MEDIA_UPLOADS, env.FOUNDRY_MEDIA_TRANSFORM_KEY, env.FOUNDRY_MEDIA_IMAGES, chargeMedia);
       }
       if (mediaItem) return await mediaItemResponse(await directMedia(mediaItem.slice(1, 3)), mediaItem[3], request);
       const branch = url.searchParams.get('branch') ?? undefined;

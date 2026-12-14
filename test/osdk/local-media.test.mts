@@ -224,6 +224,44 @@ test('Media Set manifest faults preserve complete batches and allow interrupted 
   else assert.deepEqual((await connect().get(set, finalItem))?.bytes, new Uint8Array([1, 2]));
 });
 
+test('official MediaSets thumbnails require an accessible source and persist 200px WebP after restart', async t => {
+  const set = 'ri.mio.main.media-set.pictures';
+  const main = { name: 'main', rid: 'ri.mio.main.branch.main', viewRid: 'ri.mio.main.view.pictures' };
+  const catalog = { rid: set, mediaSchema: 'MULTIMODAL', pathsRequired: true, writable: true,
+    transactionPolicy: { type: 'noTransactions' }, defaultBranchName: 'main', branches: [main] } as const;
+  const fixture = await mediaServer(t, directClients[0].createClient, undefined, undefined, [catalog]);
+  const { sdk, open } = fixture;
+  const preview = { preview: true }, path = { ...preview, mediaItemPath: 'images/source.png' };
+  const png = Uint8Array.from(Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAE0lEQVR4nGP4z8AARGAChv6DAQB1pAv148sEswAAAABJRU5ErkJggg==', 'base64'));
+  const bad = await MediaSets.upload(sdk(), set, new Blob(['not an image']), { ...preview, mediaItemPath: 'misc/data.bin' });
+  assert.deepEqual(await MediaSets.calculate(sdk(), set, bad.mediaItemRid, preview), { type: 'failed' });
+  await assert.rejects(MediaSets.retrieve(sdk(), set, bad.mediaItemRid, preview), { statusCode: 404 });
+  const { mediaItemRid: id } = await MediaSets.upload(sdk(), set, new Blob([png]), path);
+  const retrieve = () => MediaSets.retrieve(sdk(), set, id, preview);
+  await assert.rejects(retrieve(), { statusCode: 404 });
+  await assert.rejects(MediaSets.calculate(sdk(), set, id, { preview: false }), { statusCode: 400 });
+  await fixture.server.close();
+  fixture.server = await open('writer', false);
+  for (let i = 0; i < 2; i++) assert.deepEqual(await MediaSets.calculate(sdk(), set, id, preview), { type: 'successful' });
+  const result = await retrieve();
+  assert.equal(result.headers.get('content-type'), 'image/webp');
+  assert.match(result.headers.get('cache-control')!, /no-store/);
+  const data = Buffer.from(await result.arrayBuffer());
+  assert.equal(data.toString('ascii', 8, 16), 'WEBPVP8 ');
+  assert.equal(data.readUInt16LE(26) & 0x3fff, 200);
+  assert.equal(data.readUInt16LE(28) & 0x3fff, 100);
+  await fixture.server.close();
+  fixture.server = await open('other-app', false);
+  await assert.rejects(retrieve(), { statusCode: 404 });
+  await fixture.server.close();
+  fixture.server = await open();
+  assert.deepEqual(Buffer.from(await (await retrieve()).arrayBuffer()), data);
+  await MediaSets.clear(sdk(), set, path);
+  await assert.rejects(retrieve(), { statusCode: 404 });
+  await assert.rejects(MediaSets.calculate(sdk(), set, id, preview), { statusCode: 404 });
+});
+
 test('official MediaSets.clear masks old paths, original files, linked properties and signed references across restart', async t => {
   const set = 'ri.mio.main.media-set.pictures';
   const main = { name: 'main', rid: 'ri.mio.main.branch.main', viewRid: 'ri.mio.main.view.pictures' };
@@ -919,6 +957,12 @@ async function exerciseMedialifecycle(t: import('node:test').TestContext,
   assert.equal((await get(pathOf(ref) + '/original')).status, 403);
   assert.deepEqual(await MediaSets.reference(limited, setRid, itemRid, { preview: true }, { ReadToken: readToken }), ref);
   assert.deepEqual(new Uint8Array(await (await readOriginal(limited, setRid, itemRid, { ReadToken: readToken })).arrayBuffer()), png);
+  const signedPreview = { preview: true };
+  assert.deepEqual(await MediaSets.calculate(limited, setRid, itemRid, signedPreview, { ReadToken: readToken }), { type: 'successful' });
+  const thumbnail = await MediaSets.retrieve(limited, setRid, itemRid, signedPreview, { ReadToken: readToken });
+  assert.equal(thumbnail.headers.get('content-type'), 'image/webp');
+  await thumbnail.arrayBuffer();
+  await assert.rejects(MediaSets.retrieve(limited, setRid, itemRid, signedPreview), { statusCode: 403 });
   assert.deepEqual(new Uint8Array(await (await scoped.fetchContents()).arrayBuffer()), png);
   const converted = await limited(transformAndWait).transformAndWait({
     media: scoped, transformation: { $image: { $encoding: 'png', $operations: [{ $resize: { $width: 2 } }] } },
@@ -940,6 +984,7 @@ async function exerciseMedialifecycle(t: import('node:test').TestContext,
   assert.equal((await use()).status, 403);
   assert.equal((await use(pathOf(ref) + '/original')).status, 403);
   await assert.rejects(resolveReference(), { statusCode: 403, errorName: 'InvalidMediaItemReadToken' });
+  await assert.rejects(MediaSets.retrieve(reconnected, setRid, itemRid, signedPreview, { ReadToken: readToken }), { statusCode: 403 });
   const renewed = (await picture()).getMediaReference().reference.mediaSetViewItem.token;
   assert.equal((await use(content, renewed)).status, 200);
   await fixture.server.close();

@@ -8229,6 +8229,27 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
     await assert.rejects(read(pendingFile.mediaItemRid), { statusCode: 404 });
     assert.ok((await find({ mediaItemPath: 'private/more.png' })).mediaItemRid);
   });
+  await t.test('official MediaSets thumbnails return WebP only while the Worker source is visible', async () => {
+    const path = { ...batchPreview, mediaItemPath: 'private/thumb.png' };
+    const transactionId = await MediaSets.create(batchClient(), batchSet, batchPreview);
+    const { mediaItemRid: id } = await MediaSets.upload(batchClient(), batchSet, new Blob([bytes]), { ...path, transactionId });
+    await MediaSets.commit(batchClient(), batchSet, transactionId, batchPreview);
+    const retrieve = () => MediaSets.retrieve(batchClient(), batchSet, id, batchPreview);
+    await assert.rejects(retrieve(), { statusCode: 404 });
+    await assert.rejects(MediaSets.calculate(batchClient(), batchSet, id, { preview: false }), { statusCode: 400 });
+    assert.deepEqual(await MediaSets.calculate(batchClient(), batchSet, id, batchPreview), { type: 'successful' });
+    const result = await retrieve();
+    assert.equal(result.headers.get('content-type'), 'image/webp');
+    const data = Buffer.from(await result.arrayBuffer());
+    assert.equal(data.toString('ascii', 8, 12), 'WEBP');
+    const foreign = sdk(await issue('writer', 'other-app', permission));
+    await assert.rejects(MediaSets.retrieve(foreign, batchSet, id, batchPreview), { statusCode: 404 });
+    const tx = await MediaSets.create(batchClient(), batchSet, batchPreview);
+    await MediaSets.clear(batchClient(), batchSet, { ...path, transactionId: tx });
+    assert.deepEqual(Buffer.from(await (await retrieve()).arrayBuffer()), data);
+    await MediaSets.commit(batchClient(), batchSet, tx, batchPreview);
+    await assert.rejects(retrieve(), { statusCode: 404 });
+  });
   await t.test('official MediaSets catalog reads recover authorized Worker paths and references after restart', async () => {
     const set = 'ri.mio.main.media-set.pictures';
     const file = (await sdk(reader)(type).fetchOne('property-upload')).media.getMediaReference();
