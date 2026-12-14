@@ -91,6 +91,7 @@ import {
 import { agentIdentityConfig, erasureServiceOpen, operatorAllowed, isAgentSiwe, isDenied, verifyAgentSiwe, ledgerFor, networkKeys, requesterHexes, requesterHmacs, ERASE_RESOURCE, DISCLOSE_RESOURCE, erasureAcceptance, erasureStatusText } from './agent-identity.mts';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
+import { handleSnapshotV2, isSnapshotV2Route } from './snapshot-v2.mts';
 import { conjureLinksRoute } from '../../src/osdk/conjure-links.mts';
 import { STREAMING_QUERY_ROUTE } from '../../src/osdk/streaming-query.mts';
 import { FOUNDRY_DATASETS } from './foundry-dataset-reads.mts';
@@ -276,6 +277,14 @@ function b2(env, deps) {
       { body: new Uint8Array(0), headers: { 'content-type': 'application/octet-stream' } }),
     putPack: (id, bytes) => call('PUT', `drive-packs/${id}`, { body: bytes, payloadHash: id,
       headers: { 'content-type': 'application/octet-stream' } }),
+    headSnapshotV2Pack: (packCid) => call('HEAD', `snapshot-v2-packs/${packCid}`),
+    getSnapshotV2PackRange: (packCid, start, end) => call('GET', `snapshot-v2-packs/${packCid}`, { headers: { range: `bytes=${start}-${end}` } }),
+    putSnapshotV2Pack: (packCid, bytes, digestHex) => call('PUT', `snapshot-v2-packs/${packCid}`, { body: bytes, payloadHash: digestHex,
+      headers: { 'content-type': 'application/vnd.ipld.car' } }),
+    headPrivateSnapshotV2Pack: (packCid) => call('HEAD', `snapshot-v2-private-packs/${packCid}`),
+    getPrivateSnapshotV2PackRange: (packCid, start, end) => call('GET', `snapshot-v2-private-packs/${packCid}`, { headers: { range: `bytes=${start}-${end}` } }),
+    putPrivateSnapshotV2Pack: (packCid, bytes, digestHex) => call('PUT', `snapshot-v2-private-packs/${packCid}`, { body: bytes, payloadHash: digestHex,
+      headers: { 'content-type': 'application/vnd.ipld.car' } }),
   };
 }
 
@@ -1158,6 +1167,27 @@ async function handleCore(request, env, deps = {}) {
       return await handleDrivePack(request, pack?.[1] ?? null, env, store, { readCapped, admitWriteRequest, admitWriteBytes, receipts: store && receiptOps(env, deps, store), requestIdOf });
     }
     catch (e) { return storeFailure(e); }
+  }
+  if (isSnapshotV2Route(url.pathname)) {
+    try {
+      const store = b2(env, deps);
+      return await handleSnapshotV2(request, url, env, deps, store, {
+        readCapped,
+        admitWriteRequest,
+        admitWriteBytes,
+        receipts: store && receiptOps(env, deps, store),
+        requestIdOf,
+        tokenAllowed,
+        writeAuthFailure,
+        x402For,
+        x402Offer,
+        x402Charge,
+        paidHeaders,
+        withHeaders,
+        storeFailure,
+        logWrite,
+      });
+    } catch (e) { return storeFailure(e); }
   }
   if (isOntologyRoute(url.pathname)) {
     try {
