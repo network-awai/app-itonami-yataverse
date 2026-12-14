@@ -102,6 +102,15 @@ export interface AdminReaderConfig {
   writableMarkings?: string[];
   markingMembersDenied?: string[];
   markingRoleAssignmentsDenied?: string[];
+  organizations?: string[];
+  allOrganizations?: boolean;
+  manageOrganizations?: boolean;
+  writableOrganizations?: string[];
+  availableRolesDeniedOrganizations?: string[];
+  guestMembersDeniedOrganizations?: string[];
+  roleAssignmentsDeniedOrganizations?: string[];
+  roles?: string[];
+  allRoles?: boolean;
 }
 
 export interface AdminDirectoryConfig {
@@ -111,6 +120,7 @@ export interface AdminDirectoryConfig {
   defaultRealm?: string;
   currentUserId?: string;
   markingDirectory?: unknown;
+  organizationDirectory?: unknown;
 }
 
 export type AdminUsersGroupsRoute =
@@ -175,10 +185,24 @@ export interface InternalReader {
   writableMarkings: Set<string>;
   markingMembersDenied: Set<string>;
   markingRoleAssignmentsDenied: Set<string>;
+  organizations: Set<string>;
+  allOrganizations: boolean;
+  manageOrganizations: boolean;
+  writableOrganizations: Set<string>;
+  availableRolesDeniedOrganizations: Set<string>;
+  guestMembersDeniedOrganizations: Set<string>;
+  roleAssignmentsDeniedOrganizations: Set<string>;
+  roles: Set<string>;
+  allRoles: boolean;
 }
 
 export interface AdminMarkingRuntimeHook {
   getUserEffectiveMarkings(userId: string, staticMarkings?: string[]): string[];
+  onPrincipalDeleted(principalType: AdminPrincipalType, principalId: string): void;
+  registerOrganizationMarking?(orgRid: string, markingId: string, name: string, createdBy?: string): void;
+}
+
+export interface AdminOrganizationRuntimeHook {
   onPrincipalDeleted(principalType: AdminPrincipalType, principalId: string): void;
 }
 
@@ -193,6 +217,8 @@ export interface AdminRuntimeState {
   readers: Map<string, InternalReader>;
   rawMarkingDirectory?: unknown;
   markingRuntime?: AdminMarkingRuntimeHook;
+  rawOrganizationDirectory?: unknown;
+  organizationRuntime?: AdminOrganizationRuntimeHook;
 }
 
 export interface AdminUsersGroupsStore {
@@ -211,11 +237,26 @@ const ORG_RID_RE = /^ri\.[\w.-]+$/;
 
 const workerStateCache = new Map<string, AdminRuntimeState>();
 let markingRuntimeInitializer: ((state: AdminRuntimeState) => AdminMarkingRuntimeHook | undefined) | undefined;
+let organizationRuntimeInitializer: ((state: AdminRuntimeState) => AdminOrganizationRuntimeHook | undefined) | undefined;
 
 export function registerMarkingRuntimeInitializer(
   initializer: (state: AdminRuntimeState) => AdminMarkingRuntimeHook | undefined,
 ): void {
   markingRuntimeInitializer = initializer;
+}
+
+export function getMarkingRuntimeInitializer(): ((state: AdminRuntimeState) => AdminMarkingRuntimeHook | undefined) | undefined {
+  return markingRuntimeInitializer;
+}
+
+export function registerOrganizationRuntimeInitializer(
+  initializer: (state: AdminRuntimeState) => AdminOrganizationRuntimeHook | undefined,
+): void {
+  organizationRuntimeInitializer = initializer;
+}
+
+export function getOrganizationRuntimeInitializer(): ((state: AdminRuntimeState) => AdminOrganizationRuntimeHook | undefined) | undefined {
+  return organizationRuntimeInitializer;
 }
 
 export function adminUsersGroupsRoute(path: string): AdminUsersGroupsRoute | undefined {
@@ -550,6 +591,12 @@ function buildRuntimeState(configInput: unknown, revision: string, requireReader
     const writableMarkings = row.writableMarkings === undefined ? [] : asStringArray(row.writableMarkings);
     const markingMembersDenied = row.markingMembersDenied === undefined ? [] : asStringArray(row.markingMembersDenied);
     const markingRoleAssignmentsDenied = row.markingRoleAssignmentsDenied === undefined ? [] : asStringArray(row.markingRoleAssignmentsDenied);
+    const visibleOrganizations = row.organizations === undefined ? [] : asStringArray(row.organizations);
+    const writableOrganizations = row.writableOrganizations === undefined ? [] : asStringArray(row.writableOrganizations);
+    const availableRolesDeniedOrganizations = row.availableRolesDeniedOrganizations === undefined ? [] : asStringArray(row.availableRolesDeniedOrganizations);
+    const guestMembersDeniedOrganizations = row.guestMembersDeniedOrganizations === undefined ? [] : asStringArray(row.guestMembersDeniedOrganizations);
+    const roleAssignmentsDeniedOrganizations = row.roleAssignmentsDeniedOrganizations === undefined ? [] : asStringArray(row.roleAssignmentsDeniedOrganizations);
+    const visibleRoles = row.roles === undefined ? [] : asStringArray(row.roles);
     readers.set(key, {
       currentUserId,
       users: new Set(visibleUsers),
@@ -570,6 +617,15 @@ function buildRuntimeState(configInput: unknown, revision: string, requireReader
       writableMarkings: new Set(writableMarkings),
       markingMembersDenied: new Set(markingMembersDenied),
       markingRoleAssignmentsDenied: new Set(markingRoleAssignmentsDenied),
+      organizations: new Set(visibleOrganizations),
+      allOrganizations: row.allOrganizations === true,
+      manageOrganizations: row.manageOrganizations === true,
+      writableOrganizations: new Set(writableOrganizations),
+      availableRolesDeniedOrganizations: new Set(availableRolesDeniedOrganizations),
+      guestMembersDeniedOrganizations: new Set(guestMembersDeniedOrganizations),
+      roleAssignmentsDeniedOrganizations: new Set(roleAssignmentsDeniedOrganizations),
+      roles: new Set(visibleRoles),
+      allRoles: row.allRoles === true,
     });
   }
 
@@ -600,6 +656,7 @@ function buildRuntimeState(configInput: unknown, revision: string, requireReader
     groups,
     readers,
     rawMarkingDirectory: config.markingDirectory,
+    rawOrganizationDirectory: config.organizationDirectory,
   };
 }
 
@@ -1184,6 +1241,7 @@ export async function handleAdminUsersGroupsRequest(
           if (member && member.principalType === 'USER') groupEntry.members.delete(id);
         }
         state.markingRuntime?.onPrincipalDeleted('USER', id);
+        state.organizationRuntime?.onPrincipalDeleted('USER', id);
         state.mutationVersion++;
         return { kind: 'empty' };
       }
@@ -1410,6 +1468,7 @@ export async function handleAdminUsersGroupsRequest(
           r.writableGroups.delete(id);
         }
         state.markingRuntime?.onPrincipalDeleted('GROUP', id);
+        state.organizationRuntime?.onPrincipalDeleted('GROUP', id);
         state.mutationVersion++;
         return { kind: 'empty' };
       }

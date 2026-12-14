@@ -588,6 +588,28 @@ function buildMarkingRuntime(state: AdminRuntimeState): MarkingRuntimeState {
         }
       }
     },
+
+    registerOrganizationMarking(orgRid: string, markingId: string, name: string, createdBy?: string): void {
+      const orgCategory = categories.get('Organization');
+      if (!orgCategory || orgCategory.category.deleted || markings.has(markingId)) return;
+      const marking: AdminMarking = {
+        id: markingId,
+        categoryId: 'Organization',
+        name,
+        organization: orgRid,
+        deleted: false,
+        createdTime: defaultCreatedTime,
+        ...(createdBy !== undefined ? { createdBy } : {}),
+      };
+      markings.set(markingId, {
+        marking,
+        members: new Map(),
+        roleAssignments: new Map(),
+      });
+      if (!orgCategory.category.markings.includes(markingId)) {
+        orgCategory.category.markings.push(markingId);
+      }
+    },
   };
 
   state.markingRuntime = runtime;

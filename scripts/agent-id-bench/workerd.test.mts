@@ -57,6 +57,7 @@ import { assertDatasetsSchemaReadsClients } from '../../test/foundry/datasets-sc
 import { assertDatasetsOpsHealthClients } from '../../test/foundry/datasets-ops-health.mts';
 import {
   ADMIN_ORG_ALPHA,
+  ADMIN_ORG_BETA,
   assertAdminUsersGroupsClients,
   createAdminUsersGroupsFixture,
   GROUP_ENG_ID,
@@ -80,6 +81,15 @@ import {
   MARKING_INTERNAL_ID,
   MARKING_RELEASE_A_ID,
 } from '../../test/foundry/admin-markings.mts';
+import {
+  ADMIN_ENROLLMENT_RID,
+  assertAdminOrganizationsClients,
+  createAdminOrganizationsFixture,
+  ROLE_ENROLLMENT_ADMIN_ID,
+  ROLE_ORG_ADMIN_ID,
+  ROLE_ORG_EDITOR_ID,
+  ROLE_ORG_VIEWER_ID,
+} from '../../test/foundry/admin-organizations.mts';
 import {
   ANTHROPIC_MODEL,
   APP_RID,
@@ -1916,6 +1926,315 @@ test('Admin v2 Markings/MarkingCategories/MarkingMembers/MarkingRoleAssignments 
     ['/api/v2/admin/markings/canonicalize', 'POST', 'POST'],
     ['/api/v2/admin/markingCategories', 'POST', 'GET, POST'],
     [`/api/v2/admin/markingCategories/${CAT_LEVEL_ID}`, 'PUT', 'GET, PUT'],
+  ] as const) {
+    const preflight = await mf.dispatchFetch(base + path, {
+      method: 'OPTIONS',
+      headers: {
+        origin: 'http://localhost:5173',
+        'access-control-request-method': reqMethod,
+        'access-control-request-headers': 'authorization, content-type',
+      },
+    });
+    assert.equal(preflight.status, 204, `OPTIONS ${path}`);
+    assert.equal(preflight.headers.get('access-control-allow-methods'), expectedAllow);
+  }
+
+  assert.equal(outboundCalls, 0);
+});
+
+test('Admin v2 Organizations/OrganizationGuestMembers/OrganizationRoleAssignments/Roles (12 ops) parity across 3 official OSDK versions on workerd with zero egress', { timeout: 45000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issuer = 'https://auth.awai.network';
+  const base = 'https://yataverse.com';
+  const clientId = 'admin-organizations-parity';
+  const scope = 'api:admin-read api:admin-write';
+  const jwks = JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'admin-organizations-parity' }] });
+  let outboundCalls = 0;
+
+  await assertAdminOrganizationsClients(t, async version => {
+    const subject = `admin-organizations-parity-${version}`;
+    const baseFixture = createAdminOrganizationsFixture();
+    const directory = {
+      ...baseFixture,
+      readers: [
+        {
+          issuer,
+          subject,
+          clientId,
+          currentUserId: USER_ALICE_ID,
+          users: [USER_ALICE_ID, USER_BOB_ID, USER_CAROL_ID, USER_DELETED_ID],
+          markingUsers: [USER_ALICE_ID, USER_BOB_ID, USER_CAROL_ID, USER_DELETED_ID],
+          markingCategories: [CAT_ORG_ID],
+          groups: [GROUP_ENG_ID, GROUP_PLATFORM_ID, GROUP_SECURITY_ID],
+          allGroups: true,
+          manageUsers: true,
+          manageGroups: true,
+          organizations: [ADMIN_ORG_ALPHA, ADMIN_ORG_BETA],
+          allOrganizations: true,
+          manageOrganizations: true,
+          roles: [ROLE_ORG_ADMIN_ID, ROLE_ORG_EDITOR_ID, ROLE_ORG_VIEWER_ID, ROLE_ENROLLMENT_ADMIN_ID],
+          allRoles: true,
+        },
+      ],
+    };
+    const b2 = fakeB2();
+    const { mf } = await start({
+      FOUNDRY_OAUTH_JWKS: jwks,
+      FOUNDRY_ADMIN_USER_DIRECTORY: JSON.stringify(directory),
+    }, {
+      ...b2,
+      outbound: async req => {
+        outboundCalls++;
+        throw new Error('Unexpected outbound egress during offline Admin 3/4 test: ' + req.url);
+      },
+    });
+    const token = await new SignJWT({ scope, client_id: clientId })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'admin-organizations-parity' })
+      .setIssuer(issuer)
+      .setAudience(base)
+      .setSubject(subject)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+    return {
+      base,
+      token,
+      transport: (input, init) => mf.dispatchFetch(input, init),
+      close: () => mf.dispose(),
+    };
+  });
+  assert.equal(outboundCalls, 0);
+});
+
+test('Admin v2 Organizations/OrganizationGuestMembers/OrganizationRoleAssignments/Roles enforce OAuth scopes, ACLs, CORS and zero egress on workerd', { timeout: 30000 }, async t => {
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const issuer = 'https://auth.awai.network';
+  const base = 'https://yataverse.com';
+  const clientId = 'admin-organizations-sec';
+  const issue = (subject: string, scope: string, cid = clientId) =>
+    new SignJWT({ scope, client_id: cid })
+      .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: 'admin-organizations-sec' })
+      .setIssuer(issuer)
+      .setAudience(base)
+      .setSubject(subject)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+
+  const fixture = createAdminOrganizationsFixture();
+  const directory = {
+    ...fixture,
+    readers: [
+      {
+        issuer,
+        subject: 'admin-org-full',
+        clientId,
+        currentUserId: USER_ALICE_ID,
+        users: [USER_ALICE_ID, USER_BOB_ID, USER_CAROL_ID, USER_DELETED_ID],
+        markingUsers: [USER_ALICE_ID, USER_BOB_ID, USER_CAROL_ID],
+        markingCategories: [CAT_ORG_ID],
+        groups: [GROUP_ENG_ID, GROUP_PLATFORM_ID, GROUP_SECURITY_ID],
+        allGroups: true,
+        manageUsers: true,
+        manageGroups: true,
+        organizations: [ADMIN_ORG_ALPHA, ADMIN_ORG_BETA],
+        allOrganizations: true,
+        manageOrganizations: true,
+        roles: [ROLE_ORG_ADMIN_ID, ROLE_ORG_EDITOR_ID, ROLE_ORG_VIEWER_ID, ROLE_ENROLLMENT_ADMIN_ID],
+        allRoles: true,
+      },
+      {
+        issuer,
+        subject: 'admin-org-limited',
+        clientId,
+        currentUserId: USER_BOB_ID,
+        users: [USER_ALICE_ID, USER_BOB_ID],
+        markingUsers: [USER_BOB_ID],
+        markingCategories: [CAT_ORG_ID],
+        groups: [GROUP_ENG_ID],
+        organizations: [ADMIN_ORG_ALPHA],
+        allOrganizations: false,
+        manageOrganizations: false,
+        writableOrganizations: [],
+        availableRolesDeniedOrganizations: [ADMIN_ORG_ALPHA],
+        guestMembersDeniedOrganizations: [ADMIN_ORG_ALPHA],
+        roleAssignmentsDeniedOrganizations: [ADMIN_ORG_ALPHA],
+        roles: [ROLE_ORG_VIEWER_ID],
+        allRoles: false,
+      },
+    ],
+  };
+
+  let outboundCalls = 0;
+  const { mf } = await start({
+    FOUNDRY_OAUTH_JWKS: JSON.stringify({ keys: [{ ...await exportJWK(publicKey), kid: 'admin-organizations-sec' }] }),
+    FOUNDRY_ADMIN_USER_DIRECTORY: JSON.stringify(directory),
+  }, {
+    ...fakeB2(),
+    outbound: async req => {
+      outboundCalls++;
+      throw new Error('Unexpected outbound egress: ' + req.url);
+    },
+  });
+  t.after(() => mf.dispose());
+
+  const readOnlyToken = await issue('admin-org-full', 'api:admin-read');
+  const writeOnlyToken = await issue('admin-org-full', 'api:admin-write');
+  const limitedFullScope = await issue('admin-org-limited', 'api:admin-read api:admin-write');
+
+  const call = (token: string, path: string, init: RequestInit = {}) =>
+    mf.dispatchFetch(base + path, {
+      ...init,
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(init.headers as Record<string, string> | undefined),
+      },
+    });
+
+  const encAlpha = encodeURIComponent(ADMIN_ORG_ALPHA);
+  const encBeta = encodeURIComponent(ADMIN_ORG_BETA);
+  const encAdminRole = encodeURIComponent(ROLE_ORG_ADMIN_ID);
+  const encViewerRole = encodeURIComponent(ROLE_ORG_VIEWER_ID);
+
+  // 1. Read-only OAuth scope rejected on every Admin 3/4 write endpoint with exact errorName
+  for (const [method, path, expectedError, expectedParams, body] of [
+    [
+      'POST',
+      '/api/v2/admin/organizations?preview=true',
+      'CreateOrganizationPermissionDenied',
+      {},
+      JSON.stringify({ name: 'Blocked Org', enrollmentRid: ADMIN_ENROLLMENT_RID, administrators: [USER_ALICE_ID] }),
+    ],
+    [
+      'PUT',
+      `/api/v2/admin/organizations/${encAlpha}`,
+      'ReplaceOrganizationPermissionDenied',
+      { organizationRid: ADMIN_ORG_ALPHA },
+      JSON.stringify({ name: 'Blocked Replace' }),
+    ],
+    [
+      'POST',
+      `/api/v2/admin/organizations/${encAlpha}/guestMembers/add?preview=true`,
+      'AddOrganizationGuestMembersPermissionDenied',
+      { organizationRid: ADMIN_ORG_ALPHA },
+      JSON.stringify({ principalIds: [GROUP_SECURITY_ID] }),
+    ],
+    [
+      'POST',
+      `/api/v2/admin/organizations/${encAlpha}/guestMembers/remove?preview=true`,
+      'RemoveOrganizationGuestMembersPermissionDenied',
+      { organizationRid: ADMIN_ORG_ALPHA },
+      JSON.stringify({ principalIds: [USER_CAROL_ID] }),
+    ],
+    [
+      'POST',
+      `/api/v2/admin/organizations/${encAlpha}/roleAssignments/add`,
+      'AddOrganizationRoleAssignmentsPermissionDenied',
+      { organizationRid: ADMIN_ORG_ALPHA },
+      JSON.stringify({ roleAssignments: [{ roleId: ROLE_ORG_VIEWER_ID, principalId: USER_BOB_ID }] }),
+    ],
+    [
+      'POST',
+      `/api/v2/admin/organizations/${encAlpha}/roleAssignments/remove`,
+      'RemoveOrganizationRoleAssignmentsPermissionDenied',
+      { organizationRid: ADMIN_ORG_ALPHA },
+      JSON.stringify({ roleAssignments: [{ roleId: ROLE_ORG_VIEWER_ID, principalId: GROUP_ENG_ID }] }),
+    ],
+  ] as const) {
+    const res = await call(readOnlyToken, path, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body,
+    });
+    assert.equal(res.status, 403, `read-only ${method} ${path}`);
+    assert.ok(res.headers.get('www-authenticate')?.includes('api:admin-write'));
+    const payload = await res.json();
+    assert.equal(payload.errorName, expectedError);
+    assert.deepEqual(payload.parameters, expectedParams);
+  }
+
+  // 2. Write-only OAuth scope rejected on read endpoints
+  for (const [method, path, expectedError, expectedParams, body] of [
+    ['GET', `/api/v2/admin/organizations/${encAlpha}`, 'PermissionDenied', {}, undefined],
+    ['GET', `/api/v2/admin/organizations/${encAlpha}/listAvailableRoles`, 'ListAvailableRolesOrganizationPermissionDenied', { organizationRid: ADMIN_ORG_ALPHA }, undefined],
+    ['GET', `/api/v2/admin/organizations/${encAlpha}/guestMembers?preview=true`, 'ListOrganizationGuestMembersPermissionDenied', { organizationRid: ADMIN_ORG_ALPHA }, undefined],
+    ['GET', `/api/v2/admin/organizations/${encAlpha}/roleAssignments`, 'ListOrganizationRoleAssignmentsPermissionDenied', { organizationRid: ADMIN_ORG_ALPHA }, undefined],
+    ['GET', `/api/v2/admin/roles/${encAdminRole}?preview=true`, 'PermissionDenied', {}, undefined],
+    ['POST', '/api/v2/admin/roles/getBatch?preview=true', 'PermissionDenied', {}, JSON.stringify([{ roleId: ROLE_ORG_ADMIN_ID }])],
+  ] as const) {
+    const res = await call(writeOnlyToken, path, {
+      method,
+      ...(body !== undefined ? { headers: { 'content-type': 'application/json' }, body } : {}),
+    });
+    assert.equal(res.status, 403, `write-only ${method} ${path}`);
+    assert.ok(res.headers.get('www-authenticate')?.includes('api:admin-read'));
+    const payload = await res.json();
+    assert.equal(payload.errorName, expectedError);
+    assert.deepEqual(payload.parameters, expectedParams);
+  }
+
+  // 3. Limited reader ACL enforcement (visibility isolation + explicit denies)
+  const visibleAlpha = await call(limitedFullScope, `/api/v2/admin/organizations/${encAlpha}`);
+  assert.equal(visibleAlpha.status, 200);
+  const hiddenBeta = await call(limitedFullScope, `/api/v2/admin/organizations/${encBeta}`);
+  assert.equal(hiddenBeta.status, 404);
+  assert.equal((await hiddenBeta.json()).errorName, 'OrganizationNotFound');
+
+  const deniedAvailRoles = await call(limitedFullScope, `/api/v2/admin/organizations/${encAlpha}/listAvailableRoles`);
+  assert.equal(deniedAvailRoles.status, 403);
+  assert.equal((await deniedAvailRoles.json()).errorName, 'ListAvailableRolesOrganizationPermissionDenied');
+
+  const deniedGuests = await call(limitedFullScope, `/api/v2/admin/organizations/${encAlpha}/guestMembers?preview=true`);
+  assert.equal(deniedGuests.status, 403);
+  assert.equal((await deniedGuests.json()).errorName, 'ListOrganizationGuestMembersPermissionDenied');
+
+  const deniedRoleAssign = await call(limitedFullScope, `/api/v2/admin/organizations/${encAlpha}/roleAssignments`);
+  assert.equal(deniedRoleAssign.status, 403);
+  assert.equal((await deniedRoleAssign.json()).errorName, 'ListOrganizationRoleAssignmentsPermissionDenied');
+
+  const deniedCreateOrg = await call(limitedFullScope, '/api/v2/admin/organizations?preview=true', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Unauthorized Org', enrollmentRid: ADMIN_ENROLLMENT_RID, administrators: [USER_ALICE_ID] }),
+  });
+  assert.equal(deniedCreateOrg.status, 403);
+  assert.equal((await deniedCreateOrg.json()).errorName, 'CreateOrganizationPermissionDenied');
+
+  const deniedReplaceOrg = await call(limitedFullScope, `/api/v2/admin/organizations/${encAlpha}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Unauthorized Replace' }),
+  });
+  assert.equal(deniedReplaceOrg.status, 403);
+  assert.equal((await deniedReplaceOrg.json()).errorName, 'ReplaceOrganizationPermissionDenied');
+
+  const visibleRole = await call(limitedFullScope, `/api/v2/admin/roles/${encViewerRole}?preview=true`);
+  assert.equal(visibleRole.status, 200);
+  const hiddenRole = await call(limitedFullScope, `/api/v2/admin/roles/${encAdminRole}?preview=true`);
+  assert.equal(hiddenRole.status, 404);
+  assert.equal((await hiddenRole.json()).errorName, 'RoleNotFound');
+
+  const filteredBatch = await call(limitedFullScope, '/api/v2/admin/roles/getBatch?preview=true', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify([{ roleId: ROLE_ORG_VIEWER_ID }, { roleId: ROLE_ORG_ADMIN_ID }]),
+  });
+  assert.equal(filteredBatch.status, 200);
+  assert.deepEqual(Object.keys((await filteredBatch.json()).data), [ROLE_ORG_VIEWER_ID]);
+
+  // 4. CORS preflight exposes exact per-path methods
+  for (const [path, reqMethod, expectedAllow] of [
+    ['/api/v2/admin/organizations', 'POST', 'POST'],
+    [`/api/v2/admin/organizations/${encAlpha}`, 'PUT', 'GET, PUT'],
+    [`/api/v2/admin/organizations/${encAlpha}/listAvailableRoles`, 'GET', 'GET'],
+    [`/api/v2/admin/organizations/${encAlpha}/guestMembers`, 'GET', 'GET'],
+    [`/api/v2/admin/organizations/${encAlpha}/guestMembers/add`, 'POST', 'POST'],
+    [`/api/v2/admin/organizations/${encAlpha}/guestMembers/remove`, 'POST', 'POST'],
+    [`/api/v2/admin/organizations/${encAlpha}/roleAssignments`, 'GET', 'GET'],
+    [`/api/v2/admin/organizations/${encAlpha}/roleAssignments/add`, 'POST', 'POST'],
+    [`/api/v2/admin/organizations/${encAlpha}/roleAssignments/remove`, 'POST', 'POST'],
+    [`/api/v2/admin/roles/${encAdminRole}`, 'GET', 'GET'],
+    ['/api/v2/admin/roles/getBatch', 'POST', 'POST'],
   ] as const) {
     const preflight = await mf.dispatchFetch(base + path, {
       method: 'OPTIONS',
