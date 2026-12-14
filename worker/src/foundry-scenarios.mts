@@ -1,3 +1,5 @@
+import { sealHistory, type HistoryWrite, type HistoryPage } from './foundry-edit-history.mts';
+import type { Change } from '../../src/osdk/store.mts';
 import { base64url, CompactEncrypt, compactDecrypt } from 'jose';
 import { SCENARIO_RID_PREFIX, isScenarioRid, scenarioNotFound } from '../../src/osdk/scenario-wire.mts';
 import { StoreError, type Edit } from '../../src/osdk/store.mts';
@@ -29,11 +31,12 @@ import type { ActionClaim } from '../../src/osdk/action-idempotency.mts';
 export interface ScenarioRevisions {
   getByName(rid: string): {
     getRevision(): Promise<ScenarioRevision | null>;
+    getHistoryPage?(expected: string, offset: number, oldest: boolean): Promise<HistoryPage | null>;
     reserveAction?(digest: string): Promise<{ id: string; state: 'reserved' | 'running' | 'completed' }>;
     settleAction?(claim: ActionClaim, success: boolean): Promise<boolean>;
     beginAction?(): Promise<string | null>;
     finishAction?(id: string, status: 'succeeded' | 'failed'): Promise<boolean>;
-    compareAndSet(expected: string | null, next: ScenarioRevision, expectedPublication?: string | null, operationId?: string | ActionClaim):
+    compareAndSet(expected: string | null, next: ScenarioRevision, expectedPublication?: string | null, operationId?: string | ActionClaim, history?: string):
       Promise<'committed' | 'conflict' | 'expired'>;
   };
 }
@@ -134,19 +137,21 @@ export function workerScenarios(
   }
 
   async function update<T>(
-    rid: string, plan: (basis: ScenarioBasis) => Promise<{ output: T; next?: ScenarioBasis }>, claim?: ActionClaim,
+    rid: string, plan: (basis: ScenarioBasis) => Promise<{ output: T; next?: ScenarioBasis; history?: { actor: HistoryWrite; changes: Change[] } }>, claim?: ActionClaim,
   ): Promise<T> {
     const { key, basis, revision } = await load(rid);
-    const { output, next } = await plan(basis);
+    const { output, next, history } = await plan(basis);
     if (basis.expiresAt <= now().getTime()) throw scenarioNotFound(rid);
     if (!next) return output;
     if (!revisions) throw unavailable();
     const envelope = await encrypt(rid, next, key);
     let result;
     try {
+      const id = crypto.randomUUID();
+      const sealed = history && await sealHistory(key, ontology, rid, id, history.actor, history.changes, claim?.id);
       result = await revisions.getByName(rid).compareAndSet(revision, {
-        revision: crypto.randomUUID(), envelope, expiresAt: basis.expiresAt,
-      }, null, claim);
+        revision: id, envelope, expiresAt: basis.expiresAt,
+      }, null, claim, sealed);
     } catch {
       throw unavailable();
     }

@@ -7,6 +7,20 @@ import {
 } from './foundry-scenarios.mts';
 
 const revisionKey = 'revision';
+const historyCount = 'history/count';
+const chunkSize = 96 * 1024;
+
+async function appendHistory(txn: DurableObjectTransaction, revision: string, envelope: string) {
+  if (!envelope || envelope.length > 4 * 1024 * 1024) throw new Error('Invalid encrypted history record');
+  const index = (await txn.get<number>(historyCount)) ?? 0;
+  const prefix = 'history/' + index;
+  const parts = Math.ceil(envelope.length / chunkSize);
+  await txn.put(prefix, { revision, parts });
+  for (let i = 0; i < parts; i++) {
+    await txn.put(prefix + '/' + i, envelope.slice(i * chunkSize, (i + 1) * chunkSize));
+  }
+  await txn.put(historyCount, index + 1);
+}
 const publicationKey = 'publication';
 const actionKey = 'action-receipts';
 type Reservation = { id: string; started: number; completed: boolean };
@@ -68,6 +82,32 @@ export class FoundryScenarioRevision extends DurableObject {
     return (await this.#storage.get(revisionKey)) ?? null;
   }
 
+  async getHistoryPage(expected: string, offset: number, oldest: boolean) {
+    if (!Number.isSafeInteger(offset) || offset < 0) throw new Error('Invalid history offset');
+    return this.#storage.transaction(async txn => {
+      const current = await txn.get<ScenarioRevision>(revisionKey);
+      if (!current || current.revision !== expected
+          || (current.expiresAt !== null && current.expiresAt <= Date.now())) return null;
+      const count = (await txn.get<number>(historyCount)) ?? 0;
+      const items: { revision: string; envelope: string }[] = [];
+      let bytes = 0;
+      for (let i = offset; i < count && items.length < 16 && bytes < 512 * 1024; i++) {
+        const prefix = 'history/' + (oldest ? i : count - i - 1);
+        const meta = await txn.get<{ revision: string; parts: number }>(prefix);
+        if (!meta || !Number.isSafeInteger(meta.parts) || meta.parts < 1 || meta.parts > 43) throw new Error('Missing history record');
+        let envelope = '';
+        for (let j = 0; j < meta.parts; j++) {
+          const chunk = await txn.get<string>(prefix + '/' + j);
+          if (!chunk) throw new Error('Missing history data');
+          envelope += chunk;
+        }
+        items.push({ revision: meta.revision, envelope });
+        bytes += envelope.length;
+      }
+      return { items, more: offset + items.length < count };
+    });
+  }
+
   async getMainState(): Promise<MainPublicationState> {
     const records = await this.#storage.get([publicationKey, revisionKey]);
     return {
@@ -123,7 +163,7 @@ export class FoundryScenarioRevision extends DurableObject {
     });
   }
 
-  async compareAndSet(expected: string | null, next: ScenarioRevision, expectedPublication: string | null = null, operationId?: string | ActionClaim):
+  async compareAndSet(expected: string | null, next: ScenarioRevision, expectedPublication: string | null = null, operationId?: string | ActionClaim, history?: string):
     Promise<'committed' | 'conflict' | 'expired'> {
     const cap = next.expiresAt === null ? WORKER_MAIN_ENVELOPE_CAP : WORKER_PINNED_SCENARIO_ENVELOPE_CAP;
     if (typeof next.envelope !== 'string' || next.envelope.length === 0 || next.envelope.length > cap
@@ -149,6 +189,7 @@ export class FoundryScenarioRevision extends DurableObject {
         if (!done) return 'expired';
         await txn.put(actionKey, done);
       }
+      if (history !== undefined) await appendHistory(txn, next.revision, history);
       await txn.put(revisionKey, next);
       if (next.expiresAt !== null) await txn.setAlarm(next.expiresAt);
       return 'committed';
@@ -193,6 +234,11 @@ export class FoundryScenarioRevision extends DurableObject {
       if (current.expiresAt > Date.now()) {
         await txn.setAlarm(current.expiresAt);
         return false;
+      }
+      for (;;) {
+        const obsolete = await txn.list({ prefix: 'history/', limit: 64 });
+        if (!obsolete.size) break;
+        await txn.delete([...obsolete.keys()]);
       }
       await txn.delete(revisionKey);
       return true;

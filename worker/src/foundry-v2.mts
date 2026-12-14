@@ -103,6 +103,8 @@ import { loadBulkObjectLinks, loadObjectLinksPage, loadObjectsPage, objectListin
 import { metadataOptions, metadataSelection, objectBatchRoute, objectMetadataBatch, outgoingLinkBatch, ontologyFullMetadata, selectedQueryMetadata, type MetadataSelection } from '../../src/osdk/ontology-metadata.mts';
 import { fullMetadata, linkTypeSide, objectNotFoundParameters, objectTypeRid, objectTypeV2, ontologyV2, wireObject } from '../../src/osdk/object-wire.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, parseObjectRid, type EvalContext } from '../../src/osdk/query.mts';
+import { HISTORY_ROUTE, readEditHistory } from '../../src/osdk/edit-history.mts';
+import { historyWrite, workerHistory } from './foundry-edit-history.mts';
 import { editsResponse } from '../../src/osdk/actions.mts';
 import { CORS_ALLOW_METHODS, isAllowedOrigin } from '../../src/osdk/cors.mts';
 import { countSnapshotQuads, forecastAwaiVmQuery, getAwaiVmUiPolicy, importCarAction, listAwaiPublicResources, ontologySnapshot, parentSnapshotLink, snapshotTypeMetadata } from '../../ontology/yataverse.mts';
@@ -338,6 +340,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const attachment = !attachmentUpload && ATTACHMENT_ROUTE.exec(url.pathname);
   const attachmentProperty = ATTACHMENT_PROPERTY_ROUTE.exec(url.pathname);
   const mediaProperty = MEDIA_PROPERTY_ROUTE.exec(url.pathname);
+  const historyRoute = HISTORY_ROUTE.exec(url.pathname);
   const cipherEncryption = matchCipherEncryption(url.pathname);
   const cipherText = cipherEncryption ?? CIPHER_TEXT_ROUTE.exec(url.pathname);
   const mediaItem = MEDIA_ITEM_ROUTE.exec(url.pathname);
@@ -377,10 +380,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const fullOntology = /^\/api\/v2\/ontologies\/([a-zA-Z0-9_.-]+)\/(fullMetadata|metadata|outgoingLinkTypes\/getByRidBatch)$/.exec(url.pathname);
   const batchLinks = fullOntology?.[2] === 'outgoingLinkTypes/getByRidBatch';
   const selectiveMetadata = fullOntology?.[2] === 'metadata';
-  if (url.pathname !== FOUNDRY_ONTOLOGIES && !lms && !adminRoute && !studio && !conjure && !sdk && !developer && !stream && !publicationRoute && !isSqlRoute && !datasetRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !cipherText && !mediaUpload && !mediaTransform && !timeSeries && !metadata && !fullOntology && !ontologyValue && !interfaceRead && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !agentVersion && !agentSession && !action && !actionMetadata) {
+  if (url.pathname !== FOUNDRY_ONTOLOGIES && !lms && !adminRoute && !studio && !conjure && !sdk && !developer && !stream && !publicationRoute && !isSqlRoute && !datasetRoute && !androidOntology && !detail && !objects && !links && !objectSetRoute && !scenarioRoute && !carObject && !attachmentUpload && !attachment && !attachmentProperty && !mediaProperty && !mediaItem && !historyRoute && !cipherText && !mediaUpload && !mediaTransform && !timeSeries && !metadata && !fullOntology && !ontologyValue && !interfaceRead && !interfaceTypes && !query && !queryType && !streamingQuery && !functionRoute && !functionExecution && !valueType && !agentVersion && !agentSession && !action && !actionMetadata) {
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
-  const method = cipherEncryption || lms || datasetSchemaBatch || selectiveMetadata || batchLinks || objectBatch || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || startTransform || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
+  const method = historyRoute || cipherEncryption || lms || datasetSchemaBatch || selectiveMetadata || batchLinks || objectBatch || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || startTransform || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
   const methods = developer ? [websiteMethod(developer.kind)] : studio ? [studio.method] : mediaUpload ? ['PUT'] : publicationRoute ? ['GET', 'PUT']
     : datasetSchemaPut ? ['PUT']
     : datasetClose || datasetUpload ? ['POST']
@@ -1002,7 +1005,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     });
   }
   if (scenarioRid !== null && (!scenarioRid || url.searchParams.getAll('scenarioRid').length !== 1
-      || androidOntology || (!loadOperation && !carObject && !attachment && !attachmentProperty && !mediaProperty && !scenarioAction))) {
+      || androidOntology || (!loadOperation && !carObject && !attachment && !attachmentProperty && !mediaProperty && !historyRoute && !scenarioAction))) {
     return error(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', {}, { parameter: 'scenarioRid' });
   }
   if (sqlExecuteOntology) {
@@ -1033,7 +1036,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
     }
   }
-  const selector = interfaceRead?.ontology ?? (scenarioRoute || carObject || objectRead || attachmentProperty || mediaProperty || cipherText || timeSeries || objects || links || load || metadata || fullOntology || ontologyValue || interfaceTypes || query || queryType || action || actionType || detail)?.[1];
+  const selector = interfaceRead?.ontology ?? (historyRoute || scenarioRoute || carObject || objectRead || attachmentProperty || mediaProperty || cipherText || timeSeries || objects || links || load || metadata || fullOntology || ontologyValue || interfaceTypes || query || queryType || action || actionType || detail)?.[1];
   if (!androidOntology && selector && selector !== ontology.apiName && selector !== ontology.rid) {
     return error(404, 'NOT_FOUND', 'OntologyNotFound');
   }
@@ -1067,6 +1070,31 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       return attachment
         ? await readAttachmentByRid(store, scope.snapshot.attachments, uploads, attachment)
         : await readAttachmentProperty(store, scope.snapshot.attachments, uploads, attachmentProperty!);
+    } catch (failure) {
+      if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
+      throw failure;
+    }
+  }
+  const historyActor = { userId: claims.sub, issuer: String(claims.iss), clientId };
+  if (historyRoute) {
+    try {
+      if (staged || androidOntology) return error(404, 'NOT_FOUND', 'EndpointNotFound');
+      const query = carReadQuery(url);
+      if (!supportsReadQuery(query.url)) return unsupportedQuery();
+      if (scenarioRid === null && !isMainBranch(query.branch)) return error(400, 'INVALID_ARGUMENT', 'OntologyBranchHistoryUnsupported');
+      const body = await readBoundedJson(request, readCapped, 128 * 1024).catch(() => null);
+      const scope = scenarioRid === null
+        ? await publishedCarScope(env, query.branch, loadSnapshot, ontology)
+        : await scopedScenario(scenarioRid, query.branch, env, subjectScenarios(), loadSnapshot);
+      requireUnrestrictedSnapshot(scope.snapshot);
+      const { context: { store } } = carView(ontology, scope);
+      const type = store.type(decodeObjectType(historyRoute[2]));
+      const revision = scope.revision ?? null;
+      const source = workerHistory(env.FOUNDRY_SCENARIO_REVISIONS,
+        scenarioRid === null ? env.FOUNDRY_MAIN_WRITE_KEY : env.FOUNDRY_SCENARIO_KEY,
+        ontology.rid, scenarioRid ?? mainRevisionName(ontology.rid), revision, scope.snapshot.basisCid, historyActor);
+      return reply(await readEditHistory(type, body, source,
+        [...pageScope(query.branch), historyActor.issuer, scope.snapshot.basisCid, revision], claims.sub));
     } catch (failure) {
       if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
       throw failure;
@@ -1573,7 +1601,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
           if (binding) {
             if (parsed.batch) throw new StoreError(400, 'INVALID_ARGUMENT', 'StagedActionBatchUnsupported');
             return runWorkerStagedAction({
-              binding, bindings, body, initialScope: scope, state, request, env: publicationConfig, operationId,
+              binding, bindings, body, historyActor, initialScope: scope, state, request, env: publicationConfig, operationId,
               ontology, readCapped, loadSnapshot, canUse: (store, rid) => canUseAttachment(store, scope.snapshot.attachments, uploads, rid),
               canUseMedia: (store, reference) => canUseMedia(store, scope.snapshot.mediaItems, reference),
               read: (nested, nestedUrl, transaction) => serveFoundryOntologies(nested, nestedUrl, publicationConfig,
@@ -1581,7 +1609,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
             });
           }
           const { output, edits, changes, linkEdits } = await plan(scope);
-          if (edits.length || linkEdits.length) await writeback.commit(commitBasis(scope, state, edits), edits, changes, linkEdits, operationId);
+          if (edits.length || linkEdits.length) await writeback.commit(commitBasis(scope, state, edits), edits, changes, linkEdits, operationId,
+            historyWrite(scope, actionName, historyActor, { id: ontology.apiName }));
           return reply(output);
         };
         if (action[3] === 'applyAsync') {
@@ -1594,9 +1623,10 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
       }
       const updateScenario = async (claim?: ActionClaim) => reply(await scenarios.update(scenarioRid, async basis => {
         const scope = await scenarioCarScope(scenarioRid, query.branch, env, basis, loadSnapshot);
-        const { output, edits, linkEdits } = await plan(scope);
+        const { output, edits, changes, linkEdits } = await plan(scope);
         if (!edits.length && !linkEdits.length) return { output };
         return {
+          history: { changes, actor: historyWrite(scope, actionName, historyActor, { id: ontology.apiName }) },
           output, next: {
             ...basis, edits: [...(basis.edits ?? []), ...edits],
             linkEdits: mergeCarLinkEdits(commitBasis(scope, basis, edits).linkEdits ?? [], linkEdits),
@@ -2193,7 +2223,7 @@ function carView(ontology, scope) {
   return scope.observe ? { ...view, context: scope.observe(view.context) } : view;
 }
 
-async function runWorkerStagedAction({ binding, bindings, operationId, body, initialScope, state, request, env, ontology, readCapped, loadSnapshot, canUse, canUseMedia, read }) {
+async function runWorkerStagedAction({ binding, bindings, operationId, historyActor, body, initialScope, state, request, env, ontology, readCapped, loadSnapshot, canUse, canUseMedia, read }) {
   const transaction = new WorkerStagedTransaction();
   const baseUrl = new URL(request.url).origin;
   const basisCid = initialScope.snapshot.basisCid;
@@ -2373,7 +2403,8 @@ async function runWorkerStagedAction({ binding, bindings, operationId, body, ini
       const prepared = transaction.prepareCommit(context, saved);
       try {
         await writeback.commit(commitBasis(scope, saved, prepared.edits),
-          prepared.edits, prepared.changes, prepared.linkEdits, operationId);
+          prepared.edits, prepared.changes, prepared.linkEdits, operationId,
+          historyWrite(scope, binding.actionType, historyActor, context.store.model));
       } catch (failure) {
         if (failure instanceof StoreError && failure.errorName === 'OntologyWritebackRevisionConflict') continue;
         throw failure;

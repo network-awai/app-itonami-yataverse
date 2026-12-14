@@ -30,6 +30,7 @@ import { assertUnsupportedSubscription } from '../../test/foundry/subscription-t
 import { watchLinks } from '../../test/foundry/watch-links.mts';
 import { branchClientArgs } from '../../src/osdk/branch-transport.mts';
 import { checkCipherEncryption, defaultChannel, encryptionCalls, plaintext as cipherInput } from '../../test/foundry/cipher-encryption.mts';
+import { getEditsHistory as readObjectEditHistory } from 'osdk-ontologies-293/v2/ObjectTypeV2';
 import { checkGeotemporal, observations } from '../../test/foundry/geotemporal.mts';
 import { loadGeotemporalSeriesEntries } from 'osdk-ontologies-293/v2/GeotemporalSeriesProperty';
 import { assignFile, checkAssignedFile, checkAssignedUploads } from '../../test/foundry/attachment-rid.mts';
@@ -2898,6 +2899,24 @@ test('official applyAsync uses authorized main writes and durable single-use Act
   await running.mf.dispose();
   running = await start(env, b2, root);
   const restored = await coordinator();
+  const history = (id: string, token = bearer) => readObjectEditHistory(sdk(token), ontology, stagedChild.apiName,
+    { filters: { type: 'operationIdsFilter', operationIds: [id] } });
+  const savedEdit = await history(applied.operationId);
+  assert.equal(savedEdit.totalCount, 1);
+  assert.equal(savedEdit.data[0].userId, writer);
+  assert.deepEqual(savedEdit.data[0].edit, { type: 'modifyEdit', includesAllPreviousValues: false,
+    previousProperties: { label: 'updated' }, properties: { label: winner } });
+  assert.equal((await history(first.operationId)).data.length, 1);
+  assert.ok((await history(second.operationId)).data.some(item => item.edit.type === 'createEdit'));
+  assert.deepEqual((await history(failed.operationId)).data, []);
+  assert.deepEqual((await history(applied.operationId, await jwt('delegated'))).data, []);
+  await assert.rejects(history(applied.operationId, await jwt(writer, 'api:ontologies-write')), { statusCode: 403 });
+  const recent = await readObjectEditHistory(sdk(), ontology, stagedChild.apiName, { pageSize: 1 });
+  assert.equal(recent.data[0].operationId, applied.operationId);
+  assert.ok(recent.nextPageToken);
+  const earlier = await readObjectEditHistory(sdk(), ontology, stagedChild.apiName,
+    { pageSize: 1, pageToken: recent.nextPageToken });
+  assert.equal(earlier.data[0].operationId, second.operationId);
   const retry = await keyed('never');
   assert.equal(retry.status, 409);
   const conflict = await retry.json();
@@ -3225,6 +3244,11 @@ test('official Platform SDK applies generated value overrides only to authorized
   const repeated = await again.json();
   assert.equal(repeated.errorName, 'ApplyActionAlreadyCompleted');
   assert.equal(repeated.parameters.actionRid, keyedResult.operationId);
+  const scenarioHistory = await readObjectEditHistory(sdk, identifier, 'Entry',
+    { filters: { type: 'operationIdsFilter', operationIds: [keyedResult.operationId!] } }, { scenarioRid });
+  assert.equal(scenarioHistory.data.length, 1);
+  assert.equal(scenarioHistory.data[0].edit.type, 'createEdit');
+  assert.deepEqual((await readObjectEditHistory(sdk, identifier, 'Entry', {})).data, []);
   assert.equal((await keyed('forbidden', read)).status, 403);
   assert.equal((await entries.fetchPage()).data.length, 5);
 });

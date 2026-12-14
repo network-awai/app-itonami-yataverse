@@ -1,3 +1,4 @@
+import { sealHistory, type HistoryWrite } from './foundry-edit-history.mts';
 import type { ActionClaim } from '../../src/osdk/action-idempotency.mts';
 import { base64url, CompactEncrypt, compactDecrypt } from 'jose';
 import type { EvalContext } from '../../src/osdk/query.mts';
@@ -152,7 +153,7 @@ export function workerMainWriteback(
       return { operationId };
     },
 
-    async commit(saved: MainRevision, edits: Edit[], changes: Change[], linkEdits: CarLinkEdit[], operationId?: string | ActionClaim): Promise<void> {
+    async commit(saved: MainRevision, edits: Edit[], changes: Change[], linkEdits: CarLinkEdit[], operationId?: string | ActionClaim, actor?: HistoryWrite): Promise<void> {
       if (!revisions) throw unavailable();
       const revision = crypto.randomUUID();
       const nextLinks = linkEdits.length
@@ -173,9 +174,11 @@ export function workerMainWriteback(
       }
       let result;
       try {
-        result = await revisions.getByName(mainRevisionName(ontology)).compareAndSet(saved.revision, {
+        const sealed = await sealHistory(key(), ontology, mainRevisionName(ontology), revision, actor, changes,
+        typeof operationId === 'string' ? operationId : operationId?.id);
+      result = await revisions.getByName(mainRevisionName(ontology)).compareAndSet(saved.revision, {
           revision, envelope, expiresAt: null,
-        }, pin?.publication?.revision ?? null, operationId);
+        }, pin?.publication?.revision ?? null, operationId, sealed);
       } catch {
         throw unavailable();
       }
