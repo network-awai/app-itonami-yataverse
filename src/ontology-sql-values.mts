@@ -83,13 +83,13 @@ export function castComparisonValue(value: unknown, source: SqlArrowType, target
     throw new Error('sql-cast-error', 'Invalid floating-point comparison operand');
   }
   try {
-    return castInlineValue(value, source, target, Error);
+    return castInlineValue(value, source, target, Error, true);
   } catch {
     throw new Error('sql-cast-error', 'Invalid SQL comparison operand');
   }
 }
 
-export function castInlineValue(value: unknown, source: SqlArrowType | undefined, target: SqlArrowType, Error: ErrorCtor): unknown {
+export function castInlineValue(value: unknown, source: SqlArrowType | undefined, target: SqlArrowType, Error: ErrorCtor, strictNested = false): unknown {
   if (value == null || target === 'Null') return value ?? null;
   if (typeof target === 'string') {
     const converted = castValue(value, castNames[target], false, Error, source);
@@ -98,15 +98,18 @@ export function castInlineValue(value: unknown, source: SqlArrowType | undefined
   if (target.kind === 'Decimal') {
     return castValue(value, 'DECIMAL(' + target.precision + ',' + target.scale + ')', false, Error, source);
   }
+  // Keep comparison and set casts strict through every container level.
+  const nested = (item: unknown, from: SqlArrowType | undefined, to: SqlArrowType) =>
+    strictNested && from ? castComparisonValue(item, from, to, Error) : castInlineValue(item, from, to, Error);
   if (target.kind === 'List' && Array.isArray(value)) {
-    return value.map(item => castInlineValue(item, typeof source === 'object' && source.kind === 'List' ? source.element : undefined,
-      target.element, Error));
+    return value.map(item => nested(item, typeof source === 'object' && source.kind === 'List' ? source.element : undefined,
+      target.element));
   }
   if (target.kind === 'Map' && value instanceof Map) {
     const input = typeof source === 'object' && source.kind === 'Map' ? source : undefined;
     return makeSqlMap(Array.from(value, ([key, item]) => [
-      castInlineValue(key, input?.key, target.key, Error),
-      castInlineValue(item, input?.value, target.value, Error),
+      nested(key, input?.key, target.key),
+      nested(item, input?.value, target.value),
     ]), Error);
   }
   if (target.kind === 'Struct' && typeof value === 'object' && !Array.isArray(value)) {
@@ -114,7 +117,7 @@ export function castInlineValue(value: unknown, source: SqlArrowType | undefined
     const input = typeof source === 'object' && source.kind === 'Struct' ? source : undefined;
     return Object.fromEntries(target.fields.map((field, index) => {
       const original = input?.fields[index];
-      return [field.name, castInlineValue(record[original?.name ?? field.name], original?.type, field.type, Error)];
+      return [field.name, nested(record[original?.name ?? field.name], original?.type, field.type)];
     }));
   }
   throw new Error('sql-cast-error', 'could not convert a SQL value to its common type');

@@ -157,6 +157,47 @@ export async function assertOntologySqlNumeric(call: Call) {
   ]);
   assert.deepEqual((await read(`SELECT x FROM (VALUES (CAST(NULL AS INT)), (1)) AS t(x)
     WHERE x NOT IN (SELECT 1 WHERE FALSE) ORDER BY x NULLS LAST`)).rows, [{ x: 1 }, { x: null }]);
+  // Resolve set operands by position before deduplication, counting, or sorting.
+  const sets = `SELECT 1 AS n, 2.00 AS amount, 16777217 AS precise, TRUE AS flag
+    UNION SELECT '01', 2, 16777216F, 'true' ORDER BY precise DESC`;
+  const setRows = await read(sets);
+  assert.deepEqual(setRows, { types: ['Int64', 'Decimal', 'Float64', 'Bool'], rows: [
+    { n: 1, amount: '2.00', precise: 16777217, flag: true },
+    { n: 1, amount: '2.00', precise: 16777216, flag: true },
+  ] });
+  const left = 'SELECT x AS n FROM (VALUES (1), (1), (1), (2), (NULL)) AS a(x)';
+  const right = "SELECT y FROM (VALUES ('01'), ('1'), ('10'), (NULL)) AS b(y)";
+  for (const [op, values] of Object.entries({
+    UNION: [null, 1, 2, 10], 'UNION ALL': [null, null, 1, 1, 1, 1, 1, 2, 10],
+    INTERSECT: [null, 1], 'INTERSECT ALL': [null, 1, 1], EXCEPT: [2], 'EXCEPT ALL': [1, 2],
+  })) {
+    assert.deepEqual(await read(left + ' ' + op + ' ' + right + ' ORDER BY n NULLS FIRST'),
+      { types: ['Int64'], rows: values.map(n => ({ n })) }, op);
+  }
+  assert.deepEqual(await read("SELECT 1 AS n INTERSECT SELECT '2'"), { types: ['Int64'], rows: [] });
+  assert.deepEqual(await read("SELECT 1 AS n UNION ALL (SELECT '2' LIMIT 0)"),
+    { types: ['Int64'], rows: [{ n: 1 }] });
+  assert.deepEqual(await read('SELECT 1 AS n UNION ALL SELECT 2 INTERSECT SELECT 2 LIMIT 0'),
+    { types: ['Int32'], rows: [] });
+  const mixed = 'SELECT ? AS n UNION SELECT TRUE';
+  for (const dryRun of [true, false]) {
+    await assert.rejects(call(mixed, { ...params, dryRun }), { statusCode: 400, errorName: 'QueryParseError' });
+    assert.deepEqual((await read(mixed, { dryRun, parameters: {
+      type: 'unnamedParameterValues', values: [{ type: 'boolean', value: true }],
+    } })).rows, dryRun ? [] : [{ n: true }]);
+  }
+  assert.deepEqual((await read("SELECT 1 AS n UNION ALL SELECT '2' ORDER BY 1 DESC")).rows, [{ n: 2 }, { n: 1 }]);
+  for (const dryRun of [true, false]) {
+    await assert.rejects(call('SELECT 1 AS n UNION ALL SELECT 2 ORDER BY 2', { dryRun }),
+      { statusCode: 400, errorName: 'QueryParseError' });
+  }
+  assert.deepEqual((await read("SELECT ARRAY(1) AS a UNION SELECT ARRAY('01')")).rows, [{ a: [1] }]);
+  await assert.rejects(call("SELECT ARRAY(1) AS a UNION SELECT ARRAY('1.5')", {}),
+    { statusCode: 500, errorName: 'OntologyQueryFailed' });
+  const invalidSet = "SELECT 1 AS n EXCEPT SELECT '1.5'";
+  assert.deepEqual((await read(invalidSet, { dryRun: true })).rows, []);
+  await assert.rejects(call(invalidSet, {}), { statusCode: 500, errorName: 'OntologyQueryFailed' });
+
   // Check each operation before an outer expression can hide an overflow.
   for (const expr of ['(127Y + 1Y) - 1Y', '-32768S - 1S', '50000 * 50000',
     '-(-2147483648) - 1', '1 / 0', '5L % 0L', 'MOD(3,0)', '1D / -0D', '3F % 0F',

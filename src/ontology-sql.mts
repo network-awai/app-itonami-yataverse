@@ -1334,7 +1334,7 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
     };
   }
 
-  function parseSelectBranch(depth) {
+  function parseSelectBranch(depth, inSet: boolean) {
     if (isPunc('(')) {
       next();
       const inner = parseQueryWithOptionalCtes(depth + 1);
@@ -1347,8 +1347,9 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
     const stmt = parseSelectCore(depth);
     let windows = parseNamedWindowClause(depth);
 
-    // Leave trailing clauses for the outer query when a set operator follows.
-    if (!isWord('UNION') && !isWord('INTERSECT') && !isWord('EXCEPT')) {
+    // A bare right operand leaves its tail to the entire set expression.
+    // Parentheses start a new query above, so their ORDER BY and LIMIT stay local.
+    if (!inSet && !isWord('UNION') && !isWord('INTERSECT') && !isWord('EXCEPT')) {
       stmt.orderBy = parseOrderByClause(depth);
       if (!windows) windows = parseNamedWindowClause(depth);
       ({ limit: stmt.limit, offset: stmt.offset } = parseLimitOffsetClause(depth));
@@ -1363,12 +1364,12 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
     return stmt;
   }
 
-  function parseIntersectQuery(depth) {
-    let left = parseSelectBranch(depth);
+  function parseIntersectQuery(depth, inSet = false) {
+    let left = parseSelectBranch(depth, inSet);
     while (eatWord('INTERSECT')) {
       const all = eatWord('ALL');
       if (!all) eatWord('DISTINCT');
-      const right = parseSelectBranch(depth);
+      const right = parseSelectBranch(depth, true);
       left = { kind: 'set_op', op: 'INTERSECT', all, left, right, orderBy: null, limit: null, offset: 0 };
     }
     return left;
@@ -1380,19 +1381,10 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
       const op = next().upper;
       const all = eatWord('ALL');
       if (!all) eatWord('DISTINCT');
-      const right = parseIntersectQuery(depth);
+      const right = parseIntersectQuery(depth, true);
       left = { kind: 'set_op', op, all, left, right, orderBy: null, limit: null, offset: 0 };
     }
     if (left.kind === 'set_op') {
-      // If right branch absorbed trailing ORDER BY / LIMIT / OFFSET when unparenthesized, hoist it to set_op
-      if (!left.orderBy && left.right?.kind === 'select' && (left.right.orderBy || left.right.limit !== null || left.right.offset)) {
-        left.orderBy = left.right.orderBy;
-        left.limit = left.right.limit;
-        left.offset = left.right.offset;
-        left.right.orderBy = null;
-        left.right.limit = null;
-        left.right.offset = 0;
-      }
       const trailingOrder = parseOrderByClause(depth);
       if (trailingOrder) left.orderBy = trailingOrder;
       const lo = parseLimitOffsetClause(depth);
@@ -3973,13 +3965,19 @@ function compileSetOrder(node, columns, labels, ctx) {
     strictColumns: ctx.validateOnly,
   };
   if (ctx.validateOnly) validateExpressionSubqueries(node.orderBy, ctx, scope);
-  return node.orderBy.map(({ dir, nulls, expr }) => ({
-    dir,
-    nulls: nulls ?? null,
-    expr: ctx.validateOnly
-      ? compileExpr(expr, scope, SqlError, { singleTableSlot: 0 })
-      : compileExprSafeForDerived(expr, scope),
-  }));
+  return node.orderBy.map(({ dir, nulls, expr }) => {
+    if (ctx.dialect === 'palantir' && expr.kind === 'literal' && expr.arrowType === 'Int32' && expr.raw !== undefined) {
+      if (expr.value < 1 || expr.value > columns.length) bad('sql-syntax-error', 'ORDER BY position outside the result');
+      return { dir, nulls: nulls ?? null, expr: { kind: 'col_projected', name: columns[expr.value - 1] } };
+    }
+    return {
+      dir,
+      nulls: nulls ?? null,
+      expr: ctx.validateOnly
+        ? compileExpr(expr, scope, SqlError, { singleTableSlot: 0 })
+        : compileExprSafeForDerived(expr, scope),
+    };
+  });
 }
 
 function executeSetOpNode(node, ctx, preserveColumnPositions: boolean) {
@@ -3996,22 +3994,40 @@ function executeSetOpNode(node, ctx, preserveColumnPositions: boolean) {
   if (leftRes.columns.length > 0 && rightRes.columns.length > 0 && leftRes.columns.length !== rightRes.columns.length) {
     bad('sql-syntax-error', `${node.op} branches must have the same number of columns (${leftRes.columns.length} vs ${rightRes.columns.length})`);
   }
-  const columnTypes = new Map(cols.map((column, i) => [column, commonSqlType(
-    leftRes.columnTypes?.get(leftRes.columns[i]), rightRes.columnTypes?.get(rightRes.columns[i]),
-  )]));
+  // Bind by position, even for empty branches and dry runs. SQL set equality
+  // and ORDER BY operate on values converted to this common type.
+  const columnTypes = new Map<string, SqlArrowType | undefined>();
+  for (const [i, column] of cols.entries()) {
+    const left = leftRes.columnTypes?.get(leftRes.columns[i]);
+    const right = rightRes.columnTypes?.get(rightRes.columns[i]);
+    if (dialect === 'palantir' && left !== undefined && right !== undefined) {
+      const target = commonInlineType(left, right, 'conditional');
+      if (!target) bad('sql-syntax-error', `${node.op} column ${i + 1} has incompatible types`);
+      columnTypes.set(column, target);
+    } else {
+      columnTypes.set(column, commonSqlType(left, right));
+    }
+  }
   const tableKind = leftRes.tableKind ?? rightRes.tableKind ?? 'ontology';
   const orderBy = compileSetOrder(node, cols, columnLabels, ctx);
   if (ctx.validateOnly) {
     return { columns: cols, rows: [], columnTypes, columnLabels, tableKind };
   }
 
-  const alignRow = (row, srcCols) => {
-    const out = {};
-    for (let i = 0; i < cols.length; i++) {
-      const val = srcCols[i] !== undefined ? row[srcCols[i]] : undefined;
-      setSafeProp(out, cols[i], val === undefined ? null : val);
-    }
-    return out;
+  const align = (result) => {
+    const fields = cols.map((column, i) => ({
+      column, key: result.columns[i], source: result.columnTypes?.get(result.columns[i]),
+      target: dialect === 'palantir' ? columnTypes.get(column) : undefined,
+    }));
+    return result.rows.map(row => {
+      checkTimeout();
+      const out = {};
+      for (const { column, key, source, target } of fields) {
+        const value = key === undefined ? null : row[key] ?? null;
+        setSafeProp(out, column, source && target ? castComparisonValue(value, source, target, SqlError) : value);
+      }
+      return out;
+    });
   };
 
   const rowKey = (row) => {
@@ -4020,8 +4036,8 @@ function executeSetOpNode(node, ctx, preserveColumnPositions: boolean) {
     return stringifySqlJson(vals);
   };
 
-  const leftAligned = leftRes.rows.map((r) => alignRow(r, leftRes.columns));
-  const rightAligned = rightRes.rows.map((r) => alignRow(r, rightRes.columns));
+  const leftAligned = align(leftRes);
+  const rightAligned = align(rightRes);
 
   let combined = [];
   if (node.op === 'UNION') {
