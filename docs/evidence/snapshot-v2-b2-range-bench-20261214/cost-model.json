@@ -1,0 +1,467 @@
+{
+  "pricing": {
+    "retrievedAt": "2026-12-14",
+    "sources": {
+      "backblazeB2": "https://www.backblaze.com/cloud-storage/pricing",
+      "cloudflareR2": "https://developers.cloudflare.com/r2/pricing/",
+      "awsS3Standard": "https://aws.amazon.com/s3/pricing/"
+    },
+    "rates": {
+      "b2": {
+        "storageUsdPerGbMonth": 0.00695,
+        "classAUsdPerMillion": 0,
+        "classBUsdPerMillion": 0,
+        "classCUsdPerMillion": 0,
+        "egressToCloudflareUsdPerGb": 0,
+        "normalEgressFreeMultiplier": 3,
+        "normalEgressUsdPerGbOverFree": 0.01
+      },
+      "r2": {
+        "storageUsdPerGbMonthCurrent2026": 0.015,
+        "storageUsdPerGbMonthMar2027": 0.0185,
+        "classAUsdPerMillion": 4.5,
+        "classAFreePerMonth": 1000000,
+        "classBUsdPerMillion": 0.36,
+        "classBFreePerMonth": 10000000,
+        "egressUsdPerGb": 0
+      },
+      "s3Standard": {
+        "storageUsdPerGbMonth": 0.023,
+        "getUsdPerMillion": 0.4,
+        "egressUsdPerGb": 0.09
+      }
+    }
+  },
+  "empiricalParameters": {
+    "oneBlockSubrequestsPerQuery": 5,
+    "oneBlockBytesPerQuery": 51776,
+    "carv2ColdSubrequestsPerQuery": 7,
+    "carv2ColdBytesPerQuery": 370384,
+    "carv2ZstdStorageSavingsRatio": 0.7963
+  },
+  "matrix": [
+    {
+      "storageGb": 10,
+      "queriesPerMonth": 100000,
+      "architectures": {
+        "oneBlockPerObjectB2": {
+          "monthlyUsd": 0.0695,
+          "originSubrequestsPerMonth": 500000,
+          "caveat": "Exceeds CF Workers 50-subrequest limit on scans; high serial WAN latency"
+        },
+        "carv2ColdB2": {
+          "monthlyUsd": 0.0695,
+          "originSubrequestsPerMonth": 700000
+        },
+        "carv2EdgeCache90PctHit": {
+          "monthlyUsd": 0.0142,
+          "originSubrequestsPerMonth": 70000,
+          "effectiveStorageGbWithZstd": 2.037
+        },
+        "carv2EdgeCache99PctHit": {
+          "monthlyUsd": 0.0142,
+          "originSubrequestsPerMonth": 7000,
+          "effectiveStorageGbWithZstd": 2.037
+        },
+        "r2Standard2026": {
+          "monthlyUsd": 0.15,
+          "storageUsd": 0.15,
+          "classBUsd": 0,
+          "monthlyUsdEffective2027Mar15": 0.185
+        },
+        "awsS3Standard": {
+          "monthlyUsd": 3.6145,
+          "storageUsd": 0.23,
+          "getRequestsUsd": 0.28,
+          "egressUsd": 3.1045,
+          "egressGbPerMonth": 34.4947
+        },
+        "optimalHybridB2EdgeR2HeadCasLan": {
+          "monthlyUsd": 0.0149,
+          "b2ZstdStorageUsd": 0.0142,
+          "r2HeadCasUsd": 0.0008,
+          "originSubrequestsPerMonth99PctHit": 7000,
+          "savingsVsR22026Pct": 90.0619,
+          "savingsVsR22027Pct": 91.9421,
+          "savingsVsS3Pct": 99.5876
+        }
+      }
+    },
+    {
+      "storageGb": 10,
+      "queriesPerMonth": 1000000,
+      "architectures": {
+        "oneBlockPerObjectB2": {
+          "monthlyUsd": 0.0695,
+          "originSubrequestsPerMonth": 5000000,
+          "caveat": "Exceeds CF Workers 50-subrequest limit on scans; high serial WAN latency"
+        },
+        "carv2ColdB2": {
+          "monthlyUsd": 0.0695,
+          "originSubrequestsPerMonth": 7000000
+        },
+        "carv2EdgeCache90PctHit": {
+          "monthlyUsd": 0.0142,
+          "originSubrequestsPerMonth": 700000,
+          "effectiveStorageGbWithZstd": 2.037
+        },
+        "carv2EdgeCache99PctHit": {
+          "monthlyUsd": 0.0142,
+          "originSubrequestsPerMonth": 70000,
+          "effectiveStorageGbWithZstd": 2.037
+        },
+        "r2Standard2026": {
+          "monthlyUsd": 0.15,
+          "storageUsd": 0.15,
+          "classBUsd": 0,
+          "monthlyUsdEffective2027Mar15": 0.185
+        },
+        "awsS3Standard": {
+          "monthlyUsd": 34.0752,
+          "storageUsd": 0.23,
+          "getRequestsUsd": 2.8,
+          "egressUsd": 31.0452,
+          "egressGbPerMonth": 344.947
+        },
+        "optimalHybridB2EdgeR2HeadCasLan": {
+          "monthlyUsd": 0.0149,
+          "b2ZstdStorageUsd": 0.0142,
+          "r2HeadCasUsd": 0.0008,
+          "originSubrequestsPerMonth99PctHit": 70000,
+          "savingsVsR22026Pct": 90.0619,
+          "savingsVsR22027Pct": 91.9421,
+          "savingsVsS3Pct": 99.9563
+        }
+      }
+    },
+    {
+      "storageGb": 10,
+      "queriesPerMonth": 10000000,
+      "architectures": {
+        "oneBlockPerObjectB2": {
+          "monthlyUsd": 0.0695,
+          "originSubrequestsPerMonth": 50000000,
+          "caveat": "Exceeds CF Workers 50-subrequest limit on scans; high serial WAN latency"
+        },
+        "carv2ColdB2": {
+          "monthlyUsd": 0.0695,
+          "originSubrequestsPerMonth": 70000000
+        },
+        "carv2EdgeCache90PctHit": {
+          "monthlyUsd": 0.0142,
+          "originSubrequestsPerMonth": 7000000,
+          "effectiveStorageGbWithZstd": 2.037
+        },
+        "carv2EdgeCache99PctHit": {
+          "monthlyUsd": 0.0142,
+          "originSubrequestsPerMonth": 700000,
+          "effectiveStorageGbWithZstd": 2.037
+        },
+        "r2Standard2026": {
+          "monthlyUsd": 21.75,
+          "storageUsd": 0.15,
+          "classBUsd": 21.6,
+          "monthlyUsdEffective2027Mar15": 21.785
+        },
+        "awsS3Standard": {
+          "monthlyUsd": 338.6823,
+          "storageUsd": 0.23,
+          "getRequestsUsd": 28,
+          "egressUsd": 310.4523,
+          "egressGbPerMonth": 3449.4698
+        },
+        "optimalHybridB2EdgeR2HeadCasLan": {
+          "monthlyUsd": 0.0149,
+          "b2ZstdStorageUsd": 0.0142,
+          "r2HeadCasUsd": 0.0008,
+          "originSubrequestsPerMonth99PctHit": 700000,
+          "savingsVsR22026Pct": 99.9315,
+          "savingsVsR22027Pct": 99.9316,
+          "savingsVsS3Pct": 99.9956
+        }
+      }
+    },
+    {
+      "storageGb": 100,
+      "queriesPerMonth": 100000,
+      "architectures": {
+        "oneBlockPerObjectB2": {
+          "monthlyUsd": 0.695,
+          "originSubrequestsPerMonth": 500000,
+          "caveat": "Exceeds CF Workers 50-subrequest limit on scans; high serial WAN latency"
+        },
+        "carv2ColdB2": {
+          "monthlyUsd": 0.695,
+          "originSubrequestsPerMonth": 700000
+        },
+        "carv2EdgeCache90PctHit": {
+          "monthlyUsd": 0.1416,
+          "originSubrequestsPerMonth": 70000,
+          "effectiveStorageGbWithZstd": 20.37
+        },
+        "carv2EdgeCache99PctHit": {
+          "monthlyUsd": 0.1416,
+          "originSubrequestsPerMonth": 7000,
+          "effectiveStorageGbWithZstd": 20.37
+        },
+        "r2Standard2026": {
+          "monthlyUsd": 1.5,
+          "storageUsd": 1.5,
+          "classBUsd": 0,
+          "monthlyUsdEffective2027Mar15": 1.85
+        },
+        "awsS3Standard": {
+          "monthlyUsd": 5.6845,
+          "storageUsd": 2.3,
+          "getRequestsUsd": 0.28,
+          "egressUsd": 3.1045,
+          "egressGbPerMonth": 34.4947
+        },
+        "optimalHybridB2EdgeR2HeadCasLan": {
+          "monthlyUsd": 0.1423,
+          "b2ZstdStorageUsd": 0.1416,
+          "r2HeadCasUsd": 0.0008,
+          "originSubrequestsPerMonth99PctHit": 7000,
+          "savingsVsR22026Pct": 90.5119,
+          "savingsVsR22027Pct": 92.3069,
+          "savingsVsS3Pct": 97.4963
+        }
+      }
+    },
+    {
+      "storageGb": 100,
+      "queriesPerMonth": 1000000,
+      "architectures": {
+        "oneBlockPerObjectB2": {
+          "monthlyUsd": 0.695,
+          "originSubrequestsPerMonth": 5000000,
+          "caveat": "Exceeds CF Workers 50-subrequest limit on scans; high serial WAN latency"
+        },
+        "carv2ColdB2": {
+          "monthlyUsd": 0.695,
+          "originSubrequestsPerMonth": 7000000
+        },
+        "carv2EdgeCache90PctHit": {
+          "monthlyUsd": 0.1416,
+          "originSubrequestsPerMonth": 700000,
+          "effectiveStorageGbWithZstd": 20.37
+        },
+        "carv2EdgeCache99PctHit": {
+          "monthlyUsd": 0.1416,
+          "originSubrequestsPerMonth": 70000,
+          "effectiveStorageGbWithZstd": 20.37
+        },
+        "r2Standard2026": {
+          "monthlyUsd": 1.5,
+          "storageUsd": 1.5,
+          "classBUsd": 0,
+          "monthlyUsdEffective2027Mar15": 1.85
+        },
+        "awsS3Standard": {
+          "monthlyUsd": 36.1452,
+          "storageUsd": 2.3,
+          "getRequestsUsd": 2.8,
+          "egressUsd": 31.0452,
+          "egressGbPerMonth": 344.947
+        },
+        "optimalHybridB2EdgeR2HeadCasLan": {
+          "monthlyUsd": 0.1423,
+          "b2ZstdStorageUsd": 0.1416,
+          "r2HeadCasUsd": 0.0008,
+          "originSubrequestsPerMonth99PctHit": 70000,
+          "savingsVsR22026Pct": 90.5119,
+          "savingsVsR22027Pct": 92.3069,
+          "savingsVsS3Pct": 99.6063
+        }
+      }
+    },
+    {
+      "storageGb": 100,
+      "queriesPerMonth": 10000000,
+      "architectures": {
+        "oneBlockPerObjectB2": {
+          "monthlyUsd": 0.695,
+          "originSubrequestsPerMonth": 50000000,
+          "caveat": "Exceeds CF Workers 50-subrequest limit on scans; high serial WAN latency"
+        },
+        "carv2ColdB2": {
+          "monthlyUsd": 0.695,
+          "originSubrequestsPerMonth": 70000000
+        },
+        "carv2EdgeCache90PctHit": {
+          "monthlyUsd": 0.1416,
+          "originSubrequestsPerMonth": 7000000,
+          "effectiveStorageGbWithZstd": 20.37
+        },
+        "carv2EdgeCache99PctHit": {
+          "monthlyUsd": 0.1416,
+          "originSubrequestsPerMonth": 700000,
+          "effectiveStorageGbWithZstd": 20.37
+        },
+        "r2Standard2026": {
+          "monthlyUsd": 23.1,
+          "storageUsd": 1.5,
+          "classBUsd": 21.6,
+          "monthlyUsdEffective2027Mar15": 23.45
+        },
+        "awsS3Standard": {
+          "monthlyUsd": 340.7523,
+          "storageUsd": 2.3,
+          "getRequestsUsd": 28,
+          "egressUsd": 310.4523,
+          "egressGbPerMonth": 3449.4698
+        },
+        "optimalHybridB2EdgeR2HeadCasLan": {
+          "monthlyUsd": 0.1423,
+          "b2ZstdStorageUsd": 0.1416,
+          "r2HeadCasUsd": 0.0008,
+          "originSubrequestsPerMonth99PctHit": 700000,
+          "savingsVsR22026Pct": 99.3839,
+          "savingsVsR22027Pct": 99.3931,
+          "savingsVsS3Pct": 99.9582
+        }
+      }
+    },
+    {
+      "storageGb": 1000,
+      "queriesPerMonth": 100000,
+      "architectures": {
+        "oneBlockPerObjectB2": {
+          "monthlyUsd": 6.95,
+          "originSubrequestsPerMonth": 500000,
+          "caveat": "Exceeds CF Workers 50-subrequest limit on scans; high serial WAN latency"
+        },
+        "carv2ColdB2": {
+          "monthlyUsd": 6.95,
+          "originSubrequestsPerMonth": 700000
+        },
+        "carv2EdgeCache90PctHit": {
+          "monthlyUsd": 1.4157,
+          "originSubrequestsPerMonth": 70000,
+          "effectiveStorageGbWithZstd": 203.7
+        },
+        "carv2EdgeCache99PctHit": {
+          "monthlyUsd": 1.4157,
+          "originSubrequestsPerMonth": 7000,
+          "effectiveStorageGbWithZstd": 203.7
+        },
+        "r2Standard2026": {
+          "monthlyUsd": 15,
+          "storageUsd": 15,
+          "classBUsd": 0,
+          "monthlyUsdEffective2027Mar15": 18.5
+        },
+        "awsS3Standard": {
+          "monthlyUsd": 26.3845,
+          "storageUsd": 23,
+          "getRequestsUsd": 0.28,
+          "egressUsd": 3.1045,
+          "egressGbPerMonth": 34.4947
+        },
+        "optimalHybridB2EdgeR2HeadCasLan": {
+          "monthlyUsd": 1.4165,
+          "b2ZstdStorageUsd": 1.4157,
+          "r2HeadCasUsd": 0.0008,
+          "originSubrequestsPerMonth99PctHit": 7000,
+          "savingsVsR22026Pct": 90.5569,
+          "savingsVsR22027Pct": 92.3434,
+          "savingsVsS3Pct": 94.6315
+        }
+      }
+    },
+    {
+      "storageGb": 1000,
+      "queriesPerMonth": 1000000,
+      "architectures": {
+        "oneBlockPerObjectB2": {
+          "monthlyUsd": 6.95,
+          "originSubrequestsPerMonth": 5000000,
+          "caveat": "Exceeds CF Workers 50-subrequest limit on scans; high serial WAN latency"
+        },
+        "carv2ColdB2": {
+          "monthlyUsd": 6.95,
+          "originSubrequestsPerMonth": 7000000
+        },
+        "carv2EdgeCache90PctHit": {
+          "monthlyUsd": 1.4157,
+          "originSubrequestsPerMonth": 700000,
+          "effectiveStorageGbWithZstd": 203.7
+        },
+        "carv2EdgeCache99PctHit": {
+          "monthlyUsd": 1.4157,
+          "originSubrequestsPerMonth": 70000,
+          "effectiveStorageGbWithZstd": 203.7
+        },
+        "r2Standard2026": {
+          "monthlyUsd": 15,
+          "storageUsd": 15,
+          "classBUsd": 0,
+          "monthlyUsdEffective2027Mar15": 18.5
+        },
+        "awsS3Standard": {
+          "monthlyUsd": 56.8452,
+          "storageUsd": 23,
+          "getRequestsUsd": 2.8,
+          "egressUsd": 31.0452,
+          "egressGbPerMonth": 344.947
+        },
+        "optimalHybridB2EdgeR2HeadCasLan": {
+          "monthlyUsd": 1.4165,
+          "b2ZstdStorageUsd": 1.4157,
+          "r2HeadCasUsd": 0.0008,
+          "originSubrequestsPerMonth99PctHit": 70000,
+          "savingsVsR22026Pct": 90.5569,
+          "savingsVsR22027Pct": 92.3434,
+          "savingsVsS3Pct": 97.5082
+        }
+      }
+    },
+    {
+      "storageGb": 1000,
+      "queriesPerMonth": 10000000,
+      "architectures": {
+        "oneBlockPerObjectB2": {
+          "monthlyUsd": 6.95,
+          "originSubrequestsPerMonth": 50000000,
+          "caveat": "Exceeds CF Workers 50-subrequest limit on scans; high serial WAN latency"
+        },
+        "carv2ColdB2": {
+          "monthlyUsd": 6.95,
+          "originSubrequestsPerMonth": 70000000
+        },
+        "carv2EdgeCache90PctHit": {
+          "monthlyUsd": 1.4157,
+          "originSubrequestsPerMonth": 7000000,
+          "effectiveStorageGbWithZstd": 203.7
+        },
+        "carv2EdgeCache99PctHit": {
+          "monthlyUsd": 1.4157,
+          "originSubrequestsPerMonth": 700000,
+          "effectiveStorageGbWithZstd": 203.7
+        },
+        "r2Standard2026": {
+          "monthlyUsd": 36.6,
+          "storageUsd": 15,
+          "classBUsd": 21.6,
+          "monthlyUsdEffective2027Mar15": 40.1
+        },
+        "awsS3Standard": {
+          "monthlyUsd": 361.4523,
+          "storageUsd": 23,
+          "getRequestsUsd": 28,
+          "egressUsd": 310.4523,
+          "egressGbPerMonth": 3449.4698
+        },
+        "optimalHybridB2EdgeR2HeadCasLan": {
+          "monthlyUsd": 1.4165,
+          "b2ZstdStorageUsd": 1.4157,
+          "r2HeadCasUsd": 0.0008,
+          "originSubrequestsPerMonth99PctHit": 700000,
+          "savingsVsR22026Pct": 96.1299,
+          "savingsVsR22027Pct": 96.4677,
+          "savingsVsS3Pct": 99.6081
+        }
+      }
+    }
+  ]
+}
