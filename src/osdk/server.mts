@@ -833,7 +833,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const input = mediaRequest(false);
       if (!media && !options.directMediaSetRids?.has(parts[1])) throw new HttpError(403, 'PERMISSION_DENIED', 'PermissionDenied');
       const item = media ? await media.direct(mediaItem.slice(1, 3), request.headers.readtoken as string | undefined) : requireMediaItem(options.mediaItems, mediaItem.slice(1, 3));
-      const response = await mediaItemResponse(item, mediaItem[3], input);
+      const response = await (media?.mediaItemResponse ?? mediaItemResponse)(item, mediaItem[3], input);
       return [response.status, response];
     }
     const valueType = functionValueTypeRoute(url.pathname);

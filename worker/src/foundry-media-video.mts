@@ -1,4 +1,5 @@
 /// <reference path="./foundry-media-video.d.ts" />
+import { mediaAsset } from './foundry-media-assets.mts';
 import type { LibAV as Decoder, LibAVWrapper } from '@libav.js/variant-mediarecorder-transcoder';
 import { BufferSource, EncodedPacket, EncodedPacketSink, Input, type InputVideoTrack } from 'mediabunny';
 import { mediaVideoFormats } from './foundry-media-containers.mts';
@@ -19,7 +20,7 @@ async function openDecoder() {
   const [{ default: libav }, { default: create }, { default: wasm }] = await Promise.all([
     import('@libav.js/variant-mediarecorder-transcoder'),
     import('@libav.js/variant-mediarecorder-transcoder/dist/libav-4.10.6.1.1-mediarecorder-transcoder.wasm.js'),
-    import('./foundry-video-decoder.wasm'),
+    mediaAsset('./foundry-video-decoder.wasm', () => import('./foundry-video-decoder.wasm')),
   ]);
   type Factory = (options: Record<string, unknown>) => Promise<unknown>;
   // The legacy libav.js factory normally loads a WASM URL. Use the bundled

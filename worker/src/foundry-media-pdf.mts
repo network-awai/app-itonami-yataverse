@@ -1,4 +1,5 @@
 /// <reference path="./foundry-media-pdfium.d.ts" />
+import { mediaAsset } from './foundry-media-assets.mts';
 import type { WrappedPdfiumModule } from '@embedpdf/pdfium';
 import { encode as encodePng } from 'fast-png';
 import { openOcr, pdfOcrDpi, type OcrLanguage, type OcrSession } from './foundry-media-ocr.mts';
@@ -20,7 +21,7 @@ let runtime: Promise<WrappedPdfiumModule> | undefined;
 async function loadPdfium() {
   const [{ init }, { default: wasm }] = await Promise.all([
     import('@embedpdf/pdfium'),
-    import('@embedpdf/pdfium/pdfium.wasm'),
+    mediaAsset('@embedpdf/pdfium/pdfium.wasm', () => import('@embedpdf/pdfium/pdfium.wasm')),
   ]);
   const pdf = await init({
     instantiateWasm(imports: WebAssembly.Imports, loaded: (instance: WebAssembly.Instance) => void) {

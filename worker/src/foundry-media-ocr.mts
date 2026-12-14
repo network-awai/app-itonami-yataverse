@@ -1,9 +1,10 @@
 /// <reference path="./foundry-media-tesseract.d.ts" />
+import { mediaAsset } from './foundry-media-assets.mts';
 import { hasPngSignature } from 'fast-png';
 
 const languageModels = {
-  ENG: { code: 'eng', load: () => import('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz') },
-  JPN: { code: 'jpn', load: () => import('@tesseract.js-data/jpn/4.0.0_best_int/jpn.traineddata.gz') },
+  ENG: { code: 'eng', load: () => mediaAsset('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz', () => import('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz')) },
+  JPN: { code: 'jpn', load: () => mediaAsset('@tesseract.js-data/jpn/4.0.0_best_int/jpn.traineddata.gz', () => import('@tesseract.js-data/jpn/4.0.0_best_int/jpn.traineddata.gz')) },
 } as const;
 
 export type OcrLanguage = keyof typeof languageModels;
@@ -32,7 +33,7 @@ function validatePng(bytes: Uint8Array<ArrayBuffer>) {
 export async function openOcr(languages: readonly OcrLanguage[]): Promise<OcrSession> {
   const [{ default: create }, { default: compiled }] = await Promise.all([
     import('tesseract.js-core/tesseract-core-lstm.js'),
-    import('tesseract.js-core/tesseract-core-lstm.wasm'),
+    mediaAsset('tesseract.js-core/tesseract-core-lstm.wasm', () => import('tesseract.js-core/tesseract-core-lstm.wasm')),
   ]);
   const engine = await create({
     instantiateWasm(imports, ready) {

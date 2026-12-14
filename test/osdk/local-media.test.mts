@@ -11,7 +11,7 @@ import { generateToken } from '../../src/osdk/token.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
 import { deleteProbe } from './load.mts';
 
-test('official OSDK loopback Media Set upload, lifecycle, transform and persisted results honor owner and scopes', async t => {
+async function mediaServer(t: import('node:test').TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'osdk-local-media-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const token = generateToken(), uploadKey = randomBytes(32).toString('base64url'), transformKey = randomBytes(32).toString('base64url');
@@ -47,14 +47,25 @@ test('official OSDK loopback Media Set upload, lifecycle, transform and persiste
     if (path.endsWith('/transform') && res.ok) job = (await res.clone().json()).jobId;
     return res;
   });
+  return {
+    directory, type, add, log, sdk, token, ontology, open,
+    get clock() { return clock; }, set clock(value: number) { clock = value; },
+    get job() { return job; },
+    get server() { return server; }, set server(value) { server = value; },
+  };
+}
+
+test('official OSDK loopback Media Set upload, lifecycle, transform and persisted results honor owner and scopes', async t => {
+  const fixture = await mediaServer(t);
+  const { directory, type, add, log, sdk, token, ontology, open } = fixture;
   const png = Uint8Array.from(Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAE0lEQVR4nGP4z8AARGAChv6DAQB1pAv148sEswAAAABJRU5ErkJggg==', 'base64'));
   const uploadPath = '/api/v2/mediasets/media/upload';
   const headers = { authorization: 'Bearer ' + token };
-  const get = (path: string) => fetch(new URL(path, server.url), { headers });
-  const upload = (filename: string, rid: string) => fetch(new URL(uploadPath + '?' + new URLSearchParams({ filename, mediaItemRid: rid }), server.url),
+  const get = (path: string) => fetch(new URL(path, fixture.server.url), { headers });
+  const upload = (filename: string, rid: string) => fetch(new URL(uploadPath + '?' + new URLSearchParams({ filename, mediaItemRid: rid }), fixture.server.url),
     { method: 'PUT', headers: { ...headers, 'content-type': 'application/octet-stream' }, body: png });
-  const link = (id: string, media: unknown, mode: string) => fetch(new URL('/api/v2/ontologies/' + ontology + '/actions/add-picture/apply', server.url),
+  const link = (id: string, media: unknown, mode: string) => fetch(new URL('/api/v2/ontologies/' + ontology + '/actions/add-picture/apply', fixture.server.url),
     { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ parameters: { id, media }, options: { mode } }) });
   const pathOf = (ref: any) => {
     const { mediaSetRid, mediaItemRid } = ref.reference.mediaSetViewItem;
@@ -67,19 +78,19 @@ test('official OSDK loopback Media Set upload, lifecycle, transform and persiste
   const pendingPath = pathOf(pending) + '/content';
   assert.equal((await get(pendingPath)).status, 200);
   assert.equal((await link('validated', pending, 'VALIDATE_ONLY')).status, 200);
-  await server.close();
-  server = await open('alternate');
+  await fixture.server.close();
+  fixture.server = await open('alternate');
   assert.equal((await get(pendingPath)).status, 404);
   assert.equal((await link('cross-client', pending, 'VALIDATE_AND_EXECUTE')).status, 404);
-  await server.close();
-  server = await open();
+  await fixture.server.close();
+  fixture.server = await open();
   await (sdk()(add) as any).applyAction({ id: 'committed', media: { fileName: 'photos/表紙.png', data: new Blob([png]) } });
   assert.ok(log.includes('PUT ' + uploadPath));
   const picture = async () => (await (sdk()(type) as any).fetchOne('committed')).media;
   const media = await picture();
   const ref = media.getMediaReference();
   assert.equal((await media.fetchMetadata()).path, 'photos/表紙.png');
-  clock += 3_600_001;
+  fixture.clock += 3_600_001;
   assert.equal((await get(pendingPath)).status, 404);
   assert.equal((await link('expired', pending, 'VALIDATE_AND_EXECUTE')).status, 404);
   assert.deepEqual(new Uint8Array(await (await media.fetchContents()).arrayBuffer()), png);
@@ -91,33 +102,33 @@ test('official OSDK loopback Media Set upload, lifecycle, transform and persiste
   const output = Buffer.from(await (await transform()).arrayBuffer());
   assert.equal(output.readUInt32BE(16), 2);
   assert.equal(output.readUInt32BE(20), 3);
-  assert.ok(job);
-  const status = pathOf(ref) + '/transformationJobs/' + job;
+  assert.ok(fixture.job);
+  const status = pathOf(ref) + '/transformationJobs/' + fixture.job;
   assert.ok(log.includes('POST ' + pathOf(ref) + '/transform'));
   assert.ok(log.includes('GET ' + status + '/result'));
-  await server.close();
+  await fixture.server.close();
   const db = readFileSync(join(directory, 'osdk-envelopes', 'sealed.sqlite'));
   assert.ok(!db.includes(png) && !db.includes('media-principal') && !db.includes('pending.png'));
-  server = await open();
-  assert.deepEqual(await (await get(status + '?preview=true')).json(), { jobId: job, status: 'SUCCESSFUL' });
+  fixture.server = await open();
+  assert.deepEqual(await (await get(status + '?preview=true')).json(), { jobId: fixture.job, status: 'SUCCESSFUL' });
   assert.deepEqual(Buffer.from(await (await get(status + '/result?preview=true')).arrayBuffer()), output);
   assert.deepEqual(new Uint8Array(await (await (await picture()).fetchContents()).arrayBuffer()), png);
-  await server.close();
-  server = await open('alternate');
+  await fixture.server.close();
+  fixture.server = await open('alternate');
   assert.equal((await get(status + '?preview=true')).status, 404);
-  await server.close();
-  server = await open('writer', false);
+  await fixture.server.close();
+  fixture.server = await open('writer', false);
   assert.equal((await upload('denied.png', rid)).status, 403);
   await assert.rejects(transform(), { statusCode: 403, errorName: 'TransformMediaItemPermissionDenied' });
   assert.equal((await get(status + '/result?preview=true')).status, 403);
-  await server.close();
-  server = await open('writer', false, true);
+  await fixture.server.close();
+  fixture.server = await open('writer', false, true);
   const signed = (await picture()).getMediaReference();
   const readToken = signed.reference.mediaSetViewItem.token;
   assert.equal(readToken.split('.').length, 5);
   const content = pathOf(ref) + '/content';
   const use = (path = content, value = readToken) =>
-    fetch(new URL(path, server.url), { headers: { ...headers, ReadToken: value } });
+    fetch(new URL(path, fixture.server.url), { headers: { ...headers, ReadToken: value } });
   assert.equal((await get(content)).status, 403);
   assert.equal((await use(pendingPath)).status, 403);
   assert.equal((await use(content, readToken + '.bad')).status, 403);
@@ -128,24 +139,94 @@ test('official OSDK loopback Media Set upload, lifecycle, transform and persiste
     media: scoped, transformation: { $image: { $encoding: 'png', $operations: [{ $resize: { $width: 2 } }] } },
   });
   assert.equal(Buffer.from(await converted.arrayBuffer()).readUInt32BE(16), 2);
-  assert.equal((await get(pathOf(ref) + '/transformationJobs/' + job + '/result?preview=true')).status, 404);
-  await server.close();
-  server = await open('other', false, true);
+  assert.equal((await get(pathOf(ref) + '/transformationJobs/' + fixture.job + '/result?preview=true')).status, 404);
+  await fixture.server.close();
+  fixture.server = await open('other', false, true);
   assert.equal((await use()).status, 403);
-  await server.close();
-  server = await open('writer', false, true);
+  await fixture.server.close();
+  fixture.server = await open('writer', false, true);
   assert.equal((await use()).status, 200);
-  clock += 300_001;
+  fixture.clock += 300_001;
   assert.equal((await use()).status, 403);
   const renewed = (await picture()).getMediaReference().reference.mediaSetViewItem.token;
   assert.equal((await use(content, renewed)).status, 200);
-  await server.close();
-  server = await open();
-  const remove = new URL('/api/v2/ontologies/' + ontology + '/actions/delete-probe-item/apply', server.url);
+  await fixture.server.close();
+  fixture.server = await open();
+  const remove = new URL('/api/v2/ontologies/' + ontology + '/actions/delete-probe-item/apply', fixture.server.url);
   const deleted = await fetch(remove, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
     body: JSON.stringify({ parameters: { objectToDeleteParameter: 'committed' } }) });
   assert.equal(deleted.status, 200);
-  await server.close();
-  server = await open('writer', false, true);
+  await fixture.server.close();
+  fixture.server = await open('writer', false, true);
   assert.equal((await use(content, renewed)).status, 403);
+});
+
+test('official OSDK loopback Media converts stereo WAV to MP3 and back using packaged codecs', async t => {
+  const { sdk, add, type } = await mediaServer(t);
+  const sampleRate = 8000;
+  const wav = Buffer.alloc(44 + 10000 * 4);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(2, 22);
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(sampleRate * 4, 28);
+  wav.writeUInt16LE(4, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(wav.length - 44, 40);
+  for (let i = 0; i < 10000; i++) {
+    wav.writeInt16LE(Math.round(16384 * Math.sin(2 * Math.PI * 440 * i / sampleRate)), 44 + i * 4);
+    wav.writeInt16LE(Math.round(8192 * Math.sin(2 * Math.PI * 880 * i / sampleRate)), 46 + i * 4);
+  }
+  const client = sdk();
+  const put = async (id: string, bytes: Uint8Array<ArrayBuffer>) => {
+    await (client(add) as any).applyAction({ id, media: { fileName: id, data: new Blob([bytes]) } });
+    return (await (client(type) as any).fetchOne(id)).media;
+  };
+  const audio = await put('stereo.wav', Uint8Array.from(wav));
+  const full = (await audio.fetchFullMetadata()).itemMetadata;
+  assert.equal(full.type, 'audio');
+  assert.equal(full.format, 'WAV');
+  const encode = await client(transformAndWait).transformAndWait({
+    media: audio, transformation: { $audio: { $operation: { $channel: { $encodeFormat: 'mp3', $channel: 1 } } } },
+  });
+  assert.equal(encode.headers.get('content-type'), 'audio/mpeg');
+  const encoded = new Uint8Array(await encode.arrayBuffer());
+  assert.equal(encoded[0], 255);
+  const compressed = await put('right.mp3', encoded);
+  const decode = await client(transformAndWait).transformAndWait({
+    media: compressed, transformation: { $audio: { $operation: { $convert: { $encodeFormat: { $wav: { $sampleRate: 8000 } } } } } },
+  });
+  const result = Buffer.from(await decode.arrayBuffer());
+  assert.equal(result.readUInt16LE(22), 1);
+  assert.equal(result.readUInt32LE(24), sampleRate);
+  let crossings = 0;
+  for (let i = 2000; i < 6000; i++) {
+    if (result.readInt16LE(42 + i * 2) < 0 && result.readInt16LE(44 + i * 2) >= 0) crossings++;
+  }
+  assert.ok(Math.abs(crossings - 440) < 4, 'Expected the 880 Hz channel over 500 ms');
+});
+
+test('loopback Media resolves the packaged codecs and language models locally', async () => {
+  const { loadLocalMediaAsset } = await import('../../src/osdk/local-media-assets.mts');
+  const resources = [
+    './foundry-aac-decoder.wasm',
+    './foundry-video-decoder.wasm',
+    '@embedpdf/pdfium/pdfium.wasm',
+    '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
+    '@tesseract.js-data/jpn/4.0.0_best_int/jpn.traineddata.gz',
+    'tesseract.js-core/tesseract-core-lstm.wasm',
+    './foundry-mpg123.wasm',
+    './foundry-mp3-encoder.wasm',
+  ] as const;
+  for (const name of resources) {
+    const value = await loadLocalMediaAsset(name);
+    if (name.endsWith('.gz')) {
+      assert.ok(value instanceof ArrayBuffer);
+      assert.deepEqual([...new Uint8Array(value, 0, 2)], [31, 139]);
+    } else assert.ok(value instanceof WebAssembly.Module, name);
+  }
 });

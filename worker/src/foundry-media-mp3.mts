@@ -1,4 +1,5 @@
 /// <reference path="./foundry-media-mp3.d.ts" />
+import { mediaAsset } from './foundry-media-assets.mts';
 import type { MPEGDecoder } from 'mpg123-decoder';
 
 export const MP3_MEDIA_TYPE = 'audio/mpeg';
@@ -86,7 +87,7 @@ export async function decodeMp3(bytes: Uint8Array): Promise<Mp3Pcm & { bitRate: 
   const [{ MPEGDecoder: Decoder }, { default: module }] = await Promise.all([
     import('mpg123-decoder'),
     // Extracted verbatim from mpg123-decoder@1.0.3 during packaging.
-    import('./foundry-mpg123.wasm'),
+    mediaAsset('./foundry-mpg123.wasm', () => import('./foundry-mpg123.wasm')),
   ]);
   // mpg123-decoder normally compiles its compressed asset at runtime. Workerd
   // supplies a compiled module and the library creates fresh decoder state.
@@ -116,7 +117,7 @@ export async function encodeMp3(pcm: Mp3Pcm, outputLimit: number): Promise<Uint8
   }
   const [{ createEncoder }, { default: module }] = await Promise.all([
     import('wasm-media-encoders/esnext'),
-    import('./foundry-mp3-encoder.wasm'),
+    mediaAsset('./foundry-mp3-encoder.wasm', () => import('./foundry-mp3-encoder.wasm')),
   ]);
   const converter = await createEncoder(MP3_MEDIA_TYPE, module);
   converter.configure({ sampleRate: rate, channels, bitrate: 128 });

@@ -6,6 +6,9 @@ import { isPublicMediaReference, referencedMediaItem } from './media-references.
 import { mediaPathSegments, requireMediaItem, type MediaRecords } from './media-read.mts';
 import { invalidMediaReadToken, mediaReadTokens } from '../../worker/src/foundry-media-read-token.mts';
 import type { EvalContext } from './query.mts';
+import { installMediaAssetLoader } from '../../worker/src/foundry-media-assets.mts';
+import { loadLocalMediaAsset } from './local-media-assets.mts';
+import { mediaItemResponse } from '../../worker/src/foundry-media.mts';
 import { localImages } from './local-media-images.mts';
 import { MEDIA_UPLOAD_ROUTE, workerMediaUploads, mediaNotFound, mediaReferenceKey, rowMediaReferences,
   visibleMediaReference } from '../../worker/src/foundry-media-uploads.mts';
@@ -60,6 +63,7 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
   current: (branch?: string, scenarioRid?: string) => EvalContext['store']) {
   const { ontologyRid, clientId, subject, now = () => new Date(), transformKey, images = localImages } = config;
   if (!config.directory || !subject.trim() || !clientId.trim() || ontologyRid !== store.model.rid) throw new Error('Invalid media binding');
+  installMediaAssetLoader(loadLocalMediaAsset);
   const reader = { ontologyRid, subject, clientId };
   const scopes = new Set(config.scopes);
   const bucket = localSealedBucket(config.directory);
@@ -105,7 +109,7 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
   }
 
   return {
-    direct,
+    direct, mediaItemResponse,
     canReadProperty: scopes.has('api:ontologies-read'),
     async sign(result: unknown, branch?: string, scenarioRid?: string, options?: unknown) {
       if (options !== undefined && (!options || typeof options !== 'object' || Array.isArray(options)

@@ -1,4 +1,5 @@
 /// <reference path="./foundry-media-aac.d.ts" />
+import { mediaAsset } from './foundry-media-assets.mts';
 import { EncodedPacketSink, type InputAudioTrack } from 'mediabunny';
 import type { DecodedAudio } from './foundry-media-audio.mts';
 
@@ -11,7 +12,7 @@ async function openDecoder() {
   const [{ default: libav }, { default: create }, { default: wasm }] = await Promise.all([
     import('@moq/libav'),
     import('@moq/libav/wasm-factory'),
-    import('./foundry-aac-decoder.wasm'),
+    mediaAsset('./foundry-aac-decoder.wasm', () => import('./foundry-aac-decoder.wasm')),
   ]);
   return libav.LibAV({
     noworker: true,
