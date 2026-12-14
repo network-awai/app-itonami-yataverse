@@ -86,7 +86,7 @@ export function workerMediaUploads(
   });
   // A property upload writes to its backing set immediately. Never select
   // a branch from the caller, a visible row, or the temporary upload set.
-  const propertyStore = () => sealedR2<StoredMedia>(bucket, key, {
+  const propertyStore = () => sealedR2<StoredMedia | Expired>(bucket, key, {
     prefix: 'media/properties/' + scope + '/', type: 'yataverse-media-property-v1', limit: 12 * 1024 * 1024,
     unavailable: 'MediaUploadStorageUnavailable', tooLarge: 'MediaUploadTooLarge',
   });
@@ -154,18 +154,42 @@ export function workerMediaUploads(
     return (await pathStore().get(address))?.value.id;
   }
   async function publishPath(backing: MediaPropertyBacking, path: string, id: string) {
-    const address = await pathKey(backing.mediaSetRid, backing.mediaSetViewRid, backing.branch, path);
-    const paths = pathStore();
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const old = await paths.get(address);
-      if (await paths.save(address, { id }, old?.etag)) return;
+    let uncertain = false;
+    try {
+      const address = await pathKey(backing.mediaSetRid, backing.mediaSetViewRid, backing.branch, path);
+      const paths = pathStore();
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const old = await paths.get(address);
+        try {
+          if (await paths.save(address, { id }, old?.etag)) return;
+        } catch (failure) {
+          // A lost reply can follow a successful write. A newer writer could
+          // already have replaced our entry, so absence is not a rejection.
+          uncertain = true;
+          const current = await paths.get(address).catch(() => undefined);
+          if (current?.value.id === id) return;
+          throw failure;
+        }
+      }
+      throw new StoreError(503, 'UNAVAILABLE', 'MediaUploadStorageUnavailable');
+    } catch (failure) {
+      if (!uncertain) {
+        // No pointer was ever published for this newly allocated RID. Leave
+        // the previous path value intact and discard only our own bytes.
+        const files = propertyStore();
+        const record = await files.get(id).catch(() => undefined);
+        if (record && !('expired' in record.value) && record.value.mediaItemRid === id
+          && record.value.reader.ontologyRid === reader.ontologyRid && record.value.path === path) {
+          await files.save(id, { expired: true }, record.etag).catch(() => false);
+        }
+      }
+      throw failure;
     }
-    throw new StoreError(503, 'UNAVAILABLE', 'MediaUploadStorageUnavailable');
   }
   async function propertyItem(set: string, id: string) {
     if (!bindings().some(b => b.mediaSetRid === set)) return;
     const item = (await propertyStore().get(id))?.value;
-    if (!item?.backing || item.mediaSetRid !== set || item.mediaItemRid !== id || item.reader.ontologyRid !== reader.ontologyRid) return;
+    if (!item || 'expired' in item || !item.backing || item.mediaSetRid !== set || item.mediaItemRid !== id || item.reader.ontologyRid !== reader.ontologyRid) return;
     const backing = target(item.backing.objectType, item.backing.property);
     if (backing && backing.mediaSetRid === set && backing.branch === item.backing.branch
       && backing.mediaSetViewRid === item.backing.mediaSetViewRid && backing.mediaSetViewRid === item.viewRid) return item;

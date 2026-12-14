@@ -62,6 +62,71 @@ async function mediaServer(t: import('node:test').TestContext, create = createCl
   };
 }
 
+test('property path publication handles rejected writes, lost acknowledgements and later publishers', async t => {
+  const { localSealedBucket } = await import('../../src/osdk/local-sealed-bucket.mts');
+  const { sealedR2 } = await import('../../src/osdk/foundry-r2-envelope.mts');
+  const { workerMediaUploads } = await import('../../worker/src/foundry-media-uploads.mts');
+  const directory = mkdtempSync(join(tmpdir(), 'osdk-path-fault-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const db = localSealedBucket(directory);
+  const key = randomBytes(32).toString('base64url');
+  const reader = { ontologyRid: deleteProbe().rid, subject: 'a', clientId: 'app' };
+  const scope = reader.ontologyRid.split('.').at(-1);
+  const records = sealedR2<Record<string, unknown>>(db, key, {
+    prefix: 'media/properties/' + scope + '/', type: 'yataverse-media-property-v1', limit: 12 * 1024 * 1024,
+    unavailable: 'MediaUploadStorageUnavailable', tooLarge: 'MediaUploadTooLarge',
+  });
+  const backing = { objectType: 'ProbeItem', property: 'media', branch: 'main',
+    mediaSetRid: 'ri.mio.main.media-set.photos', mediaSetViewRid: 'ri.mio.main.view.photos' };
+  const ids: string[] = [];
+  let fault = '', retries = 0;
+  const bucket = {
+    async get(name: string) {
+      if (name.includes('/paths/') && fault === 'read') throw new Error('index offline');
+      return db.get(name);
+    },
+    async put(...args: Parameters<typeof db.put>) {
+      const [name] = args;
+      if (name.includes('/properties/') && 'etagDoesNotMatch' in args[2].onlyIf) ids.push(name.split('/').at(-1)!);
+      if (!name.includes('/paths/')) return db.put(...args);
+      if (fault === 'reject') { retries++; return null; }
+      const saved = await db.put(...args);
+      if (fault === 'replace') {
+        fault = '';
+        await upload(5);
+        throw new Error('superseded before acknowledgement');
+      }
+      if (fault === 'lost') throw new Error('lost acknowledgement');
+      return saved;
+    },
+  };
+  const uploads = workerMediaUploads(bucket, key, reader, () => new Date(), undefined, [backing]);
+  const lookup = () => uploads.lookup(backing.mediaSetRid, backing.mediaSetViewRid, 'main', 'file.bin');
+  async function upload(byte: number) {
+    const request = new Request('https://example.invalid/?mediaItemPath=file.bin', {
+      method: 'POST', headers: { 'content-type': 'application/octet-stream' },
+    });
+    return uploads.upload(new URL(request.url), request, async () => new Uint8Array([byte]), async () => {}, backing);
+  }
+  await upload(1);
+  for (fault of ['reject', 'read']) {
+    await assert.rejects(upload(2), { errorName: 'MediaUploadStorageUnavailable' });
+    fault = '';
+    assert.equal(await lookup(), ids[0]);
+    assert.deepEqual((await records.get(ids.at(-1)!))?.value, { expired: true });
+  }
+  assert.equal(retries, 4);
+  fault = 'lost';
+  const saved = await upload(3);
+  assert.equal(await lookup(), saved.reference.mediaSetViewItem.mediaItemRid);
+  fault = 'replace';
+  await assert.rejects(upload(4), { errorName: 'MediaUploadStorageUnavailable' });
+  assert.equal(await lookup(), ids.at(-1));
+  assert.deepEqual((await uploads.get(backing.mediaSetRid, ids.at(-2)!))?.bytes, new Uint8Array([4]));
+  assert.deepEqual((await uploads.get(backing.mediaSetRid, ids.at(-1)!))?.bytes, new Uint8Array([5]));
+  assert.deepEqual((await uploads.get(backing.mediaSetRid, ids[0]))?.bytes, new Uint8Array([1]));
+});
+
 test('official MediaSets catalog and path lookup preserve permissions, view selection and restart', async t => {
   const backing = {
     objectType: 'ProbeItem', property: 'media', branch: 'main', requirePath: true,
