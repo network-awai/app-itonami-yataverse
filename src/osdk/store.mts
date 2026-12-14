@@ -1,3 +1,4 @@
+import type { ActionIdentity, HistoryBlock } from './edit-history.mts';
 import { ActionKeys, type ActionClaim } from './action-idempotency.mts';
 import { admitAction, finishAction, interruptActions, type ActionReceipt } from './action-receipts.mts';
 import { cipherChannel } from './cipher-text.mts';
@@ -185,6 +186,18 @@ export class OntologyStore {
   #rows = new Map<string, Map<string, Row>>();
   #listeners = new Set<(changes: Change[], links: readonly PairEdit[]) => void>();
   #receipts: ActionReceipt[] = [];
+  #history: HistoryBlock[] = [];
+
+  get editHistory(): readonly HistoryBlock[] { return this.#history; }
+
+  restoreHistory(blocks: HistoryBlock[] = []): void {
+    if (!Array.isArray(blocks) || blocks.some(b => !b || typeof b.timestamp !== 'string'
+        || !Number.isFinite(Date.parse(b.timestamp)) || !Array.isArray(b.changes)
+        || ![b.userId, b.actionTypeRid, b.operationId].every(v => typeof v === 'string' && v.length))) {
+      throw new Error('Invalid Action history');
+    }
+    this.#history = blocks;
+  }
   readonly actionKeys = new ActionKeys();
   #journalLines = 0;
   #seq = 0;
@@ -307,14 +320,15 @@ export class OntologyStore {
   }
 
   /** Apply edits atomically. Returns the changes, in order. */
-  commit(edits: GraphEdit[] | GraphPlan, { persist = true, writeSnapshot, validateOnly = false, operationId, claim, linkChanges }: {
+  commit(edits: GraphEdit[] | GraphPlan, { persist = true, writeSnapshot, validateOnly = false, operationId, claim, linkChanges, actor }: {
+    actor?: ActionIdentity;
     claim?: ActionClaim;
     operationId?: string;
     persist?: boolean;
     validateOnly?: boolean;
     /** Replace the journal write with a snapshot of the staged rows. */
     linkChanges?: PairEdit[];
-    writeSnapshot?: (objects: Rows, links: LinkPair[]) => void;
+    writeSnapshot?: (objects: Rows, links: LinkPair[], history: HistoryBlock[]) => void;
   } = {}): Change[] {
     const completed = operationId === undefined ? undefined : finishAction(this.#receipts, operationId, 'succeeded');
     if (operationId !== undefined && (!completed || !persist || validateOnly || writeSnapshot)) {
@@ -379,6 +393,8 @@ export class OntologyStore {
     if (validateOnly) return changes;
     const pairChanges = pendingPairs ? this.#pairs.changesTo(pendingPairs) : [];
     if (persist) {
+      const record = actor && changes.length ? { ...actor, operationId: operationId ?? claim?.id ?? crypto.randomUUID(),
+        timestamp: new Date().toISOString(), changes: structuredClone(changes) } : undefined;
       if (writeSnapshot) {
         const objects = Object.fromEntries([...this.#rows].map(([type, rows]) => {
           const pending = staged.get(type);
@@ -387,10 +403,11 @@ export class OntologyStore {
           applyChanges(next, pending);
           return [type, [...next.values()]];
         }));
-        writeSnapshot(objects, (pendingPairs ?? this.#pairs).rows());
+        writeSnapshot(objects, (pendingPairs ?? this.#pairs).rows(), record ? [...this.#history, record] : this.#history);
       } else if (this.dir) {
-        this.#appendJournal(this.#seq + 1, journal, completed?.find(item => item.id === operationId), claim);
+        this.#appendJournal(this.#seq + 1, journal, completed?.find(item => item.id === operationId), claim, record);
       }
+      if (record) this.#history.push(record);
       if (claim) this.actionKeys.complete(claim);
       if (completed) this.#receipts = completed;
       this.#seq += 1;
@@ -437,6 +454,7 @@ export class OntologyStore {
     }
     this.#restorePairs(links, data);
     this.#rows = data;
+    this.#history = [];
     this.version += 1;
     this.#revisions = new ObjectRevisions();
     this.#seq += 1;
@@ -456,6 +474,7 @@ export class OntologyStore {
     writeFileSync(temp, JSON.stringify({ ontology: this.model.id, source: this.model.source?.sha256 ?? null, seq: this.#seq, objects: this.snapshotData(),
       objectRevisions: this.#revisions.snapshot(), actionKeys: this.actionKeys.snapshot(),
       ...(this.model.links.some(link => link.pairSide) ? { linkPairs: this.linkPairs() } : {}),
+      ...(this.#history.length ? { editHistory: this.#history } : {}),
       ...(this.#receipts.length ? { actionReceipts: this.#receipts } : {}) }));
     renameSync(temp, file);
     writeFileSync(path.join(this.dir, 'edits.jsonl'), '');
@@ -485,6 +504,7 @@ export class OntologyStore {
       for (const row of rows) target.set(pkKey(row[type.primaryKey]), row);
     }
     this.#restorePairs(saved.linkPairs ?? []);
+    this.restoreHistory(saved.editHistory);
     this.#receipts = saved.actionReceipts ?? [];
     this.actionKeys.restore(saved.actionKeys);
     const legacy = typeof saved.seq !== 'number';
@@ -520,6 +540,12 @@ export class OntologyStore {
           this.#receipts = next;
         }
         const changes = this.commit(entry.edits, { persist: false });
+        if (entry.history !== undefined) {
+          const { timestamp, userId, actionTypeRid, operationId } = entry.history;
+          if (typeof timestamp !== 'string' || !Number.isFinite(Date.parse(timestamp)) || !changes.length
+              || ![userId, actionTypeRid, operationId].every(v => typeof v === 'string' && v.length)) throw new Error('Invalid journal history');
+          this.#history.push({ timestamp, userId, actionTypeRid, operationId, changes: structuredClone(changes) });
+        }
         this.#seq = typeof entry.seq === 'number' ? entry.seq : this.#seq + 1;
         const at = Date.parse(entry.at);
         this.#revisions.record(changes, this.#seq, Number.isFinite(at) ? at : undefined);
@@ -534,9 +560,11 @@ export class OntologyStore {
     return true;
   }
 
-  #appendJournal(seq: number, edits: GraphEdit[], receipt?: ActionReceipt, claim?: ActionClaim): void {
+  #appendJournal(seq: number, edits: GraphEdit[], receipt?: ActionReceipt, claim?: ActionClaim, record?: HistoryBlock): void {
+    // Replay already reconstructs before/after images from the ordered edits.
+    const history = record && { ...record, changes: undefined };
     mkdirSync(this.dir!, { recursive: true });
-    appendFileSync(path.join(this.dir!, 'edits.jsonl'), JSON.stringify({ seq, at: new Date().toISOString(), edits, receipt, claim }) + '\n');
+    appendFileSync(path.join(this.dir!, 'edits.jsonl'), JSON.stringify({ seq, at: new Date().toISOString(), edits, receipt, claim, history }) + '\n');
     this.#journalLines += 1;
     if (this.#journalLines >= JOURNAL_COMPACT_LINES) queueMicrotask(() => this.snapshot());
   }

@@ -195,7 +195,7 @@ export class StagedOntologyTransaction {
     return this.#linkEdits.slice();
   }
 
-  commit(operationId?: string, claim?: ActionClaim): Change[] {
+  commit(operationId?: string, claim?: ActionClaim, actor?: import('./edit-history.mts').ActionIdentity): Change[] {
     if (this.#failed) throw new StoreError(500, 'INTERNAL', 'StagedActionExecutionFailed');
     this.assertActive();
     for (const [type, changes] of this.#writes) {
@@ -223,7 +223,7 @@ export class StagedOntologyTransaction {
     this.close();
     if (!this.#journal.length && !operationId && !claim) return [];
     const linkChanges: PairEdit[] = [];
-    const changes = this.owner.commit(this.#journal, { operationId, linkChanges, claim });
+    const changes = this.owner.commit(this.#journal, { operationId, linkChanges, claim, actor });
     for (const change of linkChanges) {
       if (this.model.links.some(link => link.linkTypeId === change.relationRid)) {
         this.#linkEdits.push(wirePair(this.model, change));

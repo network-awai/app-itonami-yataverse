@@ -6,6 +6,7 @@ import path from 'node:path';
 import type { Rows } from './store.mts';
 
 export interface ScenarioFile {
+  editHistory?: import('./edit-history.mts').HistoryBlock[];
   actionKeys?: import('./action-idempotency.mts').ActionClaim[];
   version: 1;
   rid: string;

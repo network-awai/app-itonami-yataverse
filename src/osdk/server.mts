@@ -41,7 +41,8 @@ import { validateAggregateOptions } from './aggregation-validation.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, traverse, type EvalContext, type Hit } from './query.mts';
 import { actionConflictDescription, actionKeyFor, type ActionClaim } from './action-idempotency.mts';
 import { ACTION_RUN_MS } from './action-receipts.mts';
-import { actionEdits, actionRequest, editsResponse, linkTypeMappings, validateAction, type ActionArguments } from './actions.mts';
+import { HISTORY_ROUTE, localHistory, readEditHistory } from './edit-history.mts';
+import { actionEdits, actionRequest, actionTypeRid, editsResponse, linkTypeMappings, validateAction, type ActionArguments } from './actions.mts';
 import { actionMetadataQuery, actionMetadataRoute, readActionMetadata } from './action-metadata.mts';
 import {
   queryTypeBatchRequest, queryTypeCatalogRoute, queryTypeEntries, queryTypeLookup, queryTypeMetadataEntries, readQueryTypeCatalog, validateQueryTypeCatalogQuery,
@@ -89,6 +90,8 @@ import {
 type Json = Record<string, any>;
 
 export interface OsdkServerOptions {
+  /** Explicit owner of the full server's single bearer. Enables retention of historical row values. */
+  editHistoryUserId?: string;
   /** The single full-server bearer represents this principal at the private key holder. */
   cipherEncryption?: { authority: CipherAuthority; principal: CipherPrincipal };
   /** Decryption requires its own explicit grant, even when encryption is enabled. */
@@ -864,7 +867,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
     const objectBatch = parts[0] === 'ontologies' && parts[2] === 'objectTypes' && parts.length === 4
       ? objectBatchRoute(method, parts[3]) : undefined;
-    const metadataOrQueryBranch = parts[0] === 'ontologies' && (
+    const historyRoute = HISTORY_ROUTE.test(url.pathname);
+    const metadataOrQueryBranch = parts[0] === 'ontologies' && (historyRoute ||
       (method === 'GET' && (['queryTypes', 'objectTypes', 'interfaceTypes'].includes(parts[2]) || (parts.length === 3 && parts[2] === 'fullMetadata')))
       || objectBatch || actionMetadata?.method === method || queryCatalog?.method === method
       || (method === 'POST' && ((parts.length === 3 && parts[2] === 'metadata')
@@ -1186,7 +1190,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
     }
 
-    if (scenarioQuery && !['objects', 'objectSets', 'actions', 'queries'].includes(collection ?? '')) {
+    if (scenarioQuery && !historyRoute && !['objects', 'objectSets', 'actions', 'queries'].includes(collection ?? '')) {
       throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'scenarioRid' });
     }
     const scenario = scenarioQuery ? scenarios.get(scenarioQuery, owner) : undefined;
@@ -1266,6 +1270,21 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       const input = await readJson(request);
       refreshScope();
       return [200, objectMetadataBatch(model, view.interfaces, objectBatch, url, input)];
+    }
+    if (historyRoute && a !== undefined) {
+      if (!post) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+      if (execution || options.profile === 'resident') throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
+      const userId = options.editHistoryUserId;
+      if (!userId) throw new HttpError(503, 'UNAVAILABLE', 'EditHistoryUnavailable');
+      if ([...url.searchParams.keys()].some(k => !['branch', 'scenarioRid'].includes(k))) {
+        throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
+      }
+      if (!scenario && branchOverlay(branchQuery ?? undefined)) throw new HttpError(400, 'INVALID_ARGUMENT', 'OntologyBranchHistoryUnsupported');
+      const body = await readJson(request, false, 128 * 1024);
+      refreshScope();
+      const type = typeIn(view, store, a);
+      return [200, await readEditHistory(type, body, localHistory(store.editHistory),
+        [model.rid, scenarioQuery, branchQuery, scenario?.revision ?? store.seq], userId)];
     }
     if (collection === 'objectTypes' && get) {
       branchOverlay(branchQuery ?? undefined);
@@ -1531,6 +1550,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         });
       }
       const staged = stagedActions.get(owner)?.get(a);
+      const actor = options.editHistoryUserId && options.profile !== 'resident'
+        ? { userId: options.editHistoryUserId, actionTypeRid: actionTypeRid(model, a) } : undefined;
       if (staged && (scenario || batch)) {
         throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedStagedActionScope');
       }
@@ -1590,7 +1611,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           if (existingRids.size) attachments.markLinked(existingRids);
         };
         if (transaction && !validateOnly) return transaction.stage(plan, linkChanges);
-        return scenario && !validateOnly ? scenarios.commit(scenario, plan, linkChanges, claim) : store.commit(plan, { validateOnly, operationId, claim, linkChanges });
+        return scenario && !validateOnly ? scenarios.commit(scenario, plan, linkChanges, claim, actor) : store.commit(plan, { validateOnly, operationId, claim, linkChanges, actor });
       };
       const applyOne = async (operationId?: string): Promise<[number, Json]> => {
         const checked = validateAction(store, action, body.parameters ?? {}, canReadAttachment, body.overrides, view.interfaces);
@@ -1615,7 +1636,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           activeTransactions.add(run);
           try {
             const returnValue = await invokeStagedAction(staged, run, values, operationId !== undefined || !!claim);
-            const edits = editsResponse(model, run.commit(operationId, claim), body.options?.returnEdits, run.linkEdits);
+            const edits = editsResponse(model, run.commit(operationId, claim, actor), body.options?.returnEdits, run.linkEdits);
             return [200, { validation, returnValue, ...(edits ? { edits } : {}) }];
           } finally {
             run.close();
