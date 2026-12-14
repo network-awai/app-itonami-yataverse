@@ -152,7 +152,7 @@ export function workerMediaUploads(
     } catch { throw new StoreError(503, 'UNAVAILABLE', 'MediaUploadStorageUnavailable'); }
   }
   const transactions = mediaSetTransactions(bucket, key, reader, catalog, {
-    address: pathKey,
+    address: pathKey, validPath: filenamePath,
     async stage(set, branch, request, read, charge, path, supplied, tx) {
       if (set.rid === mediaSetRid) throw new StoreError(503, 'UNAVAILABLE', 'MediaSetCatalogUnavailable');
       if (path !== null && !filenamePath(path)) throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidMediaItemPath');
@@ -197,10 +197,11 @@ export function workerMediaUploads(
   });
   async function lookup(set: string, view: string, branch: string, path: string) {
     const legacy = bindings().some(b => b.mediaSetRid === set && b.mediaSetViewRid === view && b.branch === branch);
-    if (!legacy && !transactions.writable(set)) return;
+    const writable = transactions.writable(set);
+    if (!legacy && !writable && (!bucket || key === undefined)) return;
     const address = await pathKey(set, view, branch, path);
-    const managed = await transactions.lookup(set, address);
-    if (managed || !legacy) return managed;
+    const managed = await transactions.lookup(set, view, address, path);
+    if (managed !== undefined || !legacy) return managed;
     return (await pathStore().get(address))?.value.id;
   }
   async function publishPath(backing: MediaPropertyBacking, path: string, id: string) {
@@ -208,7 +209,7 @@ export function workerMediaUploads(
     try {
       const address = await pathKey(backing.mediaSetRid, backing.mediaSetViewRid, backing.branch, path);
       if (transactions.writable(backing.mediaSetRid)) {
-        await transactions.indexProperty(backing.mediaSetRid, backing.branch, backing.mediaSetViewRid, address, id,
+        await transactions.indexProperty(backing.mediaSetRid, backing.branch, backing.mediaSetViewRid, address, path, id,
           () => { uncertain = true; });
         return;
       }
@@ -375,6 +376,7 @@ export function workerMediaUploads(
     if (!itemId.test(id) || !bucket || key === undefined) return undefined;
     const record = set === mediaSetRid ? (await stored(id))?.item : await propertyItem(set, id);
     if (!record) return undefined;
+    if (set !== mediaSetRid && !await transactions.visible(record, record.viewRid)) throw mediaNotFound();
     const { data, retention: _retention, reservations: _private, backing, managed, ...item } = record;
     // The upload envelope stores the input verbatim. Transform results live
     // in separate records and can never stand in for the original.
@@ -393,7 +395,7 @@ export function workerMediaUploads(
       && item.reader.clientId === reader.clientId && item.pendingUntil > now().getTime();
   }
   return {
-    mediaSetRid, managedSet: transactions.writable, writeSet: transactions.write, propertyTarget, lookup, ownsReference, fromReference, get, pendingForCaller, sweep, protectChanges, guardRevision,
+    mediaSetRid, visible: transactions.visible, managedSet: transactions.writable, writeSet: transactions.write, propertyTarget, lookup, ownsReference, fromReference, get, pendingForCaller, sweep, protectChanges, guardRevision,
     async upload(url: URL, request: Request, read: (request: Request, cap: number) => Promise<Uint8Array | null>,
       charge: (size: number) => Promise<void>, backing?: MediaPropertyBacking) {
       const name = url.searchParams.get(backing ? 'mediaItemPath' : 'filename');

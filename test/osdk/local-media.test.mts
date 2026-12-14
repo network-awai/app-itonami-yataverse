@@ -14,7 +14,8 @@ import { deleteProbe } from './load.mts';
 
 async function mediaServer(t: import('node:test').TestContext, create = createClient, execute?: import('../../src/osdk/server.mts').StagedAction['execute'],
   propertyBackings?: import('../../src/osdk/local-media.mts').LocalMedia['propertyBackings'],
-  setCatalog?: import('../../src/osdk/local-media.mts').LocalMedia['setCatalog']) {
+  setCatalog?: import('../../src/osdk/local-media.mts').LocalMedia['setCatalog'],
+  mediaItems?: import('../../src/osdk/media-read.mts').MediaRecords) {
   const directory = mkdtempSync(join(tmpdir(), 'osdk-local-media-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const token = generateToken(), uploadKey = randomBytes(32).toString('base64url'), transformKey = randomBytes(32).toString('base64url');
@@ -36,6 +37,7 @@ async function mediaServer(t: import('node:test').TestContext, create = createCl
   const signing = { key: randomBytes(32).toString('base64url'), issuer: 'test-loopback' };
   const open = (clientId = 'writer', write = true, sign = false) => startOsdkServer({
     token, dataDir: directory, seed: false, models: [model],
+    mediaItems, directMediaSetRids: mediaItems && new Set([...mediaItems.values()].map(item => item.mediaSetRid)),
     stagedActions: execute && [{ ontology, actionType: 'stage-picture', editObjectTypes: ['ProbeItem'], invokeActions: [add.apiName], execute }],
     media: { ontologyRid: ontology, directory, subject: 'media-principal', clientId, uploadKey, transformKey, propertyBackings, setCatalog,
       signing: sign ? signing : undefined,
@@ -220,6 +222,135 @@ test('Media Set manifest faults preserve complete batches and allow interrupted 
   assert.equal(await lookup('a'), commit.status === 'fulfilled' ? finalItem : a);
   if (abort.status === 'fulfilled') await erased(finalItem);
   else assert.deepEqual((await connect().get(set, finalItem))?.bytes, new Uint8Array([1, 2]));
+});
+
+test('official MediaSets.clear masks old paths, original files, linked properties and signed references across restart', async t => {
+  const set = 'ri.mio.main.media-set.pictures';
+  const main = { name: 'main', rid: 'ri.mio.main.branch.main', viewRid: 'ri.mio.main.view.pictures' };
+  const dev = { name: 'dev', rid: 'ri.mio.main.branch.dev', viewRid: 'ri.mio.main.view.dev' };
+  const catalog = { rid: set, mediaSchema: 'MULTIMODAL', pathsRequired: true, writable: true,
+    transactionPolicy: { type: 'noTransactions' }, defaultBranchName: 'main', branches: [main, dev] } as const;
+  const backing = { objectType: 'ProbeItem', property: 'media', branch: 'main', requirePath: true,
+    mediaSetRid: set, mediaSetViewRid: main.viewRid };
+  const { MediaReferenceProperties } = await import('osdk-ontologies-293');
+  const preview = { preview: true }, path = { ...preview, mediaItemPath: 'assets/写真 + file.bin' };
+  const snapshot = { mediaSetRid: set, mediaItemRid: 'ri.mio.main.media-item.snapshot', path: path.mediaItemPath,
+    mediaSetViewRids: [main.viewRid], viewRid: main.viewRid, mediaType: 'application/octet-stream',
+    bytes: new Uint8Array([1, 2]), originalFile: { mediaType: 'application/octet-stream', bytes: new Uint8Array([1, 2]) } };
+  const fixture = await mediaServer(t, directClients[0].createClient, undefined, [backing], [catalog],
+    new Map([[set + '/' + snapshot.mediaItemRid, snapshot]]));
+  const { sdk, open, token, ontology } = fixture;
+  const restart = async (write: boolean, sign = false) => {
+    await fixture.server.close();
+    fixture.server = await open('writer', write, sign);
+  };
+  const find = (extra = {}) => MediaSets.getRidByPath(sdk(), set, { ...path, ...extra });
+  const put = async (body: string, extra = {}) => (await MediaSets.upload(sdk(), set, new Blob([body]), { ...path, ...extra })).mediaItemRid;
+  const remove = (extra = {}) => MediaSets.clear(sdk(), set, { ...path, ...extra });
+  const read = async (id: string) => (await readOriginal(sdk(), set, id)).text();
+  const headers = { authorization: 'Bearer ' + token };
+  const get = (url: string) => fetch(new URL(url, fixture.server.url), { headers });
+  const route = '/api/v2/mediasets/' + set + '/items/';
+  const prop = '/api/v2/ontologies/' + ontology + '/objects/ProbeItem/property/media/media/content?preview=true';
+  const preflight = await fetch(new URL(route + 'clearAtPath', fixture.server.url), {
+    method: 'OPTIONS', headers: { origin: 'http://localhost:5173', 'access-control-request-method': 'DELETE' },
+  });
+  assert.equal(preflight.headers.get('access-control-allow-methods'), 'DELETE');
+  assert.deepEqual(await find(), { mediaItemRid: snapshot.mediaItemRid });
+  assert.equal((await get(route + snapshot.mediaItemRid + '/content')).status, 200);
+  const old = await put('one'), latest = await put('two');
+  const alternate = await put('other branch', { branchName: 'dev' });
+  assert.equal(await read(old), 'one');
+  const linked = await MediaReferenceProperties.upload(sdk(), ontology, 'ProbeItem', 'media', new Blob(['linked']), path);
+  const id = linked.reference.mediaSetViewItem.mediaItemRid;
+  const link = await fetch(new URL('/api/v2/ontologies/' + ontology + '/actions/add-picture/apply', fixture.server.url), {
+    method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
+    body: JSON.stringify({ parameters: { id: 'property', media: linked } }),
+  });
+  assert.equal(link.status, 200, await link.text());
+  assert.equal(await (await get(prop)).text(), 'linked');
+  await restart(false, true);
+  const cell = await (sdk()(fixture.type) as any).fetchOne('property');
+  const ReadToken = cell.media.getMediaReference().reference.mediaSetViewItem.token;
+  const signed = () => readOriginal(sdk(), set, id, { ReadToken });
+  assert.equal(await (await signed()).text(), 'linked');
+  await assert.rejects(remove(), { statusCode: 403 });
+  await restart(true);
+  await assert.rejects(remove({ preview: false }), { statusCode: 400 });
+  await assert.rejects(remove({ branchName: 'main', branchRid: main.rid }), { statusCode: 400 });
+  await assert.rejects(remove({ mediaItemPath: '../file' }), { statusCode: 400 });
+  await assert.rejects(remove({ branchName: 'absent' }), { statusCode: 404 });
+  await assert.rejects(remove({ transactionId: 'wrong' }), { statusCode: 400 });
+  assert.deepEqual(await find(), { mediaItemRid: id });
+  await remove({ viewRid: main.viewRid });
+  assert(fixture.log.includes('DELETE ' + route + 'clearAtPath'));
+  await restart(false, true);
+  await assert.rejects(signed(), { statusCode: 403, errorName: 'InvalidMediaItemReadToken' });
+  await restart(true);
+  assert.deepEqual(await find(), {});
+  assert.equal((await get(prop)).status, 404);
+  for (const rid of [snapshot.mediaItemRid, old, latest, id]) {
+    for (const suffix of ['', '/metadata', '/content', '/original', '/reference?preview=true']) {
+      assert.equal((await get(route + rid + suffix)).status, 404, rid + suffix);
+    }
+  }
+  assert.equal(await read(alternate), 'other branch');
+  assert.deepEqual(await find({ branchRid: dev.rid }), { mediaItemRid: alternate });
+  const again = await put('new');
+  const newest = await put('newer');
+  assert.equal(await read(again), 'new');
+  assert.deepEqual(await find(), { mediaItemRid: newest });
+  await assert.rejects(read(old), { statusCode: 404 });
+  await remove({ branchRid: main.rid });
+  await assert.rejects(read(again), { statusCode: 404 });
+  const replacement = await MediaReferenceProperties.upload(sdk(), ontology, 'ProbeItem', 'media', new Blob(['property']), path);
+  assert.equal(await read(replacement.reference.mediaSetViewItem.mediaItemRid), 'property');
+  await assert.rejects(read(id), { statusCode: 404 });
+});
+
+test('official MediaSets.clear commits in order and abort restores all previous versions', async t => {
+  const set = 'ri.mio.main.media-set.photos';
+  const fixture = await mediaServer(t, directClients[1].createClient, undefined, [], [{
+    rid: set, mediaSchema: 'MULTIMODAL', pathsRequired: true, writable: true, defaultBranchName: 'main',
+    transactionPolicy: { type: 'batchTransactions' },
+    branches: [{ name: 'main', rid: 'ri.mio.main.branch.main', viewRid: 'ri.mio.main.view.pictures' }],
+  }]);
+  const { sdk } = fixture;
+  const preview = { preview: true }, path = { ...preview, mediaItemPath: 'asset.bin' };
+  const create = () => MediaSets.create(sdk(), set, preview);
+  const write = async (transactionId: string, text: string) =>
+    (await MediaSets.upload(sdk(), set, new Blob([text]), { ...path, transactionId })).mediaItemRid;
+  const clear = (transactionId?: string) => MediaSets.clear(sdk(), set, { ...path, transactionId });
+  const find = () => MediaSets.getRidByPath(sdk(), set, path);
+  const commit = (id: string) => MediaSets.commit(sdk(), set, id, preview);
+  const read = async (id: string) => (await readOriginal(sdk(), set, id)).text();
+  const first = await create();
+  const a = await write(first, 'a'), b = await write(first, 'b');
+  await commit(first);
+  await assert.rejects(clear(), { statusCode: 400 });
+  const second = await create();
+  await clear(second);
+  assert.equal(await read(a), 'a');
+  assert.deepEqual(await find(), { mediaItemRid: b });
+  await MediaSets.abort(sdk(), set, second, preview);
+  assert.equal(await read(b), 'b');
+  await assert.rejects(clear(second), { statusCode: 404 });
+  const third = await create();
+  const c = await write(third, 'c');
+  await clear(third);
+  const d = await write(third, 'd');
+  await fixture.server.close();
+  fixture.server = await fixture.open();
+  assert.deepEqual(await find(), { mediaItemRid: b });
+  await commit(third);
+  assert.deepEqual(await find(), { mediaItemRid: d });
+  for (const rid of [a, b, c]) await assert.rejects(read(rid), { statusCode: 404 });
+  assert.equal(await read(d), 'd');
+  const last = await create();
+  await clear(last);
+  await commit(last);
+  assert.deepEqual(await find(), {});
+  await assert.rejects(read(d), { statusCode: 404 });
 });
 
 test('official MediaSets upload, commit and abort isolate branches and keep pending bytes invisible across restart', async t => {

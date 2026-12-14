@@ -1,4 +1,4 @@
-import { isMediaType, isMediaRid, mediaItemKey, referencedMediaItem, type PublicMediaItem } from './media-references.mts';
+import { isMediaType, isMediaRid, isPublicMediaReference, mediaItemKey, referencedMediaItem, type PublicMediaItem } from './media-references.mts';
 import type { EvalContext } from './query.mts';
 import { StoreError } from './store.mts';
 import { byteRange } from './byte-range.mts';
@@ -44,6 +44,7 @@ function content(item: PublicMediaItem, request: Request): Response {
 export async function readMediaProperty(
   store: EvalContext['store'], items: MediaRecords, route: RegExpExecArray, request: Request,
   uploaded?: (reference: unknown) => Promise<PublicMediaItem | undefined>,
+  visible?: (item: PublicMediaItem, view?: string) => Promise<boolean>,
 ): Promise<Response> {
   const [typeName, key, property, representation] = mediaPathSegments(route.slice(2));
   const type = store.type(typeName);
@@ -52,8 +53,11 @@ export async function readMediaProperty(
   if (!row) throw new StoreError(404, 'NOT_FOUND', 'ObjectNotFound', { objectType: type.apiName, primaryKey });
   const typeOfProperty = Object.hasOwn(type.properties, property) && type.properties[property].dataType.type;
   if (typeOfProperty !== 'mediaReference') throw new StoreError(404, 'NOT_FOUND', 'PropertyNotFound', { objectType: type.apiName, property });
-  const item = referencedMediaItem(row[property], items) ?? await uploaded?.(row[property]);
-  if (!item) throw new StoreError(404, 'NOT_FOUND', 'MediaItemNotFound');
+  const ref = row[property];
+  const snapshot = referencedMediaItem(ref, items);
+  const item = snapshot ?? await uploaded?.(ref);
+  if (!item || (snapshot && visible && isPublicMediaReference(ref)
+    && !await visible(snapshot, ref.reference.mediaSetViewItem.mediaSetViewRid))) throw new StoreError(404, 'NOT_FOUND', 'MediaItemNotFound');
   return representation === 'content' ? content(item, request) : Response.json({
     ...(item.path === undefined ? {} : { path: item.path }),
     mediaType: item.mediaType, sizeBytes: String(item.bytes.length),

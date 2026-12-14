@@ -84,7 +84,12 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
     const target = grant.reference.reference.mediaSetViewItem;
     if (target.mediaSetRid !== set || target.mediaItemRid !== id) throw invalidMediaReadToken();
     const ref = grant.reference;
-    const item = referencedMediaItem(ref, items) ?? await uploads.fromReference(ref);
+    const snapshot = referencedMediaItem(ref, items);
+    if (snapshot && !await uploads.visible(snapshot, target.mediaSetViewRid)) throw invalidMediaReadToken();
+    const item = snapshot ?? await uploads.fromReference(ref).catch(error => {
+      if (error instanceof StoreError && error.status === 404) throw invalidMediaReadToken();
+      throw error;
+    });
     if (!item || ('reader' in item && item.reader.ontologyRid !== ontologyRid)) throw invalidMediaReadToken();
     // Re-open the cell after asynchronous storage reads. A token cannot outlive
     // a link, branch, scenario, published value or its five-minute lifetime.
@@ -109,7 +114,9 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
         if (uploads.managedSet(set)) throw mediaNotFound();
         throw denied('PermissionDenied');
       }
-      return requireMediaItem(items, path);
+      const snapshot = requireMediaItem(items, path);
+      if (!await uploads.visible(snapshot)) throw mediaNotFound();
+      return snapshot;
     }
     if (!item || item.reader.ontologyRid !== ontologyRid
         || (!uploads.pendingForCaller(item) && !visibleMediaReference(store, item))) throw mediaNotFound();
@@ -117,7 +124,7 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
   }
 
   return {
-    direct, mediaItemResponse, sweep: uploads.sweep, protectChanges: uploads.protectChanges,
+    direct, visible: uploads.visible, mediaItemResponse, sweep: uploads.sweep, protectChanges: uploads.protectChanges,
     canReadProperty: scopes.has('api:ontologies-read'),
     async sign(result: unknown, branch?: string, scenarioRid?: string, options?: unknown) {
       if (options !== undefined && (!options || typeof options !== 'object' || Array.isArray(options)
@@ -147,7 +154,9 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
         for (const ref of rowMediaReferences(type, change.after)) {
           const key = mediaReferenceKey(ref);
           if (allowed.has(key)) continue;
-          if (referencedMediaItem(ref, items)) {
+          const snapshot = referencedMediaItem(ref, items);
+          if (snapshot) {
+            if (!await uploads.visible(snapshot, ref.reference.mediaSetViewItem.mediaSetViewRid)) throw mediaNotFound();
             allowed.set(key, Infinity);
             continue;
           }
@@ -182,7 +191,7 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
       const transform = mediaTransformRoute(url.pathname);
       if (!upload && !transform) return;
       const start = transform && !transform.jobId;
-      const method = managed || property || start ? 'POST' : upload ? 'PUT' : 'GET';
+      const method = managed?.[2] === 'items/clearAtPath' ? 'DELETE' : managed || property || start ? 'POST' : upload ? 'PUT' : 'GET';
       if (request.method !== method) throw new StoreError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
       const capability = request.headers.token;
       if ((upload && capability !== undefined) || Array.isArray(capability) || request.headers.readtoken !== undefined) throw denied('PermissionDenied');
@@ -200,7 +209,7 @@ export function localMedia(config: LocalMedia, store: OntologyStore, items: Medi
       };
       if (managed) {
         if (!scopes.has('api:mediasets-write')) throw denied('UploadMediaPermissionDenied');
-        const supplied = url.searchParams.get('mediaItemRid')?.toLowerCase();
+        const supplied = managed[2] === 'items' ? url.searchParams.get('mediaItemRid')?.toLowerCase() : undefined;
         if (supplied && items?.has(managed[1] + '/' + supplied)) {
           throw new StoreError(409, 'CONFLICT', 'MediaItemRidAlreadyExists', { mediaItemRid: supplied });
         }

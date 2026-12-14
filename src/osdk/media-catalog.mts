@@ -17,11 +17,11 @@ export type MediaSetEntry = {
 
 export const MEDIA_CATALOG_ROUTE = /^\/api\/v2\/mediasets\/(ri\.mio\.[a-zA-Z0-9_-]*\.media-set\.[a-zA-Z0-9_-]+)(\/items\/getRidByPath)?$/;
 
-export const MEDIA_SET_WRITE_ROUTE = /^\/api\/v2\/mediasets\/(ri\.mio\.[a-zA-Z0-9_-]*\.media-set\.[a-zA-Z0-9_-]+)\/(items|transactions)(?:\/([A-Za-z0-9_-]+)\/(commit|abort))?$/;
+export const MEDIA_SET_WRITE_ROUTE = /^\/api\/v2\/mediasets\/(ri\.mio\.[a-zA-Z0-9_-]*\.media-set\.[a-zA-Z0-9_-]+)\/(items(?:\/clearAtPath)?|transactions)(?:\/([A-Za-z0-9_-]+)\/(commit|abort))?$/;
 
 export function mediaSetWriteRoute(pathname: string) {
   const match = MEDIA_SET_WRITE_ROUTE.exec(pathname);
-  return match?.[2] === 'items' && match[3] ? null : match;
+  return match && match[2] !== 'transactions' && match[3] ? null : match;
 }
 
 export function registeredMediaSet(config: readonly MediaSetEntry[] | string | undefined, rid: string): MediaSetEntry {
@@ -75,10 +75,12 @@ export async function readMediaCatalog(route: RegExpExecArray, url: URL, config:
 // A path index is only a hint. Apply the ordinary caller-specific item read
 // and recheck the authenticated path and view before disclosing an RID.
 export async function resolveMediaPath(set: string, view: string, branch: string, path: string,
-  lookup: (set: string, view: string, branch: string, path: string) => Promise<string | undefined>,
+  lookup: (set: string, view: string, branch: string, path: string) => Promise<string | null | undefined>,
   published: () => Promise<MediaRecords>, read: (path: string[]) => Promise<PublicMediaItem>) {
   const matches = (item: PublicMediaItem) => item.mediaSetRid === set && item.mediaSetViewRids.includes(view) && item.path === path;
   const id = await lookup(set, view, branch, path);
+  // An explicit clear also masks a path in an older published CAR.
+  if (id === null) return;
   if (id) {
     try {
       const item = await read([set, id]);

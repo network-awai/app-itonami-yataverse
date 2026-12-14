@@ -794,7 +794,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     const queryCatalog = parts[0] === 'ontologies' ? queryTypeCatalogRoute(parts.slice(2), method) : undefined;
     const bulkLinks = method === 'POST' && parts.length === 5 && parts[0] === 'ontologies'
       && parts[2] === 'objects' && parts[4] === 'loadLinks';
-    const managedUpload = media && !execution && method === 'POST' && mediaSetWriteRoute(url.pathname)?.[2] === 'items';
+    const resource = media && !execution ? mediaSetWriteRoute(url.pathname)?.[2] : undefined;
+    const managedUpload = (method === 'POST' && resource === 'items') || (method === 'DELETE' && resource === 'items/clearAtPath');
     if (!managedUpload && transactionQuery && transaction?.id !== transactionQuery) {
       throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
     }
@@ -1474,7 +1475,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         const input = mediaRequest(true);
         if (media && !media.canReadProperty) throw new HttpError(403, 'PERMISSION_DENIED', 'PermissionDenied');
         if (!media && store.model.id !== options.initialGraph?.modelId) throw new HttpError(404, 'NOT_FOUND', 'MediaItemNotFound');
-        const response = await readMediaProperty(readContext().store, options.mediaItems, mediaProperty, input, media?.linked);
+        const response = await readMediaProperty(readContext().store, options.mediaItems, mediaProperty, input, media?.linked, media?.visible);
         return [response.status, response];
       }
       if (timeSeries) {
@@ -1849,7 +1850,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         const headers: Record<string, string> = {
           ...cors,
           vary: 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
-          'access-control-allow-methods': media && url.pathname === '/api/v2/mediasets/media/upload' ? 'PUT' : developer ? websiteMethod(developer.kind) : lookup ? 'GET' : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS,
+          'access-control-allow-methods': media && mediaSetWriteRoute(url.pathname)?.[2] === 'items/clearAtPath' ? 'DELETE'
+            : media && url.pathname === '/api/v2/mediasets/media/upload' ? 'PUT' : developer ? websiteMethod(developer.kind) : lookup ? 'GET' : conjure ? conjureLinksMethod(conjure) : CORS_ALLOW_METHODS,
           'access-control-allow-headers': media && url.pathname.startsWith('/api/v2/mediasets/')
             ? CORS_ALLOW_HEADERS + ', Range, If-Range, ReadToken, Token' : (options.initialGraph || media) && (MEDIA_ITEM_ROUTE.test(url.pathname) || MEDIA_PROPERTY_ROUTE.test(url.pathname))
             ? CORS_ALLOW_HEADERS + ', Range, If-Range' : CORS_ALLOW_HEADERS,

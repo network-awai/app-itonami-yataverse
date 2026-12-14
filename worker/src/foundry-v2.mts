@@ -294,7 +294,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const adminRoute = adminUser || adminMarking;
   const lms = isLmsPath(url.pathname);
   const managedMedia = mediaSetWriteRoute(url.pathname);
-  const managedUpload = managedMedia?.[2] === 'items' && request.method === 'POST';
+  const clearingMedia = managedMedia?.[2] === 'items/clearAtPath';
+  const managedUpload = (managedMedia?.[2] === 'items' && request.method === 'POST')
+    || (clearingMedia && request.method === 'DELETE');
   if (!lms && !adminRoute && !staged && ((!managedUpload && url.searchParams.has('transactionId')) || /^\/api\/v2\/ontologies\/[^/]+\/transactions(?:\/|$)/.test(url.pathname))) {
     return error(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
   }
@@ -349,7 +351,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   const cipherEncryption = matchCipherEncryption(url.pathname);
   const cipherText = cipherEncryption ?? CIPHER_TEXT_ROUTE.exec(url.pathname);
   const mediaCatalog = MEDIA_CATALOG_ROUTE.exec(url.pathname);
-  const mediaItem = mediaCatalog ? null : MEDIA_ITEM_ROUTE.exec(url.pathname);
+  const mediaItem = mediaCatalog || clearingMedia ? null : MEDIA_ITEM_ROUTE.exec(url.pathname);
   const propertyUpload = MEDIA_PROPERTY_UPLOAD_ROUTE.exec(url.pathname);
   const mediaUpload = !!managedMedia || !!propertyUpload || url.pathname === MEDIA_UPLOAD_ROUTE;
   const mediaTransform = mediaTransformRoute(url.pathname);
@@ -391,7 +393,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     return error(404, 'NOT_FOUND', 'EndpointNotFound');
   }
   const method = historyRoute || cipherEncryption || lms || datasetSchemaBatch || selectiveMetadata || batchLinks || objectBatch || sqlExecute || sqlExecuteOntology || sqlCancel || streamTimeSeries || loadOperation || createTemporary || createScenario || rebaseScenario || attachmentUpload || startTransform || query || streamingQuery || functionExecution || action ? 'POST' : 'GET';
-  const methods = developer ? [websiteMethod(developer.kind)] : studio ? [studio.method] : mediaUpload ? [propertyUpload || managedMedia ? 'POST' : 'PUT'] : publicationRoute ? ['GET', 'PUT']
+  const methods = developer ? [websiteMethod(developer.kind)] : studio ? [studio.method] : mediaUpload ? [clearingMedia ? 'DELETE' : propertyUpload || managedMedia ? 'POST' : 'PUT'] : publicationRoute ? ['GET', 'PUT']
     : datasetSchemaPut ? ['PUT']
     : datasetClose || datasetUpload ? ['POST']
     : datasetFiles?.[2] && !datasetFiles[3] ? ['GET', 'DELETE']
@@ -789,7 +791,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         if (limit) throw new StoreError(limit[0], limit[0] === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', 'MediaUploadLimited');
       };
       if (managedMedia) {
-        const supplied = url.searchParams.get('mediaItemRid')?.toLowerCase();
+        const supplied = managedMedia[2] === 'items' ? url.searchParams.get('mediaItemRid')?.toLowerCase() : undefined;
         if (supplied) {
           const snapshot = await loadApprovedCar(approvedSnapshot(env), loadSnapshot);
           if (snapshot.mediaItems?.has(managedMedia[1] + '/' + supplied)) {
@@ -812,7 +814,8 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
   }
   const uploadedMedia = (reference: unknown) => isPublicMediaReference(reference) ? mediaUploads.fromReference(reference) : undefined;
   const canUseMedia = async (store, items, reference: PublicMediaReference) => {
-    if (referencedMediaItem(reference, items)) return true;
+    const snapshotItem = referencedMediaItem(reference, items);
+    if (snapshotItem) return mediaUploads.visible(snapshotItem, reference.reference.mediaSetViewItem.mediaSetViewRid);
     const item = await mediaUploads.fromReference(reference);
     return Boolean(item && (mediaUploads.pendingForCaller(item) || visibleMediaReference(store, item)));
   };
@@ -1170,7 +1173,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
             || !isPublicMediaReference(reference) || mediaReferenceKey(reference) !== mediaReferenceKey(grant.reference)) {
           throw invalidMediaReadToken();
         }
-        const item = referencedMediaItem(reference, scope.snapshot.mediaItems) ?? await uploadedMedia(reference);
+        const snapshotItem = referencedMediaItem(reference, scope.snapshot.mediaItems);
+        if (snapshotItem && !await mediaUploads.visible(snapshotItem, itemRef.mediaSetViewRid)) throw invalidMediaReadToken();
+        const item = snapshotItem ?? await uploadedMedia(reference);
         if (!item) throw invalidMediaReadToken();
         return { ...item, viewRid: itemRef.mediaSetViewRid };
       } catch (failure) {
@@ -1181,7 +1186,9 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
     const item = await mediaUploads.get(set, id);
     if (!item && set !== mediaUploads.mediaSetRid) {
       const snapshot = await loadApprovedCar(approvedSnapshot(env), loadSnapshot);
-      return requireMediaItem(snapshot.mediaItems, path);
+      const stored = requireMediaItem(snapshot.mediaItems, path);
+      if (!await mediaUploads.visible(stored)) throw mediaNotFound();
+      return stored;
     }
     if (!item) throw mediaNotFound();
     if (!mediaUploads.pendingForCaller(item)) {
@@ -1229,7 +1236,7 @@ async function serveFoundryOntologies(request, url, env, readCapped, readSnapsho
         ? await publishedCarScope(env, branch, loadSnapshot, ontology)
         : await scopedScenario(scenarioRid, branch, env, subjectScenarios(), loadSnapshot);
       const { context: { store } } = carView(ontology, scope);
-      return await readMediaProperty(store, scope.snapshot.mediaItems, mediaProperty!, request, async reference => uploadedMedia(reference));
+      return await readMediaProperty(store, scope.snapshot.mediaItems, mediaProperty!, request, async reference => uploadedMedia(reference), mediaUploads.visible);
     } catch (failure) {
       if (failure instanceof StoreError) return error(failure.status, failure.errorCode, failure.errorName, {}, failure.parameters);
       throw failure;

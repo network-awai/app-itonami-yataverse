@@ -8195,6 +8195,40 @@ test('official OSDK uploads Media Set bytes through Actions and keeps committed 
     await missing(discarded.mediaItemRid);
     assert.deepEqual(await find(), { mediaItemRid: pendingFile.mediaItemRid });
   });
+  await t.test('official MediaSets.clear masks prior Worker versions at commit and keeps other paths', async () => {
+    const clear = (transactionId: string, client = batchClient()) =>
+      MediaSets.clear(client, batchSet, { ...pendingPath, transactionId });
+    const find = (options = {}) => MediaSets.getRidByPath(batchClient(), batchSet, { ...pendingPath, ...options });
+    const create = () => MediaSets.create(batchClient(), batchSet, batchPreview);
+    const commit = (tx: string) => MediaSets.commit(batchClient(), batchSet, tx, batchPreview);
+    const read = (id: string) => readOriginal(batchClient(), batchSet, id);
+    const tx = await create();
+    await assert.rejects(clear(tx, sdk(reader)), { statusCode: 403 });
+    await assert.rejects(clear(tx, sdk(await issue('writer', 'other-app', permission))), { statusCode: 404 });
+    await clear(tx);
+    assert.deepEqual(await find(), { mediaItemRid: pendingFile.mediaItemRid });
+    await MediaSets.abort(batchClient(), batchSet, tx, batchPreview);
+    assert.equal((await read(pendingFile.mediaItemRid)).status, 200);
+    const next = await create();
+    const old = await MediaSets.upload(batchClient(), batchSet, new Blob([bytes]), { ...pendingPath, transactionId: next });
+    await clear(next);
+    await commit(next);
+    assert.deepEqual(await find(), {});
+    for (const id of [pendingFile.mediaItemRid, old.mediaItemRid]) {
+      await assert.rejects(read(id), { statusCode: 404 });
+      await assert.rejects(MediaSets.reference(batchClient(), batchSet, id, batchPreview), { statusCode: 404 });
+    }
+    const replacement = await create();
+    await clear(replacement);
+    const newFile = await MediaSets.upload(batchClient(), batchSet, new Blob([bytes]), {
+      ...pendingPath, transactionId: replacement,
+    });
+    await commit(replacement);
+    assert.deepEqual(await find(), { mediaItemRid: newFile.mediaItemRid });
+    assert.deepEqual(new Uint8Array(await (await read(newFile.mediaItemRid)).arrayBuffer()), bytes);
+    await assert.rejects(read(pendingFile.mediaItemRid), { statusCode: 404 });
+    assert.ok((await find({ mediaItemPath: 'private/more.png' })).mediaItemRid);
+  });
   await t.test('official MediaSets catalog reads recover authorized Worker paths and references after restart', async () => {
     const set = 'ri.mio.main.media-set.pictures';
     const file = (await sdk(reader)(type).fetchOne('property-upload')).media.getMediaReference();

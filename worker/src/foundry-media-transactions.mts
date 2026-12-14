@@ -1,14 +1,19 @@
+import type { PublicMediaItem } from '../../src/osdk/media-references.mts';
 import { StoreError } from '../../src/osdk/store.mts';
 import { registeredMediaSet, type MediaSetEntry } from '../../src/osdk/media-catalog.mts';
 import { sealedR2 } from './foundry-r2-envelope.mts';
 
 type Principal = { subject: string; clientId?: string; ontologyRid: string };
 type Branch = MediaSetEntry['branches'][number];
-type Entry = { id: string; address?: string };
-type Batch = { tx: string; owner: Principal; branch: string; view: string; branchRid: string; pending: Entry[]; aborting: boolean };
+type Entry = { id: string; address?: string; slot?: string };
+type Clear = { clear: true; address: string; slot: string };
+type Batch = { tx: string; owner: Principal; branch: string; view: string; branchRid: string; pending: (Entry | Clear)[]; aborting: boolean };
 type Manifest = {
   revision?: string; set: string; ontology: string; batches: Batch[];
   published: Record<string, string>; paths: Record<string, string>;
+  // Only IDs published after the last clear can be read at the path.
+  // Missing in pre-clear manifests. Never store the plaintext path.
+  cleared?: Record<string, Record<string, true>>;
 };
 type Route = RegExpExecArray;
 type Charge = (size: number) => Promise<void>;
@@ -17,6 +22,7 @@ export type SetStorage = {
   stage: (set: MediaSetEntry, branch: Branch, request: Request, read: Read, charge: Charge, path: string | null,
     supplied: string | null, tx: string | undefined) => Promise<string>;
   discard: (set: string, id: string, tx?: string) => Promise<void>;
+  validPath: (path: string | null) => boolean;
   address: (set: string, view: string, branch: string, path: string) => Promise<string>;
 };
 
@@ -61,7 +67,7 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
         value.revision = revision;
         // Leave room for all pending entries to expand into published
         // pointers and for the abort marker even when the set is full.
-        const growth = value.batches.reduce((bytes, batch) => bytes + 256 * batch.pending.length, 0);
+        const growth = value.batches.reduce((bytes, batch) => bytes + 512 * batch.pending.length, 0);
         if (new TextEncoder().encode(JSON.stringify(value)).length + growth > 4 * 1024 * 1024) {
           throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'MediaSetManifestTooLarge');
         }
@@ -90,22 +96,55 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
       b.rid === batch.branchRid && b.name === batch.branch && b.viewRid === batch.view)))) throw missing();
     return batch;
   }
-  function publish(state: Manifest, entry: Entry, view: string) {
-    state.published[entry.id] = view;
-    if (entry.address) state.paths[entry.address] = entry.id;
+  // A view is unique within a catalog set. Bind deletion to that view
+  // even if the display name of its branch later changes.
+  const slotFor = (set: string, view: string, path: string) => storage.address(set, view, '', path);
+
+  function index(state: Manifest, address: string, slot: string | undefined, id: string) {
+    state.paths[address] = id;
+    if (slot && state.cleared?.[slot]) state.cleared[slot][id] = true;
   }
-  async function indexProperty(set: string, branch: string, view: string, address: string, id: string, uncertain: () => void) {
+  function publish(state: Manifest, entry: Entry | Clear, view: string) {
+    if ('clear' in entry) {
+      (state.cleared ??= {})[entry.slot] = {};
+      delete state.paths[entry.address];
+      return;
+    }
+    state.published[entry.id] = view;
+    if (entry.address) index(state, entry.address, entry.slot, entry.id);
+  }
+  async function visible(item: Pick<PublicMediaItem, 'mediaSetRid' | 'mediaItemRid' | 'path' | 'mediaSetViewRids'>, view?: string) {
+    const { mediaSetRid: set, mediaItemRid: id, path } = item;
+    if (!path) return true;
+    if (!bucket || key === undefined) {
+      if (writable(set)) throw unavailable();
+      return true;
+    }
+    const cleared = (await (await open(set)).load())?.value.cleared;
+    if (!cleared) return true;
+    // A bare RID must not bypass a clear through a second representation.
+    for (const rid of view ? [view] : item.mediaSetViewRids) {
+      const allowed = cleared[await slotFor(set, rid, path)];
+      if (allowed && !Object.hasOwn(allowed, id)) return false;
+    }
+    return true;
+  }
+  async function indexProperty(set: string, branch: string, view: string, address: string, path: string, id: string, uncertain: () => void) {
     const target = writable(set);
     if (!target) return false;
     if (!target.branches.some(b => b.name === branch && b.viewRid === view)) throw unavailable();
     const manifest = await open(set);
-    await manifest.change(state => { state.paths[address] = id; }, state => state.paths[address] === id, uncertain);
+    const slot = await slotFor(set, view, path);
+    await manifest.change(state => index(state, address, slot, id), state => state.paths[address] === id, uncertain);
     return true;
   }
-  async function lookup(set: string, address: string) {
-    if (!writable(set)) return;
-    const paths = (await (await open(set)).load())?.value.paths;
-    return paths && Object.hasOwn(paths, address) ? paths[address] : undefined;
+  async function lookup(set: string, view: string, address: string, path: string) {
+    const value = (await (await open(set)).load())?.value;
+    if (!value) return;
+    const id = value.paths[address];
+    const allowed = value.cleared?.[await slotFor(set, view, path)];
+    if (allowed && (!id || !Object.hasOwn(allowed, id))) return null;
+    return id;
   }
   async function published(set: string, branch: string, view: string, id: string) {
     if (!writable(set)?.branches.some(b => b.name === branch && b.viewRid === view)) return false;
@@ -114,10 +153,12 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
 
   async function write(route: Route, url: URL, request: Request, read: Read, charge: Charge) {
     const [, rid, resource, tx, close] = route;
+    const clear = resource === 'items/clearAtPath';
     const upload = resource === 'items';
     const params = url.searchParams;
     const allowed = ['preview', 'sdkPackageRid', 'sdkVersion', ...(close ? [] : ['branchName']),
-      ...(upload ? ['mediaItemPath', 'branchRid', 'viewRid', 'transactionId', 'mediaItemRid'] : [])];
+      ...(upload || clear ? ['mediaItemPath', 'branchRid', 'viewRid', 'transactionId'] : []),
+      ...(upload ? ['mediaItemRid'] : [])];
     for (const [name, value] of params) {
       if (!allowed.includes(name) || !value || params.getAll(name).length !== 1) {
         throw bad('UnsupportedQueryParameter', { parameter: name });
@@ -142,7 +183,7 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
         await manifest.change(state => { batchFor(state, tx, set, true).aborting = true; },
           state => state.batches.some(b => b.tx === tx && b.aborting));
         const batch = batchFor((await manifest.load())?.value, tx, set, true);
-        for (const entry of batch.pending) await storage.discard(rid, entry.id, tx);
+        for (const entry of batch.pending) if ('id' in entry) await storage.discard(rid, entry.id, tx);
         await manifest.change(state => {
           if (!batchFor(state, tx, set, true).aborting) throw missing();
           state.batches = state.batches.filter(b => b.tx !== tx);
@@ -157,7 +198,7 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
       : params.has('viewRid') ? b.viewRid === params.get('viewRid')
       : b.name === (params.get('branchName') ?? set.defaultBranchName));
     if (!branch) throw new StoreError(404, 'NOT_FOUND', 'MediaSetBranchNotFound');
-    if (!upload) {
+    if (!upload && !clear) {
       if (!batchMode) throw bad('MediaSetTransactionsNotSupported');
       const created = crypto.randomUUID();
       await manifest.change(state => {
@@ -179,15 +220,26 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
     };
     if (transaction) requireBatch((await manifest.load())?.value);
     const path = params.get('mediaItemPath');
-    if (!path && set.pathsRequired) throw bad('MissingMediaItemPath', { mediaSetRid: rid });
+    if (!path && (set.pathsRequired || clear)) throw bad('MissingMediaItemPath', { mediaSetRid: rid });
+    if (path && !storage.validPath(path)) throw bad('InvalidMediaItemPath');
     const address = path ? await storage.address(rid, branch.viewRid, branch.name, path) : undefined;
+    const slot = path ? await slotFor(rid, branch.viewRid, path) : undefined;
+    if (clear) {
+      if (!address || !slot) throw bad('InvalidMediaItemPath');
+      const entry: Clear = { clear: true, address, slot };
+      await manifest.change(state => {
+        if (transaction) requireBatch(state).pending.push(entry);
+        else publish(state, entry, branch.viewRid);
+      });
+      return new Response(null, { status: 204 });
+    }
     const id = await storage.stage(set, branch, request, read, charge, path, params.get('mediaItemRid'), transaction);
     let uncertain = false;
     try {
       await manifest.change(state => {
-        if (transaction) requireBatch(state).pending.push({ address, id });
-        else publish(state, { address, id }, branch.viewRid);
-      }, state => Boolean(state.published[id] || state.batches.some(b => b.pending.some(e => e.id === id))),
+        if (transaction) requireBatch(state).pending.push({ address, slot, id });
+        else publish(state, { address, slot, id }, branch.viewRid);
+      }, state => Boolean(state.published[id] || state.batches.some(b => b.pending.some(e => 'id' in e && e.id === id))),
         () => { uncertain = true; });
     } catch (error) {
       // A commit or abort may have raced with the upload. Do not erase a
@@ -199,5 +251,5 @@ export function mediaSetTransactions(bucket: Parameters<typeof sealedR2>[0], key
     }
     return Response.json({ mediaItemRid: id, mediaSetViewRid: branch.viewRid });
   }
-  return { lookup, published, indexProperty, write, writable };
+  return { lookup, published, visible, indexProperty, write, writable };
 }
