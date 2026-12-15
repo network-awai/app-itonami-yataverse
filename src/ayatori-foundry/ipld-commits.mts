@@ -1007,45 +1007,194 @@ export function createInMemoryIpldBlockStore(): InMemoryIpldBlockStore {
   return new InMemoryIpldBlockStore();
 }
 
-export interface R2BlockObject {
-  arrayBuffer(): Promise<ArrayBuffer>;
+// ── Backblaze B2 S3-Compatible Object Store Port ─────────────────────────────
+
+export interface B2S3GetObjectResult {
+  readonly status: number;
+  readonly etag: string | null;
+  readonly bytes: Uint8Array;
 }
 
-export interface R2BlockBucket {
-  get(key: string): Promise<R2BlockObject | null>;
-  put(
+export interface B2S3HeadObjectResult {
+  readonly status: number;
+  readonly etag: string | null;
+}
+
+export interface B2S3PutObjectOptions {
+  readonly contentType?: string;
+  readonly ifNoneMatch?: string;
+  readonly ifMatch?: string;
+}
+
+export interface B2S3PutObjectResult {
+  readonly status: number;
+  readonly etag: string | null;
+}
+
+/**
+ * Runtime-neutral Backblaze B2 S3-compatible object store port (`GetObject`,
+ * `HeadObject`, `PutObject` with HTTP conditional headers `If-None-Match` / `If-Match`).
+ *
+ * Strictly zero `node:*` imports; implementations wire either Yataverse's SigV4
+ * Backblaze B2 client (`B2_ENDPOINT` / `B2_BUCKET` / `B2_KEY_ID` / `B2_APP_KEY` /
+ * `B2_PREFIX`) or an in-memory B2 test harness (`createInMemoryB2ObjectStore`).
+ */
+export interface B2S3ObjectStore {
+  getObject(key: string): Promise<B2S3GetObjectResult>;
+  putObject(
     key: string,
-    value: ArrayBuffer | Uint8Array,
-    options?: { readonly httpMetadata?: { readonly contentType?: string } },
-  ): Promise<unknown>;
-  head?(key: string): Promise<unknown | null>;
+    body: Uint8Array,
+    options?: B2S3PutObjectOptions,
+  ): Promise<B2S3PutObjectResult>;
+  headObject?(key: string): Promise<B2S3HeadObjectResult>;
 }
 
-export interface R2IpldBlockStoreOptions {
+export interface InMemoryB2ObjectStore extends B2S3ObjectStore {
+  readonly objects: Map<string, Uint8Array>;
+  readonly etags: Map<string, string>;
+  readonly stats: {
+    gets: number;
+    heads: number;
+    puts: number;
+    conditionalPuts: number;
+    preconditionFailures: number;
+  };
+}
+
+/**
+ * Zero-egress atomic in-memory Backblaze B2 S3 mock enforcing `If-None-Match` /
+ * `If-Match` preconditions (`412 Precondition Failed`) and strong ETags.
+ */
+export function createInMemoryB2ObjectStore(): InMemoryB2ObjectStore {
+  const objects = new Map<string, Uint8Array>();
+  const etags = new Map<string, string>();
+  const stats = { gets: 0, heads: 0, puts: 0, conditionalPuts: 0, preconditionFailures: 0 };
+  let seq = 0;
+
+  const currentEtag = (key: string, bytes: Uint8Array): string => {
+    let tag = etags.get(key);
+    if (!tag) {
+      tag = `"b2-init-${bytesToHex(sha256Bytes(bytes)).slice(0, 16)}"`;
+      etags.set(key, tag);
+    }
+    return tag;
+  };
+
+  return {
+    objects,
+    etags,
+    stats,
+    async getObject(key: string): Promise<B2S3GetObjectResult> {
+      await Promise.resolve();
+      stats.gets += 1;
+      const bytes = objects.get(key);
+      if (!bytes) return { status: 404, etag: null, bytes: new Uint8Array(0) };
+      return { status: 200, etag: currentEtag(key, bytes), bytes: bytes.slice() };
+    },
+    async headObject(key: string): Promise<B2S3HeadObjectResult> {
+      await Promise.resolve();
+      stats.heads += 1;
+      const bytes = objects.get(key);
+      if (!bytes) return { status: 404, etag: null };
+      return { status: 200, etag: currentEtag(key, bytes) };
+    },
+    async putObject(
+      key: string,
+      body: Uint8Array,
+      options?: B2S3PutObjectOptions,
+    ): Promise<B2S3PutObjectResult> {
+      await Promise.resolve();
+      stats.puts += 1;
+      const existing = objects.get(key);
+      const ifNoneMatch = options?.ifNoneMatch;
+      const ifMatch = options?.ifMatch;
+
+      if (ifNoneMatch !== undefined || ifMatch !== undefined) {
+        stats.conditionalPuts += 1;
+        if (ifNoneMatch === '*' && existing !== undefined) {
+          stats.preconditionFailures += 1;
+          return { status: 412, etag: null };
+        }
+        if (
+          ifNoneMatch !== undefined &&
+          ifNoneMatch !== '*' &&
+          existing !== undefined &&
+          currentEtag(key, existing) === ifNoneMatch
+        ) {
+          stats.preconditionFailures += 1;
+          return { status: 412, etag: null };
+        }
+        if (ifMatch !== undefined && (existing === undefined || currentEtag(key, existing) !== ifMatch)) {
+          stats.preconditionFailures += 1;
+          return { status: 412, etag: null };
+        }
+      }
+
+      const copy = body.slice();
+      seq += 1;
+      const etag = `"b2-etag-${seq}-${bytesToHex(sha256Bytes(copy)).slice(0, 16)}"`;
+      objects.set(key, copy);
+      etags.set(key, etag);
+      return { status: 200, etag };
+    },
+  };
+}
+
+export interface B2IpldBlockStoreOptions {
   readonly keyPrefix?: string;
 }
 
-/** Content-addressed R2 IPLD block store (always wrapped with fail-closed `verifyBlock`). */
-export function createR2IpldBlockStore(
-  bucket: R2BlockBucket,
-  options: R2IpldBlockStoreOptions = {},
+/** Content-addressed Backblaze B2 IPLD block store (always wrapped with fail-closed `verifyBlock`). */
+export function createB2IpldBlockStore(
+  store: B2S3ObjectStore,
+  options: B2IpldBlockStoreOptions = {},
 ): IpldBlockStore {
   const prefix = options.keyPrefix ?? 'ayatori-foundry/blocks/';
   const keyFor = (cid: string) => `${prefix}${cid}`;
   return createVerifiedBlockStore({
     async put(cid: string, bytes: Uint8Array): Promise<void> {
-      await bucket.put(keyFor(cid), bytes, {
-        httpMetadata: { contentType: 'application/vnd.ipld.dag-cbor' },
+      const res = await store.putObject(keyFor(cid), bytes, {
+        contentType: 'application/vnd.ipld.dag-cbor',
       });
+      if (res.status < 200 || res.status >= 300) {
+        throw new SnapshotV2Error(
+          ':ayatori.foundry/b2-store-error',
+          `Backblaze B2 PutObject failed for IPLD block ${cid} with status ${res.status}`,
+        );
+      }
     },
     async get(cid: string): Promise<Uint8Array | null> {
-      const obj = await bucket.get(keyFor(cid));
-      if (!obj) return null;
-      return new Uint8Array(await obj.arrayBuffer());
+      const res = await store.getObject(keyFor(cid));
+      if (res.status === 404) return null;
+      if (res.status < 200 || res.status >= 300) {
+        throw new SnapshotV2Error(
+          ':ayatori.foundry/b2-store-error',
+          `Backblaze B2 GetObject failed for IPLD block ${cid} with status ${res.status}`,
+        );
+      }
+      return res.bytes;
     },
     async has(cid: string): Promise<boolean> {
-      if (bucket.head) return (await bucket.head(keyFor(cid))) !== null;
-      return (await bucket.get(keyFor(cid))) !== null;
+      if (store.headObject) {
+        const res = await store.headObject(keyFor(cid));
+        if (res.status === 404) return false;
+        if (res.status < 200 || res.status >= 300) {
+          throw new SnapshotV2Error(
+            ':ayatori.foundry/b2-store-error',
+            `Backblaze B2 HeadObject failed for IPLD block ${cid} with status ${res.status}`,
+          );
+        }
+        return true;
+      }
+      const res = await store.getObject(keyFor(cid));
+      if (res.status === 404) return false;
+      if (res.status < 200 || res.status >= 300) {
+        throw new SnapshotV2Error(
+          ':ayatori.foundry/b2-store-error',
+          `Backblaze B2 GetObject failed for IPLD block ${cid} with status ${res.status}`,
+        );
+      }
+      return true;
     },
   });
 }
@@ -1158,7 +1307,7 @@ export type HeadCasCompareAndSetResult =
   | { readonly ok: false; readonly current: HeadCasRecord | null };
 
 export interface AyatoriHeadCasPort {
-  readonly backendId: StorageBackendId | 'inga-quorum-cas' | 'memory-cas';
+  readonly backendId: StorageBackendId | 'b2-conditional-cas' | 'inga-quorum-cas' | 'memory-cas';
   readonly capability: HeadCasCapability;
   readonly storageProfile?: StorageBackendProfile;
   get(scopeKey: string): Promise<HeadCasRecord | null>;
@@ -1172,9 +1321,9 @@ export interface AyatoriHeadCasPort {
 
 /**
  * Fail-closed capability guard enforcing ADR-0031 / tier-router separation:
- * accepts only `:conditional-cas` backends (Inga 2f+1 quorum CAS, Cloudflare R2
- * conditional ETag CAS, or local/in-memory atomic CAS) and refuses
- * `:immutable-range-only` stores (such as Backblaze B2) with
+ * accepts only `:conditional-cas` backends (Backblaze B2 conditional S3 ETag CAS,
+ * Inga 2f+1 quorum CAS, or local/in-memory atomic CAS) and refuses
+ * `:immutable-range-only` stores (such as immutable CARv2 range archives) with
  * `:ayatori.foundry/head-cas-unsupported`.
  */
 export function assertAyatoriHeadCasCapable(
@@ -1231,7 +1380,7 @@ export function assertAyatoriHeadCasCapable(
   }
 }
 
-/** Create a sentinel `:immutable-range-only` port descriptor (e.g. for Backblaze B2) that fails closed on CAS use. */
+/** Create a sentinel `:immutable-range-only` port descriptor that fails closed on mutable CAS use. */
 export function createImmutableRangeOnlyHeadCasRefusal(
   backendId: StorageBackendId = 'b2-immutable-range',
 ): AyatoriHeadCasPort {
@@ -1239,7 +1388,7 @@ export function createImmutableRangeOnlyHeadCasRefusal(
   const fail = (): never => {
     throw new SnapshotV2Error(
       ':ayatori.foundry/head-cas-unsupported',
-      `backend "${profile.id}" is :immutable-range-only (B2 returns 501 NotImplemented on conditional writes); use R2 or Inga HeadCAS`,
+      `backend "${profile.id}" is :immutable-range-only; mutable heads require B2 conditional HeadCAS (createB2HeadCas) or Inga HeadCAS`,
     );
   };
   return {
@@ -1300,48 +1449,39 @@ export function createInMemoryHeadCas(): AyatoriHeadCasPort {
   };
 }
 
-// ── Adapter 2: Cloudflare R2 Conditional ETag HeadCAS ────────────────────────
+// ── Adapter 2: Backblaze B2 S3-Compatible Conditional ETag HeadCAS ───────────
 
-export interface R2HeadObject {
-  readonly etag: string;
-  text(): Promise<string>;
-}
-
-export interface R2ConditionalPutOptions {
-  readonly onlyIf?: {
-    readonly etagMatches?: string;
-    readonly etagDoesNotMatch?: string;
-  };
-  readonly httpMetadata?: {
-    readonly contentType?: string;
-  };
-}
-
-export interface R2ConditionalBucket {
-  get(key: string): Promise<R2HeadObject | null>;
-  put(
-    key: string,
-    value: string | ArrayBuffer | Uint8Array,
-    options?: R2ConditionalPutOptions,
-  ): Promise<{ readonly etag: string } | null>;
-}
-
-export interface R2HeadCasOptions {
+export interface B2HeadCasOptions {
   readonly keyPrefix?: string;
 }
 
-function parseR2HeadPayload(scopeKey: string, text: string, etag: string): HeadCasRecord {
+const HEAD_TEXT_ENCODER = new TextEncoder();
+const HEAD_TEXT_DECODER = new TextDecoder();
+
+export function b2HeadScopeKeyPath(scopeKey: string, keyPrefix = 'ayatori-foundry/heads/'): string {
+  const digest = bytesToHex(sha256Bytes(HEAD_TEXT_ENCODER.encode(scopeKey)));
+  return `${keyPrefix}${digest}.json`;
+}
+
+function parseB2HeadPayload(scopeKey: string, bytes: Uint8Array, etag: string): HeadCasRecord {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(HEAD_TEXT_DECODER.decode(bytes));
   } catch {
-    throw new SnapshotV2Error(':ayatori.foundry/invalid-head-pointer', `corrupt R2 head pointer JSON for ${scopeKey}`);
+    throw new SnapshotV2Error(':ayatori.foundry/invalid-head-pointer', `corrupt B2 head pointer JSON for ${scopeKey}`);
   }
-  const obj = expectObject(parsed, 'R2 head pointer');
+  const obj = expectObject(parsed, 'B2 head pointer');
   if (obj.schema !== FOUNDRY_HEAD_POINTER_SCHEMA) {
     throw new SnapshotV2Error(
       ':ayatori.foundry/invalid-head-pointer',
-      `unexpected R2 head pointer schema: ${String(obj.schema)}`,
+      `unexpected B2 head pointer schema: ${String(obj.schema)}`,
+    );
+  }
+  const storedScopeKey = expectString(obj.scopeKey, 'scopeKey');
+  if (storedScopeKey !== scopeKey) {
+    throw new SnapshotV2Error(
+      ':ayatori.foundry/invalid-head-pointer',
+      `B2 head pointer scope mismatch: expected ${scopeKey}, got ${storedScopeKey}`,
     );
   }
   const headCid = expectString(obj.headCid, 'headCid');
@@ -1353,24 +1493,43 @@ function parseR2HeadPayload(scopeKey: string, text: string, etag: string): HeadC
   return { scopeKey, headCid, version, etag };
 }
 
-export function createR2HeadCas(
-  bucket: R2ConditionalBucket,
-  options: R2HeadCasOptions = {},
+/**
+ * Atomic HeadCAS adapter over Backblaze B2 S3-compatible `GetObject` / `PutObject`
+ * using HTTP `If-None-Match: "*"` (initial create) and `If-Match: <etag>` (updates).
+ *
+ * - HTTP `412 Precondition Failed` / `409 Conflict` returns `{ ok: false, current }`
+ *   so coordinators can retry or surface `conflict`.
+ * - HTTP `501 NotImplemented` fails closed with `:ayatori.foundry/head-cas-unsupported`
+ *   (never silently falling back to non-atomic overwrites).
+ */
+export function createB2HeadCas(
+  store: B2S3ObjectStore,
+  options: B2HeadCasOptions = {},
 ): AyatoriHeadCasPort {
   const prefix = options.keyPrefix ?? 'ayatori-foundry/heads/';
-  const keyFor = (scopeKey: string) => `${prefix}${encodeURIComponent(scopeKey)}`;
+  const keyFor = (scopeKey: string) => b2HeadScopeKeyPath(scopeKey, prefix);
 
   const readRecord = async (scopeKey: string): Promise<HeadCasRecord | null> => {
-    const obj = await bucket.get(keyFor(scopeKey));
-    if (!obj) return null;
-    const text = await obj.text();
-    return parseR2HeadPayload(scopeKey, text, obj.etag);
+    const res = await store.getObject(keyFor(scopeKey));
+    if (res.status === 404) return null;
+    if (res.status < 200 || res.status >= 300) {
+      throw new SnapshotV2Error(
+        ':ayatori.foundry/b2-store-error',
+        `Backblaze B2 GetObject failed for head ${scopeKey} with status ${res.status}`,
+      );
+    }
+    if (!res.etag) {
+      throw new SnapshotV2Error(
+        ':ayatori.foundry/invalid-head-pointer',
+        `Backblaze B2 head pointer for ${scopeKey} is missing an ETag header`,
+      );
+    }
+    return parseB2HeadPayload(scopeKey, res.bytes, res.etag);
   };
 
   return {
-    backendId: 'r2-conditional-cas',
+    backendId: 'b2-conditional-cas',
     capability: ':conditional-cas',
-    storageProfile: STORAGE_BACKEND_PROFILES['r2-conditional-cas'],
 
     get: readRecord,
 
@@ -1386,22 +1545,43 @@ export function createR2HeadCas(
 
       if (expectedHeadCid === null) {
         const nextVersion = 1;
-        const payload = JSON.stringify({
-          schema: FOUNDRY_HEAD_POINTER_SCHEMA,
-          scopeKey,
-          headCid: nextHeadCid,
-          version: nextVersion,
+        const payloadBytes = HEAD_TEXT_ENCODER.encode(
+          JSON.stringify({
+            schema: FOUNDRY_HEAD_POINTER_SCHEMA,
+            scopeKey,
+            headCid: nextHeadCid,
+            version: nextVersion,
+          }),
+        );
+        const putResult = await store.putObject(key, payloadBytes, {
+          contentType: 'application/json',
+          ifNoneMatch: '*',
         });
-        const putResult = await bucket.put(key, payload, {
-          onlyIf: { etagDoesNotMatch: '*' },
-          httpMetadata: { contentType: 'application/json' },
-        });
-        if (!putResult) {
+        if (putResult.status === 412 || putResult.status === 409) {
           return { ok: false, current: await readRecord(scopeKey) };
+        }
+        if (putResult.status === 501) {
+          throw new SnapshotV2Error(
+            ':ayatori.foundry/head-cas-unsupported',
+            'Backblaze B2 endpoint returned 501 NotImplemented for conditional If-None-Match HeadCAS write',
+          );
+        }
+        if (putResult.status < 200 || putResult.status >= 300) {
+          throw new SnapshotV2Error(
+            ':ayatori.foundry/b2-store-error',
+            `Backblaze B2 conditional PutObject (If-None-Match: *) failed with status ${putResult.status}`,
+          );
+        }
+        const etag = putResult.etag ?? (await readRecord(scopeKey))?.etag;
+        if (!etag) {
+          throw new SnapshotV2Error(
+            ':ayatori.foundry/invalid-head-pointer',
+            `Backblaze B2 PutObject for ${scopeKey} returned no ETag`,
+          );
         }
         return {
           ok: true,
-          record: { scopeKey, headCid: nextHeadCid, version: nextVersion, etag: putResult.etag },
+          record: { scopeKey, headCid: nextHeadCid, version: nextVersion, etag },
         };
       }
 
@@ -1415,22 +1595,43 @@ export function createR2HeadCas(
       }
 
       const nextVersion = baseline.version + 1;
-      const payload = JSON.stringify({
-        schema: FOUNDRY_HEAD_POINTER_SCHEMA,
-        scopeKey,
-        headCid: nextHeadCid,
-        version: nextVersion,
+      const payloadBytes = HEAD_TEXT_ENCODER.encode(
+        JSON.stringify({
+          schema: FOUNDRY_HEAD_POINTER_SCHEMA,
+          scopeKey,
+          headCid: nextHeadCid,
+          version: nextVersion,
+        }),
+      );
+      const putResult = await store.putObject(key, payloadBytes, {
+        contentType: 'application/json',
+        ifMatch: baseline.etag,
       });
-      const putResult = await bucket.put(key, payload, {
-        onlyIf: { etagMatches: baseline.etag },
-        httpMetadata: { contentType: 'application/json' },
-      });
-      if (!putResult) {
+      if (putResult.status === 412 || putResult.status === 409) {
         return { ok: false, current: await readRecord(scopeKey) };
+      }
+      if (putResult.status === 501) {
+        throw new SnapshotV2Error(
+          ':ayatori.foundry/head-cas-unsupported',
+          'Backblaze B2 endpoint returned 501 NotImplemented for conditional If-Match HeadCAS write',
+        );
+      }
+      if (putResult.status < 200 || putResult.status >= 300) {
+        throw new SnapshotV2Error(
+          ':ayatori.foundry/b2-store-error',
+          `Backblaze B2 conditional PutObject (If-Match) failed with status ${putResult.status}`,
+        );
+      }
+      const etag = putResult.etag ?? (await readRecord(scopeKey))?.etag;
+      if (!etag) {
+        throw new SnapshotV2Error(
+          ':ayatori.foundry/invalid-head-pointer',
+          `Backblaze B2 PutObject for ${scopeKey} returned no ETag`,
+        );
       }
       return {
         ok: true,
-        record: { scopeKey, headCid: nextHeadCid, version: nextVersion, etag: putResult.etag },
+        record: { scopeKey, headCid: nextHeadCid, version: nextVersion, etag },
       };
     },
   };

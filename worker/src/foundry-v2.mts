@@ -252,7 +252,7 @@ export async function handleFoundryOntologies(request, url, env, readCapped, loa
   executionContext?: { waitUntil(task: Promise<void>): void },
   hostedAgents?: ReturnType<typeof registerHostedAgents>,
 ) {
-  const coordinators = resolveFoundryCoordinators(env, now);
+  const coordinators = resolveFoundryCoordinators(env, { now, fetchImpl, openStore });
   if (coordinators.mode !== 'legacy-do') {
     env = {
       ...env,

@@ -3,24 +3,21 @@ import test from 'node:test';
 import {
   assertAyatoriHeadCasCapable,
   computeIngaTransitionDigest,
+  createB2HeadCas,
+  createB2IpldBlockStore,
   createImmutableRangeOnlyHeadCasRefusal,
+  createInMemoryB2ObjectStore,
   createInMemoryHeadCas,
   createInMemoryIpldBlockStore,
   createIngaHeadCas,
-  createR2HeadCas,
-  createR2IpldBlockStore,
   encodeScenarioRevisionBlock,
   materializeFoundryDatoms,
   openCarV2RangeBlockStore,
+  type B2S3ObjectStore,
   type HeadCasRecord,
   type IngaCasTransitionReceipt,
   type IngaHeadCasClient,
   type IpldBlockStore,
-  type R2BlockBucket,
-  type R2BlockObject,
-  type R2ConditionalBucket,
-  type R2ConditionalPutOptions,
-  type R2HeadObject,
 } from '../src/ayatori-foundry/index.mts';
 import { MemoryRangeReader } from '../src/snapshot-v2/carv2.mts';
 import { SnapshotV2Error } from '../src/snapshot-v2/codec.mts';
@@ -30,71 +27,14 @@ import {
   createAyatoriScenarioRevisions,
   createAyatoriWorkerDatasetRevisions,
   resolveFoundryCoordinators,
+  type AyatoriScenarioRevisions,
+  type AyatoriWorkerDatasetRevisions,
 } from '../worker/src/ayatori-foundry-revisions.mts';
 import {
   WORKER_MAIN_ENVELOPE_CAP,
   WORKER_PINNED_SCENARIO_ENVELOPE_CAP,
 } from '../worker/src/foundry-scenarios.mts';
-
-// ── Conditional R2 Mock Bucket (`onlyIf: { etagMatches / etagDoesNotMatch }`) ─
-
-function createMockConditionalR2Bucket(): {
-  bucket: R2ConditionalBucket;
-  stats: { gets: number; puts: number; preconditionFailures: number };
-} {
-  const objects = new Map<string, { body: string; etag: string }>();
-  let seq = 0;
-  const stats = { gets: 0, puts: 0, preconditionFailures: 0 };
-
-  const bucket: R2ConditionalBucket = {
-    async get(key: string): Promise<R2HeadObject | null> {
-      await Promise.resolve();
-      stats.gets += 1;
-      const entry = objects.get(key);
-      if (!entry) return null;
-      return {
-        etag: entry.etag,
-        async text() {
-          return entry.body;
-        },
-      };
-    },
-    async put(
-      key: string,
-      value: string | ArrayBuffer | Uint8Array,
-      options?: R2ConditionalPutOptions,
-    ): Promise<{ readonly etag: string } | null> {
-      await Promise.resolve();
-      stats.puts += 1;
-      const existing = objects.get(key);
-      const onlyIf = options?.onlyIf;
-
-      if (onlyIf?.etagDoesNotMatch === '*' && existing !== undefined) {
-        stats.preconditionFailures += 1;
-        return null;
-      }
-      if (onlyIf?.etagDoesNotMatch && onlyIf.etagDoesNotMatch !== '*' && existing?.etag === onlyIf.etagDoesNotMatch) {
-        stats.preconditionFailures += 1;
-        return null;
-      }
-      if (onlyIf?.etagMatches !== undefined && existing?.etag !== onlyIf.etagMatches) {
-        stats.preconditionFailures += 1;
-        return null;
-      }
-
-      const body =
-        typeof value === 'string'
-          ? value
-          : new TextDecoder().decode(value instanceof Uint8Array ? value : new Uint8Array(value));
-      seq += 1;
-      const etag = `"r2-etag-${seq}"`;
-      objects.set(key, { body, etag });
-      return { etag };
-    },
-  };
-
-  return { bucket, stats };
-}
+import { ENV as B2_TEST_ENV, NOW as B2_TEST_NOW, fakeStore } from './worker-fixtures.mts';
 
 // ── 1. Scenario & Publication Behavioral Parity ──────────────────────────────
 
@@ -895,46 +835,59 @@ test('Security & Capability Negative Controls: tampered IPLD block & B2 :immutab
   );
 });
 
-// ── 6. R2HeadCas Conditional Adapter End-to-End Test ─────────────────────────
+// ── 6. Backblaze B2 S3 Conditional HeadCAS End-to-End Test (Zero Egress) ─────
 
-test('R2HeadCas adapter: conditional onlyIf etagDoesNotMatch / etagMatches CAS + concurrent race', async () => {
-  const { bucket, stats } = createMockConditionalR2Bucket();
-  const blockStore = createInMemoryIpldBlockStore();
-  const r2Cas = createR2HeadCas(bucket, { keyPrefix: 'test-heads/' });
+test('B2HeadCas adapter: conditional If-None-Match / If-Match CAS, 412 race, 501 fail-closed & restart restore', async () => {
+  const b2Store = createInMemoryB2ObjectStore();
+  const blockStore = createB2IpldBlockStore(b2Store, { keyPrefix: 'foundry-ipld/' });
+  const b2Cas = createB2HeadCas(b2Store, { keyPrefix: 'test-heads/' });
+  assert.equal(b2Cas.backendId, 'b2-conditional-cas');
+  assert.equal(b2Cas.capability, ':conditional-cas');
 
-  const scenarios = createAyatoriScenarioRevisions({ blockStore, headCas: r2Cas });
-  const sc = scenarios.getByName('main:r2-ontology');
+  const scenarios = createAyatoriScenarioRevisions({ blockStore, headCas: b2Cas });
+  const sc = scenarios.getByName('main:b2-ontology');
 
-  // Concurrent race over R2 conditional put (`etagDoesNotMatch: '*'`)
+  // Concurrent race over Backblaze B2 conditional put (`If-None-Match: "*"`)
   const race = await Promise.all([
-    sc.compareAndSet(null, { revision: 'r2-rev-1a', envelope: 'env-1a', expiresAt: null }),
-    sc.compareAndSet(null, { revision: 'r2-rev-1b', envelope: 'env-1b', expiresAt: null }),
+    sc.compareAndSet(null, { revision: 'b2-rev-1a', envelope: 'env-1a', expiresAt: null }),
+    sc.compareAndSet(null, { revision: 'b2-rev-1b', envelope: 'env-1b', expiresAt: null }),
   ]);
   assert.deepEqual([...race].sort(), ['committed', 'conflict']);
-  assert.equal(stats.preconditionFailures, 1);
+  assert.equal(b2Store.stats.preconditionFailures, 1);
 
   const winner = (await sc.getRevision())!;
-  assert.ok(winner.revision === 'r2-rev-1a' || winner.revision === 'r2-rev-1b');
+  assert.ok(winner.revision === 'b2-rev-1a' || winner.revision === 'b2-rev-1b');
 
-  // Subsequent update uses `etagMatches` conditional put
-  assert.equal(
-    await sc.compareAndSet(winner.revision, { revision: 'r2-rev-2', envelope: 'env-2', expiresAt: null }),
-    'committed',
-  );
-  assert.equal((await sc.getRevision())?.revision, 'r2-rev-2');
+  // Subsequent update uses `If-Match: <etag>` conditional put; concurrent race yields 1 winner + 1 412 conflict
+  const updateRace = await Promise.all([
+    sc.compareAndSet(winner.revision, { revision: 'b2-rev-2a', envelope: 'env-2a', expiresAt: null }),
+    sc.compareAndSet(winner.revision, { revision: 'b2-rev-2b', envelope: 'env-2b', expiresAt: null }),
+  ]);
+  assert.deepEqual([...updateRace].sort(), ['committed', 'conflict']);
+  assert.equal(b2Store.stats.preconditionFailures, 2);
 
-  // Verify dataset coordinator works cleanly over R2HeadCas too
-  const datasets = createAyatoriDatasetRevisions({ blockStore, headCas: r2Cas });
-  const ds = datasets.getByName('["ri.ontology.main.ontology.r2","ri.foundry.main.dataset.d-r2"]');
+  const rev2 = (await sc.getRevision())!;
+  assert.ok(rev2.revision === 'b2-rev-2a' || rev2.revision === 'b2-rev-2b');
+
+  // Simulated Worker restart: fresh coordinator instances over the same B2 store restore full state
+  const restartedScenarios = createAyatoriScenarioRevisions({
+    blockStore: createB2IpldBlockStore(b2Store, { keyPrefix: 'foundry-ipld/' }),
+    headCas: createB2HeadCas(b2Store, { keyPrefix: 'test-heads/' }),
+  });
+  assert.equal((await restartedScenarios.getByName('main:b2-ontology').getRevision())?.revision, rev2.revision);
+
+  // Verify dataset coordinator works cleanly over B2HeadCas & persists across restart
+  const datasets = createAyatoriDatasetRevisions({ blockStore, headCas: b2Cas });
+  const ds = datasets.getByName('["ri.ontology.main.ontology.b2","ri.foundry.main.dataset.d-b2"]');
   const anchor = {
     transactionRid: 'ri.foundry.yataverse.transaction.00000000-0000-0000-0000-000000000000',
-    basisCid: 'bafy-r2-anchor',
+    basisCid: 'bafy-b2-anchor',
     table: 'events',
   };
   assert.equal(
     await ds.publishImplicit(
       'main',
-      'owner-r2',
+      'owner-b2',
       {
         rid: 'ri.foundry.yataverse.transaction.99999999-9999-4999-8999-999999999999',
         transactionType: 'APPEND',
@@ -942,13 +895,39 @@ test('R2HeadCas adapter: conditional onlyIf etagDoesNotMatch / etagMatches CAS +
         createdTime: '2026-12-15T05:00:00.000Z',
         closedTime: '2026-12-15T05:00:01.000Z',
       },
-      { anchor, parentTransactionRid: anchor.transactionRid, basisCid: 'bafy-r2-v1' },
+      { anchor, parentTransactionRid: anchor.transactionRid, basisCid: 'bafy-b2-v1' },
     ),
     'committed',
   );
+  const restartedDatasets = createAyatoriDatasetRevisions({
+    blockStore: createB2IpldBlockStore(b2Store, { keyPrefix: 'foundry-ipld/' }),
+    headCas: createB2HeadCas(b2Store, { keyPrefix: 'test-heads/' }),
+  });
   assert.equal(
-    await ds.getHead('main'),
+    await restartedDatasets.getByName('["ri.ontology.main.ontology.b2","ri.foundry.main.dataset.d-b2"]').getHead('main'),
     'ri.foundry.yataverse.transaction.99999999-9999-4999-8999-999999999999',
+  );
+
+  // Fail-closed if a B2 endpoint responds 501 NotImplemented to conditional writes
+  const unsupportedStore: B2S3ObjectStore = {
+    async getObject() {
+      return { status: 404, etag: null, bytes: new Uint8Array(0) };
+    },
+    async putObject() {
+      return { status: 501, etag: null };
+    },
+  };
+  const unsupportedScenarios = createAyatoriScenarioRevisions({
+    blockStore: createInMemoryIpldBlockStore(),
+    headCas: createB2HeadCas(unsupportedStore),
+  });
+  await assert.rejects(
+    unsupportedScenarios.getByName('main:b2-501').compareAndSet(null, {
+      revision: 'rev-501',
+      envelope: 'env-501',
+      expiresAt: null,
+    }),
+    (err: unknown) => err instanceof SnapshotV2Error && err.code === ':ayatori.foundry/head-cas-unsupported',
   );
 });
 
@@ -1021,45 +1000,10 @@ test('PR #395 Zero-DO Scenario parity: attachments, edit history, keyed & async 
   assert.ok(packed.archiveBytes.byteLength > 0);
 });
 
-test('PR #395 Zero-DO Dataset Worker parity: catalog, branches, views, ops, nullable anchor & env resolver', async () => {
-  const rawObjects = new Map<string, { bytes: Uint8Array; etag: string }>();
-  let seq = 0;
-  const r2Bucket: R2ConditionalBucket & R2BlockBucket = {
-    async get(key: string): Promise<(R2HeadObject & R2BlockObject) | null> {
-      const entry = rawObjects.get(key);
-      if (!entry) return null;
-      return {
-        etag: entry.etag,
-        async text() {
-          return new TextDecoder().decode(entry.bytes);
-        },
-        async arrayBuffer() {
-          return entry.bytes.slice().buffer;
-        },
-      };
-    },
-    async put(key: string, value: string | ArrayBuffer | Uint8Array, options?: R2ConditionalPutOptions) {
-      const existing = rawObjects.get(key);
-      const onlyIf = options?.onlyIf;
-      if (onlyIf?.etagDoesNotMatch === '*' && existing !== undefined) return null;
-      if (onlyIf?.etagMatches !== undefined && existing?.etag !== onlyIf.etagMatches) return null;
-      const bytes =
-        typeof value === 'string'
-          ? new TextEncoder().encode(value)
-          : value instanceof Uint8Array
-            ? value.slice()
-            : new Uint8Array(value.slice(0));
-      seq += 1;
-      const etag = `"etag-${seq}"`;
-      rawObjects.set(key, { bytes, etag });
-      return { etag };
-    },
-    async head(key: string) {
-      return rawObjects.has(key) ? {} : null;
-    },
-  };
+test('PR #395 Zero-DO Dataset Worker parity: catalog, branches, views, ops, nullable anchor & Backblaze B2 env resolver', async () => {
+  const b2Store = createInMemoryB2ObjectStore();
 
-  // Fail-closed when FOUNDRY_AYATORI_ZERO_DO='true' without R2 bucket
+  // Fail-closed when FOUNDRY_AYATORI_ZERO_DO='true' without B2 credentials or injected B2 store
   const unconfigured = resolveFoundryCoordinators({
     FOUNDRY_AYATORI_ZERO_DO: 'true',
     FOUNDRY_SCENARIO_REVISIONS: { shouldNotBeUsed: true },
@@ -1069,17 +1013,15 @@ test('PR #395 Zero-DO Dataset Worker parity: catalog, branches, views, ops, null
   assert.equal(unconfigured.scenarioRevisions, undefined);
   assert.equal(unconfigured.datasetRevisions, undefined);
 
-  // R2 zero-DO resolver ignores legacy DO bindings
+  // Backblaze B2 zero-DO resolver ignores legacy DO bindings (injected zero-egress B2 store)
   const resolved = resolveFoundryCoordinators({
-    AYATORI_HEAD_CAS_BUCKET: r2Bucket,
+    FOUNDRY_AYATORI_ZERO_DO: 'true',
+    AYATORI_B2_STORE: b2Store,
     FOUNDRY_SCENARIO_REVISIONS: { shouldNotBeUsed: true },
     FOUNDRY_DATASET_REVISIONS: { shouldNotBeUsed: true },
   });
   assert.equal(resolved.mode, 'ayatori-ipld');
-  const datasets = createAyatoriWorkerDatasetRevisions({
-    blockStore: createR2IpldBlockStore(r2Bucket, { keyPrefix: 'foundry-ipld/' }),
-    headCas: createR2HeadCas(r2Bucket, { keyPrefix: 'foundry-heads/dataset/' }),
-  });
+  const datasets = resolved.datasetRevisions as AyatoriWorkerDatasetRevisions;
 
   const catalog = datasets.getByName('["ont","__datasets_catalog__"]');
   const dsRecord = {
@@ -1153,4 +1095,51 @@ test('PR #395 Zero-DO Dataset Worker parity: catalog, branches, views, ops, null
   assert.equal(pub.branches.length, 1);
   assert.deepEqual(pub.deletedBranches, ['master']);
   assert.equal(pub.ops?.schedules?.length, 1);
+
+  // Full SigV4-signed Backblaze B2 HTTP path via B2_* env vars + fakeStore (zero external egress)
+  const store = fakeStore();
+  const seenHeaders: Array<{ method: string; path: string; ifNoneMatch?: string; ifMatch?: string; auth?: string }> = [];
+  const wrappedFetch: typeof fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const headers = (init?.headers ?? {}) as Record<string, string>;
+    seenHeaders.push({
+      method: init?.method ?? 'GET',
+      path: new URL(url).pathname,
+      ifNoneMatch: headers['if-none-match'],
+      ifMatch: headers['if-match'],
+      auth: headers.authorization,
+    });
+    return store.fetchImpl(url, init);
+  };
+  const b2Env = {
+    B2_ENDPOINT: B2_TEST_ENV.B2_ENDPOINT,
+    B2_BUCKET: B2_TEST_ENV.B2_BUCKET,
+    B2_KEY_ID: B2_TEST_ENV.B2_KEY_ID,
+    B2_APP_KEY: B2_TEST_ENV.B2_APP_KEY,
+    B2_PREFIX: B2_TEST_ENV.B2_PREFIX,
+    FOUNDRY_AYATORI_ZERO_DO: 'true',
+  };
+  const resolvedSigV4 = resolveFoundryCoordinators(b2Env, { fetchImpl: wrappedFetch, now: B2_TEST_NOW });
+  assert.equal(resolvedSigV4.mode, 'ayatori-ipld');
+  const sigV4Scenarios = resolvedSigV4.scenarioRevisions as AyatoriScenarioRevisions;
+  const sigV4Main = sigV4Scenarios.getByName('main:sigv4-b2-check');
+  const raceSigV4 = await Promise.all([
+    sigV4Main.compareAndSet(null, { revision: 'sigv4-rev-1a', envelope: 'enc-1a', expiresAt: null }),
+    sigV4Main.compareAndSet(null, { revision: 'sigv4-rev-1b', envelope: 'enc-1b', expiresAt: null }),
+  ]);
+  assert.deepEqual([...raceSigV4].sort(), ['committed', 'conflict']);
+  const firstWinner = (await sigV4Main.getRevision())!;
+  assert.equal(
+    await sigV4Main.compareAndSet(firstWinner.revision, { revision: 'sigv4-rev-2', envelope: 'enc-2', expiresAt: null }),
+    'committed',
+  );
+  // Restart over the same SigV4 fakeStore confirms B2 persistence
+  const restartedSigV4 = resolveFoundryCoordinators(b2Env, { fetchImpl: wrappedFetch, now: B2_TEST_NOW })
+    .scenarioRevisions as AyatoriScenarioRevisions;
+  assert.equal((await restartedSigV4.getByName('main:sigv4-b2-check').getRevision())?.revision, 'sigv4-rev-2');
+
+  assert.ok(seenHeaders.every((h) => h.auth?.startsWith('AWS4-HMAC-SHA256 ')));
+  assert.ok(seenHeaders.some((h) => h.method === 'PUT' && h.path.includes('/foundry-heads/scenario/') && h.ifNoneMatch === '*'));
+  assert.ok(seenHeaders.some((h) => h.method === 'PUT' && h.path.includes('/foundry-heads/scenario/') && Boolean(h.ifMatch)));
+  assert.ok(seenHeaders.some((h) => h.method === 'PUT' && h.path.includes('/foundry-ipld/')));
 });

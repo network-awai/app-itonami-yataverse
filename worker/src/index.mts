@@ -301,6 +301,17 @@ function b2(env, deps) {
     getPrivateSnapshotV2PackRange: (packCid, start, end) => call('GET', `snapshot-v2-private-packs/${packCid}`, { headers: { range: `bytes=${start}-${end}` } }),
     putPrivateSnapshotV2Pack: (packCid, bytes, digestHex) => call('PUT', `snapshot-v2-private-packs/${packCid}`, { body: bytes, payloadHash: digestHex,
       headers: { 'content-type': 'application/vnd.ipld.car' } }),
+    getAyatoriObject: (key) => call('GET', key),
+    headAyatoriObject: (key) => call('HEAD', key),
+    putAyatoriObject: (key, bytes, { contentType = 'application/octet-stream', ifNoneMatch, ifMatch } = {}) => call('PUT', key, {
+      body: bytes,
+      payloadHash: hex(sha256(bytes)),
+      headers: {
+        'content-type': contentType,
+        ...(ifNoneMatch !== undefined ? { 'if-none-match': ifNoneMatch } : {}),
+        ...(ifMatch !== undefined ? { 'if-match': ifMatch } : {}),
+      },
+    }),
   };
 }
 
