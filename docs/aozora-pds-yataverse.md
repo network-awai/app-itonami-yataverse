@@ -41,7 +41,10 @@ A separate Worker, `yataverse-pds` (`pds/`), in this repository, on the custom d
 - Writes: every `POST /xrpc/*` goes through `liveWriteGate`. Off by default:
   `403 LiveWritesDisabled`, `requiresOwner: true`.
 
-`describeServer.did` is `did:web:yataverse.com`, and `yataverse-bytes` now publishes
+`describeServer.did` is the PDS's own service DID, `did:web:pds.yataverse.com`, whose document
+(`/.well-known/did.json` on the PDS) names the PDS as `#atproto_pds` and holds no keys. Aozora's
+host broker declares did:web resolution on the PDS origin, so this is the document its probe
+reads. In addition, `yataverse-bytes` now publishes
 `{id: "#atproto_pds", type: "AtprotoPersonalDataServer", serviceEndpoint: "https://pds.yataverse.com"}`
 in that DID document (`ATPROTO_PDS_ENDPOINT`), with read-only CORS for the same origins
 (`DID_DOC_READ_ORIGINS`).

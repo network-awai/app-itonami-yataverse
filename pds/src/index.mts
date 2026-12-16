@@ -11,6 +11,7 @@
 //   GET  /xrpc/com.atproto.sync.getLatestCommit?did=
 //   GET  /xrpc/com.atproto.sync.getRepoStatus?did=
 //   GET  /xrpc/com.atproto.sync.listRepos
+//   GET  /.well-known/did.json                      did:web:pds.yataverse.com, #atproto_pds = this origin
 //   GET  /.well-known/oauth-protected-resource       resource and auth server are this origin
 //   GET  /.well-known/oauth-authorization-server
 //   *    /oauth/*                                     no grants: no sessions or credentials (ADR-0093)
@@ -96,6 +97,15 @@ function blockSource(env, fetchImpl: typeof fetch): BlockSource {
 
 function describeServer() {
   return { did: DEFAULT_PDS_TARGET.serviceDid, availableUserDomains: [], inviteCodeRequired: true, phoneVerificationRequired: false, links: {}, contact: {} };
+}
+
+/** The service DID document. No verification methods: this PDS holds no signing keys. */
+function didDocument(t) {
+  return {
+    '@context': ['https://www.w3.org/ns/did/v1'],
+    id: t.serviceDid,
+    service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: t.pdsOrigin }],
+  };
 }
 
 function protectedResource(t) {
@@ -202,6 +212,10 @@ export async function handle(request: Request, env, fetchImpl: typeof fetch = fe
       if (request.method !== 'GET' && request.method !== 'HEAD') return withCors(xrpcError(405, 'MethodNotAllowed', 'GET only', { allow: 'GET, HEAD' }));
       const body = url.pathname.endsWith('protected-resource') ? protectedResource(target) : authorizationServer(target);
       return withCors(json(200, body, { 'cache-control': 'public, max-age=300' }));
+    }
+    if (url.pathname === '/.well-known/did.json') {
+      if (request.method !== 'GET' && request.method !== 'HEAD') return withCors(xrpcError(405, 'MethodNotAllowed', 'GET only', { allow: 'GET, HEAD' }));
+      return withCors(json(200, didDocument(target), { 'cache-control': 'public, max-age=300' }));
     }
     if (url.pathname === '/oauth/jwks') return withCors(json(200, { keys: [] }));
     if (url.pathname.startsWith('/oauth/')) {

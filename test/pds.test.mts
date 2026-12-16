@@ -57,12 +57,18 @@ function upstream(repo, { car = true } = {}) {
 const envFor = (repo, extra = {}) => ({ PDS_REPOS: JSON.stringify([{ did: DID, handle: 'awai.aozora.app', head: repo.commit }]), BLOCK_SOURCE_URL: 'https://yataverse.test', ...extra });
 const get = (path, headers = {}) => new Request(`https://pds.yataverse.com${path}`, { headers });
 
-test('describeServer names did:web:yataverse.com', async () => {
+test('describeServer names did:web:pds.yataverse.com, and its did.json names this PDS', async () => {
   const res = await handle(get('/xrpc/com.atproto.server.describeServer'), {});
   assert.equal(res.status, 200);
   const body = await res.json();
-  assert.equal(body.did, 'did:web:yataverse.com');
+  assert.equal(body.did, 'did:web:pds.yataverse.com');
   assert.equal(body.inviteCodeRequired, true);
+  const doc = await handle(get('/.well-known/did.json', { origin: 'http://tauri.localhost' }), {});
+  assert.equal(doc.headers.get('access-control-allow-origin'), 'http://tauri.localhost');
+  const d = await doc.json();
+  assert.equal(d.id, 'did:web:pds.yataverse.com');
+  assert.deepEqual(d.service, [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.yataverse.com' }]);
+  assert.equal(d.verificationMethod, undefined);
 });
 
 test('OAuth metadata keeps the auth server on the PDS origin', async () => {

@@ -16,7 +16,9 @@ import type { ActionTypeV2 } from '@osdk/foundry.ontologies';
 
 export const PDS_HOSTNAME = 'pds.yataverse.com';
 export const PDS_ORIGIN = `https://${PDS_HOSTNAME}`;
-export const PDS_SERVICE_DID = 'did:web:yataverse.com';
+// The PDS's own service DID (did:web on its host), as ATProto PDSes do. did:web:yataverse.com
+// names this PDS as its #atproto_pds service too (worker/, ATPROTO_PDS_ENDPOINT).
+export const PDS_SERVICE_DID = `did:web:${PDS_HOSTNAME}`;
 
 export const yataversePdsTarget = {
   apiName: 'YataversePdsTarget',
