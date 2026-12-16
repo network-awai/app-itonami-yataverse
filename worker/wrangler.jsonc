@@ -105,6 +105,12 @@
     // must report the repo active. SERVICE_AUTH_DENY_DIDS (comma-separated) revokes a person.
     // Removing SERVICE_AUTH_AUD turns the scheme off (503).
     "SERVICE_AUTH_AUD": "did:web:yataverse.com",
+    // The Aozora PDS (codex:aozora-pds-yataverse, owner decision item 1164): named as the
+    // #atproto_pds service of did:web:yataverse.com. Served by the separate yataverse-pds Worker
+    // (pds/wrangler.jsonc). Remove to drop the service entry.
+    "ATPROTO_PDS_ENDPOINT": "https://pds.yataverse.com",
+    // Origins whose pages may read /.well-known/did.json (Aozora's PDS probe). Read-only CORS.
+    "DID_DOC_READ_ORIGINS": "https://aozora.app, http://tauri.localhost, https://tauri.localhost, tauri://localhost",
     "SERVICE_AUTH_PDS": "https://pds.aozora.app",
     "SERVICE_AUTH_DENY_DIDS": "",
     // PDS-attested tokens (AWAI-3370): "<pds did:web>=<secp256k1 Multikey>", comma-separated. The

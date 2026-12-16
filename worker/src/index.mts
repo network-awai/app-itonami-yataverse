@@ -1044,6 +1044,17 @@ function ipfsCors(request, env, methods) {
   return h;
 }
 
+// did:web:yataverse.com is read by Aozora's PDS probe from its WebView (codex:aozora-pds-yataverse).
+// DID_DOC_READ_ORIGINS (comma-separated, same form as IPFS_READ_ORIGINS) may read the document;
+// it is public and carries no credentials. Empty by default.
+export function didDocCors(request, env) {
+  const origin = request.headers.get('origin');
+  const allowed = String(env.DID_DOC_READ_ORIGINS ?? '').split(',').map((s) => s.trim()).filter((o) => READ_ORIGIN.test(o));
+  if (!origin || !allowed.includes(origin)) return { vary: 'Origin' };
+  return { vary: 'Origin', 'access-control-allow-origin': origin, 'access-control-allow-methods': 'GET, HEAD',
+    'access-control-allow-headers': 'accept', 'access-control-max-age': '600' };
+}
+
 const originRefused = (request, env) => {
   const origin = request.headers.get('origin');
   return origin !== null && !ipfsAllowedOrigins(env).includes(origin);
@@ -1195,7 +1206,8 @@ async function handleCore(request, env, deps = {}) {
   }
   if (url.pathname.startsWith('/.well-known/')) {
     if (request.method !== 'GET' && request.method !== 'HEAD') return fail(405, 'method-not-allowed', { allow: 'GET, HEAD' });
-    return wellKnown(url.pathname, env, writeLimits(env), json) ?? fail(404, 'not-found');
+    const doc = wellKnown(url.pathname, env, writeLimits(env), json) ?? fail(404, 'not-found');
+    return url.pathname === '/.well-known/did.json' ? withHeaders(doc, didDocCors(request, env)) : doc;
   }
   const e2eePack = E2EE_PACK_PATH.exec(url.pathname);
   const e2eeHead = E2EE_HEAD_PATH.exec(url.pathname);

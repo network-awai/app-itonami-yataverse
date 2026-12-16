@@ -123,6 +123,16 @@ async function ensurePolicyStored(pol, store) {
   } else if (head.status !== 200) throw new Error(`policy-head-failed-${head.status}`);
 }
 
+/**
+ * ATPROTO_PDS_ENDPOINT (codex:aozora-pds-yataverse): the Aozora PDS named as this DID's
+ * #atproto_pds service. An https origin only (no path); anything else leaves the service out.
+ */
+export function atprotoPdsEndpoint(env) {
+  const raw = String(env.ATPROTO_PDS_ENDPOINT ?? '').trim();
+  if (!raw) return null;
+  try { const u = new URL(raw); return u.protocol === 'https:' && u.origin === raw ? raw : null; } catch { return null; }
+}
+
 /** GET /.well-known/... documents. -> Response or null. */
 export function wellKnown(pathname, env, limits, json) {
   if (pathname === '/.well-known/yataverse-receipt-keys.json') return json(200, publishedKeys(env));
@@ -130,8 +140,10 @@ export function wellKnown(pathname, env, limits, json) {
     const keys = publishedKeys(env).keys ?? [];
     const vm = keys.map((k) => ({ id: `${SIGNER_DID}#${k.keyId}`, type: 'JsonWebKey2020', controller: SIGNER_DID, publicKeyJwk: k.publicKeyJwk }));
     const usable = keys.filter((k) => k.revokedAt == null).map((k) => `${SIGNER_DID}#${k.keyId}`);
+    const pds = atprotoPdsEndpoint(env);
     return json(200, { '@context': ['https://www.w3.org/ns/did/v1', 'https://w3id.org/security/suites/jws-2020/v1'],
-      id: SIGNER_DID, verificationMethod: vm, assertionMethod: usable });
+      id: SIGNER_DID, verificationMethod: vm, assertionMethod: usable,
+      ...(pds ? { service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: pds }] } : {}) });
   }
   const m = /^\/\.well-known\/yataverse-policy\/(?:0x)?([0-9a-f]{64})\.json$/.exec(pathname);
   if (m) {
