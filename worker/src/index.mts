@@ -221,10 +221,31 @@ function b2(env, deps) {
     if (versionId !== undefined) u.searchParams.set('versionId', versionId);
     return u.toString();
   };
-  const callAs = (cred) => (method, key, { body, payloadHash = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', headers = {}, versionId } = {}) => {
+  const b2MaxAttempts = Math.max(1, Number(deps.b2MaxAttempts ?? 4));
+  const b2RetryDelayMs = Array.isArray(deps.b2RetryDelayMs) ? deps.b2RetryDelayMs : [100, 250, 500];
+  const b2Sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const b2Random = deps.random ?? Math.random;
+  const b2RetryableStatuses = new Set([429, 500, 502, 503, 504]);
+  const callAs = (cred) => async (method, key, { body, payloadHash = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', headers = {}, versionId } = {}) => {
     const url = objectUrl(key, versionId);
-    const signed = signV4({ method, url, headers, payloadHash, keyId: cred.keyId, secret: cred.secret, region, now: deps.now() });
-    return deps.fetchImpl(url, { method, headers: signed, body, redirect: 'manual', signal: AbortSignal.timeout(B2_TIMEOUT_MS) });
+    const idempotent = method === 'GET' || method === 'HEAD' || method === 'PUT';
+    const attempts = idempotent ? b2MaxAttempts : 1;
+    let lastError;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const signed = signV4({ method, url, headers, payloadHash, keyId: cred.keyId, secret: cred.secret, region, now: deps.now() });
+      try {
+        const res = await deps.fetchImpl(url, { method, headers: signed, body, redirect: 'manual', signal: AbortSignal.timeout(B2_TIMEOUT_MS) });
+        if (!b2RetryableStatuses.has(res.status) || attempt + 1 >= attempts) return res;
+        await res.body?.cancel?.().catch(() => {});
+      } catch (err) {
+        lastError = err;
+        if (attempt + 1 >= attempts) throw err;
+      }
+      const baseDelay = Number(b2RetryDelayMs[attempt] ?? b2RetryDelayMs[b2RetryDelayMs.length - 1] ?? 500);
+      const jitter = baseDelay > 0 ? Math.floor(b2Random() * 50) : 0;
+      if (baseDelay + jitter > 0) await b2Sleep(baseDelay + jitter);
+    }
+    throw lastError ?? new Error('b2-retry-exhausted');
   };
   const call = callAs({ keyId: env.B2_KEY_ID, secret: env.B2_APP_KEY });
   // Locking writes use their own credential (B2_LOCK_KEY_ID / B2_LOCK_APP_KEY), so the key the

@@ -138,3 +138,52 @@ test('keys, DID document and policy are published; the policy block is readable 
   assert.equal((await handle(new Request('https://yataverse.com/.well-known/nope'), ENV, deps(s))).status, 404);
   assert.equal((await handle(new Request('https://yataverse.com/.well-known/did.json', { method: 'POST' }), ENV, deps(s))).status, 405);
 });
+
+test('transient B2 500 on receipt PUT retries with backoff and returns a valid signed 201 receipt instead of 502 receipt-write-failed-500', async () => {
+  const s = fakeStore();
+  const bytes = Buffer.from('transient receipt 500 block');
+  const cid = rawCid(bytes);
+  let receiptPutAttempts = 0;
+  const retryingDeps = {
+    ...deps(s),
+    b2RetryDelayMs: [0, 0, 0],
+    fetchImpl: async (url, init = {}) => {
+      const u = new URL(url);
+      if (init.method === 'PUT' && u.pathname.includes('/receipts/by-request/')) {
+        receiptPutAttempts++;
+        if (receiptPutAttempts <= 2) return new Response(null, { status: 500 });
+      }
+      return s.fetchImpl(url, init);
+    },
+  };
+  const res = await handle(putBlock(bytes), ENV, retryingDeps);
+  assert.equal(res.status, 201);
+  assert.equal(receiptPutAttempts, 3);
+  const body = await res.json();
+  assert.equal(body.cid, cid);
+  await verify(body, { kind: KIND.block, subject: cidToBytes(cid), contentDigest: sha(bytes), size: bytes.length });
+});
+
+test('transient B2 503 on block PUT retries and passes readback verification', async () => {
+  const s = fakeStore();
+  const bytes = Buffer.from('transient block 503');
+  const cid = rawCid(bytes);
+  let blockPutAttempts = 0;
+  const retryingDeps = {
+    ...deps(s),
+    b2RetryDelayMs: [0, 0, 0],
+    fetchImpl: async (url, init = {}) => {
+      const u = new URL(url);
+      if (init.method === 'PUT' && u.pathname.endsWith(`/${cid}`)) {
+        blockPutAttempts++;
+        if (blockPutAttempts === 1) return new Response(null, { status: 503 });
+      }
+      return s.fetchImpl(url, init);
+    },
+  };
+  const res = await handle(putBlock(bytes), ENV, retryingDeps);
+  assert.equal(res.status, 201);
+  assert.equal(blockPutAttempts, 2);
+  const body = await res.json();
+  await verify(body, { kind: KIND.block, subject: cidToBytes(cid), contentDigest: sha(bytes), size: bytes.length });
+});
