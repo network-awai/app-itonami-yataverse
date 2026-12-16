@@ -1,13 +1,15 @@
 # ADR: Yataverse Write Persistence Maturity (`SnapshotV2WriteEngine` + Framed Durable WAL)
 
-- **Status**: Accepted & Empirically Verified (`2026-12-15`)
-- **Linear / Orca**: `AWAI-4441` / `item:1099`
+- **Status**: Accepted & Empirically Verified (`2026-12-15`; Phase 3 Backblaze B2 HeadCAS + `K <= 16` async compaction & `store-persistence.mts:754` BigInt fix updated `2026-12-16`)
+- **Linear / Orca**: `AWAI-4441` / `item:1099`, `AWAI-4482` / `item:1163`
 - **Repository**: `network-awai/app-itonami-yataverse`
 - **Empirical Evidence**: [`docs/evidence/snapshot-v2-write-persistence-bench-20261215/README.md`](../evidence/snapshot-v2-write-persistence-bench-20261215/README.md) & [`results.json`](../evidence/snapshot-v2-write-persistence-bench-20261215/results.json)
 - **Additive Modules**:
   - `src/snapshot-v2/write-engine.mts` (runtime-neutral, **0 `node:*` imports**, esbuild `workerd`-verified)
+  - `src/snapshot-v2/b2-edge-compactor.mts` (runtime-neutral, **0 `node:*` imports**, `b2-conditional-cas` + `O(Δ)` Delta-pack `PUT` + `K <= 16` async compaction + L0 64 KiB edge cache, `r2Used=false`, `0 DO`)
   - `src/snapshot-v2/fs-durable-wal.mts` (Node.js framed binary content-addressed WAL + `fsync` + `O_EXCL` writer lock + crash recovery)
   - `test/snapshot-v2/write-persistence.test.mts` (10/10 crash-fault & corruption suite + `workerd` check)
+  - `test/snapshot-v2/b2-edge-compactor.test.mts` (`b2-conditional-cas` HeadCAS + `K <= 16` async compaction + L0 64 KiB edge cache + `workerd` check)
   - `scripts/bench-write-persistence.mts` (4-arm local + live Backblaze B2 benchmark)
 
 ---
@@ -24,7 +26,7 @@ Prior to `AWAI-4441`, Yataverse had two write-persistence implementations, neith
    - Re-seals a full `O(N)` `snapshot/v2` CARv2 pack (and deep-clones all `N` rows in memory) on every single commit: at 50k entities (`batchSize=1`), observed p50 latency is **`4,736.35 ms`** (`0.21 commits/s`) and write amplification is **`1,065,395.69×`**.
    - **Zero `fsyncSync`** on temp files or parent directories, **zero orphan `.tmp` cleanup**, **zero exclusive writer lock**, and **zero optimistic HeadCAS**.
    - Embeds full duplicated `OntologyModel` copies per commit inside `heads.json` (`commitToModel` = `O(C × Schema)` metadata bloat).
-   - **Uncovered Bug**: `store-persistence.mts:754` throws `TypeError: Do not know how to serialize a BigInt` when cold-reloading persisted `:many` link datoms on `I64` primary keys.
+   - **Resolved Bug (`AWAI-4482`)**: `store-persistence.mts:754` previously threw `TypeError: Do not know how to serialize a BigInt` when cold-reloading persisted `:many` link datoms on `I64` primary keys; fixed via BigInt-safe `canonicalDatomValueKey` with dedicated roundtrip regression coverage in `test/snapshot-v2/store-persistence.test.mts`.
 
 ---
 
@@ -84,13 +86,13 @@ Adopt a two-layer **Incremental `O(Δ)` CARv2 + Content-Addressed Framed WAL** w
    - Enable background compaction worker + retention GC pruning superseded base packs after `N` checkpoints to hold local Space Amplification at `<= 2.5×`.
 3. Retain `exportLegacyObjectsSnapshot()` read-only backup export for rollback safety during the burn-in window.
 
-### Phase 3: `yataverse.com` Cloudflare Worker + R2 HeadCAS + Backblaze B2 Cutover
-Using the tiered backend contract from `src/snapshot-v2/tier-router.mts` (`assertHeadCasCapable`):
+### Phase 3: `yataverse.com` Cloudflare Worker + Backblaze B2 HeadCAS (`b2-conditional-cas`, `r2Used=false`, `0 DO`) Cutover
+Aligned with the 2026-12-15 Backblaze B2-only owner policy (`r2Used=false`, zero Cloudflare R2 bindings, zero new Durable Objects), `app-itonami-yataverse#407` (`createB2HeadCas`), `app-itonami-yataverse#411` (`src/snapshot-v2/tier-router.mts`: `selectOptimalBackend('mutable-head-cas') === 'b2-conditional-cas'`), and `src/snapshot-v2/b2-edge-compactor.mts` (`B2EdgeCompactionCoordinator`):
 1. **Immutable Pack Origin (`b2-immutable-range`, Backblaze B2)**:
-   - On every durable flush/batch, `PUT` ONLY the `O(Δ)` delta CARv2 `0x0401` pack (`~1.2 KiB`, `380 ms` WAN p50, `61.5×`–`1,003×` upload reduction).
-   - Trigger asynchronous background compaction at **`K = 16`** for WAN-published branches (avoiding the `136.8 s` / `550.5 s` uncompacted WAN open penalty observed at `K = 64` / `256`!), uploading ONE compacted Zstd CARv2 `0x0401` base pack (`$0/GB` Bandwidth Alliance egress to Cloudflare).
-2. **Mutable Branch Head Pointer (`r2-conditional-cas`, Cloudflare R2)**:
-   - Never route mutable branch head pointers to B2 (`assertHeadCasCapable` fails closed with `:storage/conditional-cas-unsupported`).
-   - Store the small integrity-protected branch head descriptor (`{ branch, headCommitCid, basePackCid, deltaPackCids[<=16], schemaCid, canonicalSha256 }`) in R2 using conditional `onlyIf: { etagMatches }` mapped directly to `expectedHeadCid` (`:store/head-cas-conflict` -> HTTP `409 Conflict`).
-3. **Edge Read Plane (`edge-aligned-cache`, Cloudflare Cache API + `write-engine.mts`)**:
-   - Because `src/snapshot-v2/write-engine.mts` bundles cleanly for `workerd` with **zero `node:*` imports**, Cloudflare Workers run `DeltaChainOverlayReader` directly over L0 64 KiB aligned edge-cached B2 Range segments, serving `K = 0` compacted packs in `~1.0 s` cold WAN / sub-10 ms warm edge cache and `K <= 16` recent delta overlays with parallel fetch.
+   - On every durable flush/batch, `PUT` ONLY the `O(Δ)` delta CARv2 `0x0401` pack (`~1.2 KiB`, `380 ms` WAN p50, `61.5×`–`1,003×` upload reduction, `$6.95/TB-mo`, `$0/GB` Cloudflare Bandwidth Alliance egress).
+   - Trigger asynchronous background compaction at **`K <= 16`** (`MAX_ALLOWED_WAN_DELTA_CHAIN = 16`, via `B2EdgeCompactionCoordinator.publishDeltaPack` + `compactBranch` wired to Cloudflare Workers `ctx.waitUntil`) for WAN-published branches (avoiding the `136.8 s` / `550.5 s` uncompacted WAN open penalty observed at `K = 64` / `256`!), uploading ONE compacted Zstd CARv2 `0x0401` base pack and atomically resetting `deltaPackCids = []`.
+2. **Mutable Branch Head Pointer (`b2-conditional-cas`, Backblaze B2 S3 Conditional ETag CAS — Zero R2 / Zero DO)**:
+   - Never route mutable branch head pointers to `b2-immutable-range` (`assertHeadCasCapable` fails closed with `:storage/conditional-cas-unsupported`) and never add Cloudflare R2 or Durable Object bindings (`r2Used=false`, `0 DO`).
+   - Store the small integrity-protected branch head descriptor (`B2BranchHeadDescriptor`: `{ schema: 'yataverse.snapshot-v2.b2-branch-head/v1', ontologyId, branch, headCommitCid, basePackCid, baseManifestCid, deltaPackCids[<=16], schemaCid, seq, canonicalSha256, r2Used: false, headCasBackend: 'b2-conditional-cas' }`) as a CIDv1-verified DAG-CBOR block pointed to by `b2-conditional-cas` (`createB2HeadCas` using S3-compatible `If-None-Match: "*"` on create and `If-Match: <etag>` on update, failing closed on HTTP `501` with `:ayatori.foundry/head-cas-unsupported` and mapping stale `expectedHeadCommitCid` / HTTP `409`/`412` to `:store/head-cas-conflict` -> HTTP `409 Conflict`).
+3. **Edge Read Plane (`edge-aligned-cache`, Cloudflare Cache API + `TieredRangeReader` + `write-engine.mts`)**:
+   - Because `src/snapshot-v2/write-engine.mts` and `src/snapshot-v2/b2-edge-compactor.mts` bundle cleanly for `workerd` with **zero `node:*` imports**, Cloudflare Workers run `B2EdgeCompactionCoordinator.openEdgeOverlayReader` (`DeltaChainOverlayReader` over `TieredRangeReader` L0 64 KiB aligned edge-cached B2 Range segments), serving `K = 0` compacted packs in `~1.0 s` cold WAN / sub-10 ms warm edge cache and `K <= 16` recent delta overlays with L0 cache reuse.
