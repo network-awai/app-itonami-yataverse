@@ -175,17 +175,20 @@ export async function uploadBlob(ctx: WriteContext, repo: HostedRepo, bytes: Uin
 // ---- Bytes plane CAR import with a PDS-attested service-auth token ----------------------------
 const tokenCache = new Map<string, { token: string; exp: number }>();
 
-/** ES256 JWT {iss: PDS service DID, sub: repo DID, aud: did:web:yataverse.com, lxm: importCar}, signed by the broker. */
-export async function importCarToken(relay: Relay, serviceDid: string, repo: HostedRepo, nowS = Math.floor(Date.now() / 1000)): Promise<string> {
-  const k = `${serviceDid}|${repo.did}`;
+/**
+ * ES256 JWT {iss: PDS service DID, sub: repo DID, aud: did:web:yataverse.com, lxm: importCar},
+ * signed through the broker with `attesterKey`, the service account's key the bytes plane pins.
+ */
+export async function importCarToken(relay: Relay, serviceDid: string, repo: HostedRepo, attesterKey: string = repo.signingKey!, nowS = Math.floor(Date.now() / 1000)): Promise<string> {
+  const k = `${serviceDid}|${repo.did}|${attesterKey}`;
   const hit = tokenCache.get(k);
   if (hit && hit.exp - 30 > nowS) return hit.token;
   const enc = (o: unknown) => b64url.encode(new TextEncoder().encode(JSON.stringify(o)));
   const exp = nowS + 240;
   const input = `${enc({ typ: 'JWT', alg: 'ES256' })}.${enc({ iss: serviceDid, sub: repo.did, aud: BYTES_AUD, lxm: IMPORT_CAR_LXM, iat: nowS, exp })}`;
   const msg = new TextEncoder().encode(input);
-  const sig = b64url.decode(await relay.sign(repo.signingKey!, 'service-auth', b64url.encode(msg)));
-  if (!sig || !verifyP256(multikeyToP256(repo.signingKey!)!, msg, toLowS(sig))) throw new XrpcError(502, 'SigningFailed', 'service-auth signature does not verify');
+  const sig = b64url.decode(await relay.sign(attesterKey, 'service-auth', b64url.encode(msg)));
+  if (!sig || !verifyP256(multikeyToP256(attesterKey)!, msg, toLowS(sig))) throw new XrpcError(502, 'SigningFailed', 'service-auth signature does not verify');
   const token = `${input}.${b64url.encode(toLowS(sig))}`;
   tokenCache.set(k, { token, exp });
   return token;

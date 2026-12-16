@@ -21,6 +21,10 @@
 //   POST /xrpc/com.atproto.repo.{createRecord,putRecord,deleteRecord,applyWrites,uploadBlob}
 //                                                    liveWriteGate first (403 LiveWritesDisabled
 //                                                    while off), then OAuth DPoP auth (writes.mts)
+//                                                    or, for a bot account in PDS_ACCOUNT_KEY_AUTH_DIDS,
+//                                                    an account-key JWT (account-auth.mts)
+//   GET  https://<bot>.pds.yataverse.com/.well-known/did.json | atproto-did   a bot account's did:web
+//        document and handle (PdsBotAccount); nothing else is served on a bot host
 //
 // CORS answers only PDS_ALLOWED_ORIGINS (the Aozora origins), never with credentials.
 // Repositories are pinned in PDS_REPOS ({did, handle, head}); blocks come from the Yataverse
@@ -33,6 +37,7 @@ import {
   hostedRepos, listRecords, readCommit, type BlockSource, type HostedRepo,
 } from './repo.mts';
 import { OAuthError, SUPPORTED_SCOPES, authenticate, authorizeStart, authorizeStatus, par, revoke, token, type AsContext, type Relay } from './oauth.mts';
+import { accountDidDocument, authenticateAccountKey, checkAccountKeyCollection, isAccountKeyAuth } from './account-auth.mts';
 import { commitWrites, importCarToken, opsFromApplyWrites, opsFromCreate, opsFromDelete, opsFromPut, uploadBlob, type WriteContext } from './writes.mts';
 
 export const DEFAULT_ALLOWED_ORIGINS = 'https://aozora.app, http://tauri.localhost, https://tauri.localhost, tauri://localhost';
@@ -282,13 +287,16 @@ async function oauthRoute(request: Request, url: URL, ctx: AsContext): Promise<R
 // ---- Writes -----------------------------------------------------------------------------------
 async function writeContext(env, relay: Relay, target: PdsTarget, fetchImpl: typeof fetch): Promise<WriteContext> {
   const base = String(env?.BLOCK_SOURCE_URL ?? 'https://yataverse.com').replace(/\/+$/, '');
+  // The bytes plane pins the PDS service key (SERVICE_AUTH_PDS_KEYS): CAR imports are attested by
+  // the service account's key for every hosted account, bot accounts included.
+  const serviceKey = hostedRepos(env).repos.find((r) => r.did === target.serviceDid)?.signingKey ?? null;
   return {
     relay,
     source: blockSource(env, fetchImpl),
     maxRecords: Number(env?.PDS_MAX_REPO_RECORDS ?? 2000),
     maxFetches: Number(env?.PDS_MAX_BLOCK_FETCHES ?? 40),
     async importCar(car, repo) {
-      const tok = await importCarToken(relay, target.serviceDid, repo);
+      const tok = await importCarToken(relay, target.serviceDid, repo, serviceKey ?? repo.signingKey!);
       const init = { method: 'POST', headers: { 'content-type': 'application/vnd.ipld.car', authorization: `Bearer ${tok}` }, body: car, redirect: 'manual' as const };
       const res = env?.BYTES?.fetch ? await env.BYTES.fetch(`${base}/ipfs/`, init) : await fetchImpl(`${base}/ipfs/`, init);
       if (res.status !== 201 && res.status !== 200) {
@@ -309,7 +317,8 @@ async function readJsonBody(request: Request, max = 1_000_000) {
 }
 
 async function writeRoute(method: string, request: Request, env, target: PdsTarget, ctx: AsContext, fetchImpl: typeof fetch): Promise<Response> {
-  const auth = await authenticate(request, ctx);
+  const keyAuth = isAccountKeyAuth(request);
+  const auth = keyAuth ? await authenticateAccountKey(request, method, { env, repos: ctx.repos, relay: ctx.relay, serviceDid: target.serviceDid }) : await authenticate(request, ctx);
   if (!auth.scope.split(' ').includes('transition:generic')) throw new XrpcError(403, 'InsufficientScope', 'repository writes need transition:generic');
   const { repos } = hostedRepos(env);
   const wc = await writeContext(env, ctx.relay, target, fetchImpl);
@@ -321,6 +330,7 @@ async function writeRoute(method: string, request: Request, env, target: PdsTarg
     return json(200, await uploadBlob(wc, repo, bytes, String(request.headers.get('content-type') ?? '').split(';')[0].trim(), max));
   }
   const body = await readJsonBody(request);
+  if (keyAuth) checkAccountKeyCollection(body?.collection);
   const repo = findRepo(repos, body?.repo ?? null);
   if (repo.did !== auth.sub) throw new XrpcError(403, 'AuthRequiredForRepo', 'the access token is for another account');
   const ops = method === 'com.atproto.repo.createRecord' ? opsFromCreate(body)
@@ -358,6 +368,18 @@ export async function handle(request: Request, env, fetchImpl: typeof fetch = fe
     return { issuer: target.authServerOrigin, env, relay: relay!, repos, fetchImpl };
   };
   try {
+    // A bot account's handle host (<bot>.pds.yataverse.com): its did:web document and handle only.
+    if (url.hostname !== new URL(target.pdsOrigin).hostname) {
+      const acct = hostedRepos(env).repos.find((r) => r.handle === url.hostname && r.did === `did:web:${url.hostname}` && r.signingKey);
+      if (!acct) return withCors(xrpcError(404, 'NotFound', 'not found'));
+      if (request.method !== 'GET' && request.method !== 'HEAD') return withCors(xrpcError(405, 'MethodNotAllowed', 'GET only', { allow: 'GET, HEAD' }));
+      if (url.pathname === '/.well-known/did.json') return withCors(json(200, accountDidDocument(acct, target.pdsOrigin), { 'cache-control': 'public, max-age=300' }));
+      if (url.pathname === '/.well-known/atproto-did') {
+        return withCors(new Response(acct.did, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=300', ...BASE_HEADERS } }));
+      }
+      if (url.pathname === '/') return withCors(new Response(`${acct.handle}: an ATProto account on ${target.pdsOrigin}.\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...BASE_HEADERS } }));
+      return withCors(xrpcError(404, 'NotFound', 'not found'));
+    }
     if (url.pathname === '/.well-known/oauth-protected-resource' || url.pathname === '/.well-known/oauth-authorization-server') {
       if (request.method !== 'GET' && request.method !== 'HEAD') return withCors(xrpcError(405, 'MethodNotAllowed', 'GET only', { allow: 'GET, HEAD' }));
       const body = url.pathname.endsWith('protected-resource') ? protectedResource(target) : authorizationServer(target);

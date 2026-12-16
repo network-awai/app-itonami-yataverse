@@ -18,8 +18,12 @@
   // OAuth client-metadata subrequest skips the yataverse.com Worker and every PAR fails (HTTP 404).
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": false,
+  // pds.yataverse.com plus one custom domain per Itonami bot account (PdsBotAccount in
+  // src/ontology.mts; west-manifest rule 30 evaluatePdsBotSubdomain). A bot host serves only that
+  // account's did.json and atproto-did. Remove a bot host: drop its route here and redeploy.
   "routes": [
-    { "pattern": "pds.yataverse.com", "custom_domain": true }
+    { "pattern": "pds.yataverse.com", "custom_domain": true },
+    { "pattern": "gishi.pds.yataverse.com", "custom_domain": true }
   ],
   // Blocks come from the bytes plane Worker (Backblaze B2, CID-checked again here).
   "services": [
@@ -32,6 +36,9 @@
     "PDS_ALLOWED_ORIGINS": "https://aozora.app, http://tauri.localhost, https://tauri.localhost, tauri://localhost",
     // Hosted repositories: JSON [{did, handle, head}] with head = commit CID. Empty: none yet.
     "PDS_REPOS": "[]",
+    // Bot accounts that sign their own write requests with their account key (account-auth.mts,
+    // PdsBotAccount). Only takes effect for accounts that are also in PDS_REPOS.
+    "PDS_ACCOUNT_KEY_AUTH_DIDS": "did:web:gishi.pds.yataverse.com",
     // Live writes (YataversePdsTarget.liveWritesEnabled). "off" by default; "on" also needs
     // PDS_LIVE_WRITES_OWNER_DECISION, and is an owner decision (requiresOwner: true).
     "PDS_LIVE_WRITES": "off",
@@ -66,6 +73,8 @@
         // The test account is the staging service DID itself (did:web on the staging host), signed by
         // the yataverse-pds-staging Secure Enclave key.
         "PDS_REPOS": "[{\"did\":\"did:web:yataverse-pds-staging.04-feasts-minded.workers.dev\",\"handle\":\"yataverse-pds-staging.04-feasts-minded.workers.dev\",\"signingKey\":\"zDnaef5kpbm9Hy2TatTosnNrBcRFxQ8gCve19cT7ucBMpb5ka\"}]",
+        // The staging test account signs its own requests too (stand-in for a bot account).
+        "PDS_ACCOUNT_KEY_AUTH_DIDS": "did:web:yataverse-pds-staging.04-feasts-minded.workers.dev",
         "PDS_LIVE_WRITES": "off",
         "PDS_LIVE_WRITES_OWNER_DECISION": "",
         "PDS_MAX_BLOCK_FETCHES": "40",

@@ -18,8 +18,9 @@
   "durable_objects": { "bindings": [{ "name": "RELAY_DO", "class_name": "PdsRelay" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PdsRelay"] }],
   "vars": {
-    // yataverse-pds-prod (Secure Enclave, 21mbp), fingerprint f6afa45b...0748b5.
-    "SIGNER_KEYS": "zDnaeS45epmK2xjARWDXiCNzmv9L41qVmKbxtbH77BgVjVbtr"
+    // yataverse-pds-prod (Secure Enclave, 21mbp), fingerprint f6afa45b...0748b5, and the bot account
+    // keys of PdsBotAccount (pds/src/ontology.mts): itonami-bot-gishi c3b76ed1...de1f6d.
+    "SIGNER_KEYS": "zDnaeS45epmK2xjARWDXiCNzmv9L41qVmKbxtbH77BgVjVbtr, zDnaegNi5mhKAbe3RMSAoKwFTZzktz3bow26RXTSJBtgsSMTf"
   },
   "observability": { "enabled": true, "logs": { "head_sampling_rate": 1, "invocation_logs": false } },
   "env": {
