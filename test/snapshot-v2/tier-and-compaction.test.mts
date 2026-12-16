@@ -66,23 +66,36 @@ function buildDataset(entityCount: number, prefix = 'tier', byteOffset = 0): {
 }
 
 test('StorageBackendProfile registry & assertHeadCasCapable fail-closed enforcement', () => {
-  const b2 = getStorageBackendProfile('b2-immutable-range');
-  const r2 = getStorageBackendProfile('r2-conditional-cas');
+  const b2Range = getStorageBackendProfile('b2-immutable-range');
+  const b2Cas = getStorageBackendProfile('b2-conditional-cas');
+  const inga = getStorageBackendProfile('inga-quorum-cas');
   const edge = getStorageBackendProfile('edge-aligned-cache');
   const lan = getStorageBackendProfile('lan-cas');
   const ssd = getStorageBackendProfile('local-ssd');
 
-  assert.equal(Object.keys(STORAGE_BACKEND_PROFILES).length, 5);
-  assert.equal(b2.supportsRangeRead, true);
-  assert.equal(b2.supportsConditionalCas, false);
-  assert.equal(b2.supportsObjectLock, true);
-  assert.equal(b2.egressToCloudflareUsdPerGb, 0);
-  assert.equal(b2.storageUsdPerTbMonth, 6.95);
+  assert.equal(Object.keys(STORAGE_BACKEND_PROFILES).length, 6);
+  assert.equal('r2-conditional-cas' in STORAGE_BACKEND_PROFILES, false);
+  assert.throws(
+    () => getStorageBackendProfile('r2-conditional-cas' as never),
+    (err: unknown) => err instanceof SnapshotV2Error && err.code === ':storage/unknown-backend',
+  );
 
-  assert.equal(r2.supportsRangeRead, true);
-  assert.equal(r2.supportsConditionalCas, true);
-  assert.equal(r2.egressToCloudflareUsdPerGb, 0);
-  assert.equal(r2.storageUsdPerTbMonth, 15.0);
+  assert.equal(b2Range.supportsRangeRead, true);
+  assert.equal(b2Range.supportsConditionalCas, false);
+  assert.equal(b2Range.supportsObjectLock, true);
+  assert.equal(b2Range.egressToCloudflareUsdPerGb, 0);
+  assert.equal(b2Range.storageUsdPerTbMonth, 6.95);
+
+  assert.equal(b2Cas.supportsRangeRead, true);
+  assert.equal(b2Cas.supportsConditionalCas, true);
+  assert.equal(b2Cas.supportsObjectLock, true);
+  assert.equal(b2Cas.egressToCloudflareUsdPerGb, 0);
+  assert.equal(b2Cas.storageUsdPerTbMonth, 6.95);
+
+  assert.equal(inga.supportsRangeRead, true);
+  assert.equal(inga.supportsConditionalCas, true);
+  assert.equal(inga.egressToCloudflareUsdPerGb, 0);
+  assert.equal(inga.storageUsdPerTbMonth, 0);
 
   assert.equal(edge.supportsConditionalCas, false);
   assert.equal(lan.supportsConditionalCas, true);
@@ -90,7 +103,7 @@ test('StorageBackendProfile registry & assertHeadCasCapable fail-closed enforcem
 
   // Fail-closed refusal when routing mutable HeadCAS / lease updates to non-CAS backends
   assert.throws(
-    () => assertHeadCasCapable(b2),
+    () => assertHeadCasCapable(b2Range),
     (err: unknown) => err instanceof SnapshotV2Error && err.code === ':storage/conditional-cas-unsupported',
   );
   assert.throws(
@@ -102,14 +115,15 @@ test('StorageBackendProfile registry & assertHeadCasCapable fail-closed enforcem
     (err: unknown) => err instanceof SnapshotV2Error && err.code === ':storage/conditional-cas-unsupported',
   );
 
-  // Allowed CAS-capable backends
-  assert.equal(assertHeadCasCapable(r2).id, 'r2-conditional-cas');
+  // Allowed CAS-capable backends (zero R2 operational backends)
+  assert.equal(assertHeadCasCapable(b2Cas).id, 'b2-conditional-cas');
+  assert.equal(assertHeadCasCapable(inga).id, 'inga-quorum-cas');
   assert.equal(assertHeadCasCapable(lan).id, 'lan-cas');
   assert.equal(assertHeadCasCapable(ssd).id, 'local-ssd');
 
-  // Role routing
+  // Role routing (Backblaze B2 ONLY operational defaults, zero R2)
   assert.equal(selectOptimalBackend('immutable-pack-origin').id, 'b2-immutable-range');
-  assert.equal(selectOptimalBackend('mutable-head-cas').id, 'r2-conditional-cas');
+  assert.equal(selectOptimalBackend('mutable-head-cas').id, 'b2-conditional-cas');
   assert.equal(selectOptimalBackend('edge-segment-cache').id, 'edge-aligned-cache');
   assert.equal(selectOptimalBackend('lan-warm-cache').id, 'lan-cas');
   assert.equal(selectOptimalBackend('local-warm-cache').id, 'local-ssd');
