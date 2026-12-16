@@ -208,3 +208,203 @@ export const kakuninHoshinKiroku = defineCreateObjectAction({
     },
   },
 });
+
+// ── AWAI-4499: Auto-Pack, Tiered Compaction & Partitioned Inverted Index control plane ──
+// Backblaze B2 only (`r2Used: false`), 0 Durable Objects, `K <= 16`, single-frame Per-Page Zstd.
+
+export const asshukuHoshin = defineObject({
+  apiName: "AsshukuHoshin",
+  displayName: "Asshuku Hoshin",
+  pluralDisplayName: "Asshuku Hoshin",
+  description: "Auto-pack and tiered compaction policy for snapshot/v2 branches on Backblaze B2 (K <= 16, 0 DO).",
+  primaryKeyPropertyApiName: "hoshinId",
+  titlePropertyApiName: "hyodai",
+  properties: {
+    hoshinId: str(),
+    hyodai: str(),
+    taishoDomain: str(),
+    kiseiId: str(),
+    storageBackend: str(),
+    maxDeltaChainK: int(),
+    maxPackBytes: int(),
+    groupCommitMaxBatch: int(),
+    compressionMode: str(),
+    singleZstdFrameRequired: bool(),
+    l0EdgeCacheBytes: int(),
+    indexPartitionMaxBytes: int(),
+    autoTriggerEnabled: bool(),
+    kokaStatus: str(),
+    koushinJikoku: ts(),
+  },
+});
+
+export const asshukuJikko = defineObject({
+  apiName: "AsshukuJikko",
+  displayName: "Asshuku Jikko",
+  pluralDisplayName: "Asshuku Jikko",
+  description: "Compaction / auto-pack execution job and HeadCAS receipt (VALIDATE_ONLY -> VALIDATE_AND_EXECUTE).",
+  primaryKeyPropertyApiName: "jikkoId",
+  titlePropertyApiName: "jikkoId",
+  properties: {
+    jikkoId: str(),
+    hoshinId: str(),
+    danmenId: str(),
+    branchName: str(),
+    expectedHeadCid: str(),
+    resultBasePackCid: str(),
+    resultHeadCid: str(),
+    mergedDeltaCount: int(),
+    inputBytes: int(),
+    outputBytes: int(),
+    compressionRatioBps: int(),
+    casStatus: str(),
+    b2BackedOnly: bool(),
+    r2Used: bool(),
+    fullTextBytesHeld: int(),
+    piiExcluded: bool(),
+    jikkoMode: str(),
+    jikkoJikoku: ts(),
+  },
+});
+
+export const tenchiSakuinBunkatsu = defineObject({
+  apiName: "TenchiSakuinBunkatsu",
+  displayName: "Tenchi Sakuin Bunkatsu",
+  pluralDisplayName: "Tenchi Sakuin Bunkatsu",
+  description: "Partitioned Backblaze B2 inverted index shard descriptor (<= 2 Range reads per partition).",
+  primaryKeyPropertyApiName: "bunkatsuId",
+  titlePropertyApiName: "keyPrefixScope",
+  properties: {
+    bunkatsuId: str(),
+    hoshinId: str(),
+    sakuinPackCid: str(),
+    sakuinRootCid: str(),
+    keyPrefixScope: str(),
+    shardsCoveredCount: int(),
+    entitiesCoveredCount: int(),
+    keyCount: int(),
+    archiveBytes: int(),
+    maxRangeReads: int(),
+    kenshoStatus: str(),
+    torokuJikoku: ts(),
+  },
+});
+
+export const hoshinToJikko = defineLink({
+  apiName: "hoshin-jikko",
+  one: {
+    object: asshukuHoshin,
+    metadata: { apiName: "jikkoIchiran" },
+  },
+  toMany: {
+    object: asshukuJikko,
+    metadata: { apiName: "hoshin" },
+  },
+  manyForeignKeyProperty: "hoshinId",
+});
+
+export const danmenToAsshuku = defineLink({
+  apiName: "danmen-asshuku",
+  one: {
+    object: kirokuDanmen,
+    metadata: { apiName: "asshukuIchiran" },
+  },
+  toMany: {
+    object: asshukuJikko,
+    metadata: { apiName: "danmen" },
+  },
+  manyForeignKeyProperty: "danmenId",
+});
+
+export const hoshinToSakuin = defineLink({
+  apiName: "hoshin-sakuin",
+  one: {
+    object: asshukuHoshin,
+    metadata: { apiName: "sakuinIchiran" },
+  },
+  toMany: {
+    object: tenchiSakuinBunkatsu,
+    metadata: { apiName: "hoshin" },
+  },
+  manyForeignKeyProperty: "hoshinId",
+});
+
+export const kiseiToHoshin = defineLink({
+  apiName: "hoshin-kisei",
+  one: {
+    object: hozenKisei,
+    metadata: { apiName: "asshukuHoshinIchiran" },
+  },
+  toMany: {
+    object: asshukuHoshin,
+    metadata: { apiName: "kisei" },
+  },
+  manyForeignKeyProperty: "kiseiId",
+});
+
+export const torokuAsshukuHoshin = defineCreateObjectAction({
+  objectType: asshukuHoshin,
+  apiName: "toroku-asshuku-hoshin",
+  displayName: "Toroku Asshuku Hoshin",
+  description: "Register a Backblaze B2-only auto-pack and tiered compaction policy (K <= 16, single-frame Zstd).",
+  primaryKeyOption: "userInput",
+  parameterConfiguration: {
+    storageBackend: {
+      required: true,
+      allowedValues: oneOf("backblaze-b2"),
+    },
+    compressionMode: {
+      required: true,
+      allowedValues: oneOf("zstd-per-page", "none"),
+    },
+    kokaStatus: {
+      required: true,
+      allowedValues: oneOf("active", "paused", "fail-closed"),
+    },
+  },
+});
+
+export const koushinAsshukuHoshin = defineModifyObjectAction({
+  objectType: asshukuHoshin,
+  apiName: "koushin-asshuku-hoshin",
+  displayName: "Koushin Asshuku Hoshin",
+  description: "Update thresholds or lifecycle status on an existing AsshukuHoshin compaction policy.",
+  parameterConfiguration: {
+    kokaStatus: {
+      required: true,
+      allowedValues: oneOf("active", "paused", "fail-closed"),
+    },
+  },
+});
+
+export const jikkoAsshukuPack = defineCreateObjectAction({
+  objectType: asshukuJikko,
+  apiName: "jikko-asshuku-pack",
+  displayName: "Jikko Asshuku Pack",
+  description: "Record a VALIDATE_ONLY plan or VALIDATE_AND_EXECUTE HeadCAS compaction receipt in AsshukuJikko.",
+  primaryKeyOption: "userInput",
+  parameterConfiguration: {
+    casStatus: {
+      required: true,
+      allowedValues: oneOf("validated", "committed", "cas-conflict", "rejected"),
+    },
+    jikkoMode: {
+      required: true,
+      allowedValues: oneOf("validate-only", "validate-and-execute"),
+    },
+  },
+});
+
+export const torokuTenchiSakuinBunkatsu = defineCreateObjectAction({
+  objectType: tenchiSakuinBunkatsu,
+  apiName: "toroku-tenchi-sakuin-bunkatsu",
+  displayName: "Toroku Tenchi Sakuin Bunkatsu",
+  description: "Register a verified partitioned inverted index shard descriptor stored on Backblaze B2.",
+  primaryKeyOption: "userInput",
+  parameterConfiguration: {
+    kenshoStatus: {
+      required: true,
+      allowedValues: oneOf("verified", "stale", "failed"),
+    },
+  },
+});

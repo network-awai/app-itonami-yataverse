@@ -2125,6 +2125,75 @@ export class KotobaseOrderedIndexLayout {
     return { entity, outEdges };
   }
 
+  /**
+   * Full EAVT scan: every entity (including optional domain fields) and every outgoing edge, in
+   * eid order. Used to replay a compacted base pack before merging delta packs (AWAI-4499).
+   */
+  scanAll(options: { verify?: boolean } = {}): { entities: EntityRecord[]; edges: EdgeRecord[] } {
+    assertOrderedRangeAllowed(this.profile);
+    const verify = options.verify ?? true;
+    const byEid = new Map<bigint, { fields: Record<string, Datom['v']>; tx: bigint }>();
+    const edges: EdgeRecord[] = [];
+    for (const root of this.indexRootsFor('EAVT', null, verify)) {
+      // EAVT keys start with the `I<16 hex>` eid key, so ['I', 'J') covers every datom.
+      for (const [, val] of orderedTreeScanRange(this.store, root, 'I', 'J', { profile: this.profile, verify })) {
+        const d = cborValToDatom(val as unknown[]);
+        if (d.vType === 'Ref') {
+          edges.push({ srcEid: d.e, relKind: d.a, dstEid: d.v as bigint });
+          continue;
+        }
+        let rec = byEid.get(d.e);
+        if (!rec) {
+          rec = { fields: {}, tx: 1n };
+          byEid.set(d.e, rec);
+        }
+        rec.fields[d.a] = d.v;
+        rec.tx = d.tx;
+      }
+    }
+    const optional = (fields: Record<string, Datom['v']>, attr: string) =>
+      Object.prototype.hasOwnProperty.call(fields, attr) ? fields[attr] : undefined;
+    const entities: EntityRecord[] = [...byEid.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([eid, { fields, tx }]) => {
+        const entity: Record<string, unknown> = {
+          eid,
+          entityClass: fields[':kotoba/entity-class'] as string,
+          name: fields[':kotoba/name'] as string,
+          domain: fields[':kotoba/domain'] as string,
+          relPath: fields[':kotoba/rel-path'] as string,
+          byteSize: fields[':kotoba/byte-size'] as bigint,
+          lineCount: fields[':kotoba/line-count'] as bigint,
+          symbolCount: fields[':kotoba/symbol-count'] as bigint,
+          exportCount: fields[':kotoba/export-count'] as bigint,
+          commentRatio: fields[':kotoba/comment-ratio'] as ExactF64,
+          isPureForm: fields[':kotoba/is-pure-form'] as boolean,
+          hasExports: fields[':kotoba/has-exports'] as boolean,
+          sourceCid: fields[':kotoba/source-cid'] as CidLink,
+          txEpoch: tx,
+        };
+        for (const [attr, key] of [
+          [':kotoba/entity-key', 'entityKey'],
+          [':kotoba/country-iso2', 'countryIso2'],
+          [':kotoba/external-id', 'externalId'],
+          [':kotoba/parent-key', 'parentKey'],
+          [':kotoba/cofog-code', 'cofogCode'],
+          [':kotoba/numeric-value', 'numericValue'],
+        ] as const) {
+          const v = optional(fields, attr);
+          if (v !== undefined) entity[key] = v;
+        }
+        return entity as unknown as EntityRecord;
+      });
+    edges.sort((a, b) => {
+      if (a.srcEid !== b.srcEid) return a.srcEid < b.srcEid ? -1 : 1;
+      const rk = compareLexUtf8(a.relKind, b.relKind);
+      if (rk !== 0) return rk;
+      return a.dstEid < b.dstEid ? -1 : a.dstEid > b.dstEid ? 1 : 0;
+    });
+    return { entities, edges };
+  }
+
   rangeScanByteSize(lo: bigint, hi: bigint, options: { verify?: boolean } = {}): ByteSizeScanHit[] {
     assertOrderedRangeAllowed(this.profile);
     const verify = options.verify ?? true;
@@ -2625,6 +2694,20 @@ export class SnapshotV2Reader {
   traverse2Hop(startEid: bigint, relKind = ':kotoba/requires', options: { verify?: boolean; useHandles?: boolean } = {}): bigint[] {
     if (this.pagedCsr) return this.pagedCsr.traverse2Hop(startEid, relKind, options);
     return this.prolly.traverse2Hop(startEid, relKind, options);
+  }
+
+  private fullScan: { entities: EntityRecord[]; edges: EdgeRecord[] } | null = null;
+
+  /** Every entity in the pack, in eid order (verified EAVT scan, cached per reader). */
+  scanEntities(options: { verify?: boolean } = {}): EntityRecord[] {
+    this.fullScan ??= this.prolly.scanAll(options);
+    return this.fullScan.entities;
+  }
+
+  /** Every edge in the pack, sorted by (srcEid, relKind, dstEid). */
+  scanEdges(options: { verify?: boolean } = {}): EdgeRecord[] {
+    this.fullScan ??= this.prolly.scanAll(options);
+    return this.fullScan.edges;
   }
 }
 

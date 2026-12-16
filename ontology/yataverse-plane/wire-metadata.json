@@ -4,9 +4,342 @@
     "displayName": "Yataverse Plane Ontology",
     "description": "Canonical Yataverse snapshot, receipt, Ontology SQL workbench query, retention policy, and confirmation policy ontology",
     "rid": "ri.ontology.yataverse.ontology.yataverse-plane",
-    "defaultBranchOntologyVersion": "24092bde-0e9b-894e-8250-68a7912548a2"
+    "defaultBranchOntologyVersion": "35ee94b7-d1bd-888c-8934-c767792d5c7e"
   },
   "objectTypes": {
+    "AsshukuHoshin": {
+      "objectType": {
+        "apiName": "AsshukuHoshin",
+        "displayName": "Asshuku Hoshin",
+        "pluralDisplayName": "Asshuku Hoshin",
+        "description": "Auto-pack and tiered compaction policy for snapshot/v2 branches on Backblaze B2 (K <= 16, 0 DO).",
+        "status": "ACTIVE",
+        "primaryKey": "hoshinId",
+        "titleProperty": "hyodai",
+        "properties": {
+          "autoTriggerEnabled": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuHoshin.property.autoTriggerEnabled",
+            "displayName": "AutoTriggerEnabled"
+          },
+          "compressionMode": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuHoshin.property.compressionMode",
+            "displayName": "CompressionMode"
+          },
+          "groupCommitMaxBatch": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuHoshin.property.groupCommitMaxBatch",
+            "displayName": "GroupCommitMaxBatch"
+          },
+          "hoshinId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuHoshin.property.hoshinId",
+            "displayName": "HoshinId"
+          },
+          "hyodai": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuHoshin.property.hyodai",
+            "displayName": "Hyodai"
+          },
+          "indexPartitionMaxBytes": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuHoshin.property.indexPartitionMaxBytes",
+            "displayName": "IndexPartitionMaxBytes"
+          },
+          "kiseiId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuHoshin.property.kiseiId",
+            "displayName": "KiseiId"
+          },
+          "kokaStatus": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuHoshin.property.kokaStatus",
+            "displayName": "KokaStatus"
+          },
+          "koushinJikoku": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuHoshin.property.koushinJikoku",
+            "displayName": "KoushinJikoku"
+          },
+          "l0EdgeCacheBytes": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuHoshin.property.l0EdgeCacheBytes",
+            "displayName": "L0EdgeCacheBytes"
+          },
+          "maxDeltaChainK": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuHoshin.property.maxDeltaChainK",
+            "displayName": "MaxDeltaChainK"
+          },
+          "maxPackBytes": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuHoshin.property.maxPackBytes",
+            "displayName": "MaxPackBytes"
+          },
+          "singleZstdFrameRequired": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuHoshin.property.singleZstdFrameRequired",
+            "displayName": "SingleZstdFrameRequired"
+          },
+          "storageBackend": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuHoshin.property.storageBackend",
+            "displayName": "StorageBackend"
+          },
+          "taishoDomain": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuHoshin.property.taishoDomain",
+            "displayName": "TaishoDomain"
+          }
+        },
+        "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuHoshin",
+        "icon": {
+          "type": "blueprint",
+          "name": "cube",
+          "color": "#2D72D2"
+        },
+        "aliases": [],
+        "datasources": [],
+        "visibility": "NORMAL"
+      },
+      "linkTypes": [
+        {
+          "forward": true,
+          "apiName": "jikkoIchiran",
+          "displayName": "JikkoIchiran",
+          "status": "ACTIVE",
+          "objectTypeApiName": "AsshukuJikko",
+          "cardinality": "MANY",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.yataverse-plane.hoshin-jikko"
+        },
+        {
+          "forward": false,
+          "apiName": "kisei",
+          "displayName": "Kisei",
+          "status": "ACTIVE",
+          "objectTypeApiName": "HozenKisei",
+          "cardinality": "ONE",
+          "foreignKeyPropertyApiName": "kiseiId",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.yataverse-plane.hoshin-kisei"
+        },
+        {
+          "forward": true,
+          "apiName": "sakuinIchiran",
+          "displayName": "SakuinIchiran",
+          "status": "ACTIVE",
+          "objectTypeApiName": "TenchiSakuinBunkatsu",
+          "cardinality": "MANY",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.yataverse-plane.hoshin-sakuin"
+        }
+      ],
+      "implementsInterfaces": [],
+      "implementsInterfaces2": {},
+      "sharedPropertyTypeMapping": {}
+    },
+    "AsshukuJikko": {
+      "objectType": {
+        "apiName": "AsshukuJikko",
+        "displayName": "Asshuku Jikko",
+        "pluralDisplayName": "Asshuku Jikko",
+        "description": "Compaction / auto-pack execution job and HeadCAS receipt (VALIDATE_ONLY -> VALIDATE_AND_EXECUTE).",
+        "status": "ACTIVE",
+        "primaryKey": "jikkoId",
+        "titleProperty": "jikkoId",
+        "properties": {
+          "b2BackedOnly": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuJikko.property.b2BackedOnly",
+            "displayName": "B2BackedOnly"
+          },
+          "branchName": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuJikko.property.branchName",
+            "displayName": "BranchName"
+          },
+          "casStatus": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuJikko.property.casStatus",
+            "displayName": "CasStatus"
+          },
+          "compressionRatioBps": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuJikko.property.compressionRatioBps",
+            "displayName": "CompressionRatioBps"
+          },
+          "danmenId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuJikko.property.danmenId",
+            "displayName": "DanmenId"
+          },
+          "expectedHeadCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuJikko.property.expectedHeadCid",
+            "displayName": "ExpectedHeadCid"
+          },
+          "fullTextBytesHeld": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuJikko.property.fullTextBytesHeld",
+            "displayName": "FullTextBytesHeld"
+          },
+          "hoshinId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuJikko.property.hoshinId",
+            "displayName": "HoshinId"
+          },
+          "inputBytes": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuJikko.property.inputBytes",
+            "displayName": "InputBytes"
+          },
+          "jikkoId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuJikko.property.jikkoId",
+            "displayName": "JikkoId"
+          },
+          "jikkoJikoku": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuJikko.property.jikkoJikoku",
+            "displayName": "JikkoJikoku"
+          },
+          "jikkoMode": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuJikko.property.jikkoMode",
+            "displayName": "JikkoMode"
+          },
+          "mergedDeltaCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuJikko.property.mergedDeltaCount",
+            "displayName": "MergedDeltaCount"
+          },
+          "outputBytes": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuJikko.property.outputBytes",
+            "displayName": "OutputBytes"
+          },
+          "piiExcluded": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuJikko.property.piiExcluded",
+            "displayName": "PiiExcluded"
+          },
+          "r2Used": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuJikko.property.r2Used",
+            "displayName": "R2Used"
+          },
+          "resultBasePackCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuJikko.property.resultBasePackCid",
+            "displayName": "ResultBasePackCid"
+          },
+          "resultHeadCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuJikko.property.resultHeadCid",
+            "displayName": "ResultHeadCid"
+          }
+        },
+        "rid": "ri.ontology.yataverse.object-type.yataverse-plane.AsshukuJikko",
+        "icon": {
+          "type": "blueprint",
+          "name": "cube",
+          "color": "#2D72D2"
+        },
+        "aliases": [],
+        "datasources": [],
+        "visibility": "NORMAL"
+      },
+      "linkTypes": [
+        {
+          "forward": false,
+          "apiName": "danmen",
+          "displayName": "Danmen",
+          "status": "ACTIVE",
+          "objectTypeApiName": "KirokuDanmen",
+          "cardinality": "ONE",
+          "foreignKeyPropertyApiName": "danmenId",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.yataverse-plane.danmen-asshuku"
+        },
+        {
+          "forward": false,
+          "apiName": "hoshin",
+          "displayName": "Hoshin",
+          "status": "ACTIVE",
+          "objectTypeApiName": "AsshukuHoshin",
+          "cardinality": "ONE",
+          "foreignKeyPropertyApiName": "hoshinId",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.yataverse-plane.hoshin-jikko"
+        }
+      ],
+      "implementsInterfaces": [],
+      "implementsInterfaces2": {},
+      "sharedPropertyTypeMapping": {}
+    },
     "HozenKisei": {
       "objectType": {
         "apiName": "HozenKisei",
@@ -71,6 +404,15 @@
         "visibility": "NORMAL"
       },
       "linkTypes": [
+        {
+          "forward": true,
+          "apiName": "asshukuHoshinIchiran",
+          "displayName": "AsshukuHoshinIchiran",
+          "status": "ACTIVE",
+          "objectTypeApiName": "AsshukuHoshin",
+          "cardinality": "MANY",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.yataverse-plane.hoshin-kisei"
+        },
         {
           "forward": false,
           "apiName": "danmen",
@@ -348,6 +690,15 @@
       "linkTypes": [
         {
           "forward": true,
+          "apiName": "asshukuIchiran",
+          "displayName": "AsshukuIchiran",
+          "status": "ACTIVE",
+          "objectTypeApiName": "AsshukuJikko",
+          "cardinality": "MANY",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.yataverse-plane.danmen-asshuku"
+        },
+        {
+          "forward": true,
           "apiName": "kensakuIchiran",
           "displayName": "KensakuIchiran",
           "status": "ACTIVE",
@@ -463,9 +814,333 @@
       "implementsInterfaces": [],
       "implementsInterfaces2": {},
       "sharedPropertyTypeMapping": {}
+    },
+    "TenchiSakuinBunkatsu": {
+      "objectType": {
+        "apiName": "TenchiSakuinBunkatsu",
+        "displayName": "Tenchi Sakuin Bunkatsu",
+        "pluralDisplayName": "Tenchi Sakuin Bunkatsu",
+        "description": "Partitioned Backblaze B2 inverted index shard descriptor (<= 2 Range reads per partition).",
+        "status": "ACTIVE",
+        "primaryKey": "bunkatsuId",
+        "titleProperty": "keyPrefixScope",
+        "properties": {
+          "archiveBytes": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TenchiSakuinBunkatsu.property.archiveBytes",
+            "displayName": "ArchiveBytes"
+          },
+          "bunkatsuId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TenchiSakuinBunkatsu.property.bunkatsuId",
+            "displayName": "BunkatsuId"
+          },
+          "entitiesCoveredCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TenchiSakuinBunkatsu.property.entitiesCoveredCount",
+            "displayName": "EntitiesCoveredCount"
+          },
+          "hoshinId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TenchiSakuinBunkatsu.property.hoshinId",
+            "displayName": "HoshinId"
+          },
+          "kenshoStatus": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TenchiSakuinBunkatsu.property.kenshoStatus",
+            "displayName": "KenshoStatus"
+          },
+          "keyCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TenchiSakuinBunkatsu.property.keyCount",
+            "displayName": "KeyCount"
+          },
+          "keyPrefixScope": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TenchiSakuinBunkatsu.property.keyPrefixScope",
+            "displayName": "KeyPrefixScope"
+          },
+          "maxRangeReads": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TenchiSakuinBunkatsu.property.maxRangeReads",
+            "displayName": "MaxRangeReads"
+          },
+          "sakuinPackCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TenchiSakuinBunkatsu.property.sakuinPackCid",
+            "displayName": "SakuinPackCid"
+          },
+          "sakuinRootCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TenchiSakuinBunkatsu.property.sakuinRootCid",
+            "displayName": "SakuinRootCid"
+          },
+          "shardsCoveredCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TenchiSakuinBunkatsu.property.shardsCoveredCount",
+            "displayName": "ShardsCoveredCount"
+          },
+          "torokuJikoku": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TenchiSakuinBunkatsu.property.torokuJikoku",
+            "displayName": "TorokuJikoku"
+          }
+        },
+        "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TenchiSakuinBunkatsu",
+        "icon": {
+          "type": "blueprint",
+          "name": "cube",
+          "color": "#2D72D2"
+        },
+        "aliases": [],
+        "datasources": [],
+        "visibility": "NORMAL"
+      },
+      "linkTypes": [
+        {
+          "forward": false,
+          "apiName": "hoshin",
+          "displayName": "Hoshin",
+          "status": "ACTIVE",
+          "objectTypeApiName": "AsshukuHoshin",
+          "cardinality": "ONE",
+          "foreignKeyPropertyApiName": "hoshinId",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.yataverse-plane.hoshin-sakuin"
+        }
+      ],
+      "implementsInterfaces": [],
+      "implementsInterfaces2": {},
+      "sharedPropertyTypeMapping": {}
     }
   },
   "actionTypes": {
+    "jikko-asshuku-pack": {
+      "apiName": "jikko-asshuku-pack",
+      "displayName": "Jikko Asshuku Pack",
+      "description": "Record a VALIDATE_ONLY plan or VALIDATE_AND_EXECUTE HeadCAS compaction receipt in AsshukuJikko.",
+      "status": "ACTIVE",
+      "parameters": {
+        "b2BackedOnly": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "B2BackedOnly",
+          "typeClasses": []
+        },
+        "branchName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BranchName",
+          "typeClasses": []
+        },
+        "casStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "CasStatus",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "validated",
+                    "value": "validated"
+                  },
+                  {
+                    "displayName": "committed",
+                    "value": "committed"
+                  },
+                  {
+                    "displayName": "cas-conflict",
+                    "value": "cas-conflict"
+                  },
+                  {
+                    "displayName": "rejected",
+                    "value": "rejected"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "compressionRatioBps": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "CompressionRatioBps",
+          "typeClasses": []
+        },
+        "danmenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DanmenId",
+          "typeClasses": []
+        },
+        "expectedHeadCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ExpectedHeadCid",
+          "typeClasses": []
+        },
+        "fullTextBytesHeld": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "FullTextBytesHeld",
+          "typeClasses": []
+        },
+        "hoshinId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HoshinId",
+          "typeClasses": []
+        },
+        "inputBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "InputBytes",
+          "typeClasses": []
+        },
+        "jikkoId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "JikkoId",
+          "typeClasses": []
+        },
+        "jikkoJikoku": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "JikkoJikoku",
+          "typeClasses": []
+        },
+        "jikkoMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "JikkoMode",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "validate-only",
+                    "value": "validate-only"
+                  },
+                  {
+                    "displayName": "validate-and-execute",
+                    "value": "validate-and-execute"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "mergedDeltaCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MergedDeltaCount",
+          "typeClasses": []
+        },
+        "outputBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "OutputBytes",
+          "typeClasses": []
+        },
+        "piiExcluded": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "PiiExcluded",
+          "typeClasses": []
+        },
+        "r2Used": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "R2Used",
+          "typeClasses": []
+        },
+        "resultBasePackCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ResultBasePackCid",
+          "typeClasses": []
+        },
+        "resultHeadCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ResultHeadCid",
+          "typeClasses": []
+        }
+      },
+      "rid": "ri.actions.yataverse.action-type.yataverse-plane.jikko-asshuku-pack",
+      "operations": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "AsshukuJikko"
+        }
+      ]
+    },
     "kakunin-hoshin-kiroku": {
       "apiName": "kakunin-hoshin-kiroku",
       "displayName": "Kakunin Hoshin Kiroku",
@@ -571,6 +1246,165 @@
         }
       ]
     },
+    "koushin-asshuku-hoshin": {
+      "apiName": "koushin-asshuku-hoshin",
+      "displayName": "Koushin Asshuku Hoshin",
+      "description": "Update thresholds or lifecycle status on an existing AsshukuHoshin compaction policy.",
+      "status": "ACTIVE",
+      "parameters": {
+        "autoTriggerEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "AutoTriggerEnabled",
+          "typeClasses": []
+        },
+        "compressionMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CompressionMode",
+          "typeClasses": []
+        },
+        "groupCommitMaxBatch": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "GroupCommitMaxBatch",
+          "typeClasses": []
+        },
+        "hyodai": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Hyodai",
+          "typeClasses": []
+        },
+        "indexPartitionMaxBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "IndexPartitionMaxBytes",
+          "typeClasses": []
+        },
+        "kiseiId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KiseiId",
+          "typeClasses": []
+        },
+        "kokaStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "KokaStatus",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "active",
+                    "value": "active"
+                  },
+                  {
+                    "displayName": "paused",
+                    "value": "paused"
+                  },
+                  {
+                    "displayName": "fail-closed",
+                    "value": "fail-closed"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "koushinJikoku": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "KoushinJikoku",
+          "typeClasses": []
+        },
+        "l0EdgeCacheBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "L0EdgeCacheBytes",
+          "typeClasses": []
+        },
+        "maxDeltaChainK": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MaxDeltaChainK",
+          "typeClasses": []
+        },
+        "maxPackBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MaxPackBytes",
+          "typeClasses": []
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "AsshukuHoshin",
+            "objectTypeApiName": "AsshukuHoshin"
+          },
+          "required": true,
+          "displayName": "Modify object",
+          "typeClasses": []
+        },
+        "singleZstdFrameRequired": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "SingleZstdFrameRequired",
+          "typeClasses": []
+        },
+        "storageBackend": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StorageBackend",
+          "typeClasses": []
+        },
+        "taishoDomain": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TaishoDomain",
+          "typeClasses": []
+        }
+      },
+      "rid": "ri.actions.yataverse.action-type.yataverse-plane.koushin-asshuku-hoshin",
+      "operations": [
+        {
+          "type": "modifyObject",
+          "objectTypeApiName": "AsshukuHoshin"
+        }
+      ]
+    },
     "koushin-hozen-kisei": {
       "apiName": "koushin-hozen-kisei",
       "displayName": "Koushin Hozen Kisei",
@@ -655,6 +1489,195 @@
         {
           "type": "modifyObject",
           "objectTypeApiName": "HozenKisei"
+        }
+      ]
+    },
+    "toroku-asshuku-hoshin": {
+      "apiName": "toroku-asshuku-hoshin",
+      "displayName": "Toroku Asshuku Hoshin",
+      "description": "Register a Backblaze B2-only auto-pack and tiered compaction policy (K <= 16, single-frame Zstd).",
+      "status": "ACTIVE",
+      "parameters": {
+        "autoTriggerEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "AutoTriggerEnabled",
+          "typeClasses": []
+        },
+        "compressionMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "CompressionMode",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "zstd-per-page",
+                    "value": "zstd-per-page"
+                  },
+                  {
+                    "displayName": "none",
+                    "value": "none"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "groupCommitMaxBatch": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "GroupCommitMaxBatch",
+          "typeClasses": []
+        },
+        "hoshinId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HoshinId",
+          "typeClasses": []
+        },
+        "hyodai": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Hyodai",
+          "typeClasses": []
+        },
+        "indexPartitionMaxBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "IndexPartitionMaxBytes",
+          "typeClasses": []
+        },
+        "kiseiId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KiseiId",
+          "typeClasses": []
+        },
+        "kokaStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "KokaStatus",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "active",
+                    "value": "active"
+                  },
+                  {
+                    "displayName": "paused",
+                    "value": "paused"
+                  },
+                  {
+                    "displayName": "fail-closed",
+                    "value": "fail-closed"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "koushinJikoku": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "KoushinJikoku",
+          "typeClasses": []
+        },
+        "l0EdgeCacheBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "L0EdgeCacheBytes",
+          "typeClasses": []
+        },
+        "maxDeltaChainK": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MaxDeltaChainK",
+          "typeClasses": []
+        },
+        "maxPackBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MaxPackBytes",
+          "typeClasses": []
+        },
+        "singleZstdFrameRequired": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "SingleZstdFrameRequired",
+          "typeClasses": []
+        },
+        "storageBackend": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "StorageBackend",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "backblaze-b2",
+                    "value": "backblaze-b2"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "taishoDomain": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TaishoDomain",
+          "typeClasses": []
+        }
+      },
+      "rid": "ri.actions.yataverse.action-type.yataverse-plane.toroku-asshuku-hoshin",
+      "operations": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "AsshukuHoshin"
         }
       ]
     },
@@ -893,9 +1916,428 @@
           "objectTypeApiName": "KirokuDanmen"
         }
       ]
+    },
+    "toroku-tenchi-sakuin-bunkatsu": {
+      "apiName": "toroku-tenchi-sakuin-bunkatsu",
+      "displayName": "Toroku Tenchi Sakuin Bunkatsu",
+      "description": "Register a verified partitioned inverted index shard descriptor stored on Backblaze B2.",
+      "status": "ACTIVE",
+      "parameters": {
+        "archiveBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ArchiveBytes",
+          "typeClasses": []
+        },
+        "bunkatsuId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BunkatsuId",
+          "typeClasses": []
+        },
+        "entitiesCoveredCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "EntitiesCoveredCount",
+          "typeClasses": []
+        },
+        "hoshinId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HoshinId",
+          "typeClasses": []
+        },
+        "kenshoStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "KenshoStatus",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "verified",
+                    "value": "verified"
+                  },
+                  {
+                    "displayName": "stale",
+                    "value": "stale"
+                  },
+                  {
+                    "displayName": "failed",
+                    "value": "failed"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "keyCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "KeyCount",
+          "typeClasses": []
+        },
+        "keyPrefixScope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KeyPrefixScope",
+          "typeClasses": []
+        },
+        "maxRangeReads": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MaxRangeReads",
+          "typeClasses": []
+        },
+        "sakuinPackCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SakuinPackCid",
+          "typeClasses": []
+        },
+        "sakuinRootCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SakuinRootCid",
+          "typeClasses": []
+        },
+        "shardsCoveredCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ShardsCoveredCount",
+          "typeClasses": []
+        },
+        "torokuJikoku": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "TorokuJikoku",
+          "typeClasses": []
+        }
+      },
+      "rid": "ri.actions.yataverse.action-type.yataverse-plane.toroku-tenchi-sakuin-bunkatsu",
+      "operations": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "TenchiSakuinBunkatsu"
+        }
+      ]
     }
   },
   "actionTypesFullMetadata": {
+    "jikko-asshuku-pack": {
+      "actionType": {
+        "apiName": "jikko-asshuku-pack",
+        "displayName": "Jikko Asshuku Pack",
+        "description": "Record a VALIDATE_ONLY plan or VALIDATE_AND_EXECUTE HeadCAS compaction receipt in AsshukuJikko.",
+        "status": "ACTIVE",
+        "parameters": {
+          "b2BackedOnly": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": false,
+            "displayName": "B2BackedOnly",
+            "typeClasses": []
+          },
+          "branchName": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "BranchName",
+            "typeClasses": []
+          },
+          "casStatus": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "CasStatus",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "validated",
+                      "value": "validated"
+                    },
+                    {
+                      "displayName": "committed",
+                      "value": "committed"
+                    },
+                    {
+                      "displayName": "cas-conflict",
+                      "value": "cas-conflict"
+                    },
+                    {
+                      "displayName": "rejected",
+                      "value": "rejected"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "compressionRatioBps": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "CompressionRatioBps",
+            "typeClasses": []
+          },
+          "danmenId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "DanmenId",
+            "typeClasses": []
+          },
+          "expectedHeadCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "ExpectedHeadCid",
+            "typeClasses": []
+          },
+          "fullTextBytesHeld": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "FullTextBytesHeld",
+            "typeClasses": []
+          },
+          "hoshinId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "HoshinId",
+            "typeClasses": []
+          },
+          "inputBytes": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "InputBytes",
+            "typeClasses": []
+          },
+          "jikkoId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "JikkoId",
+            "typeClasses": []
+          },
+          "jikkoJikoku": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "required": false,
+            "displayName": "JikkoJikoku",
+            "typeClasses": []
+          },
+          "jikkoMode": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "JikkoMode",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "validate-only",
+                      "value": "validate-only"
+                    },
+                    {
+                      "displayName": "validate-and-execute",
+                      "value": "validate-and-execute"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "mergedDeltaCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "MergedDeltaCount",
+            "typeClasses": []
+          },
+          "outputBytes": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "OutputBytes",
+            "typeClasses": []
+          },
+          "piiExcluded": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": false,
+            "displayName": "PiiExcluded",
+            "typeClasses": []
+          },
+          "r2Used": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": false,
+            "displayName": "R2Used",
+            "typeClasses": []
+          },
+          "resultBasePackCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "ResultBasePackCid",
+            "typeClasses": []
+          },
+          "resultHeadCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "ResultHeadCid",
+            "typeClasses": []
+          }
+        },
+        "rid": "ri.actions.yataverse.action-type.yataverse-plane.jikko-asshuku-pack",
+        "operations": [
+          {
+            "type": "createObject",
+            "objectTypeApiName": "AsshukuJikko"
+          }
+        ]
+      },
+      "fullLogicRules": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "AsshukuJikko",
+          "propertyArguments": {
+            "jikkoId": {
+              "type": "parameterId",
+              "parameterId": "jikkoId"
+            },
+            "hoshinId": {
+              "type": "parameterId",
+              "parameterId": "hoshinId"
+            },
+            "danmenId": {
+              "type": "parameterId",
+              "parameterId": "danmenId"
+            },
+            "branchName": {
+              "type": "parameterId",
+              "parameterId": "branchName"
+            },
+            "expectedHeadCid": {
+              "type": "parameterId",
+              "parameterId": "expectedHeadCid"
+            },
+            "resultBasePackCid": {
+              "type": "parameterId",
+              "parameterId": "resultBasePackCid"
+            },
+            "resultHeadCid": {
+              "type": "parameterId",
+              "parameterId": "resultHeadCid"
+            },
+            "mergedDeltaCount": {
+              "type": "parameterId",
+              "parameterId": "mergedDeltaCount"
+            },
+            "inputBytes": {
+              "type": "parameterId",
+              "parameterId": "inputBytes"
+            },
+            "outputBytes": {
+              "type": "parameterId",
+              "parameterId": "outputBytes"
+            },
+            "compressionRatioBps": {
+              "type": "parameterId",
+              "parameterId": "compressionRatioBps"
+            },
+            "casStatus": {
+              "type": "parameterId",
+              "parameterId": "casStatus"
+            },
+            "b2BackedOnly": {
+              "type": "parameterId",
+              "parameterId": "b2BackedOnly"
+            },
+            "r2Used": {
+              "type": "parameterId",
+              "parameterId": "r2Used"
+            },
+            "fullTextBytesHeld": {
+              "type": "parameterId",
+              "parameterId": "fullTextBytesHeld"
+            },
+            "piiExcluded": {
+              "type": "parameterId",
+              "parameterId": "piiExcluded"
+            },
+            "jikkoMode": {
+              "type": "parameterId",
+              "parameterId": "jikkoMode"
+            },
+            "jikkoJikoku": {
+              "type": "parameterId",
+              "parameterId": "jikkoJikoku"
+            }
+          },
+          "structPropertyArguments": {}
+        }
+      ]
+    },
     "kakunin-hoshin-kiroku": {
       "actionType": {
         "apiName": "kakunin-hoshin-kiroku",
@@ -1044,6 +2486,232 @@
         }
       ]
     },
+    "koushin-asshuku-hoshin": {
+      "actionType": {
+        "apiName": "koushin-asshuku-hoshin",
+        "displayName": "Koushin Asshuku Hoshin",
+        "description": "Update thresholds or lifecycle status on an existing AsshukuHoshin compaction policy.",
+        "status": "ACTIVE",
+        "parameters": {
+          "autoTriggerEnabled": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": false,
+            "displayName": "AutoTriggerEnabled",
+            "typeClasses": []
+          },
+          "compressionMode": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "CompressionMode",
+            "typeClasses": []
+          },
+          "groupCommitMaxBatch": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "GroupCommitMaxBatch",
+            "typeClasses": []
+          },
+          "hyodai": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Hyodai",
+            "typeClasses": []
+          },
+          "indexPartitionMaxBytes": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "IndexPartitionMaxBytes",
+            "typeClasses": []
+          },
+          "kiseiId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "KiseiId",
+            "typeClasses": []
+          },
+          "kokaStatus": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "KokaStatus",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "active",
+                      "value": "active"
+                    },
+                    {
+                      "displayName": "paused",
+                      "value": "paused"
+                    },
+                    {
+                      "displayName": "fail-closed",
+                      "value": "fail-closed"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "koushinJikoku": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "required": false,
+            "displayName": "KoushinJikoku",
+            "typeClasses": []
+          },
+          "l0EdgeCacheBytes": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "L0EdgeCacheBytes",
+            "typeClasses": []
+          },
+          "maxDeltaChainK": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "MaxDeltaChainK",
+            "typeClasses": []
+          },
+          "maxPackBytes": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "MaxPackBytes",
+            "typeClasses": []
+          },
+          "objectToModifyParameter": {
+            "dataType": {
+              "type": "object",
+              "objectApiName": "AsshukuHoshin",
+              "objectTypeApiName": "AsshukuHoshin"
+            },
+            "required": true,
+            "displayName": "Modify object",
+            "typeClasses": []
+          },
+          "singleZstdFrameRequired": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": false,
+            "displayName": "SingleZstdFrameRequired",
+            "typeClasses": []
+          },
+          "storageBackend": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "StorageBackend",
+            "typeClasses": []
+          },
+          "taishoDomain": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "TaishoDomain",
+            "typeClasses": []
+          }
+        },
+        "rid": "ri.actions.yataverse.action-type.yataverse-plane.koushin-asshuku-hoshin",
+        "operations": [
+          {
+            "type": "modifyObject",
+            "objectTypeApiName": "AsshukuHoshin"
+          }
+        ]
+      },
+      "fullLogicRules": [
+        {
+          "type": "modifyObject",
+          "objectToModify": "objectToModifyParameter",
+          "propertyArguments": {
+            "hyodai": {
+              "type": "parameterId",
+              "parameterId": "hyodai"
+            },
+            "taishoDomain": {
+              "type": "parameterId",
+              "parameterId": "taishoDomain"
+            },
+            "kiseiId": {
+              "type": "parameterId",
+              "parameterId": "kiseiId"
+            },
+            "storageBackend": {
+              "type": "parameterId",
+              "parameterId": "storageBackend"
+            },
+            "maxDeltaChainK": {
+              "type": "parameterId",
+              "parameterId": "maxDeltaChainK"
+            },
+            "maxPackBytes": {
+              "type": "parameterId",
+              "parameterId": "maxPackBytes"
+            },
+            "groupCommitMaxBatch": {
+              "type": "parameterId",
+              "parameterId": "groupCommitMaxBatch"
+            },
+            "compressionMode": {
+              "type": "parameterId",
+              "parameterId": "compressionMode"
+            },
+            "singleZstdFrameRequired": {
+              "type": "parameterId",
+              "parameterId": "singleZstdFrameRequired"
+            },
+            "l0EdgeCacheBytes": {
+              "type": "parameterId",
+              "parameterId": "l0EdgeCacheBytes"
+            },
+            "indexPartitionMaxBytes": {
+              "type": "parameterId",
+              "parameterId": "indexPartitionMaxBytes"
+            },
+            "autoTriggerEnabled": {
+              "type": "parameterId",
+              "parameterId": "autoTriggerEnabled"
+            },
+            "kokaStatus": {
+              "type": "parameterId",
+              "parameterId": "kokaStatus"
+            },
+            "koushinJikoku": {
+              "type": "parameterId",
+              "parameterId": "koushinJikoku"
+            }
+          },
+          "structPropertyArguments": {}
+        }
+      ]
+    },
     "koushin-hozen-kisei": {
       "actionType": {
         "apiName": "koushin-hozen-kisei",
@@ -1156,6 +2824,266 @@
             "kokaStatus": {
               "type": "parameterId",
               "parameterId": "kokaStatus"
+            }
+          },
+          "structPropertyArguments": {}
+        }
+      ]
+    },
+    "toroku-asshuku-hoshin": {
+      "actionType": {
+        "apiName": "toroku-asshuku-hoshin",
+        "displayName": "Toroku Asshuku Hoshin",
+        "description": "Register a Backblaze B2-only auto-pack and tiered compaction policy (K <= 16, single-frame Zstd).",
+        "status": "ACTIVE",
+        "parameters": {
+          "autoTriggerEnabled": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": false,
+            "displayName": "AutoTriggerEnabled",
+            "typeClasses": []
+          },
+          "compressionMode": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "CompressionMode",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "zstd-per-page",
+                      "value": "zstd-per-page"
+                    },
+                    {
+                      "displayName": "none",
+                      "value": "none"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "groupCommitMaxBatch": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "GroupCommitMaxBatch",
+            "typeClasses": []
+          },
+          "hoshinId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "HoshinId",
+            "typeClasses": []
+          },
+          "hyodai": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Hyodai",
+            "typeClasses": []
+          },
+          "indexPartitionMaxBytes": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "IndexPartitionMaxBytes",
+            "typeClasses": []
+          },
+          "kiseiId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "KiseiId",
+            "typeClasses": []
+          },
+          "kokaStatus": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "KokaStatus",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "active",
+                      "value": "active"
+                    },
+                    {
+                      "displayName": "paused",
+                      "value": "paused"
+                    },
+                    {
+                      "displayName": "fail-closed",
+                      "value": "fail-closed"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "koushinJikoku": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "required": false,
+            "displayName": "KoushinJikoku",
+            "typeClasses": []
+          },
+          "l0EdgeCacheBytes": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "L0EdgeCacheBytes",
+            "typeClasses": []
+          },
+          "maxDeltaChainK": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "MaxDeltaChainK",
+            "typeClasses": []
+          },
+          "maxPackBytes": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "MaxPackBytes",
+            "typeClasses": []
+          },
+          "singleZstdFrameRequired": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": false,
+            "displayName": "SingleZstdFrameRequired",
+            "typeClasses": []
+          },
+          "storageBackend": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "StorageBackend",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "backblaze-b2",
+                      "value": "backblaze-b2"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "taishoDomain": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "TaishoDomain",
+            "typeClasses": []
+          }
+        },
+        "rid": "ri.actions.yataverse.action-type.yataverse-plane.toroku-asshuku-hoshin",
+        "operations": [
+          {
+            "type": "createObject",
+            "objectTypeApiName": "AsshukuHoshin"
+          }
+        ]
+      },
+      "fullLogicRules": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "AsshukuHoshin",
+          "propertyArguments": {
+            "hoshinId": {
+              "type": "parameterId",
+              "parameterId": "hoshinId"
+            },
+            "hyodai": {
+              "type": "parameterId",
+              "parameterId": "hyodai"
+            },
+            "taishoDomain": {
+              "type": "parameterId",
+              "parameterId": "taishoDomain"
+            },
+            "kiseiId": {
+              "type": "parameterId",
+              "parameterId": "kiseiId"
+            },
+            "storageBackend": {
+              "type": "parameterId",
+              "parameterId": "storageBackend"
+            },
+            "maxDeltaChainK": {
+              "type": "parameterId",
+              "parameterId": "maxDeltaChainK"
+            },
+            "maxPackBytes": {
+              "type": "parameterId",
+              "parameterId": "maxPackBytes"
+            },
+            "groupCommitMaxBatch": {
+              "type": "parameterId",
+              "parameterId": "groupCommitMaxBatch"
+            },
+            "compressionMode": {
+              "type": "parameterId",
+              "parameterId": "compressionMode"
+            },
+            "singleZstdFrameRequired": {
+              "type": "parameterId",
+              "parameterId": "singleZstdFrameRequired"
+            },
+            "l0EdgeCacheBytes": {
+              "type": "parameterId",
+              "parameterId": "l0EdgeCacheBytes"
+            },
+            "indexPartitionMaxBytes": {
+              "type": "parameterId",
+              "parameterId": "indexPartitionMaxBytes"
+            },
+            "autoTriggerEnabled": {
+              "type": "parameterId",
+              "parameterId": "autoTriggerEnabled"
+            },
+            "kokaStatus": {
+              "type": "parameterId",
+              "parameterId": "kokaStatus"
+            },
+            "koushinJikoku": {
+              "type": "parameterId",
+              "parameterId": "koushinJikoku"
             }
           },
           "structPropertyArguments": {}
@@ -1478,6 +3406,198 @@
             "shomeiKensho": {
               "type": "parameterId",
               "parameterId": "shomeiKensho"
+            },
+            "torokuJikoku": {
+              "type": "parameterId",
+              "parameterId": "torokuJikoku"
+            }
+          },
+          "structPropertyArguments": {}
+        }
+      ]
+    },
+    "toroku-tenchi-sakuin-bunkatsu": {
+      "actionType": {
+        "apiName": "toroku-tenchi-sakuin-bunkatsu",
+        "displayName": "Toroku Tenchi Sakuin Bunkatsu",
+        "description": "Register a verified partitioned inverted index shard descriptor stored on Backblaze B2.",
+        "status": "ACTIVE",
+        "parameters": {
+          "archiveBytes": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "ArchiveBytes",
+            "typeClasses": []
+          },
+          "bunkatsuId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "BunkatsuId",
+            "typeClasses": []
+          },
+          "entitiesCoveredCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "EntitiesCoveredCount",
+            "typeClasses": []
+          },
+          "hoshinId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "HoshinId",
+            "typeClasses": []
+          },
+          "kenshoStatus": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "KenshoStatus",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "verified",
+                      "value": "verified"
+                    },
+                    {
+                      "displayName": "stale",
+                      "value": "stale"
+                    },
+                    {
+                      "displayName": "failed",
+                      "value": "failed"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "keyCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "KeyCount",
+            "typeClasses": []
+          },
+          "keyPrefixScope": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "KeyPrefixScope",
+            "typeClasses": []
+          },
+          "maxRangeReads": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "MaxRangeReads",
+            "typeClasses": []
+          },
+          "sakuinPackCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "SakuinPackCid",
+            "typeClasses": []
+          },
+          "sakuinRootCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "SakuinRootCid",
+            "typeClasses": []
+          },
+          "shardsCoveredCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "ShardsCoveredCount",
+            "typeClasses": []
+          },
+          "torokuJikoku": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "required": false,
+            "displayName": "TorokuJikoku",
+            "typeClasses": []
+          }
+        },
+        "rid": "ri.actions.yataverse.action-type.yataverse-plane.toroku-tenchi-sakuin-bunkatsu",
+        "operations": [
+          {
+            "type": "createObject",
+            "objectTypeApiName": "TenchiSakuinBunkatsu"
+          }
+        ]
+      },
+      "fullLogicRules": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "TenchiSakuinBunkatsu",
+          "propertyArguments": {
+            "bunkatsuId": {
+              "type": "parameterId",
+              "parameterId": "bunkatsuId"
+            },
+            "hoshinId": {
+              "type": "parameterId",
+              "parameterId": "hoshinId"
+            },
+            "sakuinPackCid": {
+              "type": "parameterId",
+              "parameterId": "sakuinPackCid"
+            },
+            "sakuinRootCid": {
+              "type": "parameterId",
+              "parameterId": "sakuinRootCid"
+            },
+            "keyPrefixScope": {
+              "type": "parameterId",
+              "parameterId": "keyPrefixScope"
+            },
+            "shardsCoveredCount": {
+              "type": "parameterId",
+              "parameterId": "shardsCoveredCount"
+            },
+            "entitiesCoveredCount": {
+              "type": "parameterId",
+              "parameterId": "entitiesCoveredCount"
+            },
+            "keyCount": {
+              "type": "parameterId",
+              "parameterId": "keyCount"
+            },
+            "archiveBytes": {
+              "type": "parameterId",
+              "parameterId": "archiveBytes"
+            },
+            "maxRangeReads": {
+              "type": "parameterId",
+              "parameterId": "maxRangeReads"
+            },
+            "kenshoStatus": {
+              "type": "parameterId",
+              "parameterId": "kenshoStatus"
             },
             "torokuJikoku": {
               "type": "parameterId",

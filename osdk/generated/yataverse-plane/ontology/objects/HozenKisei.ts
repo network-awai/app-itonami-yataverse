@@ -1,6 +1,7 @@
 import type { PropertyDef as $PropertyDef } from '@osdk/client';
 import { $osdkMetadata } from '../../OntologyMetadata.js';
 import type { $ExpectedClientVersion } from '../../OntologyMetadata.js';
+import type { AsshukuHoshin } from './AsshukuHoshin.js';
 import type { KirokuDanmen } from './KirokuDanmen.js';
 import type {
   PropertyKeys as $PropertyKeys,
@@ -19,6 +20,7 @@ export namespace HozenKisei {
   export type PropertyKeys = 'danmenId' | 'kagiMode' | 'kanryoJikoku' | 'kiseiId' | 'kiseiKind' | 'kokaStatus';
 
   export interface Links {
+    readonly asshukuHoshinIchiran: AsshukuHoshin.ObjectSet;
     readonly danmen: $SingleLinkAccessor<KirokuDanmen>;
   }
 
@@ -88,6 +90,7 @@ export interface HozenKisei extends $ObjectTypeDefinition {
     interfaceMap: {};
     inverseInterfaceMap: {};
     links: {
+      asshukuHoshinIchiran: $ObjectMetadata.Link<AsshukuHoshin, true>;
       danmen: $ObjectMetadata.Link<KirokuDanmen, false>;
     };
     pluralDisplayName: 'Hozen Kisei';

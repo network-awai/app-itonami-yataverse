@@ -1,6 +1,7 @@
 import type { PropertyDef as $PropertyDef } from '@osdk/client';
 import { $osdkMetadata } from '../../OntologyMetadata.js';
 import type { $ExpectedClientVersion } from '../../OntologyMetadata.js';
+import type { AsshukuJikko } from './AsshukuJikko.js';
 import type { KensakuBun } from './KensakuBun.js';
 import type { HozenKisei } from './HozenKisei.js';
 import type { KirokuShomei } from './KirokuShomei.js';
@@ -31,6 +32,7 @@ export namespace KirokuDanmen {
     | 'torokuJikoku';
 
   export interface Links {
+    readonly asshukuIchiran: AsshukuJikko.ObjectSet;
     readonly kensakuIchiran: KensakuBun.ObjectSet;
     readonly kiseiIchiran: HozenKisei.ObjectSet;
     readonly shomeiIchiran: KirokuShomei.ObjectSet;
@@ -118,6 +120,7 @@ export interface KirokuDanmen extends $ObjectTypeDefinition {
     interfaceMap: {};
     inverseInterfaceMap: {};
     links: {
+      asshukuIchiran: $ObjectMetadata.Link<AsshukuJikko, true>;
       kensakuIchiran: $ObjectMetadata.Link<KensakuBun, true>;
       kiseiIchiran: $ObjectMetadata.Link<HozenKisei, true>;
       shomeiIchiran: $ObjectMetadata.Link<KirokuShomei, true>;

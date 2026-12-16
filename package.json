@@ -13,6 +13,7 @@
   "files": [
     "bin",
     "src",
+    "ontology/yataverse-plane/confirmation-policy.mts",
     "src/osdk/loopback.js",
     "worker/src/foundry-media-*.mts",
     "worker/src/foundry-media-*.d.ts",

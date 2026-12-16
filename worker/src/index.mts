@@ -206,6 +206,11 @@ async function readCapped(res, cap) {
   return Buffer.concat(chunks);
 }
 
+/** The Worker's Backblaze B2 store (null when B2 is not configured); exported for snapshot/v2 compaction wiring and tests. */
+export function openWorkerB2Store(env, deps) {
+  return b2(env, deps);
+}
+
 function b2(env, deps) {
   const missing = ['B2_ENDPOINT', 'B2_BUCKET', 'B2_KEY_ID', 'B2_APP_KEY'].filter((k) => !env[k]);
   if (missing.length) return null;
