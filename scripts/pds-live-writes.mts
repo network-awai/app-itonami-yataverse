@@ -36,6 +36,9 @@ export function checkRepos(reposJson: string, bytesCfg): string[] {
   const pins = String(bytesCfg?.vars?.SERVICE_AUTH_PDS_KEYS ?? '');
   if (!pins.includes(`${DEFAULT_PDS_TARGET.serviceDid}=${PROD_KEY.publicKeyMultibase}`)) problems.push('bytes plane does not pin the production PDS key (worker/wrangler.jsonc SERVICE_AUTH_PDS_KEYS)');
   if (!String(bytesCfg?.vars?.SERVICE_AUTH_PDS ?? '').includes(PDS_ORIGIN)) problems.push('bytes plane SERVICE_AUTH_PDS does not list the PDS');
+  // The bytes plane checks getRepoStatus on pds.yataverse.com, which is on its own zone; without this
+  // flag that subrequest skips the PDS Worker and every import is refused (issuer-not-hosted-by-pds).
+  if (!(bytesCfg?.compatibility_flags ?? []).includes('global_fetch_strictly_public')) problems.push('bytes plane lacks compatibility flag global_fetch_strictly_public (same-zone PDS checks would fail)');
   return problems;
 }
 
