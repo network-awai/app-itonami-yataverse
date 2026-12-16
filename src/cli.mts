@@ -28,6 +28,7 @@ import { assetDidRecord } from './asset-did.mts';
 import { canonicalTrainingRunManifest } from './training-run-manifest.mts';
 import { buildOntologySnapshot, verifyOntologySnapshot } from './ontology.mts';
 import { getOntologySchema, invokeOntologyOperation, buildOntologyGraph, encodeOntologyGraphDagCbor } from './ontology-viewer.mts';
+import { runSnapshotV2Cli } from './snapshot-v2/cli-runner.mts';
 
 /** The admin key is read only when the configured mode signs with it. */
 const cacaoDeps = (cfg) => (cfg.authMode === 'cacao' ? { cacaoKey: loadKey() } : {});
@@ -103,6 +104,8 @@ const USAGE = `yataverse — CLI for the yataverse bytes plane (formerly kotobas
                                        run bounded read-only SPARQL query/EDN algebra on a pinned snapshot
   yataverse ontology view <snapshot.car|-> [--format html|svg|json] [-o out] [--basis <cid>] [--foundry]
                                        render Semantic UI Ontology Viewer (HTML, SVG, or JSON viewModel)
+  yataverse snapshot-v2 <build|verify|inspect|sql|query|migrate-v1> ...
+                                       build, verify, inspect, query, or migrate snapshot/v2 CARv2 (0x0401) archives
   yataverse status                     how this machine is configured (names only, no secrets)
   yataverse config init [--url U] [--read-url U] [--prefix P] [--tenant-id t_..] [--storage S]
                         [--sa-token-stdin]   write ~/.config/yataverse (secret from stdin, 0600)
@@ -290,6 +293,18 @@ function flags(argv) {
 
 export async function main(argv, { stdout = process.stdout, stderr = process.stderr, fetchImpl, now = Date.now, env = process.env } = {}) {
   const [cmd, ...rest] = argv;
+  if (cmd === 'snapshot-v2' || (cmd === 'ontology' && (rest[0] === 'snapshot-v2' || rest.includes('--snapshot-v2')))) {
+    const v2Argv = cmd === 'snapshot-v2'
+      ? rest
+      : rest[0] === 'snapshot-v2'
+        ? rest.slice(1)
+        : rest.filter((arg) => arg !== '--snapshot-v2');
+    const res = await runSnapshotV2Cli(v2Argv, {
+      stdout: (line) => stdout.write(`${line}\n`),
+      stderr: (line) => stderr.write(`${line}\n`),
+    });
+    return res.exitCode;
+  }
   const f = flags(rest);
   // Token credentials out of the environment are opt-in, never the default: only with
   // --allow-bearer-token (or YATAVERSE_ALLOW_BEARER=1) are YATAVERSE_SA_TOKEN and

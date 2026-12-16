@@ -158,6 +158,9 @@ import {
 } from '../foundry-ontology-sql.mts';
 import { LocalFoundryDatasets, localDatasetJsonBodyLimit, matchLocalDatasetRoute } from '../foundry-datasets.mts';
 import { nodeDatasetFileDecoders } from './dataset-file-decoders.mts';
+import { SnapshotV2Error } from '../snapshot-v2/codec.mts';
+import { createSnapshotV2OsdkPersistence, type SnapshotV2OsdkStoreAdapter } from '../snapshot-v2/osdk-server-adapter.mts';
+import type { SnapshotV2OntologyStoreOptions, StoreEdit } from '../snapshot-v2/store-persistence.mts';
 
 type Json = Record<string, any>;
 
@@ -228,6 +231,14 @@ export interface OsdkServerOptions {
   /** Separate, explicit grant for set-wide access to the single mounted public CAR. */
   directMediaSetRids?: ReadonlySet<string>;
   timeSeriesByModel?: ReadonlyMap<string, ReadonlyMap<string, PublishedSeries>>;
+  /**
+   * Opt-in persistence engine (`'legacy'` default; `'snapshot-v2'` mirrors committed
+   * OntologyStore state into immutable CARv2 0x0401 snapshots via `SnapshotV2OsdkStoreAdapter`
+   * and exposes `/api/v2/ontologies/:ont/snapshotV2/*` routes). Ignored in resident mode.
+   */
+  persistence?: 'legacy' | 'snapshot-v2';
+  /** Optional `SnapshotV2OntologyStoreOptions` when `persistence: 'snapshot-v2'` is enabled. */
+  snapshotV2Options?: SnapshotV2OntologyStoreOptions;
   log?: (entry: Json) => void;
 }
 
@@ -252,6 +263,7 @@ export interface OsdkServer {
   url: string;
   port: number;
   stores: Map<string, OntologyStore>;
+  snapshotV2Stores?: Map<string, SnapshotV2OsdkStoreAdapter>;
   datasets?: LocalFoundryDatasets;
   close(): Promise<void>;
 }
@@ -366,6 +378,31 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
     stores.set(model.id, store);
   }
+  const snapshotV2Stores = options.persistence === 'snapshot-v2' && options.profile !== 'resident'
+    ? createSnapshotV2OsdkPersistence(options.models, options.snapshotV2Options)
+    : undefined;
+  if (snapshotV2Stores) {
+    for (const [id, store] of stores.entries()) {
+      const adapter = snapshotV2Stores.get(id);
+      if (!adapter) continue;
+      const rowsByType = store.snapshotData();
+      if (Object.values(rowsByType).some((rows) => rows.length > 0)) {
+        try {
+          adapter.importLegacySnapshot(
+            { ontology: id, source: store.model.source?.sha256 ?? null, seq: store.version, objects: rowsByType },
+            { message: 'initial osdk server snapshot' },
+          );
+        } catch (err) {
+          log({
+            level: 'error',
+            message: 'snapshot-v2 initial import failed',
+            ontology: id,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+    }
+  }
   if (options.media && (options.profile === 'resident' || stores.size !== 1)) throw new Error('Media needs one full ontology');
   const media = options.media && (await import('./local-media.mts')).localMedia(options.media,
     stores.values().next().value!, options.mediaItems, options.directMediaSetRids, (branch, rid) => {
@@ -469,7 +506,39 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     catch { log({ level: 'error', message: 'OSDK attachment metadata update failed' }); }
   }
 
+  function mirrorSnapshotV2Changes(store: OntologyStore, changes: Change[]): void {
+    if (!snapshotV2Stores || !changes.length || stores.get(store.model.id) !== store) return;
+    const adapter = snapshotV2Stores.get(store.model.id);
+    if (!adapter) return;
+    const edits: StoreEdit[] = [];
+    for (const change of changes) {
+      if (!change.before && change.after) {
+        edits.push({ type: 'addObject', objectType: change.objectType, row: change.after });
+      } else if (change.before && !change.after) {
+        edits.push({ type: 'deleteObject', objectType: change.objectType, primaryKey: change.primaryKey });
+      } else if (change.before && change.after) {
+        const values: Record<string, unknown> = { ...change.after };
+        for (const key of Object.keys(change.before)) {
+          if (!(key in change.after)) values[key] = null;
+        }
+        edits.push({ type: 'modifyObject', objectType: change.objectType, primaryKey: change.primaryKey, values });
+      }
+    }
+    if (!edits.length) return;
+    try {
+      adapter.commit(edits, { message: 'osdk server commit mirror' });
+    } catch (err) {
+      log({
+        level: 'error',
+        message: 'snapshot-v2 commit mirror failed',
+        ontology: store.model.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
   function notifyChanges(store: OntologyStore, changes: Change[]): void {
+    mirrorSnapshotV2Changes(store, changes);
     if (attachments.size) {
       rememberFiles(changes.flatMap(({ objectType, primaryKey }) => {
         const committed = store.get(objectType, primaryKey);
@@ -1430,6 +1499,65 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     const [, , collection, a, b, c, d, e, f] = parts;
     const get = method === 'GET';
     const post = method === 'POST';
+    if (collection === 'snapshotV2') {
+      if (!snapshotV2Stores) throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
+      if (execution) throw new HttpError(403, 'PERMISSION_DENIED', 'ApiUsageDenied');
+      if (scenarioQuery) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'scenarioRid' });
+      const adapter = snapshotV2Stores.get(owner.model.id);
+      if (!adapter) throw new HttpError(404, 'NOT_FOUND', 'OntologyNotFound', { ontology: parts[1] });
+      if (a === undefined) {
+        if (!get) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+        return [200, adapter.persistenceDescriptor()];
+      }
+      if (a === 'car' && b === undefined) {
+        if (!get) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+        try {
+          const exported = adapter.exportCarV2();
+          return [200, new Response(exported.carv2Bytes, {
+            status: 200,
+            headers: {
+              'content-type': 'application/vnd.ipld.car',
+              'x-yataverse-basis-cid': exported.manifestCid,
+              'x-yataverse-commit-cid': exported.commitCid,
+            },
+          })];
+        } catch (err) {
+          if (err instanceof SnapshotV2Error && err.code === ':store/empty-branch') {
+            throw new HttpError(404, 'NOT_FOUND', 'SnapshotV2EmptyBranch', { ontology: owner.model.id, branch: adapter.currentBranch });
+          }
+          throw err;
+        }
+      }
+      if (a === 'sql' && b === undefined) {
+        if (!post) throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
+        const body = await readJson(request);
+        if (typeof body.query !== 'string' || !body.query.trim()) {
+          throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidSqlQuery');
+        }
+        const sqlSnap = adapter.toSqlSnapshot();
+        try {
+          const res = executeSql(sqlSnap, body.query, {
+            basisCid: sqlSnap.basisCid,
+            ...(body.parameters && typeof body.parameters === 'object' ? { parameters: body.parameters } : {}),
+            hardLimits: DEFAULT_SQL_LIMITS,
+          });
+          return [200, {
+            persistence: 'snapshot-v2',
+            ontologyId: owner.model.id,
+            branch: sqlSnap.branch,
+            seq: sqlSnap.seq,
+            commitCid: sqlSnap.commitCid,
+            ...res,
+          }];
+        } catch (err) {
+          if (err instanceof SqlError) {
+            throw new HttpError(400, 'INVALID_ARGUMENT', 'InvalidSqlQuery', { message: err.message });
+          }
+          throw err;
+        }
+      }
+      throw new HttpError(404, 'NOT_FOUND', 'RouteNotFound');
+    }
     if (collection === 'transactions') {
       if (!transaction || transaction.owner !== owner || transaction.id !== a || b !== 'edits' || c !== undefined) {
         throw new HttpError(404, 'NOT_FOUND', 'OntologyTransactionNotFound');
@@ -2185,7 +2313,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         return;
       }
       if (url.pathname === '/healthz' && request.method === 'GET') {
-        send(200, { ok: true, ontologies: [...stores.values()].map((store) => ({ apiName: store.model.apiName, objects: store.count(), version: store.version })) });
+        send(200, {
+          ok: true,
+          ...(snapshotV2Stores ? { persistence: 'snapshot-v2' } : {}),
+          ontologies: [...stores.values()].map((store) => ({ apiName: store.model.apiName, objects: store.count(), version: store.version })),
+        });
         return;
       }
       const token = bearer(request);
@@ -3084,5 +3216,12 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       scenarios.close();
     }
   };
-  return { url: `http://${LOOPBACK}:${port}/`, port, stores, datasets, close: () => closed ??= close() };
+  return {
+    url: `http://${LOOPBACK}:${port}/`,
+    port,
+    stores,
+    ...(snapshotV2Stores ? { snapshotV2Stores } : {}),
+    datasets,
+    close: () => closed ??= close(),
+  };
 }
