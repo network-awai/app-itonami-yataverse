@@ -420,7 +420,11 @@ export function hostRecords(probe: ProbeResult, ctx: BuildContext = {}): HostRec
       const fzone: ZoneId = kind === 'vm-image' || kind === 'build-image' ? (pz === 'evidence' ? 'evidence' : 'vm-build-image') : kind === 'archive' ? (pz ?? 'archive') : kind === 'model' ? 'model' : (pz ?? 'misplaced');
       largeFiles.push(fact('LargeFile', fileId, { fileId, host, volumeId, diskId: volumeDisk.get(volumeId) ?? null, folderId: parentFolder, zoneId: fzone, path: f.path, name, sizeBytes: f.sizeBytes, apparentBytes: f.apparentBytes, mtime: iso(f.mtimeMs), atime: iso(f.atimeMs), ownerUid: f.uid, kind, issue, workspace: ws.map((w) => `${w.host}:${w.path}`).join(',') || null, inUse, inUseBy: by, receipt: f.receipt, copiesElsewhere: copies.length, copyLocations: copies.map((o) => `${o.host}:${o.path}`).join(',') || null, consumerId: `${host}:${f.path}`, scannedAt: at }));
       if (kind === 'vm-image' || kind === 'build-image' || kind === 'archive') {
-        const dec = decideImage({ inUse, copies: copies.length, receipt: f.receipt, idleHours: (now - f.mtimeMs) / 3.6e6, workspaces: ws.length, issue });
+        // One copy of each group of identical files is the keeper (smallest host:path), so releasing every
+        // "copy elsewhere" can never remove the last one.
+        const self = `${host}:${f.path}`;
+        const keeper = copies.length > 0 && copies.every((o) => self < `${o.host}:${o.path}`);
+        const dec = decideImage({ inUse, copies: copies.length, receipt: f.receipt, idleHours: (now - f.mtimeMs) / 3.6e6, workspaces: ws.length, issue, keeper });
         decisions.push(fact('Decision', `LargeFile:${fileId}`, { decisionId: `LargeFile:${fileId}`, subjectType: 'LargeFile', subjectId: fileId, host, diskId: volumeDisk.get(volumeId) ?? null, path: f.path, kind, bytes: f.sizeBytes, ...dec, decidedAt: at }));
       }
     }
@@ -507,12 +511,13 @@ export function decideFolder(p: string, kind: 'cache' | 'build-output', bytes: n
 }
 
 /** Rule for disk images and archives: never an only copy, never anything in use. */
-export function decideImage(x: { inUse: boolean; copies: number; receipt: boolean; idleHours: number; workspaces: number; issue: string | null }) {
+export function decideImage(x: { inUse: boolean; copies: number; receipt: boolean; idleHours: number; workspaces: number; issue: string | null; keeper?: boolean }) {
   const idleDays = Math.round(x.idleHours / 24);
   const ws = x.issue ? (x.workspaces ? `workspace for ${x.issue} present` : `no workspace for ${x.issue}`) : 'no issue key';
   if (x.inUse) return { action: 'keep', rule: 'in-use', reason: `open or attached as a block device; ${ws}`, rebuild: 'none' };
   if (!Number.isFinite(x.idleHours)) return { action: 'keep', rule: 'missing-data', reason: 'age unknown', rebuild: 'none' };
   if (x.idleHours < 14 * 24) return { action: 'keep', rule: 'recent', reason: `modified ${idleDays} d ago, under 14 d; ${ws}`, rebuild: 'none' };
+  if (x.copies > 0 && x.keeper) return { action: 'keep', rule: 'keeper-copy', reason: `kept as the one copy of ${x.copies + 1} identical files, idle ${idleDays} d; ${ws}`, rebuild: 'none' };
   if (x.copies > 0) return { action: 'release', rule: 'copy-elsewhere-idle', reason: `same name and size on ${x.copies} other location(s), idle ${idleDays} d; ${ws}`, rebuild: 'none' };
   if (x.receipt) return { action: 'escalate', rule: 'receipt-only', reason: `a receipt sits next to it, idle ${idleDays} d: verify the published copy reads back before removal; ${ws}`, rebuild: 'none' };
   return { action: 'keep', rule: 'only-copy', reason: `no other copy found, idle ${idleDays} d; ${ws}`, rebuild: 'none' };

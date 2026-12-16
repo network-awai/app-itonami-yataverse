@@ -377,6 +377,8 @@ export function walkVolume(mount: { mountPoint: string; displayRoot: string; fsT
   stats.ms = Date.now() - t0;
   // A cut-short scan still saves what it finished: a directory enters `fresh` only after all its children,
   // so the next run lists again exactly what this one did not reach. Only a complete scan resets fullAt.
+  // Cut short: keep what this run did not reach, so progress never goes backwards (reused only while its mtime matches).
+  if (stats.truncated) for (const [k, v] of cache.dirs) if (!fresh.has(k)) fresh.set(k, v);
   const done = full && !stats.truncated;
   saveCache(cacheFile, done ? now : cache.fullAt, full && !done ? fullStartedAt : 0, fresh);
   return { mountPoint: mount.mountPoint, displayRoot: mount.displayRoot, folders, largeFiles, stats };

@@ -89,7 +89,7 @@ snapshot, which today reads Git only for the Mac's worktrees. `deadStock` is tru
   days and a volume under its 100 GiB free-space target.
 - Disk images and archives (`decideImage`) are kept when in use: open, attached as a loop device, or
   the file of an nbd export. A receipt alone gives `escalate` (verify that the published copy reads
-  back). Release needs a copy with the same name and size elsewhere and 14 days idle. Anything else is
+  back). Release needs a copy with the same name and size elsewhere and 14 days idle; in each group of identical copies the one at the smallest `host:path` is kept (`keeper-copy`), so the last copy is never released. Anything else is
   an only copy and is kept.
 - Worktrees: shipped and idle 48 hours gives `release`, unshipped gives `ship`, and unshipped dead
   stock gives `escalate`. A folder of 1 GiB or more outside every zone gives `relocate`.

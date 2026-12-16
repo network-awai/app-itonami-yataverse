@@ -76,6 +76,7 @@ test('classification, ids and rules', () => {
   assert.equal(decideImage({ inUse: false, copies: 0, receipt: false, idleHours: 9999, workspaces: 0, issue: null }).rule, 'only-copy');
   assert.equal(decideImage({ inUse: false, copies: 1, receipt: false, idleHours: 9999, workspaces: 0, issue: null }).action, 'release');
   assert.equal(decideImage({ inUse: false, copies: 1, receipt: false, idleHours: 24, workspaces: 0, issue: null }).rule, 'recent');
+  assert.equal(decideImage({ inUse: false, copies: 6, receipt: false, idleHours: 9999, workspaces: 0, issue: null, keeper: true }).rule, 'keeper-copy', 'the last copy is never released');
 });
 
 test('Ontology SQL over pinned CARv2 shards: filters, joins, evaluation, diff', () => {
