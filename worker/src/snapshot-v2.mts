@@ -13,6 +13,7 @@
 //   POST /ontology/v2/private-sql/<packCid>    Authenticated Per-Page AEAD lazy-decrypt SQL
 //   POST /ontology/v2/object-sets/<packCid>    Lazy B2 Range Foundry ObjectSet v2 dispatch (`openCarObjectSetV2`)
 //   POST /ontology/v2/index-lookup/<packCid>   Lazy <=2-Range Zstd B2 inverted index key/prefix lookup
+//                                              (a partitioned root pack reads only the partitions it needs, AWAI-4502)
 //   POST /ontology/v2/index-lookup             Multi-partition (1..8) inverted index fan-out over B2 Range
 //   POST /ontology/v2/compaction/evaluate      VALIDATE_ONLY AsshukuHoshin compaction plan (zero B2 mutation)
 //   POST /ontology/v2/compaction/execute       Authenticated VALIDATE_AND_EXECUTE HeadCAS compaction into B2
@@ -48,6 +49,7 @@ import {
   DOMAIN_ATTRIBUTE_COLUMNS,
   DOMAIN_ATTRIBUTE_COL_SET,
   ExactF64,
+  INVERTED_INDEX_PARTITIONED_SCHEMA,
   INVERTED_INDEX_SCHEMA,
   MAX_INVERTED_INDEX_LIMIT,
   MAX_INVERTED_INDEX_LOOKUP_KEYS,
@@ -83,7 +85,9 @@ import {
   unpackNullableI64Column,
   unpackNullableUtf8Column,
   unpackUtf8Column,
+  isPartitionedInvertedIndexRoot,
   validateInvertedIndexRoot,
+  validatePartitionedInvertedIndexRoot,
   validateSnapshotV2Manifest,
   zstdDecompress,
   type ByteSizeScanHit,
@@ -1173,6 +1177,31 @@ async function validateFullPackBeforeStore(
     }
     const unwrappedRoot = maybeDecompressPageBlock(rootCid, rootRawBlock, compressionOpts);
     const decodedRoot = decodeCanonicalDagCbor<Record<string, unknown>>(unwrappedRoot.bytes);
+    if (isPartitionedInvertedIndexRoot(decodedRoot)) {
+      // AWAI-4502 partitioned root: one block listing v1 partition packs (each PUT on its own).
+      const pRoot = validatePartitionedInvertedIndexRoot(decodedRoot);
+      if (blocks.size !== 1) {
+        throw new RouteHttpError(400, 'inverted-index-partitioned-root-extra-blocks', 'partitioned root pack must hold exactly one block');
+      }
+      for (const cid of pRoot.partitionPackCids) parsePackCid(cid);
+      assertCidsNotDenied(pRoot.partitionPackCids, env);
+      return {
+        manifestCid: rootCid,
+        manifest: null,
+        blockCount: blocks.size,
+        compressedBlocks,
+        statsOverride: {
+          schema: pRoot.schema,
+          partitionBits: pRoot.partitionBits,
+          partitionCount: BigInt(pRoot.partitionPackCids.length),
+          keyCount: pRoot.keyCount,
+          entryCount: pRoot.entryCount,
+          fullTextBytesHeld: pRoot.fullTextBytesHeld,
+          piiExcluded: pRoot.piiExcluded,
+          r2Used: pRoot.r2Used,
+        },
+      };
+    }
     if (decodedRoot && typeof decodedRoot === 'object' && !Array.isArray(decodedRoot) && decodedRoot.schema === INVERTED_INDEX_SCHEMA) {
       const idxRoot = validateInvertedIndexRoot(decodedRoot);
       const bCount = Number(idxRoot.bucketCount);
@@ -3858,6 +3887,9 @@ async function handleIndexLookup(
 
   const startedAt = Date.now();
   let rangeReader: B2RangeReader | undefined;
+  const partitionReaders = new Map<string, B2RangeReader>();
+  const lookupTelemetry = (): B2RangeTelemetry | undefined =>
+    rangeReader ? sumRangeTelemetry([rangeReader, ...partitionReaders.values()]) : undefined;
   try {
     const edgeCache = resolveEdgeCache(deps, env);
     rangeReader = await openB2RangeReader(adapterFor(store, indexPackCid, false), env, {
@@ -3871,6 +3903,17 @@ async function handleIndexLookup(
         compression: workerCompressionOptions(env),
         multihash: workerCarReadOptions(env),
         onCidBeforeRead: (cid) => assertCidsNotDenied([cid], env),
+        // Partitioned root (AWAI-4502): open only the partition packs the request needs.
+        openPartition: async (partitionCid) => {
+          parsePackCid(partitionCid);
+          assertCidsNotDenied([partitionCid], env);
+          const reader = await openB2RangeReader(adapterFor(store, partitionCid, false), env, {
+            edgeCache,
+            packCid: partitionCid,
+          });
+          partitionReaders.set(partitionCid, reader);
+          return reader;
+        },
       },
     );
     const matchesByKey: Record<string, Array<{
@@ -3889,8 +3932,24 @@ async function handleIndexLookup(
         kind: p.kind,
       }));
     }
-    const baseTelemetry = rangeReader.telemetry();
+    const baseTelemetry = lookupTelemetry()!;
     const elapsedMs = Math.max(0, Date.now() - startedAt);
+    const partitionFields = res.partitions
+      ? {
+          partitioned: true,
+          rootSchema: INVERTED_INDEX_PARTITIONED_SCHEMA,
+          partitionCount: 'partitionPackCids' in res.root ? res.root.partitionPackCids.length : 0,
+          partitionsQueried: res.partitions.length,
+          partitions: res.partitions.map((p) => ({
+            partition: p.partition,
+            indexPackCid: p.indexPackCid,
+            rootCid: p.rootCid,
+            rangeRequests: partitionReaders.get(p.indexPackCid)?.telemetry().rangeRequests ?? 0,
+            totalMatches: p.totalMatches,
+            truncated: p.truncated,
+          })),
+        }
+      : {};
     return jsonRes(
       200,
       {
@@ -3898,6 +3957,7 @@ async function handleIndexLookup(
         indexPackCid,
         rootCid: res.rootCid,
         schema: INVERTED_INDEX_SCHEMA,
+        ...partitionFields,
         matchesByKey,
         totalMatches: res.totalMatches,
         truncated: res.truncated,
@@ -3909,8 +3969,23 @@ async function handleIndexLookup(
       telemetryHeaders(baseTelemetry),
     );
   } catch (err) {
-    return errorToResponse(err, 'read', rangeReader?.telemetry());
+    return errorToResponse(err, 'read', lookupTelemetry());
   }
+}
+
+/** Sum B2 Range telemetry over the root reader and every partition reader. */
+function sumRangeTelemetry(readers: readonly B2RangeReader[]): B2RangeTelemetry {
+  const t = readers.map((r) => r.telemetry());
+  if (t.length === 1) return t[0];
+  return {
+    ...t[0],
+    rangeRequests: t.reduce((s, x) => s + x.rangeRequests, 0),
+    bytesRead: t.reduce((s, x) => s + x.bytesRead, 0),
+    totalPackBytes: t.reduce((s, x) => s + x.totalPackBytes, 0),
+    cacheHits: t.reduce((s, x) => s + x.cacheHits, 0),
+    edgeCacheHits: t.reduce((s, x) => s + x.edgeCacheHits, 0),
+    edgeCacheMisses: t.reduce((s, x) => s + x.edgeCacheMisses, 0),
+  };
 }
 
 // ── Multi-partition inverted index fan-out (AWAI-4499) ───────────────────────
