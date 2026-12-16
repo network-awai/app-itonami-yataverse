@@ -1,6 +1,6 @@
 import { parseInt64 } from '../ontology-sql-int64.mts';
-import type { OntologyModel, WireDataType } from './model.mts';
-import type { PrimaryKey } from './store.mts';
+import { resolveObjectType, type OntologyModel, type WireDataType } from './model.mts';
+import { StoreError, type PrimaryKey } from './store.mts';
 
 // OSDK reads long as a decimal string, even when SQL and the store can use a
 // safe number. Keep those internal values intact for joins, edits and cursors.
@@ -11,7 +11,8 @@ function longString(value: unknown): string {
 }
 
 export function wirePrimaryKey(model: OntologyModel, name: string, key: PrimaryKey): PrimaryKey {
-  const type = model.objectTypes[name];
+  const type = resolveObjectType(model, name);
+  if (!type) throw new StoreError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: name });
   return type.properties[type.primaryKey].dataType.type === 'long' ? longString(key) : key;
 }
 

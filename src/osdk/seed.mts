@@ -58,6 +58,7 @@ export function syntheticRows(model: OntologyModel, perType = 12): Record<string
     const sources = out[link.sourceType];
     const targets = out[link.targetType];
     const targetType = model.objectTypes[link.targetType];
+    if (!sources || !targets || !targetType) continue;
     const usable = sources.filter((row) => row[link.sourceKey] !== undefined);
     if (!usable.length) continue;
     if (link.foreignKeyProperty === targetType.primaryKey) {

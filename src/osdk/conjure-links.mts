@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { LinkModel, ObjectTypeModel, OntologyModel, WireDataType } from './model.mts';
+import { resolveObjectType, type LinkModel, type ObjectTypeModel, type OntologyModel, type WireDataType } from './model.mts';
 import { record, scalar } from './object-set-validation.mts';
 import { linkTypeRid, objectTypeRid, propertyTypeRid } from './object-wire.mts';
 import { page, traverse, type EvalContext, type ReadOntologyStore } from './query.mts';
@@ -300,7 +300,8 @@ async function loadLinkPage(body: Record<string, unknown>, resolve: ResolveType,
     if (source && remaining > 0) {
       for (const { link, rid, side } of links) {
         if (!remaining) break;
-        const targetType = view.model.objectTypes[link.targetType];
+        const targetType = resolveObjectType(view.model, link.targetType);
+        if (!targetType) throw new StoreError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: link.targetType, linkType: link.apiName });
         const targetRid = objectTypeRid(view.model, targetType.apiName);
         const targetProperty = propertyTypeRid(targetRid, targetType.primaryKey);
         const valueType = propertyValueType(targetType.properties[targetType.primaryKey].dataType);
