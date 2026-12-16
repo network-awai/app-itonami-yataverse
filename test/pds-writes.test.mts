@@ -204,7 +204,7 @@ test('signing broker policy: it signs only commits, bytes-plane tokens and appro
 });
 
 test('live-writes enable: only the production Secure Enclave key, pinned in the bytes plane', async () => {
-  const { checkRepos, liveConfig } = await import('../scripts/pds-live-writes.mts');
+  const { checkRepos, liveConfig, currentVersionId } = await import('../scripts/pds-live-writes.mts');
   const { stripJsonc } = await import('../scripts/pds-deploy.mts');
   const { readFileSync } = await import('node:fs');
   const read = (p) => JSON.parse(stripJsonc(readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')));
@@ -220,6 +220,10 @@ test('live-writes enable: only the production Secure Enclave key, pinned in the 
   assert.deepEqual(cfg.routes, [{ pattern: 'pds.yataverse.com', custom_domain: true }]);
   // Same-zone subrequests (OAuth client metadata on yataverse.com) must go through the public front door.
   assert.ok(cfg.compatibility_flags.includes('global_fetch_strictly_public'));
+  // The rollback target is the newest deployment (wrangler lists oldest first).
+  const list = JSON.stringify([{ created_on: '2026-12-16T05:52:22Z', versions: [{ version_id: 'old-0000' }] }, { created_on: '2026-12-16T10:25:30Z', versions: [{ version_id: 'live-1111' }] }]);
+  assert.equal(currentVersionId(list), 'live-1111');
+  assert.equal(currentVersionId('[]'), '<previous version id>');
   // The checked-in production config stays off.
   const prod = read('pds/wrangler.jsonc');
   assert.equal(prod.vars.PDS_LIVE_WRITES, 'off');
