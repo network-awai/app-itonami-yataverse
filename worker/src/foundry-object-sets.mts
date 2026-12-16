@@ -5,6 +5,27 @@ import { validateAggregateOptions } from '../../src/osdk/aggregation-validation.
 export { supportsGroup, supportsMetric } from '../../src/osdk/aggregation-validation.mts';
 import { record, supportsObjectSet, supportsWhere } from '../../src/osdk/object-set-validation.mts';
 import { StoreError, type OntologyStore } from '../../src/osdk/store.mts';
+import { executeSql, SqlError } from '../../src/ontology-sql.mts';
+import { CidLink, ExactF64, SnapshotV2Error } from '../../src/snapshot-v2/codec.mts';
+import {
+  detectSnapshotContainerFormat,
+  dispatchCarObjectSet,
+  isCarV2Bytes,
+  openCarObjectSetV2,
+  type CarObjectSetV2View,
+  type OpenCarObjectSetV2Options,
+  type SnapshotContainerFormat,
+} from '../../src/snapshot-v2/foundry-object-set-adapter.mts';
+
+export {
+  detectSnapshotContainerFormat,
+  dispatchCarObjectSet,
+  isCarV2Bytes,
+  openCarObjectSetV2,
+  type CarObjectSetV2View,
+  type OpenCarObjectSetV2Options,
+  type SnapshotContainerFormat,
+};
 
 type Json = Record<string, any>;
 type ReadBody = (request: Request, limit: number) => Promise<Uint8Array | null>;
@@ -234,4 +255,233 @@ export async function resolveObjectSetReferences(
     }
   }
   return resolve(objectSet, 0);
+}
+
+// ── Snapshot v2 (CARv2 0x0401) Foundry ObjectSet v2 Dispatch ─────────────────
+
+export type SnapshotV2ObjectSetOperation =
+  | 'loadObjects'
+  | 'getObject'
+  | 'countObjects'
+  | 'followLink'
+  | 'traverse2Hop'
+  | 'sql';
+
+export interface SnapshotV2ObjectSetRequest {
+  readonly operation: SnapshotV2ObjectSetOperation;
+  readonly objectType?: string;
+  readonly primaryKey?: string | number | bigint | boolean;
+  readonly where?: Record<string, string | number | boolean | bigint>;
+  readonly limit?: number;
+  readonly offset?: number;
+  readonly linkType?: string;
+  readonly sourceEid?: string | number | bigint;
+  readonly startEid?: string | number | bigint;
+  readonly relKind?: string;
+  readonly query?: string;
+  readonly parameters?: Record<string, unknown>;
+}
+
+const MAX_V2_OBJECT_SET_LIMIT = 10_000;
+
+function mapSnapshotV2ObjectSetError(err: unknown): never {
+  if (err instanceof StoreError) throw err;
+  if (err instanceof SqlError) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidObjectSetSqlQuery', { message: err.message });
+  }
+  if (err instanceof SnapshotV2Error) {
+    if (err.code === ':object-set/scan-limit-exceeded') {
+      throw new StoreError(400, 'INVALID_ARGUMENT', 'ObjectSetScanLimitExceeded', { message: err.message });
+    }
+    if (err.code === ':object-set/table-not-found') {
+      throw new StoreError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { message: err.message });
+    }
+    if (err.code === ':car/unsupported-container-format') {
+      throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetContainer', { message: err.message });
+    }
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'SnapshotV2ObjectSetError', { code: err.code, message: err.message });
+  }
+  throw err;
+}
+
+function parseSnapshotV2Eid(raw: unknown, fieldName: string): bigint {
+  if (typeof raw === 'bigint') return raw;
+  if (typeof raw === 'number' && Number.isSafeInteger(raw)) return BigInt(raw);
+  if (typeof raw === 'string' && /^-?\d+$/.test(raw.trim())) return BigInt(raw.trim());
+  throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidObjectSetParameter', { parameter: fieldName });
+}
+
+function serializeSnapshotV2Value(value: unknown): unknown {
+  if (typeof value === 'bigint') {
+    return value >= BigInt(Number.MIN_SAFE_INTEGER) && value <= BigInt(Number.MAX_SAFE_INTEGER)
+      ? Number(value)
+      : value.toString();
+  }
+  if (value instanceof CidLink) return value.cid;
+  if (value instanceof ExactF64) return value.toNumber();
+  if (Array.isArray(value)) return value.map(serializeSnapshotV2Value);
+  if (value instanceof Uint8Array) return Array.from(value);
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = serializeSnapshotV2Value(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+function serializeSnapshotV2Row(row: Record<string, unknown>): Record<string, unknown> {
+  return serializeSnapshotV2Value(row) as Record<string, unknown>;
+}
+
+function matchesWhereFilter(row: Record<string, unknown>, where: Record<string, unknown>): boolean {
+  for (const [key, expected] of Object.entries(where)) {
+    const actual = row[key];
+    if (actual === expected) continue;
+    if (typeof actual === 'bigint' && (typeof expected === 'number' || typeof expected === 'string')) {
+      try {
+        if (actual === BigInt(expected)) continue;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Format-aware Worker ObjectSet container dispatcher: routes CARv2 (`snapshot/v2`)
+ * archives to `openCarObjectSetV2` and CARv1 archives to `openV1Fallback`, mapping
+ * `SnapshotV2Error` failures cleanly into `StoreError`.
+ */
+export async function dispatchWorkerCarObjectSet<TV1 = unknown>(
+  bytes: Uint8Array,
+  options: OpenCarObjectSetV2Options & {
+    readonly openV1Fallback?: (carv1Bytes: Uint8Array) => TV1 | Promise<TV1>;
+  } = {},
+): Promise<CarObjectSetV2View | TV1> {
+  try {
+    return await dispatchCarObjectSet(bytes, options);
+  } catch (err) {
+    mapSnapshotV2ObjectSetError(err);
+  }
+}
+
+/**
+ * Execute a bounded, read-only ObjectSet v2 operation against a partial-range
+ * `CarObjectSetV2View` (zero `node:*` dependencies, safe for Cloudflare `workerd`).
+ */
+export async function querySnapshotV2ObjectSetView(
+  view: CarObjectSetV2View,
+  request: SnapshotV2ObjectSetRequest,
+): Promise<Json> {
+  if (!record(request) || typeof request.operation !== 'string') {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetOperation');
+  }
+  try {
+    switch (request.operation) {
+      case 'loadObjects': {
+        const objectType = typeof request.objectType === 'string' && request.objectType.trim()
+          ? request.objectType.trim() : 'entities';
+        const limit = request.limit === undefined ? 100 : Number(request.limit);
+        const offset = request.offset === undefined ? 0 : Number(request.offset);
+        if (!Number.isInteger(limit) || limit < 1 || limit > MAX_V2_OBJECT_SET_LIMIT) {
+          throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidObjectSetParameter', { parameter: 'limit' });
+        }
+        if (!Number.isInteger(offset) || offset < 0) {
+          throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidObjectSetParameter', { parameter: 'offset' });
+        }
+        if (request.where !== undefined && !record(request.where)) {
+          throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidObjectSetParameter', { parameter: 'where' });
+        }
+        const rows = request.where
+          ? view.filter(objectType, (row) => matchesWhereFilter(row, request.where!))
+          : view.all(objectType);
+        const slice = rows.slice(offset, offset + limit).map(serializeSnapshotV2Row);
+        return {
+          operation: 'loadObjects',
+          objectType,
+          basisCid: view.basisCid,
+          totalCount: rows.length,
+          returnedCount: slice.length,
+          data: slice,
+        };
+      }
+      case 'getObject': {
+        const objectType = typeof request.objectType === 'string' && request.objectType.trim()
+          ? request.objectType.trim() : 'entities';
+        if (request.primaryKey === undefined || request.primaryKey === null
+            || !['string', 'number', 'bigint', 'boolean'].includes(typeof request.primaryKey)) {
+          throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidObjectSetParameter', { parameter: 'primaryKey' });
+        }
+        const row = view.get(objectType, request.primaryKey);
+        return {
+          operation: 'getObject',
+          objectType,
+          basisCid: view.basisCid,
+          found: row !== undefined,
+          data: row ? serializeSnapshotV2Row(row) : null,
+        };
+      }
+      case 'countObjects': {
+        const objectType = typeof request.objectType === 'string' && request.objectType.trim()
+          ? request.objectType.trim() : 'entities';
+        const rows = view.all(objectType);
+        return {
+          operation: 'countObjects',
+          objectType,
+          basisCid: view.basisCid,
+          count: rows.length,
+        };
+      }
+      case 'followLink': {
+        if (typeof request.linkType !== 'string' || !request.linkType.trim()) {
+          throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidObjectSetParameter', { parameter: 'linkType' });
+        }
+        const sourceEid = parseSnapshotV2Eid(request.sourceEid, 'sourceEid');
+        const linked = view.followLink(request.linkType.trim(), { eid: sourceEid }).map(serializeSnapshotV2Row);
+        return {
+          operation: 'followLink',
+          linkType: request.linkType.trim(),
+          sourceEid: sourceEid.toString(),
+          basisCid: view.basisCid,
+          count: linked.length,
+          data: linked,
+        };
+      }
+      case 'traverse2Hop': {
+        const startEid = parseSnapshotV2Eid(request.startEid, 'startEid');
+        const relKind = typeof request.relKind === 'string' && request.relKind.trim()
+          ? request.relKind.trim() : undefined;
+        const targets = await view.traverse2Hop(startEid, relKind);
+        return {
+          operation: 'traverse2Hop',
+          startEid: startEid.toString(),
+          ...(relKind ? { relKind } : {}),
+          basisCid: view.basisCid,
+          count: targets.length,
+          targetEids: targets.map((eid) => eid.toString()),
+        };
+      }
+      case 'sql': {
+        if (typeof request.query !== 'string' || !request.query.trim()) {
+          throw new StoreError(400, 'INVALID_ARGUMENT', 'InvalidObjectSetSqlQuery');
+        }
+        const sqlResult = executeSql(view.toSqlSnapshot(), request.query, {
+          basisCid: view.basisCid,
+          ...(record(request.parameters) ? { parameters: request.parameters } : {}),
+        });
+        return {
+          operation: 'sql',
+          ...sqlResult,
+        };
+      }
+      default:
+        throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetOperation', { operation: request.operation });
+    }
+  } catch (err) {
+    mapSnapshotV2ObjectSetError(err);
+  }
 }

@@ -10,6 +10,7 @@
 //   POST /ontology/v2/sql/<packCid>            Lazy B2 Range SQL with auto column/zone-map pushdown
 //   POST /ontology/v2/sql                      Multi-shard federated SQL over up to 16 CARv2 shards
 //   POST /ontology/v2/private-sql/<packCid>    Authenticated Per-Page AEAD lazy-decrypt SQL
+//   POST /ontology/v2/object-sets/<packCid>    Lazy B2 Range Foundry ObjectSet v2 dispatch (`openCarObjectSetV2`)
 //
 // Security & operational invariants:
 // - Strict CIDv1 `raw` sha2-256 `<packCid>` verification and full CARv2 0x0401 block-level SHA-256
@@ -85,6 +86,12 @@ import { blockResource, carResource, claimedCarDigest, isCacao, verifyCacao } fr
 import { FOUNDRY_OAUTH_ISSUER } from './foundry-oauth-token.mts';
 import { DENY_HEADERS, DENY_INVALID_ERROR, readDenied, readDenyActive, readDenyList } from './read-deny.mts';
 import { sha256, tokenDigest } from './receipts.mts';
+import { StoreError } from '../../src/osdk/store.mts';
+import {
+  openCarObjectSetV2,
+  querySnapshotV2ObjectSetView,
+  type SnapshotV2ObjectSetRequest,
+} from './foundry-object-sets.mts';
 
 export const SNAPSHOT_V2_PREFIX = '/ontology/v2/';
 export const DEFAULT_SNAPSHOT_V2_MAX_PACK_BYTES = 32 * 1024 * 1024;
@@ -120,6 +127,7 @@ const ROUTE_PRIVATE_QUERY = /^\/ontology\/v2\/private-query\/([A-Za-z0-9]+)$/;
 const ROUTE_MULTI_SQL = /^\/ontology\/v2\/sql$/;
 const ROUTE_SQL = /^\/ontology\/v2\/sql\/([A-Za-z0-9]+)$/;
 const ROUTE_PRIVATE_SQL = /^\/ontology\/v2\/private-sql\/([A-Za-z0-9]+)$/;
+const ROUTE_OBJECT_SETS = /^\/ontology\/v2\/object-sets\/([A-Za-z0-9]+)$/;
 
 export function isSnapshotV2Route(pathname: string): boolean {
   return pathname.startsWith(SNAPSHOT_V2_PREFIX);
@@ -268,6 +276,10 @@ function errorToResponse(err: unknown, mode: 'write' | 'read', telemetry?: B2Ran
   }
   if (err instanceof B2RangeError) {
     return failRes(err.status, err.code, err.detail, extra);
+  }
+  if (err instanceof StoreError) {
+    const detail = typeof err.parameters?.message === 'string' ? err.parameters.message : err.message;
+    return failRes(err.status, err.errorName, detail, extra);
   }
   if (err instanceof SqlError) {
     const status = (
@@ -3141,6 +3153,87 @@ async function handlePrivateSqlQuery(
   }
 }
 
+// ── Route: POST /ontology/v2/object-sets/<packCid> ───────────────────────────
+
+async function handleObjectSetQuery(
+  request: Request,
+  packCid: string,
+  env: Record<string, unknown>,
+  deps: Record<string, unknown>,
+  store: SnapshotV2Store | null,
+  helpers: SnapshotV2WorkerHelpers,
+): Promise<Response> {
+  if (request.method !== 'POST') {
+    return failRes(405, 'method-not-allowed', undefined, { allow: 'POST' });
+  }
+  parsePackCid(packCid);
+  // Fail-closed security invariant: check READ_DENY_CIDS BEFORE consulting EdgeSegmentCache or B2.
+  assertCidsNotDenied([packCid], env);
+  if (!store) return failRes(503, 'store-not-configured');
+
+  const body = await readJsonObject(request, helpers);
+  const eidRange = parseOptionalRange(body.eidRange, 'eidRange');
+  const byteSizeRange = parseOptionalRange(body.byteSizeRange, 'byteSizeRange');
+  let columns: string[] | undefined;
+  if (body.columns !== undefined) {
+    if (!Array.isArray(body.columns) || !body.columns.every((c) => typeof c === 'string' && c.trim().length > 0)) {
+      throw new RouteHttpError(400, 'invalid-columns', 'columns must be an array of non-empty strings');
+    }
+    columns = body.columns.map((c) => c.trim());
+  }
+  if (body.includeCsrLinkTables !== undefined && typeof body.includeCsrLinkTables !== 'boolean') {
+    throw new RouteHttpError(400, 'invalid-includeCsrLinkTables', 'includeCsrLinkTables must be a boolean');
+  }
+  let maxRows = WORKER_SNAPSHOT_V2_SQL_LIMITS.maxScanRows;
+  if (body.maxRows !== undefined) {
+    const parsedMax = Number(body.maxRows);
+    if (!Number.isInteger(parsedMax) || parsedMax < 1) {
+      throw new RouteHttpError(400, 'invalid-maxRows', 'maxRows must be a positive integer');
+    }
+    maxRows = Math.min(parsedMax, WORKER_SNAPSHOT_V2_SQL_LIMITS.maxScanRows);
+  }
+
+  let rangeReader: B2RangeReader | undefined;
+  try {
+    const edgeCache = resolveEdgeCache(deps, env);
+    rangeReader = await openB2RangeReader(adapterFor(store, packCid, false), env, {
+      edgeCache,
+      packCid,
+    });
+    // Validate manifest & READ_DENY_CIDS before hydrating ObjectSet tables (subsequent reads hit B2RangeReader cache).
+    const preflight = await AsyncPublicSnapshotV2Reader.open(rangeReader, env);
+    if (preflight.manifest.encryption.mode !== 'none') {
+      throw new RouteHttpError(400, 'encrypted-pack-requires-private-route');
+    }
+
+    const view = await openCarObjectSetV2(rangeReader, {
+      ...(columns ? { columns } : {}),
+      ...(eidRange ? { eidRange } : {}),
+      ...(byteSizeRange ? { byteSizeRange } : {}),
+      includeCsrLinkTables: body.includeCsrLinkTables !== false,
+      maxRows,
+    });
+    const result = await querySnapshotV2ObjectSetView(view, body as unknown as SnapshotV2ObjectSetRequest);
+    const telemetry = rangeReader.telemetry();
+    return jsonRes(
+      200,
+      {
+        ok: true,
+        format: view.format,
+        packCid,
+        manifestCid: view.basisCid,
+        ...result,
+        scannedRows: view.scannedRows(),
+        readStats: view.readStats(),
+        telemetry,
+      },
+      telemetryHeaders(telemetry),
+    );
+  } catch (err) {
+    return errorToResponse(err, 'read', rangeReader?.telemetry());
+  }
+}
+
 // ── Top-Level Dispatcher ─────────────────────────────────────────────────────
 
 export async function handleSnapshotV2(
@@ -3179,6 +3272,9 @@ export async function handleSnapshotV2(
 
     const privSql = ROUTE_PRIVATE_SQL.exec(pathname);
     if (privSql) return await handlePrivateSqlQuery(request, privSql[1], env, deps, store, helpers);
+
+    const objSets = ROUTE_OBJECT_SETS.exec(pathname);
+    if (objSets) return await handleObjectSetQuery(request, objSets[1], env, deps, store, helpers);
 
     return failRes(404, 'not-found');
   } catch (err) {
