@@ -31,7 +31,9 @@ import {
 import { maybeDecompressPageBlock, type PageCompressionOptions } from './page-compression.mts';
 import {
   CODE_TO_REL_KIND,
+  DEFAULT_ORDERED_MAP_PROFILE,
   REL_KIND_TO_CODE,
+  assertOrderedRangeAllowed,
   cborValToDatom,
   compareLexUtf8,
   unpackBoolColumn,
@@ -43,6 +45,12 @@ import {
   validateSnapshotV2Manifest,
   type SnapshotV2Manifest,
 } from './layouts.mts';
+import {
+  openPrivateSnapshotV2,
+  type PrivateReadStats,
+  type PrivateSnapshotV2Manifest,
+  type PrivateSnapshotV2Reader,
+} from './private-pages.mts';
 
 // ── Async Range Readers (HTTP Range, Cloudflare R2, Instrumented Wrapper) ────
 
@@ -470,6 +478,59 @@ export interface SnapshotV2SqlHandle {
   readStats(): SnapshotV2SqlReadStats;
 }
 
+export interface OpenPrivateSnapshotV2SqlOptions {
+  /** Refused fail-closed on `:opaque-unordered` encrypted snapshots before decrypting any page. */
+  readonly byteSizeRange?: { readonly lo: bigint; readonly hi: bigint };
+  /** Optional Column DAG / Paged CSR filter on `eid` (`[lo, hi)`). */
+  readonly eidRange?: { readonly lo: bigint; readonly hi: bigint };
+  /** Optional Column projection pushdown — only fetches/decrypts listed columns (+ `eid` & `class`). */
+  readonly columns?: readonly string[];
+  /** Materialize edge/link SQL tables from encrypted Paged CSR. Default: true. */
+  readonly includeCsrLinkTables?: boolean;
+  /** Optional shared `basisCid`-keyed secondary index cache. */
+  readonly indexCache?: BasisCidSecondaryIndexCache;
+  /** Custom mapper from OaC `:ns/ClassName` to SQL table name. */
+  readonly objectTypeNameMapper?: (entityClass: string) => string;
+  /** Optional maximum entity / edge rows materialized during scan. */
+  readonly maxScanRows?: number;
+  /** Optional hook invoked with verified manifestCid & manifest before any page decryption. */
+  readonly onManifest?: (manifestCid: string, manifest: PrivateSnapshotV2Manifest) => void;
+}
+
+export interface PrivateSnapshotV2SqlReadStats extends SnapshotV2SqlReadStats {
+  readonly encryptedBlocksFetched: number;
+  readonly pagesDecrypted: number;
+  readonly totalEncryptedPages: number;
+}
+
+export interface PrivateSnapshotV2SqlHandle {
+  readonly basisCid: string;
+  readonly rootCid: string;
+  readonly manifest: PrivateSnapshotV2Manifest;
+  readonly tables: Map<string, SqlTable>;
+  readonly branches: readonly unknown[];
+  readonly indexCache: BasisCidSecondaryIndexCache;
+  readonly carv2: AsyncCarV2Reader;
+  readonly privateReader: PrivateSnapshotV2Reader;
+  traverse2Hop(startEid: bigint, relKind?: string): Promise<bigint[]>;
+  readStats(): PrivateSnapshotV2SqlReadStats;
+  privateReadStats(): PrivateReadStats;
+}
+
+export interface ExecutePrivateSnapshotV2SqlOptions extends OpenPrivateSnapshotV2SqlOptions {
+  readonly parameters?: Record<string, unknown>;
+  readonly params?: Record<string, unknown>;
+  readonly resultRowLimit?: number;
+  readonly limit?: number;
+  readonly hardLimits?: Record<string, number>;
+  /** Optional SQL evaluator override (e.g. for custom or bundled environments). */
+  readonly executeSql?: (
+    snapshot: PrivateSnapshotV2SqlHandle,
+    sql: string,
+    opts?: Record<string, unknown>,
+  ) => Record<string, unknown>;
+}
+
 function defaultClassToTableName(entityClass: string): string {
   const trimmed = entityClass.startsWith(':') ? entityClass.slice(1) : entityClass;
   const slash = trimmed.indexOf('/');
@@ -523,34 +584,28 @@ interface CsrPageEntry {
   cid: CidLink;
 }
 
-/**
- * Open a `yataverse.ontology.snapshot/v2` CARv2 `0x0401` archive asynchronously over any
- * `AsyncRangeReader` (HTTP Range, Cloudflare R2, or `Uint8Array`), materializing lazy/projected
- * `SqlTable` views compatible with `src/ontology-sql.mts` and `src/osdk/sql-object-set-tables.mts`.
- */
-export async function openSnapshotV2SqlTables(
-  source: Uint8Array | SyncRangeReader | AsyncRangeReader,
-  options: OpenSnapshotV2SqlOptions = {},
-): Promise<SnapshotV2SqlHandle> {
-  const mhOpts: MultihashOptions | undefined =
-    options.allowBlake3 !== undefined || options.allowedMultihashes !== undefined
-      ? { allowBlake3: options.allowBlake3, allowedMultihashes: options.allowedMultihashes }
-      : undefined;
-  const instrumented =
-    source instanceof InstrumentedAsyncRangeReader ? source : new InstrumentedAsyncRangeReader(source);
-  const carv2 = await AsyncCarV2Reader.open(instrumented, mhOpts);
-  const readBlock = async (cid: string): Promise<Uint8Array> => {
-    const raw = await carv2.getBlock(cid, { verify: true });
-    return maybeDecompressPageBlock(cid, raw, {
-      ...options.compression,
-      ...(mhOpts ? { multihash: mhOpts } : {}),
-    }).bytes;
+async function materializeSnapshotV2SqlTables(
+  manifest: SnapshotV2Manifest,
+  readStructuralBlock: (cid: string) => Promise<Uint8Array>,
+  readDataBlock: (cid: string) => Promise<Uint8Array>,
+  options: {
+    byteSizeRange?: { readonly lo: bigint; readonly hi: bigint };
+    eidRange?: { readonly lo: bigint; readonly hi: bigint };
+    columns?: readonly string[];
+    includeCsrLinkTables?: boolean;
+    objectTypeNameMapper?: (entityClass: string) => string;
+    maxScanRows?: number;
+  } = {},
+): Promise<{
+  tables: Map<string, SqlTable>;
+  loadCsrFwdPages: () => Promise<CsrPageEntry[]>;
+  stats: {
+    groupsTotal: number;
+    groupsPruned: number;
+    columnsFetched: number;
+    csrPagesFetched: number;
   };
-  const manifestCid = carv2.roots[0];
-  const manifestRaw = await carv2.getBlock(manifestCid, { verify: true });
-  const manifest = validateSnapshotV2Manifest(decodeCanonicalDagCbor(manifestRaw));
-
-  const indexCache = options.indexCache ?? new BasisCidSecondaryIndexCache();
+}> {
   const classMapper = options.objectTypeNameMapper ?? defaultClassToTableName;
 
   // Determine requested columns (always include eid & class for table routing; add byte_size if predicate present)
@@ -566,16 +621,24 @@ export async function openSnapshotV2SqlTables(
   if (options.byteSizeRange) wantedColsSet.add('byte_size');
   const activeCols = ALL_STANDARD_COLUMNS.filter((c) => wantedColsSet.has(c));
 
-  let groupsTotal = 0;
-  let groupsPruned = 0;
-  let columnsFetched = 0;
-  let csrPagesFetched = 0;
+  const stats = {
+    groupsTotal: 0,
+    groupsPruned: 0,
+    columnsFetched: 0,
+    csrPagesFetched: 0,
+  };
 
   const allRows: Record<string, unknown>[] = [];
   const rowsByClass = new Map<string, Record<string, unknown>[]>();
 
   const pushRow = (row: Record<string, unknown>): void => {
     allRows.push(row);
+    if (options.maxScanRows !== undefined && allRows.length > options.maxScanRows) {
+      throw new SnapshotV2Error(
+        ':snapshot-v2/scan-limit-exceeded',
+        `exceeded maxScanRows=${options.maxScanRows}`,
+      );
+    }
     const cls = String(row.class ?? ':kotoba/Resource');
     let list = rowsByClass.get(cls);
     if (!list) {
@@ -586,7 +649,7 @@ export async function openSnapshotV2SqlTables(
   };
 
   if (manifest.views.columnDag) {
-    const colRootBytes = await carv2.getBlock(manifest.views.columnDag.root.cid, { verify: true });
+    const colRootBytes = await readStructuralBlock(manifest.views.columnDag.root.cid);
     const colRoot = decodeCanonicalDagCbor<Record<string, unknown>>(colRootBytes);
 
     const groups: ColumnGroupEntry[] = [];
@@ -597,32 +660,42 @@ export async function openSnapshotV2SqlTables(
       const bounds = colRoot.shard_bounds as Record<string, [bigint, bigint]>;
       for (const cname of Object.keys(shards).sort(compareLexUtf8)) {
         const [lo, hi] = bounds[cname];
-        if (options.eidRange && (hi < options.eidRange.lo || lo >= options.eidRange.hi)) continue;
-        const subBytes = await carv2.getBlock(shards[cname].cid, { verify: true });
+        if (options.eidRange && (options.eidRange.lo >= options.eidRange.hi || hi < options.eidRange.lo || lo >= options.eidRange.hi)) continue;
+        const subBytes = await readStructuralBlock(shards[cname].cid);
         const sub = decodeCanonicalDagCbor<{ groups: ColumnGroupEntry[] }>(subBytes);
         groups.push(...sub.groups);
       }
     }
 
-    groupsTotal = groups.length;
+    stats.groupsTotal = groups.length;
     for (const g of groups) {
-      if (options.byteSizeRange && (g.max_byte_size < options.byteSizeRange.lo || g.min_byte_size >= options.byteSizeRange.hi)) {
-        groupsPruned += 1;
+      if (
+        options.byteSizeRange &&
+        (options.byteSizeRange.lo >= options.byteSizeRange.hi ||
+          g.max_byte_size < options.byteSizeRange.lo ||
+          g.min_byte_size >= options.byteSizeRange.hi)
+      ) {
+        stats.groupsPruned += 1;
         continue;
       }
-      if (options.eidRange && (g.max_eid < options.eidRange.lo || g.min_eid >= options.eidRange.hi)) {
-        groupsPruned += 1;
+      if (
+        options.eidRange &&
+        (options.eidRange.lo >= options.eidRange.hi ||
+          g.max_eid < options.eidRange.lo ||
+          g.min_eid >= options.eidRange.hi)
+      ) {
+        stats.groupsPruned += 1;
         continue;
       }
 
-      const rgBytes = await readBlock(g.cid.cid);
+      const rgBytes = await readDataBlock(g.cid.cid);
       const rg = decodeCanonicalDagCbor<{ cols: Record<string, CidLink> }>(rgBytes);
       const cols = rg.cols;
 
       const decodedCols: Partial<Record<StandardColumnName, unknown[]>> = {};
       const fetchCol = async (colName: StandardColumnName): Promise<Uint8Array> => {
-        columnsFetched += 1;
-        return readBlock(cols[colName].cid);
+        stats.columnsFetched += 1;
+        return readDataBlock(cols[colName].cid);
       };
 
       const eids = unpackI64Column(await fetchCol('eid'));
@@ -684,7 +757,7 @@ export async function openSnapshotV2SqlTables(
     }
   } else {
     // Fallback: async EAVT scan over prollySelective
-    const prollyRootBytes = await carv2.getBlock(manifest.views.prollySelective.root.cid, { verify: true });
+    const prollyRootBytes = await readStructuralBlock(manifest.views.prollySelective.root.cid);
     const prollyRoot = decodeCanonicalDagCbor<Record<string, unknown>>(prollyRootBytes);
     const eavtRoots: string[] = [];
     if (prollyRoot.root_mode === 'single-root') {
@@ -694,7 +767,7 @@ export async function openSnapshotV2SqlTables(
       const shards = prollyRoot.shards as Record<string, CidLink>;
       for (const cname of Object.keys(shards).sort(compareLexUtf8)) {
         const sub = decodeCanonicalDagCbor<{ indexes: Record<string, CidLink | undefined> }>(
-          await carv2.getBlock(shards[cname].cid, { verify: true }),
+          await readStructuralBlock(shards[cname].cid),
         );
         if (sub.indexes.EAVT) eavtRoots.push(sub.indexes.EAVT.cid);
       }
@@ -706,7 +779,7 @@ export async function openSnapshotV2SqlTables(
         kind: string;
         entries?: Array<[string, unknown]>;
         children?: Array<[string, CidLink]>;
-      }>(await readBlock(cid));
+      }>(await readDataBlock(cid));
       if (node.kind === 'leaf') {
         for (const [, val] of node.entries ?? []) {
           const d = cborValToDatom(val as unknown[]);
@@ -785,7 +858,7 @@ export async function openSnapshotV2SqlTables(
     if (csrFwdPagesCache) return csrFwdPagesCache;
     if (!manifest.views.pagedCsr) return [];
     const csrRoot = decodeCanonicalDagCbor<Record<string, unknown>>(
-      await carv2.getBlock(manifest.views.pagedCsr.root.cid, { verify: true }),
+      await readStructuralBlock(manifest.views.pagedCsr.root.cid),
     );
     const pages: CsrPageEntry[] = [];
     if (csrRoot.root_mode === 'single-root') {
@@ -794,7 +867,7 @@ export async function openSnapshotV2SqlTables(
       const shards = csrRoot.shards as Record<string, CidLink>;
       for (const cname of Object.keys(shards).sort(compareLexUtf8)) {
         const sub = decodeCanonicalDagCbor<{ fwd_pages: CsrPageEntry[] }>(
-          await carv2.getBlock(shards[cname].cid, { verify: true }),
+          await readStructuralBlock(shards[cname].cid),
         );
         pages.push(...sub.fwd_pages);
       }
@@ -808,9 +881,14 @@ export async function openSnapshotV2SqlTables(
     const edgeRows: Record<string, unknown>[] = [];
     const edgesByRel = new Map<string, Record<string, unknown>[]>();
     for (const p of fwdPages) {
-      if (options.eidRange && (p.max_eid < options.eidRange.lo || p.min_eid >= options.eidRange.hi)) continue;
-      csrPagesFetched += 1;
-      const csr = unpackCsrPage(await readBlock(p.cid.cid));
+      if (
+        options.eidRange &&
+        (options.eidRange.lo >= options.eidRange.hi || p.max_eid < options.eidRange.lo || p.min_eid >= options.eidRange.hi)
+      ) {
+        continue;
+      }
+      stats.csrPagesFetched += 1;
+      const csr = unpackCsrPage(await readDataBlock(p.cid.cid));
       for (let i = 0; i < csr.eids.length; i++) {
         const srcEid = csr.eids[i];
         if (options.eidRange && (srcEid < options.eidRange.lo || srcEid >= options.eidRange.hi)) continue;
@@ -821,6 +899,12 @@ export async function openSnapshotV2SqlTables(
           const relKind = CODE_TO_REL_KIND[csr.relCodes[eIdx]] ?? `:kotoba/rel-${csr.relCodes[eIdx]}`;
           const row = { src_eid: srcEid, rel_kind: relKind, dst_eid: dstEid };
           edgeRows.push(row);
+          if (options.maxScanRows !== undefined && edgeRows.length > options.maxScanRows) {
+            throw new SnapshotV2Error(
+              ':snapshot-v2/scan-limit-exceeded',
+              `exceeded maxScanRows=${options.maxScanRows}`,
+            );
+          }
           const relShort = defaultClassToTableName(relKind);
           let relList = edgesByRel.get(relShort);
           if (!relList) {
@@ -856,6 +940,45 @@ export async function openSnapshotV2SqlTables(
     }
   }
 
+  return { tables, loadCsrFwdPages, stats };
+}
+
+/**
+ * Open a `yataverse.ontology.snapshot/v2` CARv2 `0x0401` archive asynchronously over any
+ * `AsyncRangeReader` (HTTP Range, Cloudflare R2, or `Uint8Array`), materializing lazy/projected
+ * `SqlTable` views compatible with `src/ontology-sql.mts` and `src/osdk/sql-object-set-tables.mts`.
+ */
+export async function openSnapshotV2SqlTables(
+  source: Uint8Array | SyncRangeReader | AsyncRangeReader,
+  options: OpenSnapshotV2SqlOptions = {},
+): Promise<SnapshotV2SqlHandle> {
+  const mhOpts: MultihashOptions | undefined =
+    options.allowBlake3 !== undefined || options.allowedMultihashes !== undefined
+      ? { allowBlake3: options.allowBlake3, allowedMultihashes: options.allowedMultihashes }
+      : undefined;
+  const instrumented =
+    source instanceof InstrumentedAsyncRangeReader ? source : new InstrumentedAsyncRangeReader(source);
+  const carv2 = await AsyncCarV2Reader.open(instrumented, mhOpts);
+  const readStructuralBlock = (cid: string): Promise<Uint8Array> => carv2.getBlock(cid, { verify: true });
+  const readDataBlock = async (cid: string): Promise<Uint8Array> => {
+    const raw = await carv2.getBlock(cid, { verify: true });
+    return maybeDecompressPageBlock(cid, raw, {
+      ...options.compression,
+      ...(mhOpts ? { multihash: mhOpts } : {}),
+    }).bytes;
+  };
+  const manifestCid = carv2.roots[0];
+  const manifestRaw = await carv2.getBlock(manifestCid, { verify: true });
+  const manifest = validateSnapshotV2Manifest(decodeCanonicalDagCbor(manifestRaw));
+
+  const indexCache = options.indexCache ?? new BasisCidSecondaryIndexCache();
+  const { tables, loadCsrFwdPages, stats } = await materializeSnapshotV2SqlTables(
+    manifest,
+    readStructuralBlock,
+    readDataBlock,
+    options,
+  );
+
   const traverse2Hop = async (startEid: bigint, relKind = ':kotoba/requires'): Promise<bigint[]> => {
     const relCode = REL_KIND_TO_CODE[relKind];
     if (relCode === undefined || !manifest.views.pagedCsr) return [];
@@ -863,8 +986,8 @@ export async function openSnapshotV2SqlTables(
     const neighbors = async (eid: bigint): Promise<bigint[]> => {
       for (const p of fwdPages) {
         if (p.min_eid <= eid && eid <= p.max_eid) {
-          csrPagesFetched += 1;
-          const csr = unpackCsrPage(await readBlock(p.cid.cid));
+          stats.csrPagesFetched += 1;
+          const csr = unpackCsrPage(await readDataBlock(p.cid.cid));
           const found = csr.outNeighbors(eid, relCode);
           if (found !== null) return found;
         }
@@ -894,10 +1017,124 @@ export async function openSnapshotV2SqlTables(
       carReadCalls: instrumented.readCalls,
       carBytesRead: instrumented.bytesRead,
       archiveBytesTotal: instrumented.size,
-      groupsTotal,
-      groupsPruned,
-      columnsFetched,
-      csrPagesFetched,
+      groupsTotal: stats.groupsTotal,
+      groupsPruned: stats.groupsPruned,
+      columnsFetched: stats.columnsFetched,
+      csrPagesFetched: stats.csrPagesFetched,
     }),
+  };
+}
+
+/**
+ * Open a Per-Page AEAD private `yataverse.ontology.snapshot/v2` CARv2 archive with client-side
+ * key-holding lazy decryption of ONLY requested columns and touched pages.
+ *
+ * Fail-closed privacy invariant: refuses `options.byteSizeRange` on `:opaque-unordered` encrypted
+ * packs with `:kotobase.storage/opaque-unordered-range-refused` BEFORE decrypting any page.
+ */
+export async function openPrivateSnapshotV2SqlTables(
+  source: Uint8Array | SyncRangeReader | AsyncRangeReader,
+  keyBytes32: Uint8Array,
+  options: OpenPrivateSnapshotV2SqlOptions = {},
+): Promise<PrivateSnapshotV2SqlHandle> {
+  const instrumented =
+    source instanceof InstrumentedAsyncRangeReader ? source : new InstrumentedAsyncRangeReader(source);
+  const reader = await openPrivateSnapshotV2(instrumented, keyBytes32, { cacheDecryptedPages: true });
+  options.onManifest?.(reader.manifestCid, reader.manifest);
+
+  if (options.byteSizeRange !== undefined) {
+    assertOrderedRangeAllowed({
+      ...DEFAULT_ORDERED_MAP_PROFILE,
+      comparator: reader.manifest.views.prollySelective.comparator ?? ':opaque-unordered',
+    });
+  }
+
+  const indexCache = options.indexCache ?? new BasisCidSecondaryIndexCache();
+  const readPlaintext = (cid: string): Promise<Uint8Array> => reader.getPlaintextBlock(cid);
+  const { tables, stats } = await materializeSnapshotV2SqlTables(
+    reader.manifest,
+    readPlaintext,
+    readPlaintext,
+    {
+      eidRange: options.eidRange,
+      columns: options.columns,
+      includeCsrLinkTables: options.includeCsrLinkTables,
+      objectTypeNameMapper: options.objectTypeNameMapper,
+      maxScanRows: options.maxScanRows,
+    },
+  );
+
+  return {
+    basisCid: reader.manifestCid,
+    rootCid: reader.manifestCid,
+    manifest: reader.manifest,
+    tables,
+    branches: [],
+    indexCache,
+    carv2: reader.carv2,
+    privateReader: reader,
+    traverse2Hop: (startEid: bigint, relKind?: string) => reader.traverse2Hop(startEid, relKind),
+    privateReadStats: () => reader.readStats(),
+    readStats: (): PrivateSnapshotV2SqlReadStats => {
+      const pStats = reader.readStats();
+      return {
+        carReadCalls: instrumented.readCalls,
+        carBytesRead: instrumented.bytesRead,
+        archiveBytesTotal: instrumented.size,
+        groupsTotal: stats.groupsTotal,
+        groupsPruned: stats.groupsPruned,
+        columnsFetched: stats.columnsFetched,
+        csrPagesFetched: stats.csrPagesFetched,
+        encryptedBlocksFetched: pStats.encryptedBlocksFetched,
+        pagesDecrypted: pStats.pagesDecrypted,
+        totalEncryptedPages: pStats.totalEncryptedPages,
+      };
+    },
+  };
+}
+
+/**
+ * Open a Per-Page AEAD private `snapshot/v2` archive lazily and execute read-only SQL over its
+ * decrypted `SqlTable`s via `executeSql`.
+ */
+export async function executePrivateSnapshotV2Sql(
+  source: Uint8Array | SyncRangeReader | AsyncRangeReader,
+  keyBytes32: Uint8Array,
+  sql: string,
+  options: ExecutePrivateSnapshotV2SqlOptions = {},
+): Promise<
+  Record<string, unknown> & {
+    readonly manifestCid: string;
+    readonly sqlStats: PrivateSnapshotV2SqlReadStats;
+    readonly privateStats: PrivateReadStats;
+  }
+> {
+  const handle = await openPrivateSnapshotV2SqlTables(source, keyBytes32, options);
+  let runSql = options.executeSql;
+  if (!runSql) {
+    // Keep `ontology-sql.mts` (and its Node-only transitive imports) out of `workerd` bundles.
+    const sqlModulePath = ['..', 'ontology-sql.mts'].join('/');
+    const sqlMod = (await import(/* @vite-ignore */ sqlModulePath)) as {
+      executeSql: (
+        snapshot: PrivateSnapshotV2SqlHandle,
+        query: string,
+        opts?: Record<string, unknown>,
+      ) => Record<string, unknown>;
+    };
+    runSql = sqlMod.executeSql;
+  }
+  const parameters = options.parameters ?? options.params;
+  const resultRowLimit = options.resultRowLimit ?? options.limit;
+  const sqlResult = runSql(handle, sql, {
+    basisCid: handle.basisCid,
+    ...(parameters !== undefined ? { parameters } : {}),
+    ...(resultRowLimit !== undefined ? { resultRowLimit } : {}),
+    ...(options.hardLimits !== undefined ? { hardLimits: options.hardLimits } : {}),
+  });
+  return {
+    ...sqlResult,
+    manifestCid: handle.basisCid,
+    sqlStats: handle.readStats(),
+    privateStats: handle.privateReadStats(),
   };
 }

@@ -1159,3 +1159,724 @@ test('Worker routes transparently verify & decompress Per-Page Zstd packs via pu
   assert.equal(bombPut.status, 400);
   assert.equal((await bombPut.json()).error, ':snapshot-v2/decompressed-size-exceeded');
 });
+
+// ── 8. Auto SQL Column Projection & Zone-Map / EID Pushdown ──────────────────
+
+test('POST /ontology/v2/sql/<packCid>: auto column projection, eid/byteSize zone-map pushdown, SELECT * fallback, and soundness', async () => {
+  const { entities, edges } = buildDataset(384, 'auto');
+  const written = writeSnapshotV2({
+    oacSchemaCid: SCHEMA_CID,
+    entities,
+    edges,
+    profile: {
+      includeColumnDag: true,
+      includePagedCsr: true,
+      prollyPageSize: 64,
+      columnPageSize: 64, // 6 row groups * 64 entities = 384
+      csrPageSize: 128,
+    },
+  });
+  const archive = written.carv2.archiveBytes;
+  const packCid = rawCid(archive);
+
+  const s = fakeStore();
+  const deps = { fetchImpl: s.fetchImpl, now: NOW };
+  const putRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/packs/${packCid}`, {
+      method: 'PUT',
+      body: archive,
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': CAR_CONTENT_TYPE },
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(putRes.status, 201);
+
+  // 1. Auto column projection: GROUP BY class fetches ONLY eid & class (12 cols vs 84 cols) and 0 CSR pages!
+  const groupRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/sql/${packCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        sql: 'SELECT class, COUNT(*) AS cnt FROM entities GROUP BY class ORDER BY class ASC',
+      }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(groupRes.status, 200, await groupRes.clone().text());
+  const groupJson = await groupRes.json();
+  assert.deepEqual(groupJson.autoPushdown.inferredColumns, ['eid', 'class']);
+  assert.deepEqual(groupJson.autoPushdown.appliedColumns, ['eid', 'class']);
+  assert.equal(groupJson.autoPushdown.inferredIncludeCsrLinkTables, false);
+  assert.equal(groupJson.autoPushdown.fallbackReason, null);
+  assert.equal(groupJson.sqlStats.csrPagesFetched, 0);
+  assert.equal(groupJson.sqlStats.columnsFetched, 12); // 6 row groups * 2 columns
+
+  // Compare against SELECT * safe fallback (all 14 standard columns = 6 * 14 = 84 cols fetched)
+  const starRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/sql/${packCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sql: 'SELECT * FROM entities ORDER BY eid ASC', limit: 5 }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(starRes.status, 200);
+  const starJson = await starRes.json();
+  assert.equal(starJson.autoPushdown.fallbackReason, 'select-star');
+  assert.equal(starJson.autoPushdown.appliedColumns.length, 14);
+  assert.equal(starJson.sqlStats.columnsFetched, 84);
+  assert.ok(groupJson.sqlStats.columnsFetched < starJson.sqlStats.columnsFetched * 0.2);
+
+  // 2. Auto byte_size range pushdown via @param (half-open bounds + int64ToJson serialization + group pruning)
+  const byteRangeRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/sql/${packCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        sql: 'SELECT eid, name FROM entities WHERE byte_size >= @lo AND byte_size < @hi ORDER BY eid ASC',
+        params: { lo: 30_000, hi: 31_000 },
+      }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(byteRangeRes.status, 200);
+  const byteRangeJson = await byteRangeRes.json();
+  assert.equal(byteRangeJson.rowCount, 10); // eids 300..309
+  assert.deepEqual(byteRangeJson.autoPushdown.inferredByteSizeRange, { lo: 30_000, hi: 31_000 });
+  assert.deepEqual(byteRangeJson.autoPushdown.appliedByteSizeRange, { lo: 30_000, hi: 31_000 });
+  assert.deepEqual(byteRangeJson.autoPushdown.appliedColumns, ['eid', 'class', 'name', 'byte_size']);
+  assert.ok(byteRangeJson.sqlStats.groupsPruned >= 4, `expected >= 4 groups pruned, got ${byteRangeJson.sqlStats.groupsPruned}`);
+
+  // 3. Auto eidRange pushdown with BETWEEN, single-element IN, and caller intersection (never widens!)
+  const betweenRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/sql/${packCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        sql: 'SELECT name FROM entities WHERE eid BETWEEN 140 AND 200 ORDER BY eid ASC',
+        eidRange: { lo: 130, hi: 145 },
+        columns: ['eid', 'name'],
+      }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(betweenRes.status, 200);
+  const betweenJson = await betweenRes.json();
+  assert.equal(betweenJson.rowCount, 5); // intersection [140, 145) -> eids 140..144
+  assert.deepEqual(betweenJson.autoPushdown.inferredEidRange, { lo: 140, hi: 201 });
+  assert.deepEqual(betweenJson.autoPushdown.appliedEidRange, { lo: 140, hi: 145 });
+  assert.deepEqual(betweenJson.autoPushdown.appliedColumns, ['eid', 'class', 'name']);
+  assert.ok(betweenJson.sqlStats.groupsPruned >= 4);
+
+  // Single-element IN + unbounded upper int64 (>=) serializes hi via int64ToJson
+  const singleInRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/sql/${packCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        sql: 'SELECT eid, name FROM entities WHERE eid IN (350) AND byte_size >= 35000',
+      }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(singleInRes.status, 200);
+  const singleInJson = await singleInRes.json();
+  assert.equal(singleInJson.rowCount, 1);
+  assert.equal(singleInJson.rows[0].eid, 350);
+  assert.deepEqual(singleInJson.autoPushdown.inferredEidRange, { lo: 350, hi: 351 });
+  assert.equal(singleInJson.autoPushdown.inferredByteSizeRange.lo, 35000);
+  assert.equal(singleInJson.autoPushdown.inferredByteSizeRange.hi, '9223372036854775808');
+
+  // Caller explicit `columns` MUST NOT be widened even on `SELECT *`
+  const callerRestrictedRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/sql/${packCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        sql: 'SELECT * FROM entities WHERE eid = 1',
+        columns: ['eid', 'name'],
+      }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(callerRestrictedRes.status, 200);
+  const callerRestrictedJson = await callerRestrictedRes.json();
+  assert.equal(callerRestrictedJson.autoPushdown.fallbackReason, 'select-star');
+  assert.deepEqual(callerRestrictedJson.autoPushdown.appliedColumns, ['eid', 'class', 'name']);
+  assert.deepEqual(callerRestrictedJson.columns, ['eid', 'class', 'name']);
+
+  // 4. Soundness: OR, NOT, and entity self-join do NOT falsely narrow ranges
+  const orRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/sql/${packCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        sql: 'SELECT eid FROM entities WHERE eid = 1 OR eid = 384 ORDER BY eid ASC',
+      }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(orRes.status, 200);
+  const orJson = await orRes.json();
+  assert.equal(orJson.rowCount, 2);
+  assert.equal(orJson.autoPushdown.inferredEidRange, null);
+
+  const notRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/sql/${packCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        sql: 'SELECT COUNT(*) AS cnt FROM entities WHERE NOT (eid < 380)',
+      }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(notRes.status, 200);
+  const notJson = await notRes.json();
+  assert.equal(notJson.rows[0].cnt, 5); // 380..384
+  assert.equal(notJson.autoPushdown.inferredEidRange, null);
+
+  // Invalid SQL / write statement fails safely via canonical SqlError (HTTP 400)
+  const writeSql = await handle(
+    new Request(`https://yataverse.com/ontology/v2/sql/${packCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sql: 'DROP TABLE entities' }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(writeSql.status, 400);
+  assert.equal((await writeSql.json()).error, 'sql-write-refused');
+});
+
+// ── 9. Multi-Shard Federated SQL (POST /ontology/v2/sql) ─────────────────────
+
+test('POST /ontology/v2/sql: cross-shard SELECT/GROUP BY/JOIN, shardHints pruning, READ_DENY_CIDS 451, >16 shards 400, encrypted shard 400', async () => {
+  const srcCid = new CidLink(encodeRawBlock(encodeUtf8('multi-shard-src')).cid, ':cid/source-form');
+  const makeShard = (startEid: number, endEid: number, classes: Array<':kotoba/CompatModule' | ':kotoba/NativeModule'>, extraEdges: EdgeRecord[] = []) => {
+    const entities: EntityRecord[] = [];
+    const edges: EdgeRecord[] = [...extraEdges];
+    for (let i = startEid; i <= endEid; i++) {
+      const eid = BigInt(i);
+      const cls = classes[i % classes.length];
+      entities.push({
+        eid,
+        entityClass: cls,
+        name: `shard.${String(i).padStart(4, '0')}`,
+        domain: `dom-${i % 3}`,
+        relPath: `shards/${i}.kotoba`,
+        byteSize: BigInt(i * 100),
+        lineCount: 10n,
+        symbolCount: 2n,
+        exportCount: 1n,
+        commentRatio: ExactF64.fromNumber(0.5),
+        isPureForm: i % 2 === 0,
+        hasExports: true,
+        sourceCid: srcCid,
+        txEpoch: 1n,
+      });
+      if (i < endEid) {
+        edges.push({ srcEid: eid, relKind: ':kotoba/requires', dstEid: BigInt(i + 1) });
+      }
+    }
+    return writeSnapshotV2({
+      oacSchemaCid: SCHEMA_CID,
+      entities,
+      edges,
+      profile: { includeColumnDag: true, includePagedCsr: true, columnPageSize: 64, csrPageSize: 128 },
+    });
+  };
+
+  // Shard 1: eids 1..128 (with cross-shard edge 128 -> 129!), CompatModule only
+  const shard1 = makeShard(1, 128, [':kotoba/CompatModule'], [
+    { srcEid: 128n, relKind: ':kotoba/requires', dstEid: 129n },
+  ]);
+  // Shard 2: eids 129..256, CompatModule & NativeModule
+  const shard2 = makeShard(129, 256, [':kotoba/CompatModule', ':kotoba/NativeModule']);
+  // Shard 3: eids 257..384, NativeModule only
+  const shard3 = makeShard(257, 384, [':kotoba/NativeModule']);
+
+  const cid1 = rawCid(shard1.carv2.archiveBytes);
+  const cid2 = rawCid(shard2.carv2.archiveBytes);
+  const cid3 = rawCid(shard3.carv2.archiveBytes);
+
+  const s = fakeStore();
+  const edgeCache = new MemoryEdgeSegmentCache();
+  const deps = { fetchImpl: s.fetchImpl, now: NOW, edgeCache };
+
+  for (const [cid, bytes] of [
+    [cid1, shard1.carv2.archiveBytes],
+    [cid2, shard2.carv2.archiveBytes],
+    [cid3, shard3.carv2.archiveBytes],
+  ] as const) {
+    const put = await handle(
+      new Request(`https://yataverse.com/ontology/v2/packs/${cid}`, {
+        method: 'PUT',
+        body: bytes,
+        headers: { authorization: `Bearer ${TOKEN}`, 'content-type': CAR_CONTENT_TYPE },
+      }),
+      ENV,
+      deps,
+    );
+    assert.equal(put.status, 201);
+  }
+
+  // 1. Cross-shard GROUP BY across all 3 shards
+  const aggRes = await handle(
+    new Request('https://yataverse.com/ontology/v2/sql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        packCids: [cid1, cid2, cid3],
+        sql: 'SELECT class, COUNT(*) AS cnt FROM entities GROUP BY class ORDER BY class ASC',
+      }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(aggRes.status, 200, await aggRes.clone().text());
+  assert.equal(aggRes.headers.get('cache-control'), 'no-store');
+  const aggJson = await aggRes.json();
+  assert.equal(aggJson.shardsTotal, 3);
+  assert.equal(aggJson.shardsPruned, 0);
+  assert.equal(aggJson.shardsScanned, 3);
+  assert.deepEqual(aggJson.rows, [
+    { class: ':kotoba/CompatModule', cnt: 192 }, // 128 + 64
+    { class: ':kotoba/NativeModule', cnt: 192 }, // 64 + 128
+  ]);
+  assert.deepEqual(aggJson.autoPushdown.appliedColumns, ['eid', 'class']);
+
+  // 2. Cross-shard JOIN across boundary edge 128 (shard 1) -> 129 (shard 2)
+  const crossJoinRes = await handle(
+    new Request('https://yataverse.com/ontology/v2/sql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        packCids: [cid1, cid2, cid3],
+        sql: `SELECT a.name AS src_name, b.name AS dst_name
+              FROM entities a
+              INNER JOIN requires r ON a.eid = r.src_eid
+              INNER JOIN entities b ON r.dst_eid = b.eid
+              WHERE a.eid = 128`,
+      }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(crossJoinRes.status, 200, await crossJoinRes.clone().text());
+  const crossJoinJson = await crossJoinRes.json();
+  assert.deepEqual(crossJoinJson.rows, [{ src_name: 'shard.0128', dst_name: 'shard.0129' }]);
+  assert.equal(crossJoinJson.autoPushdown.inferredIncludeCsrLinkTables, true);
+
+  // 3. shardHints pruning skips shard 1 & shard 3 with ZERO B2 reads on pruned shards!
+  const shardHints = [
+    { packCid: cid1, minEid: 1, maxEid: 128, minByteSize: 100, maxByteSize: 12800, entityClasses: [':kotoba/CompatModule'] },
+    { packCid: cid2, minEid: 129, maxEid: 256, minByteSize: 12900, maxByteSize: 25600, entityClasses: [':kotoba/CompatModule', ':kotoba/NativeModule'] },
+    { packCid: cid3, minEid: 257, maxEid: 384, minByteSize: 25700, maxByteSize: 38400, entityClasses: [':kotoba/NativeModule'] },
+  ];
+  edgeCache.clear();
+  const logBeforePruned = s.log.length;
+  const prunedRes = await handle(
+    new Request('https://yataverse.com/ontology/v2/sql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        packCids: [cid1, cid2, cid3],
+        shardHints,
+        sql: 'SELECT eid, name FROM entities WHERE eid BETWEEN 150 AND 152 ORDER BY eid ASC',
+      }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(prunedRes.status, 200);
+  const prunedJson = await prunedRes.json();
+  assert.equal(prunedJson.shardsTotal, 3);
+  assert.equal(prunedJson.shardsPruned, 2);
+  assert.equal(prunedJson.shardsScanned, 1);
+  assert.deepEqual(prunedJson.rows, [
+    { eid: 150, name: 'shard.0150' },
+    { eid: 151, name: 'shard.0151' },
+    { eid: 152, name: 'shard.0152' },
+  ]);
+  const prunedLogs = s.log.slice(logBeforePruned);
+  assert.ok(prunedLogs.some((r) => r.path.endsWith(cid2)));
+  assert.equal(prunedLogs.some((r) => r.path.endsWith(cid1) || r.path.endsWith(cid3)), false);
+
+  // Entity class hint pruning: querying CompatModule prunes shard 3 (NativeModule-only)
+  const classPruneRes = await handle(
+    new Request('https://yataverse.com/ontology/v2/sql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        packCids: [cid1, cid2, cid3],
+        shardHints,
+        sql: 'SELECT COUNT(*) AS cnt FROM CompatModule',
+      }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(classPruneRes.status, 200);
+  const classPruneJson = await classPruneRes.json();
+  assert.equal(classPruneJson.shardsPruned, 1);
+  assert.equal(classPruneJson.shardsScanned, 2);
+  assert.equal(classPruneJson.rows[0].cnt, 192);
+
+  // All shards pruned -> 200 with 0 rows and 0 B2 reads
+  const logBeforeAllPruned = s.log.length;
+  const allPrunedRes = await handle(
+    new Request('https://yataverse.com/ontology/v2/sql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        packCids: [cid1, cid2, cid3],
+        shardHints,
+        sql: 'SELECT eid FROM CompatModule WHERE eid = 999999',
+      }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(allPrunedRes.status, 200);
+  const allPrunedJson = await allPrunedRes.json();
+  assert.equal(allPrunedJson.shardsPruned, 3);
+  assert.equal(allPrunedJson.shardsScanned, 0);
+  assert.equal(allPrunedJson.rowCount, 0);
+  assert.equal(s.log.length, logBeforeAllPruned);
+
+  // 4. READ_DENY_CIDS -> 451 BEFORE EdgeSegmentCache or B2 read!
+  const logBeforeDeny = s.log.length;
+  let spyMatches = 0;
+  const denyRes = await handle(
+    new Request('https://yataverse.com/ontology/v2/sql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        packCids: [cid1, cid2],
+        sql: 'SELECT COUNT(*) FROM entities',
+      }),
+    }),
+    { ...ENV, READ_DENY_CIDS: cid2 },
+    {
+      ...deps,
+      edgeCache: {
+        async match() { spyMatches += 1; return undefined; },
+        async put() {},
+      },
+    },
+  );
+  assert.equal(denyRes.status, 451);
+  assert.equal(spyMatches, 0);
+  assert.equal(s.log.length, logBeforeDeny);
+
+  // 5. Validation failures: empty packCids -> 400, >16 shards -> 400, encrypted shard -> 400, GET -> 405
+  assert.equal(
+    (await handle(
+      new Request('https://yataverse.com/ontology/v2/sql', { method: 'GET' }),
+      ENV,
+      deps,
+    )).status,
+    405,
+  );
+  assert.equal(
+    (await handle(
+      new Request('https://yataverse.com/ontology/v2/sql', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ packCids: [], sql: 'SELECT COUNT(*) FROM entities' }),
+      }),
+      ENV,
+      deps,
+    )).status,
+    400,
+  );
+  const seventeenCids = Array.from({ length: 17 }, (_, idx) => rawCid(Buffer.from(`shard-${idx}`)));
+  const tooMany = await handle(
+    new Request('https://yataverse.com/ontology/v2/sql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ packCids: seventeenCids, sql: 'SELECT COUNT(*) FROM entities' }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(tooMany.status, 400);
+  assert.equal((await tooMany.json()).error, 'too-many-shards');
+
+  // Encrypted shard placed in public store -> 400 encrypted-pack-requires-private-route
+  const privKey = makeKey32(91);
+  const sealedShard = await sealPrivateSnapshotV2({
+    keyBytes32: privKey,
+    snapshotEpoch: 1n,
+    oacSchemaCid: SCHEMA_CID,
+    entities: buildDataset(8, 'enc').entities,
+    edges: [],
+  });
+  const encCid = rawCid(sealedShard.carv2.archiveBytes);
+  s.objects.set(`ipld/snapshot-v2-packs/${encCid}`, Buffer.from(sealedShard.carv2.archiveBytes));
+  const encRes = await handle(
+    new Request('https://yataverse.com/ontology/v2/sql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ packCids: [cid1, encCid], sql: 'SELECT COUNT(*) FROM entities' }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(encRes.status, 400);
+  assert.equal((await encRes.json()).error, 'encrypted-pack-requires-private-route');
+});
+
+// ── 10. Authenticated Private SQL (POST /ontology/v2/private-sql/<packCid>) ─
+
+test('POST /ontology/v2/private-sql/<packCid>: auth fail-closed, lazy column decrypt + JOIN, opaque byteSizeRange 400, READ_DENY_CIDS 451/503', async () => {
+  const key = makeKey32(55);
+  const wrongKey = makeKey32(56);
+  const { entities, edges } = buildDataset(256, 'privsql');
+  const sealed = await sealPrivateSnapshotV2({
+    keyBytes32: key,
+    snapshotEpoch: 9n,
+    oacSchemaCid: SCHEMA_CID,
+    entities,
+    edges,
+    profile: {
+      includeColumnDag: true,
+      includePagedCsr: true,
+      prollyPageSize: 32,
+      columnPageSize: 64,
+      csrPageSize: 128,
+    },
+  });
+  const archive = sealed.carv2.archiveBytes;
+  const packCid = rawCid(archive);
+  const readerToken = 'yv_priv_sql_reader_0123456789';
+  const badToken = 'yv_priv_sql_bad_9876543210';
+
+  const privEnv = {
+    ...ENV,
+    FOUNDRY_PRIVATE_SNAPSHOT_V2: JSON.stringify({
+      [packCid]: [{ subject: 'user-bob', clientId: 'awai-app', tokenSha256: sha(readerToken) }],
+    }),
+    FOUNDRY_PRIVATE_SNAPSHOT_V2_KEYS: JSON.stringify({
+      [packCid]: Buffer.from(key).toString('base64url'),
+    }),
+  };
+
+  const s = fakeStore();
+  const deps = { fetchImpl: s.fetchImpl, now: NOW };
+  const putRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/private-packs/${packCid}`, {
+      method: 'PUT',
+      body: archive,
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': CAR_CONTENT_TYPE },
+    }),
+    privEnv,
+    deps,
+  );
+  assert.equal(putRes.status, 201);
+
+  // 1. Missing bearer -> 401; bad bearer -> 403; GET -> 405
+  assert.equal(
+    (await handle(
+      new Request(`https://yataverse.com/ontology/v2/private-sql/${packCid}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sql: 'SELECT COUNT(*) FROM entities' }),
+      }),
+      privEnv,
+      deps,
+    )).status,
+    401,
+  );
+  assert.equal(
+    (await handle(
+      new Request(`https://yataverse.com/ontology/v2/private-sql/${packCid}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${badToken}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ sql: 'SELECT COUNT(*) FROM entities' }),
+      }),
+      privEnv,
+      deps,
+    )).status,
+    403,
+  );
+  assert.equal(
+    (await handle(
+      new Request(`https://yataverse.com/ontology/v2/private-sql/${packCid}`, { method: 'GET' }),
+      privEnv,
+      deps,
+    )).status,
+    405,
+  );
+
+  // 2. Valid grant + autoPushdown column projection (GROUP BY class decrypts minimal columns only)
+  const privSqlRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/private-sql/${packCid}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${readerToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        sql: 'SELECT class, COUNT(*) AS cnt FROM entities GROUP BY class ORDER BY class ASC',
+      }),
+    }),
+    privEnv,
+    deps,
+  );
+  assert.equal(privSqlRes.status, 200, await privSqlRes.clone().text());
+  assert.equal(privSqlRes.headers.get('cache-control'), 'no-store');
+  const privSqlJson = await privSqlRes.json();
+  assert.equal(privSqlJson.ok, true);
+  assert.equal(privSqlJson.manifestCid, sealed.manifestCid);
+  assert.deepEqual(privSqlJson.autoPushdown.appliedColumns, ['eid', 'class']);
+  assert.equal(privSqlJson.sqlStats.csrPagesFetched, 0);
+  assert.equal(privSqlJson.sqlStats.columnsFetched, 8);
+  assert.ok(privSqlJson.privateStats.pagesDecrypted < privSqlJson.privateStats.totalEncryptedPages * 0.25);
+
+  // 3. WHERE byte_size >= ... works cleanly while NEVER inferring/pushing byteSizeRange onto :opaque-unordered!
+  const filterByteRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/private-sql/${packCid}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${readerToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        sql: 'SELECT eid, name FROM entities WHERE byte_size >= 25300 ORDER BY eid ASC',
+      }),
+    }),
+    privEnv,
+    deps,
+  );
+  assert.equal(filterByteRes.status, 200);
+  const filterByteJson = await filterByteRes.json();
+  assert.equal(filterByteJson.rowCount, 4); // 253..256
+  assert.equal(filterByteJson.autoPushdown.inferredByteSizeRange, null);
+  assert.equal(filterByteJson.autoPushdown.appliedByteSizeRange, null);
+  assert.deepEqual(filterByteJson.autoPushdown.appliedColumns, ['eid', 'class', 'name', 'byte_size']);
+
+  // 4. JOIN over encrypted Paged CSR `requires`
+  const privJoinRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/private-sql/${packCid}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${readerToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        sql: `SELECT e.name AS src_name, r.dst_eid
+              FROM CompatModule e
+              INNER JOIN requires r ON e.eid = r.src_eid
+              WHERE e.eid = 1
+              ORDER BY r.dst_eid ASC`,
+      }),
+    }),
+    privEnv,
+    deps,
+  );
+  assert.equal(privJoinRes.status, 200);
+  const privJoinJson = await privJoinRes.json();
+  assert.equal(privJoinJson.rowCount, 2);
+  assert.equal(privJoinJson.rows[0].src_name, 'privsql.00001');
+  assert.equal(privJoinJson.rows[0].dst_eid, 2);
+  assert.equal(privJoinJson.rows[1].dst_eid, 3);
+  assert.equal(privJoinJson.autoPushdown.inferredIncludeCsrLinkTables, true);
+
+  // 5. Explicit byteSizeRange on :opaque-unordered -> HTTP 400 BEFORE decrypting any page!
+  const logBeforeRefused = s.log.length;
+  const explicitRangeRefused = await handle(
+    new Request(`https://yataverse.com/ontology/v2/private-sql/${packCid}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${readerToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        sql: 'SELECT eid FROM entities',
+        byteSizeRange: { lo: 100, hi: 500 },
+      }),
+    }),
+    { ...privEnv, SNAPSHOT_V2_PREFETCH_BYTES: '0' },
+    deps,
+  );
+  assert.equal(explicitRangeRefused.status, 400);
+  assert.equal((await explicitRangeRefused.json()).error, ':kotobase.storage/opaque-unordered-range-refused');
+  // Only HEAD + CARv2 header/index + manifest + privateDirectory were fetched (no cipher blocks decrypted)
+  const refusedReads = s.log.slice(logBeforeRefused);
+  assert.ok(refusedReads.length <= 8, `expected minimal metadata-only reads on refused range, got ${refusedReads.length}`);
+
+  // 6. READ_DENY_CIDS on packCid -> 451 BEFORE auth & B2; malformed READ_DENY_CIDS -> 503 BEFORE auth & B2!
+  const logBeforeDeny = s.log.length;
+  const denyPackRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/private-sql/${packCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sql: 'SELECT COUNT(*) FROM entities' }),
+    }),
+    { ...privEnv, READ_DENY_CIDS: packCid },
+    deps,
+  );
+  assert.equal(denyPackRes.status, 451);
+  assert.equal(s.log.length, logBeforeDeny, 'READ_DENY_CIDS must block private-sql before auth and B2');
+
+  const badDenyRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/private-sql/${packCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sql: 'SELECT COUNT(*) FROM entities' }),
+    }),
+    { ...privEnv, READ_DENY_CIDS: 'bad-cid' },
+    deps,
+  );
+  assert.equal(badDenyRes.status, 503);
+  assert.equal(s.log.length, logBeforeDeny);
+
+  // Denied manifestCid -> 451 even with valid auth
+  const denyManifestRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/private-sql/${packCid}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${readerToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ sql: 'SELECT COUNT(*) FROM entities' }),
+    }),
+    { ...privEnv, READ_DENY_CIDS: sealed.manifestCid },
+    deps,
+  );
+  assert.equal(denyManifestRes.status, 451);
+
+  // 7. Wrong key -> 502 :snapshot-v2/aead-auth-failed
+  const wrongKeyRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/private-sql/${packCid}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${readerToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ sql: 'SELECT COUNT(*) FROM entities' }),
+    }),
+    {
+      ...privEnv,
+      FOUNDRY_PRIVATE_SNAPSHOT_V2_KEYS: JSON.stringify({
+        [packCid]: Buffer.from(wrongKey).toString('base64url'),
+      }),
+    },
+    deps,
+  );
+  assert.equal(wrongKeyRes.status, 502);
+  assert.equal((await wrongKeyRes.json()).error, ':snapshot-v2/aead-auth-failed');
+
+  // 8. Tampered column-dag ciphertext block -> 502 :block/cid-mismatch
+  const colDirEntry = sealed.directory.find((d) => d.viewKind === 'column-dag')!;
+  const targetEntry = sealed.carv2.entries.find((e) => e.cid === colDirEntry.cipherCid)!;
+  const b2Key = `ipld/snapshot-v2-private-packs/${packCid}`;
+  const tamperedBuf = Buffer.from(s.objects.get(b2Key)!);
+  tamperedBuf[targetEntry.blockOffset + 10] ^= 0x01;
+  s.objects.set(b2Key, tamperedBuf);
+  const tamperedRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/private-sql/${packCid}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${readerToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ sql: 'SELECT COUNT(*) FROM entities' }),
+    }),
+    privEnv,
+    deps,
+  );
+  assert.equal(tamperedRes.status, 502);
+  assert.equal((await tamperedRes.json()).error, ':block/cid-mismatch');
+});
