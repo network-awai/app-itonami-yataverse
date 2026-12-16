@@ -218,6 +218,8 @@ test('live-writes enable: only the production Secure Enclave key, pinned in the 
   assert.equal(cfg.vars.PDS_LIVE_WRITES, 'on');
   assert.deepEqual(cfg.services.find((s) => s.binding === 'RELAY'), { binding: 'RELAY', service: 'yataverse-pds-relay', entrypoint: 'PdsRelayRpc' });
   assert.deepEqual(cfg.routes, [{ pattern: 'pds.yataverse.com', custom_domain: true }]);
+  // Same-zone subrequests (OAuth client metadata on yataverse.com) must go through the public front door.
+  assert.ok(cfg.compatibility_flags.includes('global_fetch_strictly_public'));
   // The checked-in production config stays off.
   const prod = read('pds/wrangler.jsonc');
   assert.equal(prod.vars.PDS_LIVE_WRITES, 'off');
