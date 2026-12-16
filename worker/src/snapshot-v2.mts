@@ -92,6 +92,11 @@ import {
   querySnapshotV2ObjectSetView,
   type SnapshotV2ObjectSetRequest,
 } from './foundry-object-sets.mts';
+import {
+  applyReadOnlyCorsHeaders,
+  handleReadOnlyCorsPreflight,
+  isAllowedBrowserOrigin,
+} from '../../src/osdk/cors.mts';
 
 export const SNAPSHOT_V2_PREFIX = '/ontology/v2/';
 export const DEFAULT_SNAPSHOT_V2_MAX_PACK_BYTES = 32 * 1024 * 1024;
@@ -3236,6 +3241,60 @@ async function handleObjectSetQuery(
 
 // ── Top-Level Dispatcher ─────────────────────────────────────────────────────
 
+function snapshotV2ReadOnlyCorsMethods(pathname: string): string | null {
+  if (
+    ROUTE_MULTI_SQL.test(pathname)
+    || ROUTE_SQL.test(pathname)
+    || ROUTE_QUERY.test(pathname)
+    || ROUTE_PRIVATE_SQL.test(pathname)
+    || ROUTE_PRIVATE_QUERY.test(pathname)
+    || ROUTE_OBJECT_SETS.test(pathname)
+  ) {
+    return 'POST';
+  }
+  if (ROUTE_MANIFEST.test(pathname)) {
+    return 'GET, HEAD';
+  }
+  return null;
+}
+
+async function dispatchSnapshotV2Route(
+  pathname: string,
+  request: Request,
+  env: Record<string, unknown>,
+  deps: Record<string, unknown>,
+  store: SnapshotV2Store | null,
+  helpers: SnapshotV2WorkerHelpers,
+): Promise<Response> {
+  const pubPack = ROUTE_PACK.exec(pathname);
+  if (pubPack) return await handlePutPack(request, pubPack[1], false, env, deps, store, helpers);
+
+  const privPack = ROUTE_PRIVATE_PACK.exec(pathname);
+  if (privPack) return await handlePutPack(request, privPack[1], true, env, deps, store, helpers);
+
+  const manifest = ROUTE_MANIFEST.exec(pathname);
+  if (manifest) return await handleManifest(request, manifest[1], env, deps, store);
+
+  const query = ROUTE_QUERY.exec(pathname);
+  if (query) return await handlePublicQuery(request, query[1], env, deps, store, helpers);
+
+  const privQuery = ROUTE_PRIVATE_QUERY.exec(pathname);
+  if (privQuery) return await handlePrivateQuery(request, privQuery[1], env, deps, store, helpers);
+
+  if (ROUTE_MULTI_SQL.test(pathname)) return await handleMultiSqlQuery(request, env, deps, store, helpers);
+
+  const sql = ROUTE_SQL.exec(pathname);
+  if (sql) return await handleSqlQuery(request, sql[1], env, deps, store, helpers);
+
+  const privSql = ROUTE_PRIVATE_SQL.exec(pathname);
+  if (privSql) return await handlePrivateSqlQuery(request, privSql[1], env, deps, store, helpers);
+
+  const objSets = ROUTE_OBJECT_SETS.exec(pathname);
+  if (objSets) return await handleObjectSetQuery(request, objSets[1], env, deps, store, helpers);
+
+  return failRes(404, 'not-found');
+}
+
 export async function handleSnapshotV2(
   request: Request,
   url: URL,
@@ -3249,35 +3308,26 @@ export async function handleSnapshotV2(
   }
 
   const pathname = url.pathname;
-  try {
-    const pubPack = ROUTE_PACK.exec(pathname);
-    if (pubPack) return await handlePutPack(request, pubPack[1], false, env, deps, store, helpers);
-
-    const privPack = ROUTE_PRIVATE_PACK.exec(pathname);
-    if (privPack) return await handlePutPack(request, privPack[1], true, env, deps, store, helpers);
-
-    const manifest = ROUTE_MANIFEST.exec(pathname);
-    if (manifest) return await handleManifest(request, manifest[1], env, deps, store);
-
-    const query = ROUTE_QUERY.exec(pathname);
-    if (query) return await handlePublicQuery(request, query[1], env, deps, store, helpers);
-
-    const privQuery = ROUTE_PRIVATE_QUERY.exec(pathname);
-    if (privQuery) return await handlePrivateQuery(request, privQuery[1], env, deps, store, helpers);
-
-    if (ROUTE_MULTI_SQL.test(pathname)) return await handleMultiSqlQuery(request, env, deps, store, helpers);
-
-    const sql = ROUTE_SQL.exec(pathname);
-    if (sql) return await handleSqlQuery(request, sql[1], env, deps, store, helpers);
-
-    const privSql = ROUTE_PRIVATE_SQL.exec(pathname);
-    if (privSql) return await handlePrivateSqlQuery(request, privSql[1], env, deps, store, helpers);
-
-    const objSets = ROUTE_OBJECT_SETS.exec(pathname);
-    if (objSets) return await handleObjectSetQuery(request, objSets[1], env, deps, store, helpers);
-
-    return failRes(404, 'not-found');
-  } catch (err) {
-    return errorToResponse(err, request.method === 'PUT' ? 'write' : 'read');
+  const corsMethods = snapshotV2ReadOnlyCorsMethods(pathname);
+  const configuredOrigin = typeof env.FOUNDRY_BROWSER_ORIGIN === 'string' ? env.FOUNDRY_BROWSER_ORIGIN : undefined;
+  const origin = request.headers.get('origin');
+  if (corsMethods !== null) {
+    if (request.method === 'OPTIONS') {
+      return handleReadOnlyCorsPreflight(request, corsMethods, configuredOrigin);
+    }
+    if (origin !== null && !isAllowedBrowserOrigin(origin, configuredOrigin)) {
+      return failRes(403, 'origin-not-allowed', 'Origin is not in the Yataverse CORS allowlist', { vary: 'Origin' });
+    }
   }
+
+  let response: Response;
+  try {
+    response = await dispatchSnapshotV2Route(pathname, request, env, deps, store, helpers);
+  } catch (err) {
+    response = errorToResponse(err, request.method === 'PUT' ? 'write' : 'read');
+  }
+
+  return (corsMethods !== null && origin !== null)
+    ? applyReadOnlyCorsHeaders(response, origin)
+    : response;
 }

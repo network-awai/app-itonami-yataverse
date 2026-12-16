@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "paths": {
+      "react": ["../node_modules/.pnpm/node_modules/@types/react/index.d.ts"],
+      "react/*": ["../node_modules/.pnpm/node_modules/@types/react/*"]
+    },
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+  },
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "../ontology/yataverse-plane/**/*.mts",
+    "../osdk/generated/yataverse-plane/**/*.ts",
+    "../src/osdk/cors.mts"
+  ]
+}

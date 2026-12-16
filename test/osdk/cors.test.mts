@@ -8,7 +8,7 @@ import { request } from 'node:http';
 import { deleteProbe } from './load.mts';
 import WebSocket from 'ws';
 import { startOsdkServer } from '../../src/osdk/server.mts';
-import { isAllowedOrigin } from '../../src/osdk/cors.mts';
+import { isAllowedOrigin, PRODUCTION_WEB_ORIGINS } from '../../src/osdk/cors.mts';
 import { loadModels } from '../../src/osdk/models.mts';
 
 type Reply = { status: number; headers: Record<string, string | string[] | undefined>; text: string };
@@ -25,14 +25,27 @@ function raw(port: number, pathName: string, headers: Record<string, string>, me
   });
 }
 
-const ALLOWED = ['http://127.0.0.1:5173', 'http://127.0.0.1', 'http://localhost:1420', 'http://localhost:65535', 'tauri://localhost', 'http://tauri.localhost'];
+const ALLOWED = [
+  'http://127.0.0.1:5173',
+  'http://127.0.0.1',
+  'http://localhost:1420',
+  'http://localhost:65535',
+  'tauri://localhost',
+  'http://tauri.localhost',
+  ...PRODUCTION_WEB_ORIGINS,
+];
 const DENIED = [
   'https://localhost:5173', 'https://127.0.0.1:5173', 'http://localhost.evil.example', 'http://127.0.0.1.evil.example:5173',
-  'http://evil.example', 'null', '*', '', 'tauri://evil', 'tauri://localhost:1', 'http://tauri.localhost:8080', 'https://tauri.localhost',
+  'http://evil.example', 'https://evil.example', 'null', '*', '', 'tauri://evil', 'tauri://localhost:1',
+  'http://tauri.localhost:8080', 'https://tauri.localhost',
   'http://localhost:5173/', 'http://localhost:0', 'http://[::1]:5173', 'HTTP://LOCALHOST:5173',
+  'http://yataverse.com', 'https://sub.yataverse.com', 'https://yataverse.com.evil.example',
+  'https://yataverse.com:443', 'https://yataverse.com/', 'https://YATAVERSE.COM',
+  'http://awai.network', 'https://sub.awai.network',
 ];
 
-test('isAllowedOrigin is an exact allowlist', () => {
+test('isAllowedOrigin is an exact allowlist covering all 14 production web origins', () => {
+  assert.equal(PRODUCTION_WEB_ORIGINS.length, 14);
   for (const origin of ALLOWED) assert.ok(isAllowedOrigin(origin), origin);
   for (const origin of DENIED) assert.ok(!isAllowedOrigin(origin), origin);
 });
@@ -43,7 +56,12 @@ test('preflight: allowed origins are answered without a bearer token, echoed, ne
   try {
     const host = `127.0.0.1:${server.port}`;
     for (const origin of ALLOWED) {
-      for (const path of ['/api/v2/ontologies', '/api/v2/ontologies/storage-worktree/objectSets/loadObjects', '/api/v2/ontologies/storage-worktree/actions/x/apply']) {
+      for (const path of [
+        '/api/v2/ontologies',
+        '/api/v2/ontologies/storage-worktree/objectSets/loadObjects',
+        '/api/v2/ontologies/storage-worktree/actions/x/apply',
+        '/api/v2/sqlQueries/executeOntology',
+      ]) {
         const reply = await raw(server.port, path, {
           host, origin, 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization, content-type, fetch-user-agent',
         }, 'OPTIONS');
