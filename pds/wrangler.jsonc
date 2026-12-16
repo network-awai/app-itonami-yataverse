@@ -1,0 +1,45 @@
+{
+  // yataverse-pds — the Aozora ATProto PDS on pds.yataverse.com (scope codex:aozora-pds-yataverse).
+  // Owner decision item 1164: a separate subdomain, not the yataverse.com apex; the owner approved
+  // adding this one custom domain. No other host or route is added here.
+  //
+  // Public reads and OAuth metadata only. Live writes are off (pds/src/ontology.mts,
+  // YataversePdsTarget.liveWritesEnabled=false, requiresOwner). No secrets, no credentials, no
+  // sessions (ADR-0093). No R2, KV, D1 or Durable Objects, so a version rollback is always possible.
+  //
+  // Deploy (Cloudflare account cloud-kotoba, the account of the yataverse.com zone), from merged main:
+  //   cd pds && CLOUDFLARE_ACCOUNT_ID=<cloud-kotoba id> npx wrangler deploy --var SOURCE_COMMIT:<main commit>
+  // Rollback: npx wrangler rollback <previous version id> --name yataverse-pds
+  // Remove entirely: npx wrangler delete --name yataverse-pds (drops the custom domain with it).
+  "name": "yataverse-pds",
+  "main": "src/index.mts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "pds.yataverse.com", "custom_domain": true }
+  ],
+  // Blocks come from the bytes plane Worker (Backblaze B2, CID-checked again here).
+  "services": [
+    { "binding": "BYTES", "service": "yataverse-bytes" }
+  ],
+  "vars": {
+    "BLOCK_SOURCE_URL": "https://yataverse.com",
+    // CORS: the Aozora origins only (web, Tauri Android without useHttpsScheme, Tauri with
+    // https scheme, Tauri macOS/iOS). Never answered with credentials.
+    "PDS_ALLOWED_ORIGINS": "https://aozora.app, http://tauri.localhost, https://tauri.localhost, tauri://localhost",
+    // Hosted repositories: JSON [{did, handle, head}] with head = commit CID. Empty: none yet.
+    "PDS_REPOS": "[]",
+    // Live writes (YataversePdsTarget.liveWritesEnabled). "off" by default; "on" also needs
+    // PDS_LIVE_WRITES_OWNER_DECISION, and is an owner decision (requiresOwner: true).
+    "PDS_LIVE_WRITES": "off",
+    "PDS_LIVE_WRITES_OWNER_DECISION": "",
+    // Per-request bounds: block fetches when the CAR prefetch misses (Free plan: 50 subrequests).
+    "PDS_MAX_BLOCK_FETCHES": "40",
+    "PDS_MAX_CAR_BYTES": "16777216"
+  },
+  "observability": {
+    "enabled": true,
+    "logs": { "head_sampling_rate": 1, "invocation_logs": false }
+  }
+}
