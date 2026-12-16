@@ -48,6 +48,10 @@ export const MAX_INVERTED_INDEX_BUCKETS = 4096;
 export const MAX_INVERTED_INDEX_LOOKUP_KEYS = 128;
 export const DEFAULT_INVERTED_INDEX_LIMIT = 100;
 export const MAX_INVERTED_INDEX_LIMIT = 1000;
+/** Partitioned root (AWAI-4502): a small pack that lists `2^partitionBits` v1 partition packs. */
+export const INVERTED_INDEX_PARTITIONED_SCHEMA = 'yataverse.snapshot-v2.inverted-index-partitioned/v1';
+export const MAX_INVERTED_INDEX_PARTITION_BITS = 8;
+const RAW_SHA256_CIDV1_BASE32 = /^bafkrei[a-z2-7]{52}$/;
 
 const CID_LEN_256 = 36;
 const BUCKET_SPAN_BYTES = 12; // u64le fileOffset + u32le frameLength
@@ -123,14 +127,49 @@ export interface InvertedIndexLookupOptions {
   readonly compression?: PageCompressionOptions;
   readonly multihash?: MultihashOptions;
   readonly onCidBeforeRead?: (cid: string) => void;
+  /**
+   * Opens one partition pack of a partitioned root. Without it a partitioned root fails closed
+   * with `:inverted-index/partition-resolver-required`. Partition packs must be v1 packs; a
+   * partitioned root inside a partition is refused (no nesting).
+   */
+  readonly openPartition?: (indexPackCid: string) => Promise<Uint8Array | AsyncRangeReader>;
+}
+
+/**
+ * Root of a partitioned inverted index. Keys are routed by the top `partitionBits` bits of the
+ * same big-endian u32 SHA-256 prefix that v1 uses for buckets (v1 takes it modulo bucketCount),
+ * so a key lives in exactly one partition and inside it in exactly one bucket.
+ */
+export interface PartitionedInvertedIndexRootManifest {
+  readonly schema: typeof INVERTED_INDEX_PARTITIONED_SCHEMA;
+  readonly version: 1n;
+  readonly hashAlg: 'sha256-u32be-msb';
+  readonly partitionBits: bigint;
+  readonly partitionSchema: typeof INVERTED_INDEX_SCHEMA;
+  readonly partitionPackCids: readonly string[];
+  readonly keyCount: bigint;
+  readonly entryCount: bigint;
+  readonly fullTextBytesHeld: 0n;
+  readonly piiExcluded: true;
+  readonly r2Used: false;
+}
+
+export interface InvertedIndexPartitionLookupSummary {
+  readonly partition: number;
+  readonly indexPackCid: string;
+  readonly rootCid: string;
+  readonly totalMatches: number;
+  readonly truncated: boolean;
 }
 
 export interface InvertedIndexLookupResult {
   readonly rootCid: string;
-  readonly root: InvertedIndexRootManifest;
+  readonly root: InvertedIndexRootManifest | PartitionedInvertedIndexRootManifest;
   readonly matchesByKey: Record<string, InvertedIndexPosting[]>;
   readonly totalMatches: number;
   readonly truncated: boolean;
+  /** Present only for a partitioned root: the partitions that were read, in partition order. */
+  readonly partitions?: readonly InvertedIndexPartitionLookupSummary[];
 }
 
 export function normalizeInvertedIndexKey(key: string): string {
@@ -147,6 +186,20 @@ export function invertedIndexBucketForKey(normalizedKey: string, bucketCount: nu
   const digest = sha256Utf8(normalizedKey);
   const u32 = ((digest[0] << 24) | (digest[1] << 16) | (digest[2] << 8) | digest[3]) >>> 0;
   return u32 % bucketCount;
+}
+
+/** Partition index of a normalized key: top `partitionBits` bits of the SHA-256 u32be prefix. */
+export function invertedIndexPartitionForKey(normalizedKey: string, partitionBits: number): number {
+  if (!Number.isInteger(partitionBits) || partitionBits < 0 || partitionBits > MAX_INVERTED_INDEX_PARTITION_BITS) {
+    throw new SnapshotV2Error(
+      ':inverted-index/invalid-partition-bits',
+      `partitionBits must be an integer in [0, ${MAX_INVERTED_INDEX_PARTITION_BITS}], got ${String(partitionBits)}`,
+    );
+  }
+  if (partitionBits === 0) return 0;
+  const digest = sha256Utf8(normalizedKey);
+  const u32 = ((digest[0] << 24) | (digest[1] << 16) | (digest[2] << 8) | digest[3]) >>> 0;
+  return u32 >>> (32 - partitionBits);
 }
 
 function normalizeEntriesInput(
@@ -436,6 +489,177 @@ export function validateInvertedIndexRoot(raw: unknown): InvertedIndexRootManife
   return r as unknown as InvertedIndexRootManifest;
 }
 
+export function isPartitionedInvertedIndexRoot(raw: unknown): boolean {
+  return !!raw && typeof raw === 'object' && !Array.isArray(raw)
+    && (raw as Record<string, unknown>).schema === INVERTED_INDEX_PARTITIONED_SCHEMA;
+}
+
+export function validatePartitionedInvertedIndexRoot(raw: unknown): PartitionedInvertedIndexRootManifest {
+  const fail = (msg: string): never => {
+    throw new SnapshotV2Error(':inverted-index/invalid-partitioned-root', msg);
+  };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('partitioned root must be a DAG-CBOR map');
+  const r = raw as Record<string, unknown>;
+  if (r.schema !== INVERTED_INDEX_PARTITIONED_SCHEMA) fail(`expected schema ${INVERTED_INDEX_PARTITIONED_SCHEMA}, got ${String(r.schema)}`);
+  if (r.version !== 1n) fail(`unsupported version ${String(r.version)}`);
+  if (r.hashAlg !== 'sha256-u32be-msb') fail(`unsupported hashAlg ${String(r.hashAlg)}`);
+  if (r.partitionSchema !== INVERTED_INDEX_SCHEMA) fail(`unsupported partitionSchema ${String(r.partitionSchema)}`);
+  if (
+    typeof r.partitionBits !== 'bigint'
+    || r.partitionBits < 0n
+    || r.partitionBits > BigInt(MAX_INVERTED_INDEX_PARTITION_BITS)
+  ) {
+    fail(`invalid partitionBits ${String(r.partitionBits)}`);
+  }
+  const count = 1 << Number(r.partitionBits);
+  const cids = r.partitionPackCids;
+  if (!Array.isArray(cids) || cids.length !== count) fail(`partitionPackCids must list exactly ${count} pack CIDs`);
+  for (const c of cids as unknown[]) {
+    if (typeof c !== 'string' || !RAW_SHA256_CIDV1_BASE32.test(c)) fail('partitionPackCids must be CIDv1 raw sha2-256 pack CIDs');
+  }
+  if (typeof r.keyCount !== 'bigint' || r.keyCount < 0n) fail('invalid keyCount');
+  if (typeof r.entryCount !== 'bigint' || r.entryCount < 0n) fail('invalid entryCount');
+  if (r.fullTextBytesHeld !== 0n || r.piiExcluded !== true || r.r2Used !== false) {
+    fail('partitioned root violates zero-fullText / PII / zero-R2 policy flags');
+  }
+  return r as unknown as PartitionedInvertedIndexRootManifest;
+}
+
+export interface PackedPartitionedInvertedIndexRoot {
+  readonly rootCid: string;
+  readonly root: PartitionedInvertedIndexRootManifest;
+  readonly carv2: PackedCarV2;
+}
+
+/** Pack the small root pack (one DAG-CBOR block) that lists the partition packs. */
+export function packPartitionedInvertedIndexRootCarV2(
+  input: {
+    readonly partitionBits: number;
+    readonly partitionPackCids: readonly string[];
+    readonly keyCount: bigint | number;
+    readonly entryCount: bigint | number;
+  },
+  options: { readonly multihash?: MultihashOptions } = {},
+): PackedPartitionedInvertedIndexRoot {
+  const root = validatePartitionedInvertedIndexRoot({
+    schema: INVERTED_INDEX_PARTITIONED_SCHEMA,
+    version: 1n,
+    hashAlg: 'sha256-u32be-msb',
+    partitionBits: BigInt(input.partitionBits),
+    partitionSchema: INVERTED_INDEX_SCHEMA,
+    partitionPackCids: [...input.partitionPackCids],
+    keyCount: BigInt(input.keyCount),
+    entryCount: BigInt(input.entryCount),
+    fullTextBytesHeld: 0n,
+    piiExcluded: true,
+    r2Used: false,
+  });
+  const block = encodeDagCborBlock(root, MH_SHA2_256);
+  const carv2 = packCarV2([block.cid], [{ cid: block.cid, bytes: block.raw }], {
+    includeIndex: true,
+    allowBlake3: options.multihash?.allowBlake3,
+    allowedMultihashes: options.multihash?.allowedMultihashes,
+  });
+  return { rootCid: block.cid, root, carv2 };
+}
+
+async function lookupPartitionedInvertedIndex(
+  rootCid: string,
+  root: PartitionedInvertedIndexRootManifest,
+  request: InvertedIndexLookupRequest,
+  limit: number,
+  options: InvertedIndexLookupOptions,
+): Promise<InvertedIndexLookupResult> {
+  const openPartition = options.openPartition;
+  if (!openPartition) {
+    throw new SnapshotV2Error(
+      ':inverted-index/partition-resolver-required',
+      'partitioned inverted index root needs a partition resolver',
+    );
+  }
+  const bits = Number(root.partitionBits);
+  // Partitions are v1 packs: no resolver is passed down, so a nested partitioned root fails closed.
+  const childOptions: InvertedIndexLookupOptions = {
+    compression: options.compression,
+    multihash: options.multihash,
+    onCidBeforeRead: options.onCidBeforeRead,
+  };
+  const runPartition = async (partition: number, childRequest: InvertedIndexLookupRequest) => {
+    const indexPackCid = root.partitionPackCids[partition];
+    const res = await lookupInvertedIndexOverRangeReader(await openPartition(indexPackCid), childRequest, childOptions);
+    if (res.partitions) {
+      throw new SnapshotV2Error(':inverted-index/nested-partitioned-root', 'partition packs must be v1 inverted index packs');
+    }
+    return { partition, indexPackCid, res };
+  };
+
+  const matchesByKey: Record<string, InvertedIndexPosting[]> = {};
+  const partitions: InvertedIndexPartitionLookupSummary[] = [];
+  let totalMatches = 0;
+  let truncated = false;
+
+  if (request.keys && request.keys.length > 0) {
+    if (request.keys.length > MAX_INVERTED_INDEX_LOOKUP_KEYS) {
+      throw new SnapshotV2Error(':inverted-index/too-many-keys', `keys exceeds max ${MAX_INVERTED_INDEX_LOOKUP_KEYS}`);
+    }
+    const byPartition = new Map<number, string[]>();
+    const seen = new Set<string>();
+    for (const rawKey of request.keys) {
+      const norm = normalizeInvertedIndexKey(rawKey);
+      if (!norm || seen.has(norm)) continue;
+      seen.add(norm);
+      matchesByKey[norm] = [];
+      const p = invertedIndexPartitionForKey(norm, bits);
+      let list = byPartition.get(p);
+      if (!list) {
+        list = [];
+        byPartition.set(p, list);
+      }
+      list.push(norm);
+    }
+    // Only the partitions that hold a requested key are read, in parallel; merged in partition order.
+    const order = [...byPartition.keys()].sort((a, b) => a - b);
+    const results = await Promise.all(order.map((p) => runPartition(p, { keys: byPartition.get(p)!, limit })));
+    for (const { partition, indexPackCid, res } of results) {
+      if (res.truncated) truncated = true;
+      for (const [k, hits] of Object.entries(res.matchesByKey)) {
+        if (hits.length === 0) continue;
+        const room = limit - totalMatches;
+        if (room <= 0) {
+          truncated = true;
+          break;
+        }
+        if (hits.length > room) {
+          matchesByKey[k] = hits.slice(0, room);
+          totalMatches += room;
+          truncated = true;
+          break;
+        }
+        matchesByKey[k] = hits;
+        totalMatches += hits.length;
+      }
+      partitions.push({ partition, indexPackCid, rootCid: res.rootCid, totalMatches: res.totalMatches, truncated: res.truncated });
+    }
+  } else if (typeof request.prefix === 'string' && request.prefix.trim().length > 0) {
+    // A prefix can match keys in any partition: scan partitions in order until `limit`.
+    for (let p = 0; p < root.partitionPackCids.length; p++) {
+      if (totalMatches >= limit) {
+        truncated = true;
+        break;
+      }
+      const { indexPackCid, res } = await runPartition(p, { prefix: request.prefix, limit: limit - totalMatches });
+      for (const [k, hits] of Object.entries(res.matchesByKey)) {
+        matchesByKey[k] = hits;
+        totalMatches += hits.length;
+      }
+      if (res.truncated) truncated = true;
+      partitions.push({ partition: p, indexPackCid, rootCid: res.rootCid, totalMatches: res.totalMatches, truncated: res.truncated });
+    }
+  }
+
+  return { rootCid, root, matchesByKey, totalMatches, truncated, partitions };
+}
+
 export function getBucketLocator(
   root: InvertedIndexRootManifest,
   bucketIdx: number,
@@ -696,7 +920,11 @@ export async function lookupInvertedIndexOverRangeReader(
     rootBytes = unwrapped.bytes;
   }
 
-  const root = validateInvertedIndexRoot(decodeCanonicalDagCbor(rootBytes));
+  const decodedRoot = decodeCanonicalDagCbor(rootBytes);
+  if (isPartitionedInvertedIndexRoot(decodedRoot)) {
+    return lookupPartitionedInvertedIndex(rootCid, validatePartitionedInvertedIndexRoot(decodedRoot), request, limit, options);
+  }
+  const root = validateInvertedIndexRoot(decodedRoot);
   const bucketCount = Number(root.bucketCount);
 
   const readBucket = async (locator: InvertedIndexBucketLocator): Promise<DecodedInvertedIndexBucket> => {
