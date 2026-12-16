@@ -3,7 +3,7 @@ import { projection, supportsProjection } from './property-load.mts';
 import { interfacePropertyMappings, interfaceRow } from './interface-sets.mts';
 import { projectSnapshotRows, snapshotProjection, staleSnapshot, type SnapshotProjection } from './object-set-snapshot.mts';
 import { objectPropertySecurityTable, remapPropertySecurities, type PropertyMarkingLookup } from './property-security.mts';
-import type { OntologyModel, PropertyModel } from './model.mts';
+import { resolveObjectType, type OntologyModel, type PropertyModel } from './model.mts';
 import { wirePrimaryKey, wireProperty } from './wire-values.mts';
 import { wireObject } from './object-wire.mts';
 import { continuationToken, findLink, MAX_PAGE_SIZE, order, page, pageIterable, pageRange, traverse, type EvalContext, type Hit, type ObjectSetResult, type ReadOntologyStore } from './query.mts';
@@ -63,7 +63,8 @@ export function selection(model: OntologyModel, types: Iterable<string>, body: J
   const names: string[] = body.select ?? [];
   if (!names.length) return undefined;
   for (const typeName of types) {
-    const type = model.objectTypes[typeName];
+    const type = resolveObjectType(model, typeName);
+    if (!type) throw new StoreError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: typeName });
     for (const name of names) {
       if (!Object.hasOwn(type.properties, name) && !(derivedProperties && Object.hasOwn(derivedProperties, name))) {
         throw new StoreError(400, 'INVALID_ARGUMENT', 'PropertiesNotFound', { objectType: typeName, properties: [name] });
@@ -112,7 +113,9 @@ export function loadObjectsPage(
     for (const name of types) projections.set(name, plan);
   } else {
     for (const name of types) {
-      const plan = projection(body, model.objectTypes[name]);
+      const type = resolveObjectType(model, name);
+      if (!type) throw new StoreError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: name });
+      const plan = projection(body, type);
       selection(model, [name], plan, derivedProperties);
       projections.set(name, plan);
     }
@@ -156,15 +159,16 @@ export function loadObjectsPage(
     const concreteSelection = mapping && !(includeAllBaseObjectProperties && !select)
       ? interfaceSelection!.flatMap(name => Object.hasOwn(mapping, name) ? [mapping[name]] : [])
       : mapping ? undefined : select;
+    const hitType = resolveObjectType(model, hit.type)!;
     const row = wireObject(model, hit.type, hit.row, concreteSelection, excludeRid);
     const useInterface = scope && operation === 'loadObjectsOrInterfaces' && !(includeAllBaseObjectProperties && !select);
-    if (!useInterface) apply(row, model.objectTypes[hit.type].properties, mapping, indices);
+    if (!useInterface) apply(row, hitType.properties, mapping, indices);
     if (includeScore && hit.score !== undefined && (operation === 'loadObjects' || operation === 'searchObjects')) row.__score = hit.score;
     if (operation === 'loadObjects' || operation === 'searchObjects') return derived ? { ...row, ...derived } : row;
     const { __apiName, __primaryKey, __rid, __title, ...concrete } = row;
     const properties = useInterface
       ? Object.fromEntries(Object.entries(interfaceRow(scope, hit.type, hit.row)).filter(([name]) => interfaceSelection!.includes(name)))
-      : concreteSelection?.length === 0 ? { [model.objectTypes[hit.type].primaryKey]: __primaryKey } : concrete;
+      : concreteSelection?.length === 0 ? { [hitType.primaryKey]: __primaryKey } : concrete;
     if (useInterface) {
       for (const name of Object.keys(properties)) properties[name] = wireProperty(scope.type.properties[name]?.dataType, properties[name]);
       apply(properties, scope.type.properties);
@@ -178,7 +182,7 @@ export function loadObjectsPage(
   };
   const security = loadSecurities ? objectPropertySecurityTable(lookupMarkings) : undefined;
   const render = security ? (hit: Hit) => {
-    const type = model.objectTypes[hit.type];
+    const type = resolveObjectType(model, hit.type)!;
     const sourceIndices = new Map<string, number>();
     return security.secure(project(hit, sourceIndices), hit, type.primaryKey, type.titleProperty, sourceIndices);
   } : project;
@@ -258,7 +262,9 @@ export function loadObjectLinksPage(
     for (const name of linkTypes) {
       if (linksRemaining === 0) break;
       const link = findLink(model, hit.type, name);
-      const pk = model.objectTypes[link.targetType].primaryKey;
+      const target = resolveObjectType(model, link.targetType);
+      if (!target) throw new StoreError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: link.targetType, linkType: name });
+      const pk = target.primaryKey;
       for (const row of followLink ? followLink(link, hit.row) : traverse(store, link, hit.row)) {
         linkedObjects.push({ linkType: name, targetObject: { __apiName: link.targetType, __primaryKey: wirePrimaryKey(model, link.targetType, row[pk] as PrimaryKey) } });
         if (--linksRemaining === 0) break;
@@ -321,7 +327,9 @@ export function loadBulkObjectLinks(
       if (!row) continue;
       const sourceObject = { __apiName: typeName, __primaryKey: wirePrimaryKey(model, typeName, row[type.primaryKey] as PrimaryKey) };
       for (const link of links) {
-        const pk = model.objectTypes[link.targetType].primaryKey;
+        const targetModel = resolveObjectType(model, link.targetType);
+        if (!targetModel) throw new StoreError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: link.targetType, linkType: link.apiName });
+        const pk = targetModel.primaryKey;
         for (const target of followLink ? followLink(link, row) : traverse(store, link, row)) {
           yield { sourceObject, linkType: link.apiName, targetObject: { __apiName: link.targetType, __primaryKey: wirePrimaryKey(model, link.targetType, target[pk] as PrimaryKey) } };
         }

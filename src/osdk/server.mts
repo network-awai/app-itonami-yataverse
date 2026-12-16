@@ -35,7 +35,7 @@ import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { interfaceReadRoute, interfaceRequest, readInterfaceObjects } from './interface-reads.mts';
 import { interfaceMetadata, runtimeInterfaceMetadata, interfaceScopes, requireInterface, requireInterfaceLink, type InterfaceDeclaration, type InterfaceScope } from './interface-sets.mts';
-import { projectResident, type ActionTypeModel, type OntologyModel, type ResidentActionMode } from './model.mts';
+import { computeCrossOntologyCoverage, projectResident, resolveObjectType, type ActionTypeModel, type LinkModel, type ObjectTypeModel, type OntologyModel, type ResidentActionMode } from './model.mts';
 import { OntologyStore, StoreError, pkKey, type Change, type PrimaryKey, type Row, type Rows } from './store.mts';
 import { validateAggregateOptions } from './aggregation-validation.mts';
 import { aggregate, evaluateObjectSet, findLink, linksFrom, objectRid, order, page, parseObjectRid, traverse, type EvalContext, type Hit } from './query.mts';
@@ -551,22 +551,84 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     return saved.definition;
   };
 
+  function preferredTargetOntology(model: OntologyModel, targetType: string, linkTypeId?: string): string | undefined {
+    return model.crossOntologyLinks?.find((c) => c.targetType === targetType && (!linkTypeId || c.linkTypeId === linkTypeId))?.targetOntology
+      ?? model.importedEntities?.objectTypes[targetType]?.sourceOntology;
+  }
+
+  function resolvePeerStore(targetType: string, preferredOntology?: string): OntologyStore | undefined {
+    if (preferredOntology) {
+      for (const candidate of stores.values()) {
+        const m = viewOf(candidate).model;
+        if ((candidate.model.apiName === preferredOntology || candidate.model.id === preferredOntology
+          || candidate.model.rid === preferredOntology || candidate.model.aliases?.includes(preferredOntology))
+          && Object.hasOwn(m.objectTypes, targetType)) {
+          return candidate;
+        }
+      }
+    }
+    for (const candidate of stores.values()) {
+      if (Object.hasOwn(viewOf(candidate).model.objectTypes, targetType)) return candidate;
+    }
+    return undefined;
+  }
+
+  function effectiveModelForTypes(base: OntologyModel, typeNames: Iterable<string>): OntologyModel {
+    let extra: Record<string, ObjectTypeModel> | undefined;
+    let typeOntologyIds: Record<string, string> | undefined;
+    for (const typeName of typeNames) {
+      if (Object.hasOwn(base.objectTypes, typeName)) continue;
+      const peer = resolvePeerStore(typeName, preferredTargetOntology(base, typeName));
+      const peerModel = peer ? viewOf(peer).model : undefined;
+      const def = peerModel?.objectTypes[typeName];
+      if (!def || !peerModel) continue;
+      extra ??= { ...base.objectTypes };
+      typeOntologyIds ??= { ...(base.typeOntologyIds ?? {}) };
+      extra[typeName] = def;
+      typeOntologyIds[typeName] = peerModel.id;
+    }
+    return extra ? { ...base, objectTypes: extra, typeOntologyIds } : base;
+  }
+
   const ctxFor = (store: OntologyStore, branch?: string): EvalContext => {
     const at = Date.now();
     const temporary = { get: (rid: string) => temporaryFor(store, rid, at) };
     const { model, interfaces } = viewOf(store);
     const overlay = branchOverlay(branch);
-    return overlay
-      ? sqlObjectSetView(model, applyOverlayToTables(buildSqlSnapshot(store), overlay), temporary, interfaces).context
-      : { store, interfaces, temporary };
+    if (overlay) {
+      return sqlObjectSetView(model, applyOverlayToTables(buildSqlSnapshot(store), overlay), temporary, interfaces).context;
+    }
+    const resolveType = (typeName: string): ObjectTypeModel => {
+      if (Object.hasOwn(model.objectTypes, typeName)) return model.objectTypes[typeName];
+      const peer = resolvePeerStore(typeName, preferredTargetOntology(model, typeName));
+      if (peer) return viewOf(peer).model.objectTypes[typeName];
+      throw new HttpError(404, 'NOT_FOUND', 'ObjectTypeNotFound', {
+        objectType: typeName,
+        ...(resolveObjectType(model, typeName) ? { reason: 'TargetOntologyNotMounted' } : {}),
+      });
+    };
+    const followLink = (link: LinkModel, sourceRow: Row): Row[] => {
+      if (Object.hasOwn(model.objectTypes, link.targetType)) return traverse(store, link, sourceRow);
+      const targetStore = resolvePeerStore(link.targetType, preferredTargetOntology(model, link.targetType, link.linkTypeId));
+      if (!targetStore) {
+        throw new HttpError(404, 'NOT_FOUND', 'ObjectTypeNotFound', {
+          objectType: link.targetType,
+          linkType: link.apiName,
+          reason: 'TargetOntologyNotMounted',
+        });
+      }
+      return traverse(store, link, sourceRow, targetStore);
+    };
+    return { store, interfaces, temporary, resolveType, followLink };
   };
 
   const listFromHits = async (store: OntologyStore, url: URL, resolve: () => { hits: Hit[]; typeNames: string[] }) => {
-    const view = viewOf(store).model;
+    const baseView = viewOf(store).model;
     const body = objectListingQuery(url);
     const { select, orderBy, pageSize, pageToken, excludeRid } = body;
     function load(materialize: boolean) {
       const { hits, typeNames } = resolve();
+      const view = effectiveModelForTypes(baseView, typeNames);
       if (select.length) selection(view, typeNames, { select });
       const sorted = order(hits, view, orderBy);
       const context = [url.pathname, select, orderBy ?? null, pageSize ?? null, store.model.id];
@@ -584,7 +646,7 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       };
     }
     return wantsSnapshotPage(body) ? readSnapshotPage({
-      body, scope: [url.pathname, view.rid, url.searchParams.get('branch'), url.searchParams.get('scenarioRid'), options.profile,
+      body, scope: [url.pathname, baseView.rid, url.searchParams.get('branch'), url.searchParams.get('scenarioRid'), options.profile,
         ...(viewOf(store).transaction ? [viewOf(store).transaction!.id] : [])],
       now: Date.now, store: snapshotPages, materialize: () => ({ result: load(true), cids: [] }),
     }) : load(false);
@@ -661,17 +723,27 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
       // Project OSDK link types as Palantir relation tables
       for (const link of vModel.links) {
         if (link.pairSide === 'B') continue;
+        if (!link.pairSide && !Object.hasOwn(vModel.objectTypes, link.sourceType)
+            && vModel.links.some(other => other.linkTypeId === link.linkTypeId && Object.hasOwn(vModel.objectTypes, other.sourceType))) {
+          continue;
+        }
         const pair = link.pairSide && pairTable(vModel, link.linkTypeId);
         const relRid = pair?.rid ?? `ri.ontology.yataverse.link-type.${vModel.id}.${link.linkTypeId}`;
         const colA = pair?.target ?? `${link.sourceType}_${link.apiName}`;
         const colB = pair?.source ?? `${link.targetType}_source`;
+        const srcStore = Object.hasOwn(vModel.objectTypes, link.sourceType) ? st : resolvePeerStore(link.sourceType);
+        const srcType = srcStore ? viewOf(srcStore).model.objectTypes[link.sourceType] : resolveObjectType(vModel, link.sourceType);
+        const tgtStore = Object.hasOwn(vModel.objectTypes, link.targetType)
+          ? st
+          : resolvePeerStore(link.targetType, preferredTargetOntology(vModel, link.targetType, link.linkTypeId));
+        const tgtType = tgtStore ? viewOf(tgtStore).model.objectTypes[link.targetType] : resolveObjectType(vModel, link.targetType);
         const relRows: Json[] = [];
-        const srcRows = schemaOnly ? [] : st.all(link.sourceType);
-        const srcPk = vModel.objectTypes[link.sourceType]?.primaryKey;
-        const tgtPk = vModel.objectTypes[link.targetType]?.primaryKey;
-        if (srcPk && tgtPk) {
+        const srcRows = schemaOnly || !srcStore ? [] : srcStore.all(link.sourceType);
+        const srcPk = srcType?.primaryKey;
+        const tgtPk = tgtType?.primaryKey;
+        if (srcPk && tgtPk && srcStore && tgtStore) {
           for (const sr of srcRows) {
-            const targets = traverse(st, link, sr);
+            const targets = traverse(srcStore, link, sr, tgtStore);
             for (const tr of targets) {
               relRows.push({ [colA]: tr[tgtPk], [colB]: sr[srcPk] });
             }
@@ -684,15 +756,17 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           pkIndex: null,
           columnMap: new Map([[colA.toLowerCase(), colA], [colB.toLowerCase(), colB]]),
           columnTypes: declaredColumnTypes({
-            [colA]: tgtPk && vModel.objectTypes[link.targetType].properties[tgtPk].dataType.type,
-            [colB]: srcPk && vModel.objectTypes[link.sourceType].properties[srcPk].dataType.type,
+            [colA]: tgtPk && tgtType?.properties[tgtPk]?.dataType.type,
+            [colB]: srcPk && srcType?.properties[srcPk]?.dataType.type,
           }),
           tableKind: 'ontology',
           ontologyKind: 'relation',
           rid: relRid,
           palantirDeclaredCols: Object.freeze(new Set([colA, colB])),
         };
-        tables.set(relRid.toLowerCase(), relEntry);
+        if (!tables.has(relRid.toLowerCase()) || relRows.length > 0) {
+          tables.set(relRid.toLowerCase(), relEntry);
+        }
         // Branch reads rebuild tables from the registry. Reuse the projected
         // rows so independently stored many-to-many links survive that rebuild.
         if (pair) {
@@ -1344,10 +1418,13 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     if (parts.length === 1 || (parts.length === 2 && parts[1] === '')) {
       if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', 'MethodNotAllowed');
       if (scenarioQuery) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedParameter', { parameter: 'scenarioRid' });
-      return [200, { data: [...stores.values()].map((store) => {
-        const { model, interfaces } = viewOf(store);
-        return ontologyV2(model, [model, interfaces.map(interfaceMetadata)]);
-      }) }];
+      const models = [...stores.values()].map((store) => viewOf(store));
+      return [200, {
+        data: models.map(({ model, interfaces }) => ontologyV2(model, [model, interfaces.map(interfaceMetadata)])),
+        ...(url.searchParams.get('includeCrossOntologyCoverage') === 'true'
+          ? { crossOntologyCoverage: computeCrossOntologyCoverage(models.map((entry) => entry.model)) }
+          : {}),
+      }];
     }
     const owner = resolveStore(parts[1]);
     const [, , collection, a, b, c, d, e, f] = parts;
@@ -1475,7 +1552,10 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
     }
     function loadObjectPage(body: Json, operation: Parameters<typeof loadObjectsPage>[4], context = readContext()) {
       validatePageOptions(body);
-      const load = (materialize: boolean) => loadObjectsPage(model, evaluate(store, body.objectSet, context), body, pagePath, operation, materialize);
+      const load = (materialize: boolean) => {
+        const evaluated = evaluate(store, body.objectSet, context);
+        return loadObjectsPage(effectiveModelForTypes(model, evaluated.types), evaluated, body, pagePath, operation, materialize);
+      };
       if (!wantsSnapshotPage(body)) return load(false);
       return readSnapshotPage({
         body, scope: [pagePath, branchQuery, model.rid, options.profile], now: Date.now, store: snapshotPages,
@@ -1704,7 +1784,12 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         params.searchParams.delete('branch');
         const body = parseBulkObjectLinks(await readJson(request), params);
         refreshScope();
-        return [200, loadBulkObjectLinks(model, readContext().store, a, body, [pagePath, branchQuery, options.profile, store.version])];
+        const context = readContext();
+        const targetTypes = [...new Set(body.links)].flatMap((linkName) => {
+          const link = model.links.find((item) => item.sourceType === a && item.apiName === linkName);
+          return link ? [link.targetType] : [];
+        });
+        return [200, loadBulkObjectLinks(effectiveModelForTypes(model, targetTypes), context.store, a, body, [pagePath, branchQuery, options.profile, store.version], context.followLink)];
       }
       if (get && b === undefined) return [200, await signMedia(await listFromHits(store, url, () => ({
         hits: readContext().store.all(a).map(row => ({ type: a, row })), typeNames: [a],
@@ -1720,7 +1805,11 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         if (c === 'links' && d !== undefined && parts[7] === undefined) return [200, await signMedia(await listFromHits(store, url, () => {
           const row = findSource();
           const link = findLink(model, type.apiName, d);
-          return { hits: traverse(source, link, row).map(target => ({ type: link.targetType, row: target })), typeNames: [link.targetType] };
+          const ctx = readContext();
+          ctx.resolveType?.(link.targetType);
+          const hits = (ctx.followLink ? ctx.followLink(link, row) : traverse(source, link, row))
+            .map(target => ({ type: link.targetType, row: target }));
+          return { hits, typeNames: [link.targetType] };
         }))];
         const row = findSource();
         if (c === undefined) {
@@ -1746,14 +1835,21 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
         }
         if (c === 'links' && d !== undefined) {
           const link = findLink(model, type.apiName, d);
-          const select = selection(model, [link.targetType], { select: queryList(url, 'select') });
-          const targets = traverse(source, link, row).map((target) => ({ type: link.targetType, row: target }));
+          const ctx = readContext();
+          ctx.resolveType?.(link.targetType);
+          const targetStore = Object.hasOwn(model.objectTypes, link.targetType)
+            ? source
+            : resolvePeerStore(link.targetType, preferredTargetOntology(model, link.targetType, link.linkTypeId))!;
+          const targetModel = effectiveModelForTypes(model, [link.targetType]);
+          const select = selection(targetModel, [link.targetType], { select: queryList(url, 'select') });
+          const targets = (ctx.followLink ? ctx.followLink(link, row) : traverse(source, link, row))
+            .map((target) => ({ type: link.targetType, row: target }));
           const e = parts[7];
-          const wanted = pkKey(source.primaryKey(link.targetType, e));
-          const pkName = model.objectTypes[link.targetType].primaryKey;
+          const wanted = pkKey(targetStore.primaryKey(link.targetType, e));
+          const pkName = targetModel.objectTypes[link.targetType].primaryKey;
           const hit = targets.find((item) => pkKey(item.row[pkName]) === wanted);
           if (!hit) throw new HttpError(404, 'NOT_FOUND', 'LinkedObjectNotFound', { linkType: d, primaryKey: e });
-          return [200, await signMedia(wireObject(model, hit.type, hit.row, select, url.searchParams.get('excludeRid') === 'true'))];
+          return [200, await signMedia(wireObject(targetModel, hit.type, hit.row, select, url.searchParams.get('excludeRid') === 'true'))];
         }
       }
     }
@@ -1775,7 +1871,8 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           return [200, await signMedia(await loadObjectPage(body, a, context), body)];
         case 'aggregate': {
           validateAggregateOptions(body);
-          return [200, aggregate(evaluate(store, body.objectSet, context), model, body)];
+          const evaluated = evaluate(store, body.objectSet, context);
+          return [200, aggregate(evaluated, effectiveModelForTypes(model, evaluated.types), body)];
         }
         case 'createTemporary': {
           const params = new URL(url);
@@ -1797,7 +1894,16 @@ async function listenOsdkServer(options: OsdkServerOptions, scenarios: OntologyS
           validatePageOptions(body);
           const result = evaluate(store, body.objectSet, context);
           if (result.scope) throw new HttpError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSetInterface');
-          return [200, loadObjectLinksPage(model, context.store, result.hits, body, pagePath, context.followLink)];
+          const linkNames: string[] = Array.isArray(body.links) ? body.links : [];
+          const targetTypes = new Set<string>();
+          for (const typeName of result.types) {
+            for (const linkName of linkNames) {
+              if (typeof linkName !== 'string') continue;
+              const link = model.links.find((item) => item.sourceType === typeName && item.apiName === linkName);
+              if (link) targetTypes.add(link.targetType);
+            }
+          }
+          return [200, loadObjectLinksPage(effectiveModelForTypes(model, targetTypes), context.store, result.hits, body, pagePath, context.followLink)];
         }
       }
     }

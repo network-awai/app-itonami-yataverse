@@ -14,7 +14,7 @@ import { compileIntervalFilter } from './interval-filter.mts';
 import { isTermSearch, matchesTextTerms, searchTerms as terms, supportsTermSearch } from './search-terms.mts';
 import { interfaceFieldName } from './interface-field.mts';
 import { interfaceRow, requireInterface, requireInterfaceLink, type InterfaceScope } from './interface-sets.mts';
-import type { LinkModel, ObjectTypeModel, OntologyModel, PropertyModel, WireDataType } from './model.mts';
+import { resolveObjectType, type LinkModel, type ObjectTypeModel, type OntologyModel, type PropertyModel, type WireDataType } from './model.mts';
 import { type OntologyStore, StoreError, pkKey, type PrimaryKey, type Row } from './store.mts';
 import { objectSetNotFound } from './temporary-object-set.mts';
 
@@ -43,7 +43,8 @@ const bad = (errorName: string, parameters: Record<string, unknown> = {}) =>
   new StoreError(400, 'INVALID_ARGUMENT', errorName, parameters);
 
 export function objectRid(model: OntologyModel, typeName: string, pk: PrimaryKey): string {
-  return `ri.phonograph2-objects.yataverse.object.${model.id}.${typeName}.${encodeURIComponent(pkKey(pk))}`;
+  const ownerId = model.typeOntologyIds?.[typeName] ?? model.id;
+  return `ri.phonograph2-objects.yataverse.object.${ownerId}.${typeName}.${encodeURIComponent(pkKey(pk))}`;
 }
 
 export function parseObjectRid(model: OntologyModel, rid: string): { type: string; pk: PrimaryKey } | undefined {
@@ -90,23 +91,26 @@ export function findLink(model: OntologyModel, typeName: string, linkName: strin
   return link;
 }
 
-export function traverse(store: ReadOntologyStore, link: LinkModel, source: Row): Row[] {
+export function traverse(store: ReadOntologyStore, link: LinkModel, source: Row, targetStore: ReadOntologyStore = store): Row[] {
   const key = source[link.sourceKey];
   if (key === undefined) return [];
-  const target = store.model.objectTypes[link.targetType];
+  const target = targetStore.model.objectTypes[link.targetType];
+  if (!target) {
+    throw new StoreError(404, 'NOT_FOUND', 'ObjectTypeNotFound', { objectType: link.targetType, linkType: link.apiName });
+  }
   if (link.pairSide) {
     const targets = store.linkTargets?.(link, key as PrimaryKey) ?? [];
     return targets.flatMap(id => {
-      const row = store.get(link.targetType, id);
+      const row = targetStore.get(link.targetType, id);
       return row ? [row] : [];
     });
   }
   if (link.targetKey === target.primaryKey) {
-    const row = store.get(link.targetType, key as PrimaryKey);
+    const row = targetStore.get(link.targetType, key as PrimaryKey);
     return row ? [row] : [];
   }
   const wanted = pkKey(key);
-  return store.all(link.targetType).filter((row) => row[link.targetKey] !== undefined && pkKey(row[link.targetKey]) === wanted);
+  return targetStore.all(link.targetType).filter((row) => row[link.targetKey] !== undefined && pkKey(row[link.targetKey]) === wanted);
 }
 
 // ---------------------------------------------------------------- where
@@ -300,6 +304,7 @@ export interface EvalContext {
   store: ReadOntologyStore;
   interfaces?: readonly InterfaceScope[];
   followLink?: (link: LinkModel, source: Row) => Row[];
+  resolveType?: (typeName: string) => ObjectTypeModel;
   validateFilterSchema?: boolean;
   forSubscription?: boolean;
   temporary: Pick<Map<string, Json>, 'get'>;
@@ -404,7 +409,7 @@ export function followInterfaceLink(source: ObjectSetResult, ctx: EvalContext, a
   for (const hit of source.hits) {
     let firstKey: string | undefined;
     for (const link of mappings.get(hit.type) ?? []) {
-      const pk = ctx.store.model.objectTypes[link.targetType].primaryKey;
+      const pk = (ctx.resolveType ? ctx.resolveType(link.targetType) : ctx.store.type(link.targetType)).primaryKey;
       const rows = ctx.followLink ? ctx.followLink(link, hit.row) : traverse(ctx.store, link, hit.row);
       for (const row of rows) {
         const key = `${link.targetType}\0${pkKey(row[pk])}`;
@@ -472,13 +477,17 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
       const scope = inner.scope;
       if (scope) validateFilterFields(objectSet.where, objectSetType(scope.type, inner), interfaceFieldName);
       else {
-        for (const type of inner.types) validateFilterFields(objectSet.where, objectSetType(store.type(type), inner));
+        for (const type of inner.types) {
+          const resolved = ctx.resolveType ? ctx.resolveType(type) : store.type(type);
+          validateFilterFields(objectSet.where, objectSetType(resolved, inner));
+        }
       }
       const filterTypes = new Map<string, ObjectTypeModel>();
       return { ...inner, hits: inner.hits.filter(hit => {
         let type = filterTypes.get(hit.type);
         if (!type) {
-          type = objectSetType(scope?.type ?? store.model.objectTypes[hit.type], inner);
+          const base = scope?.type ?? (ctx.resolveType ? ctx.resolveType(hit.type) : store.type(hit.type));
+          type = objectSetType(base, inner);
           filterTypes.set(hit.type, type);
         }
         return matches(objectSet.where, objectSetRow(hit, scope), type, scope ? interfaceFieldName : undefined);
@@ -518,7 +527,8 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
           && part.derivedProperties && Object.keys(part.derivedProperties).length)) {
         throw bad('UnsupportedDerivedPropertySetOperation');
       }
-      const key = (hit: Hit) => `${hit.type}\0${pkKey(hit.row[store.model.objectTypes[hit.type].primaryKey])}`;
+      const pkFor = (type: string) => (ctx.resolveType ? ctx.resolveType(type) : store.type(type)).primaryKey;
+      const key = (hit: Hit) => `${hit.type}\0${pkKey(hit.row[pkFor(hit.type)])}`;
       const types = new Set(parts.flatMap((part) => [...part.types]));
       const [first, ...rest] = parts;
       const hasRelevance = parts.every(part => part.hasRelevance);
@@ -546,8 +556,9 @@ export function evaluateObjectSet(objectSet: Json, ctx: EvalContext, depth = 0):
       const sourceType = single(inner.hits, 'searchAround') ?? [...inner.types][0];
       if (!sourceType) return { types: new Set(), hits: [] };
       const link = findLink(store.model, sourceType, objectSet.link);
+      const targetType = ctx.resolveType ? ctx.resolveType(link.targetType) : store.type(link.targetType);
       const seen = new Map<string, Hit>();
-      const pk = store.model.objectTypes[link.targetType].primaryKey;
+      const pk = targetType.primaryKey;
       for (const hit of inner.hits) {
         const rows = ctx.followLink ? ctx.followLink(link, hit.row) : traverse(store, link, hit.row);
         for (const row of rows) seen.set(pkKey(row[pk]), { type: link.targetType, row });
@@ -593,13 +604,14 @@ export function order(hits: Hit[], model: OntologyModel, orderBy: Json | undefin
       if (y === undefined) return -1;
       // Use the same projected schema as filtering. A derived long may be
       // stored as a decimal string and must sort numerically before paging.
-      const property = derivedProperties?.[name] ?? scope?.type.properties[name] ?? model.objectTypes[a.type]?.properties[name];
+      const aType = resolveObjectType(model, a.type);
+      const property = derivedProperties?.[name] ?? scope?.type.properties[name] ?? aType?.properties[name];
       const [p, q] = comparable(x, y, property?.dataType.type);
       const cmp = p < q ? -1 : p > q ? 1 : 0;
       if (cmp) return String(direction).toLowerCase() === 'desc' ? -cmp : cmp;
     }
     if (a.type !== b.type) return a.type < b.type ? -1 : 1;
-    const type = model.objectTypes[a.type];
+    const type = resolveObjectType(model, a.type)!;
     const [p, q] = comparable(a.row[type.primaryKey], b.row[type.primaryKey], type.properties[type.primaryKey]?.dataType.type);
     return p < q ? -1 : p > q ? 1 : 0;
   });
@@ -828,7 +840,7 @@ function groupKey(spec: Json, row: Row, type: ObjectTypeModel): { skip: boolean;
 export function aggregate(result: ObjectSetResult, model: OntologyModel, body: Json): Json {
   const { hits, scope, types } = result;
   const typeName = scope ? undefined : single(hits, 'aggregate') ?? (types.size === 1 ? [...types][0] : undefined);
-  const inputType = scope?.type ?? (typeName ? model.objectTypes[typeName] : undefined);
+  const inputType = scope?.type ?? (typeName ? resolveObjectType(model, typeName) : undefined);
   const type = inputType && objectSetType(inputType, result);
   // Preserve the original labels in metrics and groups. An explicit identifier
   // also prevents the legacy dotted-field fallback from crossing namespaces.

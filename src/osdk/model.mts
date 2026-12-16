@@ -182,6 +182,57 @@ export interface OntologySourceReceipt {
   matchesFolderIr: boolean | null;
 }
 
+export interface ImportedEntityRef {
+  apiName: string;
+  sourceOntology?: string;
+  kind: 'objectType' | 'interfaceType' | 'sharedPropertyType';
+  primaryKey?: string;
+  properties?: string[];
+}
+
+export interface CrossOntologyLinkRef {
+  linkTypeId: string;
+  apiName: string;
+  sourceType: string;
+  targetType: string;
+  targetOntology?: string;
+  direction: 'outbound' | 'inbound';
+  cardinality: 'ONE' | 'MANY';
+}
+
+export interface ImportedOntologySummary {
+  sharedPropertyTypes: Record<string, ImportedEntityRef>;
+  interfaceTypes: Record<string, ImportedEntityRef>;
+  objectTypes: Record<string, ImportedEntityRef>;
+}
+
+export interface CrossOntologyCoverageMetric {
+  ontologyId: string;
+  importedSptsTotal: number;
+  importedInterfacesTotal: number;
+  importedObjectTypesTotal: number;
+  crossOntologyInterfaceExtendsCount: number;
+  crossOntologyInterfaceImplCount: number;
+  crossOntologyInheritanceCount: number;
+  crossOntologyLinksTotal: number;
+  resolvedCrossOntologyLinks: number;
+  crossOntologyLinkResolutionRate: number;
+}
+
+export interface CrossOntologyCoverageSummary {
+  ontologiesTotal: number;
+  ontologiesWithImports: number;
+  ontologiesWithCrossLinks: number;
+  importedSptsTotal: number;
+  importedInterfacesTotal: number;
+  importedObjectTypesTotal: number;
+  crossOntologyInheritanceCount: number;
+  crossOntologyLinksTotal: number;
+  resolvedCrossOntologyLinks: number;
+  crossOntologyLinkResolutionRate: number;
+  byOntology: CrossOntologyCoverageMetric[];
+}
+
 export interface OntologyModel {
   id: string;
   apiName: string;
@@ -196,8 +247,30 @@ export interface OntologyModel {
   interfaces?: InterfaceDeclaration[];
   sharedPropertyTypes?: SharedCatalog;
   objectTypes: Record<string, ObjectTypeModel>;
+  /** Foreign object type schemas compiled via @osdk/maker importOntologyEntity (metadata only; rows live in peer stores). */
+  importedObjectTypes?: Record<string, ObjectTypeModel>;
+  importedEntities?: ImportedOntologySummary;
+  crossOntologyLinks?: CrossOntologyLinkRef[];
+  /** Ephemeral type-to-ontology owner map attached only on composite runtime read views. */
+  typeOntologyIds?: Record<string, string>;
   links: LinkModel[];
   actionTypes: Record<string, ActionTypeModel>;
+}
+
+export function resolveObjectType(
+  model: Pick<OntologyModel, 'objectTypes' | 'importedObjectTypes'>,
+  name: string,
+): ObjectTypeModel | undefined {
+  return Object.hasOwn(model.objectTypes, name)
+    ? model.objectTypes[name]
+    : model.importedObjectTypes && Object.hasOwn(model.importedObjectTypes, name)
+      ? model.importedObjectTypes[name]
+      : undefined;
+}
+
+function inferOntologyPrefix(apiName: string): string | undefined {
+  const dot = apiName.lastIndexOf('.');
+  return dot > 0 ? apiName.slice(0, dot) : undefined;
 }
 
 type Json = Record<string, any>;
@@ -525,13 +598,31 @@ function makerCatalog(input: Json | undefined): SharedCatalog {
   return sortRecord(Object.fromEntries(entries));
 }
 
-function makerInterfaces(ontology: Json, objectTypes: Record<string, ObjectTypeModel>, catalog: SharedCatalog, links: LinkModel[]): InterfaceDeclaration[] {
+function makerInterfaces(
+  ontology: Json,
+  allObjectTypes: Record<string, ObjectTypeModel>,
+  catalog: SharedCatalog,
+  links: LinkModel[],
+  importedInterfaceTypes: Record<string, Json> = {},
+): InterfaceDeclaration[] {
   const descriptions = new Map<string, Record<string, PropertyModel & { requireImplementation: boolean }>>();
-  const declarations = Object.entries<Json>(ontology.interfaceTypes ?? {}).flatMap(([id, block]) => {
-    const definition = block.interfaceType;
-    if (!definition?.propertiesV3) return [];
+  const interfaceEntries: Array<[string, Json, boolean]> = [
+    ...Object.entries<Json>(ontology.interfaceTypes ?? {}).map(([id, block]): [string, Json, boolean] => [id, block, false]),
+    ...Object.entries<Json>(importedInterfaceTypes)
+      .filter(([id]) => !Object.hasOwn(ontology.interfaceTypes ?? {}, id))
+      .map(([id, block]): [string, Json, boolean] => [id, block, true]),
+  ];
+  const declarations = interfaceEntries.flatMap(([id, block, isImported]) => {
+    const definition = block?.interfaceType;
+    const rawProperties = definition?.propertiesV3 ?? (isImported && definition?.propertiesV2
+      ? Object.fromEntries(Object.entries<Json>(definition.propertiesV2).map(([key, v]) => [key, {
+        required: v?.required,
+        ...(v?.sharedPropertyType ? { sharedPropertyBasedPropertyType: { sharedPropertyType: v.sharedPropertyType, requireImplementation: v?.required === true } } : {}),
+      }]))
+      : undefined);
+    if (!rawProperties) return [];
     const bindings = new Map<string, boolean>();
-    const members = Object.fromEntries(Object.entries<Json>(definition.propertiesV3).map(([key, field]) => {
+    const members = Object.fromEntries(Object.entries<Json>(rawProperties).map(([key, field]) => {
       const shared = field.sharedPropertyBasedPropertyType;
       const source = field.interfaceDefinedPropertyType ?? shared?.sharedPropertyType;
       if (!source?.type) throw new Error(`invalid interface field type ${id}.${key}`);
@@ -574,10 +665,10 @@ function makerInterfaces(ontology: Json, objectTypes: Record<string, ObjectTypeM
         const name = interfaceFieldName(key, { apiName: id, properties });
         const dest = mapping?.propertyTypeRid;
         if (!Object.hasOwn(properties, name) || entries.has(name) || mapping?.type !== 'propertyTypeRid'
-            || typeof dest !== 'string' || !Object.hasOwn(objectTypes[type].properties, dest)) {
+            || typeof dest !== 'string' || !Object.hasOwn(allObjectTypes[type].properties, dest)) {
           throw new Error(`invalid interface mapping ${type}.${key}`);
         }
-        const actual = objectTypes[type].properties[dest].dataType;
+        const actual = allObjectTypes[type].properties[dest].dataType;
         if (JSON.stringify(properties[name].dataType) !== JSON.stringify(actual)) {
           throw new Error(`invalid interface field type ${type}.${key}`);
         }
@@ -590,7 +681,7 @@ function makerInterfaces(ontology: Json, objectTypes: Record<string, ObjectTypeM
         const name = interfaceFieldName(key, { apiName: id, properties });
         const owner = lineage.fields.get(name);
         const local = mapping?.propertyTypeRid;
-        const object = objectTypes[type];
+        const object = allObjectTypes[type];
         const existing = object.sharedPropertyTypeMapping?.[name];
         if (!owner || !Object.hasOwn(declaredShared.get(owner) ?? {}, name) || shared.has(name)
             || typeof local !== 'string' || !Object.hasOwn(object.properties, local)
@@ -606,7 +697,7 @@ function makerInterfaces(ontology: Json, objectTypes: Record<string, ObjectTypeM
         const bindings = Object.fromEntries(shared);
         perType.set(type, bindings);
         legacy.set(id, perType);
-        objectTypes[type].sharedPropertyTypeMapping = { ...objectTypes[type].sharedPropertyTypeMapping, ...bindings };
+        allObjectTypes[type].sharedPropertyTypeMapping = { ...allObjectTypes[type].sharedPropertyTypeMapping, ...bindings };
       }
       for (const [name, property] of Object.entries(properties)) {
         if (property.requireImplementation && !entries.has(name)) throw new Error(`missing required interface mapping ${type}.${name}`);
@@ -621,49 +712,73 @@ function makerInterfaces(ontology: Json, objectTypes: Record<string, ObjectTypeM
       ...(legacy.has(item.id) ? { legacyBindings: Object.fromEntries(legacy.get(item.id)!) } : {}),
       ...item, implementingTypes: [...(mappings?.keys() ?? [])].sort(), propertyMapping: Object.fromEntries(mappings ?? []),
     };
-  }), objectTypes, links);
+  }), allObjectTypes, links, importedInterfaceTypes);
+}
+
+function parseObjectTypeBlock(
+  apiName: string,
+  block: Json,
+  catalog: SharedCatalog,
+  byRid: Map<string, string>,
+  ontologyId: string,
+): ObjectTypeModel {
+  const type = block?.objectType;
+  if (!type) throw new Error(`object type ${apiName} has no objectType block`);
+  const properties: Record<string, PropertyModel> = {};
+  const bindings = new Map<string, string>();
+  for (const [name, prop] of Object.entries<Json>(type.propertyTypes ?? {})) {
+    properties[name] = {
+      dataType: wireType(prop.type, `${ontologyId}.${apiName}.${name}`),
+      ...(prop.displayMetadata?.displayName ? { displayName: prop.displayMetadata.displayName } : {}),
+      ...(prop.displayMetadata?.description ? { description: prop.displayMetadata.description } : {}),
+    };
+    const shared = prop.sharedPropertyTypeApiName ?? byRid.get(prop.sharedPropertyTypeRid);
+    if (shared != null || prop.sharedPropertyTypeRid != null) {
+      if (typeof shared !== 'string' || bindings.has(shared) || (prop.sharedPropertyTypeRid != null
+          && prop.sharedPropertyTypeRid !== shared && byRid.get(prop.sharedPropertyTypeRid) !== shared)) {
+        throw new Error(`invalid shared property binding ${apiName}.${name}`);
+      }
+      checkSharedType(catalog, shared, properties[name].dataType, apiName + '.' + name);
+      bindings.set(shared, name);
+    }
+  }
+  const primaryKey = type.primaryKeys?.[0];
+  if (!primaryKey || !properties[primaryKey]) throw new Error(`object type ${apiName} has no primary key property`);
+  return {
+    apiName,
+    displayName: type.displayMetadata?.displayName ?? apiName,
+    pluralDisplayName: type.displayMetadata?.pluralDisplayName ?? apiName,
+    ...(type.displayMetadata?.description ? { description: type.displayMetadata.description } : {}),
+    primaryKey,
+    titleProperty: type.titlePropertyTypeRid ?? primaryKey,
+    status: String(type.status?.type ?? 'experimental').toUpperCase(),
+    visibility: type.displayMetadata?.visibility ?? 'NORMAL',
+    ...(bindings.size ? { sharedPropertyTypeMapping: Object.fromEntries(bindings) } : {}),
+    properties: sortRecord(properties),
+  };
 }
 
 export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; description: string; source?: OntologySourceReceipt }): OntologyModel {
   const ontology = ir.ontology ?? ir;
-  const catalog = makerCatalog(ontology.sharedPropertyTypes ?? ir.sharedPropertyTypes);
+  const importedBlock = (ir.importedOntology && typeof ir.importedOntology === 'object'
+    ? ir.importedOntology
+    : ir.importedTypes && typeof ir.importedTypes === 'object'
+      ? ir.importedTypes
+      : undefined) as Json | undefined;
+  const importedCatalog = makerCatalog(importedBlock?.sharedPropertyTypes);
+  const localCatalog = makerCatalog(ontology.sharedPropertyTypes ?? ir.sharedPropertyTypes);
+  const catalog = sortRecord({ ...importedCatalog, ...localCatalog });
   const byRid = new Map(Object.entries(catalog).map(([name, def]) => [def.rid ?? name, name]));
   const objectTypes: Record<string, ObjectTypeModel> = {};
   for (const [apiName, block] of Object.entries<Json>(ontology.objectTypes ?? {})) {
-    const type = block.objectType;
-    const properties: Record<string, PropertyModel> = {};
-    const bindings = new Map<string, string>();
-    for (const [name, prop] of Object.entries<Json>(type.propertyTypes ?? {})) {
-      properties[name] = {
-        dataType: wireType(prop.type, `${meta.id}.${apiName}.${name}`),
-        ...(prop.displayMetadata?.displayName ? { displayName: prop.displayMetadata.displayName } : {}),
-        ...(prop.displayMetadata?.description ? { description: prop.displayMetadata.description } : {}),
-      };
-      const shared = prop.sharedPropertyTypeApiName ?? byRid.get(prop.sharedPropertyTypeRid);
-      if (shared != null || prop.sharedPropertyTypeRid != null) {
-        if (typeof shared !== 'string' || bindings.has(shared) || (prop.sharedPropertyTypeRid != null
-            && prop.sharedPropertyTypeRid !== shared && byRid.get(prop.sharedPropertyTypeRid) !== shared)) {
-          throw new Error(`invalid shared property binding ${apiName}.${name}`);
-        }
-        checkSharedType(catalog, shared, properties[name].dataType, apiName + '.' + name);
-        bindings.set(shared, name);
-      }
-    }
-    const primaryKey = type.primaryKeys?.[0];
-    if (!primaryKey || !properties[primaryKey]) throw new Error(`object type ${apiName} has no primary key property`);
-    objectTypes[apiName] = {
-      apiName,
-      displayName: type.displayMetadata?.displayName ?? apiName,
-      pluralDisplayName: type.displayMetadata?.pluralDisplayName ?? apiName,
-      ...(type.displayMetadata?.description ? { description: type.displayMetadata.description } : {}),
-      primaryKey,
-      titleProperty: type.titlePropertyTypeRid ?? primaryKey,
-      status: String(type.status?.type ?? 'experimental').toUpperCase(),
-      visibility: type.displayMetadata?.visibility ?? 'NORMAL',
-      ...(bindings.size ? { sharedPropertyTypeMapping: Object.fromEntries(bindings) } : {}),
-      properties: sortRecord(properties),
-    };
+    objectTypes[apiName] = parseObjectTypeBlock(apiName, block, catalog, byRid, meta.id);
   }
+  const importedObjectTypes: Record<string, ObjectTypeModel> = {};
+  for (const [apiName, block] of Object.entries<Json>(importedBlock?.objectTypes ?? {})) {
+    if (Object.hasOwn(objectTypes, apiName)) continue;
+    importedObjectTypes[apiName] = parseObjectTypeBlock(apiName, block, catalog, byRid, inferOntologyPrefix(apiName) ?? meta.id);
+  }
+  const allObjectTypes: Record<string, ObjectTypeModel> = { ...importedObjectTypes, ...objectTypes };
 
   const links: LinkModel[] = [];
   for (const [id, block] of Object.entries<Json>(ontology.linkTypes ?? {})) {
@@ -673,8 +788,8 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
       const side = (key: 'A' | 'B') => {
         const name = pair['objectTypeRid' + key];
         const mapping = pair['objectType' + key + 'PrimaryKeyPropertyMapping'];
-        const primary = objectTypes[name]?.primaryKey;
-        if (!Object.hasOwn(objectTypes, name) || !primary || !Array.isArray(mapping) || mapping.length !== 1
+        const primary = allObjectTypes[name]?.primaryKey;
+        if (!Object.hasOwn(allObjectTypes, name) || !primary || !Array.isArray(mapping) || mapping.length !== 1
           || ![mapping[0]?.from, mapping[0]?.to].every(field => field?.apiName === primary && field.object === name)) {
           throw new Error(`link ${id}: invalid ${key} primary key mapping`);
         }
@@ -686,7 +801,7 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
         links.push({
           apiName: metadata.apiName, displayName: metadata.displayMetadata?.displayName ?? metadata.apiName,
           linkTypeId: id, sourceType, targetType, cardinality: 'MANY', pairSide,
-          sourceKey: objectTypes[sourceType].primaryKey, targetKey: objectTypes[targetType].primaryKey, foreignKeyProperty: '',
+          sourceKey: allObjectTypes[sourceType].primaryKey, targetKey: allObjectTypes[targetType].primaryKey, foreignKeyProperty: '',
         });
       };
       direction(a, b, pair.objectTypeAToBLinkMetadata, 'A');
@@ -732,7 +847,8 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
   const pairs = new Map(links.filter(link => link.pairSide === 'A').map(link => [link.linkTypeId, link]));
   links.sort((a, b) => (a.sourceType + '\0' + a.apiName < b.sourceType + '\0' + b.apiName ? -1 : 1));
 
-  const interfaces = makerInterfaces(ontology, objectTypes, catalog, links);
+  const importedInterfaceTypes = (importedBlock?.interfaceTypes ?? {}) as Record<string, Json>;
+  const interfaces = makerInterfaces(ontology, allObjectTypes, catalog, links, importedInterfaceTypes);
   const linkCatalog = new Map(inheritedMembers(interfaces).map(item => [item.id, item]));
   const actionTypes: Record<string, ActionTypeModel> = {};
   for (const [apiName, block] of Object.entries<Json>(ontology.actionTypes ?? {})) {
@@ -762,7 +878,7 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
         if (ref?.type !== 'objectParameterPropertyValue') continue;
         if (!earlier.has(ref.parameterId)) throw new Error(`expected earlier parameter in default at ${path}`);
         const target = parameters[ref.parameterId].dataType;
-        const type = target.type === 'object' ? objectTypes[String(target.objectTypeApiName)] : undefined;
+        const type = target.type === 'object' ? allObjectTypes[String(target.objectTypeApiName)] : undefined;
         if (!type?.properties || !Object.hasOwn(type.properties, ref.propertyTypeId)
             || kind(type.properties[ref.propertyTypeId].dataType) !== kind(dataType)) {
           throw new Error(`action ${apiName}: invalid default property for ${id}`);
@@ -820,7 +936,7 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
         }
         const scope = body.scope;
         if (!Array.isArray(scope?.objectTypes) || !Array.isArray(scope.linkTypes) || !(scope.objectTypes.length || scope.linkTypes.length)
-            || !scope.objectTypes.every((name: unknown) => typeof name === 'string' && Object.hasOwn(objectTypes, name))
+            || !scope.objectTypes.every((name: unknown) => typeof name === 'string' && Object.hasOwn(allObjectTypes, name))
             || !scope.linkTypes.every((id: string) => pairs.has(id))) {
           throw new Error(`action ${apiName}: scenarioRule must name supported object types or a valid independent link scope`);
         }
@@ -863,6 +979,45 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     };
   }
 
+  const importedSummary: ImportedOntologySummary = {
+    sharedPropertyTypes: sortRecord(Object.fromEntries(Object.keys(importedCatalog).map(apiName => [apiName, {
+      apiName, sourceOntology: inferOntologyPrefix(apiName), kind: 'sharedPropertyType' as const,
+    }]))),
+    interfaceTypes: sortRecord(Object.fromEntries(Object.entries<Json>(importedInterfaceTypes)
+      .filter(([id]) => !Object.hasOwn(ontology.interfaceTypes ?? {}, id))
+      .map(([apiName, block]) => {
+        const props = Object.keys(block?.interfaceType?.propertiesV3 ?? block?.interfaceType?.propertiesV2 ?? {}).sort();
+        return [apiName, {
+          apiName, sourceOntology: inferOntologyPrefix(apiName), kind: 'interfaceType' as const,
+          ...(props.length ? { properties: props } : {}),
+        }];
+      }))),
+    objectTypes: sortRecord(Object.fromEntries(Object.entries(importedObjectTypes).map(([apiName, ot]) => [apiName, {
+      apiName, sourceOntology: inferOntologyPrefix(apiName), kind: 'objectType' as const,
+      primaryKey: ot.primaryKey, properties: Object.keys(ot.properties).sort(),
+    }]))),
+  };
+  const hasImportedEntities = Boolean(
+    Object.keys(importedSummary.sharedPropertyTypes).length
+    || Object.keys(importedSummary.interfaceTypes).length
+    || Object.keys(importedSummary.objectTypes).length,
+  );
+  const crossOntologyLinks: CrossOntologyLinkRef[] = links
+    .filter(link => !Object.hasOwn(objectTypes, link.sourceType) || !Object.hasOwn(objectTypes, link.targetType))
+    .map(link => {
+      const outbound = Object.hasOwn(objectTypes, link.sourceType) && !Object.hasOwn(objectTypes, link.targetType);
+      const foreignType = outbound ? link.targetType : link.sourceType;
+      return {
+        linkTypeId: link.linkTypeId,
+        apiName: link.apiName,
+        sourceType: link.sourceType,
+        targetType: link.targetType,
+        targetOntology: inferOntologyPrefix(foreignType),
+        direction: outbound ? 'outbound' : 'inbound',
+        cardinality: link.cardinality,
+      };
+    });
+
   return {
     ...(Object.keys(catalog).length ? { sharedPropertyTypes: catalog } : {}),
     ...(interfaces.length ? { interfaces } : {}),
@@ -873,8 +1028,70 @@ export function fromMakerIr(ir: Json, meta: { id: string; displayName: string; d
     description: meta.description,
     ...(meta.source ? { source: meta.source } : {}),
     objectTypes: sortRecord(objectTypes),
+    ...(Object.keys(importedObjectTypes).length ? { importedObjectTypes: sortRecord(importedObjectTypes) } : {}),
+    ...(hasImportedEntities ? { importedEntities: importedSummary } : {}),
+    ...(crossOntologyLinks.length ? { crossOntologyLinks } : {}),
     links,
     actionTypes: sortRecord(actionTypes),
+  };
+}
+
+export function computeCrossOntologyCoverage(models: readonly OntologyModel[]): CrossOntologyCoverageSummary {
+  const ownedObjectTypes = new Map<string, string>();
+  for (const model of models) {
+    for (const apiName of Object.keys(model.objectTypes)) ownedObjectTypes.set(apiName, model.id);
+  }
+  const byOntology: CrossOntologyCoverageMetric[] = models.map((model) => {
+    const imp = model.importedEntities;
+    const impIfaceIds = new Set(Object.keys(imp?.interfaceTypes ?? {}));
+    const localIfaces = (model.interfaces ?? []).filter(i => !impIfaceIds.has(i.id));
+    const crossOntologyInterfaceExtendsCount = localIfaces.filter(i =>
+      (i.extendsInterfaces ?? []).some(parent => impIfaceIds.has(parent)),
+    ).length;
+    const directOrInheritedLocalImpls = new Set<string>();
+    for (const iface of model.interfaces ?? []) {
+      if (!impIfaceIds.has(iface.id)) continue;
+      for (const implType of iface.implementingTypes ?? []) {
+        if (Object.hasOwn(model.objectTypes, implType)) directOrInheritedLocalImpls.add(`${implType}::${iface.id}`);
+      }
+    }
+    const outboundLinks = (model.crossOntologyLinks ?? []).filter(l => l.direction === 'outbound');
+    const countedLinks = outboundLinks.length
+      ? outboundLinks
+      : [...new Map((model.crossOntologyLinks ?? []).map(l => [l.linkTypeId, l])).values()];
+    const resolvedCrossOntologyLinks = countedLinks.filter(l => {
+      const target = l.direction === 'outbound' ? l.targetType : l.sourceType;
+      const owner = ownedObjectTypes.get(target);
+      return owner !== undefined && owner !== model.id;
+    }).length;
+    const totalLinks = countedLinks.length;
+    return {
+      ontologyId: model.id,
+      importedSptsTotal: Object.keys(imp?.sharedPropertyTypes ?? {}).length,
+      importedInterfacesTotal: impIfaceIds.size,
+      importedObjectTypesTotal: Object.keys(imp?.objectTypes ?? {}).length,
+      crossOntologyInterfaceExtendsCount,
+      crossOntologyInterfaceImplCount: directOrInheritedLocalImpls.size,
+      crossOntologyInheritanceCount: crossOntologyInterfaceExtendsCount + directOrInheritedLocalImpls.size,
+      crossOntologyLinksTotal: totalLinks,
+      resolvedCrossOntologyLinks,
+      crossOntologyLinkResolutionRate: totalLinks === 0 ? 1 : Number((resolvedCrossOntologyLinks / totalLinks).toFixed(4)),
+    };
+  });
+  const totalCrossLinks = byOntology.reduce((sum, m) => sum + m.crossOntologyLinksTotal, 0);
+  const totalResolvedLinks = byOntology.reduce((sum, m) => sum + m.resolvedCrossOntologyLinks, 0);
+  return {
+    ontologiesTotal: byOntology.length,
+    ontologiesWithImports: byOntology.filter(m => m.importedSptsTotal + m.importedInterfacesTotal + m.importedObjectTypesTotal > 0).length,
+    ontologiesWithCrossLinks: byOntology.filter(m => m.crossOntologyLinksTotal > 0).length,
+    importedSptsTotal: byOntology.reduce((sum, m) => sum + m.importedSptsTotal, 0),
+    importedInterfacesTotal: byOntology.reduce((sum, m) => sum + m.importedInterfacesTotal, 0),
+    importedObjectTypesTotal: byOntology.reduce((sum, m) => sum + m.importedObjectTypesTotal, 0),
+    crossOntologyInheritanceCount: byOntology.reduce((sum, m) => sum + m.crossOntologyInheritanceCount, 0),
+    crossOntologyLinksTotal: totalCrossLinks,
+    resolvedCrossOntologyLinks: totalResolvedLinks,
+    crossOntologyLinkResolutionRate: totalCrossLinks === 0 ? 1 : Number((totalResolvedLinks / totalCrossLinks).toFixed(4)),
+    byOntology,
   };
 }
 

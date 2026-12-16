@@ -43,9 +43,9 @@ function implementsSide(link: LinkModel, ref: Json) {
 }
 
 export function bindMakerLinks(ontology: Json, items: InterfaceDeclaration[],
-  objectTypes: Record<string, ObjectTypeModel>, links: LinkModel[]) {
+  objectTypes: Record<string, ObjectTypeModel>, links: LinkModel[], importedInterfaces: Record<string, Json> = {}) {
   for (const item of items) {
-    const input = ontology.interfaceTypes[item.id].interfaceType.links;
+    const input = (ontology.interfaceTypes?.[item.id] ?? importedInterfaces?.[item.id])?.interfaceType?.links;
     if (input !== undefined) {
       const declared = declarations(item.id, input);
       if (Object.keys(declared).length) item.links = declared;
@@ -63,6 +63,7 @@ export function bindMakerLinks(ontology: Json, items: InterfaceDeclaration[],
     const keys = Object.fromEntries(hierarchy.get(item.id)!.links);
     const byType = new Map<string, Record<string, string[]>>();
     for (const type of item.implementingTypes ?? []) {
+      if (!Object.hasOwn(ontology.objectTypes ?? {}, type)) continue;
       const impl = ontology.objectTypes[type].objectType.implementsInterfaces2
         .find((entry: Json) => entry.interfaceTypeApiName === item.id);
       const bindings = impl.linksV2 === undefined ? {} : impl.linksV2;
@@ -109,7 +110,7 @@ export function bindMakerLinks(ontology: Json, items: InterfaceDeclaration[],
         for (const side of sides) {
           const link = bySource.get(type)!.find(link => link.apiName === side)!;
           if (!accepts.has(link.targetType)) throw new Error(`invalid interface link target ${type}.${name}`);
-          const fk = ontology.linkTypes[link.linkTypeId].linkType.definition.oneToMany;
+          const fk = ontology.linkTypes?.[link.linkTypeId]?.linkType?.definition?.oneToMany;
           if (def.cardinality === 'ONE' && link.cardinality !== 'ONE' && fk?.cardinalityHint !== 'ONE_TO_ONE') {
             throw new Error(`invalid interface link cardinality ${type}.${name}`);
           }

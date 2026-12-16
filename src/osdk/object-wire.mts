@@ -2,7 +2,7 @@ import { wirePrimaryKey, wireProperty } from './wire-values.mts';
 import { createHash } from 'node:crypto';
 import { interfacePropertyMappings, runtimeInterfaceFields, withInterfaceAliases, type InterfaceScope } from './interface-sets.mts';
 import { geoPropertyValue, isGeoProperty } from './geo-filters.mts';
-import type { LinkModel, ObjectTypeModel, OntologyModel } from './model.mts';
+import { resolveObjectType, type LinkModel, type ObjectTypeModel, type OntologyModel } from './model.mts';
 import { linksFrom, objectRid } from './query.mts';
 import type { PrimaryKey, Row } from './store.mts';
 import { timeSeriesMetadataType } from './time-series.mts';
@@ -110,7 +110,8 @@ export function fullMetadata(model: OntologyModel, type: ObjectTypeModel, interf
 }
 
 export function wireObject(model: OntologyModel, typeName: string, row: Row, select: string[] | undefined, excludeRid: boolean): Json {
-  const type = model.objectTypes[typeName];
+  const type = resolveObjectType(model, typeName);
+  if (!type) throw new Error(`Object type ${typeName} not found in model ${model.id}`);
   const pk = row[type.primaryKey] as PrimaryKey;
   const props = select?.length ? select : Object.keys(type.properties).filter(name => type.properties[name].dataType.type !== 'vector');
   const out: Json = { __apiName: typeName, __primaryKey: wirePrimaryKey(model, typeName, pk) };
