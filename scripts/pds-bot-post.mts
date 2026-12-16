@@ -17,7 +17,7 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Enclave } from './pds-signing-broker.mts';
 import { b64url, toLowS } from '../pds/src/keys.mts';
 import { KEY_CUSTODY, PDS_BOT_ACCOUNTS, PDS_ORIGIN, type PdsBotAccount } from '../pds/src/ontology.mts';
@@ -56,7 +56,7 @@ export function postRecord(text: string, createdAt = new Date().toISOString()) {
 /** The account's broker for one write: resolves when the relay says ready. */
 function startBroker(pds: string, bot: PdsBotAccount): Promise<{ stop: () => void }> {
   return new Promise((resolve, reject) => {
-    const p = spawn(process.execPath, [new URL('./pds-signing-broker.mts', import.meta.url).pathname, 'run', '--pds', pds, '--key-ref', bot.keyRef, '--dids', bot.did, '--approve', 'prompt'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    const p = spawn(process.execPath, [fileURLToPath(new URL('./pds-signing-broker.mts', import.meta.url)), 'run', '--pds', pds, '--key-ref', bot.keyRef, '--dids', bot.did, '--approve', 'prompt'], { stdio: ['ignore', 'ignore', 'pipe'] });
     const t = setTimeout(() => { p.kill(); reject(new Error('bot broker did not become ready in 30 s')); }, 30_000);
     createInterface({ input: p.stderr }).on('line', (l) => {
       let e; try { e = JSON.parse(l); } catch { return; }
