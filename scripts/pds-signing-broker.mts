@@ -48,7 +48,7 @@ export function custodyRecord(keyRef: string, pubB64: string) {
 }
 
 /** A long-lived helper process; one request at a time. */
-class Enclave {
+export class Enclave {
   private p: ChildProcessWithoutNullStreams;
   private queue: ((line: string) => void)[] = [];
   constructor() {
@@ -59,6 +59,7 @@ class Enclave {
   private call(req: Record<string, string>): Promise<Record<string, string>> {
     return new Promise((resolve) => { this.queue.push((l) => resolve(JSON.parse(l))); this.p.stdin.write(JSON.stringify(req) + '\n'); });
   }
+  close() { this.p.removeAllListeners('exit'); this.p.kill(); }
   async pub(keyRef: string): Promise<string> { const r = await this.call({ op: 'pub', keyRef }); if (!r.publicKey) throw new Error(r.error); return r.publicKey; }
   async sign(keyRef: string, msg: Uint8Array): Promise<Uint8Array> {
     const r = await this.call({ op: 'sign', keyRef, msg: Buffer.from(msg).toString('base64') });

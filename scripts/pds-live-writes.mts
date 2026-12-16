@@ -6,6 +6,10 @@
 //   node scripts/pds-live-writes.mts enable  --owner-decision <ref> [--repos pds/live-repos.proposed.json]
 //   node scripts/pds-live-writes.mts disable
 //
+// --no-broker: redeploy only (a broker is already running), e.g. after adding a PdsBotAccount.
+// The production broker attests CAR imports for every hosted DID, so it runs with all of them
+// in --dids; each bot account runs its own broker for its key (scripts/pds-bot-post.mts).
+//
 // enable, in order, stopping at the first failure:
 //   1. applies set-pds-live-writes (VALIDATE_AND_EXECUTE) with the owner as actor; INVALID stops;
 //   2. checks the repos file: each account is signed by the production Secure Enclave key
@@ -21,18 +25,27 @@ import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { stripJsonc } from './pds-deploy.mts';
-import { DEFAULT_PDS_TARGET, KEY_CUSTODY, PDS_ORIGIN, applySetPdsLiveWrites } from '../pds/src/ontology.mts';
+import { DEFAULT_PDS_TARGET, KEY_CUSTODY, PDS_BOT_ACCOUNTS, PDS_ORIGIN, applySetPdsLiveWrites } from '../pds/src/ontology.mts';
 import { hostedRepos } from '../pds/src/repo.mts';
 
 const ROOT = new URL('..', import.meta.url);
 const read = (p: string) => JSON.parse(stripJsonc(readFileSync(new URL(p, ROOT), 'utf8')));
 const PROD_KEY = KEY_CUSTODY.find((k) => k.environment === 'production')!;
 
-export function checkRepos(reposJson: string, bytesCfg): string[] {
+export function checkRepos(reposJson: string, bytesCfg, relayCfg?): string[] {
   const problems: string[] = [];
   const { repos, invalid } = hostedRepos({ PDS_REPOS: reposJson });
   if (invalid || !repos.length) return ['repos file is invalid or empty'];
-  for (const r of repos) if (r.signingKey !== PROD_KEY.publicKeyMultibase) problems.push(`${r.did}: signingKey is not the yataverse-pds-prod Secure Enclave key`);
+  for (const r of repos) {
+    const bot = PDS_BOT_ACCOUNTS.find((b) => b.did === r.did);
+    if (bot) {
+      // A bot account (PdsBotAccount): its own Secure Enclave key, pinned in the relay.
+      if (r.handle !== bot.handle || r.signingKey !== bot.publicKeyMultibase) problems.push(`${r.did}: handle or signingKey differs from PdsBotAccount`);
+      if (relayCfg && !String(relayCfg?.vars?.SIGNER_KEYS ?? '').includes(bot.publicKeyMultibase)) problems.push(`${r.did}: relay SIGNER_KEYS does not pin the bot key`);
+    } else if (r.did !== DEFAULT_PDS_TARGET.serviceDid || r.signingKey !== PROD_KEY.publicKeyMultibase) {
+      problems.push(`${r.did}: not the service account with the yataverse-pds-prod Secure Enclave key, and not a PdsBotAccount`);
+    }
+  }
   const pins = String(bytesCfg?.vars?.SERVICE_AUTH_PDS_KEYS ?? '');
   if (!pins.includes(`${DEFAULT_PDS_TARGET.serviceDid}=${PROD_KEY.publicKeyMultibase}`)) problems.push('bytes plane does not pin the production PDS key (worker/wrangler.jsonc SERVICE_AUTH_PDS_KEYS)');
   if (!String(bytesCfg?.vars?.SERVICE_AUTH_PDS ?? '').includes(PDS_ORIGIN)) problems.push('bytes plane SERVICE_AUTH_PDS does not list the PDS');
@@ -79,7 +92,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const reposJson = JSON.stringify(JSON.parse(readFileSync(new URL(reposPath, ROOT), 'utf8')));
     const action = applySetPdsLiveWrites(DEFAULT_PDS_TARGET, { target: DEFAULT_PDS_TARGET.targetId, liveWritesEnabled: true, ownerDecisionRef: decision },
       { mode: cmd === 'plan' ? 'VALIDATE_ONLY' : 'VALIDATE_AND_EXECUTE', actor: { kind: 'owner', id: 'owner' } });
-    const problems = [...action.validation.reasons, ...checkRepos(reposJson, read('worker/wrangler.jsonc'))];
+    const problems = [...action.validation.reasons, ...checkRepos(reposJson, read('worker/wrangler.jsonc'), read('pds-relay/wrangler.jsonc'))];
     console.log(JSON.stringify({ command: cmd, validation: action.validation, edits: action.edits ?? null, repos: JSON.parse(reposJson), problems }, null, 2));
     if (problems.length) process.exit(1);
     if (cmd === 'plan') process.exit(0);
@@ -99,6 +112,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
     console.log(JSON.stringify({ probe: checks }, null, 2));
     if (!checks.every((c) => c.ok)) { console.error('probe failed: run `node scripts/pds-live-writes.mts disable`'); process.exit(1); }
+    if (args.includes('--no-broker')) process.exit(0);
     const dids = JSON.parse(reposJson).map((r) => r.did).join(',');
     spawn(process.execPath, ['scripts/pds-signing-broker.mts', 'run', '--pds', PDS_ORIGIN, '--key-ref', PROD_KEY.keyRef, '--dids', dids, '--approve', 'prompt'], { cwd: ROOT, stdio: 'inherit' });
   } else if (cmd === 'disable') {

@@ -183,4 +183,54 @@ export const KEY_CUSTODY = Object.freeze([
     publicKeyMultibase: 'zDnaeS45epmK2xjARWDXiCNzmv9L41qVmKbxtbH77BgVjVbtr',
     publicKeyFingerprint: 'f6afa45b855a480eedbacb2935e0f6b32027dda3691f2ea8110341d9aa0748b5',
     purpose: 'pds.yataverse.com service key and repo signing key of the accounts the owner adds to PDS_REPOS', environment: 'production', createdAt: '2026-12-16T06:34:00Z' }),
+  Object.freeze({ keyRef: 'itonami-bot-gishi', keystore: 'secure-enclave', host: '21mbp', algorithm: 'ES256 (P-256)',
+    publicKeyMultibase: 'zDnaegNi5mhKAbe3RMSAoKwFTZzktz3bow26RXTSJBtgsSMTf',
+    publicKeyFingerprint: 'c3b76ed1fc3c243dca282439bcd671719ecd737296bc49838f0f4dfb15de1f6d',
+    purpose: 'repo signing key and request key of the Itonami bot account did:web:gishi.pds.yataverse.com', environment: 'production', createdAt: '2026-12-16T11:44:12Z' }),
 ]);
+
+// ---- PdsBotAccount (codex:itonami-aozora-activity-report, owner item 1211) -------------------
+// An Itonami bot's own account on this PDS: did:web:<label>.pds.yataverse.com, handle
+// <label>.pds.yataverse.com, served by this Worker on that one custom domain (west-manifest rule
+// 30 evaluatePdsBotSubdomain; rule 29 hosts it). The account signs its own write requests with its
+// Secure Enclave key (account-key JWT, account-auth.mts); its commits are signed by the same key
+// through the relay. Everything that names bot accounts is derived from this list: the hosted
+// repos (live-repos.proposed.json), the Worker routes, the relay's SIGNER_KEYS and
+// PDS_ACCOUNT_KEY_AUTH_DIDS. Removing an account: drop it here, regenerate, redeploy.
+export const pdsBotAccount = {
+  apiName: 'PdsBotAccount',
+  rid: 'ri.ontology.main.object-type.7d2c1a90-3b5e-4f61-9a8e-2c4b6d8e0f13',
+  displayName: 'PDS Bot Account',
+  pluralDisplayName: 'PDS Bot Accounts',
+  description: 'An Itonami bot account hosted on pds.yataverse.com under its own did:web subdomain. Public key and key reference only.',
+  primaryKeyPropertyApiName: 'did',
+  titlePropertyApiName: 'handle',
+  properties: {
+    did: { type: 'string', displayName: 'DID' },
+    handle: { type: 'string', displayName: 'Handle' },
+    botLabel: { type: 'string', displayName: 'Bot Label (romaji)' },
+    displayName: { type: 'string', displayName: 'Display Name' },
+    keyRef: { type: 'string', displayName: 'Key Reference' },
+    publicKeyMultibase: { type: 'string', displayName: 'Public Key (Multikey)' },
+    publicKeyFingerprint: { type: 'string', displayName: 'Public Key SHA-256' },
+  },
+} as const;
+
+export type PdsBotAccount = { did: string; handle: string; botLabel: string; displayName: string; keyRef: string; publicKeyMultibase: string; publicKeyFingerprint: string };
+
+const botAccount = (label: string, displayName: string, keyRef: string): Readonly<PdsBotAccount> => {
+  const k = KEY_CUSTODY.find((x) => x.keyRef === keyRef)!;
+  const host = `${label}.${PDS_HOSTNAME}`;
+  return Object.freeze({ did: `did:web:${host}`, handle: host, botLabel: label, displayName, keyRef, publicKeyMultibase: k.publicKeyMultibase, publicKeyFingerprint: k.publicKeyFingerprint });
+};
+
+/** 技師 (gishi): the Itonami Software Engineer bot. */
+export const PDS_BOT_ACCOUNTS: readonly Readonly<PdsBotAccount>[] = Object.freeze([
+  botAccount('gishi', '技師 (Itonami Software Engineer)', 'itonami-bot-gishi'),
+]);
+
+/** Hosted-repo entries (PDS_REPOS) for the bot accounts. */
+export const botRepoEntries = () => PDS_BOT_ACCOUNTS.map((b) => ({ did: b.did, handle: b.handle, signingKey: b.publicKeyMultibase }));
+/** Worker custom domains: the PDS host and one per bot. */
+export const pdsRoutePatterns = () => [PDS_HOSTNAME, ...PDS_BOT_ACCOUNTS.map((b) => b.handle)];
+

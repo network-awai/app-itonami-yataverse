@@ -11,6 +11,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { PDS_BOT_ACCOUNTS, pdsRoutePatterns } from '../pds/src/ontology.mts';
 
 const PDS = 'https://pds.yataverse.com';
 const APEX_DID_DOC = 'https://yataverse.com/.well-known/did.json';
@@ -36,7 +37,9 @@ const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' 
 export function configChecks(cfg): Check[] {
   const routes = cfg.routes ?? [];
   return [
-    { name: 'one-approved-custom-domain', ok: routes.length === 1 && routes[0]?.pattern === 'pds.yataverse.com' && routes[0]?.custom_domain === true },
+    // pds.yataverse.com and one custom domain per PdsBotAccount (west-manifest rule 30), nothing else.
+    { name: 'approved-custom-domains', ok: JSON.stringify(routes.map((r) => r?.pattern)) === JSON.stringify(pdsRoutePatterns()) && routes.every((r) => r?.custom_domain === true) },
+    { name: 'account-key-auth-is-bot-accounts', ok: String(cfg.vars?.PDS_ACCOUNT_KEY_AUTH_DIDS ?? '') === PDS_BOT_ACCOUNTS.map((b) => b.did).join(',') },
     { name: 'workers-dev-off', ok: cfg.workers_dev === false },
     { name: 'no-durable-objects', ok: !cfg.durable_objects && !cfg.migrations },
     { name: 'no-r2-kv-d1', ok: !cfg.r2_buckets && !cfg.kv_namespaces && !cfg.d1_databases },
@@ -80,6 +83,19 @@ async function probe(origin = PDS): Promise<Check[]> {
     const b = await r.json();
     return r.ok && b.id === 'did:web:pds.yataverse.com' && b.service?.[0]?.serviceEndpoint === origin && r.headers.get('access-control-allow-origin') === AOZORA_ORIGIN || `HTTP ${r.status}`;
   });
+  for (const b of PDS_BOT_ACCOUNTS) {
+    await add(`bot-did-web:${b.handle}`, async () => {
+      const r = await get(`https://${b.handle}/.well-known/did.json`);
+      const d = await r.json();
+      return r.ok && d.id === b.did && d.alsoKnownAs?.[0] === `at://${b.handle}` && d.verificationMethod?.[0]?.publicKeyMultibase === b.publicKeyMultibase
+        && d.service?.[0]?.serviceEndpoint === origin || `HTTP ${r.status} ${JSON.stringify(d).slice(0, 200)}`;
+    });
+    await add(`bot-handle:${b.handle}`, async () => {
+      const t = await (await fetch(`https://${b.handle}/.well-known/atproto-did`, { redirect: 'error' })).text();
+      const rh = await (await get(`${origin}/xrpc/com.atproto.identity.resolveHandle?handle=${b.handle}`)).json();
+      return t.trim() === b.did && rh.did === b.did || `${t.slice(0, 80)} ${JSON.stringify(rh)}`;
+    });
+  }
   await add('oauth-protected-resource', async () => {
     const b = await (await get(`${origin}/.well-known/oauth-protected-resource`)).json();
     return b.resource === origin && b.authorization_servers?.[0] === origin || JSON.stringify(b);

@@ -210,14 +210,14 @@ test('live-writes enable: only the production Secure Enclave key, pinned in the 
   const read = (p) => JSON.parse(stripJsonc(readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')));
   const proposed = readFileSync(new URL('../pds/live-repos.proposed.json', import.meta.url), 'utf8');
   assert.deepEqual(checkRepos(JSON.stringify(JSON.parse(proposed)), read('worker/wrangler.jsonc')), []);
-  assert.match(checkRepos(JSON.stringify([{ did: DID, handle: HOST, signingKey: softwareBroker().mk }]), read('worker/wrangler.jsonc'))[0], /not the yataverse-pds-prod/);
+  assert.match(checkRepos(JSON.stringify([{ did: DID, handle: HOST, signingKey: softwareBroker().mk }]), read('worker/wrangler.jsonc'))[0], /yataverse-pds-prod/);
   const noFlag = { ...read('worker/wrangler.jsonc'), compatibility_flags: ['nodejs_compat'] };
   assert.match(checkRepos(JSON.stringify(JSON.parse(proposed)), noFlag).join('\n'), /global_fetch_strictly_public/);
   const cfg = liveConfig(read('pds/wrangler.jsonc'), 'item-1177-live', proposed);
   assert.equal(cfg.env, undefined);
   assert.equal(cfg.vars.PDS_LIVE_WRITES, 'on');
   assert.deepEqual(cfg.services.find((s) => s.binding === 'RELAY'), { binding: 'RELAY', service: 'yataverse-pds-relay', entrypoint: 'PdsRelayRpc' });
-  assert.deepEqual(cfg.routes, [{ pattern: 'pds.yataverse.com', custom_domain: true }]);
+  assert.deepEqual(cfg.routes, [{ pattern: 'pds.yataverse.com', custom_domain: true }, { pattern: 'gishi.pds.yataverse.com', custom_domain: true }]);
   // Same-zone subrequests (OAuth client metadata on yataverse.com) must go through the public front door.
   assert.ok(cfg.compatibility_flags.includes('global_fetch_strictly_public'));
   // The rollback target is the newest deployment (wrangler lists oldest first).
