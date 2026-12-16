@@ -1307,7 +1307,7 @@ export type HeadCasCompareAndSetResult =
   | { readonly ok: false; readonly current: HeadCasRecord | null };
 
 export interface AyatoriHeadCasPort {
-  readonly backendId: StorageBackendId | 'b2-conditional-cas' | 'inga-quorum-cas' | 'memory-cas';
+  readonly backendId: StorageBackendId | 'memory-cas';
   readonly capability: HeadCasCapability;
   readonly storageProfile?: StorageBackendProfile;
   get(scopeKey: string): Promise<HeadCasRecord | null>;

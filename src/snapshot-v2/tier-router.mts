@@ -5,13 +5,16 @@
 // and Cloudflare `workerd`.
 //
 // Capability grounding:
-// - Backblaze B2 (`b2-immutable-range`): immutable CARv2 object store with true HTTP Range
-//   reads (`206`), Object Lock (`supportsObjectLock: true`), $0 egress to Cloudflare via
-//   Bandwidth Alliance, $6.95/TB-mo storage, and `supportsConditionalCas: false`
-//   (live B2 S3 returns HTTP 501 `NotImplemented` for `If-None-Match` conditional writes).
-// - Cloudflare R2 (`r2-conditional-cas`): supports `If-None-Match` / conditional CAS for
-//   mutable HeadCAS / lease pointers (`supportsConditionalCas: true`), $15.00/TB-mo current
-//   ($18.50/TB-mo effective Mar 15, 2027), $0 egress.
+// - Backblaze B2 Immutable Range (`b2-immutable-range`): immutable CARv2 object store with
+//   true HTTP Range reads (`206`), Object Lock (`supportsObjectLock: true`), $0 egress to
+//   Cloudflare via Bandwidth Alliance, $6.95/TB-mo storage, and `supportsConditionalCas: false`
+//   (immutable pack role refuses mutable HeadCAS pointer overwrites fail-closed).
+// - Backblaze B2 Conditional HeadCAS (`b2-conditional-cas`): S3-compatible conditional ETag CAS
+//   (`If-None-Match: "*"` on create, `If-Match: <etag>` on update, failing closed on HTTP 501
+//   with `:ayatori.foundry/head-cas-unsupported`) aligned with `app-itonami-yataverse#407` and
+//   the 2026-12-15 Backblaze B2-only policy (zero Cloudflare R2 bindings), $6.95/TB-mo, $0 egress.
+// - Inga Quorum CAS (`inga-quorum-cas`): distributed 2f+1 quorum conditional HeadCAS
+//   (`supportsConditionalCas: true`, $0 egress, zero R2 / zero DO).
 // - L0 Aligned-Segment Edge Cache (`edge-aligned-cache`): Cloudflare Cache API immutable
 //   fixed-size `200 OK` byte segments (`supportsConditionalCas: false`).
 // - L1 LAN CAS (`lan-cas`, e.g. Mac mini LAN CAS) & Local SSD (`local-ssd`): low-latency
@@ -24,7 +27,8 @@ export type StorageBackendId =
   | 'edge-aligned-cache'
   | 'lan-cas'
   | 'b2-immutable-range'
-  | 'r2-conditional-cas'
+  | 'b2-conditional-cas'
+  | 'inga-quorum-cas'
   | 'local-ssd';
 
 export interface StorageBackendProfile {
@@ -72,19 +76,31 @@ export const STORAGE_BACKEND_PROFILES: Readonly<Record<StorageBackendId, Storage
     egressToCloudflareUsdPerGb: 0,
     storageUsdPerTbMonth: 6.95,
     notes:
-      'Observed live B2 S3 returns 501 NotImplemented on If-None-Match conditional writes; strictly for immutable CARv2 packs + Object Lock; $0 egress to Cloudflare via Bandwidth Alliance.',
+      'Strictly for immutable CARv2 packs + Object Lock (refuses mutable HeadCAS writes fail-closed); $0 egress to Cloudflare via Bandwidth Alliance.',
   }),
-  'r2-conditional-cas': Object.freeze({
-    id: 'r2-conditional-cas',
-    label: 'Cloudflare R2 Conditional CAS & Head Store',
+  'b2-conditional-cas': Object.freeze({
+    id: 'b2-conditional-cas',
+    label: 'Backblaze B2 Conditional ETag HeadCAS',
     tierLevel: 2,
+    supportsRangeRead: true,
+    supportsConditionalCas: true,
+    supportsObjectLock: true,
+    egressToCloudflareUsdPerGb: 0,
+    storageUsdPerTbMonth: 6.95,
+    notes:
+      'Backblaze B2 S3-compatible conditional ETag CAS (If-None-Match: "*" / If-Match: <etag>, fail-closed on HTTP 501) per app-itonami-yataverse#407; zero Cloudflare R2 bindings; $0 egress via Bandwidth Alliance.',
+  }),
+  'inga-quorum-cas': Object.freeze({
+    id: 'inga-quorum-cas',
+    label: 'Inga 2f+1 Quorum Conditional HeadCAS',
+    tierLevel: 1,
     supportsRangeRead: true,
     supportsConditionalCas: true,
     supportsObjectLock: false,
     egressToCloudflareUsdPerGb: 0,
-    storageUsdPerTbMonth: 15.0,
+    storageUsdPerTbMonth: 0,
     notes:
-      'Supports S3/R2 conditional If-None-Match / ETag CAS for mutable head pointers and lease updates ($0.015/GB-mo current; $0.0185/GB-mo effective 2027-03-15).',
+      'Distributed 2f+1 quorum conditional HeadCAS for mutable head pointers without cloud R2 or Durable Objects.',
   }),
   'local-ssd': Object.freeze({
     id: 'local-ssd',
@@ -111,15 +127,15 @@ export function getStorageBackendProfile(id: StorageBackendId): StorageBackendPr
  * Fail-closed capability guard for mutable HeadCAS / lease updates.
  *
  * Refuses any backend where `supportsConditionalCas === false` (notably
- * `b2-immutable-range`, which returns HTTP 501 `NotImplemented` on `If-None-Match`,
- * and `edge-aligned-cache`) with `:storage/conditional-cas-unsupported`.
+ * `b2-immutable-range` and `edge-aligned-cache`) with
+ * `:storage/conditional-cas-unsupported`.
  */
 export function assertHeadCasCapable(profile: StorageBackendProfile | StorageBackendId): StorageBackendProfile {
   const resolved = typeof profile === 'string' ? getStorageBackendProfile(profile) : profile;
   if (!resolved.supportsConditionalCas) {
     throw new SnapshotV2Error(
       ':storage/conditional-cas-unsupported',
-      `storage backend "${resolved.id}" does not support conditional CAS (mutable HeadCAS / lease updates require r2-conditional-cas, lan-cas, or local-ssd)`,
+      `storage backend "${resolved.id}" does not support conditional CAS (mutable HeadCAS / lease updates require b2-conditional-cas, inga-quorum-cas, lan-cas, or local-ssd)`,
     );
   }
   return resolved;
@@ -138,7 +154,7 @@ export function selectOptimalBackend(role: StorageOperationRole): StorageBackend
     case 'immutable-pack-origin':
       return STORAGE_BACKEND_PROFILES['b2-immutable-range'];
     case 'mutable-head-cas':
-      return assertHeadCasCapable(STORAGE_BACKEND_PROFILES['r2-conditional-cas']);
+      return assertHeadCasCapable(STORAGE_BACKEND_PROFILES['b2-conditional-cas']);
     case 'edge-segment-cache':
       return STORAGE_BACKEND_PROFILES['edge-aligned-cache'];
     case 'lan-warm-cache':
