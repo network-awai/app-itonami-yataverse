@@ -40,6 +40,7 @@ export interface ProbeOptions {
   now?: number;
   /** Start of the whole probe: the deadline covers every volume together. */
   startedAt?: number;
+  volumeDeadlineAt?: number;
 }
 
 export interface DiskRow { device: string; model: string | null; serial: string | null; transport: string | null; sizeBytes: number; removable: boolean | null; solidState: boolean | null; internal: boolean | null }
@@ -256,6 +257,8 @@ function allocated(st: fs.Stats): number {
 
 export function walkVolume(mount: { mountPoint: string; displayRoot: string; fsType: string }, opts: ProbeOptions, otherMounts: Set<string>, openFiles: Map<string, number>): VolumeScan {
   const t0 = Date.now(), now = opts.now ?? Date.now();
+  /** This volume's share: what is left of the probe's deadline, split over the volumes still to walk. */
+  const deadlineAt = opts.volumeDeadlineAt ?? (opts.startedAt ?? t0) + opts.deadlineMs;
   const safeName = (opts.host + '_' + mount.mountPoint).replace(/[^A-Za-z0-9._-]+/g, '_');
   const cacheFile = opts.cacheDir ? path.join(opts.cacheDir, `${safeName}.json.gz`) : null;
   const cache = loadCache(cacheFile);
@@ -286,7 +289,7 @@ export function walkVolume(mount: { mountPoint: string; displayRoot: string; fsT
     const isPrivRoot = !priv && isPrivatePath(disp);
     const inPriv = priv || isPrivRoot;
     const tot: Totals = { bytes: allocated(st), apparent: st.size, files: 0, dirs: 0, newest: st.mtimeMs, denied: 0 };
-    if (Date.now() - (opts.startedAt ?? t0) > opts.deadlineMs) { stats.truncated = true; return tot; }
+    if (Date.now() > deadlineAt) { stats.truncated = true; return tot; }
     const cached = !inPriv ? cache.dirs.get(disp) : undefined;
     const old = cached && (!full || (cached.t ?? 0) >= fullStartedAt) ? cached : undefined;
     let own: CacheEntry;
@@ -421,7 +424,9 @@ export function runProbe(opts: ProbeOptions): ProbeResult {
       continue;
     }
     const others = new Set([...allMountPoints].filter((p) => p !== m.mountPoint));
-    volumes.push(walkVolume(m, opts, others, openFiles));
+    const left = inv.mounts.filter((x) => x.walked && !volumes.some((v) => v.mountPoint === x.mountPoint)).length;
+    const end = opts.startedAt! + opts.deadlineMs;
+    volumes.push(walkVolume(m, { ...opts, volumeDeadlineAt: Date.now() + Math.max(0, end - Date.now()) / Math.max(1, left) }, others, openFiles));
   }
   return { schema: PROBE_SCHEMA, host: opts.host, platform: process.platform, scannedAt: new Date(opts.now ?? Date.now()).toISOString(), ...inv, volumes, errors };
 }

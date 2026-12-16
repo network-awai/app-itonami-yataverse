@@ -602,6 +602,7 @@ export function defaultCasDir(): string {
 function plain(v: unknown): unknown {
   if (v instanceof Map) return Object.fromEntries([...v].map(([k, x]) => [k, plain(x)]));
   if (Array.isArray(v)) return v.map(plain);
+  if (typeof v === 'bigint') return Number(v);
   return v;
 }
 
