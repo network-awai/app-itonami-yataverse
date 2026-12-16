@@ -14,7 +14,9 @@
   "name": "yataverse-pds",
   "main": "src/index.mts",
   "compatibility_date": "2026-11-01",
-  "compatibility_flags": ["nodejs_compat"],
+  // yataverse.com/oauth/client-metadata.json is on this zone: without global_fetch_strictly_public the
+  // OAuth client-metadata subrequest skips the yataverse.com Worker and every PAR fails (HTTP 404).
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": false,
   "routes": [
     { "pattern": "pds.yataverse.com", "custom_domain": true }
