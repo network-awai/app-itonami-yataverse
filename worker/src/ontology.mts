@@ -52,6 +52,12 @@ import {
 } from '../../src/ontology-viewer.mts';
 import { DENY_INVALID_ERROR } from './read-deny.mts';
 import { FOUNDRY_ONTOLOGIES_PATH, handleFoundryOntology } from './foundry-ontology.mts';
+import { WORKBENCH_CSS, WORKBENCH_HTML, WORKBENCH_JS } from '../../web/generated/workbench-assets.generated.mts';
+import {
+  applyReadOnlyCorsHeaders,
+  handleReadOnlyCorsPreflight,
+  isAllowedBrowserOrigin,
+} from '../../src/osdk/cors.mts';
 
 export const ONTOLOGY_PREFIX = '/ontology/v1/';
 export const MAX_OP_BODY_BYTES = 256 * 1024;
@@ -157,6 +163,8 @@ const VIEWER_SCRIPT_SHA256 = crypto.createHash('sha256').update(VIEWER_CLIENT_SC
 const BASE_CSP = "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; style-src 'unsafe-inline'; img-src 'self' data:;";
 export const HOME_CSP = `${BASE_CSP} script-src 'none';`;
 export const VIEWER_CSP = `${BASE_CSP} script-src 'sha256-${VIEWER_SCRIPT_SHA256}'; connect-src 'self';`;
+export const WORKBENCH_CSP =
+  "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://yataverse.com;";
 export const SVG_CSP = "default-src 'none'; base-uri 'none'; frame-ancestors 'none';";
 
 const jsonRes = (status, body, extra = {}) =>
@@ -179,6 +187,10 @@ export function isOntologyRoute(pathname) {
     || pathname === '/ontology'
     || pathname === '/ontology/'
     || pathname === '/ontology/viewer'
+    || pathname === '/ontology/workbench'
+    || pathname === '/ontology/workbench/'
+    || pathname === '/ontology/workbench/app.js'
+    || pathname === '/ontology/workbench/app.css'
     || pathname === '/ontology/graph'
     || pathname === '/ontology/sql'
     || pathname === '/ontology/sparql'
@@ -413,12 +425,48 @@ async function handleDirectQuery(request, operation, storeCtx) {
   }
 }
 
+function ontologyReadOnlyCorsMethods(pathname) {
+  if (
+    pathname === '/ontology/sql'
+    || pathname === '/ontology/sparql'
+    || /^\/ontology\/v1\/ops\/[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(pathname)
+  ) {
+    return 'POST';
+  }
+  if (
+    pathname === '/ontology/graph'
+    || pathname === '/ontology/v1/schema'
+    || /^\/ontology\/v1\/inspect\/[A-Za-z0-9]+$/.test(pathname)
+  ) {
+    return 'GET, HEAD';
+  }
+  return null;
+}
+
 export async function handleOntology(request, url, storeCtx) {
   // Fail-closed on malformed READ_DENY_CIDS across EVERY ontology route (including seeded/schema).
   if (storeCtx.readDenyInvalid) {
     return failRes(503, DENY_INVALID_ERROR, null, storeCtx.denyHeaders);
   }
 
+  const pathname = url.pathname;
+  const corsMethods = ontologyReadOnlyCorsMethods(pathname);
+  const origin = request.headers.get('origin');
+  if (corsMethods !== null) {
+    if (request.method === 'OPTIONS') {
+      return handleReadOnlyCorsPreflight(request, corsMethods, storeCtx.foundryBrowserOrigin);
+    }
+    if (origin !== null && !isAllowedBrowserOrigin(origin, storeCtx.foundryBrowserOrigin)) {
+      return failRes(403, 'origin-not-allowed', 'Origin is not in the Yataverse CORS allowlist', { vary: 'Origin' });
+    }
+  }
+  const response = await handleOntologyInner(request, url, storeCtx);
+  return (corsMethods !== null && origin !== null)
+    ? applyReadOnlyCorsHeaders(response, origin)
+    : response;
+}
+
+async function handleOntologyInner(request, url, storeCtx) {
   const pathname = url.pathname;
   const head = request.method === 'HEAD';
 
@@ -468,6 +516,7 @@ export async function handleOntology(request, url, storeCtx) {
           defaultBasisCid: seeded.basisCid,
           routes: {
             viewer: '/ontology/viewer',
+            workbench: '/ontology/workbench',
             graph: '/ontology/graph',
             sql: '/ontology/sql',
             sparql: '/ontology/sparql',
@@ -518,6 +567,48 @@ export async function handleOntology(request, url, storeCtx) {
       });
       return viewerResponse(rendered, format, snapshot, head, !isSeededDefault);
     } catch (e) { return errorToResponse(e); }
+  }
+
+  // 2b. GET /ontology/workbench (+ app.js / app.css static assets)
+  if (pathname === '/ontology/workbench' || pathname === '/ontology/workbench/') {
+    if (request.method !== 'GET' && !head) {
+      return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    }
+    return new Response(head ? null : WORKBENCH_HTML, {
+      status: 200,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'x-content-type-options': 'nosniff',
+        'content-security-policy': WORKBENCH_CSP,
+        'cache-control': 'public, max-age=300',
+      },
+    });
+  }
+  if (pathname === '/ontology/workbench/app.js') {
+    if (request.method !== 'GET' && !head) {
+      return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    }
+    return new Response(head ? null : WORKBENCH_JS, {
+      status: 200,
+      headers: {
+        'content-type': 'application/javascript; charset=utf-8',
+        'x-content-type-options': 'nosniff',
+        'cache-control': 'public, max-age=300',
+      },
+    });
+  }
+  if (pathname === '/ontology/workbench/app.css') {
+    if (request.method !== 'GET' && !head) {
+      return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    }
+    return new Response(head ? null : WORKBENCH_CSS, {
+      status: 200,
+      headers: {
+        'content-type': 'text/css; charset=utf-8',
+        'x-content-type-options': 'nosniff',
+        'cache-control': 'public, max-age=300',
+      },
+    });
   }
 
   // 3. GET /ontology/graph

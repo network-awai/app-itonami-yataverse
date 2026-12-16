@@ -1,0 +1,3646 @@
+{
+  "ontology": {
+    "objectTypes": {
+      "KirokuDanmen": {
+        "objectType": {
+          "displayMetadata": {
+            "description": "Verified Yataverse ontology snapshot or snapshot/v2 pack record.",
+            "displayName": "Kiroku Danmen",
+            "icon": {
+              "type": "blueprint",
+              "blueprint": {
+                "locator": "cube",
+                "color": "#2D72D2"
+              }
+            },
+            "pluralDisplayName": "Kiroku Danmen",
+            "visibility": "NORMAL"
+          },
+          "primaryKeys": [
+            "danmenId"
+          ],
+          "propertyTypes": {
+            "danmenId": {
+              "apiName": "danmenId",
+              "displayMetadata": {
+                "displayName": "DanmenId",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "basisCid": {
+              "apiName": "basisCid",
+              "displayMetadata": {
+                "displayName": "BasisCid",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "hyodai": {
+              "apiName": "hyodai",
+              "displayMetadata": {
+                "displayName": "Hyodai",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "sobaKind": {
+              "apiName": "sobaKind",
+              "displayMetadata": {
+                "displayName": "SobaKind",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "jijitsuSu": {
+              "apiName": "jijitsuSu",
+              "displayMetadata": {
+                "displayName": "JijitsuSu",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "integer",
+                "integer": {}
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "quadSu": {
+              "apiName": "quadSu",
+              "displayMetadata": {
+                "displayName": "QuadSu",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "integer",
+                "integer": {}
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "kakoShoyusha": {
+              "apiName": "kakoShoyusha",
+              "displayMetadata": {
+                "displayName": "KakoShoyusha",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "hokankoStatus": {
+              "apiName": "hokankoStatus",
+              "displayMetadata": {
+                "displayName": "HokankoStatus",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "shomeiKensho": {
+              "apiName": "shomeiKensho",
+              "displayMetadata": {
+                "displayName": "ShomeiKensho",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "boolean",
+                "boolean": {}
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "torokuJikoku": {
+              "apiName": "torokuJikoku",
+              "displayMetadata": {
+                "displayName": "TorokuJikoku",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "timestamp",
+                "timestamp": {}
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            }
+          },
+          "titlePropertyTypeRid": "hyodai",
+          "apiName": "KirokuDanmen",
+          "status": {
+            "type": "active",
+            "active": {}
+          },
+          "redacted": false,
+          "implementsInterfaces2": [],
+          "allImplementsInterfaces": {}
+        },
+        "datasources": [
+          {
+            "datasourceName": "KirokuDanmen",
+            "datasource": {
+              "type": "datasetV2",
+              "datasetV2": {
+                "datasetRid": "KirokuDanmen",
+                "propertyMapping": {
+                  "danmenId": {
+                    "type": "column",
+                    "column": "danmenId"
+                  },
+                  "basisCid": {
+                    "type": "column",
+                    "column": "basisCid"
+                  },
+                  "hyodai": {
+                    "type": "column",
+                    "column": "hyodai"
+                  },
+                  "sobaKind": {
+                    "type": "column",
+                    "column": "sobaKind"
+                  },
+                  "jijitsuSu": {
+                    "type": "column",
+                    "column": "jijitsuSu"
+                  },
+                  "quadSu": {
+                    "type": "column",
+                    "column": "quadSu"
+                  },
+                  "kakoShoyusha": {
+                    "type": "column",
+                    "column": "kakoShoyusha"
+                  },
+                  "hokankoStatus": {
+                    "type": "column",
+                    "column": "hokankoStatus"
+                  },
+                  "shomeiKensho": {
+                    "type": "column",
+                    "column": "shomeiKensho"
+                  },
+                  "torokuJikoku": {
+                    "type": "column",
+                    "column": "torokuJikoku"
+                  }
+                }
+              }
+            },
+            "editsConfiguration": {
+              "onlyAllowPrivilegedEdits": false
+            },
+            "redacted": false
+          }
+        ],
+        "entityMetadata": {
+          "arePatchesEnabled": false,
+          "aliases": []
+        },
+        "propertySecurityGroupPackagingVersion": {
+          "type": "v2",
+          "v2": {}
+        }
+      },
+      "KirokuShomei": {
+        "objectType": {
+          "displayMetadata": {
+            "description": "Ed25519 storage receipt linked to a KirokuDanmen snapshot.",
+            "displayName": "Kiroku Shomei",
+            "icon": {
+              "type": "blueprint",
+              "blueprint": {
+                "locator": "cube",
+                "color": "#2D72D2"
+              }
+            },
+            "pluralDisplayName": "Kiroku Shomei",
+            "visibility": "NORMAL"
+          },
+          "primaryKeys": [
+            "shomeiId"
+          ],
+          "propertyTypes": {
+            "shomeiId": {
+              "apiName": "shomeiId",
+              "displayMetadata": {
+                "displayName": "ShomeiId",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "danmenId": {
+              "apiName": "danmenId",
+              "displayMetadata": {
+                "displayName": "DanmenId",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "receiptCid": {
+              "apiName": "receiptCid",
+              "displayMetadata": {
+                "displayName": "ReceiptCid",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "kagiEpoch": {
+              "apiName": "kagiEpoch",
+              "displayMetadata": {
+                "displayName": "KagiEpoch",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "integer",
+                "integer": {}
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "shomeiSha": {
+              "apiName": "shomeiSha",
+              "displayMetadata": {
+                "displayName": "ShomeiSha",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "kenshoKekka": {
+              "apiName": "kenshoKekka",
+              "displayMetadata": {
+                "displayName": "KenshoKekka",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "hakkoJikoku": {
+              "apiName": "hakkoJikoku",
+              "displayMetadata": {
+                "displayName": "HakkoJikoku",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "timestamp",
+                "timestamp": {}
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            }
+          },
+          "titlePropertyTypeRid": "receiptCid",
+          "apiName": "KirokuShomei",
+          "status": {
+            "type": "active",
+            "active": {}
+          },
+          "redacted": false,
+          "implementsInterfaces2": [],
+          "allImplementsInterfaces": {}
+        },
+        "datasources": [
+          {
+            "datasourceName": "KirokuShomei",
+            "datasource": {
+              "type": "datasetV2",
+              "datasetV2": {
+                "datasetRid": "KirokuShomei",
+                "propertyMapping": {
+                  "shomeiId": {
+                    "type": "column",
+                    "column": "shomeiId"
+                  },
+                  "danmenId": {
+                    "type": "column",
+                    "column": "danmenId"
+                  },
+                  "receiptCid": {
+                    "type": "column",
+                    "column": "receiptCid"
+                  },
+                  "kagiEpoch": {
+                    "type": "column",
+                    "column": "kagiEpoch"
+                  },
+                  "shomeiSha": {
+                    "type": "column",
+                    "column": "shomeiSha"
+                  },
+                  "kenshoKekka": {
+                    "type": "column",
+                    "column": "kenshoKekka"
+                  },
+                  "hakkoJikoku": {
+                    "type": "column",
+                    "column": "hakkoJikoku"
+                  }
+                }
+              }
+            },
+            "editsConfiguration": {
+              "onlyAllowPrivilegedEdits": false
+            },
+            "redacted": false
+          }
+        ],
+        "entityMetadata": {
+          "arePatchesEnabled": false,
+          "aliases": []
+        },
+        "propertySecurityGroupPackagingVersion": {
+          "type": "v2",
+          "v2": {}
+        }
+      },
+      "KensakuBun": {
+        "objectType": {
+          "displayMetadata": {
+            "description": "Saved read-only Yataverse Ontology SQL query specification.",
+            "displayName": "Kensaku Bun",
+            "icon": {
+              "type": "blueprint",
+              "blueprint": {
+                "locator": "cube",
+                "color": "#2D72D2"
+              }
+            },
+            "pluralDisplayName": "Kensaku Bun",
+            "visibility": "NORMAL"
+          },
+          "primaryKeys": [
+            "bunId"
+          ],
+          "propertyTypes": {
+            "bunId": {
+              "apiName": "bunId",
+              "displayMetadata": {
+                "displayName": "BunId",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "danmenId": {
+              "apiName": "danmenId",
+              "displayMetadata": {
+                "displayName": "DanmenId",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "hyodai": {
+              "apiName": "hyodai",
+              "displayMetadata": {
+                "displayName": "Hyodai",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "sqlBun": {
+              "apiName": "sqlBun",
+              "displayMetadata": {
+                "displayName": "SqlBun",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "keiroKind": {
+              "apiName": "keiroKind",
+              "displayMetadata": {
+                "displayName": "KeiroKind",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "saigoGyoSu": {
+              "apiName": "saigoGyoSu",
+              "displayMetadata": {
+                "displayName": "SaigoGyoSu",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "integer",
+                "integer": {}
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "jikkoJikoku": {
+              "apiName": "jikkoJikoku",
+              "displayMetadata": {
+                "displayName": "JikkoJikoku",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "timestamp",
+                "timestamp": {}
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            }
+          },
+          "titlePropertyTypeRid": "hyodai",
+          "apiName": "KensakuBun",
+          "status": {
+            "type": "active",
+            "active": {}
+          },
+          "redacted": false,
+          "implementsInterfaces2": [],
+          "allImplementsInterfaces": {}
+        },
+        "datasources": [
+          {
+            "datasourceName": "KensakuBun",
+            "datasource": {
+              "type": "datasetV2",
+              "datasetV2": {
+                "datasetRid": "KensakuBun",
+                "propertyMapping": {
+                  "bunId": {
+                    "type": "column",
+                    "column": "bunId"
+                  },
+                  "danmenId": {
+                    "type": "column",
+                    "column": "danmenId"
+                  },
+                  "hyodai": {
+                    "type": "column",
+                    "column": "hyodai"
+                  },
+                  "sqlBun": {
+                    "type": "column",
+                    "column": "sqlBun"
+                  },
+                  "keiroKind": {
+                    "type": "column",
+                    "column": "keiroKind"
+                  },
+                  "saigoGyoSu": {
+                    "type": "column",
+                    "column": "saigoGyoSu"
+                  },
+                  "jikkoJikoku": {
+                    "type": "column",
+                    "column": "jikkoJikoku"
+                  }
+                }
+              }
+            },
+            "editsConfiguration": {
+              "onlyAllowPrivilegedEdits": false
+            },
+            "redacted": false
+          }
+        ],
+        "entityMetadata": {
+          "arePatchesEnabled": false,
+          "aliases": []
+        },
+        "propertySecurityGroupPackagingVersion": {
+          "type": "v2",
+          "v2": {}
+        }
+      },
+      "HozenKisei": {
+        "objectType": {
+          "displayMetadata": {
+            "description": "Retention and read-deny guard policy attached to a KirokuDanmen.",
+            "displayName": "Hozen Kisei",
+            "icon": {
+              "type": "blueprint",
+              "blueprint": {
+                "locator": "cube",
+                "color": "#2D72D2"
+              }
+            },
+            "pluralDisplayName": "Hozen Kisei",
+            "visibility": "NORMAL"
+          },
+          "primaryKeys": [
+            "kiseiId"
+          ],
+          "propertyTypes": {
+            "kiseiId": {
+              "apiName": "kiseiId",
+              "displayMetadata": {
+                "displayName": "KiseiId",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "danmenId": {
+              "apiName": "danmenId",
+              "displayMetadata": {
+                "displayName": "DanmenId",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "kiseiKind": {
+              "apiName": "kiseiKind",
+              "displayMetadata": {
+                "displayName": "KiseiKind",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "kanryoJikoku": {
+              "apiName": "kanryoJikoku",
+              "displayMetadata": {
+                "displayName": "KanryoJikoku",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "timestamp",
+                "timestamp": {}
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "kagiMode": {
+              "apiName": "kagiMode",
+              "displayMetadata": {
+                "displayName": "KagiMode",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "kokaStatus": {
+              "apiName": "kokaStatus",
+              "displayMetadata": {
+                "displayName": "KokaStatus",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            }
+          },
+          "titlePropertyTypeRid": "kiseiKind",
+          "apiName": "HozenKisei",
+          "status": {
+            "type": "active",
+            "active": {}
+          },
+          "redacted": false,
+          "implementsInterfaces2": [],
+          "allImplementsInterfaces": {}
+        },
+        "datasources": [
+          {
+            "datasourceName": "HozenKisei",
+            "datasource": {
+              "type": "datasetV2",
+              "datasetV2": {
+                "datasetRid": "HozenKisei",
+                "propertyMapping": {
+                  "kiseiId": {
+                    "type": "column",
+                    "column": "kiseiId"
+                  },
+                  "danmenId": {
+                    "type": "column",
+                    "column": "danmenId"
+                  },
+                  "kiseiKind": {
+                    "type": "column",
+                    "column": "kiseiKind"
+                  },
+                  "kanryoJikoku": {
+                    "type": "column",
+                    "column": "kanryoJikoku"
+                  },
+                  "kagiMode": {
+                    "type": "column",
+                    "column": "kagiMode"
+                  },
+                  "kokaStatus": {
+                    "type": "column",
+                    "column": "kokaStatus"
+                  }
+                }
+              }
+            },
+            "editsConfiguration": {
+              "onlyAllowPrivilegedEdits": false
+            },
+            "redacted": false
+          }
+        ],
+        "entityMetadata": {
+          "arePatchesEnabled": false,
+          "aliases": []
+        },
+        "propertySecurityGroupPackagingVersion": {
+          "type": "v2",
+          "v2": {}
+        }
+      },
+      "KakuninHoshin": {
+        "objectType": {
+          "displayMetadata": {
+            "description": "Deterministic fail-closed confirmation policy evaluation ledger entry.",
+            "displayName": "Kakunin Hoshin",
+            "icon": {
+              "type": "blueprint",
+              "blueprint": {
+                "locator": "cube",
+                "color": "#2D72D2"
+              }
+            },
+            "pluralDisplayName": "Kakunin Hoshin",
+            "visibility": "NORMAL"
+          },
+          "primaryKeys": [
+            "hoshinId"
+          ],
+          "propertyTypes": {
+            "hoshinId": {
+              "apiName": "hoshinId",
+              "displayMetadata": {
+                "displayName": "HoshinId",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "sosaApiName": {
+              "apiName": "sosaApiName",
+              "displayMetadata": {
+                "displayName": "SosaApiName",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "kakuninTier": {
+              "apiName": "kakuninTier",
+              "displayMetadata": {
+                "displayName": "KakuninTier",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "kagyakuSei": {
+              "apiName": "kagyakuSei",
+              "displayMetadata": {
+                "displayName": "KagyakuSei",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "boolean",
+                "boolean": {}
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "eikyoHani": {
+              "apiName": "eikyoHani",
+              "displayMetadata": {
+                "displayName": "EikyoHani",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "gaibuSoshin": {
+              "apiName": "gaibuSoshin",
+              "displayMetadata": {
+                "displayName": "GaibuSoshin",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "boolean",
+                "boolean": {}
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "kojinJoho": {
+              "apiName": "kojinJoho",
+              "displayMetadata": {
+                "displayName": "KojinJoho",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "boolean",
+                "boolean": {}
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "handanRiyu": {
+              "apiName": "handanRiyu",
+              "displayMetadata": {
+                "displayName": "HandanRiyu",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            }
+          },
+          "titlePropertyTypeRid": "sosaApiName",
+          "apiName": "KakuninHoshin",
+          "status": {
+            "type": "active",
+            "active": {}
+          },
+          "redacted": false,
+          "implementsInterfaces2": [],
+          "allImplementsInterfaces": {}
+        },
+        "datasources": [
+          {
+            "datasourceName": "KakuninHoshin",
+            "datasource": {
+              "type": "datasetV2",
+              "datasetV2": {
+                "datasetRid": "KakuninHoshin",
+                "propertyMapping": {
+                  "hoshinId": {
+                    "type": "column",
+                    "column": "hoshinId"
+                  },
+                  "sosaApiName": {
+                    "type": "column",
+                    "column": "sosaApiName"
+                  },
+                  "kakuninTier": {
+                    "type": "column",
+                    "column": "kakuninTier"
+                  },
+                  "kagyakuSei": {
+                    "type": "column",
+                    "column": "kagyakuSei"
+                  },
+                  "eikyoHani": {
+                    "type": "column",
+                    "column": "eikyoHani"
+                  },
+                  "gaibuSoshin": {
+                    "type": "column",
+                    "column": "gaibuSoshin"
+                  },
+                  "kojinJoho": {
+                    "type": "column",
+                    "column": "kojinJoho"
+                  },
+                  "handanRiyu": {
+                    "type": "column",
+                    "column": "handanRiyu"
+                  }
+                }
+              }
+            },
+            "editsConfiguration": {
+              "onlyAllowPrivilegedEdits": false
+            },
+            "redacted": false
+          }
+        ],
+        "entityMetadata": {
+          "arePatchesEnabled": false,
+          "aliases": []
+        },
+        "propertySecurityGroupPackagingVersion": {
+          "type": "v2",
+          "v2": {}
+        }
+      }
+    },
+    "sharedPropertyTypes": {},
+    "interfaceTypes": {},
+    "linkTypes": {
+      "danmen-shomei": {
+        "linkType": {
+          "definition": {
+            "type": "oneToMany",
+            "oneToMany": {
+              "cardinalityHint": "ONE_TO_MANY",
+              "manyToOneLinkMetadata": {
+                "apiName": "danmen",
+                "displayMetadata": {
+                  "displayName": "Danmen",
+                  "pluralDisplayName": "Danmens",
+                  "visibility": "NORMAL",
+                  "groupDisplayName": ""
+                },
+                "typeClasses": []
+              },
+              "objectTypeRidManySide": "KirokuShomei",
+              "objectTypeRidOneSide": "KirokuDanmen",
+              "oneToManyLinkMetadata": {
+                "apiName": "shomeiIchiran",
+                "displayMetadata": {
+                  "displayName": "ShomeiIchiran",
+                  "pluralDisplayName": "ShomeiIchirans",
+                  "visibility": "NORMAL",
+                  "groupDisplayName": ""
+                },
+                "typeClasses": []
+              },
+              "oneSidePrimaryKeyToManySidePropertyMapping": [
+                {
+                  "from": {
+                    "apiName": "danmenId",
+                    "object": "KirokuDanmen"
+                  },
+                  "to": {
+                    "apiName": "danmenId",
+                    "object": "KirokuShomei"
+                  }
+                }
+              ]
+            }
+          },
+          "id": "danmen-shomei",
+          "status": {
+            "type": "active",
+            "active": {}
+          },
+          "redacted": false
+        },
+        "datasources": [],
+        "entityMetadata": {
+          "arePatchesEnabled": false
+        }
+      },
+      "danmen-kensaku": {
+        "linkType": {
+          "definition": {
+            "type": "oneToMany",
+            "oneToMany": {
+              "cardinalityHint": "ONE_TO_MANY",
+              "manyToOneLinkMetadata": {
+                "apiName": "danmen",
+                "displayMetadata": {
+                  "displayName": "Danmen",
+                  "pluralDisplayName": "Danmens",
+                  "visibility": "NORMAL",
+                  "groupDisplayName": ""
+                },
+                "typeClasses": []
+              },
+              "objectTypeRidManySide": "KensakuBun",
+              "objectTypeRidOneSide": "KirokuDanmen",
+              "oneToManyLinkMetadata": {
+                "apiName": "kensakuIchiran",
+                "displayMetadata": {
+                  "displayName": "KensakuIchiran",
+                  "pluralDisplayName": "KensakuIchirans",
+                  "visibility": "NORMAL",
+                  "groupDisplayName": ""
+                },
+                "typeClasses": []
+              },
+              "oneSidePrimaryKeyToManySidePropertyMapping": [
+                {
+                  "from": {
+                    "apiName": "danmenId",
+                    "object": "KirokuDanmen"
+                  },
+                  "to": {
+                    "apiName": "danmenId",
+                    "object": "KensakuBun"
+                  }
+                }
+              ]
+            }
+          },
+          "id": "danmen-kensaku",
+          "status": {
+            "type": "active",
+            "active": {}
+          },
+          "redacted": false
+        },
+        "datasources": [],
+        "entityMetadata": {
+          "arePatchesEnabled": false
+        }
+      },
+      "danmen-kisei": {
+        "linkType": {
+          "definition": {
+            "type": "oneToMany",
+            "oneToMany": {
+              "cardinalityHint": "ONE_TO_MANY",
+              "manyToOneLinkMetadata": {
+                "apiName": "danmen",
+                "displayMetadata": {
+                  "displayName": "Danmen",
+                  "pluralDisplayName": "Danmens",
+                  "visibility": "NORMAL",
+                  "groupDisplayName": ""
+                },
+                "typeClasses": []
+              },
+              "objectTypeRidManySide": "HozenKisei",
+              "objectTypeRidOneSide": "KirokuDanmen",
+              "oneToManyLinkMetadata": {
+                "apiName": "kiseiIchiran",
+                "displayMetadata": {
+                  "displayName": "KiseiIchiran",
+                  "pluralDisplayName": "KiseiIchirans",
+                  "visibility": "NORMAL",
+                  "groupDisplayName": ""
+                },
+                "typeClasses": []
+              },
+              "oneSidePrimaryKeyToManySidePropertyMapping": [
+                {
+                  "from": {
+                    "apiName": "danmenId",
+                    "object": "KirokuDanmen"
+                  },
+                  "to": {
+                    "apiName": "danmenId",
+                    "object": "HozenKisei"
+                  }
+                }
+              ]
+            }
+          },
+          "id": "danmen-kisei",
+          "status": {
+            "type": "active",
+            "active": {}
+          },
+          "redacted": false
+        },
+        "datasources": [],
+        "entityMetadata": {
+          "arePatchesEnabled": false
+        }
+      }
+    },
+    "actionTypes": {
+      "toroku-kiroku-danmen": {
+        "actionType": {
+          "actionTypeLogic": {
+            "logic": {
+              "rules": [
+                {
+                  "type": "addObjectRule",
+                  "addObjectRule": {
+                    "objectTypeId": "KirokuDanmen",
+                    "propertyValues": {
+                      "danmenId": {
+                        "type": "parameterId",
+                        "parameterId": "danmenId"
+                      },
+                      "basisCid": {
+                        "type": "parameterId",
+                        "parameterId": "basisCid"
+                      },
+                      "hyodai": {
+                        "type": "parameterId",
+                        "parameterId": "hyodai"
+                      },
+                      "sobaKind": {
+                        "type": "parameterId",
+                        "parameterId": "sobaKind"
+                      },
+                      "jijitsuSu": {
+                        "type": "parameterId",
+                        "parameterId": "jijitsuSu"
+                      },
+                      "quadSu": {
+                        "type": "parameterId",
+                        "parameterId": "quadSu"
+                      },
+                      "kakoShoyusha": {
+                        "type": "parameterId",
+                        "parameterId": "kakoShoyusha"
+                      },
+                      "hokankoStatus": {
+                        "type": "parameterId",
+                        "parameterId": "hokankoStatus"
+                      },
+                      "shomeiKensho": {
+                        "type": "parameterId",
+                        "parameterId": "shomeiKensho"
+                      },
+                      "torokuJikoku": {
+                        "type": "parameterId",
+                        "parameterId": "torokuJikoku"
+                      }
+                    },
+                    "structFieldValues": {}
+                  }
+                }
+              ]
+            },
+            "validation": {
+              "actionTypeLevelValidation": {
+                "rules": {
+                  "0": {
+                    "condition": {
+                      "type": "true",
+                      "true": {}
+                    },
+                    "displayMetadata": {
+                      "failureMessage": "",
+                      "typeClasses": []
+                    }
+                  }
+                }
+              },
+              "parameterValidations": {
+                "danmenId": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "basisCid": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "hyodai": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "sobaKind": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "oneOf",
+                        "oneOf": {
+                          "type": "oneOf",
+                          "oneOf": {
+                            "labelledValues": [
+                              {
+                                "label": "snapshot-v1",
+                                "value": {
+                                  "type": "string",
+                                  "string": "snapshot-v1"
+                                }
+                              },
+                              {
+                                "label": "snapshot-v2",
+                                "value": {
+                                  "type": "string",
+                                  "string": "snapshot-v2"
+                                }
+                              },
+                              {
+                                "label": "foundry-v2",
+                                "value": {
+                                  "type": "string",
+                                  "string": "foundry-v2"
+                                }
+                              }
+                            ],
+                            "otherValueAllowed": {
+                              "allowed": false
+                            }
+                          }
+                        }
+                      },
+                      "required": {
+                        "type": "required",
+                        "required": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "jijitsuSu": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "numericInput",
+                        "numericInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "range",
+                        "range": {
+                          "type": "range",
+                          "range": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "quadSu": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "numericInput",
+                        "numericInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "range",
+                        "range": {
+                          "type": "range",
+                          "range": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "kakoShoyusha": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "hokankoStatus": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "oneOf",
+                        "oneOf": {
+                          "type": "oneOf",
+                          "oneOf": {
+                            "labelledValues": [
+                              {
+                                "label": "verified",
+                                "value": {
+                                  "type": "string",
+                                  "string": "verified"
+                                }
+                              },
+                              {
+                                "label": "pinned",
+                                "value": {
+                                  "type": "string",
+                                  "string": "pinned"
+                                }
+                              },
+                              {
+                                "label": "archived",
+                                "value": {
+                                  "type": "string",
+                                  "string": "archived"
+                                }
+                              },
+                              {
+                                "label": "denied",
+                                "value": {
+                                  "type": "string",
+                                  "string": "denied"
+                                }
+                              }
+                            ],
+                            "otherValueAllowed": {
+                              "allowed": false
+                            }
+                          }
+                        }
+                      },
+                      "required": {
+                        "type": "required",
+                        "required": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "shomeiKensho": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "checkbox",
+                        "checkbox": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "boolean",
+                        "boolean": {
+                          "type": "boolean",
+                          "boolean": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "torokuJikoku": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "dateTimePicker",
+                        "dateTimePicker": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "datetime",
+                        "datetime": {
+                          "type": "datetime",
+                          "datetime": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                }
+              },
+              "sectionValidations": {}
+            }
+          },
+          "metadata": {
+            "apiName": "toroku-kiroku-danmen",
+            "displayMetadata": {
+              "configuration": {
+                "defaultLayout": "FORM",
+                "displayAndFormat": {
+                  "table": {
+                    "columnWidthByParameterRid": {},
+                    "enableFileImport": true,
+                    "fitHorizontally": false,
+                    "frozenColumnCount": 0,
+                    "rowHeightInLines": 1
+                  }
+                },
+                "enableLayoutUserSwitch": false
+              },
+              "description": "Register a verified snapshot or snapshot/v2 pack in the KirokuDanmen ledger.",
+              "displayName": "Toroku Kiroku Danmen",
+              "icon": {
+                "type": "blueprint",
+                "blueprint": {
+                  "locator": "edit",
+                  "color": "#000000"
+                }
+              },
+              "successMessage": [],
+              "typeClasses": [],
+              "applyingMessage": []
+            },
+            "parameterOrdering": [
+              "sobaKind",
+              "hokankoStatus",
+              "danmenId",
+              "basisCid",
+              "hyodai",
+              "jijitsuSu",
+              "quadSu",
+              "kakoShoyusha",
+              "shomeiKensho",
+              "torokuJikoku"
+            ],
+            "formContentOrdering": [],
+            "parameters": {
+              "danmenId": {
+                "id": "danmenId",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "DanmenId",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "basisCid": {
+                "id": "basisCid",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "BasisCid",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "hyodai": {
+                "id": "hyodai",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "Hyodai",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "sobaKind": {
+                "id": "sobaKind",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "SobaKind",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "jijitsuSu": {
+                "id": "jijitsuSu",
+                "type": {
+                  "type": "integer",
+                  "integer": {}
+                },
+                "displayMetadata": {
+                  "displayName": "JijitsuSu",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "quadSu": {
+                "id": "quadSu",
+                "type": {
+                  "type": "integer",
+                  "integer": {}
+                },
+                "displayMetadata": {
+                  "displayName": "QuadSu",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "kakoShoyusha": {
+                "id": "kakoShoyusha",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "KakoShoyusha",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "hokankoStatus": {
+                "id": "hokankoStatus",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "HokankoStatus",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "shomeiKensho": {
+                "id": "shomeiKensho",
+                "type": {
+                  "type": "boolean",
+                  "boolean": {}
+                },
+                "displayMetadata": {
+                  "displayName": "ShomeiKensho",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "torokuJikoku": {
+                "id": "torokuJikoku",
+                "type": {
+                  "type": "timestamp",
+                  "timestamp": {}
+                },
+                "displayMetadata": {
+                  "displayName": "TorokuJikoku",
+                  "description": "",
+                  "typeClasses": []
+                }
+              }
+            },
+            "sections": {},
+            "status": {
+              "type": "active",
+              "active": {}
+            },
+            "entities": {
+              "affectedInterfaceTypes": [],
+              "affectedObjectTypes": [
+                "KirokuDanmen"
+              ],
+              "affectedLinkTypes": [],
+              "typeGroups": []
+            }
+          }
+        }
+      },
+      "toroku-kensaku-bun": {
+        "actionType": {
+          "actionTypeLogic": {
+            "logic": {
+              "rules": [
+                {
+                  "type": "addObjectRule",
+                  "addObjectRule": {
+                    "objectTypeId": "KensakuBun",
+                    "propertyValues": {
+                      "bunId": {
+                        "type": "parameterId",
+                        "parameterId": "bunId"
+                      },
+                      "danmenId": {
+                        "type": "parameterId",
+                        "parameterId": "danmenId"
+                      },
+                      "hyodai": {
+                        "type": "parameterId",
+                        "parameterId": "hyodai"
+                      },
+                      "sqlBun": {
+                        "type": "parameterId",
+                        "parameterId": "sqlBun"
+                      },
+                      "keiroKind": {
+                        "type": "parameterId",
+                        "parameterId": "keiroKind"
+                      },
+                      "saigoGyoSu": {
+                        "type": "parameterId",
+                        "parameterId": "saigoGyoSu"
+                      },
+                      "jikkoJikoku": {
+                        "type": "parameterId",
+                        "parameterId": "jikkoJikoku"
+                      }
+                    },
+                    "structFieldValues": {}
+                  }
+                }
+              ]
+            },
+            "validation": {
+              "actionTypeLevelValidation": {
+                "rules": {
+                  "0": {
+                    "condition": {
+                      "type": "true",
+                      "true": {}
+                    },
+                    "displayMetadata": {
+                      "failureMessage": "",
+                      "typeClasses": []
+                    }
+                  }
+                }
+              },
+              "parameterValidations": {
+                "bunId": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "danmenId": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "hyodai": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "sqlBun": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "keiroKind": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "oneOf",
+                        "oneOf": {
+                          "type": "oneOf",
+                          "oneOf": {
+                            "labelledValues": [
+                              {
+                                "label": "executeOntology",
+                                "value": {
+                                  "type": "string",
+                                  "string": "executeOntology"
+                                }
+                              },
+                              {
+                                "label": "ontologySql",
+                                "value": {
+                                  "type": "string",
+                                  "string": "ontologySql"
+                                }
+                              },
+                              {
+                                "label": "snapshotV2Sql",
+                                "value": {
+                                  "type": "string",
+                                  "string": "snapshotV2Sql"
+                                }
+                              }
+                            ],
+                            "otherValueAllowed": {
+                              "allowed": false
+                            }
+                          }
+                        }
+                      },
+                      "required": {
+                        "type": "required",
+                        "required": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "saigoGyoSu": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "numericInput",
+                        "numericInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "range",
+                        "range": {
+                          "type": "range",
+                          "range": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "jikkoJikoku": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "dateTimePicker",
+                        "dateTimePicker": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "datetime",
+                        "datetime": {
+                          "type": "datetime",
+                          "datetime": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                }
+              },
+              "sectionValidations": {}
+            }
+          },
+          "metadata": {
+            "apiName": "toroku-kensaku-bun",
+            "displayMetadata": {
+              "configuration": {
+                "defaultLayout": "FORM",
+                "displayAndFormat": {
+                  "table": {
+                    "columnWidthByParameterRid": {},
+                    "enableFileImport": true,
+                    "fitHorizontally": false,
+                    "frozenColumnCount": 0,
+                    "rowHeightInLines": 1
+                  }
+                },
+                "enableLayoutUserSwitch": false
+              },
+              "description": "Save a read-only allowlisted Yataverse Ontology SQL query to KensakuBun.",
+              "displayName": "Toroku Kensaku Bun",
+              "icon": {
+                "type": "blueprint",
+                "blueprint": {
+                  "locator": "edit",
+                  "color": "#000000"
+                }
+              },
+              "successMessage": [],
+              "typeClasses": [],
+              "applyingMessage": []
+            },
+            "parameterOrdering": [
+              "keiroKind",
+              "bunId",
+              "danmenId",
+              "hyodai",
+              "sqlBun",
+              "saigoGyoSu",
+              "jikkoJikoku"
+            ],
+            "formContentOrdering": [],
+            "parameters": {
+              "bunId": {
+                "id": "bunId",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "BunId",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "danmenId": {
+                "id": "danmenId",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "DanmenId",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "hyodai": {
+                "id": "hyodai",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "Hyodai",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "sqlBun": {
+                "id": "sqlBun",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "SqlBun",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "keiroKind": {
+                "id": "keiroKind",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "KeiroKind",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "saigoGyoSu": {
+                "id": "saigoGyoSu",
+                "type": {
+                  "type": "integer",
+                  "integer": {}
+                },
+                "displayMetadata": {
+                  "displayName": "SaigoGyoSu",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "jikkoJikoku": {
+                "id": "jikkoJikoku",
+                "type": {
+                  "type": "timestamp",
+                  "timestamp": {}
+                },
+                "displayMetadata": {
+                  "displayName": "JikkoJikoku",
+                  "description": "",
+                  "typeClasses": []
+                }
+              }
+            },
+            "sections": {},
+            "status": {
+              "type": "active",
+              "active": {}
+            },
+            "entities": {
+              "affectedInterfaceTypes": [],
+              "affectedObjectTypes": [
+                "KensakuBun"
+              ],
+              "affectedLinkTypes": [],
+              "typeGroups": []
+            }
+          }
+        }
+      },
+      "koushin-hozen-kisei": {
+        "actionType": {
+          "actionTypeLogic": {
+            "logic": {
+              "rules": [
+                {
+                  "type": "modifyObjectRule",
+                  "modifyObjectRule": {
+                    "objectToModify": "objectToModifyParameter",
+                    "propertyValues": {
+                      "danmenId": {
+                        "type": "parameterId",
+                        "parameterId": "danmenId"
+                      },
+                      "kiseiKind": {
+                        "type": "parameterId",
+                        "parameterId": "kiseiKind"
+                      },
+                      "kanryoJikoku": {
+                        "type": "parameterId",
+                        "parameterId": "kanryoJikoku"
+                      },
+                      "kagiMode": {
+                        "type": "parameterId",
+                        "parameterId": "kagiMode"
+                      },
+                      "kokaStatus": {
+                        "type": "parameterId",
+                        "parameterId": "kokaStatus"
+                      }
+                    },
+                    "structFieldValues": {}
+                  }
+                }
+              ]
+            },
+            "validation": {
+              "actionTypeLevelValidation": {
+                "rules": {
+                  "0": {
+                    "condition": {
+                      "type": "true",
+                      "true": {}
+                    },
+                    "displayMetadata": {
+                      "failureMessage": "",
+                      "typeClasses": []
+                    }
+                  }
+                }
+              },
+              "parameterValidations": {
+                "objectToModifyParameter": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "dropdown",
+                        "dropdown": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "objectQuery",
+                        "objectQuery": {
+                          "type": "objectQuery",
+                          "objectQuery": {}
+                        }
+                      },
+                      "required": {
+                        "type": "required",
+                        "required": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "danmenId": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      },
+                      "prefill": {
+                        "type": "objectParameterPropertyValue",
+                        "objectParameterPropertyValue": {
+                          "parameterId": "objectToModifyParameter",
+                          "propertyTypeId": "danmenId"
+                        }
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "kiseiKind": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      },
+                      "prefill": {
+                        "type": "objectParameterPropertyValue",
+                        "objectParameterPropertyValue": {
+                          "parameterId": "objectToModifyParameter",
+                          "propertyTypeId": "kiseiKind"
+                        }
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "kanryoJikoku": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "dateTimePicker",
+                        "dateTimePicker": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      },
+                      "prefill": {
+                        "type": "objectParameterPropertyValue",
+                        "objectParameterPropertyValue": {
+                          "parameterId": "objectToModifyParameter",
+                          "propertyTypeId": "kanryoJikoku"
+                        }
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "datetime",
+                        "datetime": {
+                          "type": "datetime",
+                          "datetime": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "kagiMode": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      },
+                      "prefill": {
+                        "type": "objectParameterPropertyValue",
+                        "objectParameterPropertyValue": {
+                          "parameterId": "objectToModifyParameter",
+                          "propertyTypeId": "kagiMode"
+                        }
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "kokaStatus": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      },
+                      "prefill": {
+                        "type": "objectParameterPropertyValue",
+                        "objectParameterPropertyValue": {
+                          "parameterId": "objectToModifyParameter",
+                          "propertyTypeId": "kokaStatus"
+                        }
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "oneOf",
+                        "oneOf": {
+                          "type": "oneOf",
+                          "oneOf": {
+                            "labelledValues": [
+                              {
+                                "label": "active",
+                                "value": {
+                                  "type": "string",
+                                  "string": "active"
+                                }
+                              },
+                              {
+                                "label": "expiring",
+                                "value": {
+                                  "type": "string",
+                                  "string": "expiring"
+                                }
+                              },
+                              {
+                                "label": "revoked",
+                                "value": {
+                                  "type": "string",
+                                  "string": "revoked"
+                                }
+                              }
+                            ],
+                            "otherValueAllowed": {
+                              "allowed": false
+                            }
+                          }
+                        }
+                      },
+                      "required": {
+                        "type": "required",
+                        "required": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                }
+              },
+              "sectionValidations": {}
+            }
+          },
+          "metadata": {
+            "apiName": "koushin-hozen-kisei",
+            "displayMetadata": {
+              "configuration": {
+                "defaultLayout": "FORM",
+                "displayAndFormat": {
+                  "table": {
+                    "columnWidthByParameterRid": {},
+                    "enableFileImport": true,
+                    "fitHorizontally": false,
+                    "frozenColumnCount": 0,
+                    "rowHeightInLines": 1
+                  }
+                },
+                "enableLayoutUserSwitch": false
+              },
+              "description": "Update the lifecycle status or mode on an existing HozenKisei policy record.",
+              "displayName": "Koushin Hozen Kisei",
+              "icon": {
+                "type": "blueprint",
+                "blueprint": {
+                  "locator": "edit",
+                  "color": "#000000"
+                }
+              },
+              "successMessage": [],
+              "typeClasses": [],
+              "applyingMessage": []
+            },
+            "parameterOrdering": [
+              "objectToModifyParameter",
+              "kokaStatus",
+              "danmenId",
+              "kiseiKind",
+              "kanryoJikoku",
+              "kagiMode"
+            ],
+            "formContentOrdering": [],
+            "parameters": {
+              "objectToModifyParameter": {
+                "id": "objectToModifyParameter",
+                "type": {
+                  "type": "objectReference",
+                  "objectReference": {
+                    "objectTypeId": "HozenKisei"
+                  }
+                },
+                "displayMetadata": {
+                  "displayName": "Modify object",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "danmenId": {
+                "id": "danmenId",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "DanmenId",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "kiseiKind": {
+                "id": "kiseiKind",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "KiseiKind",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "kanryoJikoku": {
+                "id": "kanryoJikoku",
+                "type": {
+                  "type": "timestamp",
+                  "timestamp": {}
+                },
+                "displayMetadata": {
+                  "displayName": "KanryoJikoku",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "kagiMode": {
+                "id": "kagiMode",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "KagiMode",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "kokaStatus": {
+                "id": "kokaStatus",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "KokaStatus",
+                  "description": "",
+                  "typeClasses": []
+                }
+              }
+            },
+            "sections": {},
+            "status": {
+              "type": "active",
+              "active": {}
+            },
+            "entities": {
+              "affectedInterfaceTypes": [],
+              "affectedObjectTypes": [
+                "HozenKisei"
+              ],
+              "affectedLinkTypes": [],
+              "typeGroups": []
+            }
+          }
+        }
+      },
+      "kakunin-hoshin-kiroku": {
+        "actionType": {
+          "actionTypeLogic": {
+            "logic": {
+              "rules": [
+                {
+                  "type": "addObjectRule",
+                  "addObjectRule": {
+                    "objectTypeId": "KakuninHoshin",
+                    "propertyValues": {
+                      "hoshinId": {
+                        "type": "parameterId",
+                        "parameterId": "hoshinId"
+                      },
+                      "sosaApiName": {
+                        "type": "parameterId",
+                        "parameterId": "sosaApiName"
+                      },
+                      "kakuninTier": {
+                        "type": "parameterId",
+                        "parameterId": "kakuninTier"
+                      },
+                      "kagyakuSei": {
+                        "type": "parameterId",
+                        "parameterId": "kagyakuSei"
+                      },
+                      "eikyoHani": {
+                        "type": "parameterId",
+                        "parameterId": "eikyoHani"
+                      },
+                      "gaibuSoshin": {
+                        "type": "parameterId",
+                        "parameterId": "gaibuSoshin"
+                      },
+                      "kojinJoho": {
+                        "type": "parameterId",
+                        "parameterId": "kojinJoho"
+                      },
+                      "handanRiyu": {
+                        "type": "parameterId",
+                        "parameterId": "handanRiyu"
+                      }
+                    },
+                    "structFieldValues": {}
+                  }
+                }
+              ]
+            },
+            "validation": {
+              "actionTypeLevelValidation": {
+                "rules": {
+                  "0": {
+                    "condition": {
+                      "type": "true",
+                      "true": {}
+                    },
+                    "displayMetadata": {
+                      "failureMessage": "",
+                      "typeClasses": []
+                    }
+                  }
+                }
+              },
+              "parameterValidations": {
+                "hoshinId": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "sosaApiName": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "kakuninTier": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "oneOf",
+                        "oneOf": {
+                          "type": "oneOf",
+                          "oneOf": {
+                            "labelledValues": [
+                              {
+                                "label": "1-click",
+                                "value": {
+                                  "type": "string",
+                                  "string": "1-click"
+                                }
+                              },
+                              {
+                                "label": "modal",
+                                "value": {
+                                  "type": "string",
+                                  "string": "modal"
+                                }
+                              },
+                              {
+                                "label": "host-confirm",
+                                "value": {
+                                  "type": "string",
+                                  "string": "host-confirm"
+                                }
+                              },
+                              {
+                                "label": "blocked",
+                                "value": {
+                                  "type": "string",
+                                  "string": "blocked"
+                                }
+                              }
+                            ],
+                            "otherValueAllowed": {
+                              "allowed": false
+                            }
+                          }
+                        }
+                      },
+                      "required": {
+                        "type": "required",
+                        "required": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "kagyakuSei": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "checkbox",
+                        "checkbox": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "boolean",
+                        "boolean": {
+                          "type": "boolean",
+                          "boolean": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "eikyoHani": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "gaibuSoshin": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "checkbox",
+                        "checkbox": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "boolean",
+                        "boolean": {
+                          "type": "boolean",
+                          "boolean": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "kojinJoho": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "checkbox",
+                        "checkbox": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "boolean",
+                        "boolean": {
+                          "type": "boolean",
+                          "boolean": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "handanRiyu": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                }
+              },
+              "sectionValidations": {}
+            }
+          },
+          "metadata": {
+            "apiName": "kakunin-hoshin-kiroku",
+            "displayMetadata": {
+              "configuration": {
+                "defaultLayout": "FORM",
+                "displayAndFormat": {
+                  "table": {
+                    "columnWidthByParameterRid": {},
+                    "enableFileImport": true,
+                    "fitHorizontally": false,
+                    "frozenColumnCount": 0,
+                    "rowHeightInLines": 1
+                  }
+                },
+                "enableLayoutUserSwitch": false
+              },
+              "description": "Record an evaluated deterministic ConfirmationPolicy decision.",
+              "displayName": "Kakunin Hoshin Kiroku",
+              "icon": {
+                "type": "blueprint",
+                "blueprint": {
+                  "locator": "edit",
+                  "color": "#000000"
+                }
+              },
+              "successMessage": [],
+              "typeClasses": [],
+              "applyingMessage": []
+            },
+            "parameterOrdering": [
+              "kakuninTier",
+              "hoshinId",
+              "sosaApiName",
+              "kagyakuSei",
+              "eikyoHani",
+              "gaibuSoshin",
+              "kojinJoho",
+              "handanRiyu"
+            ],
+            "formContentOrdering": [],
+            "parameters": {
+              "hoshinId": {
+                "id": "hoshinId",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "HoshinId",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "sosaApiName": {
+                "id": "sosaApiName",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "SosaApiName",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "kakuninTier": {
+                "id": "kakuninTier",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "KakuninTier",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "kagyakuSei": {
+                "id": "kagyakuSei",
+                "type": {
+                  "type": "boolean",
+                  "boolean": {}
+                },
+                "displayMetadata": {
+                  "displayName": "KagyakuSei",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "eikyoHani": {
+                "id": "eikyoHani",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "EikyoHani",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "gaibuSoshin": {
+                "id": "gaibuSoshin",
+                "type": {
+                  "type": "boolean",
+                  "boolean": {}
+                },
+                "displayMetadata": {
+                  "displayName": "GaibuSoshin",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "kojinJoho": {
+                "id": "kojinJoho",
+                "type": {
+                  "type": "boolean",
+                  "boolean": {}
+                },
+                "displayMetadata": {
+                  "displayName": "KojinJoho",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "handanRiyu": {
+                "id": "handanRiyu",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "HandanRiyu",
+                  "description": "",
+                  "typeClasses": []
+                }
+              }
+            },
+            "sections": {},
+            "status": {
+              "type": "active",
+              "active": {}
+            },
+            "entities": {
+              "affectedInterfaceTypes": [],
+              "affectedObjectTypes": [
+                "KakuninHoshin"
+              ],
+              "affectedLinkTypes": [],
+              "typeGroups": []
+            }
+          }
+        }
+      }
+    },
+    "blockPermissionInformation": {
+      "actionTypes": {},
+      "objectTypes": {},
+      "linkTypes": {},
+      "interfaceTypes": {},
+      "sharedPropertyTypes": {}
+    }
+  },
+  "importedOntology": {
+    "objectTypes": {},
+    "sharedPropertyTypes": {},
+    "interfaceTypes": {},
+    "linkTypes": {},
+    "actionTypes": {},
+    "blockPermissionInformation": {
+      "actionTypes": {},
+      "objectTypes": {},
+      "linkTypes": {},
+      "interfaceTypes": {},
+      "sharedPropertyTypes": {}
+    }
+  },
+  "valueTypes": {
+    "valueTypes": []
+  },
+  "importedValueTypes": {
+    "valueTypes": []
+  }
+}

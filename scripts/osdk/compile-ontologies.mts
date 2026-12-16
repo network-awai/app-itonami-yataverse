@@ -166,6 +166,14 @@ const LOCAL_SOURCES = [
     description: 'Test-only ontology with closed allowedValues (oneOf) action parameters',
     out: path.join(root, 'test/osdk/fixtures/oneof-probe.model.json'),
   },
+  {
+    id: 'yataverse-plane',
+    label: 'ontology/yataverse-plane',
+    path: path.join(root, 'ontology/yataverse-plane/ontology.mts'),
+    displayName: 'Yataverse Plane Ontology',
+    description: 'Canonical Yataverse snapshot, receipt, Ontology SQL workbench query, retention policy, and confirmation policy ontology',
+    out: path.join(root, 'ontology/yataverse-plane/yataverse-model.json'),
+  },
 ];
 
 const allSources: Array<(typeof SOURCES)[number] & { out?: string }> = [...SOURCES, ...LOCAL_SOURCES];
