@@ -62,6 +62,11 @@ and no credentials.
 
 ## Deploy and rollback
 
+`node scripts/pds-deploy.mts gate` must pass before a deploy (merged main, clean tree, one
+custom domain, no DO/R2/KV/D1, writes off, tests), and `node scripts/pds-deploy.mts probe`
+after it.
+
+
 - `yataverse-pds`: `cd pds && CLOUDFLARE_ACCOUNT_ID=<cloud-kotoba> npx wrangler deploy --var SOURCE_COMMIT:<main>`.
   Adds the custom domain `pds.yataverse.com` (owner approved). Rollback:
   `wrangler rollback <version> --name yataverse-pds`; removal: `wrangler delete --name yataverse-pds`.

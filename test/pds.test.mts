@@ -8,6 +8,8 @@ import { handle } from '../pds/src/index.mts';
 import { DEFAULT_PDS_TARGET, applySetPdsLiveWrites, deployedTarget, liveWriteGate } from '../pds/src/ontology.mts';
 import { lexJson } from '../pds/src/repo.mts';
 import worker from '../worker/src/index.mts';
+import { readFileSync } from 'node:fs';
+import { configChecks, stripJsonc } from '../scripts/pds-deploy.mts';
 
 const DID = 'did:plc:abcdefghijklmnopqrstuvwx';
 const enc = new TextEncoder();
@@ -236,4 +238,11 @@ test('yataverse.com did.json names the PDS and answers Aozora CORS', async () =>
   assert.equal(none.service, undefined);
   const notHttps = await (await worker.fetch(new Request('https://yataverse.com/.well-known/did.json'), { ATPROTO_PDS_ENDPOINT: 'http://pds.yataverse.com' }, {} as any)).json();
   assert.equal(notHttps.service, undefined);
+});
+
+test('deploy gate: pds/wrangler.jsonc has one custom domain, no DO/R2/KV/D1, writes off', () => {
+  const cfg = JSON.parse(stripJsonc(readFileSync(new URL('../pds/wrangler.jsonc', import.meta.url), 'utf8')));
+  for (const c of configChecks(cfg)) assert.ok(c.ok, c.name);
+  assert.ok(!configChecks({ ...cfg, migrations: [{ tag: 'v1' }] }).every((c) => c.ok));
+  assert.ok(!configChecks({ ...cfg, vars: { ...cfg.vars, PDS_LIVE_WRITES: 'on' } }).every((c) => c.ok));
 });
