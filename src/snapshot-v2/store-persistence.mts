@@ -15,6 +15,7 @@ import {
   CidLink,
   ExactF64,
   SnapshotV2Error,
+  bytesToHex,
   encodeCanonicalDagCbor,
   encodeRawBlock,
   encodeUtf8,
@@ -157,8 +158,40 @@ interface BranchState {
 const OBJECT_EXISTS_ATTR = ':osdk/exists';
 const LINK_ATTR_PREFIX = ':osdk/link:';
 
+function canonicalJsonStringify(val: unknown): string {
+  if (val === null) return 'null';
+  if (val === undefined) return 'undefined';
+  const t = typeof val;
+  if (t === 'boolean' || t === 'string') return JSON.stringify(val);
+  if (t === 'number') return Number.isFinite(val) ? JSON.stringify(val) : JSON.stringify(String(val));
+  if (t === 'bigint') {
+    const asNum = Number(val);
+    if (Number.isSafeInteger(asNum) && BigInt(asNum) === val) {
+      return JSON.stringify(asNum);
+    }
+    return JSON.stringify(`bigint:${val.toString()}`);
+  }
+  if (val instanceof ExactF64) return canonicalJsonStringify(val.toNumber());
+  if (val instanceof CidLink) return `{"$cid":${JSON.stringify(val.cid)}}`;
+  if (val instanceof Uint8Array) return `{"$bytes":${JSON.stringify(bytesToHex(val))}}`;
+  if (Array.isArray(val)) {
+    return `[${val.map((item) => canonicalJsonStringify(item)).join(',')}]`;
+  }
+  if (t === 'object') {
+    const entries = Object.entries(val as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => compareLexUtf8(a, b));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJsonStringify(v)}`).join(',')}}`;
+  }
+  return JSON.stringify(String(val));
+}
+
+function canonicalDatomValueKey(val: unknown): string {
+  return canonicalJsonStringify(hydrateWireValueToJs(val));
+}
+
 function pkStringKey(pk: StorePrimaryKey): string {
-  return JSON.stringify(pk);
+  return canonicalJsonStringify(pk);
 }
 
 function entityKey(objectType: string, pk: StorePrimaryKey): string {
@@ -302,7 +335,8 @@ function extractPrimaryKey(model: OntologyModel, typeName: string, rawPk: unknow
 function hydrateWireValueToJs(val: unknown): unknown {
   if (val instanceof ExactF64) return val.toNumber();
   if (typeof val === 'bigint') {
-    return Number.isSafeInteger(Number(val)) ? Number(val) : val.toString();
+    const asNum = Number(val);
+    return Number.isSafeInteger(asNum) && BigInt(asNum) === val ? asNum : val.toString();
   }
   if (Array.isArray(val)) return val.map(hydrateWireValueToJs);
   if (val && typeof val === 'object' && !(val instanceof Uint8Array) && !(val instanceof CidLink)) {
@@ -387,7 +421,7 @@ function stateToSnapshotV2Records(
       eidByEntityKey.set(ek, eid);
       eidByEntityKey.set(`#eid:${eid.toString()}`, eid);
 
-      const rowJsonBytes = encodeUtf8(JSON.stringify(row));
+      const rowJsonBytes = encodeUtf8(canonicalJsonStringify(row));
       const { cid: rowCid } = encodeRawBlock(rowJsonBytes);
       const rawTitle = row[typeDef.titleProperty] ?? row.name ?? pk;
       const rawByteSize = row.byteSize ?? row.size ?? BigInt(rowJsonBytes.length);
@@ -536,22 +570,22 @@ function diffStateToCommitDatoms(
         if (isMany) {
           const prevArr = Array.isArray(prevVal) ? prevVal : [];
           const nextArr = Array.isArray(nextVal) ? nextVal : [];
-          const prevKeys = new Set(prevArr.map((x) => JSON.stringify(x)));
-          const nextKeys = new Set(nextArr.map((x) => JSON.stringify(x)));
+          const prevKeys = new Set(prevArr.map((x) => canonicalJsonStringify(x)));
+          const nextKeys = new Set(nextArr.map((x) => canonicalJsonStringify(x)));
           for (const item of prevArr) {
-            if (!nextKeys.has(JSON.stringify(item))) {
+            if (!nextKeys.has(canonicalJsonStringify(item))) {
               datoms.push({ e: ek, a: propName, v: item, cardinality: ':many', added: false });
             }
           }
           for (const item of nextArr) {
-            if (!prevKeys.has(JSON.stringify(item))) {
+            if (!prevKeys.has(canonicalJsonStringify(item))) {
               datoms.push({ e: ek, a: propName, v: item, cardinality: ':many', added: true });
             }
           }
         } else {
           if (nextVal === undefined && prevVal !== undefined) {
             datoms.push({ e: ek, a: propName, v: prevVal, cardinality: ':one', added: false });
-          } else if (nextVal !== undefined && JSON.stringify(prevVal) !== JSON.stringify(nextVal)) {
+          } else if (nextVal !== undefined && canonicalJsonStringify(prevVal) !== canonicalJsonStringify(nextVal)) {
             datoms.push({ e: ek, a: propName, v: nextVal, cardinality: ':one', added: true });
           }
         }
@@ -751,7 +785,7 @@ export class SnapshotV2OntologyStore {
         if (d.cardinality === ':one') {
           oneState.set(`${d.e}\0${d.a}`, d);
         } else {
-          const valKey = JSON.stringify(d.v);
+          const valKey = canonicalDatomValueKey(d.v);
           manyState.set(`${d.e}\0${d.a}\0${valKey}`, d);
         }
       }

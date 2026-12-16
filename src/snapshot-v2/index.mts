@@ -25,3 +25,4 @@ export * from './foundry-object-set-adapter.mts';
 export * from './native-bridge-client.mts';
 export * from './tier-router.mts';
 export * from './pack-compactor.mts';
+export * from './b2-edge-compactor.mts';

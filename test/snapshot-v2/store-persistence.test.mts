@@ -346,3 +346,104 @@ test('SnapshotV2OntologyStore: lossless legacy objects.json import/export & atom
     rmSync(tempDir, { recursive: true, force: true });
   }
 });
+
+test('SnapshotV2OntologyStore: cold disk reload & checkout roundtrip for BigInt :many links and I64 PKs (AWAI-4482 regression)', () => {
+  const projected = projectOacToSnapshotV2(OAC_STORE_MODULE);
+  const store = new SnapshotV2OntologyStore(projected.ontologyModel, {
+    lossDeclarations: projected.lossDeclarations,
+  });
+
+  // Commit 1: add I64-keyed Service objects + :many link datoms (encoded as CBOR integers -> decoded as BigInt on reload)
+  const c1 = store.commit([
+    {
+      type: 'addObject',
+      objectType: 'Service',
+      row: { eid: 1, name: 'edge-gateway', byteSize: 2048, tags: ['edge', 'b2'], active: true },
+    },
+    {
+      type: 'addObject',
+      objectType: 'Service',
+      row: { eid: 2, name: 'compactor', byteSize: 4096, tags: ['core'], active: true },
+    },
+    {
+      type: 'addObject',
+      objectType: 'Service',
+      row: { eid: 3, name: 'ledger', byteSize: 8192, tags: ['audit'], active: true },
+    },
+    {
+      type: 'addLink',
+      linkType: 'calls',
+      sourceType: 'Service',
+      sourcePrimaryKey: 1,
+      targetType: 'Service',
+      targetPrimaryKey: 2,
+    },
+    {
+      type: 'addLink',
+      linkType: 'calls',
+      sourceType: 'Service',
+      sourcePrimaryKey: 2,
+      targetType: 'Service',
+      targetPrimaryKey: 3,
+    },
+  ]);
+
+  // Commit 2: add another link and verify both commits survive DAG-CBOR BigInt replay on cold disk reload
+  const c2 = store.commit([
+    {
+      type: 'addLink',
+      linkType: 'calls',
+      sourceType: 'Service',
+      sourcePrimaryKey: 1,
+      targetType: 'Service',
+      targetPrimaryKey: 3,
+    },
+  ]);
+
+  const tempDir = mkdtempSync(path.join(tmpdir(), 'yataverse-snapv2-bigint-links-'));
+  try {
+    saveSnapshotV2StoreToDir(store, tempDir);
+
+    // Cold reload triggers reconstructStateAtCommit() on CBOR-decoded BigInt link datoms (:many)
+    const reloaded = loadSnapshotV2StoreFromDir(projected.ontologyModel, tempDir);
+    assert.equal(reloaded.links('calls').length, 3);
+    assert.deepEqual(
+      reloaded
+        .links('calls')
+        .map((l) => `${String(l.sourcePrimaryKey)}->${String(l.targetPrimaryKey)}`)
+        .sort(),
+      ['1->2', '1->3', '2->3'],
+    );
+
+    // Historical checkout on commit 1 also replays BigInt :many link datoms cleanly without TypeError
+    const atC1 = reloaded.checkout(c1.commitCid!);
+    assert.equal(atC1.links('calls').length, 2);
+
+    // Branch creation from reloaded commit & link retraction against BigInt-restored link must match keys
+    reloaded.createBranch('after-reload', c2.commitCid!);
+    reloaded.commitOnBranch('after-reload', [
+      {
+        type: 'deleteLink',
+        linkType: 'calls',
+        sourceType: 'Service',
+        sourcePrimaryKey: 1,
+        targetType: 'Service',
+        targetPrimaryKey: 3,
+      },
+    ]);
+    assert.equal(reloaded.links('calls', 'after-reload').length, 2);
+
+    // Save retracted branch & reload a second time to verify BigInt add+retract canonical key parity
+    saveSnapshotV2StoreToDir(reloaded, tempDir);
+    const reloaded2 = loadSnapshotV2StoreFromDir(projected.ontologyModel, tempDir);
+    assert.deepEqual(
+      reloaded2
+        .links('calls', 'after-reload')
+        .map((l) => `${String(l.sourcePrimaryKey)}->${String(l.targetPrimaryKey)}`)
+        .sort(),
+      ['1->2', '2->3'],
+    );
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
