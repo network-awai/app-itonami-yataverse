@@ -111,12 +111,16 @@
     "ATPROTO_PDS_ENDPOINT": "https://pds.yataverse.com",
     // Origins whose pages may read /.well-known/did.json (Aozora's PDS probe). Read-only CORS.
     "DID_DOC_READ_ORIGINS": "https://aozora.app, http://tauri.localhost, https://tauri.localhost, tauri://localhost",
-    "SERVICE_AUTH_PDS": "https://pds.aozora.app",
+    // The Yataverse PDS (pds.yataverse.com) and its staging Worker import repo CARs with
+    // PDS-attested ES256 tokens (codex:aozora-pds-yataverse, owner decision item 1177).
+    "SERVICE_AUTH_PDS": "https://pds.aozora.app, https://pds.yataverse.com, https://yataverse-pds-staging.04-feasts-minded.workers.dev",
     "SERVICE_AUTH_DENY_DIDS": "",
-    // PDS-attested tokens (AWAI-3370): "<pds did:web>=<secp256k1 Multikey>", comma-separated. The
-    // PDS signs {iss: its DID, sub: member DID} with SERVICE_AUTH_SIGNING_KEY; pin its public half
-    // here when that key is provisioned. Empty: no PDS attestation is accepted.
-    "SERVICE_AUTH_PDS_KEYS": "",
+    // PDS-attested tokens (AWAI-3370): "<pds did:web>=<Multikey>", comma-separated; secp256k1
+    // (ES256K) or P-256 (ES256). The PDS signs {iss: its DID, sub: member DID}; only the public
+    // half is pinned here. The two Yataverse PDS keys are in the 21mbp Secure Enclave (KeyCustody
+    // yataverse-pds-prod f6afa45b...0748b5, yataverse-pds-staging 926b0453...ff2d5d). The
+    // production PDS signs nothing until the owner turns its live writes on.
+    "SERVICE_AUTH_PDS_KEYS": "did:web:pds.yataverse.com=zDnaeS45epmK2xjARWDXiCNzmv9L41qVmKbxtbH77BgVjVbtr, did:web:yataverse-pds-staging.04-feasts-minded.workers.dev=zDnaef5kpbm9Hy2TatTosnNrBcRFxQ8gCve19cT7ucBMpb5ka",
     "PLC_DIRECTORY_URL": "https://plc.directory",
     // Writes by CACAO with a fresh server-issued nonce (JUN-1426, worker/src/cacao-auth.mts; the
     // `:fresh-cacao-nonce` requirement of the durable-plane policy). The scheme is OFF until all four

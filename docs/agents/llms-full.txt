@@ -220,10 +220,10 @@ JWT payload: {"iss": "<did:plc or did:web>", "aud": "did:web:yataverse.com",
 ```
 
 - `aud` must equal SERVICE_AUTH_AUD (`did:web:yataverse.com`); `lxm` must be `com.yataverse.importCar`; lifetime at most 300 seconds.
-- The issuer's DID document must name an `#atproto_pds` endpoint in SERVICE_AUTH_PDS (today `https://pds.aozora.app`) and a secp256k1 `#atproto` key that verifies the signature.
+- The issuer's DID document must name an `#atproto_pds` endpoint in SERVICE_AUTH_PDS (today `https://pds.aozora.app`, `https://pds.yataverse.com` and `https://yataverse-pds-staging.04-feasts-minded.workers.dev`) and a secp256k1 `#atproto` key that verifies the signature.
 - That PDS must report the repo active (`com.atproto.sync.getRepoStatus`).
 - A DID in SERVICE_AUTH_DENY_DIDS is refused.
-- A PDS whose service key is pinned in SERVICE_AUTH_PDS_KEYS may sign `{iss: <PDS did:web>, sub: <member DID>, ...}` for a member; none is pinned today.
+- A PDS whose service key is pinned in SERVICE_AUTH_PDS_KEYS may sign `{iss: <PDS did:web>, sub: <member DID>, ...}` for a member, with ES256K for a secp256k1 key or ES256 for a P-256 key (the header `alg` must match the pinned key). Pinned today: `did:web:pds.yataverse.com` and its staging Worker, both P-256 keys in a Secure Enclave. A person's own token must be ES256K.
 
 Errors: 401 `service-auth-malformed`, `service-auth-alg-not-supported`, `service-auth-wrong-audience`, `service-auth-times-missing`, `service-auth-expired`, `service-auth-lifetime-not-allowed`, `service-auth-issuer-not-supported`, `service-auth-bad-signature`, `service-auth-attester-not-trusted`, `service-auth-subject-not-supported`, `issuer-did-not-found`, `issuer-did-has-no-atproto-key-or-pds`; 403 `service-auth-wrong-method`, `service-auth-issuer-denied`, `service-auth-pds-not-allowed`, `issuer-not-hosted-by-pds`, `issuer-repo-not-active`; 502 `issuer-did-unresolvable`, `issuer-pds-unreachable`; 503 `service-auth-not-configured`.
 

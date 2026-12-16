@@ -1,0 +1,37 @@
+{
+  // yataverse-pds-relay — signing relay and state of the Aozora PDS (scope codex:aozora-pds-yataverse,
+  // owner decision item 1177). The 21mbp signing broker connects out to it through the PDS origin
+  // (/broker/connect); the PDS calls it over a service binding (entrypoint PdsRelayRpc). No routes,
+  // no workers.dev, no secrets: SIGNER_KEYS pins public keys only (KeyCustody, ADR-0093).
+  //
+  // One Durable Object class, new in this Worker (migration v1). Rollback is removing the Worker:
+  //   npx wrangler delete --name yataverse-pds-relay[-staging]
+  // The PDS then answers 503 WritePathNotProvisioned on writes and keeps serving pinned reads.
+  //
+  // Production (top level) is deployed only by the owner's enable step (scripts/pds-live-writes.mts).
+  // Staging: npx wrangler deploy --env staging
+  "name": "yataverse-pds-relay",
+  "main": "src/index.mts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "durable_objects": { "bindings": [{ "name": "RELAY_DO", "class_name": "PdsRelay" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PdsRelay"] }],
+  "vars": {
+    // yataverse-pds-prod (Secure Enclave, 21mbp), fingerprint f6afa45b...0748b5.
+    "SIGNER_KEYS": "zDnaeS45epmK2xjARWDXiCNzmv9L41qVmKbxtbH77BgVjVbtr"
+  },
+  "observability": { "enabled": true, "logs": { "head_sampling_rate": 1, "invocation_logs": false } },
+  "env": {
+    "staging": {
+      "name": "yataverse-pds-relay-staging",
+      "workers_dev": false,
+      "durable_objects": { "bindings": [{ "name": "RELAY_DO", "class_name": "PdsRelay" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PdsRelay"] }],
+      "vars": {
+        // yataverse-pds-staging (Secure Enclave, 21mbp), fingerprint 926b0453...ff2d5d.
+        "SIGNER_KEYS": "zDnaef5kpbm9Hy2TatTosnNrBcRFxQ8gCve19cT7ucBMpb5ka"
+      }
+    }
+  }
+}
