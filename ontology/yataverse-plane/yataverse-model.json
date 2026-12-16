@@ -1,0 +1,870 @@
+{
+  "id": "yataverse-plane",
+  "apiName": "yataverse-plane",
+  "rid": "ri.ontology.yataverse.ontology.yataverse-plane",
+  "displayName": "Yataverse Plane Ontology",
+  "description": "Canonical Yataverse snapshot, receipt, Ontology SQL workbench query, retention policy, and confirmation policy ontology",
+  "source": {
+    "label": "ontology/yataverse-plane",
+    "path": "ontology/yataverse-plane/ontology.mts",
+    "sha256": "5748aceb75e28828b0c5d82483e28cd2da44921e016197310fa6863135393662",
+    "makerVersion": "0.94.0",
+    "irSha256": "26c4919837f670d4554af9693c8b884789e27458f81a6696f8a58887d80b20f6",
+    "matchesFolderIr": true
+  },
+  "objectTypes": {
+    "HozenKisei": {
+      "apiName": "HozenKisei",
+      "displayName": "Hozen Kisei",
+      "pluralDisplayName": "Hozen Kisei",
+      "description": "Retention and read-deny guard policy attached to a KirokuDanmen.",
+      "primaryKey": "kiseiId",
+      "titleProperty": "kiseiKind",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "danmenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DanmenId"
+        },
+        "kagiMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KagiMode"
+        },
+        "kanryoJikoku": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "KanryoJikoku"
+        },
+        "kiseiId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KiseiId"
+        },
+        "kiseiKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KiseiKind"
+        },
+        "kokaStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KokaStatus"
+        }
+      }
+    },
+    "KakuninHoshin": {
+      "apiName": "KakuninHoshin",
+      "displayName": "Kakunin Hoshin",
+      "pluralDisplayName": "Kakunin Hoshin",
+      "description": "Deterministic fail-closed confirmation policy evaluation ledger entry.",
+      "primaryKey": "hoshinId",
+      "titleProperty": "sosaApiName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "eikyoHani": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EikyoHani"
+        },
+        "gaibuSoshin": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GaibuSoshin"
+        },
+        "handanRiyu": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HandanRiyu"
+        },
+        "hoshinId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HoshinId"
+        },
+        "kagyakuSei": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "KagyakuSei"
+        },
+        "kakuninTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KakuninTier"
+        },
+        "kojinJoho": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "KojinJoho"
+        },
+        "sosaApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SosaApiName"
+        }
+      }
+    },
+    "KensakuBun": {
+      "apiName": "KensakuBun",
+      "displayName": "Kensaku Bun",
+      "pluralDisplayName": "Kensaku Bun",
+      "description": "Saved read-only Yataverse Ontology SQL query specification.",
+      "primaryKey": "bunId",
+      "titleProperty": "hyodai",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "bunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BunId"
+        },
+        "danmenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DanmenId"
+        },
+        "hyodai": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Hyodai"
+        },
+        "jikkoJikoku": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "JikkoJikoku"
+        },
+        "keiroKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KeiroKind"
+        },
+        "saigoGyoSu": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "SaigoGyoSu"
+        },
+        "sqlBun": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SqlBun"
+        }
+      }
+    },
+    "KirokuDanmen": {
+      "apiName": "KirokuDanmen",
+      "displayName": "Kiroku Danmen",
+      "pluralDisplayName": "Kiroku Danmen",
+      "description": "Verified Yataverse ontology snapshot or snapshot/v2 pack record.",
+      "primaryKey": "danmenId",
+      "titleProperty": "hyodai",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "basisCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BasisCid"
+        },
+        "danmenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DanmenId"
+        },
+        "hokankoStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "HokankoStatus"
+        },
+        "hyodai": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Hyodai"
+        },
+        "jijitsuSu": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "JijitsuSu"
+        },
+        "kakoShoyusha": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KakoShoyusha"
+        },
+        "quadSu": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "QuadSu"
+        },
+        "shomeiKensho": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ShomeiKensho"
+        },
+        "sobaKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SobaKind"
+        },
+        "torokuJikoku": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "TorokuJikoku"
+        }
+      }
+    },
+    "KirokuShomei": {
+      "apiName": "KirokuShomei",
+      "displayName": "Kiroku Shomei",
+      "pluralDisplayName": "Kiroku Shomei",
+      "description": "Ed25519 storage receipt linked to a KirokuDanmen snapshot.",
+      "primaryKey": "shomeiId",
+      "titleProperty": "receiptCid",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "danmenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DanmenId"
+        },
+        "hakkoJikoku": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "HakkoJikoku"
+        },
+        "kagiEpoch": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "KagiEpoch"
+        },
+        "kenshoKekka": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KenshoKekka"
+        },
+        "receiptCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReceiptCid"
+        },
+        "shomeiId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShomeiId"
+        },
+        "shomeiSha": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShomeiSha"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "danmen",
+      "displayName": "Danmen",
+      "linkTypeId": "danmen-kisei",
+      "sourceType": "HozenKisei",
+      "targetType": "KirokuDanmen",
+      "cardinality": "ONE",
+      "sourceKey": "danmenId",
+      "targetKey": "danmenId",
+      "foreignKeyProperty": "danmenId"
+    },
+    {
+      "apiName": "danmen",
+      "displayName": "Danmen",
+      "linkTypeId": "danmen-kensaku",
+      "sourceType": "KensakuBun",
+      "targetType": "KirokuDanmen",
+      "cardinality": "ONE",
+      "sourceKey": "danmenId",
+      "targetKey": "danmenId",
+      "foreignKeyProperty": "danmenId"
+    },
+    {
+      "apiName": "kensakuIchiran",
+      "displayName": "KensakuIchiran",
+      "linkTypeId": "danmen-kensaku",
+      "sourceType": "KirokuDanmen",
+      "targetType": "KensakuBun",
+      "cardinality": "MANY",
+      "sourceKey": "danmenId",
+      "targetKey": "danmenId",
+      "foreignKeyProperty": "danmenId"
+    },
+    {
+      "apiName": "kiseiIchiran",
+      "displayName": "KiseiIchiran",
+      "linkTypeId": "danmen-kisei",
+      "sourceType": "KirokuDanmen",
+      "targetType": "HozenKisei",
+      "cardinality": "MANY",
+      "sourceKey": "danmenId",
+      "targetKey": "danmenId",
+      "foreignKeyProperty": "danmenId"
+    },
+    {
+      "apiName": "shomeiIchiran",
+      "displayName": "ShomeiIchiran",
+      "linkTypeId": "danmen-shomei",
+      "sourceType": "KirokuDanmen",
+      "targetType": "KirokuShomei",
+      "cardinality": "MANY",
+      "sourceKey": "danmenId",
+      "targetKey": "danmenId",
+      "foreignKeyProperty": "danmenId"
+    },
+    {
+      "apiName": "danmen",
+      "displayName": "Danmen",
+      "linkTypeId": "danmen-shomei",
+      "sourceType": "KirokuShomei",
+      "targetType": "KirokuDanmen",
+      "cardinality": "ONE",
+      "sourceKey": "danmenId",
+      "targetKey": "danmenId",
+      "foreignKeyProperty": "danmenId"
+    }
+  ],
+  "actionTypes": {
+    "kakunin-hoshin-kiroku": {
+      "apiName": "kakunin-hoshin-kiroku",
+      "displayName": "Kakunin Hoshin Kiroku",
+      "description": "Record an evaluated deterministic ConfirmationPolicy decision.",
+      "parameterOrdering": [
+        "kakuninTier",
+        "hoshinId",
+        "sosaApiName",
+        "kagyakuSei",
+        "eikyoHani",
+        "gaibuSoshin",
+        "kojinJoho",
+        "handanRiyu"
+      ],
+      "parameters": {
+        "eikyoHani": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EikyoHani"
+        },
+        "gaibuSoshin": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "GaibuSoshin"
+        },
+        "handanRiyu": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HandanRiyu"
+        },
+        "hoshinId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "HoshinId"
+        },
+        "kagyakuSei": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "KagyakuSei"
+        },
+        "kakuninTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "1-click",
+            "modal",
+            "host-confirm",
+            "blocked"
+          ],
+          "displayName": "KakuninTier"
+        },
+        "kojinJoho": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "KojinJoho"
+        },
+        "sosaApiName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SosaApiName"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KakuninHoshin",
+          "propertyValues": {
+            "hoshinId": {
+              "type": "parameterId",
+              "parameterId": "hoshinId"
+            },
+            "sosaApiName": {
+              "type": "parameterId",
+              "parameterId": "sosaApiName"
+            },
+            "kakuninTier": {
+              "type": "parameterId",
+              "parameterId": "kakuninTier"
+            },
+            "kagyakuSei": {
+              "type": "parameterId",
+              "parameterId": "kagyakuSei"
+            },
+            "eikyoHani": {
+              "type": "parameterId",
+              "parameterId": "eikyoHani"
+            },
+            "gaibuSoshin": {
+              "type": "parameterId",
+              "parameterId": "gaibuSoshin"
+            },
+            "kojinJoho": {
+              "type": "parameterId",
+              "parameterId": "kojinJoho"
+            },
+            "handanRiyu": {
+              "type": "parameterId",
+              "parameterId": "handanRiyu"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "koushin-hozen-kisei": {
+      "apiName": "koushin-hozen-kisei",
+      "displayName": "Koushin Hozen Kisei",
+      "description": "Update the lifecycle status or mode on an existing HozenKisei policy record.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "kokaStatus",
+        "danmenId",
+        "kiseiKind",
+        "kanryoJikoku",
+        "kagiMode"
+      ],
+      "parameters": {
+        "danmenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "danmenId"
+          },
+          "required": false,
+          "displayName": "DanmenId"
+        },
+        "kagiMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "kagiMode"
+          },
+          "required": false,
+          "displayName": "KagiMode"
+        },
+        "kanryoJikoku": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "kanryoJikoku"
+          },
+          "required": false,
+          "displayName": "KanryoJikoku"
+        },
+        "kiseiKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "kiseiKind"
+          },
+          "required": false,
+          "displayName": "KiseiKind"
+        },
+        "kokaStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "kokaStatus"
+          },
+          "required": true,
+          "allowedValues": [
+            "active",
+            "expiring",
+            "revoked"
+          ],
+          "displayName": "KokaStatus"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "HozenKisei",
+            "objectTypeApiName": "HozenKisei"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "HozenKisei",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "danmenId": {
+              "type": "parameterId",
+              "parameterId": "danmenId"
+            },
+            "kiseiKind": {
+              "type": "parameterId",
+              "parameterId": "kiseiKind"
+            },
+            "kanryoJikoku": {
+              "type": "parameterId",
+              "parameterId": "kanryoJikoku"
+            },
+            "kagiMode": {
+              "type": "parameterId",
+              "parameterId": "kagiMode"
+            },
+            "kokaStatus": {
+              "type": "parameterId",
+              "parameterId": "kokaStatus"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "toroku-kensaku-bun": {
+      "apiName": "toroku-kensaku-bun",
+      "displayName": "Toroku Kensaku Bun",
+      "description": "Save a read-only allowlisted Yataverse Ontology SQL query to KensakuBun.",
+      "parameterOrdering": [
+        "keiroKind",
+        "bunId",
+        "danmenId",
+        "hyodai",
+        "sqlBun",
+        "saigoGyoSu",
+        "jikkoJikoku"
+      ],
+      "parameters": {
+        "bunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BunId"
+        },
+        "danmenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DanmenId"
+        },
+        "hyodai": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Hyodai"
+        },
+        "jikkoJikoku": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "JikkoJikoku"
+        },
+        "keiroKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "executeOntology",
+            "ontologySql",
+            "snapshotV2Sql"
+          ],
+          "displayName": "KeiroKind"
+        },
+        "saigoGyoSu": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "SaigoGyoSu"
+        },
+        "sqlBun": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SqlBun"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KensakuBun",
+          "propertyValues": {
+            "bunId": {
+              "type": "parameterId",
+              "parameterId": "bunId"
+            },
+            "danmenId": {
+              "type": "parameterId",
+              "parameterId": "danmenId"
+            },
+            "hyodai": {
+              "type": "parameterId",
+              "parameterId": "hyodai"
+            },
+            "sqlBun": {
+              "type": "parameterId",
+              "parameterId": "sqlBun"
+            },
+            "keiroKind": {
+              "type": "parameterId",
+              "parameterId": "keiroKind"
+            },
+            "saigoGyoSu": {
+              "type": "parameterId",
+              "parameterId": "saigoGyoSu"
+            },
+            "jikkoJikoku": {
+              "type": "parameterId",
+              "parameterId": "jikkoJikoku"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "toroku-kiroku-danmen": {
+      "apiName": "toroku-kiroku-danmen",
+      "displayName": "Toroku Kiroku Danmen",
+      "description": "Register a verified snapshot or snapshot/v2 pack in the KirokuDanmen ledger.",
+      "parameterOrdering": [
+        "sobaKind",
+        "hokankoStatus",
+        "danmenId",
+        "basisCid",
+        "hyodai",
+        "jijitsuSu",
+        "quadSu",
+        "kakoShoyusha",
+        "shomeiKensho",
+        "torokuJikoku"
+      ],
+      "parameters": {
+        "basisCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BasisCid"
+        },
+        "danmenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DanmenId"
+        },
+        "hokankoStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "verified",
+            "pinned",
+            "archived",
+            "denied"
+          ],
+          "displayName": "HokankoStatus"
+        },
+        "hyodai": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Hyodai"
+        },
+        "jijitsuSu": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "JijitsuSu"
+        },
+        "kakoShoyusha": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KakoShoyusha"
+        },
+        "quadSu": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "QuadSu"
+        },
+        "shomeiKensho": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "ShomeiKensho"
+        },
+        "sobaKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "snapshot-v1",
+            "snapshot-v2",
+            "foundry-v2"
+          ],
+          "displayName": "SobaKind"
+        },
+        "torokuJikoku": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "TorokuJikoku"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KirokuDanmen",
+          "propertyValues": {
+            "danmenId": {
+              "type": "parameterId",
+              "parameterId": "danmenId"
+            },
+            "basisCid": {
+              "type": "parameterId",
+              "parameterId": "basisCid"
+            },
+            "hyodai": {
+              "type": "parameterId",
+              "parameterId": "hyodai"
+            },
+            "sobaKind": {
+              "type": "parameterId",
+              "parameterId": "sobaKind"
+            },
+            "jijitsuSu": {
+              "type": "parameterId",
+              "parameterId": "jijitsuSu"
+            },
+            "quadSu": {
+              "type": "parameterId",
+              "parameterId": "quadSu"
+            },
+            "kakoShoyusha": {
+              "type": "parameterId",
+              "parameterId": "kakoShoyusha"
+            },
+            "hokankoStatus": {
+              "type": "parameterId",
+              "parameterId": "hokankoStatus"
+            },
+            "shomeiKensho": {
+              "type": "parameterId",
+              "parameterId": "shomeiKensho"
+            },
+            "torokuJikoku": {
+              "type": "parameterId",
+              "parameterId": "torokuJikoku"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

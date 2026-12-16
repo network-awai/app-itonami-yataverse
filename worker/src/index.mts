@@ -1260,6 +1260,7 @@ async function handleCore(request, env, deps = {}) {
         readCapped,
         hasStore: Boolean(store),
         storeScope: snapshotStoreScope(env, deps.fetchImpl),
+        foundryBrowserOrigin: typeof env.FOUNDRY_BROWSER_ORIGIN === 'string' ? env.FOUNDRY_BROWSER_ORIGIN : undefined,
         readPublicBlock: (cid) => readPublicBlock(cid, env, deps, store),
         readDenied: (cid) => readDenied(cid, env),
         readDenyInvalid: Boolean(readDenyList(env).invalid),
