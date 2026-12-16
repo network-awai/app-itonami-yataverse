@@ -13,6 +13,9 @@
 //   POST /ontology/v2/private-sql/<packCid>    Authenticated Per-Page AEAD lazy-decrypt SQL
 //   POST /ontology/v2/object-sets/<packCid>    Lazy B2 Range Foundry ObjectSet v2 dispatch (`openCarObjectSetV2`)
 //   POST /ontology/v2/index-lookup/<packCid>   Lazy <=2-Range Zstd B2 inverted index key/prefix lookup
+//   POST /ontology/v2/index-lookup             Multi-partition (1..8) inverted index fan-out over B2 Range
+//   POST /ontology/v2/compaction/evaluate      VALIDATE_ONLY AsshukuHoshin compaction plan (zero B2 mutation)
+//   POST /ontology/v2/compaction/execute       Authenticated VALIDATE_AND_EXECUTE HeadCAS compaction into B2
 //
 // Security & operational invariants:
 // - Strict CIDv1 `raw` sha2-256 `<packCid>` verification and full CARv2 0x0401 block-level SHA-256
@@ -95,6 +98,25 @@ import {
   type SnapshotV2SqlReadStats,
 } from '../../src/snapshot-v2/index.mts';
 import {
+  createB2HeadCas,
+  createB2IpldBlockStore,
+  type B2S3ObjectStore,
+} from '../../src/ayatori-foundry/ipld-commits.mts';
+import {
+  B2EdgeCompactionCoordinator,
+  type B2ImmutablePackStore,
+} from '../../src/snapshot-v2/b2-edge-compactor.mts';
+import { encodeSchemaDescriptorBlock, schemaDescriptorFromOntologyModel } from '../../src/snapshot-v2/commit-dag.mts';
+import { projectOacToSnapshotV2 } from '../../src/snapshot-v2/oac-projection.mts';
+import {
+  evaluateCompactionPlan,
+  executeOsdkCompaction,
+  validateAsshukuHoshin,
+  type OsdkCompactionReason,
+} from '../../src/snapshot-v2/osdk-compaction-controller.mts';
+import type { ZstdCompressFn } from '../../src/snapshot-v2/page-compression.mts';
+import type { OntologyModel } from '../../src/osdk/model.mts';
+import {
   B2RangeError,
   B2RangeReader,
   createCloudflareEdgeSegmentCache,
@@ -159,6 +181,10 @@ const ROUTE_SQL = /^\/ontology\/v2\/sql\/([A-Za-z0-9]+)$/;
 const ROUTE_PRIVATE_SQL = /^\/ontology\/v2\/private-sql\/([A-Za-z0-9]+)$/;
 const ROUTE_OBJECT_SETS = /^\/ontology\/v2\/object-sets\/([A-Za-z0-9]+)$/;
 const ROUTE_INDEX_LOOKUP = /^\/ontology\/v2\/index-lookup\/([A-Za-z0-9]+)$/;
+const ROUTE_INDEX_LOOKUP_MULTI = /^\/ontology\/v2\/index-lookup$/;
+const ROUTE_COMPACTION_EVALUATE = /^\/ontology\/v2\/compaction\/evaluate$/;
+const ROUTE_COMPACTION_EXECUTE = /^\/ontology\/v2\/compaction\/execute$/;
+export const MAX_INDEX_LOOKUP_PARTITIONS = 8;
 
 export function isSnapshotV2Route(pathname: string): boolean {
   return pathname.startsWith(SNAPSHOT_V2_PREFIX);
@@ -3887,6 +3913,407 @@ async function handleIndexLookup(
   }
 }
 
+// ── Multi-partition inverted index fan-out (AWAI-4499) ───────────────────────
+
+interface FanOutPosting {
+  packCid: string;
+  eid: number | string;
+  class: string;
+  domain: string;
+  kind: string;
+}
+
+async function handleMultiIndexLookup(
+  request: Request,
+  env: Record<string, unknown>,
+  deps: Record<string, unknown>,
+  store: SnapshotV2Store | null,
+  helpers: SnapshotV2WorkerHelpers,
+): Promise<Response> {
+  if (request.method !== 'POST') {
+    return failRes(405, 'method-not-allowed', undefined, { allow: 'POST' });
+  }
+  const body = await readJsonObject(request, helpers);
+  const cids = body.indexPackCids;
+  if (
+    !Array.isArray(cids)
+    || cids.length < 1
+    || cids.length > MAX_INDEX_LOOKUP_PARTITIONS
+    || cids.some((c) => typeof c !== 'string')
+    || new Set(cids).size !== cids.length
+  ) {
+    throw new RouteHttpError(
+      400,
+      'invalid-index-pack-cids',
+      `indexPackCids must be 1..${MAX_INDEX_LOOKUP_PARTITIONS} distinct pack CIDs`,
+    );
+  }
+  const indexPackCids = cids as string[];
+  for (const cid of indexPackCids) parsePackCid(cid);
+  // Fail-closed: READ_DENY_CIDS for every partition BEFORE any edge cache or B2 access.
+  assertCidsNotDenied(indexPackCids, env);
+  if (
+    !Array.isArray(body.keys)
+    || body.keys.length === 0
+    || body.keys.length > MAX_INVERTED_INDEX_LOOKUP_KEYS
+    || body.keys.some((k) => typeof k !== 'string' || !k.trim())
+  ) {
+    throw new RouteHttpError(
+      400,
+      'invalid-lookup-keys',
+      `keys must be a non-empty array of 1..${MAX_INVERTED_INDEX_LOOKUP_KEYS} non-empty strings`,
+    );
+  }
+  if (body.prefix !== undefined) {
+    throw new RouteHttpError(400, 'invalid-lookup-request', 'multi-partition lookup takes keys only; use /ontology/v2/index-lookup/<packCid> for prefix scans');
+  }
+  const keys = body.keys as string[];
+  let limit = DEFAULT_INVERTED_INDEX_LIMIT;
+  if (body.limit !== undefined) {
+    const parsedLimit = Number(body.limit);
+    if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > MAX_INVERTED_INDEX_LIMIT) {
+      throw new RouteHttpError(400, 'invalid-limit', `limit must be an integer between 1 and ${MAX_INVERTED_INDEX_LIMIT}`);
+    }
+    limit = parsedLimit;
+  }
+  if (!store) return failRes(503, 'store-not-configured');
+
+  const startedAt = Date.now();
+  const edgeCache = resolveEdgeCache(deps, env);
+  const readers: B2RangeReader[] = [];
+  const totalTelemetry = (): B2RangeTelemetry | undefined => {
+    if (readers.length === 0) return undefined;
+    const t = readers.map((r) => r.telemetry());
+    return {
+      ...t[0],
+      rangeRequests: t.reduce((s, x) => s + x.rangeRequests, 0),
+      bytesRead: t.reduce((s, x) => s + x.bytesRead, 0),
+      totalPackBytes: t.reduce((s, x) => s + x.totalPackBytes, 0),
+      cacheHits: t.reduce((s, x) => s + x.cacheHits, 0),
+      edgeCacheHits: t.reduce((s, x) => s + x.edgeCacheHits, 0),
+      edgeCacheMisses: t.reduce((s, x) => s + x.edgeCacheMisses, 0),
+    };
+  };
+  try {
+    const results = await Promise.all(indexPackCids.map(async (indexPackCid) => {
+      const reader = await openB2RangeReader(adapterFor(store, indexPackCid, false), env, {
+        edgeCache,
+        packCid: indexPackCid,
+      });
+      readers.push(reader);
+      const res = await lookupInvertedIndexOverRangeReader(
+        reader,
+        { keys, limit },
+        {
+          compression: workerCompressionOptions(env),
+          multihash: workerCarReadOptions(env),
+          onCidBeforeRead: (cid) => assertCidsNotDenied([cid], env),
+        },
+      );
+      return { indexPackCid, reader, res };
+    }));
+
+    // Merge in request order, deduplicated per key, bounded by `limit` overall.
+    const matchesByKey: Record<string, FanOutPosting[]> = {};
+    const seen = new Set<string>();
+    let totalMatches = 0;
+    let truncated = false;
+    for (const { res } of results) {
+      if (res.truncated) truncated = true;
+      for (const [k, postings] of Object.entries(res.matchesByKey)) {
+        for (const p of postings) {
+          const eid = int64ToJson(p.eid);
+          const dedupKey = `${k}\u0000${p.packCid}\u0000${String(eid)}\u0000${p.class}\u0000${p.domain}\u0000${p.kind}`;
+          if (seen.has(dedupKey)) continue;
+          if (totalMatches >= limit) {
+            truncated = true;
+            continue;
+          }
+          seen.add(dedupKey);
+          (matchesByKey[k] ??= []).push({ packCid: p.packCid, eid, class: p.class, domain: p.domain, kind: p.kind });
+          totalMatches += 1;
+        }
+      }
+    }
+    const telemetry = totalTelemetry()!;
+    return jsonRes(
+      200,
+      {
+        ok: true,
+        schema: INVERTED_INDEX_SCHEMA,
+        partitionsQueried: results.length,
+        partitions: results.map(({ indexPackCid, reader, res }) => ({
+          indexPackCid,
+          rootCid: res.rootCid,
+          rangeRequests: reader.telemetry().rangeRequests,
+          totalMatches: res.totalMatches,
+          truncated: res.truncated,
+        })),
+        matchesByKey,
+        totalMatches,
+        truncated,
+        b2BackedOnly: true,
+        r2Used: false,
+        telemetry: { ...telemetry, elapsedMs: Math.max(0, Date.now() - startedAt) },
+      },
+      telemetryHeaders(telemetry),
+    );
+  } catch (err) {
+    return errorToResponse(err, 'read', totalTelemetry());
+  }
+}
+
+// ── OSDK auto-pack / tiered compaction (AWAI-4499) ───────────────────────────
+
+const COMPACTION_HEAD_PREFIX = 'snapshot-v2-heads/';
+const COMPACTION_BLOCK_PREFIX = 'snapshot-v2-ipld/';
+
+function isB2S3ObjectStore(v: unknown): v is B2S3ObjectStore {
+  return !!v
+    && typeof (v as B2S3ObjectStore).getObject === 'function'
+    && typeof (v as B2S3ObjectStore).headObject === 'function'
+    && typeof (v as B2S3ObjectStore).putObject === 'function';
+}
+
+interface WorkerAyatoriObjectStore {
+  getAyatoriObject(key: string): Promise<Response>;
+  headAyatoriObject?(key: string): Promise<Response>;
+  putAyatoriObject(key: string, bytes: Uint8Array, options?: { ifNoneMatch?: string; ifMatch?: string }): Promise<Response>;
+}
+
+async function drainBody(res: Response): Promise<void> {
+  try {
+    if (res.body) await res.body.cancel();
+  } catch {
+    // Already consumed.
+  }
+}
+
+/** Mutable HeadCAS + IPLD block objects on Backblaze B2 (ETag conditional writes; 0 DO, 0 R2). */
+function compactionObjectStore(env: Record<string, unknown>, store: SnapshotV2Store | null): B2S3ObjectStore | null {
+  if (isB2S3ObjectStore(env.AYATORI_B2_STORE)) return env.AYATORI_B2_STORE;
+  const s = store as unknown as Partial<WorkerAyatoriObjectStore> | null;
+  if (!s || typeof s.getAyatoriObject !== 'function' || typeof s.putAyatoriObject !== 'function') return null;
+  const ws = s as WorkerAyatoriObjectStore;
+  return {
+    async getObject(key) {
+      const res = await ws.getAyatoriObject(key);
+      const etag = res.headers.get('etag');
+      if (res.status >= 200 && res.status < 300) return { status: res.status, etag, bytes: new Uint8Array(await res.arrayBuffer()) };
+      await drainBody(res);
+      return { status: res.status, etag, bytes: new Uint8Array(0) };
+    },
+    async headObject(key) {
+      const res = ws.headAyatoriObject ? await ws.headAyatoriObject(key) : await ws.getAyatoriObject(key);
+      const etag = res.headers.get('etag');
+      await drainBody(res);
+      return { status: res.status, etag };
+    },
+    async putObject(key, body, options) {
+      const res = await ws.putAyatoriObject(key, body, options);
+      const etag = res.headers.get('etag');
+      await drainBody(res);
+      return { status: res.status, etag };
+    },
+  };
+}
+
+/** Immutable snapshot/v2 packs on the Worker's B2 store (`snapshot-v2-packs/<packCid>`). */
+export function createSnapshotV2B2PackStore(
+  store: SnapshotV2Store,
+  env: Record<string, unknown> = {},
+): B2ImmutablePackStore {
+  return {
+    async putPack(packCid, bytes) {
+      const parsed = parsePackCid(packCid);
+      if (rawCid(bytes) !== packCid) throw new SnapshotV2Error(':block/cid-mismatch', `pack does not hash to ${packCid}`);
+      const err = await storeAndConfirmPack(store, packCid, bytes, hex(new Uint8Array(parsed.digest)), false);
+      if (err) throw new RouteHttpError(err[0], err[1]);
+    },
+    async getPackBytes(packCid) {
+      parsePackCid(packCid);
+      assertCidsNotDenied([packCid], env);
+      const reader = await openB2RangeReader(adapterFor(store, packCid, false), env, { packCid });
+      const total = reader.telemetry().totalPackBytes;
+      if (total > maxPackBytes(env)) throw new RouteHttpError(413, 'pack-too-large', `pack ${packCid} exceeds ${maxPackBytes(env)} bytes`);
+      const res = await store.getSnapshotV2PackRange(packCid, 0, total - 1);
+      if (res.status !== 206 && res.status !== 200) {
+        await drainBody(res);
+        throw new RouteHttpError(502, `pack-read-failed-${res.status}`);
+      }
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (bytes.length !== total || rawCid(bytes) !== packCid) {
+        throw new SnapshotV2Error(':block/cid-mismatch', `pack ${packCid} failed read-back verification`);
+      }
+      return bytes;
+    },
+    async getPackRangeReader(packCid) {
+      parsePackCid(packCid);
+      assertCidsNotDenied([packCid], env);
+      return openB2RangeReader(adapterFor(store, packCid, false), env, { packCid });
+    },
+  };
+}
+
+/**
+ * Build the B2-only compaction coordinator the Worker uses: packs on `snapshot-v2-packs/`, branch
+ * heads on `snapshot-v2-heads/` via `b2-conditional-cas`, descriptor blocks on `snapshot-v2-ipld/`.
+ */
+export function createSnapshotV2CompactionCoordinator(options: {
+  readonly store: SnapshotV2Store;
+  readonly env?: Record<string, unknown>;
+  readonly model: OntologyModel;
+  readonly maxDeltaChain?: number;
+  readonly compression?: PageCompressionOptions;
+  readonly now?: () => number;
+}): B2EdgeCompactionCoordinator {
+  const env = options.env ?? {};
+  const objects = compactionObjectStore(env, options.store);
+  if (!objects) throw new RouteHttpError(503, 'compaction-head-cas-not-configured');
+  return new B2EdgeCompactionCoordinator({
+    packStore: createSnapshotV2B2PackStore(options.store, env),
+    headCas: createB2HeadCas(objects, { keyPrefix: COMPACTION_HEAD_PREFIX }),
+    blockStore: createB2IpldBlockStore(objects, { keyPrefix: COMPACTION_BLOCK_PREFIX }),
+    model: options.model,
+    maxDeltaChain: options.maxDeltaChain,
+    compression: options.compression,
+    now: options.now,
+  });
+}
+
+async function handleCompactionEvaluate(request: Request, helpers: SnapshotV2WorkerHelpers): Promise<Response> {
+  if (request.method !== 'POST') {
+    return failRes(405, 'method-not-allowed', undefined, { allow: 'POST' });
+  }
+  const body = await readJsonObject(request, helpers);
+  const plan = evaluateCompactionPlan(body.policy, body.branchHead);
+  const rejected = plan.reason === 'invalid-policy' || plan.reason === 'invalid-branch-head';
+  return jsonRes(rejected ? 422 : 200, {
+    ok: !rejected,
+    mode: 'VALIDATE_ONLY',
+    ...plan,
+    b2Mutations: 0,
+    b2BackedOnly: true,
+    r2Used: false,
+  });
+}
+
+const COMPACTION_STATUS: Record<OsdkCompactionReason, number> = {
+  'compacted': 200,
+  'already-compacted': 200,
+  'pack-too-large': 200,
+  ':store/head-cas-conflict': 409,
+  'schema-mismatch': 409,
+  'policy-not-active': 409,
+  'branch-not-found': 404,
+  'invalid-policy': 400,
+  'zstd-compressor-unavailable': 503,
+};
+
+async function handleCompactionExecute(
+  request: Request,
+  env: Record<string, unknown>,
+  deps: Record<string, unknown>,
+  store: SnapshotV2Store | null,
+  helpers: SnapshotV2WorkerHelpers,
+): Promise<Response> {
+  if (request.method !== 'POST') {
+    return failRes(405, 'method-not-allowed', undefined, { allow: 'POST' });
+  }
+  if (!store) return failRes(503, 'store-not-configured');
+
+  // Write authentication, same gates as PUT /ontology/v2/packs (CACAO | write token | OAuth); no x402.
+  const authorization = request.headers.get('authorization');
+  const raw = await helpers.readCapped(request, MAX_QUERY_BODY_BYTES);
+  if (!raw) return failRes(413, 'body-too-large');
+  let body: Record<string, unknown>;
+  try {
+    const parsed = JSON.parse(raw.toString('utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not-object');
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return failRes(400, 'body-not-json');
+  }
+  const expectedHeadCid = body.expectedHeadCid;
+  if (typeof expectedHeadCid !== 'string' || !expectedHeadCid.trim()) {
+    return failRes(400, 'missing-expected-head-cid', 'expectedHeadCid is required (HeadCAS precondition)');
+  }
+  if (isCacao(authorization)) {
+    const v = verifyCacao(authorization, blockResource(expectedHeadCid), env, deps);
+    if (v.error) {
+      return failRes(v.error[0], v.error[1], undefined, v.error[0] === 401 ? { 'www-authenticate': 'CACAO' } : {});
+    }
+  } else if (!helpers.tokenAllowed(authorization, env.WRITE_TOKEN_SHA256)) {
+    const oauth = await verifyFoundryOAuthBearer(authorization, env, OAUTH_WRITE_SCOPE);
+    if (!oauth) {
+      const denied = helpers.writeAuthFailure(request, env);
+      if (denied) return denied;
+      return failRes(401, 'unauthorized', undefined, { 'www-authenticate': 'Bearer' });
+    }
+  }
+  const limited = await helpers.admitWriteRequest(request, env);
+  if (limited) return failRes(limited[0], limited[1], undefined, limited[2]);
+
+  const validation = validateAsshukuHoshin(body.policy);
+  if (!validation.valid) {
+    return jsonRes(400, { ok: false, error: 'invalid-policy', policyErrors: validation.errors });
+  }
+  for (const field of ['ontologyId', 'branch', 'oacModule'] as const) {
+    if (typeof body[field] !== 'string' || !(body[field] as string).trim()) {
+      return failRes(400, `missing-${field}`, `${field} must be a non-empty string`);
+    }
+  }
+  for (const field of ['danmenId', 'jikkoId'] as const) {
+    if (body[field] !== undefined && (typeof body[field] !== 'string' || !(body[field] as string).trim())) {
+      return failRes(400, `invalid-${field}`, `${field} must be a non-empty string`);
+    }
+  }
+  assertCidsNotDenied([expectedHeadCid], env);
+
+  // The caller's OaC module supplies the model; its schema CID must match the branch head's.
+  let model: OntologyModel;
+  try {
+    model = projectOacToSnapshotV2(body.oacModule as string).ontologyModel;
+  } catch (err) {
+    return failRes(400, 'invalid-oac-module', err instanceof Error ? err.message : String(err));
+  }
+  const expectedSchemaCid = encodeSchemaDescriptorBlock(schemaDescriptorFromOntologyModel(model)).cid;
+
+  const compress = typeof deps.zstdCompress === 'function' ? deps.zstdCompress as ZstdCompressFn : undefined;
+  const compression: PageCompressionOptions = { ...workerCompressionOptions(env), ...(compress ? { compress } : {}) };
+  const now = typeof deps.now === 'function' ? () => (deps.now as () => Date)().getTime() : undefined;
+  const coordinator = createSnapshotV2CompactionCoordinator({
+    store,
+    env,
+    model,
+    // Read heads with the global K <= 16 ceiling; the policy's own K only drives evaluation.
+    compression,
+    now,
+  });
+  // Pass the raw input so executeOsdkCompaction re-validates every invariant itself.
+  const result = await executeOsdkCompaction(body.policy, coordinator, {
+    ontologyId: body.ontologyId as string,
+    branch: body.branch as string,
+    expectedHeadCid,
+    danmenId: body.danmenId as string | undefined,
+    jikkoId: body.jikkoId as string | undefined,
+    compression,
+    expectedSchemaCid,
+    now,
+  });
+  const status = COMPACTION_STATUS[result.reason] ?? 500;
+  return jsonRes(status, {
+    ok: status === 200,
+    mode: 'VALIDATE_AND_EXECUTE',
+    reason: result.reason,
+    jikko: result.jikko,
+    confirmation: result.confirmation,
+    headCasBackend: 'b2-conditional-cas',
+    b2BackedOnly: true,
+    r2Used: false,
+  });
+}
+
 // ── Top-Level Dispatcher ─────────────────────────────────────────────────────
 
 function snapshotV2ReadOnlyCorsMethods(pathname: string): string | null {
@@ -3898,6 +4325,8 @@ function snapshotV2ReadOnlyCorsMethods(pathname: string): string | null {
     || ROUTE_PRIVATE_QUERY.test(pathname)
     || ROUTE_OBJECT_SETS.test(pathname)
     || ROUTE_INDEX_LOOKUP.test(pathname)
+    || ROUTE_INDEX_LOOKUP_MULTI.test(pathname)
+    || ROUTE_COMPACTION_EVALUATE.test(pathname)
   ) {
     return 'POST';
   }
@@ -3946,6 +4375,10 @@ async function dispatchSnapshotV2Route(
 
   const indexLookup = ROUTE_INDEX_LOOKUP.exec(pathname);
   if (indexLookup) return await handleIndexLookup(request, indexLookup[1], env, deps, store, helpers);
+
+  if (ROUTE_INDEX_LOOKUP_MULTI.test(pathname)) return await handleMultiIndexLookup(request, env, deps, store, helpers);
+  if (ROUTE_COMPACTION_EVALUATE.test(pathname)) return await handleCompactionEvaluate(request, helpers);
+  if (ROUTE_COMPACTION_EXECUTE.test(pathname)) return await handleCompactionExecute(request, env, deps, store, helpers);
 
   return failRes(404, 'not-found');
 }

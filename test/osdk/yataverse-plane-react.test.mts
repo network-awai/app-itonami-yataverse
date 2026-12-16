@@ -116,12 +116,30 @@ test('yataverse-plane compiled model, folder IR, and generated TypeScript SDK ma
   assert.equal(model.source.matchesFolderIr, true);
   assert.deepEqual(
     Object.keys(model.objectTypes).sort(),
-    ['HozenKisei', 'KakuninHoshin', 'KensakuBun', 'KirokuDanmen', 'KirokuShomei'],
+    [
+      'AsshukuHoshin',
+      'AsshukuJikko',
+      'HozenKisei',
+      'KakuninHoshin',
+      'KensakuBun',
+      'KirokuDanmen',
+      'KirokuShomei',
+      'TenchiSakuinBunkatsu',
+    ],
   );
-  assert.equal(model.links.length, 6);
+  assert.equal(model.links.length, 14);
   assert.deepEqual(
     Object.keys(model.actionTypes).sort(),
-    ['kakunin-hoshin-kiroku', 'koushin-hozen-kisei', 'toroku-kensaku-bun', 'toroku-kiroku-danmen'],
+    [
+      'jikko-asshuku-pack',
+      'kakunin-hoshin-kiroku',
+      'koushin-asshuku-hoshin',
+      'koushin-hozen-kisei',
+      'toroku-asshuku-hoshin',
+      'toroku-kensaku-bun',
+      'toroku-kiroku-danmen',
+      'toroku-tenchi-sakuin-bunkatsu',
+    ],
   );
 
   assert.equal(sdkMod.$ontologyRid, 'ri.ontology.yataverse.ontology.yataverse-plane');
@@ -491,7 +509,7 @@ test('YataverseWorkbenchApp renders live @osdk/react-components, all 6 hooks, Co
     await act(async () => {
       metaTabBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
-    await until(() => /10 properties, 3 links/.test(container.textContent ?? ''), 'useOsdkMetadata properties & links', 8000);
+    await until(() => /10 properties, 4 links/.test(container.textContent ?? ''), 'useOsdkMetadata properties & links', 8000);
     await until(() => !/Loading\.\.\./.test(container.textContent ?? ''), 'all metadata fetches settled', 8000);
   } finally {
     await act(async () => {
