@@ -494,14 +494,14 @@ export function encodeCarV2(
 
 // ── Shared CARv2 header/index helpers ────────────────────────────────────────
 
-interface ParsedCarV2Header {
+export interface ParsedCarV2Header {
   characteristics: Uint8Array;
   dataOffset: number;
   dataSize: number;
   indexOffset: number;
 }
 
-function parseCarV2Header(head: Uint8Array, totalSize: number): ParsedCarV2Header {
+export function parseCarV2Header(head: Uint8Array, totalSize: number): ParsedCarV2Header {
   if (head.length < CARV2_DATA_OFFSET) {
     throw new SnapshotV2Error(':car/not-carv2', `truncated CARv2 header (${head.length} bytes)`);
   }
@@ -538,7 +538,7 @@ function parseCarV2Header(head: Uint8Array, totalSize: number): ParsedCarV2Heade
   };
 }
 
-function parseCarV1HeaderRoots(buf: Uint8Array): { roots: string[]; headerFrameLength: number } {
+export function parseCarV1HeaderRoots(buf: Uint8Array): { roots: string[]; headerFrameLength: number } {
   const hlen = decodeUvarint(buf, 0);
   const end = hlen.nextOffset + hlen.value;
   if (hlen.value === 0 || end > buf.length) {

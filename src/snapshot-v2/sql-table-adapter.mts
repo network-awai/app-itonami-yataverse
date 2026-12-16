@@ -51,6 +51,19 @@ import {
   type PrivateSnapshotV2Manifest,
   type PrivateSnapshotV2Reader,
 } from './private-pages.mts';
+import {
+  DOMAIN_ATTRIBUTE_ARROW_TYPES,
+  DOMAIN_ATTRIBUTE_COLUMNS,
+  DOMAIN_ATTRIBUTE_COL_SET,
+  classToSnakeCaseTableName,
+  classToSqlTableName,
+  projectDomainAttributes,
+  shouldPruneColumnGroup,
+  unpackNullableI64Column,
+  unpackNullableUtf8Column,
+  type DomainAttributeColumnName,
+  type RowGroupPruningMetadata,
+} from './domain-projection.mts';
 
 // ── Async Range Readers (HTTP Range, Cloudflare R2, Instrumented Wrapper) ────
 
@@ -453,6 +466,12 @@ export interface OpenSnapshotV2SqlOptions {
   readonly allowedMultihashes?: readonly number[] | ReadonlySet<number>;
   /** Optional per-page Zstd decompression options (defaults to pure-TS zstdDecompress). */
   readonly compression?: PageCompressionOptions;
+  /** Optional Row Group pruning filters (classSet / domainSet / nameTrigramBloom / externalIdBloom). */
+  readonly classValues?: readonly string[];
+  readonly classTableName?: string;
+  readonly domainValues?: readonly string[];
+  readonly nameTrigramSubstrings?: readonly string[];
+  readonly externalIdGroups?: readonly (readonly string[])[];
 }
 
 export interface SnapshotV2SqlReadStats {
@@ -532,10 +551,7 @@ export interface ExecutePrivateSnapshotV2SqlOptions extends OpenPrivateSnapshotV
 }
 
 function defaultClassToTableName(entityClass: string): string {
-  const trimmed = entityClass.startsWith(':') ? entityClass.slice(1) : entityClass;
-  const slash = trimmed.indexOf('/');
-  const local = slash >= 0 ? trimmed.slice(slash + 1) : trimmed;
-  return local.replace(/[./-]/g, '_');
+  return classToSqlTableName(entityClass);
 }
 
 function buildSqlTable(
@@ -568,7 +584,7 @@ function buildSqlTable(
   };
 }
 
-interface ColumnGroupEntry {
+interface ColumnGroupEntry extends RowGroupPruningMetadata {
   min_eid: bigint;
   max_eid: bigint;
   min_byte_size: bigint;
@@ -595,6 +611,11 @@ async function materializeSnapshotV2SqlTables(
     includeCsrLinkTables?: boolean;
     objectTypeNameMapper?: (entityClass: string) => string;
     maxScanRows?: number;
+    classValues?: readonly string[];
+    classTableName?: string;
+    domainValues?: readonly string[];
+    nameTrigramSubstrings?: readonly string[];
+    externalIdGroups?: readonly (readonly string[])[];
   } = {},
 ): Promise<{
   tables: Map<string, SqlTable>;
@@ -609,9 +630,10 @@ async function materializeSnapshotV2SqlTables(
   const classMapper = options.objectTypeNameMapper ?? defaultClassToTableName;
 
   // Determine requested columns (always include eid & class for table routing; add byte_size if predicate present)
+  const hasExplicitCols = Boolean(options.columns && options.columns.length > 0);
   const wantedColsSet = new Set<StandardColumnName>(
-    options.columns && options.columns.length > 0
-      ? options.columns
+    hasExplicitCols
+      ? options.columns!
           .map((c) => c.toLowerCase() as StandardColumnName)
           .filter((c): c is StandardColumnName => (ALL_STANDARD_COLUMNS as readonly string[]).includes(c))
       : ALL_STANDARD_COLUMNS,
@@ -620,6 +642,15 @@ async function materializeSnapshotV2SqlTables(
   wantedColsSet.add('class');
   if (options.byteSizeRange) wantedColsSet.add('byte_size');
   const activeCols = ALL_STANDARD_COLUMNS.filter((c) => wantedColsSet.has(c));
+
+  const wantedDomainColsSet = new Set<DomainAttributeColumnName>(
+    hasExplicitCols
+      ? options.columns!
+          .map((c) => c.toLowerCase() as DomainAttributeColumnName)
+          .filter((c): c is DomainAttributeColumnName => DOMAIN_ATTRIBUTE_COL_SET.has(c))
+      : DOMAIN_ATTRIBUTE_COLUMNS,
+  );
+  const activeDomainCols = DOMAIN_ATTRIBUTE_COLUMNS.filter((c) => wantedDomainColsSet.has(c));
 
   const stats = {
     groupsTotal: 0,
@@ -661,6 +692,7 @@ async function materializeSnapshotV2SqlTables(
       for (const cname of Object.keys(shards).sort(compareLexUtf8)) {
         const [lo, hi] = bounds[cname];
         if (options.eidRange && (options.eidRange.lo >= options.eidRange.hi || hi < options.eidRange.lo || lo >= options.eidRange.hi)) continue;
+        if (options.classValues && options.classValues.length > 0 && !options.classValues.some((v) => v.trim().toLowerCase() === cname.trim().toLowerCase())) continue;
         const subBytes = await readStructuralBlock(shards[cname].cid);
         const sub = decodeCanonicalDagCbor<{ groups: ColumnGroupEntry[] }>(subBytes);
         groups.push(...sub.groups);
@@ -668,22 +700,17 @@ async function materializeSnapshotV2SqlTables(
     }
 
     stats.groupsTotal = groups.length;
+    const pruningFilter = {
+      byteSizeRange: options.byteSizeRange ?? null,
+      eidRange: options.eidRange ?? null,
+      classValues: options.classValues ?? null,
+      classTableName: options.classTableName ?? null,
+      domainValues: options.domainValues ?? null,
+      nameTrigramSubstrings: options.nameTrigramSubstrings,
+      externalIdGroups: options.externalIdGroups,
+    };
     for (const g of groups) {
-      if (
-        options.byteSizeRange &&
-        (options.byteSizeRange.lo >= options.byteSizeRange.hi ||
-          g.max_byte_size < options.byteSizeRange.lo ||
-          g.min_byte_size >= options.byteSizeRange.hi)
-      ) {
-        stats.groupsPruned += 1;
-        continue;
-      }
-      if (
-        options.eidRange &&
-        (options.eidRange.lo >= options.eidRange.hi ||
-          g.max_eid < options.eidRange.lo ||
-          g.min_eid >= options.eidRange.hi)
-      ) {
+      if (shouldPruneColumnGroup(g, pruningFilter)) {
         stats.groupsPruned += 1;
         continue;
       }
@@ -692,8 +719,8 @@ async function materializeSnapshotV2SqlTables(
       const rg = decodeCanonicalDagCbor<{ cols: Record<string, CidLink> }>(rgBytes);
       const cols = rg.cols;
 
-      const decodedCols: Partial<Record<StandardColumnName, unknown[]>> = {};
-      const fetchCol = async (colName: StandardColumnName): Promise<Uint8Array> => {
+      const decodedCols: Partial<Record<StandardColumnName | DomainAttributeColumnName, unknown[]>> = {};
+      const fetchCol = async (colName: string): Promise<Uint8Array> => {
         stats.columnsFetched += 1;
         return readDataBlock(cols[colName].cid);
       };
@@ -718,7 +745,16 @@ async function materializeSnapshotV2SqlTables(
       }
       if (keepIndices.length === 0) continue;
 
-      for (const colName of activeCols) {
+      const missingDomainCols = activeDomainCols.filter((dc) => cols[dc] === undefined);
+      const colsToFetch = new Set<StandardColumnName>(activeCols);
+      if (missingDomainCols.length > 0) {
+        colsToFetch.add('class');
+        colsToFetch.add('name');
+        colsToFetch.add('domain');
+        colsToFetch.add('rel_path');
+      }
+
+      for (const colName of colsToFetch) {
         if (colName === 'eid' || colName === 'byte_size') continue;
         const raw = await fetchCol(colName);
         switch (colName) {
@@ -747,10 +783,36 @@ async function materializeSnapshotV2SqlTables(
         }
       }
 
+      for (const domCol of activeDomainCols) {
+        if (cols[domCol]) {
+          const raw = await fetchCol(domCol);
+          decodedCols[domCol] =
+            domCol === 'numeric_value'
+              ? unpackNullableI64Column(raw)
+              : unpackNullableUtf8Column(raw);
+        }
+      }
+
       for (const idx of keepIndices) {
         const row: Record<string, unknown> = {};
         for (const colName of activeCols) {
           row[colName] = decodedCols[colName]![idx];
+        }
+        if (activeDomainCols.length > 0) {
+          const projected =
+            missingDomainCols.length > 0
+              ? projectDomainAttributes({
+                  entityClass: decodedCols.class?.[idx] as string | undefined,
+                  name: decodedCols.name?.[idx] as string | undefined,
+                  domain: decodedCols.domain?.[idx] as string | undefined,
+                  relPath: decodedCols.rel_path?.[idx] as string | undefined,
+                })
+              : null;
+          for (const domCol of activeDomainCols) {
+            row[domCol] = decodedCols[domCol]
+              ? decodedCols[domCol]![idx]
+              : projected![domCol];
+          }
         }
         pushRow(row);
       }
@@ -789,7 +851,7 @@ async function materializeSnapshotV2SqlTables(
             rec = { eid: d.e, tx_epoch: d.tx };
             byEid.set(d.e, rec);
           }
-          const attrToCol: Record<string, StandardColumnName> = {
+          const attrToCol: Record<string, StandardColumnName | DomainAttributeColumnName> = {
             ':kotoba/entity-class': 'class',
             ':kotoba/name': 'name',
             ':kotoba/domain': 'domain',
@@ -802,6 +864,12 @@ async function materializeSnapshotV2SqlTables(
             ':kotoba/is-pure-form': 'is_pure_form',
             ':kotoba/has-exports': 'has_exports',
             ':kotoba/source-cid': 'source_cid',
+            ':kotoba/entity-key': 'entity_key',
+            ':kotoba/country-iso2': 'country_iso2',
+            ':kotoba/external-id': 'external_id',
+            ':kotoba/parent-key': 'parent_key',
+            ':kotoba/cofog-code': 'cofog_code',
+            ':kotoba/numeric-value': 'numeric_value',
           };
           const col = attrToCol[d.a];
           if (col) {
@@ -822,30 +890,65 @@ async function materializeSnapshotV2SqlTables(
         const bs = row.byte_size as bigint | undefined;
         if (bs === undefined || bs < options.byteSizeRange.lo || bs >= options.byteSizeRange.hi) continue;
       }
+      if (activeDomainCols.length > 0) {
+        const projected = projectDomainAttributes({
+          entityClass: row.class as string | undefined,
+          name: row.name as string | undefined,
+          domain: row.domain as string | undefined,
+          relPath: row.rel_path as string | undefined,
+          entityKey: row.entity_key as string | null | undefined,
+          countryIso2: row.country_iso2 as string | null | undefined,
+          externalId: row.external_id as string | null | undefined,
+          parentKey: row.parent_key as string | null | undefined,
+          cofogCode: row.cofog_code as string | null | undefined,
+          numericValue: row.numeric_value as bigint | null | undefined,
+        });
+        for (const domCol of activeDomainCols) {
+          row[domCol] = projected[domCol];
+        }
+      }
       pushRow(row);
     }
   }
 
   // Build SqlTable map (compatible with src/ontology-sql.mts & src/osdk/sql-object-set-tables.mts)
-  const colTypeMap = new Map<string, SqlArrowType>(
-    activeCols.map((c) => [c, STANDARD_COLUMN_ARROW_TYPES[c]]),
-  );
+  const allColNames: string[] = [...activeCols, ...activeDomainCols];
+  const colTypeMap = new Map<string, SqlArrowType>([
+    ...activeCols.map((c): [string, SqlArrowType] => [c, STANDARD_COLUMN_ARROW_TYPES[c]]),
+    ...activeDomainCols.map((c): [string, SqlArrowType] => [c, DOMAIN_ATTRIBUTE_ARROW_TYPES[c]]),
+  ]);
   const tables = new Map<string, SqlTable>();
+  const reservedTableKeys = new Set(['entities', 'edges', 'requires', 'declares_ref', 'references_authority']);
 
   for (const [entityClass, rows] of rowsByClass.entries()) {
     const tblName = classMapper(entityClass);
-    const sqlTable = buildSqlTable(tblName, rows, activeCols, colTypeMap, {
-      pkColumn: 'eid',
-      ontologyKind: 'objectType',
-    });
-    tables.set(tblName.toLowerCase(), sqlTable);
+    const tblKey = tblName.toLowerCase();
+    if (!reservedTableKeys.has(tblKey)) {
+      const sqlTable = buildSqlTable(tblName, rows, allColNames, colTypeMap, {
+        pkColumn: 'eid',
+        ontologyKind: 'objectType',
+      });
+      tables.set(tblKey, sqlTable);
+    }
+    if (!options.objectTypeNameMapper) {
+      const snakeAlias = classToSnakeCaseTableName(entityClass);
+      if (snakeAlias && snakeAlias !== tblKey && !reservedTableKeys.has(snakeAlias) && !tables.has(snakeAlias)) {
+        tables.set(
+          snakeAlias,
+          buildSqlTable(snakeAlias, rows, allColNames, colTypeMap, {
+            pkColumn: 'eid',
+            ontologyKind: 'objectType',
+          }),
+        );
+      }
+    }
   }
 
   // Unified `entities` table across all classes for cross-class queries
   if (!tables.has('entities')) {
     tables.set(
       'entities',
-      buildSqlTable('entities', allRows, activeCols, colTypeMap, {
+      buildSqlTable('entities', allRows, allColNames, colTypeMap, {
         pkColumn: 'eid',
         ontologyKind: 'objectType',
       }),

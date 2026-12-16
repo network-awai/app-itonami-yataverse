@@ -11,6 +11,8 @@ export * from './codec.mts';
 export * from './carv2.mts';
 export * from './zstd-pure.mts';
 export * from './page-compression.mts';
+export * from './domain-projection.mts';
+export * from './inverted-index.mts';
 export * from './oac-projection.mts';
 export * from './layouts.mts';
 export * from './bridge-contract.mts';

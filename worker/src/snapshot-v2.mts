@@ -5,12 +5,14 @@
 //   PUT  /ontology/v2/packs/<packCid>          Authenticated ingest of public CARv2 0x0401 pack
 //   PUT  /ontology/v2/private-packs/<packCid>  Authenticated ingest of Per-Page AEAD CARv2 pack
 //   GET|HEAD /ontology/v2/manifest/<packCid>   Lazy B2 Range read of header + index + manifest
+//   GET|HEAD /ontology/v2/shard-summary/<packCid> Fast shard stats/classes/domains metadata summary
 //   POST /ontology/v2/query/<packCid>          Lazy B2 Range public query (pointLookup|rangeScan|projectColumns|traverse2Hop)
 //   POST /ontology/v2/private-query/<packCid>  Authenticated Per-Page AEAD lazy B2 Range query
-//   POST /ontology/v2/sql/<packCid>            Lazy B2 Range SQL with auto column/zone-map pushdown
+//   POST /ontology/v2/sql/<packCid>            Lazy B2 Range SQL with auto column/zone-map/bloom pushdown
 //   POST /ontology/v2/sql                      Multi-shard federated SQL over up to 16 CARv2 shards
 //   POST /ontology/v2/private-sql/<packCid>    Authenticated Per-Page AEAD lazy-decrypt SQL
 //   POST /ontology/v2/object-sets/<packCid>    Lazy B2 Range Foundry ObjectSet v2 dispatch (`openCarObjectSetV2`)
+//   POST /ontology/v2/index-lookup/<packCid>   Lazy <=2-Range Zstd B2 inverted index key/prefix lookup
 //
 // Security & operational invariants:
 // - Strict CIDv1 `raw` sha2-256 `<packCid>` verification and full CARv2 0x0401 block-level SHA-256
@@ -36,37 +38,59 @@ import {
   CODE_TO_REL_KIND,
   CarV2Reader,
   CidLink,
+  DEFAULT_INVERTED_INDEX_LIMIT,
   DEFAULT_MAX_DECOMPRESSED_BYTES,
   DEFAULT_ORDERED_MAP_PROFILE,
+  DOMAIN_ATTRIBUTE_ARROW_TYPES,
+  DOMAIN_ATTRIBUTE_COLUMNS,
+  DOMAIN_ATTRIBUTE_COL_SET,
   ExactF64,
+  INVERTED_INDEX_SCHEMA,
+  MAX_INVERTED_INDEX_LIMIT,
+  MAX_INVERTED_INDEX_LOOKUP_KEYS,
   PRIVATE_PAGE_DIRECTORY_SCHEMA,
   REL_KIND_TO_CODE,
   SnapshotV2Error,
   assertOrderedRangeAllowed,
   cborValToDatom,
+  classMatchesSqlTableName,
+  classToSnakeCaseTableName,
+  classToSqlTableName,
   compareLexUtf8,
   decodeCanonicalDagCbor,
   encodeEidKey,
   encodeI64Key,
+  encodeUtf8,
   escapeLexStr,
+  extractLikeLiteralSubstrings,
+  getBucketLocator,
+  lookupInvertedIndexOverRangeReader,
   maybeDecompressPageBlock,
   openPrivateSnapshotServerView,
   openPrivateSnapshotV2,
   openPrivateSnapshotV2SqlTables,
   openSnapshotV2,
+  projectDomainAttributes,
+  shouldPruneColumnGroup,
   unpackBoolColumn,
   unpackCidColumn,
   unpackCsrPage,
   unpackF64Column,
   unpackI64Column,
+  unpackNullableI64Column,
+  unpackNullableUtf8Column,
   unpackUtf8Column,
+  validateInvertedIndexRoot,
   validateSnapshotV2Manifest,
   zstdDecompress,
   type ByteSizeScanHit,
   type CarV2ReadOptions,
+  type ColumnGroupEntry,
+  type DomainAttributeColumnName,
   type EntityRecord,
   type PageCompressionOptions,
   type ProjectedRow,
+  type RowGroupPruningFilter,
   type SnapshotV2Manifest,
   type SnapshotV2SqlReadStats,
 } from '../../src/snapshot-v2/index.mts';
@@ -127,12 +151,14 @@ const JSON_BASE_HEADERS = {
 const ROUTE_PACK = /^\/ontology\/v2\/packs\/([A-Za-z0-9]+)$/;
 const ROUTE_PRIVATE_PACK = /^\/ontology\/v2\/private-packs\/([A-Za-z0-9]+)$/;
 const ROUTE_MANIFEST = /^\/ontology\/v2\/manifest\/([A-Za-z0-9]+)$/;
+const ROUTE_SHARD_SUMMARY = /^\/ontology\/v2\/shard-summary\/([A-Za-z0-9]+)$/;
 const ROUTE_QUERY = /^\/ontology\/v2\/query\/([A-Za-z0-9]+)$/;
 const ROUTE_PRIVATE_QUERY = /^\/ontology\/v2\/private-query\/([A-Za-z0-9]+)$/;
 const ROUTE_MULTI_SQL = /^\/ontology\/v2\/sql$/;
 const ROUTE_SQL = /^\/ontology\/v2\/sql\/([A-Za-z0-9]+)$/;
 const ROUTE_PRIVATE_SQL = /^\/ontology\/v2\/private-sql\/([A-Za-z0-9]+)$/;
 const ROUTE_OBJECT_SETS = /^\/ontology\/v2\/object-sets\/([A-Za-z0-9]+)$/;
+const ROUTE_INDEX_LOOKUP = /^\/ontology\/v2\/index-lookup\/([A-Za-z0-9]+)$/;
 
 export function isSnapshotV2Route(pathname: string): boolean {
   return pathname.startsWith(SNAPSHOT_V2_PREFIX);
@@ -296,7 +322,16 @@ function errorToResponse(err: unknown, mode: 'write' | 'read', telemetry?: B2Ran
     return failRes(status, err.code, err.detail ?? err.message, extra);
   }
   if (err instanceof SnapshotV2Error) {
-    if (err.code === ':kotobase.storage/opaque-unordered-range-refused') {
+    if (
+      err.code === ':kotobase.storage/opaque-unordered-range-refused' ||
+      err.code === ':inverted-index/invalid-root' ||
+      err.code === ':inverted-index/invalid-bucket' ||
+      err.code === ':inverted-index/invalid-bucket-index' ||
+      err.code === ':inverted-index/invalid-bucket-count' ||
+      err.code === ':inverted-index/too-many-keys' ||
+      err.code === ':inverted-index/invalid-key' ||
+      err.code === ':inverted-index/invalid-posting'
+    ) {
       return failRes(400, err.code, err.detail, extra);
     }
     if (err.code === ':snapshot-v2/scan-limit-exceeded') {
@@ -675,37 +710,16 @@ class AsyncPublicSnapshotV2Reader {
     return out;
   }
 
-  private async collectColumnGroups(): Promise<Array<{
-    min_eid: bigint;
-    max_eid: bigint;
-    min_byte_size: bigint;
-    max_byte_size: bigint;
-    count: bigint;
-    cid: CidLink;
-  }>> {
+  private async collectColumnGroups(): Promise<ColumnGroupEntry[]> {
     if (!this.manifest.views.columnDag) return [];
     const colRoot = await this.getCbor<Record<string, unknown>>(this.manifest.views.columnDag.root.cid);
     if (colRoot.root_mode === 'single-root') {
-      return colRoot.groups as Array<{
-        min_eid: bigint;
-        max_eid: bigint;
-        min_byte_size: bigint;
-        max_byte_size: bigint;
-        count: bigint;
-        cid: CidLink;
-      }>;
+      return colRoot.groups as ColumnGroupEntry[];
     }
-    const out: Array<{
-      min_eid: bigint;
-      max_eid: bigint;
-      min_byte_size: bigint;
-      max_byte_size: bigint;
-      count: bigint;
-      cid: CidLink;
-    }> = [];
+    const out: ColumnGroupEntry[] = [];
     const shards = colRoot.shards as Record<string, CidLink>;
     for (const cname of Object.keys(shards).sort(compareLexUtf8)) {
-      const sub = await this.getCbor<{ groups: typeof out }>(shards[cname].cid);
+      const sub = await this.getCbor<{ groups: ColumnGroupEntry[] }>(shards[cname].cid);
       out.push(...sub.groups);
     }
     return out;
@@ -916,6 +930,105 @@ class AsyncPublicSnapshotV2Reader {
     }
     return [...reached].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   }
+
+  async collectSummaryMetadata(): Promise<{
+    minEid: bigint | null;
+    maxEid: bigint | null;
+    minByteSize: bigint | null;
+    maxByteSize: bigint | null;
+    entityClasses: string[];
+    entityDomainsCount: number;
+    entityDomains?: string[];
+    entityDomainsTruncated: boolean;
+  }> {
+    const classSet = new Set<string>();
+    const domainSet = new Set<string>();
+    let minEid: bigint | null = null;
+    let maxEid: bigint | null = null;
+    let minByteSize: bigint | null = null;
+    let maxByteSize: bigint | null = null;
+
+    if (this.manifest.views.columnDag) {
+      const colRoot = await this.getCbor<Record<string, unknown>>(this.manifest.views.columnDag.root.cid);
+      const isSharded = colRoot.root_mode !== 'single-root';
+      const groups: ColumnGroupEntry[] = [];
+      if (!isSharded) {
+        groups.push(...(colRoot.groups as ColumnGroupEntry[]));
+      } else {
+        const shards = colRoot.shards as Record<string, CidLink>;
+        for (const cname of Object.keys(shards).sort(compareLexUtf8)) {
+          classSet.add(cname);
+          const sub = await this.getCbor<{ groups: ColumnGroupEntry[] }>(shards[cname].cid);
+          groups.push(...sub.groups);
+        }
+      }
+
+      for (const g of groups) {
+        if (minEid === null || g.min_eid < minEid) minEid = g.min_eid;
+        if (maxEid === null || g.max_eid > maxEid) maxEid = g.max_eid;
+        if (minByteSize === null || g.min_byte_size < minByteSize) minByteSize = g.min_byte_size;
+        if (maxByteSize === null || g.max_byte_size > maxByteSize) maxByteSize = g.max_byte_size;
+
+        let needClassCol = false;
+        let needDomainCol = false;
+        if (Array.isArray(g.classSet)) {
+          for (const cls of g.classSet) classSet.add(cls);
+        } else if (!isSharded) {
+          needClassCol = true;
+        }
+        if (Array.isArray(g.domainSet)) {
+          for (const dom of g.domainSet) domainSet.add(dom);
+        } else {
+          needDomainCol = true;
+        }
+
+        if (needClassCol || needDomainCol) {
+          const rg = await this.getCbor<{ cols: Record<string, CidLink> }>(g.cid.cid);
+          if (needClassCol && rg.cols.class) {
+            for (const cls of unpackUtf8Column(await this.getBlock(rg.cols.class.cid))) {
+              classSet.add(cls);
+            }
+          }
+          if (needDomainCol && rg.cols.domain) {
+            for (const dom of unpackUtf8Column(await this.getBlock(rg.cols.domain.cid))) {
+              domainSet.add(dom);
+            }
+          }
+        }
+      }
+    } else {
+      for (const root of await this.indexRootsFor('EAVT', null)) {
+        for (const [, val] of await this.scanTreeRange(root, '', '\uffff')) {
+          const d = cborValToDatom(val as unknown[]);
+          if (d.vType === 'Ref') continue;
+          if (minEid === null || d.e < minEid) minEid = d.e;
+          if (maxEid === null || d.e > maxEid) maxEid = d.e;
+          if (d.a === ':kotoba/entity-class' && typeof d.v === 'string') {
+            classSet.add(d.v);
+          } else if (d.a === ':kotoba/domain' && typeof d.v === 'string') {
+            domainSet.add(d.v);
+          } else if (d.a === ':kotoba/byte-size' && typeof d.v === 'bigint') {
+            if (minByteSize === null || d.v < minByteSize) minByteSize = d.v;
+            if (maxByteSize === null || d.v > maxByteSize) maxByteSize = d.v;
+          }
+        }
+      }
+    }
+
+    const entityClasses = [...classSet].sort(compareLexUtf8);
+    const entityDomainsCount = domainSet.size;
+    const entityDomainsTruncated = entityDomainsCount > 200;
+    return {
+      minEid,
+      maxEid,
+      minByteSize,
+      maxByteSize,
+      entityClasses,
+      entityDomainsCount,
+      ...(entityDomainsTruncated ? {} : { entityDomains: [...domainSet].sort(compareLexUtf8) }),
+      entityDomainsTruncated,
+    };
+  }
 }
 
 // ── Store Adapter Helpers ────────────────────────────────────────────────────
@@ -976,7 +1089,13 @@ async function validateFullPackBeforeStore(
   bytes: Uint8Array,
   isPrivate: boolean,
   env: Record<string, unknown>,
-): Promise<{ manifestCid: string; manifest: SnapshotV2Manifest; blockCount: number; compressedBlocks: number }> {
+): Promise<{
+  manifestCid: string;
+  manifest: SnapshotV2Manifest | null;
+  blockCount: number;
+  compressedBlocks: number;
+  statsOverride?: Record<string, unknown>;
+}> {
   const carOpts = workerCarReadOptions(env);
   const compressionOpts = workerCompressionOptions(env);
   const carv2 = new CarV2Reader(bytes, carOpts);
@@ -1021,19 +1140,55 @@ async function validateFullPackBeforeStore(
       assertCidsNotDenied(unwrappedPlaintextCids, env);
     }
 
+    const rootCid = carv2.roots[0];
+    const rootRawBlock = blocks.get(rootCid);
+    if (!rootRawBlock) {
+      throw new RouteHttpError(400, 'snapshot-v2-missing-root-block', `missing declared root block ${rootCid}`);
+    }
+    const unwrappedRoot = maybeDecompressPageBlock(rootCid, rootRawBlock, compressionOpts);
+    const decodedRoot = decodeCanonicalDagCbor<Record<string, unknown>>(unwrappedRoot.bytes);
+    if (decodedRoot && typeof decodedRoot === 'object' && !Array.isArray(decodedRoot) && decodedRoot.schema === INVERTED_INDEX_SCHEMA) {
+      const idxRoot = validateInvertedIndexRoot(decodedRoot);
+      const bCount = Number(idxRoot.bucketCount);
+      for (let b = 0; b < bCount; b++) {
+        const loc = getBucketLocator(idxRoot, b);
+        if (!loc) continue;
+        if (!blocks.has(loc.cid)) {
+          throw new RouteHttpError(400, 'inverted-index-missing-bucket-block', `missing inverted-index bucket block ${loc.cid}`);
+        }
+        assertCidsNotDenied([loc.cid], env);
+      }
+      return {
+        manifestCid: rootCid,
+        manifest: null,
+        blockCount: blocks.size,
+        compressedBlocks,
+        statsOverride: {
+          schema: idxRoot.schema,
+          bucketCount: idxRoot.bucketCount,
+          keyCount: idxRoot.keyCount,
+          entryCount: idxRoot.entryCount,
+          compression: idxRoot.compression,
+          fullTextBytesHeld: idxRoot.fullTextBytesHeld,
+          piiExcluded: idxRoot.piiExcluded,
+          r2Used: idxRoot.r2Used,
+        },
+      };
+    }
+
     const snap = openSnapshotV2(bytes, { ...carOpts, compression: compressionOpts });
     if (snap.manifest.encryption.mode !== 'none') {
       throw new RouteHttpError(400, 'public-pack-must-not-be-encrypted', 'use /ontology/v2/private-packs/<packCid> for encrypted packs');
     }
     assertCidsNotDenied(manifestReferencedCids(snap.manifestCid, snap.manifest), env);
-    for (const rootCid of [
+    for (const declaredRootCid of [
       snap.manifestCid,
       snap.manifest.views.prollySelective.root.cid,
       ...(snap.manifest.views.columnDag ? [snap.manifest.views.columnDag.root.cid] : []),
       ...(snap.manifest.views.pagedCsr ? [snap.manifest.views.pagedCsr.root.cid] : []),
     ]) {
-      if (!blocks.has(rootCid)) {
-        throw new RouteHttpError(400, 'snapshot-v2-missing-root-block', `missing declared root block ${rootCid}`);
+      if (!blocks.has(declaredRootCid)) {
+        throw new RouteHttpError(400, 'snapshot-v2-missing-root-block', `missing declared root block ${declaredRootCid}`);
       }
     }
     return { manifestCid: snap.manifestCid, manifest: snap.manifest, blockCount: blocks.size, compressedBlocks };
@@ -1286,7 +1441,7 @@ async function handlePutPack(
       bytes: bytes.length,
       blocks: validated.blockCount,
       compressedBlocks: validated.compressedBlocks,
-      stats: serializeValue(validated.manifest.stats),
+      stats: serializeValue(validated.manifest ? validated.manifest.stats : validated.statsOverride),
       verified: true,
       receipt: receipt.json,
       receiptCid: receipt.cid,
@@ -1576,13 +1731,6 @@ const WORKER_SQL_ARROW_TYPES: Readonly<Record<WorkerSqlColumnName, SqlArrowType>
   tx_epoch: 'Int64',
 });
 
-function classToSqlTableName(entityClass: string): string {
-  const trimmed = entityClass.startsWith(':') ? entityClass.slice(1) : entityClass;
-  const slash = trimmed.indexOf('/');
-  const local = slash >= 0 ? trimmed.slice(slash + 1) : trimmed;
-  return local.replace(/[./-]/g, '_');
-}
-
 function buildWorkerSqlTable(
   name: string,
   rows: Record<string, unknown>[],
@@ -1626,8 +1774,13 @@ export interface Int64HalfOpenRange {
 
 export interface WorkerSqlPushdownHints {
   readonly inferredColumns: WorkerSqlColumnName[];
+  readonly inferredDomainColumns: DomainAttributeColumnName[];
   readonly inferredEidRange: Int64HalfOpenRange | null;
   readonly inferredByteSizeRange: Int64HalfOpenRange | null;
+  readonly inferredClassValues: string[] | null;
+  readonly inferredDomainValues: string[] | null;
+  readonly inferredNameTrigramSubstrings: string[];
+  readonly inferredExternalIdGroups: string[][];
   readonly inferredIncludeCsrLinkTables: boolean;
   readonly fallbackReason: string | null;
   readonly soleTargetClassTable: string | null;
@@ -1635,6 +1788,7 @@ export interface WorkerSqlPushdownHints {
 
 export interface AppliedWorkerSqlPushdown extends WorkerSqlPushdownHints {
   readonly appliedColumns: WorkerSqlColumnName[];
+  readonly appliedDomainColumns: DomainAttributeColumnName[];
   readonly appliedEidRange: Int64HalfOpenRange | null;
   readonly appliedByteSizeRange: Int64HalfOpenRange | null;
 }
@@ -1664,9 +1818,15 @@ function serializeOptionalRange(range: Int64HalfOpenRange | null): { lo: number 
 function serializeAutoPushdown(applied: AppliedWorkerSqlPushdown): Record<string, unknown> {
   return {
     inferredColumns: applied.inferredColumns,
+    inferredDomainColumns: applied.inferredDomainColumns,
     inferredEidRange: serializeOptionalRange(applied.inferredEidRange),
     inferredByteSizeRange: serializeOptionalRange(applied.inferredByteSizeRange),
+    inferredClassValues: applied.inferredClassValues,
+    inferredDomainValues: applied.inferredDomainValues,
+    inferredNameTrigramSubstrings: applied.inferredNameTrigramSubstrings,
+    inferredExternalIdGroups: applied.inferredExternalIdGroups,
     appliedColumns: applied.appliedColumns,
+    appliedDomainColumns: applied.appliedDomainColumns,
     appliedEidRange: serializeOptionalRange(applied.appliedEidRange),
     appliedByteSizeRange: serializeOptionalRange(applied.appliedByteSizeRange),
     inferredIncludeCsrLinkTables: applied.inferredIncludeCsrLinkTables,
@@ -1710,6 +1870,76 @@ function resolveSqlInt64Constant(
     return parseInt64(raw) ?? null;
   }
   return null;
+}
+
+function resolveSqlStringConstant(
+  expr: Record<string, unknown> | null | undefined,
+  paramMap: ReadonlyMap<string, unknown>,
+): string | null {
+  if (!expr) return null;
+  if (expr.kind === 'literal' && typeof expr.value === 'string') {
+    return expr.value;
+  }
+  if (expr.kind === 'var' && expr.marker !== 'positional' && typeof expr.name === 'string') {
+    const raw = paramMap.get(expr.name.toLowerCase());
+    return typeof raw === 'string' ? raw : null;
+  }
+  return null;
+}
+
+type PushdownTextColumn = 'class' | 'domain' | 'name' | 'rel_path' | 'external_id' | 'entity_key';
+const PUSHDOWN_TEXT_COLUMNS: ReadonlySet<string> = new Set([
+  'class',
+  'domain',
+  'name',
+  'rel_path',
+  'external_id',
+  'entity_key',
+]);
+
+function matchTargetPushdownTextColumn(
+  expr: Record<string, unknown> | null | undefined,
+  fromAliases: ReadonlySet<string>,
+): PushdownTextColumn | null {
+  let cur = expr;
+  for (let depth = 0; depth < 3 && cur; depth++) {
+    if (cur.kind === 'column' && typeof cur.column === 'string') {
+      if (typeof cur.table === 'string' && !fromAliases.has(cur.table.toLowerCase())) return null;
+      const col = cur.column.toLowerCase();
+      return PUSHDOWN_TEXT_COLUMNS.has(col) ? (col as PushdownTextColumn) : null;
+    }
+    if (
+      cur.kind === 'call' &&
+      typeof cur.fn === 'string' &&
+      (cur.fn === 'LOWER' || cur.fn === 'UPPER' || cur.fn === 'TRIM') &&
+      Array.isArray(cur.args) &&
+      cur.args.length === 1
+    ) {
+      cur = cur.args[0] as Record<string, unknown> | undefined;
+      continue;
+    }
+    return null;
+  }
+  return null;
+}
+
+function intersectStringValues(
+  current: string[] | null,
+  incoming: readonly string[],
+): string[] {
+  const dedup: string[] = [];
+  const seen = new Set<string>();
+  for (const s of incoming) {
+    const norm = s.trim();
+    const key = norm.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      dedup.push(norm);
+    }
+  }
+  if (current === null) return dedup;
+  const incomingLower = new Set(dedup.map((s) => s.toLowerCase()));
+  return current.filter((s) => incomingLower.has(s.toLowerCase()));
 }
 
 function matchTargetPushdownColumn(
@@ -1793,8 +2023,13 @@ export function extractWorkerSqlPushdownHints(
   } catch {
     return {
       inferredColumns: [...WORKER_SQL_STANDARD_COLUMNS],
+      inferredDomainColumns: [],
       inferredEidRange: null,
       inferredByteSizeRange: null,
+      inferredClassValues: null,
+      inferredDomainValues: null,
+      inferredNameTrigramSubstrings: [],
+      inferredExternalIdGroups: [],
       inferredIncludeCsrLinkTables: false,
       fallbackReason: 'parse-error',
       soleTargetClassTable: null,
@@ -1802,6 +2037,7 @@ export function extractWorkerSqlPushdownHints(
   }
 
   const referencedColumns = new Set<WorkerSqlColumnName>(['eid', 'class']);
+  const referencedDomainColumns = new Set<DomainAttributeColumnName>();
   let inferredIncludeCsrLinkTables = false;
   let fallbackReason: string | null = null;
   let hasSubqueryAnywhere = false;
@@ -1816,8 +2052,13 @@ export function extractWorkerSqlPushdownHints(
       if (decl.kind === 'objectSet') {
         setFallback('declare-object-set');
       } else if (decl.kind === 'scalar' && typeof decl.name === 'string' && decl.defaultExpr) {
-        const defVal = resolveSqlInt64Constant(decl.defaultExpr as Record<string, unknown>, paramMap);
-        if (defVal !== null) paramMap.set(decl.name.toLowerCase(), defVal);
+        const defInt = resolveSqlInt64Constant(decl.defaultExpr as Record<string, unknown>, paramMap);
+        if (defInt !== null) {
+          paramMap.set(decl.name.toLowerCase(), defInt);
+        } else {
+          const defStr = resolveSqlStringConstant(decl.defaultExpr as Record<string, unknown>, paramMap);
+          if (defStr !== null) paramMap.set(decl.name.toLowerCase(), defStr);
+        }
       }
     }
   }
@@ -1843,6 +2084,11 @@ export function extractWorkerSqlPushdownHints(
           const col = node.column.toLowerCase();
           if (WORKER_STANDARD_COL_SET.has(col)) {
             referencedColumns.add(col as WorkerSqlColumnName);
+          } else if (DOMAIN_ATTRIBUTE_COL_SET.has(col)) {
+            referencedDomainColumns.add(col as DomainAttributeColumnName);
+            referencedColumns.add('name');
+            referencedColumns.add('domain');
+            referencedColumns.add('rel_path');
           } else if (CSR_LINK_COLUMNS.has(col)) {
             inferredIncludeCsrLinkTables = true;
           }
@@ -2031,7 +2277,20 @@ export function extractWorkerSqlPushdownHints(
 
   let inferredEidRange: Int64HalfOpenRange | null = null;
   let inferredByteSizeRange: Int64HalfOpenRange | null = null;
+  let inferredClassValues: string[] | null = null;
+  let inferredDomainValues: string[] | null = null;
+  const inferredNameTrigramSubstrings: string[] = [];
+  const seenTrigramSubstrings = new Set<string>();
+  const inferredExternalIdGroups: string[][] = [];
   let soleTargetClassTable: string | null = null;
+
+  const addTrigramSubstrings = (subs: readonly string[]): void => {
+    for (const sub of subs) {
+      if (sub.length < 3 || encodeUtf8(sub).length < 3 || seenTrigramSubstrings.has(sub)) continue;
+      seenTrigramSubstrings.add(sub);
+      inferredNameTrigramSubstrings.push(sub);
+    }
+  };
 
   const hasCtes = Array.isArray(ast.ctes) && ast.ctes.length > 0;
   const hasObjectSetDeclare =
@@ -2097,6 +2356,20 @@ export function extractWorkerSqlPushdownHints(
           }
         };
 
+        const recordTextValues = (col: PushdownTextColumn, values: readonly string[]): void => {
+          if (col === 'class') {
+            inferredClassValues = intersectStringValues(inferredClassValues, values);
+          } else if (col === 'domain') {
+            inferredDomainValues = intersectStringValues(inferredDomainValues, values);
+          } else if (col === 'external_id' || col === 'entity_key') {
+            const norm = values.map((v) => v.trim().toLowerCase()).filter((v) => v.length > 0);
+            if (norm.length > 0) inferredExternalIdGroups.push(norm);
+          } else if ((col === 'name' || col === 'rel_path') && values.length === 1) {
+            const lower = values[0].toLowerCase();
+            if (lower.length >= 3) addTrigramSubstrings([lower]);
+          }
+        };
+
         for (const cond of conjuncts) {
           if (cond.kind === 'binary' && typeof cond.op === 'string') {
             const leftCol = matchTargetPushdownColumn(cond.left as Record<string, unknown> | undefined, fromAliases);
@@ -2108,6 +2381,16 @@ export function extractWorkerSqlPushdownHints(
               const flipped = flipComparisonOp(cond.op);
               const val = resolveSqlInt64Constant(cond.left as Record<string, unknown> | undefined, paramMap);
               if (flipped && val !== null) recordRange(rightCol, rangeFromComparison(flipped, val));
+            } else if (canPushByteSize && cond.op === '=') {
+              const leftText = matchTargetPushdownTextColumn(cond.left as Record<string, unknown> | undefined, fromAliases);
+              const rightText = matchTargetPushdownTextColumn(cond.right as Record<string, unknown> | undefined, fromAliases);
+              if (leftText && !rightText) {
+                const s = resolveSqlStringConstant(cond.right as Record<string, unknown> | undefined, paramMap);
+                if (s !== null) recordTextValues(leftText, [s]);
+              } else if (rightText && !leftText) {
+                const s = resolveSqlStringConstant(cond.left as Record<string, unknown> | undefined, paramMap);
+                if (s !== null) recordTextValues(rightText, [s]);
+              }
             }
           } else if (cond.kind === 'between' && cond.negated !== true) {
             const col = matchTargetPushdownColumn(cond.expr as Record<string, unknown> | undefined, fromAliases);
@@ -2118,11 +2401,42 @@ export function extractWorkerSqlPushdownHints(
                 recordRange(col, low <= high ? { lo: low, hi: high + 1n } : { lo: low, hi: low });
               }
             }
-          } else if (cond.kind === 'in' && cond.negated !== true && Array.isArray(cond.items) && cond.items.length === 1) {
+          } else if (cond.kind === 'in' && cond.negated !== true && Array.isArray(cond.items)) {
             const col = matchTargetPushdownColumn(cond.expr as Record<string, unknown> | undefined, fromAliases);
-            if (col) {
+            if (col && cond.items.length === 1) {
               const val = resolveSqlInt64Constant(cond.items[0] as Record<string, unknown> | undefined, paramMap);
               if (val !== null) recordRange(col, { lo: val, hi: val + 1n });
+            } else if (canPushByteSize && cond.items.length > 0) {
+              const textCol = matchTargetPushdownTextColumn(cond.expr as Record<string, unknown> | undefined, fromAliases);
+              if (textCol) {
+                const resolved: string[] = [];
+                let allStrings = true;
+                for (const item of cond.items) {
+                  const s = resolveSqlStringConstant(item as Record<string, unknown> | undefined, paramMap);
+                  if (s === null) {
+                    allStrings = false;
+                    break;
+                  }
+                  resolved.push(s);
+                }
+                if (allStrings && resolved.length > 0) {
+                  recordTextValues(textCol, resolved);
+                }
+              }
+            }
+          } else if (canPushByteSize && cond.kind === 'like' && cond.negated !== true) {
+            const textCol = matchTargetPushdownTextColumn(cond.expr as Record<string, unknown> | undefined, fromAliases);
+            if (textCol === 'name' || textCol === 'rel_path') {
+              const pat = resolveSqlStringConstant(cond.pattern as Record<string, unknown> | undefined, paramMap);
+              let esc: string | null = null;
+              let escValid = true;
+              if (cond.escape) {
+                esc = resolveSqlStringConstant(cond.escape as Record<string, unknown> | undefined, paramMap);
+                if (esc === null) escValid = false;
+              }
+              if (pat !== null && escValid) {
+                addTrigramSubstrings(extractLikeLiteralSubstrings(pat, esc));
+              }
             }
           }
         }
@@ -2137,11 +2451,19 @@ export function extractWorkerSqlPushdownHints(
   const inferredColumns = fallbackReason !== null
     ? [...WORKER_SQL_STANDARD_COLUMNS]
     : WORKER_SQL_STANDARD_COLUMNS.filter((c) => referencedColumns.has(c));
+  const inferredDomainColumns = fallbackReason === 'select-star'
+    ? [...DOMAIN_ATTRIBUTE_COLUMNS]
+    : DOMAIN_ATTRIBUTE_COLUMNS.filter((c) => referencedDomainColumns.has(c));
 
   return {
     inferredColumns,
+    inferredDomainColumns,
     inferredEidRange,
     inferredByteSizeRange,
+    inferredClassValues,
+    inferredDomainValues,
+    inferredNameTrigramSubstrings,
+    inferredExternalIdGroups,
     inferredIncludeCsrLinkTables,
     fallbackReason,
     soleTargetClassTable,
@@ -2158,12 +2480,11 @@ function applyWorkerSqlPushdown(
   options: { allowRangePushdown: boolean },
 ): AppliedWorkerSqlPushdown {
   const hasExplicitColumns = Boolean(caller.columns && caller.columns.length > 0);
-  const callerCols = hasExplicitColumns
-    ? new Set(
-        caller.columns!
-          .map((c) => c.toLowerCase())
-          .filter((c) => WORKER_STANDARD_COL_SET.has(c)),
-      )
+  const callerLowerCols = hasExplicitColumns
+    ? new Set(caller.columns!.map((c) => c.toLowerCase()))
+    : null;
+  const callerCols = callerLowerCols
+    ? new Set([...callerLowerCols].filter((c) => WORKER_STANDARD_COL_SET.has(c)))
     : null;
   if (callerCols) {
     callerCols.add('eid');
@@ -2182,7 +2503,8 @@ function applyWorkerSqlPushdown(
     : null;
 
   let appliedColumns: WorkerSqlColumnName[];
-  if (callerCols) {
+  let appliedDomainColumns: DomainAttributeColumnName[];
+  if (callerCols && callerLowerCols) {
     const inferredSet = new Set<string>(hints.inferredColumns);
     const merged = new Set<WorkerSqlColumnName>(['eid', 'class']);
     for (const c of WORKER_SQL_STANDARD_COLUMNS) {
@@ -2192,15 +2514,30 @@ function applyWorkerSqlPushdown(
       merged.add('byte_size');
     }
     appliedColumns = WORKER_SQL_STANDARD_COLUMNS.filter((c) => merged.has(c));
+
+    const inferredDomainSet = new Set<string>(hints.inferredDomainColumns);
+    appliedDomainColumns = DOMAIN_ATTRIBUTE_COLUMNS.filter(
+      (c) => callerLowerCols.has(c) && (inferredDomainSet.has(c) || hints.fallbackReason === 'select-star'),
+    );
   } else {
     const inferredSet = new Set<WorkerSqlColumnName>(hints.inferredColumns);
     if (appliedByteSizeRange !== null) inferredSet.add('byte_size');
     appliedColumns = WORKER_SQL_STANDARD_COLUMNS.filter((c) => inferredSet.has(c));
+    appliedDomainColumns = [...hints.inferredDomainColumns];
   }
 
   return {
     ...hints,
+    ...(options.allowRangePushdown
+      ? {}
+      : {
+          inferredClassValues: null,
+          inferredDomainValues: null,
+          inferredNameTrigramSubstrings: [],
+          inferredExternalIdGroups: [],
+        }),
     appliedColumns,
+    appliedDomainColumns,
     appliedEidRange,
     appliedByteSizeRange,
   };
@@ -2273,6 +2610,7 @@ function parseSqlRequestFields(body: Record<string, unknown>): ParsedSqlRequestF
 interface WorkerShardMaterializedData {
   readonly manifestCid: string;
   readonly activeCols: WorkerSqlColumnName[];
+  readonly activeDomainCols: DomainAttributeColumnName[];
   readonly allRows: Record<string, unknown>[];
   readonly rowsByClass: Map<string, Record<string, unknown>[]>;
   readonly declaredClasses: readonly string[];
@@ -2289,6 +2627,12 @@ async function materializeWorkerShardData(
     byteSizeRange?: Int64HalfOpenRange;
     eidRange?: Int64HalfOpenRange;
     columns?: string[];
+    domainColumns?: readonly DomainAttributeColumnName[];
+    classValues?: readonly string[] | null;
+    classTableName?: string | null;
+    domainValues?: readonly string[] | null;
+    nameTrigramSubstrings?: readonly string[];
+    externalIdGroups?: readonly (readonly string[])[];
     includeCsrLinkTables: boolean;
     maxEntityRows?: number;
     maxEdgeRows?: number;
@@ -2305,6 +2649,17 @@ async function materializeWorkerShardData(
   wantedColsSet.add('class');
   if (options.byteSizeRange) wantedColsSet.add('byte_size');
   const activeCols = WORKER_SQL_STANDARD_COLUMNS.filter((c) => wantedColsSet.has(c));
+
+  const wantedDomainColsSet = new Set<DomainAttributeColumnName>(
+    options.domainColumns
+      ? options.domainColumns
+      : options.columns && options.columns.length > 0
+        ? options.columns
+            .map((c) => c.toLowerCase() as DomainAttributeColumnName)
+            .filter((c): c is DomainAttributeColumnName => DOMAIN_ATTRIBUTE_COL_SET.has(c))
+        : [],
+  );
+  const activeDomainCols = DOMAIN_ATTRIBUTE_COLUMNS.filter((c) => wantedDomainColsSet.has(c));
 
   let groupsTotal = 0;
   let groupsPruned = 0;
@@ -2333,16 +2688,9 @@ async function materializeWorkerShardData(
 
   if (reader.manifest.views.columnDag) {
     const colRoot = await reader.getCbor<Record<string, unknown>>(reader.manifest.views.columnDag.root.cid);
-    const groups: Array<{
-      min_eid: bigint;
-      max_eid: bigint;
-      min_byte_size: bigint;
-      max_byte_size: bigint;
-      count: bigint;
-      cid: CidLink;
-    }> = [];
+    const groups: ColumnGroupEntry[] = [];
     if (colRoot.root_mode === 'single-root') {
-      groups.push(...(colRoot.groups as typeof groups));
+      groups.push(...(colRoot.groups as ColumnGroupEntry[]));
     } else {
       const shards = colRoot.shards as Record<string, CidLink>;
       const bounds = colRoot.shard_bounds as Record<string, [bigint, bigint]>;
@@ -2352,35 +2700,44 @@ async function materializeWorkerShardData(
         if (options.eidRange && (options.eidRange.lo >= options.eidRange.hi || hi < options.eidRange.lo || lo >= options.eidRange.hi)) {
           continue;
         }
-        const sub = await reader.getCbor<{ groups: typeof groups }>(shards[cname].cid);
+        if (
+          options.classValues &&
+          options.classValues.length > 0 &&
+          !options.classValues.some((v) => v.trim().toLowerCase() === cname.trim().toLowerCase())
+        ) {
+          continue;
+        }
+        if (options.classTableName && !classMatchesSqlTableName(cname, options.classTableName)) {
+          continue;
+        }
+        const sub = await reader.getCbor<{ groups: ColumnGroupEntry[] }>(shards[cname].cid);
         groups.push(...sub.groups);
       }
     }
 
     groupsTotal = groups.length;
+    const pruningFilter: RowGroupPruningFilter = {
+      byteSizeRange: options.byteSizeRange ?? null,
+      eidRange: options.eidRange ?? null,
+      classValues: options.classValues ?? null,
+      classTableName: options.classTableName ?? null,
+      domainValues: options.domainValues ?? null,
+      nameTrigramSubstrings: options.nameTrigramSubstrings,
+      externalIdGroups: options.externalIdGroups,
+    };
+
     for (const g of groups) {
-      if (
-        options.byteSizeRange &&
-        (options.byteSizeRange.lo >= options.byteSizeRange.hi ||
-          g.max_byte_size < options.byteSizeRange.lo ||
-          g.min_byte_size >= options.byteSizeRange.hi)
-      ) {
-        groupsPruned += 1;
-        continue;
+      if (Array.isArray(g.classSet)) {
+        for (const cls of g.classSet) declaredClasses.add(cls);
       }
-      if (
-        options.eidRange &&
-        (options.eidRange.lo >= options.eidRange.hi ||
-          g.max_eid < options.eidRange.lo ||
-          g.min_eid >= options.eidRange.hi)
-      ) {
+      if (shouldPruneColumnGroup(g, pruningFilter)) {
         groupsPruned += 1;
         continue;
       }
       const rg = await reader.getCbor<{ cols: Record<string, CidLink> }>(g.cid.cid);
       const cols = rg.cols;
-      const decodedCols: Partial<Record<WorkerSqlColumnName, unknown[]>> = {};
-      const fetchCol = async (colName: WorkerSqlColumnName): Promise<Uint8Array> => {
+      const decodedCols: Partial<Record<WorkerSqlColumnName | DomainAttributeColumnName, unknown[]>> = {};
+      const fetchCol = async (colName: string): Promise<Uint8Array> => {
         columnsFetched += 1;
         return reader.getBlock(cols[colName].cid);
       };
@@ -2404,7 +2761,16 @@ async function materializeWorkerShardData(
       }
       if (keepIndices.length === 0) continue;
 
-      for (const colName of activeCols) {
+      const missingDomainCols = activeDomainCols.filter((dc) => cols[dc] === undefined);
+      const colsToFetch = new Set<WorkerSqlColumnName>(activeCols);
+      if (missingDomainCols.length > 0) {
+        colsToFetch.add('class');
+        colsToFetch.add('name');
+        colsToFetch.add('domain');
+        colsToFetch.add('rel_path');
+      }
+
+      for (const colName of colsToFetch) {
         if (colName === 'eid' || colName === 'byte_size') continue;
         const raw = await fetchCol(colName);
         switch (colName) {
@@ -2433,10 +2799,36 @@ async function materializeWorkerShardData(
         }
       }
 
+      for (const domCol of activeDomainCols) {
+        if (cols[domCol]) {
+          const raw = await fetchCol(domCol);
+          decodedCols[domCol] =
+            domCol === 'numeric_value'
+              ? unpackNullableI64Column(raw)
+              : unpackNullableUtf8Column(raw);
+        }
+      }
+
       for (const idx of keepIndices) {
         const row: Record<string, unknown> = {};
         for (const colName of activeCols) {
           row[colName] = decodedCols[colName]![idx];
+        }
+        if (activeDomainCols.length > 0) {
+          const projected =
+            missingDomainCols.length > 0
+              ? projectDomainAttributes({
+                  entityClass: decodedCols.class?.[idx] as string | undefined,
+                  name: decodedCols.name?.[idx] as string | undefined,
+                  domain: decodedCols.domain?.[idx] as string | undefined,
+                  relPath: decodedCols.rel_path?.[idx] as string | undefined,
+                })
+              : null;
+          for (const domCol of activeDomainCols) {
+            row[domCol] = decodedCols[domCol]
+              ? decodedCols[domCol]![idx]
+              : projected![domCol];
+          }
         }
         pushRow(row);
       }
@@ -2450,12 +2842,13 @@ async function materializeWorkerShardData(
     } else {
       const shards = prollyRoot.shards as Record<string, CidLink>;
       for (const cname of Object.keys(shards).sort(compareLexUtf8)) {
+        declaredClasses.add(cname);
         const sub = await reader.getCbor<{ indexes: Record<string, CidLink | undefined> }>(shards[cname].cid);
         if (sub.indexes.EAVT) eavtRoots.push(sub.indexes.EAVT.cid);
       }
     }
     const byEid = new Map<bigint, Record<string, unknown>>();
-    const attrToCol: Record<string, WorkerSqlColumnName> = {
+    const attrToCol: Record<string, WorkerSqlColumnName | DomainAttributeColumnName> = {
       ':kotoba/entity-class': 'class',
       ':kotoba/name': 'name',
       ':kotoba/domain': 'domain',
@@ -2468,6 +2861,12 @@ async function materializeWorkerShardData(
       ':kotoba/is-pure-form': 'is_pure_form',
       ':kotoba/has-exports': 'has_exports',
       ':kotoba/source-cid': 'source_cid',
+      ':kotoba/entity-key': 'entity_key',
+      ':kotoba/country-iso2': 'country_iso2',
+      ':kotoba/external-id': 'external_id',
+      ':kotoba/parent-key': 'parent_key',
+      ':kotoba/cofog-code': 'cofog_code',
+      ':kotoba/numeric-value': 'numeric_value',
     };
     const walk = async (cid: string): Promise<void> => {
       const node = await reader.getCbor<{
@@ -2502,6 +2901,23 @@ async function materializeWorkerShardData(
       if (options.byteSizeRange) {
         const bs = row.byte_size as bigint | undefined;
         if (bs === undefined || bs < options.byteSizeRange.lo || bs >= options.byteSizeRange.hi) continue;
+      }
+      if (activeDomainCols.length > 0) {
+        const projected = projectDomainAttributes({
+          entityClass: row.class as string | undefined,
+          name: row.name as string | undefined,
+          domain: row.domain as string | undefined,
+          relPath: row.rel_path as string | undefined,
+          entityKey: row.entity_key as string | null | undefined,
+          countryIso2: row.country_iso2 as string | null | undefined,
+          externalId: row.external_id as string | null | undefined,
+          parentKey: row.parent_key as string | null | undefined,
+          cofogCode: row.cofog_code as string | null | undefined,
+          numericValue: row.numeric_value as bigint | null | undefined,
+        });
+        for (const domCol of activeDomainCols) {
+          row[domCol] = projected[domCol];
+        }
       }
       pushRow(row);
     }
@@ -2562,6 +2978,7 @@ async function materializeWorkerShardData(
   return {
     manifestCid: reader.manifestCid,
     activeCols,
+    activeDomainCols,
     allRows,
     rowsByClass,
     declaredClasses: [...declaredClasses],
@@ -2582,22 +2999,29 @@ async function materializeWorkerShardData(
 
 function assembleWorkerSqlTables(input: {
   activeCols: readonly WorkerSqlColumnName[];
+  activeDomainCols?: readonly DomainAttributeColumnName[];
   allRows: Record<string, unknown>[];
-  rowsByTable: ReadonlyMap<string, { name: string; rows: Record<string, unknown>[] }>;
+  rowsByTable: ReadonlyMap<string, { name: string; sourceClass?: string; rows: Record<string, unknown>[] }>;
   declaredClasses?: Iterable<string>;
   edgeRows: Record<string, unknown>[];
   edgesByRel: ReadonlyMap<string, { name: string; rows: Record<string, unknown>[] }>;
   includeCsrLinkTables: boolean;
   seedCsrTables: boolean;
 }): Map<string, SqlTable> {
-  const colTypeMap = new Map<string, SqlArrowType>(
-    input.activeCols.map((c) => [c, WORKER_SQL_ARROW_TYPES[c]]),
-  );
+  const domainCols = input.activeDomainCols ?? [];
+  const allCols: string[] = [...input.activeCols, ...domainCols];
+  const colTypeMap = new Map<string, SqlArrowType>([
+    ...input.activeCols.map((c): [string, SqlArrowType] => [c, WORKER_SQL_ARROW_TYPES[c]]),
+    ...domainCols.map((c): [string, SqlArrowType] => [c, DOMAIN_ATTRIBUTE_ARROW_TYPES[c]]),
+  ]);
   const tables = new Map<string, SqlTable>();
+  const reservedTableKeys = new Set(['entities', 'edges', 'requires', 'declares_ref', 'references_authority']);
+
   for (const [tblKey, entry] of input.rowsByTable.entries()) {
+    if (reservedTableKeys.has(tblKey)) continue;
     tables.set(
       tblKey,
-      buildWorkerSqlTable(entry.name, entry.rows, input.activeCols, colTypeMap, {
+      buildWorkerSqlTable(entry.name, entry.rows, allCols, colTypeMap, {
         pkColumn: 'eid',
         ontologyKind: 'objectType',
       }),
@@ -2607,10 +3031,10 @@ function assembleWorkerSqlTables(input: {
     for (const cls of input.declaredClasses) {
       const tblName = classToSqlTableName(cls);
       const tblKey = tblName.toLowerCase();
-      if (!tables.has(tblKey)) {
+      if (!reservedTableKeys.has(tblKey) && !tables.has(tblKey)) {
         tables.set(
           tblKey,
-          buildWorkerSqlTable(tblName, [], input.activeCols, colTypeMap, {
+          buildWorkerSqlTable(tblName, [], allCols, colTypeMap, {
             pkColumn: 'eid',
             ontologyKind: 'objectType',
           }),
@@ -2621,11 +3045,39 @@ function assembleWorkerSqlTables(input: {
   if (!tables.has('entities')) {
     tables.set(
       'entities',
-      buildWorkerSqlTable('entities', input.allRows, input.activeCols, colTypeMap, {
+      buildWorkerSqlTable('entities', input.allRows, allCols, colTypeMap, {
         pkColumn: 'eid',
         ontologyKind: 'objectType',
       }),
     );
+  }
+
+  // Register v1-compatible lowercase snake_case class table aliases (collision-safe).
+  for (const [, entry] of input.rowsByTable.entries()) {
+    const snakeAlias = classToSnakeCaseTableName(entry.sourceClass ?? entry.name);
+    if (snakeAlias && !reservedTableKeys.has(snakeAlias) && !tables.has(snakeAlias)) {
+      tables.set(
+        snakeAlias,
+        buildWorkerSqlTable(snakeAlias, entry.rows, allCols, colTypeMap, {
+          pkColumn: 'eid',
+          ontologyKind: 'objectType',
+        }),
+      );
+    }
+  }
+  if (input.declaredClasses) {
+    for (const cls of input.declaredClasses) {
+      const snakeAlias = classToSnakeCaseTableName(cls);
+      if (snakeAlias && !reservedTableKeys.has(snakeAlias) && !tables.has(snakeAlias)) {
+        tables.set(
+          snakeAlias,
+          buildWorkerSqlTable(snakeAlias, [], allCols, colTypeMap, {
+            pkColumn: 'eid',
+            ontologyKind: 'objectType',
+          }),
+        );
+      }
+    }
   }
 
   if (input.includeCsrLinkTables && input.seedCsrTables) {
@@ -2707,15 +3159,21 @@ async function handleSqlQuery(
       byteSizeRange: applied.appliedByteSizeRange ?? undefined,
       eidRange: applied.appliedEidRange ?? undefined,
       columns: applied.appliedColumns,
+      domainColumns: applied.appliedDomainColumns,
+      classValues: applied.inferredClassValues,
+      classTableName: applied.soleTargetClassTable,
+      domainValues: applied.inferredDomainValues,
+      nameTrigramSubstrings: applied.inferredNameTrigramSubstrings,
+      externalIdGroups: applied.inferredExternalIdGroups,
       includeCsrLinkTables,
       maxEntityRows: WORKER_SNAPSHOT_V2_SQL_LIMITS.maxScanRows,
       maxEdgeRows: WORKER_SNAPSHOT_V2_SQL_LIMITS.maxScanRows,
     });
 
-    const rowsByTable = new Map<string, { name: string; rows: Record<string, unknown>[] }>();
+    const rowsByTable = new Map<string, { name: string; sourceClass?: string; rows: Record<string, unknown>[] }>();
     for (const [cls, rows] of shard.rowsByClass.entries()) {
       const name = classToSqlTableName(cls);
-      rowsByTable.set(name.toLowerCase(), { name, rows });
+      rowsByTable.set(name.toLowerCase(), { name, sourceClass: cls, rows });
     }
     const edgesByRel = new Map<string, { name: string; rows: Record<string, unknown>[] }>();
     for (const [relName, rows] of shard.edgesByRel.entries()) {
@@ -2723,6 +3181,7 @@ async function handleSqlQuery(
     }
     const tables = assembleWorkerSqlTables({
       activeCols: shard.activeCols,
+      activeDomainCols: shard.activeDomainCols,
       allRows: shard.allRows,
       rowsByTable,
       declaredClasses: shard.declaredClasses,
@@ -2841,7 +3300,7 @@ function shouldPruneShardByHint(
   }
   if (applied.soleTargetClassTable && hint.entityClasses && hint.entityClasses.length > 0) {
     const hasMatch = hint.entityClasses.some(
-      (cls) => classToSqlTableName(cls).toLowerCase() === applied.soleTargetClassTable,
+      (cls) => classMatchesSqlTableName(cls, applied.soleTargetClassTable!),
     );
     if (!hasMatch) return true;
   }
@@ -2932,7 +3391,7 @@ async function handleMultiSqlQuery(
   try {
     const edgeCache = resolveEdgeCache(deps, env);
     const mergedAllRows: Record<string, unknown>[] = [];
-    const mergedRowsByTable = new Map<string, { name: string; rows: Record<string, unknown>[] }>();
+    const mergedRowsByTable = new Map<string, { name: string; sourceClass?: string; rows: Record<string, unknown>[] }>();
     const mergedDeclaredClasses = new Set<string>();
     for (const h of shardHintsByCid.values()) {
       for (const cls of h.entityClasses ?? []) mergedDeclaredClasses.add(cls);
@@ -2976,6 +3435,12 @@ async function handleMultiSqlQuery(
         byteSizeRange: applied.appliedByteSizeRange ?? undefined,
         eidRange: applied.appliedEidRange ?? undefined,
         columns: applied.appliedColumns,
+        domainColumns: applied.appliedDomainColumns,
+        classValues: applied.inferredClassValues,
+        classTableName: applied.soleTargetClassTable,
+        domainValues: applied.inferredDomainValues,
+        nameTrigramSubstrings: applied.inferredNameTrigramSubstrings,
+        externalIdGroups: applied.inferredExternalIdGroups,
         includeCsrLinkTables,
         maxEntityRows: WORKER_SNAPSHOT_V2_SQL_LIMITS.maxScanRows - mergedAllRows.length,
         maxEdgeRows: WORKER_SNAPSHOT_V2_SQL_LIMITS.maxScanRows - mergedEdgeRows.length,
@@ -3007,7 +3472,7 @@ async function handleMultiSqlQuery(
         const tblKey = tblName.toLowerCase();
         let entry = mergedRowsByTable.get(tblKey);
         if (!entry) {
-          entry = { name: tblName, rows: [] };
+          entry = { name: tblName, sourceClass: cls, rows: [] };
           mergedRowsByTable.set(tblKey, entry);
         }
         entry.rows.push(...rows);
@@ -3040,6 +3505,7 @@ async function handleMultiSqlQuery(
 
     const tables = assembleWorkerSqlTables({
       activeCols: applied.appliedColumns,
+      activeDomainCols: applied.appliedDomainColumns,
       allRows: mergedAllRows,
       rowsByTable: mergedRowsByTable,
       declaredClasses: mergedDeclaredClasses,
@@ -3121,7 +3587,10 @@ async function handlePrivateSqlQuery(
     });
 
     const sqlHandle = await openPrivateSnapshotV2SqlTables(rangeReader, keyBytes32, {
-      columns: applied.appliedColumns,
+      columns:
+        applied.appliedDomainColumns.length > 0
+          ? [...applied.appliedColumns, ...applied.appliedDomainColumns]
+          : applied.appliedColumns,
       eidRange: applied.appliedEidRange ?? undefined,
       byteSizeRange: fields.byteSizeRange,
       includeCsrLinkTables,
@@ -3239,6 +3708,185 @@ async function handleObjectSetQuery(
   }
 }
 
+// ── Route: GET|HEAD /ontology/v2/shard-summary/<packCid> ─────────────────────
+
+async function handleShardSummary(
+  request: Request,
+  packCid: string,
+  env: Record<string, unknown>,
+  deps: Record<string, unknown>,
+  store: SnapshotV2Store | null,
+): Promise<Response> {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return failRes(405, 'method-not-allowed', undefined, { allow: 'GET, HEAD' });
+  }
+  parsePackCid(packCid);
+  // Fail-closed security invariant: check READ_DENY_CIDS BEFORE consulting EdgeSegmentCache or B2.
+  assertCidsNotDenied([packCid], env);
+  if (!store) return failRes(503, 'store-not-configured');
+
+  let rangeReader: B2RangeReader | undefined;
+  try {
+    const edgeCache = resolveEdgeCache(deps, env);
+    rangeReader = await openB2RangeReader(adapterFor(store, packCid, false), env, {
+      edgeCache,
+      packCid,
+    });
+    const reader = await AsyncPublicSnapshotV2Reader.open(rangeReader, env);
+    if (reader.manifest.encryption.mode !== 'none') {
+      throw new RouteHttpError(400, 'encrypted-pack-requires-private-route');
+    }
+    const summary = await reader.collectSummaryMetadata();
+    const telemetry = rangeReader.telemetry();
+    const payload = JSON.stringify({
+      ok: true,
+      packCid,
+      manifestCid: reader.manifestCid,
+      entityCount: int64ToJson(reader.manifest.stats.entityCount),
+      edgeCount: int64ToJson(reader.manifest.stats.edgeCount),
+      minEid: summary.minEid !== null ? int64ToJson(summary.minEid) : null,
+      maxEid: summary.maxEid !== null ? int64ToJson(summary.maxEid) : null,
+      minByteSize: summary.minByteSize !== null ? int64ToJson(summary.minByteSize) : null,
+      maxByteSize: summary.maxByteSize !== null ? int64ToJson(summary.maxByteSize) : null,
+      entityClasses: summary.entityClasses,
+      entityDomainsCount: summary.entityDomainsCount,
+      ...(summary.entityDomains !== undefined ? { entityDomains: summary.entityDomains } : {}),
+      entityDomainsTruncated: summary.entityDomainsTruncated,
+      telemetry,
+    });
+    return new Response(request.method === 'HEAD' ? null : payload, {
+      status: 200,
+      headers: {
+        ...JSON_BASE_HEADERS,
+        'cache-control': 'public, max-age=31536000, immutable',
+        etag: `"${packCid}.shard-summary"`,
+        ...telemetryHeaders(telemetry),
+      },
+    });
+  } catch (err) {
+    return errorToResponse(err, 'read', rangeReader?.telemetry());
+  }
+}
+
+// ── Route: POST /ontology/v2/index-lookup/<indexPackCid> ─────────────────────
+
+async function handleIndexLookup(
+  request: Request,
+  indexPackCid: string,
+  env: Record<string, unknown>,
+  deps: Record<string, unknown>,
+  store: SnapshotV2Store | null,
+  helpers: SnapshotV2WorkerHelpers,
+): Promise<Response> {
+  if (request.method !== 'POST') {
+    return failRes(405, 'method-not-allowed', undefined, { allow: 'POST' });
+  }
+  parsePackCid(indexPackCid);
+  // Fail-closed security invariant: check READ_DENY_CIDS BEFORE consulting EdgeSegmentCache or B2.
+  assertCidsNotDenied([indexPackCid], env);
+  if (!store) return failRes(503, 'store-not-configured');
+
+  const body = await readJsonObject(request, helpers);
+  let keys: string[] | undefined;
+  if (body.keys !== undefined) {
+    if (
+      !Array.isArray(body.keys) ||
+      body.keys.length === 0 ||
+      body.keys.length > MAX_INVERTED_INDEX_LOOKUP_KEYS ||
+      body.keys.some((k) => typeof k !== 'string' || !k.trim())
+    ) {
+      throw new RouteHttpError(
+        400,
+        'invalid-lookup-keys',
+        `keys must be a non-empty array of 1..${MAX_INVERTED_INDEX_LOOKUP_KEYS} non-empty strings`,
+      );
+    }
+    keys = body.keys as string[];
+  }
+  let prefix: string | undefined;
+  if (body.prefix !== undefined) {
+    if (typeof body.prefix !== 'string' || !body.prefix.trim()) {
+      throw new RouteHttpError(400, 'invalid-lookup-prefix', 'prefix must be a non-empty string');
+    }
+    prefix = body.prefix;
+  }
+  if (!keys && !prefix) {
+    throw new RouteHttpError(400, 'missing-lookup-keys', 'provide non-empty keys array or prefix');
+  }
+  if (keys && prefix) {
+    throw new RouteHttpError(400, 'invalid-lookup-request', 'provide either keys or prefix, not both');
+  }
+
+  let limit = DEFAULT_INVERTED_INDEX_LIMIT;
+  if (body.limit !== undefined) {
+    const parsedLimit = Number(body.limit);
+    if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > MAX_INVERTED_INDEX_LIMIT) {
+      throw new RouteHttpError(
+        400,
+        'invalid-limit',
+        `limit must be an integer between 1 and ${MAX_INVERTED_INDEX_LIMIT}`,
+      );
+    }
+    limit = parsedLimit;
+  }
+
+  const startedAt = Date.now();
+  let rangeReader: B2RangeReader | undefined;
+  try {
+    const edgeCache = resolveEdgeCache(deps, env);
+    rangeReader = await openB2RangeReader(adapterFor(store, indexPackCid, false), env, {
+      edgeCache,
+      packCid: indexPackCid,
+    });
+    const res = await lookupInvertedIndexOverRangeReader(
+      rangeReader,
+      { keys, prefix, limit },
+      {
+        compression: workerCompressionOptions(env),
+        multihash: workerCarReadOptions(env),
+        onCidBeforeRead: (cid) => assertCidsNotDenied([cid], env),
+      },
+    );
+    const matchesByKey: Record<string, Array<{
+      packCid: string;
+      eid: number | string;
+      class: string;
+      domain: string;
+      kind: string;
+    }>> = {};
+    for (const [k, postings] of Object.entries(res.matchesByKey)) {
+      matchesByKey[k] = postings.map((p) => ({
+        packCid: p.packCid,
+        eid: int64ToJson(p.eid),
+        class: p.class,
+        domain: p.domain,
+        kind: p.kind,
+      }));
+    }
+    const baseTelemetry = rangeReader.telemetry();
+    const elapsedMs = Math.max(0, Date.now() - startedAt);
+    return jsonRes(
+      200,
+      {
+        ok: true,
+        indexPackCid,
+        rootCid: res.rootCid,
+        schema: INVERTED_INDEX_SCHEMA,
+        matchesByKey,
+        totalMatches: res.totalMatches,
+        truncated: res.truncated,
+        telemetry: {
+          ...baseTelemetry,
+          elapsedMs,
+        },
+      },
+      telemetryHeaders(baseTelemetry),
+    );
+  } catch (err) {
+    return errorToResponse(err, 'read', rangeReader?.telemetry());
+  }
+}
+
 // ── Top-Level Dispatcher ─────────────────────────────────────────────────────
 
 function snapshotV2ReadOnlyCorsMethods(pathname: string): string | null {
@@ -3249,10 +3897,11 @@ function snapshotV2ReadOnlyCorsMethods(pathname: string): string | null {
     || ROUTE_PRIVATE_SQL.test(pathname)
     || ROUTE_PRIVATE_QUERY.test(pathname)
     || ROUTE_OBJECT_SETS.test(pathname)
+    || ROUTE_INDEX_LOOKUP.test(pathname)
   ) {
     return 'POST';
   }
-  if (ROUTE_MANIFEST.test(pathname)) {
+  if (ROUTE_MANIFEST.test(pathname) || ROUTE_SHARD_SUMMARY.test(pathname)) {
     return 'GET, HEAD';
   }
   return null;
@@ -3275,6 +3924,9 @@ async function dispatchSnapshotV2Route(
   const manifest = ROUTE_MANIFEST.exec(pathname);
   if (manifest) return await handleManifest(request, manifest[1], env, deps, store);
 
+  const shardSummary = ROUTE_SHARD_SUMMARY.exec(pathname);
+  if (shardSummary) return await handleShardSummary(request, shardSummary[1], env, deps, store);
+
   const query = ROUTE_QUERY.exec(pathname);
   if (query) return await handlePublicQuery(request, query[1], env, deps, store, helpers);
 
@@ -3291,6 +3943,9 @@ async function dispatchSnapshotV2Route(
 
   const objSets = ROUTE_OBJECT_SETS.exec(pathname);
   if (objSets) return await handleObjectSetQuery(request, objSets[1], env, deps, store, helpers);
+
+  const indexLookup = ROUTE_INDEX_LOOKUP.exec(pathname);
+  if (indexLookup) return await handleIndexLookup(request, indexLookup[1], env, deps, store, helpers);
 
   return failRes(404, 'not-found');
 }

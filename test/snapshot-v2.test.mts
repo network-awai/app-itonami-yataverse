@@ -16,3 +16,4 @@ import './snapshot-v2/sql-pushdown-planner.test.mts';
 import './snapshot-v2/vector-ann-index.test.mts';
 import './snapshot-v2/oac-migration-pilot.test.mts';
 import './snapshot-v2/entry-wiring.test.mts';
+import './snapshot-v2/sql-scale-index.test.mts';
