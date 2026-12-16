@@ -54,9 +54,19 @@ function runProbe(h: FleetFsHost, js: string, opts: ProbeOptions, timeoutMs: num
     const out: Buffer[] = [], err: Buffer[] = [];
     child.stdout.on('data', (b) => out.push(b));
     child.stderr.on('data', (b) => err.push(b));
-    const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMs);
+    // A probe stuck in an uninterruptible syscall ignores SIGTERM and may never close its pipes:
+    // escalate to SIGKILL, then settle without it so the host keeps its previous shard.
+    let settled = false;
+    const fail = (why: string) => resolve({ schema: 'yataverse.fleet-fs.probe/v1', host: h.id, platform: 'unknown', scannedAt: new Date().toISOString(), disks: [], partitions: [], blockDevices: [], mounts: [], volumes: [], errors: [why] });
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM');
+      setTimeout(() => child.kill('SIGKILL'), 30_000).unref();
+      setTimeout(() => { if (!settled) { settled = true; child.stdout.destroy(); child.stderr.destroy(); child.unref(); fail(`probe timed out after ${Math.round(timeoutMs / 60_000)} min (killed)`); } }, 60_000).unref();
+    }, timeoutMs);
     child.on('close', (code) => {
       clearTimeout(timer);
+      if (settled) return;
+      settled = true;
       const text = Buffer.concat(out).toString('utf8');
       try {
         const r = JSON.parse(text) as ProbeResult;

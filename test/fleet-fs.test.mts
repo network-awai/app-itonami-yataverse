@@ -22,6 +22,7 @@ function fixtureTree(): string {
   w('Users/u/Documents/secret-plan/notes.txt', 3 * MiB);
   w('Users/u/Documents/other/b.txt', 10);
   w('images/awai-4240-aosp.ext4', 5 * MiB);
+  w('Users/u/Library/CloudStorage/GoogleDrive-x/big.bin', 3 * MiB);
   return root;
 }
 
@@ -52,6 +53,12 @@ test('walk: sizes, depth, git markers, large files; never lists a private area',
   assert.ok(docs.sizeBytes >= 3 * MiB);
   assert.ok(!rows.some((r) => r.path.startsWith('/Users/u/Documents/')), 'no child names of a private area');
   assert.deepEqual(p.volumes[0].largeFiles.map((f) => f.path), ['/images/awai-4240-aosp.ext4']);
+  // FileProvider roots (Google Drive, iCloud) are never descended into: one unmeasured row.
+  const cloud = byPath.get('/Users/u/Library/CloudStorage')!;
+  assert.equal(cloud.private, true);
+  assert.equal(cloud.denied, 1);
+  assert.ok(cloud.sizeBytes < 1 * MiB, 'no lstat below a FileProvider root');
+  assert.ok(!rows.some((r) => r.path.startsWith('/Users/u/Library/CloudStorage/')));
   // The incremental cache never holds private names either.
   const cache = fs.readdirSync(root + '-cache');
   assert.equal(cache.length, 1);

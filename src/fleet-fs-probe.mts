@@ -63,6 +63,22 @@ export const PRIVATE_HOME_PATHS = [
   '.ssh', '.gnupg', '.aws', '.config/gh', '.config/google-chrome', '.config/chromium', '.mozilla', '.password-store', '.docker/config.json',
 ];
 const HOME_PARENTS = ['/Users', '/home'];
+/**
+ * FileProvider-backed private roots (Google Drive, iCloud). An lstat inside them can block
+ * uninterruptibly on the provider daemon, so they are recorded as one unmeasured aggregate row
+ * (denied = 1) and never descended into.
+ */
+const FILE_PROVIDER_PATHS = ['Library/CloudStorage', 'Library/Mobile Documents', 'iCloud Drive (Archive)'];
+
+function isFileProviderRoot(displayPath: string): boolean {
+  for (const parent of HOME_PARENTS) {
+    if (!displayPath.startsWith(parent + '/')) continue;
+    const rest = displayPath.slice(parent.length + 1);
+    const slash = rest.indexOf('/');
+    if (slash >= 0 && FILE_PROVIDER_PATHS.includes(rest.slice(slash + 1))) return true;
+  }
+  return false;
+}
 
 /** Directory names never walked: per-volume system bookkeeping that the user cannot read. */
 const SKIP_NAMES = new Set(['.Spotlight-V100', '.fseventsd', '.DocumentRevisions-V100', '.Trashes', '.TemporaryItems', '.MobileBackups', 'lost+found']);
@@ -290,6 +306,11 @@ export function walkVolume(mount: { mountPoint: string; displayRoot: string; fsT
     const inPriv = priv || isPrivRoot;
     const tot: Totals = { bytes: allocated(st), apparent: st.size, files: 0, dirs: 0, newest: st.mtimeMs, denied: 0 };
     if (Date.now() > deadlineAt) { stats.truncated = true; return tot; }
+    if (isPrivRoot && isFileProviderRoot(disp)) {
+      tot.denied = 1;
+      folders.push({ path: disp, depth, sizeBytes: Math.round(tot.bytes), apparentBytes: tot.apparent, fileCount: 0, dirCount: 0, mtimeMs: st.mtimeMs, atimeMs: st.atimeMs, newestMtimeMs: st.mtimeMs, uid: st.uid, git: null, private: true, denied: 1, tccRestricted: false });
+      return tot;
+    }
     const cached = !inPriv ? cache.dirs.get(disp) : undefined;
     const old = cached && (!full || (cached.t ?? 0) >= fullStartedAt) ? cached : undefined;
     let own: CacheEntry;
