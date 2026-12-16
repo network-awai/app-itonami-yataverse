@@ -211,6 +211,8 @@ test('live-writes enable: only the production Secure Enclave key, pinned in the 
   const proposed = readFileSync(new URL('../pds/live-repos.proposed.json', import.meta.url), 'utf8');
   assert.deepEqual(checkRepos(JSON.stringify(JSON.parse(proposed)), read('worker/wrangler.jsonc')), []);
   assert.match(checkRepos(JSON.stringify([{ did: DID, handle: HOST, signingKey: softwareBroker().mk }]), read('worker/wrangler.jsonc'))[0], /not the yataverse-pds-prod/);
+  const noFlag = { ...read('worker/wrangler.jsonc'), compatibility_flags: ['nodejs_compat'] };
+  assert.match(checkRepos(JSON.stringify(JSON.parse(proposed)), noFlag).join('\n'), /global_fetch_strictly_public/);
   const cfg = liveConfig(read('pds/wrangler.jsonc'), 'item-1177-live', proposed);
   assert.equal(cfg.env, undefined);
   assert.equal(cfg.vars.PDS_LIVE_WRITES, 'on');

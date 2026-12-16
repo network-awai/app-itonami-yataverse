@@ -21,7 +21,9 @@
   "name": "yataverse-bytes",
   "main": "src/entry.mts",
   "compatibility_date": "2026-11-01",
-  "compatibility_flags": ["nodejs_compat", "enable_request_signal"],
+  // global_fetch_strictly_public: the PDS identity checks fetch pds.yataverse.com (same zone) and the
+  // staging PDS on workers.dev (same account); without it those subrequests skip the PDS Worker (1042).
+  "compatibility_flags": ["nodejs_compat", "enable_request_signal", "global_fetch_strictly_public"],
   "workers_dev": false,
   // Tesseract's CommonJS loader expects __dirname under nodejs_compat.
   // The OCR module imports its WASM and language data directly.
