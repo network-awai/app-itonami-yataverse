@@ -42,6 +42,12 @@ export function checkRepos(reposJson: string, bytesCfg): string[] {
   return problems;
 }
 
+/** The live version before this deploy: `wrangler deployments list --json` is oldest first. */
+export function currentVersionId(deploymentsJson: string): string {
+  const list = JSON.parse(deploymentsJson);
+  return (Array.isArray(list) ? list.at(-1)?.versions?.[0]?.version_id : undefined) ?? '<previous version id>';
+}
+
 /** pds/wrangler.jsonc with the relay binding and live writes on; staging env dropped. */
 export function liveConfig(base, ownerDecision: string, reposJson: string) {
   const cfg = structuredClone(base);
@@ -79,14 +85,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (cmd === 'plan') process.exit(0);
     execFileSync(process.execPath, ['scripts/pds-deploy.mts', 'gate'], { cwd: ROOT, stdio: 'inherit' });
     const before = execFileSync('npx', ['wrangler', 'deployments', 'list', '--name', 'yataverse-pds', '--json'], { cwd: ROOT, encoding: 'utf8' });
-    const prev = JSON.parse(before)?.[0]?.versions?.[0]?.version_id ?? '<previous version id>';
+    const prev = currentVersionId(before);
     console.error(`Rollback: npx wrangler rollback ${prev} --name yataverse-pds  (or: node scripts/pds-live-writes.mts disable)`);
     const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
     run('pds-relay/', ['deploy', '--var', `SOURCE_COMMIT:${commit}`]);
     writeFileSync(new URL('pds/.wrangler.live.json', ROOT), JSON.stringify({ ...liveConfig(read('pds/wrangler.jsonc'), decision, reposJson), main: 'src/index.mts' }, null, 2));
     run('pds/', ['deploy', '-c', '.wrangler.live.json', '--var', `SOURCE_COMMIT:${commit}`]);
-    await new Promise((r) => setTimeout(r, 5000));
-    const checks = await probe();
+    // A deploy takes a few seconds to reach every colo: retry the probe for up to a minute.
+    let checks = await probe();
+    for (let i = 0; i < 12 && !checks.every((c) => c.ok); i++) {
+      await new Promise((r) => setTimeout(r, 5000));
+      checks = await probe();
+    }
     console.log(JSON.stringify({ probe: checks }, null, 2));
     if (!checks.every((c) => c.ok)) { console.error('probe failed: run `node scripts/pds-live-writes.mts disable`'); process.exit(1); }
     const dids = JSON.parse(reposJson).map((r) => r.did).join(',');
