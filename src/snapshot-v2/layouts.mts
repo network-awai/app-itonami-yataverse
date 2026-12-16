@@ -51,6 +51,17 @@ import {
   maybeDecompressPageBlock,
   type PageCompressionOptions,
 } from './page-compression.mts';
+import {
+  DEFAULT_BLOOM_BYTES,
+  MAX_ROW_GROUP_CLASS_SET,
+  MAX_ROW_GROUP_DOMAIN_SET,
+  MIN_BLOOM_BYTES,
+  bloomAddNormalizedKey,
+  bloomAddUtf8Trigrams,
+  packNullableI64Column,
+  packNullableUtf8Column,
+  projectDomainAttributes,
+} from './domain-projection.mts';
 
 export const SNAPSHOT_V2_SCHEMA = 'yataverse.ontology.snapshot/v2';
 export const SNAPSHOT_V2_ADL_VERSION = 1n;
@@ -97,6 +108,12 @@ export interface EntityRecord {
   readonly hasExports: boolean;
   readonly sourceCid: CidLink;
   readonly txEpoch: bigint;
+  readonly entityKey?: string | null;
+  readonly countryIso2?: string | null;
+  readonly externalId?: string | null;
+  readonly parentKey?: string | null;
+  readonly cofogCode?: string | null;
+  readonly numericValue?: bigint | null;
 }
 
 export interface EdgeRecord {
@@ -439,6 +456,24 @@ export function entitiesAndEdgesToDatoms(
       { e: ent.eid, a: ':kotoba/has-exports', v: ent.hasExports, vType: 'Bool', tx, added: true },
       { e: ent.eid, a: ':kotoba/source-cid', v: ent.sourceCid, vType: 'Link', tx, added: true },
     );
+    if (ent.entityKey !== undefined && ent.entityKey !== null) {
+      datoms.push({ e: ent.eid, a: ':kotoba/entity-key', v: ent.entityKey, vType: 'String', tx, added: true });
+    }
+    if (ent.countryIso2 !== undefined && ent.countryIso2 !== null) {
+      datoms.push({ e: ent.eid, a: ':kotoba/country-iso2', v: ent.countryIso2, vType: 'String', tx, added: true });
+    }
+    if (ent.externalId !== undefined && ent.externalId !== null) {
+      datoms.push({ e: ent.eid, a: ':kotoba/external-id', v: ent.externalId, vType: 'String', tx, added: true });
+    }
+    if (ent.parentKey !== undefined && ent.parentKey !== null) {
+      datoms.push({ e: ent.eid, a: ':kotoba/parent-key', v: ent.parentKey, vType: 'String', tx, added: true });
+    }
+    if (ent.cofogCode !== undefined && ent.cofogCode !== null) {
+      datoms.push({ e: ent.eid, a: ':kotoba/cofog-code', v: ent.cofogCode, vType: 'String', tx, added: true });
+    }
+    if (ent.numericValue !== undefined && ent.numericValue !== null) {
+      datoms.push({ e: ent.eid, a: ':kotoba/numeric-value', v: ent.numericValue, vType: 'I64', tx, added: true });
+    }
   }
   const sortedEdges = [...edges].sort((a, b) => {
     if (a.srcEid !== b.srcEid) return a.srcEid < b.srcEid ? -1 : 1;
@@ -477,7 +512,7 @@ function groupOutEdges(edges: readonly EdgeRecord[]): Map<bigint, Array<[string,
 }
 
 function canonicalEntityDict(ent: EntityRecord, outEdges: Array<[string, bigint]>): Record<string, unknown> {
-  return {
+  const dict: Record<string, unknown> = {
     eid: ent.eid,
     class: ent.entityClass,
     name: ent.name,
@@ -494,6 +529,13 @@ function canonicalEntityDict(ent: EntityRecord, outEdges: Array<[string, bigint]
     tx_epoch: ent.txEpoch,
     out_edges: outEdges.map(([r, d]) => [r, d]),
   };
+  if (ent.entityKey !== undefined) dict.entity_key = ent.entityKey;
+  if (ent.countryIso2 !== undefined) dict.country_iso2 = ent.countryIso2;
+  if (ent.externalId !== undefined) dict.external_id = ent.externalId;
+  if (ent.parentKey !== undefined) dict.parent_key = ent.parentKey;
+  if (ent.cofogCode !== undefined) dict.cofog_code = ent.cofogCode;
+  if (ent.numericValue !== undefined) dict.numeric_value = ent.numericValue;
+  return dict;
 }
 
 function dictToEntityAndEdges(d: Record<string, unknown>): { entity: EntityRecord; outEdges: Array<[string, bigint]> } {
@@ -930,13 +972,17 @@ export class RowDagLayout {
 
 // ── Layout 2: Column DAG (`kotoba.layout.column-dag/v1`) ─────────────────────
 
-interface ColumnGroupEntry {
+export interface ColumnGroupEntry {
   min_eid: bigint;
   max_eid: bigint;
   min_byte_size: bigint;
   max_byte_size: bigint;
   count: bigint;
   cid: CidLink;
+  classSet?: string[];
+  domainSet?: string[];
+  nameTrigramBloom?: Uint8Array | string;
+  externalIdBloom?: Uint8Array | string;
 }
 
 function bisectLeftBigInt64(arr: BigInt64Array, target: bigint): number {
@@ -967,10 +1013,25 @@ export class ColumnDagLayout {
     store: BlockStore,
     entities: readonly EntityRecord[],
     edges: readonly EdgeRecord[],
-    options: { pageSize?: number; rootMode?: RootMode } = {},
+    options: {
+      pageSize?: number;
+      rootMode?: RootMode;
+      includePruningMetadata?: boolean;
+      includeDomainColumns?: boolean;
+      bloomBytes?: number;
+    } = {},
   ): ColumnDagLayout {
     const pageSize = options.pageSize ?? 128;
     const rootMode: RootMode = options.rootMode ?? 'single-root';
+    const includePruning = options.includePruningMetadata === true;
+    const includeDomainCols = options.includeDomainColumns === true;
+    const bloomBytes = options.bloomBytes ?? DEFAULT_BLOOM_BYTES;
+    if (includePruning && (!Number.isInteger(bloomBytes) || bloomBytes < MIN_BLOOM_BYTES || bloomBytes > 4096)) {
+      throw new SnapshotV2Error(
+        ':snapshot-v2/invalid-bloom-bytes',
+        `bloomBytes must be an integer in [${MIN_BLOOM_BYTES}, 4096], got ${String(bloomBytes)}`,
+      );
+    }
     const adj = groupOutEdges(edges);
     const sortedEnts = [...entities].sort((a, b) => (a.eid < b.eid ? -1 : a.eid > b.eid ? 1 : 0));
 
@@ -978,7 +1039,7 @@ export class ColumnDagLayout {
       const groups: Record<string, unknown>[] = [];
       for (let i = 0; i < entList.length; i += pageSize) {
         const chunk = entList.slice(i, i + pageSize);
-        const colCids = {
+        const colCids: Record<string, CidLink> = {
           eid: new CidLink(store.putRaw(packI64Column(chunk.map((e) => e.eid)))),
           class: new CidLink(store.putRaw(packUtf8Column(chunk.map((e) => e.entityClass)))),
           name: new CidLink(store.putRaw(packUtf8Column(chunk.map((e) => e.name)))),
@@ -995,6 +1056,28 @@ export class ColumnDagLayout {
           tx_epoch: new CidLink(store.putRaw(packI64Column(chunk.map((e) => e.txEpoch)))),
           out_edges: new CidLink(store.putRaw(packEdgesColumn(chunk, adj))),
         };
+        const hasExplicitDomainCols = chunk.some(
+          (e) =>
+            e.entityKey !== undefined ||
+            e.countryIso2 !== undefined ||
+            e.externalId !== undefined ||
+            e.parentKey !== undefined ||
+            e.cofogCode !== undefined ||
+            e.numericValue !== undefined,
+        );
+        const projected =
+          includeDomainCols || hasExplicitDomainCols || includePruning
+            ? chunk.map((e) => projectDomainAttributes(e))
+            : null;
+        if ((includeDomainCols || hasExplicitDomainCols) && projected) {
+          colCids.entity_key = new CidLink(store.putRaw(packNullableUtf8Column(projected.map((p) => p.entity_key))));
+          colCids.country_iso2 = new CidLink(store.putRaw(packNullableUtf8Column(projected.map((p) => p.country_iso2))));
+          colCids.external_id = new CidLink(store.putRaw(packNullableUtf8Column(projected.map((p) => p.external_id))));
+          colCids.parent_key = new CidLink(store.putRaw(packNullableUtf8Column(projected.map((p) => p.parent_key))));
+          colCids.cofog_code = new CidLink(store.putRaw(packNullableUtf8Column(projected.map((p) => p.cofog_code))));
+          colCids.numeric_value = new CidLink(store.putRaw(packNullableI64Column(projected.map((p) => p.numeric_value))));
+        }
+
         let minBs = chunk[0].byteSize;
         let maxBs = chunk[0].byteSize;
         for (let j = 1; j < chunk.length; j++) {
@@ -1002,14 +1085,37 @@ export class ColumnDagLayout {
           if (chunk[j].byteSize > maxBs) maxBs = chunk[j].byteSize;
         }
         const rgCid = store.putCbor({ kind: 'column-row-group', count: BigInt(chunk.length), cols: colCids });
-        groups.push({
+        const groupEntry: Record<string, unknown> = {
           min_eid: chunk[0].eid,
           max_eid: chunk[chunk.length - 1].eid,
           min_byte_size: minBs,
           max_byte_size: maxBs,
           count: BigInt(chunk.length),
           cid: new CidLink(rgCid, ':cid/data-root'),
-        });
+        };
+        if (includePruning && projected) {
+          const classes = [...new Set(chunk.map((e) => e.entityClass))].sort(compareLexUtf8);
+          if (classes.length <= MAX_ROW_GROUP_CLASS_SET) {
+            groupEntry.classSet = classes;
+          }
+          const domains = [...new Set(chunk.map((e) => e.domain))].sort(compareLexUtf8);
+          if (domains.length <= MAX_ROW_GROUP_DOMAIN_SET) {
+            groupEntry.domainSet = domains;
+          }
+          const nameTrigramBloom = new Uint8Array(bloomBytes);
+          const externalIdBloom = new Uint8Array(bloomBytes);
+          for (let j = 0; j < chunk.length; j++) {
+            const ent = chunk[j];
+            const p = projected[j];
+            bloomAddUtf8Trigrams(nameTrigramBloom, ent.name);
+            bloomAddUtf8Trigrams(nameTrigramBloom, ent.relPath);
+            if (p.external_id) bloomAddNormalizedKey(externalIdBloom, p.external_id);
+            if (p.entity_key) bloomAddNormalizedKey(externalIdBloom, p.entity_key);
+          }
+          groupEntry.nameTrigramBloom = nameTrigramBloom;
+          groupEntry.externalIdBloom = externalIdBloom;
+        }
+        groups.push(groupEntry);
       }
       return groups;
     };
@@ -2203,6 +2309,12 @@ export interface WriteSnapshotV2Options {
   compression?: PageCompressionOptions;
   /** Optional CARv2 multihash allowlist (default SHA-256 only). */
   multihash?: MultihashOptions;
+  /** Emit optional Row Group pruning metadata (`classSet`, `domainSet`, `nameTrigramBloom`, `externalIdBloom`). */
+  includeRowGroupPruningMetadata?: boolean;
+  /** Write optional native 6 unified domain attribute columns in Column DAG Row Groups. */
+  includeDomainColumns?: boolean;
+  /** Compact Bloom filter byte size when `includeRowGroupPruningMetadata` is enabled (default 32 = 256-bit). */
+  bloomBytes?: number;
 }
 
 export interface WrittenSnapshotV2 {
@@ -2284,9 +2396,16 @@ export function writeSnapshotV2(options: WriteSnapshotV2Options): WrittenSnapsho
   };
 
   if (profile.includeColumnDag) {
+    const allowPruningMetadata =
+      options.includeRowGroupPruningMetadata === true &&
+      options.encryptionMode !== 'per-page-aead-aes-256-gcm' &&
+      orderedProfile.comparator !== ':opaque-unordered';
     const col = ColumnDagLayout.build(store, options.entities, options.edges, {
       pageSize: profile.columnPageSize,
       rootMode: profile.rootMode,
+      includePruningMetadata: allowPruningMetadata,
+      includeDomainColumns: options.includeDomainColumns,
+      bloomBytes: options.bloomBytes,
     });
     views.columnDag = {
       root: new CidLink(col.rootCid, ':cid/data-root'),

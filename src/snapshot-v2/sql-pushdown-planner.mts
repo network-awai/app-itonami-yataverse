@@ -44,6 +44,14 @@ import {
   ALL_STANDARD_COLUMNS,
   type StandardColumnName,
 } from './sql-table-adapter.mts';
+import {
+  extractLikeLiteralSubstrings,
+  projectDomainAttributes,
+  shouldPruneColumnGroup,
+  unpackNullableUtf8Column,
+  type RowGroupPruningFilter,
+  type RowGroupPruningMetadata,
+} from './domain-projection.mts';
 
 export const PLAN_RECEIPT_SCHEMA = 'yataverse.snapshot-v2.plan-receipt/v1';
 
@@ -108,8 +116,14 @@ export interface SnapshotV2Query {
   readonly eidRange?: SnapshotV2RangePredicate;
   readonly byteSizeRange?: SnapshotV2RangePredicate;
   readonly entityClass?: string;
+  readonly classIn?: readonly string[];
   readonly nameEquals?: string;
+  readonly nameContains?: string;
+  readonly relPathContains?: string;
   readonly domainEquals?: string;
+  readonly domainIn?: readonly string[];
+  readonly externalIdEquals?: string;
+  readonly entityKeyEquals?: string;
   /** Projected columns (subset of `ALL_STANDARD_COLUMNS`). Defaults to all standard columns. */
   readonly columns?: readonly StandardColumnName[];
   readonly traversal?: SnapshotV2TraversalSpec;
@@ -172,7 +186,7 @@ export interface ExecutedSnapshotV2Query {
   readonly receipt: PhysicalPlanReceipt;
 }
 
-interface ColumnGroupZoneEntry {
+interface ColumnGroupZoneEntry extends RowGroupPruningMetadata {
   min_eid: bigint;
   max_eid: bigint;
   min_byte_size: bigint;
@@ -265,9 +279,16 @@ function resolveProjectedColumns(cols?: readonly StandardColumnName[]): Standard
 function requiredFilterColumns(query: SnapshotV2Query): StandardColumnName[] {
   const req = new Set<StandardColumnName>(['eid']);
   if (query.byteSizeRange) req.add('byte_size');
-  if (query.entityClass !== undefined) req.add('class');
-  if (query.nameEquals !== undefined) req.add('name');
-  if (query.domainEquals !== undefined) req.add('domain');
+  if (query.entityClass !== undefined || (query.classIn && query.classIn.length > 0)) req.add('class');
+  if (query.nameEquals !== undefined || query.nameContains !== undefined) req.add('name');
+  if (query.relPathContains !== undefined) req.add('rel_path');
+  if (query.domainEquals !== undefined || (query.domainIn && query.domainIn.length > 0)) req.add('domain');
+  if (query.externalIdEquals !== undefined || query.entityKeyEquals !== undefined) {
+    req.add('class');
+    req.add('name');
+    req.add('domain');
+    req.add('rel_path');
+  }
   if (query.orderBy) req.add(query.orderBy.column);
   return [...req];
 }
@@ -308,8 +329,21 @@ function matchesEntityPredicates(entity: EntityRecord, query: SnapshotV2Query): 
     return false;
   }
   if (query.entityClass !== undefined && entity.entityClass !== query.entityClass) return false;
+  if (query.classIn && !query.classIn.includes(entity.entityClass)) return false;
   if (query.nameEquals !== undefined && entity.name !== query.nameEquals) return false;
+  if (query.nameContains !== undefined && !entity.name.toLowerCase().includes(query.nameContains.toLowerCase())) {
+    return false;
+  }
+  if (query.relPathContains !== undefined && !entity.relPath.toLowerCase().includes(query.relPathContains.toLowerCase())) {
+    return false;
+  }
   if (query.domainEquals !== undefined && entity.domain !== query.domainEquals) return false;
+  if (query.domainIn && !query.domainIn.includes(entity.domain)) return false;
+  if (query.externalIdEquals !== undefined || query.entityKeyEquals !== undefined) {
+    const dom = projectDomainAttributes(entity);
+    if (query.externalIdEquals !== undefined && dom.external_id !== query.externalIdEquals) return false;
+    if (query.entityKeyEquals !== undefined && dom.entity_key !== query.entityKeyEquals) return false;
+  }
   return true;
 }
 
@@ -350,6 +384,46 @@ function sortAndLimitRows(
 
 // ── Metadata Inspection Helpers ──────────────────────────────────────────────
 
+function queryToPruningFilter(query: SnapshotV2Query): RowGroupPruningFilter {
+  const classValues =
+    query.entityClass !== undefined
+      ? [query.entityClass]
+      : query.classIn && query.classIn.length > 0
+        ? query.classIn
+        : null;
+  const domainValues =
+    query.domainEquals !== undefined
+      ? [query.domainEquals]
+      : query.domainIn && query.domainIn.length > 0
+        ? query.domainIn
+        : null;
+  const nameTrigramSubstrings: string[] = [];
+  if (query.nameEquals !== undefined) {
+    for (const s of extractLikeLiteralSubstrings(query.nameEquals)) nameTrigramSubstrings.push(s);
+  }
+  if (query.nameContains !== undefined) {
+    for (const s of extractLikeLiteralSubstrings(query.nameContains)) nameTrigramSubstrings.push(s);
+  }
+  if (query.relPathContains !== undefined) {
+    for (const s of extractLikeLiteralSubstrings(query.relPathContains)) nameTrigramSubstrings.push(s);
+  }
+  const externalIdGroups: string[][] = [];
+  if (query.externalIdEquals !== undefined) externalIdGroups.push([query.externalIdEquals]);
+  if (query.entityKeyEquals !== undefined) externalIdGroups.push([query.entityKeyEquals]);
+
+  return {
+    byteSizeRange: query.byteSizeRange ?? null,
+    eidRange:
+      query.pointEid !== undefined
+        ? { lo: query.pointEid, hi: query.pointEid + 1n }
+        : (query.eidRange ?? null),
+    classValues,
+    domainValues,
+    nameTrigramSubstrings,
+    externalIdGroups,
+  };
+}
+
 function loadColumnGroupsForPlanning(
   reader: SnapshotV2Reader,
   query: SnapshotV2Query,
@@ -358,6 +432,7 @@ function loadColumnGroupsForPlanning(
   if (!reader.columnDag) {
     return { allGroups: [], matchingGroups: [], skippedGroups: 0 };
   }
+  const pruningFilter = queryToPruningFilter(query);
   const colRoot = reader.store.getCbor<Record<string, unknown>>(reader.columnDag.rootCid, { verify });
   const allGroups: ColumnGroupZoneEntry[] = [];
   if (colRoot.root_mode === 'single-root') {
@@ -367,6 +442,7 @@ function loadColumnGroupsForPlanning(
     const bounds = colRoot.shard_bounds as Record<string, [bigint, bigint]>;
     for (const cname of Object.keys(shards).sort(compareLexUtf8)) {
       if (query.entityClass !== undefined && cname !== query.entityClass) continue;
+      if (query.classIn && !query.classIn.includes(cname)) continue;
       const [lo, hi] = bounds[cname];
       if (query.pointEid !== undefined && (query.pointEid < lo || query.pointEid > hi)) continue;
       if (query.eidRange && (hi < query.eidRange.lo || lo >= query.eidRange.hi)) continue;
@@ -378,15 +454,7 @@ function loadColumnGroupsForPlanning(
   const matchingGroups: ColumnGroupZoneEntry[] = [];
   let skippedGroups = 0;
   for (const g of allGroups) {
-    if (query.pointEid !== undefined && (query.pointEid < g.min_eid || query.pointEid > g.max_eid)) {
-      skippedGroups += 1;
-      continue;
-    }
-    if (query.eidRange && (g.max_eid < query.eidRange.lo || g.min_eid >= query.eidRange.hi)) {
-      skippedGroups += 1;
-      continue;
-    }
-    if (query.byteSizeRange && (g.max_byte_size < query.byteSizeRange.lo || g.min_byte_size >= query.byteSizeRange.hi)) {
+    if (shouldPruneColumnGroup(g, pruningFilter)) {
       skippedGroups += 1;
       continue;
     }
@@ -738,11 +806,13 @@ function executeColumnDagZoneMapScan(
   const { allGroups, matchingGroups, skippedGroups } = loadColumnGroupsForPlanning(reader, query, verify);
   const preserveF64 = query.preserveExactF64 ?? false;
   const orderCol = query.orderBy?.column;
+  const needDomainFilter = query.externalIdEquals !== undefined || query.entityKeyEquals !== undefined;
   const needed = new Set<StandardColumnName>(projectedColumns);
   if (query.byteSizeRange) needed.add('byte_size');
-  if (query.entityClass !== undefined) needed.add('class');
-  if (query.nameEquals !== undefined) needed.add('name');
-  if (query.domainEquals !== undefined) needed.add('domain');
+  if (query.entityClass !== undefined || (query.classIn && query.classIn.length > 0)) needed.add('class');
+  if (query.nameEquals !== undefined || query.nameContains !== undefined) needed.add('name');
+  if (query.relPathContains !== undefined) needed.add('rel_path');
+  if (query.domainEquals !== undefined || (query.domainIn && query.domainIn.length > 0)) needed.add('domain');
   if (orderCol) needed.add(orderCol);
   needed.add('eid');
 
@@ -791,9 +861,34 @@ function executeColumnDagZoneMapScan(
     // Filter pushdown BEFORE loading remaining projected columns!
     const eids = loadCol('eid') as bigint[];
     const byteSizes = query.byteSizeRange ? (loadCol('byte_size') as bigint[]) : null;
-    const classes = query.entityClass !== undefined ? (loadCol('class') as string[]) : null;
-    const names = query.nameEquals !== undefined ? (loadCol('name') as string[]) : null;
-    const domains = query.domainEquals !== undefined ? (loadCol('domain') as string[]) : null;
+    const classes =
+      query.entityClass !== undefined || (query.classIn && query.classIn.length > 0)
+        ? (loadCol('class') as string[])
+        : null;
+    const names =
+      query.nameEquals !== undefined || query.nameContains !== undefined
+        ? (loadCol('name') as string[])
+        : null;
+    const relPaths =
+      query.relPathContains !== undefined || (needDomainFilter && (!cols.external_id || !cols.entity_key))
+        ? (loadCol('rel_path') as string[])
+        : null;
+    const domains =
+      query.domainEquals !== undefined ||
+      (query.domainIn && query.domainIn.length > 0) ||
+      (needDomainFilter && (!cols.external_id || !cols.entity_key))
+        ? (loadCol('domain') as string[])
+        : null;
+    const nativeExternalIds =
+      query.externalIdEquals !== undefined && cols.external_id
+        ? unpackNullableUtf8Column(reader.store.getBytes(cols.external_id.cid, { verify }))
+        : null;
+    const nativeEntityKeys =
+      query.entityKeyEquals !== undefined && cols.entity_key
+        ? unpackNullableUtf8Column(reader.store.getBytes(cols.entity_key.cid, { verify }))
+        : null;
+    const nameNeedleLower = query.nameContains !== undefined ? query.nameContains.toLowerCase() : null;
+    const relPathNeedleLower = query.relPathContains !== undefined ? query.relPathContains.toLowerCase() : null;
 
     const keep: number[] = [];
     for (let i = 0; i < eids.length; i++) {
@@ -803,8 +898,27 @@ function executeColumnDagZoneMapScan(
         continue;
       }
       if (query.entityClass !== undefined && classes && classes[i] !== query.entityClass) continue;
+      if (query.classIn && classes && !query.classIn.includes(classes[i])) continue;
       if (query.nameEquals !== undefined && names && names[i] !== query.nameEquals) continue;
+      if (nameNeedleLower !== null && names && !names[i].toLowerCase().includes(nameNeedleLower)) continue;
+      if (relPathNeedleLower !== null && relPaths && !relPaths[i].toLowerCase().includes(relPathNeedleLower)) continue;
       if (query.domainEquals !== undefined && domains && domains[i] !== query.domainEquals) continue;
+      if (query.domainIn && domains && !query.domainIn.includes(domains[i])) continue;
+      if (needDomainFilter) {
+        let projDom: ReturnType<typeof projectDomainAttributes> | null = null;
+        if (query.externalIdEquals !== undefined) {
+          const ext = nativeExternalIds
+            ? nativeExternalIds[i]
+            : (projDom ??= projectDomainAttributes({ domain: domains?.[i], relPath: relPaths?.[i] })).external_id;
+          if (ext !== query.externalIdEquals) continue;
+        }
+        if (query.entityKeyEquals !== undefined) {
+          const ekey = nativeEntityKeys
+            ? nativeEntityKeys[i]
+            : (projDom ??= projectDomainAttributes({ domain: domains?.[i], relPath: relPaths?.[i] })).entity_key;
+          if (ekey !== query.entityKeyEquals) continue;
+        }
+      }
       keep.push(i);
     }
     if (keep.length === 0) continue;
@@ -1168,6 +1282,12 @@ export function executeFullScanReference(
       hasExports: f[':kotoba/has-exports'] as boolean,
       sourceCid: f[':kotoba/source-cid'] as CidLink,
       txEpoch: f.txEpoch as bigint,
+      ...(f[':kotoba/entity-key'] !== undefined ? { entityKey: f[':kotoba/entity-key'] as string } : {}),
+      ...(f[':kotoba/country-iso2'] !== undefined ? { countryIso2: f[':kotoba/country-iso2'] as string } : {}),
+      ...(f[':kotoba/external-id'] !== undefined ? { externalId: f[':kotoba/external-id'] as string } : {}),
+      ...(f[':kotoba/parent-key'] !== undefined ? { parentKey: f[':kotoba/parent-key'] as string } : {}),
+      ...(f[':kotoba/cofog-code'] !== undefined ? { cofogCode: f[':kotoba/cofog-code'] as string } : {}),
+      ...(f[':kotoba/numeric-value'] !== undefined ? { numericValue: f[':kotoba/numeric-value'] as bigint } : {}),
     });
   }
 

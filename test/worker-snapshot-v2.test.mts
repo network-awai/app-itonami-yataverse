@@ -1880,3 +1880,649 @@ test('POST /ontology/v2/private-sql/<packCid>: auth fail-closed, lazy column dec
   assert.equal(tamperedRes.status, 502);
   assert.equal((await tamperedRes.json()).error, ':block/cid-mismatch');
 });
+
+// ── 11. Step 2: Worker SQL Row Group Pruning Metadata + Legacy Fallback ──────
+
+test('Step 2: POST /ontology/v2/sql/<packCid> prunes Row Groups via class/domain/trigram/externalId metadata and fails safe on legacy shards', async () => {
+  const mod = await import('../src/snapshot-v2/index.mts');
+  const src = new mod.CidLink(mod.encodeRawBlock(mod.encodeUtf8('worker-step2-src')).cid, ':cid/source-form');
+
+  const mk = (
+    eid: number,
+    entityClass: string,
+    name: string,
+    domain: string,
+    relPath: string,
+  ) => ({
+    eid: BigInt(eid),
+    entityClass,
+    name,
+    domain,
+    relPath,
+    byteSize: BigInt(1000 + eid * 10),
+    lineCount: 10n,
+    symbolCount: 2n,
+    exportCount: 1n,
+    commentRatio: mod.ExactF64.fromNumber(0.25),
+    isPureForm: true,
+    hasExports: true,
+    sourceCid: src,
+    txEpoch: 1n,
+  });
+
+  // 24 entities across 6 Row Groups (columnPageSize: 4) with distinct classes/domains/names/IDs
+  const entities = [
+    mk(1, ':hojin/HojinTookiJittai', 'Toyota Motor Corp', 'JP', 'tooki/hojin:jcn:1180301018771'),
+    mk(2, ':hojin/HojinTookiJittai', 'Sony Group Corp', 'JP', 'tooki/hojin:jcn:7010401045660'),
+    mk(3, ':hojin/HojinTookiJittai', 'Nintendo Co', 'JP', 'tooki/hojin:jcn:9130001018995'),
+    mk(4, ':hojin/HojinTookiJittai', 'Hitachi Ltd', 'JP', 'tooki/hojin:jcn:7010001008844'),
+
+    mk(5, ':sekai-hojin/SekaiHojinKihon', 'NVIDIA Corporation', 'gleif:US', 'gleif/lei2/21380076YXF6KFRJMP45'),
+    mk(6, ':sekai-hojin/SekaiHojinKihon', 'Alphabet Inc', 'gleif:US', 'gleif/lei2/5493006MHB84DD0ZWV18'),
+    mk(7, ':sekai-hojin/SekaiHojinKihon', 'Amazon.com Inc', 'gleif:US', 'gleif/lei2/ZXTILKJKG63JELOEG630'),
+    mk(8, ':sekai-hojin/SekaiHojinKihon', 'Meta Platforms', 'gleif:US', 'gleif/lei2/BQ4H4711021240000112'),
+
+    mk(9, ':oac/SekaiJittaiKigyo', 'AAPL', 'sekai-sec-edgar-issuers', 'wave67/sekai-sec-edgar-issuers/AAPL'),
+    mk(10, ':oac/SekaiJittaiKigyo', 'MSFT', 'sekai-sec-edgar-issuers', 'wave67/sekai-sec-edgar-issuers/MSFT'),
+    mk(11, ':oac/SekaiJittaiKigyo', 'GOOGL', 'sekai-sec-edgar-issuers', 'wave67/sekai-sec-edgar-issuers/GOOGL'),
+    mk(12, ':oac/SekaiJittaiKigyo', 'NVDA', 'sekai-sec-edgar-issuers', 'wave67/sekai-sec-edgar-issuers/NVDA'),
+
+    mk(13, ':sekai-seisai/SekaiSeisaiShitei', 'Sanction Target 1', 'sanctions:ofac', 'sanctions/ofac/SDN-1001'),
+    mk(14, ':sekai-seisai/SekaiSeisaiShitei', 'Sanction Target 2', 'sanctions:ofac', 'sanctions/ofac/SDN-1002'),
+    mk(15, ':sekai-seisai/SekaiSeisaiShitei', 'Sanction Target 3', 'sanctions:eu', 'sanctions/eu/EU-2001'),
+    mk(16, ':sekai-seisai/SekaiSeisaiShitei', 'Sanction Target 4', 'sanctions:eu', 'sanctions/eu/EU-2002'),
+
+    mk(17, ':hojin/HojinKanpoKokoku', 'Kanpo Merger A', 'JP-kanpo', 'tooki/hojin:jcn:3010001000001'),
+    mk(18, ':hojin/HojinKanpoKokoku', 'Kanpo Merger B', 'JP-kanpo', 'tooki/hojin:jcn:3010001000002'),
+    mk(19, ':hojin/HojinKanpoKokoku', 'Kanpo Merger C', 'JP-kanpo', 'tooki/hojin:jcn:3010001000003'),
+    mk(20, ':hojin/HojinKanpoKokoku', 'Kanpo Merger D', 'JP-kanpo', 'tooki/hojin:jcn:3010001000004'),
+
+    mk(21, ':chotatsu/KokkaChotatsuAnken', 'Defense IT Procurement', 'bunrui-cofog:02.1', 'soshiki/JP/MOD-21'),
+    mk(22, ':chotatsu/KokkaChotatsuAnken', 'Health System Lot', 'bunrui-cofog:07.3', 'soshiki/JP/MHLW-22'),
+    mk(23, ':chotatsu/KokkaChotatsuAnken', 'Transport Grid Upgrade', 'bunrui-cofog:04.5', 'soshiki/JP/MLIT-23'),
+    mk(24, ':chotatsu/KokkaChotatsuAnken', 'Education Portal', 'bunrui-cofog:09.1', 'soshiki/JP/MEXT-24'),
+  ];
+
+  const profile = {
+    useCarV2: true,
+    includeProllySelective: true,
+    prollyPageSize: 8,
+    includeColumnDag: true,
+    columnPageSize: 4,
+    includePagedCsr: false,
+    csrPageSize: 16,
+    rootMode: 'single-root' as const,
+  };
+
+  const prunedPack = mod.writeSnapshotV2({
+    oacSchemaCid: SCHEMA_CID,
+    profile,
+    includeRowGroupPruningMetadata: true,
+    entities,
+    edges: [],
+  });
+  const legacyPack = mod.writeSnapshotV2({
+    oacSchemaCid: SCHEMA_CID,
+    profile,
+    entities,
+    edges: [],
+  });
+
+  const prunedCid = rawCid(prunedPack.carv2.archiveBytes);
+  const legacyCid = rawCid(legacyPack.carv2.archiveBytes);
+
+  const s = fakeStore();
+  const deps = { fetchImpl: s.fetchImpl, now: NOW };
+  for (const [cid, bytes] of [
+    [prunedCid, prunedPack.carv2.archiveBytes],
+    [legacyCid, legacyPack.carv2.archiveBytes],
+  ] as const) {
+    const put = await handle(
+      new Request(`https://yataverse.com/ontology/v2/packs/${cid}`, {
+        method: 'PUT',
+        body: bytes,
+        headers: { authorization: `Bearer ${TOKEN}`, 'content-type': CAR_CONTENT_TYPE },
+      }),
+      ENV,
+      deps,
+    );
+    assert.equal(put.status, 201);
+  }
+
+  const runSql = async (packCid: string, sql: string) => {
+    const res = await handle(
+      new Request(`https://yataverse.com/ontology/v2/sql/${packCid}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sql }),
+      }),
+      ENV,
+      deps,
+    );
+    assert.equal(res.status, 200, `SQL failed for ${sql}`);
+    return res.json();
+  };
+
+  const fullScan = await runSql(prunedCid, 'SELECT eid, name FROM entities ORDER BY eid ASC');
+  assert.equal(fullScan.sqlStats.groupsTotal, 6);
+  assert.equal(fullScan.sqlStats.groupsPruned, 0);
+
+  // Pruned queries vs legacy 14-column baseline parity
+  const prunedQueries: Array<{ sql: string; expectedNames: string[] }> = [
+    { sql: "SELECT name FROM entities WHERE name ILIKE '%aapl%'", expectedNames: ['AAPL'] },
+    { sql: "SELECT name FROM entities WHERE LOWER(name) LIKE '%toyota%'", expectedNames: ['Toyota Motor Corp'] },
+    {
+      sql: "SELECT name FROM entities WHERE class = ':hojin/HojinTookiJittai' ORDER BY eid ASC",
+      expectedNames: ['Toyota Motor Corp', 'Sony Group Corp', 'Nintendo Co', 'Hitachi Ltd'],
+    },
+    {
+      sql: "SELECT name FROM entities WHERE domain = 'gleif:US' ORDER BY eid ASC",
+      expectedNames: ['NVIDIA Corporation', 'Alphabet Inc', 'Amazon.com Inc', 'Meta Platforms'],
+    },
+    {
+      sql: "SELECT name, external_id FROM entities WHERE external_id = '21380076YXF6KFRJMP45'",
+      expectedNames: ['NVIDIA Corporation'],
+    },
+  ];
+
+  for (const tc of prunedQueries) {
+    const prunedRes = await runSql(prunedCid, tc.sql);
+    const legacyRes = await runSql(legacyCid, tc.sql);
+    assert.equal(prunedRes.sqlStats.groupsTotal, 6);
+    assert.ok(prunedRes.sqlStats.groupsPruned >= 4, `expected >= 4/6 groups pruned for ${tc.sql}, got ${prunedRes.sqlStats.groupsPruned}`);
+    assert.ok(prunedRes.sqlStats.carBytesRead < fullScan.sqlStats.carBytesRead);
+    assert.ok(prunedRes.sqlStats.columnsFetched < fullScan.sqlStats.columnsFetched);
+    assert.equal(legacyRes.sqlStats.groupsPruned, 0, 'legacy 14-col shard must still read safely without pruning');
+    assert.deepEqual(
+      prunedRes.rows.map((r: { name: string }) => r.name),
+      tc.expectedNames,
+    );
+    assert.deepEqual(prunedRes.rows, legacyRes.rows);
+  }
+
+  // Fail-safe queries (<3 chars, NOT ILIKE, OR across unindexed columns) must NEVER falsely prune
+  for (const safeSql of [
+    "SELECT name FROM entities WHERE name LIKE '%a%' ORDER BY eid ASC",
+    "SELECT name FROM entities WHERE name NOT ILIKE '%aapl%' ORDER BY eid ASC",
+    "SELECT name FROM entities WHERE name ILIKE '%aapl%' OR byte_size > 1000 ORDER BY eid ASC",
+  ]) {
+    const prunedRes = await runSql(prunedCid, safeSql);
+    const legacyRes = await runSql(legacyCid, safeSql);
+    assert.equal(prunedRes.sqlStats.groupsPruned, 0, `fail-safe violated for ${safeSql}`);
+    assert.deepEqual(prunedRes.rows, legacyRes.rows);
+  }
+});
+
+// ── 12. Step 3: v1 Snake-Case Aliases, 6 Domain Columns, Multi-Shard Hints, and /shard-summary ─
+
+test('Step 3: snake_case aliases, native+virtual 6 domain columns, multi-shard shardHints, and GET|HEAD /ontology/v2/shard-summary', async () => {
+  const mod = await import('../src/snapshot-v2/index.mts');
+  const src = new mod.CidLink(mod.encodeRawBlock(mod.encodeUtf8('worker-step3-src')).cid, ':cid/source-form');
+
+  const mk = (
+    eid: number,
+    entityClass: string,
+    name: string,
+    domain: string,
+    relPath: string,
+    extra: Record<string, unknown> = {},
+  ) => ({
+    eid: BigInt(eid),
+    entityClass,
+    name,
+    domain,
+    relPath,
+    byteSize: BigInt(500 + eid * 10),
+    lineCount: 8n,
+    symbolCount: 1n,
+    exportCount: 1n,
+    commentRatio: mod.ExactF64.fromNumber(0.1),
+    isPureForm: true,
+    hasExports: false,
+    sourceCid: src,
+    txEpoch: 1n,
+    ...extra,
+  });
+
+  const baseEntities = [
+    mk(1, ':hojin/HojinTookiJittai', 'Hojin Entity', 'JP', 'tooki/hojin:jcn:1000012160153'),
+    mk(2, ':sekai-seisai/SekaiSeisaiShitei', 'Sanction Entity', 'sanctions:ofac', 'sanctions/ofac/SDN-777'),
+    mk(3, ':sekai-hojin/SekaiHojinKihon', 'LEI Entity', 'gleif:US', 'gleif/lei2/21380076YXF6KFRJMP45'),
+    mk(4, ':hojin/HojinKanpoKokoku', 'Kanpo Entity', 'JP', 'tooki/hojin:jcn:2000012160999'),
+    mk(5, ':chotatsu/KokkaChotatsuAnken', 'Chotatsu Entity', 'bunrui-cofog:01.1', 'soshiki/JP/GOV-55'),
+  ];
+
+  const profile = {
+    useCarV2: true,
+    includeProllySelective: true,
+    prollyPageSize: 16,
+    includeColumnDag: true,
+    columnPageSize: 2,
+    includePagedCsr: false,
+    csrPageSize: 16,
+    rootMode: 'single-root' as const,
+  };
+
+  // Legacy 14-column shard + Native 20-column shard + Secondary GLEIF-only shard + >200-domain shard
+  const legacyPack = mod.writeSnapshotV2({ oacSchemaCid: SCHEMA_CID, profile, entities: baseEntities, edges: [] });
+  const nativeEntities = baseEntities.map((e, i) =>
+    i === 4 ? { ...e, parentKey: 'jp:cabinet:gov', numericValue: 123456n } : e,
+  );
+  const nativePack = mod.writeSnapshotV2({
+    oacSchemaCid: SCHEMA_CID,
+    profile,
+    includeRowGroupPruningMetadata: true,
+    includeDomainColumns: true,
+    entities: nativeEntities,
+    edges: [],
+  });
+  const gleifOnlyPack = mod.writeSnapshotV2({
+    oacSchemaCid: SCHEMA_CID,
+    profile,
+    includeRowGroupPruningMetadata: true,
+    entities: [mk(101, ':sekai-hojin/SekaiHojinKihon', 'Extra LEI', 'gleif:DE', 'gleif/lei2/529900T8BM49AURSDO55')],
+    edges: [],
+  });
+  const manyDomainPack = mod.writeSnapshotV2({
+    oacSchemaCid: SCHEMA_CID,
+    profile: { ...profile, columnPageSize: 250 },
+    entities: Array.from({ length: 210 }, (_, idx) =>
+      mk(idx + 1, ':hojin/HojinTookiJittai', `DomCo ${idx}`, `JP-${String(idx).padStart(3, '0')}`, `tooki/hojin:jcn:${String(1000000000000 + idx)}`),
+    ),
+    edges: [],
+  });
+
+  // Also test encrypted private pack 400 rejection on shard-summary
+  const encKey = crypto.randomBytes(32);
+  const privPack = await mod.sealPrivateSnapshotV2({
+    entities: [baseEntities[0]],
+    edges: [],
+    oacSchemaCid: SCHEMA_CID,
+    keyBytes32: encKey,
+    snapshotEpoch: 1n,
+  });
+
+  const legacyCid = rawCid(legacyPack.carv2.archiveBytes);
+  const nativeCid = rawCid(nativePack.carv2.archiveBytes);
+  const gleifOnlyCid = rawCid(gleifOnlyPack.carv2.archiveBytes);
+  const manyDomainCid = rawCid(manyDomainPack.carv2.archiveBytes);
+  const privCid = rawCid(privPack.carv2.archiveBytes);
+
+  const s = fakeStore();
+  const edgeCache = new MemoryEdgeSegmentCache();
+  const deps = { fetchImpl: s.fetchImpl, now: NOW, edgeCache };
+
+  for (const [cid, bytes] of [
+    [legacyCid, legacyPack.carv2.archiveBytes],
+    [nativeCid, nativePack.carv2.archiveBytes],
+    [gleifOnlyCid, gleifOnlyPack.carv2.archiveBytes],
+    [manyDomainCid, manyDomainPack.carv2.archiveBytes],
+  ] as const) {
+    assert.equal(
+      (
+        await handle(
+          new Request(`https://yataverse.com/ontology/v2/packs/${cid}`, {
+            method: 'PUT',
+            body: bytes,
+            headers: { authorization: `Bearer ${TOKEN}`, 'content-type': CAR_CONTENT_TYPE },
+          }),
+          ENV,
+          deps,
+        )
+      ).status,
+      201,
+    );
+  }
+  s.objects.set(`ipld/snapshot-v2-packs/${privCid}`, Buffer.from(privPack.carv2.archiveBytes));
+
+  // Query all 5 snake_case aliases + 6 domain columns on BOTH legacy and native shards
+  for (const [tbl, expectedKey, expectedCountry, expectedExtId, expectedCofog] of [
+    ['hojin_tooki_jittai', 'jcn:1000012160153', 'JP', '1000012160153', null],
+    ['sekai_seisai_shitei', 'sanction:SDN-777', null, 'SDN-777', null],
+    ['sekai_hojin_kihon', 'lei:21380076YXF6KFRJMP45', 'US', '21380076YXF6KFRJMP45', null],
+    ['hojin_kanpo_kokoku', 'jcn:2000012160999', 'JP', '2000012160999', null],
+    ['kokka_chotatsu_anken', 'GOV-55', 'JP', 'GOV-55', '01.1'],
+  ] as const) {
+    const q = `SELECT entity_key, country_iso2, external_id, parent_key, cofog_code, numeric_value FROM ${tbl}`;
+    const legRes = await handle(
+      new Request(`https://yataverse.com/ontology/v2/sql/${legacyCid}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sql: q }),
+      }),
+      ENV,
+      deps,
+    );
+    assert.equal(legRes.status, 200);
+    const legJson = await legRes.json();
+    assert.deepEqual(legJson.rows, [
+      {
+        entity_key: expectedKey,
+        country_iso2: expectedCountry,
+        external_id: expectedExtId,
+        parent_key: null,
+        cofog_code: expectedCofog,
+        numeric_value: null,
+      },
+    ]);
+
+    const natRes = await handle(
+      new Request(`https://yataverse.com/ontology/v2/sql/${nativeCid}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sql: q }),
+      }),
+      ENV,
+      deps,
+    );
+    assert.equal(natRes.status, 200);
+    const natJson = await natRes.json();
+    assert.equal(natJson.rowCount, 1);
+    assert.equal(natJson.rows[0].external_id, expectedExtId);
+    if (tbl === 'kokka_chotatsu_anken') {
+      assert.equal(natJson.rows[0].parent_key, 'jp:cabinet:gov');
+      assert.equal(natJson.rows[0].numeric_value, 123456);
+    }
+  }
+
+  // Multi-shard POST /ontology/v2/sql with shardHints prunes gleifOnlyCid when querying hojin_tooki_jittai!
+  const multiRes = await handle(
+    new Request('https://yataverse.com/ontology/v2/sql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        packCids: [legacyCid, gleifOnlyCid],
+        sql: 'SELECT entity_key, external_id FROM hojin_tooki_jittai ORDER BY eid ASC',
+        shardHints: [
+          { packCid: legacyCid, entityClasses: [':hojin/HojinTookiJittai', ':sekai-hojin/SekaiHojinKihon'] },
+          { packCid: gleifOnlyCid, entityClasses: [':sekai-hojin/SekaiHojinKihon'] },
+        ],
+      }),
+    }),
+    ENV,
+    deps,
+  );
+  assert.equal(multiRes.status, 200, await multiRes.clone().text());
+  const multiJson = await multiRes.json();
+  assert.equal(multiJson.shardsTotal, 2);
+  assert.equal(multiJson.shardsPruned, 1);
+  assert.equal(multiJson.shardsScanned, 1);
+  assert.deepEqual(multiJson.rows, [{ entity_key: 'jcn:1000012160153', external_id: '1000012160153' }]);
+
+  // GET & HEAD /ontology/v2/shard-summary/<packCid> on new, legacy, and >200-domain shards
+  for (const cid of [nativeCid, legacyCid]) {
+    const sumRes = await handle(new Request(`https://yataverse.com/ontology/v2/shard-summary/${cid}`), ENV, deps);
+    assert.equal(sumRes.status, 200);
+    const sumJson = await sumRes.json();
+    assert.equal(sumJson.ok, true);
+    assert.equal(sumJson.packCid, cid);
+    assert.equal(sumJson.entityCount, 5);
+    assert.equal(sumJson.edgeCount, 0);
+    assert.equal(sumJson.minEid, 1);
+    assert.equal(sumJson.maxEid, 5);
+    assert.equal(sumJson.minByteSize, 510);
+    assert.equal(sumJson.maxByteSize, 550);
+    assert.equal(sumJson.entityClasses.length, 5);
+    assert.equal(sumJson.entityDomainsCount, 4);
+    assert.equal(sumJson.entityDomainsTruncated, false);
+    assert.ok(Array.isArray(sumJson.entityDomains));
+  }
+
+  const headSum = await handle(
+    new Request(`https://yataverse.com/ontology/v2/shard-summary/${nativeCid}`, { method: 'HEAD' }),
+    ENV,
+    deps,
+  );
+  assert.equal(headSum.status, 200);
+  assert.equal(await headSum.text(), '');
+
+  const bigDomSumRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/shard-summary/${manyDomainCid}`),
+    ENV,
+    deps,
+  );
+  assert.equal(bigDomSumRes.status, 200);
+  const bigDomJson = await bigDomSumRes.json();
+  assert.equal(bigDomJson.entityDomainsCount, 210);
+  assert.equal(bigDomJson.entityDomainsTruncated, true);
+  assert.equal('entityDomains' in bigDomJson, false);
+
+  // READ_DENY_CIDS 451 with 0 B2 reads / 0 EdgeCache touches; encrypted pack 400; POST 405
+  let cacheSpyCalls = 0;
+  const spyEdgeCache = {
+    async match() {
+      cacheSpyCalls += 1;
+      return undefined;
+    },
+    async put() {
+      cacheSpyCalls += 1;
+    },
+  };
+  const logsBeforeDeny = s.log.length;
+  const denySum = await handle(
+    new Request(`https://yataverse.com/ontology/v2/shard-summary/${nativeCid}`),
+    { ...ENV, READ_DENY_CIDS: nativeCid },
+    { fetchImpl: s.fetchImpl, now: NOW, edgeCache: spyEdgeCache },
+  );
+  assert.equal(denySum.status, 451);
+  assert.equal(s.log.length, logsBeforeDeny);
+  assert.equal(cacheSpyCalls, 0);
+
+  const privSum = await handle(new Request(`https://yataverse.com/ontology/v2/shard-summary/${privCid}`), ENV, deps);
+  assert.equal(privSum.status, 400);
+  assert.equal((await privSum.json()).error, 'encrypted-pack-requires-private-route');
+
+  const postSum = await handle(
+    new Request(`https://yataverse.com/ontology/v2/shard-summary/${nativeCid}`, { method: 'POST' }),
+    ENV,
+    deps,
+  );
+  assert.equal(postSum.status, 405);
+});
+
+// ── 13. Step 4: PUT /ontology/v2/packs + POST /ontology/v2/index-lookup ──────
+
+test('Step 4: PUT inverted index CARv2 pack + POST /ontology/v2/index-lookup <=2 Range reads, edge cache, prefix limit, and fail-closed errors', async () => {
+  const mod = await import('../src/snapshot-v2/index.mts');
+  const { createNodeZstdCodec } = await import('../src/snapshot-v2/zstd-node-codec.mts');
+  const zstd = createNodeZstdCodec();
+
+  const packCids = [
+    mod.encodeRawBlock(mod.encodeUtf8('worker-idx-shard-0')).cid,
+    mod.encodeRawBlock(mod.encodeUtf8('worker-idx-shard-1')).cid,
+  ];
+  const entries = new Map<string, Array<{ packCid: string; eid: bigint; class: string; domain: string; kind: string }>>();
+  for (let i = 0; i < 16000; i++) {
+    const h1 = (Math.imul(i + 1, 0x9e3779b1) ^ 0x85ebca6b) >>> 0;
+    const h2 = (Math.imul(i + 7, 0xc2b2ae35) ^ 0x27d4eb2f) >>> 0;
+    const h3 = Math.imul(h1 ^ i, 0x165667b1) >>> 0;
+    const hex = h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0') + h3.toString(16).padStart(4, '0');
+    entries.set(`lei:${hex}`, [
+      { packCid: packCids[i % 2], eid: BigInt(i + 1), class: ':sekai-hojin/SekaiHojinKihon', domain: 'gleif:US', kind: 'lei' },
+    ]);
+  }
+  entries.set('lei:21380076yxf6kfrjmp45', [
+    { packCid: packCids[0], eid: 42n, class: ':sekai-hojin/SekaiHojinKihon', domain: 'gleif:US', kind: 'lei' },
+  ]);
+  entries.set('jcn:1000012160153', [
+    { packCid: packCids[1], eid: 3n, class: ':hojin/HojinTookiJittai', domain: 'JP', kind: 'jcn' },
+  ]);
+
+  const packed = mod.packInvertedIndexCarV2(entries, { bucketCount: 64, compression: zstd });
+  assert.ok(packed.carv2.archiveBytes.length > 256 * 1024);
+  const indexPackCid = rawCid(packed.carv2.archiveBytes);
+
+  // Also put a regular snapshot-v2 pack to verify non-index pack 400 rejection
+  const snapPack = mod.writeSnapshotV2({
+    oacSchemaCid: SCHEMA_CID,
+    entities: buildDataset(4, 'nonidx').entities,
+    edges: [],
+  });
+  const snapPackCid = rawCid(snapPack.carv2.archiveBytes);
+
+  const s = fakeStore();
+  const coldDeps = { fetchImpl: s.fetchImpl, now: NOW };
+  const putIdx = await handle(
+    new Request(`https://yataverse.com/ontology/v2/packs/${indexPackCid}`, {
+      method: 'PUT',
+      body: packed.carv2.archiveBytes,
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': CAR_CONTENT_TYPE },
+    }),
+    ENV,
+    coldDeps,
+  );
+  assert.equal(putIdx.status, 201, await putIdx.clone().text());
+  const putIdxJson = await putIdx.json();
+  assert.equal(putIdxJson.ok, true);
+  assert.equal(putIdxJson.manifestCid, packed.rootCid);
+  assert.equal(putIdxJson.stats.schema, mod.INVERTED_INDEX_SCHEMA);
+  assert.equal(putIdxJson.stats.compression, 'zstd');
+  assert.equal(putIdxJson.stats.fullTextBytesHeld, 0);
+  assert.equal(putIdxJson.stats.piiExcluded, true);
+  assert.equal(putIdxJson.stats.r2Used, false);
+
+  await handle(
+    new Request(`https://yataverse.com/ontology/v2/packs/${snapPackCid}`, {
+      method: 'PUT',
+      body: snapPack.carv2.archiveBytes,
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': CAR_CONTENT_TYPE },
+    }),
+    ENV,
+    coldDeps,
+  );
+
+  // Cold single-key lookup without edgeCache -> <= 2 B2 Range requests
+  const coldSingle = await handle(
+    new Request(`https://yataverse.com/ontology/v2/index-lookup/${indexPackCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ keys: ['LEI:21380076YXF6KFRJMP45'] }),
+    }),
+    ENV,
+    coldDeps,
+  );
+  assert.equal(coldSingle.status, 200, await coldSingle.clone().text());
+  const coldJson = await coldSingle.json();
+  assert.equal(coldJson.ok, true);
+  assert.equal(coldJson.schema, mod.INVERTED_INDEX_SCHEMA);
+  assert.equal(coldJson.totalMatches, 1);
+  assert.equal(coldJson.truncated, false);
+  assert.ok(coldJson.telemetry.rangeRequests <= 2, `expected <= 2 Range reads, got ${coldJson.telemetry.rangeRequests}`);
+  assert.equal(coldJson.matchesByKey['lei:21380076yxf6kfrjmp45'][0].eid, 42);
+
+  // Edge cache warm hit -> 0 B2 Range requests
+  const edgeCache = new MemoryEdgeSegmentCache();
+  const warmDeps = { fetchImpl: s.fetchImpl, now: NOW, edgeCache };
+  const primeRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/index-lookup/${indexPackCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ keys: ['LEI:21380076YXF6KFRJMP45'] }),
+    }),
+    ENV,
+    warmDeps,
+  );
+  assert.equal(primeRes.status, 200);
+  const logsBeforeWarm = s.log.length;
+  const warmHit = await handle(
+    new Request(`https://yataverse.com/ontology/v2/index-lookup/${indexPackCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ keys: ['LEI:21380076YXF6KFRJMP45'] }),
+    }),
+    ENV,
+    warmDeps,
+  );
+  assert.equal(warmHit.status, 200);
+  assert.equal((await warmHit.json()).telemetry.rangeRequests, 0);
+  assert.equal(Number(warmHit.headers.get(HEADER_B2_RANGE_REQUESTS)), 0);
+  assert.equal(s.log.length, logsBeforeWarm);
+
+  // Batch keys + prefix & limit
+  const batchRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/index-lookup/${indexPackCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ keys: ['lei:21380076yxf6kfrjmp45', 'jcn:1000012160153', 'lei:missing'] }),
+    }),
+    ENV,
+    warmDeps,
+  );
+  assert.equal(batchRes.status, 200);
+  const batchJson = await batchRes.json();
+  assert.equal(batchJson.totalMatches, 2);
+  assert.deepEqual(batchJson.matchesByKey['lei:missing'], []);
+
+  const prefixRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/index-lookup/${indexPackCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ prefix: 'lei:', limit: 5 }),
+    }),
+    ENV,
+    warmDeps,
+  );
+  assert.equal(prefixRes.status, 200);
+  const prefixJson = await prefixRes.json();
+  assert.equal(prefixJson.totalMatches, 5);
+  assert.equal(prefixJson.truncated, true);
+
+  // Fail-closed controls: READ_DENY_CIDS 451 before cache/B2, bad CID 400, non-index pack 400, missing pack 404, GET 405
+  let spyCalls = 0;
+  const spyCache = { async match() { spyCalls += 1; return undefined; }, async put() { spyCalls += 1; } };
+  const logsBeforeDeny = s.log.length;
+  const denyIdx = await handle(
+    new Request(`https://yataverse.com/ontology/v2/index-lookup/${indexPackCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ keys: ['lei:21380076yxf6kfrjmp45'] }),
+    }),
+    { ...ENV, READ_DENY_CIDS: indexPackCid },
+    { fetchImpl: s.fetchImpl, now: NOW, edgeCache: spyCache },
+  );
+  assert.equal(denyIdx.status, 451);
+  assert.equal(s.log.length, logsBeforeDeny);
+  assert.equal(spyCalls, 0);
+
+  const badCidRes = await handle(
+    new Request('https://yataverse.com/ontology/v2/index-lookup/notacid', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ keys: ['a'] }),
+    }),
+    ENV,
+    warmDeps,
+  );
+  assert.equal(badCidRes.status, 400);
+
+  const nonIdxRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/index-lookup/${snapPackCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ keys: ['a'] }),
+    }),
+    ENV,
+    warmDeps,
+  );
+  assert.equal(nonIdxRes.status, 400);
+  assert.equal((await nonIdxRes.json()).error, ':inverted-index/invalid-root');
+
+  const missingCid = rawCid(Buffer.from('missing-inverted-index-pack'));
+  const missingRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/index-lookup/${missingCid}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ keys: ['a'] }),
+    }),
+    ENV,
+    warmDeps,
+  );
+  assert.equal(missingRes.status, 404);
+
+  const getRes = await handle(
+    new Request(`https://yataverse.com/ontology/v2/index-lookup/${indexPackCid}`, { method: 'GET' }),
+    ENV,
+    warmDeps,
+  );
+  assert.equal(getRes.status, 405);
+});

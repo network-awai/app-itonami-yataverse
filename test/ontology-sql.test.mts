@@ -176,3 +176,42 @@ test('SQL negative: fail-closed on writes, DDL, stacked queries, subqueries, arb
     (e) => e instanceof SqlError && e.code === 'output-size-exceeded',
   );
 });
+
+test('SQL ILIKE, NOT ILIKE, and ILIKE ESCAPE are case-insensitive', () => {
+  const colTypes = new Map([
+    ['id', 'Utf8' as const],
+    ['title', 'Utf8' as const],
+  ]);
+  const db = {
+    tables: new Map([
+      [
+        'issuers',
+        {
+          name: 'issuers',
+          pkColumn: 'id',
+          ontologyKind: 'objectType' as const,
+          columns: ['id', 'title'],
+          columnTypes: colTypes,
+          rows: [
+            { id: '1', title: 'AAPL 100% Corp' },
+            { id: '2', title: 'Toyota Motor JP' },
+            { id: '3', title: 'NVIDIA_AI Labs' },
+          ],
+        },
+      ],
+    ]),
+  };
+
+  assert.deepEqual(
+    executeSql(db, "SELECT id FROM issuers WHERE title ILIKE '%aapl%' AND title NOT ILIKE '%motor%'").rows,
+    [{ id: '1' }],
+  );
+  assert.deepEqual(
+    executeSql(db, "SELECT id FROM issuers WHERE title NOT ILIKE '%aapl%' ORDER BY id ASC").rows,
+    [{ id: '2' }, { id: '3' }],
+  );
+  assert.deepEqual(
+    executeSql(db, "SELECT id FROM issuers WHERE title ILIKE '%100!%%' ESCAPE '!'").rows,
+    [{ id: '1' }],
+  );
+});
