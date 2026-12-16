@@ -9,13 +9,19 @@
 import { decodeDagCbor } from '../../src/dag-cbor.mts';
 import { cidFromBytes, normalizeCid, parseCid, verifyBlock, CODEC_DAG_CBOR } from '../../src/cid.mts';
 import { parseCar, encodeCarV1 } from '../../src/car.mts';
+import { multikeyToP256 } from './keys.mts';
 
 export class XrpcError extends Error {
   status: number; error: string;
   constructor(status: number, error: string, message: string) { super(message); this.status = status; this.error = error; }
 }
 
-export type HostedRepo = { did: string; handle: string; head: string };
+/**
+ * A hosted repository. `head` is the pinned commit (reads only, or the start of a writable repo);
+ * `signingKey` is the account's P-256 Multikey whose private half is in the 21mbp Secure Enclave.
+ * Writable repos have a signingKey; their current head is kept by the relay.
+ */
+export type HostedRepo = { did: string; handle: string; head: string | null; signingKey: string | null };
 
 const DID_PATTERN = /^did:(?:plc:[a-z2-7]{24}|web:[a-z0-9.-]+(?::[A-Za-z0-9._%-]+)*)$/;
 const HANDLE_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -29,11 +35,15 @@ export function hostedRepos(env): { repos: HostedRepo[]; invalid: boolean } {
   if (!Array.isArray(list)) return { repos: [], invalid: true };
   const repos: HostedRepo[] = [];
   for (const r of list) {
-    const head = normalizeCid(r?.head);
-    if (!DID_PATTERN.test(String(r?.did)) || !HANDLE_PATTERN.test(String(r?.handle)) || !head || parseCid(head)?.codec !== CODEC_DAG_CBOR) {
+    const head = r?.head == null ? null : normalizeCid(r.head);
+    const signingKey = r?.signingKey == null ? null : String(r.signingKey);
+    if (!DID_PATTERN.test(String(r?.did)) || !HANDLE_PATTERN.test(String(r?.handle))
+      || (r?.head != null && (!head || parseCid(head)?.codec !== CODEC_DAG_CBOR))
+      || (signingKey !== null && !multikeyToP256(signingKey))
+      || (head === null && signingKey === null)) {
       return { repos: [], invalid: true };
     }
-    repos.push({ did: r.did, handle: r.handle, head });
+    repos.push({ did: r.did, handle: r.handle, head, signingKey });
   }
   return { repos, invalid: false };
 }
@@ -103,6 +113,7 @@ function linkCid(v: unknown): string | null {
 export type Commit = { cid: string; did: string; rev: string; data: string; version: number };
 
 export async function readCommit(store: BlockStore, repo: HostedRepo): Promise<Commit> {
+  if (!repo.head) throw new XrpcError(400, 'RepoNotFound', `Repo has no commits yet: ${repo.did}`);
   const c = await store.node(repo.head);
   const version = Number(c.get('version'));
   const data = linkCid(c.get('data'));

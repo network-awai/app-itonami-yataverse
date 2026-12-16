@@ -16,3 +16,8 @@ web/dist/
 /bulk-links-plugin.js
 /interface-subscriptions.js
 /src/osdk/loopback.js
+
+# Derived deploy configs (scripts/pds-live-writes.mts, zero-DO bytes deploys)
+/pds/.wrangler.live.json
+/worker/.wrangler.zero-do.json
+.wrangler/

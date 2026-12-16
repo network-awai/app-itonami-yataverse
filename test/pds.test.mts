@@ -117,9 +117,17 @@ test('writes are refused: off by default, requiresOwner', async () => {
     assert.equal(b.error, 'LiveWritesDisabled');
     assert.equal(b.requiresOwner, true);
   }
-  // Flag on without an owner decision is still off; on with one is refused as not provisioned.
+  // Flag on without an owner decision is still off; on with one opens the gate, and without a
+  // signing relay bound the write path answers 503 WritePathNotProvisioned.
   assert.equal(liveWriteGate({ PDS_LIVE_WRITES: 'on' }).error, 'LiveWritesDisabled');
-  assert.equal(liveWriteGate({ PDS_LIVE_WRITES: 'on', PDS_LIVE_WRITES_OWNER_DECISION: 'item-9999' }).status, 501);
+  assert.equal(liveWriteGate({ PDS_LIVE_WRITES: 'on', PDS_LIVE_WRITES_OWNER_DECISION: 'item-9999' }), null);
+  const unbound = await handle(new Request('https://pds.yataverse.com/xrpc/com.atproto.repo.createRecord', { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } }), { PDS_LIVE_WRITES: 'on', PDS_LIVE_WRITES_OWNER_DECISION: 'item-9999' });
+  assert.equal(unbound.status, 503);
+  assert.equal((await unbound.json()).error, 'WritePathNotProvisioned');
+  // Staging writes are separate and never apply to pds.yataverse.com.
+  assert.equal(liveWriteGate({ PDS_ENVIRONMENT: 'staging', PDS_PUBLIC_ORIGIN: 'https://pds.yataverse.com', PDS_STAGING_WRITES: 'on' }).error, 'LiveWritesDisabled');
+  assert.equal(liveWriteGate({ PDS_ENVIRONMENT: 'staging', PDS_PUBLIC_ORIGIN: 'https://s.example.workers.dev', PDS_STAGING_WRITES: 'on' }), null);
+  assert.equal(liveWriteGate({ PDS_ENVIRONMENT: 'staging', PDS_PUBLIC_ORIGIN: 'https://s.example.workers.dev' }).error, 'LiveWritesDisabled');
   const bad = await handle(new Request('https://pds.yataverse.com/xrpc/com.atproto.repo.createRecord', { method: 'POST', headers: { origin: 'https://evil.example' } }), {});
   assert.equal(bad.status, 403);
   assert.equal((await bad.json()).error, 'OriginNotAllowed');
@@ -215,7 +223,9 @@ test('no repos by default; a malformed registry fails closed', async () => {
   assert.deepEqual((await r.json()).repos, []);
   const bad = await handle(get('/xrpc/com.atproto.sync.listRepos'), { PDS_REPOS: '[{"did":"x"}]' });
   assert.equal(bad.status, 503);
-  const unknown = await handle(get('/xrpc/com.atproto.server.getSession'), {});
+  const noSession = await handle(get('/xrpc/com.atproto.server.getSession'), {});
+  assert.equal(noSession.status, 401);
+  const unknown = await handle(get('/xrpc/com.example.nothing'), {});
   assert.equal(unknown.status, 501);
 });
 

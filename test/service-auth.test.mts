@@ -224,3 +224,53 @@ test('negative controls for PDS-attested tokens: nothing is stored', async () =>
     assert.equal(dataKeys(w.s).length, 0, name);
   }
 });
+
+// ---- ES256 (P-256) attesters: the Yataverse PDS key is in a Secure Enclave (codex:aozora-pds-yataverse)
+function p256key() {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const pub = publicKey.export({ format: 'der', type: 'spki' }).subarray(-65);
+  const compressed = new Uint8Array([pub[64] & 1 ? 3 : 2, ...pub.subarray(1, 33)]);
+  return { privateKey, compressed, multikey: 'z' + b58(new Uint8Array([0x80, 0x24, ...compressed])) };
+}
+const P256_N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+function es256(key, claims, { header = { typ: 'JWT', alg: 'ES256' }, highS = false } = {}) {
+  const body = { iss: 'did:web:pds.yataverse.com', sub: MEMBER, aud: 'did:web:yataverse.com', lxm: IMPORT_CAR_LXM, iat: T0 - 5, exp: T0 + 55, ...claims };
+  const signing = `${b64u(header)}.${b64u(body)}`;
+  const sig = crypto.sign('sha256', Buffer.from(signing), { key: key.privateKey, dsaEncoding: 'ieee-p1363' });
+  let s = BigInt('0x' + sig.subarray(32).toString('hex'));
+  if ((s > P256_N / 2n) !== highS) s = P256_N - s;
+  const out = new Uint8Array([...sig.subarray(0, 32), ...Buffer.from(s.toString(16).padStart(64, '0'), 'hex')]);
+  return `${signing}.${Buffer.from(out).toString('base64url')}`;
+}
+
+test('a pinned P-256 PDS attester (ES256) stores the CAR; ES256 is refused everywhere else', async () => {
+  const YK = p256key();
+  const env = { ...SA_ENV, SERVICE_AUTH_PDS: 'https://pds.aozora.app, https://pds.yataverse.com', SERVICE_AUTH_PDS_KEYS: `did:web:pds.yataverse.com=${YK.multikey}` };
+  const worldY = () => {
+    const w = world({ status: { [MEMBER]: { did: MEMBER, active: true } } });
+    const inner = w.deps.fetchImpl;
+    w.deps.fetchImpl = async (url, init = {}) => new URL(url).host === 'pds.yataverse.com' ? inner(String(url).replace('pds.yataverse.com', 'pds.aozora.app'), init) : inner(url, init);
+    return w;
+  };
+  clearServiceAuthCache();
+  let w = worldY();
+  const ok = await handle(post(es256(YK, {})), env, w.deps);
+  assert.equal(ok.status, 201);
+  assert.deepEqual(dataKeys(w.s), [`ipld/${cid}`]);
+  const other = p256key();
+  const cases = [
+    ['signed by another P-256 key', es256(other, {}), env, 401, 'service-auth-bad-signature'],
+    ['high-S', es256(YK, {}, { highS: true }), env, 401, 'service-auth-bad-signature'],
+    ['ES256K header on a P-256 pin', es256(YK, {}, { header: { typ: 'JWT', alg: 'ES256K' } }), env, 401, 'service-auth-alg-not-supported'],
+    ['not pinned', es256(YK, {}), SA_ENV, 401, 'service-auth-attester-not-trusted'],
+    ['a person cannot use ES256', es256(YK, { iss: DID, sub: undefined }), env, 401, 'service-auth-alg-not-supported'],
+  ];
+  for (const [name, token, e, status, error] of cases) {
+    clearServiceAuthCache();
+    w = worldY();
+    const r = await handle(post(token), e, w.deps);
+    assert.equal(r.status, status, name);
+    assert.equal((await r.json()).error, error, name);
+    assert.equal(dataKeys(w.s).length, 0, name);
+  }
+});

@@ -105,7 +105,7 @@ test('every setting the docs name is read by the Worker or set in wrangler.jsonc
   assert.equal(v('X402_NETWORK'), 'eip155:8453');
   assert.equal(v('MAX_BLOCK_BYTES'), String(16 * 1024 * 1024));
   assert.equal(v('SERVICE_AUTH_AUD'), 'did:web:yataverse.com');
-  assert.equal(v('SERVICE_AUTH_PDS'), 'https://pds.aozora.app');
+  assert.equal(v('SERVICE_AUTH_PDS'), 'https://pds.aozora.app, https://pds.yataverse.com, https://yataverse-pds-staging.04-feasts-minded.workers.dev');
   assert.equal(v('CACAO_AUD'), 'https://yataverse.com');
   assert.equal(v('CACAO_DOMAIN'), 'yataverse.com');
   assert.match(WRANGLER, /"name": "WRITE_REQUEST_LIMITER"[^}]*"limit": 60, "period": 60/);

@@ -111,23 +111,76 @@ export function applySetPdsLiveWrites(target: PdsTarget, params: SetLiveWritesPa
 }
 
 /** The target as deployed: live writes are on only when both vars say so. */
-export function deployedTarget(env: { PDS_LIVE_WRITES?: string; PDS_LIVE_WRITES_OWNER_DECISION?: string }): PdsTarget {
+export function deployedTarget(env: { PDS_LIVE_WRITES?: string; PDS_LIVE_WRITES_OWNER_DECISION?: string; PDS_ENVIRONMENT?: string; PDS_PUBLIC_ORIGIN?: string }): PdsTarget {
   const ref = String(env?.PDS_LIVE_WRITES_OWNER_DECISION ?? '').trim();
   const on = env?.PDS_LIVE_WRITES === 'on' && OWNER_DECISION_REF.test(ref);
-  return { ...DEFAULT_PDS_TARGET, liveWritesEnabled: on, ownerDecisionRef: on ? ref : '' };
+  const base = { ...DEFAULT_PDS_TARGET, liveWritesEnabled: on, ownerDecisionRef: on ? ref : '' };
+  const st = stagingOrigin(env);
+  return st ? { ...base, targetId: new URL(st).hostname, pdsOrigin: st, authServerOrigin: st, serviceDid: `did:web:${new URL(st).hostname}` } : base;
 }
 
 /**
- * What a write request gets. Writes never succeed in this Worker: with the flag off they are
- * refused as LiveWritesDisabled; with the flag on they are refused as not provisioned, because
- * this Worker issues no credentials, sessions or app passwords (ADR-0093) and has no write path.
+ * A staging environment (PDS_ENVIRONMENT=staging) runs on its own workers.dev origin, never on
+ * pds.yataverse.com. Its writes go only to test repositories and are switched by
+ * PDS_STAGING_WRITES, not by the production owner flag.
  */
-export function liveWriteGate(env): { status: number; error: string; message: string; requiresOwner: true } {
+export function stagingOrigin(env: { PDS_ENVIRONMENT?: string; PDS_PUBLIC_ORIGIN?: string }): string | null {
+  if (env?.PDS_ENVIRONMENT !== 'staging') return null;
+  try {
+    const u = new URL(String(env.PDS_PUBLIC_ORIGIN ?? ''));
+    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost'))) return null;
+    if (u.hostname === PDS_HOSTNAME || u.origin !== String(env.PDS_PUBLIC_ORIGIN)) return null;
+    return u.origin;
+  } catch { return null; }
+}
+
+/**
+ * What a write request gets before it reaches the write path: null when writes are allowed here,
+ * else the refusal. Production: only with PDS_LIVE_WRITES=on and an owner decision reference
+ * (set-pds-live-writes, requiresOwner). Staging: only with PDS_STAGING_WRITES=on.
+ */
+export function liveWriteGate(env): { status: number; error: string; message: string; requiresOwner: true } | null {
   const t = deployedTarget(env);
+  if (stagingOrigin(env)) {
+    if (env?.PDS_STAGING_WRITES === 'on') return null;
+    return { status: 403, error: 'LiveWritesDisabled', requiresOwner: true, message: `Staging writes are off on ${t.pdsOrigin}.` };
+  }
   if (!t.liveWritesEnabled) {
     return { status: 403, error: 'LiveWritesDisabled', requiresOwner: true,
       message: `Live writes are off on ${t.pdsOrigin} (YataversePdsTarget.liveWritesEnabled=false). Turning them on is an owner decision.` };
   }
-  return { status: 501, error: 'WritePathNotProvisioned', requiresOwner: true,
-    message: `Live writes are allowed by ${t.ownerDecisionRef}, but this PDS has no write path or credentials yet. Provisioning them is an owner decision.` };
+  return null;
 }
+
+// ---- KeyCustody (ADR-0093): where each signing key lives. Public material only. --------------
+export const keyCustody = {
+  apiName: 'KeyCustody',
+  rid: 'ri.ontology.main.object-type.5b0f4f8e-2f6b-4c0e-9d0a-6f3e2a7c9b11',
+  displayName: 'Key Custody',
+  pluralDisplayName: 'Key Custody Records',
+  description: 'A signing key held in a host keystore. Only the key reference and public key are recorded; the private key never leaves the keystore.',
+  primaryKeyPropertyApiName: 'keyRef',
+  titlePropertyApiName: 'keyRef',
+  properties: {
+    keyRef: { type: 'string', displayName: 'Key Reference' },
+    keystore: { type: 'string', displayName: 'Keystore' },
+    host: { type: 'string', displayName: 'Host' },
+    algorithm: { type: 'string', displayName: 'Algorithm' },
+    publicKeyMultibase: { type: 'string', displayName: 'Public Key (Multikey)' },
+    publicKeyFingerprint: { type: 'string', displayName: 'Public Key SHA-256' },
+    purpose: { type: 'string', displayName: 'Purpose' },
+    environment: { type: 'string', displayName: 'Environment' },
+    createdAt: { type: 'timestamp', displayName: 'Created At' },
+  },
+} as const;
+
+export const KEY_CUSTODY = Object.freeze([
+  Object.freeze({ keyRef: 'yataverse-pds-staging', keystore: 'secure-enclave', host: '21mbp', algorithm: 'ES256 (P-256)',
+    publicKeyMultibase: 'zDnaef5kpbm9Hy2TatTosnNrBcRFxQ8gCve19cT7ucBMpb5ka',
+    publicKeyFingerprint: '926b04531bd879c88bec318689fad3791f08fbfc862aad3b1e4e4958acff2d5d',
+    purpose: 'staging PDS service key and staging test repo signing key', environment: 'staging', createdAt: '2026-12-16T06:34:00Z' }),
+  Object.freeze({ keyRef: 'yataverse-pds-prod', keystore: 'secure-enclave', host: '21mbp', algorithm: 'ES256 (P-256)',
+    publicKeyMultibase: 'zDnaeS45epmK2xjARWDXiCNzmv9L41qVmKbxtbH77BgVjVbtr',
+    publicKeyFingerprint: 'f6afa45b855a480eedbacb2935e0f6b32027dda3691f2ea8110341d9aa0748b5',
+    purpose: 'pds.yataverse.com service key and repo signing key of the accounts the owner adds to PDS_REPOS', environment: 'production', createdAt: '2026-12-16T06:34:00Z' }),
+]);

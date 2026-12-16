@@ -41,6 +41,11 @@ export function configChecks(cfg): Check[] {
     { name: 'no-durable-objects', ok: !cfg.durable_objects && !cfg.migrations },
     { name: 'no-r2-kv-d1', ok: !cfg.r2_buckets && !cfg.kv_namespaces && !cfg.d1_databases },
     { name: 'live-writes-off', ok: cfg.vars?.PDS_LIVE_WRITES === 'off' && !cfg.vars?.PDS_LIVE_WRITES_OWNER_DECISION },
+    // Production has no signing relay bound: the owner's enable step (scripts/pds-live-writes.mts) adds it.
+    { name: 'no-relay-binding-in-production', ok: !(cfg.services ?? []).some((x) => x.binding === 'RELAY') },
+    // The staging environment is another Worker on workers.dev, never pds.yataverse.com.
+    { name: 'staging-is-separate', ok: !cfg.env?.staging || (cfg.env.staging.name !== cfg.name && !(cfg.env.staging.routes ?? []).length
+      && !String(cfg.env.staging.vars?.PDS_PUBLIC_ORIGIN ?? '').includes('pds.yataverse.com') && cfg.env.staging.vars?.PDS_ENVIRONMENT === 'staging') },
   ];
 }
 
@@ -53,7 +58,7 @@ function gate(): Check[] {
   const cfg = JSON.parse(stripJsonc(readFileSync(new URL('../pds/wrangler.jsonc', import.meta.url), 'utf8')));
   checks.push(...configChecks(cfg));
   let testsOk = true;
-  try { execFileSync(process.execPath, ['--test', 'test/pds.test.mts'], { stdio: 'pipe' }); } catch { testsOk = false; }
+  try { execFileSync(process.execPath, ['--test', 'test/pds.test.mts', 'test/pds-writes.test.mts'], { stdio: 'pipe' }); } catch { testsOk = false; }
   checks.push({ name: 'pds-tests-pass', ok: testsOk });
   return checks;
 }

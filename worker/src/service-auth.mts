@@ -32,6 +32,7 @@
 // or deactivation takes up to that long to apply.
 import crypto from 'node:crypto';
 import { secp256k1 } from '@noble/curves/secp256k1';
+import { p256 } from '@noble/curves/p256';
 
 export const IMPORT_CAR_LXM = 'com.yataverse.importCar';
 export const MAX_LIFETIME_S = 300;
@@ -64,6 +65,13 @@ export function verifyK256(pub33, msg, sig64) {
   try { return secp256k1.verify(sig64, digest, pub33, { lowS: true, prehash: false }); } catch { return false; }
 }
 
+/** ECDSA-P-256 (ES256) over sha256(msg), compact r||s, low-S. Only for pinned PDS attesters. */
+export function verifyP256Attester(pub33, msg, sig64) {
+  if (!(pub33 instanceof Uint8Array) || pub33.length !== 33 || !(sig64 instanceof Uint8Array) || sig64.length !== 64) return false;
+  const digest = new Uint8Array(crypto.createHash('sha256').update(msg).digest());
+  try { return p256.verify(sig64, digest, pub33, { lowS: true, prehash: false }); } catch { return false; }
+}
+
 // ---- Multikey ---------------------------------------------------------------------------------
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 function base58btc(s) {
@@ -73,6 +81,15 @@ function base58btc(s) {
   const lead = s.match(/^1*/)[0].length;
   return new Uint8Array([...new Array(lead).fill(0), ...Buffer.from(hex, 'hex')]);
 }
+/** `z<base58btc(0x80 0x24 || pub33)>` (P-256 Multikey, `zDn...`) -> the 33-byte key, or null. */
+export function multikeyToP256(mb) {
+  if (typeof mb !== 'string' || !mb.startsWith('z') || mb.length > 100) return null;
+  const b = base58btc(mb.slice(1));
+  if (!b || b.length !== 35 || b[0] !== 0x80 || b[1] !== 0x24) return null;
+  try { p256.ProjectivePoint.fromHex(b.subarray(2)); } catch { return null; }
+  return b.subarray(2);
+}
+
 /** `z<base58btc(0xe7 0x01 || pub33)>` -> the 33-byte key, or null for any other key type. */
 export function multikeyToK256(mb) {
   if (typeof mb !== 'string' || !mb.startsWith('z') || mb.length > 100) return null;
@@ -128,16 +145,21 @@ async function cached(key, now, f) {
 }
 export const clearServiceAuthCache = () => cache.clear();
 
-/** SERVICE_AUTH_PDS_KEYS -> Map(pds did:web -> {key, pds}); entries whose PDS is not allowed are dropped. */
+/**
+ * SERVICE_AUTH_PDS_KEYS -> Map(pds did:web -> {key, pds, alg}); entries whose PDS is not allowed are
+ * dropped. A pinned key is secp256k1 (ES256K) or P-256 (ES256, codex:aozora-pds-yataverse: the
+ * Yataverse PDS key is in a Secure Enclave, which holds P-256 keys only).
+ */
 export function attesters(env) {
   const allowed = listVar(env.SERVICE_AUTH_PDS, DEFAULT_PDS);
   const out = new Map();
   for (const entry of listVar(env.SERVICE_AUTH_PDS_KEYS, '')) {
     const [did, mk] = entry.split('=').map((x) => x.trim());
-    const m = WEB_DID.exec(did ?? ''); const key = multikeyToK256(mk);
-    if (!m || !key) continue;
+    const m = WEB_DID.exec(did ?? '');
+    const k256 = multikeyToK256(mk), p = k256 ? null : multikeyToP256(mk);
+    if (!m || !(k256 || p)) continue;
     const pds = `https://${m[1]}`;
-    if (allowed.includes(pds)) out.set(did, { key, pds });
+    if (allowed.includes(pds)) out.set(did, { key: k256 ?? p, pds, alg: k256 ? 'ES256K' : 'ES256' });
   }
   return out;
 }
@@ -180,7 +202,7 @@ export async function verifyServiceAuth(authorization, lxm, env, deps) {
   if (!m) return { error: [401, 'service-auth-malformed'] };
   const header = b64json(m[1]), claims = b64json(m[2]);
   if (!header || !claims) return { error: [401, 'service-auth-malformed'] };
-  if (header.alg !== 'ES256K' || (header.typ !== undefined && header.typ !== 'JWT')) return { error: [401, 'service-auth-alg-not-supported'] };
+  if ((header.alg !== 'ES256K' && header.alg !== 'ES256') || (header.typ !== undefined && header.typ !== 'JWT')) return { error: [401, 'service-auth-alg-not-supported'] };
   const { iss, aud, exp, iat } = claims;
   if (aud !== env.SERVICE_AUTH_AUD) return { error: [401, 'service-auth-wrong-audience'] };
   if (claims.lxm !== lxm) return { error: [403, 'service-auth-wrong-method'] };
@@ -199,12 +221,16 @@ export async function verifyServiceAuth(authorization, lxm, env, deps) {
     const { sub } = claims;
     if (typeof sub !== 'string' || !(PLC_DID.test(sub) || WEB_DID.test(sub) || KEY_DID.test(sub))) return { error: [401, 'service-auth-subject-not-supported'] };
     if (denied.includes(sub)) return { error: [403, 'service-auth-issuer-denied'] };
-    if (!verifyK256(attester.key, signed, sig)) return { error: [401, 'service-auth-bad-signature'] };
+    if (header.alg !== attester.alg) return { error: [401, 'service-auth-alg-not-supported'] };
+    const valid = attester.alg === 'ES256' ? verifyP256Attester(attester.key, signed, sig) : verifyK256(attester.key, signed, sig);
+    if (!valid) return { error: [401, 'service-auth-bad-signature'] };
     const hosted = await hostedActive(sub, attester.pds, deps, nowMs);
     if (hosted.error) return { error: [hosted.error === 'issuer-pds-unreachable' ? 502 : 403, hosted.error] };
     return { did: sub };
   }
   if (claims.sub !== undefined && claims.sub !== iss) return { error: [401, 'service-auth-attester-not-trusted'] };
+  // A person's own token stays ES256K (their #atproto secp256k1 key); ES256 is for pinned attesters.
+  if (header.alg !== 'ES256K') return { error: [401, 'service-auth-alg-not-supported'] };
   const id = await resolveIdentity(iss, env, deps, nowMs);
   if (id.error) return { error: [id.error === 'issuer-did-unresolvable' ? 502 : 401, id.error] };
   if (!listVar(env.SERVICE_AUTH_PDS, DEFAULT_PDS).includes(id.pds)) return { error: [403, 'service-auth-pds-not-allowed'] };
