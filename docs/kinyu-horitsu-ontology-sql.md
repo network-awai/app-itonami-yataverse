@@ -91,7 +91,7 @@ pnpm kinyu-horitsu coverage | kotoba | template | check-contract <file> | status
 
 - The manifest is `bafyreib6a4je4ayexli7c33wvvnhwyype56yl3lnn5fn3n3ycdgzyu3eey`, with 32 shards (core, one per statute, and registry). All 32 were accepted by `car-put`.
 - The core shard is `bafyreiaixqjzc6rlp5p4yhhgbdm3pftfmbictlx5eqspkur6vkvgp2l5se`.
-- This build includes the sibling's 1,183 KiyakuJo rows through `KINYU_SIBLING_MODULE`, which produced 65 TekigoHantei rows.
+- This build includes the sibling's 1,183 KiyakuJo rows, which produced 65 TekigoHantei rows. A plain `pnpm kinyu-horitsu build` on main (after #427) reproduces the same manifest CID.
 
 Live probe (`POST https://yataverse.com/ontology/sql`, `{cid: <core>, query}`): all seven example queries returned HTTP 200.
 
