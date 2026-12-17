@@ -10,7 +10,7 @@
       ],
       "steps": [
         {
-          "id": "sekai-drift",
+          "id": "sekai-canonical-drift",
           "run": "node scripts/sekai.mts check"
         },
         {

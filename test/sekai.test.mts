@@ -1,7 +1,8 @@
-// World ontology in Yataverse Ontology SQL (codex:oac-ontology-sql-world): offline tests over small
-// synthetic shard rows shaped like the B2 shards, plus the committed extraction and kotoba drift.
+// World ontology in Yataverse Ontology SQL (codex:oac-ontology-sql-world, codex:oac-ontology-sql-canonical): offline
+// tests over small synthetic shard rows shaped like the B2 shards, plus the committed pointers and kotoba drift.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,10 +11,12 @@ import { rawCid } from '../src/cid.mts';
 import { encodeDagCbor } from '../src/dag-cbor.mts';
 import { CODEC_DAG_CBOR, cidFor } from '../src/cid.mts';
 import {
-  OBJECT_TYPES, SNAPSHOT_TYPES, buildSnapshot, fetchBlock, junbiSaishin, kotobaInstances, manifestBlocks, ndjson, pack, readSources,
+  OBJECT_TYPES, SNAPSHOT_TYPES, buildSnapshot, isCentralBankGovernorTitle, isFinanceMinisterTitle, wakuFact, fetchBlock, junbiSaishin, kotobaInstances, manifestBlocks, ndjson, pack, readSources,
   sekaiSqlLocal, sourceSeriesTuples, sqlRows, toKotoba, tupleChecksum, typeOf, unpivotSeries, worldFacts, type Extracted, type SourceRows,
 } from '../src/sekai.mts';
 import { verifyOntologySnapshot } from '../src/ontology.mts';
+import { canonicalPointer, decodeEpoch, encodeEpoch, keikaNissu, mouraKesson, packBySize, quadEstimate, readShard, shardPointer, travelFact } from '../src/sekai-canon.mts';
+import { HOKAN_TARGETS, guardedFetch, isPrivateAddress, robotsAllows } from '../src/sekai-hokan.mts';
 import { WORKER_SNAPSHOT_LIMITS } from '../src/osdk/snapshot-limits.mts';
 
 const nd = (rows: object[]) => new TextEncoder().encode(rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -63,6 +66,7 @@ function fixture(): { src: SourceRows; ext: Extracted } {
   const ext: Extracted = {
     SeisaiKankei: [{ 'kankei-id': 'sk:un-sc>KP:unsc', hakkosha: 'un-sc', 'hakkosha-shubetsu': 'un-body', taisho: 'KP', 'taisho-shubetsu': 'state', sochi: 'UNSC 1718', 'sochi-shubetsu': 'measure', kitei: 'un-mandated', 'han-i': 'sectoral', 'han-i-bunya': [], hokyo: 'Chapter VII', tachiba: 'as the resolution states', 'tachiba-gen': 'issuer-official-title', 'tachiba-kakunin': 'unreviewed', 'shushu-url': 'https://main.un.org/securitycouncil/en/sanctions/1718', koryoku: 'in-force-per-source', 'dokuritsu-sengen-id': 'dokuritsu:operator' }],
     KokkaCiRegistry: [{ 'registry-id': 'ci:JP', 'kokka-id': 'JP', wave: 1, 'ci-shiyosho-id': 'jp', 'bunya-su': 15, 'bunya-gen': 'national', 'kankatsu-kikan': ['A', 'B'], 'kakunin-jotai': 'observed' }],
+    genCid: { SeisaiKankei: 'bafkreiseisai', KokkaCiRegistry: 'bafkreici' },
   };
   return { src: { runIds: {}, roles }, ext };
 }
@@ -105,14 +109,36 @@ test('unknown is never zero: unpublished reserves are NULL with a reason, a publ
   assert.equal(oct.kijunBi, '2026-10-31');
 });
 
-test('office slots: a holder from the list, or NULL with the reason', () => {
+test('office slots: curated office page > WBG title > CIA list > UN list, or NULL with the reason', () => {
   const { kokka } = buildFixture();
-  const rows = q(kokka, `SELECT kokkaId, koshoku, namae, riyu FROM KoshokuWaku WHERE koshoku IN ('foreign-minister', 'central-bank-governor') ORDER BY kokkaId, koshoku`);
-  assert.deepEqual(rows.find((r) => r.kokkaId === 'JP' && r.koshoku === 'foreign-minister'), { kokkaId: 'JP', koshoku: 'foreign-minister', namae: 'Minister A', riyu: null });
-  assert.deepEqual(rows.find((r) => r.kokkaId === 'KP' && r.koshoku === 'foreign-minister'), { kokkaId: 'KP', koshoku: 'foreign-minister', namae: null, riyu: 'name-blank-in-un-protocol-list' });
-  assert.equal(rows.find((r) => r.kokkaId === 'JP' && r.koshoku === 'central-bank-governor')!.riyu, 'not-in-cia-world-leaders-list');
+  const rows = q(kokka, `SELECT kokkaId, koshoku, namae, genten, hoho, jotai, riyu FROM KoshokuWaku ORDER BY kokkaId, koshoku`);
+  const at = (k: string, o: string) => rows.find((r) => r.kokkaId === k && r.koshoku === o)!;
+  assert.deepEqual(at('JP', 'foreign-minister'), { kokkaId: 'JP', koshoku: 'foreign-minister', namae: 'Minister A', genten: 'un-protocol', hoho: 'list-row', jotai: 'observed', riyu: null });
+  assert.deepEqual(at('KP', 'foreign-minister'), { kokkaId: 'KP', koshoku: 'foreign-minister', namae: null, genten: 'un-protocol', hoho: null, jotai: 'not-observed', riyu: 'name-blank-in-un-protocol-list' });
+  // the curated official page wins over the World Bank list and the CIA list
+  assert.equal(at('JP', 'finance-minister').hoho, 'curated-office-page');
+  // the World Bank Governor of JP is titled Minister of Finance, so nothing names the central bank governor
+  assert.deepEqual([at('JP', 'central-bank-governor').jotai, at('JP', 'central-bank-governor').riyu], ['not-observed', 'wbg-title-names-other-office;cia-page-prints-no-entry']);
   // 3 gaika-junbi states x 5 offices; Guam is outside the office scope.
   assert.equal(q(kokka, `SELECT COUNT(*) AS n FROM KoshokuWaku`)[0].n, 15);
+});
+
+test('office title rule of apex koshoku-parse: deputies and other ministries never fill an office', () => {
+  assert.equal(isFinanceMinisterTitle('Minister of Economy and Finance'), true);
+  assert.equal(isFinanceMinisterTitle('Deputy Minister of Finance'), false);
+  assert.equal(isFinanceMinisterTitle('Minister of State for Financial Affairs'), false);
+  assert.equal(isFinanceMinisterTitle('Minister of Education and Scientific Research'), false);
+  assert.equal(isCentralBankGovernorTitle('Governor', 'Bank of Japan'), true);
+  assert.equal(isCentralBankGovernorTitle('Deputy Governor', 'Bank of Japan'), false);
+  assert.equal(isCentralBankGovernorTitle('Governor', 'Ministry of Finance'), false);
+  const wb = (shokumei: string, yaku = 'alternate') => ({ row: { kokkaId: 'XX', yaku, namae: 'Holder', shokumei, kikan: '' }, cid: 'bafkreiwb' });
+  const base = { un: [], cia: [], curated: new Map(), listDates: { unProtocol: '2026-12-16', wbgGovernors: '2026-12-09' }, ciaPage: new Map([['XX', 'ok']]), firstCid: () => 'bafkrei0' };
+  const hit = wakuFact('XX', 'central-bank-governor', { ...base, wb: [wb('Central Bank Governor')] });
+  assert.deepEqual([hit.namae, hit.genten, hit.hoho, hit.jotai], ['Holder', 'wbg-governors', 'title-match', 'observed']);
+  const miss = wakuFact('XX', 'central-bank-governor', { ...base, wb: [wb('Deputy Governor')] });
+  assert.deepEqual([miss.namae, miss.jotai, miss.riyu], [null, 'not-observed', 'wbg-title-names-other-office;cia-page-prints-no-entry']);
+  const hog = wakuFact('XX', 'head-of-government', { ...base, wb: [], un: [{ row: { kokkaId: 'XX', koshoku: 'head-of-government', junban: '1', namae: '', shokumei: '', chuki: 'Same as Head of State' }, cid: 'c' }] });
+  assert.deepEqual([hog.namae, hog.jotai, hog.riyu], [null, 'structural', 'held-by-head-of-state-per-source']);
 });
 
 test('sanctions: flat two-sided, screenDistribution deny-by-default, no revenue', () => {
@@ -169,16 +195,115 @@ test('kotoba instance reader: strings, numbers, vectors', () => {
   assert.deepEqual(kotobaInstances(text, ['SeisaiKankei']), [{ cls: 'SeisaiKankei', id: 'ji.s/x', props: { 'kankei-id': 'sk:a>b:c', 'han-i-bunya': [], n: 3, v: ['p', 'q "r"'] } }]);
 });
 
-test('committed extraction, kotoba module and receipt have no drift', () => {
+test('committed pointers, kotoba module and receipt have no drift; the rows themselves are not in the repository', () => {
   assert.deepEqual(check(), []);
   assert.equal(fs.readFileSync(path.join(DATA_DIR, 'sekai.kotoba'), 'utf8'), toKotoba());
-  const ext = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'jyuyo-infra-instances.json'), 'utf8'));
-  assert.equal(ext.SeisaiKankei.length, 65);
-  assert.equal(ext.KokkaCiRegistry.length, 181);
+  assert.equal(fs.existsSync(path.join(DATA_DIR, 'jyuyo-infra-instances.json')), false);
+  const ks = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'kotoba-shards.json'), 'utf8'));
+  assert.equal(ks.shards.SeisaiKankei.rows, 65);
+  assert.equal(ks.shards.KokkaCiRegistry.rows, 181);
+  const cn = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'canonical.json'), 'utf8'));
+  assert.equal(cn.history[0].epoch, cn.head);
+  assert.equal(cn.sourcesSha256, crypto.createHash('sha256').update(fs.readFileSync(path.join(DATA_DIR, 'sources.json'))).digest('hex'));
 });
 
 test('every example names a known snapshot and every snapshot type set is declared', () => {
   const types = new Set(OBJECT_TYPES.map((o) => o.id));
   for (const list of Object.values(SNAPSHOT_TYPES)) for (const t of list) assert.ok(types.has(t), t);
   for (const ex of EXAMPLES) assert.ok(ex.snapshot in SNAPSHOT_TYPES || /^shard:(getsuji|nenji):[A-Z]{2}$/.test(ex.snapshot), ex.name);
+});
+
+// ── canonical (codex:oac-ontology-sql-canonical) ───────────────────────────────────────────────────────
+
+test('NDJSON shard pointer: the raw CID digest is the sha256 of the bytes, and a mismatching block is refused', async () => {
+  const rows = [{ 'kankei-id': 'sk:b' }, { 'kankei-id': 'sk:a' }];
+  const sp = shardPointer(rows);
+  assert.equal(sp.cid, rawCid(sp.data));
+  assert.equal(sp.sha256, crypto.createHash('sha256').update(sp.data).digest('hex'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sekai-shard-'));
+  const ok = (async () => new Response(Buffer.from(sp.data), { status: 200 })) as unknown as typeof fetch;
+  assert.deepEqual(await readShard(sp, { cacheDir: dir, fetchImpl: ok }), rows);
+  await assert.rejects(readShard({ ...sp, rows: 3 }, { cacheDir: dir, fetchImpl: ok }), /pointer says 3/);
+});
+
+test('travel rows: arrays joined, coordinates as printed, unknown properties refused', () => {
+  const f = travelFact('Koro', { koroId: '2B:AER-KZN', kokugaishaCode: '2B', kokugaishaId: '410', shuppatsuKuko: 'AER', tochakuKuko: 'KZN', kyodoUnko: false, keiyuSu: 0, kishu: ['CR2', 'A320'], shushuGenId: 'openflights' });
+  assert.equal(f.kishu, 'CR2,A320');
+  assert.equal(f.keiyuSu, 0);
+  const k = travelFact('Kuko', { kukoId: '00A', iataCode: null, namae: 'Heliport', ido: 40.070985, keido: -74.933689, teikiBin: false, shushuGenId: 'ourairports' });
+  assert.deepEqual([k.ido, k.keido, k.iataCode], ['40.070985', '-74.933689', null]);
+  assert.throws(() => travelFact('Kuko', { kukoId: 'x', price: 3 }), /has no property price/);
+});
+
+test('packBySize keeps every snapshot under the fact and quad budget, in key order', () => {
+  const facts = Array.from({ length: 50 }, (_x, i) => travelFact('Kokugaisha', { kokugaishaId: String(i).padStart(3, '0'), namae: `A${i}`, kuni: 'JP', katsudoChu: true, shushuGenId: 'openflights' }));
+  const p = packBySize(facts, 'travel-kokugaisha', { maxFacts: 20, maxQuads: 150 });
+  for (const rows of Object.values(p)) { assert.ok(rows.length <= 20); assert.ok(rows.reduce((a, f) => a + quadEstimate(f), 0) <= 150); }
+  assert.deepEqual(Object.values(p).flat(), facts);
+  assert.ok(Object.keys(p).every((n) => /^travel-kokugaisha-\d{2}$/.test(n)));
+});
+
+test('keikaNissu: whole days from the end of the printed period, NULL when unknown', () => {
+  assert.equal(keikaNissu('2026-12-16', '2026-12-17'), 1);
+  assert.equal(keikaNissu('2026-11', '2026-12-17'), 17);
+  assert.equal(keikaNissu('2024', '2026-12-17'), 716);
+  assert.equal(keikaNissu(null, '2026-12-17'), null);
+});
+
+test('coverage and gap register: unknown is not zero, structural rows are not gaps, a group needs both legs', () => {
+  const { world, saishin } = buildFixture();
+  const kokka = world.bySnapshot.kokka.filter((f) => typeOf(f) === 'Kokka');
+  const travel = { runId: 'r', manifestCid: 'm', classes: {}, coverage: [
+    { kurasuId: 'Kuko', kensu: 10, sekaiBosu: 10, jotai: 'collected' },
+    { kurasuId: 'Jikokuhyo', kensu: 0, sekaiBosu: null, jotai: 'no-open-source' },
+  ] };
+  const facts = { ...world.bySnapshot, kokka: [...world.bySnapshot.kokka, ...saishin] } as Record<string, any[]>;
+  const hokan = [{ probeId: 'p', mokuteki: 'fx-rates', kagi: 'cbu', url: 'https://cbu.uz/x', host: 'cbu.uz', robots: 'allowed', status: 200, contentType: 'application/json', outcome: 'reachable', kansokuAt: 't', sha256: 'x', codes: ['USD', 'KPW'] }];
+  const { moura, kesson } = mouraKesson({ asOf: '2026-12-17', kokka, facts, series: world.seriesHolders, travel, hokan, rateGroups: new Map([['JPY', ['ecb']], ['KPW', []]]) });
+  const jik = moura.find((m) => m.mouraId === 'travel:Jikokuhyo:class-rows')!;
+  assert.deepEqual([jik.kansoku, jik.kitai, jik.michi], [0, null, null]);
+  assert.ok(kesson.some((k) => k.kessonId === 'travel:Jikokuhyo:class' && k.kessonCode === 'no-open-source'));
+  const sen = kesson.find((k) => k.kessonId === 'gaika-junbi:JunbiSaishin:SEN')!;
+  assert.equal(sen.kessonCode, 'structural-pooled');
+  const reserves = moura.find((m) => m.mouraId === 'gaika-junbi:JunbiSaishin:total-reserves-latest')!;
+  assert.equal(Number(reserves.kansoku) + Number(reserves.michi) + Number(reserves.gaito), Number(reserves.kitai));
+  const kpw = kesson.find((k) => k.kessonId === 'tsuka-kawase:ChukanRate:USDKPW')!;
+  assert.equal(kpw.kessonCode, 'source-absent');
+  assert.match(String(kpw.hokanKekka), /published also by cbu: 1 group/);
+  assert.ok(kesson.some((k) => k.kessonId === 'seisai:SeisaiKankei:stance-review' && k.jotai === 'owner-only'));
+});
+
+test('epoch: deterministic DAG-CBOR, the pointer chains newest first and keeps every previous epoch', () => {
+  const e = { schema: 'yataverse.sekai.epoch/v1', asOf: '2026-12-17', at: 't1', prev: null, classes: { repo: 'r', commit: 'c' }, sources: { sha256: 's', manifests: {}, travel: 't', kotobaShards: {}, hokan: null },
+    datasets: { koshoku: { snapshots: { koshoku: 'bafyreik' } } }, tables: { KoshokuKiroku: { count: 2, sha256: 'h', snapshots: ['koshoku'] } }, readback: { allMatch: true, live: true, at: 't' }, guards: { storageBackend: 'backblaze-b2' as const, r2Used: false as const } };
+  const a = encodeEpoch(e), b = encodeEpoch(e);
+  assert.equal(a.cid, b.cid);
+  assert.deepEqual(decodeEpoch(a.bytes), e);
+  const p1 = canonicalPointer(null, a.cid, e, () => 'koshoku');
+  const e2 = { ...e, at: 't2', prev: a.cid };
+  const c2 = encodeEpoch(e2).cid;
+  const p2 = canonicalPointer(p1, c2, e2, () => 'koshoku');
+  assert.deepEqual(p2.history.map((h) => [h.epoch, h.prev]), [[c2, a.cid], [a.cid, null]]);
+  assert.deepEqual(p2.datasets.koshoku.tables.KoshokuKiroku, { count: 2, sha256: 'h' });
+});
+
+test('gap-closure probes: robots.txt, HTTPS only, declared hosts, SSRF guard, refusals recorded and not routed around', async () => {
+  assert.equal(robotsAllows('User-agent: *\nDisallow: /bitrix/\n', '/en/arkhiv-kursov-valyut/json/'), true);
+  assert.equal(robotsAllows('User-agent: *\nDisallow: /\n', '/x'), false);
+  assert.equal(robotsAllows('User-agent: *\nDisallow: /\n\nUser-agent: awai-network-sekai-hokan\nAllow: /\n', '/x'), true);
+  assert.equal(robotsAllows('User-agent: *\nDisallow: /*?print=\n', '/a?print=1'), false);
+  assert.equal(isPrivateAddress('169.254.169.254'), true);
+  assert.equal(isPrivateAddress('10.0.0.5'), true);
+  assert.equal(isPrivateAddress('::1'), true);
+  assert.equal(isPrivateAddress('93.184.216.34'), false);
+  const pub = async () => ['93.184.216.34'];
+  assert.equal((await guardedFetch('http://www.bceao.int/', { lookup: pub })).outcome, 'http-only-refused');
+  assert.equal((await guardedFetch('https://example.com/', { lookup: pub })).outcome, 'guard-refused:undeclared-host');
+  assert.equal((await guardedFetch('https://www.bceao.int/', { lookup: async () => ['10.1.2.3'] })).outcome, 'guard-refused:private-address');
+  const site = (robots: string, status: number) => (async (u: string) => new Response(String(u).endsWith('/robots.txt') ? robots : 'body', { status: String(u).endsWith('/robots.txt') ? 200 : status })) as unknown as typeof fetch;
+  assert.equal((await guardedFetch('https://www.bceao.int/', { lookup: pub, fetchImpl: site('User-agent: *\nDisallow: /\n', 200) })).outcome, 'robots-disallowed');
+  assert.equal((await guardedFetch('https://www.bceao.int/', { lookup: pub, fetchImpl: site('', 403) })).outcome, 'blocked-by-host');
+  const ok = await guardedFetch('https://www.bceao.int/', { lookup: pub, fetchImpl: site('', 200) });
+  assert.deepEqual([ok.outcome, ok.robots, ok.status], ['reachable', 'allowed', 200]);
+  assert.deepEqual(HOKAN_TARGETS.filter((t) => !t.url.startsWith('https://')), []);
 });

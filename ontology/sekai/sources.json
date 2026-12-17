@@ -17,9 +17,9 @@
     },
     {
       "collector": "tsuka-kawase",
-      "manifestCid": "bafyreia6rupkf7fdknda5dg3ocnnj5h23piienut36htnkemrbtavfdaqe",
+      "manifestCid": "bafyreia6w53hfrvozw3j4ndpbzovqkndsfqebas7dta2zwionrbj7m6pi4",
       "receipt": "ontology/evidence/tsuka-rates-receipt.json",
-      "runId": "2026-12-17T05:43:34.955Z"
+      "runId": "2026-12-17T12:40:34.783Z"
     },
     {
       "collector": "jyuyo-infra",
@@ -39,5 +39,11 @@
       "SeisaiKankei": 65,
       "KokkaCiRegistry": 181
     }
+  },
+  "travel": {
+    "collector": "travel",
+    "manifestCid": "bafyreiagdm5k36ebidctvhnhxueh6oiihpszimtn4r23tkafqsk3d24bja",
+    "receipt": "ontology/evidence/travel-collector-receipt.json",
+    "runId": "2026-12-16T13:41:22.645Z"
   }
 }

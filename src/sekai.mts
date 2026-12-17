@@ -1,4 +1,7 @@
-// World ontology in Yataverse Ontology SQL (codex:oac-ontology-sql-world).
+// World ontology in Yataverse Ontology SQL (codex:oac-ontology-sql-world, codex:oac-ontology-sql-canonical).
+//
+// The SQL snapshots built here are the canonical source of the observation rows (src/sekai-canon.mts: epochs on B2,
+// pointers in ontology/sekai/); class and schema definitions stay canonical in network-awai-apex ontology/*.kotoba.
 //
 // The network-awai-apex collectors already persisted their parsed rows to the Yataverse bytes plane
 // (Backblaze B2 behind https://yataverse.com, never R2): gaika-junbi (reserves), koshoku (public
@@ -14,10 +17,9 @@
 // Unknown is never zero: a value the source does not publish is NULL with a reason column
 // (riyu / ketsuraku), and a zero appears only where the source printed 0.
 //
-// SeisaiKankei and KokkaCiRegistry rows have no B2 shard of their own (only their probe outcomes do).
-// They are read from the canonical jyuyo-infra.kotoba at a pinned commit, extracted to
-// ontology/sekai/jyuyo-infra-instances.json with the source sha256, and persisted to B2 inside the
-// kokka snapshot. The sanctions model is kept: screenCollection allows public read-only probing,
+// SeisaiKankei and KokkaCiRegistry rows were first imported from jyuyo-infra.kotoba at a pinned commit; they now
+// live in their own NDJSON shards on B2 (ontology/sekai/kotoba-shards.json points at them) and in their own SQL
+// snapshots (seisai, ci-registry), with a copy in the kokka hub for joins. The sanctions model is kept: screenCollection allows public read-only probing,
 // screenDistribution denies by default (no owner clearance is recorded here), and there is no
 // revenue column anywhere. Personal data is limited to the public office records already on B2.
 import crypto from 'node:crypto';
@@ -57,8 +59,8 @@ export const OBJECT_TYPES: ObjectTypeDef[] = [
     { kokkaId: s, iso3: s, m49: s, namaeEn: s, unChii: s, chiikiM49: s, gaikaTaisho: b, tsukaCodes: s, chiikiShutaiId: s }),
   ot('KokkaTsuka', '国家通貨', 'A currency a state uses (gaika-junbi KokkaFugo tsukaCodes), one row per pair.', 'tsukaCode',
     { kokkaId: s, tsukaCode: s }),
-  ot('KoshokuWaku', '公職枠', 'One office of one of the 195 states: the holder named in the B2 office lists, or NULL with the reason.', 'wakuId',
-    { wakuId: s, kokkaId: s, koshoku: s, namae: s, shokumei: s, genten: s, kijunBi: s, risutoBi: s, ninzu: l, riyu: s }),
+  ot('KoshokuWaku', '公職枠', 'One office of one of the 195 states: the holder named by an official source on B2 (curated office page, World Bank Group list by title, UN Protocol, CIA World Leaders), or NULL with the reason.', 'wakuId',
+    { wakuId: s, kokkaId: s, koshoku: s, namae: s, shokumei: s, kikan: s, genten: s, hoho: s, kijunBi: s, risutoBi: s, ninzu: l, riyu: s }),
   ot('JunbiSaishin', '外貨準備(最新)', 'Latest published total reserves (IMF TRGMV_REVS monthly and annual, World Bank FI.RES.TOTL.CD) per holder; NULL with riyu when not published.', 'holder',
     { holder: s, kokkaId: s, chiikiShutaiId: s, getsujiJiten: s, getsujiTrgmv: s, nenjiJiten: s, nenjiTrgmv: s, wbJiten: s, wbTotal: s, kijunBi: s, riyu: s, getsujiSnapshot: s, nenjiSnapshot: s }),
   ot('ChukanRate', '仲値', 'tsuka-kawase ChukanRate: USD mid-rate per currency from independent public groups; rate NULL unless hantei = ok.', 'sakiTsuka',
@@ -94,6 +96,32 @@ export const OBJECT_TYPES: ObjectTypeDef[] = [
     { holder: s, kokkaId: s, jiten: s, kijunBi: s, ...SERIES_COLS, wbTotal: s, wbExGold: s, ketsuraku: s }, false),
   ot('CoferKosei', 'COFER構成', 'IMF COFER: allocated reserves by currency for a group of holders and a quarter.', 'coferId',
     { coferId: s, gun: s, transformation: s, currency: s, jiten: s, value: s }),
+  // travel snapshots (travel-collector open data on B2; one TravelShard row per snapshot carries the B2 blocks)
+  ot('Kuko', '空港', 'travel-collector Kuko: an airport, heliport or seaplane base (OurAirports).', 'namae',
+    { kukoId: s, iataCode: s, icaoCode: s, namae: s, shubetsu: s, kuni: s, chiiki: s, toshi: s, ido: s, keido: s, hyokoFt: l, teikiBin: b, shushuGenId: s }, false),
+  ot('Kokugaisha', '航空会社', 'travel-collector Kokugaisha: an airline (OpenFlights).', 'namae',
+    { kokugaishaId: s, iataCode: s, icaoCode: s, namae: s, yobidashiFugo: s, kuni: s, katsudoChu: b, shushuGenId: s }, false),
+  ot('Koro', '航路', 'travel-collector Koro: a scheduled route airline:origin-destination (OpenFlights, as of its source date).', 'koroId',
+    { koroId: s, kokugaishaCode: s, kokugaishaId: s, shuppatsuKuko: s, tochakuKuko: s, kyodoUnko: b, keiyuSu: l, kishu: s, shushuGenId: s }, false),
+  ot('ShukuhakuBurando', '宿泊ブランド', 'travel-collector ShukuhakuBurando: a lodging brand (name-suggestion-index).', 'namae',
+    { burandoId: s, namae: s, osmKensu: l, atpKensu: l, kuni: s, atpSupaida: s, osmTag: s, shushuGenId: s }, false),
+  ot('ShukuhakuShisetsu', '宿泊施設', 'travel-collector ShukuhakuShisetsu: one lodging location (All the Places).', 'namae',
+    { shisetsuId: s, burandoId: s, namae: s, kuni: s, toshi: s, ido: s, keido: s, shushuGenId: s }, false),
+  ot('RentacarBurando', 'レンタカーブランド', 'travel-collector RentacarBurando: a car rental brand (name-suggestion-index).', 'namae',
+    { burandoId: s, namae: s, osmKensu: l, atpKensu: l, kuni: s, atpSupaida: s, osmTag: s, shushuGenId: s }, false),
+  ot('RentacarEigyosho', 'レンタカー営業所', 'travel-collector RentacarEigyosho: one car rental location (All the Places).', 'namae',
+    { eigyoshoId: s, burandoId: s, namae: s, kuni: s, toshi: s, ido: s, keido: s, shushuGenId: s }, false),
+  ot('TravelMoura', '旅行網羅率', 'travel-collector coverage per class as the run manifest states it; no-open-source classes have kensu 0 and sekaiBosu NULL.', 'kurasuId',
+    { mouraId: s, kurasuId: s, kensu: l, sekaiBosu: l, mouraRitsu: l, jotai: s, joryuKijunJikoku: s, shinsendoFun: l }, false),
+  ot('TravelShard', '旅行シャード索引', 'Which travel snapshot holds which rows of a class, with the B2 shard blocks they were read from.', 'shardId',
+    { shardId: s, kurasuId: s, snapshot: s, basisCid: s, rows: l, genCids: s }, false),
+  // moura snapshot (coverage, gap register, gap-closure probes)
+  ot('DatasetMoura', 'データセット網羅率', 'Coverage of one dataset and table on one axis: observed / expected, unknown kept apart from zero, as-of and staleness.', 'mouraId',
+    { mouraId: s, dataset: s, hyo: s, jiku: s, kansoku: l, kitai: l, michi: l, gaito: l, kijunBi: s, keikaNissu: l, genten: s, snapshot: s }, false),
+  ot('Kesson', '欠損', 'One gap: a value an expected row does not have, with the reason code, the source and the outcome of the closure attempt.', 'kessonId',
+    { kessonId: s, dataset: s, hyo: s, kagi: s, kokkaId: s, kessonCode: s, riyu: s, genten: s, kijunBi: s, keikaNissu: l, hokanKekka: s, hokanUrl: s, jotai: s }, false),
+  ot('HokanProbe', '補完プローブ', 'A guarded live probe of a public official HTTPS source made to close a gap: robots.txt, status and outcome; never routed around.', 'probeId',
+    { probeId: s, mokuteki: s, kagi: s, url: s, host: s, robots: s, status: l, contentType: s, outcome: s, kansokuAt: s, sha256: s }),
 ];
 
 export const LINK_TYPES = [
@@ -110,10 +138,31 @@ export const LINK_TYPES = [
 export const SNAPSHOT_TYPES: Record<string, string[]> = {
   kokka: ['Kokka', 'KokkaTsuka', 'KoshokuWaku', 'JunbiSaishin', 'ChukanRate', 'SeisaiKankei', 'KokkaScreen', 'SekaiShard', 'SqlView'],
   koshoku: ['Kokka', 'KoshokuKiroku', 'KoshokuShogo', 'KoshokuPeji'],
-  kansoku: ['KokkaCiRegistry', 'ShushuProbe', 'Moura', 'RateKansoku'],
+  kansoku: ['ShushuProbe', 'Moura', 'RateKansoku'],
   cofer: ['CoferKosei'],
+  seisai: ['SeisaiKankei'],
+  'ci-registry': ['KokkaCiRegistry'],
+  moura: ['DatasetMoura', 'Kesson', 'HokanProbe', 'SqlView'],
+  travel: ['TravelMoura', 'TravelShard'],
+  'travel-kuko': ['Kuko'],
+  'travel-kokugaisha': ['Kokugaisha'],
+  'travel-koro': ['Koro'],
+  'travel-shukuhaku': ['ShukuhakuBurando', 'ShukuhakuShisetsu'],
+  'travel-rentacar': ['RentacarBurando', 'RentacarEigyosho'],
   'junbi-nenji': ['JunbiNenji'],
   'junbi-getsuji': ['JunbiGetsuji'],
+};
+
+/** Datasets of the canonical epoch: which snapshots (name or name-NN) belong to each. */
+export const DATASETS: Record<string, string[]> = {
+  'gaika-junbi': ['junbi-getsuji', 'junbi-nenji', 'cofer'],
+  koshoku: ['koshoku'],
+  'tsuka-kawase': [],
+  'jyuyo-infra': ['kansoku'],
+  seisai: ['seisai'],
+  'ci-registry': ['ci-registry'],
+  travel: ['travel', 'travel-kuko', 'travel-kokugaisha', 'travel-koro', 'travel-shukuhaku', 'travel-rentacar'],
+  hub: ['kokka', 'moura'],
 };
 
 export type Fact = Record<string, unknown> & { id: string; connectorId: string };
@@ -139,6 +188,8 @@ export interface SourcesFile {
   /** koshoku receipt listDates: the date printed on the UN Protocol list and the World Bank governors list. */
   listDates: { unProtocol: string; wbgGovernors: string };
   kotoba: { path: string; sha256: string; extracted: { SeisaiKankei: number; KokkaCiRegistry: number } };
+  /** travel-collector run (its manifest lists classes -> shards, not role blocks). */
+  travel: SourcePin;
 }
 
 /** verifyBlock returns a boolean; a block that does not hash to its CID is refused, never used. */
@@ -253,10 +304,10 @@ const flat = (v: KVal): unknown => (Array.isArray(v) ? (v.length ? v.join(',') :
 
 // ── Facts ────────────────────────────────────────────────────────────────────
 
-export interface Extracted { SeisaiKankei: Record<string, KVal>[]; KokkaCiRegistry: Record<string, KVal>[] }
+/** SeisaiKankei / KokkaCiRegistry rows, read from their own NDJSON shards on B2 (genCid = the shard CID). */
+export interface Extracted { SeisaiKankei: Record<string, KVal>[]; KokkaCiRegistry: Record<string, KVal>[]; genCid: { SeisaiKankei: string; KokkaCiRegistry: string } }
 
 const OFFICES = ['head-of-state', 'head-of-government', 'foreign-minister', 'finance-minister', 'central-bank-governor'] as const;
-const OFFICE_SOURCE: Record<string, string> = { 'head-of-state': 'un-protocol', 'head-of-government': 'un-protocol', 'foreign-minister': 'un-protocol', 'finance-minister': 'cia-world-leaders', 'central-bank-governor': 'cia-world-leaders' };
 /** Holders in the IMF data that are not a state: the regional reserve holders. */
 export const REGIONAL_HOLDERS: Record<string, string> = { BCE: 'chiiki:bceao', BEA: 'chiiki:beac', ECB: 'chiiki:ecb', EZB: 'chiiki:eccb' };
 
@@ -264,6 +315,54 @@ const dateOfMonth = (ym: string) => { const [y, m] = ym.split('-').map(Number); 
 const yearEnd = (y: string) => `${y}-12-31`;
 const one = (src: SourceRows, key: string) => { const r = src.roles[key]; if (!r?.length) throw new Error(`sekai: no B2 shard ${key}`); return r; };
 const rowsOf = (src: SourceRows, key: string) => one(src, key).flatMap((sh) => sh.rows.map((row) => ({ row, cid: sh.cid })));
+
+// The office rule of network-awai-apex ontology/lib/koshoku.mts (buildRows) and koshoku-parse.mts (title tests),
+// applied to the same B2 rows: curated office page > World Bank Group Governor / Alternate by title > CIA World
+// Leaders for the finance minister and the central bank governor; the UN Protocol list for the other three.
+const NEGATED = /^(Deputy|Vice|First Deputy|Second Deputy|Assistant|Associate|Alternate|Under|Junior|Acting Deputy)\b(?!\s+Prime Minister)/i;
+const CENTRAL_BANK = /(Central Bank|National Bank|Reserve Bank|Federal Reserve|Bundesbank|Nationalbank|Riksbank|Norges Bank|Bank of [A-Z]|Banque (Centrale|Nationale|de France|d'|de la République|des États)|Banco (Central|de [A-Z])|Banca d'Italia|Banca Centrale|De Nederlandsche Bank|Monetary Authority|Bank Al-Maghrib|Bank Indonesia|Bank Negara|Bangko Sentral|Banc Ceannais|Narodowy Bank|Magyar Nemzeti Bank|Česká národní banka|Eesti Pank|Lietuvos bankas|Latvijas Banka|Suomen Pankki|Banka Slovenije|Národná banka|Hrvatska narodna banka|Bank Markazi|Maldives Monetary|Qatar Central|Saudi Central|Danmarks Nationalbank|Sveriges Riksbank|Seðlabanki)/i;
+export function isFinanceMinisterTitle(shokumei: string): boolean {
+  if (NEGATED.test(shokumei) || /Minister Delegate|Ministre Délégué|Minister of State for|State Minister for|Secretary of State|Undersecretary|Vice[- ]Minister|Deputy Minister|Vice Finance/i.test(shokumei)) return false;
+  return /\b(Minister|Ministre|Ministro|Ministra)\b[^;]*?\b(Financ\w*|Hacienda|Fazenda|Treasury|Finanzas|Finanças)\b/i.test(shokumei) || /^Finance Minister\b/i.test(shokumei) || /^Secretary of the Treasury\b/i.test(shokumei) || /^Chancellor of the Exchequer\b/i.test(shokumei);
+}
+export function isCentralBankGovernorTitle(shokumei: string, kikan: string | null): boolean {
+  if (NEGATED.test(shokumei) || /Deputy Governor|Vice[- ]Governor|Vice[- ]President|Deputy President/i.test(shokumei)) return false;
+  if (!/^(Governor|President|Chair(man|person)?|Gouverneur|Gobernador|Governador|Presidente|Président|Central Bank Governor)\b/i.test(shokumei)) return false;
+  return CENTRAL_BANK.test(`${shokumei} ${kikan ?? ''}`);
+}
+type Row = { row: Record<string, any>; cid: string };
+interface WakuInput { un: Row[]; cia: Row[]; wb: Row[]; curated: Map<string, { namae: string; kaishiBi: string; url: string; cid: string }[]>; listDates: { unProtocol: string; wbgGovernors: string }; ciaPage: Map<string, string>; firstCid: (genten: string) => string }
+/** One KoshokuWaku slot. Unknown stays NULL with riyu; a printed "same as head of state" / "none" is not a gap (jotai structural). */
+export function wakuFact(k: string, office: string, x: WakuInput): Fact {
+  const key = `${k}:${office}`;
+  const base = { wakuId: key, kokkaId: k, koshoku: office };
+  const nz = (v: unknown) => (v === '' || v === undefined ? null : v);
+  if (office === 'head-of-state' || office === 'head-of-government' || office === 'foreign-minister') {
+    const hits = x.un.filter((h) => h.row.kokkaId === k && h.row.koshoku === office).sort((a, c) => Number(a.row.junban ?? 0) - Number(c.row.junban ?? 0));
+    const named = hits.filter((h) => String(h.row.namae ?? '').trim());
+    const src = { genten: 'un-protocol', hoho: 'list-row', risutoBi: x.listDates.unProtocol };
+    if (named.length) return fact('KoshokuWaku', key, { ...base, ...src, namae: named.map((h) => h.row.namae).join(' / '), shokumei: named.map((h) => h.row.shokumei).join(' / '), kijunBi: nz(named[0].row.ninmeiBi), ninzu: named.length, genCid: named[0].cid, jotai: 'observed' });
+    if (!hits.length) return fact('KoshokuWaku', key, { ...base, ...src, hoho: null, ninzu: 0, riyu: 'not-in-un-protocol-list', genCid: x.firstCid('un-protocol'), jotai: 'not-observed' });
+    const c = String(hits[0].row.chuki ?? '').trim();
+    if (/^same as head of state$/i.test(c)) return fact('KoshokuWaku', key, { ...base, ...src, shokumei: nz(hits[0].row.shokumei), ninzu: 0, riyu: 'held-by-head-of-state-per-source', genCid: hits[0].cid, jotai: 'structural' });
+    if (/^(no prime minister|none|vacant)$/i.test(c)) return fact('KoshokuWaku', key, { ...base, ...src, shokumei: nz(hits[0].row.shokumei), ninzu: 0, riyu: 'no-holder-per-source', genCid: hits[0].cid, jotai: 'structural' });
+    return fact('KoshokuWaku', key, { ...base, ...src, hoho: null, shokumei: nz(hits[0].row.shokumei), ninzu: 0, riyu: c ? 'name-not-printed-in-un-protocol-list' : 'name-blank-in-un-protocol-list', genCid: hits[0].cid, jotai: 'not-observed' });
+  }
+  const own = x.curated.get(key) ?? [];
+  if (own.length) {
+    const cur = [...own].sort((a, c) => (a.kaishiBi < c.kaishiBi ? 1 : -1))[0];
+    return fact('KoshokuWaku', key, { ...base, namae: cur.namae, genten: 'office-own-page', hoho: 'curated-office-page', kijunBi: nz(cur.kaishiBi), ninzu: 1, genCid: cur.cid, jotai: 'observed' });
+  }
+  const test = (r: Record<string, any>) => (office === 'finance-minister' ? isFinanceMinisterTitle(String(r.shokumei ?? '')) : isCentralBankGovernorTitle(String(r.shokumei ?? ''), r.kikan || null));
+  const wb = x.wb.filter((h) => h.row.kokkaId === k && String(h.row.namae ?? '').trim());
+  const wbHit = wb.find((h) => h.row.yaku === 'governor' && test(h.row)) ?? wb.find((h) => h.row.yaku === 'alternate' && test(h.row));
+  if (wbHit) return fact('KoshokuWaku', key, { ...base, namae: wbHit.row.namae, shokumei: nz(wbHit.row.shokumei), kikan: nz(wbHit.row.kikan), genten: 'wbg-governors', hoho: 'title-match', risutoBi: x.listDates.wbgGovernors, ninzu: 1, genCid: wbHit.cid, jotai: 'observed' });
+  const cia = x.cia.filter((h) => h.row.kokkaId === k && h.row.koshoku === office && String(h.row.namae ?? '').trim());
+  if (cia.length) return fact('KoshokuWaku', key, { ...base, namae: cia.map((h) => h.row.namae).join(' / '), shokumei: cia.map((h) => h.row.shokumei).join(' / '), genten: 'cia-world-leaders', hoho: 'list-row', kijunBi: nz(cia[0].row.kijunBi), ninzu: cia.length, genCid: cia[0].cid, jotai: 'observed' });
+  const p = x.ciaPage.get(k);
+  const riyu = `${wb.length ? 'wbg-title-names-other-office' : 'not-in-wbg-list'};${!p ? 'cia-page-not-read' : p === 'ok' ? 'cia-page-prints-no-entry' : `cia-page-${p}`}`;
+  return fact('KoshokuWaku', key, { ...base, genten: 'wbg-governors+cia-world-leaders', ninzu: 0, riyu, genCid: (wb[0]?.cid ?? x.firstCid('cia-world-leaders')), jotai: 'not-observed' });
+}
 
 export interface WorldFacts { bySnapshot: Record<string, Fact[]>; seriesHolders: { getsuji: Map<string, Fact[]>; nenji: Map<string, Fact[]> }; sourceRowCounts: Record<string, number> }
 
@@ -291,17 +390,17 @@ export function worldFacts(src: SourceRows, ext: Extracted, listDates: { unProto
   un.forEach(({ row, cid }, n) => kiroku.push(fact('KoshokuKiroku', `un:${row.kokkaId}:${row.koshoku}:${row.junban}:${n}`, { kirokuId: `un:${row.kokkaId}:${row.koshoku}:${row.junban}:${n}`, kokkaId: row.kokkaId, koshoku: row.koshoku, namae: row.namae, shokumei: row.shokumei, junban: Number(row.junban) || null, ninmeiBi: row.ninmeiBi, chuki: row.chuki, genten: 'un-protocol', risutoBi: listDates.unProtocol, genCid: cid, jotai: 'observed' })));
   cia.forEach(({ row, cid }, n) => kiroku.push(fact('KoshokuKiroku', `cia:${row.kokkaId}:${row.koshoku}:${n}`, { kirokuId: `cia:${row.kokkaId}:${row.koshoku}:${n}`, kokkaId: row.kokkaId, koshoku: row.koshoku, namae: row.namae, shokumei: row.shokumei, kijunBi: row.kijunBi, genten: 'cia-world-leaders', genCid: cid, jotai: 'observed' })));
   wb.forEach(({ row, cid }, n) => kiroku.push(fact('KoshokuKiroku', `wbg:${row.kokkaId}:${row.yaku}:${n}`, { kirokuId: `wbg:${row.kokkaId}:${row.yaku}:${n}`, kokkaId: row.kokkaId, koshoku: 'wbg-governor', yaku: row.yaku, namae: row.namae, shokumei: row.shokumei, kikan: row.kikan, genten: 'wbg-governors', risutoBi: listDates.wbgGovernors, genCid: cid, jotai: 'observed' })));
-  const waku: Fact[] = [];
-  for (const k of gaikaStates) for (const office of OFFICES) {
-    const genten = OFFICE_SOURCE[office];
-    const hits = (genten === 'un-protocol' ? un : cia).filter((x) => x.row.kokkaId === k && x.row.koshoku === office).sort((a, c) => Number(a.row.junban ?? 0) - Number(c.row.junban ?? 0));
-    const key = `${k}:${office}`;
-    const named = hits.filter((x) => String(x.row.namae ?? '').trim());
-    const risutoBi = genten === 'un-protocol' ? listDates.unProtocol : null;
-    waku.push(fact('KoshokuWaku', key, named.length
-      ? { wakuId: key, kokkaId: k, koshoku: office, namae: named.map((x) => x.row.namae).join(' / '), shokumei: named.map((x) => x.row.shokumei).join(' / '), genten, kijunBi: named[0].row.ninmeiBi || named[0].row.kijunBi || null, risutoBi, ninzu: named.length, genCid: named[0].cid, jotai: 'observed' }
-      : { wakuId: key, kokkaId: k, koshoku: office, genten, risutoBi, ninzu: 0, riyu: hits.length ? `name-blank-in-${genten}-list` : `not-in-${genten}-list`, genCid: (hits[0]?.cid ?? one(src, `koshoku:${genten}`)[0].cid), jotai: 'not-observed' }));
+  // Curated office pages that matched their official page text (koshoku curated-match): slot -> holders.
+  const curated = new Map<string, { namae: string; kaishiBi: string; url: string; cid: string }[]>();
+  for (const { row, cid } of rowsOf(src, 'koshoku:curated-match')) {
+    const [kind, slot, namae, kaishiBi] = String(row.key).split('|');
+    if (kind !== 'nk' || !row.matched) continue;
+    const id = slot.replace(/^ks:/, '');
+    (curated.get(id) ?? curated.set(id, []).get(id)!).push({ namae, kaishiBi, url: row.source, cid });
   }
+  const ciaPage = new Map(rowsOf(src, 'koshoku:cia-pages').map(({ row }) => [row.kokkaId as string, String(row.status)]));
+  const waku: Fact[] = [];
+  for (const k of gaikaStates) for (const office of OFFICES) waku.push(wakuFact(k, office, { un, cia, wb, curated, listDates, ciaPage, firstCid: (g) => one(src, `koshoku:${g}`)[0].cid }));
   const shogo = rowsOf(src, 'koshoku:curated-match').map(({ row, cid }) => {
     const [, slot, namae, kaishiBi] = String(row.key).split('|');
     const [, kk, ...office] = slot.split(':');
@@ -362,20 +461,20 @@ export function worldFacts(src: SourceRows, ext: Extracted, listDates: { unProto
   const ci = ext.KokkaCiRegistry.map((p) => {
     const props: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(p)) props[camel(k)] = flat(v);
-    return fact('KokkaCiRegistry', String(p['registry-id']), { ...props, genCid: 'kotoba:jyuyo-infra', jotai: String(p['kakunin-jotai'] ?? 'hypothesis') === 'observed' ? 'observed' : 'not-observed' });
+    return fact('KokkaCiRegistry', String(p['registry-id']), { ...props, genCid: ext.genCid.KokkaCiRegistry, jotai: String(p['kakunin-jotai'] ?? 'hypothesis') === 'observed' ? 'observed' : 'not-observed' });
   });
   const seisai = ext.SeisaiKankei.map((p) => {
     const props: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(p)) props[camel(k)] = flat(v);
     const pr = probeById.get(`SeisaiKankei:${p['shushu-url']}`);
-    return fact('SeisaiKankei', String(p['kankei-id']), { ...props, kakuninOutcome: pr?.outcome ?? 'not-probed', kakuninStatus: typeof pr?.status === 'number' ? pr.status : null, genCid: 'kotoba:jyuyo-infra', jotai: pr?.outcome === 'reachable' ? 'observed' : 'not-observed' });
+    return fact('SeisaiKankei', String(p['kankei-id']), { ...props, kakuninOutcome: pr?.outcome ?? 'not-probed', kakuninStatus: typeof pr?.status === 'number' ? pr.status : null, genCid: ext.genCid.SeisaiKankei, jotai: pr?.outcome === 'reachable' ? 'observed' : 'not-observed' });
   });
   const screen = kokka.map((k) => {
     const id = k.kokkaId as string;
-    return fact('KokkaScreen', id, { kokkaId: id, screenCollection: 'allowed', screenDistribution: 'deny-by-default', haifuKyokaId: null, riyu: 'no-owner-clearance-recorded', kisokuIds: 'no-direct-revenue,screen-distribution,screen-collection', seisaiTaishoSu: seisai.filter((x) => x.taisho === id).length, seisaiHakkoSu: seisai.filter((x) => x.hakkosha === id).length, directRevenue: false, genCid: 'kotoba:jyuyo-infra', jotai: 'derived' });
+    return fact('KokkaScreen', id, { kokkaId: id, screenCollection: 'allowed', screenDistribution: 'deny-by-default', haifuKyokaId: null, riyu: 'no-owner-clearance-recorded', kisokuIds: 'no-direct-revenue,screen-distribution,screen-collection', seisaiTaishoSu: seisai.filter((x) => x.taisho === id).length, seisaiHakkoSu: seisai.filter((x) => x.hakkosha === id).length, directRevenue: false, genCid: ext.genCid.SeisaiKankei, jotai: 'derived' });
   });
   return {
-    bySnapshot: { kokka: [...kokka, ...kokkaTsuka, ...waku, ...chukan, ...seisai, ...screen], koshoku: [...kokka, ...kiroku, ...shogo, ...peji], kansoku: [...ci, ...probes, ...moura, ...kansokuRate], cofer },
+    bySnapshot: { kokka: [...kokka, ...kokkaTsuka, ...waku, ...chukan, ...seisai, ...screen], koshoku: [...kokka, ...kiroku, ...shogo, ...peji], kansoku: [...probes, ...moura, ...kansokuRate], cofer, seisai, 'ci-registry': ci },
     seriesHolders: { getsuji, nenji },
     sourceRowCounts: counts,
   };
@@ -505,10 +604,14 @@ export function sekaiSqlLocal(snapshot: ReturnType<typeof verifyOntologySnapshot
 }
 export async function sekaiSqlLive(cid: string, query: string, opts: { url?: string; fetchImpl?: typeof fetch } = {}) {
   const f = opts.fetchImpl ?? fetch;
-  const res = await f(new URL('/ontology/sql', opts.url ?? LIVE_URL), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cid, query }), signal: AbortSignal.timeout(90_000) });
-  const body = await res.json().catch(() => null) as any;
-  if (!res.ok) throw new Error(`sekai: live SQL HTTP ${res.status}${body?.error ? ` ${JSON.stringify(body.error)}` : ''}`);
-  return body;
+  // A cold snapshot can time out at the edge (502/503/504) while its blocks load from B2: retry, bounded.
+  for (let attempt = 1; ; attempt++) {
+    const res = await f(new URL('/ontology/sql', opts.url ?? LIVE_URL), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cid, query }), signal: AbortSignal.timeout(90_000) });
+    const body = await res.json().catch(() => null) as any;
+    if (res.ok) return body;
+    if (res.status >= 502 && res.status <= 504 && attempt < 5) { await new Promise((r) => setTimeout(r, 3_000 * attempt)); continue; }
+    throw new Error(`sekai: live SQL HTTP ${res.status}${body?.error ? ` ${JSON.stringify(body.error)}` : ''}`);
+  }
 }
 export function sqlRows(res: any): Record<string, unknown>[] {
   if (Array.isArray(res?.rows) && res.rows.length && Array.isArray(res.rows[0]) && Array.isArray(res.columns)) {
@@ -526,8 +629,10 @@ export function toKotoba(): string {
   const out: string[] = [
     '; kotoba/oac/v1 module for the world ontology in Yataverse Ontology SQL (codex:oac-ontology-sql-world).',
     '; Generated from src/sekai.mts OBJECT_TYPES / LINK_TYPES by `node scripts/sekai.mts kotoba`; do not edit by hand.',
-    '; Canonical sources stay in network-awai-apex ontology/domains (gaika-junbi, koshoku, tsuka-kawase, jyuyo-infra);',
-    '; this module only describes the SQL tables over their B2 shards, keyed by ISO 3166-1 alpha-2 and an as-of date.',
+    '; Class and schema definitions stay canonical in network-awai-apex ontology/domains/*.kotoba (gaika-junbi, koshoku,',
+    '; tsuka-kawase, jyuyo-infra, travel-collector). The observation rows are canonical in the Yataverse Ontology SQL',
+    '; snapshots on B2 (epoch chain: ontology/sekai/canonical.json, codex:oac-ontology-sql-canonical); this module only',
+    '; describes the SQL tables over them, keyed by ISO 3166-1 alpha-2 and an as-of date.',
     '(ontology yataverse.sekai',
     '  (:version 1)',
     '  (:schema-version "kotoba/oac/v1")',
