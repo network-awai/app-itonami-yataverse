@@ -39,6 +39,7 @@
     "test": "node --test test/*.test.mts test/osdk/*.test.mts",
     "agent-docs": "node scripts/gen-agent-docs.mts",
     "fleet-fs": "node scripts/fleet-fs.mts",
+    "ribo-jal": "node scripts/ribo-jal.mts",
     "kinyu-horitsu": "node scripts/kinyu-horitsu.mts",
     "agent-docs:check": "node scripts/gen-agent-docs.mts --check",
     "test:osdk": "node --import ./scripts/osdk/deps-fallback.mts --test test/osdk/*.test.mts",
