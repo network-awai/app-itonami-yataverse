@@ -215,3 +215,52 @@ test('a corrupt stored pointer fails GET closed instead of serving it', async ()
   assert.equal(r.status, 502);
   assert.match(await errorOf(r), /^stored-pointer-invalid:/);
 });
+
+/** Like Backblaze B2's S3 API: 501 Not Implemented for a PutObject with If-Match / If-None-Match. */
+function noConditionalWrites(s: ReturnType<typeof fakeStore>, onPlainPut?: () => void) {
+  const real = s.fetchImpl;
+  return async (url: string, init: Record<string, unknown> = {}) => {
+    const h = (init.headers ?? {}) as Record<string, string>;
+    if (init.method === 'PUT' && (h['if-match'] !== undefined || h['if-none-match'] !== undefined)) {
+      return new Response(null, { status: 501 });
+    }
+    if (init.method === 'PUT' && new URL(url).pathname.endsWith(KIKEN_SAITO_LATEST_OBJECT_KEY)) onPlainPut?.();
+    return real(url, init);
+  };
+}
+
+test('on a store without conditional writes (B2 501) the pointer is published by check-then-write', async () => {
+  const s = fakeStore(); const a = deltaFixture('a'); const b = deltaFixture('b'); seed(s, [...a.blocks, ...b.blocks]);
+  const fetchImpl = noConditionalWrites(s);
+  const first = await handle(putReq(a.pointer), TENV, { fetchImpl, now: NOW });
+  assert.equal(first.status, 201, await first.clone().text());
+  assert.equal(((await first.json()) as { headCasBackend: string }).headCasBackend, 'b2-check-then-write');
+  const next = await handle(putReq({ ...b.pointer, publishedAt: '2026-11-17T23:30:00.000Z' }), TENV, { fetchImpl, now: NOW });
+  assert.equal(next.status, 200);
+  const g = await (await handle(getReq(), TENV, deps(s))).json() as { deltaCid: string };
+  assert.equal(g.deltaCid, b.pointer.deltaCid);
+  // Stale publishes are still refused on this path.
+  const stale = await handle(putReq({ ...a.pointer, publishedAt: '2026-11-17T23:10:00.000Z' }), TENV, { fetchImpl, now: NOW });
+  assert.equal(stale.status, 409);
+});
+
+test('check-then-write: a concurrent writer that wins is reported as a conflict, never as success', async () => {
+  const s = fakeStore(); const a = deltaFixture('a'); const b = deltaFixture('b'); const c = deltaFixture('c');
+  seed(s, [...a.blocks, ...b.blocks, ...c.blocks]);
+  assert.equal((await handle(putReq(a.pointer), TENV, { fetchImpl: noConditionalWrites(s), now: NOW })).status, 201);
+  // Another publisher's pointer lands right after this request's plain PUT.
+  const other = Buffer.from(`${JSON.stringify({ ...c.pointer, publishedAt: '2026-11-17T23:40:00.000Z' })}\n`);
+  let raced = false;
+  const base = noConditionalWrites(s);
+  const fetchImpl = async (url: string, init: Record<string, unknown> = {}) => {
+    const res = await base(url, init);
+    if (!raced && init.method === 'PUT' && new URL(url).pathname.endsWith(KIKEN_SAITO_LATEST_OBJECT_KEY) && res.status === 200) {
+      raced = true;
+      s.objects.set(POINTER_KEY, other);
+      s.etags.set(POINTER_KEY, '"someone-else"');
+    }
+    return res;
+  };
+  const r = await handle(putReq({ ...b.pointer, publishedAt: '2026-11-17T23:30:00.000Z' }), TENV, { fetchImpl, now: NOW });
+  assert.equal(r.status, 409); assert.equal(await errorOf(r), 'pointer-cas-conflict');
+});

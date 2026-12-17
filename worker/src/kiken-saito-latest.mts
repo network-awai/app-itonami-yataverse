@@ -9,7 +9,9 @@
 // client (Awai OS KikenSaitoDeltaStore) learn that CID.
 //
 // Storage: one JSON object on Backblaze B2 at <B2_PREFIX>kiken-saito-latest/v1.json, replaced with
-// an ETag compare-and-swap (If-Match / If-None-Match: *). No R2, no Durable Object.
+// an ETag compare-and-swap (If-Match / If-None-Match: *) where the store supports it. Backblaze B2
+// answers 501 to conditional PutObject, so there the write is check-then-write with a read-back
+// (a lost race is a 409). No R2, no Durable Object.
 //
 // A publish is refused unless the delta block is already on B2, hashes to its CID, and its
 // deltaId / deltaSha256 / baseSnapshotSha256 / targetSnapshotSha256 equal the pointer's. The RPZ
@@ -267,24 +269,39 @@ async function handlePut(
     }
   }
   if (current.pointer && !current.etag) return failRes(502, 'store-etag-missing');
-  const put = await store.putAyatoriObject(KIKEN_SAITO_LATEST_OBJECT_KEY, bytes, {
+  let put = await store.putAyatoriObject(KIKEN_SAITO_LATEST_OBJECT_KEY, bytes, {
     contentType: 'application/json',
     ...(current.pointer ? { ifMatch: current.etag! } : { ifNoneMatch: '*' }),
   });
   await drain(put);
+  let casBackend = 'b2-conditional-cas';
+  if (put.status === 501) {
+    // Backblaze B2's S3 API answers 501 to If-Match / If-None-Match on PutObject. Fall back to
+    // check-then-write: re-read, require the same pointer this request validated against, write
+    // unconditionally, and let the read-back below detect a concurrent writer.
+    const recheck = await readCurrent(store);
+    if (recheck.error) return failRes(recheck.error[0], recheck.error[1]);
+    const before = current.pointer ? new TextDecoder().decode(encodeKikenSaitoLatestPointer(current.pointer)) : null;
+    const now2 = recheck.pointer ? new TextDecoder().decode(encodeKikenSaitoLatestPointer(recheck.pointer)) : null;
+    if (before !== now2) return failRes(409, 'pointer-cas-conflict', 'the pointer changed during this publish; retry');
+    put = await store.putAyatoriObject(KIKEN_SAITO_LATEST_OBJECT_KEY, bytes, { contentType: 'application/json' });
+    await drain(put);
+    casBackend = 'b2-check-then-write';
+  }
   if (put.status === 412) return failRes(409, 'pointer-cas-conflict', 'the pointer changed during this publish; retry');
   if (put.status < 200 || put.status >= 300) return failRes(502, `store-write-failed-${put.status}`);
 
   // Read back what B2 now holds; the publish succeeds only if it is this pointer.
   const after = await readCurrent(store);
-  if (after.error || !after.pointer
+  if (after.error) return failRes(502, 'pointer-readback-failed');
+  if (!after.pointer
     || new TextDecoder().decode(encodeKikenSaitoLatestPointer(after.pointer)) !== new TextDecoder().decode(bytes)) {
-    return failRes(502, 'pointer-readback-mismatch');
+    return failRes(409, 'pointer-cas-conflict', 'another publish replaced the pointer; retry');
   }
   return jsonRes(current.pointer ? 200 : 201, {
     ...pointerBody(pointer),
     previousDeltaCid: current.pointer?.deltaCid ?? null,
-    headCasBackend: 'b2-conditional-cas',
+    headCasBackend: casBackend,
     b2BackedOnly: true,
   }, { 'cache-control': 'no-store' });
 }
