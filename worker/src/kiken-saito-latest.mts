@@ -16,12 +16,18 @@
 // A publish is refused unless the delta block is already on B2, hashes to its CID, and its
 // deltaId / deltaSha256 / baseSnapshotSha256 / targetSnapshotSha256 equal the pointer's. The RPZ
 // policy and zone blocks must be on B2 too. publishedAt may not move backwards.
+//
+// Optional baseSnapshotCid: the raw block of the full kiken-saito-snapshot/v1 the delta starts
+// from (cloud-itonami/itonami scripts/publish-kiken-saito-base-snapshot-b2.mts). A device with no
+// snapshot yet bootstraps from it, then applies the delta. When present it must be on B2, be a
+// commercial kiken-saito-snapshot/v1 and declare snapshotSha256 = baseSnapshotSha256.
 
 import { isCacao, verifyCacao } from './cacao-auth.mts';
 
 export const KIKEN_SAITO_LATEST_PATH = '/ontology/v2/kiken-saito/latest';
 export const KIKEN_SAITO_LATEST_SCHEMA = 'kiken-saito-latest/v1';
 export const KIKEN_SAITO_DELTA_SCHEMA = 'kiken-saito-delta/v1';
+export const KIKEN_SAITO_SNAPSHOT_SCHEMA = 'kiken-saito-snapshot/v1';
 export const KIKEN_SAITO_LATEST_OBJECT_KEY = 'kiken-saito-latest/v1.json';
 /** CACAO resource a publisher signs: binds the authorization to one delta CID. */
 export const kikenSaitoLatestResource = (deltaCid: string): string => `yataverse:kiken-saito:latest:${deltaCid}`;
@@ -47,6 +53,8 @@ const POINTER_KEYS = [
   'storageBackend',
   'r2Used',
 ] as const;
+/** Optional fields, in canonical order after POINTER_KEYS; absent ones are not encoded. */
+const OPTIONAL_POINTER_KEYS = ['baseSnapshotCid'] as const;
 
 export interface KikenSaitoLatestPointer {
   readonly schemaVersion: typeof KIKEN_SAITO_LATEST_SCHEMA;
@@ -60,6 +68,8 @@ export interface KikenSaitoLatestPointer {
   readonly publishedAt: string;
   readonly storageBackend: 'backblaze-b2';
   readonly r2Used: false;
+  /** Raw block of the full base snapshot, for devices that have none yet. */
+  readonly baseSnapshotCid?: string;
 }
 
 interface StoredBlockRead {
@@ -113,7 +123,9 @@ export function validateKikenSaitoLatestPointer(value: unknown): KikenSaitoLates
   const v = value as Record<string, unknown>;
   const keys = Object.keys(v);
   for (const k of keys) {
-    if (!(POINTER_KEYS as readonly string[]).includes(k)) return `unknown-field-${k}`;
+    if (!(POINTER_KEYS as readonly string[]).includes(k) && !(OPTIONAL_POINTER_KEYS as readonly string[]).includes(k)) {
+      return `unknown-field-${k}`;
+    }
   }
   for (const k of POINTER_KEYS) {
     if (!(k in v)) return `missing-${k}`;
@@ -132,6 +144,12 @@ export function validateKikenSaitoLatestPointer(value: unknown): KikenSaitoLates
   }
   if (v.storageBackend !== 'backblaze-b2') return 'storageBackend-must-be-backblaze-b2';
   if (v.r2Used !== false) return 'r2Used-must-be-false';
+  if ('baseSnapshotCid' in v) {
+    if (typeof v.baseSnapshotCid !== 'string' || !RAW_CID.test(v.baseSnapshotCid)) return 'invalid-baseSnapshotCid';
+    for (const k of ['deltaCid', 'rpzPolicyCid', 'rpzZoneCid'] as const) {
+      if (v.baseSnapshotCid === v[k]) return `baseSnapshotCid-equals-${k}`;
+    }
+  }
   return v as unknown as KikenSaitoLatestPointer;
 }
 
@@ -139,6 +157,7 @@ export function validateKikenSaitoLatestPointer(value: unknown): KikenSaitoLates
 export function encodeKikenSaitoLatestPointer(p: KikenSaitoLatestPointer): Uint8Array {
   const ordered: Record<string, unknown> = {};
   for (const k of POINTER_KEYS) ordered[k] = p[k];
+  for (const k of OPTIONAL_POINTER_KEYS) if (p[k] !== undefined) ordered[k] = p[k];
   return new TextEncoder().encode(`${JSON.stringify(ordered)}\n`);
 }
 
@@ -256,6 +275,23 @@ async function handlePut(
   for (const [cid, label] of [[pointer.rpzPolicyCid, 'rpz-policy'], [pointer.rpzZoneCid, 'rpz-zone']] as const) {
     const b = await requireStoredBlock(helpers, cid, label);
     if (b.response) return b.response;
+  }
+  if (pointer.baseSnapshotCid !== undefined) {
+    // The bootstrap snapshot must be on B2 and be the commercial snapshot the delta starts from.
+    // Devices recompute the canonical snapshotSha256 and run the FeedLicensePolicy themselves.
+    const base = await requireStoredBlock(helpers, pointer.baseSnapshotCid, 'base-snapshot');
+    if (base.response) return base.response;
+    let snap: Record<string, unknown>;
+    try {
+      const d = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(base.bytes));
+      if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('not-object');
+      snap = d as Record<string, unknown>;
+    } catch {
+      return failRes(422, 'base-snapshot-block-not-json');
+    }
+    if (snap.schemaVersion !== KIKEN_SAITO_SNAPSHOT_SCHEMA) return failRes(422, 'base-snapshot-schema-mismatch');
+    if (snap.deploymentMode !== 'commercial') return failRes(422, 'base-snapshot-not-commercial');
+    if (snap.snapshotSha256 !== pointer.baseSnapshotSha256) return failRes(422, 'base-snapshot-sha256-mismatch');
   }
 
   const current = await readCurrent(store);
