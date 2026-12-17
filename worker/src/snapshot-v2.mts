@@ -17,6 +17,8 @@
 //   POST /ontology/v2/index-lookup             Multi-partition (1..8) inverted index fan-out over B2 Range
 //   POST /ontology/v2/compaction/evaluate      VALIDATE_ONLY AsshukuHoshin compaction plan (zero B2 mutation)
 //   POST /ontology/v2/compaction/execute       Authenticated VALIDATE_AND_EXECUTE HeadCAS compaction into B2
+//   POST /ontology/v2/compaction/publish-delta Authenticated O(Δ) delta pack publish that advances the B2 branch head
+//   POST /ontology/v2/compaction/head          Public read of the verified B2 branch head descriptor
 //
 // Security & operational invariants:
 // - Strict CIDv1 `raw` sha2-256 `<packCid>` verification and full CARv2 0x0401 block-level SHA-256
@@ -108,9 +110,11 @@ import {
 } from '../../src/ayatori-foundry/ipld-commits.mts';
 import {
   B2EdgeCompactionCoordinator,
+  type B2BranchHeadDescriptor,
   type B2ImmutablePackStore,
 } from '../../src/snapshot-v2/b2-edge-compactor.mts';
 import { encodeSchemaDescriptorBlock, schemaDescriptorFromOntologyModel } from '../../src/snapshot-v2/commit-dag.mts';
+import { decodeAndVerifyDeltaPackCarV2 } from '../../src/snapshot-v2/write-engine.mts';
 import { projectOacToSnapshotV2 } from '../../src/snapshot-v2/oac-projection.mts';
 import {
   evaluateCompactionPlan,
@@ -188,6 +192,10 @@ const ROUTE_INDEX_LOOKUP = /^\/ontology\/v2\/index-lookup\/([A-Za-z0-9]+)$/;
 const ROUTE_INDEX_LOOKUP_MULTI = /^\/ontology\/v2\/index-lookup$/;
 const ROUTE_COMPACTION_EVALUATE = /^\/ontology\/v2\/compaction\/evaluate$/;
 const ROUTE_COMPACTION_EXECUTE = /^\/ontology\/v2\/compaction\/execute$/;
+const ROUTE_COMPACTION_PUBLISH_DELTA = /^\/ontology\/v2\/compaction\/publish-delta$/;
+const ROUTE_COMPACTION_HEAD = /^\/ontology\/v2\/compaction\/head$/;
+/** Delta packs published through the Worker (base64 in JSON): bounded well below MAX_BLOCK_BYTES. */
+export const MAX_COMPACTION_DELTA_PACK_BYTES = 4 * 1024 * 1024;
 export const MAX_INDEX_LOOKUP_PARTITIONS = 8;
 
 export function isSnapshotV2Route(pathname: string): boolean {
@@ -4389,6 +4397,175 @@ async function handleCompactionExecute(
   });
 }
 
+/** Branch head descriptor as served by the compaction routes (CIDs, counts and the CAS version). */
+function branchHeadBody(head: { descriptor: B2BranchHeadDescriptor; descriptorBlockCid: string; casRecord: { version: number } }) {
+  const d = head.descriptor;
+  return {
+    descriptorBlockCid: head.descriptorBlockCid,
+    headCasVersion: head.casRecord.version,
+    ontologyId: d.ontologyId,
+    branch: d.branch,
+    headCommitCid: d.headCommitCid,
+    basePackCid: d.basePackCid,
+    baseManifestCid: d.baseManifestCid,
+    deltaPackCids: d.deltaPackCids,
+    schemaCid: d.schemaCid,
+    seq: d.seq,
+    updatedAtMs: d.updatedAtMs,
+  };
+}
+
+/** Parses { ontologyId, branch, oacModule } and builds the B2 compaction coordinator for it. */
+function compactionTarget(
+  body: Record<string, unknown>,
+  store: SnapshotV2Store,
+  env: Record<string, unknown>,
+): { ontologyId: string; branch: string; model: OntologyModel; coordinator: B2EdgeCompactionCoordinator } | Response {
+  for (const field of ['ontologyId', 'branch', 'oacModule'] as const) {
+    if (typeof body[field] !== 'string' || !(body[field] as string).trim()) {
+      return failRes(400, `missing-${field}`, `${field} must be a non-empty string`);
+    }
+  }
+  let model: OntologyModel;
+  try {
+    model = projectOacToSnapshotV2(body.oacModule as string).ontologyModel;
+  } catch (err) {
+    return failRes(400, 'invalid-oac-module', err instanceof Error ? err.message : String(err));
+  }
+  if (model.id !== body.ontologyId) {
+    return failRes(400, 'ontology-id-mismatch', `oacModule declares ${model.id}`);
+  }
+  const coordinator = createSnapshotV2CompactionCoordinator({ store, env, model });
+  return { ontologyId: body.ontologyId as string, branch: body.branch as string, model, coordinator };
+}
+
+function compactionStoreErrorResponse(err: unknown): Response {
+  if (err instanceof SnapshotV2Error) {
+    if (err.code === ':store/head-cas-conflict') return failRes(409, err.code, err.detail);
+    if (err.code === ':compaction/delta-chain-limit-exceeded') return failRes(409, err.code, err.detail);
+    if (err.code === ':ayatori.foundry/head-cas-unsupported' || err.code === ':ayatori.foundry/b2-store-error') {
+      return failRes(502, err.code, err.detail);
+    }
+    return failRes(400, err.code, err.detail);
+  }
+  throw err;
+}
+
+/**
+ * POST /ontology/v2/compaction/publish-delta: one O(Δ) delta CARv2 pack (base64) is verified,
+ * stored on B2 and appended to the branch head through b2-conditional-cas. The caller names the
+ * head it expects (`expectedHeadCommitCid`, null for a new branch); anything else is a 409.
+ * Compaction is not triggered here; that is POST /ontology/v2/compaction/execute.
+ */
+async function handleCompactionPublishDelta(
+  request: Request,
+  env: Record<string, unknown>,
+  deps: Record<string, unknown>,
+  store: SnapshotV2Store | null,
+  helpers: SnapshotV2WorkerHelpers,
+): Promise<Response> {
+  if (request.method !== 'POST') return failRes(405, 'method-not-allowed', undefined, { allow: 'POST' });
+  if (!store) return failRes(503, 'store-not-configured');
+  const raw = await helpers.readCapped(request, Math.ceil((MAX_COMPACTION_DELTA_PACK_BYTES * 4) / 3) + 64 * 1024);
+  if (!raw) return failRes(413, 'body-too-large');
+  let body: Record<string, unknown>;
+  try {
+    const parsed = JSON.parse(raw.toString('utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not-object');
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return failRes(400, 'body-not-json');
+  }
+  if (typeof body.deltaPackBase64 !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.deltaPackBase64)) {
+    return failRes(400, 'invalid-deltaPackBase64');
+  }
+  const deltaPackBytes = new Uint8Array(Buffer.from(body.deltaPackBase64, 'base64'));
+  if (deltaPackBytes.length === 0) return failRes(400, 'invalid-deltaPackBase64');
+  if (deltaPackBytes.length > MAX_COMPACTION_DELTA_PACK_BYTES) return failRes(413, 'delta-pack-too-large');
+  const packCid = rawCid(deltaPackBytes);
+
+  // Write authentication, same gates as /compaction/execute; a CACAO must name this delta pack.
+  const authorization = request.headers.get('authorization');
+  if (isCacao(authorization)) {
+    const v = verifyCacao(authorization, blockResource(packCid), env, deps);
+    if (v.error) {
+      return failRes(v.error[0], v.error[1], undefined, v.error[0] === 401 ? { 'www-authenticate': 'CACAO' } : {});
+    }
+  } else if (!helpers.tokenAllowed(authorization, env.WRITE_TOKEN_SHA256)) {
+    const oauth = await verifyFoundryOAuthBearer(authorization, env, OAUTH_WRITE_SCOPE);
+    if (!oauth) {
+      const denied = helpers.writeAuthFailure(request, env);
+      if (denied) return denied;
+      return failRes(401, 'unauthorized', undefined, { 'www-authenticate': 'Bearer' });
+    }
+  }
+  const limited = await helpers.admitWriteRequest(request, env);
+  if (limited) return failRes(limited[0], limited[1], undefined, limited[2]);
+
+  if (!('expectedHeadCommitCid' in body)
+    || (body.expectedHeadCommitCid !== null && (typeof body.expectedHeadCommitCid !== 'string' || !body.expectedHeadCommitCid.trim()))) {
+    return failRes(400, 'missing-expected-head-commit-cid', 'expectedHeadCommitCid is required: a CID, or null for a new branch');
+  }
+  const target = compactionTarget(body, store, env);
+  if (target instanceof Response) return target;
+  assertCidsNotDenied([packCid], env);
+
+  let result: Awaited<ReturnType<B2EdgeCompactionCoordinator['publishDeltaPack']>>;
+  try {
+    // Verify the pack and require the caller's OaC schema before anything is written to B2.
+    const manifest = decodeAndVerifyDeltaPackCarV2(deltaPackBytes, packCid).manifest;
+    const expectedSchemaCid = encodeSchemaDescriptorBlock(schemaDescriptorFromOntologyModel(target.model)).cid;
+    if (manifest.schemaCid !== expectedSchemaCid) return failRes(409, 'schema-mismatch');
+    if (manifest.branch !== target.branch) return failRes(409, 'branch-mismatch');
+    result = await target.coordinator.publishDeltaPack({
+      ontologyId: target.ontologyId,
+      branch: target.branch,
+      deltaPackBytes,
+      expectedHeadCommitCid: body.expectedHeadCommitCid as string | null,
+      autoCompact: false,
+    });
+  } catch (err) {
+    return compactionStoreErrorResponse(err);
+  }
+  return jsonRes(201, {
+    ok: true,
+    deltaPackCid: result.deltaPackCid,
+    deltaChainDepth: result.deltaChainDepth,
+    head: branchHeadBody(result.head),
+    headCasBackend: 'b2-conditional-cas',
+    b2BackedOnly: true,
+    r2Used: false,
+  }, { 'cache-control': 'no-store' });
+}
+
+/** POST /ontology/v2/compaction/head: the verified branch head descriptor read back from B2. */
+async function handleCompactionHead(
+  request: Request,
+  env: Record<string, unknown>,
+  store: SnapshotV2Store | null,
+  helpers: SnapshotV2WorkerHelpers,
+): Promise<Response> {
+  if (request.method !== 'POST') return failRes(405, 'method-not-allowed', undefined, { allow: 'POST' });
+  if (!store) return failRes(503, 'store-not-configured');
+  const body = await readJsonObject(request, helpers);
+  const target = compactionTarget(body, store, env);
+  if (target instanceof Response) return target;
+  let head;
+  try {
+    head = await target.coordinator.readBranchHead(target.ontologyId, target.branch);
+  } catch (err) {
+    return compactionStoreErrorResponse(err);
+  }
+  if (!head) return failRes(404, 'branch-not-found');
+  return jsonRes(200, {
+    ok: true,
+    head: branchHeadBody(head),
+    headCasBackend: 'b2-conditional-cas',
+    b2BackedOnly: true,
+    r2Used: false,
+  }, { 'cache-control': 'no-store' });
+}
+
 // ── Top-Level Dispatcher ─────────────────────────────────────────────────────
 
 function snapshotV2ReadOnlyCorsMethods(pathname: string): string | null {
@@ -4402,6 +4579,7 @@ function snapshotV2ReadOnlyCorsMethods(pathname: string): string | null {
     || ROUTE_INDEX_LOOKUP.test(pathname)
     || ROUTE_INDEX_LOOKUP_MULTI.test(pathname)
     || ROUTE_COMPACTION_EVALUATE.test(pathname)
+    || ROUTE_COMPACTION_HEAD.test(pathname)
   ) {
     return 'POST';
   }
@@ -4454,6 +4632,8 @@ async function dispatchSnapshotV2Route(
   if (ROUTE_INDEX_LOOKUP_MULTI.test(pathname)) return await handleMultiIndexLookup(request, env, deps, store, helpers);
   if (ROUTE_COMPACTION_EVALUATE.test(pathname)) return await handleCompactionEvaluate(request, helpers);
   if (ROUTE_COMPACTION_EXECUTE.test(pathname)) return await handleCompactionExecute(request, env, deps, store, helpers);
+  if (ROUTE_COMPACTION_PUBLISH_DELTA.test(pathname)) return await handleCompactionPublishDelta(request, env, deps, store, helpers);
+  if (ROUTE_COMPACTION_HEAD.test(pathname)) return await handleCompactionHead(request, env, store, helpers);
 
   return failRes(404, 'not-found');
 }
