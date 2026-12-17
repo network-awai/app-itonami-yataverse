@@ -1,0 +1,69 @@
+{
+  "ok": true,
+  "schemaVersion": "yataverse-compaction-live-receipt/v1",
+  "issue": "AWAI-4497",
+  "orcaItem": 1257,
+  "recordedAt": "2026-12-17T15:38:08.618Z",
+  "target": "https://yataverse.com",
+  "ontologyId": "yataverse-compaction-liveprobe",
+  "branch": "live-20261217t1537",
+  "deltas": 3,
+  "descriptorBlockCid": "bafyreiae764wpr7g3wkcgsybi7yok7sbzfsax4ixyipyw2q4knhdto7cnq",
+  "headCommitCid": "bafyreid5sunmvyiadpr6futusejt7ln6l2hvfaueqvpadqkpn6q23x4hsa",
+  "basePackCid": "bafkreiechcsbazutftbr2pak7lz6ysawp375vs5srimecotmbwobv6tnle",
+  "steps": [
+    {
+      "step": "head-before",
+      "status": 404
+    },
+    {
+      "step": "publish-delta-1",
+      "status": 201,
+      "deltaPackCid": "bafkreiazmiq46ljte7zrjbtqzxbd3kgjfnrdngiragbvflatk76seh75cu",
+      "headCasVersion": 1
+    },
+    {
+      "step": "publish-delta-2",
+      "status": 201,
+      "deltaPackCid": "bafkreiejfbw7fxijenye6qc5n4o646ji2maiuqx4vh4h6irl7g3qdmb5ay",
+      "headCasVersion": 2
+    },
+    {
+      "step": "publish-delta-3",
+      "status": 201,
+      "deltaPackCid": "bafkreidri7ampul4xmylxuripzbkicxattzcmahj7sb7w2kcj3cgh2zkk4",
+      "headCasVersion": 3
+    },
+    {
+      "step": "head-after-deltas",
+      "status": 200,
+      "deltaPackCids": 3,
+      "headCasVersion": 3
+    },
+    {
+      "step": "evaluate",
+      "status": 200,
+      "shouldCompact": true,
+      "b2Mutations": 0
+    },
+    {
+      "step": "execute",
+      "status": 200,
+      "reason": "compacted",
+      "casStatus": "committed",
+      "mergedDeltaCount": 3,
+      "resultBasePackCid": "bafkreiechcsbazutftbr2pak7lz6ysawp375vs5srimecotmbwobv6tnle"
+    },
+    {
+      "step": "head-after-compaction",
+      "status": 200,
+      "deltaPackCids": 0,
+      "basePackCid": "bafkreiechcsbazutftbr2pak7lz6ysawp375vs5srimecotmbwobv6tnle",
+      "headCasVersion": 4
+    }
+  ],
+  "storageBackend": "backblaze-b2",
+  "r2Used": false,
+  "piiExcluded": true,
+  "secretsLogged": false
+}
