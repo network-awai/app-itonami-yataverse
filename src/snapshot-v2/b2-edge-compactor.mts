@@ -10,7 +10,8 @@
 //    `b2-immutable-range` (`r2Used: false`, `$0/GB` Cloudflare Bandwidth Alliance egress).
 // 2. Mutable branch head pointers (`B2BranchHeadDescriptor`) are stored ONLY via
 //    `b2-conditional-cas` (`AyatoriHeadCasPort` / `createB2HeadCas`: `If-None-Match: "*"`
-//    and `If-Match: <etag>`, failing closed on HTTP 501 with `:ayatori.foundry/head-cas-unsupported`
+//    and `If-Match: <etag>`; on HTTP 501 from Backblaze B2, check-then-write with a read-back,
+//    failing closed with `:ayatori.foundry/head-cas-unsupported` only when no write is possible,
 //    and on stale writes with `:store/head-cas-conflict`).
 // 3. WAN delta-chain length is strictly bounded at `K <= 16` (`MAX_ALLOWED_WAN_DELTA_CHAIN = 16`),
 //    matching the empirically verified WAN Range open knee (`K=0: 1.03s`, `K=16: 12.18s`,

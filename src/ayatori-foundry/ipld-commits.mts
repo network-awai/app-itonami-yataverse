@@ -1499,8 +1499,14 @@ function parseB2HeadPayload(scopeKey: string, bytes: Uint8Array, etag: string): 
  *
  * - HTTP `412 Precondition Failed` / `409 Conflict` returns `{ ok: false, current }`
  *   so coordinators can retry or surface `conflict`.
- * - HTTP `501 NotImplemented` fails closed with `:ayatori.foundry/head-cas-unsupported`
- *   (never silently falling back to non-atomic overwrites).
+ * - HTTP `501 NotImplemented` (Backblaze B2's S3 API does not implement conditional
+ *   PutObject) falls back to check-then-write, the same scheme as the kiken-saito latest
+ *   pointer (app-itonami-yataverse#435): re-read the head, require it to equal the expected
+ *   head this call verified (headCid, version and ETag), write unconditionally with a
+ *   per-write nonce, and read the head back. When a concurrent writer's head is there
+ *   instead the result is `{ ok: false, current }`. A head that no longer matches the
+ *   expected one is never overwritten. When the unconditional write is refused too, the
+ *   call fails closed with `:ayatori.foundry/head-cas-unsupported`.
  */
 export function createB2HeadCas(
   store: B2S3ObjectStore,
@@ -1509,7 +1515,9 @@ export function createB2HeadCas(
   const prefix = options.keyPrefix ?? 'ayatori-foundry/heads/';
   const keyFor = (scopeKey: string) => b2HeadScopeKeyPath(scopeKey, prefix);
 
-  const readRecord = async (scopeKey: string): Promise<HeadCasRecord | null> => {
+  const readPayload = async (
+    scopeKey: string,
+  ): Promise<{ readonly record: HeadCasRecord; readonly writeId: string | null } | null> => {
     const res = await store.getObject(keyFor(scopeKey));
     if (res.status === 404) return null;
     if (res.status < 200 || res.status >= 300) {
@@ -1524,7 +1532,75 @@ export function createB2HeadCas(
         `Backblaze B2 head pointer for ${scopeKey} is missing an ETag header`,
       );
     }
-    return parseB2HeadPayload(scopeKey, res.bytes, res.etag);
+    const record = parseB2HeadPayload(scopeKey, res.bytes, res.etag);
+    let writeId: string | null = null;
+    try {
+      const raw = (JSON.parse(HEAD_TEXT_DECODER.decode(res.bytes)) as { writeId?: unknown }).writeId;
+      writeId = typeof raw === 'string' ? raw : null;
+    } catch {
+      writeId = null;
+    }
+    return { record, writeId };
+  };
+  const readRecord = async (scopeKey: string): Promise<HeadCasRecord | null> =>
+    (await readPayload(scopeKey))?.record ?? null;
+
+  const encodeHead = (scopeKey: string, headCid: string, version: number, writeId?: string) =>
+    HEAD_TEXT_ENCODER.encode(
+      JSON.stringify({
+        schema: FOUNDRY_HEAD_POINTER_SCHEMA,
+        scopeKey,
+        headCid,
+        version,
+        ...(writeId ? { writeId } : {}),
+      }),
+    );
+
+  /** Check-then-write for stores that answer 501 to conditional PutObject (Backblaze B2). */
+  const checkThenWrite = async (
+    scopeKey: string,
+    baseline: HeadCasRecord | null,
+    nextHeadCid: string,
+    nextVersion: number,
+  ): Promise<HeadCasCompareAndSetResult> => {
+    const recheck = await readRecord(scopeKey);
+    const unchanged = baseline === null
+      ? recheck === null
+      : recheck !== null
+        && recheck.headCid === baseline.headCid
+        && recheck.version === baseline.version
+        && recheck.etag === baseline.etag;
+    if (!unchanged) return { ok: false, current: recheck };
+
+    const writeId = `${Date.now().toString(36)}-${bytesToHex(crypto.getRandomValues(new Uint8Array(16)))}`;
+    const putResult = await store.putObject(
+      keyFor(scopeKey),
+      encodeHead(scopeKey, nextHeadCid, nextVersion, writeId),
+      { contentType: 'application/json' },
+    );
+    if (putResult.status === 501) {
+      throw new SnapshotV2Error(
+        ':ayatori.foundry/head-cas-unsupported',
+        'Backblaze B2 endpoint returned 501 NotImplemented for both the conditional and the check-then-write HeadCAS write',
+      );
+    }
+    if (putResult.status < 200 || putResult.status >= 300) {
+      throw new SnapshotV2Error(
+        ':ayatori.foundry/b2-store-error',
+        `Backblaze B2 check-then-write PutObject failed with status ${putResult.status}`,
+      );
+    }
+    // Read back: this call committed only if B2 now holds exactly this write.
+    const after = await readPayload(scopeKey);
+    if (
+      !after
+      || after.writeId !== writeId
+      || after.record.headCid !== nextHeadCid
+      || after.record.version !== nextVersion
+    ) {
+      return { ok: false, current: after?.record ?? null };
+    }
+    return { ok: true, record: after.record };
   };
 
   return {
@@ -1545,15 +1621,7 @@ export function createB2HeadCas(
 
       if (expectedHeadCid === null) {
         const nextVersion = 1;
-        const payloadBytes = HEAD_TEXT_ENCODER.encode(
-          JSON.stringify({
-            schema: FOUNDRY_HEAD_POINTER_SCHEMA,
-            scopeKey,
-            headCid: nextHeadCid,
-            version: nextVersion,
-          }),
-        );
-        const putResult = await store.putObject(key, payloadBytes, {
+        const putResult = await store.putObject(key, encodeHead(scopeKey, nextHeadCid, nextVersion), {
           contentType: 'application/json',
           ifNoneMatch: '*',
         });
@@ -1561,10 +1629,7 @@ export function createB2HeadCas(
           return { ok: false, current: await readRecord(scopeKey) };
         }
         if (putResult.status === 501) {
-          throw new SnapshotV2Error(
-            ':ayatori.foundry/head-cas-unsupported',
-            'Backblaze B2 endpoint returned 501 NotImplemented for conditional If-None-Match HeadCAS write',
-          );
+          return checkThenWrite(scopeKey, null, nextHeadCid, nextVersion);
         }
         if (putResult.status < 200 || putResult.status >= 300) {
           throw new SnapshotV2Error(
@@ -1595,15 +1660,7 @@ export function createB2HeadCas(
       }
 
       const nextVersion = baseline.version + 1;
-      const payloadBytes = HEAD_TEXT_ENCODER.encode(
-        JSON.stringify({
-          schema: FOUNDRY_HEAD_POINTER_SCHEMA,
-          scopeKey,
-          headCid: nextHeadCid,
-          version: nextVersion,
-        }),
-      );
-      const putResult = await store.putObject(key, payloadBytes, {
+      const putResult = await store.putObject(key, encodeHead(scopeKey, nextHeadCid, nextVersion), {
         contentType: 'application/json',
         ifMatch: baseline.etag,
       });
@@ -1611,10 +1668,7 @@ export function createB2HeadCas(
         return { ok: false, current: await readRecord(scopeKey) };
       }
       if (putResult.status === 501) {
-        throw new SnapshotV2Error(
-          ':ayatori.foundry/head-cas-unsupported',
-          'Backblaze B2 endpoint returned 501 NotImplemented for conditional If-Match HeadCAS write',
-        );
+        return checkThenWrite(scopeKey, baseline, nextHeadCid, nextVersion);
       }
       if (putResult.status < 200 || putResult.status >= 300) {
         throw new SnapshotV2Error(
