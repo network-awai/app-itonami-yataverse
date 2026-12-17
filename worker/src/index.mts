@@ -96,6 +96,7 @@ import { agentIdentityConfig, erasureServiceOpen, operatorAllowed, isAgentSiwe, 
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, FOUNDRY_SNAPSHOT_LIMITS } from './ontology.mts';
 import { handleSnapshotV2, isSnapshotV2Route } from './snapshot-v2.mts';
+import { handleKikenSaitoLatest, isKikenSaitoLatestRoute } from './kiken-saito-latest.mts';
 import { subscriptionUrl } from '../../src/osdk/branch-route.mts';
 import { developerRoute } from '../../src/osdk/developer-releases.mts';
 import { languageModelRoute } from '../../src/osdk/language-models.mts';
@@ -1236,6 +1237,18 @@ async function handleCore(request, env, deps = {}) {
       return await handleDrivePack(request, pack?.[1] ?? null, env, store, { readCapped, admitWriteRequest, admitWriteBytes, receipts: store && receiptOps(env, deps, store), requestIdOf });
     }
     catch (e) { return storeFailure(e); }
+  }
+  // kiken-saito-latest/v1 (AWAI-4497): the B2 pointer to the newest kiken-saito-delta/v1.
+  if (isKikenSaitoLatestRoute(url.pathname)) {
+    try {
+      const store = b2(env, deps);
+      return await handleKikenSaitoLatest(request, env, deps, store, {
+        readCapped,
+        admitWriteRequest,
+        writeAuthFailure,
+        readStoredBlock: (cid) => readPublicBlock(cid, env, deps, store),
+      });
+    } catch (e) { return storeFailure(e); }
   }
   if (isSnapshotV2Route(url.pathname)) {
     try {
