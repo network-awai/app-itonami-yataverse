@@ -1,0 +1,184 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-17T14:52:21.750Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.en-ledger-placement",
+  "basisCid": "bafyreib2uu55cahrfharm376ox5wfpmb5nt6zl4kdsnb2qctqo7r23jrw4",
+  "receiptCid": "bafyreihjzw7xum6j4qgmya5f7gyi5ekqqjy5lwit34qfsjdo6cbgbz56e4",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "9403c02be5a5e0f3aa8f8e597d615a60ebfbb281",
+    "path": "ontology/domains/en-ledger-placement.kotoba",
+    "sha256": "1dd42d41d906c6effb59835a4e3ccb349ceee3a5493be27beb684fd8c382bb90"
+  },
+  "classes": [
+    {
+      "objectType": "PlacementOption",
+      "columns": 7,
+      "moduleCount": 4,
+      "sqlCount": 4,
+      "moduleSha256": "b35b02a6ef70e5ab8d487433a0b8e1f0892a0aca4936356fd50fdc0b73526288",
+      "sqlSha256": "b35b02a6ef70e5ab8d487433a0b8e1f0892a0aca4936356fd50fdc0b73526288",
+      "match": true
+    },
+    {
+      "objectType": "ComparisonCriterion",
+      "columns": 8,
+      "moduleCount": 10,
+      "sqlCount": 10,
+      "moduleSha256": "313d8f6a0cdb83a5dd4ca574403cbe84dd6fce776c8340ea36ec94e4c50de5d3",
+      "sqlSha256": "313d8f6a0cdb83a5dd4ca574403cbe84dd6fce776c8340ea36ec94e4c50de5d3",
+      "match": true
+    },
+    {
+      "objectType": "CriterionAssessment",
+      "columns": 8,
+      "moduleCount": 40,
+      "sqlCount": 40,
+      "moduleSha256": "348d2841cba46cccf202235ae1d12271024b94d1aa295ba65e898ad93cbe8806",
+      "sqlSha256": "348d2841cba46cccf202235ae1d12271024b94d1aa295ba65e898ad93cbe8806",
+      "match": true
+    },
+    {
+      "objectType": "CriterionOutcome",
+      "columns": 5,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "OptionOutcome",
+      "columns": 9,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "ad6d8206fd70065e2a2b5976d290d7652d123076cac79290dc4088b6906185b5",
+      "sqlSha256": "ad6d8206fd70065e2a2b5976d290d7652d123076cac79290dc4088b6906185b5",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 5,
+      "sqlCount": 5,
+      "moduleSha256": "e85edba7a60deafcd7a23a287ef164de4945494d5b26ae65e3d3659ff450fe5e",
+      "sqlSha256": "e85edba7a60deafcd7a23a287ef164de4945494d5b26ae65e3d3659ff450fe5e",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 37,
+      "sqlCount": 37,
+      "moduleSha256": "c825d0c18de1924d3f29f70ef1c870d9793b8d57b5639fd8a6fb0dea7ff4e332",
+      "sqlSha256": "c825d0c18de1924d3f29f70ef1c870d9793b8d57b5639fd8a6fb0dea7ff4e332",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 2,
+      "sqlCount": 2,
+      "moduleSha256": "2c983d02134cdfcc2e9eec0d041fee34f3d54679138e9f5a8ff170ba677934aa",
+      "sqlSha256": "2c983d02134cdfcc2e9eec0d041fee34f3d54679138e9f5a8ff170ba677934aa",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 5,
+      "expectedRows": 5,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "ComparisonCriterion",
+          "instances": 10
+        },
+        {
+          "apiName": "CriterionAssessment",
+          "instances": 40
+        },
+        {
+          "apiName": "CriterionOutcome",
+          "instances": 0
+        },
+        {
+          "apiName": "OptionOutcome",
+          "instances": 0
+        },
+        {
+          "apiName": "PlacementOption",
+          "instances": 4
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 2,
+      "expectedRows": 2,
+      "match": true,
+      "sample": [
+        {
+          "relationId": ":elp/assessment-criterion",
+          "fromClass": ":elp/CriterionAssessment",
+          "toClass": ":elp/ComparisonCriterion",
+          "foreignKeyColumn": "criterionId"
+        },
+        {
+          "relationId": ":elp/assessment-option",
+          "fromClass": ":elp/CriterionAssessment",
+          "toClass": ":elp/PlacementOption",
+          "foreignKeyColumn": "optionId"
+        }
+      ]
+    },
+    {
+      "name": "join:assessment-option",
+      "sql": "SELECT COUNT(*) AS n FROM CriterionAssessment f JOIN PlacementOption t ON t.optionId = f.optionId",
+      "rowCount": 1,
+      "n": 40,
+      "expectedN": 40,
+      "match": true,
+      "sample": [
+        {
+          "n": 40
+        }
+      ]
+    },
+    {
+      "name": "join:assessment-criterion",
+      "sql": "SELECT COUNT(*) AS n FROM CriterionAssessment f JOIN ComparisonCriterion t ON t.criterionId = f.criterionId",
+      "rowCount": 1,
+      "n": 40,
+      "expectedN": 40,
+      "match": true,
+      "sample": [
+        {
+          "n": 40
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true
+  }
+}

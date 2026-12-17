@@ -1,10 +1,11 @@
 {
   "schema": "yataverse.kotoba-domains.readback/v1",
-  "at": "2026-12-17T13:43:10.763Z",
+  "at": "2026-12-17T14:53:50.291Z",
   "live": true,
   "url": "https://yataverse.com/ontology/sql",
   "module": "network-awai.apex.domain.keiji-tetsuzuki",
   "basisCid": "bafyreihm3kcgmtxqurzzm52gfyaatt7mv3bacsy34vdkvgvp733iotbe2y",
+  "receiptCid": "bafyreic5bpz4dc7mjblozyrqfs47bxwdjgwe5glmppow7xjklqwyisadfe",
   "source": {
     "repo": "network-awai/network-awai-apex",
     "commit": "b79285ad4b3fd07e8974673a1190344fee280839",
@@ -14,6 +15,7 @@
   "classes": [
     {
       "objectType": "Shutten",
+      "columns": 9,
       "moduleCount": 30,
       "sqlCount": 30,
       "moduleSha256": "0c780687e4b4dc6dc5fee65231cf706f4941fe2acb3b9a8f9f927f6ecf6f2d59",
@@ -22,6 +24,7 @@
     },
     {
       "objectType": "Kikan",
+      "columns": 9,
       "moduleCount": 20,
       "sqlCount": 20,
       "moduleSha256": "2d62d4a172f00395fa2876e013df89b04f469901ca2b068e8dfeca7198edb517",
@@ -30,6 +33,7 @@
     },
     {
       "objectType": "Gosho",
+      "columns": 7,
       "moduleCount": 1,
       "sqlCount": 1,
       "moduleSha256": "4456989fc38a3e8d183c6e1224d46c82950dcba06c8ecff1c4029c5574c9a993",
@@ -38,6 +42,7 @@
     },
     {
       "objectType": "Moushide",
+      "columns": 14,
       "moduleCount": 9,
       "sqlCount": 9,
       "moduleSha256": "9aa5878b9785dfc7302e8607c1effb54be5211a4fb51ea91374cdfa5ec8098c6",
@@ -46,6 +51,7 @@
     },
     {
       "objectType": "Madoguchi",
+      "columns": 14,
       "moduleCount": 14,
       "sqlCount": 14,
       "moduleSha256": "39f44f40cdfabe63f9c87836139d6673d9d7806c0ebc46366b8233cf0470515e",
@@ -54,6 +60,7 @@
     },
     {
       "objectType": "Dankai",
+      "columns": 10,
       "moduleCount": 12,
       "sqlCount": 12,
       "moduleSha256": "f47d7e68dea0937879562b845680ac5188f229f01da8c7ee1f8c50455bd699dd",
@@ -62,6 +69,7 @@
     },
     {
       "objectType": "Bunki",
+      "columns": 9,
       "moduleCount": 17,
       "sqlCount": 17,
       "moduleSha256": "babdce0ccb0ca181efec693bc4103ad3ae4131c4415556563b9d917acc678f2e",
@@ -70,6 +78,7 @@
     },
     {
       "objectType": "KokusaiKeiro",
+      "columns": 12,
       "moduleCount": 8,
       "sqlCount": 8,
       "moduleSha256": "6c2ac678a0ab22e8bcee9ed3e91ee728408716a69f82181dfc4d942dbed4ca55",
@@ -78,6 +87,7 @@
     },
     {
       "objectType": "KyojoJoken",
+      "columns": 8,
       "moduleCount": 15,
       "sqlCount": 15,
       "moduleSha256": "a64d6a6f754fd87e46ac539ac7579bf024d6ba274bedf195571105033501d81f",
@@ -86,6 +96,7 @@
     },
     {
       "objectType": "Joyaku",
+      "columns": 7,
       "moduleCount": 11,
       "sqlCount": 11,
       "moduleSha256": "6d164e0ace25988d8d295a73a3d539c7196bbc8cae806b9dc10cf8ab5ed11b78",
@@ -94,6 +105,7 @@
     },
     {
       "objectType": "JokyoJoken",
+      "columns": 6,
       "moduleCount": 8,
       "sqlCount": 8,
       "moduleSha256": "808c20c50caaaefae6ac69efc8478d365e6a8dad339a0f14d006881d1f2c36ff",
@@ -102,6 +114,7 @@
     },
     {
       "objectType": "Mikakunin",
+      "columns": 6,
       "moduleCount": 13,
       "sqlCount": 13,
       "moduleSha256": "d3be9f384508fc9f8d0465a892376de17665f02deb3f3e2ec6b7174c1ca459c9",
@@ -109,21 +122,39 @@
       "match": true
     },
     {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "382880d75ca3edb08048abf731658976cd3e80317426251301f5524cd05d5498",
+      "sqlSha256": "382880d75ca3edb08048abf731658976cd3e80317426251301f5524cd05d5498",
+      "match": true
+    },
+    {
       "objectType": "KotobaKurasu",
+      "columns": 6,
       "moduleCount": 12,
       "sqlCount": 12,
+      "moduleSha256": "7b670f4a9089f1b3d3e4fe90444368e5eadb540510d507324b9132a8014ad6ab",
+      "sqlSha256": "7b670f4a9089f1b3d3e4fe90444368e5eadb540510d507324b9132a8014ad6ab",
       "match": true
     },
     {
       "objectType": "KotobaZokusei",
+      "columns": 8,
       "moduleCount": 111,
       "sqlCount": 111,
+      "moduleSha256": "97a62464e1afbb9eb5e926e0ece33f9e6799a89e76068d8eda4ed0b494ce4fa3",
+      "sqlSha256": "97a62464e1afbb9eb5e926e0ece33f9e6799a89e76068d8eda4ed0b494ce4fa3",
       "match": true
     },
     {
       "objectType": "KotobaKankei",
+      "columns": 6,
       "moduleCount": 7,
       "sqlCount": 7,
+      "moduleSha256": "bc6f986d2bdf707b33ac0907b9d5dad5d758951255e5f39b93121b48ac9377e9",
+      "sqlSha256": "bc6f986d2bdf707b33ac0907b9d5dad5d758951255e5f39b93121b48ac9377e9",
       "match": true
     }
   ],
@@ -132,6 +163,8 @@
       "name": "classes-with-instance-counts",
       "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
       "rowCount": 12,
+      "expectedRows": 12,
+      "match": true,
       "sample": [
         {
           "apiName": "Bunki",
@@ -163,6 +196,8 @@
       "name": "relations",
       "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
       "rowCount": 7,
+      "expectedRows": 7,
+      "match": true,
       "sample": [
         {
           "relationId": ":kt/bunki-dankai",
@@ -203,56 +238,54 @@
       ]
     },
     {
-      "name": "contact-points-with-their-organ",
-      "sql": "SELECT m.madoguchiId, m.meisho, k.meisho AS kikan, m.jotai FROM Madoguchi m JOIN Kikan k ON k.kikanId = m.kikanId ORDER BY m.madoguchiId",
-      "rowCount": 14,
+      "name": "join:madoguchi-kikan",
+      "sql": "SELECT COUNT(*) AS n FROM Madoguchi f JOIN Kikan t ON t.kikanId = f.kikanId",
+      "rowCount": 1,
+      "n": 14,
+      "expectedN": 14,
+      "match": true,
       "sample": [
         {
-          "madoguchiId": "110-ban",
-          "meisho": "110番通報",
-          "kikan": "都道府県警察（警察本部・警察署）",
-          "jotai": "observed"
-        },
-        {
-          "madoguchiId": "8103",
-          "meisho": "性犯罪被害相談電話（#8103）",
-          "kikan": "都道府県警察（警察本部・警察署）",
-          "jotai": "observed"
-        },
-        {
-          "madoguchiId": "9110",
-          "meisho": "警察相談専用電話（#9110）",
-          "kikan": "都道府県警察（警察本部・警察署）",
-          "jotai": "observed"
-        },
-        {
-          "madoguchiId": "cyber-higai-110",
-          "meisho": "法人専用相談・通報窓口 サイバー被害110番",
-          "kikan": "都道府県警察（警察本部・警察署）",
-          "jotai": "observed"
-        },
-        {
-          "madoguchiId": "higaisha-hotline",
-          "meisho": "被害者ホットライン（地方検察庁等）",
-          "kikan": "地方検察庁",
-          "jotai": "observed"
-        },
-        {
-          "madoguchiId": "internet-hotline-center",
-          "meisho": "インターネット・ホットラインセンター",
-          "kikan": "インターネット・ホットラインセンター（警察庁委託事業）",
-          "jotai": "observed"
+          "n": 14
         }
       ]
     },
     {
-      "name": "confirmation-states",
-      "sql": "SELECT jotai, COUNT(*) AS n FROM Kikan GROUP BY jotai ORDER BY jotai",
+      "name": "join:gosho-kikan",
+      "sql": "SELECT COUNT(*) AS n FROM Gosho f JOIN Kikan t ON t.kikanId = f.seishikiKikanId",
       "rowCount": 1,
+      "n": 1,
+      "expectedN": 1,
+      "match": true,
       "sample": [
         {
-          "jotai": "observed",
-          "n": 20
+          "n": 1
+        }
+      ]
+    },
+    {
+      "name": "join:bunki-dankai",
+      "sql": "SELECT COUNT(*) AS n FROM Bunki f JOIN Dankai t ON t.dankaiId = f.dankaiId",
+      "rowCount": 1,
+      "n": 17,
+      "expectedN": 17,
+      "match": true,
+      "sample": [
+        {
+          "n": 17
+        }
+      ]
+    },
+    {
+      "name": "join:joken-keiro",
+      "sql": "SELECT COUNT(*) AS n FROM KyojoJoken f JOIN KokusaiKeiro t ON t.keiroId = f.keiroId",
+      "rowCount": 1,
+      "n": 15,
+      "expectedN": 15,
+      "match": true,
+      "sample": [
+        {
+          "n": 15
         }
       ]
     }

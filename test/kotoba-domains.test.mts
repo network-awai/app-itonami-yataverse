@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 import { executeSql } from '../src/ontology-sql.mts';
 import { verifyOntologySnapshot } from '../src/ontology.mts';
 import { WORKER_SNAPSHOT_LIMITS } from '../src/osdk/snapshot-limits.mts';
 import { buildDomainSnapshot, parseModule, tupleChecksum } from '../src/kotoba-domain-sql.mts';
-import { check } from '../scripts/kotoba-domains.mts';
+import { check, moduleQueries, REGISTRY, observedRelation, type Registry } from '../scripts/kotoba-domains.mts';
 
 const MOD = `(ontology test-domain
   (meta (:version "1") (:meaning "test"))
@@ -18,22 +20,49 @@ const MOD = `(ontology test-domain
   (relation :td/madoguchi-kikan (:domain :td/Madoguchi) (:range :td/Kikan) (:foreign-key :kikan-ref))
   (instance :td/Kikan :k.a (:kikan-id "k:a") (:meisho "A") (:jotai "kakunin"))
   (instance :td/Kikan :k.b (:kikan-id "k:b") (:meisho "B"))
+  (class :td/Ninki (:required [:ninki-id]))
+  (property :td/ninki-id (:domain :td/Ninki) (:range :xsd/string) (:identity-role :primary-key))
   (instance :td/Madoguchi :m.1 (:madoguchi-id "m:1") (:kikan-ref "k:a")))`;
+const ROOT = path.join(import.meta.dirname, '..');
 const PROV = { repo: 'network-awai/network-awai-apex', commit: 'abc', path: 'ontology/domains/test-domain.kotoba', sha256: 'x' };
 
 test('a domain module becomes schema metadata plus one table per class; absent optionals stay NULL', () => {
   const mod = parseModule(MOD);
-  assert.equal(mod.classes.length, 2);
+  assert.equal(mod.classes.length, 3);
   assert.equal(mod.instances.length, 3);
   const snap = buildDomainSnapshot(mod, PROV);
   const s = verifyOntologySnapshot(snap.carBytes, { limits: WORKER_SNAPSHOT_LIMITS, expectedBasisCid: snap.basisCid });
   const lim = { maxScanRows: 20_000, maxResultRows: 10_000, maxOutputBytes: 1 << 22 };
   const kurasu = executeSql(s, 'SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName', { limits: lim }).rows as any[];
-  assert.equal(kurasu.length, 2);
+  assert.equal(kurasu.length, 3);
+  const empty = executeSql(s, 'SELECT ninkiId FROM Ninki', { limits: lim });
+  assert.deepEqual([empty.rows.length, empty.columns], [0, ['ninkiId']], 'a class the module states no instance of is an empty table with its declared columns');
   const j = executeSql(s, 'SELECT m.madoguchiId, k.meisho FROM Madoguchi m JOIN Kikan k ON k.kikanId = m.kikanRef', { limits: lim }).rows as any[];
   assert.equal(j.length, 1);
   const unknown = executeSql(s, 'SELECT kikanId FROM Kikan WHERE jotai IS NULL', { limits: lim }).rows as any[];
   assert.equal(unknown.length, 1, 'a missing value is NULL, never invented');
+});
+
+test('a sekai-related module records the observed-data epoch and never copies its rows', () => {
+  const observed = { epoch: 'bafyepoch', asOf: '2026-12-17', tables: [{ dataset: 'koshoku', table: 'Ninki', count: 99, sha256: 'aa' }, { dataset: 'koshoku', table: 'KoshokuWaku', count: 975, sha256: 'bb' }] };
+  const mod = parseModule(MOD);
+  const snap = buildDomainSnapshot(mod, PROV, observed);
+  const s = verifyOntologySnapshot(snap.carBytes, { limits: WORKER_SNAPSHOT_LIMITS, expectedBasisCid: snap.basisCid });
+  const lim = { maxScanRows: 20_000, maxResultRows: 10_000, maxOutputBytes: 1 << 22 };
+  const k = executeSql(s, 'SELECT sekaiTable, apiName, sekaiCount, moduleInstances, role FROM KotobaKansoku ORDER BY sekaiTable', { limits: lim }).rows as any[];
+  assert.deepEqual(k.map((r) => [r.sekaiTable, r.apiName, r.sekaiCount, r.moduleInstances]), [['KoshokuWaku', null, 975, null], ['Ninki', 'Ninki', 99, 0]]);
+  assert.equal((executeSql(s, 'SELECT COUNT(*) AS n FROM Ninki', { limits: lim }).rows as any[])[0].n, 0, 'the 99 observed rows stay in sekai');
+  assert.notEqual(snap.basisCid, buildDomainSnapshot(mod, PROV).basisCid);
+  // the five sekai-related modules resolve against the committed canonical pointer
+  for (const m of ['gaika-junbi', 'jyuyo-infra', 'koshoku', 'travel-collector', 'tsuka-kawase']) assert.ok(observedRelation(m)!.tables.length > 0, m);
+  assert.equal(observedRelation('keiji-tetsuzuki'), undefined);
+});
+
+test('relation joins carry the count the module implies', () => {
+  const qs = moduleQueries(parseModule(MOD));
+  const j = qs.find((q) => q.name === 'join:madoguchi-kikan')!;
+  assert.equal(j.expectedN, 1);
+  assert.match(j.sql, /FROM Madoguchi f JOIN Kikan t ON t\.kikanId = f\.kikanRef/);
 });
 
 test('the tuple checksum is order independent and sensitive to values', () => {
@@ -43,7 +72,33 @@ test('the tuple checksum is order independent and sensitive to values', () => {
 });
 
 test('every apex domain module is persisted or pending with a reason', () => {
-  // the committed registry must cover keiji-tetsuzuki; an unknown new module is reported, not ignored
+  // the committed registry passes; an unknown new module is reported, not ignored
   assert.deepEqual(check(), []);
-  assert.match(check(['keiji-tetsuzuki', 'brand-new-domain']).join('\n'), /brand-new-domain is neither in Yataverse Ontology SQL nor listed as pending/);
+  const reg = JSON.parse(fs.readFileSync(REGISTRY, 'utf8')) as Registry;
+  const names = Object.keys(reg.modules);
+  assert.equal(names.length, 21, 'all 21 apex domain modules are persisted');
+  assert.deepEqual(reg.pending, {});
+  assert.match(check([...names, 'brand-new-domain']).join('\n'), /brand-new-domain is neither in Yataverse Ontology SQL nor listed as pending/);
+  assert.match(check(names.filter((n) => n !== 'torihiki')).join('\n'), /torihiki is in the registry but apex has no/);
+});
+
+test('the drift check fails on a changed module, a broken readback and a registry/snapshot mismatch', () => {
+  const reg = JSON.parse(fs.readFileSync(REGISTRY, 'utf8')) as Registry;
+  const shas = Object.fromEntries(Object.entries(reg.modules).map(([n, m]) => [n, m.sha256]));
+  assert.deepEqual(check(shas), []);
+  assert.match(check({ ...shas, kansei: '0'.repeat(64) }).join('\n'), /apex domain module kansei changed/);
+  const clone = () => JSON.parse(JSON.stringify(reg)) as Registry;
+  const r1 = clone(); r1.modules.kansei.basisCid = 'bafyother';
+  assert.match(check(undefined, { registry: r1 }).join('\n'), /kansei: registry and readback name different snapshots/);
+  const r2 = clone(); r2.modules.kansei.counts.instances += 1;
+  assert.match(check(undefined, { registry: r2 }).join('\n'), /kansei: registry count instances/);
+  const broken = (rel: string) => { const t = fs.readFileSync(path.join(ROOT, rel), 'utf8'); return rel.includes('kansei') ? t.replace('"allMatch": true', '"allMatch": false') : t; };
+  assert.match(check(undefined, { readback: broken }).join('\n'), /kansei: readback .* differs from the sha256/);
+  assert.match(check(undefined, { readback: (rel) => (rel.includes('kansei') ? null : fs.readFileSync(path.join(ROOT, rel), 'utf8')) }).join('\n'), /kansei: readback .* is missing/);
+  const r3 = clone(); delete r3.modules.koshoku.observedCanonical;
+  assert.match(check(undefined, { registry: r3 }).join('\n'), /koshoku: observed rows are canonical in the sekai SQL epoch/);
+  const r4 = clone(); r4.pending = { 'x-domain': '' };
+  assert.match(check(undefined, { registry: r4 }).join('\n'), /x-domain: pending without a reason/);
+  const canonical = JSON.parse(fs.readFileSync(path.join(ROOT, 'ontology/sekai/canonical.json'), 'utf8'));
+  assert.match(check(undefined, { canonical: { ...canonical, history: [] } }).join('\n'), /sekai epoch .* is not in ontology\/sekai\/canonical.json/);
 });

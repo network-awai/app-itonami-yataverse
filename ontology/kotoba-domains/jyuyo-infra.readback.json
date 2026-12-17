@@ -1,0 +1,411 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-17T14:52:34.668Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.jyuyo-infra",
+  "basisCid": "bafyreiec67kr2k7voxxykjrktxxz4dctxecosm2cgepin5nuromqp44keu",
+  "receiptCid": "bafyreiawh6a5jw44imyeak3l5syvjvix74cy5gq7mu3kxobpmdiwk7m23y",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "9403c02be5a5e0f3aa8f8e597d615a60ebfbb281",
+    "path": "ontology/domains/jyuyo-infra.kotoba",
+    "sha256": "c576463e86453b593376e63d58ad65a72dcfdee0987c6e123d688980387ac866"
+  },
+  "classes": [
+    {
+      "objectType": "Bunya",
+      "columns": 11,
+      "moduleCount": 22,
+      "sqlCount": 22,
+      "moduleSha256": "70420f68a0beb4793346260fa1e18a7943c8215aa912f8b54daa5c7d3ae7d320",
+      "sqlSha256": "70420f68a0beb4793346260fa1e18a7943c8215aa912f8b54daa5c7d3ae7d320",
+      "match": true
+    },
+    {
+      "objectType": "BunyaKijun",
+      "columns": 5,
+      "moduleCount": 4,
+      "sqlCount": 4,
+      "moduleSha256": "6216423218a1edb3bb044e1c7d634892da5220285e22b7f18a6a71cb1a1a4d1d",
+      "sqlSha256": "6216423218a1edb3bb044e1c7d634892da5220285e22b7f18a6a71cb1a1a4d1d",
+      "match": true
+    },
+    {
+      "objectType": "Kokka",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KokurenKikan",
+      "columns": 5,
+      "moduleCount": 13,
+      "sqlCount": 13,
+      "moduleSha256": "719a13d04c95b1f5c4dc78ea172b7e9dc4a967fc4a95ca5c3c2a220c5f10e76f",
+      "sqlSha256": "719a13d04c95b1f5c4dc78ea172b7e9dc4a967fc4a95ca5c3c2a220c5f10e76f",
+      "match": true
+    },
+    {
+      "objectType": "ChiikiKikan",
+      "columns": 4,
+      "moduleCount": 5,
+      "sqlCount": 5,
+      "moduleSha256": "df6476bd49af057d9615fb86dcc7824364511af02bef2a69ef974439343dd285",
+      "sqlSha256": "df6476bd49af057d9615fb86dcc7824364511af02bef2a69ef974439343dd285",
+      "match": true
+    },
+    {
+      "objectType": "KokkaCiRegistry",
+      "columns": 15,
+      "moduleCount": 181,
+      "sqlCount": 181,
+      "moduleSha256": "4bd0eae11a03c0748122f5c5d62315d098f40c92b59b7df52f69ec70ace461b1",
+      "sqlSha256": "4bd0eae11a03c0748122f5c5d62315d098f40c92b59b7df52f69ec70ace461b1",
+      "match": true
+    },
+    {
+      "objectType": "SeisaiKankei",
+      "columns": 17,
+      "moduleCount": 65,
+      "sqlCount": 65,
+      "moduleSha256": "2651b9b14c57d086ee2cc48ed4a95b8f5ba0296ec5708c9f720309a6be0926b6",
+      "sqlSha256": "2651b9b14c57d086ee2cc48ed4a95b8f5ba0296ec5708c9f720309a6be0926b6",
+      "match": true
+    },
+    {
+      "objectType": "HaifuKyoka",
+      "columns": 10,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "DokuritsuSengen",
+      "columns": 6,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "e695482f450bb1157306bc859b3bb4f4005acc71eb45582004963cdc995d2691",
+      "sqlSha256": "e695482f450bb1157306bc859b3bb4f4005acc71eb45582004963cdc995d2691",
+      "match": true
+    },
+    {
+      "objectType": "Shiyosho",
+      "columns": 11,
+      "moduleCount": 51,
+      "sqlCount": 51,
+      "moduleSha256": "39df301aa4d9a1c66628f95280eed612741608e4c8ce3956ffbcecd0a8cc0431",
+      "sqlSha256": "39df301aa4d9a1c66628f95280eed612741608e4c8ce3956ffbcecd0a8cc0431",
+      "match": true
+    },
+    {
+      "objectType": "Youken",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "AnzenYouken",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Kiken",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "JikoJirei",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ShokyuDankai",
+      "columns": 8,
+      "moduleCount": 5,
+      "sqlCount": 5,
+      "moduleSha256": "69dc50b67b283210e1fa3b24a139d81cc68109628982dd0a0c23f83940265fe7",
+      "sqlSha256": "69dc50b67b283210e1fa3b24a139d81cc68109628982dd0a0c23f83940265fe7",
+      "match": true
+    },
+    {
+      "objectType": "AnzenKozo",
+      "columns": 6,
+      "moduleCount": 7,
+      "sqlCount": 7,
+      "moduleSha256": "597c04e3596d089e1a140ade5fd154f9ed1773e8868abc8b4970bb16bac9bc42",
+      "sqlSha256": "597c04e3596d089e1a140ade5fd154f9ed1773e8868abc8b4970bb16bac9bc42",
+      "match": true
+    },
+    {
+      "objectType": "SanshoJisso",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "DonyuShiryo",
+      "columns": 5,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KyokaiJoken",
+      "columns": 4,
+      "moduleCount": 11,
+      "sqlCount": 11,
+      "moduleSha256": "e9a2fe3708240507bca6caa5238cc203d1e78ccdaeacbf2062c9f55112a32f83",
+      "sqlSha256": "e9a2fe3708240507bca6caa5238cc203d1e78ccdaeacbf2062c9f55112a32f83",
+      "match": true
+    },
+    {
+      "objectType": "MouraSokutei",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "b1be01624f8dc165a1473fdad9012ef0781f0dea4d3a0b9e67c50a2f060e2c5d",
+      "sqlSha256": "b1be01624f8dc165a1473fdad9012ef0781f0dea4d3a0b9e67c50a2f060e2c5d",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 20,
+      "sqlCount": 20,
+      "moduleSha256": "146b6cca754e063bfa0d067b25fcd2b8447c067ffe70d67ce13f06b1d553d365",
+      "sqlSha256": "146b6cca754e063bfa0d067b25fcd2b8447c067ffe70d67ce13f06b1d553d365",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 156,
+      "sqlCount": 156,
+      "moduleSha256": "7e0456c773a83bc74e58cd69b017792bfee6fe947e698585bd1a17157db97022",
+      "sqlSha256": "7e0456c773a83bc74e58cd69b017792bfee6fe947e698585bd1a17157db97022",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKansoku",
+      "columns": 11,
+      "moduleCount": 8,
+      "sqlCount": 8,
+      "moduleSha256": "93a29056732db6f5968679c15d4185715a802517a4ca25288e86bb6f0b8f3d6b",
+      "sqlSha256": "93a29056732db6f5968679c15d4185715a802517a4ca25288e86bb6f0b8f3d6b",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 20,
+      "expectedRows": 20,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "AnzenKozo",
+          "instances": 7
+        },
+        {
+          "apiName": "AnzenYouken",
+          "instances": 0
+        },
+        {
+          "apiName": "Bunya",
+          "instances": 22
+        },
+        {
+          "apiName": "BunyaKijun",
+          "instances": 4
+        },
+        {
+          "apiName": "ChiikiKikan",
+          "instances": 5
+        },
+        {
+          "apiName": "DokuritsuSengen",
+          "instances": 1
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 0,
+      "expectedRows": 0,
+      "match": true,
+      "sample": []
+    },
+    {
+      "name": "observed-data-canonical-in-sekai",
+      "sql": "SELECT dataset, sekaiTable, apiName, sekaiCount, moduleInstances, role FROM KotobaKansoku ORDER BY dataset, sekaiTable",
+      "rowCount": 8,
+      "expectedRows": 8,
+      "match": true,
+      "sample": [
+        {
+          "dataset": "ci-registry",
+          "sekaiTable": "KokkaCiRegistry",
+          "apiName": "KokkaCiRegistry",
+          "sekaiCount": 181,
+          "moduleInstances": 181,
+          "role": "module-class-reference-rows;observed-rows-canonical-in-sekai"
+        },
+        {
+          "dataset": "jyuyo-infra",
+          "sekaiTable": "Kokka",
+          "apiName": "Kokka",
+          "sekaiCount": 249,
+          "moduleInstances": 0,
+          "role": "module-class-reference-rows;observed-rows-canonical-in-sekai"
+        },
+        {
+          "dataset": "jyuyo-infra",
+          "sekaiTable": "KokkaScreen",
+          "apiName": null,
+          "sekaiCount": 249,
+          "moduleInstances": null,
+          "role": "observed-rows-canonical-in-sekai"
+        },
+        {
+          "dataset": "jyuyo-infra",
+          "sekaiTable": "KokkaTsuka",
+          "apiName": null,
+          "sekaiCount": 201,
+          "moduleInstances": null,
+          "role": "observed-rows-canonical-in-sekai"
+        },
+        {
+          "dataset": "jyuyo-infra",
+          "sekaiTable": "Moura",
+          "apiName": null,
+          "sekaiCount": 14,
+          "moduleInstances": null,
+          "role": "observed-rows-canonical-in-sekai"
+        },
+        {
+          "dataset": "jyuyo-infra",
+          "sekaiTable": "ShushuProbe",
+          "apiName": null,
+          "sekaiCount": 820,
+          "moduleInstances": null,
+          "role": "observed-rows-canonical-in-sekai"
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "observedCanonical": {
+    "epoch": "bafyreidyzaqbrwffxqfax6tx6fh75ebtdzqa4fvstukia3htfwt72sill4",
+    "asOf": "2026-12-17",
+    "datasets": [
+      "jyuyo-infra",
+      "seisai",
+      "ci-registry"
+    ],
+    "tables": [
+      {
+        "dataset": "jyuyo-infra",
+        "table": "Kokka",
+        "count": 249,
+        "sha256": "1ed7373b0593f35b324fb0659ecfc653e1873a83319edb305e8028d6b2e4373c"
+      },
+      {
+        "dataset": "jyuyo-infra",
+        "table": "KokkaTsuka",
+        "count": 201,
+        "sha256": "3a4580e92d295b91a0885c8b11ed6ee6f33bbc71312d6fb1fb5f9811c74ff28c"
+      },
+      {
+        "dataset": "jyuyo-infra",
+        "table": "ShushuProbe",
+        "count": 820,
+        "sha256": "b309be37bb5f1702bcad100f96cf49de8d8241fdd2276a97c62a481c3768b753"
+      },
+      {
+        "dataset": "jyuyo-infra",
+        "table": "Moura",
+        "count": 14,
+        "sha256": "b53e30459440986682b1bdfbe51f9399a2c077c9411e2d93884ae29621432121"
+      },
+      {
+        "dataset": "jyuyo-infra",
+        "table": "KokkaScreen",
+        "count": 249,
+        "sha256": "81b1b9fb1f818632a1f9dda261ca12fd1607332d74a95d20ad115fdba146ae53"
+      },
+      {
+        "dataset": "seisai",
+        "table": "SeisaiKankei",
+        "count": 65,
+        "sha256": "62ac2ef050056e5c86163f63c907929f80d01e7efa67abf4c92e3a15e18409b8"
+      },
+      {
+        "dataset": "seisai",
+        "table": "SeisaiKankei (kokka copy)",
+        "count": 65,
+        "sha256": "62ac2ef050056e5c86163f63c907929f80d01e7efa67abf4c92e3a15e18409b8"
+      },
+      {
+        "dataset": "ci-registry",
+        "table": "KokkaCiRegistry",
+        "count": 181,
+        "sha256": "12cc26f5a3a6846d9d608c843ba7cb37f3f013c3ee734bf4d564dd2150430344"
+      }
+    ],
+    "note": "observed rows stay canonical in this sekai epoch; this snapshot holds the module facts and reference rows only and records the relation in KotobaKansoku"
+  },
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true,
+    "sekaiRowsCopied": false
+  }
+}

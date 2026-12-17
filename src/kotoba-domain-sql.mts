@@ -7,6 +7,12 @@
 //   - the module's own instance rows, one ObjectType per class, with every property the class declares. A value the
 //     module does not state is NULL; nothing is inferred or added. Rows keep their own jotai (確認状態) as written.
 // Relations become SQL joins over the foreign-key columns (for example Madoguchi.kikanId = Kikan.kikanId).
+// Every declared class gets a table, also one the module states no instance of (it has 0 rows and its declared columns).
+//
+// Where observed rows of the same domain are canonical in the sekai SQL epoch (docs/sekai-ontology-sql.md), this
+// snapshot never copies them. It only records the relationship in KotobaKansoku: the sekai epoch CID, the dataset and
+// table with its readback count and sha256, and the module class of the same name, if any. The module's own instances
+// stay reference rows of the module, not observations.
 import crypto from 'node:crypto';
 import { buildOntologySnapshot, verifyOntologySnapshot } from './ontology.mts';
 import { WORKER_SNAPSHOT_LIMITS } from './osdk/snapshot-limits.mts';
@@ -106,13 +112,18 @@ export function parseModule(text: string): KModule {
 
 const camel = (k: string) => k.replace(/-([a-z0-9])/g, (_x, c) => c.toUpperCase());
 const RANGE: Record<string, string> = { ':kotoba/I64': 'long', ':kotoba/Bool': 'boolean', ':kotoba/F64': 'double' };
-export const META_TYPES = ['KotobaModule', 'KotobaKurasu', 'KotobaZokusei', 'KotobaKankei'] as const;
+export const META_TYPES = ['KotobaModule', 'KotobaKurasu', 'KotobaZokusei', 'KotobaKankei', 'KotobaKansoku'] as const;
+
+/** One sekai table whose observed rows are canonical in the sekai SQL epoch, related to this module. */
+export interface ObservedTable { dataset: string; table: string; count: number; sha256: string }
+/** The observed-data canonical snapshot a module relates to: the sekai epoch and its tables. */
+export interface ObservedRelation { epoch: string; asOf: string; tables: ObservedTable[] }
 
 export interface Provenance { repo: string; commit: string; path: string; sha256: string }
 export type Fact = Record<string, unknown> & { id: string; connectorId: string };
 
 /** ObjectTypes (meta + one per class) and facts for one module. Throws on an instance property its class does not declare. */
-export function domainSnapshotInput(mod: KModule, prov: Provenance) {
+export function domainSnapshotInput(mod: KModule, prov: Provenance, observed?: ObservedRelation) {
   const s = 'string', l = 'long';
   const objectTypes: { id: string; name: string; key: string[]; titleProperty: string; attributes: Record<string, string> }[] = [
     { id: 'KotobaModule', name: 'kotoba module', key: ['id'], titleProperty: 'module', attributes: { module: s, schemaVersion: s, status: s, asOf: s, issue: s, repo: s, commit: s, path: s, sha256: s, classes: l, properties: l, relations: l, instances: l } },
@@ -120,6 +131,7 @@ export function domainSnapshotInput(mod: KModule, prov: Provenance) {
     { id: 'KotobaZokusei', name: 'kotoba property', key: ['id'], titleProperty: 'column', attributes: { propertyId: s, classId: s, column: s, range: s, cardinality: s, identityRole: s, allowedValues: s, meaning: s } },
     { id: 'KotobaKankei', name: 'kotoba relation', key: ['id'], titleProperty: 'relationId', attributes: { relationId: s, fromClass: s, toClass: s, cardinality: s, foreignKeyColumn: s, meaning: s } },
   ];
+  if (observed?.tables.length) objectTypes.push({ id: 'KotobaKansoku', name: 'observed-data canonical relation', key: ['id'], titleProperty: 'sekaiTable', attributes: { sekaiEpoch: s, asOf: s, dataset: s, sekaiTable: s, sekaiObjectType: s, sekaiCount: l, sekaiSha256: s, classId: s, apiName: s, moduleInstances: l, role: s } });
   const facts: Fact[] = [];
   const mk = (type: string, key: string, props: Record<string, unknown>): Fact => {
     const ot = objectTypes.find((o) => o.id === type)!;
@@ -141,6 +153,14 @@ export function domainSnapshotInput(mod: KModule, prov: Provenance) {
   for (const c of mod.classes) facts.push(mk('KotobaKurasu', c.id, { classId: c.id, apiName: c.name, required: c.required, optional: c.optional, meaning: c.meaning, instances: mod.instances.filter((x) => x.cls === c.name).length }));
   for (const p of mod.properties) facts.push(mk('KotobaZokusei', p.id, { propertyId: p.id, classId: p.domain, column: camel(p.name), range: p.range, cardinality: p.cardinality, identityRole: p.identityRole, allowedValues: p.allowedValues, meaning: p.meaning }));
   for (const r of mod.relations) facts.push(mk('KotobaKankei', r.id, { relationId: r.id, fromClass: r.domain, toClass: r.range, cardinality: r.cardinality, foreignKeyColumn: r.foreignKey ? camel(local(r.foreignKey)) : null, meaning: r.meaning }));
+  for (const t of observed?.tables ?? []) {
+    const base = t.table.replace(/\s*\(.*\)$/, '');
+    const c = mod.classes.find((k) => k.name === base);
+    facts.push(mk('KotobaKansoku', `${t.dataset}/${t.table}`, { sekaiEpoch: observed!.epoch, asOf: observed!.asOf, dataset: t.dataset, sekaiTable: t.table, sekaiObjectType: base, sekaiCount: t.count, sekaiSha256: t.sha256,
+      classId: c?.id, apiName: c?.name, moduleInstances: c ? mod.instances.filter((x) => x.cls === c.name).length : undefined,
+      // the observed rows stay canonical in the sekai epoch; a same-named module class keeps only the module's own reference rows
+      role: c ? 'module-class-reference-rows;observed-rows-canonical-in-sekai' : 'observed-rows-canonical-in-sekai' }));
+  }
   for (const x of mod.instances) {
     const ot = objectTypes.find((o) => o.id === x.cls);
     if (!ot) throw new Error(`kotoba-domain: instance ${x.id} of undeclared class ${x.cls}`);
@@ -158,10 +178,10 @@ export function domainSnapshotInput(mod: KModule, prov: Provenance) {
   return { objectTypes, facts };
 }
 
-export function buildDomainSnapshot(mod: KModule, prov: Provenance) {
-  const { objectTypes, facts } = domainSnapshotInput(mod, prov);
-  const used = new Set(facts.map((f) => f.connectorId.slice(CONNECTOR.length + 1)));
-  const types = objectTypes.filter((o) => used.has(o.id));
+export function buildDomainSnapshot(mod: KModule, prov: Provenance, observed?: ObservedRelation) {
+  const { objectTypes, facts } = domainSnapshotInput(mod, prov, observed);
+  // every declared class is a table, with 0 rows when the module states no instance of it
+  const types = objectTypes;
   const snap = buildOntologySnapshot({
     id: `kotoba-domain.${mod.name}`, includeDefaults: false, baseIri: BASE_IRI,
     objectTypes: types, connectors: types.map((o) => ({ id: `${CONNECTOR}.${o.id}`, name: `kotoba ${o.id}`, objectType: o.id, status: 'implemented' })), facts,

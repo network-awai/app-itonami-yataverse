@@ -1,0 +1,230 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-17T14:52:37.440Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.koshoku",
+  "basisCid": "bafyreife4dx4d6me67uiyvye22szuhsr22f5abariohsct45fpy7trrp64",
+  "receiptCid": "bafyreibsbfhf3odzvjwq24fukv6ex4lmghxste6jmhukygber4eexekspi",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "9403c02be5a5e0f3aa8f8e597d615a60ebfbb281",
+    "path": "ontology/domains/koshoku.kotoba",
+    "sha256": "a73f482f384dce04c570178f96f4fadf2c1f5145cf1e95b5b2ff8ffaba038b89"
+  },
+  "classes": [
+    {
+      "objectType": "KoshokuShushuGen",
+      "columns": 8,
+      "moduleCount": 5,
+      "sqlCount": 5,
+      "moduleSha256": "0f72044572451e30ca315219f7dc906250cae0822d114278bc0cdb306c0b8583",
+      "sqlSha256": "0f72044572451e30ca315219f7dc906250cae0822d114278bc0cdb306c0b8583",
+      "match": true
+    },
+    {
+      "objectType": "Koshoku",
+      "columns": 4,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Ninki",
+      "columns": 14,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Keireki",
+      "columns": 10,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "DekigotoSanka",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "446d28c4191018cf23c65ba93dd243f15726af011fa59b60c21533fb3b36473e",
+      "sqlSha256": "446d28c4191018cf23c65ba93dd243f15726af011fa59b60c21533fb3b36473e",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 5,
+      "sqlCount": 5,
+      "moduleSha256": "9e12f3aebf31682f601996fc2bef6a91a0384b0f600ab2e97b054709a444fb7d",
+      "sqlSha256": "9e12f3aebf31682f601996fc2bef6a91a0384b0f600ab2e97b054709a444fb7d",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 42,
+      "sqlCount": 42,
+      "moduleSha256": "84408132ef2f95e652561f8669514d0d877292698db08324c9814da9dcca2843",
+      "sqlSha256": "84408132ef2f95e652561f8669514d0d877292698db08324c9814da9dcca2843",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKansoku",
+      "columns": 11,
+      "moduleCount": 4,
+      "sqlCount": 4,
+      "moduleSha256": "8c2891ea52c99375fdf1de9233951b14e6e81f5db9ccbc850be275e99079dcbb",
+      "sqlSha256": "8c2891ea52c99375fdf1de9233951b14e6e81f5db9ccbc850be275e99079dcbb",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 5,
+      "expectedRows": 5,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "DekigotoSanka",
+          "instances": 0
+        },
+        {
+          "apiName": "Keireki",
+          "instances": 0
+        },
+        {
+          "apiName": "Koshoku",
+          "instances": 0
+        },
+        {
+          "apiName": "KoshokuShushuGen",
+          "instances": 5
+        },
+        {
+          "apiName": "Ninki",
+          "instances": 0
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 0,
+      "expectedRows": 0,
+      "match": true,
+      "sample": []
+    },
+    {
+      "name": "observed-data-canonical-in-sekai",
+      "sql": "SELECT dataset, sekaiTable, apiName, sekaiCount, moduleInstances, role FROM KotobaKansoku ORDER BY dataset, sekaiTable",
+      "rowCount": 4,
+      "expectedRows": 4,
+      "match": true,
+      "sample": [
+        {
+          "dataset": "koshoku",
+          "sekaiTable": "KoshokuKiroku",
+          "apiName": null,
+          "sekaiCount": 1219,
+          "moduleInstances": null,
+          "role": "observed-rows-canonical-in-sekai"
+        },
+        {
+          "dataset": "koshoku",
+          "sekaiTable": "KoshokuPeji",
+          "apiName": null,
+          "sekaiCount": 8,
+          "moduleInstances": null,
+          "role": "observed-rows-canonical-in-sekai"
+        },
+        {
+          "dataset": "koshoku",
+          "sekaiTable": "KoshokuShogo",
+          "apiName": null,
+          "sekaiCount": 99,
+          "moduleInstances": null,
+          "role": "observed-rows-canonical-in-sekai"
+        },
+        {
+          "dataset": "koshoku",
+          "sekaiTable": "KoshokuWaku",
+          "apiName": null,
+          "sekaiCount": 975,
+          "moduleInstances": null,
+          "role": "observed-rows-canonical-in-sekai"
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "observedCanonical": {
+    "epoch": "bafyreidyzaqbrwffxqfax6tx6fh75ebtdzqa4fvstukia3htfwt72sill4",
+    "asOf": "2026-12-17",
+    "datasets": [
+      "koshoku"
+    ],
+    "tables": [
+      {
+        "dataset": "koshoku",
+        "table": "KoshokuKiroku",
+        "count": 1219,
+        "sha256": "3fa9833c215a5a374959e9a336400d7b50c7a48f64898f47aba7301dba2cf1bf"
+      },
+      {
+        "dataset": "koshoku",
+        "table": "KoshokuShogo",
+        "count": 99,
+        "sha256": "70acf0d50b2a131f8f06af0dee80b85c4a44f1a644e8d064651bedecc1a19a49"
+      },
+      {
+        "dataset": "koshoku",
+        "table": "KoshokuPeji",
+        "count": 8,
+        "sha256": "20395fb9ea8b2e8a6bd7c775ef232803a712821725167f818db203cf61578bb1"
+      },
+      {
+        "dataset": "koshoku",
+        "table": "KoshokuWaku",
+        "count": 975,
+        "sha256": "aeee462f869abd15780f5af87e6fccb2d706b83a3a2984945103041d2bd2bac3"
+      }
+    ],
+    "note": "observed rows stay canonical in this sekai epoch; this snapshot holds the module facts and reference rows only and records the relation in KotobaKansoku"
+  },
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true,
+    "sekaiRowsCopied": false
+  }
+}

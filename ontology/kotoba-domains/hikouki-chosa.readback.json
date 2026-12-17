@@ -1,0 +1,261 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-17T14:52:30.728Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.hikouki-chosa",
+  "basisCid": "bafyreid5wnbg6az5f4eqvau64bawsem7mf6cubttgg6bl7kdjbm3kr6d7u",
+  "receiptCid": "bafyreignrdcsnemsiowszs3e4ramdxiekodqfxf55wnrtayrnrckpdnb7a",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "9403c02be5a5e0f3aa8f8e597d615a60ebfbb281",
+    "path": "ontology/domains/hikouki-chosa.kotoba",
+    "sha256": "6000c9049699302bce3e8b73578d3b27d8b83c9631c47c64221ad99a991d6705"
+  },
+  "classes": [
+    {
+      "objectType": "Nyusatsu",
+      "columns": 10,
+      "moduleCount": 10,
+      "sqlCount": 10,
+      "moduleSha256": "a2f84d5bc848b92700b6f3cf05e1f2c1fe5edce50a50f38fcedf4097e6c46a01",
+      "sqlSha256": "a2f84d5bc848b92700b6f3cf05e1f2c1fe5edce50a50f38fcedf4097e6c46a01",
+      "match": true
+    },
+    {
+      "objectType": "Shiyosho",
+      "columns": 11,
+      "moduleCount": 14,
+      "sqlCount": 14,
+      "moduleSha256": "352e406d4140f0d3c571e196f25c54ef2d551c4a22108e880d311f7458f377d8",
+      "sqlSha256": "352e406d4140f0d3c571e196f25c54ef2d551c4a22108e880d311f7458f377d8",
+      "match": true
+    },
+    {
+      "objectType": "JikoJirei",
+      "columns": 11,
+      "moduleCount": 9,
+      "sqlCount": 9,
+      "moduleSha256": "5638fb800915675d811570ac7e497569338265b96980edef1bfe9f231cbdff78",
+      "sqlSha256": "5638fb800915675d811570ac7e497569338265b96980edef1bfe9f231cbdff78",
+      "match": true
+    },
+    {
+      "objectType": "Youken",
+      "columns": 5,
+      "moduleCount": 19,
+      "sqlCount": 19,
+      "moduleSha256": "765e4712c1177fc4ec3acbd0bff179b8be29862cd67bf63d9884e2776dcfd3af",
+      "sqlSha256": "765e4712c1177fc4ec3acbd0bff179b8be29862cd67bf63d9884e2776dcfd3af",
+      "match": true
+    },
+    {
+      "objectType": "AnzenYouken",
+      "columns": 5,
+      "moduleCount": 13,
+      "sqlCount": 13,
+      "moduleSha256": "d78fba7f8091d0426e7e97a97ab13fc2553f590e80c12b7594bbf5675d86e2a8",
+      "sqlSha256": "d78fba7f8091d0426e7e97a97ab13fc2553f590e80c12b7594bbf5675d86e2a8",
+      "match": true
+    },
+    {
+      "objectType": "TaioJokyo",
+      "columns": 7,
+      "moduleCount": 19,
+      "sqlCount": 19,
+      "moduleSha256": "9786b0b6c22121094e61dbb2445839e4d2dc70d25b365f8bbdde00fa4ed84d39",
+      "sqlSha256": "9786b0b6c22121094e61dbb2445839e4d2dc70d25b365f8bbdde00fa4ed84d39",
+      "match": true
+    },
+    {
+      "objectType": "DonyuDankai",
+      "columns": 9,
+      "moduleCount": 5,
+      "sqlCount": 5,
+      "moduleSha256": "8bce46d18b154cd19ed06ee5a926d6eb725b5669d2aa7e8de8088ed61b7bb6de",
+      "sqlSha256": "8bce46d18b154cd19ed06ee5a926d6eb725b5669d2aa7e8de8088ed61b7bb6de",
+      "match": true
+    },
+    {
+      "objectType": "DankaiJoken",
+      "columns": 6,
+      "moduleCount": 21,
+      "sqlCount": 21,
+      "moduleSha256": "89408f1de75deb87996ba7d39c0b1165ac6f584107b1e7dcd303bbd0d650c1d3",
+      "sqlSha256": "89408f1de75deb87996ba7d39c0b1165ac6f584107b1e7dcd303bbd0d650c1d3",
+      "match": true
+    },
+    {
+      "objectType": "Shoko",
+      "columns": 4,
+      "moduleCount": 10,
+      "sqlCount": 10,
+      "moduleSha256": "1afcf0f45f568cb54e08b68e088ff001f7d6b21b175a69ada9e47970d3dc3187",
+      "sqlSha256": "1afcf0f45f568cb54e08b68e088ff001f7d6b21b175a69ada9e47970d3dc3187",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "5737d87503501a67bd75d0c84503c55fead32d1cefeac647436ef048d6ecf936",
+      "sqlSha256": "5737d87503501a67bd75d0c84503c55fead32d1cefeac647436ef048d6ecf936",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 9,
+      "sqlCount": 9,
+      "moduleSha256": "2f7f3438e5b76c73269d058894f140853277e288ac88bdad7f5ddfb515d0284a",
+      "sqlSha256": "2f7f3438e5b76c73269d058894f140853277e288ac88bdad7f5ddfb515d0284a",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 68,
+      "sqlCount": 68,
+      "moduleSha256": "6785608d5ad66f403fa893c3fb862b8b6a27466edad5226a639db7ab0b3972ef",
+      "sqlSha256": "6785608d5ad66f403fa893c3fb862b8b6a27466edad5226a639db7ab0b3972ef",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 6,
+      "sqlCount": 6,
+      "moduleSha256": "c15887b6432edbba5f0717d8a068be42d2d405ca00d5dbf6391430a1efbe4098",
+      "sqlSha256": "c15887b6432edbba5f0717d8a068be42d2d405ca00d5dbf6391430a1efbe4098",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 9,
+      "expectedRows": 9,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "AnzenYouken",
+          "instances": 13
+        },
+        {
+          "apiName": "DankaiJoken",
+          "instances": 21
+        },
+        {
+          "apiName": "DonyuDankai",
+          "instances": 5
+        },
+        {
+          "apiName": "JikoJirei",
+          "instances": 9
+        },
+        {
+          "apiName": "Nyusatsu",
+          "instances": 10
+        },
+        {
+          "apiName": "Shiyosho",
+          "instances": 14
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 6,
+      "expectedRows": 6,
+      "match": true,
+      "sample": [
+        {
+          "relationId": ":hc/anzen-jirei",
+          "fromClass": ":hc/AnzenYouken",
+          "toClass": ":hc/JikoJirei",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":hc/anzen-kijun",
+          "fromClass": ":hc/AnzenYouken",
+          "toClass": ":hc/Shiyosho",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":hc/joken-dankai",
+          "fromClass": ":hc/DankaiJoken",
+          "toClass": ":hc/DonyuDankai",
+          "foreignKeyColumn": "dankaiId"
+        },
+        {
+          "relationId": ":hc/shoko-joken",
+          "fromClass": ":hc/Shoko",
+          "toClass": ":hc/DankaiJoken",
+          "foreignKeyColumn": "jokenId"
+        },
+        {
+          "relationId": ":hc/taio-youken",
+          "fromClass": ":hc/TaioJokyo",
+          "toClass": ":hc/Youken",
+          "foreignKeyColumn": "youkenId"
+        },
+        {
+          "relationId": ":hc/youken-shutten",
+          "fromClass": ":hc/Youken",
+          "toClass": ":hc/Nyusatsu",
+          "foreignKeyColumn": null
+        }
+      ]
+    },
+    {
+      "name": "join:taio-youken",
+      "sql": "SELECT COUNT(*) AS n FROM TaioJokyo f JOIN Youken t ON t.youkenId = f.youkenId",
+      "rowCount": 1,
+      "n": 19,
+      "expectedN": 19,
+      "match": true,
+      "sample": [
+        {
+          "n": 19
+        }
+      ]
+    },
+    {
+      "name": "join:joken-dankai",
+      "sql": "SELECT COUNT(*) AS n FROM DankaiJoken f JOIN DonyuDankai t ON t.dankaiId = f.dankaiId",
+      "rowCount": 1,
+      "n": 21,
+      "expectedN": 21,
+      "match": true,
+      "sample": [
+        {
+          "n": 21
+        }
+      ]
+    },
+    {
+      "name": "join:shoko-joken",
+      "sql": "SELECT COUNT(*) AS n FROM Shoko f JOIN DankaiJoken t ON t.jokenId = f.jokenId",
+      "rowCount": 1,
+      "n": 10,
+      "expectedN": 10,
+      "match": true,
+      "sample": [
+        {
+          "n": 10
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true
+  }
+}

@@ -1,0 +1,371 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-17T14:52:36.318Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.kansei",
+  "basisCid": "bafyreic5mjfab3kofvddrspxlbt6jyh6oluvxtronbnlynk3vxdz2pnsci",
+  "receiptCid": "bafyreibutsdqxnaif6pjhpmuo2da2chgzzbdvprq2eyha5r5zhar7kpnui",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "9403c02be5a5e0f3aa8f8e597d615a60ebfbb281",
+    "path": "ontology/domains/kansei.kotoba",
+    "sha256": "2c9e25cf397fbc83592aab70147889fd87b834022465ddbc5990c0bd291cb1fe"
+  },
+  "classes": [
+    {
+      "objectType": "Kuiki",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Sekuta",
+      "columns": 5,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KankakuKijun",
+      "columns": 7,
+      "moduleCount": 4,
+      "sqlCount": 4,
+      "moduleSha256": "0f2b18663e07412d046822ee8764836ab776078b9673f74665ec45b075c58819",
+      "sqlSha256": "0f2b18663e07412d046822ee8764836ab776078b9673f74665ec45b075c58819",
+      "match": true
+    },
+    {
+      "objectType": "Notam",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Kisho",
+      "columns": 5,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "HikoKeikaku",
+      "columns": 12,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KanshiMokuhyo",
+      "columns": 10,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Kyougou",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Kyoka",
+      "columns": 13,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KanseiKan",
+      "columns": 5,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KanseiKanHandan",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "AnzenMou",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Ikan",
+      "columns": 5,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "RyuryoKisei",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "b9fc40c967cc8df30ba0ad4de0da1ac81f2763a90ca3182dfd745b37fa424119",
+      "sqlSha256": "b9fc40c967cc8df30ba0ad4de0da1ac81f2763a90ca3182dfd745b37fa424119",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 14,
+      "sqlCount": 14,
+      "moduleSha256": "b67e4aad7208a28521bcb47ce025bdf85bfda74c5048125b79b9ca437c568470",
+      "sqlSha256": "b67e4aad7208a28521bcb47ce025bdf85bfda74c5048125b79b9ca437c568470",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 104,
+      "sqlCount": 104,
+      "moduleSha256": "39213c598e1adbe0e09efcdfd9a3561906b503ee68b487b99b5a815a892a617a",
+      "sqlSha256": "39213c598e1adbe0e09efcdfd9a3561906b503ee68b487b99b5a815a892a617a",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 8,
+      "sqlCount": 8,
+      "moduleSha256": "1521f066efd141768618f2d5d196d2606cc116f8af0013f29360455b41e769c0",
+      "sqlSha256": "1521f066efd141768618f2d5d196d2606cc116f8af0013f29360455b41e769c0",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 14,
+      "expectedRows": 14,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "AnzenMou",
+          "instances": 0
+        },
+        {
+          "apiName": "HikoKeikaku",
+          "instances": 0
+        },
+        {
+          "apiName": "Ikan",
+          "instances": 0
+        },
+        {
+          "apiName": "KankakuKijun",
+          "instances": 4
+        },
+        {
+          "apiName": "KanseiKan",
+          "instances": 0
+        },
+        {
+          "apiName": "KanseiKanHandan",
+          "instances": 0
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 8,
+      "expectedRows": 8,
+      "match": true,
+      "sample": [
+        {
+          "relationId": ":ks/handan-kansei-kan",
+          "fromClass": ":ks/KanseiKanHandan",
+          "toClass": ":ks/KanseiKan",
+          "foreignKeyColumn": "kanseiKanId"
+        },
+        {
+          "relationId": ":ks/handan-kyoka",
+          "fromClass": ":ks/KanseiKanHandan",
+          "toClass": ":ks/Kyoka",
+          "foreignKeyColumn": "kyokaId"
+        },
+        {
+          "relationId": ":ks/ikan-keikaku",
+          "fromClass": ":ks/Ikan",
+          "toClass": ":ks/HikoKeikaku",
+          "foreignKeyColumn": "keikakuId"
+        },
+        {
+          "relationId": ":ks/kyoka-keikaku",
+          "fromClass": ":ks/Kyoka",
+          "toClass": ":ks/HikoKeikaku",
+          "foreignKeyColumn": "keikakuId"
+        },
+        {
+          "relationId": ":ks/kyoka-kyougou",
+          "fromClass": ":ks/Kyoka",
+          "toClass": ":ks/Kyougou",
+          "foreignKeyColumn": "kyougouId"
+        },
+        {
+          "relationId": ":ks/mokuhyo-keikaku",
+          "fromClass": ":ks/KanshiMokuhyo",
+          "toClass": ":ks/HikoKeikaku",
+          "foreignKeyColumn": "keikakuId"
+        }
+      ]
+    },
+    {
+      "name": "join:sekuta-kuiki",
+      "sql": "SELECT COUNT(*) AS n FROM Sekuta f JOIN Kuiki t ON t.kuikiId = f.kuikiId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:sekuta-kijun",
+      "sql": "SELECT COUNT(*) AS n FROM Sekuta f JOIN KankakuKijun t ON t.kijunId = f.kijunId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:mokuhyo-keikaku",
+      "sql": "SELECT COUNT(*) AS n FROM KanshiMokuhyo f JOIN HikoKeikaku t ON t.keikakuId = f.keikakuId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:kyoka-keikaku",
+      "sql": "SELECT COUNT(*) AS n FROM Kyoka f JOIN HikoKeikaku t ON t.keikakuId = f.keikakuId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:kyoka-kyougou",
+      "sql": "SELECT COUNT(*) AS n FROM Kyoka f JOIN Kyougou t ON t.kyougouId = f.kyougouId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:handan-kyoka",
+      "sql": "SELECT COUNT(*) AS n FROM KanseiKanHandan f JOIN Kyoka t ON t.kyokaId = f.kyokaId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:handan-kansei-kan",
+      "sql": "SELECT COUNT(*) AS n FROM KanseiKanHandan f JOIN KanseiKan t ON t.kanseiKanId = f.kanseiKanId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:ikan-keikaku",
+      "sql": "SELECT COUNT(*) AS n FROM Ikan f JOIN HikoKeikaku t ON t.keikakuId = f.keikakuId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true
+  }
+}
