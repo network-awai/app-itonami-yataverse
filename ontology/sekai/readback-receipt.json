@@ -1,16 +1,100 @@
 {
   "schema": "yataverse.sekai.readback-receipt/v1",
-  "at": "2026-12-17T11:24:47.103Z",
+  "at": "2026-12-17T13:38:33.336Z",
   "live": true,
   "url": "https://yataverse.com/ontology/sql",
-  "manifestCid": "bafyreihkrjqn54h7uczlhon67c5gnkfeczhebdtz3quwpf45lqs5styybq",
+  "manifestCid": "bafyreidlv3eiefpy4vy3hvwbs3evdjy76vaixhvqanpadbm6awdx4k3xgq",
+  "asOf": "2026-12-17",
+  "pointers": {
+    "sources": "4a2c52315c43c55155698c91f3e51242781b2f71b6a12799b80491c01cb67c3a",
+    "kotobaShards": "1091a66819bff4d3a5845cffa8b0b9600bccaa28020c62dc63fbb359df004554",
+    "hokan": "4108bfd2f0ba918834e29751dcffba347764237e2c9f839e6d91e51fd28f98d0"
+  },
   "snapshots": {
     "cofer": "bafyreig7gxh4rrxrmfh4kxv7e4d6hnrp4i753rztf7akx7r4s5uxs6mt7q",
-    "kokka": "bafyreiazchhzemkkycwk6q34l46zczl5g6pvqqxxzljvuep6uwmhc5i73m",
-    "kansoku": "bafyreiajv6lph7hutbvaaghglvrimqe3n4ksipyrseociuebgbo5z36ufe",
+    "kokka": "bafyreie3yyylm5ra67euvqdjhnrt6pfd7etmbhfbluvbuvgvswltnow23e",
+    "moura": "bafyreifoakbj23cjj3k2f66bhmz6vq5m27sdt45gnbfpjdd3f6jlmklj4m",
+    "seisai": "bafyreifc2wh2fz7pjx2ndd6x6lhxgkq6ptf7m4esiqruwzfmtp6pkddywi",
+    "travel": "bafyreigm2gywk6h5tis262jdf7rcqhn5ynpeib32onjnu4kjquzjxcajtm",
+    "kansoku": "bafyreid672rxobvltc73rtbsupifyccm4b3fnmobs7bxzsjeicvtqvaxpm",
     "koshoku": "bafyreiafngyzm7wux4zxexnwgrraf3uz2nr5de2cwgffop6u4g2wt6nkwy",
+    "ci-registry": "bafyreiala26ayan2nq47jbrfa74qiogarunsu34hzsmbk2s3bnkdpkyfzu",
     "junbi-nenji-00": "bafyreidzxw3kyfs3bt332dnfaexijtmezg4o7zivpfwzbcwn5doy4khddy",
     "junbi-nenji-01": "bafyreihvafog6qrrxj5gu2zsmg7isez4cnew7dl5jp6f6vxxzgy4xwpalq",
+    "travel-koro-00": "bafyreibw4r6inngrk63wpupdofnht4wiid2z4j2ugpxe4xvkv6dssamjra",
+    "travel-koro-01": "bafyreibospjfueizvrl4rkmx2gau7ilsj4tjie3p27cntdrbpcyo2l5etm",
+    "travel-koro-02": "bafyreiahseizzmxkb55ebszcgekgfy5yc336xydcntqlla6duxyogk7gwu",
+    "travel-koro-03": "bafyreiaeooxshabvlwb5zzcvrgx52v6tfynhskrfqdae2hjjjgu3gsixaa",
+    "travel-koro-04": "bafyreibw6yshkuuk6hahcduznyxjvrd7irfxceg2wmmipwak5x5xivpxsi",
+    "travel-koro-05": "bafyreihood5x4u6avqpszukknzouwqnwunel3iohjy523nzv26ldqlvn5q",
+    "travel-koro-06": "bafyreig2xt7dbdisqvnhuc3wk2uywzgpyuiqvfxyjzab4vbsoiy37gsjui",
+    "travel-koro-07": "bafyreibxpng2xzghmngiam5w6oxxml7x7hf6mvnbp7nf52thseqhnbegzy",
+    "travel-koro-08": "bafyreihdcj3xv6ypti3tjilszloovj4563h4jhoehw32tjkosbupqdjcee",
+    "travel-koro-09": "bafyreid2wcb3c77a4g6oen777ngz5ukbmuoid3jkecm3c4dma7konpfwce",
+    "travel-koro-10": "bafyreiczrwtfcluc5dqujxawqb3x2wf7rp75sfxt2wehrrv3rp7ndhmpz4",
+    "travel-koro-11": "bafyreigp2476vxjqwmdcdoaz3b2sb3cewz3q2nkdpvyzxvqylh4cho6mkm",
+    "travel-koro-12": "bafyreickmspanmbgjbbdlk66vxvsepypeolosuxbegofu6pj2veuvig36m",
+    "travel-koro-13": "bafyreigvsw735pscmbwlviwictk4ahzxbhb5rpmdc6lscohojz62vdb5yu",
+    "travel-koro-14": "bafyreidpjbeisoohfnu55qduf5tic4id2y6wmowpkcudunxinuqlbxmmvq",
+    "travel-koro-15": "bafyreibxqc7cpoz6egpmdd3lxzlzg4sx3r4l63dotexshxcca3xngzke7u",
+    "travel-koro-16": "bafyreiayz4w6fn4ukubmdhv4cpzztb3wt5cum662dgiv27x7p547sgt7v4",
+    "travel-koro-17": "bafyreih366dvjem7u32bgfcmzzysxvm4jzovze4pb2bqpc6guk7obousqu",
+    "travel-koro-18": "bafyreidty4umoz7waze2lqnzcm2e2huazhits4a745gwp5eqoqi5ci6epe",
+    "travel-koro-19": "bafyreihesip4kp7opbt5a3xhkcs4utj6mgpjgmscdpxi5q3ei3aew6nkzm",
+    "travel-koro-20": "bafyreiczsorg3273wamzdo3paj6bws7yk5jk3wwbo43ijfprvi72nplsti",
+    "travel-koro-21": "bafyreifmiuugywbj6bp4ixpple6goygauz5s6jozg2pbrfzj6dj62hszoq",
+    "travel-koro-22": "bafyreidwrnks5hlmdzianiym7v43pqw72wokne4kx7ctavwdim3ai42uam",
+    "travel-koro-23": "bafyreiahtxvn2ynaojpyhjz63gdvxmzuqnq3mplk5dmpyy5bs3kh3li3ay",
+    "travel-koro-24": "bafyreiehgslt6bvntba22ks64uc65jbuip4kka52t6m3n7ky3s5k5iwki4",
+    "travel-koro-25": "bafyreidjerxql77qkaf7fhyp2jeyghcchl4fco7n3l47ged6kagt7lhkgu",
+    "travel-koro-26": "bafyreiccdtlpziqqd7vhwhfcm5r4nsnstcrebrnebibv6equ6aurmjicoe",
+    "travel-koro-27": "bafyreihdna62daip2bqb5n6mofbffjal7jgu5tnx25htn3myyruy2sprzm",
+    "travel-koro-28": "bafyreiemo2r56vca4vng7qa63fnftintz4bj7tbham6ly4oeu7r3mljzju",
+    "travel-koro-29": "bafyreigvrsuhrc34o2xks7h6tpsxkzwmkdw4mkgf25ga46l36b6karzfsy",
+    "travel-kuko-00": "bafyreiennhdpohi2yroiewcftb7ktd7rpfvqhr4jffxdp22decrix564wq",
+    "travel-kuko-01": "bafyreiea2vg4333c7cffqfop5fqnkoefl6dks2kzp5puhxnfxxsyfwpnsq",
+    "travel-kuko-02": "bafyreifowhl7xgziqv3azfcjcuvnmielvab2psf2ufr5pcxioyueymxake",
+    "travel-kuko-03": "bafyreigslsqrjg2pe5ugqyol3ihzbqun5dgstc7777wlxcyh6fiwbr4d6e",
+    "travel-kuko-04": "bafyreif53udwc3tafurc76strjrpe4owik55avedfgmoqya7hxkirtgdga",
+    "travel-kuko-05": "bafyreiguc6xu6hdvpqjqt4mob2vwuw6nubfr5vybb7eodkpgdlk6bnbe6i",
+    "travel-kuko-06": "bafyreigw6eelirflwgso2tpannfronvxxakbxes23dkqgx54dqyvkzkqtq",
+    "travel-kuko-07": "bafyreig67pfhrtco7qv4ueatxhdkqvtezlvcttnmrqs55bkiapkenuv2mu",
+    "travel-kuko-08": "bafyreibxt543si3e5kibw5elf64unrymdehktoqdbvzddzhc3wkn5lofsu",
+    "travel-kuko-09": "bafyreifcft5cfmr7mnlwsfncwei7dhaji7slqr7s3ybdzovi7dmcqxxu5e",
+    "travel-kuko-10": "bafyreicyp63nze6um7gj7ryii3ssh6q2kkmsziziu33nf5o3ddwrouxpbu",
+    "travel-kuko-11": "bafyreiaelsjaybqvi4k6rw4zn3u5a4sidpn7jnvmdshbva2tczgxbhxhlq",
+    "travel-kuko-12": "bafyreieudskl6krqhdjq5t43if5tfv2ngpylcbelul7nizhqkwn6xvxtna",
+    "travel-kuko-13": "bafyreihe36xkemiqcbux5yntxps3klu2melv2s6phqoyi2eyhvxfm7wgme",
+    "travel-kuko-14": "bafyreieilmgq7umggp6ktjw7wiv4w2rjvfxjxtmzbkd4p7x2l3kqpjlylm",
+    "travel-kuko-15": "bafyreidshn6vwqyrazykq5d3ked7b5yormbcnvc54vlce7cdbq37iyrxly",
+    "travel-kuko-16": "bafyreigiiup64eyn7odryudvvucp64jzhu64eagdj47bx3bngkxfkja3ky",
+    "travel-kuko-17": "bafyreicdohitw6ycylb2oxm3hfn6hjma3jeq2bquxwjdwnyu4xsghtzqqe",
+    "travel-kuko-18": "bafyreia36sal3kewdcc2nobhyxa4oj7346vhspvb2gve3ixti6skx34x34",
+    "travel-kuko-19": "bafyreiecuyxskh7btngp6dsxjqn2ljak54wfj6pvrktlyacuxre4ti37bm",
+    "travel-kuko-20": "bafyreieisifhkpkt3l5jq4da2bf2edcdos5czkw4e6eanksnhm2uooapva",
+    "travel-kuko-21": "bafyreie4rm4fou52b3fg5nsxk33tveo2rtxox4t5gdhdgre5usywuobanq",
+    "travel-kuko-22": "bafyreia5kj5mqpayecbnodjhclrnlbrjztikvxk76zx3xybxn3gku3yc7a",
+    "travel-kuko-23": "bafyreiebsezyghhef7cmz5yk5ncchvwsftjmbu7hh57lmu6b7e54sseo6q",
+    "travel-kuko-24": "bafyreigfprfsnchh6zorhv7pmru3wmletkgzcbwqjcz7575ulntrew2e3y",
+    "travel-kuko-25": "bafyreifjfxwr2yinr7l7vrcqfk7yfdf54ogscu7nzkjpcau2oe3ruwq7cy",
+    "travel-kuko-26": "bafyreiao4wb3mrcsvyrieybwnyze4zcddvluq2epc3qhdc3esqyaimubfa",
+    "travel-kuko-27": "bafyreibwnjfc2xllfy6m7blgmfk4ool2yjlpn5zj7oaczng3horyzsq6d4",
+    "travel-kuko-28": "bafyreigpewck7t5ulp7ewuajrhryw5xkfd4ltoywzqiqgq5xuivsz73c5y",
+    "travel-kuko-29": "bafyreifer7k2cen4lc74wpmvsrqusvqfskd72yf2fpa7sthgkr6s5qyzbm",
+    "travel-kuko-30": "bafyreiaemie5enypx7dzjostzwxfiddbbr45g2q7cfyf24brzjsvgyk2cq",
+    "travel-kuko-31": "bafyreicmscllaxakz7fze3pdjy3nl6idicxwptj3qbgmadjghhejpw3ow4",
+    "travel-kuko-32": "bafyreiart6j5lvfki4kwuhog3w64tztfhz4i3oxtuclhuufuyqt2iy5mx4",
+    "travel-kuko-33": "bafyreifvdrz4yl72q5exndcnsapikwoaujpuuq47kognfv5f6akstflope",
+    "travel-kuko-34": "bafyreia7ck55mut7hpyvvy4xtdmshk3z77kwzgeo4stwre3p6c4qcqgelq",
+    "travel-kuko-35": "bafyreif5flrxp66gcrdbsbw7kihxz5ap7wi3vdvibynuzutmiq47uehy3y",
+    "travel-kuko-36": "bafyreiebqhuduhd44fgfiu4pjn6plqwjzitx2lhx3rpoukszldehamepse",
+    "travel-kuko-37": "bafyreidvehvd6sfgqmy4x44sbestoproopvswzai3lleh67zexzypi7jou",
+    "travel-kuko-38": "bafyreicz5typp7dckzm5mvvikzxq6mxdw7ahbzh7lqtvpoufl4jhnkieyi",
+    "travel-kuko-39": "bafyreie33r57sspwocedcb7heq33splb35yk2ezkh5niqnsdhn4yefpvgm",
+    "travel-kuko-40": "bafyreiabuusrzquejmn6nnhvq6oovyflgv3pwmxur5cwawg74cmx5kmzm4",
+    "travel-kuko-41": "bafyreid2vlo3a5hyhggm5agd2eldyroaoybotnt75rujt4guwxclyz2aku",
+    "travel-kuko-42": "bafyreickphdkk6aifj377gxqrgw3of3dv6vetdnmdreiplo54lgkwxplai",
+    "travel-kuko-43": "bafyreifjegpipbs6mifc3r3sbfcgvhcpglupxkgsphmfzhrpt7l7bdwyjm",
     "junbi-getsuji-00": "bafyreiayo5dudmfsheyrpgdmu337b2puhe3cxqfuxycthtrdmnivh5nlbq",
     "junbi-getsuji-01": "bafyreiaakesb5qul5zd6ewxrie35baphhcv7h6xywmrdtbk6qj3rxydame",
     "junbi-getsuji-02": "bafyreibiaff2nztssx455wuolzuehxuofik2csqclbgl25nwmb2cypzbwq",
@@ -33,7 +117,15 @@
     "junbi-getsuji-19": "bafyreibpkk3i4p6qjfet4vcjnw75nhk27eu7nn5fl2ajmfiffex232ty4u",
     "junbi-getsuji-20": "bafyreidimawbpkgzyuzbg2jzo6ow2v4476secyuk26b7brclhfuybv4bzm",
     "junbi-getsuji-21": "bafyreidhypd3meazyxzgnzi5wumy2absum3wwu333dds5pmrc7uax3kcoa",
-    "junbi-getsuji-22": "bafyreicvv3tosf75tfz45oelxjjjxl3uecleg2j7gvlaanihdl7so7pk5u"
+    "junbi-getsuji-22": "bafyreicvv3tosf75tfz45oelxjjjxl3uecleg2j7gvlaanihdl7so7pk5u",
+    "travel-rentacar-00": "bafyreigdiagadksmp2zs4b5cp4g33btmbf6cn7uxqakyl36bfgclmvlt2y",
+    "travel-rentacar-01": "bafyreic5ihyylsqcrxrb73ccf5a3567rstnagadowpdiz4nkcewiwtzhju",
+    "travel-shukuhaku-00": "bafyreihcddjhcos253hlyn6zwmugxdj3d2x4e6g3kavu2jxh5kh3foa4ui",
+    "travel-shukuhaku-01": "bafyreihwx3ualvcxubr3xfc5uczrxyi3n4ywpi7msigmq5ugu2t5imsiza",
+    "travel-shukuhaku-02": "bafyreidhxmsfeisbxm55deozn4g53rjhrlhxiq4337rbhnnew2msaluaqy",
+    "travel-kokugaisha-00": "bafyreih2azboeasshae6o7bs4enp2xfovstyb3w5ocoiz464csw2rzt52i",
+    "travel-kokugaisha-01": "bafyreifrgmb7bhplscomkaceivkhevfynme7k5ossf2dcwoqqbn2wreyky",
+    "travel-kokugaisha-02": "bafyreiaij3bnlyhov7pk4vypjhbbsg6k4kuwxfkpbx64ohtxxrggzsvnrq"
   },
   "tables": [
     {
@@ -65,8 +157,8 @@
       ],
       "sourceCount": 154,
       "sqlCount": 154,
-      "sourceSha256": "085adf1e962e47e24e01886ca576c08c03140c192be91593d0f3ce1a08dc49f6",
-      "sqlSha256": "085adf1e962e47e24e01886ca576c08c03140c192be91593d0f3ce1a08dc49f6",
+      "sourceSha256": "62da873560e51f8c2b5e5230341f42e0d1ca314ef53a89886e36b39e7cd71103",
+      "sqlSha256": "62da873560e51f8c2b5e5230341f42e0d1ca314ef53a89886e36b39e7cd71103",
       "match": true
     },
     {
@@ -74,10 +166,10 @@
       "snapshots": [
         "kansoku"
       ],
-      "sourceCount": 272,
-      "sqlCount": 272,
-      "sourceSha256": "62feef3cd8e0df0a9650048b9c4a50be259b915152046b347aed812186598f4d",
-      "sqlSha256": "62feef3cd8e0df0a9650048b9c4a50be259b915152046b347aed812186598f4d",
+      "sourceCount": 391,
+      "sqlCount": 391,
+      "sourceSha256": "0b8ffb1508f2cdf6ba83b44ed001c85bd6f0c4423e8a6204608d872c5a131a85",
+      "sqlSha256": "0b8ffb1508f2cdf6ba83b44ed001c85bd6f0c4423e8a6204608d872c5a131a85",
       "match": true
     },
     {
@@ -149,23 +241,34 @@
     {
       "table": "SeisaiKankei",
       "snapshots": [
+        "seisai"
+      ],
+      "sourceCount": 65,
+      "sqlCount": 65,
+      "sourceSha256": "62ac2ef050056e5c86163f63c907929f80d01e7efa67abf4c92e3a15e18409b8",
+      "sqlSha256": "62ac2ef050056e5c86163f63c907929f80d01e7efa67abf4c92e3a15e18409b8",
+      "match": true
+    },
+    {
+      "table": "SeisaiKankei (kokka copy)",
+      "snapshots": [
         "kokka"
       ],
       "sourceCount": 65,
       "sqlCount": 65,
-      "sourceSha256": "93f060e1b7102b379e419a89f0517eefe1f08d4a06b140b8853dfafc9b11ad94",
-      "sqlSha256": "93f060e1b7102b379e419a89f0517eefe1f08d4a06b140b8853dfafc9b11ad94",
+      "sourceSha256": "62ac2ef050056e5c86163f63c907929f80d01e7efa67abf4c92e3a15e18409b8",
+      "sqlSha256": "62ac2ef050056e5c86163f63c907929f80d01e7efa67abf4c92e3a15e18409b8",
       "match": true
     },
     {
       "table": "KokkaCiRegistry",
       "snapshots": [
-        "kansoku"
+        "ci-registry"
       ],
       "sourceCount": 181,
       "sqlCount": 181,
-      "sourceSha256": "9be9cdc5baaeaab653ed10e5e4f90add6d2503364d8164bfd24f104af6460766",
-      "sqlSha256": "9be9cdc5baaeaab653ed10e5e4f90add6d2503364d8164bfd24f104af6460766",
+      "sourceSha256": "12cc26f5a3a6846d9d608c843ba7cb37f3f013c3ee734bf4d564dd2150430344",
+      "sqlSha256": "12cc26f5a3a6846d9d608c843ba7cb37f3f013c3ee734bf4d564dd2150430344",
       "match": true
     },
     {
@@ -212,15 +315,250 @@
       "sourceSha256": "72fc5526feb16dbf5db7fea6f21aff9c176c36a83491d0483a6469830ddd033a",
       "sqlSha256": "72fc5526feb16dbf5db7fea6f21aff9c176c36a83491d0483a6469830ddd033a",
       "match": true
+    },
+    {
+      "table": "Koro",
+      "snapshots": [
+        "travel-koro-00",
+        "travel-koro-01",
+        "travel-koro-02",
+        "travel-koro-03",
+        "travel-koro-04",
+        "travel-koro-05",
+        "travel-koro-06",
+        "travel-koro-07",
+        "travel-koro-08",
+        "travel-koro-09",
+        "travel-koro-10",
+        "travel-koro-11",
+        "travel-koro-12",
+        "travel-koro-13",
+        "travel-koro-14",
+        "travel-koro-15",
+        "travel-koro-16",
+        "travel-koro-17",
+        "travel-koro-18",
+        "travel-koro-19",
+        "travel-koro-20",
+        "travel-koro-21",
+        "travel-koro-22",
+        "travel-koro-23",
+        "travel-koro-24",
+        "travel-koro-25",
+        "travel-koro-26",
+        "travel-koro-27",
+        "travel-koro-28",
+        "travel-koro-29"
+      ],
+      "sourceCount": 67663,
+      "sqlCount": 67663,
+      "sourceSha256": "36679149a52ed29db4a0bac82f221f7e94a33416f60365a5a2ddee000d17ac5b",
+      "sqlSha256": "36679149a52ed29db4a0bac82f221f7e94a33416f60365a5a2ddee000d17ac5b",
+      "match": true
+    },
+    {
+      "table": "Kuko",
+      "snapshots": [
+        "travel-kuko-00",
+        "travel-kuko-01",
+        "travel-kuko-02",
+        "travel-kuko-03",
+        "travel-kuko-04",
+        "travel-kuko-05",
+        "travel-kuko-06",
+        "travel-kuko-07",
+        "travel-kuko-08",
+        "travel-kuko-09",
+        "travel-kuko-10",
+        "travel-kuko-11",
+        "travel-kuko-12",
+        "travel-kuko-13",
+        "travel-kuko-14",
+        "travel-kuko-15",
+        "travel-kuko-16",
+        "travel-kuko-17",
+        "travel-kuko-18",
+        "travel-kuko-19",
+        "travel-kuko-20",
+        "travel-kuko-21",
+        "travel-kuko-22",
+        "travel-kuko-23",
+        "travel-kuko-24",
+        "travel-kuko-25",
+        "travel-kuko-26",
+        "travel-kuko-27",
+        "travel-kuko-28",
+        "travel-kuko-29",
+        "travel-kuko-30",
+        "travel-kuko-31",
+        "travel-kuko-32",
+        "travel-kuko-33",
+        "travel-kuko-34",
+        "travel-kuko-35",
+        "travel-kuko-36",
+        "travel-kuko-37",
+        "travel-kuko-38",
+        "travel-kuko-39",
+        "travel-kuko-40",
+        "travel-kuko-41",
+        "travel-kuko-42",
+        "travel-kuko-43"
+      ],
+      "sourceCount": 86551,
+      "sqlCount": 86551,
+      "sourceSha256": "084ea79a07fb388929e29cd6a87f5fd2c68c6fcd95438e22b2ea70c67239ac8b",
+      "sqlSha256": "084ea79a07fb388929e29cd6a87f5fd2c68c6fcd95438e22b2ea70c67239ac8b",
+      "match": true
+    },
+    {
+      "table": "Kokugaisha",
+      "snapshots": [
+        "travel-kokugaisha-00",
+        "travel-kokugaisha-01",
+        "travel-kokugaisha-02"
+      ],
+      "sourceCount": 6161,
+      "sqlCount": 6161,
+      "sourceSha256": "d60a1c3b6e942e208d546281dd3806dac16c8711ceefae34ba5dc0c98eb6bba1",
+      "sqlSha256": "d60a1c3b6e942e208d546281dd3806dac16c8711ceefae34ba5dc0c98eb6bba1",
+      "match": true
+    },
+    {
+      "table": "RentacarBurando",
+      "snapshots": [
+        "travel-rentacar-00"
+      ],
+      "sourceCount": 53,
+      "sqlCount": 53,
+      "sourceSha256": "3ffd6ddc5134f3ad40a81e9889aeaefe0f606d14d083415e8ca1a30ebe9f3997",
+      "sqlSha256": "3ffd6ddc5134f3ad40a81e9889aeaefe0f606d14d083415e8ca1a30ebe9f3997",
+      "match": true
+    },
+    {
+      "table": "RentacarEigyosho",
+      "snapshots": [
+        "travel-rentacar-00",
+        "travel-rentacar-01"
+      ],
+      "sourceCount": 2638,
+      "sqlCount": 2638,
+      "sourceSha256": "c36c40a7240ce2a058826f40883935af4d8f29fcaa8f5188041170ebaa988e90",
+      "sqlSha256": "c36c40a7240ce2a058826f40883935af4d8f29fcaa8f5188041170ebaa988e90",
+      "match": true
+    },
+    {
+      "table": "ShukuhakuBurando",
+      "snapshots": [
+        "travel-shukuhaku-00"
+      ],
+      "sourceCount": 347,
+      "sqlCount": 347,
+      "sourceSha256": "c6a0c6c97571c473d67ac25151a8c531fe6a82cb66256c8b0654a8fa1c3997e2",
+      "sqlSha256": "c6a0c6c97571c473d67ac25151a8c531fe6a82cb66256c8b0654a8fa1c3997e2",
+      "match": true
+    },
+    {
+      "table": "ShukuhakuShisetsu",
+      "snapshots": [
+        "travel-shukuhaku-00",
+        "travel-shukuhaku-01",
+        "travel-shukuhaku-02"
+      ],
+      "sourceCount": 6218,
+      "sqlCount": 6218,
+      "sourceSha256": "e9480ea3745f9400f46b2b8bd1b7178d19d91eb558f47b3ecf004148c1341a82",
+      "sqlSha256": "e9480ea3745f9400f46b2b8bd1b7178d19d91eb558f47b3ecf004148c1341a82",
+      "match": true
+    },
+    {
+      "table": "TravelMoura",
+      "snapshots": [
+        "travel"
+      ],
+      "sourceCount": 14,
+      "sqlCount": 14,
+      "sourceSha256": "e3e3b0cb21feb3f98e4ae090344dec9c6542841cb2369ff8cf541239109b63da",
+      "sqlSha256": "e3e3b0cb21feb3f98e4ae090344dec9c6542841cb2369ff8cf541239109b63da",
+      "match": true
+    },
+    {
+      "table": "HokanProbe",
+      "snapshots": [
+        "moura"
+      ],
+      "sourceCount": 9,
+      "sqlCount": 9,
+      "sourceSha256": "6bd98337e9269f98d40a65a48e66e04a40225a98c720439027a8c51329a7ed3a",
+      "sqlSha256": "6bd98337e9269f98d40a65a48e66e04a40225a98c720439027a8c51329a7ed3a",
+      "match": true
+    }
+  ],
+  "derived": {
+    "KoshokuWaku": {
+      "count": 975,
+      "sha256": "aeee462f869abd15780f5af87e6fccb2d706b83a3a2984945103041d2bd2bac3",
+      "snapshots": [
+        "kokka"
+      ]
+    },
+    "JunbiSaishin": {
+      "count": 199,
+      "sha256": "0c814df68e66b3533248e7f8fd0ddf69b9db270a837ad98d11c8d05887994fbf",
+      "snapshots": [
+        "kokka"
+      ]
+    },
+    "KokkaScreen": {
+      "count": 249,
+      "sha256": "81b1b9fb1f818632a1f9dda261ca12fd1607332d74a95d20ad115fdba146ae53",
+      "snapshots": [
+        "kokka"
+      ]
+    },
+    "SekaiShard": {
+      "count": 360,
+      "sha256": "b664d6fbd0cf36af78ce5d0e9a8df52255d4a607a98ba912be8de2e93c620273",
+      "snapshots": [
+        "kokka"
+      ]
+    },
+    "DatasetMoura": {
+      "count": 28,
+      "sha256": "3cef5c02799c0483178749eefbf64ff6a9c34c3831393b2927e6e3bfd3957052",
+      "snapshots": [
+        "moura"
+      ]
+    },
+    "Kesson": {
+      "count": 619,
+      "sha256": "a7afa632f115708af708e0bdb1b5c45bba11aee5f3e22ff9ad7cff98a7d94115",
+      "snapshots": [
+        "moura"
+      ]
+    },
+    "TravelShard": {
+      "count": 84,
+      "sha256": "7515a706e5f965d06456ca8a08b3f41393cbb00224cd03061bf698c528b3870d",
+      "snapshots": [
+        "travel"
+      ]
+    }
+  },
+  "viewChecks": [
+    {
+      "view": "coverage-koshoku",
+      "materialised": "DatasetMoura koshoku",
+      "match": true,
+      "rows": 5
     }
   ],
   "examples": [
     {
       "name": "sanctioned-states-foreign-minister-reserves",
       "snapshot": "kokka",
-      "basisCid": "bafyreiazchhzemkkycwk6q34l46zczl5g6pvqqxxzljvuep6uwmhc5i73m",
+      "basisCid": "bafyreie3yyylm5ra67euvqdjhnrt6pfd7etmbhfbluvbuvgvswltnow23e",
       "rowCount": 24,
-      "ms": 1900,
+      "ms": 32,
       "sample": [
         {
           "kokkaId": "IR",
@@ -347,113 +685,113 @@
     {
       "name": "office-holders-not-observed",
       "snapshot": "kokka",
-      "basisCid": "bafyreiazchhzemkkycwk6q34l46zczl5g6pvqqxxzljvuep6uwmhc5i73m",
-      "rowCount": 193,
-      "ms": 3198,
+      "basisCid": "bafyreie3yyylm5ra67euvqdjhnrt6pfd7etmbhfbluvbuvgvswltnow23e",
+      "rowCount": 107,
+      "ms": 41,
       "sample": [
         {
           "kokkaId": "AD",
           "namaeEn": "Andorra",
           "koshoku": "central-bank-governor",
-          "genten": "cia-world-leaders",
-          "riyu": "not-in-cia-world-leaders-list"
+          "genten": "wbg-governors+cia-world-leaders",
+          "riyu": "not-in-wbg-list;cia-page-prints-no-entry"
         },
         {
           "kokkaId": "AF",
           "namaeEn": "Afghanistan",
           "koshoku": "central-bank-governor",
-          "genten": "cia-world-leaders",
-          "riyu": "not-in-cia-world-leaders-list"
+          "genten": "wbg-governors+cia-world-leaders",
+          "riyu": "not-in-wbg-list;cia-page-prints-no-entry"
         },
         {
           "kokkaId": "AG",
           "namaeEn": "Antigua & Barbuda",
           "koshoku": "central-bank-governor",
-          "genten": "cia-world-leaders",
-          "riyu": "not-in-cia-world-leaders-list"
+          "genten": "wbg-governors+cia-world-leaders",
+          "riyu": "wbg-title-names-other-office;cia-page-prints-no-entry"
         },
         {
           "kokkaId": "AM",
           "namaeEn": "Armenia",
           "koshoku": "central-bank-governor",
-          "genten": "cia-world-leaders",
-          "riyu": "not-in-cia-world-leaders-list"
+          "genten": "wbg-governors+cia-world-leaders",
+          "riyu": "wbg-title-names-other-office;cia-page-prints-no-entry"
         },
         {
           "kokkaId": "AR",
           "namaeEn": "Argentina",
           "koshoku": "central-bank-governor",
-          "genten": "cia-world-leaders",
-          "riyu": "not-in-cia-world-leaders-list"
+          "genten": "wbg-governors+cia-world-leaders",
+          "riyu": "wbg-title-names-other-office;cia-page-prints-no-entry"
         },
         {
           "kokkaId": "AZ",
           "namaeEn": "Azerbaijan",
           "koshoku": "central-bank-governor",
-          "genten": "cia-world-leaders",
-          "riyu": "not-in-cia-world-leaders-list"
+          "genten": "wbg-governors+cia-world-leaders",
+          "riyu": "wbg-title-names-other-office;cia-page-prints-no-entry"
         },
         {
           "kokkaId": "BD",
           "namaeEn": "Bangladesh",
           "koshoku": "central-bank-governor",
-          "genten": "cia-world-leaders",
-          "riyu": "not-in-cia-world-leaders-list"
+          "genten": "wbg-governors+cia-world-leaders",
+          "riyu": "wbg-title-names-other-office;cia-page-prints-no-entry"
         },
         {
           "kokkaId": "BF",
           "namaeEn": "Burkina Faso",
           "koshoku": "central-bank-governor",
-          "genten": "cia-world-leaders",
-          "riyu": "not-in-cia-world-leaders-list"
+          "genten": "wbg-governors+cia-world-leaders",
+          "riyu": "wbg-title-names-other-office;cia-page-prints-no-entry"
         }
       ]
     },
     {
       "name": "office-holders-not-observed-by-office",
       "snapshot": "kokka",
-      "basisCid": "bafyreiazchhzemkkycwk6q34l46zczl5g6pvqqxxzljvuep6uwmhc5i73m",
+      "basisCid": "bafyreie3yyylm5ra67euvqdjhnrt6pfd7etmbhfbluvbuvgvswltnow23e",
       "rowCount": 5,
-      "ms": 1710,
+      "ms": 3517,
       "sample": [
         {
           "koshoku": "central-bank-governor",
-          "genten": "cia-world-leaders",
           "n": 195,
-          "miKansoku": 94
+          "miKansoku": 85,
+          "kozo": 0
         },
         {
           "koshoku": "finance-minister",
-          "genten": "cia-world-leaders",
           "n": 195,
-          "miKansoku": 38
+          "miKansoku": 15,
+          "kozo": 0
         },
         {
           "koshoku": "foreign-minister",
-          "genten": "un-protocol",
           "n": 195,
-          "miKansoku": 5
+          "miKansoku": 4,
+          "kozo": 1
         },
         {
           "koshoku": "head-of-government",
-          "genten": "un-protocol",
           "n": 195,
-          "miKansoku": 55
+          "miKansoku": 2,
+          "kozo": 53
         },
         {
           "koshoku": "head-of-state",
-          "genten": "un-protocol",
           "n": 195,
-          "miKansoku": 1
+          "miKansoku": 1,
+          "kozo": 0
         }
       ]
     },
     {
       "name": "reserves-unknown-not-zero",
       "snapshot": "kokka",
-      "basisCid": "bafyreiazchhzemkkycwk6q34l46zczl5g6pvqqxxzljvuep6uwmhc5i73m",
+      "basisCid": "bafyreie3yyylm5ra67euvqdjhnrt6pfd7etmbhfbluvbuvgvswltnow23e",
       "rowCount": 21,
-      "ms": 19,
+      "ms": 15,
       "sample": [
         {
           "holder": "AND",
@@ -532,15 +870,15 @@
     {
       "name": "mid-rates-for-sanctioned-states",
       "snapshot": "kokka",
-      "basisCid": "bafyreiazchhzemkkycwk6q34l46zczl5g6pvqqxxzljvuep6uwmhc5i73m",
+      "basisCid": "bafyreie3yyylm5ra67euvqdjhnrt6pfd7etmbhfbluvbuvgvswltnow23e",
       "rowCount": 26,
-      "ms": 18,
+      "ms": 32,
       "sample": [
         {
           "kokkaId": "AF",
           "tsukaCode": "AFN",
           "rate": null,
-          "dokuritsuSu": 0,
+          "dokuritsuSu": 1,
           "hantei": "too-few",
           "riyu": "too-few"
         },
@@ -548,7 +886,7 @@
           "kokkaId": "BY",
           "tsukaCode": "BYN",
           "rate": null,
-          "dokuritsuSu": 1,
+          "dokuritsuSu": 2,
           "hantei": "too-few",
           "riyu": "too-few"
         },
@@ -571,8 +909,8 @@
         {
           "kokkaId": "CN",
           "tsukaCode": "CNY",
-          "rate": "6.711502786",
-          "dokuritsuSu": 5,
+          "rate": "6.711614951",
+          "dokuritsuSu": 7,
           "hantei": "ok",
           "riyu": null
         },
@@ -580,7 +918,7 @@
           "kokkaId": "CU",
           "tsukaCode": "CUP",
           "rate": null,
-          "dokuritsuSu": 0,
+          "dokuritsuSu": 1,
           "hantei": "too-few",
           "riyu": "too-few"
         },
@@ -588,7 +926,7 @@
           "kokkaId": "GB",
           "tsukaCode": "GBP",
           "rate": "0.783678964",
-          "dokuritsuSu": 5,
+          "dokuritsuSu": 7,
           "hantei": "ok",
           "riyu": null
         },
@@ -605,9 +943,9 @@
     {
       "name": "screen-distribution-default-deny",
       "snapshot": "kokka",
-      "basisCid": "bafyreiazchhzemkkycwk6q34l46zczl5g6pvqqxxzljvuep6uwmhc5i73m",
+      "basisCid": "bafyreie3yyylm5ra67euvqdjhnrt6pfd7etmbhfbluvbuvgvswltnow23e",
       "rowCount": 1,
-      "ms": 17,
+      "ms": 20,
       "sample": [
         {
           "screenDistribution": "deny-by-default",
@@ -623,7 +961,7 @@
       "snapshot": "shard:getsuji:JP",
       "basisCid": "bafyreibjv67yhe6dbvexabzcvyqf4xjou3yhzw2sdzojuldv47xnh4kiia",
       "rowCount": 323,
-      "ms": 2107,
+      "ms": 2967,
       "sample": [
         {
           "kokkaId": "JP",
@@ -696,7 +1034,7 @@
       "snapshot": "shard:nenji:KP",
       "basisCid": "bafyreidzxw3kyfs3bt332dnfaexijtmezg4o7zivpfwzbcwn5doy4khddy",
       "rowCount": 0,
-      "ms": 18,
+      "ms": 3272,
       "sample": []
     },
     {
@@ -704,7 +1042,7 @@
       "snapshot": "shard:nenji:RU",
       "basisCid": "bafyreihvafog6qrrxj5gu2zsmg7isez4cnew7dl5jp6f6vxxzgy4xwpalq",
       "rowCount": 26,
-      "ms": 2077,
+      "ms": 3999,
       "sample": [
         {
           "kokkaId": "RU",
@@ -767,9 +1105,9 @@
     {
       "name": "sanctions-probe-outcomes",
       "snapshot": "kokka",
-      "basisCid": "bafyreiazchhzemkkycwk6q34l46zczl5g6pvqqxxzljvuep6uwmhc5i73m",
+      "basisCid": "bafyreie3yyylm5ra67euvqdjhnrt6pfd7etmbhfbluvbuvgvswltnow23e",
       "rowCount": 5,
-      "ms": 2238,
+      "ms": 23,
       "sample": [
         {
           "kakuninOutcome": "reachable",
@@ -797,6 +1135,491 @@
           "n": 4
         }
       ]
+    },
+    {
+      "name": "coverage-all",
+      "snapshot": "moura",
+      "basisCid": "bafyreifoakbj23cjj3k2f66bhmz6vq5m27sdt45gnbfpjdd3f6jlmklj4m",
+      "rowCount": 28,
+      "ms": 2259,
+      "sample": [
+        {
+          "dataset": "ci-registry",
+          "hyo": "KokkaCiRegistry",
+          "jiku": "un-member-authority",
+          "kansoku": 159,
+          "kitai": 193,
+          "michi": 34,
+          "gaito": 0,
+          "kijunBi": "2026-12-17T06:28:46.602Z",
+          "keikaNissu": 0,
+          "genten": "jyuyo-infra"
+        },
+        {
+          "dataset": "ci-registry",
+          "hyo": "KokkaCiRegistry",
+          "jiku": "un-member-authority-observed",
+          "kansoku": 143,
+          "kitai": 193,
+          "michi": 50,
+          "gaito": 0,
+          "kijunBi": null,
+          "keikaNissu": null,
+          "genten": "jyuyo-infra"
+        },
+        {
+          "dataset": "gaika-junbi",
+          "hyo": "JunbiGetsuji",
+          "jiku": "states-with-monthly-total",
+          "kansoku": 172,
+          "kitai": 195,
+          "michi": 23,
+          "gaito": 0,
+          "kijunBi": null,
+          "keikaNissu": null,
+          "genten": "imf-il"
+        },
+        {
+          "dataset": "gaika-junbi",
+          "hyo": "JunbiNenji",
+          "jiku": "states-with-annual-total",
+          "kansoku": 173,
+          "kitai": 195,
+          "michi": 22,
+          "gaito": 0,
+          "kijunBi": null,
+          "keikaNissu": null,
+          "genten": "imf-il+world-bank-wdi"
+        },
+        {
+          "dataset": "gaika-junbi",
+          "hyo": "JunbiSaishin",
+          "jiku": "total-reserves-latest",
+          "kansoku": 178,
+          "kitai": 199,
+          "michi": 13,
+          "gaito": 8,
+          "kijunBi": "2026-11-30",
+          "keikaNissu": 17,
+          "genten": "imf-il+world-bank-wdi"
+        },
+        {
+          "dataset": "koshoku",
+          "hyo": "Keireki",
+          "jiku": "fm-cbg-holders-with-career",
+          "kansoku": 6,
+          "kitai": 290,
+          "michi": 284,
+          "gaito": 0,
+          "kijunBi": null,
+          "keikaNissu": null,
+          "genten": "office-own-page"
+        },
+        {
+          "dataset": "koshoku",
+          "hyo": "KoshokuWaku",
+          "jiku": "central-bank-governor",
+          "kansoku": 110,
+          "kitai": 195,
+          "michi": 85,
+          "gaito": 0,
+          "kijunBi": "2026-12-09",
+          "keikaNissu": 8,
+          "genten": "cia-world-leaders+office-own-page+wbg-governors+wbg-governors+cia-world-leaders"
+        },
+        {
+          "dataset": "koshoku",
+          "hyo": "KoshokuWaku",
+          "jiku": "finance-minister",
+          "kansoku": 180,
+          "kitai": 195,
+          "michi": 15,
+          "gaito": 0,
+          "kijunBi": "2026-12-09",
+          "keikaNissu": 8,
+          "genten": "cia-world-leaders+office-own-page+wbg-governors+wbg-governors+cia-world-leaders"
+        }
+      ]
+    },
+    {
+      "name": "gap-register-by-code",
+      "snapshot": "moura",
+      "basisCid": "bafyreifoakbj23cjj3k2f66bhmz6vq5m27sdt45gnbfpjdd3f6jlmklj4m",
+      "rowCount": 27,
+      "ms": 20,
+      "sample": [
+        {
+          "dataset": "ci-registry",
+          "hyo": "KokkaCiRegistry",
+          "kessonCode": "authority-not-identified",
+          "jotai": "open",
+          "n": 12
+        },
+        {
+          "dataset": "ci-registry",
+          "hyo": "KokkaCiRegistry",
+          "kessonCode": "authority-not-named",
+          "jotai": "open",
+          "n": 22
+        },
+        {
+          "dataset": "ci-registry",
+          "hyo": "KokkaCiRegistry",
+          "kessonCode": "blocked-by-host",
+          "jotai": "open",
+          "n": 2
+        },
+        {
+          "dataset": "ci-registry",
+          "hyo": "KokkaCiRegistry",
+          "kessonCode": "not-confirmed-on-official-page",
+          "jotai": "open",
+          "n": 3
+        },
+        {
+          "dataset": "ci-registry",
+          "hyo": "KokkaCiRegistry",
+          "kessonCode": "robots-disallowed",
+          "jotai": "open",
+          "n": 1
+        },
+        {
+          "dataset": "ci-registry",
+          "hyo": "KokkaCiRegistry",
+          "kessonCode": "unreachable",
+          "jotai": "open",
+          "n": 10
+        },
+        {
+          "dataset": "gaika-junbi",
+          "hyo": "JunbiSaishin",
+          "kessonCode": "source-absent",
+          "jotai": "open",
+          "n": 13
+        },
+        {
+          "dataset": "gaika-junbi",
+          "hyo": "JunbiSaishin",
+          "kessonCode": "stale-over-2-years",
+          "jotai": "open",
+          "n": 17
+        }
+      ]
+    },
+    {
+      "name": "gap-closure-attempts",
+      "snapshot": "moura",
+      "basisCid": "bafyreifoakbj23cjj3k2f66bhmz6vq5m27sdt45gnbfpjdd3f6jlmklj4m",
+      "rowCount": 9,
+      "ms": 22,
+      "sample": [
+        {
+          "mokuteki": "fx-rates",
+          "kagi": "cbu",
+          "host": "cbu.uz",
+          "robots": "allowed",
+          "status": 200,
+          "outcome": "reachable"
+        },
+        {
+          "mokuteki": "fx-rates",
+          "kagi": "nbu",
+          "host": "bank.gov.ua",
+          "robots": "allowed",
+          "status": 200,
+          "outcome": "reachable"
+        },
+        {
+          "mokuteki": "office-holders",
+          "kagi": "bis-central-banks",
+          "host": "www.bis.org",
+          "robots": "allowed",
+          "status": 404,
+          "outcome": "http-404"
+        },
+        {
+          "mokuteki": "office-holders",
+          "kagi": "imf-governors",
+          "host": "www.imf.org",
+          "robots": "absent",
+          "status": 200,
+          "outcome": "reachable"
+        },
+        {
+          "mokuteki": "reserves",
+          "kagi": "CU",
+          "host": "www.bc.gob.cu",
+          "robots": "allowed",
+          "status": 200,
+          "outcome": "reachable"
+        },
+        {
+          "mokuteki": "reserves",
+          "kagi": "CU",
+          "host": "www.onei.gob.cu",
+          "robots": "absent",
+          "status": 200,
+          "outcome": "reachable"
+        },
+        {
+          "mokuteki": "reserves",
+          "kagi": "chiiki:bceao",
+          "host": "edenpub.bceao.int",
+          "robots": "allowed",
+          "status": 200,
+          "outcome": "reachable"
+        },
+        {
+          "mokuteki": "reserves",
+          "kagi": "chiiki:bceao",
+          "host": "www.bceao.int",
+          "robots": "allowed",
+          "status": 200,
+          "outcome": "reachable"
+        }
+      ]
+    },
+    {
+      "name": "fx-gaps-closable-by-new-sources",
+      "snapshot": "moura",
+      "basisCid": "bafyreifoakbj23cjj3k2f66bhmz6vq5m27sdt45gnbfpjdd3f6jlmklj4m",
+      "rowCount": 0,
+      "ms": 24,
+      "sample": []
+    },
+    {
+      "name": "coverage-koshoku",
+      "snapshot": "kokka",
+      "basisCid": "bafyreie3yyylm5ra67euvqdjhnrt6pfd7etmbhfbluvbuvgvswltnow23e",
+      "rowCount": 5,
+      "ms": 21,
+      "sample": [
+        {
+          "jiku": "central-bank-governor",
+          "kansoku": 110,
+          "kitai": 195,
+          "michi": 85,
+          "gaito": 0
+        },
+        {
+          "jiku": "finance-minister",
+          "kansoku": 180,
+          "kitai": 195,
+          "michi": 15,
+          "gaito": 0
+        },
+        {
+          "jiku": "foreign-minister",
+          "kansoku": 190,
+          "kitai": 195,
+          "michi": 4,
+          "gaito": 1
+        },
+        {
+          "jiku": "head-of-government",
+          "kansoku": 140,
+          "kitai": 195,
+          "michi": 2,
+          "gaito": 53
+        },
+        {
+          "jiku": "head-of-state",
+          "kansoku": 194,
+          "kitai": 195,
+          "michi": 1,
+          "gaito": 0
+        }
+      ]
+    },
+    {
+      "name": "coverage-gaika-junbi",
+      "snapshot": "kokka",
+      "basisCid": "bafyreie3yyylm5ra67euvqdjhnrt6pfd7etmbhfbluvbuvgvswltnow23e",
+      "rowCount": 4,
+      "ms": 15,
+      "sample": [
+        {
+          "riyu": null,
+          "n": 178
+        },
+        {
+          "riyu": "no-total-reserves-series-published",
+          "n": 3
+        },
+        {
+          "riyu": "not-in-imf-il-or-world-bank",
+          "n": 10
+        },
+        {
+          "riyu": "pooled-at-chiiki:bceao",
+          "n": 8
+        }
+      ]
+    },
+    {
+      "name": "coverage-tsuka-kawase",
+      "snapshot": "kokka",
+      "basisCid": "bafyreie3yyylm5ra67euvqdjhnrt6pfd7etmbhfbluvbuvgvswltnow23e",
+      "rowCount": 9,
+      "ms": 16,
+      "sample": [
+        {
+          "hantei": "ok",
+          "dokuritsuSu": 3,
+          "n": 3
+        },
+        {
+          "hantei": "ok",
+          "dokuritsuSu": 5,
+          "n": 2
+        },
+        {
+          "hantei": "ok",
+          "dokuritsuSu": 6,
+          "n": 6
+        },
+        {
+          "hantei": "ok",
+          "dokuritsuSu": 7,
+          "n": 21
+        },
+        {
+          "hantei": "stale",
+          "dokuritsuSu": 1,
+          "n": 1
+        },
+        {
+          "hantei": "stale",
+          "dokuritsuSu": 2,
+          "n": 1
+        },
+        {
+          "hantei": "too-few",
+          "dokuritsuSu": 0,
+          "n": 78
+        },
+        {
+          "hantei": "too-few",
+          "dokuritsuSu": 1,
+          "n": 28
+        }
+      ]
+    },
+    {
+      "name": "coverage-ci-registry",
+      "snapshot": "ci-registry",
+      "basisCid": "bafyreiala26ayan2nq47jbrfa74qiogarunsu34hzsmbk2s3bnkdpkyfzu",
+      "rowCount": 2,
+      "ms": 2025,
+      "sample": [
+        {
+          "kakuninJotai": "hypothesis",
+          "n": 22,
+          "kikanNull": 6
+        },
+        {
+          "kakuninJotai": "observed",
+          "n": 159,
+          "kikanNull": 16
+        }
+      ]
+    },
+    {
+      "name": "coverage-seisai",
+      "snapshot": "seisai",
+      "basisCid": "bafyreifc2wh2fz7pjx2ndd6x6lhxgkq6ptf7m4esiqruwzfmtp6pkddywi",
+      "rowCount": 3,
+      "ms": 1302,
+      "sample": [
+        {
+          "kakuninOutcome": "reachable",
+          "tachibaKakunin": "unreviewed",
+          "n": 57
+        },
+        {
+          "kakuninOutcome": "redirect",
+          "tachibaKakunin": "unreviewed",
+          "n": 4
+        },
+        {
+          "kakuninOutcome": "unreachable",
+          "tachibaKakunin": "unreviewed",
+          "n": 4
+        }
+      ]
+    },
+    {
+      "name": "coverage-travel",
+      "snapshot": "travel",
+      "basisCid": "bafyreigm2gywk6h5tis262jdf7rcqhn5ynpeib32onjnu4kjquzjxcajtm",
+      "rowCount": 14,
+      "ms": 15,
+      "sample": [
+        {
+          "kurasuId": "HikoukiUnchin",
+          "kensu": 0,
+          "sekaiBosu": null,
+          "mouraRitsu": null,
+          "jotai": "no-open-source",
+          "joryuKijunJikoku": null
+        },
+        {
+          "kurasuId": "Jikokuhyo",
+          "kensu": 0,
+          "sekaiBosu": null,
+          "mouraRitsu": null,
+          "jotai": "no-open-source",
+          "joryuKijunJikoku": null
+        },
+        {
+          "kurasuId": "Kokugaisha",
+          "kensu": 6161,
+          "sekaiBosu": 6161,
+          "mouraRitsu": 10000,
+          "jotai": "collected",
+          "joryuKijunJikoku": null
+        },
+        {
+          "kurasuId": "Koro",
+          "kensu": 67663,
+          "sekaiBosu": 67663,
+          "mouraRitsu": 10000,
+          "jotai": "partial",
+          "joryuKijunJikoku": "2014-06-01T00:00:00.000Z"
+        },
+        {
+          "kurasuId": "Kuko",
+          "kensu": 86551,
+          "sekaiBosu": 86551,
+          "mouraRitsu": 10000,
+          "jotai": "collected",
+          "joryuKijunJikoku": "2026-12-16T02:53:57.000Z"
+        },
+        {
+          "kurasuId": "Kushitsu",
+          "kensu": 0,
+          "sekaiBosu": null,
+          "mouraRitsu": null,
+          "jotai": "no-open-source",
+          "joryuKijunJikoku": null
+        },
+        {
+          "kurasuId": "Kyakushitsu",
+          "kensu": 0,
+          "sekaiBosu": null,
+          "mouraRitsu": null,
+          "jotai": "no-open-source",
+          "joryuKijunJikoku": null
+        },
+        {
+          "kurasuId": "RentacarBurando",
+          "kensu": 53,
+          "sekaiBosu": 53,
+          "mouraRitsu": 10000,
+          "jotai": "collected",
+          "joryuKijunJikoku": "2026-12-09T11:35:25.000Z"
+        }
+      ]
     }
   ],
   "allMatch": true,
@@ -806,6 +1629,7 @@
     "piiBeyondPublicOfficeRecords": false,
     "outreach": false,
     "directRevenue": false,
-    "screenDistribution": "deny-by-default"
+    "screenDistribution": "deny-by-default",
+    "stanceParaphrasesEdited": false
   }
 }
