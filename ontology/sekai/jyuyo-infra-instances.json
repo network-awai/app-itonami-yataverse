@@ -1,0 +1,4893 @@
+{
+ "schema": "yataverse.sekai.kotoba-extract/v1",
+ "source": {
+  "repo": "network-awai/network-awai-apex",
+  "commit": "2a1ac553cf11eb5db0012191b4e9c4d0b7a7e411",
+  "path": "ontology/domains/jyuyo-infra.kotoba",
+  "sha256": "c576463e86453b593376e63d58ad65a72dcfdee0987c6e123d688980387ac866"
+ },
+ "SeisaiKankei": [
+  {
+   "kankei-id": "sk:un-sc>KP:unsc",
+   "hakkosha": "un-sc",
+   "hakkosha-shubetsu": "un-body",
+   "taisho": "KP",
+   "taisho-shubetsu": "state",
+   "sochi": "UN Security Council resolution 1718 sanctions measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "un-mandated",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "UN Charter Chapter VII; resolution 1718",
+   "tachiba": "Measures concerning the nuclear and ballistic missile programmes of the DPRK, as the resolution states",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://main.un.org/securitycouncil/en/sanctions/1718",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:un-sc>IR:unsc",
+   "hakkosha": "un-sc",
+   "hakkosha-shubetsu": "un-body",
+   "taisho": "IR",
+   "taisho-shubetsu": "state",
+   "sochi": "UN Security Council resolution 2231 snapback of earlier measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "un-mandated",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "UN Charter Chapter VII; resolution 2231 (2015) paragraphs 11-12",
+   "tachiba": "Reapplication of earlier resolutions under the resolution 2231 procedure, as the UN page states",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://main.un.org/securitycouncil/en/content/2231/background",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:un-sc>IQ:unsc",
+   "hakkosha": "un-sc",
+   "hakkosha-shubetsu": "un-body",
+   "taisho": "IQ",
+   "taisho-shubetsu": "state",
+   "sochi": "UN Security Council resolution 1518 sanctions measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "un-mandated",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "UN Charter Chapter VII; resolution 1518",
+   "tachiba": "Measures concerning funds of the former Government of Iraq, as the resolution states",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://main.un.org/securitycouncil/en/sanctions/1518",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:un-sc>CD:unsc",
+   "hakkosha": "un-sc",
+   "hakkosha-shubetsu": "un-body",
+   "taisho": "CD",
+   "taisho-shubetsu": "state",
+   "sochi": "UN Security Council resolution 1533 sanctions measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "un-mandated",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "UN Charter Chapter VII; resolution 1533",
+   "tachiba": "Measures concerning armed groups in the Democratic Republic of the Congo, as the resolution states",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://main.un.org/securitycouncil/en/sanctions/1533",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:un-sc>SD:unsc",
+   "hakkosha": "un-sc",
+   "hakkosha-shubetsu": "un-body",
+   "taisho": "SD",
+   "taisho-shubetsu": "state",
+   "sochi": "UN Security Council resolution 1591 sanctions measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "un-mandated",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "UN Charter Chapter VII; resolution 1591",
+   "tachiba": "Measures concerning the conflict in Darfur, as the resolution states",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://main.un.org/securitycouncil/en/sanctions/1591",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:un-sc>LB:unsc",
+   "hakkosha": "un-sc",
+   "hakkosha-shubetsu": "un-body",
+   "taisho": "LB",
+   "taisho-shubetsu": "state",
+   "sochi": "UN Security Council resolution 1636 sanctions measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "un-mandated",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "UN Charter Chapter VII; resolution 1636",
+   "tachiba": "Measures concerning the investigation of the 2005 Beirut bombing, as the resolution states",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://main.un.org/securitycouncil/en/sanctions/1636",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:un-sc>LY:unsc",
+   "hakkosha": "un-sc",
+   "hakkosha-shubetsu": "un-body",
+   "taisho": "LY",
+   "taisho-shubetsu": "state",
+   "sochi": "UN Security Council resolution 1970 sanctions measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "un-mandated",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "UN Charter Chapter VII; resolution 1970",
+   "tachiba": "Measures concerning Libya, as the resolution states",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://main.un.org/securitycouncil/en/sanctions/1970",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:un-sc>AF:unsc",
+   "hakkosha": "un-sc",
+   "hakkosha-shubetsu": "un-body",
+   "taisho": "AF",
+   "taisho-shubetsu": "state",
+   "sochi": "UN Security Council resolution 1988 sanctions measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "un-mandated",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "UN Charter Chapter VII; resolution 1988",
+   "tachiba": "Measures concerning individuals and entities associated with the Taliban, as the resolution states",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://main.un.org/securitycouncil/en/sanctions/1988",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:un-sc>CF:unsc",
+   "hakkosha": "un-sc",
+   "hakkosha-shubetsu": "un-body",
+   "taisho": "CF",
+   "taisho-shubetsu": "state",
+   "sochi": "UN Security Council resolution 2127 sanctions measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "un-mandated",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "UN Charter Chapter VII; resolution 2127",
+   "tachiba": "Measures concerning the Central African Republic, as the resolution states",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://main.un.org/securitycouncil/en/sanctions/2127",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:un-sc>YE:unsc",
+   "hakkosha": "un-sc",
+   "hakkosha-shubetsu": "un-body",
+   "taisho": "YE",
+   "taisho-shubetsu": "state",
+   "sochi": "UN Security Council resolution 2140 sanctions measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "un-mandated",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "UN Charter Chapter VII; resolution 2140",
+   "tachiba": "Measures concerning Yemen, as the resolution states",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://main.un.org/securitycouncil/en/sanctions/2140",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:un-sc>SS:unsc",
+   "hakkosha": "un-sc",
+   "hakkosha-shubetsu": "un-body",
+   "taisho": "SS",
+   "taisho-shubetsu": "state",
+   "sochi": "UN Security Council resolution 2206 sanctions measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "un-mandated",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "UN Charter Chapter VII; resolution 2206",
+   "tachiba": "Measures concerning South Sudan, as the resolution states",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://main.un.org/securitycouncil/en/sanctions/2206",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:un-sc>HT:unsc",
+   "hakkosha": "un-sc",
+   "hakkosha-shubetsu": "un-body",
+   "taisho": "HT",
+   "taisho-shubetsu": "state",
+   "sochi": "UN Security Council resolution 2653 sanctions measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "un-mandated",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "UN Charter Chapter VII; resolution 2653",
+   "tachiba": "Measures concerning Haiti, as the resolution states",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://main.un.org/securitycouncil/en/sanctions/2653",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:un-sc>SO:unsc",
+   "hakkosha": "un-sc",
+   "hakkosha-shubetsu": "un-body",
+   "taisho": "SO",
+   "taisho-shubetsu": "state",
+   "sochi": "UN Security Council resolution 2713 sanctions measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "un-mandated",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "UN Charter Chapter VII; resolution 2713",
+   "tachiba": "Measures concerning Al-Shabaab, as the resolution states",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://main.un.org/securitycouncil/en/sanctions/2713",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>KP:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "KP",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2016/849/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2016/849/CFSP",
+   "tachiba": "Restrictive measures against the DPRK, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2016/849/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>IR:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "IR",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2010/413/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2010/413/CFSP",
+   "tachiba": "Restrictive measures against Iran, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2010/413/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>RU:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "RU",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2014/512/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2014/512/CFSP",
+   "tachiba": "Restrictive measures in view of Russia's actions destabilising the situation in Ukraine, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2014/512/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>BY:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "BY",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2012/642/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2012/642/CFSP",
+   "tachiba": "Restrictive measures in view of the situation in Belarus, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2012/642/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>SY:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "SY",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2013/255/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2013/255/CFSP",
+   "tachiba": "Restrictive measures in view of the situation in Syria, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2013/255/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>VE:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "VE",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2017/2074/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2017/2074/CFSP",
+   "tachiba": "Restrictive measures in view of the situation in Venezuela, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2017/2074/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>MM:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "MM",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2013/184/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2013/184/CFSP",
+   "tachiba": "Restrictive measures in view of the situation in Myanmar/Burma, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2013/184/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>LY:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "LY",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2015/1333/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2015/1333/CFSP",
+   "tachiba": "Restrictive measures in view of the situation in Libya, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2015/1333/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>SD:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "SD",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2014/450/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2014/450/CFSP",
+   "tachiba": "Restrictive measures in view of the situation in Sudan, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2014/450/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>SS:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "SS",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2015/740/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2015/740/CFSP",
+   "tachiba": "Restrictive measures in view of the situation in South Sudan, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2015/740/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>YE:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "YE",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2014/932/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2014/932/CFSP",
+   "tachiba": "Restrictive measures in view of the situation in Yemen, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2014/932/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>CF:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "CF",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2013/798/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2013/798/CFSP",
+   "tachiba": "Restrictive measures against the Central African Republic, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2013/798/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>CD:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "CD",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2010/788/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2010/788/CFSP",
+   "tachiba": "Restrictive measures against the Democratic Republic of the Congo, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2010/788/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>ML:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "ML",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2017/1775/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2017/1775/CFSP",
+   "tachiba": "Restrictive measures in view of the situation in Mali, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2017/1775/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>IQ:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "IQ",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2003/495/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2003/495/CFSP",
+   "tachiba": "Restrictive measures concerning Iraq, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2003/495/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>LB:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "LB",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2021/1277/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2021/1277/CFSP",
+   "tachiba": "Restrictive measures in view of the situation in Lebanon, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2021/1277/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>HT:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "HT",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2022/2319/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2022/2319/CFSP",
+   "tachiba": "Restrictive measures in view of the situation in Haiti, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2022/2319/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>NI:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "NI",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2019/1720/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2019/1720/CFSP",
+   "tachiba": "Restrictive measures in view of the situation in Nicaragua, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2019/1720/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>SO:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "SO",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2010/231/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2010/231/CFSP",
+   "tachiba": "Restrictive measures against Somalia, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2010/231/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:eu>AF:cfsp",
+   "hakkosha": "eu",
+   "hakkosha-shubetsu": "regional-body",
+   "taisho": "AF",
+   "taisho-shubetsu": "state",
+   "sochi": "Council Decision 2011/486/CFSP restrictive measures",
+   "sochi-shubetsu": "measure",
+   "kitei": "regional",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "Treaty on European Union Article 29; Council Decision 2011/486/CFSP",
+   "tachiba": "Restrictive measures against individuals, groups, undertakings and entities in view of the situation in Afghanistan, as the decision is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://eur-lex.europa.eu/eli/dec/2011/486/oj",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>IR:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "IR",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC Iran Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "state-wide",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "Iran Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/iran-sanctions",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>KP:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "KP",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC North Korea Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "state-wide",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "North Korea Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/north-korea-sanctions",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>CU:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "CU",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC Cuba Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "state-wide",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "Cuba Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/cuba-sanctions",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>RU:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "RU",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC Russian Harmful Foreign Activities Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "Russian Harmful Foreign Activities Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/russian-harmful-foreign-activities-sanctions",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>SY:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "SY",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC Syria-Related Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "Syria-Related Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/syria-related-sanctions",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>BY:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "BY",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC Belarus Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "Belarus Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/belarus-sanctions",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>VE:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "VE",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC Venezuela-Related Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "Venezuela-Related Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/venezuela-related-sanctions",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>MM:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "MM",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC Burma-Related Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "Burma-Related Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/burma",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>CN:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "CN",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC Chinese Military Companies Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "Chinese Military Companies Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/chinese-military-companies-sanctions",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>SD:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "SD",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC Sudan and Darfur Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "Sudan and Darfur Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/sudan-and-darfur-sanctions",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>SS:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "SS",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC South Sudan-Related Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "South Sudan-Related Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/south-sudan-related-sanctions",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>LY:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "LY",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC Libya Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "Libya Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/libya-sanctions",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>SO:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "SO",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC Somalia Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "Somalia Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/somalia-sanctions",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>YE:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "YE",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC Yemen-Related Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "Yemen-Related Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/yemen-related-sanctions",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>CF:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "CF",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC Central African Republic Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "Central African Republic Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/central-african-republic-sanctions",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>CD:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "CD",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC Democratic Republic of the Congo-Related Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "Democratic Republic of the Congo-Related Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/democratic-republic-of-the-congo-related-sanctions",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>ML:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "ML",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC Mali-Related Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "Mali-Related Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/mali-related-sanctions",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>IQ:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "IQ",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC Iraq-Related Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "Iraq-Related Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/iraq-related-sanctions",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>LB:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "LB",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC Lebanon-Related Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "Lebanon-Related Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/lebanon-related-sanctions",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:US>NI:ofac",
+   "hakkosha": "US",
+   "hakkosha-shubetsu": "state",
+   "taisho": "NI",
+   "taisho-shubetsu": "state",
+   "sochi": "US Treasury OFAC Nicaragua-Related Sanctions",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "US executive orders under IEEPA and related statutes, as listed by OFAC",
+   "tachiba": "Nicaragua-Related Sanctions, as the OFAC programme is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://ofac.treasury.gov/sanctions-programs-and-country-information/nicaragua-related-sanctions",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:GB>RU:fcdo",
+   "hakkosha": "GB",
+   "hakkosha-shubetsu": "state",
+   "taisho": "RU",
+   "taisho-shubetsu": "state",
+   "sochi": "UK sanctions relating to Russia",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "Sanctions and Anti-Money Laundering Act 2018; Russia (Sanctions) (EU Exit) Regulations 2019",
+   "tachiba": "UK sanctions relating to Russia, as the collection is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://www.gov.uk/government/collections/uk-sanctions-on-russia",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:GB>SY:fcdo",
+   "hakkosha": "GB",
+   "hakkosha-shubetsu": "state",
+   "taisho": "SY",
+   "taisho-shubetsu": "state",
+   "sochi": "UK sanctions relating to Syria",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "Sanctions and Anti-Money Laundering Act 2018; Syria (Sanctions) (EU Exit) Regulations 2019",
+   "tachiba": "UK sanctions relating to Syria, as the collection is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://www.gov.uk/government/collections/uk-sanctions-on-syria",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:JP>KP:mof",
+   "hakkosha": "JP",
+   "hakkosha-shubetsu": "state",
+   "taisho": "KP",
+   "taisho-shubetsu": "state",
+   "sochi": "Japan Ministry of Finance economic sanctions measures (北朝鮮関連)",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "state-wide",
+   "han-i-bunya": [],
+   "hokyo": "Foreign Exchange and Foreign Trade Act (外国為替及び外国貿易法)",
+   "tachiba": "Economic sanctions measures (北朝鮮関連), as the Ministry of Finance list is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://www.mof.go.jp/policy/international_policy/gaitame_kawase/gaitame/economic_sanctions/list.html",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:JP>RU:mof",
+   "hakkosha": "JP",
+   "hakkosha-shubetsu": "state",
+   "taisho": "RU",
+   "taisho-shubetsu": "state",
+   "sochi": "Japan Ministry of Finance economic sanctions measures (ロシア関連)",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "sectoral",
+   "han-i-bunya": [],
+   "hokyo": "Foreign Exchange and Foreign Trade Act (外国為替及び外国貿易法)",
+   "tachiba": "Economic sanctions measures (ロシア関連), as the Ministry of Finance list is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://www.mof.go.jp/policy/international_policy/gaitame_kawase/gaitame/economic_sanctions/list.html",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:JP>IR:mof",
+   "hakkosha": "JP",
+   "hakkosha-shubetsu": "state",
+   "taisho": "IR",
+   "taisho-shubetsu": "state",
+   "sochi": "Japan Ministry of Finance economic sanctions measures (イラン関連)",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "Foreign Exchange and Foreign Trade Act (外国為替及び外国貿易法)",
+   "tachiba": "Economic sanctions measures (イラン関連), as the Ministry of Finance list is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://www.mof.go.jp/policy/international_policy/gaitame_kawase/gaitame/economic_sanctions/list.html",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:JP>BY:mof",
+   "hakkosha": "JP",
+   "hakkosha-shubetsu": "state",
+   "taisho": "BY",
+   "taisho-shubetsu": "state",
+   "sochi": "Japan Ministry of Finance economic sanctions measures (ベラルーシ関連)",
+   "sochi-shubetsu": "measure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "Foreign Exchange and Foreign Trade Act (外国為替及び外国貿易法)",
+   "tachiba": "Economic sanctions measures (ベラルーシ関連), as the Ministry of Finance list is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://www.mof.go.jp/policy/international_policy/gaitame_kawase/gaitame/economic_sanctions/list.html",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:RU>US:decree-560",
+   "hakkosha": "RU",
+   "hakkosha-shubetsu": "state",
+   "taisho": "US",
+   "taisho-shubetsu": "state",
+   "sochi": "Presidential Decree No. 560 (2014) special economic measures",
+   "sochi-shubetsu": "countermeasure",
+   "kitei": "unilateral",
+   "han-i": "sectoral",
+   "han-i-bunya": [
+    "shokuryo"
+   ],
+   "hokyo": "Federal Law No. 281-FZ on special economic measures; Presidential Decree No. 560 of 2014-08-06",
+   "tachiba": "Special economic measures to ensure the security of the Russian Federation, as the decree is titled; it names states that imposed measures on Russia",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://kremlin.ru/acts/bank/38809",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:RU>eu:decree-560",
+   "hakkosha": "RU",
+   "hakkosha-shubetsu": "state",
+   "taisho": "eu",
+   "taisho-shubetsu": "regional-body",
+   "sochi": "Presidential Decree No. 560 (2014) special economic measures",
+   "sochi-shubetsu": "countermeasure",
+   "kitei": "unilateral",
+   "han-i": "sectoral",
+   "han-i-bunya": [
+    "shokuryo"
+   ],
+   "hokyo": "Federal Law No. 281-FZ on special economic measures; Presidential Decree No. 560 of 2014-08-06",
+   "tachiba": "Special economic measures to ensure the security of the Russian Federation, as the decree is titled; it names states that imposed measures on Russia",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://kremlin.ru/acts/bank/38809",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:RU>GB:decree-560",
+   "hakkosha": "RU",
+   "hakkosha-shubetsu": "state",
+   "taisho": "GB",
+   "taisho-shubetsu": "state",
+   "sochi": "Presidential Decree No. 560 (2014) special economic measures",
+   "sochi-shubetsu": "countermeasure",
+   "kitei": "unilateral",
+   "han-i": "sectoral",
+   "han-i-bunya": [
+    "shokuryo"
+   ],
+   "hokyo": "Federal Law No. 281-FZ on special economic measures; Presidential Decree No. 560 of 2014-08-06",
+   "tachiba": "Special economic measures to ensure the security of the Russian Federation, as the decree is titled; it names states that imposed measures on Russia",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://kremlin.ru/acts/bank/38809",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:CN>US:fzcqdcs",
+   "hakkosha": "CN",
+   "hakkosha-shubetsu": "state",
+   "taisho": "US",
+   "taisho-shubetsu": "state",
+   "sochi": "Countermeasures under the Anti-Foreign Sanctions Law (反外国制裁法)",
+   "sochi-shubetsu": "countermeasure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "Anti-Foreign Sanctions Law of the People's Republic of China (2021)",
+   "tachiba": "Countermeasure decisions published by the Ministry of Foreign Affairs (反制裁措施), as the list is titled",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://www.mfa.gov.cn/web/wjb_673085/zfxxgk_674865/gknrlb/fzcqdcs/",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:IR>US:mfa",
+   "hakkosha": "IR",
+   "hakkosha-shubetsu": "state",
+   "taisho": "US",
+   "taisho-shubetsu": "state",
+   "sochi": "Ministry of Foreign Affairs sanctions on US persons and entities",
+   "sochi-shubetsu": "countermeasure",
+   "kitei": "unilateral",
+   "han-i": "list-based",
+   "han-i-bunya": [],
+   "hokyo": "Act on Countering Human Rights Violations and Adventurous and Terrorist Actions of the United States in the Region (2017)",
+   "tachiba": "Sanctions on US persons and entities announced by the Ministry of Foreign Affairs, as the ministry states",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://en.mfa.ir/",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  },
+  {
+   "kankei-id": "sk:CU>US:minrex",
+   "hakkosha": "CU",
+   "hakkosha-shubetsu": "state",
+   "taisho": "US",
+   "taisho-shubetsu": "state",
+   "sochi": "Statement of position on the US embargo",
+   "sochi-shubetsu": "stance-statement",
+   "kitei": "unilateral",
+   "han-i": "statement",
+   "han-i-bunya": [],
+   "hokyo": "Ministry of Foreign Affairs of Cuba public statements",
+   "tachiba": "Position of the Government of Cuba on the US economic, commercial and financial embargo, as the ministry states",
+   "tachiba-gen": "issuer-official-title",
+   "tachiba-kakunin": "unreviewed",
+   "shushu-url": "https://cubaminrex.cu/es",
+   "koryoku": "in-force-per-source",
+   "dokuritsu-sengen-id": "dokuritsu:operator"
+  }
+ ],
+ "KokkaCiRegistry": [
+  {
+   "registry-id": "ci:JP",
+   "kokka-id": "JP",
+   "wave": 1,
+   "ci-shiyosho-id": "jp-cip-action-plan",
+   "bunya-su": 15,
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "内閣官房国家サイバー統括室",
+    "経済産業省",
+    "総務省",
+    "金融庁",
+    "国土交通省",
+    "厚生労働省"
+   ],
+   "kankatsu-url": "https://www.cyber.go.jp/",
+   "csirt": "JPCERT/CC",
+   "chotatsu-url": "https://www.p-portal.go.jp/",
+   "hyojun-kikan": "JISC 日本産業標準調査会",
+   "hyojun-url": "https://www.jisc.go.jp/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:US",
+   "kokka-id": "US",
+   "wave": 1,
+   "ci-shiyosho-id": "cisa-sectors",
+   "bunya-su": 16,
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "CISA",
+    "Department of Energy",
+    "EPA",
+    "Department of the Treasury",
+    "FCC",
+    "FERC"
+   ],
+   "kankatsu-url": "https://www.cisa.gov/",
+   "csirt": "CISA",
+   "chotatsu-url": "https://sam.gov/",
+   "hyojun-kikan": "ANSI",
+   "hyojun-url": "https://www.ansi.org/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:GB",
+   "kokka-id": "GB",
+   "wave": 1,
+   "ci-shiyosho-id": "gb-npsa-cni",
+   "bunya-su": 13,
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "NPSA",
+    "NCSC",
+    "Ofgem",
+    "Ofwat",
+    "Ofcom"
+   ],
+   "kankatsu-url": "https://www.npsa.gov.uk/",
+   "csirt": "NCSC",
+   "chotatsu-url": "https://www.find-tender.service.gov.uk/",
+   "hyojun-kikan": "BSI",
+   "hyojun-url": "https://www.bsigroup.com/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:DE",
+   "kokka-id": "DE",
+   "wave": 1,
+   "ci-shiyosho-id": "de-bsi-kritisv",
+   "bunya-su": 8,
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "BSI",
+    "BBK",
+    "Bundesnetzagentur"
+   ],
+   "kankatsu-url": "https://www.bsi.bund.de/",
+   "csirt": "CERT-Bund",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "DIN",
+   "hyojun-url": "https://www.din.de/de",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:FR",
+   "kokka-id": "FR",
+   "wave": 1,
+   "ci-shiyosho-id": "fr-saiv",
+   "bunya-su": 12,
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "SGDSN",
+    "ANSSI"
+   ],
+   "kankatsu-url": "https://cyber.gouv.fr/",
+   "csirt": "CERT-FR",
+   "chotatsu-url": "https://www.boamp.fr/",
+   "hyojun-kikan": "AFNOR",
+   "hyojun-url": "https://www.afnor.org/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:IT",
+   "kokka-id": "IT",
+   "wave": 1,
+   "ci-shiyosho-id": "it-psnc",
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "Agenzia per la Cybersicurezza Nazionale"
+   ],
+   "kankatsu-url": "https://www.acn.gov.it/portale/home",
+   "csirt": "CSIRT Italia",
+   "chotatsu-url": "https://www.acquistinretepa.it/",
+   "hyojun-kikan": "UNI",
+   "hyojun-url": "https://www.uni.com/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:CA",
+   "kokka-id": "CA",
+   "wave": 1,
+   "ci-shiyosho-id": "ca-ci-strategy",
+   "bunya-su": 10,
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "Public Safety Canada",
+    "Canadian Centre for Cyber Security"
+   ],
+   "kankatsu-url": "https://www.publicsafety.gc.ca/",
+   "csirt": "Canadian Centre for Cyber Security",
+   "chotatsu-url": "https://canadabuys.canada.ca/",
+   "hyojun-kikan": "Standards Council of Canada",
+   "hyojun-url": "https://scc-ccn.ca/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:AR",
+   "kokka-id": "AR",
+   "wave": 2,
+   "kankatsu-kikan": [
+    "Dirección Nacional de Ciberseguridad"
+   ],
+   "csirt": "CERT.ar",
+   "chotatsu-url": "https://comprar.gob.ar/",
+   "hyojun-kikan": "IRAM",
+   "hyojun-url": "https://www.iram.org.ar/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:AU",
+   "kokka-id": "AU",
+   "wave": 2,
+   "ci-shiyosho-id": "au-soci-act",
+   "bunya-su": 11,
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "Cyber and Infrastructure Security Centre",
+    "Australian Signals Directorate"
+   ],
+   "kankatsu-url": "https://www.cisc.gov.au/",
+   "csirt": "ASD's ACSC",
+   "chotatsu-url": "https://www.tenders.gov.au/",
+   "hyojun-kikan": "Standards Australia",
+   "hyojun-url": "https://www.standards.org.au/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:BR",
+   "kokka-id": "BR",
+   "wave": 2,
+   "ci-shiyosho-id": "br-decreto-9573",
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "Gabinete de Segurança Institucional da Presidência da República"
+   ],
+   "kankatsu-url": "https://www.gov.br/gsi/pt-br",
+   "csirt": "CTIR Gov",
+   "chotatsu-url": "https://www.gov.br/pncp/",
+   "hyojun-kikan": "ABNT",
+   "hyojun-url": "https://abnt.org.br/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:CN",
+   "kokka-id": "CN",
+   "wave": 2,
+   "ci-shiyosho-id": "cn-cii-regulation",
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "国家互联网信息办公室",
+    "公安部"
+   ],
+   "kankatsu-url": "https://www.cac.gov.cn/",
+   "csirt": "CNCERT/CC",
+   "chotatsu-url": "https://www.ccgp.gov.cn/",
+   "hyojun-kikan": "国家标准化管理委员会",
+   "hyojun-url": "https://www.sac.gov.cn/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:ID",
+   "kokka-id": "ID",
+   "wave": 2,
+   "kankatsu-kikan": [
+    "Badan Siber dan Sandi Negara"
+   ],
+   "kankatsu-url": "https://www.bssn.go.id/",
+   "csirt": "Gov-CSIRT Indonesia",
+   "chotatsu-url": "https://www.lkpp.go.id/",
+   "hyojun-kikan": "Badan Standardisasi Nasional",
+   "hyojun-url": "https://bsn.go.id/",
+   "kokusai-shudan": [
+    "chiiki:asean",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:IN",
+   "kokka-id": "IN",
+   "wave": 2,
+   "ci-shiyosho-id": "in-nciipc",
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "NCIIPC",
+    "CERT-In"
+   ],
+   "kankatsu-url": "https://nciipc.gov.in/",
+   "csirt": "CERT-In",
+   "chotatsu-url": "https://eprocure.gov.in/",
+   "hyojun-kikan": "Bureau of Indian Standards",
+   "hyojun-url": "https://www.bis.gov.in/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:KR",
+   "kokka-id": "KR",
+   "wave": 2,
+   "ci-shiyosho-id": "kr-ciip-act",
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "과학기술정보통신부",
+    "한국인터넷진흥원"
+   ],
+   "kankatsu-url": "https://www.kisa.or.kr/",
+   "csirt": "KrCERT/CC",
+   "chotatsu-url": "https://www.g2b.go.kr/",
+   "hyojun-kikan": "국가기술표준원",
+   "hyojun-url": "https://www.kats.go.kr/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:MX",
+   "kokka-id": "MX",
+   "wave": 2,
+   "kankatsu-kikan": [
+    "Guardia Nacional (CERT-MX)"
+   ],
+   "kankatsu-url": "https://www.gob.mx/gncertmx",
+   "csirt": "CERT-MX",
+   "chotatsu-url": "https://comprasmx.buengobierno.gob.mx/",
+   "hyojun-kikan": "Secretaría de Economía, Dirección General de Normas",
+   "hyojun-url": "https://www.gob.mx/se",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:RU",
+   "kokka-id": "RU",
+   "wave": 2,
+   "kankatsu-kikan": [
+    "ФСТЭК России",
+    "ФСБ России (НКЦКИ)"
+   ],
+   "kankatsu-url": "https://fstec.ru/",
+   "csirt": "НКЦКИ",
+   "chotatsu-url": "https://zakupki.gov.ru/",
+   "hyojun-kikan": "Росстандарт",
+   "hyojun-url": "https://www.rst.gov.ru/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:SA",
+   "kokka-id": "SA",
+   "wave": 2,
+   "kankatsu-kikan": [
+    "National Cybersecurity Authority"
+   ],
+   "kankatsu-url": "https://nca.gov.sa/",
+   "csirt": "Saudi CERT",
+   "chotatsu-url": "https://etimad.sa/",
+   "hyojun-kikan": "Saudi Standards, Metrology and Quality Organization",
+   "hyojun-url": "https://www.saso.gov.sa/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:TR",
+   "kokka-id": "TR",
+   "wave": 2,
+   "kankatsu-kikan": [
+    "Ulusal Siber Olaylara Müdahale Merkezi (USOM)"
+   ],
+   "kankatsu-url": "https://www.usom.gov.tr/",
+   "csirt": "USOM",
+   "chotatsu-url": "https://ekap.kik.gov.tr/",
+   "hyojun-kikan": "Türk Standardları Enstitüsü",
+   "hyojun-url": "https://www.tse.org.tr/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:ZA",
+   "kokka-id": "ZA",
+   "wave": 2,
+   "ci-shiyosho-id": "za-cip-act",
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "South African Police Service (Critical Infrastructure Council)"
+   ],
+   "kankatsu-url": "https://www.saps.gov.za/",
+   "chotatsu-url": "https://www.etenders.gov.za/",
+   "hyojun-kikan": "South African Bureau of Standards",
+   "hyojun-url": "https://www.sabs.co.za/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:SG",
+   "kokka-id": "SG",
+   "wave": 2,
+   "ci-shiyosho-id": "sg-cybersecurity-act",
+   "bunya-su": 11,
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "Cyber Security Agency of Singapore"
+   ],
+   "kankatsu-url": "https://www.csa.gov.sg/",
+   "csirt": "SingCERT",
+   "chotatsu-url": "https://www.gebiz.gov.sg/",
+   "hyojun-kikan": "Singapore Standards Council (Enterprise Singapore)",
+   "hyojun-url": "https://www.enterprisesg.gov.sg/",
+   "kokusai-shudan": [
+    "chiiki:asean",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:PA",
+   "kokka-id": "PA",
+   "wave": 2,
+   "kankatsu-kikan": [
+    "Autoridad Marítima de Panamá"
+   ],
+   "kankatsu-url": "https://www.amp.gob.pa/",
+   "chotatsu-url": "https://www.panamacompra.gob.pa/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:LR",
+   "kokka-id": "LR",
+   "wave": 2,
+   "kankatsu-kikan": [
+    "Liberia Maritime Authority"
+   ],
+   "kankatsu-url": "https://www.liberiamaritime.org/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:MH",
+   "kokka-id": "MH",
+   "wave": 2,
+   "kankatsu-kikan": [
+    "Republic of the Marshall Islands Maritime Administrator"
+   ],
+   "kankatsu-url": "https://www.register-iri.com/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:GR",
+   "kokka-id": "GR",
+   "wave": 2,
+   "ci-shiyosho-id": "eu-nis2",
+   "bunya-gen": "regional-instrument",
+   "kankatsu-kikan": [
+    "Εθνική Αρχή Κυβερνοασφάλειας"
+   ],
+   "kankatsu-url": "https://cyber.gov.gr/",
+   "chotatsu-url": "https://www.eprocurement.gov.gr/",
+   "hyojun-kikan": "ΕΛΟΤ",
+   "hyojun-url": "https://elot.gr/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:NO",
+   "kokka-id": "NO",
+   "wave": 2,
+   "kankatsu-kikan": [
+    "Nasjonal sikkerhetsmyndighet (NSM)",
+    "Direktoratet for samfunnssikkerhet og beredskap (DSB)"
+   ],
+   "kankatsu-url": "https://nsm.no/",
+   "csirt": "NSM NorCERT",
+   "chotatsu-url": "https://www.doffin.no/",
+   "hyojun-kikan": "Standard Norge",
+   "hyojun-url": "https://standard.no/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:AT",
+   "kokka-id": "AT",
+   "wave": 3,
+   "ci-shiyosho-id": "eu-nis2",
+   "bunya-gen": "regional-instrument",
+   "kankatsu-kikan": [
+    "CERT.at"
+   ],
+   "kankatsu-url": "https://www.cert.at/",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "Austrian Standards International",
+   "hyojun-url": "https://www.austrian-standards.at/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:BE",
+   "kokka-id": "BE",
+   "wave": 3,
+   "ci-shiyosho-id": "be-nis2-law-2024",
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "Centre for Cybersecurity Belgium"
+   ],
+   "kankatsu-url": "https://ccb.belgium.be/",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "NBN",
+   "hyojun-url": "https://www.nbn.be/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:BG",
+   "kokka-id": "BG",
+   "wave": 3,
+   "ci-shiyosho-id": "eu-nis2",
+   "bunya-gen": "regional-instrument",
+   "kankatsu-kikan": [
+    "CERT Bulgaria"
+   ],
+   "kankatsu-url": "https://www.govcert.bg/",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "Български институт за стандартизация",
+   "hyojun-url": "https://www.bds-bg.org/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:HR",
+   "kokka-id": "HR",
+   "wave": 3,
+   "ci-shiyosho-id": "hr-zks-2024",
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "Nacionalni CERT"
+   ],
+   "kankatsu-url": "https://cert.hr/",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "Hrvatski zavod za norme",
+   "hyojun-url": "https://www.hzn.hr/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:CY",
+   "kokka-id": "CY",
+   "wave": 3,
+   "ci-shiyosho-id": "eu-nis2",
+   "bunya-gen": "regional-instrument",
+   "kankatsu-kikan": [
+    "National CSIRT-CY"
+   ],
+   "kankatsu-url": "https://csirt.cy/",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "Cyprus Organisation for Standardisation",
+   "hyojun-url": "https://www.cys.org.cy/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:CZ",
+   "kokka-id": "CZ",
+   "wave": 3,
+   "ci-shiyosho-id": "cz-zkb-2025",
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "Národní úřad pro kybernetickou a informační bezpečnost"
+   ],
+   "kankatsu-url": "https://nukib.gov.cz/cs/",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "Úřad pro technickou normalizaci, metrologii a státní zkušebnictví",
+   "hyojun-url": "https://unmz.gov.cz/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:DK",
+   "kokka-id": "DK",
+   "wave": 3,
+   "ci-shiyosho-id": "dk-nis2-loven-2025",
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "Styrelsen for Samfundssikkerhed"
+   ],
+   "kankatsu-url": "https://samsik.dk/",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "Dansk Standard",
+   "hyojun-url": "https://www.ds.dk/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:EE",
+   "kokka-id": "EE",
+   "wave": 3,
+   "ci-shiyosho-id": "ee-kuts",
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "Riigi Infosüsteemi Amet"
+   ],
+   "kankatsu-url": "https://www.ria.ee/",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "Eesti Standardimis- ja Akrediteerimiskeskus",
+   "hyojun-url": "https://www.evs.ee/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:FI",
+   "kokka-id": "FI",
+   "wave": 3,
+   "ci-shiyosho-id": "fi-kyberturvallisuuslaki-2025",
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "Kyberturvallisuuskeskus (Traficom)"
+   ],
+   "kankatsu-url": "https://www.kyberturvallisuuskeskus.fi/",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "Suomen Standardisoimisliitto SFS",
+   "hyojun-url": "https://sfs.fi/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:HU",
+   "kokka-id": "HU",
+   "wave": 3,
+   "ci-shiyosho-id": "eu-nis2",
+   "bunya-gen": "regional-instrument",
+   "kankatsu-kikan": [
+    "Nemzeti Kibervédelmi Intézet"
+   ],
+   "kankatsu-url": "https://nki.gov.hu/",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "Magyar Szabványügyi Testület",
+   "hyojun-url": "https://www.mszt.hu/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:IE",
+   "kokka-id": "IE",
+   "wave": 3,
+   "ci-shiyosho-id": "eu-nis2",
+   "bunya-gen": "regional-instrument",
+   "kankatsu-kikan": [
+    "National Cyber Security Centre"
+   ],
+   "kankatsu-url": "https://www.ncsc.gov.ie/",
+   "chotatsu-url": "https://www.etenders.gov.ie/",
+   "hyojun-kikan": "National Standards Authority of Ireland",
+   "hyojun-url": "https://www.nsai.ie/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:LV",
+   "kokka-id": "LV",
+   "wave": 3,
+   "ci-shiyosho-id": "lv-nkl-2024",
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "CERT.LV"
+   ],
+   "kankatsu-url": "https://cert.lv/",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "Latvijas standarts",
+   "hyojun-url": "https://www.lvs.lv/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:LT",
+   "kokka-id": "LT",
+   "wave": 3,
+   "ci-shiyosho-id": "eu-nis2",
+   "bunya-gen": "regional-instrument",
+   "kankatsu-kikan": [
+    "Nacionalinis kibernetinio saugumo centras"
+   ],
+   "kankatsu-url": "https://www.nksc.lt/",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "Lietuvos standartizacijos departamentas",
+   "hyojun-url": "https://www.lsd.lt/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:LU",
+   "kokka-id": "LU",
+   "wave": 3,
+   "ci-shiyosho-id": "eu-nis2",
+   "bunya-gen": "regional-instrument",
+   "kankatsu-kikan": [
+    "GOVCERT.LU"
+   ],
+   "kankatsu-url": "https://govcert.lu/",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "ILNAS",
+   "hyojun-url": "https://portail-qualite.public.lu/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:MT",
+   "kokka-id": "MT",
+   "wave": 3,
+   "ci-shiyosho-id": "eu-nis2",
+   "bunya-gen": "regional-instrument",
+   "kankatsu-kikan": [
+    "CSIRTMalta"
+   ],
+   "kankatsu-url": "https://csirtmalta.gov.mt/",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "Malta Competition and Consumer Affairs Authority",
+   "hyojun-url": "https://mccaa.org.mt/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:NL",
+   "kokka-id": "NL",
+   "wave": 3,
+   "ci-shiyosho-id": "eu-nis2",
+   "bunya-gen": "regional-instrument",
+   "kankatsu-kikan": [
+    "Nationaal Cyber Security Centrum"
+   ],
+   "kankatsu-url": "https://www.ncsc.nl/",
+   "chotatsu-url": "https://www.tenderned.nl/",
+   "hyojun-kikan": "NEN",
+   "hyojun-url": "https://www.nen.nl/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:PL",
+   "kokka-id": "PL",
+   "wave": 3,
+   "ci-shiyosho-id": "pl-uksc",
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "CERT Polska"
+   ],
+   "kankatsu-url": "https://cert.pl/",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "Polski Komitet Normalizacyjny",
+   "hyojun-url": "https://www.pkn.pl/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:PT",
+   "kokka-id": "PT",
+   "wave": 3,
+   "ci-shiyosho-id": "pt-dl-125-2025",
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "Centro Nacional de Cibersegurança"
+   ],
+   "kankatsu-url": "https://www.cncs.gov.pt/",
+   "chotatsu-url": "https://www.base.gov.pt/",
+   "hyojun-kikan": "Instituto Português da Qualidade",
+   "hyojun-url": "https://www.ipq.pt/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:RO",
+   "kokka-id": "RO",
+   "wave": 3,
+   "ci-shiyosho-id": "ro-oug-155-2024",
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "Directoratul Național de Securitate Cibernetică"
+   ],
+   "kankatsu-url": "https://www.dnsc.ro/",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "Asociația de Standardizare din România",
+   "hyojun-url": "https://www.asro.ro/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:SK",
+   "kokka-id": "SK",
+   "wave": 3,
+   "ci-shiyosho-id": "eu-nis2",
+   "bunya-gen": "regional-instrument",
+   "kankatsu-kikan": [
+    "SK-CERT (Národný bezpečnostný úrad)"
+   ],
+   "kankatsu-url": "https://www.sk-cert.sk/",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "Úrad pre normalizáciu, metrológiu a skúšobníctvo SR",
+   "hyojun-url": "https://www.normoff.gov.sk/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:SI",
+   "kokka-id": "SI",
+   "wave": 3,
+   "ci-shiyosho-id": "si-zinfv-1",
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "SI-CERT"
+   ],
+   "kankatsu-url": "https://www.cert.si/",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "Slovenski inštitut za standardizacijo",
+   "hyojun-url": "https://www.sist.si/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:ES",
+   "kokka-id": "ES",
+   "wave": 3,
+   "ci-shiyosho-id": "es-ley-8-2011",
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "INCIBE"
+   ],
+   "kankatsu-url": "https://www.incibe.es/",
+   "chotatsu-url": "https://contrataciondelestado.es/",
+   "hyojun-kikan": "UNE",
+   "hyojun-url": "https://www.une.org/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:SE",
+   "kokka-id": "SE",
+   "wave": 3,
+   "ci-shiyosho-id": "se-cybersakerhetslag-2025",
+   "bunya-gen": "national",
+   "kankatsu-kikan": [
+    "Myndigheten för civilt försvar"
+   ],
+   "kankatsu-url": "https://www.mcf.se/",
+   "chotatsu-url": "https://ted.europa.eu/",
+   "hyojun-kikan": "Svenska institutet för standarder",
+   "hyojun-url": "https://www.sis.se/",
+   "kokusai-shudan": [
+    "chiiki:eu",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:KH",
+   "kokka-id": "KH",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "Ministry of Post and Telecommunications"
+   ],
+   "kankatsu-url": "https://mptc.gov.kh/",
+   "hyojun-kikan": "Institute of Standards of Cambodia",
+   "hyojun-url": "https://www.isc.gov.kh/",
+   "kokusai-shudan": [
+    "chiiki:asean",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:LA",
+   "kokka-id": "LA",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "Lao Computer Emergency Response Team"
+   ],
+   "kankatsu-url": "https://www.laocert.gov.la/",
+   "kokusai-shudan": [
+    "chiiki:asean",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:MY",
+   "kokka-id": "MY",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "National Cyber Security Agency (NACSA)"
+   ],
+   "kankatsu-url": "https://www.nacsa.gov.my/",
+   "chotatsu-url": "https://www.eperolehan.gov.my/",
+   "hyojun-kikan": "Department of Standards Malaysia",
+   "hyojun-url": "https://www.jsm.gov.my/",
+   "kokusai-shudan": [
+    "chiiki:asean",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:PH",
+   "kokka-id": "PH",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "Department of Information and Communications Technology"
+   ],
+   "kankatsu-url": "https://dict.gov.ph/",
+   "chotatsu-url": "https://www.philgeps.gov.ph/",
+   "hyojun-kikan": "Bureau of Philippine Standards",
+   "hyojun-url": "https://www.bps.dti.gov.ph/",
+   "kokusai-shudan": [
+    "chiiki:asean",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:TH",
+   "kokka-id": "TH",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "สำนักงานคณะกรรมการการรักษาความมั่นคงปลอดภัยไซเบอร์แห่งชาติ"
+   ],
+   "kankatsu-url": "https://www.ncsa.or.th/",
+   "chotatsu-url": "https://www.gprocurement.go.th/",
+   "hyojun-kikan": "สำนักงานมาตรฐานผลิตภัณฑ์อุตสาหกรรม",
+   "hyojun-url": "https://www.tisi.go.th/",
+   "kokusai-shudan": [
+    "chiiki:asean",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:VN",
+   "kokka-id": "VN",
+   "wave": 3,
+   "kankatsu-kikan": [],
+   "chotatsu-url": "https://muasamcong.mpi.gov.vn/",
+   "hyojun-kikan": "Tổng cục Tiêu chuẩn Đo lường Chất lượng",
+   "hyojun-url": "https://tcvn.gov.vn/",
+   "kokusai-shudan": [
+    "chiiki:asean",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:CL",
+   "kokka-id": "CL",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "Agencia Nacional de Ciberseguridad / CSIRT de Gobierno"
+   ],
+   "kankatsu-url": "https://www.csirt.gob.cl/",
+   "chotatsu-url": "https://www.mercadopublico.cl/",
+   "hyojun-kikan": "Instituto Nacional de Normalización",
+   "hyojun-url": "https://www.inn.cl/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:CO",
+   "kokka-id": "CO",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "ColCERT"
+   ],
+   "kankatsu-url": "https://www.colcert.gov.co/",
+   "chotatsu-url": "https://www.colombiacompra.gov.co/",
+   "hyojun-kikan": "ICONTEC",
+   "hyojun-url": "https://www.icontec.org/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:CR",
+   "kokka-id": "CR",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "Ministerio de Ciencia, Innovación, Tecnología y Telecomunicaciones"
+   ],
+   "kankatsu-url": "https://www.micitt.go.cr/",
+   "chotatsu-url": "https://www.sicop.go.cr/",
+   "hyojun-kikan": "INTECO",
+   "hyojun-url": "https://www.inteco.org/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:DO",
+   "kokka-id": "DO",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "Centro Nacional de Ciberseguridad"
+   ],
+   "kankatsu-url": "https://cncs.gob.do/",
+   "chotatsu-url": "https://www.dgcp.gob.do/",
+   "hyojun-kikan": "Instituto Dominicano para la Calidad",
+   "hyojun-url": "https://www.indocal.gob.do/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:EC",
+   "kokka-id": "EC",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "EcuCERT"
+   ],
+   "kankatsu-url": "https://www.ecucert.gob.ec/",
+   "chotatsu-url": "https://portal.compraspublicas.gob.ec/",
+   "hyojun-kikan": "Servicio Ecuatoriano de Normalización",
+   "hyojun-url": "https://www.normalizacion.gob.ec/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:SV",
+   "kokka-id": "SV",
+   "wave": 3,
+   "kankatsu-kikan": [],
+   "chotatsu-url": "https://www.comprasal.gob.sv/",
+   "hyojun-kikan": "Organismo Salvadoreño de Normalización",
+   "hyojun-url": "https://osn.gob.sv/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:GT",
+   "kokka-id": "GT",
+   "wave": 3,
+   "kankatsu-kikan": [],
+   "chotatsu-url": "https://www.guatecompras.gt/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:HN",
+   "kokka-id": "HN",
+   "wave": 3,
+   "kankatsu-kikan": [],
+   "chotatsu-url": "https://honducompras.gob.hn/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:JM",
+   "kokka-id": "JM",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "Jamaica Cyber Incident Response Team"
+   ],
+   "kankatsu-url": "https://cirt.gov.jm/",
+   "hyojun-kikan": "Bureau of Standards Jamaica",
+   "hyojun-url": "https://www.bsj.org.jm/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:PY",
+   "kokka-id": "PY",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "CERT-PY (MITIC)"
+   ],
+   "kankatsu-url": "https://www.cert.gov.py/",
+   "chotatsu-url": "https://www.contrataciones.gov.py/",
+   "hyojun-kikan": "Instituto Nacional de Tecnología, Normalización y Metrología",
+   "hyojun-url": "https://www.intn.gov.py/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:PE",
+   "kokka-id": "PE",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "Presidencia del Consejo de Ministros"
+   ],
+   "kankatsu-url": "https://www.gob.pe/pcm",
+   "hyojun-kikan": "Instituto Nacional de Calidad",
+   "hyojun-url": "https://www.gob.pe/inacal",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:UY",
+   "kokka-id": "UY",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "Agesic (CERTuy)"
+   ],
+   "kankatsu-url": "https://www.gub.uy/agencia-gobierno-electronico-sociedad-informacion-conocimiento/",
+   "chotatsu-url": "https://www.comprasestatales.gub.uy/",
+   "hyojun-kikan": "Instituto Uruguayo de Normas Técnicas",
+   "hyojun-url": "https://www.unit.org.uy/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:TT",
+   "kokka-id": "TT",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "TT-CSIRT"
+   ],
+   "kankatsu-url": "https://www.ttcsirt.gov.tt/",
+   "hyojun-kikan": "Trinidad and Tobago Bureau of Standards",
+   "hyojun-url": "https://ttbs.org.tt/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:BS",
+   "kokka-id": "BS",
+   "wave": 3,
+   "kankatsu-kikan": [],
+   "hyojun-kikan": "Bahamas Bureau of Standards and Quality",
+   "hyojun-url": "https://www.bbsq.bs/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:BZ",
+   "kokka-id": "BZ",
+   "wave": 3,
+   "kankatsu-kikan": [],
+   "hyojun-kikan": "Belize Bureau of Standards",
+   "hyojun-url": "https://www.bbs.gov.bz/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:BO",
+   "kokka-id": "BO",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "Agencia de Gobierno Electrónico y TIC (AGETIC)"
+   ],
+   "kankatsu-url": "https://www.agetic.gob.bo/",
+   "chotatsu-url": "https://www.sicoes.gob.bo/",
+   "hyojun-kikan": "IBNORCA",
+   "hyojun-url": "https://www.ibnorca.org/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:GY",
+   "kokka-id": "GY",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "National Data Management Authority"
+   ],
+   "kankatsu-url": "https://ndma.gov.gy/",
+   "hyojun-kikan": "Guyana National Bureau of Standards",
+   "hyojun-url": "https://gnbsgy.org/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:LC",
+   "kokka-id": "LC",
+   "wave": 3,
+   "kankatsu-kikan": [],
+   "hyojun-kikan": "Saint Lucia Bureau of Standards",
+   "hyojun-url": "https://slbs.org.lc/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:GD",
+   "kokka-id": "GD",
+   "wave": 3,
+   "kankatsu-kikan": [],
+   "hyojun-kikan": "Grenada Bureau of Standards",
+   "hyojun-url": "https://www.gdbs.gd/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:SR",
+   "kokka-id": "SR",
+   "wave": 3,
+   "kankatsu-kikan": [],
+   "hyojun-kikan": "Suriname Standards Bureau",
+   "hyojun-url": "https://www.ssb.sr/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:DZ",
+   "kokka-id": "DZ",
+   "wave": 3,
+   "kankatsu-kikan": [],
+   "hyojun-kikan": "Institut Algérien de Normalisation",
+   "hyojun-url": "https://www.ianor.dz/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:EG",
+   "kokka-id": "EG",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "EG-CERT"
+   ],
+   "kankatsu-url": "https://www.egcert.eg/",
+   "chotatsu-url": "https://etenders.gov.eg/",
+   "hyojun-kikan": "Egyptian Organization for Standardization and Quality",
+   "hyojun-url": "https://www.eos.org.eg/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:KE",
+   "kokka-id": "KE",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "National KE-CIRT/CC"
+   ],
+   "kankatsu-url": "https://www.ke-cirt.go.ke/",
+   "chotatsu-url": "https://tenders.go.ke/",
+   "hyojun-kikan": "Kenya Bureau of Standards",
+   "hyojun-url": "https://www.kebs.org/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:NG",
+   "kokka-id": "NG",
+   "wave": 3,
+   "kankatsu-kikan": [],
+   "chotatsu-url": "https://www.bpp.gov.ng/",
+   "hyojun-kikan": "Standards Organisation of Nigeria",
+   "hyojun-url": "https://son.gov.ng/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:GH",
+   "kokka-id": "GH",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "Cyber Security Authority"
+   ],
+   "kankatsu-url": "https://www.csa.gov.gh/",
+   "hyojun-kikan": "Ghana Standards Authority",
+   "hyojun-url": "https://www.gsa.gov.gh/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:MA",
+   "kokka-id": "MA",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "Direction Générale de la Sécurité des Systèmes d'Information"
+   ],
+   "kankatsu-url": "https://www.dgssi.gov.ma/",
+   "chotatsu-url": "https://www.marchespublics.gov.ma/",
+   "hyojun-kikan": "Institut Marocain de Normalisation",
+   "hyojun-url": "https://www.imanor.gov.ma/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:TN",
+   "kokka-id": "TN",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "Agence Nationale de la Cybersécurité"
+   ],
+   "kankatsu-url": "https://www.ancs.tn/",
+   "chotatsu-url": "https://www.tuneps.tn/",
+   "hyojun-kikan": "INNORPI",
+   "hyojun-url": "https://www.innorpi.tn/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:RW",
+   "kokka-id": "RW",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "National Cyber Security Authority"
+   ],
+   "kankatsu-url": "https://cyber.gov.rw/",
+   "chotatsu-url": "https://www.umucyo.gov.rw/",
+   "hyojun-kikan": "Rwanda Standards Board",
+   "hyojun-url": "https://www.rsb.gov.rw/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:UG",
+   "kokka-id": "UG",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "CERT.UG (NITA-U)"
+   ],
+   "kankatsu-url": "https://www.cert.ug/",
+   "chotatsu-url": "https://egpuganda.go.ug/",
+   "hyojun-kikan": "Uganda National Bureau of Standards",
+   "hyojun-url": "https://www.unbs.go.ug/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:TZ",
+   "kokka-id": "TZ",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "TZ-CERT"
+   ],
+   "kankatsu-url": "https://www.tzcert.go.tz/",
+   "chotatsu-url": "https://nest.go.tz/",
+   "hyojun-kikan": "Tanzania Bureau of Standards",
+   "hyojun-url": "https://www.tbs.go.tz/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:ZM",
+   "kokka-id": "ZM",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "ZM-CIRT"
+   ],
+   "kankatsu-url": "https://www.cirt.zm/",
+   "chotatsu-url": "https://www.zppa.org.zm/",
+   "hyojun-kikan": "Zambia Bureau of Standards",
+   "hyojun-url": "https://www.zabs.org.zm/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:ZW",
+   "kokka-id": "ZW",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "POTRAZ"
+   ],
+   "kankatsu-url": "https://www.potraz.gov.zw/",
+   "chotatsu-url": "https://www.praz.org.zw/",
+   "hyojun-kikan": "Standards Association of Zimbabwe",
+   "hyojun-url": "https://www.saz.org.zw/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:MU",
+   "kokka-id": "MU",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "CERT-MU"
+   ],
+   "kankatsu-url": "https://cert-mu.govmu.org/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:BW",
+   "kokka-id": "BW",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "Botswana Communications Regulatory Authority"
+   ],
+   "kankatsu-url": "https://www.bocra.org.bw/",
+   "hyojun-kikan": "Botswana Bureau of Standards",
+   "hyojun-url": "https://www.bobstandards.bw/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:NA",
+   "kokka-id": "NA",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "Communications Regulatory Authority of Namibia"
+   ],
+   "kankatsu-url": "https://www.cran.na/",
+   "hyojun-kikan": "Namibian Standards Institution",
+   "hyojun-url": "https://www.nsi.com.na/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:ET",
+   "kokka-id": "ET",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "Information Network Security Administration"
+   ],
+   "kankatsu-url": "https://www.insa.gov.et/",
+   "hyojun-kikan": "Ethiopian Standards Institute",
+   "hyojun-url": "https://www.ethiostandards.org/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:SN",
+   "kokka-id": "SN",
+   "wave": 3,
+   "kankatsu-kikan": [],
+   "chotatsu-url": "https://www.marchespublics.sn/",
+   "hyojun-kikan": "Association Sénégalaise de Normalisation",
+   "hyojun-url": "https://www.asn.sn/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:CI",
+   "kokka-id": "CI",
+   "wave": 3,
+   "kankatsu-kikan": [],
+   "hyojun-kikan": "CODINORM",
+   "hyojun-url": "https://www.codinorm.ci/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:CM",
+   "kokka-id": "CM",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "Agence Nationale des Technologies de l'Information et de la Communication"
+   ],
+   "kankatsu-url": "https://www.antic.cm/",
+   "hyojun-kikan": "Agence des Normes et de la Qualité",
+   "hyojun-url": "https://www.anor.cm/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:BJ",
+   "kokka-id": "BJ",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "Agence Nationale de la Sécurité des Systèmes d'Information"
+   ],
+   "kankatsu-url": "https://anssi.bj/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:MW",
+   "kokka-id": "MW",
+   "wave": 3,
+   "kankatsu-kikan": [
+    "Malawi Communications Regulatory Authority"
+   ],
+   "kankatsu-url": "https://www.macra.mw/",
+   "hyojun-kikan": "Malawi Bureau of Standards",
+   "hyojun-url": "https://www.mbsmw.org/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:MZ",
+   "kokka-id": "MZ",
+   "wave": 3,
+   "kankatsu-kikan": [],
+   "hyojun-kikan": "Instituto Nacional de Normalização e Qualidade",
+   "hyojun-url": "https://www.innoq.gov.mz/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:SC",
+   "kokka-id": "SC",
+   "wave": 3,
+   "kankatsu-kikan": [],
+   "hyojun-kikan": "Seychelles Bureau of Standards",
+   "hyojun-url": "https://www.sbs.sc/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:SZ",
+   "kokka-id": "SZ",
+   "wave": 3,
+   "kankatsu-kikan": [],
+   "hyojun-kikan": "Eswatini Standards Authority",
+   "hyojun-url": "https://www.swasa.co.sz/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:CH",
+   "kokka-id": "CH",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "Bundesamt für Cybersicherheit (BACS)"
+   ],
+   "kankatsu-url": "https://www.ncsc.admin.ch/",
+   "chotatsu-url": "https://www.simap.ch/",
+   "hyojun-kikan": "Schweizerische Normen-Vereinigung",
+   "hyojun-url": "https://www.snv.ch/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:IS",
+   "kokka-id": "IS",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "CERT-IS"
+   ],
+   "kankatsu-url": "https://www.cert.is/",
+   "hyojun-kikan": "Staðlaráð Íslands",
+   "hyojun-url": "https://www.stadlar.is/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:UA",
+   "kokka-id": "UA",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "CERT-UA"
+   ],
+   "kankatsu-url": "https://cert.gov.ua/",
+   "chotatsu-url": "https://prozorro.gov.ua/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:IL",
+   "kokka-id": "IL",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "Israel National Cyber Directorate"
+   ],
+   "kankatsu-url": "https://www.gov.il/en/departments/israel_national_cyber_directorate",
+   "hyojun-kikan": "Standards Institution of Israel",
+   "hyojun-url": "https://www.sii.org.il/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:AE",
+   "kokka-id": "AE",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "UAE Cyber Security Council"
+   ],
+   "kankatsu-url": "https://csc.gov.ae/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:QA",
+   "kokka-id": "QA",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "National Cyber Security Agency"
+   ],
+   "kankatsu-url": "https://www.ncsa.gov.qa/",
+   "chotatsu-url": "https://monaqasat.mof.gov.qa/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:OM",
+   "kokka-id": "OM",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "Oman CERT"
+   ],
+   "kankatsu-url": "https://www.cert.gov.om/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:BH",
+   "kokka-id": "BH",
+   "wave": 4,
+   "kankatsu-kikan": [],
+   "chotatsu-url": "https://www.tenderboard.gov.bh/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:JO",
+   "kokka-id": "JO",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "National Cyber Security Center"
+   ],
+   "kankatsu-url": "https://www.ncsc.jo/",
+   "hyojun-kikan": "Jordan Standards and Metrology Organization",
+   "hyojun-url": "https://www.jsmo.gov.jo/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:PK",
+   "kokka-id": "PK",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "PKCERT"
+   ],
+   "kankatsu-url": "https://www.pkcert.gov.pk/",
+   "chotatsu-url": "https://www.ppra.org.pk/",
+   "hyojun-kikan": "Pakistan Standards and Quality Control Authority",
+   "hyojun-url": "https://psqca.com.pk/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:BD",
+   "kokka-id": "BD",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "BGD e-GOV CIRT"
+   ],
+   "kankatsu-url": "https://www.cirt.gov.bd/",
+   "chotatsu-url": "https://www.eprocure.gov.bd/",
+   "hyojun-kikan": "Bangladesh Standards and Testing Institution",
+   "hyojun-url": "https://bsti.gov.bd/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:LK",
+   "kokka-id": "LK",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "Sri Lanka CERT"
+   ],
+   "kankatsu-url": "https://www.cert.gov.lk/",
+   "hyojun-kikan": "Sri Lanka Standards Institution",
+   "hyojun-url": "https://www.slsi.lk/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:NP",
+   "kokka-id": "NP",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "Nepal Telecommunications Authority"
+   ],
+   "kankatsu-url": "https://nta.gov.np/",
+   "chotatsu-url": "https://www.bolpatra.gov.np/egp/",
+   "hyojun-kikan": "Nepal Bureau of Standards and Metrology",
+   "hyojun-url": "https://nbsm.gov.np/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:NZ",
+   "kokka-id": "NZ",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "National Cyber Security Centre"
+   ],
+   "kankatsu-url": "https://www.ncsc.govt.nz/",
+   "chotatsu-url": "https://www.gets.govt.nz/",
+   "hyojun-kikan": "Standards New Zealand",
+   "hyojun-url": "https://www.standards.govt.nz/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:KZ",
+   "kokka-id": "KZ",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "KZ-CERT"
+   ],
+   "kankatsu-url": "https://kz-cert.kz/",
+   "chotatsu-url": "https://goszakup.gov.kz/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:UZ",
+   "kokka-id": "UZ",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "UZCERT"
+   ],
+   "kankatsu-url": "https://uzcert.uz/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:GE",
+   "kokka-id": "GE",
+   "wave": 4,
+   "kankatsu-kikan": [],
+   "chotatsu-url": "https://tenders.procurement.gov.ge/",
+   "hyojun-kikan": "Georgian National Agency for Standards and Metrology",
+   "hyojun-url": "https://www.geostm.ge/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:AZ",
+   "kokka-id": "AZ",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "CERT.az"
+   ],
+   "kankatsu-url": "https://cert.az/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:MD",
+   "kokka-id": "MD",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "Agenția pentru Securitate Cibernetică"
+   ],
+   "kankatsu-url": "https://stisc.gov.md/",
+   "chotatsu-url": "https://mtender.gov.md/",
+   "hyojun-kikan": "Institutul de Standardizare din Moldova",
+   "hyojun-url": "https://standard.md/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:AL",
+   "kokka-id": "AL",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "Autoriteti Kombëtar për Sigurinë Kibernetike"
+   ],
+   "kankatsu-url": "https://aksk.gov.al/",
+   "hyojun-kikan": "Drejtoria e Përgjithshme e Standardizimit",
+   "hyojun-url": "https://dps.gov.al/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:MK",
+   "kokka-id": "MK",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "MKD-CIRT"
+   ],
+   "kankatsu-url": "https://mkd-cirt.mk/",
+   "hyojun-kikan": "Институт за стандардизација на Република Северна Македонија",
+   "hyojun-url": "https://isrsm.gov.mk/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:BA",
+   "kokka-id": "BA",
+   "wave": 4,
+   "kankatsu-kikan": [],
+   "hyojun-kikan": "Institut za standardizaciju Bosne i Hercegovine",
+   "hyojun-url": "https://www.isbih.gov.ba/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:RS",
+   "kokka-id": "RS",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "Regulatorna agencija za elektronske komunikacije i poštanske usluge (RATEL)"
+   ],
+   "kankatsu-url": "https://www.ratel.rs/",
+   "chotatsu-url": "https://jnportal.ujn.gov.rs/",
+   "hyojun-kikan": "Institut za standardizaciju Srbije",
+   "hyojun-url": "https://iss.rs/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:MC",
+   "kokka-id": "MC",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "Agence Monégasque de Sécurité Numérique"
+   ],
+   "kankatsu-url": "https://amsn.gouv.mc/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:BY",
+   "kokka-id": "BY",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "CERT.BY"
+   ],
+   "kankatsu-url": "https://cert.by/",
+   "hyojun-kikan": "Госстандарт",
+   "hyojun-url": "https://gosstandart.gov.by/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:BT",
+   "kokka-id": "BT",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "BtCIRT"
+   ],
+   "kankatsu-url": "https://www.btcirt.bt/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:LB",
+   "kokka-id": "LB",
+   "wave": 4,
+   "kankatsu-kikan": [],
+   "hyojun-kikan": "LIBNOR",
+   "hyojun-url": "https://www.libnor.gov.lb/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:PG",
+   "kokka-id": "PG",
+   "wave": 4,
+   "kankatsu-kikan": [
+    "National Information and Communications Technology Authority"
+   ],
+   "kankatsu-url": "https://www.nicta.gov.pg/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:AF",
+   "kokka-id": "AF",
+   "wave": 5,
+   "kankatsu-kikan": [
+    "Afghanistan Telecom Regulatory Authority (ATRA)"
+   ],
+   "kankatsu-url": "https://atra.gov.af/",
+   "chotatsu-url": "https://npa.gov.af/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:CD",
+   "kokka-id": "CD",
+   "wave": 5,
+   "kankatsu-kikan": [
+    "Autorité de Régulation de la Poste et des Télécommunications du Congo (ARPTC)"
+   ],
+   "kankatsu-url": "https://arptc.gouv.cd/",
+   "chotatsu-url": "https://www.armp-rdc.org/",
+   "hyojun-kikan": "Office Congolais de Contrôle",
+   "hyojun-url": "https://occ.cd/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:CF",
+   "kokka-id": "CF",
+   "wave": 5,
+   "kankatsu-kikan": [
+    "Autorité de Régulation des Communications Électroniques et de la Poste (ARCEP)"
+   ],
+   "kankatsu-url": "https://arcep.cf/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:CU",
+   "kokka-id": "CU",
+   "wave": 5,
+   "kankatsu-kikan": [
+    "Ministerio de Comunicaciones"
+   ],
+   "kankatsu-url": "https://www.mincom.gob.cu/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:HT",
+   "kokka-id": "HT",
+   "wave": 5,
+   "kankatsu-kikan": [
+    "Conseil National des Télécommunications (CONATEL)"
+   ],
+   "kankatsu-url": "https://conatel.gouv.ht/",
+   "chotatsu-url": "https://www.cnmp.gouv.ht/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:IQ",
+   "kokka-id": "IQ",
+   "wave": 5,
+   "kankatsu-kikan": [
+    "Communications and Media Commission"
+   ],
+   "kankatsu-url": "https://cmc.iq/",
+   "hyojun-kikan": "Central Organization for Standardization and Quality Control",
+   "hyojun-url": "https://cosqc.gov.iq/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:IR",
+   "kokka-id": "IR",
+   "wave": 5,
+   "kankatsu-kikan": [
+    "سازمان تنظیم مقررات و ارتباطات رادیویی (CRA)"
+   ],
+   "kankatsu-url": "https://www.cra.ir/",
+   "chotatsu-url": "https://setadiran.ir/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:KP",
+   "kokka-id": "KP",
+   "wave": 5,
+   "kankatsu-kikan": [],
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:LY",
+   "kokka-id": "LY",
+   "wave": 5,
+   "kankatsu-kikan": [],
+   "hyojun-kikan": "Libyan National Centre for Standardization and Metrology",
+   "hyojun-url": "https://lncsm.org.ly/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:ML",
+   "kokka-id": "ML",
+   "wave": 5,
+   "kankatsu-kikan": [
+    "Autorité Malienne de Régulation des Télécommunications/TIC et des Postes (AMRTP)"
+   ],
+   "kankatsu-url": "https://www.amrtp.ml/",
+   "chotatsu-url": "https://www.dgmp.gouv.ml/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:MM",
+   "kokka-id": "MM",
+   "wave": 5,
+   "kankatsu-kikan": [
+    "Ministry of Transport and Communications"
+   ],
+   "kankatsu-url": "https://www.motc.gov.mm/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:NI",
+   "kokka-id": "NI",
+   "wave": 5,
+   "kankatsu-kikan": [
+    "Instituto Nicaragüense de Telecomunicaciones y Correos (TELCOR)"
+   ],
+   "kankatsu-url": "https://www.telcor.gob.ni/",
+   "chotatsu-url": "https://www.nicaraguacompra.gob.ni/",
+   "hyojun-kikan": "Ministerio de Fomento, Industria y Comercio",
+   "hyojun-url": "https://www.mific.gob.ni/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:SD",
+   "kokka-id": "SD",
+   "wave": 5,
+   "kankatsu-kikan": [
+    "Telecommunications and Post Regulatory Authority"
+   ],
+   "kankatsu-url": "https://tpra.gov.sd/",
+   "hyojun-kikan": "Sudanese Standards and Metrology Organization",
+   "hyojun-url": "https://www.ssmo.gov.sd/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:SO",
+   "kokka-id": "SO",
+   "wave": 5,
+   "kankatsu-kikan": [
+    "National Communications Authority"
+   ],
+   "kankatsu-url": "https://nca.gov.so/",
+   "hyojun-kikan": "Somali Bureau of Standards",
+   "hyojun-url": "https://sobs.gov.so/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:SS",
+   "kokka-id": "SS",
+   "wave": 5,
+   "kankatsu-kikan": [
+    "National Communication Authority"
+   ],
+   "kankatsu-url": "https://nca.gov.ss/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:SY",
+   "kokka-id": "SY",
+   "wave": 5,
+   "kankatsu-kikan": [
+    "الهيئة الناظمة للاتصالات والبريد (SYTRA)"
+   ],
+   "kankatsu-url": "https://sytra.gov.sy/",
+   "hyojun-kikan": "هيئة المواصفات والمقاييس العربية السورية",
+   "hyojun-url": "https://www.sasmo.gov.sy/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:VE",
+   "kokka-id": "VE",
+   "wave": 5,
+   "kankatsu-kikan": [
+    "Comisión Nacional de Telecomunicaciones (CONATEL)",
+    "Superintendencia de Servicios de Certificación Electrónica (SUSCERTE)"
+   ],
+   "kankatsu-url": "https://www.conatel.gob.ve/",
+   "chotatsu-url": "https://www.snc.gob.ve/",
+   "hyojun-kikan": "SENCAMER",
+   "hyojun-url": "https://www.sencamer.gob.ve/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:YE",
+   "kokka-id": "YE",
+   "wave": 5,
+   "kankatsu-kikan": [
+    "Ministry of Telecommunications and Information Technology"
+   ],
+   "kankatsu-url": "https://www.mtit.gov.ye/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:icao",
+    "kokuren:imo",
+    "kokuren:who",
+    "kokuren:iaea"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:AD",
+   "kokka-id": "AD",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Agència de Ciberseguretat d'Andorra"
+   ],
+   "kankatsu-url": "https://www.ciberseguretat.ad/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:AM",
+   "kokka-id": "AM",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Public Services Regulatory Commission"
+   ],
+   "kankatsu-url": "https://psrc.am/",
+   "csirt": "CERT AM",
+   "chotatsu-url": "https://armeps.am/",
+   "hyojun-kikan": "National Institute of Standards (SARM)",
+   "hyojun-url": "https://sarm.am/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:AO",
+   "kokka-id": "AO",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Instituto Angolano das Comunicações (INACOM)"
+   ],
+   "kankatsu-url": "https://www.inacom.gov.ao/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:BB",
+   "kokka-id": "BB",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Fair Trading Commission (telecommunications regulator)"
+   ],
+   "kankatsu-url": "https://www.ftc.gov.bb/",
+   "hyojun-kikan": "Barbados National Standards Institution",
+   "hyojun-url": "https://www.bnsi.bb/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:BF",
+   "kokka-id": "BF",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Autorité de Régulation des Communications Électroniques et des Postes (ARCEP)",
+    "Agence Nationale de Sécurité des Systèmes d'Information (ANSSI)"
+   ],
+   "kankatsu-url": "https://www.arcep.bf/",
+   "csirt": "CIRT.bf",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:BI",
+   "kokka-id": "BI",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Agence de Régulation et de Contrôle des Télécommunications (ARCT)"
+   ],
+   "kankatsu-url": "https://www.arct.gov.bi/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:BN",
+   "kokka-id": "BN",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Authority for Info-communications Technology Industry (AITI)",
+    "Cyber Security Brunei"
+   ],
+   "kankatsu-url": "https://www.aiti.gov.bn/",
+   "csirt": "BruCERT",
+   "kokusai-shudan": [
+    "chiiki:asean",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:CG",
+   "kokka-id": "CG",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Agence de Régulation des Postes et des Communications Électroniques (ARPCE)"
+   ],
+   "kankatsu-url": "https://www.arpce.cg/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:CV",
+   "kokka-id": "CV",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Agência Reguladora Multissetorial da Economia (ARME)"
+   ],
+   "kankatsu-url": "https://www.arme.cv/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:DM",
+   "kokka-id": "DM",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "National Telecommunications Regulatory Commission"
+   ],
+   "kankatsu-url": "https://www.ntrc.dm/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:FJ",
+   "kokka-id": "FJ",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Telecommunications Authority of Fiji"
+   ],
+   "kankatsu-url": "https://www.taf.org.fj/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:GA",
+   "kokka-id": "GA",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Autorité de Régulation des Communications Électroniques et des Postes (ARCEP)",
+    "Agence Nationale des Infrastructures Numériques et des Fréquences (ANINF)"
+   ],
+   "kankatsu-url": "https://www.arcep.ga/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:GM",
+   "kokka-id": "GM",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Public Utilities Regulatory Authority (PURA)"
+   ],
+   "kankatsu-url": "https://www.pura.gm/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:GN",
+   "kokka-id": "GN",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Autorité de Régulation des Postes et Télécommunications (ARPT)"
+   ],
+   "kankatsu-url": "https://www.arpt.gov.gn/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:KG",
+   "kokka-id": "KG",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Computer Incident Response Team of the Kyrgyz Republic"
+   ],
+   "kankatsu-url": "https://cert.gov.kg/",
+   "csirt": "CERT-KG",
+   "chotatsu-url": "https://zakupki.gov.kg/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:KI",
+   "kokka-id": "KI",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Communications Commission of Kiribati"
+   ],
+   "kankatsu-url": "https://www.cck.ki/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:KN",
+   "kokka-id": "KN",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "National Telecommunications Regulatory Commission"
+   ],
+   "kankatsu-url": "https://www.ntrc.kn/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:KW",
+   "kokka-id": "KW",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Communication and Information Technology Regulatory Authority (CITRA)"
+   ],
+   "kankatsu-url": "https://www.citra.gov.kw/",
+   "chotatsu-url": "https://capt.gov.kw/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:LI",
+   "kokka-id": "LI",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Amt für Kommunikation"
+   ],
+   "kankatsu-url": "https://www.llv.li/",
+   "kokusai-shudan": [
+    "kokuren:itu"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:LS",
+   "kokka-id": "LS",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Lesotho Communications Authority"
+   ],
+   "kankatsu-url": "https://www.lca.org.ls/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:ME",
+   "kokka-id": "ME",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Agencija za elektronske komunikacije i poštansku djelatnost (EKIP)"
+   ],
+   "kankatsu-url": "https://www.ekip.me/",
+   "csirt": "CIRT.ME",
+   "chotatsu-url": "https://cejn.gov.me/",
+   "hyojun-kikan": "Institut za standardizaciju Crne Gore",
+   "hyojun-url": "https://www.isme.me/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:MG",
+   "kokka-id": "MG",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Autorité de Régulation des Technologies de Communication (ARTEC)"
+   ],
+   "kankatsu-url": "https://www.artec.mg/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:MN",
+   "kokka-id": "MN",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Communications Regulatory Commission of Mongolia"
+   ],
+   "kankatsu-url": "https://www.crc.gov.mn/",
+   "chotatsu-url": "https://www.tender.gov.mn/",
+   "hyojun-kikan": "Mongolian Agency for Standardization and Metrology",
+   "hyojun-url": "https://www.masm.gov.mn/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:MR",
+   "kokka-id": "MR",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Autorité de Régulation (ARE)"
+   ],
+   "kankatsu-url": "https://www.are.mr/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:MV",
+   "kokka-id": "MV",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Communications Authority of Maldives"
+   ],
+   "kankatsu-url": "https://www.cam.gov.mv/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:NE",
+   "kokka-id": "NE",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Autorité de Régulation des Communications Électroniques et de la Poste (ARCEP)"
+   ],
+   "kankatsu-url": "https://www.arcep.ne/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:SB",
+   "kokka-id": "SB",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Telecommunications Commission of Solomon Islands"
+   ],
+   "kankatsu-url": "https://www.tcsi.org.sb/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:SL",
+   "kokka-id": "SL",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "National Communications Authority (NatCA)"
+   ],
+   "kankatsu-url": "https://www.natca.gov.sl/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:SM",
+   "kokka-id": "SM",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Autorità per la Regolazione dei Servizi Pubblici"
+   ],
+   "kankatsu-url": "https://www.authority.sm/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:ST",
+   "kokka-id": "ST",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Autoridade Geral de Regulação (AGER)"
+   ],
+   "kankatsu-url": "https://www.ager.st/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:TD",
+   "kokka-id": "TD",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Autorité de Régulation des Communications Électroniques et des Postes (ARCEP)"
+   ],
+   "kankatsu-url": "https://www.arcep.td/",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:TG",
+   "kokka-id": "TG",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Agence Nationale de la Cybersécurité (ANCy)",
+    "Autorité de Régulation des Communications Électroniques et des Postes (ARCEP)"
+   ],
+   "kankatsu-url": "https://ancy.gouv.tg/",
+   "csirt": "CERT.tg",
+   "kokusai-shudan": [
+    "chiiki:au",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:TL",
+   "kokka-id": "TL",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Autoridade Nacional de Comunicações (ANC)"
+   ],
+   "kankatsu-url": "https://www.anc.gov.tl/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:TO",
+   "kokka-id": "TO",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Ministry of Meteorology, Energy, Information, Disaster Management, Environment, Climate Change and Communications (MEIDECC)"
+   ],
+   "kankatsu-url": "https://www.meidecc.gov.to/",
+   "csirt": "CERT Tonga",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "hypothesis"
+  },
+  {
+   "registry-id": "ci:VC",
+   "kokka-id": "VC",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "National Telecommunications Regulatory Commission"
+   ],
+   "kankatsu-url": "https://www.ntrc.vc/",
+   "kokusai-shudan": [
+    "chiiki:oas",
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:VU",
+   "kokka-id": "VU",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Telecommunications, Radiocommunications and Broadcasting Regulator (TRBR)"
+   ],
+   "kankatsu-url": "https://www.trbr.vu/",
+   "csirt": "CERT Vanuatu",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  },
+  {
+   "registry-id": "ci:WS",
+   "kokka-id": "WS",
+   "wave": 6,
+   "kankatsu-kikan": [
+    "Office of the Regulator"
+   ],
+   "kankatsu-url": "https://www.regulator.gov.ws/",
+   "kokusai-shudan": [
+    "kokuren:itu",
+    "kokuren:who"
+   ],
+   "kakunin-jotai": "observed",
+   "kakunin-bi": "2026-12-17T06:28:46.602Z"
+  }
+ ]
+}

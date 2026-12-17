@@ -1,0 +1,811 @@
+{
+  "schema": "yataverse.sekai.readback-receipt/v1",
+  "at": "2026-12-17T11:24:47.103Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "manifestCid": "bafyreihkrjqn54h7uczlhon67c5gnkfeczhebdtz3quwpf45lqs5styybq",
+  "snapshots": {
+    "cofer": "bafyreig7gxh4rrxrmfh4kxv7e4d6hnrp4i753rztf7akx7r4s5uxs6mt7q",
+    "kokka": "bafyreiazchhzemkkycwk6q34l46zczl5g6pvqqxxzljvuep6uwmhc5i73m",
+    "kansoku": "bafyreiajv6lph7hutbvaaghglvrimqe3n4ksipyrseociuebgbo5z36ufe",
+    "koshoku": "bafyreiafngyzm7wux4zxexnwgrraf3uz2nr5de2cwgffop6u4g2wt6nkwy",
+    "junbi-nenji-00": "bafyreidzxw3kyfs3bt332dnfaexijtmezg4o7zivpfwzbcwn5doy4khddy",
+    "junbi-nenji-01": "bafyreihvafog6qrrxj5gu2zsmg7isez4cnew7dl5jp6f6vxxzgy4xwpalq",
+    "junbi-getsuji-00": "bafyreiayo5dudmfsheyrpgdmu337b2puhe3cxqfuxycthtrdmnivh5nlbq",
+    "junbi-getsuji-01": "bafyreiaakesb5qul5zd6ewxrie35baphhcv7h6xywmrdtbk6qj3rxydame",
+    "junbi-getsuji-02": "bafyreibiaff2nztssx455wuolzuehxuofik2csqclbgl25nwmb2cypzbwq",
+    "junbi-getsuji-03": "bafyreia4f6hmfgmadeuumq22225xezyn53j5qwmicmwv33hid6pw7epghq",
+    "junbi-getsuji-04": "bafyreihnuasdc4nnzzfeg6hxl6noz5x62rqcfgra7avy25sxirgepgo3rq",
+    "junbi-getsuji-05": "bafyreihggezojnlbkywifiek5o27ex5sdim6nzm2lsbudqdrxsfoz22x6i",
+    "junbi-getsuji-06": "bafyreiauakluye7pw3zbp3uoaznrkpvqy6hacw4btf55uudhv6xjr53yga",
+    "junbi-getsuji-07": "bafyreibnqfwnvvzje5nkpsl4uvymjv63moym5teajv7c7b2bjq6wi5fw6a",
+    "junbi-getsuji-08": "bafyreicqcbtfrny3gi4tvgzl6ev6upy6zhq6nfertam7vjecyfufvnaipa",
+    "junbi-getsuji-09": "bafyreiahzf5ccawoceka5zrjlkvfthop2qtlt52siny4oiknuywmzqt4w4",
+    "junbi-getsuji-10": "bafyreibjv67yhe6dbvexabzcvyqf4xjou3yhzw2sdzojuldv47xnh4kiia",
+    "junbi-getsuji-11": "bafyreicnub5pvesqhh34zke37q2xyu3koj4hnnkg4bho4cr3v5ytveqb7m",
+    "junbi-getsuji-12": "bafyreieoqgwm3yjplcb7wjkjhw4eekfr7mxkaj2aa6bdhki5b3c4snozli",
+    "junbi-getsuji-13": "bafyreibsmhch6mutefiu2ee6x5wtftzipgmmn74at7g2ykdju4eylqchz4",
+    "junbi-getsuji-14": "bafyreiglq2dnppbwujtwma52porcl3wpmxfjvne33wybf5t4gh4jz2g56m",
+    "junbi-getsuji-15": "bafyreigmftttv42zlrm2htxhidiyjrevin2e6ewdscd7zrineqp7ecixda",
+    "junbi-getsuji-16": "bafyreigbsdfmo5czn2zsfwxbmba7a7v3z6ll3yeysfb3vubuk5k3ufqi3m",
+    "junbi-getsuji-17": "bafyreibtrou5lusl256pdbfq7womhzlutlpaw726v42payriijpq4gvxge",
+    "junbi-getsuji-18": "bafyreihvhzhwskomgprqdf5a5ro6w7m2kbpzrx2h3idl7ukuj2l6v4reju",
+    "junbi-getsuji-19": "bafyreibpkk3i4p6qjfet4vcjnw75nhk27eu7nn5fl2ajmfiffex232ty4u",
+    "junbi-getsuji-20": "bafyreidimawbpkgzyuzbg2jzo6ow2v4476secyuk26b7brclhfuybv4bzm",
+    "junbi-getsuji-21": "bafyreidhypd3meazyxzgnzi5wumy2absum3wwu333dds5pmrc7uax3kcoa",
+    "junbi-getsuji-22": "bafyreicvv3tosf75tfz45oelxjjjxl3uecleg2j7gvlaanihdl7so7pk5u"
+  },
+  "tables": [
+    {
+      "table": "Kokka",
+      "snapshots": [
+        "kokka"
+      ],
+      "sourceCount": 249,
+      "sqlCount": 249,
+      "sourceSha256": "1ed7373b0593f35b324fb0659ecfc653e1873a83319edb305e8028d6b2e4373c",
+      "sqlSha256": "1ed7373b0593f35b324fb0659ecfc653e1873a83319edb305e8028d6b2e4373c",
+      "match": true
+    },
+    {
+      "table": "KokkaTsuka",
+      "snapshots": [
+        "kokka"
+      ],
+      "sourceCount": 201,
+      "sqlCount": 201,
+      "sourceSha256": "3a4580e92d295b91a0885c8b11ed6ee6f33bbc71312d6fb1fb5f9811c74ff28c",
+      "sqlSha256": "3a4580e92d295b91a0885c8b11ed6ee6f33bbc71312d6fb1fb5f9811c74ff28c",
+      "match": true
+    },
+    {
+      "table": "ChukanRate",
+      "snapshots": [
+        "kokka"
+      ],
+      "sourceCount": 154,
+      "sqlCount": 154,
+      "sourceSha256": "085adf1e962e47e24e01886ca576c08c03140c192be91593d0f3ce1a08dc49f6",
+      "sqlSha256": "085adf1e962e47e24e01886ca576c08c03140c192be91593d0f3ce1a08dc49f6",
+      "match": true
+    },
+    {
+      "table": "RateKansoku",
+      "snapshots": [
+        "kansoku"
+      ],
+      "sourceCount": 272,
+      "sqlCount": 272,
+      "sourceSha256": "62feef3cd8e0df0a9650048b9c4a50be259b915152046b347aed812186598f4d",
+      "sqlSha256": "62feef3cd8e0df0a9650048b9c4a50be259b915152046b347aed812186598f4d",
+      "match": true
+    },
+    {
+      "table": "KoshokuKiroku",
+      "snapshots": [
+        "koshoku"
+      ],
+      "sourceCount": 1219,
+      "sqlCount": 1219,
+      "sourceSha256": "3fa9833c215a5a374959e9a336400d7b50c7a48f64898f47aba7301dba2cf1bf",
+      "sqlSha256": "3fa9833c215a5a374959e9a336400d7b50c7a48f64898f47aba7301dba2cf1bf",
+      "match": true
+    },
+    {
+      "table": "KoshokuShogo",
+      "snapshots": [
+        "koshoku"
+      ],
+      "sourceCount": 99,
+      "sqlCount": 99,
+      "sourceSha256": "70acf0d50b2a131f8f06af0dee80b85c4a44f1a644e8d064651bedecc1a19a49",
+      "sqlSha256": "70acf0d50b2a131f8f06af0dee80b85c4a44f1a644e8d064651bedecc1a19a49",
+      "match": true
+    },
+    {
+      "table": "KoshokuPeji",
+      "snapshots": [
+        "koshoku"
+      ],
+      "sourceCount": 8,
+      "sqlCount": 8,
+      "sourceSha256": "20395fb9ea8b2e8a6bd7c775ef232803a712821725167f818db203cf61578bb1",
+      "sqlSha256": "20395fb9ea8b2e8a6bd7c775ef232803a712821725167f818db203cf61578bb1",
+      "match": true
+    },
+    {
+      "table": "ShushuProbe",
+      "snapshots": [
+        "kansoku"
+      ],
+      "sourceCount": 820,
+      "sqlCount": 820,
+      "sourceSha256": "b309be37bb5f1702bcad100f96cf49de8d8241fdd2276a97c62a481c3768b753",
+      "sqlSha256": "b309be37bb5f1702bcad100f96cf49de8d8241fdd2276a97c62a481c3768b753",
+      "match": true
+    },
+    {
+      "table": "Moura",
+      "snapshots": [
+        "kansoku"
+      ],
+      "sourceCount": 14,
+      "sqlCount": 14,
+      "sourceSha256": "b53e30459440986682b1bdfbe51f9399a2c077c9411e2d93884ae29621432121",
+      "sqlSha256": "b53e30459440986682b1bdfbe51f9399a2c077c9411e2d93884ae29621432121",
+      "match": true
+    },
+    {
+      "table": "CoferKosei",
+      "snapshots": [
+        "cofer"
+      ],
+      "sourceCount": 1782,
+      "sqlCount": 1782,
+      "sourceSha256": "736aeb520f3852dbefe78d501f62fdf52bc0bcefc57db391c604e768a5f0bd17",
+      "sqlSha256": "736aeb520f3852dbefe78d501f62fdf52bc0bcefc57db391c604e768a5f0bd17",
+      "match": true
+    },
+    {
+      "table": "SeisaiKankei",
+      "snapshots": [
+        "kokka"
+      ],
+      "sourceCount": 65,
+      "sqlCount": 65,
+      "sourceSha256": "93f060e1b7102b379e419a89f0517eefe1f08d4a06b140b8853dfafc9b11ad94",
+      "sqlSha256": "93f060e1b7102b379e419a89f0517eefe1f08d4a06b140b8853dfafc9b11ad94",
+      "match": true
+    },
+    {
+      "table": "KokkaCiRegistry",
+      "snapshots": [
+        "kansoku"
+      ],
+      "sourceCount": 181,
+      "sqlCount": 181,
+      "sourceSha256": "9be9cdc5baaeaab653ed10e5e4f90add6d2503364d8164bfd24f104af6460766",
+      "sqlSha256": "9be9cdc5baaeaab653ed10e5e4f90add6d2503364d8164bfd24f104af6460766",
+      "match": true
+    },
+    {
+      "table": "JunbiGetsuji (cells)",
+      "snapshots": [
+        "junbi-getsuji-00",
+        "junbi-getsuji-01",
+        "junbi-getsuji-02",
+        "junbi-getsuji-03",
+        "junbi-getsuji-04",
+        "junbi-getsuji-05",
+        "junbi-getsuji-06",
+        "junbi-getsuji-07",
+        "junbi-getsuji-08",
+        "junbi-getsuji-09",
+        "junbi-getsuji-10",
+        "junbi-getsuji-11",
+        "junbi-getsuji-12",
+        "junbi-getsuji-13",
+        "junbi-getsuji-14",
+        "junbi-getsuji-15",
+        "junbi-getsuji-16",
+        "junbi-getsuji-17",
+        "junbi-getsuji-18",
+        "junbi-getsuji-19",
+        "junbi-getsuji-20",
+        "junbi-getsuji-21",
+        "junbi-getsuji-22"
+      ],
+      "sourceCount": 274703,
+      "sqlCount": 274703,
+      "sourceSha256": "c733406a02a29a0f9a50ac15e7aab3e463f3877dd6acc83b40234a1e08e8f996",
+      "sqlSha256": "c733406a02a29a0f9a50ac15e7aab3e463f3877dd6acc83b40234a1e08e8f996",
+      "match": true
+    },
+    {
+      "table": "JunbiNenji (cells)",
+      "snapshots": [
+        "junbi-nenji-00",
+        "junbi-nenji-01"
+      ],
+      "sourceCount": 30974,
+      "sqlCount": 30974,
+      "sourceSha256": "72fc5526feb16dbf5db7fea6f21aff9c176c36a83491d0483a6469830ddd033a",
+      "sqlSha256": "72fc5526feb16dbf5db7fea6f21aff9c176c36a83491d0483a6469830ddd033a",
+      "match": true
+    }
+  ],
+  "examples": [
+    {
+      "name": "sanctioned-states-foreign-minister-reserves",
+      "snapshot": "kokka",
+      "basisCid": "bafyreiazchhzemkkycwk6q34l46zczl5g6pvqqxxzljvuep6uwmhc5i73m",
+      "rowCount": 24,
+      "ms": 1900,
+      "sample": [
+        {
+          "kokkaId": "IR",
+          "namaeEn": "Iran",
+          "seisaiSu": 4,
+          "gaimuDaijin": "Mr. Seyed Abbas Araghchi",
+          "gaimuRiyu": null,
+          "getsujiJiten": null,
+          "getsujiTrgmv": null,
+          "nenjiJiten": null,
+          "nenjiTrgmv": null,
+          "wbJiten": null,
+          "wbTotal": null,
+          "junbiRiyu": "no-total-reserves-series-published",
+          "screenDistribution": "deny-by-default"
+        },
+        {
+          "kokkaId": "KP",
+          "namaeEn": "North Korea",
+          "seisaiSu": 4,
+          "gaimuDaijin": "Mrs. Choe Son Hui",
+          "gaimuRiyu": null,
+          "getsujiJiten": null,
+          "getsujiTrgmv": null,
+          "nenjiJiten": null,
+          "nenjiTrgmv": null,
+          "wbJiten": null,
+          "wbTotal": null,
+          "junbiRiyu": "not-in-imf-il-or-world-bank",
+          "screenDistribution": "deny-by-default"
+        },
+        {
+          "kokkaId": "RU",
+          "namaeEn": "Russia",
+          "seisaiSu": 4,
+          "gaimuDaijin": "Mr. Sergey V. Lavrov",
+          "gaimuRiyu": null,
+          "getsujiJiten": "2025-11",
+          "getsujiTrgmv": "736700266706.6991",
+          "nenjiJiten": "2024",
+          "nenjiTrgmv": "608360767884.9023",
+          "wbJiten": "2024",
+          "wbTotal": "608360767884.902",
+          "junbiRiyu": null,
+          "screenDistribution": "deny-by-default"
+        },
+        {
+          "kokkaId": "US",
+          "namaeEn": "US",
+          "seisaiSu": 4,
+          "gaimuDaijin": "Mr. Marco A. Rubio",
+          "gaimuRiyu": null,
+          "getsujiJiten": "2026-09",
+          "getsujiTrgmv": "1333569405075.142",
+          "nenjiJiten": "2025",
+          "nenjiTrgmv": "1385447111476.701",
+          "wbJiten": "2025",
+          "wbTotal": "1385447111476.7",
+          "junbiRiyu": null,
+          "screenDistribution": "deny-by-default"
+        },
+        {
+          "kokkaId": "BY",
+          "namaeEn": "Belarus",
+          "seisaiSu": 3,
+          "gaimuDaijin": "Mr. Maxim Ryzhenkov",
+          "gaimuRiyu": null,
+          "getsujiJiten": "2026-10",
+          "getsujiTrgmv": "14253700698.63301",
+          "nenjiJiten": "2025",
+          "nenjiTrgmv": "14519884903.08653",
+          "wbJiten": "2025",
+          "wbTotal": "14519884903.0865",
+          "junbiRiyu": null,
+          "screenDistribution": "deny-by-default"
+        },
+        {
+          "kokkaId": "CD",
+          "namaeEn": "Congo - Kinshasa",
+          "seisaiSu": 3,
+          "gaimuDaijin": "Madame Thérèse Kayikwamba Wagner",
+          "gaimuRiyu": null,
+          "getsujiJiten": "2024-08",
+          "getsujiTrgmv": "6280266660.062826",
+          "nenjiJiten": "2023",
+          "nenjiTrgmv": "5104181646.552599",
+          "wbJiten": "2023",
+          "wbTotal": "5104181646.55259",
+          "junbiRiyu": null,
+          "screenDistribution": "deny-by-default"
+        },
+        {
+          "kokkaId": "CF",
+          "namaeEn": "Central African Republic",
+          "seisaiSu": 3,
+          "gaimuDaijin": "Madame Sylvie Valérie Notefei Ndoute née Baïpo-Témon",
+          "gaimuRiyu": null,
+          "getsujiJiten": "2024-12",
+          "getsujiTrgmv": "489286576.286085",
+          "nenjiJiten": "2024",
+          "nenjiTrgmv": "489286576.286085",
+          "wbJiten": "2024",
+          "wbTotal": "489286576.286085",
+          "junbiRiyu": null,
+          "screenDistribution": "deny-by-default"
+        },
+        {
+          "kokkaId": "IQ",
+          "namaeEn": "Iraq",
+          "seisaiSu": 3,
+          "gaimuDaijin": "Mr. Fuad Mohammad Hussein",
+          "gaimuRiyu": null,
+          "getsujiJiten": "2026-08",
+          "getsujiTrgmv": "83066693042.29241",
+          "nenjiJiten": "2025",
+          "nenjiTrgmv": "98450303284.42201",
+          "wbJiten": "2025",
+          "wbTotal": "98450303284.422",
+          "junbiRiyu": null,
+          "screenDistribution": "deny-by-default"
+        }
+      ]
+    },
+    {
+      "name": "office-holders-not-observed",
+      "snapshot": "kokka",
+      "basisCid": "bafyreiazchhzemkkycwk6q34l46zczl5g6pvqqxxzljvuep6uwmhc5i73m",
+      "rowCount": 193,
+      "ms": 3198,
+      "sample": [
+        {
+          "kokkaId": "AD",
+          "namaeEn": "Andorra",
+          "koshoku": "central-bank-governor",
+          "genten": "cia-world-leaders",
+          "riyu": "not-in-cia-world-leaders-list"
+        },
+        {
+          "kokkaId": "AF",
+          "namaeEn": "Afghanistan",
+          "koshoku": "central-bank-governor",
+          "genten": "cia-world-leaders",
+          "riyu": "not-in-cia-world-leaders-list"
+        },
+        {
+          "kokkaId": "AG",
+          "namaeEn": "Antigua & Barbuda",
+          "koshoku": "central-bank-governor",
+          "genten": "cia-world-leaders",
+          "riyu": "not-in-cia-world-leaders-list"
+        },
+        {
+          "kokkaId": "AM",
+          "namaeEn": "Armenia",
+          "koshoku": "central-bank-governor",
+          "genten": "cia-world-leaders",
+          "riyu": "not-in-cia-world-leaders-list"
+        },
+        {
+          "kokkaId": "AR",
+          "namaeEn": "Argentina",
+          "koshoku": "central-bank-governor",
+          "genten": "cia-world-leaders",
+          "riyu": "not-in-cia-world-leaders-list"
+        },
+        {
+          "kokkaId": "AZ",
+          "namaeEn": "Azerbaijan",
+          "koshoku": "central-bank-governor",
+          "genten": "cia-world-leaders",
+          "riyu": "not-in-cia-world-leaders-list"
+        },
+        {
+          "kokkaId": "BD",
+          "namaeEn": "Bangladesh",
+          "koshoku": "central-bank-governor",
+          "genten": "cia-world-leaders",
+          "riyu": "not-in-cia-world-leaders-list"
+        },
+        {
+          "kokkaId": "BF",
+          "namaeEn": "Burkina Faso",
+          "koshoku": "central-bank-governor",
+          "genten": "cia-world-leaders",
+          "riyu": "not-in-cia-world-leaders-list"
+        }
+      ]
+    },
+    {
+      "name": "office-holders-not-observed-by-office",
+      "snapshot": "kokka",
+      "basisCid": "bafyreiazchhzemkkycwk6q34l46zczl5g6pvqqxxzljvuep6uwmhc5i73m",
+      "rowCount": 5,
+      "ms": 1710,
+      "sample": [
+        {
+          "koshoku": "central-bank-governor",
+          "genten": "cia-world-leaders",
+          "n": 195,
+          "miKansoku": 94
+        },
+        {
+          "koshoku": "finance-minister",
+          "genten": "cia-world-leaders",
+          "n": 195,
+          "miKansoku": 38
+        },
+        {
+          "koshoku": "foreign-minister",
+          "genten": "un-protocol",
+          "n": 195,
+          "miKansoku": 5
+        },
+        {
+          "koshoku": "head-of-government",
+          "genten": "un-protocol",
+          "n": 195,
+          "miKansoku": 55
+        },
+        {
+          "koshoku": "head-of-state",
+          "genten": "un-protocol",
+          "n": 195,
+          "miKansoku": 1
+        }
+      ]
+    },
+    {
+      "name": "reserves-unknown-not-zero",
+      "snapshot": "kokka",
+      "basisCid": "bafyreiazchhzemkkycwk6q34l46zczl5g6pvqqxxzljvuep6uwmhc5i73m",
+      "rowCount": 21,
+      "ms": 19,
+      "sample": [
+        {
+          "holder": "AND",
+          "kokkaId": "AD",
+          "chiikiShutaiId": null,
+          "getsujiTrgmv": null,
+          "nenjiTrgmv": null,
+          "wbTotal": null,
+          "riyu": "not-in-imf-il-or-world-bank"
+        },
+        {
+          "holder": "BEN",
+          "kokkaId": "BJ",
+          "chiikiShutaiId": "chiiki:bceao",
+          "getsujiTrgmv": null,
+          "nenjiTrgmv": null,
+          "wbTotal": null,
+          "riyu": "pooled-at-chiiki:bceao"
+        },
+        {
+          "holder": "BFA",
+          "kokkaId": "BF",
+          "chiikiShutaiId": "chiiki:bceao",
+          "getsujiTrgmv": null,
+          "nenjiTrgmv": null,
+          "wbTotal": null,
+          "riyu": "pooled-at-chiiki:bceao"
+        },
+        {
+          "holder": "CIV",
+          "kokkaId": "CI",
+          "chiikiShutaiId": "chiiki:bceao",
+          "getsujiTrgmv": null,
+          "nenjiTrgmv": null,
+          "wbTotal": null,
+          "riyu": "pooled-at-chiiki:bceao"
+        },
+        {
+          "holder": "CUB",
+          "kokkaId": "CU",
+          "chiikiShutaiId": null,
+          "getsujiTrgmv": null,
+          "nenjiTrgmv": null,
+          "wbTotal": null,
+          "riyu": "no-total-reserves-series-published"
+        },
+        {
+          "holder": "GNB",
+          "kokkaId": "GW",
+          "chiikiShutaiId": "chiiki:bceao",
+          "getsujiTrgmv": null,
+          "nenjiTrgmv": null,
+          "wbTotal": null,
+          "riyu": "pooled-at-chiiki:bceao"
+        },
+        {
+          "holder": "IRN",
+          "kokkaId": "IR",
+          "chiikiShutaiId": null,
+          "getsujiTrgmv": null,
+          "nenjiTrgmv": null,
+          "wbTotal": null,
+          "riyu": "no-total-reserves-series-published"
+        },
+        {
+          "holder": "KIR",
+          "kokkaId": "KI",
+          "chiikiShutaiId": null,
+          "getsujiTrgmv": null,
+          "nenjiTrgmv": null,
+          "wbTotal": null,
+          "riyu": "not-in-imf-il-or-world-bank"
+        }
+      ]
+    },
+    {
+      "name": "mid-rates-for-sanctioned-states",
+      "snapshot": "kokka",
+      "basisCid": "bafyreiazchhzemkkycwk6q34l46zczl5g6pvqqxxzljvuep6uwmhc5i73m",
+      "rowCount": 26,
+      "ms": 18,
+      "sample": [
+        {
+          "kokkaId": "AF",
+          "tsukaCode": "AFN",
+          "rate": null,
+          "dokuritsuSu": 0,
+          "hantei": "too-few",
+          "riyu": "too-few"
+        },
+        {
+          "kokkaId": "BY",
+          "tsukaCode": "BYN",
+          "rate": null,
+          "dokuritsuSu": 1,
+          "hantei": "too-few",
+          "riyu": "too-few"
+        },
+        {
+          "kokkaId": "CD",
+          "tsukaCode": "CDF",
+          "rate": null,
+          "dokuritsuSu": 0,
+          "hantei": "too-few",
+          "riyu": "too-few"
+        },
+        {
+          "kokkaId": "CF",
+          "tsukaCode": "XAF",
+          "rate": null,
+          "dokuritsuSu": 0,
+          "hantei": "too-few",
+          "riyu": "too-few"
+        },
+        {
+          "kokkaId": "CN",
+          "tsukaCode": "CNY",
+          "rate": "6.711502786",
+          "dokuritsuSu": 5,
+          "hantei": "ok",
+          "riyu": null
+        },
+        {
+          "kokkaId": "CU",
+          "tsukaCode": "CUP",
+          "rate": null,
+          "dokuritsuSu": 0,
+          "hantei": "too-few",
+          "riyu": "too-few"
+        },
+        {
+          "kokkaId": "GB",
+          "tsukaCode": "GBP",
+          "rate": "0.783678964",
+          "dokuritsuSu": 5,
+          "hantei": "ok",
+          "riyu": null
+        },
+        {
+          "kokkaId": "HT",
+          "tsukaCode": "HTG",
+          "rate": null,
+          "dokuritsuSu": 0,
+          "hantei": "too-few",
+          "riyu": "too-few"
+        }
+      ]
+    },
+    {
+      "name": "screen-distribution-default-deny",
+      "snapshot": "kokka",
+      "basisCid": "bafyreiazchhzemkkycwk6q34l46zczl5g6pvqqxxzljvuep6uwmhc5i73m",
+      "rowCount": 1,
+      "ms": 17,
+      "sample": [
+        {
+          "screenDistribution": "deny-by-default",
+          "screenCollection": "allowed",
+          "directRevenue": false,
+          "n": 249,
+          "seisaiTaisho": 24
+        }
+      ]
+    },
+    {
+      "name": "reserves-time-series-JP",
+      "snapshot": "shard:getsuji:JP",
+      "basisCid": "bafyreibjv67yhe6dbvexabzcvyqf4xjou3yhzw2sdzojuldv47xnh4kiia",
+      "rowCount": 323,
+      "ms": 2107,
+      "sample": [
+        {
+          "kokkaId": "JP",
+          "jiten": "2000-01",
+          "kijunBi": "2000-01-31",
+          "trgmv": "298869905160.292",
+          "rxf11fx": "283129000000",
+          "ketsuraku": null
+        },
+        {
+          "kokkaId": "JP",
+          "jiten": "2000-02",
+          "kijunBi": "2000-02-29",
+          "trgmv": "300445991050.7913",
+          "rxf11fx": "284501000000",
+          "ketsuraku": null
+        },
+        {
+          "kokkaId": "JP",
+          "jiten": "2000-03",
+          "kijunBi": "2000-03-31",
+          "trgmv": "311074904916.5188",
+          "rxf11fx": "295534000000",
+          "ketsuraku": null
+        },
+        {
+          "kokkaId": "JP",
+          "jiten": "2000-04",
+          "kijunBi": "2000-04-30",
+          "trgmv": "338581696326.3074",
+          "rxf11fx": "324109000000",
+          "ketsuraku": null
+        },
+        {
+          "kokkaId": "JP",
+          "jiten": "2000-05",
+          "kijunBi": "2000-05-31",
+          "trgmv": "341136843473.725",
+          "rxf11fx": "326694000000",
+          "ketsuraku": null
+        },
+        {
+          "kokkaId": "JP",
+          "jiten": "2000-06",
+          "kijunBi": "2000-06-30",
+          "trgmv": "344846872348.1171",
+          "rxf11fx": "329945000000",
+          "ketsuraku": null
+        },
+        {
+          "kokkaId": "JP",
+          "jiten": "2000-07",
+          "kijunBi": "2000-07-31",
+          "trgmv": "344880603266.3896",
+          "rxf11fx": "330430000000",
+          "ketsuraku": null
+        },
+        {
+          "kokkaId": "JP",
+          "jiten": "2000-08",
+          "kijunBi": "2000-08-31",
+          "trgmv": "344852619331.703",
+          "rxf11fx": "330744000000",
+          "ketsuraku": null
+        }
+      ]
+    },
+    {
+      "name": "reserves-annual-KP",
+      "snapshot": "shard:nenji:KP",
+      "basisCid": "bafyreidzxw3kyfs3bt332dnfaexijtmezg4o7zivpfwzbcwn5doy4khddy",
+      "rowCount": 0,
+      "ms": 18,
+      "sample": []
+    },
+    {
+      "name": "reserves-annual-RU",
+      "snapshot": "shard:nenji:RU",
+      "basisCid": "bafyreihvafog6qrrxj5gu2zsmg7isez4cnew7dl5jp6f6vxxzgy4xwpalq",
+      "rowCount": 26,
+      "ms": 2077,
+      "sample": [
+        {
+          "kokkaId": "RU",
+          "jiten": "2000",
+          "trgmv": "27656266696.12632",
+          "wbTotal": "27656266696.1263",
+          "ketsuraku": null
+        },
+        {
+          "kokkaId": "RU",
+          "jiten": "2001",
+          "trgmv": "36302524269.36998",
+          "wbTotal": "36302524269.3699",
+          "ketsuraku": null
+        },
+        {
+          "kokkaId": "RU",
+          "jiten": "2002",
+          "trgmv": "48325637167.0147",
+          "wbTotal": "48325637167.0147",
+          "ketsuraku": null
+        },
+        {
+          "kokkaId": "RU",
+          "jiten": "2003",
+          "trgmv": "78409347970.68664",
+          "wbTotal": "78409347970.6866",
+          "ketsuraku": null
+        },
+        {
+          "kokkaId": "RU",
+          "jiten": "2004",
+          "trgmv": "126257956295.7299",
+          "wbTotal": "126257956295.729",
+          "ketsuraku": null
+        },
+        {
+          "kokkaId": "RU",
+          "jiten": "2005",
+          "trgmv": "182272103917.6743",
+          "wbTotal": "182272103917.674",
+          "ketsuraku": null
+        },
+        {
+          "kokkaId": "RU",
+          "jiten": "2006",
+          "trgmv": "303773185900.0981",
+          "wbTotal": "303773185900.098",
+          "ketsuraku": null
+        },
+        {
+          "kokkaId": "RU",
+          "jiten": "2007",
+          "trgmv": "478822286132.0503",
+          "wbTotal": "478822286132.05",
+          "ketsuraku": null
+        }
+      ]
+    },
+    {
+      "name": "sanctions-probe-outcomes",
+      "snapshot": "kokka",
+      "basisCid": "bafyreiazchhzemkkycwk6q34l46zczl5g6pvqqxxzljvuep6uwmhc5i73m",
+      "rowCount": 5,
+      "ms": 2238,
+      "sample": [
+        {
+          "kakuninOutcome": "reachable",
+          "kitei": "regional",
+          "n": 20
+        },
+        {
+          "kakuninOutcome": "reachable",
+          "kitei": "un-mandated",
+          "n": 13
+        },
+        {
+          "kakuninOutcome": "reachable",
+          "kitei": "unilateral",
+          "n": 24
+        },
+        {
+          "kakuninOutcome": "redirect",
+          "kitei": "unilateral",
+          "n": 4
+        },
+        {
+          "kakuninOutcome": "unreachable",
+          "kitei": "unilateral",
+          "n": 4
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "piiBeyondPublicOfficeRecords": false,
+    "outreach": false,
+    "directRevenue": false,
+    "screenDistribution": "deny-by-default"
+  }
+}
