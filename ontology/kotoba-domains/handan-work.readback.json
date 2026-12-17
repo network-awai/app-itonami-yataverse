@@ -1,0 +1,789 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-17T14:52:28.997Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.handan-work",
+  "basisCid": "bafyreidg4opq6erbs67sewnlk5biz5hgdl62bbjtxiwd2eyhsg5b27hxne",
+  "receiptCid": "bafyreicean66qjnvghyhpoldap5ybmzzag6ztohocgf6w4b524l5cfd6ci",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "9403c02be5a5e0f3aa8f8e597d615a60ebfbb281",
+    "path": "ontology/domains/handan-work.kotoba",
+    "sha256": "29c8f6aafbc417e2483cca3ec86dbbb5c1c84fb244a31fe25a694c33b121340b"
+  },
+  "classes": [
+    {
+      "objectType": "LinearInitiative",
+      "columns": 5,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "LinearProject",
+      "columns": 4,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "LinearMilestone",
+      "columns": 5,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "LinearIssue",
+      "columns": 17,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "LinearComment",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "GhRepository",
+      "columns": 13,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "GhIssue",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "GhPullRequest",
+      "columns": 15,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "GhBranch",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "GhWorkflowRun",
+      "columns": 10,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "GhRelease",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "OrcaBot",
+      "columns": 5,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "OrcaBotItem",
+      "columns": 9,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "OrcaChat",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "OrcaAutomation",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "OrcaWorker",
+      "columns": 12,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "FleetNode",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "RemoteContainerHost",
+      "columns": 5,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "AgentSandboxContainer",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "WorkerSlot",
+      "columns": 5,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Worktree",
+      "columns": 13,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "GitStash",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "LocalBranch",
+      "columns": 9,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "AgentSession",
+      "columns": 9,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "DiskVolume",
+      "columns": 11,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "DiskConsumer",
+      "columns": 22,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "HandanDecision",
+      "columns": 21,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "HandanRule",
+      "columns": 5,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "HandanEvidence",
+      "columns": 9,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "TocConstraint",
+      "columns": 11,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "HandanRoute",
+      "columns": 10,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "OwnerGate",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ScoreFactor",
+      "columns": 4,
+      "moduleCount": 5,
+      "sqlCount": 5,
+      "moduleSha256": "fdda1b2e2b896fd2efcab9cff59257ae7aa10962864d4340800a97bc81f84d21",
+      "sqlSha256": "fdda1b2e2b896fd2efcab9cff59257ae7aa10962864d4340800a97bc81f84d21",
+      "match": true
+    },
+    {
+      "objectType": "StalenessPolicy",
+      "columns": 6,
+      "moduleCount": 8,
+      "sqlCount": 8,
+      "moduleSha256": "07d47fb533168d82cd44d76c81adfc2cf16f3f29e761ff9464d2c32b333492ce",
+      "sqlSha256": "07d47fb533168d82cd44d76c81adfc2cf16f3f29e761ff9464d2c32b333492ce",
+      "match": true
+    },
+    {
+      "objectType": "PriorityLevel",
+      "columns": 3,
+      "moduleCount": 5,
+      "sqlCount": 5,
+      "moduleSha256": "e0992b6f71d72430e3c9f68ef18b3d371cf405ac8229669cf494200d3a2f612d",
+      "sqlSha256": "e0992b6f71d72430e3c9f68ef18b3d371cf405ac8229669cf494200d3a2f612d",
+      "match": true
+    },
+    {
+      "objectType": "Host",
+      "columns": 5,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "PhysicalDisk",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "DiskImage",
+      "columns": 14,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Folder",
+      "columns": 13,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Zone",
+      "columns": 5,
+      "moduleCount": 15,
+      "sqlCount": 15,
+      "moduleSha256": "87d58b95f0c1dfb233e40c52f36e61fe7a55624d7451c73d994bb6f575eb9970",
+      "sqlSha256": "87d58b95f0c1dfb233e40c52f36e61fe7a55624d7451c73d994bb6f575eb9970",
+      "match": true
+    },
+    {
+      "objectType": "ZoneRule",
+      "columns": 8,
+      "moduleCount": 15,
+      "sqlCount": 15,
+      "moduleSha256": "af30acc28a88bf2b9fd869db79ee9c82edbdf07e9596eba5ed5b65c67fdc2cf4",
+      "sqlSha256": "af30acc28a88bf2b9fd869db79ee9c82edbdf07e9596eba5ed5b65c67fdc2cf4",
+      "match": true
+    },
+    {
+      "objectType": "ShipState",
+      "columns": 3,
+      "moduleCount": 6,
+      "sqlCount": 6,
+      "moduleSha256": "d87fd2405c5290024dff7fe306af14528b8002b394665b912c96be0ff7b1299e",
+      "sqlSha256": "d87fd2405c5290024dff7fe306af14528b8002b394665b912c96be0ff7b1299e",
+      "match": true
+    },
+    {
+      "objectType": "Inventory",
+      "columns": 20,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "BufferTarget",
+      "columns": 5,
+      "moduleCount": 2,
+      "sqlCount": 2,
+      "moduleSha256": "fe542633b5a73d8919eab647296cf847242dffd96395188561987fe53cc66c33",
+      "sqlSha256": "fe542633b5a73d8919eab647296cf847242dffd96395188561987fe53cc66c33",
+      "match": true
+    },
+    {
+      "objectType": "VolumeBuffer",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "DrumWorkPattern",
+      "columns": 4,
+      "moduleCount": 4,
+      "sqlCount": 4,
+      "moduleSha256": "bd234f5748093fb343955162822730154cda9b7d6f23954772ba6cfde31d5406",
+      "sqlSha256": "bd234f5748093fb343955162822730154cda9b7d6f23954772ba6cfde31d5406",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "a43ad407f3785409d2f527f4646dd8cf03fc410a0534c744796f867d75bb6be5",
+      "sqlSha256": "a43ad407f3785409d2f527f4646dd8cf03fc410a0534c744796f867d75bb6be5",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 46,
+      "sqlCount": 46,
+      "moduleSha256": "aa90f0be2912b7f5445a6bb7577ec27194ba1797463d9c39495a5b332c67a9fc",
+      "sqlSha256": "aa90f0be2912b7f5445a6bb7577ec27194ba1797463d9c39495a5b332c67a9fc",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 394,
+      "sqlCount": 394,
+      "moduleSha256": "ea160d1005f8175ce61f4f36b14b1eb13f453a9cb20b39346621a1d8c26e2b27",
+      "sqlSha256": "ea160d1005f8175ce61f4f36b14b1eb13f453a9cb20b39346621a1d8c26e2b27",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 25,
+      "sqlCount": 25,
+      "moduleSha256": "39d3d56460654bf32fe88b440b46ab42e51111dd6a8ea2efabf8553e89511964",
+      "sqlSha256": "39d3d56460654bf32fe88b440b46ab42e51111dd6a8ea2efabf8553e89511964",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 46,
+      "expectedRows": 46,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "AgentSandboxContainer",
+          "instances": 0
+        },
+        {
+          "apiName": "AgentSession",
+          "instances": 0
+        },
+        {
+          "apiName": "BufferTarget",
+          "instances": 2
+        },
+        {
+          "apiName": "DiskConsumer",
+          "instances": 0
+        },
+        {
+          "apiName": "DiskImage",
+          "instances": 0
+        },
+        {
+          "apiName": "DiskVolume",
+          "instances": 0
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 25,
+      "expectedRows": 25,
+      "match": true,
+      "sample": [
+        {
+          "relationId": ":hw/automation-bot",
+          "fromClass": ":hw/OrcaAutomation",
+          "toClass": ":hw/OrcaBot",
+          "foreignKeyColumn": "botId"
+        },
+        {
+          "relationId": ":hw/bot-item-bot",
+          "fromClass": ":hw/OrcaBotItem",
+          "toClass": ":hw/OrcaBot",
+          "foreignKeyColumn": "botId"
+        },
+        {
+          "relationId": ":hw/branch-repository",
+          "fromClass": ":hw/GhBranch",
+          "toClass": ":hw/GhRepository",
+          "foreignKeyColumn": "repo"
+        },
+        {
+          "relationId": ":hw/chat-bot",
+          "fromClass": ":hw/OrcaChat",
+          "toClass": ":hw/OrcaBot",
+          "foreignKeyColumn": "botId"
+        },
+        {
+          "relationId": ":hw/comment-issue",
+          "fromClass": ":hw/LinearComment",
+          "toClass": ":hw/LinearIssue",
+          "foreignKeyColumn": "issueKey"
+        },
+        {
+          "relationId": ":hw/consumer-volume",
+          "fromClass": ":hw/DiskConsumer",
+          "toClass": ":hw/DiskVolume",
+          "foreignKeyColumn": null
+        }
+      ]
+    },
+    {
+      "name": "join:issue-project",
+      "sql": "SELECT COUNT(*) AS n FROM LinearIssue f JOIN LinearProject t ON t.projectId = f.projectId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:issue-milestone",
+      "sql": "SELECT COUNT(*) AS n FROM LinearIssue f JOIN LinearMilestone t ON t.milestoneId = f.milestoneId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:issue-parent",
+      "sql": "SELECT COUNT(*) AS n FROM LinearIssue f JOIN LinearIssue t ON t.issueKey = f.parentKey",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:milestone-project",
+      "sql": "SELECT COUNT(*) AS n FROM LinearMilestone f JOIN LinearProject t ON t.projectId = f.projectId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:comment-issue",
+      "sql": "SELECT COUNT(*) AS n FROM LinearComment f JOIN LinearIssue t ON t.issueKey = f.issueKey",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:pull-request-repository",
+      "sql": "SELECT COUNT(*) AS n FROM GhPullRequest f JOIN GhRepository t ON t.fullName = f.repo",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:gh-issue-repository",
+      "sql": "SELECT COUNT(*) AS n FROM GhIssue f JOIN GhRepository t ON t.fullName = f.repo",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:branch-repository",
+      "sql": "SELECT COUNT(*) AS n FROM GhBranch f JOIN GhRepository t ON t.fullName = f.repo",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:workflow-run-repository",
+      "sql": "SELECT COUNT(*) AS n FROM GhWorkflowRun f JOIN GhRepository t ON t.fullName = f.repo",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:release-repository",
+      "sql": "SELECT COUNT(*) AS n FROM GhRelease f JOIN GhRepository t ON t.fullName = f.repo",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:bot-item-bot",
+      "sql": "SELECT COUNT(*) AS n FROM OrcaBotItem f JOIN OrcaBot t ON t.botId = f.botId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:chat-bot",
+      "sql": "SELECT COUNT(*) AS n FROM OrcaChat f JOIN OrcaBot t ON t.botId = f.botId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:automation-bot",
+      "sql": "SELECT COUNT(*) AS n FROM OrcaAutomation f JOIN OrcaBot t ON t.botId = f.botId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:worker-item",
+      "sql": "SELECT COUNT(*) AS n FROM OrcaWorker f JOIN OrcaBotItem t ON t.itemId = f.itemId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:remote-host-node",
+      "sql": "SELECT COUNT(*) AS n FROM RemoteContainerHost f JOIN FleetNode t ON t.nodeId = f.nodeId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:container-host",
+      "sql": "SELECT COUNT(*) AS n FROM AgentSandboxContainer f JOIN RemoteContainerHost t ON t.hostId = f.hostId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:slot-node",
+      "sql": "SELECT COUNT(*) AS n FROM WorkerSlot f JOIN FleetNode t ON t.nodeId = f.nodeId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:session-worktree",
+      "sql": "SELECT COUNT(*) AS n FROM AgentSession f JOIN Worktree t ON t.worktreeId = f.worktreeId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true
+  }
+}

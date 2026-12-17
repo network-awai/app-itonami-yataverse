@@ -1,0 +1,170 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-17T14:53:08.276Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.network-protocol",
+  "basisCid": "bafyreiej4ke47vbhp342iyf3hm5hw3ki4jasauzqn3rcslioa6oyyf3w4q",
+  "receiptCid": "bafyreiboy6qm7kiopk5z4jp2euf2nrx5pxmvbtjzponyvclrs47yjyjeay",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "9403c02be5a5e0f3aa8f8e597d615a60ebfbb281",
+    "path": "ontology/domains/network-protocol.kotoba",
+    "sha256": "99a3c0b5141aabaeda7b11da81068b4393ab470c1f2e79c185bb7dd9e2162f1d"
+  },
+  "classes": [
+    {
+      "objectType": "NetworkProtocol",
+      "columns": 14,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ProtocolProfile",
+      "columns": 9,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ProtocolFeature",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ProtocolThreatBoundary",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ProtocolDefeatOrGap",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "80e95cdf4316510885a8aca40b7e1a50216fa5db6a110a742dcbd8ceb5de194c",
+      "sqlSha256": "80e95cdf4316510885a8aca40b7e1a50216fa5db6a110a742dcbd8ceb5de194c",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 5,
+      "sqlCount": 5,
+      "moduleSha256": "f4ad8614fe88e22fc74258faca32b873ded6ab0cd12173284fdbe35b8a7159ed",
+      "sqlSha256": "f4ad8614fe88e22fc74258faca32b873ded6ab0cd12173284fdbe35b8a7159ed",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 46,
+      "sqlCount": 46,
+      "moduleSha256": "41d4daa2c8080dc4d3a84716965fc2e5657fe133c880f7fe0c29edac16d7f787",
+      "sqlSha256": "41d4daa2c8080dc4d3a84716965fc2e5657fe133c880f7fe0c29edac16d7f787",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 4,
+      "sqlCount": 4,
+      "moduleSha256": "d333ed7393ab8ab19bcf75dd74d59693c7c4aaeb4807b1407d6ff6864a197f58",
+      "sqlSha256": "d333ed7393ab8ab19bcf75dd74d59693c7c4aaeb4807b1407d6ff6864a197f58",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 5,
+      "expectedRows": 5,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "NetworkProtocol",
+          "instances": 0
+        },
+        {
+          "apiName": "ProtocolDefeatOrGap",
+          "instances": 0
+        },
+        {
+          "apiName": "ProtocolFeature",
+          "instances": 0
+        },
+        {
+          "apiName": "ProtocolProfile",
+          "instances": 0
+        },
+        {
+          "apiName": "ProtocolThreatBoundary",
+          "instances": 0
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 4,
+      "expectedRows": 4,
+      "match": true,
+      "sample": [
+        {
+          "relationId": ":np/protocol-defeats",
+          "fromClass": ":np/NetworkProtocol",
+          "toClass": ":np/ProtocolDefeatOrGap",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":np/protocol-features",
+          "fromClass": ":np/NetworkProtocol",
+          "toClass": ":np/ProtocolFeature",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":np/protocol-profiles",
+          "fromClass": ":np/NetworkProtocol",
+          "toClass": ":np/ProtocolProfile",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":np/protocol-threats",
+          "fromClass": ":np/NetworkProtocol",
+          "toClass": ":np/ProtocolThreatBoundary",
+          "foreignKeyColumn": null
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true
+  }
+}

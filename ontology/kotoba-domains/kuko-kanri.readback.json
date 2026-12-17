@@ -1,0 +1,220 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-17T14:53:04.134Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.kuko-kanri",
+  "basisCid": "bafyreigfs7pnrlr3vhaoml6534km7h4ncfytrciioiz5aayaw5iksqcf4q",
+  "receiptCid": "bafyreidgc7epuhx5oqqmdepnw7z6rokkgwxmotm26bnwhctrd6ssucnfpi",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "9403c02be5a5e0f3aa8f8e597d615a60ebfbb281",
+    "path": "ontology/domains/kuko-kanri.kotoba",
+    "sha256": "45ac1eef4747b6f80a00b8b33223d224ce2bdc9eef46a854e5573e26d998e1aa"
+  },
+  "classes": [
+    {
+      "objectType": "Supotto",
+      "columns": 5,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Geto",
+      "columns": 4,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Kassoro",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "SurottoWaku",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ChijoSagyo",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "RyokyakuNagare",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "TenimotsuShori",
+      "columns": 5,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "HoanJotai",
+      "columns": 4,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ShigenWariate",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "AcdmMairusutoun",
+      "columns": 5,
+      "moduleCount": 16,
+      "sqlCount": 16,
+      "moduleSha256": "b5a8580b9198b521cf7608eb0adcb603546ea7c7991e8d8e48cf6c4e73e7a805",
+      "sqlSha256": "b5a8580b9198b521cf7608eb0adcb603546ea7c7991e8d8e48cf6c4e73e7a805",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "0689116cef699b81eeea026c92b55a1d25c12dc5704215c80cfe92f1622f7314",
+      "sqlSha256": "0689116cef699b81eeea026c92b55a1d25c12dc5704215c80cfe92f1622f7314",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 10,
+      "sqlCount": 10,
+      "moduleSha256": "e4e607649586490a93db25c106abe9b6d46421961d9c3fb94c16306f91129f49",
+      "sqlSha256": "e4e607649586490a93db25c106abe9b6d46421961d9c3fb94c16306f91129f49",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 55,
+      "sqlCount": 55,
+      "moduleSha256": "2746cc82c2c8a6cba65c0881565dc17114bfb5a8e57e03e23498adbe65249dde",
+      "sqlSha256": "2746cc82c2c8a6cba65c0881565dc17114bfb5a8e57e03e23498adbe65249dde",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 2,
+      "sqlCount": 2,
+      "moduleSha256": "92070b366a4741c639a2c35cd48ef82ae5be712bdb2f22aaeb7a6bd3aa1ba39e",
+      "sqlSha256": "92070b366a4741c639a2c35cd48ef82ae5be712bdb2f22aaeb7a6bd3aa1ba39e",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 10,
+      "expectedRows": 10,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "AcdmMairusutoun",
+          "instances": 16
+        },
+        {
+          "apiName": "ChijoSagyo",
+          "instances": 0
+        },
+        {
+          "apiName": "Geto",
+          "instances": 0
+        },
+        {
+          "apiName": "HoanJotai",
+          "instances": 0
+        },
+        {
+          "apiName": "Kassoro",
+          "instances": 0
+        },
+        {
+          "apiName": "RyokyakuNagare",
+          "instances": 0
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 2,
+      "expectedRows": 2,
+      "match": true,
+      "sample": [
+        {
+          "relationId": ":kk/supotto-geto",
+          "fromClass": ":kk/Geto",
+          "toClass": ":kk/Supotto",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":kk/wariate-supotto",
+          "fromClass": ":kk/ShigenWariate",
+          "toClass": ":kk/Supotto",
+          "foreignKeyColumn": "shigenId"
+        }
+      ]
+    },
+    {
+      "name": "join:wariate-supotto",
+      "sql": "SELECT COUNT(*) AS n FROM ShigenWariate f JOIN Supotto t ON t.supottoId = f.shigenId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true
+  }
+}
