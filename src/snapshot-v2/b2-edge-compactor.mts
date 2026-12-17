@@ -684,9 +684,11 @@ export class B2EdgeCompactionCoordinator {
       profile: this.profile,
     });
 
+    // Write-side compression only with a compressor; options that carry just a decompressor
+    // (compressionMode "none", or a Worker without a zstd codec) compact uncompressed.
     const compacted = compactSnapshotPacks([written.carv2.archiveBytes], {
       rootPolicy: 'latest',
-      compression: effectiveCompression,
+      ...(typeof effectiveCompression?.compress === 'function' ? { compression: effectiveCompression } : {}),
     });
     const newBasePackCid = compacted.receipt.outputPackCid;
     const newBaseManifestCid = compacted.receipt.outputRoots[0];
