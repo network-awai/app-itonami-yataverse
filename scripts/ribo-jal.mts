@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { koroIata } from '../src/jal-hokan.mts';
 import { jalZentaiFacts } from '../src/jal-zentai.mts';
 import { LIVE_URL, MANIFEST_SCHEMA, OBJECT_TYPES, RiboJalStore, SNAPSHOTS, SNAPSHOT_ID, buildSnapshot, danglingLinks, linkCount, partition, riboJalSqlLive, riboJalSqlLocal, toKotoba, type Fact, type SnapshotName } from '../src/ribo-jal.mts';
 import { parseKiyakuHtml, toKiyakuData } from '../src/ribo-kiyaku-parse.mts';
@@ -45,10 +46,20 @@ export const EXAMPLES: { name: string; snapshot: SnapshotName; sql: string }[] =
   { name: 'payoff for 2026-12-20 at each Kiyaku rate', snapshot: 'kiyaku', sql: `SELECT s.kiyakuId, s.riboNenritsu, h.nissu, FLOOR(100000 * s.riboNenritsu / 100 * h.nissu / 365) AS hiwariTesuryo, 100000 + FLOOR(100000 * s.riboNenritsu / 100 * h.nissu / 365) AS kansaiGaku FROM KansaiShiki s JOIN HiwariKikan h ON h.kijunBi = '2026-12-20' ORDER BY s.kiyakuId` },
   { name: 'late damages (第112条) by version', snapshot: 'kiyaku', sql: `SELECT kiyakuId, jokyo, go, shiharaiHoshiki, nenritsu, shoteiRitsu FROM ChienSongaikin WHERE go = 3 ORDER BY kiyakuId, jokyo` },
   { name: 'what changed between 2023-04 and 2026-10 in リボ-related articles', snapshot: 'kiyaku', sql: `SELECT jo, midashi, kaiteiSa, yoshi FROM KiyakuJo WHERE kiyakuId = '${KIYAKU_2026}' AND level = 'jo' AND riboKanren = true AND kaiteiSa = 'henkou' ORDER BY jo` },
+  { name: 'リボ rate in force for a payoff on 2026-12-20 (MUFGカード brand), and the payoff on a placeholder 100,000 yen', snapshot: 'kiyaku', sql: `SELECT h.kijunBi, h.jikaiShiharaiBi, h.nissu, r.nenritsu, r.kaishiSeikyuTsuki, r.shuryoSeikyuTsuki, FLOOR(100000 * r.nenritsu / 100 * h.nissu / 365) AS hiwariTesuryo, 100000 + FLOOR(100000 * r.nenritsu / 100 * h.nissu / 365) AS kansaiGaku FROM HiwariKikan h JOIN TesuryoRitsuRireki r ON r.burando = 'mufg' AND r.shiharaiHoshiki = 'ribo' AND r.kaishiBi <= h.jikaiShiharaiBi AND r.shuryoBi >= h.jikaiShiharaiBi WHERE h.kijunBi = '2026-12-20'` },
+  { name: 'リボ and 分割 fee-rate history (MUFGカード brand)', snapshot: 'kiyaku', sql: `SELECT shiharaiHoshiki, kaisu, nenritsu, hyakuEnAtari, kaishiSeikyuTsuki, shuryoSeikyuTsuki, kizonZandakaTekiyo FROM TesuryoRitsuRireki WHERE burando = 'mufg' ORDER BY shiharaiHoshiki, kaisu, kaishiBi` },
   { name: 'JAL aircraft by type', snapshot: 'jal', sql: `SELECT kishuMei, zaiseki, chumon, gokei, haichi FROM Kishu ORDER BY zaiseki DESC` },
   { name: 'JALカード issued by 三菱UFJニコス, with the governing 規約', snapshot: 'jal', sql: `SELECT c.meisho, c.burando, c.nenkaihi, j.meisho AS hakkosha, k.meisho AS kiyaku, k.han FROM JalKado c JOIN Jigyosha j ON j.jigyoshaId = c.hakkoshaId LEFT JOIN Kiyaku k ON k.kiyakuId = c.kiyakuId WHERE c.hakkoshaId = '${NICOS}' ORDER BY c.nenkaihi DESC` },
   { name: 'JAL group airlines', snapshot: 'jal', sql: `SELECT k.icaoCode, k.iataCode, j.meisho, j.shusshiHiritsu, j.kikiSu, k.domei FROM Kokugaisha k JOIN Jigyosha j ON j.jigyoshaId = k.jigyoshaId WHERE j.jalGroup = true AND k.katsudoChu = true ORDER BY j.shusshiHiritsu DESC` },
   { name: 'JAL domestic network', snapshot: 'jal', sql: `SELECT u.iataCode, u.namae, s.kubun FROM Shuko s JOIN Kuko u ON u.kukoId = s.kukoId WHERE s.kokusai = false AND s.kubun != 'shuryo' ORDER BY u.iataCode` },
+  { name: 'fleet held by each group company on 2025-03-31 (有価証券報告書)', snapshot: 'jal', sql: `SELECT j.meisho, k.kishuMei, k.kisu, k.leaseKisu, k.zasekiSu FROM KitaiHoyu k JOIN Jigyosha j ON j.jigyoshaId = k.jigyoshaId ORDER BY j.meisho, k.kisu DESC` },
+  { name: 'group-carrier routes per airline', snapshot: 'jal', sql: `SELECT kokugaishaId, COUNT(*) AS rosenSu FROM Koro GROUP BY kokugaishaId ORDER BY rosenSu DESC` },
+  { name: 'routes from Okinawa/Naha with airport names', snapshot: 'jal', sql: `SELECT r.koroId, a.namae AS tochaku, r.kisetsu, r.codeshare FROM Koro r JOIN Kuko a ON a.kukoId = r.tochakuKukoId WHERE r.shuppatsuIata = 'OKA' ORDER BY r.koroId` },
+  { name: 'international booking classes and JMB accrual (hypothesis)', snapshot: 'jal', sql: `SELECT y.kurasu, z.meisho AS kyabin, y.jmbSekisanRitsu FROM YoyakuKurasu y JOIN ZasekiKurasu z ON z.kurasuId = y.kurasuId ORDER BY y.jmbSekisanRitsu DESC, y.kurasu` },
+  { name: '運送約款 and their legal basis in 航空法', snapshot: 'jal', sql: `SELECT y.meisho, y.tekiyoJigyosha, y.honbunShutoku, h.jo, h.midashi, h.yoshi FROM Yakkan y JOIN HoreiKonkyo h ON h.horeiJoId = y.konkyoHoreiJoId` },
+  { name: 'JAL Pay operator, JALカード and other mile/finance companies', snapshot: 'jal', sql: `SELECT meisho, shusshiHiritsu, bikou FROM Jigyosha WHERE jigyoshaId IN ('jigyosha:jal-payment-port', 'jigyosha:jalcard', 'jigyosha:jal-mileage-bank', 'jigyosha:jal-sbi-fintech', 'jigyosha:jal-capital', 'jigyosha:loyalty-marketing')` },
+  { name: 'JALカード by 三菱UFJニコス with fees incl. tax and boarding bonuses', snapshot: 'jal', sql: `SELECT meisho, nenkaihiZeikomi, kazokuZeikomi, shonendoMuryo, nyukaiBonus, maitoshiBonus, tojoBonusRitsu, mileRitsu FROM JalKado WHERE nenkaihiZeikomi IS NOT NULL ORDER BY nenkaihiZeikomi DESC` },
+  { name: 'lounges at Haneda and Narita (hypothesis)', snapshot: 'jal', sql: `SELECT l.meisho, k.iataCode, l.basho, l.zasekiSu, l.ryokin, l.eigyoJikan FROM Raunji l JOIN Kuko k ON k.kukoId = l.kukoId ORDER BY k.iataCode` },
   { name: 'sources that refused automated access', snapshot: 'jal', sql: `SELECT url, status FROM Shutten WHERE status = 'blocked-403' ORDER BY url` },
 ];
 
@@ -128,6 +139,25 @@ async function kaiseki(flags: Record<string, string | boolean>) {
     const dest = kaisekiDest(String(flags['dest-wiki']), String(flags.airports));
     fs.writeFileSync(path.join(DATA_DIR, 'jal-shuko.json'), JSON.stringify(dest, null, 1) + '\n');
     process.stderr.write(`ribo-jal: jal-shuko.json: ${dest.length} airports\n`);
+  }
+  if (flags.airports) {
+    // Airports of the group-carrier routes, by IATA code, from OurAirports (public domain).
+    const lines = fs.readFileSync(String(flags.airports), 'utf8').split('\n');
+    const head = lines[0].split(',').map((h) => h.replace(/"/g, ''));
+    const row = (l: string) => { const a: string[] = []; let cur = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === ',' && !q) { a.push(cur); cur = ''; } else cur += ch; } a.push(cur); const o: Record<string, string> = {}; head.forEach((h, k) => (o[h] = a[k] ?? '')); return o; };
+    const want = new Set(koroIata());
+    const found = new Map<string, Record<string, unknown>>();
+    for (const l of lines.slice(1)) {
+      if (!l) continue;
+      const o = row(l);
+      if (!want.has(o.iata_code) || found.has(o.iata_code) || /closed/.test(o.type)) continue;
+      found.set(o.iata_code, { ident: o.ident, iata: o.iata_code, icao: o.icao_code || o.gps_code || null, namae: o.name, shubetsu: o.type, kuni: o.iso_country, toshi: o.municipality, ido: Number(o.latitude_deg), keido: Number(o.longitude_deg) });
+    }
+    const missing = [...want].filter((x) => !found.has(x));
+    if (missing.length) throw new Error(`ribo-jal: route airports without an OurAirports match: ${missing.join(', ')}`);
+    const rows = [...found.values()].sort((a, b) => String(a.iata).localeCompare(String(b.iata)));
+    fs.writeFileSync(path.join(DATA_DIR, 'jal-kuko-hokan.json'), JSON.stringify(rows, null, 1) + '\n');
+    process.stderr.write(`ribo-jal: jal-kuko-hokan.json: ${rows.length} airports\n`);
   }
 }
 

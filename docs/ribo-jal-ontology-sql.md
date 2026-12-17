@@ -7,6 +7,7 @@ Scope `codex:mufg-jal-ontology-sql`. This follows the fleet-fs pattern (`docs/fl
 | ObjectTypes, links, snapshot, store, SQL | `src/ribo-jal.mts` |
 | Dataset A: 規約, 別表, fees, late damages, prepayment, states and rules | `src/ribo-kiyaku.mts`, `src/ribo-kiyaku-parse.mts`, `src/ribo-kiyaku-yoshi.mts` |
 | Dataset B: JAL group, fleet, airports, oneworld, JMB, JALカード, IR | `src/jal-zentai.mts` |
+| Dataset B follow-up: EDINET ownership and fleet by company, group-carrier routes, booking classes, 運送約款, 航空法 | `src/jal-hokan.mts` |
 | Parsed public data (excerpts, numbers, hashes) | `ontology/ribo-jal/*.json` |
 | Kotoba OaC (generated, checked by the tests) | `ontology/ribo-jal/ribo-jal.kotoba` |
 | CLI | `scripts/ribo-jal.mts` (`pnpm ribo-jal …`) |
@@ -18,13 +19,15 @@ The public Worker loads a snapshot of at most 8 MiB, so each ontology is its own
 
 | Snapshot | Contents | Objects | Quads | CAR bytes |
 |---|---|---|---|---|
-| `kiyaku` | Dataset A, plus copies of the Jigyosha and Shutten rows its links point to | 1,577 | 28,275 | 7,988,624 |
-| `jal` | Dataset B, plus copies of the two Kiyaku rows | 485 | 7,831 | 1,972,041 |
+| `kiyaku` | Dataset A, plus copies of the Jigyosha rows its links point to | 1,553 | 28,160 | 7,955,352 |
+| `jal` | Dataset B, plus copies of the two Kiyaku rows | 670 | 10,928 | 2,759,531 |
 
-Basis CIDs published on 2026-12-17:
+Basis CIDs published on 2026-12-17 (follow-up):
 
-- `kiyaku`: `bafyreibex5olcjnoeqr5grehdlae3pivttwdigl5szhcria2tlfgkm2rcu`
-- `jal`: `bafyreia4gfciqxklqnrcyn42vbt7va7zhtru2ibvli6zkupwryenxdnzwy`
+- `kiyaku`: `bafyreie4ff5reu5is7ieutjey3dr3scw3ymveql75hhifddsx34n2kstyy`
+- `jal`: `bafyreibqnjqg7ou43rcpgzq7ha5n7qsq6vhfhlrbpb3qvshlv2ngoa2m64`
+
+The first publication (PR #427) was `bafyreibex5ol…` and `bafyreia4gfci…`; those CARs stay readable.
 
 The kiyaku snapshot has about 5% headroom. To keep it small:
 
@@ -36,11 +39,11 @@ The kiyaku snapshot has about 5% headroom. To keep it small:
 
 | | Count |
 |---|---|
-| ObjectTypes | 33 |
-| Objects (each counted once) | 2,002 |
-| Links (foreign keys, all resolve) | 2,671 |
-| Distinct sources | 44 |
-| Hypothesis objects | 166 (states, transitions and day-count rows inferred from the terms) |
+| ObjectTypes | 39 (33 in PR #427) |
+| Objects (each counted once) | 2,219 (2,002) |
+| Links (foreign keys, all resolve) | 3,059 (2,671) |
+| Distinct sources | 65 (44) |
+| Hypothesis objects | 195 (166): states, transitions and day counts inferred from the terms, plus the rows that rest on third-party pages or search-engine excerpts |
 | Flagged conflicts (`Mujun`) | 8 |
 
 **Dataset A**
@@ -72,18 +75,43 @@ The kiyaku snapshot has about 5% headroom. To keep it small:
 
 **Copyright.** Terms are stored as excerpts of at most 125 characters (60 for 項/号), plus a paraphrase (`yoshi`), the URL and the HTML sha256. The full text is never stored.
 
+## Follow-up: JAL gaps filled from public documents
+
+On 2026-12-17 jal.co.jp, jal.com and press.jal.co.jp were tested again with a single plain GET and a normal browser User-Agent. They still answered 403, robots.txt included, so they were not used. They are recorded as `Shutten` rows with `status = 'blocked-403'`. These sources were read instead:
+
+| Gap | Source | Rows | Confidence |
+|---|---|---|---|
+| Ownership of group companies, the JAL Pay operator, JALキャピタル | 有価証券報告書 第76期 (EDINET S100W1KL), 関係会社の状況 and 沿革 | Jigyosha (3 new, 13 updated) | 0.95; JALキャピタル 0.6 (absent from the 2025-03-31 list, so presumed no longer a group company) |
+| Fleet by company on 2025-03-31 | 同 主要な設備の状況 | KitaiHoyu 12 | 0.95 |
+| FY2025 consolidated figures | 2026年3月期 決算短信 (TDnet) | Zaimu 5 re-sourced | 0.95 |
+| Group-carrier routes (J-AIR, JAC, HAC, JTA, RAC) | ja.wikipedia route lists (revision ids in Shutten) and OurAirports | Koro 100, Kuko +20 | 0.7 |
+| 2026-era リボ rate | 三菱UFJニコス change notices of 2024-10-01 and 2026-07-01 | TesuryoRitsuRireki 32 | 0.95 (one NICOS column 0.75) |
+| JALカード fees incl. tax and boarding bonuses | cr.mufg.jp JALカード pages | JalKado 11 updated | 0.95 |
+| Legal basis of fares and 運送約款 | e-Gov 法令API, 航空法 第105-107条 | HoreiKonkyo 3 | 0.95 |
+| 運送約款 | Search-engine excerpts of the blocked jal.co.jp pages: names, the five companies bound and the versions | Yakkan 3 | 0.4-0.5, hypothesis |
+| International booking classes | mile-tokutoku.com (third party) | YoyakuKurasu 22 | 0.5, hypothesis |
+| Lounges at Haneda T1 and Narita T2 | Search-engine excerpts of the blocked jal.co.jp pages | Raunji +4 | 0.5, hypothesis |
+
+Findings:
+
+- **リボ rate (MUFGカード brand):**
+  - 15.00% applies through the 2025年5月 billing.
+  - 18.00% applies from the 2025年6月 billing (notice of 2024-10-01).
+  - 19.80% applies from the 2027年2月 billing (notice of 2026-07-01). It also applies to balances incurred before the change.
+  - A payoff on 2026-12-20 is therefore charged at 18.00%. The fee goes into the 2027-01-10 billing, and the payoff on 100,000 円 is 101,676 円 (34 days).
+- **JAL Pay** is operated by JALペイメント・ポート株式会社. JAL holds 84.9% of the voting rights (16.5% direct, 68.5% indirect).
+- **Ownership:** JAC 60.0%, HAC 57.4%, JTA 72.8%, RAC 74.5% (indirect), Spring Japan 66.7%, ジャルカード 50.6%, JALUX 69.7%. Jetstar Japan (50.0%) is an equity-method affiliate.
+- **運送約款:** the domestic terms are shared by JAL, J-AIR, JAC, HAC and JTA, but JTA-operated JTA flights fall under JTA's own terms. Under 航空法 第106条 the terms need the minister's approval (認可). Their articles remain unobtained.
+
 ## What could not be obtained
 
-- `jal.co.jp` and `jal.com` return HTTP 403 to automated fetches. They are recorded as `Shutten` rows with `status = 'blocked-403'` and were not bypassed. As a result, the following come from Wikipedia (with revision ids) or are missing:
-  - 運送約款 (conditions of carriage)
-  - fare and booking classes
-  - JMB earn tables
-  - lounge details
-  - partner hotels and car rental
-  - the JAL Pay issuer
-  - JALキャピタル
-- Domestic routes of the group carriers, beyond the JAL mainline destination list.
-- The 2026年10月版 リボ rate before 2027年2月請求分. The page gives only the new 19.80%. `KansaiShiki.tekiyoKaishi` says so.
+- The text and key articles of the 国内線/国際線 旅客運送約款. They are only published on jal.co.jp, which returns 403. `Yakkan` records the documents and their legal basis, with `honbunShutoku = 'blocked-403'`.
+- Domestic fare types (運賃種別) and the per-fare JMB accrual rates for domestic flights.
+- First-hand international booking classes. The only source is a third-party chart.
+- Current JMB tier rules (FLY ON / Life Status) from JAL itself. The tiers come from ja.wikipedia and may predate the 2024 programme changes.
+- Lounge details beyond Haneda T1 and Narita T2.
+- JMB partner hotels and car-rental companies.
+- The JAL Pay reward rate.
 - 第112条 号 are table rows inside 項, so the late-damage rows link to 項 level.
 
 ## Example queries
@@ -129,9 +157,9 @@ WHERE c.hakkoshaId = 'jigyosha:mitsubishi-ufj-nicos' ORDER BY c.nenkaihi DESC
 
 The full list is `EXAMPLES` in `scripts/ribo-jal.mts`.
 
-## Live probe, 2026-12-17T03:05Z
+## Live probe, 2026-12-17 (follow-up)
 
-`pnpm ribo-jal probe` against `https://yataverse.com/ontology/sql`:
+`pnpm ribo-jal probe` against `https://yataverse.com/ontology/sql` returned rows for all 22 examples:
 
 | Query | Snapshot | Rows |
 |---|---|---|
@@ -142,11 +170,21 @@ The full list is `EXAMPLES` in `scripts/ribo-jal.mts`.
 | payoff for 2026-12-20 at each Kiyaku rate | kiyaku | 2 |
 | late damages (第112条) by version | kiyaku | 4 |
 | what changed in リボ-related articles, 2023-04 → 2026-10 | kiyaku | 26 |
+| リボ rate in force on 2026-12-20 (18.00%, 100,000 円 → 101,676 円) | kiyaku | 1 |
+| リボ and 分割 fee-rate history | kiyaku | 30 |
 | JAL aircraft by type | jal | 11 |
 | JALカード issued by 三菱UFJニコス | jal | 22 |
 | JAL group airlines (operating) | jal | 9 |
 | JAL domestic network | jal | 37 |
-| sources that refused automated access | jal | 18 |
+| fleet held by each group company on 2025-03-31 | jal | 12 |
+| group-carrier routes per airline (J-AIR 41, JAC 21, JTA 18, RAC 11, HAC 9) | jal | 5 |
+| routes from Okinawa/Naha | jal | 21 |
+| international booking classes and JMB accrual | jal | 22 |
+| 運送約款 and their legal basis in 航空法 | jal | 3 |
+| JAL Pay operator and other mile/finance companies | jal | 6 |
+| JALカード by 三菱UFJニコス with fees incl. tax and bonuses | jal | 11 |
+| lounges at Haneda and Narita | jal | 4 |
+| sources that refused automated access | jal | 25 |
 
 ## Shared keys
 
@@ -162,12 +200,14 @@ The airport, airline and route keys follow the travel collector (`network-awai-a
 
 - `Kuko`: OurAirports ident
 - `Kokugaisha`: designator
-- `Koro`: `<airline>:<from>-<to>`
+- `Koro`: `koro:<airline ICAO>:<from IATA>-<to IATA>`
+
+The 航空法 rows (`HoreiKonkyo`) use the kinyu-horitsu `HoreiJo` key format, `horei:327AC0000000231:jo<N>`. The kinyu-horitsu ontology (PR #428) has no 航空法 rows, so these are not duplicates. The rows can move to `HoreiJo` if it adds that statute.
 
 ## Refresh
 
 ```
-pnpm ribo-jal kaiseki --kiyaku-2023 F.html --kiyaku-2026 F.html --dest-wiki en-dest.wiki --airports airports.csv
+pnpm ribo-jal kaiseki --kiyaku-2023 F.html --kiyaku-2026 F.html --dest-wiki en-dest.wiki --airports airports.csv   # also writes jal-kuko-hokan.json
 pnpm ribo-jal kotoba
 pnpm ribo-jal build && pnpm ribo-jal publish && pnpm ribo-jal probe
 ```

@@ -11,6 +11,7 @@
 // `scripts/ribo-jal.mts kaiseki` from the en.wikipedia destinations table joined to OurAirports.
 import fs from 'node:fs';
 import path from 'node:path';
+import { HOKAN_JIGYOSHA, HOKAN_SRC, KANKEI, jalHokanFacts, raunjiHokan } from './jal-hokan.mts';
 import { fact, type Fact } from './ribo-jal.mts';
 import { DATA_DIR, KIYAKU_2026, NICOS, RETRIEVED_AT } from './ribo-kiyaku.mts';
 
@@ -37,12 +38,31 @@ export const BLOCKED = [
   'https://www.jal.co.jp/jp/ja/inter/lounge/', 'https://www.jal.co.jp/jp/ja/dom/lounge/', 'https://www.jal.co.jp/jp/ja/jmb/', 'https://www.jal.co.jp/jp/ja/jmb/flyon/',
   'https://www.jal.co.jp/jp/ja/jalcard/', 'https://www.jal.co.jp/jp/ja/jalpay/', 'https://www.jal.co.jp/jp/ja/dom/conditions/', 'https://www.jal.co.jp/jp/ja/inter/conditions/',
   'https://www.jal.co.jp/jp/ja/dom/fare/', 'https://www.jal.co.jp/jp/ja/jmb/earn/',
+  // Re-tested with a plain GET and a normal browser User-Agent on 2026-12-17 (follow-up): still 403, robots.txt included.
+  'https://www.jal.co.jp/robots.txt', 'https://press.jal.co.jp/robots.txt', 'https://press.jal.co.jp/ja/release/201811/004959.html',
+  'https://www.jal.co.jp/jp/ja/dom/yakkan/', 'https://www.jal.co.jp/jp/ja/dom/service/lounge/hnd/sakura.html', 'https://www.jal.co.jp/jp/ja/inter/service/lounge/nrt/',
+  'https://www.zipair.net/robots.txt',
+];
+
+/** Public pages read in the follow-up (HTTP 200 on 2026-12-17). */
+export const OK_SRC: [url: string, hyodai: string][] = [
+  [HOKAN_SRC.edinet, '日本航空 有価証券報告書 第76期（EDINET S100W1KL, 2025-06-23 提出）'],
+  [HOKAN_SRC.tanshin2026, '日本航空 2026年3月期 決算短信〔IFRS〕（連結）（TDnet）'],
+  [HOKAN_SRC.kokuHoApi, 'e-Gov 法令API 航空法（昭和27年法律第231号）'],
+  [HOKAN_SRC.tokutoku, 'マイルで得得 JAL国際線 予約クラス別マイル加算率（第三者）'],
+  [HOKAN_SRC.prtimesJalPay, 'PR TIMES JALペイメント・ポート JAL Pay キャンペーン（2026-11）'],
+  ['https://www.cr.mufg.jp/apply/card/jal/index.html', '三菱UFJニコス JALカード（普通カード）'],
+  ['https://www.cr.mufg.jp/apply/card/jal_cluba/index.html', '三菱UFJニコス JALカード（CLUB-Aカード）'],
+  ['https://www.cr.mufg.jp/apply/card/jal_cluba_gold/index.html', '三菱UFJニコス JALカード（CLUB-Aゴールドカード）'],
+  ['https://www.cr.mufg.jp/amex/apply/jalamex/index.html', '三菱UFJニコス JAL アメリカン・エキスプレス・カード'],
+  ['https://www.cr.mufg.jp/amex/apply/jalamex/normal/index.html', '三菱UFJニコス JAL アメリカン・エキスプレス・カード（普通カード）'],
+  ['https://www.cr.mufg.jp/apply/lineup/mile/index.html', '三菱UFJニコス マイルがたまるクレジットカード一覧'],
 ];
 
 const P = (url: string, confidence = 0.7, jotai = 'observed') => ({ sourceUrl: url, retrievedAt: RETRIEVED_AT, confidence, jotai });
 
 type J = { id: string; meisho: string; ei?: string; shubetsu: string; oya?: string; hiritsu?: number; honsha?: string; setsuritsu?: string; shihonkin?: string; jugyoin?: string; iata?: string; icao?: string; call?: string; domei?: string; kiki?: number; group: boolean; bikou?: string; src: string; jotai?: string; conf?: number };
-const JIGYOSHA: J[] = [
+const JIGYOSHA_BASE: J[] = [
   { id: 'japan-airlines', meisho: '日本航空株式会社', ei: 'Japan Airlines Co., Ltd.', shubetsu: 'koku-unso', honsha: '東京都品川区東品川二丁目4番11号', setsuritsu: '1951-08-01', shihonkin: '2732億円（2026-03-31）', jugyoin: '連結39,076人・単独14,627人', iata: 'JL', icao: 'JAL', call: 'JAPAN AIR', domei: 'oneworld', kiki: 144, group: true, bikou: '東証プライム 9201（2012-09-19 再上場）。決算期3月31日。ハブ: 羽田・成田・伊丹・関西・中部', src: SRC.jal },
   { id: 'j-air', meisho: '株式会社ジェイエア', ei: 'J-Air Co., Ltd.', shubetsu: 'chiiki-koku', oya: 'japan-airlines', hiritsu: 100, honsha: '大阪府池田市', setsuritsu: '1996-08-08', shihonkin: '1億円', jugyoin: '740名（2022-04）', iata: 'JL', icao: 'JAR', call: 'J AIR', domei: 'oneworld-affiliate', kiki: 32, group: true, bikou: 'ハブ: 大阪国際空港。JL便名で運航', src: SRC.jair },
   { id: 'jal-express', meisho: '株式会社ジャルエクスプレス', ei: 'JAL Express Co., Ltd.', shubetsu: 'koku-unso-kyu', oya: 'japan-airlines', hiritsu: 100, setsuritsu: '1997-04-01', shihonkin: '25億円', iata: 'JC', icao: 'JEX', group: true, bikou: '2014-10-01 日本航空に吸収合併（運航停止 2014-09-30）。JCは日本エアコミューターが再使用', src: SRC.jex },
@@ -65,6 +85,14 @@ const JIGYOSHA: J[] = [
   { id: 'viewcard', meisho: '株式会社ビューカード', shubetsu: 'card', group: false, bikou: 'JALカードSuicaの提携発行会社', src: SRC.jalcard },
 ];
 
+/** Base rows, then the follow-up companies, then ownership read from the 有価証券報告書 (KANKEI). */
+const JIGYOSHA: J[] = [...JIGYOSHA_BASE, ...HOKAN_JIGYOSHA].map((j) => {
+  const k = KANKEI[j.id];
+  if (j.id === 'jal-capital') return { ...j, bikou: '2010年1月、日本航空インターナショナル・日本航空と共に会社更生手続を申立（有価証券報告書 第76期 沿革）。2025-03-31の関係会社一覧には無く、現在はグループ会社ではないと推定', src: HOKAN_SRC.edinet, jotai: 'hypothesis', conf: 0.6 };
+  if (!k) return j;
+  return { ...j, hiritsu: k.hiritsu, group: true, bikou: [j.bikou && !/持分法適用（推定）/.test(j.bikou) ? j.bikou : j.bikou?.replace('持分法適用（推定）', ''), k.bikou, `議決権${k.hiritsu}%（${k.segumento}、2025-03-31）`].filter(Boolean).join(' / '), src: HOKAN_SRC.edinet, conf: 0.95, jotai: 'observed' };
+});
+
 type K = [kishu: string, zaiseki: number | null, chumon: number | null, f: number | null, j: number | null, w: number | null, y: number | null, total: number | null, haichi: string, bikou: string];
 const FLEET: K[] = [
   ['Airbus A321neo', null, 11, null, null, null, null, null, 'TBA', '2028年から納入。国内線767-300ERの後継'],
@@ -84,6 +112,20 @@ const ONEWORLD = [['AA', 'アメリカン航空'], ['BA', 'ブリティッシュ
 const PARTNER = [['AF', 'エールフランス'], ['MU', '中国東方航空'], ['EK', 'エミレーツ航空'], ['PG', 'バンコク・エアウェイズ'], ['KE', '大韓航空'], ['TN', 'エアタヒチヌイ'], ['LA', 'LATAM チリ'], ['JJ', 'LATAM ブラジル']];
 
 type C = [meisho: string, burando: string, guredo: string, hakkosha: string, nenkaihi: number | null, kazoku: number | null, smp: boolean, bikou: string];
+/**
+ * 三菱UFJニコス JALカード pages on cr.mufg.jp (2026-12-17): [annual fee incl. tax, family, first year free,
+ * first-flight bonus, yearly first-flight bonus, per-flight bonus %, url]. Bonuses only where the page tabulates them.
+ */
+const MU = 'https://www.cr.mufg.jp';
+const MUFG_KADO: Record<string, [number, number | null, boolean, number | null, number | null, number | null, string]> = {
+  'vm:futsu': [2200, 1100, true, null, null, null, `${MU}/apply/card/jal/index.html`],
+  'vm:club-a': [11000, 3850, false, null, null, null, `${MU}/apply/card/jal_cluba/index.html`],
+  'vm:club-a-gold': [17600, 8800, false, null, null, null, `${MU}/apply/card/jal_cluba_gold/index.html`],
+  'vm:navi': [0, null, false, null, null, null, `${MU}/apply/lineup/mile/index.html`],
+  'amex:futsu': [6600, 2750, false, 1000, 1000, 10, `${MU}/amex/apply/jalamex/normal/index.html`],
+  'amex:club-a-gold': [20900, 8800, false, 5000, 2000, 25, `${MU}/amex/apply/jalamex/index.html`],
+  'amex:platinum': [34100, 17050, false, 5000, 2000, 25, `${MU}/amex/apply/jalamex/index.html`],
+};
 const CARDS: C[] = [];
 for (const [brand, label, issuer] of [['Visa', 'JAL・Visaカード', 'mitsubishi-ufj-nicos'], ['Mastercard', 'JAL・Mastercard', 'mitsubishi-ufj-nicos'], ['JCB', 'JAL・JCBカード', 'jcb']] as const) {
   CARDS.push([`${label} 普通カード`, brand, 'futsu', issuer, 2000, 1000, false, '']);
@@ -113,6 +155,7 @@ export function jalZentaiFacts(dir = DATA_DIR): Fact[] {
   // Sources
   for (const [url, rev] of Object.entries(REVID)) out.push(fact('Shutten', `shutten:${url}`, { shuttenId: `shutten:${url}`, url, hyodai: decodeURIComponent(url.split('/wiki/')[1]).replace(/_/g, ' '), kubun: 'niji', status: 'ok', revid: rev, ...P(url, 0.9) }));
   out.push(fact('Shutten', `shutten:${SRC.ourairports}`, { shuttenId: `shutten:${SRC.ourairports}`, url: SRC.ourairports, hyodai: 'OurAirports airports.csv (public domain)', kubun: 'niji', status: 'ok', ...P(SRC.ourairports, 0.9) }));
+  for (const [url, hyodai] of OK_SRC) out.push(fact('Shutten', `shutten:${url}`, { shuttenId: `shutten:${url}`, url, hyodai, kubun: url.includes('tokutoku') || url.includes('prtimes') ? 'niji' : 'ichiji', status: 'ok', ...P(url, 0.95) }));
   for (const url of BLOCKED) out.push(fact('Shutten', `shutten:${url}`, { shuttenId: `shutten:${url}`, url, hyodai: url.replace(/^https:\/\//, ''), kubun: 'ichiji', status: 'blocked-403', bikou: '自動取得を拒否（HTTP 403）。回避はしていない', ...P(url, 1) }));
 
   // Companies
@@ -132,6 +175,8 @@ export function jalZentaiFacts(dir = DATA_DIR): Fact[] {
   // Airports and the JAL network (generated data)
   const dest = JSON.parse(fs.readFileSync(path.join(dir, 'jal-shuko.json'), 'utf8')) as { country: string; city: string; airport: string; notes: string; ident: string; iata: string | null; icao: string | null; iso: string; municipality: string; lat: number; lon: number; type: string }[];
   const seenKuko = new Set<string>();
+  const kukoByIata = new Map<string, string>();
+  for (const x of dest) if (x.iata && !kukoByIata.has(x.iata)) kukoByIata.set(x.iata, x.ident);
   for (const x of dest) {
     if (!seenKuko.has(x.ident)) {
       seenKuko.add(x.ident);
@@ -168,21 +213,26 @@ export function jalZentaiFacts(dir = DATA_DIR): Fact[] {
     ['kaiin-su', '会員数', 'JMB会員は約4000万人（2025年3月）', '40,000,000'],
     ['yukokigen', 'マイルの有効期限', '通常36か月。JAL CLUB EST会員は60か月', '36 / 60'],
     ['shopping-mile', 'ショッピングマイル', 'JALカード決済で200円=1マイル。特約店は200円=2マイル', '200円=1'],
-    ['smp', 'ショッピングマイル・プレミアム', '一般加盟店100円=1マイル、特約店100円=2マイル。年会費4,500円（税抜、2023年6月から。以前は3,000円）。CLUB-Aゴールド・プラチナ・ダイナースは自動入会', '4500'],
+    ['smp', 'ショッピングマイル・プレミアム', '一般加盟店100円=1マイル、特約店100円=2マイル。年会費4,950円（税込、家族会員は無料）。CLUB-Aゴールド・プラチナは自動入会で年会費無料', '4950'],
     ['club-est', 'JAL CLUB EST', '18歳以上30歳未満向け。年会費追加5,000円（普通・CLUB-A）/2,000円（ゴールド・プラチナ）。毎年2,500マイル、サクララウンジ年5回', '5000 / 2000'],
-    ['jal-pay', 'JAL Pay', 'JMBのプリペイド（旧JAL Global WALLET）。Mastercardプリペイド、JAL NEOBANK連携。発行会社と還元率は一次資料を取得できず', '-'],
-    ['seki-kubun-sekisan', '予約クラス別積算率', '一次資料（jal.co.jp/jmb/earn）が403のため未取得', '-'],
+    ['jal-pay', 'JAL Pay', 'JMBのプリペイド（旧JAL Global WALLET）。Mastercardプリペイド。運営はJALペイメント・ポート（JAL議決権84.9%、有価証券報告書 第76期）。還元率は一次資料を取得できず', '-'],
+    ['seki-kubun-sekisan', '予約クラス別積算率', '国際線はYoyakuKurasu（第三者の一覧、仮説）。国内線の運賃別積算率は一次資料（jal.co.jp/jmb/earn）が403のため未取得', '-'],
   ];
-  for (const [id, wadai, naiyo, suchi] of mk) out.push(fact('MileKisoku', `mile-kisoku:${id}`, { kisokuId: `mile-kisoku:${id}`, wadai, naiyo, suchi, ...P(id === 'jal-pay' || id === 'seki-kubun-sekisan' ? SRC.jmb : id === 'kaiin-su' || id === 'yukokigen' ? SRC.jmb : SRC.jalcard, id === 'seki-kubun-sekisan' ? 0.1 : 0.7, id === 'seki-kubun-sekisan' || id === 'jal-pay' ? 'hypothesis' : 'observed') }));
+  for (const [id, wadai, naiyo, suchi] of mk) out.push(fact('MileKisoku', `mile-kisoku:${id}`, { kisokuId: `mile-kisoku:${id}`, wadai, naiyo, suchi, ...(id === 'jal-pay' ? P(HOKAN_SRC.edinet, 0.9) : id === 'smp' ? P('https://www.cr.mufg.jp/amex/apply/jalamex/index.html', 0.95) : P(id === 'seki-kubun-sekisan' || id === 'kaiin-su' || id === 'yukokigen' ? SRC.jmb : SRC.jalcard, id === 'seki-kubun-sekisan' ? 0.5 : 0.7, id === 'seki-kubun-sekisan' ? 'hypothesis' : 'observed')) }));
 
-  // JALカード
+  // JALカード. Fees with tax for the 三菱UFJニコス cards come from cr.mufg.jp (read 2026-12-17); the rest is Wikipedia (税抜).
   for (const [meisho, burando, guredo, hakkosha, nenkaihi, kazoku, smp, bikou] of CARDS) {
     const id = `jal-kado:${slug(meisho)}`;
     const nicos = hakkosha === 'mitsubishi-ufj-nicos';
-    out.push(fact('JalKado', id, { kadoId: id, meisho, burando, guredo, hakkoshaId: `jigyosha:${hakkosha}`, hakkoshaMei: JIGYOSHA.find((j) => j.id === hakkosha)?.meisho ?? hakkosha, nenkaihi, kazokuNenkaihi: kazoku, zeiKubun: '税抜', mileRitsu: guredo === 'navi' || smp ? '100円=1マイル' : '200円=1マイル（SMP加入で100円=1マイル）', smpJido: smp,
-      kiyakuId: nicos ? KIYAKU_2026 : null, bikou: [bikou, nicos ? 'クレジット機能は三菱UFJニコスの個人会員規約（2025-12改定でMUFGカード・DC・Amexの規約を統合）とJALカード特約による（推定）' : ''].filter(Boolean).join(' / '), ...P(SRC.jalcard, nenkaihi === null ? 0.6 : 0.65, 'observed') }));
+    const m = nicos && /^JAL(・Visaカード|・Mastercard|アメリカン・エキスプレス)/.test(meisho) ? MUFG_KADO[`${burando === 'American Express' ? 'amex' : 'vm'}:${guredo}`] : undefined;
+    out.push(fact('JalKado', id, { kadoId: id, meisho, burando, guredo, hakkoshaId: `jigyosha:${hakkosha}`, hakkoshaMei: JIGYOSHA.find((j) => j.id === hakkosha)?.meisho ?? hakkosha, nenkaihi, kazokuNenkaihi: kazoku, zeiKubun: '税抜',
+      nenkaihiZeikomi: m?.[0] ?? null, kazokuZeikomi: m?.[1] ?? null, shonendoMuryo: m ? m[2] : null, nyukaiBonus: m?.[3] ?? null, maitoshiBonus: m?.[4] ?? null, tojoBonusRitsu: m?.[5] ?? null,
+      mileRitsu: guredo === 'navi' || smp ? '100円=1マイル' : '200円=1マイル（SMP加入で100円=1マイル）', smpJido: smp,
+      kiyakuId: nicos ? KIYAKU_2026 : null, bikou: [bikou, nicos ? 'クレジット機能は三菱UFJニコスの個人会員規約（2025-12改定でMUFGカード・DC・Amexの規約を統合）とJALカード特約による（推定）' : ''].filter(Boolean).join(' / '),
+      ...(m ? P(m[6], 0.95, 'observed') : P(SRC.jalcard, nenkaihi === null ? 0.6 : 0.65, 'observed')) }));
   }
   // Lounges and partners
+  out.push(...raunjiHokan(kukoByIata));
   const lounges: [string, string, string, string][] = [
     ['sakura', 'サクララウンジ', 'kokunai+kokusai', 'JMBクリスタル以上はクーポン等、JGC・サファイア以上はカード提示'],
     ['first-class', 'JALファーストクラスラウンジ', 'kokusai', 'ファーストクラス、JGCプレミア・JMBダイヤモンド'],
@@ -209,8 +259,12 @@ export function jalZentaiFacts(dir = DATA_DIR): Fact[] {
   ];
   for (const [k, ren, v, mei] of z) {
     const id = `zaimu:japan-airlines:FY2025:${k}:${ren ? 'renketsu' : 'tandoku'}`;
-    out.push(fact('Zaimu', id, { zaimuId: id, jigyoshaId: 'jigyosha:japan-airlines', kessanKi: '2026年3月期', komoku: mei, renketsu: ren, kingaku: v, tani: 'JPY', bikou: ren ? 'IFRS' : 'J-GAAP（単独）', ...P(SRC.jal, 0.7) }));
+    // 決算短信 (TDnet) confirms the consolidated figures except EBIT, which it does not state as such.
+    const tanshin = ren && k !== 'eigyo-rieki';
+    out.push(fact('Zaimu', id, { zaimuId: id, jigyoshaId: 'jigyosha:japan-airlines', kessanKi: '2026年3月期', komoku: mei, renketsu: ren, kingaku: v, tani: 'JPY', bikou: ren ? 'IFRS' : 'J-GAAP（単独）', ...(tanshin ? P(HOKAN_SRC.tanshin2026, 0.95) : P(SRC.jal, 0.7)) }));
   }
+  // Follow-up: fleet by company, group-carrier routes, booking classes, 運送約款 and 航空法.
+  out.push(...jalHokanFacts(kukoByIata, dir));
   return out;
 }
 

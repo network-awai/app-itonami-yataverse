@@ -58,6 +58,8 @@ export const OBJECT_TYPES: ObjectTypeDef[] = [
     { danId: s, kosuId: s, zandakaKagen: l, zandakaJogen: l, shiharaiGaku: l, kasanTani: l, kasanGaku: l, tesuryoKomi: b }),
   ot('Tesuryo', '手数料率', 'A shopping fee rate by payment method and number of payments (第63条, 別表).', 'tesuryoId',
     { tesuryoId: s, kiyakuId: s, shiharaiHoshiki: s, kaisu: l, kikanTsuki: s, jisshitsuNenritsu: d, hyakuEnAtari: d, kanrenJo: s, keisanShiki: s, tekiyoKaishi: s }),
+  ot('TesuryoRitsuRireki', '手数料率履歴', 'A shopping fee rate in force for a billing period, from the issuer\'s public change notices.', 'rirekiId',
+    { rirekiId: s, kiyakuId: s, burando: s, shiharaiHoshiki: s, kaisu: l, nenritsu: d, hyakuEnAtari: d, kaishiSeikyuTsuki: s, shuryoSeikyuTsuki: s, kaishiBi: s, shuryoBi: s, kizonZandakaTekiyo: b, kokuchiBi: s, bikou: s }),
   ot('ChienSongaikin', '遅延損害金', 'Late damages by debt type and payment method (第112条).', 'chienId',
     { chienId: s, kiyakuId: s, kiyakuJoId: s, jokyo: s, go: l, saimuShurui: s, shiharaiHoshiki: s, nenritsu: d, shoteiRitsu: b, shiki: s }),
   ot('KuriageHensai', '繰上返済経路', 'A way to repay revolving balance before the due date: kubun x channel x method.', 'kuriageId',
@@ -83,7 +85,7 @@ export const OBJECT_TYPES: ObjectTypeDef[] = [
   ot('KansaiShiki', '完済額の式', 'payoff(date) = リボ残高 + 日割手数料(前日まで) + 未払遅延損害金, per Kiyaku.', 'shikiId',
     { shikiId: s, kiyakuId: s, riboNenritsu: d, chienNenritsu: d, nissuKijun: l, shiki: s, hasu: s, tekiyoKaishi: s }),
   ot('HiwariKikan', '日割期間', 'For a reference date: first day of unbilled fee accrual and the day count through the day before.', 'hiwariId',
-    { hiwariId: s, kijunBi: s, kaishiBi: s, nissu: l, shimekiriBi: s, shiharaiBi: s, maeShiharaiZumi: b }),
+    { hiwariId: s, kijunBi: s, kaishiBi: s, nissu: l, shimekiriBi: s, shiharaiBi: s, jikaiShiharaiBi: s, maeShiharaiZumi: b }),
   // B. JAL group
   ot('Kokugaisha', '航空会社', 'An airline (travel-collector Kokugaisha), keyed by IATA or ICAO designator.', 'namae',
     { kokugaishaId: s, jigyoshaId: s, iataCode: s, icaoCode: s, namae: s, yobidashiFugo: s, kuni: s, katsudoChu: b, domei: s, domeiKubun: s }),
@@ -102,13 +104,23 @@ export const OBJECT_TYPES: ObjectTypeDef[] = [
   ot('MileKisoku', 'マイル規則', 'Mileage rules: accrual, expiry, partners.', 'kisokuId',
     { kisokuId: s, wadai: s, naiyo: s, suchi: s }),
   ot('JalKado', 'JALカード', 'A JALカード product: brand, grade, issuing partner (提携発行会社), fees and mile rates.', 'meisho',
-    { kadoId: s, meisho: s, burando: s, guredo: s, hakkoshaId: s, hakkoshaMei: s, nenkaihi: l, kazokuNenkaihi: l, zeiKubun: s, mileRitsu: s, smpJido: b, kiyakuId: s, bikou: s }),
+    { kadoId: s, meisho: s, burando: s, guredo: s, hakkoshaId: s, hakkoshaMei: s, nenkaihi: l, kazokuNenkaihi: l, zeiKubun: s, nenkaihiZeikomi: l, kazokuZeikomi: l, shonendoMuryo: b, nyukaiBonus: l, maitoshiBonus: l, tojoBonusRitsu: l, mileRitsu: s, smpJido: b, kiyakuId: s, bikou: s }),
   ot('Raunji', 'ラウンジ', 'JAL lounge brand and eligibility.', 'meisho',
-    { raunjiId: s, meisho: s, kubun: s, taisho: s }),
+    { raunjiId: s, meisho: s, kubun: s, taisho: s, kukoId: s, basho: s, zasekiSu: s, ryokin: s, eigyoJikan: s }),
   ot('Zaimu', '財務指標', 'A figure from public filings as summarised by a secondary source (IR / 決算).', 'zaimuId',
     { zaimuId: s, jigyoshaId: s, kessanKi: s, komoku: s, renketsu: b, kingaku: l, tani: s, bikou: s }),
   ot('Teikei', '提携サービス', 'Partner services (hotels, car rental, payment) related to JAL miles.', 'meisho',
     { teikeiId: s, meisho: s, kubun: s, jigyoshaId: s, naiyo: s }),
+  ot('KitaiHoyu', '機体保有', 'Aircraft held by one group company on a date, from the 有価証券報告書 (owned and leased counts).', 'kishuMei',
+    { kitaiHoyuId: s, jigyoshaId: s, kishuMei: s, kisu: l, leaseKisu: l, zasekiSu: s, segumento: s, kijunBi: s }),
+  ot('Koro', '路線', 'A scheduled route of a group carrier (travel-collector Koro, `<airline>:<from>-<to>`).', 'koroId',
+    { koroId: s, kokugaishaId: s, shuppatsuKukoId: s, tochakuKukoId: s, shuppatsuIata: s, tochakuIata: s, kokusai: b, kisetsu: b, codeshare: s, kijunJiten: s, bikou: s }),
+  ot('YoyakuKurasu', '予約クラス', 'A booking class of an airline with its cabin and JMB accrual rate.', 'kurasu',
+    { yoyakuKurasuId: s, kokugaishaId: s, kurasu: s, kyabin: s, kurasuId: s, jmbSekisanRitsu: l, kubun: s, bikou: s }),
+  ot('Yakkan', '運送約款', 'A conditions-of-carriage document (運送約款): who it binds, versions and its legal basis.', 'meisho',
+    { yakkanId: s, meisho: s, kubun: s, tekiyoJigyosha: s, hanIchiran: s, konkyoHoreiJoId: s, keijiHoreiJoId: s, honbunShutoku: s, bikou: s }),
+  ot('HoreiKonkyo', '法令根拠', 'An article of a statute the airline documents rest on, keyed like kinyu-horitsu HoreiJo.', 'midashi',
+    { horeiJoId: s, horeiId: s, horeiMeisho: s, jo: s, midashi: s, bassui: s, yoshi: s, eGovUrl: s, kaiseiBi: s }),
 ];
 
 /** Link types as foreign-key properties: source.property -> target primary key. */
@@ -144,6 +156,16 @@ export const LINK_TYPES = [
   { apiName: 'kadoKiyaku', source: 'JalKado', property: 'kiyakuId', target: 'Kiyaku' },
   { apiName: 'zaimuJigyosha', source: 'Zaimu', property: 'jigyoshaId', target: 'Jigyosha' },
   { apiName: 'teikeiJigyosha', source: 'Teikei', property: 'jigyoshaId', target: 'Jigyosha' },
+  { apiName: 'rirekiKiyaku', source: 'TesuryoRitsuRireki', property: 'kiyakuId', target: 'Kiyaku' },
+  { apiName: 'raunjiKuko', source: 'Raunji', property: 'kukoId', target: 'Kuko' },
+  { apiName: 'hoyuJigyosha', source: 'KitaiHoyu', property: 'jigyoshaId', target: 'Jigyosha' },
+  { apiName: 'koroKokugaisha', source: 'Koro', property: 'kokugaishaId', target: 'Kokugaisha' },
+  { apiName: 'koroShuppatsu', source: 'Koro', property: 'shuppatsuKukoId', target: 'Kuko' },
+  { apiName: 'koroTochaku', source: 'Koro', property: 'tochakuKukoId', target: 'Kuko' },
+  { apiName: 'yoyakuKokugaisha', source: 'YoyakuKurasu', property: 'kokugaishaId', target: 'Kokugaisha' },
+  { apiName: 'yoyakuZaseki', source: 'YoyakuKurasu', property: 'kurasuId', target: 'ZasekiKurasu' },
+  { apiName: 'yakkanKonkyo', source: 'Yakkan', property: 'konkyoHoreiJoId', target: 'HoreiKonkyo' },
+  { apiName: 'yakkanKeiji', source: 'Yakkan', property: 'keijiHoreiJoId', target: 'HoreiKonkyo' },
 ] as const;
 
 export type Fact = Record<string, unknown> & { id: string; connectorId: string };
@@ -212,12 +234,17 @@ export interface Manifest { schema: string; at: string; prev: string | null; sna
 
 /**
  * Split the facts into the two snapshots. Each one carries the rows its links point to:
- * the kiyaku snapshot copies the Jigyosha and Shutten rows, the jal snapshot copies the Kiyaku rows.
+ * the kiyaku snapshot copies the Jigyosha rows it links to, the jal snapshot copies the Kiyaku rows.
  */
 export function partition(kiyaku: Fact[], jal: Fact[]): Record<SnapshotName, Fact[]> {
   const typeOf = (f: Fact) => f.id.slice(0, f.id.indexOf(':'));
+  // Only the Jigyosha rows the kiyaku rows link to, with their parents: the kiyaku snapshot is close to 8 MiB.
+  const jig = new Map(jal.filter((f) => typeOf(f) === 'Jigyosha').map((f) => [String(f.jigyoshaId), f]));
+  const need = new Set<string>();
+  const add = (id: unknown) => { const f = jig.get(String(id)); if (f && !need.has(String(id))) { need.add(String(id)); add(f.oyaJigyoshaId); } };
+  for (const f of kiyaku) add(f.jigyoshaId);
   return {
-    kiyaku: [...kiyaku, ...jal.filter((f) => ['Jigyosha', 'Shutten'].includes(typeOf(f)))],
+    kiyaku: [...kiyaku, ...[...need].map((id) => jig.get(id)!)],
     jal: [...jal, ...kiyaku.filter((f) => typeOf(f) === 'Kiyaku')],
   };
 }

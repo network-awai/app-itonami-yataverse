@@ -93,3 +93,28 @@ test('the coverage matches what the task asked for', () => {
 test('the committed .kotoba matches the ObjectTypes', () => {
   assert.equal(fs.readFileSync(path.join(DATA_DIR, 'ribo-jal.kotoba'), 'utf8'), toKotoba());
 });
+
+test('follow-up: rate history picks 18.00% before 2027年2月請求分 and 19.80% from it', () => {
+  const r = all.filter((f) => typeOf(f) === 'TesuryoRitsuRireki' && f.burando === 'mufg' && f.shiharaiHoshiki === 'ribo');
+  const at = (d: string) => r.filter((f) => String(f.kaishiBi) <= d && String(f.shuryoBi) >= d).map((f) => f.nenritsu);
+  assert.deepEqual(at('2027-01-10'), [18]);
+  assert.deepEqual(at('2027-02-10'), [19.8]);
+  assert.deepEqual(at('2025-05-10'), [15]);
+  assert.equal(all.filter((f) => typeOf(f) === 'TesuryoRitsuRireki' && f.shiharaiHoshiki === 'bunkatsu').length, 27);
+});
+
+test('follow-up: every group-carrier route resolves both airports and its airline', () => {
+  const routes = all.filter((f) => typeOf(f) === 'Koro');
+  assert.ok(routes.length >= 90);
+  for (const k of routes) { assert.ok(k.shuppatsuKukoId && k.tochakuKukoId, String(k.id)); assert.match(String(k.kokugaishaId), /^kokugaisha:(JAC|NTH|JTA|RAC|JAR)$/); }
+  assert.deepEqual(danglingLinks(snapshotFacts().jal), []);
+});
+
+test('follow-up: ownership comes from the 有価証券報告書 and blocked pages stay recorded', () => {
+  const j = (id: string) => all.find((f) => f.id === `Jigyosha:jigyosha:${id}`)!;
+  assert.equal(j('hokkaido-air-system').shusshiHiritsu, 57.4);
+  assert.equal(j('jal-payment-port').shusshiHiritsu, 84.9);
+  assert.match(String(j('hokkaido-air-system').sourceUrl), /edinet/);
+  assert.ok(all.some((f) => typeOf(f) === 'Shutten' && f.url === 'https://www.jal.co.jp/robots.txt' && f.status === 'blocked-403'));
+  for (const f of all.filter((x) => ['YoyakuKurasu', 'Yakkan', 'Raunji'].includes(typeOf(x)) && String(x.sourceUrl).includes('jal.co.jp'))) assert.equal(f.jotai, 'hypothesis', f.id);
+});

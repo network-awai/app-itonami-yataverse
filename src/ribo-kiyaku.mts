@@ -380,6 +380,9 @@ export function payoff(x: { date: string; zandaka: number; nenritsu: number; mih
   return { date: x.date, kaishiBi, nissu, zandaka: x.zandaka, nenritsu: x.nenritsu, hiwariTesuryo: fee, miharaiChien: x.miharaiChien ?? 0, kansaiGaku: x.zandaka + fee + (x.miharaiChien ?? 0) };
 }
 
+/** The next 10th after a payment date: the first billing that charges the unbilled fee (fees after the next 15th go one month later). */
+const nextPayment = (shiharaiBi: string) => { const [y, m] = shiharaiBi.split('-').map(Number); const t = new Date(Date.UTC(y, m, 10)); return t.toISOString().slice(0, 10); };
+
 function stateFacts(): Fact[] {
   const out: Fact[] = [];
   const prov = { sourceUrl: 'https://www.cr.mufg.jp/member/rule/revision/terms/mufgcard/index_02.html', retrievedAt: RETRIEVED_AT, confidence: 0.8, jotai: 'hypothesis' };
@@ -390,19 +393,62 @@ function stateFacts(): Fact[] {
     out.push(fact('KansaiShiki', `${kiyakuId}:kansai`, { shikiId: `${kiyakuId}:kansai`, kiyakuId, riboNenritsu: ribo, chienNenritsu: chien, nissuKijun: 365,
       shiki: 'kansaiGaku = zandaka + FLOOR(zandaka × riboNenritsu ÷ 100 × nissu ÷ 365) + miharaiChien', hasu: '1円未満切捨て（残高は100円未満切捨て）', tekiyoKaishi: kaishi, sourceUrl: src, retrievedAt: RETRIEVED_AT, confidence: conf, jotai }));
   shiki(KIYAKU_2023, 15, 14.55, null, 0.9, 'observed', 'https://www.cr.mufg.jp/member/rule/revision/terms/mufgcard/index_02.html');
-  shiki(KIYAKU_2026, 19.8, 14.4, '2027年2月請求分（それより前の請求分の率はこのページからは不明）', 0.85, 'observed', 'https://www.cr.mufg.jp/member/rule/mufgcard/agreement.html');
+  shiki(KIYAKU_2026, 19.8, 14.4, '2027年2月請求分（2027年1月請求分までは18.00%。TesuryoRitsuRireki 参照）', 0.85, 'observed', 'https://www.cr.mufg.jp/member/rule/mufgcard/agreement.html');
   // HiwariKikan: every day from 2026-12-01 to 2027-03-31.
   for (let d = '2026-12-01'; d <= '2027-03-31'; d = addDays(d, 1)) {
     const h = hiwariKaishi(d);
-    out.push(fact('HiwariKikan', `hiwari:${d}`, { hiwariId: `hiwari:${d}`, kijunBi: d, kaishiBi: h.kaishiBi, nissu: h.nissu, shimekiriBi: h.shimekiriBi, shiharaiBi: h.shiharaiBi, maeShiharaiZumi: true, ...prov, confidence: 0.8 }));
+    out.push(fact('HiwariKikan', `hiwari:${d}`, { hiwariId: `hiwari:${d}`, kijunBi: d, kaishiBi: h.kaishiBi, nissu: h.nissu, shimekiriBi: h.shimekiriBi, shiharaiBi: h.shiharaiBi, jikaiShiharaiBi: nextPayment(h.shiharaiBi), maeShiharaiZumi: true, ...prov, confidence: 0.8 }));
   }
   return out;
 }
 
 /** Every fact of dataset A. */
+// ── Fee-rate history from the issuer's change notices ────────────────────────
+
+export const KOKUCHI = {
+  k2024: 'https://www.cr.mufg.jp/member/new/20241001_01.html',
+  k2026: 'https://www.cr.mufg.jp/member/new/20260701_01.html',
+};
+const BUNKATSU_KAISU = [3, 5, 6, 10, 12, 15, 18, 20, 24];
+/** [rate %, fee per 100 yen] for 3..24 payments, MUFGカード brand, by era. */
+const BUNKATSU_ERA: { ritsu: [number, number][]; kaishi: string | null; shuryo: string | null; kiyakuId: string | null; src: string }[] = [
+  { ritsu: [[12.25, 2.04], [13.5, 3.4], [13.75, 4.08], [14.5, 6.8], [14.75, 8.16], [15, 10.2], [15, 12.24], [15, 13.6], [15, 16.32]], kaishi: null, shuryo: '2025-04', kiyakuId: KIYAKU_2023, src: KOKUCHI.k2024 },
+  { ritsu: [[14.75, 2.46], [16.25, 4.1], [16.75, 4.92], [17.5, 8.2], [17.75, 9.84], [17.75, 12.3], [18, 14.76], [18, 16.4], [18, 19.68]], kaishi: '2025-05', shuryo: '2026-12', kiyakuId: null, src: KOKUCHI.k2024 },
+  { ritsu: [[16.25, 2.73], [18, 4.55], [18.5, 5.46], [19.5, 9.1], [19.5, 10.92], [19.75, 13.65], [19.75, 16.38], [19.75, 18.2], [19.75, 21.84]], kaishi: '2027-01', shuryo: null, kiyakuId: KIYAKU_2026, src: KOKUCHI.k2026 },
+];
+/** リボ rate eras: [brand, rate, first billing month, last billing month, kiyaku, notice, applies to existing balance, note, confidence]. */
+const RIBO_ERA: [string, number, string | null, string | null, string | null, string, boolean, string, number][] = [
+  ['mufg', 15, null, '2025-05', KIYAKU_2023, KOKUCHI.k2024, false, '2023年4月版規約の率。2025年4月16日以降に生じる手数料計算から18.00%', 0.95],
+  ['mufg', 18, '2025-06', '2027-01', null, KOKUCHI.k2024, true, '2025年3月1日効力の改定規約（このオントロジーには未収録）。改定前の残高にも適用', 0.95],
+  ['mufg', 19.8, '2027-02', null, KIYAKU_2026, KOKUCHI.k2026, true, '2026年10月30日効力。改定前のリボ残高にも19.80%を適用（18.00%の継続は手続きが必要で、以後は分割・リボ等が使えない）', 0.95],
+  ['nicos', 18, '2025-05', '2026-11', null, KOKUCHI.k2024, true, 'NICOSカードブランド。効力発生日2025年4月1日', 0.9],
+  ['nicos', 19.8, '2026-12', null, null, KOKUCHI.k2026, true, '適用開始の欄はロゴ画像で区別されており、11月6日利用分・12月請求分の列をNICOSカードと推定', 0.75],
+];
+const monthStart = (m: string | null) => (m ? `${m}-01` : null);
+const monthEnd = (m: string | null) => { if (!m) return null; const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
+
+function rirekiFacts(): Fact[] {
+  const out: Fact[] = [];
+  const row = (id: string, x: Record<string, unknown>, src: string, conf: number, jotai = 'observed') =>
+    out.push(fact('TesuryoRitsuRireki', id, { rirekiId: id, ...x, sourceUrl: src, retrievedAt: RETRIEVED_AT, confidence: conf, jotai }));
+  for (const [burando, ritsu, kaishi, shuryo, kiyakuId, src, kizon, bikou, conf] of RIBO_ERA) {
+    row(`ritsu-rireki:${burando}:ribo:${kaishi ?? 'mae'}`, { kiyakuId, burando, shiharaiHoshiki: 'ribo', kaisu: null, nenritsu: ritsu, hyakuEnAtari: null, kaishiSeikyuTsuki: kaishi, shuryoSeikyuTsuki: shuryo,
+      kaishiBi: monthStart(kaishi) ?? '2023-04-01', shuryoBi: monthEnd(shuryo) ?? '9999-12-31', kizonZandakaTekiyo: kizon, kokuchiBi: src === KOKUCHI.k2024 ? '2024-10-01' : '2026-07-01', bikou }, src, conf, conf < 0.8 ? 'hypothesis' : 'observed');
+  }
+  for (const era of BUNKATSU_ERA) {
+    era.ritsu.forEach(([ritsu, hyaku], i) => {
+      const kaisu = BUNKATSU_KAISU[i];
+      row(`ritsu-rireki:mufg:bunkatsu-${kaisu}:${era.kaishi ?? 'mae'}`, { kiyakuId: era.kiyakuId, burando: 'mufg', shiharaiHoshiki: 'bunkatsu', kaisu, nenritsu: ritsu, hyakuEnAtari: hyaku, kaishiSeikyuTsuki: era.kaishi, shuryoSeikyuTsuki: era.shuryo,
+        kaishiBi: monthStart(era.kaishi) ?? '2023-04-01', shuryoBi: monthEnd(era.shuryo) ?? '9999-12-31', kizonZandakaTekiyo: false, kokuchiBi: era.src === KOKUCHI.k2024 ? '2024-10-01' : '2026-07-01',
+        bikou: era.kaishi === '2027-01' ? '2026年11月16日利用分から' : era.kaishi === '2025-05' ? '2025年3月16日利用分から' : null }, era.src, 0.95);
+    });
+  }
+  return out;
+}
+
 export function riboKiyakuFacts(data = loadKiyakuData()): Fact[] {
   const [k23, k26] = data;
-  const out = [...kiyakuFacts(k23, k26), ...kiyakuFacts(k26, k23), ...betsuhyoFacts(), ...chienFacts(), ...kuriageFacts(), ...stateFacts()];
+  const out = [...kiyakuFacts(k23, k26), ...kiyakuFacts(k26, k23), ...betsuhyoFacts(), ...chienFacts(), ...kuriageFacts(), ...stateFacts(), ...rirekiFacts()];
   out.push(...jokenFacts(new Set(out.map((f) => f.id))));
   return out;
 }
