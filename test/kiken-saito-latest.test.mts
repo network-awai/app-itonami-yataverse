@@ -264,3 +264,65 @@ test('check-then-write: a concurrent writer that wins is reported as a conflict,
   const r = await handle(putReq({ ...b.pointer, publishedAt: '2026-11-17T23:30:00.000Z' }), TENV, { fetchImpl, now: NOW });
   assert.equal(r.status, 409); assert.equal(await errorOf(r), 'pointer-cas-conflict');
 });
+
+// ── baseSnapshotCid: the full base snapshot a device without one bootstraps from ──
+
+function baseSnapshotBlock(sha: string, over: Record<string, unknown> = {}) {
+  return Buffer.from(`${JSON.stringify({
+    schemaVersion: 'kiken-saito-snapshot/v1',
+    snapshotId: 'kiken-saito-test-base',
+    deploymentMode: 'commercial',
+    snapshotSha256: sha,
+    ...over,
+  })}\n`);
+}
+
+test('baseSnapshotCid: a pointer naming its base snapshot on B2 is published and served', async () => {
+  const s = fakeStore(); const f = deltaFixture('a');
+  const base = baseSnapshotBlock(f.pointer.baseSnapshotSha256 as string);
+  seed(s, [...f.blocks, base]);
+  const pointer = { ...f.pointer, baseSnapshotCid: rawCid(base) };
+  const p = await handle(putReq(pointer), TENV, deps(s));
+  assert.equal(p.status, 201, await p.clone().text());
+  const g = await (await handle(getReq(), TENV, deps(s))).json() as Record<string, unknown>;
+  assert.equal(g.baseSnapshotCid, rawCid(base));
+  // Old pointers without the field still encode exactly as before.
+  assert.equal(validateKikenSaitoLatestPointer(f.pointer), f.pointer);
+});
+
+test('baseSnapshotCid: missing, wrong-hash, non-commercial or malformed base snapshots are refused', async () => {
+  const s = fakeStore(); const f = deltaFixture('a'); seed(s, f.blocks);
+  const sha = f.pointer.baseSnapshotSha256 as string;
+  const absent = baseSnapshotBlock(sha, { snapshotId: 'not-seeded' });
+  const r1 = await handle(putReq({ ...f.pointer, baseSnapshotCid: rawCid(absent) }), TENV, deps(s));
+  assert.equal(r1.status, 409); assert.equal(await errorOf(r1), 'base-snapshot-block-not-on-b2');
+
+  const wrong = baseSnapshotBlock(hex('some-other-snapshot'));
+  const research = baseSnapshotBlock(sha, { deploymentMode: 'research-offline' });
+  const schema = baseSnapshotBlock(sha, { schemaVersion: 'kiken-saito-snapshot/v0' });
+  const notJson = Buffer.from('not json\n');
+  seed(s, [wrong, research, schema, notJson]);
+  for (const [block, code] of [
+    [wrong, 'base-snapshot-sha256-mismatch'],
+    [research, 'base-snapshot-not-commercial'],
+    [schema, 'base-snapshot-schema-mismatch'],
+    [notJson, 'base-snapshot-block-not-json'],
+  ] as const) {
+    const r = await handle(putReq({ ...f.pointer, baseSnapshotCid: rawCid(block) }), TENV, deps(s));
+    assert.equal(r.status, 422, code); assert.equal(await errorOf(r), code);
+  }
+  assert.equal(validateKikenSaitoLatestPointer({ ...f.pointer, baseSnapshotCid: 'bafy-nope' }), 'invalid-baseSnapshotCid');
+  assert.equal(validateKikenSaitoLatestPointer({ ...f.pointer, baseSnapshotCid: f.pointer.deltaCid }), 'baseSnapshotCid-equals-deltaCid');
+  assert.ok(!s.objects.has(POINTER_KEY), 'no refused publish stored a pointer');
+});
+
+test('baseSnapshotCid: adding it to the current delta needs a newer publishedAt', async () => {
+  const s = fakeStore(); const f = deltaFixture('a');
+  const base = baseSnapshotBlock(f.pointer.baseSnapshotSha256 as string);
+  seed(s, [...f.blocks, base]);
+  assert.equal((await handle(putReq(f.pointer), TENV, deps(s))).status, 201);
+  const same = await handle(putReq({ ...f.pointer, baseSnapshotCid: rawCid(base) }), TENV, deps(s));
+  assert.equal(same.status, 409); assert.equal(await errorOf(same), 'stale-publishedAt');
+  const next = await handle(putReq({ ...f.pointer, baseSnapshotCid: rawCid(base), publishedAt: '2026-11-17T23:30:00.000Z' }), TENV, deps(s));
+  assert.equal(next.status, 200, await next.clone().text());
+});
