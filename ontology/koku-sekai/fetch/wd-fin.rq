@@ -1,0 +1,8 @@
+SELECT ?a ?p ?v ?unitLabel ?t WHERE {
+  ?a wdt:P31/wdt:P279* wd:Q46970 . { ?a wdt:P229 [] } UNION { ?a wdt:P230 [] }
+  VALUES ?p { p:P2139 p:P2295 p:P3362 p:P2403 p:P1128 }
+  ?a ?p ?st . ?st ?ps ?v . FILTER(STRSTARTS(STR(?ps), "http://www.wikidata.org/prop/statement/P"))
+  OPTIONAL { ?st pq:P585 ?t }
+  OPTIONAL { ?st psv:P2139|psv:P2295|psv:P3362|psv:P2403 ?vn . ?vn wikibase:quantityUnit ?unit }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+}
