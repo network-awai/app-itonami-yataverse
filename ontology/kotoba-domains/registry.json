@@ -1,0 +1,41 @@
+{
+  "schema": "yataverse.kotoba-domains.registry/v1",
+  "modules": {
+    "keiji-tetsuzuki": {
+      "repo": "network-awai/network-awai-apex",
+      "commit": "b79285ad4b3fd07e8974673a1190344fee280839",
+      "path": "ontology/domains/keiji-tetsuzuki.kotoba",
+      "sha256": "e7d8d35677ad22c08cb4b7e0147db3c9c531a465d3d6a66dea6961442ec87725",
+      "basisCid": "bafyreihm3kcgmtxqurzzm52gfyaatt7mv3bacsy34vdkvgvp733iotbe2y",
+      "counts": {
+        "instances": 158,
+        "KotobaKurasu": 12,
+        "KotobaZokusei": 111,
+        "KotobaKankei": 7
+      },
+      "readback": "ontology/kotoba-domains/keiji-tetsuzuki.readback.json"
+    }
+  },
+  "pending": {
+    "awai-auth": "the module is in the apex OAC epoch on B2 (yataverse-persist, all domain modules); per-class SQL tables are not built yet (this change scopes keiji-tetsuzuki)",
+    "awai-vm-console": "the module is in the apex OAC epoch on B2 (yataverse-persist, all domain modules); per-class SQL tables are not built yet (this change scopes keiji-tetsuzuki)",
+    "en-ledger-placement": "the module is in the apex OAC epoch on B2 (yataverse-persist, all domain modules); per-class SQL tables are not built yet (this change scopes keiji-tetsuzuki)",
+    "gaika-junbi": "observation rows are canonical in the sekai SQL epoch (docs/sekai-ontology-sql.md); the module itself is in the apex OAC epoch on B2 (yataverse-persist); per-class SQL tables of the schema are not built yet",
+    "global-ontology-atlas": "the module is in the apex OAC epoch on B2 (yataverse-persist, all domain modules); per-class SQL tables are not built yet (this change scopes keiji-tetsuzuki)",
+    "handan-work": "the module is in the apex OAC epoch on B2 (yataverse-persist, all domain modules); per-class SQL tables are not built yet (this change scopes keiji-tetsuzuki)",
+    "hikouki-chosa": "the module is in the apex OAC epoch on B2 (yataverse-persist, all domain modules); per-class SQL tables are not built yet (this change scopes keiji-tetsuzuki)",
+    "identity-auth-web3": "the module is in the apex OAC epoch on B2 (yataverse-persist, all domain modules); per-class SQL tables are not built yet (this change scopes keiji-tetsuzuki)",
+    "jyuyo-infra": "observation rows are canonical in the sekai SQL epoch (docs/sekai-ontology-sql.md); the module itself is in the apex OAC epoch on B2 (yataverse-persist); per-class SQL tables of the schema are not built yet",
+    "kansei": "the module is in the apex OAC epoch on B2 (yataverse-persist, all domain modules); per-class SQL tables are not built yet (this change scopes keiji-tetsuzuki)",
+    "koshoku": "observation rows are canonical in the sekai SQL epoch (docs/sekai-ontology-sql.md); the module itself is in the apex OAC epoch on B2 (yataverse-persist); per-class SQL tables of the schema are not built yet",
+    "koukuugaisha-unko": "the module is in the apex OAC epoch on B2 (yataverse-persist, all domain modules); per-class SQL tables are not built yet (this change scopes keiji-tetsuzuki)",
+    "kuko-kanri": "the module is in the apex OAC epoch on B2 (yataverse-persist, all domain modules); per-class SQL tables are not built yet (this change scopes keiji-tetsuzuki)",
+    "murakumo-7735hs-toc": "the module is in the apex OAC epoch on B2 (yataverse-persist, all domain modules); per-class SQL tables are not built yet (this change scopes keiji-tetsuzuki)",
+    "network-protocol": "the module is in the apex OAC epoch on B2 (yataverse-persist, all domain modules); per-class SQL tables are not built yet (this change scopes keiji-tetsuzuki)",
+    "oac-contract-execution": "the module is in the apex OAC epoch on B2 (yataverse-persist, all domain modules); per-class SQL tables are not built yet (this change scopes keiji-tetsuzuki)",
+    "spacex-starlink-mobile": "the module is in the apex OAC epoch on B2 (yataverse-persist, all domain modules); per-class SQL tables are not built yet (this change scopes keiji-tetsuzuki)",
+    "torihiki": "the module is in the apex OAC epoch on B2 (yataverse-persist, all domain modules); per-class SQL tables are not built yet (this change scopes keiji-tetsuzuki)",
+    "travel-collector": "observation rows are canonical in the sekai SQL epoch (docs/sekai-ontology-sql.md); the module itself is in the apex OAC epoch on B2 (yataverse-persist); per-class SQL tables of the schema are not built yet",
+    "tsuka-kawase": "observation rows are canonical in the sekai SQL epoch (docs/sekai-ontology-sql.md); the module itself is in the apex OAC epoch on B2 (yataverse-persist); per-class SQL tables of the schema are not built yet"
+  }
+}
