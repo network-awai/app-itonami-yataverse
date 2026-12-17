@@ -109,12 +109,12 @@ const headBefore = await post('head', base, false);
 steps.push({ step: 'head-before', status: headBefore.status });
 must(headBefore.status === 404, 'fresh branch must have no head', headBefore);
 
-const writer = new SnapshotV2WriteEngine(model, { maxDeltaChainLength: 64, autoCompact: false });
+const writer = new SnapshotV2WriteEngine(model, { maxDeltaChainLength: 64, autoCompact: false, defaultBranch: branch });
 let expected: string | null = null;
 let deltaBytes = 0;
 for (let i = 1; i <= k; i++) {
   const commit = writer.commit([{ type: 'addObject', objectType: 'Service', row: { eid: i, name: `probe-${i}`, byteSize: i * 512 } }]);
-  const pack = writer.getBranchDeltaChain('main').at(-1)!.packBytes;
+  const pack = writer.getBranchDeltaChain(branch).at(-1)!.packBytes;
   deltaBytes += pack.length;
   const r = await post('publish-delta', { ...base, expectedHeadCommitCid: expected, deltaPackBase64: Buffer.from(pack).toString('base64') }, true);
   steps.push({ step: `publish-delta-${i}`, status: r.status, deltaPackCid: r.json.deltaPackCid, headCasVersion: r.json.head?.headCasVersion });

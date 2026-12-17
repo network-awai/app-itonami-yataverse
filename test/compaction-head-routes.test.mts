@@ -145,3 +145,23 @@ test('compaction routes: publish-delta x4, head read-back, execute compacts, hea
   assert.equal(after.head.headCasVersion, 5);
   assert.ok(s.log.every((e: { host: string }) => e.host === 's3.us-west-004.backblazeb2.com'), 'B2 only');
 });
+
+test('compaction routes: compressionMode none compacts on a Worker without a zstd codec (production)', async () => {
+  const s = fakeStore();
+  const deps = { fetchImpl: s.fetchImpl, now: NOW };
+  const { model, out } = deltas(3);
+  const target = { ontologyId: model.id, branch: 'main', oacModule: OAC_MODULE };
+  let expected: string | null = null;
+  for (const d of out) {
+    const r = await post('publish-delta', { ...target, expectedHeadCommitCid: expected, deltaPackBase64: Buffer.from(d.bytes).toString('base64') }, deps, `Bearer ${TOKEN}`);
+    assert.equal(r.status, 201, await r.clone().text());
+    expected = d.commitCid;
+  }
+  const exec = await post('execute', { policy: policy({ compressionMode: 'none' }), ...target, expectedHeadCid: expected }, deps, `Bearer ${TOKEN}`);
+  assert.equal(exec.status, 200, await exec.clone().text());
+  const ej = await exec.json() as { reason: string; jikko: { resultBasePackCid: string } };
+  assert.equal(ej.reason, 'compacted');
+  const after = await (await post('head', target, deps)).json() as { head: { deltaPackCids: string[]; basePackCid: string } };
+  assert.equal(after.head.deltaPackCids.length, 0);
+  assert.equal(after.head.basePackCid, ej.jikko.resultBasePackCid);
+});
