@@ -11,6 +11,8 @@ import { encodeCarV1, parseCar } from '../src/car.mts';
 import {
   decodeBencode,
   encodeBencode,
+  fetchPieceFromWebSeeds,
+  neededPieceIndexes,
   parseMagnet,
   parseTorrent,
   readTorrentFromFleetBlocks,
@@ -43,6 +45,7 @@ function makeTorrent(files: Array<{ path: string[]; data: Buffer }>, pieceLength
   ]);
   const root = new Map<string | Uint8Array, any>([
     ['announce', new TextEncoder().encode('https://tracker.example/announce')],
+    ['url-list', [new TextEncoder().encode('https://seed.example/files/')]],
     ['info', info],
   ]);
   return { bytes: encodeBencode(root as any), total, name, pieceLength };
@@ -71,11 +74,37 @@ test('torrent parsing verifies piece hashes and rejects count drift', () => {
   assert.equal(meta.files.length, 2);
   assert.equal(meta.totalLength, total.length);
   assert.equal(meta.pieces.length, Math.ceil(total.length / meta.pieceLength));
+  assert.deepEqual(meta.webSeeds, ['https://seed.example/files/']);
   assert.equal(verifyPiece(meta, 0, total.subarray(0, meta.pieceLength)), true);
   assert.equal(verifyPiece(meta, 0, Buffer.alloc(meta.pieceLength)), false);
   const corrupt = Buffer.from(bytes);
   corrupt[corrupt.length - 1] = corrupt[corrupt.length - 1]! ^ 1;
   assert.throws(() => parseTorrent(corrupt));
+});
+
+test('needed pieces and webseed fetch cover only the selected file range', async () => {
+  const a = Buffer.alloc(70 * 1024, 7);
+  const b = Buffer.from('second file');
+  const { bytes, total } = makeTorrent([{ path: ['a.bin'], data: a }, { path: ['sub', 'b.txt'], data: b }], 64 * 1024);
+  const meta = parseTorrent(bytes);
+  assert.deepEqual(neededPieceIndexes(meta, ['leak-sample/sub/b.txt']), [1]);
+  const seen: string[] = [];
+  const fetchFn = async (url: string | URL, init?: RequestInit) => {
+    seen.push(String(url));
+    const range = String((init?.headers as Record<string, string>)?.Range ?? '');
+    const m = /bytes=(\d+)-(\d+)/.exec(range);
+    assert.ok(m, range);
+    const start = Number(m[1]);
+    const end = Number(m[2]);
+    const base = String(url).includes('/leak-sample/sub/b.txt') ? 70 * 1024 : 0;
+    const body = total.subarray(base + start, base + end + 1);
+    return new Response(body, { status: 206 });
+  };
+  const piece = await fetchPieceFromWebSeeds(meta, 1, { fetchFn: fetchFn as typeof fetch });
+  assert.ok(piece);
+  assert.equal(verifyPiece(meta, 1, piece!), true);
+  assert.equal(seen.length, 2);
+  assert.match(seen[1]!, /seed\.example\/files\/leak-sample\/sub\/b\.txt$/);
 });
 
 test('sealed chunks roundtrip and fail closed on wrong key or tamper', async () => {

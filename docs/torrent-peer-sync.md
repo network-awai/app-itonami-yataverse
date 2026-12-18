@@ -46,10 +46,30 @@ The manifest is one dag-cbor block (`yataverse-torrent-peer-manifest`) listing f
 ```sh
 node scripts/torrent-peer-sync.mts inspect leak.torrent
 node scripts/torrent-peer-sync.mts sync leak.torrent --select 'name/file.tar.gz' --fleet-config ~/.config/yataverse/fleet-nodes.json --rf 2 --pin
+node scripts/torrent-peer-sync.mts sync leak.torrent --select 'name/file.tar.gz' --pin-target b2
 node scripts/torrent-peer-sync.mts read <manifest>.car --out-dir ./recovered
 ```
 
-`sync --pin` uses `YATAVERSE_WRITE_TOKEN` on the peer host. The LAN token and fleets are read from the existing fleet config. Disk placement remains fail-closed through `selectPlacementNodes`.
+`sync --pin` uses the same yataverse CLI config as other writes (CACAO from the admin key by default). The LAN token and fleets are read from the existing fleet config. Disk placement remains fail-closed through `selectPlacementNodes`.
+
+`--pin-target b2` writes the same ciphertext blocks directly to the B2 bucket (`yataverse-blocks`, prefix `ipld/`) with SigV4, using `~/.config/yataverse/gateway-key.json` on the peer host. Each block is read back and verified. This path does not call yataverse.com and does not create a Yataverse storage receipt.
+
+## IP separation
+
+Running the peer on the Mac exposes the Mac's public IP in three places: the tracker announce (`info_hash` + `peer_id` + source IP), outbound TCP connections to swarm peers, and HTTPS writes to B2 or yataverse.com. LAN CAS traffic stays on the lab LAN.
+
+To keep the Mac's IP out of the swarm, run the peer on a separate owned host (for example `gad`) and keep only reading and decryption on the Mac:
+
+```text
+gad (peer host)                          Mac (owner)
+  tracker announce + peer download         holds the peer key
+  piece verification                       reads sealed blocks back
+  local sealing (key via env/keychain)     decrypts locally
+  LAN CAS replication / B2 direct write
+  yataverse.com pin (optional)
+```
+
+On `gad`, place the peer key in an owner-only file or environment variable (`YATAVERSE_TORRENT_PEER_KEY_HEX`), place the B2 gateway key at `~/.config/yataverse/gateway-key.json` (mode 0600), and run the same CLI there. The Mac then only needs `read` with the key in its keychain. B2 and yataverse.com will still see the peer host's IP for writes and reads, which is the intended separation. For torrents with a `url-list`, the webseed path also avoids swarm peer connections entirely; only the webseed server sees the fetching host's IP.
 
 ## Limits and current boundary
 
