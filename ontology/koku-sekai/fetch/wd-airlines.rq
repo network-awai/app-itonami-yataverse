@@ -1,0 +1,12 @@
+SELECT ?a ?aLabel ?jaLabel ?iata ?icao ?call ?cc ?inc ?dis ?ally ?allyLabel ?parent ?parentLabel ?hub ?hubIata ?hubIcao ?web WHERE {
+  ?a wdt:P31/wdt:P279* wd:Q46970 .
+  { ?a wdt:P229 ?iata } UNION { ?a wdt:P230 ?icao }
+  OPTIONAL { ?a wdt:P229 ?iata } OPTIONAL { ?a wdt:P230 ?icao } OPTIONAL { ?a wdt:P432 ?call }
+  OPTIONAL { ?a wdt:P17 ?c . ?c wdt:P297 ?cc }
+  OPTIONAL { ?a wdt:P571 ?inc } OPTIONAL { ?a wdt:P576 ?dis }
+  OPTIONAL { ?a wdt:P114 ?ally } OPTIONAL { ?a wdt:P749 ?parent }
+  OPTIONAL { ?a wdt:P113 ?hub . OPTIONAL { ?hub wdt:P238 ?hubIata } OPTIONAL { ?hub wdt:P239 ?hubIcao } }
+  OPTIONAL { ?a wdt:P856 ?web }
+  OPTIONAL { ?a rdfs:label ?jaLabel FILTER(lang(?jaLabel)="ja") }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+}
