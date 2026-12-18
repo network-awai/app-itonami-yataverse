@@ -353,13 +353,12 @@ async function httpTrackerPeers(meta: TorrentMeta, timeoutMs: number): Promise<P
   for (const tracker of meta.trackers.filter((t) => t.startsWith('http://') || t.startsWith('https://'))) {
     try {
       const u = new URL(tracker);
-      const left = meta.totalLength ? 0 : 0;
       u.searchParams.set('info_hash', Buffer.from(meta.infoHash).toString('binary'));
       u.searchParams.set('peer_id', Buffer.from(peerId).toString('binary'));
       u.searchParams.set('port', '6881');
       u.searchParams.set('uploaded', '0');
       u.searchParams.set('downloaded', '0');
-      u.searchParams.set('left', String(left));
+      u.searchParams.set('left', String(meta.totalLength));
       u.searchParams.set('compact', '1');
       u.searchParams.set('event', 'started');
       const res = await fetch(u, { signal: AbortSignal.timeout(timeoutMs), redirect: 'manual' });
@@ -429,7 +428,7 @@ async function udpTrackerPeers(meta: TorrentMeta, timeoutMs: number): Promise<Pe
       announce.set(meta.infoHash, 16);
       announce.set(peerId, 36);
       announce.writeBigUInt64BE(0n, 56); // downloaded
-      announce.writeUInt32BE(0, 64); // left low bits are informational here
+      announce.writeBigUInt64BE(BigInt(meta.totalLength), 64); // left
       announce.writeUInt32BE(2, 72); // event started
       announce.writeUInt32BE(0, 76); // ip
       announce.writeUInt32BE(crypto.randomInt(0, 0xffffffff), 80);
@@ -508,6 +507,8 @@ class PeerConnection {
   private waiters: ((v: Uint8Array | null) => void)[] = [];
   private closed = false;
   private bitfield: Uint8Array | null = null;
+  private choked = true;
+  private unchokeWaiters: Array<() => void> = [];
   private readonly socket: net.Socket;
   readonly peer: PeerEndpoint;
   private readonly outstanding = new Map<string, { index: number; begin: number; length: number; resolve: (v: Uint8Array) => void; reject: (e: Error) => void }>();
@@ -566,8 +567,14 @@ class PeerConnection {
       if (req) { this.outstanding.delete(key); req.resolve(new Uint8Array(data)); }
       return;
     }
-    if (id === 1) return; // choke: honor by not issuing more until unchoke arrives in tests
-    if (id === 0) { this.socket.resume(); return; }
+    if (id === 1) { this.choked = true; return; }
+    if (id === 0) {
+      this.choked = false;
+      const waiters = this.unchokeWaiters.splice(0);
+      for (const w of waiters) w();
+      this.socket.resume();
+      return;
+    }
   }
   hasPiece(index: number): boolean {
     if (!this.bitfield) return false;
@@ -583,6 +590,12 @@ class PeerConnection {
     this.socket.write(out);
   }
   async request(index: number, begin: number, length: number, timeoutMs: number): Promise<Uint8Array> {
+    if (this.choked) {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new TorrentPeerError('peer-choked-timeout')), timeoutMs);
+        this.unchokeWaiters.push(() => { clearTimeout(timer); resolve(); });
+      });
+    }
     const payload = Buffer.alloc(12);
     payload.writeUInt32BE(index, 0);
     payload.writeUInt32BE(begin, 4);
