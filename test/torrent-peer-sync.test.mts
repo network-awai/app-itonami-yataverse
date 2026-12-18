@@ -12,11 +12,15 @@ import {
   decodeBencode,
   encodeBencode,
   fetchPieceFromWebSeeds,
+  generateRecipientKeypair,
+  isWrappedSealedChunk,
   neededPieceIndexes,
+  openSealedChunkWrapped,
   parseMagnet,
   parseTorrent,
   readTorrentFromFleetBlocks,
   sealChunk,
+  sealChunkWrapped,
   openSealedChunk,
   syncTorrentToYataverse,
   verifyPiece,
@@ -118,6 +122,21 @@ test('sealed chunks roundtrip and fail closed on wrong key or tamper', async () 
   const tampered = Buffer.from(sealed.bytes);
   tampered[tampered.length - 1] ^= 1;
   await assert.rejects(openSealedChunk(key, tampered, sealed.blockCid), /cid-mismatch/);
+});
+
+test('wrapped chunks seal to a public key and open only with the private key', async () => {
+  const meta = { infoHashHex: 'cd'.repeat(20) } as TorrentMeta;
+  const recipient = generateRecipientKeypair();
+  const plain = Buffer.from('container sealed secret');
+  const sealed = await sealChunkWrapped(recipient.publicKeyBytes32, meta, 7, plain);
+  assert.equal(isWrappedSealedChunk(sealed.bytes), true);
+  assert.equal(new TextDecoder('latin1').decode(sealed.bytes).includes('container sealed'), false);
+  assert.deepEqual(Buffer.from(await openSealedChunkWrapped(recipient.privateKeyBytes32, sealed.bytes, sealed.blockCid)), plain);
+  const other = generateRecipientKeypair();
+  await assert.rejects(openSealedChunkWrapped(other.privateKeyBytes32, sealed.bytes, sealed.blockCid));
+  const legacy = await sealChunk(key, meta, 7, plain);
+  assert.equal(isWrappedSealedChunk(legacy.bytes), false);
+  assert.deepEqual(Buffer.from(await openSealedChunk(key, legacy.bytes, legacy.blockCid)), plain);
 });
 
 test('sync seals selected files, replicates ciphertext to LAN CAS, and reads back without plaintext blocks', async () => {

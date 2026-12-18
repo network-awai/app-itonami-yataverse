@@ -55,6 +55,8 @@ import {
 export const TORRENT_PEER_SCHEMA = 'yataverse.torrent-peer-sync/v1';
 export const MANIFEST_KIND = 'yataverse-torrent-peer-manifest';
 export const ENCRYPTED_CHUNK_SCHEMA = 'yataverse.torrent-peer-sync/chunk/v1';
+export const WRAPPED_CHUNK_SCHEMA = 'yataverse.torrent-peer-sync/chunk-wrapped/v1';
+export const WRAPPED_CHUNK_ALG = 'X25519-HKDF-SHA256+A25519-KEK';
 export const DEFAULT_PIECE_LENGTH = 256 * 1024;
 export const DEFAULT_CHUNK_BYTES = 1024 * 1024;
 export const MAX_TORRENT_BYTES = 16 * 1024 * 1024;
@@ -858,6 +860,168 @@ function aadFor(infoHashHex: string, chunkIndex: number, plainCid: string): Uint
   return enc.encode(`yataverse.torrent-peer-sync/chunk/v1\n${infoHashHex}\n${chunkIndex}\n${plainCid}`);
 }
 
+// ── Public-key wrapped chunks (Cloudflare Container path) ─────────────────
+// The Container never receives the Mac peer key. It receives only the Mac
+// X25519 public key, generates a per-chunk data key, seals the plaintext with
+// that data key (same AES-256-GCM envelope as sealChunk), and wraps the data
+// key with the recipient public key via ECIES: ephemeral X25519 + HKDF-SHA256
+// + AES-256-GCM. Only the Mac private key can unwrap. The scheme string is
+// part of every AAD, so a v1 block cannot be replayed as a wrapped block.
+
+function hkdfSha256(ikm: Uint8Array, salt: Uint8Array, info: Uint8Array, length: number): Uint8Array {
+  const prk = crypto.createHmac('sha256', salt).update(ikm).digest();
+  const parts: Buffer[] = [];
+  let t = Buffer.alloc(0);
+  for (let i = 1; parts.reduce((n, b) => n + b.length, 0) < length; i++) {
+    t = crypto.createHmac('sha256', prk).update(Buffer.concat([t, info, Buffer.from([i])])).digest();
+    parts.push(t);
+  }
+  return new Uint8Array(Buffer.concat(parts).subarray(0, length));
+}
+
+function requireX25519PublicKey(raw: Uint8Array): Uint8Array {
+  if (raw.length !== 32) bad('torrent-recipient-key-length');
+  return raw;
+}
+
+function requireX25519PrivateKey(raw: Uint8Array): Uint8Array {
+  if (raw.length !== 32) bad('torrent-recipient-private-key-length');
+  return raw;
+}
+
+function x25519PublicKeyObject(raw: Uint8Array): crypto.KeyObject {
+  return crypto.createPublicKey({ key: Buffer.concat([fromHex('302a300506032b656e032100'), Buffer.from(raw)]), format: 'der', type: 'spki' });
+}
+
+function x25519PrivateKeyObject(raw: Uint8Array): crypto.KeyObject {
+  return crypto.createPrivateKey({ key: Buffer.concat([fromHex('302e020100300506032b656e04220420'), Buffer.from(raw)]), format: 'der', type: 'pkcs8' });
+}
+
+function x25519PublicRaw(keyObject: crypto.KeyObject): Uint8Array {
+  const der = keyObject.export({ format: 'der', type: 'spki' }) as Buffer;
+  const prefix = fromHex('302a300506032b656e032100');
+  if (der.length !== 44 || !sameBytes(new Uint8Array(der.subarray(0, 12)), prefix)) bad('torrent-recipient-key-format');
+  return new Uint8Array(der.subarray(12));
+}
+
+/** Generate a fresh X25519 recipient keypair for the Container path. The private key stays on the Mac. */
+export function generateRecipientKeypair(): { publicKeyBytes32: Uint8Array; privateKeyBytes32: Uint8Array; publicKeyHex: string; privateKeyHex: string } {
+  const pair = crypto.generateKeyPairSync('x25519');
+  const publicKeyBytes32 = x25519PublicRaw(pair.publicKey);
+  const der = pair.privateKey.export({ format: 'der', type: 'pkcs8' }) as Buffer;
+  const prefix = fromHex('302e020100300506032b656e04220420');
+  if (der.length !== 48 || !sameBytes(new Uint8Array(der.subarray(0, 16)), prefix)) bad('torrent-recipient-key-format');
+  const privateKeyBytes32 = new Uint8Array(der.subarray(16));
+  return { publicKeyBytes32, privateKeyBytes32, publicKeyHex: hex(publicKeyBytes32), privateKeyHex: hex(privateKeyBytes32) };
+}
+
+/** Derive the X25519 public key matching a raw 32-byte private key. */
+export function recipientPublicKeyFromPrivate(privateKeyBytes32: Uint8Array): { publicKeyBytes32: Uint8Array; publicKeyHex: string } {
+  const privateKey = x25519PrivateKeyObject(requireX25519PrivateKey(privateKeyBytes32));
+  const publicKey = crypto.createPublicKey(privateKey);
+  const publicKeyBytes32 = x25519PublicRaw(publicKey);
+  return { publicKeyBytes32, publicKeyHex: hex(publicKeyBytes32) };
+}
+
+function wrapAad(infoHashHex: string, chunkIndex: number, plainCid: string, ephemeralPublic: Uint8Array): Uint8Array {
+  return enc.encode(`yataverse.torrent-peer-sync/wrap/v1\n${infoHashHex}\n${chunkIndex}\n${plainCid}\n${hex(ephemeralPublic)}`);
+}
+
+function eciesUnwrap(recipientPrivate: Uint8Array, ephemeralPublic: Uint8Array, wrappedKey: Uint8Array, aad: Uint8Array): Uint8Array {
+  if (wrappedKey.length !== 12 + 32 + 16) bad('torrent-wrapped-key-length');
+  const privateKey = x25519PrivateKeyObject(requireX25519PrivateKey(recipientPrivate));
+  const ephemeral = x25519PublicKeyObject(requireX25519PublicKey(ephemeralPublic));
+  const shared = crypto.diffieHellman({ privateKey, publicKey: ephemeral });
+  const kek = hkdfSha256(shared, ephemeralPublic, enc.encode('yataverse.torrent-peer-sync/wrap/v1'), 32);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', kek, wrappedKey.subarray(0, 12), { authTagLength: 16 });
+  decipher.setAAD(aad);
+  decipher.setAuthTag(wrappedKey.subarray(wrappedKey.length - 16));
+  try {
+    return new Uint8Array(Buffer.concat([decipher.update(wrappedKey.subarray(12, wrappedKey.length - 16)), decipher.final()]));
+  } catch { bad('torrent-wrapped-key-auth-failed'); }
+}
+
+/** Seal one chunk for a recipient public key. The peer data key is generated here and wrapped; no Mac secret is involved. */
+export async function sealChunkWrapped(recipientPublicKeyBytes32: Uint8Array, meta: Pick<TorrentMeta, 'infoHashHex'>, chunkIndex: number, plaintext: Uint8Array): Promise<SealedChunk> {
+  requireX25519PublicKey(recipientPublicKeyBytes32);
+  const dataKey = crypto.randomBytes(32);
+  const sealed = await sealChunkWithDataKey(dataKey, meta, chunkIndex, plaintext);
+  const plainCid = rawCid(plaintext);
+  const eph = crypto.generateKeyPairSync('x25519');
+  const ephemeralPublic = x25519PublicRaw(eph.publicKey);
+  const shared = crypto.diffieHellman({ privateKey: eph.privateKey, publicKey: x25519PublicKeyObject(recipientPublicKeyBytes32) });
+  const kek = hkdfSha256(shared, ephemeralPublic, enc.encode('yataverse.torrent-peer-sync/wrap/v1'), 32);
+  const wrapNonce = crypto.randomBytes(12);
+  const wrapCipher = crypto.createCipheriv('aes-256-gcm', kek, wrapNonce, { authTagLength: 16 });
+  wrapCipher.setAAD(wrapAad(meta.infoHashHex, chunkIndex, plainCid, ephemeralPublic));
+  const wrappedKey = new Uint8Array(Buffer.concat([wrapNonce, wrapCipher.update(dataKey), wrapCipher.final(), wrapCipher.getAuthTag()]));
+  const envelope = {
+    schema: WRAPPED_CHUNK_SCHEMA,
+    alg: WRAPPED_CHUNK_ALG,
+    infoHash: meta.infoHashHex,
+    chunkIndex: BigInt(chunkIndex),
+    plainCid: plainCid,
+    plainBytes: BigInt(plaintext.length),
+    nonce: sealed.nonce,
+    ciphertext: sealed.ciphertext,
+    ephemeralPublic,
+    wrappedKey,
+  };
+  const bytes = encodeDagCbor(envelope);
+  const blockCid = cidFor(bytes, CODEC_DAG_CBOR);
+  const err = checkWritableBlock(blockCid, bytes);
+  if (err) bad('torrent-sealed-block-unwritable', err);
+  return { blockCid, bytes: new Uint8Array(bytes), chunkIndex, plainBytes: plaintext.length, plainSha256: hex(sha256(plaintext)) };
+}
+
+/** Internal: seal with an explicit data key and return nonce/ciphertext so the wrapped envelope can reuse them. */
+async function sealChunkWithDataKey(dataKey: Uint8Array, meta: Pick<TorrentMeta, 'infoHashHex'>, chunkIndex: number, plaintext: Uint8Array): Promise<{ nonce: Uint8Array; ciphertext: Uint8Array }> {
+  if (dataKey.length !== 32) bad('torrent-key-length');
+  const plainCid = rawCid(plaintext);
+  const nonce = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', dataKey, nonce, { authTagLength: 16 });
+  cipher.setAAD(aadFor(meta.infoHashHex, chunkIndex, plainCid));
+  const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+  return { nonce: new Uint8Array(nonce), ciphertext: new Uint8Array(Buffer.concat([ciphertext, cipher.getAuthTag()])) };
+}
+
+/** Open a wrapped chunk with the Mac recipient private key. Also accepts legacy v1 blocks when a peer key is given. */
+export async function openSealedChunkWrapped(recipientPrivateKeyBytes32: Uint8Array, bytes: Uint8Array, expectedBlockCid?: string): Promise<Uint8Array> {
+  if (expectedBlockCid && !verifyBlock(expectedBlockCid, bytes)) bad('torrent-sealed-block-cid-mismatch');
+  const value = decodeDagCbor(bytes).value;
+  if (!(value instanceof Map)) bad('torrent-sealed-chunk-not-map');
+  if (value.get('schema') !== WRAPPED_CHUNK_SCHEMA) bad('torrent-wrapped-chunk-schema');
+  if (value.get('alg') !== WRAPPED_CHUNK_ALG) bad('torrent-wrapped-chunk-alg');
+  const infoHash = String(value.get('infoHash') ?? '');
+  const chunkIndex = Number(value.get('chunkIndex') ?? -1);
+  const plainCidRaw = value.get('plainCid');
+  const plainCid = typeof plainCidRaw === 'string'
+    ? plainCidRaw
+    : (plainCidRaw as { cid?: Uint8Array } | undefined)?.cid ? cidFromBytes((plainCidRaw as { cid: Uint8Array }).cid) : null;
+  const nonce = value.get('nonce') as Uint8Array | undefined;
+  const sealed = value.get('ciphertext') as Uint8Array | undefined;
+  const ephemeralPublic = value.get('ephemeralPublic') as Uint8Array | undefined;
+  const wrappedKey = value.get('wrappedKey') as Uint8Array | undefined;
+  if (!infoHash || !Number.isInteger(chunkIndex) || chunkIndex < 0 || !plainCid || !(nonce instanceof Uint8Array) || !(sealed instanceof Uint8Array) || sealed.length < 16 || !(ephemeralPublic instanceof Uint8Array) || !(wrappedKey instanceof Uint8Array)) bad('torrent-wrapped-chunk-fields');
+  const dataKey = eciesUnwrap(recipientPrivateKeyBytes32, ephemeralPublic, wrappedKey, wrapAad(infoHash, chunkIndex, plainCid, ephemeralPublic));
+  const decipher = crypto.createDecipheriv('aes-256-gcm', dataKey, nonce, { authTagLength: 16 });
+  decipher.setAAD(aadFor(infoHash, chunkIndex, plainCid));
+  decipher.setAuthTag(sealed.subarray(sealed.length - 16));
+  let plain: Uint8Array;
+  try { plain = Buffer.concat([decipher.update(sealed.subarray(0, sealed.length - 16)), decipher.final()]); }
+  catch { bad('torrent-sealed-chunk-auth-failed'); }
+  if (!verifyBlock(plainCid, plain!) || plain!.length !== Number(value.get('plainBytes'))) bad('torrent-sealed-chunk-plain-mismatch');
+  return plain!;
+}
+
+/** True when a sealed block uses the wrapped (public-key) envelope. */
+export function isWrappedSealedChunk(bytes: Uint8Array): boolean {
+  try {
+    const value = decodeDagCbor(bytes).value;
+    return value instanceof Map && value.get('schema') === WRAPPED_CHUNK_SCHEMA;
+  } catch { return false; }
+}
+
 /** Seal one plaintext chunk into a dag-cbor AES-256-GCM envelope block. */
 export async function sealChunk(keyBytes32: Uint8Array, meta: Pick<TorrentMeta, 'infoHashHex'>, chunkIndex: number, plaintext: Uint8Array): Promise<SealedChunk> {
   if (keyBytes32.length !== 32) bad('torrent-key-length');
@@ -1288,8 +1452,14 @@ export async function readTorrentFromFleetBlocks(params: {
   blocks: Map<string, Uint8Array>;
   keyBytes32?: Uint8Array;
   keyHex?: string;
+  recipientPrivateKeyBytes32?: Uint8Array;
+  recipientPrivateKeyHex?: string;
 }): Promise<Map<string, Uint8Array>> {
-  const key = params.keyBytes32 ?? await loadPeerKey({ keyHex: params.keyHex });
+  const hasWrapped = params.recipientPrivateKeyBytes32 || params.recipientPrivateKeyHex;
+  const key = params.keyBytes32 ?? (hasWrapped ? undefined : await loadPeerKey({ keyHex: params.keyHex }));
+  const recipientPrivate = params.recipientPrivateKeyBytes32
+    ?? (params.recipientPrivateKeyHex ? fromHex(params.recipientPrivateKeyHex) : undefined);
+  if (recipientPrivate && recipientPrivate.length !== 32) bad('torrent-recipient-private-key-length');
   const manifest = decodeTorrentManifest(params.manifestBytes);
   const out = new Map<string, Uint8Array>();
   for (const file of manifest.files) {
@@ -1297,7 +1467,14 @@ export async function readTorrentFromFleetBlocks(params: {
     for (const chunk of file.chunks) {
       const bytes = params.blocks.get(chunk.cid);
       if (!bytes) bad('torrent-missing-chunk-block', chunk.cid);
-      const plain = await openSealedChunk(key, bytes, chunk.cid);
+      let plain: Uint8Array;
+      if (isWrappedSealedChunk(bytes)) {
+        if (!recipientPrivate) bad('torrent-recipient-private-key-required');
+        plain = await openSealedChunkWrapped(recipientPrivate, bytes, chunk.cid);
+      } else {
+        if (!key) bad('torrent-key-required');
+        plain = await openSealedChunk(key, bytes, chunk.cid);
+      }
       if (plain.length !== chunk.plainBytes) bad('torrent-chunk-size-mismatch', chunk.cid);
       parts.push(plain);
     }

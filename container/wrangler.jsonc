@@ -1,0 +1,30 @@
+{
+  "name": "yataverse-torrent-peer",
+  "main": "torrent-peer-worker.mts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "containers": [
+    {
+      "class_name": "TorrentPeerContainer",
+      "image": "./Dockerfile",
+      "image_build_context": "..",
+      "instance_type": "basic",
+      "max_instances": 1
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "TORRENT_PEER_CONTAINER", "class_name": "TorrentPeerContainer" }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1-torrent-peer-container",
+      "new_sqlite_classes": ["TorrentPeerContainer"]
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "logs": { "invocation_logs": false }
+  }
+}

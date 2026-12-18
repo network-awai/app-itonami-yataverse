@@ -71,6 +71,65 @@ gad (peer host)                          Mac (owner)
 
 On `gad`, place the peer key in an owner-only file or environment variable (`YATAVERSE_TORRENT_PEER_KEY_HEX`), place the B2 gateway key at `~/.config/yataverse/gateway-key.json` (mode 0600), and run the same CLI there. The Mac then only needs `read` with the key in its keychain. B2 and yataverse.com will still see the peer host's IP for writes and reads, which is the intended separation. For torrents with a `url-list`, the webseed path also avoids swarm peer connections entirely; only the webseed server sees the fetching host's IP.
 
+## Cloudflare Container mode (webseed only)
+
+`gad` is on the same home network, so a peer there exposes the same public IP as the Mac. The Container mode removes the home IP from the torrent side entirely. It runs in Cloudflare network and fetches pieces only from BEP19 webseeds (`url-list`) over HTTPS/HTTP Range requests. The webseed origin sees a Cloudflare egress address. No tracker announce, no DHT, and no swarm peer connection is made, so neither the Mac IP nor the `gad` IP reaches the torrent side.
+
+```text
+Mac CLI (holder of the X25519 private key)
+  -> POST /torrent-peer/sync  (Bearer TORRENT_PEER_CONTROL_TOKEN)
+  -> control Worker checks the token before waking anything
+  -> TorrentPeerContainer Durable Object starts the Container (basic, enableInternet)
+  -> Container fetches selected pieces from webseeds, verifies SHA-1 piece hashes
+  -> Container seals each chunk with a random data key wrapped to the Mac X25519 public key
+  -> NDJSON stream of ciphertext blocks returns to the Mac
+  -> Mac verifies it can open every chunk, then pins blocks directly to B2 (or yataverse.com)
+```
+
+Boundaries, stated plainly:
+
+- The Container receives only the Mac X25519 public key. The private key never leaves the Mac. Each chunk uses a fresh random data key wrapped with ephemeral X25519 + HKDF-SHA256 + AES-256-GCM (`yataverse.torrent-peer-sync/chunk-wrapped/v1`). Legacy `chunk/v1` blocks from the local peer path still open with the Mac peer key.
+- Plaintext exists only in Container process memory while pieces are verified and sealed. It is never written to the ephemeral disk, never returned, and never logged. Container disk is lost on sleep or restart, so no durable plaintext is kept there by design.
+- This is webseed only. Torrents without a `url-list` are rejected with `torrent-webseed-required`. Magnet-only torrents also need a `.torrent` file, because BEP9 metadata exchange is not implemented. A full swarm peer inside a Container is not a supported shape, since inbound peer connections, UDP tracker/DHT traffic, and long-lived listening do not fit the Container model.
+- The control endpoint and any Mac-side B2 writes still come from the Mac, so Cloudflare and B2 see the Mac IP for those HTTPS calls. What is hidden is the torrent/webseed side. yataverse.com itself stores and serves ciphertext blocks in B2 and never runs BitTorrent.
+- Selected files are assembled in memory in this stage, so keep selections small. The `basic` instance (1/4 vCPU, 1 GiB RAM, 4 GB disk) sleeps after 10 minutes of inactivity and is capped at one instance in `container/wrangler.jsonc`.
+
+The Container Worker is separate from `yataverse-bytes` (yataverse.com), which stays Durable-Object-free per ADR-0031. Only this new Worker owns the Container Durable Object.
+
+Deploy (not done by merging):
+
+```sh
+cd container
+pnpm exec wrangler secret put TORRENT_PEER_CONTROL_TOKEN
+pnpm exec wrangler deploy
+```
+
+Run a remote sync from the Mac:
+
+```sh
+YATAVERSE_TORRENT_RECIPIENT_PRIVATE_KEY_HEX=<32-byte hex, Mac only> \
+YATAVERSE_TORRENT_CONTROL_TOKEN=<owner token> \
+node scripts/torrent-peer-sync.mts sync-remote leak.torrent \
+  --remote-url https://yataverse-torrent-peer.<account>.workers.dev \
+  --select 'name/file.tar.gz' \
+  --pin-target b2 \
+  --data-dir .agent-output/torrent-remote-pin
+```
+
+Read a wrapped CAR back on the Mac:
+
+```sh
+node scripts/torrent-peer-sync.mts read <manifest>.car \
+  --recipient-private-key-hex "$YATAVERSE_TORRENT_RECIPIENT_PRIVATE_KEY_HEX" \
+  --out-dir ./recovered
+```
+
+Rollback removes only the new Worker. It does not touch `yataverse-bytes`, yataverse.com, or B2 objects already pinned:
+
+```sh
+cd container && pnpm exec wrangler delete
+```
+
 ## Limits and current boundary
 
 - v1 SHA-1 magnets and `.torrent` files are supported. v2 `btmh` magnets are rejected.

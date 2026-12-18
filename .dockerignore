@@ -1,0 +1,17 @@
+.git
+.agent-output
+node_modules
+worker
+pds
+pds-relay
+app
+web
+docs
+test
+scripts
+bin
+examples
+ontology
+osdk
+*.log
+container/.wrangler

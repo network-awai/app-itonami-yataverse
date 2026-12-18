@@ -21,3 +21,6 @@ web/dist/
 /pds/.wrangler.live.json
 /worker/.wrangler.zero-do.json
 .wrangler/
+
+# Task evidence and generated output (preserve locally, never commit)
+.agent-output/
