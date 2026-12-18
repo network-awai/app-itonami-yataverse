@@ -2,7 +2,7 @@
 // Yataverse torrent peer sync CLI.
 //
 //   node scripts/torrent-peer-sync.mts inspect <file.torrent>
-//   node scripts/torrent-peer-sync.mts sync <file.torrent> [--select path,path] [--fleet-config path] [--rf 2] [--chunk-bytes N] [--pin] [--data-dir DIR] [--manifest-out FILE] [--json]
+//   node scripts/torrent-peer-sync.mts sync <file.torrent> [--select path,path] [--fleet-config path] [--rf 2] [--chunk-bytes N] [--pin] [--pin-target yataverse|b2] [--data-dir DIR] [--manifest-out FILE] [--json]
 //   node scripts/torrent-peer-sync.mts read <manifest.car> [--key-hex HEX] [--out-dir DIR] [--json]
 //
 // The peer host holds the decryption key. yataverse.com only pins ciphertext blocks.
@@ -44,7 +44,7 @@ function usage(): string {
     '',
     'Subcommands:',
     '  inspect <file.torrent> [--json]',
-    '  sync <file.torrent> [--select path,path] [--chunk-bytes N] [--rf 2] [--fleet-config path] [--pin] [--data-dir DIR] [--manifest-out FILE] [--json]',
+    '  sync <file.torrent> [--select path,path] [--chunk-bytes N] [--rf 2] [--fleet-config path] [--pin] [--pin-target yataverse|b2] [--data-dir DIR] [--manifest-out FILE] [--json]',
     '  read <manifest.car> [--key-hex HEX] [--out-dir DIR] [--json]',
     '',
     'Environment:',
@@ -96,13 +96,14 @@ async function main(): Promise<void> {
       rf: numFlag(flags, 'rf', 2),
       fleetConfig: fleet?.config,
       fleetConfigDir: fleet?.configDir,
-      pinClient: flags.pin ? defaultPinClient() : undefined,
+      pinTarget: strFlag(flags, 'pin-target') === 'b2' ? 'b2-direct' : flags.pin ? 'yataverse' : undefined,
+      pinClient: flags.pin && strFlag(flags, 'pin-target') !== 'b2' ? defaultPinClient() : undefined,
       dataDir: strFlag(flags, 'data-dir'),
       manifestOut: strFlag(flags, 'manifest-out'),
     });
     process.stdout.write(asJson
       ? JSON.stringify(result, null, 2) + '\n'
-      : `synced infohash=${result.infoHash} manifest=${result.manifestCid} blocks=${result.blocks} lan=${result.lanNodeIds.join(',') || '-'} pin=${result.pin ? result.pin.roots[0] : '-'}\n`);
+      : `synced infohash=${result.infoHash} manifest=${result.manifestCid} blocks=${result.blocks} lan=${result.lanNodeIds.join(',') || '-'} pin=${result.pin ? result.pin.roots[0] : result.b2 ? `b2:${result.b2.bucket}/${result.b2.prefix}` : '-'}\n`);
     return;
   }
 

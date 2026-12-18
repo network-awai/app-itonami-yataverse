@@ -38,6 +38,7 @@ import { makeClient } from './client.mts';
 import { loadConfig } from './config.mts';
 import { makeAuthorizer } from './auth.mts';
 import { loadKey } from './admin.mts';
+import { signV4, regionFromEndpoint, sha256Hex } from './sigv4.mts';
 import {
   NodeKeyCache,
   getBlockVerifiedFromNode,
@@ -1063,6 +1064,8 @@ export interface SyncTorrentOpts {
   extraPeers?: PeerEndpoint[];
   timeoutMs?: number;
   pinClient?: { putCar(bytes: Uint8Array): Promise<{ roots: string[]; receipt?: unknown; receiptCid?: string }> };
+  pinTarget?: 'yataverse' | 'b2-direct';
+  b2?: B2DirectOpts;
   onProgress?: (p: DownloadProgress) => void;
   manifestOut?: string;
 }
@@ -1078,8 +1081,82 @@ export interface SyncTorrentResult {
   lanNodeIds: string[];
   lanReceipts: number;
   pin?: { roots: string[]; receiptCid?: string };
+  b2?: { bucket: string; prefix: string; objects: number; manifestCid: string };
   peersUsed: number;
   files: string[];
+}
+
+export interface B2DirectOpts {
+  endpoint?: string;
+  bucket?: string;
+  prefix?: string;
+  keyId?: string;
+  secret?: string;
+  region?: string;
+  fetchFn?: typeof fetch;
+  timeoutMs?: number;
+}
+
+/** Load the gateway B2 credential from ~/.config/yataverse/gateway-key.json (0600). Values are never logged. */
+export function loadB2GatewayOpts(env = process.env): B2DirectOpts {
+  const dir = env.YATAVERSE_CONFIG_DIR || path.join(os.homedir(), '.config', 'yataverse');
+  const file = path.join(dir, 'gateway-key.json');
+  let raw: any;
+  try { raw = JSON.parse(fs.readFileSync(file, 'utf8')); }
+  catch { bad('b2-gateway-key-unavailable', file); }
+  const endpoint = String(raw.endpoint ?? 'https://s3.us-west-004.backblazeb2.com');
+  return {
+    endpoint,
+    bucket: String(raw.bucket ?? 'yataverse-blocks'),
+    prefix: String(raw.namePrefix ?? 'ipld/'),
+    keyId: String(raw.applicationKeyId ?? ''),
+    secret: String(raw.applicationKey ?? ''),
+    region: regionFromEndpoint(endpoint) ?? undefined,
+  };
+}
+
+function b2ObjectUrl(opts: Required<Pick<B2DirectOpts, 'endpoint' | 'bucket'> & { prefix: string }>, key: string): string {
+  const base = opts.endpoint.endsWith('/') ? opts.endpoint.slice(0, -1) : opts.endpoint;
+  return `${base}/${opts.bucket}/${opts.prefix}${key}`;
+}
+
+/** Put one CID block directly to Backblaze B2 with SigV4, then read it back and verify. */
+export async function putBlockToB2Direct(cid: string, bytes: Uint8Array, opts: B2DirectOpts = {}): Promise<{ cid: string; bytes: number; verified: true }> {
+  const parsed = parseCid(cid);
+  if (!parsed || parsed.version !== 1) bad('b2-invalid-cid', cid);
+  const err = checkWritableBlock(cid, bytes);
+  if (err) bad('b2-block-unwritable', err);
+  const loaded = opts.keyId && opts.secret ? opts : { ...loadB2GatewayOpts(), ...opts };
+  const endpoint = loaded.endpoint ?? 'https://s3.us-west-004.backblazeb2.com';
+  const bucket = loaded.bucket ?? 'yataverse-blocks';
+  const prefix = loaded.prefix ?? 'ipld/';
+  const keyId = loaded.keyId ?? '';
+  const secret = loaded.secret ?? '';
+  const region = loaded.region ?? regionFromEndpoint(endpoint);
+  if (!keyId || !secret || !region) bad('b2-credentials-incomplete');
+  const fetchFn = loaded.fetchFn ?? fetch;
+  const timeoutMs = loaded.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const url = b2ObjectUrl({ endpoint, bucket, prefix }, cid);
+  const digestHex = sha256Hex(bytes);
+  const burn = signV4({ method: 'PUT', url, headers: { 'content-type': 'application/octet-stream' }, payloadHash: digestHex, keyId, secret, region });
+  const put = await fetchFn(url, { method: 'PUT', headers: burn, body: bytes, signal: AbortSignal.timeout(timeoutMs), redirect: 'manual' });
+  if (!put.ok) bad('b2-put-failed', `HTTP ${put.status}`);
+  const headHeaders = signV4({ method: 'HEAD', url, headers: {}, payloadHash: sha256Hex(new Uint8Array(0)), keyId, secret, region });
+  const head = await fetchFn(url, { method: 'HEAD', headers: headHeaders, signal: AbortSignal.timeout(timeoutMs), redirect: 'manual' });
+  if (!head.ok) bad('b2-head-failed', `HTTP ${head.status}`);
+  const getHeaders = signV4({ method: 'GET', url, headers: {}, payloadHash: sha256Hex(new Uint8Array(0)), keyId, secret, region });
+  const got = await fetchFn(url, { method: 'GET', headers: getHeaders, signal: AbortSignal.timeout(timeoutMs), redirect: 'manual' });
+  if (!got.ok) bad('b2-get-failed', `HTTP ${got.status}`);
+  const back = new Uint8Array(await got.arrayBuffer());
+  if (!verifyBlock(cid, back)) bad('b2-readback-mismatch', cid);
+  return { cid, bytes: bytes.length, verified: true };
+}
+
+/** Replicate every sealed block plus the manifest directly to B2. No yataverse.com write and no LAN copy is implied by this path. */
+export async function pinBlocksToB2Direct(blocks: Array<{ cid: string; bytes: Uint8Array }>, opts: B2DirectOpts = {}): Promise<{ bucket: string; prefix: string; objects: number }> {
+  for (const b of blocks) await putBlockToB2Direct(b.cid, b.bytes, opts);
+  const loaded = opts.keyId && opts.secret ? opts : { ...loadB2GatewayOpts(), ...opts };
+  return { bucket: loaded.bucket ?? 'yataverse-blocks', prefix: loaded.prefix ?? 'ipld/', objects: blocks.length };
 }
 
 /** Download a torrent through a resident peer, seal selected files, replicate ciphertext to LAN CAS, and pin the manifest CAR to yataverse.com. */
@@ -1147,7 +1224,11 @@ export async function syncTorrentToYataverse(opts: SyncTorrentOpts): Promise<Syn
     lanReceipts = replicated.receipts.length;
   }
   let pin: SyncTorrentResult['pin'];
-  if (opts.pinClient) {
+  let b2Pin: SyncTorrentResult['b2'];
+  if (opts.pinTarget === 'b2-direct') {
+    const pinned = await pinBlocksToB2Direct(allBlocks, opts.b2);
+    b2Pin = { ...pinned, manifestCid: encoded.cid };
+  } else if (opts.pinClient) {
     // yataverse.com import accepts at most 256 blocks / 32 MiB per CAR. Pin in batches that respect both limits.
     const byBytes: Array<typeof allBlocks> = [];
     let current: typeof allBlocks = [];
@@ -1176,7 +1257,7 @@ export async function syncTorrentToYataverse(opts: SyncTorrentOpts): Promise<Syn
   if (opts.manifestOut) {
     const out = path.resolve(expandHomePath(opts.manifestOut));
     await fsp.mkdir(path.dirname(out), { recursive: true });
-    await fsp.writeFile(out, JSON.stringify({ ...manifest, manifestCid: encoded.cid, lanNodeIds, lanReceipts, pin }, null, 2) + '\n', { mode: 0o600 });
+    await fsp.writeFile(out, JSON.stringify({ ...manifest, manifestCid: encoded.cid, lanNodeIds, lanReceipts, pin, b2: b2Pin }, null, 2) + '\n', { mode: 0o600 });
   }
   return {
     ok: true,
@@ -1189,6 +1270,7 @@ export async function syncTorrentToYataverse(opts: SyncTorrentOpts): Promise<Syn
     lanNodeIds,
     lanReceipts,
     pin,
+    b2: b2Pin,
     peersUsed: downloaded.peersUsed,
     files: fileManifests.map((f) => f.path),
   };
