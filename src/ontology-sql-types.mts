@@ -374,6 +374,9 @@ export function expressionSqlType(expr, sources: TypeSource[]): SqlArrowType | u
       if (expr.fn === 'CONTAINS' || expr.fn === 'STARTSWITH') return 'Bool';
       if (['LOWER', 'UPPER', 'CONCAT', 'REPLACE', 'REGEXP_EXTRACT', 'REGEXP_REPLACE'].includes(expr.fn)) return 'Utf8';
       if (['SUBSTR', 'SUBSTRING', 'TRIM', 'LTRIM', 'RTRIM', 'URL_ENCODE', 'URL_DECODE', 'ARRAY_JOIN'].includes(expr.fn)) return 'Utf8';
+      if (expr.fn === 'FORMAT_MESSAGE' || expr.fn === 'CANONICAL_LANGUAGE_TAG') return 'Utf8';
+      if (expr.fn === 'LOCALE_FALLBACK_RANK') return 'Int32';
+      if (expr.fn === 'VALID_AT') return 'Bool';
       if (expr.fn === 'ARRAY') return listOf(expr.args.map(typeOf).reduce(commonSqlType, 'Null'));
       if (expr.fn === 'ARRAY_CONTAINS' || expr.fn === 'MAP_CONTAINS_KEY') return 'Bool';
       if (expr.fn === 'SIZE' || expr.fn === 'CARDINALITY' || expr.fn === 'ARRAY_SIZE') return 'Int32';

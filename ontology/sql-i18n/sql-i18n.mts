@@ -1,0 +1,171 @@
+// Yataverse Ontology SQL multilingual capability and its design decision (codex:ontology-sql-i18n).
+//
+// Otehon .mts ontology-as-code record. It describes the SQL capability; it grants no authority and changes no
+// consent, hold or safety condition. test/ontology-sql-i18n-ontology.test.mts checks it against the engine
+// (function names are registered, totals are recomputed from weights x scores, the winner is the top total).
+
+export const SQL_I18N_SCOPE = 'codex:ontology-sql-i18n';
+
+export type SqlI18nFunction = {
+  name: string;
+  signature: string;
+  returns: 'Utf8' | 'Int32' | 'Bool';
+  nulls: string;
+  errors: string[];
+  /** Foundry-strict Ontology SQL (`ontologyFunctions`) rejects Yataverse extensions with sql-unsupported-function. */
+  foundryStrict: 'available' | 'one-argument-form-only' | 'rejected';
+};
+
+export const sqlI18nFunctions: SqlI18nFunction[] = [
+  {
+    name: 'LOWER', signature: 'LOWER(str [, languageTag])', returns: 'Utf8',
+    nulls: 'NULL str or NULL languageTag gives NULL',
+    errors: ['sql-invalid-argument (malformed BCP 47 tag)', 'sql-syntax-error (0 or more than 2 arguments)'],
+    foundryStrict: 'one-argument-form-only',
+  },
+  {
+    name: 'UPPER', signature: 'UPPER(str [, languageTag])', returns: 'Utf8',
+    nulls: 'NULL str or NULL languageTag gives NULL',
+    errors: ['sql-invalid-argument (malformed BCP 47 tag)', 'sql-syntax-error (0 or more than 2 arguments)'],
+    foundryStrict: 'one-argument-form-only',
+  },
+  {
+    name: 'FORMAT_MESSAGE', signature: 'FORMAT_MESSAGE(pattern, languageTag [, name, value]...)', returns: 'Utf8',
+    nulls: 'NULL pattern or tag gives NULL; a missing or NULL variable, bad operand or unknown function gives NULL',
+    errors: [
+      'sql-invalid-message-pattern (MF2 syntax or data-model error, fail closed)',
+      'sql-invalid-argument (malformed tag, non-string or repeated argument name)',
+      'sql-syntax-error (fewer than 2 arguments or an unpaired name)',
+      'output-size-exceeded (maxOutputBytes)',
+    ],
+    foundryStrict: 'rejected',
+  },
+  {
+    name: 'LOCALE_FALLBACK_RANK', signature: 'LOCALE_FALLBACK_RANK(candidateTag, requestedTag [, defaultTag = ja-JP])', returns: 'Int32',
+    nulls: 'NULL argument, malformed candidate or a candidate outside the chain gives NULL',
+    errors: ['sql-invalid-argument (malformed requested or default tag)', 'sql-syntax-error (arity)'],
+    foundryStrict: 'rejected',
+  },
+  {
+    name: 'CANONICAL_LANGUAGE_TAG', signature: 'CANONICAL_LANGUAGE_TAG(tag)', returns: 'Utf8',
+    nulls: 'NULL or malformed tag gives NULL', errors: ['sql-syntax-error (arity)'],
+    foundryStrict: 'rejected',
+  },
+  {
+    name: 'VALID_AT', signature: 'VALID_AT(validFrom, validTo, at)', returns: 'Bool',
+    nulls: 'NULL at gives NULL; a NULL bound is open; the window is half-open [validFrom, validTo)',
+    errors: ['sql-invalid-argument (a value that is not a timestamp)', 'sql-syntax-error (arity)'],
+    foundryStrict: 'rejected',
+  },
+];
+
+/** Fallback chain, the same as cloud-itonami/itonami src/lib/tagengo.ts negotiateLanguageTags for one requested tag. */
+export const sqlI18nFallbackRanks = [
+  { rank: 0, match: 'the requested tag exactly (canonical BCP 47)' },
+  { rank: 1, match: 'the bare primary language of the requested tag' },
+  { rank: 2, match: 'another region of the requested language' },
+  { rank: 3, match: 'en' },
+  { rank: 4, match: 'another English region (en-US)' },
+  { rank: 5, match: 'the default tag (ja-JP)' },
+  { rank: 6, match: 'another region of the default language' },
+] as const;
+
+export const sqlI18nMf2Subset = {
+  syntax: 'Unicode MessageFormat 2 (LDML 48 message.abnf)',
+  supported: [
+    'simple messages (leading whitespace kept) and quoted patterns',
+    'escapes \\\\ \\{ \\} \\|',
+    '.input and .local declarations',
+    '.match with one or more selectors, number-literal / quoted / unquoted keys and the * catch-all',
+    'variable, literal and function-only expressions; options with literal or variable values',
+    '@attributes (ignored) and markup {#x} {/x} {#x/} (formats to the empty string)',
+    ':string (format and select)',
+    ':number and :integer (select=plural|ordinal|exact, digit options, useGrouping, signDisplay)',
+    ':date, :time, :datetime (LDML 48 draft; length/style options; UTC)',
+    'bidi isolation (U+2068/U+2069) around placeholders only for right-to-left locales, as tagengo.ts',
+  ],
+  unsupported: [
+    ':currency, :percent, :unit, :math, :offset, :test:* and custom functions (resolution error, NULL)',
+    'u: options (u:id, u:locale, u:dir) are ignored',
+    'formatToParts / markup output',
+  ],
+  oracle: {
+    reference: 'messageformat 4.1.0 (Apache-2.0), run once locally, not a dependency',
+    rows: 5298,
+    cases: 21192,
+    identical: 21192,
+    source: 'cloud-itonami/itonami ontology/generated/tagengo-rows.json at origin/main 7137387 (2026-12-18)',
+  },
+} as const;
+
+// --- DesignDecision (design-decision-policy.mts, criteria set design-default 2026-12-18.1) -------------------
+
+export const designDefaultCriteria = [
+  { id: 'verified-goal-throughput', weight: 4 },
+  { id: 'reversibility', weight: 3 },
+  { id: 'canonical-source-alignment', weight: 3 },
+  { id: 'impact-containment', weight: 2 },
+  { id: 'operational-simplicity', weight: 1 },
+] as const;
+
+type CriterionId = typeof designDefaultCriteria[number]['id'];
+type Score = { criterionId: CriterionId; score: number; evidence: string };
+
+export const sqlI18nDesignDecision = {
+  decisionId: 'yataverse.sql-i18n.mf2-evaluator',
+  handanScope: SQL_I18N_SCOPE,
+  question: 'How should Yataverse Ontology SQL format MessagePattern (MF2) rows: an in-engine TypeScript MF2 subset evaluator, the messageformat 4.1.0 library inside the engine, or app-side formatting only?',
+  criteriaSetId: 'design-default',
+  criteriaSetVersion: '2026-12-18.1',
+  requiresOwner: false,
+  gateRoute: 'inside-existing-authority',
+  options: [
+    {
+      id: 'a-ts-mf2-subset',
+      title: 'Zero-dependency TypeScript MF2 subset evaluator in src/ontology-sql-mf2.mts',
+      scores: [
+        { criterionId: 'verified-goal-throughput', score: 9, evidence: 'formats all 5,298 canonical rows: 21,192 of 21,192 cases identical to messageformat 4.1.0; dates in UTC (deterministic)' },
+        { criterionId: 'reversibility', score: 9, evidence: 'one new module and four extension-gated function names; LOWER/UPPER one-argument behaviour unchanged' },
+        { criterionId: 'canonical-source-alignment', score: 8, evidence: 'same MF2 syntax and the tagengo.ts fallback chain; a documented subset, not the full registry' },
+        { criterionId: 'impact-containment', score: 9, evidence: 'no new runtime dependency in the engine or the Worker bundle; Foundry-strict mode rejects the extensions' },
+        { criterionId: 'operational-simplicity', score: 6, evidence: 'a parser to maintain; the oracle comparison is the regression check' },
+      ] satisfies Score[],
+    },
+    {
+      id: 'b-messageformat-in-engine',
+      title: 'Embed messageformat 4.1.0 in the SQL engine',
+      scores: [
+        { criterionId: 'verified-goal-throughput', score: 7, evidence: 'full MF2, but :date follows the host time zone and :integer throws a TypeError on BigInt (probe 2026-12-18)' },
+        { criterionId: 'reversibility', score: 8, evidence: 'removable dependency' },
+        { criterionId: 'canonical-source-alignment', score: 10, evidence: 'the library the app uses' },
+        { criterionId: 'impact-containment', score: 4, evidence: 'new external runtime dependency in the engine and Worker (owner gate 3 / KOTOBA-262 fails closed on new runtime dependencies); the functions module is zero-dependency' },
+        { criterionId: 'operational-simplicity', score: 7, evidence: 'upstream maintains the parser' },
+      ] satisfies Score[],
+    },
+    {
+      id: 'c-app-side-only',
+      title: 'Keep formatting in the app; SQL returns raw patterns',
+      scores: [
+        { criterionId: 'verified-goal-throughput', score: 2, evidence: 'does not meet the owner request: SQL cannot format or localize' },
+        { criterionId: 'reversibility', score: 10, evidence: 'no change' },
+        { criterionId: 'canonical-source-alignment', score: 6, evidence: 'rows stay canonical, but SQL results are not multilingual' },
+        { criterionId: 'impact-containment', score: 10, evidence: 'no change' },
+        { criterionId: 'operational-simplicity', score: 9, evidence: 'no change' },
+      ] satisfies Score[],
+    },
+  ],
+} as const;
+
+export function designDecisionTotals(decision = sqlI18nDesignDecision) {
+  const weight = new Map(designDefaultCriteria.map(c => [c.id, c.weight]));
+  return decision.options.map(option => ({
+    optionId: option.id,
+    total: option.scores.reduce((sum, s) => sum + (weight.get(s.criterionId) ?? 0) * s.score, 0),
+  })).sort((a, b) => b.total - a.total);
+}
+
+export const sqlI18nGaps = [
+  'COLLATE / locale-aware ORDER BY is not implemented: the ORDER BY paths compare with compareValues and Intl.Collator has no sort key; ORDER BY on Utf8 stays code-point order. Follow-up: an ORDER BY ... COLLATE \'tag\' clause wired through orderAndSlice.',
+  'MESSAGE_FORMAT(messageId, ...) is not a scalar function: a scalar cannot read a table. The catalog stays in the MessagePattern table the query provides; resolve with WHERE messageId = ... ORDER BY LOCALE_FALLBACK_RANK(...) LIMIT 1 or a scalar subquery.',
+  'Named arguments are name/value pairs; MAP and NAMED_STRUCT arguments are not accepted.',
+];
