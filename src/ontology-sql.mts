@@ -26,6 +26,7 @@ import { parseSqlCalendar, parseSqlTimestamp, sqlCalendarText, SqlTimestamp } fr
 import { datasetSqlTableKey, isDatasetBranch, isDatasetPath, isDatasetRid, isDatasetTransactionRid,
   type DatasetSqlReference } from './foundry-dataset-reference.mts';
 import { lookupSqlMapKey, readTypedSqlValue, SqlMap } from './ontology-sql-map.mts';
+import { collationLanguageTag, compareCollated, specCollator, SQL_COLLATION_ERROR } from './ontology-sql-collation.mts';
 import { castComparisonValue, castInlineValue, commonInlineType, comparisonPlan } from './ontology-sql-values.mts';
 import {
   calculateDecimal, calculateDecimalAggregate, castDecimal, decimalFromLiteral, decimalFromText,
@@ -443,6 +444,30 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
     return next();
   };
 
+  // ORDER BY item COLLATE 'ja-JP' | COLLATE "ja-JP" | COLLATE ja-JP (codex:ontology-sql-collate).
+  // Returns the canonical tag, or null without COLLATE. Foundry-strict Ontology SQL has no COLLATE.
+  function parseCollateClause() {
+    if (!isWord('COLLATE')) return null;
+    next();
+    if (ontologyFunctions) bad('sql-unsupported-construct', 'COLLATE is unsupported in Ontology SQL');
+    const first = peek();
+    let raw;
+    if (first.type === 'string' || (first.type === 'ident' && first.quoted)) {
+      next();
+      raw = first.value;
+    } else if (first.type === 'word') {
+      raw = next().value;
+      while (isPunc('-') && (peek(1).type === 'word' || peek(1).type === 'number')) {
+        next();
+        const part = next();
+        raw += '-' + (part.type === 'number' ? part.raw : part.value);
+      }
+    } else {
+      bad(SQL_COLLATION_ERROR, `COLLATE requires a language tag, got ${first.value ?? 'EOF'}`);
+    }
+    return collationLanguageTag(raw, bad);
+  }
+
   function checkDepth(depth) {
     if (depth > MAX_AST_DEPTH) bad('sql-expression-too-deep', `exceeded max nesting depth ${MAX_AST_DEPTH}`);
   }
@@ -627,6 +652,7 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
       expectWord('BY');
       do {
         const expr = parseOr(depth + 1);
+        const collation = parseCollateClause();
         let dir = 'ASC';
         if (eatWord('DESC')) dir = 'DESC';
         else eatWord('ASC');
@@ -636,7 +662,7 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
           else if (eatWord('LAST')) nulls = 'LAST';
           else bad('sql-syntax-error', 'expected FIRST or LAST after NULLS');
         }
-        orderBy.push({ expr, dir, nulls });
+        orderBy.push(collation ? { expr, dir, nulls, collation } : { expr, dir, nulls });
       } while (isPunc(',') && next());
     }
     let frame = null;
@@ -1211,6 +1237,7 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
     const orderBy = [];
     do {
       const expr = parseOr(depth);
+      const collation = parseCollateClause();
       let dir = 'ASC';
       if (eatWord('DESC')) dir = 'DESC';
       else eatWord('ASC');
@@ -1220,7 +1247,7 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
         else if (eatWord('LAST')) nulls = 'LAST';
         else bad('sql-syntax-error', 'expected FIRST or LAST after NULLS');
       }
-      orderBy.push({ expr, dir, nulls });
+      orderBy.push(collation ? { expr, dir, nulls, collation } : { expr, dir, nulls });
     } while (isPunc(',') && next());
     return orderBy;
   }
@@ -3246,7 +3273,7 @@ function executeJoinStep(working, joinStep, slotCount, visible, tickScan, checkT
 
 // --- Window Function Evaluator ---
 
-function compareSortVal(a, b, desc, nulls) {
+function compareSortVal(a, b, desc, nulls, collator = null) {
   const aNull = a === null || a === undefined;
   const bNull = b === null || b === undefined;
   if (aNull && bNull) return 0;
@@ -3257,7 +3284,7 @@ function compareSortVal(a, b, desc, nulls) {
     if (aNull) return 1;
     if (bNull) return -1;
   }
-  const c = compareValues(a, b);
+  const c = collator ? compareCollated(a, b, collator, compareValues) : compareValues(a, b);
   return desc ? -c : c;
 }
 
@@ -3316,7 +3343,7 @@ function rangeFrameBoundary(bound, decorated, spec, upper) {
       for (let col = 0; col < columns && comparison === 0; col++) {
         const { dir, nulls } = spec.orderBy[col];
         const target = numericOffset ? shifted : keyAt(index, col);
-        comparison = compareSortVal(keyAt(mid, col), target, dir === 'DESC', nulls);
+        comparison = compareSortVal(keyAt(mid, col), target, dir === 'DESC', nulls, collatorsOf(spec)[col]);
       }
       if (comparison < 0 || (upper && comparison === 0)) left = mid + 1;
       else right = mid;
@@ -3441,6 +3468,7 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
     const hasOrder = spec.orderBy.length > 0;
     const dirs = spec.orderBy.map((o) => o.dir === 'DESC');
     const nullsOpts = spec.orderBy.map((o) => o.nulls ?? null);
+    const collators = collatorsOf(spec);
 
     // 2. Sort each partition and evaluate the window function
     for (const partIdxs of partitions.values()) {
@@ -3464,7 +3492,7 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
       if (hasOrder) {
         decorated.sort((a, b) => {
           for (let k = 0; k < dirs.length; k++) {
-            const c = compareSortVal(a.orderKeys[k], b.orderKeys[k], dirs[k], nullsOpts[k]);
+            const c = compareSortVal(a.orderKeys[k], b.orderKeys[k], dirs[k], nullsOpts[k], collators[k]);
             if (c !== 0) return c;
           }
           return a.seq - b.seq;
@@ -3474,7 +3502,11 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
       const peersEqual = (a, b) => {
         if (!hasOrder) return true;
         for (let k = 0; k < dirs.length; k++) {
-          if (compareValues(a.orderKeys[k], b.orderKeys[k]) !== 0) return false;
+          const ak = a.orderKeys[k];
+          const bk = b.orderKeys[k];
+          const c = collators[k] && ak != null && bk != null
+            ? compareCollated(ak, bk, collators[k], compareValues) : compareValues(ak, bk);
+          if (c !== 0) return false;
         }
         return true;
       };
@@ -3641,15 +3673,26 @@ function evaluateWindowSpecs(windowSpecs, items, getRow, getGroupRows, checkTime
 
 // --- Schwartzian Transform + Bounded Top-N Binary Heap ---
 
-function compareSingleSort(aKey, aSeq, bKey, bSeq, desc, nulls = null) {
-  const c = compareSortVal(aKey, bKey, desc, nulls);
+// COLLATE collators of a window spec, computed once per spec.
+const specCollators = new WeakMap();
+function collatorsOf(spec) {
+  let collators = specCollators.get(spec);
+  if (!collators) {
+    collators = spec.orderBy.map(specCollator);
+    specCollators.set(spec, collators);
+  }
+  return collators;
+}
+
+function compareSingleSort(aKey, aSeq, bKey, bSeq, desc, nulls = null, collator = null) {
+  const c = compareSortVal(aKey, bKey, desc, nulls, collator);
   if (c !== 0) return c;
   return aSeq - bSeq;
 }
 
-function compareMultiSort(aKeys, aSeq, bKeys, bSeq, dirs, nullsOpts = null) {
+function compareMultiSort(aKeys, aSeq, bKeys, bSeq, dirs, nullsOpts = null, collators = null) {
   for (let i = 0; i < dirs.length; i++) {
-    const c = compareSortVal(aKeys[i], bKeys[i], dirs[i], nullsOpts ? nullsOpts[i] : null);
+    const c = compareSortVal(aKeys[i], bKeys[i], dirs[i], nullsOpts ? nullsOpts[i] : null, collators ? collators[i] : null);
     if (c !== 0) return c;
   }
   return aSeq - bSeq;
@@ -3671,6 +3714,7 @@ function orderAndSlice(items, orderBy, limit, offset, evalKey, checkTimeout) {
     const spec = orderBy[0];
     const desc = spec.dir === 'DESC';
     const nulls = spec.nulls ?? null;
+    const collator = specCollator(spec);
 
     if (useHeap) {
       const heap = new Array(k);
@@ -3681,7 +3725,7 @@ function orderAndSlice(items, orderBy, limit, offset, evalKey, checkTimeout) {
         while (idx > 0) {
           const parentIdx = (idx - 1) >>> 1;
           const parent = heap[parentIdx];
-          if (compareSingleSort(node.key, node.seq, parent.key, parent.seq, desc, nulls) > 0) {
+          if (compareSingleSort(node.key, node.seq, parent.key, parent.seq, desc, nulls, collator) > 0) {
             heap[idx] = parent;
             idx = parentIdx;
           } else {
@@ -3700,12 +3744,12 @@ function orderAndSlice(items, orderBy, limit, offset, evalKey, checkTimeout) {
           const rightIdx = childIdx + 1;
           if (
             rightIdx < size
-            && compareSingleSort(heap[rightIdx].key, heap[rightIdx].seq, child.key, child.seq, desc, nulls) > 0
+            && compareSingleSort(heap[rightIdx].key, heap[rightIdx].seq, child.key, child.seq, desc, nulls, collator) > 0
           ) {
             childIdx = rightIdx;
             child = heap[rightIdx];
           }
-          if (compareSingleSort(child.key, child.seq, node.key, node.seq, desc, nulls) > 0) {
+          if (compareSingleSort(child.key, child.seq, node.key, node.seq, desc, nulls, collator) > 0) {
             heap[idx] = child;
             idx = childIdx;
           } else {
@@ -3725,7 +3769,7 @@ function orderAndSlice(items, orderBy, limit, offset, evalKey, checkTimeout) {
           size += 1;
         } else {
           const root = heap[0];
-          const c = compareSortVal(key, root.key, desc, nulls);
+          const c = compareSortVal(key, root.key, desc, nulls, collator);
           if (c < 0) {
             heap[0] = { key, seq: i, item };
             siftDown(0);
@@ -3734,7 +3778,7 @@ function orderAndSlice(items, orderBy, limit, offset, evalKey, checkTimeout) {
       }
 
       const winners = heap.slice(0, size);
-      winners.sort((a, b) => compareSingleSort(a.key, a.seq, b.key, b.seq, desc, nulls));
+      winners.sort((a, b) => compareSingleSort(a.key, a.seq, b.key, b.seq, desc, nulls, collator));
       const start = Math.min(offset, winners.length);
       const end = Math.min(start + limit, winners.length);
       const out = new Array(end - start);
@@ -3749,7 +3793,7 @@ function orderAndSlice(items, orderBy, limit, offset, evalKey, checkTimeout) {
     }
     decorated.sort((a, b) => {
       checkTimeout();
-      return compareSingleSort(a.key, a.seq, b.key, b.seq, desc, nulls);
+      return compareSingleSort(a.key, a.seq, b.key, b.seq, desc, nulls, collator);
     });
     const start = Math.min(offset, n);
     const end = limit !== null ? Math.min(start + limit, n) : n;
@@ -3762,6 +3806,7 @@ function orderAndSlice(items, orderBy, limit, offset, evalKey, checkTimeout) {
   const keyCount = orderBy.length;
   const dirs = orderBy.map((s) => s.dir === 'DESC');
   const nullsOpts = orderBy.map((s) => s.nulls ?? null);
+  const collators = orderBy.some((s) => s.collation) ? orderBy.map(specCollator) : null;
 
   if (useHeap) {
     const heap = new Array(k);
@@ -3772,7 +3817,7 @@ function orderAndSlice(items, orderBy, limit, offset, evalKey, checkTimeout) {
       while (idx > 0) {
         const parentIdx = (idx - 1) >>> 1;
         const parent = heap[parentIdx];
-        if (compareMultiSort(node.keys, node.seq, parent.keys, parent.seq, dirs, nullsOpts) > 0) {
+        if (compareMultiSort(node.keys, node.seq, parent.keys, parent.seq, dirs, nullsOpts, collators) > 0) {
           heap[idx] = parent;
           idx = parentIdx;
         } else {
@@ -3791,12 +3836,12 @@ function orderAndSlice(items, orderBy, limit, offset, evalKey, checkTimeout) {
         const rightIdx = childIdx + 1;
         if (
           rightIdx < size
-          && compareMultiSort(heap[rightIdx].keys, heap[rightIdx].seq, child.keys, child.seq, dirs, nullsOpts) > 0
+          && compareMultiSort(heap[rightIdx].keys, heap[rightIdx].seq, child.keys, child.seq, dirs, nullsOpts, collators) > 0
         ) {
           childIdx = rightIdx;
           child = heap[rightIdx];
         }
-        if (compareMultiSort(child.keys, child.seq, node.keys, node.seq, dirs, nullsOpts) > 0) {
+        if (compareMultiSort(child.keys, child.seq, node.keys, node.seq, dirs, nullsOpts, collators) > 0) {
           heap[idx] = child;
           idx = childIdx;
         } else {
@@ -3817,7 +3862,7 @@ function orderAndSlice(items, orderBy, limit, offset, evalKey, checkTimeout) {
         size += 1;
       } else {
         const root = heap[0];
-        if (compareMultiSort(tmpKeys, i, root.keys, root.seq, dirs, nullsOpts) < 0) {
+        if (compareMultiSort(tmpKeys, i, root.keys, root.seq, dirs, nullsOpts, collators) < 0) {
           heap[0] = { keys: tmpKeys.slice(), seq: i, item };
           siftDown(0);
         }
@@ -3825,7 +3870,7 @@ function orderAndSlice(items, orderBy, limit, offset, evalKey, checkTimeout) {
     }
 
     const winners = heap.slice(0, size);
-    winners.sort((a, b) => compareMultiSort(a.keys, a.seq, b.keys, b.seq, dirs, nullsOpts));
+    winners.sort((a, b) => compareMultiSort(a.keys, a.seq, b.keys, b.seq, dirs, nullsOpts, collators));
     const start = Math.min(offset, winners.length);
     const end = Math.min(start + limit, winners.length);
     const out = new Array(end - start);
@@ -3843,7 +3888,7 @@ function orderAndSlice(items, orderBy, limit, offset, evalKey, checkTimeout) {
   }
   decorated.sort((a, b) => {
     checkTimeout();
-    return compareMultiSort(a.keys, a.seq, b.keys, b.seq, dirs, nullsOpts);
+    return compareMultiSort(a.keys, a.seq, b.keys, b.seq, dirs, nullsOpts, collators);
   });
   const start = Math.min(offset, n);
   const end = limit !== null ? Math.min(start + limit, n) : n;
@@ -4062,14 +4107,15 @@ function compileSetOrder(node, columns, labels, ctx) {
     strictColumns: ctx.validateOnly,
   };
   if (ctx.validateOnly) validateExpressionSubqueries(node.orderBy, ctx, scope);
-  return node.orderBy.map(({ dir, nulls, expr }) => {
+  return node.orderBy.map(({ dir, nulls, collation, expr }) => {
     if (ctx.dialect === 'palantir' && expr.kind === 'literal' && expr.arrowType === 'Int32' && expr.raw !== undefined) {
       if (expr.value < 1 || expr.value > columns.length) bad('sql-syntax-error', 'ORDER BY position outside the result');
-      return { dir, nulls: nulls ?? null, expr: { kind: 'col_projected', name: columns[expr.value - 1] } };
+      return { dir, nulls: nulls ?? null, collation: collation ?? null, expr: { kind: 'col_projected', name: columns[expr.value - 1] } };
     }
     return {
       dir,
       nulls: nulls ?? null,
+      collation: collation ?? null,
       expr: ctx.validateOnly
         ? compileExpr(expr, scope, SqlError, { singleTableSlot: 0 })
         : compileExprSafeForDerived(expr, scope),

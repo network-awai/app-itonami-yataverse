@@ -63,6 +63,45 @@ A scalar function cannot read a table, so there is no `MESSAGE_FORMAT(messageId,
 with `WHERE messageId = ...` and `ORDER BY LOCALE_FALLBACK_RANK(...) LIMIT 1`. An unknown `messageId` returns no row.
 As a scalar subquery it returns NULL.
 
+## Locale-aware ORDER BY: `COLLATE` (codex:ontology-sql-collate)
+
+```sql
+ORDER BY expr COLLATE 'ja-JP' [ASC | DESC] [NULLS FIRST | NULLS LAST] [, ...]
+```
+
+- The tag may be a string (`'ja-JP'`), a double-quoted identifier (`"ja-JP"`, the Yataverse dialect) or bare
+  (`COLLATE ja-JP`, `COLLATE es-419`). It is canonicalized with `Intl.getCanonicalLocales`.
+- `COLLATE` works in the `ORDER BY` of a `SELECT`, of a set operation (`UNION`, `INTERSECT`, `EXCEPT`) and of a
+  window (`ROW_NUMBER`, `RANK`, `DENSE_RANK`, peers and `RANGE` frames). The expression may be a Utf8 column or any
+  Utf8 expression, for example `LOWER(text, 'tr-TR')`.
+- Two Utf8 keys compare with `Intl.Collator(tag, { usage: 'sort', sensitivity: 'variant' })`. When the collator
+  returns 0 for two different strings, they compare in code-point order, so the sort is total and deterministic.
+- Unicode extension keys in the tag select ICU options: `-u-co-phonebk` (collation), `-u-kn-true` (numeric),
+  `-u-kf-upper` (upper case first).
+- `NULL` placement (`NULLS FIRST`/`LAST` and the default: first ascending, last descending), numbers, timestamps,
+  binary and mixed-type keys compare exactly as without `COLLATE`. A query without `COLLATE` is unchanged.
+- A malformed tag, or a tag the runtime's ICU data has no collation for (`xx`, `und`, `qaa`), fails closed with
+  **`sql-invalid-language-tag`**. It never sorts silently in root order.
+- Foundry-strict Ontology SQL (`ontologyFunctions`) rejects `COLLATE` with `sql-unsupported-construct`
+  (`QueryParseError` on the Foundry endpoint). The Palantir dialect with extensions accepts it.
+- The index-order fast path is not used for a collated key; the sort is a full sort or a bounded top-N heap.
+
+```sql
+SELECT x FROM (SELECT 'b' AS x UNION ALL SELECT 'A' UNION ALL SELECT 'a' UNION ALL SELECT 'é' UNION ALL SELECT 'e') t
+ORDER BY x COLLATE 'en-US'
+-- a, A, b, e, é        (without COLLATE: A, a, b, e, é)
+
+SELECT x FROM (SELECT 'ö' AS x UNION ALL SELECT 'z' UNION ALL SELECT 'a') t ORDER BY x COLLATE 'sv-SE'
+-- a, z, ö               (de-DE: a, ö, z)
+
+ORDER BY x COLLATE 'ja-JP'
+-- a, Ａ, b, あいうえお, アイウエオ, ｱｲｳｴｵ, か, カ, 漢字
+```
+
+The design decision (native clause 109, both 96, sort-key function 70; design-default weights 4/3/3/2/1) is
+`sqlCollateDesignDecision` in [`ontology/sql-i18n/sql-i18n.mts`](../ontology/sql-i18n/sql-i18n.mts). The comparator
+is [`src/ontology-sql-collation.mts`](../src/ontology-sql-collation.mts).
+
 ## Supported MF2 subset
 
 Syntax: Unicode MessageFormat 2 (LDML 48 `message.abnf`). Supported:
@@ -134,9 +173,10 @@ ORDER BY LOCALE_FALLBACK_RANK(languageTag, 'fr-FR'), languageTag LIMIT 1
 
 ## Limitations
 
-- **No COLLATE.** There is no `COLLATE` and no locale-aware `ORDER BY`. Utf8 still sorts in code-point order.
-  `Intl.Collator` has no sort key, and the ORDER BY paths (`orderAndSlice`, window and set-operation orders) compare
-  with `compareValues`. A follow-up would wire an `ORDER BY … COLLATE 'tag'` clause through those paths.
+- **COLLATE only in ORDER BY.** `=`, `<`, `IN`, `GROUP BY`, `DISTINCT`, `MIN`/`MAX` and joins stay exact
+  (code-point) comparisons. There is no `COLLATE(expr, tag)` sort-key function: `Intl.Collator` exposes no sort key.
+- **Collation tiers.** `Intl.Collator` compares at most at the tertiary level. ICU `ja` tells hiragana from katakana at
+  the quaternary level, so `あ`/`ア` tie in the collator and the code-point tie-break puts hiragana first.
 - **Named arguments are name/value pairs.** `MAP` and `NAMED_STRUCT` arguments are not accepted.
 - **Intl output depends on Node's ICU data.** Locale formatting (numbers, dates and plural rules) comes from the ICU
   data bundled with Node, so a new CLDR release can change it. The CI matrix (Node 22 and 24) runs the same tests.

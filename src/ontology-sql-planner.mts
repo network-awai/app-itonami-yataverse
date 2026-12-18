@@ -1439,6 +1439,7 @@ export function compileExpr(expr, scope, ErrorCtor, {
       const orderBy = (expr.orderBy ?? []).map(o => ({
         dir: o.dir,
         nulls: o.nulls ?? null,
+        collation: o.collation ?? null,
         expr: compileExpr(o.expr, scope, ErrorCtor, innerOpts),
       }));
       let inputType = expressionSqlType(args[0], sources);
@@ -2528,6 +2529,7 @@ export function compileQueryPlan(
     ? ast.orderBy.map((spec) => ({
       dir: spec.dir,
       nulls: spec.nulls ?? null,
+      collation: spec.collation ?? null,
       rawExpr: spec.expr,
       expr: compileExpr(spec.expr, scope, ErrorCtor, {
         singleTableSlot: singleSlotArg,
@@ -2572,6 +2574,7 @@ export function compileQueryPlan(
       && residualWhereCompiled.length === 0
       && compiledOrderBy.length === 1
       && !compiledOrderBy[0].nulls
+      && !compiledOrderBy[0].collation
       && ast.limit !== null
     ) {
       const ordExpr = compiledOrderBy[0].expr;
@@ -2732,7 +2735,9 @@ function buildExplainSummary({
       strategy: sortStrategy,
       indexOrderColumn,
       indexOrderDir,
-      keys: ast.orderBy ? ast.orderBy.map((o) => ({ expr: formatExpr(o.expr), dir: o.dir })) : [],
+      keys: ast.orderBy ? ast.orderBy.map((o) => (o.collation
+        ? { expr: formatExpr(o.expr), dir: o.dir, collation: o.collation }
+        : { expr: formatExpr(o.expr), dir: o.dir })) : [],
       limit: ast.limit,
       offset: ast.offset,
     },
