@@ -35,6 +35,9 @@ import { encodeCarV1 } from './car.mts';
 import { checkWritableBlock } from './block.mts';
 import { encodeDagCbor, decodeDagCbor } from './dag-cbor.mts';
 import { makeClient } from './client.mts';
+import { loadConfig } from './config.mts';
+import { makeAuthorizer } from './auth.mts';
+import { loadKey } from './admin.mts';
 import {
   NodeKeyCache,
   getBlockVerifiedFromNode,
@@ -1078,15 +1081,18 @@ export async function readTorrentFromFleetBlocks(params: {
   return out;
 }
 
-/** Default yataverse.com pin client for a peer host. The bearer token comes from env or keychain-backed config, never from argv. */
+/** Default yataverse.com pin client for a peer host. Uses the same config as the yataverse CLI: CACAO from the admin key by default, or an explicit bearer token when one is supplied. */
 export function defaultPinClient(opts: { url?: string; readUrl?: string; token?: string } = {}) {
-  const token = opts.token ?? process.env.YATAVERSE_WRITE_TOKEN ?? process.env.YATAVERSE_AUTH?.replace(/^Bearer\s+/i, '');
-  if (!token) bad('torrent-pin-token-unavailable', 'set YATAVERSE_WRITE_TOKEN on the peer host');
-  const url = opts.url ?? 'https://yataverse.com';
-  return makeClient(
-    { url, readUrl: opts.readUrl ?? url, prefix: '/ipfs/' },
-    { authorize: async () => `Bearer ${token}` },
-  );
+  if (opts.token) {
+    const url = opts.url ?? 'https://yataverse.com';
+    return makeClient(
+      { url, readUrl: opts.readUrl ?? url, prefix: '/ipfs/' },
+      { authorize: async () => `Bearer ${opts.token}` },
+    );
+  }
+  const cfg = loadConfig();
+  const cacaoDeps = cfg.authMode === 'cacao' ? { cacaoKey: loadKey() } : {};
+  return makeClient(cfg, { authorize: makeAuthorizer(cfg, cacaoDeps) });
 }
 
 export { gunzipSync };
