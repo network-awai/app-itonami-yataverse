@@ -9,6 +9,22 @@ The capability and its design decision are recorded as ontology-as-code in
 [`ontology/sql-i18n/sql-i18n.mts`](../ontology/sql-i18n/sql-i18n.mts). The evaluator is
 [`src/ontology-sql-mf2.mts`](../src/ontology-sql-mf2.mts).
 
+## Deployment status
+
+Deployed. The functions (PR #442, `0fb3228`) and `ORDER BY ... COLLATE` (PR #443, `d4733dd`) run on the production
+Worker `yataverse-bytes`, version `6f0d2406-8619-448e-9d13-3342bf7dfcbe` (rollback target `9f921ffb`). Live
+`POST https://yataverse.com/ontology/sql` results on 2026-12-18 (seeded snapshot, items 1320 and 1322):
+
+| Query (`ORDER BY x COLLATE ...` over inline rows unless noted) | Live result |
+|---|---|
+| `'ja-JP'` over `か あいうえお アイウエオ 漢字 a カ` | `a, あいうえお, アイウエオ, か, カ, 漢字` |
+| `'en-US'` over `b A a é e` | `a, A, b, e, é` |
+| `'sv-SE'` / `'de-DE'` over `ö z a` | `a, z, ö` / `a, ö, z` |
+| `'en-US' DESC NULLS FIRST` over `b NULL a` | `NULL, b, a` |
+| `'xx'` | HTTP 400 `sql-invalid-language-tag` (`COLLATE "xx" has no collation in this runtime`) |
+| `LOWER('İSTANBUL', 'tr-TR')` | `istanbul` |
+| `FORMAT_MESSAGE('{$n :integer} 件', 'ja-JP', 'n', 1234)` | `1,234 件` |
+
 ## Where the functions are available
 
 | Mode | Locale `LOWER`/`UPPER` | `FORMAT_MESSAGE`, `LOCALE_FALLBACK_RANK`, `CANONICAL_LANGUAGE_TAG`, `VALID_AT` |
@@ -173,6 +189,9 @@ ORDER BY LOCALE_FALLBACK_RANK(languageTag, 'fr-FR'), languageTag LIMIT 1
 
 ## Limitations
 
+- **Foundry-strict rejects the extensions.** Foundry-strict Ontology SQL rejects the four functions
+  (`sql-unsupported-function`), the two-argument `LOWER`/`UPPER` (`sql-syntax-error`: requires exactly 1 argument)
+  and `COLLATE` (`sql-unsupported-construct`).
 - **COLLATE only in ORDER BY.** `=`, `<`, `IN`, `GROUP BY`, `DISTINCT`, `MIN`/`MAX` and joins stay exact
   (code-point) comparisons. There is no `COLLATE(expr, tag)` sort-key function: `Intl.Collator` exposes no sort key.
 - **Collation tiers.** `Intl.Collator` compares at most at the tertiary level. ICU `ja` tells hiragana from katakana at

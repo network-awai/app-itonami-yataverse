@@ -119,6 +119,7 @@ export const sqlI18nDesignDecision = {
   criteriaSetVersion: '2026-12-18.1',
   requiresOwner: false,
   gateRoute: 'inside-existing-authority',
+  chosenOptionId: 'a-ts-mf2-subset',
   options: [
     {
       id: 'a-ts-mf2-subset',
@@ -181,6 +182,7 @@ export const sqlCollateDesignDecision = {
   criteriaSetVersion: '2026-12-18.1',
   requiresOwner: false,
   gateRoute: 'inside-existing-authority',
+  chosenOptionId: 'a-order-by-collate-clause',
   options: [
     {
       id: 'a-order-by-collate-clause',
@@ -228,8 +230,74 @@ export function designDecisionTotals(decision: DecisionLike = sqlI18nDesignDecis
   })).sort((a, b) => b.total - a.total);
 }
 
+// --- Implementation and deployment evidence (codex:ontology-spec-design-refresh, item 1322) ------------------
+//
+// Observed facts only. A deployment record grants no authority; rollback stays the previous Worker version.
+
+export type SqlI18nImplementation = {
+  decisionId: string;
+  chosenOptionId: string;
+  pr: string;
+  mergeCommit: string;
+  modules: string[];
+  tests: string[];
+};
+
+export const sqlI18nImplementations: SqlI18nImplementation[] = [
+  {
+    decisionId: 'yataverse.sql-i18n.mf2-evaluator',
+    chosenOptionId: 'a-ts-mf2-subset',
+    pr: 'network-awai/app-itonami-yataverse#442',
+    mergeCommit: '0fb32284',
+    modules: ['src/ontology-sql-mf2.mts', 'src/ontology-sql-functions.mts'],
+    tests: ['test/ontology-sql-i18n.test.mts', 'test/ontology-sql-i18n-ontology.test.mts'],
+  },
+  {
+    decisionId: 'yataverse.sql-i18n.order-by-collate',
+    chosenOptionId: 'a-order-by-collate-clause',
+    pr: 'network-awai/app-itonami-yataverse#443',
+    mergeCommit: 'd4733ddc',
+    modules: ['src/ontology-sql-collation.mts', 'src/ontology-sql.mts'],
+    tests: ['test/ontology-sql-collate.test.mts', 'test/ontology-sql-i18n-ontology.test.mts'],
+  },
+];
+
+export const sqlI18nDeployment = {
+  status: 'deployed',
+  worker: 'yataverse-bytes',
+  workerVersionId: '6f0d2406-8619-448e-9d13-3342bf7dfcbe',
+  rollbackVersionId: '9f921ffb',
+  includesCommit: 'd4733ddc',
+  endpoint: 'POST https://yataverse.com/ontology/sql',
+  observedAt: '2026-12-18',
+  evidence: ['Bot item 1320 (deploy and live probes)', 'Bot item 1322 (live re-probe)'],
+  publicLimits: { maxQueryBytes: 8192, maxScanRows: 20000, maxResultRows: 10000, maxOutputBytes: 4194304, timeoutMs: 20000 },
+  liveProbes: [
+    { query: "ORDER BY x COLLATE 'ja-JP' over か あいうえお アイウエオ 漢字 a カ", result: 'a, あいうえお, アイウエオ, か, カ, 漢字' },
+    { query: "ORDER BY x COLLATE 'en-US' over b A a é e", result: 'a, A, b, e, é' },
+    { query: "ORDER BY x COLLATE 'sv-SE' over ö z a", result: 'a, z, ö' },
+    { query: "ORDER BY x COLLATE 'de-DE' over ö z a", result: 'a, ö, z' },
+    { query: "ORDER BY x COLLATE 'en-US' DESC NULLS FIRST over b NULL a", result: 'NULL, b, a' },
+    { query: "ORDER BY x COLLATE 'xx'", result: 'HTTP 400 sql-invalid-language-tag' },
+    { query: "LOWER('İSTANBUL', 'tr-TR')", result: 'istanbul' },
+    { query: "FORMAT_MESSAGE('{$n :integer} 件', 'ja-JP', 'n', 1234)", result: '1,234 件' },
+  ],
+} as const;
+
+/** Closed gaps: kept so the history of the capability stays readable. */
+export const sqlI18nResolvedGaps = [
+  {
+    gap: 'No locale-aware sort: Utf8 ORDER BY was code-point order only.',
+    resolvedBy: 'ORDER BY expr COLLATE tag (sqlCollateDesignDecision, network-awai/app-itonami-yataverse#443, d4733ddc)',
+    deployedIn: '6f0d2406-8619-448e-9d13-3342bf7dfcbe',
+  },
+] as const;
+
+/** Open gaps and honest limitations of the deployed capability. */
 export const sqlI18nGaps = [
-  'COLLATE exists only in ORDER BY (sqlCollateCapability). Comparisons (=, <, IN), GROUP BY, DISTINCT, MIN/MAX and joins stay code-point / exact; there is no COLLATE(expr, tag) sort-key function because Intl.Collator has no sort key.',
+  'COLLATE is accepted only in ORDER BY (SELECT, set operation and window). Comparisons (=, <, IN), GROUP BY, DISTINCT, MIN/MAX and joins stay code-point / exact; there is no COLLATE(expr, tag) sort-key function because Intl.Collator has no sort key.',
+  'Intl.Collator compares at most at the tertiary level: ICU ja separates hiragana and katakana only at the quaternary level, so あ/ア tie and the code-point tie-break sorts hiragana first.',
+  'Foundry-strict Ontology SQL rejects the Yataverse extensions: the four functions (sql-unsupported-function), two-argument LOWER/UPPER (sql-syntax-error) and COLLATE (sql-unsupported-construct).',
   'MESSAGE_FORMAT(messageId, ...) is not a scalar function: a scalar cannot read a table. The catalog stays in the MessagePattern table the query provides; resolve with WHERE messageId = ... ORDER BY LOCALE_FALLBACK_RANK(...) LIMIT 1 or a scalar subquery.',
   'Named arguments are name/value pairs; MAP and NAMED_STRUCT arguments are not accepted.',
 ];
