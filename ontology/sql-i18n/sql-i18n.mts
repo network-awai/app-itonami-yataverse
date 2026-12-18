@@ -156,8 +156,72 @@ export const sqlI18nDesignDecision = {
   ],
 } as const;
 
-export function designDecisionTotals(decision = sqlI18nDesignDecision) {
-  const weight = new Map(designDefaultCriteria.map(c => [c.id, c.weight]));
+// --- COLLATE / locale-aware ORDER BY (codex:ontology-sql-collate) ------------------------------------------
+
+export const SQL_COLLATE_SCOPE = 'codex:ontology-sql-collate';
+
+export const sqlCollateCapability = {
+  syntax: "ORDER BY expr COLLATE <tag> [ASC|DESC] [NULLS FIRST|LAST], tag = 'ja-JP' | \"ja-JP\" | ja-JP",
+  where: ['SELECT ORDER BY', 'set-operation ORDER BY (UNION / INTERSECT / EXCEPT)', 'window ORDER BY (ROW_NUMBER, RANK, DENSE_RANK, frames, peers)'],
+  comparator: "Intl.Collator(tag, { usage: 'sort', sensitivity: 'variant' }) for two Utf8 keys; a collator tie between different strings falls back to code-point order",
+  tagOptions: 'Unicode extension keys in the tag select ICU options: -u-co-<collation>, -u-kn-true (numeric), -u-kf-upper|lower (case first)',
+  unchanged: 'NULL placement (NULLS FIRST/LAST and the default), numbers, timestamps, binary and mixed-type keys compare as before',
+  errors: [
+    'sql-invalid-language-tag (malformed BCP 47 tag, or a tag the runtime ICU data has no collation for, e.g. xx or und; fail closed)',
+    'sql-unsupported-construct (COLLATE in Foundry-strict Ontology SQL)',
+  ],
+  foundryStrict: 'rejected',
+} as const;
+
+export const sqlCollateDesignDecision = {
+  decisionId: 'yataverse.sql-i18n.order-by-collate',
+  handanScope: SQL_COLLATE_SCOPE,
+  question: 'How should Yataverse Ontology SQL sort Utf8 by locale: a native ORDER BY ... COLLATE clause wired through every ORDER BY path, a COLLATE(expr, tag) sort-key scalar function, or both?',
+  criteriaSetId: 'design-default',
+  criteriaSetVersion: '2026-12-18.1',
+  requiresOwner: false,
+  gateRoute: 'inside-existing-authority',
+  options: [
+    {
+      id: 'a-order-by-collate-clause',
+      title: 'Native ORDER BY expr COLLATE tag: the collator is part of the compiled ORDER BY spec',
+      scores: [
+        { criterionId: 'verified-goal-throughput', score: 9, evidence: 'exact ICU order in orderAndSlice (sort and top-N heap), window sorts, peers and RANGE frames, and set-operation orders; tests for ja-JP, en-US, de-DE, sv-SE, tr-TR' },
+        { criterionId: 'reversibility', score: 8, evidence: 'one optional field on the ORDER BY spec; a query without COLLATE takes the previous code path' },
+        { criterionId: 'canonical-source-alignment', score: 8, evidence: 'SQL-standard / Spark 4 COLLATE postfix in ORDER BY with the BCP 47 tags that LOWER/UPPER and FORMAT_MESSAGE use; Spark collation names (UNICODE_CI) are not accepted' },
+        { criterionId: 'impact-containment', score: 9, evidence: 'no dependency; Foundry-strict mode rejects COLLATE; the index-order fast path is skipped for a collated key' },
+        { criterionId: 'operational-simplicity', score: 7, evidence: 'one comparator threaded through compareSortVal' },
+      ] satisfies Score[],
+    },
+    {
+      id: 'b-sort-key-function',
+      title: 'COLLATE(expr, tag) scalar returning a sort key; ORDER BY compares keys with compareValues',
+      scores: [
+        { criterionId: 'verified-goal-throughput', score: 3, evidence: 'Intl.Collator exposes no sort key (ICU getSortKey is not in JS or workerd); an emulated key disagrees with the collator' },
+        { criterionId: 'reversibility', score: 9, evidence: 'one function name' },
+        { criterionId: 'canonical-source-alignment', score: 4, evidence: 'not the standard COLLATE syntax' },
+        { criterionId: 'impact-containment', score: 7, evidence: 'no ORDER BY change, but key bytes would leak into result columns' },
+        { criterionId: 'operational-simplicity', score: 5, evidence: 'a hand-maintained key table per locale' },
+      ] satisfies Score[],
+    },
+    {
+      id: 'c-both',
+      title: 'Both the ORDER BY clause and the sort-key function',
+      scores: [
+        { criterionId: 'verified-goal-throughput', score: 9, evidence: 'the clause gives the exact order; the function adds nothing exact' },
+        { criterionId: 'reversibility', score: 7, evidence: 'two surfaces to retract' },
+        { criterionId: 'canonical-source-alignment', score: 7, evidence: 'two spellings with different results' },
+        { criterionId: 'impact-containment', score: 7, evidence: 'the function can disagree with the clause' },
+        { criterionId: 'operational-simplicity', score: 4, evidence: 'two implementations' },
+      ] satisfies Score[],
+    },
+  ],
+} as const;
+
+type DecisionLike = { options: readonly { id: string; scores: readonly { criterionId: string; score: number }[] }[] };
+
+export function designDecisionTotals(decision: DecisionLike = sqlI18nDesignDecision) {
+  const weight = new Map<string, number>(designDefaultCriteria.map(c => [c.id, c.weight]));
   return decision.options.map(option => ({
     optionId: option.id,
     total: option.scores.reduce((sum, s) => sum + (weight.get(s.criterionId) ?? 0) * s.score, 0),
@@ -165,7 +229,7 @@ export function designDecisionTotals(decision = sqlI18nDesignDecision) {
 }
 
 export const sqlI18nGaps = [
-  'COLLATE / locale-aware ORDER BY is not implemented: the ORDER BY paths compare with compareValues and Intl.Collator has no sort key; ORDER BY on Utf8 stays code-point order. Follow-up: an ORDER BY ... COLLATE \'tag\' clause wired through orderAndSlice.',
+  'COLLATE exists only in ORDER BY (sqlCollateCapability). Comparisons (=, <, IN), GROUP BY, DISTINCT, MIN/MAX and joins stay code-point / exact; there is no COLLATE(expr, tag) sort-key function because Intl.Collator has no sort key.',
   'MESSAGE_FORMAT(messageId, ...) is not a scalar function: a scalar cannot read a table. The catalog stays in the MessagePattern table the query provides; resolve with WHERE messageId = ... ORDER BY LOCALE_FALLBACK_RANK(...) LIMIT 1 or a scalar subquery.',
   'Named arguments are name/value pairs; MAP and NAMED_STRUCT arguments are not accepted.',
 ];
