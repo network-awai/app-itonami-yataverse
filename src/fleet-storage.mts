@@ -447,7 +447,7 @@ export async function getFleetStatus(
   };
 }
 
-class NodeKeyCache {
+export class NodeKeyCache {
   private readonly cache = new Map<string, PublishedNodeKeySet>();
 
   async getKeySet(baseUrl: string, timeoutMs = DEFAULT_PROBE_TIMEOUT_MS): Promise<PublishedNodeKeySet> {

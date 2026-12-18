@@ -136,6 +136,30 @@ export function atprotoPdsEndpoint(env) {
 /** GET /.well-known/... documents. -> Response or null. */
 export function wellKnown(pathname, env, limits, json) {
   if (pathname === '/.well-known/yataverse-receipt-keys.json') return json(200, publishedKeys(env));
+  if (pathname === '/.well-known/yataverse-torrent-peer-sync.json') {
+    return json(200, {
+      service: 'yataverse-torrent-peer-sync',
+      version: 1,
+      role: 'pin service for ciphertext manifest roots',
+      torrentProtocolOnWorker: false,
+      peer: 'resident yataverse torrent peer (src/torrent-peer-sync.mts)',
+      storage: {
+        blocks: 'PUT /ipfs/<cid> (dag-cbor encrypted chunk and manifest blocks)',
+        car: 'POST /ipfs/',
+        read: 'GET /ipfs/<cid>?format=raw',
+      },
+      encryption: {
+        scheme: 'AES-256-GCM envelope blocks',
+        keyLocation: 'owner Mac keystore only; the key is never sent to yataverse.com',
+        root: 'manifest ciphertext CID',
+      },
+      replication: {
+        lanCas: 'PUT /ipfs/<cid> on LAN nodes, verified Ed25519 storage receipts',
+        minRf: 2,
+      },
+      limits: { pieceLengthMax: 16777216, chunkBytesDefault: 1048576 },
+    });
+  }
   if (pathname === '/.well-known/did.json') {
     const keys = publishedKeys(env).keys ?? [];
     const vm = keys.map((k) => ({ id: `${SIGNER_DID}#${k.keyId}`, type: 'JsonWebKey2020', controller: SIGNER_DID, publicKeyJwk: k.publicKeyJwk }));
