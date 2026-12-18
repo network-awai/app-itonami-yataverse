@@ -74,13 +74,15 @@ test('7735HS shipment checkpoints link OTA and signed app progress to sources', 
         });
       }
       const { data } = await read('objects/AndroidShipmentCheckpoint');
-      assert.equal(data.length, 50);
+      assert.equal(data.length, 51);
       const otaChecks = data.filter(row => row.group === 'ota');
-      assert.equal(otaChecks.length, 20);
-      assert.ok(otaChecks.every(row => row.sourceId === 'awai-7735hs-ota-policy-20261206' && row.observedOn === '2026-12-06'));
+      assert.equal(otaChecks.length, 21);
+      assert.ok(otaChecks.every(row => row.sourceId === 'awai-7735hs-ota-policy-20261206'
+        && ['2026-12-06', '2026-12-18'].includes(row.observedOn)));
       assert.match((await read('objects/AndroidSource/awai-7735hs-ota-policy-20261206')).url, /AWAI-4293$/);
       assert.equal((await read('objects/AndroidShipmentCheckpoint/ota-check-interrupted-update')).device, '7735HS の実機で確認');
-      assert.match((await read('objects/AndroidShipmentCheckpoint/ota-check-boot-fallback')).device, /実機は未確認/);
+      assert.equal((await read('objects/AndroidShipmentCheckpoint/ota-check-boot-fallback')).device, '7735HS の実機で確認');
+      assert.match((await read('objects/AndroidShipmentCheckpoint/ota-check-engine-timestamp')).device, /実機は未確認/);
       assert.deepEqual(data.filter(row => row.group === 'app').map(row => row.subject).sort(), [
         'network.awai.drive', 'network.awai.gaka', 'network.awai.murakumo',
         'network.awai.store', 'network.itonami.app', 'network.itonami.dougaka',

@@ -4,7 +4,7 @@
 // file follows that record instead of copying it.
 import { securityChecks } from './ota-policy.mts';
 
-export const shipmentGateObservedOn = '2026-12-06';
+export const shipmentGateObservedOn = '2026-12-18';
 
 export type GateClass = 'before-ship' | 'before-first-update' | 'ota-later' | 'lab-only';
 export type GateReason = 'ota-path' | 'reach-feed' | 'not-ota-changeable' | 'keeps-ota-working' | 'remote-fixable' | 'lab';
@@ -33,9 +33,9 @@ export const gateItems: GateItem[] = [
   // The update path itself.
   item('ota-applies', '製品鍵で署名した OTA が入り、スロットが切り替わり、検証起動が green', 'before-ship', 'ota-path', 'observed-device',
     '118 → 119 → 120 を実機で適用した。', ['AWAI-3612', 'AWAI-4296'], { otaChecks: ['ota-apply', 'verified-boot'] }),
-  item('ota-rejects-bad', '署名なし、別の鍵、古い版を受け付けない', 'before-ship', 'ota-path', 'observed-device',
-    'Updater の取り込みの検査で拒否した。', ['AWAI-4296'],
-    { otaChecks: ['reject-unsigned', 'reject-wrong-key', 'accept-product-signed', 'reject-downgrade'] }),
+  item('ota-rejects-bad', '署名なし、別の鍵、改ざん、古い版を受け付けない', 'before-ship', 'ota-path', 'observed-device',
+    'Updater の取り込みの検査で拒否した。2026-12-18 に 1796450132 で再試験し、改ざんした ZIP も拒否した。', ['AWAI-4296'],
+    { otaChecks: ['reject-unsigned', 'reject-wrong-key', 'reject-tampered', 'accept-product-signed', 'reject-downgrade'] }),
   item('ota-survives-reboot', '更新の途中で再起動しても、前の版で起動し、更新をやり直せる', 'before-ship', 'ota-path', 'observed-device',
     '46% で再起動し、前のスロットで起動。Install を押し直すと再開して成功した。', ['AWAI-4296'], { otaChecks: ['interrupted-update'] }),
   item('ota-from-feed', '配信元（ota.awai.network）から更新を見つけ、取得して入る', 'before-ship', 'ota-path', 'observed-device',
@@ -44,12 +44,12 @@ export const gateItems: GateItem[] = [
   item('ota-reaches-user', '利用者が何もしなくても更新が入る、または更新があることが利用者に伝わる', 'before-ship', 'ota-path', 'read-from-code',
     '自動メンテナンスは既定でオフ、通知なし、中断後の自動再開なし。このまま出すと、利用者が Updater を自分で開かない限り最初の更新が入らない。owner 決定 2026-12-06: 既定をオンにし、通知も出す。patch は awai-os#679（AWAI-4306、updater-pc-default-on.patch）で main に入った。Kotlin のコンパイルは Gradle で通った（2026-12-06）。Android のビルドと実機での確認はまだで、出荷候補のビルドで確かめる。ラボの実機は設定でオンにし、確認間隔を Day にした（同日）。',
     ['AWAI-4295'], { otaChecks: ['feed-auto-install', 'auto-resume'] }),
-  item('ota-bad-build-falls-back', '起動しない更新を配っても前のスロットに戻る', 'before-ship', 'ota-path', 'observed-vm',
-    'KVM では boot_b を壊すとスロット a に戻った。実機は未実行で、カーネルは起動するが Android が起動しない場合も未実行。戻らないと遠隔の更新で端末を失う。',
+  item('ota-bad-build-falls-back', '起動しない更新を配っても前のスロットに戻る', 'before-ship', 'ota-path', 'observed-device',
+    '2026-12-18 に実機で確認: 製品鍵で署名した、Android の起動完了に届かない 1796450135 を入れると、GBL が 3 回の失敗の後に前のスロット（1796450134）で起動した。人の操作は要らなかった。',
     ['AWAI-4296'], { otaChecks: ['boot-fallback'] }),
-  item('ota-survives-power-loss', '更新の途中で電源が落ちても、更新できる状態に戻る', 'before-ship', 'ota-path', 'observed-vm',
-    'KVM では再開が失敗し、手動の reset_status が要った。user ビルドの利用者にはこの操作ができない。実機では未実行で、電源を切る人または切り替えられる電源が要る。',
-    ['AWAI-4296'], { otaChecks: ['power-loss-update'], needsOwner: true }),
+  item('ota-survives-power-loss', '更新の途中で電源が落ちても、更新できる状態に戻る', 'before-ship', 'ota-path', 'observed-device',
+    '2026-12-18 に実機で確認: 適用中に owner が電源ケーブルを抜くと、前のスロットで起動し、Install を押し直すと 25% から再開して成功した。KVM で要った reset_status は要らなかった。再開は人が押すまで始まらない（auto-resume、ota-reaches-user で追う）。',
+    ['AWAI-4296'], { otaChecks: ['power-loss-update'] }),
   // Reaching the feed from a device as it leaves.
   item('fresh-device-reaches-feed', '初期化した端末が、初期設定と Wi-Fi 接続だけで配信元に届き、更新が入る', 'before-ship', 'reach-feed', 'inferred',
     '今の実機はラボの設定（無線 adb、手で入れた app、切り替えた Wi-Fi）が残っている。rfkill unblock が user ビルドで実行されない件も、初期化した端末で Wi-Fi が使えることを見て閉じる。未実行。',
@@ -143,16 +143,16 @@ export const gatePath: GateTask[] = [
     state: 'done', closes: ['ota-from-feed'], note: 'AWAI-4304。1796450121 → 1796450122。' },
   { taskId: 'feed-update-on-device', label: '出荷候補を配信元に載せ、実機が自分で取得して入れ、再起動する', dependsOn: ['publish-pilot', 'build-ship-candidate'], minutes: 90, state: 'pending',
     closes: ['ota-reaches-user'], note: '公開 30 分と待ち 60 分の見積もり。画面を消し、電源につないだ状態で、定期確認の時刻まで待つ。' },
-  { taskId: 'bad-build-fallback', label: '起動しない版を実機に入れ、前のスロットに戻ることを見る', dependsOn: ['build-ship-candidate'], minutes: 120, state: 'pending',
-    closes: ['ota-bad-build-falls-back'], note: '壊した boot を製品鍵で署名する。戻らなければ USB からの入れ直しになり、人が要る。' },
-  { taskId: 'power-loss', label: '更新の途中で電源を切り、復旧を見る', dependsOn: ['feed-update-on-device'], minutes: 40, state: 'blocked',
-    closes: ['ota-survives-power-loss'], note: '電源を切る人、または切り替えられる電源が要る。' },
+  { taskId: 'bad-build-fallback', label: '起動しない版を実機に入れ、前のスロットに戻ることを見る', dependsOn: [], minutes: 120, state: 'done',
+    closes: ['ota-bad-build-falls-back'], note: '2026-12-18、AWAI-4296。出荷候補ではなく 132 から作った試験用の 1796450135 で確かめた。戻りを決める GBL と起動状態の区画は OTA で変わらないので、出荷候補でも同じと読む（推定）。' },
+  { taskId: 'power-loss', label: '更新の途中で電源を切り、復旧を見る', dependsOn: [], minutes: 40, state: 'done',
+    closes: ['ota-survives-power-loss'], note: '2026-12-18、AWAI-4296。owner が電源ケーブルを抜いた。配信元からではなく Updater のローカル更新で 1796450132 を入れる途中で切った。' },
   { taskId: 'fix-factory-reset', label: '初期化で起動不能になる件を直すか、初期化の入口を塞ぎ、実機で見る', dependsOn: [], minutes: 0, state: 'pending',
     closes: ['factory-reset-safe'], note: 'AWAI-4308。原因は特定済み（GBL が recovery の起動を拒否）。押した後の復旧手段（misc だけを消す Recovery、awai-os#689）は VM で確認済み。製品側の修正の見積もりは無い（minutes の 0 は「不明」で、所要 0 分の意味ではない）。候補: GBL が recovery 指定を消して通常起動する、Settings の初期化の入口を無効にする、init_fatal_reboot_target=recovery を外す。' },
   { taskId: 'secure-boot-ship-controls', label: 'Secure Boot 有効の出荷に要る制御をそろえ、実機で見る（secure-boot.mts の sbShipReadiness）', dependsOn: [], minutes: 0, state: 'pending',
     closes: ['firmware-secure-boot'], note: 'AWAI-4316。7735HS #2 で鍵の登録と有効化は済み。残りは kernel 以降の起動、dbx の失効か db の作り直し、BIOS の管理者パスワード、工場での BIOS の項目、署名済みのインストーラー、UEFI 鍵の台帳。見積もりは無い（minutes の 0 は「不明」）。' },
   { taskId: 'fresh-device-acceptance', label: '製品イメージを入れ直し、初期設定と Wi-Fi だけで配信元から最新の版が入ることを見る',
-    dependsOn: ['feed-update-on-device', 'bad-build-fallback', 'power-loss', 'decide-firmware-and-data'], minutes: 90, state: 'pending',
+    dependsOn: ['bad-build-fallback', 'power-loss', 'decide-firmware-and-data', 'feed-update-on-device'], minutes: 90, state: 'pending',
     closes: ['fresh-device-reaches-feed', 'factory-install'], note: 'ラボの状態（モデル、無線 adb のペアリング）は消える。2026-12-06 に実機を Recovery v12 で工場の 1796450117 に書き直し、初期設定画面で起動した（Comet の画面で確認）。pilot の配信元には 1796450117 → 1796450123 を載せた（awai-os#685）。初期設定後に更新が入るかは未実行。' },
 ];
 
