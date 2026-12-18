@@ -76,6 +76,7 @@ async function main(): Promise<void> {
       pieceLength: meta.pieceLength,
       pieces: meta.pieces.length,
       trackers: meta.trackers,
+      webSeeds: meta.webSeeds,
       files: meta.files,
     };
     process.stdout.write(asJson ? JSON.stringify(summary, null, 2) + '\n' : `infohash=${summary.infoHash} pieces=${summary.pieces} files=${summary.files.length} bytes=${summary.totalBytes}\n`);

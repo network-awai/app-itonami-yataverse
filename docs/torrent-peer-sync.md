@@ -49,7 +49,7 @@ node scripts/torrent-peer-sync.mts sync leak.torrent --select 'name/file.tar.gz'
 node scripts/torrent-peer-sync.mts read <manifest>.car --out-dir ./recovered
 ```
 
-`sync --pin` uses `YATAVERSE_WRITE_TOKEN` on the peer host. The LAN token and fleets are read from the existing fleet config. Disk placement remains fail-closed through `selectPlacementNodes`.
+`sync --pin` uses the same yataverse CLI config as other writes (CACAO from the admin key by default). The LAN token and fleets are read from the existing fleet config. Disk placement remains fail-closed through `selectPlacementNodes`.
 
 ## Limits and current boundary
 

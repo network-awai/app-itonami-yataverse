@@ -241,6 +241,7 @@ export interface TorrentMeta {
   files: TorrentFile[];
   totalLength: number;
   trackers: string[];
+  webSeeds: string[];
   magnet: string;
 }
 
@@ -310,6 +311,12 @@ export function parseTorrent(bytes: Uint8Array): TorrentMeta {
     }
   }
   const infoHashHex = hex(infoHash);
+  const webSeeds: string[] = [];
+  const urlList = bget(root, 'url-list');
+  if (urlList instanceof Uint8Array) webSeeds.push(btext(urlList));
+  else if (Array.isArray(urlList)) {
+    for (const seed of urlList) webSeeds.push(btext(seed));
+  }
   return {
     infoHash,
     infoHashHex,
@@ -319,6 +326,7 @@ export function parseTorrent(bytes: Uint8Array): TorrentMeta {
     files,
     totalLength,
     trackers: [...new Set(trackers)].filter(Boolean),
+    webSeeds: [...new Set(webSeeds.map((s) => s.trim()).filter(Boolean))],
     magnet: `magnet:?xt=urn:btih:${infoHashHex}${trackers.length ? `&tr=${encodeURIComponent(trackers[0]!)}` : ''}`,
   };
 }
@@ -356,15 +364,12 @@ async function httpTrackerPeers(meta: TorrentMeta, timeoutMs: number): Promise<P
   for (const tracker of meta.trackers.filter((t) => t.startsWith('http://') || t.startsWith('https://'))) {
     try {
       const u = new URL(tracker);
-      u.searchParams.set('info_hash', Buffer.from(meta.infoHash).toString('binary'));
-      u.searchParams.set('peer_id', Buffer.from(peerId).toString('binary'));
-      u.searchParams.set('port', '6881');
-      u.searchParams.set('uploaded', '0');
-      u.searchParams.set('downloaded', '0');
-      u.searchParams.set('left', String(meta.totalLength));
-      u.searchParams.set('compact', '1');
-      u.searchParams.set('event', 'started');
-      const res = await fetch(u, { signal: AbortSignal.timeout(timeoutMs), redirect: 'manual' });
+      // info_hash and peer_id are raw bytes. URLSearchParams would UTF-8-encode a
+      // latin1 string and corrupt bytes >= 0x80, so percent-encode byte by byte.
+      const pct = (b: Uint8Array) => [...b].map((x) => `%${x.toString(16).padStart(2, '0')}`).join('');
+      const sep = u.search ? '&' : '?';
+      const url = `${u.origin}${u.pathname}${u.search}${sep}info_hash=${pct(meta.infoHash)}&peer_id=${pct(peerId)}&port=6881&uploaded=0&downloaded=0&left=${meta.totalLength}&compact=1&event=started&numwant=50`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), redirect: 'manual' });
       if (!res.ok) continue;
       const body = new Uint8Array(await res.arrayBuffer());
       const data = decodeBencode(body);
@@ -627,6 +632,96 @@ class PeerConnection {
 
 export interface DownloadProgress { piecesDone: number; piecesTotal: number; bytesDone: number; bytesTotal: number }
 
+/** Piece indexes overlapping the selected files, in torrent order. Empty selection means all pieces. */
+export function neededPieceIndexes(meta: TorrentMeta, selectPaths?: string[]): number[] {
+  if (!selectPaths?.length) return meta.pieces.map((_, i) => i);
+  const wanted = new Set(selectPaths);
+  const out = new Set<number>();
+  let offset = 0;
+  for (const file of meta.files) {
+    if (wanted.has(file.path) && file.length > 0) {
+      const first = Math.floor(offset / meta.pieceLength);
+      const last = Math.floor((offset + file.length - 1) / meta.pieceLength);
+      for (let i = first; i <= last; i++) out.add(i);
+    }
+    offset += file.length;
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
+function webSeedUrl(base: string, meta: TorrentMeta, file: TorrentFile): string {
+  const root = base.endsWith('/') ? base : `${base}/`;
+  const rel = file.path;
+  const encoded = rel.split('/').map((p) => encodeURIComponent(p)).join('/');
+  return `${root}${encoded}`;
+}
+
+/** Fetch one piece range from a BEP19 web seed. The caller verifies the SHA-1 piece hash. */
+export async function fetchWebSeedRange(
+  meta: TorrentMeta,
+  seeds: string[],
+  file: TorrentFile,
+  fileOffset: number,
+  rangeStart: number,
+  rangeLength: number,
+  opts: { timeoutMs?: number; fetchFn?: typeof fetch } = {},
+): Promise<Uint8Array> {
+  const fetchFn = opts.fetchFn ?? fetch;
+  let lastError: unknown = null;
+  for (const seed of seeds) {
+    try {
+      const url = webSeedUrl(seed, meta, file);
+      const res = await fetchFn(url, {
+        headers: { Range: `bytes=${rangeStart}-${rangeStart + rangeLength - 1}` },
+        signal: AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
+        redirect: 'follow',
+      });
+      if (res.status !== 206 && res.status !== 200) throw new TorrentPeerError('webseed-http', `HTTP ${res.status}`);
+      const body = new Uint8Array(await res.arrayBuffer());
+      if (res.status === 200) {
+        if (body.length !== file.length) throw new TorrentPeerError('webseed-length', `${body.length} != ${file.length}`);
+        return body.subarray(rangeStart, rangeStart + rangeLength);
+      }
+      if (body.length !== rangeLength) throw new TorrentPeerError('webseed-short-range', `${body.length} != ${rangeLength}`);
+      void fileOffset;
+      return body;
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new TorrentPeerError('webseed-unavailable');
+}
+
+export async function fetchPieceFromWebSeeds(
+  meta: TorrentMeta,
+  pieceIndex: number,
+  opts: { timeoutMs?: number; fetchFn?: typeof fetch } = {},
+): Promise<Uint8Array | null> {
+  if (!meta.webSeeds.length) return null;
+  const pieceStart = pieceIndex * meta.pieceLength;
+  const pieceEnd = Math.min(pieceStart + meta.pieceLength, meta.totalLength);
+  const size = pieceEnd - pieceStart;
+  const piece = new Uint8Array(size);
+  let filled = new Uint8Array(size).fill(0);
+  let offset = 0;
+  let global = pieceStart;
+  for (const file of meta.files) {
+    const fileStart = offset;
+    const fileEnd = offset + file.length;
+    const overlapStart = Math.max(pieceStart, fileStart);
+    const overlapEnd = Math.min(pieceEnd, fileEnd);
+    if (overlapEnd > overlapStart) {
+      const data = await fetchWebSeedRange(meta, meta.webSeeds, file, fileStart, overlapStart - fileStart, overlapEnd - overlapStart, opts);
+      piece.set(data, overlapStart - pieceStart);
+      filled = filled; // presence is proven by the fetch above; zero-length overlaps skip
+    }
+    offset = fileEnd;
+    void global;
+  }
+  if (!verifyPiece(meta, pieceIndex, piece)) return null;
+  return piece;
+}
+
 async function downloadPiece(meta: TorrentMeta, index: number, conns: PeerConnection[], timeoutMs: number): Promise<Uint8Array> {
   const size = index === meta.pieces.length - 1 && meta.totalLength % meta.pieceLength !== 0
     ? meta.totalLength % meta.pieceLength
@@ -649,17 +744,51 @@ async function downloadPiece(meta: TorrentMeta, index: number, conns: PeerConnec
 }
 
 export interface TorrentDownloader {
-  download(meta: TorrentMeta, opts?: { timeoutMs?: number; extraPeers?: PeerEndpoint[]; onProgress?: (p: DownloadProgress) => void }): Promise<{ files: Map<string, Uint8Array>; peersUsed: number }>;
+  download(meta: TorrentMeta, opts?: { timeoutMs?: number; extraPeers?: PeerEndpoint[]; selectPaths?: string[]; onProgress?: (p: DownloadProgress) => void }): Promise<{ files: Map<string, Uint8Array>; peersUsed: number }>;
 }
 
 export const wireTorrentDownloader: TorrentDownloader = {
   async download(meta, opts = {}) {
     const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    const needed = neededPieceIndexes(meta, opts.selectPaths);
+    const selected = opts.selectPaths?.length ? new Set(opts.selectPaths) : null;
+    const wantedFiles = meta.files.filter((f) => !selected || selected.has(f.path));
+    if (meta.webSeeds.length) {
+      const files = new Map<string, Uint8Array>();
+      const fileBufs = new Map<string, Uint8Array>();
+      for (const f of wantedFiles) fileBufs.set(f.path, new Uint8Array(f.length));
+      const offsets = new Map<string, number>();
+      let acc = 0;
+      for (const f of meta.files) { offsets.set(f.path, acc); acc += f.length; }
+      let done = 0;
+      for (const index of needed) {
+        const piece = await fetchPieceFromWebSeeds(meta, index, { timeoutMs });
+        if (!piece) bad('torrent-webseed-piece-failed', String(index));
+        const pieceStart = index * meta.pieceLength;
+        const pieceEnd = Math.min(pieceStart + meta.pieceLength, meta.totalLength);
+        for (const f of wantedFiles) {
+          const fs0 = offsets.get(f.path)!;
+          const fe0 = fs0 + f.length;
+          const os = Math.max(pieceStart, fs0);
+          const oe = Math.min(pieceEnd, fe0);
+          if (oe > os) fileBufs.get(f.path)!.set(piece.subarray(os - pieceStart, oe - pieceStart), os - fs0);
+        }
+        done += piece.length;
+        opts.onProgress?.({ piecesDone: needed.indexOf(index) + 1, piecesTotal: needed.length, bytesDone: done, bytesTotal: Math.min(meta.totalLength, needed.reduce((n, i) => n + (i === meta.pieces.length - 1 && meta.totalLength % meta.pieceLength !== 0 ? meta.totalLength % meta.pieceLength : meta.pieceLength), 0)) });
+      }
+      for (const f of wantedFiles) {
+        const data = fileBufs.get(f.path)!;
+        if (!verifyFile(f, data)) bad('torrent-file-verify-failed', f.path);
+        files.set(f.path, data);
+      }
+      return { files, peersUsed: 0 };
+    }
     const peers = await discoverPeers(meta, { timeoutMs, extraPeers: opts.extraPeers });
     if (!peers.length) bad('torrent-no-peers');
     const conns: PeerConnection[] = [];
     const files = new Map<string, Uint8Array>();
-    const fileBufs = meta.files.map((f) => new Uint8Array(f.length));
+    const wantedIndex = new Map(wantedFiles.map((f) => [f.path, meta.files.indexOf(f)]));
+    const fileBufs = meta.files.map((f) => (selected && !wantedIndex.has(f.path) ? new Uint8Array(0) : new Uint8Array(f.length)));
     const fileOffsets: number[] = [];
     let acc = 0;
     for (const f of meta.files) { fileOffsets.push(acc); acc += f.length; }
@@ -675,7 +804,7 @@ export const wireTorrentDownloader: TorrentDownloader = {
       }
       if (!conns.length) bad('torrent-no-usable-peers');
       let bytesDone = 0;
-      for (let i = 0; i < meta.pieces.length; i++) {
+      for (const i of needed) {
         const piece = await downloadPiece(meta, i, conns, timeoutMs);
         bytesDone += piece.length;
         let remaining = piece;
@@ -689,6 +818,14 @@ export const wireTorrentDownloader: TorrentDownloader = {
             globalOffset += 0;
             break;
           }
+          if (selected && !wantedIndex.has(meta.files[fi]!.path)) {
+            const within0 = globalOffset - fileOffsets[fi]!;
+            const skip = Math.min(remaining.length, meta.files[fi]!.length - within0);
+            remaining = remaining.subarray(skip);
+            consumed += skip;
+            globalOffset += skip;
+            continue;
+          }
           const within = globalOffset - fileOffsets[fi]!;
           const take = Math.min(remaining.length, meta.files[fi]!.length - within);
           fileBufs[fi]!.set(remaining.subarray(0, take), within);
@@ -696,9 +833,9 @@ export const wireTorrentDownloader: TorrentDownloader = {
           consumed += take;
           globalOffset += take;
         }
-        opts.onProgress?.({ piecesDone: i + 1, piecesTotal: meta.pieces.length, bytesDone, bytesTotal: meta.totalLength });
+        opts.onProgress?.({ piecesDone: needed.indexOf(i) + 1, piecesTotal: needed.length, bytesDone, bytesTotal: meta.totalLength });
       }
-      meta.files.forEach((f, i) => { if (!verifyFile(f, fileBufs[i]!)) bad('torrent-file-verify-failed', f.path); files.set(f.path, fileBufs[i]!); });
+      meta.files.forEach((f, i) => { if (selected && !wantedIndex.has(f.path)) return; if (!verifyFile(f, fileBufs[i]!)) bad('torrent-file-verify-failed', f.path); files.set(f.path, fileBufs[i]!); });
       return { files, peersUsed: conns.length };
     } finally {
       for (const c of conns) c.close();
@@ -733,7 +870,7 @@ export async function sealChunk(keyBytes32: Uint8Array, meta: Pick<TorrentMeta, 
     alg: 'AES-256-GCM',
     infoHash: meta.infoHashHex,
     chunkIndex: BigInt(chunkIndex),
-    plainCid: { cid: cidToBytes(plainCid)! },
+    plainCid: plainCid,
     plainBytes: BigInt(plaintext.length),
     nonce,
     ciphertext: Buffer.concat([ciphertext, cipher.getAuthTag()]),
@@ -752,11 +889,13 @@ export async function openSealedChunk(keyBytes32: Uint8Array, bytes: Uint8Array,
   if (value.get('schema') !== ENCRYPTED_CHUNK_SCHEMA) bad('torrent-sealed-chunk-schema');
   const infoHash = String(value.get('infoHash') ?? '');
   const chunkIndex = Number(value.get('chunkIndex') ?? -1);
-  const plainCidLink = value.get('plainCid') as { cid?: Uint8Array } | undefined;
+  const plainCidRaw = value.get('plainCid');
+  const plainCid = typeof plainCidRaw === 'string'
+    ? plainCidRaw
+    : (plainCidRaw as { cid?: Uint8Array } | undefined)?.cid ? cidFromBytes((plainCidRaw as { cid: Uint8Array }).cid) : null;
   const nonce = value.get('nonce') as Uint8Array | undefined;
   const sealed = value.get('ciphertext') as Uint8Array | undefined;
-  if (!infoHash || !Number.isInteger(chunkIndex) || chunkIndex < 0 || !plainCidLink?.cid || !(nonce instanceof Uint8Array) || !(sealed instanceof Uint8Array) || sealed.length < 16) bad('torrent-sealed-chunk-fields');
-  const plainCid = cidFromBytes(plainCidLink.cid);
+  if (!infoHash || !Number.isInteger(chunkIndex) || chunkIndex < 0 || !plainCid || !(nonce instanceof Uint8Array) || !(sealed instanceof Uint8Array) || sealed.length < 16) bad('torrent-sealed-chunk-fields');
   if (!plainCid) bad('torrent-sealed-chunk-plaindcid');
   const decipher = crypto.createDecipheriv('aes-256-gcm', keyBytes32, nonce, { authTagLength: 16 });
   decipher.setAAD(aadFor(infoHash, chunkIndex, plainCid));
@@ -959,7 +1098,7 @@ export async function syncTorrentToYataverse(opts: SyncTorrentOpts): Promise<Syn
   }
   const key = opts.keyBytes32 ?? await loadPeerKey({ keyHex: opts.keyHex });
   const downloader = opts.downloader ?? wireTorrentDownloader;
-  const downloaded = await downloader.download(meta, { timeoutMs: opts.timeoutMs, extraPeers: opts.extraPeers, onProgress: opts.onProgress });
+  const downloaded = await downloader.download(meta, { timeoutMs: opts.timeoutMs, extraPeers: opts.extraPeers, selectPaths: opts.selectPaths, onProgress: opts.onProgress });
   const selected = opts.selectPaths?.length ? new Set(opts.selectPaths) : null;
   const chunkBytes = opts.chunkBytes ?? DEFAULT_CHUNK_BYTES;
   if (!Number.isInteger(chunkBytes) || chunkBytes < 64 * 1024 || chunkBytes > 16 * 1024 * 1024) bad('torrent-invalid-chunk-bytes');
@@ -1009,13 +1148,19 @@ export async function syncTorrentToYataverse(opts: SyncTorrentOpts): Promise<Syn
   }
   let pin: SyncTorrentResult['pin'];
   if (opts.pinClient) {
-    const car = encodeCarV1([encoded.cid], allBlocks.map((b) => ({ cid: b.cid, bytes: b.bytes })));
-    // yataverse.com import accepts at most 256 blocks / 32 MiB per CAR. Pin in bounded batches.
-    const batch = 200;
-    for (let i = 0; i < allBlocks.length; i += batch) {
-      const part = allBlocks.slice(i, i + batch);
+    // yataverse.com import accepts at most 256 blocks / 32 MiB per CAR. Pin in batches that respect both limits.
+    const byBytes: Array<typeof allBlocks> = [];
+    let current: typeof allBlocks = [];
+    let currentBytes = 0;
+    for (const block of allBlocks) {
+      if (block.bytes.length > 30 * 1024 * 1024) bad('torrent-pin-block-too-large', block.cid);
+      if (current.length >= 200 || (current.length && currentBytes + block.bytes.length > 28 * 1024 * 1024)) { byBytes.push(current); current = []; currentBytes = 0; }
+      current.push(block); currentBytes += block.bytes.length;
+    }
+    if (current.length) byBytes.push(current);
+    for (const part of byBytes) {
       const bytes = encodeCarV1([encoded.cid], part.map((b) => ({ cid: b.cid, bytes: b.bytes })));
-      if (bytes.length > 32 * 1024 * 1024) bad('torrent-pin-car-too-large', String(i));
+      if (bytes.length > 32 * 1024 * 1024) bad('torrent-pin-car-too-large', String(bytes.length));
       const res = await opts.pinClient.putCar(bytes);
       pin = { roots: res.roots, receiptCid: (res as any).receiptCid };
     }
