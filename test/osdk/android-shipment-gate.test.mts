@@ -30,7 +30,8 @@ test('an item backed by OTA checks is closed only by device verification', () =>
   assert.equal(isClosed(byId.get('ota-survives-reboot')!), true);
   assert.equal(isClosed(byId.get('ota-from-feed')!), true);
   assert.equal(isClosed(byId.get('ota-reaches-user')!), false, 'a manual install from the feed does not show unattended delivery');
-  assert.equal(isClosed(byId.get('ota-bad-build-falls-back')!), false, 'VM evidence does not close a device item');
+  assert.equal(isClosed(byId.get('ota-bad-build-falls-back')!), true, 'closed by the 1796450135 run on the device');
+  assert.equal(isClosed(byId.get('ota-survives-power-loss')!), true, 'closed by the power cut on the device');
 });
 
 test('the decision is hold while a before-ship item is open, and deferred items do not block', () => {
@@ -56,7 +57,7 @@ test('the path closes every open before-ship item and has no unknown or cyclic d
 
 test('the critical path runs from the build through the feed to the fresh-device acceptance', () => {
   const path = gateCriticalPath();
-  assert.deepEqual(path.taskIds, ['build-ship-candidate', 'feed-update-on-device', 'power-loss', 'fresh-device-acceptance']);
-  assert.equal(path.minutes, 200 + 90 + 40 + 90);
-  assert.deepEqual(path.waitingOnOwner, ['power-loss']);
+  assert.deepEqual(path.taskIds, ['build-ship-candidate', 'feed-update-on-device', 'fresh-device-acceptance']);
+  assert.equal(path.minutes, 200 + 90 + 90);
+  assert.deepEqual(path.waitingOnOwner, []);
 });

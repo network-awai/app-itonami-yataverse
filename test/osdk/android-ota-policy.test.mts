@@ -20,8 +20,9 @@ test('every check states where it was seen and what is left', () => {
 
 test('VM results are not counted as device results', () => {
   assert.deepEqual(checksIn('device-verified').map(check => check.checkId), 
-    ['verified-boot', 'ota-apply', 'feed-install', 'reject-unsigned', 'reject-wrong-key', 'accept-product-signed', 'reject-downgrade', 'interrupted-update']);
-  assert.deepEqual(checksIn('vm-verified').map(check => check.checkId), ['engine-payload-key', 'engine-timestamp', 'boot-fallback']);
+    ['verified-boot', 'ota-apply', 'feed-install', 'reject-unsigned', 'reject-wrong-key', 'reject-tampered', 'accept-product-signed',
+      'reject-downgrade', 'boot-fallback', 'interrupted-update', 'power-loss-update']);
+  assert.deepEqual(checksIn('vm-verified').map(check => check.checkId), ['engine-payload-key', 'engine-timestamp']);
   assert.deepEqual(checksIn('missing').map(check => check.checkId),
     ['same-build-install', 'auto-resume', 'feed-signature', 'manifest-on-device', 'package-url-digest', 'build-path-pins']);
 });
@@ -31,8 +32,9 @@ test('rejections seen on the device name the Updater check, not update_engine', 
   assert.match(result('reject-unsigned'), /Verification failed/);
   assert.match(result('reject-wrong-key'), /Verification failed/);
   assert.match(result('reject-downgrade'), /older than the installed system/);
+  assert.match(result('reject-tampered'), /Verification failed/);
   // The update_engine checks behind them were never reached on the device.
-  for (const checkId of ['engine-payload-key', 'engine-timestamp', 'power-loss-update', 'boot-fallback']) {
+  for (const checkId of ['engine-payload-key', 'engine-timestamp']) {
     assert.notEqual(securityChecks.find(item => item.checkId === checkId)?.state, 'device-verified', checkId);
   }
 });
@@ -97,8 +99,10 @@ test('the OTA and AVB keys are delegated after the owner setup, and the other ke
 test('an interrupted update recovers on the device only when a person retries it', () => {
   const check = (checkId: string) => securityChecks.find(item => item.checkId === checkId);
   assert.match(check('interrupted-update')?.result ?? '', /51% から再開して kSuccess/);
-  // A reboot is not a power cut, and the retry was pressed by hand.
-  assert.equal(check('power-loss-update')?.state, 'unverified');
+  // The power cut of 2026-12-18 recovered too, but only after Install was pressed again.
+  assert.equal(check('power-loss-update')?.state, 'device-verified');
+  assert.match(check('power-loss-update')?.result ?? '', /25% から再開/);
+  assert.equal(check('power-loss-update')?.observedOn, '2026-12-18');
   assert.equal(check('auto-resume')?.state, 'missing');
   assert.equal(check('auto-resume')?.tracker, 'AWAI-4295');
 });
@@ -109,6 +113,10 @@ test('the signed 1796450120 package is applied on the device and not published',
   assert.match(release.sha256, /^[0-9a-f]{64}$/);
   assert.equal(release.appliedOnDevice, true);
   assert.equal(release.publishedToCustomers, false);
+  // The AWAI-4296 test builds of 2026-12-18 were never put on any feed.
+  for (const build of ['1796450133', '1796450134', '1796450135']) {
+    assert.equal(signedReleases.find(item => item.build === build)?.publishedToCustomers, false, build);
+  }
   assert.ok(ownerDecisions.some(decision => decision.decisionId === 'manifest-key-delegation'));
   assert.deepEqual(otaPolicySources.map(source => [source.sourceId, source.url]),
     [[otaPolicySourceId, 'https://linear.app/kotobalabs/issue/AWAI-4293']]);
@@ -117,7 +125,11 @@ test('the signed 1796450120 package is applied on the device and not published',
 test('the shipment rows keep VM and device results apart', () => {
   assert.equal(otaPolicyCheckpoints.length, securityChecks.length);
   const device = (checkId: string) => otaPolicyCheckpoints.find(row => row.checkpointId === `ota-check-${checkId}`)?.device ?? '';
-  assert.match(device('boot-fallback'), /KVM で確認。7735HS の実機は未確認/);
+  assert.equal(device('boot-fallback'), '7735HS の実機で確認');
+  assert.match(device('engine-timestamp'), /KVM で確認。7735HS の実機は未確認/);
+  const observedOn = (checkId: string) => otaPolicyCheckpoints.find(row => row.checkpointId === `ota-check-${checkId}`)?.observedOn;
+  assert.equal(observedOn('boot-fallback'), '2026-12-18');
+  assert.equal(observedOn('verified-boot'), '2026-12-06');
   assert.equal(device('auto-resume'), '未実装');
   // Only a device-verified check may say it was confirmed on the device.
   for (const check of securityChecks) {
