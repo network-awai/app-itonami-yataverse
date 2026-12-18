@@ -411,6 +411,11 @@ const ONTOLOGY_UNSUPPORTED_FUNCTIONS = new Set([
   'RIGHT', 'SPLIT', 'INSTR', 'NVL', 'IFNULL', 'REGEXP_LIKE', 'RLIKE',
   'VARIANCE', 'VAR_POP', 'VAR_SAMP', 'COLLECT_SET', 'COLLECT_LIST',
   'PERCENTILE', 'APPROX_PERCENTILE', 'NTILE',
+  // Yataverse multilingual extensions (codex:ontology-sql-i18n); see docs/ontology-sql-i18n.md.
+  'FORMAT_MESSAGE', 'LOCALE_FALLBACK_RANK', 'CANONICAL_LANGUAGE_TAG', 'VALID_AT',
+]);
+const I18N_ARITY = new Map([
+  ['CANONICAL_LANGUAGE_TAG', [1, 1]], ['LOCALE_FALLBACK_RANK', [2, 3]], ['VALID_AT', [3, 3]],
 ]);
 
 function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false) {
@@ -991,7 +996,29 @@ function parseSqlUncached(sql, dialect = 'yataverse', ontologyFunctions = false)
               bad('sql-syntax-error', 'ROUND() requires 1 or 2 arguments');
             }
           }
-          const arity = CALENDAR_ARITY.get(fn) ?? (dialect === 'palantir' ? PALANTIR_FIXED_ARITY.get(fn) : undefined);
+          if ((fn === 'LOWER' || fn === 'UPPER') && (args.length < 1 || args.length > 2 || (ontologyFunctions && args.length !== 1))) {
+            // The locale argument is a Yataverse extension; Foundry-strict Ontology SQL keeps LOWER(str).
+            bad('sql-syntax-error', fn + (ontologyFunctions ? '() requires exactly 1 argument' : '() requires 1 or 2 arguments'));
+          }
+          const i18nArity = I18N_ARITY.get(fn);
+          if (i18nArity && (args.length < i18nArity[0] || args.length > i18nArity[1])) {
+            bad('sql-syntax-error', fn + '() requires ' + (i18nArity[0] === i18nArity[1] ? 'exactly ' + i18nArity[0] : i18nArity[0] + ' or ' + i18nArity[1]) + ' arguments');
+          }
+          if (fn === 'FORMAT_MESSAGE') {
+            if (args.length < 2 || args.length % 2 !== 0) {
+              bad('sql-syntax-error', 'FORMAT_MESSAGE() requires a pattern, a language tag and name/value pairs');
+            }
+            const names = new Set();
+            for (let i = 2; i < args.length; i += 2) {
+              const name = args[i];
+              if (name.kind !== 'literal') continue;
+              if (typeof name.value !== 'string' || !name.value) bad('sql-syntax-error', 'FORMAT_MESSAGE argument names must be non-empty strings');
+              if (names.has(name.value)) bad('sql-syntax-error', `FORMAT_MESSAGE argument '${name.value}' is given twice`);
+              names.add(name.value);
+            }
+          }
+          const arity = (fn === 'LOWER' || fn === 'UPPER') ? undefined
+            : CALENDAR_ARITY.get(fn) ?? (dialect === 'palantir' ? PALANTIR_FIXED_ARITY.get(fn) : undefined);
           if (arity !== undefined && arity !== args.length) {
             bad('sql-syntax-error', fn + '() requires exactly ' + arity + (arity === 1 ? ' argument' : ' arguments'));
           }

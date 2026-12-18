@@ -10,6 +10,7 @@ import { listElementType, ontologyTypeName, parseOntologyType, validStructFieldN
 import { isSqlFloatingType, sparkFloatText } from './ontology-sql-float-text.mts';
 import { lookupSqlMapKey, makeSqlMap } from './ontology-sql-map.mts';
 import { decodeFormUrl, encodeFormUrl } from './ontology-sql-url.mts';
+import { canonicalLanguageTag, formatMf2, localeFallbackRank, Mf2OutputLimitError, Mf2PatternError } from './ontology-sql-mf2.mts';
 
 const MAX_REGEX_PATTERN_LENGTH = 256;
 const MAX_PAD_LENGTH = 65_536;
@@ -96,6 +97,11 @@ export const SCALAR_FUNC_NAMES = new Set([
   'REGEXP_EXTRACT',
   'REGEXP_REPLACE',
   'RLIKE',
+  // Multilingual (Yataverse extensions, codex:ontology-sql-i18n)
+  'FORMAT_MESSAGE',
+  'LOCALE_FALLBACK_RANK',
+  'CANONICAL_LANGUAGE_TAG',
+  'VALID_AT',
   // Date / Time
   'CURRENT_DATE',
   'CURRENT_TIMESTAMP',
@@ -654,6 +660,58 @@ function toFiniteNumber(v) {
   return Number.isFinite(n) ? n : NaN;
 }
 
+// --- Multilingual helpers (codex:ontology-sql-i18n) ---
+
+/** Yataverse multilingual extensions; Foundry-strict Ontology SQL (ontologyFunctions) rejects them. */
+export const I18N_FUNC_NAMES = new Set(['FORMAT_MESSAGE', 'LOCALE_FALLBACK_RANK', 'CANONICAL_LANGUAGE_TAG', 'VALID_AT']);
+
+function sqlLocale(raw, fn, ErrorCtor) {
+  const tag = canonicalLanguageTag(raw);
+  if (!tag) throw new ErrorCtor('sql-invalid-argument', `${fn} language tag is not a well-formed BCP 47 tag`);
+  return tag;
+}
+
+function caseMap(fn, args, ErrorCtor) {
+  const v0 = args[0];
+  if (v0 == null) return null;
+  if (args.length < 2) return fn === 'LOWER' ? String(v0).toLowerCase() : String(v0).toUpperCase();
+  if (args[1] == null) return null;
+  // Locale-sensitive case mapping (Unicode SpecialCasing: tr/az dotted I, lt dot above), as
+  // String.prototype.toLocale{Lower,Upper}Case; the same input and tag always give the same output.
+  const tag = sqlLocale(args[1], fn, ErrorCtor);
+  return fn === 'LOWER' ? String(v0).toLocaleLowerCase(tag) : String(v0).toLocaleUpperCase(tag);
+}
+
+function validityInstant(value, fn, ErrorCtor) {
+  const timestamp = parseSqlTimestamp(value);
+  if (!timestamp) throw new ErrorCtor('sql-invalid-argument', `${fn} expects timestamps`);
+  return timestamp.microsSinceEpoch;
+}
+
+// FORMAT_MESSAGE(pattern, languageTag [, name, value]...): MF2 subset of ontology-sql-mf2.mts.
+function formatMessage(args, ErrorCtor, maxOutputBytes) {
+  if (args.length < 2 || args.length % 2 !== 0) {
+    throw new ErrorCtor('sql-syntax-error', 'FORMAT_MESSAGE requires a pattern, a language tag and name/value pairs');
+  }
+  if (args[0] == null || args[1] == null) return null;
+  if (typeof args[0] !== 'string') throw new ErrorCtor('sql-invalid-argument', 'FORMAT_MESSAGE pattern must be a string');
+  const tag = sqlLocale(args[1], 'FORMAT_MESSAGE', ErrorCtor);
+  const named = new Map();
+  for (let i = 2; i < args.length; i += 2) {
+    const name = args[i];
+    if (typeof name !== 'string' || !name) throw new ErrorCtor('sql-invalid-argument', 'FORMAT_MESSAGE argument names must be non-empty strings');
+    if (named.has(name)) throw new ErrorCtor('sql-invalid-argument', `FORMAT_MESSAGE argument '${name}' is given twice`);
+    named.set(name, args[i + 1]);
+  }
+  try {
+    return formatMf2(args[0], tag, named, maxOutputBytes);
+  } catch (err) {
+    if (err instanceof Mf2PatternError) throw new ErrorCtor('sql-invalid-message-pattern', err.message, { mf2Error: err.type });
+    if (err instanceof Mf2OutputLimitError) throw new ErrorCtor('output-size-exceeded', `FORMAT_MESSAGE exceeds maxOutputBytes=${maxOutputBytes}`);
+    throw err;
+  }
+}
+
 // --- Scalar Function Evaluator ---
 
 export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutputBytes, sourceType?: SqlArrowType,
@@ -683,13 +741,26 @@ export function evalScalarFunction(fn, args, compareValues, ErrorCtor, maxOutput
     }
 
     // --- String functions ---
-    case 'LOWER': {
-      const v0 = args[0];
-      return v0 == null ? null : String(v0).toLowerCase();
+    case 'LOWER':
+    case 'UPPER':
+      return caseMap(fn, args, ErrorCtor);
+    case 'FORMAT_MESSAGE':
+      return formatMessage(args, ErrorCtor, maxOutputBytes);
+    case 'CANONICAL_LANGUAGE_TAG':
+      return args[0] == null ? null : canonicalLanguageTag(args[0]);
+    case 'LOCALE_FALLBACK_RANK': {
+      if (args[0] == null || args[1] == null || (n > 2 && args[2] == null)) return null;
+      if (n > 2) sqlLocale(args[2], fn, ErrorCtor);
+      sqlLocale(args[1], fn, ErrorCtor);
+      return n > 2 ? localeFallbackRank(args[0], args[1], args[2]) : localeFallbackRank(args[0], args[1]);
     }
-    case 'UPPER': {
-      const v0 = args[0];
-      return v0 == null ? null : String(v0).toUpperCase();
+    case 'VALID_AT': {
+      // Half-open validity window [validFrom, validTo); a NULL bound is open.
+      if (args[2] == null) return null;
+      const at = validityInstant(args[2], fn, ErrorCtor);
+      if (args[0] != null && validityInstant(args[0], fn, ErrorCtor) > at) return false;
+      if (args[1] != null && validityInstant(args[1], fn, ErrorCtor) <= at) return false;
+      return true;
     }
     case 'LENGTH':
     case 'CHAR_LENGTH':
