@@ -165,3 +165,18 @@ node scripts/torrent-peer-sync.mts leak-collect --out-dir .agent-output/leak-mon
 Ontology objects: `LeakEvent`, `WatchProbe`, `LeakAlert` with create actions `toroku-leak-event`, `toroku-watch-probe`, `toroku-leak-alert`. Probe rows are keyed by `sha256(email)[:16]` only. Without `HIBP_API_KEY` the probe records `unknown`, never a fabricated clean result. Criminal counts stay claims (`isClaim`).
 
 Recorded run (2026-12-19): total 1973 events, dark-surfacing 230, email-bearing 1865. Snapshot basis CID `bafyreidbx26l5x4tbuhb3av5bt7jdjz34frozl6m3g4iy3lauj2fdgxu7a` pinned to `yataverse-blocks` prefix `ipld/` (5 objects, read-back verified by the pin path). Watchlist probes were empty in this run because no watchlist file or HIBP key is configured on this host.
+
+Coverage is reported per run in `counts.sourceStatus` and never upgraded from failure to empty. Recorded run (2026-12-20): HIBP 1062 ok, XposedOrNot 811 ok, ransomware.live failed (SPA 404 after retries), darkfield failed (gate HTML). Total 1873 events, dark-surfacing 130, email-bearing 1865, password-bearing 1202, verified 1797, with-domain 1806 across 1018 unique domains, 751 domains seen in more than one source, 42 unique actors from 130 attributed events.
+
+Ontology objects now also include `LeakActor`, `LeakDomain`, and `LeakAnalysis` (`toroku-leak-actor`, `toroku-leak-domain`, `toroku-leak-analysis`). `LeakEvent.actorId` and `LeakEvent.domainId` link events to those rollups, so SQL can answer actor and domain questions directly.
+
+## Torrent pipeline (decrypt, expand, analyze, snapshot)
+
+`leak-pipeline` runs the torrent half end to end: decrypt a pinned manifest CAR with the owner key, expand gzip/tar/zip members with path and budget guards, optionally classify bounded samples with the Murakumo Qwen4 worker, then materialize analyses into an Ontology snapshot (optionally pinned to B2).
+
+```sh
+node scripts/torrent-peer-sync.mts leak-pipeline <manifest.car> --recipient-private-key-hex "$YATAVERSE_TORRENT_RECIPIENT_PRIVATE_KEY_HEX" --murakumo --pin-snapshot-b2 --out-dir .agent-output/leak-pipeline
+```
+
+Murakumo receives bounded text samples only. Its JSON reply is stored as a claim with prompt hash; deterministic alert rules still own severity decisions. Verified run (2026-12-20): Internet Archive manifest decrypted to 1 member (633 bytes), Murakumo classified it `other`/`low` with domain `archive.org`, snapshot basis `bafyreih3bxtczl6ykjww6s27xfmvsvrkbaegr5ga36zcnemnvcuq4rhlnu` pinned to `yataverse-blocks` `ipld/` (5 objects).
+

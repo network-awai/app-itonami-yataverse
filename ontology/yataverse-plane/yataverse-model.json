@@ -7,9 +7,9 @@
   "source": {
     "label": "ontology/yataverse-plane",
     "path": "ontology/yataverse-plane/ontology.mts",
-    "sha256": "2ee30409a6232c1d8636b049d4061e18cd4a080884ec1b5543bf83a222d3c37b",
+    "sha256": "fbe5558803b72f922d0397ac0f900aa5e974f83c5f7ff3667b9aa9b044cbd6ed",
     "makerVersion": "0.94.0",
-    "irSha256": "34d0d4be925c3170528f557da1ac3807f6938af90af5ccfc3bb62f3bafa5ef1a",
+    "irSha256": "10906d74a245cc00b6037325791a9335244056847cb8e269edcdcf55108f6db5",
     "matchesFolderIr": true
   },
   "objectTypes": {
@@ -523,6 +523,66 @@
         }
       }
     },
+    "LeakActor": {
+      "apiName": "LeakActor",
+      "displayName": "Leak Actor",
+      "pluralDisplayName": "Leak Actors",
+      "description": "Attribution-derived actor (ransomware group or attributed threat actor). Display names are masked when they look like addresses; raw contact strings are never stored as keys.",
+      "primaryKey": "actorId",
+      "titleProperty": "displayName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actorId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorId"
+        },
+        "darkEventCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "DarkEventCount"
+        },
+        "displayName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DisplayName"
+        },
+        "eventCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EventCount"
+        },
+        "firstSeenAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FirstSeenAt"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "lastSeenAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LastSeenAt"
+        },
+        "primarySource": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PrimarySource"
+        }
+      }
+    },
     "LeakAlert": {
       "apiName": "LeakAlert",
       "displayName": "Leak Alert",
@@ -577,6 +637,138 @@
         }
       }
     },
+    "LeakAnalysis": {
+      "apiName": "LeakAnalysis",
+      "displayName": "Leak Analysis",
+      "pluralDisplayName": "Leak Analyses",
+      "description": "Murakumo worker analysis of one decompressed torrent member. Stored as a claim with prompt hash; deterministic rules still decide alerts.",
+      "primaryKey": "analysisId",
+      "titleProperty": "path",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actorHints": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorHints"
+        },
+        "analysisId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AnalysisId"
+        },
+        "domains": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Domains"
+        },
+        "hasEmails": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HasEmails"
+        },
+        "hasPasswords": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HasPasswords"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "model": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Model"
+        },
+        "path": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Path"
+        },
+        "promptSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PromptSha256"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Severity"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Summary"
+        }
+      }
+    },
+    "LeakDomain": {
+      "apiName": "LeakDomain",
+      "displayName": "Leak Domain",
+      "pluralDisplayName": "Leak Domains",
+      "description": "Affected domain rollup across sources. Sources and surfaces are comma-joined summaries derived from LeakEvent records.",
+      "primaryKey": "domainId",
+      "titleProperty": "domain",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "domain": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Domain"
+        },
+        "domainId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DomainId"
+        },
+        "eventCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EventCount"
+        },
+        "firstBreachDate": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FirstBreachDate"
+        },
+        "latestAddedDate": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LatestAddedDate"
+        },
+        "sources": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Sources"
+        },
+        "surfaces": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Surfaces"
+        }
+      }
+    },
     "LeakEvent": {
       "apiName": "LeakEvent",
       "displayName": "Leak Event",
@@ -587,6 +779,12 @@
       "status": "ACTIVE",
       "visibility": "NORMAL",
       "properties": {
+        "actorId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorId"
+        },
         "addedDate": {
           "dataType": {
             "type": "string"
@@ -634,6 +832,12 @@
             "type": "string"
           },
           "displayName": "Domain"
+        },
+        "domainId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DomainId"
         },
         "emailLeaked": {
           "dataType": {
@@ -1106,6 +1310,39 @@
       "foreignKeyProperty": "danmenId"
     },
     {
+      "apiName": "leakEventIchiran",
+      "displayName": "LeakEventIchiran",
+      "linkTypeId": "actor-leak-event",
+      "sourceType": "LeakActor",
+      "targetType": "LeakEvent",
+      "cardinality": "MANY",
+      "sourceKey": "actorId",
+      "targetKey": "actorId",
+      "foreignKeyProperty": "actorId"
+    },
+    {
+      "apiName": "leakEventIchiran",
+      "displayName": "LeakEventIchiran",
+      "linkTypeId": "domain-leak-event",
+      "sourceType": "LeakDomain",
+      "targetType": "LeakEvent",
+      "cardinality": "MANY",
+      "sourceKey": "domainId",
+      "targetKey": "domainId",
+      "foreignKeyProperty": "domainId"
+    },
+    {
+      "apiName": "actor",
+      "displayName": "Actor",
+      "linkTypeId": "actor-leak-event",
+      "sourceType": "LeakEvent",
+      "targetType": "LeakActor",
+      "cardinality": "ONE",
+      "sourceKey": "actorId",
+      "targetKey": "actorId",
+      "foreignKeyProperty": "actorId"
+    },
+    {
       "apiName": "danmen",
       "displayName": "Danmen",
       "linkTypeId": "danmen-leak-event",
@@ -1115,6 +1352,17 @@
       "sourceKey": "danmenId",
       "targetKey": "danmenId",
       "foreignKeyProperty": "danmenId"
+    },
+    {
+      "apiName": "domain",
+      "displayName": "Domain",
+      "linkTypeId": "domain-leak-event",
+      "sourceType": "LeakEvent",
+      "targetType": "LeakDomain",
+      "cardinality": "ONE",
+      "sourceKey": "domainId",
+      "targetKey": "domainId",
+      "foreignKeyProperty": "domainId"
     },
     {
       "apiName": "hoshin",
@@ -2350,6 +2598,125 @@
       ],
       "criteria": []
     },
+    "toroku-leak-actor": {
+      "apiName": "toroku-leak-actor",
+      "displayName": "Toroku Leak Actor",
+      "description": "Register an attribution-derived leak actor rollup.",
+      "parameterOrdering": [
+        "kind",
+        "actorId",
+        "displayName",
+        "primarySource",
+        "eventCount",
+        "darkEventCount",
+        "firstSeenAt",
+        "lastSeenAt"
+      ],
+      "parameters": {
+        "actorId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ActorId"
+        },
+        "darkEventCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "DarkEventCount"
+        },
+        "displayName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DisplayName"
+        },
+        "eventCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "EventCount"
+        },
+        "firstSeenAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FirstSeenAt"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "ransomware-group",
+            "attributed-actor",
+            "unknown"
+          ],
+          "displayName": "Kind"
+        },
+        "lastSeenAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LastSeenAt"
+        },
+        "primarySource": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PrimarySource"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "LeakActor",
+          "propertyValues": {
+            "actorId": {
+              "type": "parameterId",
+              "parameterId": "actorId"
+            },
+            "displayName": {
+              "type": "parameterId",
+              "parameterId": "displayName"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "primarySource": {
+              "type": "parameterId",
+              "parameterId": "primarySource"
+            },
+            "eventCount": {
+              "type": "parameterId",
+              "parameterId": "eventCount"
+            },
+            "darkEventCount": {
+              "type": "parameterId",
+              "parameterId": "darkEventCount"
+            },
+            "firstSeenAt": {
+              "type": "parameterId",
+              "parameterId": "firstSeenAt"
+            },
+            "lastSeenAt": {
+              "type": "parameterId",
+              "parameterId": "lastSeenAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
     "toroku-leak-alert": {
       "apiName": "toroku-leak-alert",
       "displayName": "Toroku Leak Alert",
@@ -2464,6 +2831,265 @@
       ],
       "criteria": []
     },
+    "toroku-leak-analysis": {
+      "apiName": "toroku-leak-analysis",
+      "displayName": "Toroku Leak Analysis",
+      "description": "Record a Murakumo ontology analysis claim for one decompressed member.",
+      "parameterOrdering": [
+        "severity",
+        "analysisId",
+        "path",
+        "kind",
+        "summary",
+        "actorHints",
+        "domains",
+        "hasEmails",
+        "hasPasswords",
+        "model",
+        "promptSha256"
+      ],
+      "parameters": {
+        "actorHints": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ActorHints"
+        },
+        "analysisId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AnalysisId"
+        },
+        "domains": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Domains"
+        },
+        "hasEmails": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasEmails"
+        },
+        "hasPasswords": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HasPasswords"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Kind"
+        },
+        "model": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Model"
+        },
+        "path": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Path"
+        },
+        "promptSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PromptSha256"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "critical",
+            "high",
+            "medium",
+            "low",
+            "unknown"
+          ],
+          "displayName": "Severity"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Summary"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "LeakAnalysis",
+          "propertyValues": {
+            "analysisId": {
+              "type": "parameterId",
+              "parameterId": "analysisId"
+            },
+            "path": {
+              "type": "parameterId",
+              "parameterId": "path"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "actorHints": {
+              "type": "parameterId",
+              "parameterId": "actorHints"
+            },
+            "domains": {
+              "type": "parameterId",
+              "parameterId": "domains"
+            },
+            "hasEmails": {
+              "type": "parameterId",
+              "parameterId": "hasEmails"
+            },
+            "hasPasswords": {
+              "type": "parameterId",
+              "parameterId": "hasPasswords"
+            },
+            "severity": {
+              "type": "parameterId",
+              "parameterId": "severity"
+            },
+            "model": {
+              "type": "parameterId",
+              "parameterId": "model"
+            },
+            "promptSha256": {
+              "type": "parameterId",
+              "parameterId": "promptSha256"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "toroku-leak-domain": {
+      "apiName": "toroku-leak-domain",
+      "displayName": "Toroku Leak Domain",
+      "description": "Register an affected-domain rollup across leak sources.",
+      "parameterOrdering": [
+        "domainId",
+        "domain",
+        "eventCount",
+        "sources",
+        "surfaces",
+        "firstBreachDate",
+        "latestAddedDate"
+      ],
+      "parameters": {
+        "domain": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Domain"
+        },
+        "domainId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DomainId"
+        },
+        "eventCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "EventCount"
+        },
+        "firstBreachDate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FirstBreachDate"
+        },
+        "latestAddedDate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LatestAddedDate"
+        },
+        "sources": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Sources"
+        },
+        "surfaces": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Surfaces"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "LeakDomain",
+          "propertyValues": {
+            "domainId": {
+              "type": "parameterId",
+              "parameterId": "domainId"
+            },
+            "domain": {
+              "type": "parameterId",
+              "parameterId": "domain"
+            },
+            "eventCount": {
+              "type": "parameterId",
+              "parameterId": "eventCount"
+            },
+            "sources": {
+              "type": "parameterId",
+              "parameterId": "sources"
+            },
+            "surfaces": {
+              "type": "parameterId",
+              "parameterId": "surfaces"
+            },
+            "firstBreachDate": {
+              "type": "parameterId",
+              "parameterId": "firstBreachDate"
+            },
+            "latestAddedDate": {
+              "type": "parameterId",
+              "parameterId": "latestAddedDate"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
     "toroku-leak-event": {
       "apiName": "toroku-leak-event",
       "displayName": "Toroku Leak Event",
@@ -2490,9 +3116,18 @@
         "stealerLog",
         "malware",
         "isClaim",
-        "danmenId"
+        "danmenId",
+        "actorId",
+        "domainId"
       ],
       "parameters": {
+        "actorId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ActorId"
+        },
         "addedDate": {
           "dataType": {
             "type": "string"
@@ -2548,6 +3183,13 @@
           },
           "required": false,
           "displayName": "Domain"
+        },
+        "domainId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DomainId"
         },
         "emailLeaked": {
           "dataType": {
@@ -2759,6 +3401,14 @@
             "danmenId": {
               "type": "parameterId",
               "parameterId": "danmenId"
+            },
+            "actorId": {
+              "type": "parameterId",
+              "parameterId": "actorId"
+            },
+            "domainId": {
+              "type": "parameterId",
+              "parameterId": "domainId"
             }
           }
         }

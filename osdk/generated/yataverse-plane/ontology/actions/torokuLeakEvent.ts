@@ -11,6 +11,13 @@ import { $osdkMetadata } from '../../OntologyMetadata.js';
 export namespace torokuLeakEvent {
   // Represents the definition of the parameters for the action
   export type ParamsDefinition = {
+    actorId: {
+      description: undefined;
+      displayName: 'ActorId';
+      multiplicity: false;
+      nullable: true;
+      type: 'string';
+    };
     addedDate: {
       description: undefined;
       displayName: 'AddedDate';
@@ -63,6 +70,13 @@ export namespace torokuLeakEvent {
     domain: {
       description: undefined;
       displayName: 'Domain';
+      multiplicity: false;
+      nullable: true;
+      type: 'string';
+    };
+    domainId: {
+      description: undefined;
+      displayName: 'DomainId';
       multiplicity: false;
       nullable: true;
       type: 'string';
@@ -171,6 +185,8 @@ export namespace torokuLeakEvent {
    * Register a normalized leak event in the monitoring ledger.
    */
   export interface Params {
+    readonly actorId?: ActionParam.PrimitiveType<'string'> | null;
+
     readonly addedDate?: ActionParam.PrimitiveType<'string'> | null;
 
     readonly attribution?: ActionParam.PrimitiveType<'string'> | null;
@@ -186,6 +202,8 @@ export namespace torokuLeakEvent {
     readonly discovered?: ActionParam.PrimitiveType<'string'> | null;
 
     readonly domain?: ActionParam.PrimitiveType<'string'> | null;
+
+    readonly domainId?: ActionParam.PrimitiveType<'string'> | null;
 
     readonly emailLeaked?: ActionParam.PrimitiveType<'boolean'> | null;
 
@@ -240,6 +258,7 @@ export namespace torokuLeakEvent {
  * can change the behavior of the applied action. If prefills are configured, null prevents them
  * from being applied. If a parameter modifies an object's property, null will clear the data from
  * the object, whereas undefined would not modify that property._
+ * @param {ActionParam.PrimitiveType<"string">} [actorId]
  * @param {ActionParam.PrimitiveType<"string">} [addedDate]
  * @param {ActionParam.PrimitiveType<"string">} [attribution]
  * @param {ActionParam.PrimitiveType<"string">} [breachDate]
@@ -248,6 +267,7 @@ export namespace torokuLeakEvent {
  * @param {ActionParam.PrimitiveType<"string">} [dataClasses]
  * @param {ActionParam.PrimitiveType<"string">} [discovered]
  * @param {ActionParam.PrimitiveType<"string">} [domain]
+ * @param {ActionParam.PrimitiveType<"string">} [domainId]
  * @param {ActionParam.PrimitiveType<"boolean">} [emailLeaked]
  * @param {ActionParam.PrimitiveType<"string">} [eventId]
  * @param {ActionParam.PrimitiveType<"string">} [evidence]
