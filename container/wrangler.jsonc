@@ -3,6 +3,7 @@
   "main": "torrent-peer-worker.mts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
+  "account_id": "4da88288dc30d9ee257f319d3c33ecf0",
   "containers": [
     {
       "class_name": "TorrentPeerContainer",
