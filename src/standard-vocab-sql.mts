@@ -189,14 +189,18 @@ function loadExistingCodebookRows(itonamiRoot: string, schemes: readonly Standar
       add(schemeId, String(t[0]), levelTable[Number(t[2])] ?? 'code', Number(t[3]) >= 0 ? `${schemeId}:${String(tuples[Number(t[3])]?.[0] ?? '')}` : '', s?.officialUrl ?? '', s?.license ?? 'public codebook metadata', s?.requiresOwner ?? false);
     }
   }
-  const ndjsonPath = path.join(itonamiRoot, '.agent-output/standard-vocab-100-entities.ndjson');
-  if (fs.existsSync(ndjsonPath)) {
+  const entityFiles = [
+    process.env.STANDARD_VOCAB_WAVE5_ENTITIES ?? '/Volumes/Extreme SSD/261201-development/.agent-output/wave5-sekai-chishiki-20261215/entities.ndjson',
+    process.env.STANDARD_VOCAB_WAVE67_ENTITIES ?? '/Volumes/Extreme SSD/261201-development/.agent-output/wave67-sekai-chishiki-20261215/entities.ndjson',
+  ];
+  for (const ndjsonPath of entityFiles) {
+    if (!fs.existsSync(ndjsonPath)) continue;
     for (const line of fs.readFileSync(ndjsonPath, 'utf8').split('\n')) {
       if (!line.trim()) continue;
-      const r = JSON.parse(line) as { entityKey?: string; taikeiId?: string; codeToken?: string; sourceCid?: string; metaTag?: string; codeKind?: string };
+      const r = JSON.parse(line) as { taikeiId?: string; codeToken?: string; domainCategory?: string; entityClass?: string; metaTag?: string; targetNodeIds?: string[] };
       const s = schemes.find((x) => x.schemeId === r.taikeiId);
       if (!s || !r.codeToken) continue;
-      add(s.schemeId, r.codeToken, r.codeKind ?? 'code', r.metaTag ?? '', s.officialUrl, s.license, s.requiresOwner);
+      add(s.schemeId, r.codeToken, r.domainCategory ?? r.entityClass ?? 'code', r.metaTag ?? (r.targetNodeIds?.join(',') ?? ''), s.officialUrl, s.license, s.requiresOwner);
     }
   }
   return out;
