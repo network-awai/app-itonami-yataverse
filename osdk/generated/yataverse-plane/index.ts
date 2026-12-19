@@ -6,8 +6,11 @@ export {
   torokuAsshukuHoshin,
   torokuKensakuBun,
   torokuKirokuDanmen,
+  torokuLeakAlert,
+  torokuLeakEvent,
   torokuTenchiSakuinBunkatsu,
   torokuTorrentPeerSync,
+  torokuWatchProbe,
 } from './ontology/actions.js';
 export * as $Actions from './ontology/actions.js';
 export {} from './ontology/agents.js';
@@ -22,8 +25,11 @@ export {
   KensakuBun,
   KirokuDanmen,
   KirokuShomei,
+  LeakAlert,
+  LeakEvent,
   TenchiSakuinBunkatsu,
   TorrentPeerSync,
+  WatchProbe,
 } from './ontology/objects.js';
 export * as $Objects from './ontology/objects.js';
 export {} from './ontology/queries.js';
