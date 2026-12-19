@@ -4,7 +4,7 @@
     "displayName": "Yataverse Plane Ontology",
     "description": "Canonical Yataverse snapshot, receipt, Ontology SQL workbench query, retention policy, and confirmation policy ontology",
     "rid": "ri.ontology.yataverse.ontology.yataverse-plane",
-    "defaultBranchOntologyVersion": "35ee94b7-d1bd-888c-8934-c767792d5c7e"
+    "defaultBranchOntologyVersion": "dcabf413-110f-80ee-9461-8df5b80bf442"
   },
   "objectTypes": {
     "AsshukuHoshin": {
@@ -932,6 +932,137 @@
           "linkTypeRid": "ri.ontology.yataverse.link-type.yataverse-plane.hoshin-sakuin"
         }
       ],
+      "implementsInterfaces": [],
+      "implementsInterfaces2": {},
+      "sharedPropertyTypeMapping": {}
+    },
+    "TorrentPeerSync": {
+      "objectType": {
+        "apiName": "TorrentPeerSync",
+        "displayName": "Torrent Peer Sync",
+        "pluralDisplayName": "Torrent Peer Syncs",
+        "description": "Cloudflare Container webseed torrent sync record: infohash, manifest CID and pin target, with no plaintext or key material.",
+        "status": "ACTIVE",
+        "primaryKey": "syncId",
+        "titleProperty": "infoHash",
+        "properties": {
+          "blockCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TorrentPeerSync.property.blockCount",
+            "displayName": "BlockCount"
+          },
+          "chunkBytes": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TorrentPeerSync.property.chunkBytes",
+            "displayName": "ChunkBytes"
+          },
+          "executorKind": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TorrentPeerSync.property.executorKind",
+            "displayName": "ExecutorKind"
+          },
+          "homeIpExposedToOrigin": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TorrentPeerSync.property.homeIpExposedToOrigin",
+            "displayName": "HomeIpExposedToOrigin"
+          },
+          "infoHash": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TorrentPeerSync.property.infoHash",
+            "displayName": "InfoHash"
+          },
+          "jikkoJikoku": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TorrentPeerSync.property.jikkoJikoku",
+            "displayName": "JikkoJikoku"
+          },
+          "localPayloadTransit": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TorrentPeerSync.property.localPayloadTransit",
+            "displayName": "LocalPayloadTransit"
+          },
+          "magnet": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TorrentPeerSync.property.magnet",
+            "displayName": "Magnet"
+          },
+          "manifestCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TorrentPeerSync.property.manifestCid",
+            "displayName": "ManifestCid"
+          },
+          "pinTarget": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TorrentPeerSync.property.pinTarget",
+            "displayName": "PinTarget"
+          },
+          "r2Used": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TorrentPeerSync.property.r2Used",
+            "displayName": "R2Used"
+          },
+          "selectedFiles": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TorrentPeerSync.property.selectedFiles",
+            "displayName": "SelectedFiles"
+          },
+          "syncId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TorrentPeerSync.property.syncId",
+            "displayName": "SyncId"
+          },
+          "syncStatus": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TorrentPeerSync.property.syncStatus",
+            "displayName": "SyncStatus"
+          },
+          "totalBytes": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TorrentPeerSync.property.totalBytes",
+            "displayName": "TotalBytes"
+          }
+        },
+        "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TorrentPeerSync",
+        "icon": {
+          "type": "blueprint",
+          "name": "cube",
+          "color": "#2D72D2"
+        },
+        "aliases": [],
+        "datasources": [],
+        "visibility": "NORMAL"
+      },
+      "linkTypes": [],
       "implementsInterfaces": [],
       "implementsInterfaces2": {},
       "sharedPropertyTypeMapping": {}
@@ -2047,6 +2178,199 @@
         {
           "type": "createObject",
           "objectTypeApiName": "TenchiSakuinBunkatsu"
+        }
+      ]
+    },
+    "toroku-torrent-peer-sync": {
+      "apiName": "toroku-torrent-peer-sync",
+      "displayName": "Toroku Torrent Peer Sync",
+      "description": "Record a Container webseed sync and its B2 pin result without plaintext or secret material.",
+      "status": "ACTIVE",
+      "parameters": {
+        "blockCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "BlockCount",
+          "typeClasses": []
+        },
+        "chunkBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ChunkBytes",
+          "typeClasses": []
+        },
+        "executorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ExecutorKind",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "cloudflare-container",
+                    "value": "cloudflare-container"
+                  },
+                  {
+                    "displayName": "resident-peer",
+                    "value": "resident-peer"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "homeIpExposedToOrigin": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HomeIpExposedToOrigin",
+          "typeClasses": []
+        },
+        "infoHash": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InfoHash",
+          "typeClasses": []
+        },
+        "jikkoJikoku": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "JikkoJikoku",
+          "typeClasses": []
+        },
+        "localPayloadTransit": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "LocalPayloadTransit",
+          "typeClasses": []
+        },
+        "magnet": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Magnet",
+          "typeClasses": []
+        },
+        "manifestCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ManifestCid",
+          "typeClasses": []
+        },
+        "pinTarget": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "PinTarget",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "b2",
+                    "value": "b2"
+                  },
+                  {
+                    "displayName": "yataverse",
+                    "value": "yataverse"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "r2Used": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "R2Used",
+          "typeClasses": []
+        },
+        "selectedFiles": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SelectedFiles",
+          "typeClasses": []
+        },
+        "syncId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SyncId",
+          "typeClasses": []
+        },
+        "syncStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "SyncStatus",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "verified",
+                    "value": "verified"
+                  },
+                  {
+                    "displayName": "failed",
+                    "value": "failed"
+                  },
+                  {
+                    "displayName": "rejected",
+                    "value": "rejected"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "totalBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "TotalBytes",
+          "typeClasses": []
+        }
+      },
+      "rid": "ri.actions.yataverse.action-type.yataverse-plane.toroku-torrent-peer-sync",
+      "operations": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "TorrentPeerSync"
         }
       ]
     }
@@ -3602,6 +3926,270 @@
             "torokuJikoku": {
               "type": "parameterId",
               "parameterId": "torokuJikoku"
+            }
+          },
+          "structPropertyArguments": {}
+        }
+      ]
+    },
+    "toroku-torrent-peer-sync": {
+      "actionType": {
+        "apiName": "toroku-torrent-peer-sync",
+        "displayName": "Toroku Torrent Peer Sync",
+        "description": "Record a Container webseed sync and its B2 pin result without plaintext or secret material.",
+        "status": "ACTIVE",
+        "parameters": {
+          "blockCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "BlockCount",
+            "typeClasses": []
+          },
+          "chunkBytes": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "ChunkBytes",
+            "typeClasses": []
+          },
+          "executorKind": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "ExecutorKind",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "cloudflare-container",
+                      "value": "cloudflare-container"
+                    },
+                    {
+                      "displayName": "resident-peer",
+                      "value": "resident-peer"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "homeIpExposedToOrigin": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": false,
+            "displayName": "HomeIpExposedToOrigin",
+            "typeClasses": []
+          },
+          "infoHash": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "InfoHash",
+            "typeClasses": []
+          },
+          "jikkoJikoku": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "required": false,
+            "displayName": "JikkoJikoku",
+            "typeClasses": []
+          },
+          "localPayloadTransit": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": false,
+            "displayName": "LocalPayloadTransit",
+            "typeClasses": []
+          },
+          "magnet": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Magnet",
+            "typeClasses": []
+          },
+          "manifestCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "ManifestCid",
+            "typeClasses": []
+          },
+          "pinTarget": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "PinTarget",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "b2",
+                      "value": "b2"
+                    },
+                    {
+                      "displayName": "yataverse",
+                      "value": "yataverse"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "r2Used": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": false,
+            "displayName": "R2Used",
+            "typeClasses": []
+          },
+          "selectedFiles": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "SelectedFiles",
+            "typeClasses": []
+          },
+          "syncId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "SyncId",
+            "typeClasses": []
+          },
+          "syncStatus": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "SyncStatus",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "verified",
+                      "value": "verified"
+                    },
+                    {
+                      "displayName": "failed",
+                      "value": "failed"
+                    },
+                    {
+                      "displayName": "rejected",
+                      "value": "rejected"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "totalBytes": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "TotalBytes",
+            "typeClasses": []
+          }
+        },
+        "rid": "ri.actions.yataverse.action-type.yataverse-plane.toroku-torrent-peer-sync",
+        "operations": [
+          {
+            "type": "createObject",
+            "objectTypeApiName": "TorrentPeerSync"
+          }
+        ]
+      },
+      "fullLogicRules": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "TorrentPeerSync",
+          "propertyArguments": {
+            "syncId": {
+              "type": "parameterId",
+              "parameterId": "syncId"
+            },
+            "infoHash": {
+              "type": "parameterId",
+              "parameterId": "infoHash"
+            },
+            "magnet": {
+              "type": "parameterId",
+              "parameterId": "magnet"
+            },
+            "manifestCid": {
+              "type": "parameterId",
+              "parameterId": "manifestCid"
+            },
+            "selectedFiles": {
+              "type": "parameterId",
+              "parameterId": "selectedFiles"
+            },
+            "chunkBytes": {
+              "type": "parameterId",
+              "parameterId": "chunkBytes"
+            },
+            "blockCount": {
+              "type": "parameterId",
+              "parameterId": "blockCount"
+            },
+            "totalBytes": {
+              "type": "parameterId",
+              "parameterId": "totalBytes"
+            },
+            "executorKind": {
+              "type": "parameterId",
+              "parameterId": "executorKind"
+            },
+            "pinTarget": {
+              "type": "parameterId",
+              "parameterId": "pinTarget"
+            },
+            "localPayloadTransit": {
+              "type": "parameterId",
+              "parameterId": "localPayloadTransit"
+            },
+            "homeIpExposedToOrigin": {
+              "type": "parameterId",
+              "parameterId": "homeIpExposedToOrigin"
+            },
+            "r2Used": {
+              "type": "parameterId",
+              "parameterId": "r2Used"
+            },
+            "syncStatus": {
+              "type": "parameterId",
+              "parameterId": "syncStatus"
+            },
+            "jikkoJikoku": {
+              "type": "parameterId",
+              "parameterId": "jikkoJikoku"
             }
           },
           "structPropertyArguments": {}

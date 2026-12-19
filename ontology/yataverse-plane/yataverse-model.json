@@ -7,9 +7,9 @@
   "source": {
     "label": "ontology/yataverse-plane",
     "path": "ontology/yataverse-plane/ontology.mts",
-    "sha256": "1517a0d1be094f06e6ddc2d85f9ef13824b2541c3e85dc022b799cd5eeb887c4",
+    "sha256": "e33b0b76642ab4e026b6766ce24f7fa74cb416bde3140439517e01e447bb8680",
     "makerVersion": "0.94.0",
-    "irSha256": "dce28e510c71e74fd8ba6880a1364f7d4c7eca5fdf2326558634937cc0072f63",
+    "irSha256": "ac6a7abd2244fd1e2372fc549ea9d60214acfe90aeb05601027473021c72445a",
     "matchesFolderIr": true
   },
   "objectTypes": {
@@ -604,6 +604,108 @@
             "type": "timestamp"
           },
           "displayName": "TorokuJikoku"
+        }
+      }
+    },
+    "TorrentPeerSync": {
+      "apiName": "TorrentPeerSync",
+      "displayName": "Torrent Peer Sync",
+      "pluralDisplayName": "Torrent Peer Syncs",
+      "description": "Cloudflare Container webseed torrent sync record: infohash, manifest CID and pin target, with no plaintext or key material.",
+      "primaryKey": "syncId",
+      "titleProperty": "infoHash",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "blockCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "BlockCount"
+        },
+        "chunkBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ChunkBytes"
+        },
+        "executorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ExecutorKind"
+        },
+        "homeIpExposedToOrigin": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "HomeIpExposedToOrigin"
+        },
+        "infoHash": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InfoHash"
+        },
+        "jikkoJikoku": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "JikkoJikoku"
+        },
+        "localPayloadTransit": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "LocalPayloadTransit"
+        },
+        "magnet": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Magnet"
+        },
+        "manifestCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ManifestCid"
+        },
+        "pinTarget": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PinTarget"
+        },
+        "r2Used": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "R2Used"
+        },
+        "selectedFiles": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SelectedFiles"
+        },
+        "syncId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SyncId"
+        },
+        "syncStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SyncStatus"
+        },
+        "totalBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "TotalBytes"
         }
       }
     }
@@ -2147,6 +2249,217 @@
             "torokuJikoku": {
               "type": "parameterId",
               "parameterId": "torokuJikoku"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "toroku-torrent-peer-sync": {
+      "apiName": "toroku-torrent-peer-sync",
+      "displayName": "Toroku Torrent Peer Sync",
+      "description": "Record a Container webseed sync and its B2 pin result without plaintext or secret material.",
+      "parameterOrdering": [
+        "executorKind",
+        "pinTarget",
+        "syncStatus",
+        "syncId",
+        "infoHash",
+        "magnet",
+        "manifestCid",
+        "selectedFiles",
+        "chunkBytes",
+        "blockCount",
+        "totalBytes",
+        "localPayloadTransit",
+        "homeIpExposedToOrigin",
+        "r2Used",
+        "jikkoJikoku"
+      ],
+      "parameters": {
+        "blockCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "BlockCount"
+        },
+        "chunkBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ChunkBytes"
+        },
+        "executorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "cloudflare-container",
+            "resident-peer"
+          ],
+          "displayName": "ExecutorKind"
+        },
+        "homeIpExposedToOrigin": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "HomeIpExposedToOrigin"
+        },
+        "infoHash": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InfoHash"
+        },
+        "jikkoJikoku": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "JikkoJikoku"
+        },
+        "localPayloadTransit": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "LocalPayloadTransit"
+        },
+        "magnet": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Magnet"
+        },
+        "manifestCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ManifestCid"
+        },
+        "pinTarget": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "b2",
+            "yataverse"
+          ],
+          "displayName": "PinTarget"
+        },
+        "r2Used": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "R2Used"
+        },
+        "selectedFiles": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SelectedFiles"
+        },
+        "syncId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SyncId"
+        },
+        "syncStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "verified",
+            "failed",
+            "rejected"
+          ],
+          "displayName": "SyncStatus"
+        },
+        "totalBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "TotalBytes"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "TorrentPeerSync",
+          "propertyValues": {
+            "syncId": {
+              "type": "parameterId",
+              "parameterId": "syncId"
+            },
+            "infoHash": {
+              "type": "parameterId",
+              "parameterId": "infoHash"
+            },
+            "magnet": {
+              "type": "parameterId",
+              "parameterId": "magnet"
+            },
+            "manifestCid": {
+              "type": "parameterId",
+              "parameterId": "manifestCid"
+            },
+            "selectedFiles": {
+              "type": "parameterId",
+              "parameterId": "selectedFiles"
+            },
+            "chunkBytes": {
+              "type": "parameterId",
+              "parameterId": "chunkBytes"
+            },
+            "blockCount": {
+              "type": "parameterId",
+              "parameterId": "blockCount"
+            },
+            "totalBytes": {
+              "type": "parameterId",
+              "parameterId": "totalBytes"
+            },
+            "executorKind": {
+              "type": "parameterId",
+              "parameterId": "executorKind"
+            },
+            "pinTarget": {
+              "type": "parameterId",
+              "parameterId": "pinTarget"
+            },
+            "localPayloadTransit": {
+              "type": "parameterId",
+              "parameterId": "localPayloadTransit"
+            },
+            "homeIpExposedToOrigin": {
+              "type": "parameterId",
+              "parameterId": "homeIpExposedToOrigin"
+            },
+            "r2Used": {
+              "type": "parameterId",
+              "parameterId": "r2Used"
+            },
+            "syncStatus": {
+              "type": "parameterId",
+              "parameterId": "syncStatus"
+            },
+            "jikkoJikoku": {
+              "type": "parameterId",
+              "parameterId": "jikkoJikoku"
             }
           }
         }

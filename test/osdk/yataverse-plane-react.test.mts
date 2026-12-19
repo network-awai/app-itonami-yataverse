@@ -125,6 +125,7 @@ test('yataverse-plane compiled model, folder IR, and generated TypeScript SDK ma
       'KirokuDanmen',
       'KirokuShomei',
       'TenchiSakuinBunkatsu',
+      'TorrentPeerSync',
     ],
   );
   assert.equal(model.links.length, 14);
@@ -139,6 +140,7 @@ test('yataverse-plane compiled model, folder IR, and generated TypeScript SDK ma
       'toroku-kensaku-bun',
       'toroku-kiroku-danmen',
       'toroku-tenchi-sakuin-bunkatsu',
+      'toroku-torrent-peer-sync',
     ],
   );
 
@@ -148,6 +150,9 @@ test('yataverse-plane compiled model, folder IR, and generated TypeScript SDK ma
   assert.equal(sdkMod.KensakuBun.apiName, 'KensakuBun');
   assert.equal(sdkMod.HozenKisei.apiName, 'HozenKisei');
   assert.equal(sdkMod.KakuninHoshin.apiName, 'KakuninHoshin');
+  assert.equal(sdkMod.TorrentPeerSync.apiName, 'TorrentPeerSync');
+  assert.equal(sdkMod.torokuTorrentPeerSync.apiName, 'torokuTorrentPeerSync');
+  assert.equal(sdkMod.torokuTorrentPeerSync.unsanitizedApiName, 'toroku-torrent-peer-sync');
   assert.equal(sdkMod.torokuKensakuBun.apiName, 'torokuKensakuBun');
   assert.equal(sdkMod.torokuKensakuBun.unsanitizedApiName, 'toroku-kensaku-bun');
   assert.equal(sdkMod.torokuKirokuDanmen.apiName, 'torokuKirokuDanmen');

@@ -6,3 +6,4 @@ export { torokuAsshukuHoshin } from './actions/torokuAsshukuHoshin.js';
 export { torokuKensakuBun } from './actions/torokuKensakuBun.js';
 export { torokuKirokuDanmen } from './actions/torokuKirokuDanmen.js';
 export { torokuTenchiSakuinBunkatsu } from './actions/torokuTenchiSakuinBunkatsu.js';
+export { torokuTorrentPeerSync } from './actions/torokuTorrentPeerSync.js';

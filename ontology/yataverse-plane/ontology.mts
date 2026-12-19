@@ -395,6 +395,60 @@ export const jikkoAsshukuPack = defineCreateObjectAction({
   },
 });
 
+// Torrent peer sync (Cloudflare Container, webseed only): a torrent is
+// fetched by the Container from BEP19 webseeds, sealed to the owner Mac
+// public key, streamed back as ciphertext, and pinned directly to B2.
+// The torrent payload never transits a local host. The Mac keeps only the
+// recipient private key and the B2 write credential for the pin step.
+
+export const torrentPeerSync = defineObject({
+  apiName: "TorrentPeerSync",
+  displayName: "Torrent Peer Sync",
+  pluralDisplayName: "Torrent Peer Syncs",
+  description: "Cloudflare Container webseed torrent sync record: infohash, manifest CID and pin target, with no plaintext or key material.",
+  primaryKeyPropertyApiName: "syncId",
+  titlePropertyApiName: "infoHash",
+  properties: {
+    syncId: str(),
+    infoHash: str(),
+    magnet: str(),
+    manifestCid: str(),
+    selectedFiles: str(),
+    chunkBytes: int(),
+    blockCount: int(),
+    totalBytes: int(),
+    executorKind: str(),
+    pinTarget: str(),
+    localPayloadTransit: bool(),
+    homeIpExposedToOrigin: bool(),
+    r2Used: bool(),
+    syncStatus: str(),
+    jikkoJikoku: ts(),
+  },
+});
+
+export const torokuTorrentPeerSync = defineCreateObjectAction({
+  objectType: torrentPeerSync,
+  apiName: "toroku-torrent-peer-sync",
+  displayName: "Toroku Torrent Peer Sync",
+  description: "Record a Container webseed sync and its B2 pin result without plaintext or secret material.",
+  primaryKeyOption: "userInput",
+  parameterConfiguration: {
+    executorKind: {
+      required: true,
+      allowedValues: oneOf("cloudflare-container", "resident-peer"),
+    },
+    pinTarget: {
+      required: true,
+      allowedValues: oneOf("b2", "yataverse"),
+    },
+    syncStatus: {
+      required: true,
+      allowedValues: oneOf("verified", "failed", "rejected"),
+    },
+  },
+});
+
 export const torokuTenchiSakuinBunkatsu = defineCreateObjectAction({
   objectType: tenchiSakuinBunkatsu,
   apiName: "toroku-tenchi-sakuin-bunkatsu",

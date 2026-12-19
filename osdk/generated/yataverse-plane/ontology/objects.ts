@@ -6,3 +6,4 @@ export { KensakuBun } from './objects/KensakuBun.js';
 export { KirokuDanmen } from './objects/KirokuDanmen.js';
 export { KirokuShomei } from './objects/KirokuShomei.js';
 export { TenchiSakuinBunkatsu } from './objects/TenchiSakuinBunkatsu.js';
+export { TorrentPeerSync } from './objects/TorrentPeerSync.js';
