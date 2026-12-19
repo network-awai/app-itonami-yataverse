@@ -124,11 +124,14 @@ test('yataverse-plane compiled model, folder IR, and generated TypeScript SDK ma
       'KensakuBun',
       'KirokuDanmen',
       'KirokuShomei',
+      'LeakAlert',
+      'LeakEvent',
       'TenchiSakuinBunkatsu',
       'TorrentPeerSync',
+      'WatchProbe',
     ],
   );
-  assert.equal(model.links.length, 14);
+  assert.equal(model.links.length, 16);
   assert.deepEqual(
     Object.keys(model.actionTypes).sort(),
     [
@@ -139,8 +142,11 @@ test('yataverse-plane compiled model, folder IR, and generated TypeScript SDK ma
       'toroku-asshuku-hoshin',
       'toroku-kensaku-bun',
       'toroku-kiroku-danmen',
+      'toroku-leak-alert',
+      'toroku-leak-event',
       'toroku-tenchi-sakuin-bunkatsu',
       'toroku-torrent-peer-sync',
+      'toroku-watch-probe',
     ],
   );
 
@@ -151,6 +157,12 @@ test('yataverse-plane compiled model, folder IR, and generated TypeScript SDK ma
   assert.equal(sdkMod.HozenKisei.apiName, 'HozenKisei');
   assert.equal(sdkMod.KakuninHoshin.apiName, 'KakuninHoshin');
   assert.equal(sdkMod.TorrentPeerSync.apiName, 'TorrentPeerSync');
+  assert.equal(sdkMod.LeakEvent.apiName, 'LeakEvent');
+  assert.equal(sdkMod.WatchProbe.apiName, 'WatchProbe');
+  assert.equal(sdkMod.LeakAlert.apiName, 'LeakAlert');
+  assert.equal(sdkMod.torokuLeakEvent.unsanitizedApiName, 'toroku-leak-event');
+  assert.equal(sdkMod.torokuWatchProbe.unsanitizedApiName, 'toroku-watch-probe');
+  assert.equal(sdkMod.torokuLeakAlert.unsanitizedApiName, 'toroku-leak-alert');
   assert.equal(sdkMod.torokuTorrentPeerSync.apiName, 'torokuTorrentPeerSync');
   assert.equal(sdkMod.torokuTorrentPeerSync.unsanitizedApiName, 'toroku-torrent-peer-sync');
   assert.equal(sdkMod.torokuKensakuBun.apiName, 'torokuKensakuBun');
@@ -514,7 +526,7 @@ test('YataverseWorkbenchApp renders live @osdk/react-components, all 6 hooks, Co
     await act(async () => {
       metaTabBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
-    await until(() => /10 properties, 4 links/.test(container.textContent ?? ''), 'useOsdkMetadata properties & links', 8000);
+    await until(() => /10 properties, 5 links/.test(container.textContent ?? ''), 'useOsdkMetadata properties & links', 8000);
     await until(() => !/Loading\.\.\./.test(container.textContent ?? ''), 'all metadata fetches settled', 8000);
   } finally {
     await act(async () => {

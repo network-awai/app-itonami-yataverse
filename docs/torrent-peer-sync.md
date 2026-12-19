@@ -97,7 +97,7 @@ Boundaries, stated plainly:
 - Plaintext exists only in Container process memory while pieces are verified and sealed. It is never written to the ephemeral disk, never returned, and never logged. Container disk is lost on sleep or restart, so no durable plaintext is kept there by design.
 - This is webseed only. Torrents without a `url-list` are rejected with `torrent-webseed-required`. Magnet-only torrents also need a `.torrent` file, because BEP9 metadata exchange is not implemented. A full swarm peer inside a Container is not a supported shape, since inbound peer connections, UDP tracker/DHT traffic, and long-lived listening do not fit the Container model.
 - The control endpoint and any Mac-side B2 writes still come from the Mac, so Cloudflare and B2 see the Mac IP for those HTTPS calls. What is hidden is the torrent/webseed side. yataverse.com itself stores and serves ciphertext blocks in B2 and never runs BitTorrent.
-- Selected files are assembled in memory in this stage, so keep selections small. The `basic` instance (1/4 vCPU, 1 GiB RAM, 4 GB disk) sleeps after 10 minutes of inactivity and is capped at one instance in `container/wrangler.jsonc`.
+- Pieces are sealed streaming-style in this stage: each verified piece is folded into per-file chunk windows and sealed as soon as a chunk fills, so plaintext is held only for the current window. The `basic` instance (1/4 vCPU, 1 GiB RAM, 4 GB disk) sleeps after 10 minutes of inactivity and is capped at one instance in `container/wrangler.jsonc`.
 
 The Container Worker is separate from `yataverse-bytes` (yataverse.com), which stays Durable-Object-free per ADR-0031. Only this new Worker owns the Container Durable Object.
 
@@ -152,3 +152,16 @@ node --test test/torrent-peer-sync.test.mts test/fleet-storage.test.mts test/lan
 ```
 
 The torrent peer test proves that plaintext is absent from pinned ciphertext, that LAN replication receipts verify, and that the owner key is required to read a sealed file back.
+
+## Leak monitoring (Ontology SQL)
+
+`leak-collect` pulls public breach metadata (HIBP, XposedOrNot, ransomware.live, darkfield), normalizes every source into one event shape, optionally probes a watchlist, derives alerts, and can materialize the result as an Ontology snapshot pinned directly to B2.
+
+```sh
+node scripts/torrent-peer-sync.mts leak-collect --out-dir .agent-output/leak-monitor --snapshot
+node scripts/torrent-peer-sync.mts leak-collect --out-dir .agent-output/leak-monitor --pin-snapshot-b2 --watchlist ~/.hermes/leak-watch/watchlist.txt
+```
+
+Ontology objects: `LeakEvent`, `WatchProbe`, `LeakAlert` with create actions `toroku-leak-event`, `toroku-watch-probe`, `toroku-leak-alert`. Probe rows are keyed by `sha256(email)[:16]` only. Without `HIBP_API_KEY` the probe records `unknown`, never a fabricated clean result. Criminal counts stay claims (`isClaim`).
+
+Recorded run (2026-12-19): total 1973 events, dark-surfacing 230, email-bearing 1865. Snapshot basis CID `bafyreidbx26l5x4tbuhb3av5bt7jdjz34frozl6m3g4iy3lauj2fdgxu7a` pinned to `yataverse-blocks` prefix `ipld/` (5 objects, read-back verified by the pin path). Watchlist probes were empty in this run because no watchlist file or HIBP key is configured on this host.

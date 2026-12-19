@@ -5,5 +5,8 @@ export { KakuninHoshin } from './objects/KakuninHoshin.js';
 export { KensakuBun } from './objects/KensakuBun.js';
 export { KirokuDanmen } from './objects/KirokuDanmen.js';
 export { KirokuShomei } from './objects/KirokuShomei.js';
+export { LeakAlert } from './objects/LeakAlert.js';
+export { LeakEvent } from './objects/LeakEvent.js';
 export { TenchiSakuinBunkatsu } from './objects/TenchiSakuinBunkatsu.js';
 export { TorrentPeerSync } from './objects/TorrentPeerSync.js';
+export { WatchProbe } from './objects/WatchProbe.js';

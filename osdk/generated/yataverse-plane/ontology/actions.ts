@@ -5,5 +5,8 @@ export { koushinHozenKisei } from './actions/koushinHozenKisei.js';
 export { torokuAsshukuHoshin } from './actions/torokuAsshukuHoshin.js';
 export { torokuKensakuBun } from './actions/torokuKensakuBun.js';
 export { torokuKirokuDanmen } from './actions/torokuKirokuDanmen.js';
+export { torokuLeakAlert } from './actions/torokuLeakAlert.js';
+export { torokuLeakEvent } from './actions/torokuLeakEvent.js';
 export { torokuTenchiSakuinBunkatsu } from './actions/torokuTenchiSakuinBunkatsu.js';
 export { torokuTorrentPeerSync } from './actions/torokuTorrentPeerSync.js';
+export { torokuWatchProbe } from './actions/torokuWatchProbe.js';

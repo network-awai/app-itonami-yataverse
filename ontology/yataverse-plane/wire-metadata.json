@@ -4,7 +4,7 @@
     "displayName": "Yataverse Plane Ontology",
     "description": "Canonical Yataverse snapshot, receipt, Ontology SQL workbench query, retention policy, and confirmation policy ontology",
     "rid": "ri.ontology.yataverse.ontology.yataverse-plane",
-    "defaultBranchOntologyVersion": "dcabf413-110f-80ee-9461-8df5b80bf442"
+    "defaultBranchOntologyVersion": "a18dafaa-032b-8529-af72-f0582c9ec82f"
   },
   "objectTypes": {
     "AsshukuHoshin": {
@@ -717,6 +717,15 @@
         },
         {
           "forward": true,
+          "apiName": "leakEventIchiran",
+          "displayName": "LeakEventIchiran",
+          "status": "ACTIVE",
+          "objectTypeApiName": "LeakEvent",
+          "cardinality": "MANY",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.yataverse-plane.danmen-leak-event"
+        },
+        {
+          "forward": true,
           "apiName": "shomeiIchiran",
           "displayName": "ShomeiIchiran",
           "status": "ACTIVE",
@@ -809,6 +818,272 @@
           "cardinality": "ONE",
           "foreignKeyPropertyApiName": "danmenId",
           "linkTypeRid": "ri.ontology.yataverse.link-type.yataverse-plane.danmen-shomei"
+        }
+      ],
+      "implementsInterfaces": [],
+      "implementsInterfaces2": {},
+      "sharedPropertyTypeMapping": {}
+    },
+    "LeakAlert": {
+      "objectType": {
+        "apiName": "LeakAlert",
+        "displayName": "Leak Alert",
+        "pluralDisplayName": "Leak Alerts",
+        "description": "Derived response alert joining a watchlist hit to its leak event, with severity and next action. No raw address is stored.",
+        "status": "ACTIVE",
+        "primaryKey": "alertId",
+        "titleProperty": "alertId",
+        "properties": {
+          "actionKind": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakAlert.property.actionKind",
+            "displayName": "ActionKind"
+          },
+          "alertId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakAlert.property.alertId",
+            "displayName": "AlertId"
+          },
+          "createdAt": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakAlert.property.createdAt",
+            "displayName": "CreatedAt"
+          },
+          "eventId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakAlert.property.eventId",
+            "displayName": "EventId"
+          },
+          "reason": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakAlert.property.reason",
+            "displayName": "Reason"
+          },
+          "severity": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakAlert.property.severity",
+            "displayName": "Severity"
+          },
+          "sha16": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakAlert.property.sha16",
+            "displayName": "Sha16"
+          }
+        },
+        "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakAlert",
+        "icon": {
+          "type": "blueprint",
+          "name": "cube",
+          "color": "#2D72D2"
+        },
+        "aliases": [],
+        "datasources": [],
+        "visibility": "NORMAL"
+      },
+      "linkTypes": [],
+      "implementsInterfaces": [],
+      "implementsInterfaces2": {},
+      "sharedPropertyTypeMapping": {}
+    },
+    "LeakEvent": {
+      "objectType": {
+        "apiName": "LeakEvent",
+        "displayName": "Leak Event",
+        "pluralDisplayName": "Leak Events",
+        "description": "Normalized breach or darkweb leak event from HIBP, XposedOrNot, ransomware.live or darkfield. Counts from criminal claims stay claims.",
+        "status": "ACTIVE",
+        "primaryKey": "eventId",
+        "titleProperty": "name",
+        "properties": {
+          "addedDate": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.addedDate",
+            "displayName": "AddedDate"
+          },
+          "attribution": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.attribution",
+            "displayName": "Attribution"
+          },
+          "breachDate": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.breachDate",
+            "displayName": "BreachDate"
+          },
+          "claimedCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.claimedCount",
+            "displayName": "ClaimedCount"
+          },
+          "danmenId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.danmenId",
+            "displayName": "DanmenId"
+          },
+          "dataClasses": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.dataClasses",
+            "displayName": "DataClasses"
+          },
+          "discovered": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.discovered",
+            "displayName": "Discovered"
+          },
+          "domain": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.domain",
+            "displayName": "Domain"
+          },
+          "emailLeaked": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.emailLeaked",
+            "displayName": "EmailLeaked"
+          },
+          "eventId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.eventId",
+            "displayName": "EventId"
+          },
+          "evidence": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.evidence",
+            "displayName": "Evidence"
+          },
+          "firstSeenAt": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.firstSeenAt",
+            "displayName": "FirstSeenAt"
+          },
+          "isClaim": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.isClaim",
+            "displayName": "IsClaim"
+          },
+          "malware": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.malware",
+            "displayName": "Malware"
+          },
+          "name": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.name",
+            "displayName": "Name"
+          },
+          "passwordLeaked": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.passwordLeaked",
+            "displayName": "PasswordLeaked"
+          },
+          "sensitive": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.sensitive",
+            "displayName": "Sensitive"
+          },
+          "source": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.source",
+            "displayName": "Source"
+          },
+          "stealerLog": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.stealerLog",
+            "displayName": "StealerLog"
+          },
+          "surface": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.surface",
+            "displayName": "Surface"
+          },
+          "url": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.url",
+            "displayName": "Url"
+          },
+          "verified": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent.property.verified",
+            "displayName": "Verified"
+          }
+        },
+        "rid": "ri.ontology.yataverse.object-type.yataverse-plane.LeakEvent",
+        "icon": {
+          "type": "blueprint",
+          "name": "cube",
+          "color": "#2D72D2"
+        },
+        "aliases": [],
+        "datasources": [],
+        "visibility": "NORMAL"
+      },
+      "linkTypes": [
+        {
+          "forward": false,
+          "apiName": "danmen",
+          "displayName": "Danmen",
+          "status": "ACTIVE",
+          "objectTypeApiName": "KirokuDanmen",
+          "cardinality": "ONE",
+          "foreignKeyPropertyApiName": "danmenId",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.yataverse-plane.danmen-leak-event"
         }
       ],
       "implementsInterfaces": [],
@@ -1053,6 +1328,67 @@
           }
         },
         "rid": "ri.ontology.yataverse.object-type.yataverse-plane.TorrentPeerSync",
+        "icon": {
+          "type": "blueprint",
+          "name": "cube",
+          "color": "#2D72D2"
+        },
+        "aliases": [],
+        "datasources": [],
+        "visibility": "NORMAL"
+      },
+      "linkTypes": [],
+      "implementsInterfaces": [],
+      "implementsInterfaces2": {},
+      "sharedPropertyTypeMapping": {}
+    },
+    "WatchProbe": {
+      "objectType": {
+        "apiName": "WatchProbe",
+        "displayName": "Watch Probe",
+        "pluralDisplayName": "Watch Probes",
+        "description": "Per-address leak probe keyed by sha256(email)[:16]. Status is leaked, clean, or unknown; unknown is recorded when no probe key exists.",
+        "status": "ACTIVE",
+        "primaryKey": "sha16",
+        "titleProperty": "sha16",
+        "properties": {
+          "breaches": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.WatchProbe.property.breaches",
+            "displayName": "Breaches"
+          },
+          "leakCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.WatchProbe.property.leakCount",
+            "displayName": "LeakCount"
+          },
+          "probedAt": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.WatchProbe.property.probedAt",
+            "displayName": "ProbedAt"
+          },
+          "sha16": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.WatchProbe.property.sha16",
+            "displayName": "Sha16"
+          },
+          "status": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.yataverse-plane.WatchProbe.property.status",
+            "displayName": "Status"
+          }
+        },
+        "rid": "ri.ontology.yataverse.object-type.yataverse-plane.WatchProbe",
         "icon": {
           "type": "blueprint",
           "name": "cube",
@@ -2048,6 +2384,400 @@
         }
       ]
     },
+    "toroku-leak-alert": {
+      "apiName": "toroku-leak-alert",
+      "displayName": "Toroku Leak Alert",
+      "description": "Record a derived leak alert with severity and next response action.",
+      "status": "ACTIVE",
+      "parameters": {
+        "actionKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ActionKind",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "rotate-credentials-and-change-password",
+                    "value": "rotate-credentials-and-change-password"
+                  },
+                  {
+                    "displayName": "change-password-and-enable-mfa",
+                    "value": "change-password-and-enable-mfa"
+                  },
+                  {
+                    "displayName": "enable-mfa-and-monitor",
+                    "value": "enable-mfa-and-monitor"
+                  },
+                  {
+                    "displayName": "monitor",
+                    "value": "monitor"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "alertId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AlertId",
+          "typeClasses": []
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CreatedAt",
+          "typeClasses": []
+        },
+        "eventId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EventId",
+          "typeClasses": []
+        },
+        "reason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Reason",
+          "typeClasses": []
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Severity",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "critical",
+                    "value": "critical"
+                  },
+                  {
+                    "displayName": "high",
+                    "value": "high"
+                  },
+                  {
+                    "displayName": "medium",
+                    "value": "medium"
+                  },
+                  {
+                    "displayName": "low",
+                    "value": "low"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "sha16": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Sha16",
+          "typeClasses": []
+        }
+      },
+      "rid": "ri.actions.yataverse.action-type.yataverse-plane.toroku-leak-alert",
+      "operations": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "LeakAlert"
+        }
+      ]
+    },
+    "toroku-leak-event": {
+      "apiName": "toroku-leak-event",
+      "displayName": "Toroku Leak Event",
+      "description": "Register a normalized leak event in the monitoring ledger.",
+      "status": "ACTIVE",
+      "parameters": {
+        "addedDate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AddedDate",
+          "typeClasses": []
+        },
+        "attribution": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Attribution",
+          "typeClasses": []
+        },
+        "breachDate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BreachDate",
+          "typeClasses": []
+        },
+        "claimedCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ClaimedCount",
+          "typeClasses": []
+        },
+        "danmenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DanmenId",
+          "typeClasses": []
+        },
+        "dataClasses": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DataClasses",
+          "typeClasses": []
+        },
+        "discovered": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Discovered",
+          "typeClasses": []
+        },
+        "domain": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Domain",
+          "typeClasses": []
+        },
+        "emailLeaked": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "EmailLeaked",
+          "typeClasses": []
+        },
+        "eventId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EventId",
+          "typeClasses": []
+        },
+        "evidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Evidence",
+          "typeClasses": []
+        },
+        "firstSeenAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FirstSeenAt",
+          "typeClasses": []
+        },
+        "isClaim": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "IsClaim",
+          "typeClasses": []
+        },
+        "malware": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Malware",
+          "typeClasses": []
+        },
+        "name": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Name",
+          "typeClasses": []
+        },
+        "passwordLeaked": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "PasswordLeaked",
+          "typeClasses": []
+        },
+        "sensitive": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Sensitive",
+          "typeClasses": []
+        },
+        "source": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Source",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "hibp",
+                    "value": "hibp"
+                  },
+                  {
+                    "displayName": "xposedornot",
+                    "value": "xposedornot"
+                  },
+                  {
+                    "displayName": "ransomware.live",
+                    "value": "ransomware.live"
+                  },
+                  {
+                    "displayName": "darkfield",
+                    "value": "darkfield"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "stealerLog": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "StealerLog",
+          "typeClasses": []
+        },
+        "surface": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Surface",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "stealer-log",
+                    "value": "stealer-log"
+                  },
+                  {
+                    "displayName": "darkweb-forum",
+                    "value": "darkweb-forum"
+                  },
+                  {
+                    "displayName": "darkweb-market",
+                    "value": "darkweb-market"
+                  },
+                  {
+                    "displayName": "onion",
+                    "value": "onion"
+                  },
+                  {
+                    "displayName": "paste",
+                    "value": "paste"
+                  },
+                  {
+                    "displayName": "malware",
+                    "value": "malware"
+                  },
+                  {
+                    "displayName": "combo-list",
+                    "value": "combo-list"
+                  },
+                  {
+                    "displayName": "ransomware-leak-site",
+                    "value": "ransomware-leak-site"
+                  },
+                  {
+                    "displayName": "web-scrape",
+                    "value": "web-scrape"
+                  },
+                  {
+                    "displayName": "clearweb",
+                    "value": "clearweb"
+                  },
+                  {
+                    "displayName": "unknown",
+                    "value": "unknown"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "url": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Url",
+          "typeClasses": []
+        },
+        "verified": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Verified",
+          "typeClasses": []
+        }
+      },
+      "rid": "ri.actions.yataverse.action-type.yataverse-plane.toroku-leak-event",
+      "operations": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "LeakEvent"
+        }
+      ]
+    },
     "toroku-tenchi-sakuin-bunkatsu": {
       "apiName": "toroku-tenchi-sakuin-bunkatsu",
       "displayName": "Toroku Tenchi Sakuin Bunkatsu",
@@ -2371,6 +3101,83 @@
         {
           "type": "createObject",
           "objectTypeApiName": "TorrentPeerSync"
+        }
+      ]
+    },
+    "toroku-watch-probe": {
+      "apiName": "toroku-watch-probe",
+      "displayName": "Toroku Watch Probe",
+      "description": "Record a sha16-keyed watchlist probe result. The raw address never enters the ledger.",
+      "status": "ACTIVE",
+      "parameters": {
+        "breaches": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Breaches",
+          "typeClasses": []
+        },
+        "leakCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "LeakCount",
+          "typeClasses": []
+        },
+        "probedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ProbedAt",
+          "typeClasses": []
+        },
+        "sha16": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Sha16",
+          "typeClasses": []
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Status",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "leaked",
+                    "value": "leaked"
+                  },
+                  {
+                    "displayName": "clean",
+                    "value": "clean"
+                  },
+                  {
+                    "displayName": "unknown",
+                    "value": "unknown"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        }
+      },
+      "rid": "ri.actions.yataverse.action-type.yataverse-plane.toroku-watch-probe",
+      "operations": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "WatchProbe"
         }
       ]
     }
@@ -3740,6 +4547,538 @@
         }
       ]
     },
+    "toroku-leak-alert": {
+      "actionType": {
+        "apiName": "toroku-leak-alert",
+        "displayName": "Toroku Leak Alert",
+        "description": "Record a derived leak alert with severity and next response action.",
+        "status": "ACTIVE",
+        "parameters": {
+          "actionKind": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "ActionKind",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "rotate-credentials-and-change-password",
+                      "value": "rotate-credentials-and-change-password"
+                    },
+                    {
+                      "displayName": "change-password-and-enable-mfa",
+                      "value": "change-password-and-enable-mfa"
+                    },
+                    {
+                      "displayName": "enable-mfa-and-monitor",
+                      "value": "enable-mfa-and-monitor"
+                    },
+                    {
+                      "displayName": "monitor",
+                      "value": "monitor"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "alertId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "AlertId",
+            "typeClasses": []
+          },
+          "createdAt": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "CreatedAt",
+            "typeClasses": []
+          },
+          "eventId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "EventId",
+            "typeClasses": []
+          },
+          "reason": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Reason",
+            "typeClasses": []
+          },
+          "severity": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "Severity",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "critical",
+                      "value": "critical"
+                    },
+                    {
+                      "displayName": "high",
+                      "value": "high"
+                    },
+                    {
+                      "displayName": "medium",
+                      "value": "medium"
+                    },
+                    {
+                      "displayName": "low",
+                      "value": "low"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "sha16": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Sha16",
+            "typeClasses": []
+          }
+        },
+        "rid": "ri.actions.yataverse.action-type.yataverse-plane.toroku-leak-alert",
+        "operations": [
+          {
+            "type": "createObject",
+            "objectTypeApiName": "LeakAlert"
+          }
+        ]
+      },
+      "fullLogicRules": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "LeakAlert",
+          "propertyArguments": {
+            "alertId": {
+              "type": "parameterId",
+              "parameterId": "alertId"
+            },
+            "sha16": {
+              "type": "parameterId",
+              "parameterId": "sha16"
+            },
+            "eventId": {
+              "type": "parameterId",
+              "parameterId": "eventId"
+            },
+            "severity": {
+              "type": "parameterId",
+              "parameterId": "severity"
+            },
+            "actionKind": {
+              "type": "parameterId",
+              "parameterId": "actionKind"
+            },
+            "reason": {
+              "type": "parameterId",
+              "parameterId": "reason"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            }
+          },
+          "structPropertyArguments": {}
+        }
+      ]
+    },
+    "toroku-leak-event": {
+      "actionType": {
+        "apiName": "toroku-leak-event",
+        "displayName": "Toroku Leak Event",
+        "description": "Register a normalized leak event in the monitoring ledger.",
+        "status": "ACTIVE",
+        "parameters": {
+          "addedDate": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "AddedDate",
+            "typeClasses": []
+          },
+          "attribution": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Attribution",
+            "typeClasses": []
+          },
+          "breachDate": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "BreachDate",
+            "typeClasses": []
+          },
+          "claimedCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "ClaimedCount",
+            "typeClasses": []
+          },
+          "danmenId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "DanmenId",
+            "typeClasses": []
+          },
+          "dataClasses": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "DataClasses",
+            "typeClasses": []
+          },
+          "discovered": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Discovered",
+            "typeClasses": []
+          },
+          "domain": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Domain",
+            "typeClasses": []
+          },
+          "emailLeaked": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": false,
+            "displayName": "EmailLeaked",
+            "typeClasses": []
+          },
+          "eventId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "EventId",
+            "typeClasses": []
+          },
+          "evidence": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Evidence",
+            "typeClasses": []
+          },
+          "firstSeenAt": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "FirstSeenAt",
+            "typeClasses": []
+          },
+          "isClaim": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": false,
+            "displayName": "IsClaim",
+            "typeClasses": []
+          },
+          "malware": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": false,
+            "displayName": "Malware",
+            "typeClasses": []
+          },
+          "name": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Name",
+            "typeClasses": []
+          },
+          "passwordLeaked": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": false,
+            "displayName": "PasswordLeaked",
+            "typeClasses": []
+          },
+          "sensitive": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": false,
+            "displayName": "Sensitive",
+            "typeClasses": []
+          },
+          "source": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "Source",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "hibp",
+                      "value": "hibp"
+                    },
+                    {
+                      "displayName": "xposedornot",
+                      "value": "xposedornot"
+                    },
+                    {
+                      "displayName": "ransomware.live",
+                      "value": "ransomware.live"
+                    },
+                    {
+                      "displayName": "darkfield",
+                      "value": "darkfield"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "stealerLog": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": false,
+            "displayName": "StealerLog",
+            "typeClasses": []
+          },
+          "surface": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "Surface",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "stealer-log",
+                      "value": "stealer-log"
+                    },
+                    {
+                      "displayName": "darkweb-forum",
+                      "value": "darkweb-forum"
+                    },
+                    {
+                      "displayName": "darkweb-market",
+                      "value": "darkweb-market"
+                    },
+                    {
+                      "displayName": "onion",
+                      "value": "onion"
+                    },
+                    {
+                      "displayName": "paste",
+                      "value": "paste"
+                    },
+                    {
+                      "displayName": "malware",
+                      "value": "malware"
+                    },
+                    {
+                      "displayName": "combo-list",
+                      "value": "combo-list"
+                    },
+                    {
+                      "displayName": "ransomware-leak-site",
+                      "value": "ransomware-leak-site"
+                    },
+                    {
+                      "displayName": "web-scrape",
+                      "value": "web-scrape"
+                    },
+                    {
+                      "displayName": "clearweb",
+                      "value": "clearweb"
+                    },
+                    {
+                      "displayName": "unknown",
+                      "value": "unknown"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "url": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Url",
+            "typeClasses": []
+          },
+          "verified": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": false,
+            "displayName": "Verified",
+            "typeClasses": []
+          }
+        },
+        "rid": "ri.actions.yataverse.action-type.yataverse-plane.toroku-leak-event",
+        "operations": [
+          {
+            "type": "createObject",
+            "objectTypeApiName": "LeakEvent"
+          }
+        ]
+      },
+      "fullLogicRules": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "LeakEvent",
+          "propertyArguments": {
+            "eventId": {
+              "type": "parameterId",
+              "parameterId": "eventId"
+            },
+            "source": {
+              "type": "parameterId",
+              "parameterId": "source"
+            },
+            "name": {
+              "type": "parameterId",
+              "parameterId": "name"
+            },
+            "breachDate": {
+              "type": "parameterId",
+              "parameterId": "breachDate"
+            },
+            "addedDate": {
+              "type": "parameterId",
+              "parameterId": "addedDate"
+            },
+            "discovered": {
+              "type": "parameterId",
+              "parameterId": "discovered"
+            },
+            "firstSeenAt": {
+              "type": "parameterId",
+              "parameterId": "firstSeenAt"
+            },
+            "domain": {
+              "type": "parameterId",
+              "parameterId": "domain"
+            },
+            "surface": {
+              "type": "parameterId",
+              "parameterId": "surface"
+            },
+            "evidence": {
+              "type": "parameterId",
+              "parameterId": "evidence"
+            },
+            "attribution": {
+              "type": "parameterId",
+              "parameterId": "attribution"
+            },
+            "url": {
+              "type": "parameterId",
+              "parameterId": "url"
+            },
+            "dataClasses": {
+              "type": "parameterId",
+              "parameterId": "dataClasses"
+            },
+            "emailLeaked": {
+              "type": "parameterId",
+              "parameterId": "emailLeaked"
+            },
+            "passwordLeaked": {
+              "type": "parameterId",
+              "parameterId": "passwordLeaked"
+            },
+            "claimedCount": {
+              "type": "parameterId",
+              "parameterId": "claimedCount"
+            },
+            "verified": {
+              "type": "parameterId",
+              "parameterId": "verified"
+            },
+            "sensitive": {
+              "type": "parameterId",
+              "parameterId": "sensitive"
+            },
+            "stealerLog": {
+              "type": "parameterId",
+              "parameterId": "stealerLog"
+            },
+            "malware": {
+              "type": "parameterId",
+              "parameterId": "malware"
+            },
+            "isClaim": {
+              "type": "parameterId",
+              "parameterId": "isClaim"
+            },
+            "danmenId": {
+              "type": "parameterId",
+              "parameterId": "danmenId"
+            }
+          },
+          "structPropertyArguments": {}
+        }
+      ]
+    },
     "toroku-tenchi-sakuin-bunkatsu": {
       "actionType": {
         "apiName": "toroku-tenchi-sakuin-bunkatsu",
@@ -4190,6 +5529,114 @@
             "jikkoJikoku": {
               "type": "parameterId",
               "parameterId": "jikkoJikoku"
+            }
+          },
+          "structPropertyArguments": {}
+        }
+      ]
+    },
+    "toroku-watch-probe": {
+      "actionType": {
+        "apiName": "toroku-watch-probe",
+        "displayName": "Toroku Watch Probe",
+        "description": "Record a sha16-keyed watchlist probe result. The raw address never enters the ledger.",
+        "status": "ACTIVE",
+        "parameters": {
+          "breaches": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Breaches",
+            "typeClasses": []
+          },
+          "leakCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "LeakCount",
+            "typeClasses": []
+          },
+          "probedAt": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "ProbedAt",
+            "typeClasses": []
+          },
+          "sha16": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Sha16",
+            "typeClasses": []
+          },
+          "status": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "Status",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "leaked",
+                      "value": "leaked"
+                    },
+                    {
+                      "displayName": "clean",
+                      "value": "clean"
+                    },
+                    {
+                      "displayName": "unknown",
+                      "value": "unknown"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          }
+        },
+        "rid": "ri.actions.yataverse.action-type.yataverse-plane.toroku-watch-probe",
+        "operations": [
+          {
+            "type": "createObject",
+            "objectTypeApiName": "WatchProbe"
+          }
+        ]
+      },
+      "fullLogicRules": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "WatchProbe",
+          "propertyArguments": {
+            "sha16": {
+              "type": "parameterId",
+              "parameterId": "sha16"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "leakCount": {
+              "type": "parameterId",
+              "parameterId": "leakCount"
+            },
+            "breaches": {
+              "type": "parameterId",
+              "parameterId": "breaches"
+            },
+            "probedAt": {
+              "type": "parameterId",
+              "parameterId": "probedAt"
             }
           },
           "structPropertyArguments": {}

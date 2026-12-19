@@ -4,6 +4,7 @@ import type { $ExpectedClientVersion } from '../../OntologyMetadata.js';
 import type { AsshukuJikko } from './AsshukuJikko.js';
 import type { KensakuBun } from './KensakuBun.js';
 import type { HozenKisei } from './HozenKisei.js';
+import type { LeakEvent } from './LeakEvent.js';
 import type { KirokuShomei } from './KirokuShomei.js';
 import type {
   PropertyKeys as $PropertyKeys,
@@ -35,6 +36,7 @@ export namespace KirokuDanmen {
     readonly asshukuIchiran: AsshukuJikko.ObjectSet;
     readonly kensakuIchiran: KensakuBun.ObjectSet;
     readonly kiseiIchiran: HozenKisei.ObjectSet;
+    readonly leakEventIchiran: LeakEvent.ObjectSet;
     readonly shomeiIchiran: KirokuShomei.ObjectSet;
   }
 
@@ -123,6 +125,7 @@ export interface KirokuDanmen extends $ObjectTypeDefinition {
       asshukuIchiran: $ObjectMetadata.Link<AsshukuJikko, true>;
       kensakuIchiran: $ObjectMetadata.Link<KensakuBun, true>;
       kiseiIchiran: $ObjectMetadata.Link<HozenKisei, true>;
+      leakEventIchiran: $ObjectMetadata.Link<LeakEvent, true>;
       shomeiIchiran: $ObjectMetadata.Link<KirokuShomei, true>;
     };
     pluralDisplayName: 'Kiroku Danmen';

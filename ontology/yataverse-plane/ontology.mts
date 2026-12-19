@@ -462,3 +462,138 @@ export const torokuTenchiSakuinBunkatsu = defineCreateObjectAction({
     },
   },
 });
+
+// Leak-event monitoring (darkweb surfacing + watchlist probes). Events are
+// normalized from public breach corpora; criminal counts stay claims. Probe
+// rows are keyed by sha256(email)[:16] only. Alerts are derived records that
+// drive the next response action without storing any raw address.
+
+export const leakEvent = defineObject({
+  apiName: "LeakEvent",
+  displayName: "Leak Event",
+  pluralDisplayName: "Leak Events",
+  description: "Normalized breach or darkweb leak event from HIBP, XposedOrNot, ransomware.live or darkfield. Counts from criminal claims stay claims.",
+  primaryKeyPropertyApiName: "eventId",
+  titlePropertyApiName: "name",
+  properties: {
+    eventId: str(),
+    source: str(),
+    name: str(),
+    breachDate: str(),
+    addedDate: str(),
+    discovered: str(),
+    firstSeenAt: str(),
+    domain: str(),
+    surface: str(),
+    evidence: str(),
+    attribution: str(),
+    url: str(),
+    dataClasses: str(),
+    emailLeaked: bool(),
+    passwordLeaked: bool(),
+    claimedCount: int(),
+    verified: bool(),
+    sensitive: bool(),
+    stealerLog: bool(),
+    malware: bool(),
+    isClaim: bool(),
+    danmenId: str(),
+  },
+});
+
+export const watchProbe = defineObject({
+  apiName: "WatchProbe",
+  displayName: "Watch Probe",
+  pluralDisplayName: "Watch Probes",
+  description: "Per-address leak probe keyed by sha256(email)[:16]. Status is leaked, clean, or unknown; unknown is recorded when no probe key exists.",
+  primaryKeyPropertyApiName: "sha16",
+  titlePropertyApiName: "sha16",
+  properties: {
+    sha16: str(),
+    status: str(),
+    leakCount: int(),
+    breaches: str(),
+    probedAt: str(),
+  },
+});
+
+export const leakAlert = defineObject({
+  apiName: "LeakAlert",
+  displayName: "Leak Alert",
+  pluralDisplayName: "Leak Alerts",
+  description: "Derived response alert joining a watchlist hit to its leak event, with severity and next action. No raw address is stored.",
+  primaryKeyPropertyApiName: "alertId",
+  titlePropertyApiName: "alertId",
+  properties: {
+    alertId: str(),
+    sha16: str(),
+    eventId: str(),
+    severity: str(),
+    actionKind: str(),
+    reason: str(),
+    createdAt: str(),
+  },
+});
+
+export const danmenToLeakEvent = defineLink({
+  apiName: "danmen-leak-event",
+  one: {
+    object: kirokuDanmen,
+    metadata: { apiName: "leakEventIchiran" },
+  },
+  toMany: {
+    object: leakEvent,
+    metadata: { apiName: "danmen" },
+  },
+  manyForeignKeyProperty: "danmenId",
+});
+
+export const torokuLeakEvent = defineCreateObjectAction({
+  objectType: leakEvent,
+  apiName: "toroku-leak-event",
+  displayName: "Toroku Leak Event",
+  description: "Register a normalized leak event in the monitoring ledger.",
+  primaryKeyOption: "userInput",
+  parameterConfiguration: {
+    source: {
+      required: true,
+      allowedValues: oneOf("hibp", "xposedornot", "ransomware.live", "darkfield"),
+    },
+    surface: {
+      required: true,
+      allowedValues: oneOf("stealer-log", "darkweb-forum", "darkweb-market", "onion", "paste", "malware", "combo-list", "ransomware-leak-site", "web-scrape", "clearweb", "unknown"),
+    },
+  },
+});
+
+export const torokuWatchProbe = defineCreateObjectAction({
+  objectType: watchProbe,
+  apiName: "toroku-watch-probe",
+  displayName: "Toroku Watch Probe",
+  description: "Record a sha16-keyed watchlist probe result. The raw address never enters the ledger.",
+  primaryKeyOption: "userInput",
+  parameterConfiguration: {
+    status: {
+      required: true,
+      allowedValues: oneOf("leaked", "clean", "unknown"),
+    },
+  },
+});
+
+export const torokuLeakAlert = defineCreateObjectAction({
+  objectType: leakAlert,
+  apiName: "toroku-leak-alert",
+  displayName: "Toroku Leak Alert",
+  description: "Record a derived leak alert with severity and next response action.",
+  primaryKeyOption: "userInput",
+  parameterConfiguration: {
+    severity: {
+      required: true,
+      allowedValues: oneOf("critical", "high", "medium", "low"),
+    },
+    actionKind: {
+      required: true,
+      allowedValues: oneOf("rotate-credentials-and-change-password", "change-password-and-enable-mfa", "enable-mfa-and-monitor", "monitor"),
+    },
+  },
+});

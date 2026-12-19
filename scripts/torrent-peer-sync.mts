@@ -5,6 +5,7 @@
 //   node scripts/torrent-peer-sync.mts sync <file.torrent> [--select path,path] [--fleet-config path] [--rf 2] [--chunk-bytes N] [--pin] [--pin-target yataverse|b2] [--data-dir DIR] [--manifest-out FILE] [--json]
 //   node scripts/torrent-peer-sync.mts read <manifest.car> [--key-hex HEX] [--recipient-private-key-hex HEX] [--out-dir DIR] [--json]
 //   node scripts/torrent-peer-sync.mts sync-remote <file.torrent> --remote-url URL [--control-token TOKEN] [--recipient-private-key-hex HEX] [--select path,path] [--chunk-bytes N] [--pin-target b2] [--data-dir DIR] [--json]
+//   node scripts/torrent-peer-sync.mts leak-collect [--out-dir DIR] [--watchlist FILE] [--snapshot] [--json]
 //
 // The peer host holds the decryption key. yataverse.com only pins ciphertext blocks.
 import fs from 'node:fs';
@@ -12,7 +13,10 @@ import path from 'node:path';
 import { parseCar } from '../src/car.mts';
 import { encodeDagCbor } from '../src/dag-cbor.mts';
 import { loadFleetConfig } from '../src/fleet-storage.mts';
-import { putBlockToB2Direct } from '../src/torrent-peer-sync.mts';
+import { putBlockToB2Direct, pinBlocksToB2Direct } from '../src/torrent-peer-sync.mts';
+import { buildLeakCatalog, evaluateLeakAlerts, leakCatalogToSnapshotInput, probeWatchlist } from '../src/leak-monitor.mts';
+import { buildOntologySnapshot, verifyOntologySnapshot } from '../src/ontology.mts';
+import { executeSql } from '../src/ontology-sql.mts';
 import {
   defaultPinClient,
   parseTorrent,
@@ -50,6 +54,7 @@ function usage(): string {
     '  sync <file.torrent> [--select path,path] [--chunk-bytes N] [--rf 2] [--fleet-config path] [--pin] [--pin-target yataverse|b2] [--data-dir DIR] [--manifest-out FILE] [--json]',
     '  sync-remote <file.torrent> --remote-url URL [--control-token TOKEN] [--recipient-private-key-hex HEX] [--select path,path] [--chunk-bytes N] [--pin-target b2] [--data-dir DIR] [--manifest-out FILE] [--json]',
     '  read <manifest.car> [--key-hex HEX] [--recipient-private-key-hex HEX] [--out-dir DIR] [--json]',
+    '  leak-collect [--out-dir DIR] [--watchlist FILE] [--snapshot] [--pin-snapshot-b2] [--json]',
     '',
     'Environment:',
     '  YATAVERSE_TORRENT_PEER_KEY_HEX  64 hex chars; alternatively store the key in macOS keychain service yataverse-torrent-peer-sync',
@@ -182,6 +187,67 @@ async function main(): Promise<void> {
     const manifestOut = strFlag(flags, 'manifest-out');
     if (manifestOut) fs.writeFileSync(path.resolve(manifestOut), JSON.stringify(result, null, 2) + '\n', { mode: 0o600 });
     process.stdout.write(asJson ? JSON.stringify(result, null, 2) + '\n' : `remote synced infohash=${result.infoHash} manifest=${result.manifestCid} blocks=${result.blocks} pin=${pinTargetB2 ? 'b2' : '-'}\n`);
+    return;
+  }
+
+  if (command === 'leak-collect') {
+    const outDir = path.resolve(strFlag(flags, 'out-dir') ?? '.agent-output/leak-monitor');
+    fs.mkdirSync(outDir, { recursive: true });
+    const fetchJson = async (url: string): Promise<unknown> => {
+      const res = await fetch(url, { headers: { 'user-agent': 'yataverse-leak-monitor/1.0', accept: 'application/json' }, signal: AbortSignal.timeout(60_000) });
+      if (res.status === 307 || res.status === 302) { const loc = res.headers.get('location'); if (loc) return fetchJson(loc); }
+      if (!res.ok) throw new Error(`leak source HTTP ${res.status} ${url}`);
+      return res.json();
+    };
+    const [hibpRaw, xronRaw] = await Promise.all([
+      fetchJson('https://haveibeenpwned.com/api/v3/breaches'),
+      fetchJson('https://api.xposedornot.com/v1/breaches'),
+    ]);
+    const hibp = Array.isArray(hibpRaw) ? hibpRaw : [];
+    const xronObj = (xronRaw && typeof xronRaw === 'object') ? xronRaw as Record<string, unknown> : {};
+    const xron = Array.isArray(xronObj.exposedBreaches) ? xronObj.exposedBreaches : [];
+    let ransomware: unknown[] = [];
+    let darkfield: unknown[] = [];
+    try { const r = await fetchJson('https://api.ransomware.live/v2/recentvictims?limit=100'); if (Array.isArray(r)) ransomware = r; } catch { ransomware = []; }
+    try { const d = await fetchJson('https://darkfield.orizon.one/feed.json'); darkfield = Array.isArray(d) ? d : ((d as Record<string, unknown>)?.victims as unknown[]) ?? []; } catch { darkfield = []; }
+    const catalog = buildLeakCatalog({ hibp, xron, ransomware, darkfield });
+    // Watchlist probe: fail-closed without a HIBP key. Addresses are read only
+    // to hash them; only sha16-keyed results are written.
+    const watchPath = strFlag(flags, 'watchlist') ?? process.env.LEAKCAT_WATCHLIST_FILE;
+    const envList = (process.env.LEAKCAT_WATCHLIST ?? '').split(',').map((s) => s.trim()).filter((s) => s.includes('@'));
+    let watchlist: string[] = envList;
+    if (!watchlist.length && watchPath && fs.existsSync(path.resolve(watchPath))) {
+      watchlist = fs.readFileSync(path.resolve(watchPath), 'utf8').split(/\r?\n/).map((l) => l.split('#')[0].trim().toLowerCase()).filter((l) => l.includes('@'));
+    }
+    const hibpKey = process.env.HIBP_API_KEY ?? '';
+    const probes = hibpKey && watchlist.length
+      ? await probeWatchlist(watchlist, async (email) => {
+          const res = await fetch(`https://haveibeenpwned.com/api/v3/breachedaccount/${encodeURIComponent(email)}?domain=&truncateResponse=false`, { headers: { 'haveibeenpwned-api-key': hibpKey, 'api-version': '3', 'from-contact': 'ops@kotoba.cloud', 'user-agent': 'yataverse-leak-monitor/1.0' }, signal: AbortSignal.timeout(60_000) });
+          if (res.status === 404) return { status: 404, breaches: [] };
+          if (!res.ok) return null;
+          return { status: res.status, breaches: await res.json() as Array<{ Name?: string }> };
+        })
+      : watchlist.length ? await probeWatchlist(watchlist, async () => null) : [];
+    const alerts = evaluateLeakAlerts({ events: catalog.events, probes });
+    const catalogPath = path.join(outDir, 'leak-catalog.json');
+    fs.writeFileSync(catalogPath, JSON.stringify({ generatedAt: catalog.generatedAt, counts: catalog.counts, events: catalog.events, probes, alerts }, null, 2), { mode: 0o600 });
+    let snapshotInfo: unknown = undefined;
+    if (flags.snapshot || flags['pin-snapshot-b2']) {
+      const input = leakCatalogToSnapshotInput(catalog, { probes, alerts, id: 'yataverse-leak-monitor' });
+      const built = buildOntologySnapshot(input);
+      const snap = verifyOntologySnapshot(built.carBytes, { expectedBasisCid: built.basisCid });
+      const darkRows = executeSql(snap, "SELECT eventId, source, name, domain, surface, breachDate, addedDate FROM LeakEvent WHERE surface IN ('stealer-log','darkweb-forum','darkweb-market','onion','combo-list','ransomware-leak-site') ORDER BY addedDate DESC LIMIT 5").rows;
+      snapshotInfo = { basisCid: built.basisCid, blocks: built.blocks.size, darkPreview: darkRows };
+      fs.writeFileSync(path.join(outDir, 'leak-snapshot.json'), JSON.stringify(snapshotInfo, null, 2), { mode: 0o600 });
+      if (flags['pin-snapshot-b2']) {
+        const blocks = [...built.blocks.entries()].map(([cid, bytes]) => ({ cid, bytes }));
+        const pinned = await pinBlocksToB2Direct(blocks);
+        snapshotInfo = { ...(snapshotInfo as object), b2: pinned };
+        fs.writeFileSync(path.join(outDir, 'leak-snapshot.json'), JSON.stringify(snapshotInfo, null, 2), { mode: 0o600 });
+      }
+    }
+    const result = { ok: true, counts: catalog.counts, probes: probes.map((p) => ({ sha16: p.sha16, status: p.status, leakCount: p.leakCount })), alerts: alerts.length, catalogPath, ...(snapshotInfo ? { snapshot: snapshotInfo } : {}) };
+    process.stdout.write(asJson ? JSON.stringify(result, null, 2) + '\n' : `leak-collect total=${catalog.counts.total} dark=${catalog.counts.darkSurfacing} email=${catalog.counts.emailBearing} alerts=${alerts.length} out=${catalogPath}\n`);
     return;
   }
 
