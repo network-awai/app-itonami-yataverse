@@ -498,6 +498,8 @@ export const leakEvent = defineObject({
     malware: bool(),
     isClaim: bool(),
     danmenId: str(),
+    actorId: str(),
+    domainId: str(),
   },
 });
 
@@ -597,3 +599,125 @@ export const torokuLeakAlert = defineCreateObjectAction({
     },
   },
 });
+
+export const leakActor = defineObject({
+  apiName: "LeakActor",
+  displayName: "Leak Actor",
+  pluralDisplayName: "Leak Actors",
+  description: "Attribution-derived actor (ransomware group or attributed threat actor). Display names are masked when they look like addresses; raw contact strings are never stored as keys.",
+  primaryKeyPropertyApiName: "actorId",
+  titlePropertyApiName: "displayName",
+  properties: {
+    actorId: str(),
+    displayName: str(),
+    kind: str(),
+    primarySource: str(),
+    eventCount: int(),
+    darkEventCount: int(),
+    firstSeenAt: str(),
+    lastSeenAt: str(),
+  },
+});
+
+export const leakDomain = defineObject({
+  apiName: "LeakDomain",
+  displayName: "Leak Domain",
+  pluralDisplayName: "Leak Domains",
+  description: "Affected domain rollup across sources. Sources and surfaces are comma-joined summaries derived from LeakEvent records.",
+  primaryKeyPropertyApiName: "domainId",
+  titlePropertyApiName: "domain",
+  properties: {
+    domainId: str(),
+    domain: str(),
+    eventCount: int(),
+    sources: str(),
+    surfaces: str(),
+    firstBreachDate: str(),
+    latestAddedDate: str(),
+  },
+});
+
+export const actorToLeakEvent = defineLink({
+  apiName: "actor-leak-event",
+  one: {
+    object: leakActor,
+    metadata: { apiName: "leakEventIchiran" },
+  },
+  toMany: {
+    object: leakEvent,
+    metadata: { apiName: "actor" },
+  },
+  manyForeignKeyProperty: "actorId",
+});
+
+export const domainToLeakEvent = defineLink({
+  apiName: "domain-leak-event",
+  one: {
+    object: leakDomain,
+    metadata: { apiName: "leakEventIchiran" },
+  },
+  toMany: {
+    object: leakEvent,
+    metadata: { apiName: "domain" },
+  },
+  manyForeignKeyProperty: "domainId",
+});
+
+export const torokuLeakActor = defineCreateObjectAction({
+  objectType: leakActor,
+  apiName: "toroku-leak-actor",
+  displayName: "Toroku Leak Actor",
+  description: "Register an attribution-derived leak actor rollup.",
+  primaryKeyOption: "userInput",
+  parameterConfiguration: {
+    kind: {
+      required: true,
+      allowedValues: oneOf("ransomware-group", "attributed-actor", "unknown"),
+    },
+  },
+});
+
+export const torokuLeakDomain = defineCreateObjectAction({
+  objectType: leakDomain,
+  apiName: "toroku-leak-domain",
+  displayName: "Toroku Leak Domain",
+  description: "Register an affected-domain rollup across leak sources.",
+  primaryKeyOption: "userInput",
+});
+
+export const leakAnalysis = defineObject({
+  apiName: "LeakAnalysis",
+  displayName: "Leak Analysis",
+  pluralDisplayName: "Leak Analyses",
+  description: "Murakumo worker analysis of one decompressed torrent member. Stored as a claim with prompt hash; deterministic rules still decide alerts.",
+  primaryKeyPropertyApiName: "analysisId",
+  titlePropertyApiName: "path",
+  properties: {
+    analysisId: str(),
+    path: str(),
+    kind: str(),
+    summary: str(),
+    actorHints: str(),
+    domains: str(),
+    hasEmails: bool(),
+    hasPasswords: bool(),
+    severity: str(),
+    model: str(),
+    promptSha256: str(),
+  },
+});
+
+export const torokuLeakAnalysis = defineCreateObjectAction({
+  objectType: leakAnalysis,
+  apiName: "toroku-leak-analysis",
+  displayName: "Toroku Leak Analysis",
+  description: "Record a Murakumo ontology analysis claim for one decompressed member.",
+  primaryKeyOption: "userInput",
+  parameterConfiguration: {
+    severity: {
+      required: true,
+      allowedValues: oneOf("critical", "high", "medium", "low", "unknown"),
+    },
+  },
+});
+

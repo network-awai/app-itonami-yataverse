@@ -6,6 +6,7 @@
 //   node scripts/torrent-peer-sync.mts read <manifest.car> [--key-hex HEX] [--recipient-private-key-hex HEX] [--out-dir DIR] [--json]
 //   node scripts/torrent-peer-sync.mts sync-remote <file.torrent> --remote-url URL [--control-token TOKEN] [--recipient-private-key-hex HEX] [--select path,path] [--chunk-bytes N] [--pin-target b2] [--data-dir DIR] [--json]
 //   node scripts/torrent-peer-sync.mts leak-collect [--out-dir DIR] [--watchlist FILE] [--snapshot] [--json]
+//   node scripts/torrent-peer-sync.mts leak-pipeline <manifest.car> [--recipient-private-key-hex HEX] [--out-dir DIR] [--murakumo] [--pin-snapshot-b2] [--json]
 //
 // The peer host holds the decryption key. yataverse.com only pins ciphertext blocks.
 import fs from 'node:fs';
@@ -15,6 +16,8 @@ import { encodeDagCbor } from '../src/dag-cbor.mts';
 import { loadFleetConfig } from '../src/fleet-storage.mts';
 import { putBlockToB2Direct, pinBlocksToB2Direct } from '../src/torrent-peer-sync.mts';
 import { buildLeakCatalog, evaluateLeakAlerts, leakCatalogToSnapshotInput, probeWatchlist } from '../src/leak-monitor.mts';
+import { analyzeWithMurakumo, decryptManifestCar, expandArchiveMembers, murakumoAnalysesToFacts } from '../src/leak-pipeline.mts';
+import { execFileSync } from 'node:child_process';
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../src/ontology.mts';
 import { executeSql } from '../src/ontology-sql.mts';
 import {
@@ -26,7 +29,7 @@ import {
 } from '../src/torrent-peer-sync.mts';
 
 interface ParsedCli { command: string; positional: string[]; flags: Record<string, string | boolean> }
-const BOOL = new Set(['json', 'help', 'pin']);
+const BOOL = new Set(['json', 'help', 'pin', 'snapshot', 'pin-snapshot-b2', 'murakumo']);
 
 function parseCli(argv: string[]): ParsedCli {
   const positional: string[] = [];
@@ -55,6 +58,7 @@ function usage(): string {
     '  sync-remote <file.torrent> --remote-url URL [--control-token TOKEN] [--recipient-private-key-hex HEX] [--select path,path] [--chunk-bytes N] [--pin-target b2] [--data-dir DIR] [--manifest-out FILE] [--json]',
     '  read <manifest.car> [--key-hex HEX] [--recipient-private-key-hex HEX] [--out-dir DIR] [--json]',
     '  leak-collect [--out-dir DIR] [--watchlist FILE] [--snapshot] [--pin-snapshot-b2] [--json]',
+    '  leak-pipeline <manifest.car> [--recipient-private-key-hex HEX] [--out-dir DIR] [--murakumo] [--pin-snapshot-b2] [--json]',
     '',
     'Environment:',
     '  YATAVERSE_TORRENT_PEER_KEY_HEX  64 hex chars; alternatively store the key in macOS keychain service yataverse-torrent-peer-sync',
@@ -208,9 +212,25 @@ async function main(): Promise<void> {
     const xron = Array.isArray(xronObj.exposedBreaches) ? xronObj.exposedBreaches : [];
     let ransomware: unknown[] = [];
     let darkfield: unknown[] = [];
-    try { const r = await fetchJson('https://api.ransomware.live/v2/recentvictims?limit=100'); if (Array.isArray(r)) ransomware = r; } catch { ransomware = []; }
-    try { const d = await fetchJson('https://darkfield.orizon.one/feed.json'); darkfield = Array.isArray(d) ? d : ((d as Record<string, unknown>)?.victims as unknown[]) ?? []; } catch { darkfield = []; }
-    const catalog = buildLeakCatalog({ hibp, xron, ransomware, darkfield });
+    const sourceStatus: Record<string, 'ok' | 'empty' | 'failed' | 'skipped'> = {};
+    // ransomware.live intermittently serves its SPA HTML with 404. Accept only
+    // a JSON array; retry a few times before recording the source as failed.
+    for (let attempt = 0; attempt < 4 && !ransomware.length; attempt++) {
+      try {
+        const r = await fetchJson('https://api.ransomware.live/v2/recentvictims?limit=100');
+        if (Array.isArray(r) && r.length && typeof r[0] === 'object') { ransomware = r; sourceStatus['ransomware.live'] = 'ok'; break; }
+        sourceStatus['ransomware.live'] = 'empty';
+      } catch { sourceStatus['ransomware.live'] = 'failed'; }
+      if (attempt < 3) await new Promise((res) => setTimeout(res, 3000));
+    }
+    if (!ransomware.length && !sourceStatus['ransomware.live']) sourceStatus['ransomware.live'] = 'failed';
+    try {
+      const d = await fetchJson('https://darkfield.orizon.one/feed.json');
+      const items = Array.isArray(d) ? d : ((d as Record<string, unknown>)?.victims as unknown[]) ?? [];
+      darkfield = Array.isArray(items) ? items : [];
+      sourceStatus.darkfield = darkfield.length ? 'ok' : 'empty';
+    } catch { sourceStatus.darkfield = 'failed'; darkfield = []; }
+    const catalog = buildLeakCatalog({ hibp, xron, ransomware, darkfield, sourceStatus });
     // Watchlist probe: fail-closed without a HIBP key. Addresses are read only
     // to hash them; only sha16-keyed results are written.
     const watchPath = strFlag(flags, 'watchlist') ?? process.env.LEAKCAT_WATCHLIST_FILE;
@@ -230,7 +250,7 @@ async function main(): Promise<void> {
       : watchlist.length ? await probeWatchlist(watchlist, async () => null) : [];
     const alerts = evaluateLeakAlerts({ events: catalog.events, probes });
     const catalogPath = path.join(outDir, 'leak-catalog.json');
-    fs.writeFileSync(catalogPath, JSON.stringify({ generatedAt: catalog.generatedAt, counts: catalog.counts, events: catalog.events, probes, alerts }, null, 2), { mode: 0o600 });
+    fs.writeFileSync(catalogPath, JSON.stringify({ generatedAt: catalog.generatedAt, counts: catalog.counts, events: catalog.events, actors: catalog.actors, domains: catalog.domains, probes, alerts }, null, 2), { mode: 0o600 });
     let snapshotInfo: unknown = undefined;
     if (flags.snapshot || flags['pin-snapshot-b2']) {
       const input = leakCatalogToSnapshotInput(catalog, { probes, alerts, id: 'yataverse-leak-monitor' });
@@ -248,6 +268,62 @@ async function main(): Promise<void> {
     }
     const result = { ok: true, counts: catalog.counts, probes: probes.map((p) => ({ sha16: p.sha16, status: p.status, leakCount: p.leakCount })), alerts: alerts.length, catalogPath, ...(snapshotInfo ? { snapshot: snapshotInfo } : {}) };
     process.stdout.write(asJson ? JSON.stringify(result, null, 2) + '\n' : `leak-collect total=${catalog.counts.total} dark=${catalog.counts.darkSurfacing} email=${catalog.counts.emailBearing} alerts=${alerts.length} out=${catalogPath}\n`);
+    return;
+  }
+
+  if (command === 'leak-pipeline') {
+    const file = positional[0];
+    if (!file) throw new Error('leak-pipeline requires <manifest.car> (torrent sync output)');
+    const outDir = path.resolve(strFlag(flags, 'out-dir') ?? '.agent-output/leak-pipeline');
+    fs.mkdirSync(outDir, { recursive: true });
+    const recipientHex = strFlag(flags, 'recipient-private-key-hex') ?? process.env.YATAVERSE_TORRENT_RECIPIENT_PRIVATE_KEY_HEX ?? '';
+    const recipientPrivate = recipientHex && /^[0-9a-f]{64}$/i.test(recipientHex) ? new Uint8Array(Buffer.from(recipientHex, 'hex')) : undefined;
+    const carBytes = new Uint8Array(fs.readFileSync(path.resolve(file)));
+    const files = await decryptManifestCar({ carBytes, recipientPrivate });
+    const { members, archives } = expandArchiveMembers(files);
+    let analyses: Array<Record<string, unknown>> = [];
+    let murakumoUsed = false;
+    if (flags.murakumo) {
+      const callPath = process.env.MURAKUMO_CALL_MTS ?? `${process.env.HOME}/.orca/tools/murakumo-qwen4-mcp/call.mts`;
+      const nodeBin = process.env.MURAKUMO_NODE ?? '/opt/homebrew/opt/node@24/bin/node';
+      const chat = async (prompt: string, system: string): Promise<string> => {
+        const payload = JSON.stringify({ model: 'qwen4-35b-a3b', messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }], max_tokens: 512, temperature: 0, reasoning_effort: 'none', stream: false });
+        const out = execFileSync(nodeBin, [callPath, 'chat', '--stdin', '--raw'], { input: payload, encoding: 'utf8', timeout: 240_000, maxBuffer: 8 * 1024 * 1024 });
+        const data = JSON.parse(out) as { choices?: Array<{ message?: { content?: string } }> };
+        return String(data.choices?.[0]?.message?.content ?? '');
+      };
+      const results = await analyzeWithMurakumo({ members, chat, maxMembers: numFlag(flags, 'max-analyze', 12) });
+      analyses = murakumoAnalysesToFacts(results);
+      murakumoUsed = true;
+    }
+    // Catalog snapshot: reuse leak-collect shape with empty external sources is wasteful;
+    // instead build an analysis-only snapshot so SQL confirmation stays honest about scope.
+    const catalog = buildLeakCatalog({});
+    const input = leakCatalogToSnapshotInput(catalog, { id: 'yataverse-leak-pipeline', analyses });
+    const built = buildOntologySnapshot(input);
+    const snap = verifyOntologySnapshot(built.carBytes, { expectedBasisCid: built.basisCid });
+    const memberRows = executeSql(snap, 'SELECT analysisId, path, kind, severity, domains FROM LeakAnalysis ORDER BY path LIMIT 25').rows;
+    let b2Pin: unknown = undefined;
+    if (flags['pin-snapshot-b2']) {
+      const blocks = [...built.blocks.entries()].map(([cid, bytes]) => ({ cid, bytes }));
+      b2Pin = await pinBlocksToB2Direct(blocks);
+    }
+    const report = {
+      ok: true,
+      stage: 'torrent-decrypt-expand-analyze-snapshot',
+      files: files.size,
+      members: members.length,
+      memberBytes: members.reduce((n, m) => n + m.bytes.length, 0),
+      archives,
+      murakumoUsed,
+      analyses: analyses.length,
+      snapshotBasisCid: built.basisCid,
+      snapshotBlocks: built.blocks.size,
+      ...(b2Pin ? { b2: b2Pin } : {}),
+      preview: memberRows,
+    };
+    fs.writeFileSync(path.join(outDir, 'leak-pipeline-report.json'), JSON.stringify(report, null, 2), { mode: 0o600 });
+    process.stdout.write(asJson ? JSON.stringify(report, null, 2) + '\n' : `leak-pipeline files=${files.size} members=${members.length} analyses=${analyses.length} basis=${built.basisCid} murakumo=${murakumoUsed ? 'on' : 'off'}\n`);
     return;
   }
 

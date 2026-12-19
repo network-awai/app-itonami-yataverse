@@ -1,7 +1,9 @@
 import type { PropertyDef as $PropertyDef } from '@osdk/client';
 import { $osdkMetadata } from '../../OntologyMetadata.js';
 import type { $ExpectedClientVersion } from '../../OntologyMetadata.js';
+import type { LeakActor } from './LeakActor.js';
 import type { KirokuDanmen } from './KirokuDanmen.js';
+import type { LeakDomain } from './LeakDomain.js';
 import type {
   PropertyKeys as $PropertyKeys,
   ObjectTypeDefinition as $ObjectTypeDefinition,
@@ -17,6 +19,7 @@ import type {
 
 export namespace LeakEvent {
   export type PropertyKeys =
+    | 'actorId'
     | 'addedDate'
     | 'attribution'
     | 'breachDate'
@@ -25,6 +28,7 @@ export namespace LeakEvent {
     | 'dataClasses'
     | 'discovered'
     | 'domain'
+    | 'domainId'
     | 'emailLeaked'
     | 'eventId'
     | 'evidence'
@@ -41,10 +45,16 @@ export namespace LeakEvent {
     | 'verified';
 
   export interface Links {
+    readonly actor: $SingleLinkAccessor<LeakActor>;
     readonly danmen: $SingleLinkAccessor<KirokuDanmen>;
+    readonly domain: $SingleLinkAccessor<LeakDomain>;
   }
 
   export interface Props {
+    /**
+     *   display name: 'ActorId'
+     */
+    readonly actorId: $PropType['string'] | undefined;
     /**
      *   display name: 'AddedDate'
      */
@@ -77,6 +87,10 @@ export namespace LeakEvent {
      *   display name: 'Domain'
      */
     readonly domain: $PropType['string'] | undefined;
+    /**
+     *   display name: 'DomainId'
+     */
+    readonly domainId: $PropType['string'] | undefined;
     /**
      *   display name: 'EmailLeaked'
      */
@@ -174,12 +188,18 @@ export interface LeakEvent extends $ObjectTypeDefinition {
     interfaceMap: {};
     inverseInterfaceMap: {};
     links: {
+      actor: $ObjectMetadata.Link<LeakActor, false>;
       danmen: $ObjectMetadata.Link<KirokuDanmen, false>;
+      domain: $ObjectMetadata.Link<LeakDomain, false>;
     };
     pluralDisplayName: 'Leak Events';
     primaryKeyApiName: 'eventId';
     primaryKeyType: 'string';
     properties: {
+      /**
+       *   display name: 'ActorId'
+       */
+      actorId: $PropertyDef<'string', 'nullable', 'single'>;
       /**
        *   display name: 'AddedDate'
        */
@@ -212,6 +232,10 @@ export interface LeakEvent extends $ObjectTypeDefinition {
        *   display name: 'Domain'
        */
       domain: $PropertyDef<'string', 'nullable', 'single'>;
+      /**
+       *   display name: 'DomainId'
+       */
+      domainId: $PropertyDef<'string', 'nullable', 'single'>;
       /**
        *   display name: 'EmailLeaked'
        */

@@ -124,14 +124,17 @@ test('yataverse-plane compiled model, folder IR, and generated TypeScript SDK ma
       'KensakuBun',
       'KirokuDanmen',
       'KirokuShomei',
+      'LeakActor',
       'LeakAlert',
+      'LeakAnalysis',
+      'LeakDomain',
       'LeakEvent',
       'TenchiSakuinBunkatsu',
       'TorrentPeerSync',
       'WatchProbe',
     ],
   );
-  assert.equal(model.links.length, 16);
+  assert.equal(model.links.length, 20);
   assert.deepEqual(
     Object.keys(model.actionTypes).sort(),
     [
@@ -142,7 +145,10 @@ test('yataverse-plane compiled model, folder IR, and generated TypeScript SDK ma
       'toroku-asshuku-hoshin',
       'toroku-kensaku-bun',
       'toroku-kiroku-danmen',
+      'toroku-leak-actor',
       'toroku-leak-alert',
+      'toroku-leak-analysis',
+      'toroku-leak-domain',
       'toroku-leak-event',
       'toroku-tenchi-sakuin-bunkatsu',
       'toroku-torrent-peer-sync',
@@ -158,6 +164,12 @@ test('yataverse-plane compiled model, folder IR, and generated TypeScript SDK ma
   assert.equal(sdkMod.KakuninHoshin.apiName, 'KakuninHoshin');
   assert.equal(sdkMod.TorrentPeerSync.apiName, 'TorrentPeerSync');
   assert.equal(sdkMod.LeakEvent.apiName, 'LeakEvent');
+  assert.equal(sdkMod.LeakActor.apiName, 'LeakActor');
+  assert.equal(sdkMod.LeakAnalysis.apiName, 'LeakAnalysis');
+  assert.equal(sdkMod.torokuLeakAnalysis.unsanitizedApiName, 'toroku-leak-analysis');
+  assert.equal(sdkMod.LeakDomain.apiName, 'LeakDomain');
+  assert.equal(sdkMod.torokuLeakActor.unsanitizedApiName, 'toroku-leak-actor');
+  assert.equal(sdkMod.torokuLeakDomain.unsanitizedApiName, 'toroku-leak-domain');
   assert.equal(sdkMod.WatchProbe.apiName, 'WatchProbe');
   assert.equal(sdkMod.LeakAlert.apiName, 'LeakAlert');
   assert.equal(sdkMod.torokuLeakEvent.unsanitizedApiName, 'toroku-leak-event');
