@@ -1,0 +1,480 @@
+{
+  "schema": "awai.arm-d.derived-lists.v1",
+  "source": {
+    "repository": "kotoba-lang/kotoba",
+    "commit": "3ce4e9f80c232ff0b6e97d4a60916eb8d8ef5d16",
+    "path": "lib/kotoba.wasmWebcomponent/src/kotoba-client-runtime.js",
+    "sha256": "8401a32a1d44de79e4751a9ee292e55446067b518d45d071888112ed81872755"
+  },
+  "constants": {
+    "BODY_KEYS": {
+      "lines": "js:14",
+      "values": [
+        "request-body",
+        "max-request-bytes",
+        "content-type",
+        "response-body",
+        "max-response-bytes",
+        "timeout-ms"
+      ]
+    },
+    "CLIENT_RUNTIME_TARGETS": {
+      "lines": "js:1874",
+      "values": [
+        "browser",
+        "desktop-tauri"
+      ]
+    },
+    "ENDPOINT_METHODS": {
+      "lines": "js:241",
+      "values": [
+        "GET",
+        "HEAD",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ]
+    },
+    "BROWSER_PUSH_ACTIONS": {
+      "lines": "js:8",
+      "values": [
+        "request-notification-permission",
+        "create-push-subscription",
+        "remove-push-subscription"
+      ]
+    },
+    "PATH_PARAM_CHARSETS": {
+      "lines": "js:270",
+      "values": [
+        "lower-alnum-dash",
+        "alnum",
+        "hex",
+        "digits"
+      ]
+    },
+    "NEARBY_ACTIONS": {
+      "lines": "js:380",
+      "values": [
+        "advertise",
+        "browse",
+        "connect",
+        "send"
+      ]
+    },
+    "NEARBY_BEARERS": {
+      "lines": "js:381",
+      "values": [
+        "nsd",
+        "ble",
+        "wifi-direct",
+        "wifi-aware"
+      ]
+    },
+    "CLIENT_HOST_LOCAL_CALLS": {
+      "lines": "js:893-899",
+      "values": [
+        "storage.get",
+        "storage.put",
+        "storage.delete",
+        "storage.list",
+        "storage.clear",
+        "storage.batch",
+        "storage.usage",
+        "storage.watch",
+        "device.save",
+        "device.openLink",
+        "device.pick",
+        "device.open",
+        "keys.generate",
+        "keys.open",
+        "keys.delete",
+        "crypto.hkdf",
+        "crypto.aesGcmEncrypt",
+        "crypto.aesGcmDecrypt",
+        "crypto.unwrapKey",
+        "crypto.wrapKey",
+        "crypto.x25519Derive",
+        "crypto.hybridEncapsulate",
+        "crypto.hybridDecapsulate",
+        "crypto.generateKey",
+        "crypto.xchachaEncrypt",
+        "crypto.xchachaDecrypt",
+        "crypto.aesKwpWrap",
+        "crypto.aesKwpUnwrap",
+        "crypto.release"
+      ]
+    },
+    "CLIENT_SAVE_TYPES": {
+      "lines": "js:38-46",
+      "values": [
+        "application/json",
+        "application/x-ndjson",
+        "text/plain",
+        "text/csv",
+        "text/tab-separated-values",
+        "application/pdf",
+        "image/png",
+        "image/jpeg",
+        "image/webp",
+        "application/gzip",
+        "application/zip",
+        "application/warc",
+        "application/octet-stream"
+      ]
+    },
+    "UNSAFE_EXTENSIONS": {
+      "lines": "js:48-53",
+      "values": [
+        "exe",
+        "msi",
+        "msix",
+        "bat",
+        "cmd",
+        "com",
+        "scr",
+        "pif",
+        "cpl",
+        "ps1",
+        "psm1",
+        "vbs",
+        "vbe",
+        "js",
+        "jse",
+        "mjs",
+        "wsf",
+        "wsh",
+        "hta",
+        "html",
+        "htm",
+        "xhtml",
+        "shtml",
+        "mht",
+        "mhtml",
+        "svg",
+        "svgz",
+        "xml",
+        "xsl",
+        "jar",
+        "jnlp",
+        "app",
+        "dmg",
+        "pkg",
+        "mpkg",
+        "deb",
+        "rpm",
+        "apk",
+        "aab",
+        "ipa",
+        "xap",
+        "appx",
+        "sh",
+        "bash",
+        "zsh",
+        "csh",
+        "command",
+        "tool",
+        "desktop",
+        "lnk",
+        "url",
+        "webloc",
+        "inetloc",
+        "reg",
+        "dll",
+        "so",
+        "dylib",
+        "sys",
+        "drv",
+        "py",
+        "pyc",
+        "pyw",
+        "rb",
+        "pl",
+        "php",
+        "iso",
+        "img",
+        "vhd",
+        "vhdx",
+        "library-ms",
+        "settingcontent-ms",
+        "scf",
+        "chm",
+        "hlp",
+        "gadget",
+        "msc",
+        "msp",
+        "mst",
+        "application",
+        "xbap",
+        "xll",
+        "docm",
+        "xlsm",
+        "pptm",
+        "swf",
+        "workflow",
+        "scpt",
+        "action",
+        "run",
+        "bin",
+        "elf",
+        "out",
+        "wasm"
+      ]
+    },
+    "CLIENT_SSH_ACTIONS": {
+      "lines": "js:1876",
+      "values": [
+        "host-key-fetch",
+        "session",
+        "exec",
+        "forward-local",
+        "sftp-list",
+        "sftp-upload",
+        "sftp-download",
+        "agent-launch"
+      ]
+    },
+    "SSH_ENDPOINT_KEYS": {
+      "lines": "js:1889-1898",
+      "values": {
+        "host-key-fetch": [
+          "transport",
+          "host",
+          "action",
+          "timeout-ms"
+        ],
+        "session": [
+          "transport",
+          "host",
+          "action"
+        ],
+        "exec": [
+          "transport",
+          "host",
+          "action",
+          "commands",
+          "max-response-bytes",
+          "timeout-ms"
+        ],
+        "forward-local": [
+          "transport",
+          "host",
+          "action",
+          "target-ports"
+        ],
+        "sftp-list": [
+          "transport",
+          "host",
+          "action",
+          "max-entries",
+          "timeout-ms"
+        ],
+        "sftp-upload": [
+          "transport",
+          "host",
+          "action",
+          "max-files",
+          "max-total-bytes",
+          "timeout-ms"
+        ],
+        "sftp-download": [
+          "transport",
+          "host",
+          "action",
+          "max-files",
+          "max-total-bytes",
+          "timeout-ms"
+        ],
+        "agent-launch": [
+          "transport",
+          "host",
+          "action",
+          "agents"
+        ]
+      }
+    },
+    "SFTP_ACTIONS": {
+      "lines": "js:1899",
+      "values": [
+        "sftp-list",
+        "sftp-upload",
+        "sftp-download"
+      ]
+    },
+    "SSH_INDIRECT_PROGRAMS": {
+      "lines": "js:1908-1910",
+      "values": [
+        "sh",
+        "bash",
+        "zsh",
+        "dash",
+        "ksh",
+        "mksh",
+        "fish",
+        "csh",
+        "tcsh",
+        "busybox",
+        "env",
+        "sudo",
+        "doas",
+        "su",
+        "xargs",
+        "ssh",
+        "exec",
+        "eval",
+        "command",
+        "nohup",
+        "timeout",
+        "nice",
+        "ionice",
+        "setsid",
+        "stdbuf",
+        "watch",
+        "script",
+        "expect",
+        "python",
+        "python3",
+        "perl",
+        "ruby",
+        "node",
+        "deno",
+        "bun",
+        "php",
+        "lua",
+        "tclsh",
+        "awk",
+        "gawk",
+        "sed",
+        "find",
+        "osascript",
+        "open",
+        "source"
+      ]
+    },
+    "CLIENT_APP_UPDATE_ACTIONS": {
+      "lines": "js:2437",
+      "values": [
+        "app-update-check",
+        "app-update-install"
+      ]
+    },
+    "APP_UPDATE_ENDPOINT_KEYS": {
+      "lines": "js:2442-2445",
+      "values": {
+        "app-update-check": [
+          "transport",
+          "action",
+          "manifest",
+          "redirect-origins",
+          "max-response-bytes",
+          "timeout-ms",
+          "package-id",
+          "platforms",
+          "publisher-key"
+        ],
+        "app-update-install": [
+          "transport",
+          "action",
+          "artifact-origin",
+          "artifact-path-prefix",
+          "redirect-origins",
+          "max-response-bytes",
+          "timeout-ms",
+          "package-id",
+          "platforms",
+          "publisher-key"
+        ]
+      }
+    },
+    "APP_UPDATE_PLATFORMS": {
+      "lines": "js:2453",
+      "values": [
+        "darwin-aarch64",
+        "darwin-x86_64",
+        "linux-x86_64",
+        "linux-aarch64",
+        "windows-x86_64",
+        "windows-aarch64"
+      ]
+    },
+    "CLIENT_AGENT_ACTIONS": {
+      "lines": "js:2673",
+      "values": [
+        "agent-conversation-new",
+        "agent-conversation-continue",
+        "agent-terminal"
+      ]
+    },
+    "CLIENT_AGENT_DATA_CATEGORIES": {
+      "lines": "js:2678-2682",
+      "values": {
+        "agent-conversation-new": [
+          "prompts",
+          "files-read",
+          "agent-output"
+        ],
+        "agent-conversation-continue": [
+          "prompts",
+          "files-read",
+          "agent-output",
+          "conversation-history"
+        ],
+        "agent-terminal": [
+          "prompts",
+          "files-read",
+          "agent-output"
+        ]
+      }
+    },
+    "AGENT_ENDPOINT_KEYS": {
+      "lines": "js:2683-2687",
+      "values": {
+        "agent-conversation-new": [
+          "transport",
+          "action",
+          "agents",
+          "cwd-kinds",
+          "max-prompt-bytes",
+          "max-output-bytes",
+          "timeout-ms"
+        ],
+        "agent-conversation-continue": [
+          "transport",
+          "action",
+          "agents",
+          "cwd-kinds",
+          "max-prompt-bytes",
+          "max-output-bytes",
+          "timeout-ms"
+        ],
+        "agent-terminal": [
+          "transport",
+          "action",
+          "agents",
+          "cwd-kinds"
+        ]
+      }
+    },
+    "AGENT_CWD_KINDS": {
+      "lines": "js:2688",
+      "values": [
+        "worktree",
+        "folder"
+      ]
+    },
+    "AGENT_PROMPT_INPUTS": {
+      "lines": "js:2701",
+      "values": [
+        "stdin",
+        "file",
+        "stdin-json-line"
+      ]
+    },
+    "AGENT_NEW_CONVERSATION_IDS": {
+      "lines": "js:2707",
+      "values": [
+        "host-uuid"
+      ]
+    }
+  }
+}

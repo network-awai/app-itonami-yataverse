@@ -33,7 +33,7 @@ What changed from Drive:
 
 `vendor/awai-os/` holds the awai-os files that the Drive build took from outside `apps/drive`: the canonical
 client runtime and consent CSS, `awai-shell/host.js`, and the `@awai/ui` package. Each file's SHA-256 at the
-pinned revision is in `vendor/awai-os/PINS-AWAI-OS.json`, and `test/vendor.test.mjs` fails on drift.
+pinned revision is in `vendor/awai-os/PINS-AWAI-OS.json`, and `test/vendor.test.mts` fails on drift.
 
 The rebuilt `generated/core.js` is not byte-identical to Drive's committed artifact (the build paths differ).
 On 2026-11-18 it was checked to interoperate both ways: each core opens packs sealed by the other. A live

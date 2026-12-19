@@ -37,7 +37,7 @@ Two findings stand out:
 
 The "waiting for xavier" CIDs, one per line, are in
 [fallback-only-cids-2026-11-22.txt](fallback-only-cids-2026-11-22.txt). That file is the `--cids`
-input of `scripts/migrate-fallback.mjs`.
+input of `scripts/migrate-fallback.mts`.
 
 ## Method
 
@@ -66,7 +66,7 @@ input of `scripts/migrate-fallback.mjs`.
     `storage/` and `docs/` were not probed: about 4,400 more distinct strings. Most of them are
     content hashes that were never stored as blocks.
   - Linear issues other than JUN-228 were not searched for CIDs.
-- **Probe.** `scripts/probe-inventory.mjs`: one `HEAD https://yataverse.com/ipfs/<cid>` is started
+- **Probe.** `scripts/probe-inventory.mts`: one `HEAD https://yataverse.com/ipfs/<cid>` is started
   per second. Requests may overlap, because a fallback miss takes about 15 s. For the first 20
   answers of each non-200/451 status, a `GET` follows to read the error code. A `HEAD` that answers
   `504` or `502` is counted as "waiting for xavier". Every sampled `GET` of such a CID gave

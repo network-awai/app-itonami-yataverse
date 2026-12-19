@@ -1,0 +1,664 @@
+; kotoba/oac/v1 parity module for the yataverse-plane AWAI-4499 auto-pack / tiered compaction control plane.
+; Mirrors ontology/yataverse-plane/ontology.mts (@osdk/maker, the Otehon) 1:1; checked against
+; ontology/yataverse-plane/yataverse-model.json by test/snapshot-v2/osdk-autopack-compaction.test.mts.
+; KirokuDanmen and HozenKisei are declared because the new links reference them.
+(ontology yataverse.plane.pack-compaction
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :accepted)
+  (:iri-base "https://yataverse.com/ontology/yataverse-plane#")
+  (:storage-tier :warm-carv2)
+
+  (class :asshuku-hoshin/AsshukuHoshin
+    (:api-name "AsshukuHoshin")
+    (:display-name "Asshuku Hoshin")
+    (:plural-display-name "Asshuku Hoshin")
+    (:primary-key :asshuku-hoshin/hoshin-id)
+    (:title-property :asshuku-hoshin/hyodai)
+    (:extends [])
+    (:implements [])
+    (:identity-kind :kotoba/String)
+    (:required [:asshuku-hoshin/auto-trigger-enabled :asshuku-hoshin/compression-mode :asshuku-hoshin/group-commit-max-batch :asshuku-hoshin/hoshin-id :asshuku-hoshin/hyodai :asshuku-hoshin/index-partition-max-bytes :asshuku-hoshin/kisei-id :asshuku-hoshin/koka-status :asshuku-hoshin/koushin-jikoku :asshuku-hoshin/l0-edge-cache-bytes :asshuku-hoshin/max-delta-chain-k :asshuku-hoshin/max-pack-bytes :asshuku-hoshin/single-zstd-frame-required :asshuku-hoshin/storage-backend :asshuku-hoshin/taisho-domain])
+    (:optional [])
+    (:meaning "Auto-pack and tiered compaction policy for snapshot/v2 branches on Backblaze B2 (K <= 16, 0 DO)."))
+
+  (class :asshuku-jikko/AsshukuJikko
+    (:api-name "AsshukuJikko")
+    (:display-name "Asshuku Jikko")
+    (:plural-display-name "Asshuku Jikko")
+    (:primary-key :asshuku-jikko/jikko-id)
+    (:title-property :asshuku-jikko/jikko-id)
+    (:extends [])
+    (:implements [])
+    (:identity-kind :kotoba/String)
+    (:required [:asshuku-jikko/b2-backed-only :asshuku-jikko/branch-name :asshuku-jikko/cas-status :asshuku-jikko/compression-ratio-bps :asshuku-jikko/danmen-id :asshuku-jikko/expected-head-cid :asshuku-jikko/full-text-bytes-held :asshuku-jikko/hoshin-id :asshuku-jikko/input-bytes :asshuku-jikko/jikko-id :asshuku-jikko/jikko-jikoku :asshuku-jikko/jikko-mode :asshuku-jikko/merged-delta-count :asshuku-jikko/output-bytes :asshuku-jikko/pii-excluded :asshuku-jikko/r2-used :asshuku-jikko/result-base-pack-cid :asshuku-jikko/result-head-cid])
+    (:optional [])
+    (:meaning "Compaction / auto-pack execution job and HeadCAS receipt (VALIDATE_ONLY -> VALIDATE_AND_EXECUTE)."))
+
+  (class :tenchi-sakuin/TenchiSakuinBunkatsu
+    (:api-name "TenchiSakuinBunkatsu")
+    (:display-name "Tenchi Sakuin Bunkatsu")
+    (:plural-display-name "Tenchi Sakuin Bunkatsu")
+    (:primary-key :tenchi-sakuin/bunkatsu-id)
+    (:title-property :tenchi-sakuin/key-prefix-scope)
+    (:extends [])
+    (:implements [])
+    (:identity-kind :kotoba/String)
+    (:required [:tenchi-sakuin/archive-bytes :tenchi-sakuin/bunkatsu-id :tenchi-sakuin/entities-covered-count :tenchi-sakuin/hoshin-id :tenchi-sakuin/kensho-status :tenchi-sakuin/key-count :tenchi-sakuin/key-prefix-scope :tenchi-sakuin/max-range-reads :tenchi-sakuin/sakuin-pack-cid :tenchi-sakuin/sakuin-root-cid :tenchi-sakuin/shards-covered-count :tenchi-sakuin/toroku-jikoku])
+    (:optional [])
+    (:meaning "Partitioned Backblaze B2 inverted index shard descriptor (<= 2 Range reads per partition)."))
+
+  (class :kiroku-danmen/KirokuDanmen
+    (:api-name "KirokuDanmen")
+    (:display-name "Kiroku Danmen")
+    (:plural-display-name "Kiroku Danmen")
+    (:primary-key :kiroku-danmen/danmen-id)
+    (:title-property :kiroku-danmen/hyodai)
+    (:extends [])
+    (:implements [])
+    (:identity-kind :kotoba/String)
+    (:required [:kiroku-danmen/basis-cid :kiroku-danmen/danmen-id :kiroku-danmen/hokanko-status :kiroku-danmen/hyodai :kiroku-danmen/jijitsu-su :kiroku-danmen/kako-shoyusha :kiroku-danmen/quad-su :kiroku-danmen/shomei-kensho :kiroku-danmen/soba-kind :kiroku-danmen/toroku-jikoku])
+    (:optional [])
+    (:meaning "Verified Yataverse ontology snapshot or snapshot/v2 pack record."))
+
+  (class :hozen-kisei/HozenKisei
+    (:api-name "HozenKisei")
+    (:display-name "Hozen Kisei")
+    (:plural-display-name "Hozen Kisei")
+    (:primary-key :hozen-kisei/kisei-id)
+    (:title-property :hozen-kisei/kisei-kind)
+    (:extends [])
+    (:implements [])
+    (:identity-kind :kotoba/String)
+    (:required [:hozen-kisei/danmen-id :hozen-kisei/kagi-mode :hozen-kisei/kanryo-jikoku :hozen-kisei/kisei-id :hozen-kisei/kisei-kind :hozen-kisei/koka-status])
+    (:optional [])
+    (:meaning "Retention and read-deny guard policy attached to a KirokuDanmen."))
+
+  (property :asshuku-hoshin/auto-trigger-enabled
+    (:api-name "autoTriggerEnabled")
+    (:domain :asshuku-hoshin/AsshukuHoshin)
+    (:range :kotoba/Bool)
+    (:cardinality :one)
+    (:meaning "AsshukuHoshin.autoTriggerEnabled"))
+
+  (property :asshuku-hoshin/compression-mode
+    (:api-name "compressionMode")
+    (:domain :asshuku-hoshin/AsshukuHoshin)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "AsshukuHoshin.compressionMode"))
+
+  (property :asshuku-hoshin/group-commit-max-batch
+    (:api-name "groupCommitMaxBatch")
+    (:domain :asshuku-hoshin/AsshukuHoshin)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:meaning "AsshukuHoshin.groupCommitMaxBatch"))
+
+  (property :asshuku-hoshin/hoshin-id
+    (:api-name "hoshinId")
+    (:domain :asshuku-hoshin/AsshukuHoshin)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:identity-role :primary-key)
+    (:meaning "AsshukuHoshin.hoshinId"))
+
+  (property :asshuku-hoshin/hyodai
+    (:api-name "hyodai")
+    (:domain :asshuku-hoshin/AsshukuHoshin)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "AsshukuHoshin.hyodai"))
+
+  (property :asshuku-hoshin/index-partition-max-bytes
+    (:api-name "indexPartitionMaxBytes")
+    (:domain :asshuku-hoshin/AsshukuHoshin)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:meaning "AsshukuHoshin.indexPartitionMaxBytes"))
+
+  (property :asshuku-hoshin/kisei-id
+    (:api-name "kiseiId")
+    (:domain :asshuku-hoshin/AsshukuHoshin)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "AsshukuHoshin.kiseiId"))
+
+  (property :asshuku-hoshin/koka-status
+    (:api-name "kokaStatus")
+    (:domain :asshuku-hoshin/AsshukuHoshin)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "AsshukuHoshin.kokaStatus"))
+
+  (property :asshuku-hoshin/koushin-jikoku
+    (:api-name "koushinJikoku")
+    (:domain :asshuku-hoshin/AsshukuHoshin)
+    (:range :kotoba/Iso8601Timestamp)
+    (:cardinality :one)
+    (:meaning "AsshukuHoshin.koushinJikoku"))
+
+  (property :asshuku-hoshin/l0-edge-cache-bytes
+    (:api-name "l0EdgeCacheBytes")
+    (:domain :asshuku-hoshin/AsshukuHoshin)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:meaning "AsshukuHoshin.l0EdgeCacheBytes"))
+
+  (property :asshuku-hoshin/max-delta-chain-k
+    (:api-name "maxDeltaChainK")
+    (:domain :asshuku-hoshin/AsshukuHoshin)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:meaning "AsshukuHoshin.maxDeltaChainK"))
+
+  (property :asshuku-hoshin/max-pack-bytes
+    (:api-name "maxPackBytes")
+    (:domain :asshuku-hoshin/AsshukuHoshin)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:meaning "AsshukuHoshin.maxPackBytes"))
+
+  (property :asshuku-hoshin/single-zstd-frame-required
+    (:api-name "singleZstdFrameRequired")
+    (:domain :asshuku-hoshin/AsshukuHoshin)
+    (:range :kotoba/Bool)
+    (:cardinality :one)
+    (:meaning "AsshukuHoshin.singleZstdFrameRequired"))
+
+  (property :asshuku-hoshin/storage-backend
+    (:api-name "storageBackend")
+    (:domain :asshuku-hoshin/AsshukuHoshin)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "AsshukuHoshin.storageBackend"))
+
+  (property :asshuku-hoshin/taisho-domain
+    (:api-name "taishoDomain")
+    (:domain :asshuku-hoshin/AsshukuHoshin)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "AsshukuHoshin.taishoDomain"))
+
+  (property :asshuku-jikko/b2-backed-only
+    (:api-name "b2BackedOnly")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :kotoba/Bool)
+    (:cardinality :one)
+    (:meaning "AsshukuJikko.b2BackedOnly"))
+
+  (property :asshuku-jikko/branch-name
+    (:api-name "branchName")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "AsshukuJikko.branchName"))
+
+  (property :asshuku-jikko/cas-status
+    (:api-name "casStatus")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "AsshukuJikko.casStatus"))
+
+  (property :asshuku-jikko/compression-ratio-bps
+    (:api-name "compressionRatioBps")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:meaning "AsshukuJikko.compressionRatioBps"))
+
+  (property :asshuku-jikko/danmen-id
+    (:api-name "danmenId")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "AsshukuJikko.danmenId"))
+
+  (property :asshuku-jikko/expected-head-cid
+    (:api-name "expectedHeadCid")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "AsshukuJikko.expectedHeadCid"))
+
+  (property :asshuku-jikko/full-text-bytes-held
+    (:api-name "fullTextBytesHeld")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:meaning "AsshukuJikko.fullTextBytesHeld"))
+
+  (property :asshuku-jikko/hoshin-id
+    (:api-name "hoshinId")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "AsshukuJikko.hoshinId"))
+
+  (property :asshuku-jikko/input-bytes
+    (:api-name "inputBytes")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:meaning "AsshukuJikko.inputBytes"))
+
+  (property :asshuku-jikko/jikko-id
+    (:api-name "jikkoId")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:identity-role :primary-key)
+    (:meaning "AsshukuJikko.jikkoId"))
+
+  (property :asshuku-jikko/jikko-jikoku
+    (:api-name "jikkoJikoku")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :kotoba/Iso8601Timestamp)
+    (:cardinality :one)
+    (:meaning "AsshukuJikko.jikkoJikoku"))
+
+  (property :asshuku-jikko/jikko-mode
+    (:api-name "jikkoMode")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "AsshukuJikko.jikkoMode"))
+
+  (property :asshuku-jikko/merged-delta-count
+    (:api-name "mergedDeltaCount")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:meaning "AsshukuJikko.mergedDeltaCount"))
+
+  (property :asshuku-jikko/output-bytes
+    (:api-name "outputBytes")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:meaning "AsshukuJikko.outputBytes"))
+
+  (property :asshuku-jikko/pii-excluded
+    (:api-name "piiExcluded")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :kotoba/Bool)
+    (:cardinality :one)
+    (:meaning "AsshukuJikko.piiExcluded"))
+
+  (property :asshuku-jikko/r2-used
+    (:api-name "r2Used")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :kotoba/Bool)
+    (:cardinality :one)
+    (:meaning "AsshukuJikko.r2Used"))
+
+  (property :asshuku-jikko/result-base-pack-cid
+    (:api-name "resultBasePackCid")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "AsshukuJikko.resultBasePackCid"))
+
+  (property :asshuku-jikko/result-head-cid
+    (:api-name "resultHeadCid")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "AsshukuJikko.resultHeadCid"))
+
+  (property :tenchi-sakuin/archive-bytes
+    (:api-name "archiveBytes")
+    (:domain :tenchi-sakuin/TenchiSakuinBunkatsu)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:meaning "TenchiSakuinBunkatsu.archiveBytes"))
+
+  (property :tenchi-sakuin/bunkatsu-id
+    (:api-name "bunkatsuId")
+    (:domain :tenchi-sakuin/TenchiSakuinBunkatsu)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:identity-role :primary-key)
+    (:meaning "TenchiSakuinBunkatsu.bunkatsuId"))
+
+  (property :tenchi-sakuin/entities-covered-count
+    (:api-name "entitiesCoveredCount")
+    (:domain :tenchi-sakuin/TenchiSakuinBunkatsu)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:meaning "TenchiSakuinBunkatsu.entitiesCoveredCount"))
+
+  (property :tenchi-sakuin/hoshin-id
+    (:api-name "hoshinId")
+    (:domain :tenchi-sakuin/TenchiSakuinBunkatsu)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "TenchiSakuinBunkatsu.hoshinId"))
+
+  (property :tenchi-sakuin/kensho-status
+    (:api-name "kenshoStatus")
+    (:domain :tenchi-sakuin/TenchiSakuinBunkatsu)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "TenchiSakuinBunkatsu.kenshoStatus"))
+
+  (property :tenchi-sakuin/key-count
+    (:api-name "keyCount")
+    (:domain :tenchi-sakuin/TenchiSakuinBunkatsu)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:meaning "TenchiSakuinBunkatsu.keyCount"))
+
+  (property :tenchi-sakuin/key-prefix-scope
+    (:api-name "keyPrefixScope")
+    (:domain :tenchi-sakuin/TenchiSakuinBunkatsu)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "TenchiSakuinBunkatsu.keyPrefixScope"))
+
+  (property :tenchi-sakuin/max-range-reads
+    (:api-name "maxRangeReads")
+    (:domain :tenchi-sakuin/TenchiSakuinBunkatsu)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:meaning "TenchiSakuinBunkatsu.maxRangeReads"))
+
+  (property :tenchi-sakuin/sakuin-pack-cid
+    (:api-name "sakuinPackCid")
+    (:domain :tenchi-sakuin/TenchiSakuinBunkatsu)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "TenchiSakuinBunkatsu.sakuinPackCid"))
+
+  (property :tenchi-sakuin/sakuin-root-cid
+    (:api-name "sakuinRootCid")
+    (:domain :tenchi-sakuin/TenchiSakuinBunkatsu)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "TenchiSakuinBunkatsu.sakuinRootCid"))
+
+  (property :tenchi-sakuin/shards-covered-count
+    (:api-name "shardsCoveredCount")
+    (:domain :tenchi-sakuin/TenchiSakuinBunkatsu)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:meaning "TenchiSakuinBunkatsu.shardsCoveredCount"))
+
+  (property :tenchi-sakuin/toroku-jikoku
+    (:api-name "torokuJikoku")
+    (:domain :tenchi-sakuin/TenchiSakuinBunkatsu)
+    (:range :kotoba/Iso8601Timestamp)
+    (:cardinality :one)
+    (:meaning "TenchiSakuinBunkatsu.torokuJikoku"))
+
+  (property :kiroku-danmen/basis-cid
+    (:api-name "basisCid")
+    (:domain :kiroku-danmen/KirokuDanmen)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "KirokuDanmen.basisCid"))
+
+  (property :kiroku-danmen/danmen-id
+    (:api-name "danmenId")
+    (:domain :kiroku-danmen/KirokuDanmen)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:identity-role :primary-key)
+    (:meaning "KirokuDanmen.danmenId"))
+
+  (property :kiroku-danmen/hokanko-status
+    (:api-name "hokankoStatus")
+    (:domain :kiroku-danmen/KirokuDanmen)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "KirokuDanmen.hokankoStatus"))
+
+  (property :kiroku-danmen/hyodai
+    (:api-name "hyodai")
+    (:domain :kiroku-danmen/KirokuDanmen)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "KirokuDanmen.hyodai"))
+
+  (property :kiroku-danmen/jijitsu-su
+    (:api-name "jijitsuSu")
+    (:domain :kiroku-danmen/KirokuDanmen)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:meaning "KirokuDanmen.jijitsuSu"))
+
+  (property :kiroku-danmen/kako-shoyusha
+    (:api-name "kakoShoyusha")
+    (:domain :kiroku-danmen/KirokuDanmen)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "KirokuDanmen.kakoShoyusha"))
+
+  (property :kiroku-danmen/quad-su
+    (:api-name "quadSu")
+    (:domain :kiroku-danmen/KirokuDanmen)
+    (:range :kotoba/I32)
+    (:cardinality :one)
+    (:meaning "KirokuDanmen.quadSu"))
+
+  (property :kiroku-danmen/shomei-kensho
+    (:api-name "shomeiKensho")
+    (:domain :kiroku-danmen/KirokuDanmen)
+    (:range :kotoba/Bool)
+    (:cardinality :one)
+    (:meaning "KirokuDanmen.shomeiKensho"))
+
+  (property :kiroku-danmen/soba-kind
+    (:api-name "sobaKind")
+    (:domain :kiroku-danmen/KirokuDanmen)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "KirokuDanmen.sobaKind"))
+
+  (property :kiroku-danmen/toroku-jikoku
+    (:api-name "torokuJikoku")
+    (:domain :kiroku-danmen/KirokuDanmen)
+    (:range :kotoba/Iso8601Timestamp)
+    (:cardinality :one)
+    (:meaning "KirokuDanmen.torokuJikoku"))
+
+  (property :hozen-kisei/danmen-id
+    (:api-name "danmenId")
+    (:domain :hozen-kisei/HozenKisei)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "HozenKisei.danmenId"))
+
+  (property :hozen-kisei/kagi-mode
+    (:api-name "kagiMode")
+    (:domain :hozen-kisei/HozenKisei)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "HozenKisei.kagiMode"))
+
+  (property :hozen-kisei/kanryo-jikoku
+    (:api-name "kanryoJikoku")
+    (:domain :hozen-kisei/HozenKisei)
+    (:range :kotoba/Iso8601Timestamp)
+    (:cardinality :one)
+    (:meaning "HozenKisei.kanryoJikoku"))
+
+  (property :hozen-kisei/kisei-id
+    (:api-name "kiseiId")
+    (:domain :hozen-kisei/HozenKisei)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:identity-role :primary-key)
+    (:meaning "HozenKisei.kiseiId"))
+
+  (property :hozen-kisei/kisei-kind
+    (:api-name "kiseiKind")
+    (:domain :hozen-kisei/HozenKisei)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "HozenKisei.kiseiKind"))
+
+  (property :hozen-kisei/koka-status
+    (:api-name "kokaStatus")
+    (:domain :hozen-kisei/HozenKisei)
+    (:range :kotoba/String)
+    (:cardinality :one)
+    (:meaning "HozenKisei.kokaStatus"))
+
+  (relation :yataverse-plane/hoshin-jikko
+    (:api-name "hoshin")
+    (:link-type-id "hoshin-jikko")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :asshuku-hoshin/AsshukuHoshin)
+    (:cardinality :many-to-one)
+    (:direction :directed)
+    (:foreign-key :asshuku-jikko/hoshin-id)
+    (:inverse :yataverse-plane/jikkoIchiran)
+    (:inverse-api-name "jikkoIchiran")
+    (:inverse-cardinality :many)
+    (:roles {:many :asshuku-jikko/AsshukuJikko :one :asshuku-hoshin/AsshukuHoshin})
+    (:meaning "AsshukuHoshin one -> many AsshukuJikko via hoshinId"))
+
+  (relation :yataverse-plane/danmen-asshuku
+    (:api-name "danmen")
+    (:link-type-id "danmen-asshuku")
+    (:domain :asshuku-jikko/AsshukuJikko)
+    (:range :kiroku-danmen/KirokuDanmen)
+    (:cardinality :many-to-one)
+    (:direction :directed)
+    (:foreign-key :asshuku-jikko/danmen-id)
+    (:inverse :yataverse-plane/asshukuIchiran)
+    (:inverse-api-name "asshukuIchiran")
+    (:inverse-cardinality :many)
+    (:roles {:many :asshuku-jikko/AsshukuJikko :one :kiroku-danmen/KirokuDanmen})
+    (:meaning "KirokuDanmen one -> many AsshukuJikko via danmenId"))
+
+  (relation :yataverse-plane/hoshin-sakuin
+    (:api-name "hoshin")
+    (:link-type-id "hoshin-sakuin")
+    (:domain :tenchi-sakuin/TenchiSakuinBunkatsu)
+    (:range :asshuku-hoshin/AsshukuHoshin)
+    (:cardinality :many-to-one)
+    (:direction :directed)
+    (:foreign-key :tenchi-sakuin/hoshin-id)
+    (:inverse :yataverse-plane/sakuinIchiran)
+    (:inverse-api-name "sakuinIchiran")
+    (:inverse-cardinality :many)
+    (:roles {:many :tenchi-sakuin/TenchiSakuinBunkatsu :one :asshuku-hoshin/AsshukuHoshin})
+    (:meaning "AsshukuHoshin one -> many TenchiSakuinBunkatsu via hoshinId"))
+
+  (relation :yataverse-plane/hoshin-kisei
+    (:api-name "kisei")
+    (:link-type-id "hoshin-kisei")
+    (:domain :asshuku-hoshin/AsshukuHoshin)
+    (:range :hozen-kisei/HozenKisei)
+    (:cardinality :many-to-one)
+    (:direction :directed)
+    (:foreign-key :asshuku-hoshin/kisei-id)
+    (:inverse :yataverse-plane/asshukuHoshinIchiran)
+    (:inverse-api-name "asshukuHoshinIchiran")
+    (:inverse-cardinality :many)
+    (:roles {:many :asshuku-hoshin/AsshukuHoshin :one :hozen-kisei/HozenKisei})
+    (:meaning "HozenKisei one -> many AsshukuHoshin via kiseiId"))
+
+  (action :yataverse-plane/toroku-asshuku-hoshin
+    (:api-name "toroku-asshuku-hoshin")
+    (:display-name "Toroku Asshuku Hoshin")
+    (:params [[:storageBackend :kotoba/String]
+              [:compressionMode :kotoba/String]
+              [:kokaStatus :kotoba/String]
+              [:hoshinId :kotoba/String]
+              [:hyodai :kotoba/String]
+              [:taishoDomain :kotoba/String]
+              [:kiseiId :kotoba/String]
+              [:maxDeltaChainK :kotoba/I32]
+              [:maxPackBytes :kotoba/I32]
+              [:groupCommitMaxBatch :kotoba/I32]
+              [:singleZstdFrameRequired :kotoba/Bool]
+              [:l0EdgeCacheBytes :kotoba/I32]
+              [:indexPartitionMaxBytes :kotoba/I32]
+              [:autoTriggerEnabled :kotoba/Bool]
+              [:koushinJikoku :kotoba/Iso8601Timestamp]])
+    (:effect-row #{:graph/assert})
+    (:capabilities #{:host/yataverse-plane-write})
+    (:modes #{:validate-only :validate-and-execute})
+    (:receipt-required true)
+    (:authority-source :host-grant-intersection)
+    (:meaning "Register a Backblaze B2-only auto-pack and tiered compaction policy (K <= 16, single-frame Zstd)."))
+
+  (action :yataverse-plane/koushin-asshuku-hoshin
+    (:api-name "koushin-asshuku-hoshin")
+    (:display-name "Koushin Asshuku Hoshin")
+    (:params [[:objectToModifyParameter :yataverse-plane/AsshukuHoshin]
+              [:kokaStatus :kotoba/String]
+              [:hyodai :kotoba/String]
+              [:taishoDomain :kotoba/String]
+              [:kiseiId :kotoba/String]
+              [:storageBackend :kotoba/String]
+              [:maxDeltaChainK :kotoba/I32]
+              [:maxPackBytes :kotoba/I32]
+              [:groupCommitMaxBatch :kotoba/I32]
+              [:compressionMode :kotoba/String]
+              [:singleZstdFrameRequired :kotoba/Bool]
+              [:l0EdgeCacheBytes :kotoba/I32]
+              [:indexPartitionMaxBytes :kotoba/I32]
+              [:autoTriggerEnabled :kotoba/Bool]
+              [:koushinJikoku :kotoba/Iso8601Timestamp]])
+    (:effect-row #{:graph/assert})
+    (:capabilities #{:host/yataverse-plane-write})
+    (:modes #{:validate-only :validate-and-execute})
+    (:receipt-required true)
+    (:authority-source :host-grant-intersection)
+    (:meaning "Update thresholds or lifecycle status on an existing AsshukuHoshin compaction policy."))
+
+  (action :yataverse-plane/jikko-asshuku-pack
+    (:api-name "jikko-asshuku-pack")
+    (:display-name "Jikko Asshuku Pack")
+    (:params [[:casStatus :kotoba/String]
+              [:jikkoMode :kotoba/String]
+              [:jikkoId :kotoba/String]
+              [:hoshinId :kotoba/String]
+              [:danmenId :kotoba/String]
+              [:branchName :kotoba/String]
+              [:expectedHeadCid :kotoba/String]
+              [:resultBasePackCid :kotoba/String]
+              [:resultHeadCid :kotoba/String]
+              [:mergedDeltaCount :kotoba/I32]
+              [:inputBytes :kotoba/I32]
+              [:outputBytes :kotoba/I32]
+              [:compressionRatioBps :kotoba/I32]
+              [:b2BackedOnly :kotoba/Bool]
+              [:r2Used :kotoba/Bool]
+              [:fullTextBytesHeld :kotoba/I32]
+              [:piiExcluded :kotoba/Bool]
+              [:jikkoJikoku :kotoba/Iso8601Timestamp]])
+    (:effect-row #{:graph/assert :storage/put})
+    (:capabilities #{:host/yataverse-plane-write})
+    (:modes #{:validate-only :validate-and-execute})
+    (:receipt-required true)
+    (:authority-source :host-grant-intersection)
+    (:meaning "Record a VALIDATE_ONLY plan or VALIDATE_AND_EXECUTE HeadCAS compaction receipt in AsshukuJikko."))
+
+  (action :yataverse-plane/toroku-tenchi-sakuin-bunkatsu
+    (:api-name "toroku-tenchi-sakuin-bunkatsu")
+    (:display-name "Toroku Tenchi Sakuin Bunkatsu")
+    (:params [[:kenshoStatus :kotoba/String]
+              [:bunkatsuId :kotoba/String]
+              [:hoshinId :kotoba/String]
+              [:sakuinPackCid :kotoba/String]
+              [:sakuinRootCid :kotoba/String]
+              [:keyPrefixScope :kotoba/String]
+              [:shardsCoveredCount :kotoba/I32]
+              [:entitiesCoveredCount :kotoba/I32]
+              [:keyCount :kotoba/I32]
+              [:archiveBytes :kotoba/I32]
+              [:maxRangeReads :kotoba/I32]
+              [:torokuJikoku :kotoba/Iso8601Timestamp]])
+    (:effect-row #{:graph/assert})
+    (:capabilities #{:host/yataverse-plane-write})
+    (:modes #{:validate-only :validate-and-execute})
+    (:receipt-required true)
+    (:authority-source :host-grant-intersection)
+    (:meaning "Register a verified partitioned inverted index shard descriptor stored on Backblaze B2."))
+)

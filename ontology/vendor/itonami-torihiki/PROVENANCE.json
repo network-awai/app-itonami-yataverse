@@ -1,0 +1,14 @@
+{
+  "id": "itonami-torihiki",
+  "upstream": {
+    "repo": "cloud-itonami/app-itonami-torihiki",
+    "commit": "d0775a7d3f64f8707dd004224ab37b22cc2f78b1",
+    "path": "app/osdk/ontology.mts"
+  },
+  "sha256": "78067cd66680e5a13cae62686b75661bc53f1c39d6f0721da3524e13ad7358da",
+  "files": {
+    "app/osdk/ontology.mts": "78067cd66680e5a13cae62686b75661bc53f1c39d6f0721da3524e13ad7358da"
+  },
+  "acceptedAt": "2026-12-04T01:54:12.829Z",
+  "note": "Byte-for-byte copy of the maker entry and its relative-import closure. Do not edit here; re-run pnpm osdk:accept stage --update."
+}

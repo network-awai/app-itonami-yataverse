@@ -1,0 +1,20 @@
+network-awai/kotobase-ipfs	ipni-drain/wrangler.jsonc wrangler.jsonc			
+network-awai/kotobase-search-origin	wrangler.jsonc	"name": "net-kotobase-search-origin"	"workers_dev": true	"pattern": "search.kotobase.net" "pattern": "search.yataverse.com" 
+network-awai/kotobase-engine-worker	wrangler.jsonc	"name": "kotobase-engine-candidate"	"workers_dev": true
+"workers_dev": true
+"workers_dev": true
+"workers_dev": true	"pattern": "backend.kotobase.net" 
+network-awai/app-itonami-kotobase-storage-d1	wrangler.jsonc	"name": "kotobase-storage-d1"	"workers_dev": true	"pattern": "kotobase-storage-d1.aozora.app" 
+network-awai/kotobase-control-plane-retired	wrangler.jsonc	"name": "ai-gftd-project-kotobase"		
+network-awai/kotobase-cypher	wrangler.jsonc	"name": "net-kotobase-cypher"	"workers_dev": true	"pattern": "cypher.kotobase.net" 
+network-awai/kotobase-lake-worker	wrangler.jsonc	"name": "net-kotobase-lake"	"workers_dev": true	"pattern": "lake.kotobase.net" 
+network-awai/kotobase-control-plane	authn/wrangler.jsonc	"name": "kotobase-authn"	"auth.kotoba.cloud" "auth.kotobase.net" "auth.murakumo.cloud" 
+network-awai/kotobase-control-plane	inga-replica/wrangler.jsonc	"name": "inga-replica-testnet"	
+network-awai/kotobase-control-plane	kotoba-cloud-storage/wrangler.jsonc	"name": "kotoba-cloud-storage"	
+network-awai/kotobase-control-plane	kotobase-api-gateway/wrangler.jsonc	"name": "net-kotobase"	"datomic.kotobase.net" "kotobase-d1.aozora.app" "kotobase.gftd.ai/*" "kotobase.net" "smtp.kotobase.net" "www.kotobase.net" 
+network-awai/kotobase-control-plane	kotobase-graph-database/wrangler.jsonc	"name": "kotobase-cf-wasm-staging"	"datoms.kotobase.net" "datoms.yataverse.com" "kotobase-cf-wasm-testnet.aozora.app" "witness1.kotobase.net" "witness2.kotobase.net" 
+network-awai/kotobase-control-plane	kotobase-status/wrangler.jsonc	"name": "kotobase-status"	"status.kotobase.net" 
+network-awai/kotobase-control-plane	mail-worker/wrangler.jsonc	"name": "kotobase-mail"	"mail-ingest.kotobase.net" 
+network-awai/kotobase-control-plane	protocols-worker/wrangler.jsonc	"name": "kotobase-protocols-worker"	"atproto.kotobase.net" "graphql.kotobase.net" "gremlin.kotobase.net" "pinning.kotobase.net" "s3.kotobase.net" "sparql.kotobase.net" 
+network-awai/kotobase-ipfs	ipni-drain/wrangler.jsonc	"name": "net-kotobase-private-ipni-drain"	
+network-awai/kotobase-ipfs	wrangler.jsonc	"name": "net-kotobase-ipfs"	"*.ipfs.itonami.cloud/*" "*.ipfs.yataverse.com/*" "*.ipns.itonami.cloud/*" "*.ipns.yataverse.com/*" "*.itonami.app/*" "ipfs.itonami.cloud" "ipfs.kotobase.net" "ipfs.yataverse.com" "ipni.kotobase.net" "ipns.itonami.cloud" "yataverse.com" 

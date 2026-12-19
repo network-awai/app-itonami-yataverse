@@ -1,0 +1,193 @@
+{
+  "id": "delete-probe",
+  "apiName": "delete-probe",
+  "rid": "ri.ontology.yataverse.ontology.delete-probe",
+  "displayName": "Delete probe",
+  "description": "Test-only ontology with a delete action",
+  "source": {
+    "label": "test/osdk/fixtures/delete-probe",
+    "path": "test/osdk/fixtures/delete-probe/ontology.mts",
+    "sha256": "b2ed765177dd3ab65f40fe41715aee5c4dd915df42f16e34346ca83c6f2f6675",
+    "makerVersion": "0.94.0",
+    "irSha256": "afa230e3fe690eda544822108ad0643ac631f541d2ad26d8ef54d9836a62c70c",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "ProbeItem": {
+      "apiName": "ProbeItem",
+      "displayName": "Probe Item",
+      "pluralDisplayName": "Probe Items",
+      "primaryKey": "itemId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ParentId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ParentId"
+        },
+        "parentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ParentId"
+        },
+        "weight": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Weight"
+        }
+      }
+    },
+    "ProbeParent": {
+      "apiName": "ProbeParent",
+      "displayName": "Probe Parent",
+      "pluralDisplayName": "Probe Parents",
+      "primaryKey": "parentId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ParentId"
+        },
+        "parentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ParentId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "parent",
+      "displayName": "Parent",
+      "linkTypeId": "parent-items",
+      "sourceType": "ProbeItem",
+      "targetType": "ProbeParent",
+      "cardinality": "ONE",
+      "sourceKey": "parentId",
+      "targetKey": "parentId",
+      "foreignKeyProperty": "parentId"
+    },
+    {
+      "apiName": "items",
+      "displayName": "Items",
+      "linkTypeId": "parent-items",
+      "sourceType": "ProbeParent",
+      "targetType": "ProbeItem",
+      "cardinality": "MANY",
+      "sourceKey": "parentId",
+      "targetKey": "parentId",
+      "foreignKeyProperty": "parentId"
+    }
+  ],
+  "actionTypes": {
+    "create-probe-item": {
+      "apiName": "create-probe-item",
+      "displayName": "Create Probe Item",
+      "parameterOrdering": [
+        "itemId",
+        "parentId",
+        "label",
+        "weight"
+      ],
+      "parameters": {
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ParentId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ParentId"
+        },
+        "parentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ParentId"
+        },
+        "weight": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Weight"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ProbeItem",
+          "propertyValues": {
+            "itemId": {
+              "type": "parameterId",
+              "parameterId": "itemId"
+            },
+            "parentId": {
+              "type": "parameterId",
+              "parameterId": "parentId"
+            },
+            "label": {
+              "type": "parameterId",
+              "parameterId": "label"
+            },
+            "weight": {
+              "type": "parameterId",
+              "parameterId": "weight"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "delete-probe-item": {
+      "apiName": "delete-probe-item",
+      "displayName": "Delete Probe Item",
+      "parameterOrdering": [
+        "objectToDeleteParameter"
+      ],
+      "parameters": {
+        "objectToDeleteParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "ProbeItem",
+            "objectTypeApiName": "ProbeItem"
+          },
+          "required": true,
+          "displayName": "Delete object"
+        }
+      },
+      "rules": [
+        {
+          "type": "deleteObject",
+          "objectType": "ProbeItem",
+          "objectParameter": "objectToDeleteParameter",
+          "propertyValues": {}
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

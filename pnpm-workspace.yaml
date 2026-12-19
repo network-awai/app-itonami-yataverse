@@ -1,0 +1,4 @@
+patchedDependencies:
+  '@eshaz/web-worker@1.2.2': patches/@eshaz__web-worker@1.2.2.patch
+  '@libav.js/variant-mediarecorder-transcoder@4.10.6': patches/@libav.js__variant-mediarecorder-transcoder@4.10.6.patch
+  '@moq/libav@0.22.0': patches/@moq__libav@0.22.0.patch

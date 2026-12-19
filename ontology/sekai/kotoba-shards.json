@@ -1,0 +1,25 @@
+{
+  "schema": "yataverse.sekai.kotoba-shards/v1",
+  "origin": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "2a1ac553cf11eb5db0012191b4e9c4d0b7a7e411",
+    "path": "ontology/domains/jyuyo-infra.kotoba",
+    "sha256": "c576463e86453b593376e63d58ad65a72dcfdee0987c6e123d688980387ac866"
+  },
+  "importedAt": "2026-12-17T12:34:18.029Z",
+  "shards": {
+    "SeisaiKankei": {
+      "cid": "bafkreibqjgljsu77odjh6vixqria3wr6uy53h64niydl33x5mxmej6d4aa",
+      "rows": 65,
+      "bytes": 42829,
+      "sha256": "3049969953ff70d27f551784500dda3ea63bb3fb8d4606bdeefd65d844f87c00"
+    },
+    "KokkaCiRegistry": {
+      "cid": "bafkreidwjijxvwas2cbib5u2nn4m2dlcd33wvgapwvveyelgdqr6omxgue",
+      "rows": 181,
+      "bytes": 71113,
+      "sha256": "764a137ad812d08280f69a6b78cd0d621ef76a980fb56a4c11661c23e732e6a1"
+    }
+  },
+  "prev": null
+}

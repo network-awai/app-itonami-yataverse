@@ -1,0 +1,2212 @@
+{
+  "id": "itonami-hirameki",
+  "apiName": "itonami-hirameki",
+  "rid": "ri.ontology.yataverse.ontology.itonami-hirameki",
+  "displayName": "Itonami Hirameki",
+  "description": "Read-only patent bibliographic, citation-graph, release-clock (G1), and Green-Cross Yataverse CIDv1 receipt ontology (fullTextBytesHeld=0).",
+  "source": {
+    "label": "github.com/cloud-itonami/app-itonami-hirameki/ontology",
+    "path": "github.com/cloud-itonami/app-itonami-hirameki/ontology/ontology.mts",
+    "sha256": "5fe85c74c637adb78a5d02be8514ef2aa9c8f5226d7badf283e82503ba23ef16",
+    "makerVersion": "0.94.0",
+    "irSha256": "c4814773818c4ddbaa4a1695cb6f18f1b7d18a2196436bc564e68bfcb6f85acf",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "TokkyoGensen": {
+      "apiName": "TokkyoGensen",
+      "displayName": "Tokkyo Gensen",
+      "pluralDisplayName": "Tokkyo Gensen List",
+      "primaryKey": "gensenId",
+      "titleProperty": "meisho",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "allowedHost": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AllowedHost"
+        },
+        "autoPublishAllowed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "AutoPublishAllowed"
+        },
+        "distributionGate": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DistributionGate"
+        },
+        "fullTextBytesHeld": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "FullTextBytesHeld"
+        },
+        "gensenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "GensenId"
+        },
+        "kankatsuCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KankatsuCode"
+        },
+        "licenseBasis": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LicenseBasis"
+        },
+        "licenseTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LicenseTier"
+        },
+        "meisho": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Meisho"
+        },
+        "officialUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OfficialUrl"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReviewStatus"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "TokkyoInyoHen": {
+      "apiName": "TokkyoInyoHen",
+      "displayName": "Tokkyo Inyo Hen",
+      "pluralDisplayName": "Tokkyo Inyo Hen List",
+      "primaryKey": "inyoHenId",
+      "titleProperty": "kankeiKind",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "gensenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "GensenId"
+        },
+        "inyoHenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InyoHenId"
+        },
+        "kankeiKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KankeiKind"
+        },
+        "kansokuAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KansokuAt"
+        },
+        "motoShutsuganId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "MotoShutsuganId"
+        },
+        "resolvedInCorpus": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ResolvedInCorpus"
+        },
+        "sakiShutsuganId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SakiShutsuganId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "TokkyoKaihoTokei": {
+      "apiName": "TokkyoKaihoTokei",
+      "displayName": "Tokkyo Kaiho Tokei",
+      "pluralDisplayName": "Tokkyo Kaiho Tokei List",
+      "primaryKey": "tokeiId",
+      "titleProperty": "bunyaMeisho",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "biko": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Biko"
+        },
+        "bunyaMeisho": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BunyaMeisho"
+        },
+        "cpcSection": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CpcSection"
+        },
+        "cpcSubclass": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CpcSubclass"
+        },
+        "essentiality": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Essentiality"
+        },
+        "expiredShare": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "ExpiredShare"
+        },
+        "expiringSoonShare": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "ExpiringSoonShare"
+        },
+        "kijunYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "KijunYear"
+        },
+        "namedHhiLowerBound": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "NamedHhiLowerBound"
+        },
+        "openLicenseShare": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "OpenLicenseShare"
+        },
+        "routeKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RouteKind"
+        },
+        "sourcing": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Sourcing"
+        },
+        "tokeiId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TokeiId"
+        },
+        "tokkyoSuEst": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "TokkyoSuEst"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "TokkyoKankatsu": {
+      "apiName": "TokkyoKankatsu",
+      "displayName": "Tokkyo Kankatsu",
+      "pluralDisplayName": "Tokkyo Kankatsu List",
+      "primaryKey": "kankatsuCode",
+      "titleProperty": "meisho",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "coverageStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CoverageStatus"
+        },
+        "kankatsuCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KankatsuCode"
+        },
+        "meisho": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Meisho"
+        },
+        "officeName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OfficeName"
+        },
+        "shutsuganCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ShutsuganCount"
+        },
+        "statutoryTermYears": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "StatutoryTermYears"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "TokkyoKenshoReceipt": {
+      "apiName": "TokkyoKenshoReceipt",
+      "displayName": "Tokkyo Kensho Receipt",
+      "pluralDisplayName": "Tokkyo Kensho Receipts",
+      "primaryKey": "receiptId",
+      "titleProperty": "cid",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "bytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Bytes"
+        },
+        "cid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Cid"
+        },
+        "fullTextBytesHeld": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "FullTextBytesHeld"
+        },
+        "receiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReceiptId"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReviewStatus"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Sha256"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TargetId"
+        },
+        "targetKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TargetKind"
+        },
+        "verificationState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "VerificationState"
+        },
+        "verifiedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "VerifiedAt"
+        },
+        "yataverseEndpoint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "YataverseEndpoint"
+        }
+      }
+    },
+    "TokkyoShushuJob": {
+      "apiName": "TokkyoShushuJob",
+      "displayName": "Tokkyo Shushu Job",
+      "pluralDisplayName": "Tokkyo Shushu Jobs",
+      "primaryKey": "shushuJobId",
+      "titleProperty": "queryCode",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "autoPublishAllowed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "AutoPublishAllowed"
+        },
+        "fullTextBytesHeld": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "FullTextBytesHeld"
+        },
+        "gensenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "GensenId"
+        },
+        "grownAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "GrownAt"
+        },
+        "grownFrom": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "GrownFrom"
+        },
+        "kankatsuCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KankatsuCode"
+        },
+        "queryCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "QueryCode"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReviewStatus"
+        },
+        "shushuJobId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShushuJobId"
+        },
+        "shushuStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShushuStatus"
+        },
+        "tickCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "TickCount"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "TokkyoShutsugan": {
+      "apiName": "TokkyoShutsugan",
+      "displayName": "Tokkyo Shutsugan",
+      "pluralDisplayName": "Tokkyo Shutsugan List",
+      "primaryKey": "shutsuganId",
+      "titleProperty": "daiMei",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "bunyaCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "BunyaCode"
+        },
+        "daiMei": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DaiMei"
+        },
+        "essentiality": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Essentiality"
+        },
+        "fullTextBytesHeld": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "FullTextBytesHeld"
+        },
+        "fullTextCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FullTextCid"
+        },
+        "fullTextSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FullTextSha256"
+        },
+        "gensenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "GensenId"
+        },
+        "joutai": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Joutai"
+        },
+        "kaihoYoteiYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "KaihoYoteiYear"
+        },
+        "kankatsuCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KankatsuCode"
+        },
+        "openLicenseKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OpenLicenseKind"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReviewStatus"
+        },
+        "shutsuganId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShutsuganId"
+        },
+        "shutsuganYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ShutsuganYear"
+        },
+        "shutsuganninOrg": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ShutsuganninOrg"
+        },
+        "sonzokuYears": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "SonzokuYears"
+        },
+        "sourcing": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Sourcing"
+        },
+        "torokuYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "TorokuYear"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "kankatsu",
+      "displayName": "Kankatsu",
+      "linkTypeId": "tokkyo-kankatsu-gensen",
+      "sourceType": "TokkyoGensen",
+      "targetType": "TokkyoKankatsu",
+      "cardinality": "ONE",
+      "sourceKey": "kankatsuCode",
+      "targetKey": "kankatsuCode",
+      "foreignKeyProperty": "kankatsuCode"
+    },
+    {
+      "apiName": "shushuJobs",
+      "displayName": "ShushuJobs",
+      "linkTypeId": "tokkyo-gensen-shushu-jobs",
+      "sourceType": "TokkyoGensen",
+      "targetType": "TokkyoShushuJob",
+      "cardinality": "MANY",
+      "sourceKey": "gensenId",
+      "targetKey": "gensenId",
+      "foreignKeyProperty": "gensenId"
+    },
+    {
+      "apiName": "shutsuganList",
+      "displayName": "ShutsuganList",
+      "linkTypeId": "tokkyo-gensen-shutsugan",
+      "sourceType": "TokkyoGensen",
+      "targetType": "TokkyoShutsugan",
+      "cardinality": "MANY",
+      "sourceKey": "gensenId",
+      "targetKey": "gensenId",
+      "foreignKeyProperty": "gensenId"
+    },
+    {
+      "apiName": "motoShutsugan",
+      "displayName": "MotoShutsugan",
+      "linkTypeId": "tokkyo-shutsugan-inyo-out",
+      "sourceType": "TokkyoInyoHen",
+      "targetType": "TokkyoShutsugan",
+      "cardinality": "ONE",
+      "sourceKey": "motoShutsuganId",
+      "targetKey": "shutsuganId",
+      "foreignKeyProperty": "motoShutsuganId"
+    },
+    {
+      "apiName": "shutsuganList",
+      "displayName": "ShutsuganList",
+      "linkTypeId": "tokkyo-kaiho-tokei-shutsugan",
+      "sourceType": "TokkyoKaihoTokei",
+      "targetType": "TokkyoShutsugan",
+      "cardinality": "MANY",
+      "sourceKey": "tokeiId",
+      "targetKey": "bunyaCode",
+      "foreignKeyProperty": "bunyaCode"
+    },
+    {
+      "apiName": "gensenList",
+      "displayName": "GensenList",
+      "linkTypeId": "tokkyo-kankatsu-gensen",
+      "sourceType": "TokkyoKankatsu",
+      "targetType": "TokkyoGensen",
+      "cardinality": "MANY",
+      "sourceKey": "kankatsuCode",
+      "targetKey": "kankatsuCode",
+      "foreignKeyProperty": "kankatsuCode"
+    },
+    {
+      "apiName": "shushuJobs",
+      "displayName": "ShushuJobs",
+      "linkTypeId": "tokkyo-kankatsu-shushu-jobs",
+      "sourceType": "TokkyoKankatsu",
+      "targetType": "TokkyoShushuJob",
+      "cardinality": "MANY",
+      "sourceKey": "kankatsuCode",
+      "targetKey": "kankatsuCode",
+      "foreignKeyProperty": "kankatsuCode"
+    },
+    {
+      "apiName": "shutsuganList",
+      "displayName": "ShutsuganList",
+      "linkTypeId": "tokkyo-kankatsu-shutsugan",
+      "sourceType": "TokkyoKankatsu",
+      "targetType": "TokkyoShutsugan",
+      "cardinality": "MANY",
+      "sourceKey": "kankatsuCode",
+      "targetKey": "kankatsuCode",
+      "foreignKeyProperty": "kankatsuCode"
+    },
+    {
+      "apiName": "gensen",
+      "displayName": "Gensen",
+      "linkTypeId": "tokkyo-gensen-shushu-jobs",
+      "sourceType": "TokkyoShushuJob",
+      "targetType": "TokkyoGensen",
+      "cardinality": "ONE",
+      "sourceKey": "gensenId",
+      "targetKey": "gensenId",
+      "foreignKeyProperty": "gensenId"
+    },
+    {
+      "apiName": "kankatsu",
+      "displayName": "Kankatsu",
+      "linkTypeId": "tokkyo-kankatsu-shushu-jobs",
+      "sourceType": "TokkyoShushuJob",
+      "targetType": "TokkyoKankatsu",
+      "cardinality": "ONE",
+      "sourceKey": "kankatsuCode",
+      "targetKey": "kankatsuCode",
+      "foreignKeyProperty": "kankatsuCode"
+    },
+    {
+      "apiName": "gensen",
+      "displayName": "Gensen",
+      "linkTypeId": "tokkyo-gensen-shutsugan",
+      "sourceType": "TokkyoShutsugan",
+      "targetType": "TokkyoGensen",
+      "cardinality": "ONE",
+      "sourceKey": "gensenId",
+      "targetKey": "gensenId",
+      "foreignKeyProperty": "gensenId"
+    },
+    {
+      "apiName": "kaihoTokei",
+      "displayName": "KaihoTokei",
+      "linkTypeId": "tokkyo-kaiho-tokei-shutsugan",
+      "sourceType": "TokkyoShutsugan",
+      "targetType": "TokkyoKaihoTokei",
+      "cardinality": "ONE",
+      "sourceKey": "bunyaCode",
+      "targetKey": "tokeiId",
+      "foreignKeyProperty": "bunyaCode"
+    },
+    {
+      "apiName": "kankatsu",
+      "displayName": "Kankatsu",
+      "linkTypeId": "tokkyo-kankatsu-shutsugan",
+      "sourceType": "TokkyoShutsugan",
+      "targetType": "TokkyoKankatsu",
+      "cardinality": "ONE",
+      "sourceKey": "kankatsuCode",
+      "targetKey": "kankatsuCode",
+      "foreignKeyProperty": "kankatsuCode"
+    },
+    {
+      "apiName": "outgoingInyo",
+      "displayName": "OutgoingInyo",
+      "linkTypeId": "tokkyo-shutsugan-inyo-out",
+      "sourceType": "TokkyoShutsugan",
+      "targetType": "TokkyoInyoHen",
+      "cardinality": "MANY",
+      "sourceKey": "shutsuganId",
+      "targetKey": "motoShutsuganId",
+      "foreignKeyProperty": "motoShutsuganId"
+    }
+  ],
+  "actionTypes": {
+    "enqueue-tokkyo-shushu-job": {
+      "apiName": "enqueue-tokkyo-shushu-job",
+      "displayName": "Enqueue Tokkyo Shushu Job",
+      "description": "Enqueue a bounded citation-frontier observation job targeting reviewed primary patent sources (fullTextBytesHeld=0, autoPublishAllowed=false).",
+      "parameterOrdering": [
+        "shushuJobId",
+        "gensenId",
+        "kankatsuCode",
+        "queryCode",
+        "grownFrom",
+        "shushuStatus",
+        "tickCount",
+        "fullTextBytesHeld",
+        "reviewStatus",
+        "autoPublishAllowed",
+        "grownAt",
+        "updatedAt"
+      ],
+      "parameters": {
+        "autoPublishAllowed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "AutoPublishAllowed"
+        },
+        "fullTextBytesHeld": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "FullTextBytesHeld"
+        },
+        "gensenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "GensenId"
+        },
+        "grownAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "GrownAt"
+        },
+        "grownFrom": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "GrownFrom"
+        },
+        "kankatsuCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KankatsuCode"
+        },
+        "queryCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "QueryCode"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReviewStatus"
+        },
+        "shushuJobId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ShushuJobId"
+        },
+        "shushuStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ShushuStatus"
+        },
+        "tickCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "TickCount"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "TokkyoShushuJob",
+          "propertyValues": {
+            "shushuJobId": {
+              "type": "parameterId",
+              "parameterId": "shushuJobId"
+            },
+            "gensenId": {
+              "type": "parameterId",
+              "parameterId": "gensenId"
+            },
+            "kankatsuCode": {
+              "type": "parameterId",
+              "parameterId": "kankatsuCode"
+            },
+            "queryCode": {
+              "type": "parameterId",
+              "parameterId": "queryCode"
+            },
+            "grownFrom": {
+              "type": "parameterId",
+              "parameterId": "grownFrom"
+            },
+            "shushuStatus": {
+              "type": "parameterId",
+              "parameterId": "shushuStatus"
+            },
+            "tickCount": {
+              "type": "parameterId",
+              "parameterId": "tickCount"
+            },
+            "fullTextBytesHeld": {
+              "type": "parameterId",
+              "parameterId": "fullTextBytesHeld"
+            },
+            "reviewStatus": {
+              "type": "parameterId",
+              "parameterId": "reviewStatus"
+            },
+            "autoPublishAllowed": {
+              "type": "parameterId",
+              "parameterId": "autoPublishAllowed"
+            },
+            "grownAt": {
+              "type": "parameterId",
+              "parameterId": "grownAt"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-tokkyo-inyo-hen": {
+      "apiName": "record-tokkyo-inyo-hen",
+      "displayName": "Record Tokkyo Inyo Hen",
+      "description": "Record a directed public patent citation graph observation edge without validity or infringement assertions (G1).",
+      "parameterOrdering": [
+        "inyoHenId",
+        "motoShutsuganId",
+        "sakiShutsuganId",
+        "kankeiKind",
+        "gensenId",
+        "kansokuAt",
+        "resolvedInCorpus",
+        "updatedAt"
+      ],
+      "parameters": {
+        "gensenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "GensenId"
+        },
+        "inyoHenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InyoHenId"
+        },
+        "kankeiKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KankeiKind"
+        },
+        "kansokuAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KansokuAt"
+        },
+        "motoShutsuganId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "MotoShutsuganId"
+        },
+        "resolvedInCorpus": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "ResolvedInCorpus"
+        },
+        "sakiShutsuganId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SakiShutsuganId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "TokkyoInyoHen",
+          "propertyValues": {
+            "inyoHenId": {
+              "type": "parameterId",
+              "parameterId": "inyoHenId"
+            },
+            "motoShutsuganId": {
+              "type": "parameterId",
+              "parameterId": "motoShutsuganId"
+            },
+            "sakiShutsuganId": {
+              "type": "parameterId",
+              "parameterId": "sakiShutsuganId"
+            },
+            "kankeiKind": {
+              "type": "parameterId",
+              "parameterId": "kankeiKind"
+            },
+            "gensenId": {
+              "type": "parameterId",
+              "parameterId": "gensenId"
+            },
+            "kansokuAt": {
+              "type": "parameterId",
+              "parameterId": "kansokuAt"
+            },
+            "resolvedInCorpus": {
+              "type": "parameterId",
+              "parameterId": "resolvedInCorpus"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-tokkyo-kaiho-tokei": {
+      "apiName": "record-tokkyo-kaiho-tokei",
+      "displayName": "Record Tokkyo Kaiho Tokei",
+      "description": "Record a CPC subclass release-clock and assignee concentration lower-bound observation (G1 release map only).",
+      "parameterOrdering": [
+        "tokeiId",
+        "cpcSection",
+        "cpcSubclass",
+        "bunyaMeisho",
+        "kijunYear",
+        "tokkyoSuEst",
+        "expiredShare",
+        "expiringSoonShare",
+        "openLicenseShare",
+        "essentiality",
+        "namedHhiLowerBound",
+        "routeKind",
+        "sourcing",
+        "biko",
+        "updatedAt"
+      ],
+      "parameters": {
+        "biko": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Biko"
+        },
+        "bunyaMeisho": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BunyaMeisho"
+        },
+        "cpcSection": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CpcSection"
+        },
+        "cpcSubclass": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CpcSubclass"
+        },
+        "essentiality": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Essentiality"
+        },
+        "expiredShare": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "ExpiredShare"
+        },
+        "expiringSoonShare": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "ExpiringSoonShare"
+        },
+        "kijunYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "KijunYear"
+        },
+        "namedHhiLowerBound": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "NamedHhiLowerBound"
+        },
+        "openLicenseShare": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "OpenLicenseShare"
+        },
+        "routeKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RouteKind"
+        },
+        "sourcing": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Sourcing"
+        },
+        "tokeiId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TokeiId"
+        },
+        "tokkyoSuEst": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "TokkyoSuEst"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "TokkyoKaihoTokei",
+          "propertyValues": {
+            "tokeiId": {
+              "type": "parameterId",
+              "parameterId": "tokeiId"
+            },
+            "cpcSection": {
+              "type": "parameterId",
+              "parameterId": "cpcSection"
+            },
+            "cpcSubclass": {
+              "type": "parameterId",
+              "parameterId": "cpcSubclass"
+            },
+            "bunyaMeisho": {
+              "type": "parameterId",
+              "parameterId": "bunyaMeisho"
+            },
+            "kijunYear": {
+              "type": "parameterId",
+              "parameterId": "kijunYear"
+            },
+            "tokkyoSuEst": {
+              "type": "parameterId",
+              "parameterId": "tokkyoSuEst"
+            },
+            "expiredShare": {
+              "type": "parameterId",
+              "parameterId": "expiredShare"
+            },
+            "expiringSoonShare": {
+              "type": "parameterId",
+              "parameterId": "expiringSoonShare"
+            },
+            "openLicenseShare": {
+              "type": "parameterId",
+              "parameterId": "openLicenseShare"
+            },
+            "essentiality": {
+              "type": "parameterId",
+              "parameterId": "essentiality"
+            },
+            "namedHhiLowerBound": {
+              "type": "parameterId",
+              "parameterId": "namedHhiLowerBound"
+            },
+            "routeKind": {
+              "type": "parameterId",
+              "parameterId": "routeKind"
+            },
+            "sourcing": {
+              "type": "parameterId",
+              "parameterId": "sourcing"
+            },
+            "biko": {
+              "type": "parameterId",
+              "parameterId": "biko"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-tokkyo-kensho-receipt": {
+      "apiName": "record-tokkyo-kensho-receipt",
+      "displayName": "Record Tokkyo Kensho Receipt",
+      "description": "Record a verified SHA-256 -> CIDv1 raw sha2-256 verification receipt for a hirameki shard or snapshot/v2 artifact (fullTextBytesHeld=0).",
+      "parameterOrdering": [
+        "receiptId",
+        "targetKind",
+        "targetId",
+        "sha256",
+        "cid",
+        "bytes",
+        "fullTextBytesHeld",
+        "yataverseEndpoint",
+        "verificationState",
+        "reviewStatus",
+        "verifiedAt"
+      ],
+      "parameters": {
+        "bytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "Bytes"
+        },
+        "cid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Cid"
+        },
+        "fullTextBytesHeld": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "FullTextBytesHeld"
+        },
+        "receiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReceiptId"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReviewStatus"
+        },
+        "sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Sha256"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetId"
+        },
+        "targetKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TargetKind"
+        },
+        "verificationState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "VerificationState"
+        },
+        "verifiedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "VerifiedAt"
+        },
+        "yataverseEndpoint": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "YataverseEndpoint"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "TokkyoKenshoReceipt",
+          "propertyValues": {
+            "receiptId": {
+              "type": "parameterId",
+              "parameterId": "receiptId"
+            },
+            "targetKind": {
+              "type": "parameterId",
+              "parameterId": "targetKind"
+            },
+            "targetId": {
+              "type": "parameterId",
+              "parameterId": "targetId"
+            },
+            "sha256": {
+              "type": "parameterId",
+              "parameterId": "sha256"
+            },
+            "cid": {
+              "type": "parameterId",
+              "parameterId": "cid"
+            },
+            "bytes": {
+              "type": "parameterId",
+              "parameterId": "bytes"
+            },
+            "fullTextBytesHeld": {
+              "type": "parameterId",
+              "parameterId": "fullTextBytesHeld"
+            },
+            "yataverseEndpoint": {
+              "type": "parameterId",
+              "parameterId": "yataverseEndpoint"
+            },
+            "verificationState": {
+              "type": "parameterId",
+              "parameterId": "verificationState"
+            },
+            "reviewStatus": {
+              "type": "parameterId",
+              "parameterId": "reviewStatus"
+            },
+            "verifiedAt": {
+              "type": "parameterId",
+              "parameterId": "verifiedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "register-tokkyo-gensen": {
+      "apiName": "register-tokkyo-gensen",
+      "displayName": "Register Tokkyo Gensen",
+      "description": "Register a reviewed primary patent source (allowlist-only api.uspto.gov/ops.epo.org/patentscope.wipo.int; hard-blocks commercial vendors).",
+      "parameterOrdering": [
+        "gensenId",
+        "kankatsuCode",
+        "meisho",
+        "officialUrl",
+        "allowedHost",
+        "licenseTier",
+        "licenseBasis",
+        "distributionGate",
+        "reviewStatus",
+        "autoPublishAllowed",
+        "fullTextBytesHeld",
+        "updatedAt"
+      ],
+      "parameters": {
+        "allowedHost": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AllowedHost"
+        },
+        "autoPublishAllowed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "AutoPublishAllowed"
+        },
+        "distributionGate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DistributionGate"
+        },
+        "fullTextBytesHeld": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "FullTextBytesHeld"
+        },
+        "gensenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "GensenId"
+        },
+        "kankatsuCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KankatsuCode"
+        },
+        "licenseBasis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LicenseBasis"
+        },
+        "licenseTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LicenseTier"
+        },
+        "meisho": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Meisho"
+        },
+        "officialUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OfficialUrl"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReviewStatus"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "TokkyoGensen",
+          "propertyValues": {
+            "gensenId": {
+              "type": "parameterId",
+              "parameterId": "gensenId"
+            },
+            "kankatsuCode": {
+              "type": "parameterId",
+              "parameterId": "kankatsuCode"
+            },
+            "meisho": {
+              "type": "parameterId",
+              "parameterId": "meisho"
+            },
+            "officialUrl": {
+              "type": "parameterId",
+              "parameterId": "officialUrl"
+            },
+            "allowedHost": {
+              "type": "parameterId",
+              "parameterId": "allowedHost"
+            },
+            "licenseTier": {
+              "type": "parameterId",
+              "parameterId": "licenseTier"
+            },
+            "licenseBasis": {
+              "type": "parameterId",
+              "parameterId": "licenseBasis"
+            },
+            "distributionGate": {
+              "type": "parameterId",
+              "parameterId": "distributionGate"
+            },
+            "reviewStatus": {
+              "type": "parameterId",
+              "parameterId": "reviewStatus"
+            },
+            "autoPublishAllowed": {
+              "type": "parameterId",
+              "parameterId": "autoPublishAllowed"
+            },
+            "fullTextBytesHeld": {
+              "type": "parameterId",
+              "parameterId": "fullTextBytesHeld"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "register-tokkyo-kankatsu": {
+      "apiName": "register-tokkyo-kankatsu",
+      "displayName": "Register Tokkyo Kankatsu",
+      "description": "Register a public patent jurisdiction catalog entry (release-clock observation only; G1 non-adjudicating).",
+      "parameterOrdering": [
+        "kankatsuCode",
+        "meisho",
+        "officeName",
+        "statutoryTermYears",
+        "coverageStatus",
+        "shutsuganCount",
+        "updatedAt"
+      ],
+      "parameters": {
+        "coverageStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CoverageStatus"
+        },
+        "kankatsuCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KankatsuCode"
+        },
+        "meisho": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Meisho"
+        },
+        "officeName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OfficeName"
+        },
+        "shutsuganCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ShutsuganCount"
+        },
+        "statutoryTermYears": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "StatutoryTermYears"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "TokkyoKankatsu",
+          "propertyValues": {
+            "kankatsuCode": {
+              "type": "parameterId",
+              "parameterId": "kankatsuCode"
+            },
+            "meisho": {
+              "type": "parameterId",
+              "parameterId": "meisho"
+            },
+            "officeName": {
+              "type": "parameterId",
+              "parameterId": "officeName"
+            },
+            "statutoryTermYears": {
+              "type": "parameterId",
+              "parameterId": "statutoryTermYears"
+            },
+            "coverageStatus": {
+              "type": "parameterId",
+              "parameterId": "coverageStatus"
+            },
+            "shutsuganCount": {
+              "type": "parameterId",
+              "parameterId": "shutsuganCount"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-tokkyo-gensen-gate": {
+      "apiName": "update-tokkyo-gensen-gate",
+      "displayName": "Update Tokkyo Gensen Gate",
+      "description": "Update license tier, reviewStatus, and distribution gate on a TokkyoGensen (fail-closed if unreviewed or autoPublishAllowed=true).",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "kankatsuCode",
+        "meisho",
+        "officialUrl",
+        "allowedHost",
+        "licenseTier",
+        "licenseBasis",
+        "distributionGate",
+        "reviewStatus",
+        "autoPublishAllowed",
+        "fullTextBytesHeld",
+        "updatedAt"
+      ],
+      "parameters": {
+        "allowedHost": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AllowedHost"
+        },
+        "autoPublishAllowed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "AutoPublishAllowed"
+        },
+        "distributionGate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DistributionGate"
+        },
+        "fullTextBytesHeld": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "FullTextBytesHeld"
+        },
+        "kankatsuCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KankatsuCode"
+        },
+        "licenseBasis": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LicenseBasis"
+        },
+        "licenseTier": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LicenseTier"
+        },
+        "meisho": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Meisho"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "TokkyoGensen",
+            "objectTypeApiName": "TokkyoGensen"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "officialUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OfficialUrl"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReviewStatus"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "TokkyoGensen",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "kankatsuCode": {
+              "type": "parameterId",
+              "parameterId": "kankatsuCode"
+            },
+            "meisho": {
+              "type": "parameterId",
+              "parameterId": "meisho"
+            },
+            "officialUrl": {
+              "type": "parameterId",
+              "parameterId": "officialUrl"
+            },
+            "allowedHost": {
+              "type": "parameterId",
+              "parameterId": "allowedHost"
+            },
+            "licenseTier": {
+              "type": "parameterId",
+              "parameterId": "licenseTier"
+            },
+            "licenseBasis": {
+              "type": "parameterId",
+              "parameterId": "licenseBasis"
+            },
+            "distributionGate": {
+              "type": "parameterId",
+              "parameterId": "distributionGate"
+            },
+            "reviewStatus": {
+              "type": "parameterId",
+              "parameterId": "reviewStatus"
+            },
+            "autoPublishAllowed": {
+              "type": "parameterId",
+              "parameterId": "autoPublishAllowed"
+            },
+            "fullTextBytesHeld": {
+              "type": "parameterId",
+              "parameterId": "fullTextBytesHeld"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-tokkyo-shushu-job-status": {
+      "apiName": "update-tokkyo-shushu-job-status",
+      "displayName": "Update Tokkyo Shushu Job Status",
+      "description": "Update tick count and status of a TokkyoShushuJob while preserving fullTextBytesHeld=0 and autoPublishAllowed=false.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "gensenId",
+        "kankatsuCode",
+        "queryCode",
+        "grownFrom",
+        "shushuStatus",
+        "tickCount",
+        "fullTextBytesHeld",
+        "reviewStatus",
+        "autoPublishAllowed",
+        "grownAt",
+        "updatedAt"
+      ],
+      "parameters": {
+        "autoPublishAllowed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "AutoPublishAllowed"
+        },
+        "fullTextBytesHeld": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "FullTextBytesHeld"
+        },
+        "gensenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "GensenId"
+        },
+        "grownAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "GrownAt"
+        },
+        "grownFrom": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "GrownFrom"
+        },
+        "kankatsuCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KankatsuCode"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "TokkyoShushuJob",
+            "objectTypeApiName": "TokkyoShushuJob"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "queryCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "QueryCode"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReviewStatus"
+        },
+        "shushuStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ShushuStatus"
+        },
+        "tickCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "TickCount"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "TokkyoShushuJob",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "gensenId": {
+              "type": "parameterId",
+              "parameterId": "gensenId"
+            },
+            "kankatsuCode": {
+              "type": "parameterId",
+              "parameterId": "kankatsuCode"
+            },
+            "queryCode": {
+              "type": "parameterId",
+              "parameterId": "queryCode"
+            },
+            "grownFrom": {
+              "type": "parameterId",
+              "parameterId": "grownFrom"
+            },
+            "shushuStatus": {
+              "type": "parameterId",
+              "parameterId": "shushuStatus"
+            },
+            "tickCount": {
+              "type": "parameterId",
+              "parameterId": "tickCount"
+            },
+            "fullTextBytesHeld": {
+              "type": "parameterId",
+              "parameterId": "fullTextBytesHeld"
+            },
+            "reviewStatus": {
+              "type": "parameterId",
+              "parameterId": "reviewStatus"
+            },
+            "autoPublishAllowed": {
+              "type": "parameterId",
+              "parameterId": "autoPublishAllowed"
+            },
+            "grownAt": {
+              "type": "parameterId",
+              "parameterId": "grownAt"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "upsert-tokkyo-shutsugan": {
+      "apiName": "upsert-tokkyo-shutsugan",
+      "displayName": "Upsert Tokkyo Shutsugan",
+      "description": "Record a public patent bibliographic observation with SHA-256/CIDv1 raw locator only (fullTextBytesHeld=0, org-only per G6, G1 release-clock only).",
+      "parameterOrdering": [
+        "shutsuganId",
+        "kankatsuCode",
+        "gensenId",
+        "bunyaCode",
+        "daiMei",
+        "shutsuganninOrg",
+        "shutsuganYear",
+        "torokuYear",
+        "sonzokuYears",
+        "kaihoYoteiYear",
+        "joutai",
+        "openLicenseKind",
+        "essentiality",
+        "fullTextSha256",
+        "fullTextCid",
+        "fullTextBytesHeld",
+        "sourcing",
+        "reviewStatus",
+        "updatedAt"
+      ],
+      "parameters": {
+        "bunyaCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "BunyaCode"
+        },
+        "daiMei": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "DaiMei"
+        },
+        "essentiality": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Essentiality"
+        },
+        "fullTextBytesHeld": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "FullTextBytesHeld"
+        },
+        "fullTextCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FullTextCid"
+        },
+        "fullTextSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "FullTextSha256"
+        },
+        "gensenId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "GensenId"
+        },
+        "joutai": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Joutai"
+        },
+        "kaihoYoteiYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "KaihoYoteiYear"
+        },
+        "kankatsuCode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KankatsuCode"
+        },
+        "openLicenseKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OpenLicenseKind"
+        },
+        "reviewStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReviewStatus"
+        },
+        "shutsuganId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ShutsuganId"
+        },
+        "shutsuganYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ShutsuganYear"
+        },
+        "shutsuganninOrg": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ShutsuganninOrg"
+        },
+        "sonzokuYears": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "SonzokuYears"
+        },
+        "sourcing": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Sourcing"
+        },
+        "torokuYear": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "TorokuYear"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "TokkyoShutsugan",
+          "propertyValues": {
+            "shutsuganId": {
+              "type": "parameterId",
+              "parameterId": "shutsuganId"
+            },
+            "kankatsuCode": {
+              "type": "parameterId",
+              "parameterId": "kankatsuCode"
+            },
+            "gensenId": {
+              "type": "parameterId",
+              "parameterId": "gensenId"
+            },
+            "bunyaCode": {
+              "type": "parameterId",
+              "parameterId": "bunyaCode"
+            },
+            "daiMei": {
+              "type": "parameterId",
+              "parameterId": "daiMei"
+            },
+            "shutsuganninOrg": {
+              "type": "parameterId",
+              "parameterId": "shutsuganninOrg"
+            },
+            "shutsuganYear": {
+              "type": "parameterId",
+              "parameterId": "shutsuganYear"
+            },
+            "torokuYear": {
+              "type": "parameterId",
+              "parameterId": "torokuYear"
+            },
+            "sonzokuYears": {
+              "type": "parameterId",
+              "parameterId": "sonzokuYears"
+            },
+            "kaihoYoteiYear": {
+              "type": "parameterId",
+              "parameterId": "kaihoYoteiYear"
+            },
+            "joutai": {
+              "type": "parameterId",
+              "parameterId": "joutai"
+            },
+            "openLicenseKind": {
+              "type": "parameterId",
+              "parameterId": "openLicenseKind"
+            },
+            "essentiality": {
+              "type": "parameterId",
+              "parameterId": "essentiality"
+            },
+            "fullTextSha256": {
+              "type": "parameterId",
+              "parameterId": "fullTextSha256"
+            },
+            "fullTextCid": {
+              "type": "parameterId",
+              "parameterId": "fullTextCid"
+            },
+            "fullTextBytesHeld": {
+              "type": "parameterId",
+              "parameterId": "fullTextBytesHeld"
+            },
+            "sourcing": {
+              "type": "parameterId",
+              "parameterId": "sourcing"
+            },
+            "reviewStatus": {
+              "type": "parameterId",
+              "parameterId": "reviewStatus"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

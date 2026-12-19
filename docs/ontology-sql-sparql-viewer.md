@@ -2,7 +2,7 @@
 
 Yataverse provides pure, read-only, basis-pinned ontology storage, querying, and inspection over canonical DAG-CBOR IPLD blocks (`CIDv1`, `sha2-256`, tag-42 links) and CARv1 archives.
 
-## 1. IPLD DAG-CBOR Snapshot Structure (`src/ontology.mjs`)
+## 1. IPLD DAG-CBOR Snapshot Structure (`src/ontology.mts`)
 
 Every ontology snapshot is stored as a content-addressed 5-block DAG-CBOR graph:
 
@@ -19,20 +19,79 @@ Every ontology snapshot is stored as a content-addressed 5-block DAG-CBOR graph:
 - **Visibility Predicate**: `scanQuads(snapshot, pattern, visible)` requires an explicit `visible(quad)` function (`visibility-predicate-required`), matching `datalog.query`. High-level SQL/SPARQL execution also supports declarative `jurisdiction`, `allowedSources`, and custom `visible` predicates.
 - **Canonical DAG-CBOR**: All blocks pass `checkWritableBlock` (`CIDv1` `dag-cbor` `sha2-256`, canonical key ordering, complete closure, no unreachable stray blocks). Non-integer finite numbers use the versioned typed wrapper `{$awaiType: "decimal", value: "..."}` so strict DAG-CBOR integer guarantees stay intact.
 
-## 2. Bounded Read-Only SQL (`src/ontology-sql.mjs`)
+## 2. Bounded Read-Only SQL (`src/ontology-sql.mts`)
 
-- **Supported**: `SELECT [DISTINCT]`, `FROM`, `INNER JOIN` / `LEFT [OUTER] JOIN ... ON`, `WHERE` (`=`, `!=`, `<>`, `<`, `<=`, `>`, `>=`, `AND`, `OR`, `NOT`, `IN`, `BETWEEN`, `LIKE`, `IS [NOT] NULL`), `GROUP BY`, `HAVING`, `ORDER BY [ASC|DESC]`, `LIMIT`, `OFFSET`, aggregates `COUNT`/`SUM`/`AVG`/`MIN`/`MAX`, and allowlisted scalar helpers (`LOWER`, `UPPER`, `LENGTH`, `COALESCE`).
-- **Refused (Fail-Closed)**: `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `CREATE`, `TRUNCATE`, `PRAGMA`, `SELECT ... INTO`, stacked statements, `WITH`, `UNION`, subqueries, window functions, arbitrary unallowlisted functions, `basisCid` mismatch, and scans/results exceeding `maxScanRows` / `maxResultRows` / `maxOutputBytes`.
+A read-only Palantir Foundry / Spark SQL parser, planner and evaluator over a pinned `basisCid`. The supported
+surface below is the header of `src/ontology-sql.mts` and the function sets of `src/ontology-sql-functions.mts`
+(checked 2026-12-18 at `main` `d4733dd`).
 
-## 3. Bounded Read-Only SPARQL & EDN Algebra (`src/ontology-sparql.mjs`)
+- **Statements and clauses**: `SELECT [DISTINCT]`, `FROM`, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY [ASC|DESC]
+  [NULLS FIRST|LAST]` (optionally `COLLATE '<BCP 47 tag>'`, see [ontology-sql-i18n.md](ontology-sql-i18n.md)),
+  `LIMIT`, `OFFSET`, `EXPLAIN`, and one optional leading `DECLARE` (scalar and Palantir Object Set variables,
+  referenced as `@var`).
+- **Composition**: non-recursive CTEs (`WITH ... AS (...)`), derived tables, inline `VALUES`, scalar / `IN` /
+  `EXISTS` subqueries, and set operations `UNION`, `UNION ALL`, `INTERSECT`, `EXCEPT`.
+- **Joins**: `INNER`, `LEFT` / `RIGHT` / `FULL [OUTER]`, `LEFT SEMI`, `LEFT ANTI` and `CROSS JOIN`, with
+  equi-hash join planning.
+- **Window functions** (`WINDOW_ONLY_FUNC_NAMES`, 9): `ROW_NUMBER`, `RANK`, `DENSE_RANK`, `NTILE`, `LAG`, `LEAD`,
+  `FIRST_VALUE`, `LAST_VALUE`, `NTH_VALUE`; windowed aggregates (`WINDOW_AGGREGATE_FUNC_NAMES`): `COUNT`, `SUM`,
+  `AVG`, `MIN`, `MAX`, `STDDEV`, `STDDEV_SAMP`, `STDDEV_POP`; `PARTITION BY`, `ORDER BY`, `ROWS` / `RANGE` frames.
+- **Expressions**: `CASE`, `CAST` / `TRY_CAST` (21 type names in `CAST_TYPE_NAMES`, including `DECIMAL` and
+  `TIMESTAMP_NTZ`), arithmetic including `%`, boolean projections, three-valued `NULL` logic, `IN`, `BETWEEN`,
+  `IS [NOT] NULL`, `LIKE ... ESCAPE`, `ILIKE`, `RLIKE` (bounded regex, ReDoS-prone patterns refused), struct
+  dot-field traversal (`meta.level`, `e.meta.level`) and array indexing (`tags[0]`).
+- **Function library** (`src/ontology-sql-functions.mts`):
+  - 86 scalar functions (`SCALAR_FUNC_NAMES`; each has one `case` in the `evalScalarFunction` switch): string and
+    general, regex, URL, date/time, math, array, map and struct functions, plus the multilingual Yataverse extensions
+    `FORMAT_MESSAGE`, `LOCALE_FALLBACK_RANK`, `CANONICAL_LANGUAGE_TAG`, `VALID_AT` and the locale forms
+    `LOWER(str, tag)` / `UPPER(str, tag)` ([ontology-sql-i18n.md](ontology-sql-i18n.md)).
+  - 15 aggregates (`AGGREGATE_FUNC_NAMES`): `COUNT`, `SUM`, `AVG`, `MIN`, `MAX`, `COLLECT_SET`, `COLLECT_LIST`,
+    `STDDEV`, `STDDEV_SAMP`, `STDDEV_POP`, `VARIANCE`, `VAR_SAMP`, `VAR_POP`, `PERCENTILE`, `APPROX_PERCENTILE`.
+  - 2 generators (`GENERATOR_FUNC_NAMES`): `EXPLODE`, `EXPLODE_OUTER`.
+  - Any other function name fails closed with `sql-unsupported-function` (`function "..." is not allowlisted`).
+- **Dialects**: the default `yataverse` dialect, and `palantir` (declared properties for `SELECT *`,
+  `OFFSET + LIMIT <= 10,000` via `PALANTIR_MAX_RESULT_ROWS`, mixed-table refusal). Foundry-strict Ontology SQL
+  (`ontologyFunctions`) also rejects the functions in `ONTOLOGY_UNSUPPORTED_FUNCTIONS` (Spark extras such as `NTILE`,
+  `RLIKE`, `MAP`, and the four multilingual extensions), `TRY_CAST`, and `COLLATE`
+  (`sql-unsupported-construct`).
+- **Ontology features**: branching, scenarios, derived properties and reusable Ontology SQL functions.
+- **Planner** (`src/ontology-sql-planner.mts`): primary-key index, secondary hash and range indexes, hash joins,
+  predicate pushdown, a top-N heap, and an AST LRU cache.
+- **Refused (fail closed)**: `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `CREATE`, `TRUNCATE`, `REPLACE`,
+  `MERGE`, `GRANT`, `REVOKE`, `EXEC`/`EXECUTE`, `ATTACH`/`DETACH`, `PRAGMA`, `COPY`, `CALL`, `VACUUM`,
+  `REINDEX` and transaction statements (`WRITE_OR_DDL_KEYWORDS`); `INTO`, `FOR`, `FETCH`, `SET`, `PIVOT`,
+  `UNPIVOT`, `LATERAL` (`UNSUPPORTED_CLAUSE_KEYWORDS`); `WITH RECURSIVE` and multiple (stacked) statements
+  (`sql-unsupported-construct`); a non-leading or repeated `DECLARE`; unallowlisted functions; prototype-polluting
+  identifiers (`FORBIDDEN_OBJECT_KEYS`); nesting deeper than `MAX_AST_DEPTH` = 64; a `basisCid` mismatch; limit
+  escalation by the caller; and queries over any limit below.
+
+### Enforced limits
+
+A caller may only tighten the limits (`resolveBoundedLimits`; only `maxScanRows`, `maxResultRows`,
+`maxOutputBytes`, `timeoutMs` are accepted, `CALLER_SQL_LIMIT_KEYS`).
+
+| Limit | Library default (`DEFAULT_SQL_LIMITS`) | Public endpoint `POST /ontology/sql` (`WORKER_SQL_LIMITS`, `worker/src/ontology.mts`) | Error |
+|---|---|---|---|
+| `maxQueryBytes` | 32,768 B | 8,192 B | `sql-query-too-large` |
+| `maxScanRows` | 50,000 | 20,000 | `scan-limit-exceeded` |
+| `maxResultRows` | 10,000 | 10,000 | `result-limit-exceeded` |
+| `maxOutputBytes` | 8,388,608 B | 4,194,304 B | `output-size-exceeded` |
+| `timeoutMs` | 20,000 ms | 20,000 ms (library default; the Worker sets no override) | `sql-timeout` |
+
+The Palantir dialect caps `maxResultRows` at `PALANTIR_MAX_RESULT_ROWS` = 10,000. The Foundry and snapshot-v2
+Worker routes (`worker/src/foundry-v2.mts`, `worker/src/snapshot-v2.mts`) accept queries up to 32 KiB.
+The production endpoint reported exactly these public limits in its `result.limits` on 2026-12-18
+(`{"maxQueryBytes":8192,"maxScanRows":20000,"maxResultRows":10000,"maxOutputBytes":4194304,"timeoutMs":20000}`).
+
+## 3. Bounded Read-Only SPARQL & EDN Algebra (`src/ontology-sparql.mts`)
 
 - **Supported**: `PREFIX`, `BASE`, `SELECT [DISTINCT]`, `ASK`, `CONSTRUCT`, `DESCRIBE`, BGP triple joins (`a`, `;`, `,`), `OPTIONAL`, `UNION`, `GRAPH`, `FILTER` (comparisons, boolean ops, `BOUND`, `ISIRI`, `ISLITERAL`, `ISBLANK`, `STR`, `LANG`, `DATATYPE`, `CONTAINS`, `STRSTARTS`, `STRENDS`, `LCASE`, `UCASE`, `STRLEN`, bounded `REGEX`), `GROUP BY`, aggregates (`COUNT`/`SUM`/`AVG`/`MIN`/`MAX`), `ORDER BY [ASC|DESC]`, `LIMIT`, `OFFSET`.
 - **EDN / JSON Algebra Bridge**: `algebraToEdn` and `ednToAlgebra` interoperate with `kotoba.sparql` (`:sparql/op :bgp | :filter | :join | :union | :optional | :group | :project | :distinct | :order-by | :slice`).
 - **Refused (Fail-Closed)**: `SERVICE`, `FROM` / `FROM NAMED`, SPARQL Update verbs (`INSERT`, `DELETE`, `LOAD`, `CLEAR`, `DROP`, `CREATE`, `ADD`, `MOVE`, `COPY`), unsupported clauses (`BIND`, `VALUES`, `MINUS`, nested `SELECT`), unallowlisted filter functions, ReDoS-prone nested quantifiers, `basisCid` mismatch, and `maxScanSteps` / `maxSolutions` / `maxOutputBytes` overflows.
 
-## 4. Reusable Visualization Library (`src/ontology-viz.mjs`) & Semantic UI (`noun.verb`) Viewer
+## 4. Reusable Visualization Library (`src/ontology-viz.mts`) & Semantic UI (`noun.verb`) Viewer
 
-Visualization logic is factored into a standalone, zero-dependency ESM module (`src/ontology-viz.mjs`) that constructs a canonical layered graph model (`yataverse.ontology.graph/v1`), encodes it to canonical DAG-CBOR (`encodeOntologyGraphDagCbor`), and renders standalone SVG and interactive Semantic HTML5 viewers (ARIA `tablist`/`tab`/`tabpanel` with `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard navigation, live machine-readable `#yataverse-screen-state` JSON + `data-*` state attributes, clickable Node Detail Inspector, SQL/SPARQL consoles, and external join coverage table).
+Visualization logic is factored into a standalone, zero-dependency ESM module (`src/ontology-viz.mts`) that constructs a canonical layered graph model (`yataverse.ontology.graph/v1`), encodes it to canonical DAG-CBOR (`encodeOntologyGraphDagCbor`), and renders standalone SVG and interactive Semantic HTML5 viewers (ARIA `tablist`/`tab`/`tabpanel` with `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard navigation, live machine-readable `#yataverse-screen-state` JSON + `data-*` state attributes, clickable Node Detail Inspector, SQL/SPARQL consoles, and external join coverage table).
 
 ### Canonical Graph Contract (`yataverse.ontology.graph/v1`, Kotoba Interop)
 
@@ -88,7 +147,7 @@ Because DAG-CBOR encodes arrays in exact element order, **the array ordering of 
 
 Standalone SVG output (`renderOntologySvg` with default `interactive: false`) omits `role="button"` and `tabindex` on static graph nodes; interactive keyboard/button roles are emitted only inside the interactive Viewer HTML (`interactive: true`).
 
-All viewer and API actions follow the `noun.verb` contract with machine-readable JSON Schemas (`src/ontology-viewer.mjs`):
+All viewer and API actions follow the `noun.verb` contract with machine-readable JSON Schemas (`src/ontology-viewer.mts`):
 
 | Operation | Mode | Description |
 |---|---|---|

@@ -1,0 +1,14 @@
+{
+  "id": "awai-gaka",
+  "upstream": {
+    "repo": "network-awai/app-gaka",
+    "commit": "c8faeaa044dfece255f5f1aed78c6f9fb13d6501",
+    "path": "osdk/ontology.mts"
+  },
+  "sha256": "ee08ef4de78442fd440586ba2f99d4796bdf98fba1a2de815e502fceccccd406",
+  "files": {
+    "osdk/ontology.mts": "ee08ef4de78442fd440586ba2f99d4796bdf98fba1a2de815e502fceccccd406"
+  },
+  "acceptedAt": "2026-12-03T23:56:58.335Z",
+  "note": "Byte-for-byte copy of the maker entry and its relative-import closure. Do not edit here; re-run pnpm osdk:accept stage --update."
+}

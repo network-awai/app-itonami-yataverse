@@ -1,0 +1,375 @@
+{
+  "id": "yataverse-architecture",
+  "apiName": "yataverse-architecture",
+  "rid": "ri.ontology.yataverse.ontology.yataverse-architecture",
+  "displayName": "Yataverse architecture",
+  "description": "Storage design, verification paths, and evidence-bound efficiency metrics",
+  "source": {
+    "label": "examples/yataverse-architecture",
+    "path": "examples/yataverse-architecture/ontology.mts",
+    "sha256": "55bdd86bcd42c04a1414b73ff26326c96220465bfe81b279d9accaee8e42169a",
+    "makerVersion": "0.94.0",
+    "irSha256": "edcb1cd624e848e4f6988f686ec018ac8689330f67c486d3b027d489d9800e04",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "YataverseComponent": {
+      "apiName": "YataverseComponent",
+      "displayName": "Component",
+      "pluralDisplayName": "Components",
+      "primaryKey": "componentId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "componentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "layer": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "YataverseFlow": {
+      "apiName": "YataverseFlow",
+      "displayName": "Data flow",
+      "pluralDisplayName": "Data flows",
+      "primaryKey": "flowId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "flowId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "route": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "YataverseFlowStep": {
+      "apiName": "YataverseFlowStep",
+      "displayName": "Flow step",
+      "pluralDisplayName": "Flow steps",
+      "primaryKey": "stepId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "componentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "flowId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sequence": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Sequence"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    },
+    "YataverseMetric": {
+      "apiName": "YataverseMetric",
+      "displayName": "Metric",
+      "pluralDisplayName": "Metrics",
+      "primaryKey": "metricId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "componentId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "metricId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "unit": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "value": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Sequence"
+        }
+      }
+    },
+    "YataverseSource": {
+      "apiName": "YataverseSource",
+      "displayName": "Source",
+      "pluralDisplayName": "Sources",
+      "primaryKey": "sourceId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "revision": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "url": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "metrics",
+      "displayName": "Metrics",
+      "linkTypeId": "component-metrics",
+      "sourceType": "YataverseComponent",
+      "targetType": "YataverseMetric",
+      "cardinality": "MANY",
+      "sourceKey": "componentId",
+      "targetKey": "componentId",
+      "foreignKeyProperty": "componentId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-components",
+      "sourceType": "YataverseComponent",
+      "targetType": "YataverseSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "steps",
+      "displayName": "Steps",
+      "linkTypeId": "component-steps",
+      "sourceType": "YataverseComponent",
+      "targetType": "YataverseFlowStep",
+      "cardinality": "MANY",
+      "sourceKey": "componentId",
+      "targetKey": "componentId",
+      "foreignKeyProperty": "componentId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-flows",
+      "sourceType": "YataverseFlow",
+      "targetType": "YataverseSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "steps",
+      "displayName": "Steps",
+      "linkTypeId": "flow-steps",
+      "sourceType": "YataverseFlow",
+      "targetType": "YataverseFlowStep",
+      "cardinality": "MANY",
+      "sourceKey": "flowId",
+      "targetKey": "flowId",
+      "foreignKeyProperty": "flowId"
+    },
+    {
+      "apiName": "component",
+      "displayName": "Component",
+      "linkTypeId": "component-steps",
+      "sourceType": "YataverseFlowStep",
+      "targetType": "YataverseComponent",
+      "cardinality": "ONE",
+      "sourceKey": "componentId",
+      "targetKey": "componentId",
+      "foreignKeyProperty": "componentId"
+    },
+    {
+      "apiName": "flow",
+      "displayName": "Flow",
+      "linkTypeId": "flow-steps",
+      "sourceType": "YataverseFlowStep",
+      "targetType": "YataverseFlow",
+      "cardinality": "ONE",
+      "sourceKey": "flowId",
+      "targetKey": "flowId",
+      "foreignKeyProperty": "flowId"
+    },
+    {
+      "apiName": "component",
+      "displayName": "Component",
+      "linkTypeId": "component-metrics",
+      "sourceType": "YataverseMetric",
+      "targetType": "YataverseComponent",
+      "cardinality": "ONE",
+      "sourceKey": "componentId",
+      "targetKey": "componentId",
+      "foreignKeyProperty": "componentId"
+    },
+    {
+      "apiName": "source",
+      "displayName": "Source",
+      "linkTypeId": "source-metrics",
+      "sourceType": "YataverseMetric",
+      "targetType": "YataverseSource",
+      "cardinality": "ONE",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "components",
+      "displayName": "Components",
+      "linkTypeId": "source-components",
+      "sourceType": "YataverseSource",
+      "targetType": "YataverseComponent",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "flows",
+      "displayName": "Flows",
+      "linkTypeId": "source-flows",
+      "sourceType": "YataverseSource",
+      "targetType": "YataverseFlow",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    },
+    {
+      "apiName": "metrics",
+      "displayName": "Metrics",
+      "linkTypeId": "source-metrics",
+      "sourceType": "YataverseSource",
+      "targetType": "YataverseMetric",
+      "cardinality": "MANY",
+      "sourceKey": "sourceId",
+      "targetKey": "sourceId",
+      "foreignKeyProperty": "sourceId"
+    }
+  ],
+  "actionTypes": {}
+}

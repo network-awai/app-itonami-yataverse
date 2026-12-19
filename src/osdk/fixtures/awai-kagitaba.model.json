@@ -1,0 +1,713 @@
+{
+  "id": "awai-kagitaba",
+  "apiName": "awai-kagitaba",
+  "rid": "ri.ontology.yataverse.ontology.awai-kagitaba",
+  "displayName": "Awai Kagitaba",
+  "description": "Kagitaba vault item metadata, scoped secret lease requests, and hash-chained audit ledger (network-awai/app-kagitaba)",
+  "source": {
+    "label": "github.com/network-awai/app-kagitaba/osdk",
+    "path": "github.com/network-awai/app-kagitaba/osdk/ontology.mts",
+    "sha256": "6f0b65e169895b5acd27fb9ae4ba7c8d838db88b30a72b94f42f3688346342c3",
+    "makerVersion": "0.94.0",
+    "irSha256": "8c11bac8be28b0e37d9b9cc1a8a6157b5583e77bd28338f79c25c34432313b85",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "LedgerAuditEntry": {
+      "apiName": "LedgerAuditEntry",
+      "displayName": "Ledger Audit Entry",
+      "pluralDisplayName": "Ledger Audit Entries",
+      "primaryKey": "entryId",
+      "titleProperty": "operationKind",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorKind"
+        },
+        "entryHash": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EntryHash"
+        },
+        "entryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EntryId"
+        },
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ItemId"
+        },
+        "operationKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OperationKind"
+        },
+        "prevHash": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PrevHash"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "RecordedAt"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TargetId"
+        }
+      }
+    },
+    "SecretLeaseRequest": {
+      "apiName": "SecretLeaseRequest",
+      "displayName": "Secret Lease Request",
+      "pluralDisplayName": "Secret Lease Requests",
+      "primaryKey": "leaseId",
+      "titleProperty": "scope",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorKind"
+        },
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ItemId"
+        },
+        "leaseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LeaseId"
+        },
+        "ledgerEntryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LedgerEntryId"
+        },
+        "requesterPubKeyFingerprint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RequesterPubKeyFingerprint"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Scope"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "ttlSeconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "TtlSeconds"
+        }
+      }
+    },
+    "VaultItemMetadata": {
+      "apiName": "VaultItemMetadata",
+      "displayName": "Vault Item Metadata",
+      "pluralDisplayName": "Vault Item Metadata",
+      "primaryKey": "itemId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ItemId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Label"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "vaultState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "VaultState"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "vaultItem",
+      "displayName": "VaultItem",
+      "linkTypeId": "kagitaba-item-ledger",
+      "sourceType": "LedgerAuditEntry",
+      "targetType": "VaultItemMetadata",
+      "cardinality": "ONE",
+      "sourceKey": "itemId",
+      "targetKey": "itemId",
+      "foreignKeyProperty": "itemId"
+    },
+    {
+      "apiName": "vaultItem",
+      "displayName": "VaultItem",
+      "linkTypeId": "kagitaba-item-leases",
+      "sourceType": "SecretLeaseRequest",
+      "targetType": "VaultItemMetadata",
+      "cardinality": "ONE",
+      "sourceKey": "itemId",
+      "targetKey": "itemId",
+      "foreignKeyProperty": "itemId"
+    },
+    {
+      "apiName": "leases",
+      "displayName": "Leases",
+      "linkTypeId": "kagitaba-item-leases",
+      "sourceType": "VaultItemMetadata",
+      "targetType": "SecretLeaseRequest",
+      "cardinality": "MANY",
+      "sourceKey": "itemId",
+      "targetKey": "itemId",
+      "foreignKeyProperty": "itemId"
+    },
+    {
+      "apiName": "ledgerEntries",
+      "displayName": "LedgerEntries",
+      "linkTypeId": "kagitaba-item-ledger",
+      "sourceType": "VaultItemMetadata",
+      "targetType": "LedgerAuditEntry",
+      "cardinality": "MANY",
+      "sourceKey": "itemId",
+      "targetKey": "itemId",
+      "foreignKeyProperty": "itemId"
+    }
+  ],
+  "actionTypes": {
+    "append-ledger-entry": {
+      "apiName": "append-ledger-entry",
+      "displayName": "監査台帳へ追記する",
+      "description": "kagitaba.ledger.append → LedgerAuditEntry. Append a hash-chained audit entry before any reveal or lease.",
+      "parameterOrdering": [
+        "entryId",
+        "itemId",
+        "prevHash",
+        "entryHash",
+        "operationKind",
+        "targetId",
+        "actorKind",
+        "recordedAt"
+      ],
+      "parameters": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "human",
+            "agent"
+          ],
+          "displayName": "ActorKind"
+        },
+        "entryHash": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "EntryHash"
+        },
+        "entryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "EntryId"
+        },
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ItemId"
+        },
+        "operationKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "reveal",
+            "copy",
+            "share",
+            "lease-request",
+            "lease-approve",
+            "lease-revoke",
+            "key-rotate"
+          ],
+          "displayName": "OperationKind"
+        },
+        "prevHash": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "PrevHash"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "RecordedAt"
+        },
+        "targetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "TargetId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "LedgerAuditEntry",
+          "propertyValues": {
+            "entryId": {
+              "type": "parameterId",
+              "parameterId": "entryId"
+            },
+            "itemId": {
+              "type": "parameterId",
+              "parameterId": "itemId"
+            },
+            "prevHash": {
+              "type": "parameterId",
+              "parameterId": "prevHash"
+            },
+            "entryHash": {
+              "type": "parameterId",
+              "parameterId": "entryHash"
+            },
+            "operationKind": {
+              "type": "parameterId",
+              "parameterId": "operationKind"
+            },
+            "targetId": {
+              "type": "parameterId",
+              "parameterId": "targetId"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "approve-secret-lease": {
+      "apiName": "approve-secret-lease",
+      "displayName": "秘密鍵リースを承認する",
+      "description": "kagitaba.lease.approve → SecretLeaseRequest. Irreversible human-only reauth approval bound to a ledger entry.",
+      "parameterOrdering": [
+        "leaseId",
+        "itemId",
+        "requesterPubKeyFingerprint",
+        "scope",
+        "ttlSeconds",
+        "status",
+        "actorKind",
+        "ledgerEntryId"
+      ],
+      "parameters": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "human"
+          ],
+          "displayName": "ActorKind"
+        },
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ItemId"
+        },
+        "leaseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "LeaseId"
+        },
+        "ledgerEntryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "LedgerEntryId"
+        },
+        "requesterPubKeyFingerprint": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "RequesterPubKeyFingerprint"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Scope"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "approved"
+          ],
+          "displayName": "Status"
+        },
+        "ttlSeconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": true,
+          "displayName": "TtlSeconds"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "SecretLeaseRequest",
+          "propertyValues": {
+            "leaseId": {
+              "type": "parameterId",
+              "parameterId": "leaseId"
+            },
+            "itemId": {
+              "type": "parameterId",
+              "parameterId": "itemId"
+            },
+            "requesterPubKeyFingerprint": {
+              "type": "parameterId",
+              "parameterId": "requesterPubKeyFingerprint"
+            },
+            "scope": {
+              "type": "parameterId",
+              "parameterId": "scope"
+            },
+            "ttlSeconds": {
+              "type": "parameterId",
+              "parameterId": "ttlSeconds"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            },
+            "ledgerEntryId": {
+              "type": "parameterId",
+              "parameterId": "ledgerEntryId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "request-secret-lease": {
+      "apiName": "request-secret-lease",
+      "displayName": "秘密鍵リースを申請する",
+      "description": "kagitaba.lease.request → SecretLeaseRequest. Request a short, scoped, sealed lease without exposing plaintext.",
+      "parameterOrdering": [
+        "leaseId",
+        "itemId",
+        "requesterPubKeyFingerprint",
+        "scope",
+        "ttlSeconds",
+        "status",
+        "actorKind",
+        "ledgerEntryId"
+      ],
+      "parameters": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "human",
+            "agent"
+          ],
+          "displayName": "ActorKind"
+        },
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ItemId"
+        },
+        "leaseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "LeaseId"
+        },
+        "ledgerEntryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "LedgerEntryId"
+        },
+        "requesterPubKeyFingerprint": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "RequesterPubKeyFingerprint"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Scope"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "pending"
+          ],
+          "displayName": "Status"
+        },
+        "ttlSeconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": true,
+          "displayName": "TtlSeconds"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "SecretLeaseRequest",
+          "propertyValues": {
+            "leaseId": {
+              "type": "parameterId",
+              "parameterId": "leaseId"
+            },
+            "itemId": {
+              "type": "parameterId",
+              "parameterId": "itemId"
+            },
+            "requesterPubKeyFingerprint": {
+              "type": "parameterId",
+              "parameterId": "requesterPubKeyFingerprint"
+            },
+            "scope": {
+              "type": "parameterId",
+              "parameterId": "scope"
+            },
+            "ttlSeconds": {
+              "type": "parameterId",
+              "parameterId": "ttlSeconds"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            },
+            "ledgerEntryId": {
+              "type": "parameterId",
+              "parameterId": "ledgerEntryId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "revoke-secret-lease": {
+      "apiName": "revoke-secret-lease",
+      "displayName": "秘密鍵リースを失効させる",
+      "description": "kagitaba.lease.revoke → SecretLeaseRequest. Revoke an active or pending secret lease.",
+      "parameterOrdering": [
+        "leaseId",
+        "itemId",
+        "requesterPubKeyFingerprint",
+        "scope",
+        "ttlSeconds",
+        "status",
+        "actorKind",
+        "ledgerEntryId"
+      ],
+      "parameters": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "human",
+            "agent"
+          ],
+          "displayName": "ActorKind"
+        },
+        "itemId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ItemId"
+        },
+        "leaseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "LeaseId"
+        },
+        "ledgerEntryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "LedgerEntryId"
+        },
+        "requesterPubKeyFingerprint": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "RequesterPubKeyFingerprint"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Scope"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "revoked"
+          ],
+          "displayName": "Status"
+        },
+        "ttlSeconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": true,
+          "displayName": "TtlSeconds"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "SecretLeaseRequest",
+          "propertyValues": {
+            "leaseId": {
+              "type": "parameterId",
+              "parameterId": "leaseId"
+            },
+            "itemId": {
+              "type": "parameterId",
+              "parameterId": "itemId"
+            },
+            "requesterPubKeyFingerprint": {
+              "type": "parameterId",
+              "parameterId": "requesterPubKeyFingerprint"
+            },
+            "scope": {
+              "type": "parameterId",
+              "parameterId": "scope"
+            },
+            "ttlSeconds": {
+              "type": "parameterId",
+              "parameterId": "ttlSeconds"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            },
+            "ledgerEntryId": {
+              "type": "parameterId",
+              "parameterId": "ledgerEntryId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

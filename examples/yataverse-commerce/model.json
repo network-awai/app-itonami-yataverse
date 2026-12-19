@@ -1,0 +1,622 @@
+{
+  "id": "yataverse-commerce",
+  "apiName": "yataverse-commerce",
+  "rid": "ri.ontology.yataverse.ontology.yataverse-commerce",
+  "displayName": "Yataverse storage commerce",
+  "description": "Storage agreements, pricing, costs, invoices, and payment reconciliation",
+  "source": {
+    "label": "examples/yataverse-commerce",
+    "path": "examples/yataverse-commerce/ontology.mts",
+    "sha256": "ff4b081362e2051a80312f682b9ec46d6ffe1f68c879d23d696f44bb7bd24bad",
+    "makerVersion": "0.94.0",
+    "irSha256": "37813508364c50bc07c31b4d379a1065ff87738c76e1a2f4c11200089e73d93f",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "StorageCost": {
+      "apiName": "StorageCost",
+      "displayName": "Storage cost",
+      "pluralDisplayName": "Storage cost records",
+      "primaryKey": "costId",
+      "titleProperty": "costId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "accountingPeriod": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "amountMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "IndependentCopies"
+        },
+        "category": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "costId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "currency": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "leaseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "sourceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        }
+      }
+    },
+    "StorageInvoice": {
+      "apiName": "StorageInvoice",
+      "displayName": "Storage invoice",
+      "pluralDisplayName": "Storage invoices",
+      "primaryKey": "invoiceId",
+      "titleProperty": "invoiceId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "amountMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "IndependentCopies"
+        },
+        "currency": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "invoiceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "issuedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "leaseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        }
+      }
+    },
+    "StorageLease": {
+      "apiName": "StorageLease",
+      "displayName": "Storage lease",
+      "pluralDisplayName": "Storage leases",
+      "primaryKey": "leaseId",
+      "titleProperty": "leaseId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "accountRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "endsAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "leaseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "priceVersionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "reservedBytes": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "startsAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "subjectCommitment": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "termDays": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "IndependentCopies"
+        }
+      }
+    },
+    "StoragePaymentSettlement": {
+      "apiName": "StoragePaymentSettlement",
+      "displayName": "Storage payment settlement",
+      "pluralDisplayName": "Storage payment settlements",
+      "primaryKey": "settlementId",
+      "titleProperty": "settlementId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "amountMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "IndependentCopies"
+        },
+        "currency": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "externalRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "invoiceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "rail": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "settlementId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        }
+      }
+    },
+    "StoragePlan": {
+      "apiName": "StoragePlan",
+      "displayName": "Storage plan",
+      "pluralDisplayName": "Storage plans",
+      "primaryKey": "planId",
+      "titleProperty": "label",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "availability": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "description": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "independentCopies": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "IndependentCopies"
+        },
+        "label": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "retentionGrade": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        }
+      }
+    },
+    "StoragePriceVersion": {
+      "apiName": "StoragePriceVersion",
+      "displayName": "Storage price version",
+      "pluralDisplayName": "Storage price versions",
+      "primaryKey": "priceVersionId",
+      "titleProperty": "priceVersionId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "capacityUnitBytes": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "currency": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "effectiveFrom": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "minimumMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "IndependentCopies"
+        },
+        "planId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "priceVersionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "termUnitDays": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "IndependentCopies"
+        },
+        "unitAmountMinor": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "IndependentCopies"
+        }
+      }
+    },
+    "StorageRetentionEvidence": {
+      "apiName": "StorageRetentionEvidence",
+      "displayName": "Storage retention evidence",
+      "pluralDisplayName": "Storage retention evidence records",
+      "primaryKey": "evidenceId",
+      "titleProperty": "evidenceId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "evidenceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "evidenceRoot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "independentCopies": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "IndependentCopies"
+        },
+        "leaseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "validUntil": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        }
+      }
+    },
+    "StorageUsage": {
+      "apiName": "StorageUsage",
+      "displayName": "Storage usage",
+      "pluralDisplayName": "Storage usage records",
+      "primaryKey": "usageId",
+      "titleProperty": "usageId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "leaseId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "meter": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "quantity": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "unit": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "usageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "windowEnd": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        },
+        "windowStart": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PlanId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "lease",
+      "displayName": "Lease",
+      "linkTypeId": "lease-costs",
+      "sourceType": "StorageCost",
+      "targetType": "StorageLease",
+      "cardinality": "ONE",
+      "sourceKey": "leaseId",
+      "targetKey": "leaseId",
+      "foreignKeyProperty": "leaseId"
+    },
+    {
+      "apiName": "lease",
+      "displayName": "Lease",
+      "linkTypeId": "lease-invoices",
+      "sourceType": "StorageInvoice",
+      "targetType": "StorageLease",
+      "cardinality": "ONE",
+      "sourceKey": "leaseId",
+      "targetKey": "leaseId",
+      "foreignKeyProperty": "leaseId"
+    },
+    {
+      "apiName": "settlements",
+      "displayName": "Settlements",
+      "linkTypeId": "invoice-settlements",
+      "sourceType": "StorageInvoice",
+      "targetType": "StoragePaymentSettlement",
+      "cardinality": "MANY",
+      "sourceKey": "invoiceId",
+      "targetKey": "invoiceId",
+      "foreignKeyProperty": "invoiceId"
+    },
+    {
+      "apiName": "costs",
+      "displayName": "Costs",
+      "linkTypeId": "lease-costs",
+      "sourceType": "StorageLease",
+      "targetType": "StorageCost",
+      "cardinality": "MANY",
+      "sourceKey": "leaseId",
+      "targetKey": "leaseId",
+      "foreignKeyProperty": "leaseId"
+    },
+    {
+      "apiName": "evidence",
+      "displayName": "Evidence",
+      "linkTypeId": "lease-evidence",
+      "sourceType": "StorageLease",
+      "targetType": "StorageRetentionEvidence",
+      "cardinality": "MANY",
+      "sourceKey": "leaseId",
+      "targetKey": "leaseId",
+      "foreignKeyProperty": "leaseId"
+    },
+    {
+      "apiName": "invoices",
+      "displayName": "Invoices",
+      "linkTypeId": "lease-invoices",
+      "sourceType": "StorageLease",
+      "targetType": "StorageInvoice",
+      "cardinality": "MANY",
+      "sourceKey": "leaseId",
+      "targetKey": "leaseId",
+      "foreignKeyProperty": "leaseId"
+    },
+    {
+      "apiName": "price",
+      "displayName": "Price",
+      "linkTypeId": "price-leases",
+      "sourceType": "StorageLease",
+      "targetType": "StoragePriceVersion",
+      "cardinality": "ONE",
+      "sourceKey": "priceVersionId",
+      "targetKey": "priceVersionId",
+      "foreignKeyProperty": "priceVersionId"
+    },
+    {
+      "apiName": "usage",
+      "displayName": "Usage",
+      "linkTypeId": "lease-usage",
+      "sourceType": "StorageLease",
+      "targetType": "StorageUsage",
+      "cardinality": "MANY",
+      "sourceKey": "leaseId",
+      "targetKey": "leaseId",
+      "foreignKeyProperty": "leaseId"
+    },
+    {
+      "apiName": "invoice",
+      "displayName": "Invoice",
+      "linkTypeId": "invoice-settlements",
+      "sourceType": "StoragePaymentSettlement",
+      "targetType": "StorageInvoice",
+      "cardinality": "ONE",
+      "sourceKey": "invoiceId",
+      "targetKey": "invoiceId",
+      "foreignKeyProperty": "invoiceId"
+    },
+    {
+      "apiName": "prices",
+      "displayName": "Prices",
+      "linkTypeId": "plan-prices",
+      "sourceType": "StoragePlan",
+      "targetType": "StoragePriceVersion",
+      "cardinality": "MANY",
+      "sourceKey": "planId",
+      "targetKey": "planId",
+      "foreignKeyProperty": "planId"
+    },
+    {
+      "apiName": "leases",
+      "displayName": "Leases",
+      "linkTypeId": "price-leases",
+      "sourceType": "StoragePriceVersion",
+      "targetType": "StorageLease",
+      "cardinality": "MANY",
+      "sourceKey": "priceVersionId",
+      "targetKey": "priceVersionId",
+      "foreignKeyProperty": "priceVersionId"
+    },
+    {
+      "apiName": "plan",
+      "displayName": "Plan",
+      "linkTypeId": "plan-prices",
+      "sourceType": "StoragePriceVersion",
+      "targetType": "StoragePlan",
+      "cardinality": "ONE",
+      "sourceKey": "planId",
+      "targetKey": "planId",
+      "foreignKeyProperty": "planId"
+    },
+    {
+      "apiName": "lease",
+      "displayName": "Lease",
+      "linkTypeId": "lease-evidence",
+      "sourceType": "StorageRetentionEvidence",
+      "targetType": "StorageLease",
+      "cardinality": "ONE",
+      "sourceKey": "leaseId",
+      "targetKey": "leaseId",
+      "foreignKeyProperty": "leaseId"
+    },
+    {
+      "apiName": "lease",
+      "displayName": "Lease",
+      "linkTypeId": "lease-usage",
+      "sourceType": "StorageUsage",
+      "targetType": "StorageLease",
+      "cardinality": "ONE",
+      "sourceKey": "leaseId",
+      "targetKey": "leaseId",
+      "foreignKeyProperty": "leaseId"
+    }
+  ],
+  "actionTypes": {}
+}

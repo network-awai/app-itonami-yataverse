@@ -1,0 +1,14 @@
+{
+  "id": "awai-murakumo",
+  "upstream": {
+    "repo": "network-awai/cloud-murakumo",
+    "commit": "dd350b474d40019938686c0af274d6a9b06b717e",
+    "path": "osdk/ontology.mts"
+  },
+  "sha256": "061d2376b19c5b0edd4125daba8bfdf599cd6eebd06c940edd8e0124fbd170b2",
+  "files": {
+    "osdk/ontology.mts": "061d2376b19c5b0edd4125daba8bfdf599cd6eebd06c940edd8e0124fbd170b2"
+  },
+  "acceptedAt": "2026-12-04T01:07:15.373Z",
+  "note": "Byte-for-byte copy of the maker entry and its relative-import closure. Do not edit here; re-run pnpm osdk:accept stage --update."
+}

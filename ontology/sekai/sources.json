@@ -1,0 +1,49 @@
+{
+  "schema": "yataverse.sekai.sources/v1",
+  "apexCommit": "2a1ac553cf11eb5db0012191b4e9c4d0b7a7e411",
+  "target": "https://yataverse.com",
+  "manifests": [
+    {
+      "collector": "gaika-junbi",
+      "manifestCid": "bafyreiavus7eiuwvsm2gepo4jvvh4yyvfj6um4s6ccmxg3q2qzdmxl4o7a",
+      "receipt": "ontology/evidence/gaika-junbi-receipt.json",
+      "runId": "2026-12-17T08:29:25.635Z"
+    },
+    {
+      "collector": "koshoku",
+      "manifestCid": "bafyreiggulbm35w52nspooplu2kzzbc6tyuk2bya3f6sp6us2osj4tnikm",
+      "receipt": "ontology/evidence/koshoku-receipt.json",
+      "runId": "2026-12-17T09:36:42.165Z"
+    },
+    {
+      "collector": "tsuka-kawase",
+      "manifestCid": "bafyreia6w53hfrvozw3j4ndpbzovqkndsfqebas7dta2zwionrbj7m6pi4",
+      "receipt": "ontology/evidence/tsuka-rates-receipt.json",
+      "runId": "2026-12-17T12:40:34.783Z"
+    },
+    {
+      "collector": "jyuyo-infra",
+      "manifestCid": "bafyreihvhouvw7pury45hg3y2e6pfqwdv5ri3oiehcn62gluzux5674jf4",
+      "receipt": "ontology/evidence/jyuyo-infra-receipt.json",
+      "runId": "2026-12-17T06:28:46.602Z"
+    }
+  ],
+  "listDates": {
+    "unProtocol": "2026-12-16",
+    "wbgGovernors": "2026-12-09"
+  },
+  "kotoba": {
+    "path": "ontology/domains/jyuyo-infra.kotoba",
+    "sha256": "c576463e86453b593376e63d58ad65a72dcfdee0987c6e123d688980387ac866",
+    "extracted": {
+      "SeisaiKankei": 65,
+      "KokkaCiRegistry": 181
+    }
+  },
+  "travel": {
+    "collector": "travel",
+    "manifestCid": "bafyreiagdm5k36ebidctvhnhxueh6oiihpszimtn4r23tkafqsk3d24bja",
+    "receipt": "ontology/evidence/travel-collector-receipt.json",
+    "runId": "2026-12-16T13:41:22.645Z"
+  }
+}

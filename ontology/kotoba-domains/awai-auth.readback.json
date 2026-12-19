@@ -1,0 +1,241 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-17T14:51:57.722Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.awai-auth",
+  "basisCid": "bafyreigaezp3jjjafsqy2fdtpebswpg7exj62l5p5mk7nqqlgkr4nan6pm",
+  "receiptCid": "bafyreigb65dcczktu6hcq44cj4x6fwaperptunxq3d5hm2mn5ir55wufxy",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "9403c02be5a5e0f3aa8f8e597d615a60ebfbb281",
+    "path": "ontology/domains/awai-auth.kotoba",
+    "sha256": "106bae01d9469307db0c410df44f74e993efa110d50b01d630afb861e974fabf"
+  },
+  "classes": [
+    {
+      "objectType": "AwaiIdentityAccount",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "AwaiPasskeyCredential",
+      "columns": 11,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "AwaiWalletBinding",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "AwaiAuthChallenge",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "AwaiAuthSession",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "AwaiAuthAuditReceipt",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "e2b543374de5efe221eb2ea745317ac82081e797e87ebddae90d7f043b2c9ae7",
+      "sqlSha256": "e2b543374de5efe221eb2ea745317ac82081e797e87ebddae90d7f043b2c9ae7",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 6,
+      "sqlCount": 6,
+      "moduleSha256": "12a51c16efcaaa865e0774163ab03ae94eeca0720cc17654916141d2ba227ad9",
+      "sqlSha256": "12a51c16efcaaa865e0774163ab03ae94eeca0720cc17654916141d2ba227ad9",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 52,
+      "sqlCount": 52,
+      "moduleSha256": "f9fe034c16c7d2ddfe7d9991901c20da4f00ca3dccacf15869cc0da5ff3d8a4c",
+      "sqlSha256": "f9fe034c16c7d2ddfe7d9991901c20da4f00ca3dccacf15869cc0da5ff3d8a4c",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 5,
+      "sqlCount": 5,
+      "moduleSha256": "8eae4216b9954b11d50de2087ef3ffe07d22597b589a1e151b5ae66700fcc14c",
+      "sqlSha256": "8eae4216b9954b11d50de2087ef3ffe07d22597b589a1e151b5ae66700fcc14c",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 6,
+      "expectedRows": 6,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "AwaiAuthAuditReceipt",
+          "instances": 0
+        },
+        {
+          "apiName": "AwaiAuthChallenge",
+          "instances": 0
+        },
+        {
+          "apiName": "AwaiAuthSession",
+          "instances": 0
+        },
+        {
+          "apiName": "AwaiIdentityAccount",
+          "instances": 0
+        },
+        {
+          "apiName": "AwaiPasskeyCredential",
+          "instances": 0
+        },
+        {
+          "apiName": "AwaiWalletBinding",
+          "instances": 0
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 5,
+      "expectedRows": 5,
+      "match": true,
+      "sample": [
+        {
+          "relationId": ":awai-auth/account-binds-wallet",
+          "fromClass": ":awai-auth/AwaiIdentityAccount",
+          "toClass": ":awai-auth/AwaiWalletBinding",
+          "foreignKeyColumn": "accountDid"
+        },
+        {
+          "relationId": ":awai-auth/account-holds-session",
+          "fromClass": ":awai-auth/AwaiIdentityAccount",
+          "toClass": ":awai-auth/AwaiAuthSession",
+          "foreignKeyColumn": "accountDid"
+        },
+        {
+          "relationId": ":awai-auth/account-owns-passkey",
+          "fromClass": ":awai-auth/AwaiIdentityAccount",
+          "toClass": ":awai-auth/AwaiPasskeyCredential",
+          "foreignKeyColumn": "accountDid"
+        },
+        {
+          "relationId": ":awai-auth/action-emits-audit-receipt",
+          "fromClass": ":awai-auth/AwaiIdentityAccount",
+          "toClass": ":awai-auth/AwaiAuthAuditReceipt",
+          "foreignKeyColumn": "accountDid"
+        },
+        {
+          "relationId": ":awai-auth/challenge-verifies-session",
+          "fromClass": ":awai-auth/AwaiAuthChallenge",
+          "toClass": ":awai-auth/AwaiAuthSession",
+          "foreignKeyColumn": null
+        }
+      ]
+    },
+    {
+      "name": "join:account-owns-passkey",
+      "sql": "SELECT COUNT(*) AS n FROM AwaiPasskeyCredential f JOIN AwaiIdentityAccount t ON t.accountDid = f.accountDid",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:account-binds-wallet",
+      "sql": "SELECT COUNT(*) AS n FROM AwaiWalletBinding f JOIN AwaiIdentityAccount t ON t.accountDid = f.accountDid",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:account-holds-session",
+      "sql": "SELECT COUNT(*) AS n FROM AwaiAuthSession f JOIN AwaiIdentityAccount t ON t.accountDid = f.accountDid",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:action-emits-audit-receipt",
+      "sql": "SELECT COUNT(*) AS n FROM AwaiAuthAuditReceipt f JOIN AwaiIdentityAccount t ON t.accountDid = f.accountDid",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true
+  }
+}

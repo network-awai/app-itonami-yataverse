@@ -1,0 +1,88 @@
+{
+  // yataverse-pds — the Aozora ATProto PDS on pds.yataverse.com (scope codex:aozora-pds-yataverse).
+  // Owner decision item 1164: a separate subdomain, not the yataverse.com apex; the owner approved
+  // adding this one custom domain. No other host or route is added here.
+  //
+  // Public reads and OAuth metadata only. Live writes are off (pds/src/ontology.mts,
+  // YataversePdsTarget.liveWritesEnabled=false, requiresOwner). No secrets, no credentials, no
+  // sessions (ADR-0093). No R2, KV, D1 or Durable Objects, so a version rollback is always possible.
+  //
+  // Deploy (Cloudflare account cloud-kotoba, the account of the yataverse.com zone), from merged main:
+  //   cd pds && CLOUDFLARE_ACCOUNT_ID=<cloud-kotoba id> npx wrangler deploy --var SOURCE_COMMIT:<main commit>
+  // Rollback: npx wrangler rollback <previous version id> --name yataverse-pds
+  // Remove entirely: npx wrangler delete --name yataverse-pds (drops the custom domain with it).
+  "name": "yataverse-pds",
+  "main": "src/index.mts",
+  "compatibility_date": "2026-11-01",
+  // yataverse.com/oauth/client-metadata.json is on this zone: without global_fetch_strictly_public the
+  // OAuth client-metadata subrequest skips the yataverse.com Worker and every PAR fails (HTTP 404).
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": false,
+  // pds.yataverse.com plus one custom domain per Itonami bot account (PdsBotAccount in
+  // src/ontology.mts; west-manifest rule 30 evaluatePdsBotSubdomain). A bot host serves only that
+  // account's did.json and atproto-did. Remove a bot host: drop its route here and redeploy.
+  "routes": [
+    { "pattern": "pds.yataverse.com", "custom_domain": true },
+    { "pattern": "gishi.pds.yataverse.com", "custom_domain": true }
+  ],
+  // Blocks come from the bytes plane Worker (Backblaze B2, CID-checked again here).
+  "services": [
+    { "binding": "BYTES", "service": "yataverse-bytes" }
+  ],
+  "vars": {
+    "BLOCK_SOURCE_URL": "https://yataverse.com",
+    // CORS: the Aozora origins only (web, Tauri Android without useHttpsScheme, Tauri with
+    // https scheme, Tauri macOS/iOS). Never answered with credentials.
+    "PDS_ALLOWED_ORIGINS": "https://aozora.app, http://tauri.localhost, https://tauri.localhost, tauri://localhost",
+    // Hosted repositories: JSON [{did, handle, head}] with head = commit CID. Empty: none yet.
+    "PDS_REPOS": "[]",
+    // Bot accounts that sign their own write requests with their account key (account-auth.mts,
+    // PdsBotAccount). Only takes effect for accounts that are also in PDS_REPOS.
+    "PDS_ACCOUNT_KEY_AUTH_DIDS": "did:web:gishi.pds.yataverse.com",
+    // Live writes (YataversePdsTarget.liveWritesEnabled). "off" by default; "on" also needs
+    // PDS_LIVE_WRITES_OWNER_DECISION, and is an owner decision (requiresOwner: true).
+    "PDS_LIVE_WRITES": "off",
+    "PDS_LIVE_WRITES_OWNER_DECISION": "",
+    // Per-request bounds: block fetches when the CAR prefetch misses (Free plan: 50 subrequests).
+    "PDS_MAX_BLOCK_FETCHES": "40",
+    "PDS_MAX_CAR_BYTES": "16777216"
+  },
+  "observability": {
+    "enabled": true,
+    "logs": { "head_sampling_rate": 1, "invocation_logs": false }
+  },
+  // Staging (scope codex:aozora-pds-yataverse, owner decision item 1177): a separate Worker on its
+  // own workers.dev origin with one test repository, for the end-to-end write test. Never
+  // pds.yataverse.com. Deploy: npx wrangler deploy --env staging (after pds-relay --env staging).
+  // Remove: npx wrangler delete --name yataverse-pds-staging.
+  "env": {
+    "staging": {
+      "name": "yataverse-pds-staging",
+      "workers_dev": true,
+      "routes": [],
+      "services": [
+        { "binding": "BYTES", "service": "yataverse-bytes" },
+        { "binding": "RELAY", "service": "yataverse-pds-relay-staging", "entrypoint": "PdsRelayRpc" }
+      ],
+      "vars": {
+        "BLOCK_SOURCE_URL": "https://yataverse.com",
+        "PDS_ALLOWED_ORIGINS": "https://aozora.app, http://tauri.localhost, https://tauri.localhost, tauri://localhost",
+        "PDS_ENVIRONMENT": "staging",
+        "PDS_PUBLIC_ORIGIN": "https://yataverse-pds-staging.04-feasts-minded.workers.dev",
+        "PDS_STAGING_WRITES": "on",
+        // The test account is the staging service DID itself (did:web on the staging host), signed by
+        // the yataverse-pds-staging Secure Enclave key.
+        "PDS_REPOS": "[{\"did\":\"did:web:yataverse-pds-staging.04-feasts-minded.workers.dev\",\"handle\":\"yataverse-pds-staging.04-feasts-minded.workers.dev\",\"signingKey\":\"zDnaef5kpbm9Hy2TatTosnNrBcRFxQ8gCve19cT7ucBMpb5ka\"}]",
+        // The staging test account signs its own requests too (stand-in for a bot account).
+        "PDS_ACCOUNT_KEY_AUTH_DIDS": "did:web:yataverse-pds-staging.04-feasts-minded.workers.dev",
+        "PDS_LIVE_WRITES": "off",
+        "PDS_LIVE_WRITES_OWNER_DECISION": "",
+        "PDS_MAX_BLOCK_FETCHES": "40",
+        "PDS_MAX_CAR_BYTES": "16777216",
+        "PDS_MAX_REPO_RECORDS": "2000",
+        "PDS_MAX_BLOB_BYTES": "1000000"
+      },
+      "observability": { "enabled": true, "logs": { "head_sampling_rate": 1, "invocation_logs": false } }
+    }
+  }
+}

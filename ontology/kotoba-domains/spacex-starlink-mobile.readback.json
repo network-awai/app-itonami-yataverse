@@ -1,0 +1,285 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-17T14:53:13.233Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.spacex-starlink-mobile",
+  "basisCid": "bafyreihzgf7ksog7hvkmylzpfm2hbffzdmimgodzjwlsi5bmbxcxdtegqi",
+  "receiptCid": "bafyreibgi627pkhvqtgcuf6j455ganw4p6t3mrkllysr2jt364l5fyjyya",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "9403c02be5a5e0f3aa8f8e597d615a60ebfbb281",
+    "path": "ontology/domains/spacex-starlink-mobile.kotoba",
+    "sha256": "8ab72594cb32aebec386ab4389b6de95b12d87ab261036ac1d94c2bbca5dcbc3"
+  },
+  "classes": [
+    {
+      "objectType": "SpaceXEntity",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "SatelliteArchitecture",
+      "columns": 13,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "SpectrumAsset",
+      "columns": 10,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "RegulatoryRegime",
+      "columns": 12,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "CarrierPartnership",
+      "columns": 13,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "AndroidEsimCapability",
+      "columns": 9,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "StrategicPath",
+      "columns": 16,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "EpistemicClaim",
+      "columns": 9,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "YataverseRecord",
+      "columns": 24,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "LaunchSystem",
+      "columns": 11,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "StarlinkProductLine",
+      "columns": 10,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "CorporateFinancialProfile",
+      "columns": 12,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "SatelliteCompetitor",
+      "columns": 12,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "MvnoSmdpPartner",
+      "columns": 13,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "DeviceHardwareProfile",
+      "columns": 15,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "InternationalRegulationAndGround",
+      "columns": 10,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "8e71a19dc5c8f3277e48b12cef0fddb954c9f86e6e62aad48c4761d6c894eb1b",
+      "sqlSha256": "8e71a19dc5c8f3277e48b12cef0fddb954c9f86e6e62aad48c4761d6c894eb1b",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 16,
+      "sqlCount": 16,
+      "moduleSha256": "d0d28a88815954ccadeb4772b24174f8b07fd43c3d8b6357e06b996e9150b0e5",
+      "sqlSha256": "d0d28a88815954ccadeb4772b24174f8b07fd43c3d8b6357e06b996e9150b0e5",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 197,
+      "sqlCount": 197,
+      "moduleSha256": "f61a807bce67b16ba23a983c764f51cc5b98b379d66a2a971cdff3f2368d0a87",
+      "sqlSha256": "f61a807bce67b16ba23a983c764f51cc5b98b379d66a2a971cdff3f2368d0a87",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 14,
+      "sqlCount": 14,
+      "moduleSha256": "cd07fa5f87fd0c41f59dc678b06d542652c1c998b91f7bb01edf1e4d5aedabef",
+      "sqlSha256": "cd07fa5f87fd0c41f59dc678b06d542652c1c998b91f7bb01edf1e4d5aedabef",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 16,
+      "expectedRows": 16,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "AndroidEsimCapability",
+          "instances": 0
+        },
+        {
+          "apiName": "CarrierPartnership",
+          "instances": 0
+        },
+        {
+          "apiName": "CorporateFinancialProfile",
+          "instances": 0
+        },
+        {
+          "apiName": "DeviceHardwareProfile",
+          "instances": 0
+        },
+        {
+          "apiName": "EpistemicClaim",
+          "instances": 0
+        },
+        {
+          "apiName": "InternationalRegulationAndGround",
+          "instances": 0
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 14,
+      "expectedRows": 14,
+      "match": true,
+      "sample": [
+        {
+          "relationId": ":sx/claim-evidences-object",
+          "fromClass": ":sx/EpistemicClaim",
+          "toClass": ":sx/SpaceXEntity",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":sx/competitor-competes-with-product",
+          "fromClass": ":sx/SatelliteCompetitor",
+          "toClass": ":sx/StarlinkProductLine",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":sx/entity-has-financial-profile",
+          "fromClass": ":sx/SpaceXEntity",
+          "toClass": ":sx/CorporateFinancialProfile",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":sx/entity-holds-or-targets-spectrum",
+          "fromClass": ":sx/SpaceXEntity",
+          "toClass": ":sx/SpectrumAsset",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":sx/entity-offers-product-line",
+          "fromClass": ":sx/SpaceXEntity",
+          "toClass": ":sx/StarlinkProductLine",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":sx/entity-operates-architecture",
+          "fromClass": ":sx/SpaceXEntity",
+          "toClass": ":sx/SatelliteArchitecture",
+          "foreignKeyColumn": null
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true
+  }
+}

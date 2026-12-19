@@ -1,0 +1,260 @@
+{
+  "client": "@osdk/client@2.95.0",
+  "node": "v24.20.0",
+  "target": "resident http://127.0.0.1:8788/ (pc-7735hs-shipment: 600 objects, bot-execution: 264 objects, storage-worktree: 180 objects)",
+  "startedAt": "2026-12-02T11:24:46.118Z",
+  "results": [
+    {
+      "ontology": "pc-7735hs-shipment",
+      "operation": "list",
+      "status": "pass",
+      "detail": "50 types, 600 objects"
+    },
+    {
+      "ontology": "pc-7735hs-shipment",
+      "operation": "pagination",
+      "status": "pass",
+      "detail": "DesktopShipment: 12 rows in pages of 3; forged token rejected"
+    },
+    {
+      "ontology": "pc-7735hs-shipment",
+      "operation": "get",
+      "status": "pass",
+      "detail": "DesktopShipment/shipmentId:000; missing key rejected"
+    },
+    {
+      "ontology": "pc-7735hs-shipment",
+      "operation": "where",
+      "status": "pass",
+      "detail": "DesktopShipment: 7 clauses (eq, in, startsWith, $or, $not, isNull, $and)"
+    },
+    {
+      "ontology": "pc-7735hs-shipment",
+      "operation": "aggregate",
+      "status": "pass",
+      "detail": "DesktopShipment: count, groupBy deviceId"
+    },
+    {
+      "ontology": "pc-7735hs-shipment",
+      "operation": "link",
+      "status": "pass",
+      "detail": "DesktopShipment.automations -> 3 DesktopShipmentAutomation; reverse shipment; pivotTo"
+    },
+    {
+      "ontology": "pc-7735hs-shipment",
+      "operation": "action-create",
+      "status": "pass",
+      "detail": "plan-kanji-job -> KanjiJob/conf-pc-7735hs-shipment-c0e1a22f"
+    },
+    {
+      "ontology": "pc-7735hs-shipment",
+      "operation": "action-modify",
+      "status": "skip",
+      "detail": "ontology defines no modify action"
+    },
+    {
+      "ontology": "pc-7735hs-shipment",
+      "operation": "action-delete",
+      "status": "skip",
+      "detail": "ontology defines no delete action"
+    },
+    {
+      "ontology": "pc-7735hs-shipment",
+      "operation": "reject-params",
+      "status": "pass",
+      "detail": "plan-kanji-job.blockers (string) given number"
+    },
+    {
+      "ontology": "pc-7735hs-shipment",
+      "operation": "reject-missing-pk",
+      "status": "pass",
+      "detail": "plan-kanji-job without jobId"
+    },
+    {
+      "ontology": "pc-7735hs-shipment",
+      "operation": "reject-duplicate",
+      "status": "pass",
+      "detail": "plan-kanji-job with existing conf-pc-7735hs-shipment-c0e1a22f: 409 ObjectAlreadyExists"
+    },
+    {
+      "ontology": "pc-7735hs-shipment",
+      "operation": "reject-criteria",
+      "status": "pass",
+      "detail": "plan-kanji-job: overlay criterion rejected the submission"
+    },
+    {
+      "ontology": "pc-7735hs-shipment",
+      "operation": "subscribe",
+      "status": "pass",
+      "detail": "ADDED_OR_UPDATED for conf-pc-7735hs-shipment-c0e1a22f"
+    },
+    {
+      "ontology": "bot-execution",
+      "operation": "list",
+      "status": "pass",
+      "detail": "22 types, 264 objects"
+    },
+    {
+      "ontology": "bot-execution",
+      "operation": "pagination",
+      "status": "pass",
+      "detail": "DiskVolume: 12 rows in pages of 3; forged token rejected"
+    },
+    {
+      "ontology": "bot-execution",
+      "operation": "get",
+      "status": "pass",
+      "detail": "DiskVolume/volumeId:000; missing key rejected"
+    },
+    {
+      "ontology": "bot-execution",
+      "operation": "where",
+      "status": "pass",
+      "detail": "DiskVolume: 9 clauses (eq, in, startsWith, $or, $not, isNull, $and, gt, lt)"
+    },
+    {
+      "ontology": "bot-execution",
+      "operation": "aggregate",
+      "status": "pass",
+      "detail": "DiskVolume: count, apfsSnapshotCount min/max/sum/avg, groupBy backingImagePath"
+    },
+    {
+      "ontology": "bot-execution",
+      "operation": "link",
+      "status": "pass",
+      "detail": "DiskVolume.folders -> 3 ManagedFolder; reverse volume; pivotTo"
+    },
+    {
+      "ontology": "bot-execution",
+      "operation": "action-create",
+      "status": "pass",
+      "detail": "acquire-workspace-lease -> WorkspaceLease/conf-bot-execution-d3316e7a"
+    },
+    {
+      "ontology": "bot-execution",
+      "operation": "action-modify",
+      "status": "pass",
+      "detail": "release-workspace-lease: WorkspaceLease.requestId updated; missing target rejected"
+    },
+    {
+      "ontology": "bot-execution",
+      "operation": "action-delete",
+      "status": "skip",
+      "detail": "ontology defines no delete action"
+    },
+    {
+      "ontology": "bot-execution",
+      "operation": "reject-params",
+      "status": "pass",
+      "detail": "acquire-workspace-lease.acquiredAt (timestamp) given string"
+    },
+    {
+      "ontology": "bot-execution",
+      "operation": "reject-missing-pk",
+      "status": "pass",
+      "detail": "acquire-workspace-lease without leaseId"
+    },
+    {
+      "ontology": "bot-execution",
+      "operation": "reject-duplicate",
+      "status": "pass",
+      "detail": "acquire-workspace-lease with existing conf-bot-execution-d3316e7a: 409 ObjectAlreadyExists"
+    },
+    {
+      "ontology": "bot-execution",
+      "operation": "reject-criteria",
+      "status": "pass",
+      "detail": "acquire-workspace-lease: overlay criterion rejected the submission"
+    },
+    {
+      "ontology": "bot-execution",
+      "operation": "subscribe",
+      "status": "pass",
+      "detail": "ADDED_OR_UPDATED for conf-bot-execution-d3316e7a; update after modify"
+    },
+    {
+      "ontology": "storage-worktree",
+      "operation": "list",
+      "status": "pass",
+      "detail": "15 types, 180 objects"
+    },
+    {
+      "ontology": "storage-worktree",
+      "operation": "pagination",
+      "status": "pass",
+      "detail": "CapacityRecoveryJob: 12 rows in pages of 3; forged token rejected"
+    },
+    {
+      "ontology": "storage-worktree",
+      "operation": "get",
+      "status": "pass",
+      "detail": "CapacityRecoveryJob/jobId:000; missing key rejected"
+    },
+    {
+      "ontology": "storage-worktree",
+      "operation": "where",
+      "status": "pass",
+      "detail": "CapacityRecoveryJob: 9 clauses (eq, in, startsWith, $or, $not, isNull, $and, gt, lt)"
+    },
+    {
+      "ontology": "storage-worktree",
+      "operation": "aggregate",
+      "status": "pass",
+      "detail": "CapacityRecoveryJob: count, actualReleaseBytes min/max/sum/avg, groupBy blockers"
+    },
+    {
+      "ontology": "storage-worktree",
+      "operation": "link",
+      "status": "pass",
+      "detail": "CapacityRecoveryJob.archives -> 3 RelocationArchive; reverse job; pivotTo"
+    },
+    {
+      "ontology": "storage-worktree",
+      "operation": "action-create",
+      "status": "pass",
+      "detail": "record-hygiene-run -> HygieneRun/conf-storage-worktree-22b3baad"
+    },
+    {
+      "ontology": "storage-worktree",
+      "operation": "action-modify",
+      "status": "skip",
+      "detail": "ontology defines no modify action"
+    },
+    {
+      "ontology": "storage-worktree",
+      "operation": "action-delete",
+      "status": "skip",
+      "detail": "ontology defines no delete action"
+    },
+    {
+      "ontology": "storage-worktree",
+      "operation": "reject-params",
+      "status": "pass",
+      "detail": "record-hygiene-run.apfsSnapshotCount (integer) given string"
+    },
+    {
+      "ontology": "storage-worktree",
+      "operation": "reject-missing-pk",
+      "status": "pass",
+      "detail": "record-hygiene-run without runId"
+    },
+    {
+      "ontology": "storage-worktree",
+      "operation": "reject-duplicate",
+      "status": "pass",
+      "detail": "record-hygiene-run with existing conf-storage-worktree-22b3baad: 409 ObjectAlreadyExists"
+    },
+    {
+      "ontology": "storage-worktree",
+      "operation": "reject-criteria",
+      "status": "pass",
+      "detail": "record-hygiene-run: overlay criterion rejected the submission"
+    },
+    {
+      "ontology": "storage-worktree",
+      "operation": "subscribe",
+      "status": "pass",
+      "detail": "ADDED_OR_UPDATED for conf-storage-worktree-22b3baad"
+    }
+  ]
+}

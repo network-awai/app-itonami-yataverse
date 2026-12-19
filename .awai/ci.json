@@ -1,0 +1,44 @@
+{
+  "schema": "awai-repo-ci.v1",
+  "image": "awai-ci-node24:20261216",
+  "jobs": [
+    {
+      "id": "sekai-ontology-sql",
+      "tier": "pr",
+      "install": [
+        "pnpm install --frozen-lockfile"
+      ],
+      "steps": [
+        {
+          "id": "sekai-canonical-drift",
+          "run": "node scripts/sekai.mts check"
+        },
+        {
+          "id": "sekai-kotoba",
+          "run": "node scripts/sekai.mts kotoba --check"
+        },
+        {
+          "id": "sekai-test",
+          "run": "node --test test/sekai.test.mts"
+        }
+      ]
+    },
+    {
+      "id": "kotoba-domains-sql",
+      "tier": "pr",
+      "install": [
+        "pnpm install --frozen-lockfile"
+      ],
+      "steps": [
+        {
+          "id": "kotoba-domains-drift",
+          "run": "node scripts/kotoba-domains.mts check"
+        },
+        {
+          "id": "kotoba-domains-test",
+          "run": "node --test test/kotoba-domains.test.mts"
+        }
+      ]
+    }
+  ]
+}

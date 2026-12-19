@@ -1,0 +1,288 @@
+; kotoba/oac/v1 module for the 金融・法律 ontology (codex:kinyu-horitsu-ontology-sql).
+; Generated from src/kinyu-horitsu.mts OBJECT_TYPES / LINK_TYPES by `node scripts/kinyu-horitsu.mts kotoba`; do not edit by hand.
+; Informational only, not legal advice.
+(ontology yataverse.kinyu-horitsu
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :proposed)
+  (:iri-base "https://yataverse.com/ontology/kinyu-horitsu#")
+  (:storage-tier :warm-carv2)
+
+  (class :shokancho/Shokancho
+    (:api-name "Shokancho")
+    (:display-name "所管 (Shokancho)")
+    (:primary-key :shokancho/shokancho-id)
+    (:title-property :shokancho/meisho)
+    (:identity-kind :kotoba/String)
+    (:required [:shokancho/shokancho-id :shokancho/source-url :shokancho/retrieved-at :shokancho/han :shokancho/confidence :shokancho/jotai])
+    (:properties {:shokancho/shokancho-id :kotoba/String, :shokancho/meisho :kotoba/String, :shokancho/url :kotoba/String, :shokancho/source-url :kotoba/String, :shokancho/retrieved-at :kotoba/Instant, :shokancho/han :kotoba/String, :shokancho/confidence :kotoba/Double, :shokancho/jotai :kotoba/String, :shokancho/chuki :kotoba/String})
+    (:meaning "法令・登録を所管する官庁・機関"))
+
+  (class :horei/Horei
+    (:api-name "Horei")
+    (:display-name "法令 (Horei)")
+    (:primary-key :horei/horei-id)
+    (:title-property :horei/meisho)
+    (:identity-kind :kotoba/String)
+    (:required [:horei/horei-id :horei/source-url :horei/retrieved-at :horei/han :horei/confidence :horei/jotai])
+    (:properties {:horei/horei-id :kotoba/String, :horei/law-id :kotoba/String, :horei/meisho :kotoba/String, :horei/ryakusho :kotoba/String, :horei/horei-bango :kotoba/String, :horei/shubetsu :kotoba/String, :horei/shokancho-id :kotoba/String, :horei/e-gov-url :kotoba/String, :horei/law-revision-id :kotoba/String, :horei/sekoubi :kotoba/String, :horei/jo-count :kotoba/Long, :horei/shutoku :kotoba/String, :horei/source-url :kotoba/String, :horei/retrieved-at :kotoba/Instant, :horei/han :kotoba/String, :horei/confidence :kotoba/Double, :horei/jotai :kotoba/String, :horei/chuki :kotoba/String})
+    (:meaning "e-Gov 法令検索の法令 (法律・政令・府省令)"))
+
+  (class :horei-jo/HoreiJo
+    (:api-name "HoreiJo")
+    (:display-name "法令条項 (HoreiJo)")
+    (:primary-key :horei-jo/horei-jo-id)
+    (:title-property :horei-jo/jo-label)
+    (:identity-kind :kotoba/String)
+    (:required [:horei-jo/horei-jo-id :horei-jo/source-url :horei-jo/retrieved-at :horei-jo/han :horei-jo/confidence :horei-jo/jotai])
+    (:properties {:horei-jo/horei-jo-id :kotoba/String, :horei-jo/horei-id :kotoba/String, :horei-jo/horei-meisho :kotoba/String, :horei-jo/jo :kotoba/String, :horei-jo/ko :kotoba/Long, :horei-jo/go :kotoba/String, :horei-jo/jo-label :kotoba/String, :horei-jo/midashi :kotoba/String, :horei-jo/hen :kotoba/String, :horei-jo/sho :kotoba/String, :horei-jo/setsu :kotoba/String, :horei-jo/bassui :kotoba/String, :horei-jo/yoshi :kotoba/String, :horei-jo/ko-count :kotoba/Long, :horei-jo/sakujo :kotoba/Boolean, :horei-jo/e-gov-url :kotoba/String, :horei-jo/api-url :kotoba/String, :horei-jo/sekoubi :kotoba/String, :horei-jo/source-url :kotoba/String, :horei-jo/retrieved-at :kotoba/Instant, :horei-jo/han :kotoba/String, :horei-jo/confidence :kotoba/Double, :horei-jo/jotai :kotoba/String, :horei-jo/chuki :kotoba/String})
+    (:meaning "法令の条・項・号。bassui は125字以内の抜粋"))
+
+  (class :gaidorain/Gaidorain
+    (:api-name "Gaidorain")
+    (:display-name "ガイドライン・自主規制 (Gaidorain)")
+    (:primary-key :gaidorain/gaidorain-id)
+    (:title-property :gaidorain/meisho)
+    (:identity-kind :kotoba/String)
+    (:required [:gaidorain/gaidorain-id :gaidorain/source-url :gaidorain/retrieved-at :gaidorain/han :gaidorain/confidence :gaidorain/jotai])
+    (:properties {:gaidorain/gaidorain-id :kotoba/String, :gaidorain/meisho :kotoba/String, :gaidorain/hakkosha :kotoba/String, :gaidorain/shokancho-id :kotoba/String, :gaidorain/url :kotoba/String, :gaidorain/yoshi :kotoba/String, :gaidorain/kanren-horei-id :kotoba/String, :gaidorain/source-url :kotoba/String, :gaidorain/retrieved-at :kotoba/Instant, :gaidorain/han :kotoba/String, :gaidorain/confidence :kotoba/Double, :gaidorain/jotai :kotoba/String, :gaidorain/chuki :kotoba/String})
+    (:meaning "監督指針・ガイドライン・自主規制規則"))
+
+  (class :hanrei/Hanrei
+    (:api-name "Hanrei")
+    (:display-name "判例 (Hanrei)")
+    (:primary-key :hanrei/hanrei-id)
+    (:title-property :hanrei/jiken)
+    (:identity-kind :kotoba/String)
+    (:required [:hanrei/hanrei-id :hanrei/source-url :hanrei/retrieved-at :hanrei/han :hanrei/confidence :hanrei/jotai])
+    (:properties {:hanrei/hanrei-id :kotoba/String, :hanrei/saibansho :kotoba/String, :hanrei/hanketsubi :kotoba/String, :hanrei/jiken-bango :kotoba/String, :hanrei/jiken :kotoba/String, :hanrei/yoshi :kotoba/String, :hanrei/kanren-horei-jo-id :kotoba/String, :hanrei/url :kotoba/String, :hanrei/source-url :kotoba/String, :hanrei/retrieved-at :kotoba/Instant, :hanrei/han :kotoba/String, :hanrei/confidence :kotoba/Double, :hanrei/jotai :kotoba/String, :hanrei/chuki :kotoba/String})
+    (:meaning "最高裁判例の要旨 (言い換え)"))
+
+  (class :kikan/Kikan
+    (:api-name "Kikan")
+    (:display-name "機関 (Kikan)")
+    (:primary-key :kikan/kikan-id)
+    (:title-property :kikan/meisho)
+    (:identity-kind :kotoba/String)
+    (:required [:kikan/kikan-id :kikan/source-url :kikan/retrieved-at :kikan/han :kikan/confidence :kikan/jotai])
+    (:properties {:kikan/kikan-id :kotoba/String, :kikan/meisho :kotoba/String, :kikan/shubetsu :kotoba/String, :kikan/konkyo-horei-jo-id :kotoba/String, :kikan/shokancho-id :kotoba/String, :kikan/url :kotoba/String, :kikan/yoshi :kotoba/String, :kikan/taisho :kotoba/String, :kikan/source-url :kotoba/String, :kikan/retrieved-at :kotoba/Instant, :kikan/han :kotoba/String, :kikan/confidence :kotoba/Double, :kikan/jotai :kotoba/String, :kikan/chuki :kotoba/String})
+    (:meaning "指定信用情報機関・指定紛争解決機関・相談窓口・協会・預金保険機構"))
+
+  (class :seido/Seido
+    (:api-name "Seido")
+    (:display-name "制度 (Seido)")
+    (:primary-key :seido/seido-id)
+    (:title-property :seido/meisho)
+    (:identity-kind :kotoba/String)
+    (:required [:seido/seido-id :seido/source-url :seido/retrieved-at :seido/han :seido/confidence :seido/jotai])
+    (:properties {:seido/seido-id :kotoba/String, :seido/meisho :kotoba/String, :seido/bunrui :kotoba/String, :seido/konkyo-horei-jo-id :kotoba/String, :seido/yoshi :kotoba/String, :seido/suuchi :kotoba/Double, :seido/tani :kotoba/String, :seido/kikan-id :kotoba/String, :seido/source-url :kotoba/String, :seido/retrieved-at :kotoba/Instant, :seido/han :kotoba/String, :seido/confidence :kotoba/Double, :seido/jotai :kotoba/String, :seido/chuki :kotoba/String})
+    (:meaning "総量規制・債務整理・預金保険などの制度と数値"))
+
+  (class :jigyosha/Jigyosha
+    (:api-name "Jigyosha")
+    (:display-name "事業者 (Jigyosha)")
+    (:primary-key :jigyosha/jigyosha-id)
+    (:title-property :jigyosha/meisho)
+    (:identity-kind :kotoba/String)
+    (:required [:jigyosha/jigyosha-id :jigyosha/source-url :jigyosha/retrieved-at :jigyosha/han :jigyosha/confidence :jigyosha/jotai])
+    (:properties {:jigyosha/jigyosha-id :kotoba/String, :jigyosha/meisho :kotoba/String, :jigyosha/gyotai :kotoba/String, :jigyosha/keiretsu :kotoba/String, :jigyosha/houjin-bango :kotoba/String, :jigyosha/todofuken :kotoba/String, :jigyosha/honten :kotoba/String, :jigyosha/shokan :kotoba/String, :jigyosha/url :kotoba/String, :jigyosha/kinyu-adr-kikan-id :kotoba/String, :jigyosha/shinyo-joho-kikan :kotoba/String, :jigyosha/yokin-hoken :kotoba/Boolean, :jigyosha/source-url :kotoba/String, :jigyosha/retrieved-at :kotoba/Instant, :jigyosha/han :kotoba/String, :jigyosha/confidence :kotoba/Double, :jigyosha/jotai :kotoba/String, :jigyosha/chuki :kotoba/String})
+    (:meaning "銀行・信金・信組・労金・カード会社・貸金業者"))
+
+  (class :toroku/Toroku
+    (:api-name "Toroku")
+    (:display-name "免許・登録 (Toroku)")
+    (:primary-key :toroku/toroku-id)
+    (:title-property :toroku/toroku-bango)
+    (:identity-kind :kotoba/String)
+    (:required [:toroku/toroku-id :toroku/source-url :toroku/retrieved-at :toroku/han :toroku/confidence :toroku/jotai])
+    (:properties {:toroku/toroku-id :kotoba/String, :toroku/jigyosha-id :kotoba/String, :toroku/seido :kotoba/String, :toroku/toroku-bango :kotoba/String, :toroku/torokubi :kotoba/String, :toroku/shokan :kotoba/String, :toroku/konkyo-horei-jo-id :kotoba/String, :toroku/meisho :kotoba/String, :toroku/as-of :kotoba/String, :toroku/source-url :kotoba/String, :toroku/retrieved-at :kotoba/Instant, :toroku/han :kotoba/String, :toroku/confidence :kotoba/Double, :toroku/jotai :kotoba/String, :toroku/chuki :kotoba/String})
+    (:meaning "銀行免許・貸金業登録・割賦販売法の登録"))
+
+  (class :shohin/Shohin
+    (:api-name "Shohin")
+    (:display-name "商品 (Shohin)")
+    (:primary-key :shohin/shohin-id)
+    (:title-property :shohin/meisho)
+    (:identity-kind :kotoba/String)
+    (:required [:shohin/shohin-id :shohin/source-url :shohin/retrieved-at :shohin/han :shohin/confidence :shohin/jotai])
+    (:properties {:shohin/shohin-id :kotoba/String, :shohin/jigyosha-id :kotoba/String, :shohin/shubetsu :kotoba/String, :shohin/meisho :kotoba/String, :shohin/kokusai-brand :kotoba/String, :shohin/nenkaihi :kotoba/Long, :shohin/nenkaihi-joken :kotoba/String, :shohin/nenritsu-min :kotoba/Double, :shohin/nenritsu-max :kotoba/Double, :shohin/chien-songaikin-ritsu :kotoba/Double, :shohin/hensai-hoshiki-id :kotoba/String, :shohin/kuriage-web :kotoba/Boolean, :shohin/kuriage-atm :kotoba/Boolean, :shohin/kuriage-furikomi :kotoba/Boolean, :shohin/kuriage-denwa :kotoba/Boolean, :shohin/kiyaku-id :kotoba/String, :shohin/url :kotoba/String, :shohin/source-url :kotoba/String, :shohin/retrieved-at :kotoba/Instant, :shohin/han :kotoba/String, :shohin/confidence :kotoba/Double, :shohin/jotai :kotoba/String, :shohin/chuki :kotoba/String})
+    (:meaning "カード・リボ・分割・キャッシング・カードローン・預金口座"))
+
+  (class :kuriage-hensai/KuriageHensai
+    (:api-name "KuriageHensai")
+    (:display-name "繰上返済 (KuriageHensai)")
+    (:primary-key :kuriage-hensai/kuriage-id)
+    (:title-property :kuriage-hensai/channel)
+    (:identity-kind :kotoba/String)
+    (:required [:kuriage-hensai/kuriage-id :kuriage-hensai/source-url :kuriage-hensai/retrieved-at :kuriage-hensai/han :kuriage-hensai/confidence :kuriage-hensai/jotai])
+    (:properties {:kuriage-hensai/kuriage-id :kotoba/String, :kuriage-hensai/shohin-id :kotoba/String, :kuriage-hensai/jigyosha-id :kotoba/String, :kuriage-hensai/taisho :kotoba/String, :kuriage-hensai/channel :kotoba/String, :kuriage-hensai/zengaku :kotoba/Boolean, :kuriage-hensai/ichibu :kotoba/Boolean, :kuriage-hensai/tesuryo :kotoba/String, :kuriage-hensai/uketsuke :kotoba/String, :kuriage-hensai/yoshi :kotoba/String, :kuriage-hensai/source-url :kotoba/String, :kuriage-hensai/retrieved-at :kotoba/Instant, :kuriage-hensai/han :kotoba/String, :kuriage-hensai/confidence :kotoba/Double, :kuriage-hensai/jotai :kotoba/String, :kuriage-hensai/chuki :kotoba/String})
+    (:meaning "繰上返済・一括返済・増額返済の方法と窓口"))
+
+  (class :furikomi/Furikomi
+    (:api-name "Furikomi")
+    (:display-name "振込 (Furikomi)")
+    (:primary-key :furikomi/furikomi-id)
+    (:title-property :furikomi/furikomi-id)
+    (:identity-kind :kotoba/String)
+    (:required [:furikomi/furikomi-id :furikomi/source-url :furikomi/retrieved-at :furikomi/han :furikomi/confidence :furikomi/jotai])
+    (:properties {:furikomi/furikomi-id :kotoba/String, :furikomi/jigyosha-id :kotoba/String, :furikomi/channel :kotoba/String, :furikomi/saki :kotoba/String, :furikomi/kingaku-kubun :kotoba/String, :furikomi/tesuryo :kotoba/Long, :furikomi/tesuryo-chuki :kotoba/String, :furikomi/shimekiri :kotoba/String, :furikomi/more-time :kotoba/Boolean, :furikomi/yoshi :kotoba/String, :furikomi/source-url :kotoba/String, :furikomi/retrieved-at :kotoba/Instant, :furikomi/han :kotoba/String, :furikomi/confidence :kotoba/Double, :furikomi/jotai :kotoba/String, :furikomi/chuki :kotoba/String})
+    (:meaning "振込の受付時限・手数料・当日扱い"))
+
+  (class :kiyaku/Kiyaku
+    (:api-name "Kiyaku")
+    (:display-name "規約・約款 (Kiyaku)")
+    (:primary-key :kiyaku/kiyaku-id)
+    (:title-property :kiyaku/meisho)
+    (:identity-kind :kotoba/String)
+    (:required [:kiyaku/kiyaku-id :kiyaku/source-url :kiyaku/retrieved-at :kiyaku/han :kiyaku/confidence :kiyaku/jotai])
+    (:properties {:kiyaku/kiyaku-id :kotoba/String, :kiyaku/jigyosha-id :kotoba/String, :kiyaku/meisho :kotoba/String, :kiyaku/shubetsu :kotoba/String, :kiyaku/kaiteibi :kotoba/String, :kiyaku/url :kotoba/String, :kiyaku/teikei-yakkan :kotoba/Boolean, :kiyaku/jo-count :kotoba/Long, :kiyaku/source-url :kotoba/String, :kiyaku/retrieved-at :kotoba/Instant, :kiyaku/han :kotoba/String, :kiyaku/confidence :kotoba/Double, :kiyaku/jotai :kotoba/String, :kiyaku/chuki :kotoba/String})
+    (:meaning "会員規約・預金規定・約款の版"))
+
+  (class :kiyaku-jo/KiyakuJo
+    (:api-name "KiyakuJo")
+    (:display-name "規約条項 (KiyakuJo)")
+    (:primary-key :kiyaku-jo/kiyaku-jo-id)
+    (:title-property :kiyaku-jo/kiyaku-jo-id)
+    (:identity-kind :kotoba/String)
+    (:required [:kiyaku-jo/kiyaku-jo-id :kiyaku-jo/source-url :kiyaku-jo/retrieved-at :kiyaku-jo/han :kiyaku-jo/confidence :kiyaku-jo/jotai])
+    (:properties {:kiyaku-jo/kiyaku-jo-id :kotoba/String, :kiyaku-jo/kiyaku-id :kotoba/String, :kiyaku-jo/jigyosha-id :kotoba/String, :kiyaku-jo/jo :kotoba/Long, :kiyaku-jo/ko :kotoba/Long, :kiyaku-jo/go :kotoba/Long, :kiyaku-jo/midashi :kotoba/String, :kiyaku-jo/bassui :kotoba/String, :kiyaku-jo/yoshi :kotoba/String, :kiyaku-jo/bunrui :kotoba/String, :kiyaku-jo/ritsu :kotoba/Double, :kiyaku-jo/source-url :kotoba/String, :kiyaku-jo/retrieved-at :kotoba/Instant, :kiyaku-jo/han :kotoba/String, :kiyaku-jo/confidence :kotoba/Double, :kiyaku-jo/jotai :kotoba/String, :kiyaku-jo/chuki :kotoba/String})
+    (:meaning "規約の条・項・号 (抜粋125字以内と要旨)"))
+
+  (class :seiyaku/Seiyaku
+    (:api-name "Seiyaku")
+    (:display-name "制約 (Seiyaku)")
+    (:primary-key :seiyaku/seiyaku-id)
+    (:title-property :seiyaku/seiyaku-id)
+    (:identity-kind :kotoba/String)
+    (:required [:seiyaku/seiyaku-id :seiyaku/source-url :seiyaku/retrieved-at :seiyaku/han :seiyaku/confidence :seiyaku/jotai])
+    (:properties {:seiyaku/seiyaku-id :kotoba/String, :seiyaku/horei-jo-id :kotoba/String, :seiyaku/taisho-shubetsu :kotoba/String, :seiyaku/taisho-id :kotoba/String, :seiyaku/bunrui :kotoba/String, :seiyaku/tekiyo-joken :kotoba/String, :seiyaku/seiyaku-shurui :kotoba/String, :seiyaku/jogen-ritsu :kotoba/Double, :seiyaku/yoshi :kotoba/String, :seiyaku/source-url :kotoba/String, :seiyaku/retrieved-at :kotoba/Instant, :seiyaku/han :kotoba/String, :seiyaku/confidence :kotoba/Double, :seiyaku/jotai :kotoba/String, :seiyaku/chuki :kotoba/String})
+    (:meaning "法令条項が規約条項・商品・論点を制約する関係"))
+
+  (class :tekigo-hantei/TekigoHantei
+    (:api-name "TekigoHantei")
+    (:display-name "適合判定 (TekigoHantei)")
+    (:primary-key :tekigo-hantei/hantei-id)
+    (:title-property :tekigo-hantei/hantei-id)
+    (:identity-kind :kotoba/String)
+    (:required [:tekigo-hantei/hantei-id :tekigo-hantei/source-url :tekigo-hantei/retrieved-at :tekigo-hantei/han :tekigo-hantei/confidence :tekigo-hantei/jotai])
+    (:properties {:tekigo-hantei/hantei-id :kotoba/String, :tekigo-hantei/kiyaku-jo-id :kotoba/String, :tekigo-hantei/kiyaku-id :kotoba/String, :tekigo-hantei/jigyosha-id :kotoba/String, :tekigo-hantei/seiyaku-id :kotoba/String, :tekigo-hantei/horei-jo-id :kotoba/String, :tekigo-hantei/rule-id :kotoba/String, :tekigo-hantei/kekka :kotoba/String, :tekigo-hantei/riyu :kotoba/String, :tekigo-hantei/kiyaku-chi :kotoba/Double, :tekigo-hantei/horei-chi :kotoba/Double, :tekigo-hantei/checked-at :kotoba/Instant, :tekigo-hantei/menseki :kotoba/String, :tekigo-hantei/source-url :kotoba/String, :tekigo-hantei/retrieved-at :kotoba/Instant, :tekigo-hantei/han :kotoba/String, :tekigo-hantei/confidence :kotoba/Double, :tekigo-hantei/jotai :kotoba/String, :tekigo-hantei/chuki :kotoba/String})
+    (:meaning "規約条項の法令適合性チェック結果 (決定的ルール)"))
+
+  (class :hensai-hoshiki/HensaiHoshiki
+    (:api-name "HensaiHoshiki")
+    (:display-name "返済方式 (HensaiHoshiki)")
+    (:primary-key :hensai-hoshiki/hoshiki-id)
+    (:title-property :hensai-hoshiki/meisho)
+    (:identity-kind :kotoba/String)
+    (:required [:hensai-hoshiki/hoshiki-id :hensai-hoshiki/source-url :hensai-hoshiki/retrieved-at :hensai-hoshiki/han :hensai-hoshiki/confidence :hensai-hoshiki/jotai])
+    (:properties {:hensai-hoshiki/hoshiki-id :kotoba/String, :hensai-hoshiki/meisho :kotoba/String, :hensai-hoshiki/keisan-shiki :kotoba/String, :hensai-hoshiki/yoshi :kotoba/String, :hensai-hoshiki/nissu-kijun :kotoba/String, :hensai-hoshiki/source-url :kotoba/String, :hensai-hoshiki/retrieved-at :kotoba/Instant, :hensai-hoshiki/han :kotoba/String, :hensai-hoshiki/confidence :kotoba/Double, :hensai-hoshiki/jotai :kotoba/String, :hensai-hoshiki/chuki :kotoba/String})
+    (:meaning "元金定額・元利定額・残高スライド・日割計算の式"))
+
+  (class :hensai-schedule/HensaiSchedule
+    (:api-name "HensaiSchedule")
+    (:display-name "返済予定 (HensaiSchedule)")
+    (:primary-key :hensai-schedule/schedule-id)
+    (:title-property :hensai-schedule/schedule-id)
+    (:identity-kind :kotoba/String)
+    (:required [:hensai-schedule/schedule-id :hensai-schedule/source-url :hensai-schedule/retrieved-at :hensai-schedule/han :hensai-schedule/confidence :hensai-schedule/jotai])
+    (:properties {:hensai-schedule/schedule-id :kotoba/String, :hensai-schedule/sim-id :kotoba/String, :hensai-schedule/hoshiki-id :kotoba/String, :hensai-schedule/gankin :kotoba/Long, :hensai-schedule/nenritsu :kotoba/Double, :hensai-schedule/kai :kotoba/Long, :hensai-schedule/nissu :kotoba/Long, :hensai-schedule/zandaka-mae :kotoba/Long, :hensai-schedule/rishi :kotoba/Long, :hensai-schedule/gankin-bubun :kotoba/Long, :hensai-schedule/hensaigaku :kotoba/Long, :hensai-schedule/zandaka-ato :kotoba/Long, :hensai-schedule/ruikei-rishi :kotoba/Long, :hensai-schedule/source-url :kotoba/String, :hensai-schedule/retrieved-at :kotoba/Instant, :hensai-schedule/han :kotoba/String, :hensai-schedule/confidence :kotoba/Double, :hensai-schedule/jotai :kotoba/String, :hensai-schedule/chuki :kotoba/String})
+    (:meaning "標準シナリオの返済予定 (payoff view)"))
+
+  (class :sql-view/SqlView
+    (:api-name "SqlView")
+    (:display-name "保存SQL (SqlView)")
+    (:primary-key :sql-view/view-id)
+    (:title-property :sql-view/view-id)
+    (:identity-kind :kotoba/String)
+    (:required [:sql-view/view-id :sql-view/source-url :sql-view/retrieved-at :sql-view/han :sql-view/confidence :sql-view/jotai])
+    (:properties {:sql-view/view-id :kotoba/String, :sql-view/meisho :kotoba/String, :sql-view/sql :kotoba/String, :sql-view/setsumei :kotoba/String, :sql-view/source-url :kotoba/String, :sql-view/retrieved-at :kotoba/Instant, :sql-view/han :kotoba/String, :sql-view/confidence :kotoba/Double, :sql-view/jotai :kotoba/String, :sql-view/chuki :kotoba/String})
+    (:meaning "例示・ビュー相当の SELECT 文"))
+
+  (link :horei-shokancho
+    (:from :horei/Horei) (:to :shokancho/Shokancho)
+    (:via :horei/shokancho-id) (:cardinality :one))
+
+  (link :jo-horei
+    (:from :horei-jo/HoreiJo) (:to :horei/Horei)
+    (:via :horei-jo/horei-id) (:cardinality :one))
+
+  (link :gaidorain-horei
+    (:from :gaidorain/Gaidorain) (:to :horei/Horei)
+    (:via :gaidorain/kanren-horei-id) (:cardinality :one))
+
+  (link :hanrei-jo
+    (:from :hanrei/Hanrei) (:to :horei-jo/HoreiJo)
+    (:via :hanrei/kanren-horei-jo-id) (:cardinality :one))
+
+  (link :kikan-konkyo
+    (:from :kikan/Kikan) (:to :horei-jo/HoreiJo)
+    (:via :kikan/konkyo-horei-jo-id) (:cardinality :one))
+
+  (link :seido-konkyo
+    (:from :seido/Seido) (:to :horei-jo/HoreiJo)
+    (:via :seido/konkyo-horei-jo-id) (:cardinality :one))
+
+  (link :jigyosha-adr
+    (:from :jigyosha/Jigyosha) (:to :kikan/Kikan)
+    (:via :jigyosha/kinyu-adr-kikan-id) (:cardinality :one))
+
+  (link :toroku-jigyosha
+    (:from :toroku/Toroku) (:to :jigyosha/Jigyosha)
+    (:via :toroku/jigyosha-id) (:cardinality :one))
+
+  (link :toroku-konkyo
+    (:from :toroku/Toroku) (:to :horei-jo/HoreiJo)
+    (:via :toroku/konkyo-horei-jo-id) (:cardinality :one))
+
+  (link :shohin-jigyosha
+    (:from :shohin/Shohin) (:to :jigyosha/Jigyosha)
+    (:via :shohin/jigyosha-id) (:cardinality :one))
+
+  (link :shohin-kiyaku
+    (:from :shohin/Shohin) (:to :kiyaku/Kiyaku)
+    (:via :shohin/kiyaku-id) (:cardinality :one))
+
+  (link :shohin-hoshiki
+    (:from :shohin/Shohin) (:to :hensai-hoshiki/HensaiHoshiki)
+    (:via :shohin/hensai-hoshiki-id) (:cardinality :one))
+
+  (link :kuriage-shohin
+    (:from :kuriage-hensai/KuriageHensai) (:to :shohin/Shohin)
+    (:via :kuriage-hensai/shohin-id) (:cardinality :one))
+
+  (link :kuriage-jigyosha
+    (:from :kuriage-hensai/KuriageHensai) (:to :jigyosha/Jigyosha)
+    (:via :kuriage-hensai/jigyosha-id) (:cardinality :one))
+
+  (link :furikomi-jigyosha
+    (:from :furikomi/Furikomi) (:to :jigyosha/Jigyosha)
+    (:via :furikomi/jigyosha-id) (:cardinality :one))
+
+  (link :kiyaku-jigyosha
+    (:from :kiyaku/Kiyaku) (:to :jigyosha/Jigyosha)
+    (:via :kiyaku/jigyosha-id) (:cardinality :one))
+
+  (link :jo-kiyaku
+    (:from :kiyaku-jo/KiyakuJo) (:to :kiyaku/Kiyaku)
+    (:via :kiyaku-jo/kiyaku-id) (:cardinality :one))
+
+  (link :seiyaku-horei-jo
+    (:from :seiyaku/Seiyaku) (:to :horei-jo/HoreiJo)
+    (:via :seiyaku/horei-jo-id) (:cardinality :one))
+
+  (link :hantei-kiyaku-jo
+    (:from :tekigo-hantei/TekigoHantei) (:to :kiyaku-jo/KiyakuJo)
+    (:via :tekigo-hantei/kiyaku-jo-id) (:cardinality :one))
+
+  (link :hantei-seiyaku
+    (:from :tekigo-hantei/TekigoHantei) (:to :seiyaku/Seiyaku)
+    (:via :tekigo-hantei/seiyaku-id) (:cardinality :one))
+
+  (link :hantei-horei-jo
+    (:from :tekigo-hantei/TekigoHantei) (:to :horei-jo/HoreiJo)
+    (:via :tekigo-hantei/horei-jo-id) (:cardinality :one))
+
+  (link :schedule-hoshiki
+    (:from :hensai-schedule/HensaiSchedule) (:to :hensai-hoshiki/HensaiHoshiki)
+    (:via :hensai-schedule/hoshiki-id) (:cardinality :one))
+)

@@ -29,11 +29,11 @@ volume.
 ## Rebuild, verify, query
 
 ```sh
-node bin/yataverse.mjs ontology build examples/storage-formats/spec.json -o /tmp/storage-formats.car
-node bin/yataverse.mjs ontology verify /tmp/storage-formats.car
-node bin/yataverse.mjs ontology sql /tmp/storage-formats.car --query "SELECT name, snapshots, encryption FROM filesystem"
-node bin/yataverse.mjs ontology sparql /tmp/storage-formats.car --query 'SELECT ?name ?mount WHERE { ?d <https://yataverse.com/ontology/storage-formats#name> ?name . ?d <https://yataverse.com/ontology/storage-formats#mount> ?mount }'
-node bin/yataverse.mjs ontology view /tmp/storage-formats.car --format svg -o /tmp/storage-formats.svg
+node bin/yataverse.mts ontology build examples/storage-formats/spec.json -o /tmp/storage-formats.car
+node bin/yataverse.mts ontology verify /tmp/storage-formats.car
+node bin/yataverse.mts ontology sql /tmp/storage-formats.car --query "SELECT name, snapshots, encryption FROM filesystem"
+node bin/yataverse.mts ontology sparql /tmp/storage-formats.car --query 'SELECT ?name ?mount WHERE { ?d <https://yataverse.com/ontology/storage-formats#name> ?name . ?d <https://yataverse.com/ontology/storage-formats#mount> ?mount }'
+node bin/yataverse.mts ontology view /tmp/storage-formats.car --format svg -o /tmp/storage-formats.svg
 ```
 
 All operations are read-only except the separately approved publish

@@ -1,0 +1,707 @@
+{
+  "baseIri": "https://yataverse.com/ontology/criminal-liability#",
+  "connectors": [
+    {
+      "id": "itonami.criminal-liability.era",
+      "name": "ontology/criminal-liability.edn :eras",
+      "objectType": "cl_era",
+      "status": "implemented"
+    },
+    {
+      "id": "itonami.criminal-liability.doctrine",
+      "name": "ontology/criminal-liability.edn :doctrines",
+      "objectType": "cl_doctrine",
+      "status": "implemented"
+    },
+    {
+      "id": "itonami.criminal-liability.rationale",
+      "name": "ontology/criminal-liability.edn :rationales",
+      "objectType": "cl_rationale",
+      "status": "implemented"
+    },
+    {
+      "id": "itonami.criminal-liability.thinker",
+      "name": "ontology/criminal-liability.edn :thinkers",
+      "objectType": "cl_thinker",
+      "status": "implemented"
+    },
+    {
+      "id": "itonami.criminal-liability.provision",
+      "name": "ontology/criminal-liability.edn :provisions",
+      "objectType": "cl_provision",
+      "status": "implemented"
+    },
+    {
+      "id": "itonami.legislation.jp-elaws",
+      "name": "data/corpus/jp.go.e-gov.elaws/laws-000.edn + storage/law-text-cids.edn",
+      "objectType": "cl_law",
+      "status": "implemented"
+    }
+  ],
+  "createdAt": "2026-12-05T00:00:00Z",
+  "facts": [
+    {
+      "code": "archaic",
+      "connectorId": "itonami.criminal-liability.era",
+      "id": "era-archaic",
+      "name": "古代・中世初期（ゲルマン法など）",
+      "order": "1",
+      "summary": "刑罰は被害者側の復讐と賠償の手続き。目的は損害の回復と報復の鎮静で、加害者の内心は問われない。"
+    },
+    {
+      "code": "roman-canon",
+      "connectorId": "itonami.criminal-liability.era",
+      "id": "era-roman-canon",
+      "name": "ローマ法・教会法",
+      "order": "2",
+      "summary": "ローマ法が故意（dolus）と過失（culpa）を区別し、教会法が罪の本質を意思に置いた。中世以降の刑法に流入。"
+    },
+    {
+      "code": "enlightenment",
+      "connectorId": "itonami.criminal-liability.era",
+      "id": "era-enlightenment",
+      "name": "啓蒙期（18世紀〜19世紀初頭）",
+      "order": "3",
+      "summary": "恣意的・残虐な刑罰への批判。刑罰を合理的な制度として再構成し、国家刑罰権を限定する。"
+    },
+    {
+      "code": "schools",
+      "connectorId": "itonami.criminal-liability.era",
+      "id": "era-schools",
+      "name": "学派の争い（19世紀後半〜20世紀初頭）",
+      "order": "4",
+      "summary": "行為と責任に応じた刑を説く古典学派と、行為者の危険性と社会防衛を説く近代学派の対立。"
+    },
+    {
+      "code": "normative",
+      "connectorId": "itonami.criminal-liability.era",
+      "id": "era-normative",
+      "name": "規範的責任論の時代（20世紀）",
+      "order": "5",
+      "summary": "責任を、他の行為を選べたのに違法な行為を選んだことへの非難可能性として捉え直す。"
+    },
+    {
+      "code": "jp-meiji",
+      "connectorId": "itonami.criminal-liability.era",
+      "id": "era-jp-meiji",
+      "name": "日本：近代刑法の継受（明治）",
+      "order": "6",
+      "summary": "1880年の旧刑法（フランス法系）を経て、1907年に現行刑法（ドイツ法系）を制定。"
+    },
+    {
+      "code": "jp-postwar",
+      "connectorId": "itonami.criminal-liability.era",
+      "id": "era-jp-postwar",
+      "name": "日本：戦後憲法下",
+      "order": "7",
+      "summary": "日本国憲法が思想・良心の自由と適正手続を保障。刑法学では結果無価値論と行為無価値論が対立。"
+    },
+    {
+      "basis": "法制史の一般的整理",
+      "code": "erfolgshaftung",
+      "connectorId": "itonami.criminal-liability.doctrine",
+      "era": "archaic",
+      "id": "doctrine-erfolgshaftung",
+      "kind": "liability-model",
+      "name": "結果責任",
+      "name_en": "Liability for result (Erfolgshaftung)",
+      "summary": "結果を生じさせた者は、故意か事故かを問わず責任を負う。",
+      "supersedes": "none"
+    },
+    {
+      "basis": "中世欧州の動物裁判、英国の deodand（1846年廃止）",
+      "code": "liability-of-things",
+      "connectorId": "itonami.criminal-liability.doctrine",
+      "era": "archaic",
+      "id": "doctrine-liability-of-things",
+      "kind": "practice",
+      "name": "物・動物への処罰",
+      "name_en": "Animal trials and deodand",
+      "summary": "人を死なせた動物や物を裁き、没収する。結果を生んだもの自体を処罰する発想。",
+      "supersedes": "none"
+    },
+    {
+      "basis": "ローマ法",
+      "code": "dolus-culpa",
+      "connectorId": "itonami.criminal-liability.doctrine",
+      "era": "roman-canon",
+      "id": "doctrine-dolus-culpa",
+      "kind": "theory",
+      "name": "故意と過失の区別",
+      "name_en": "Dolus / culpa",
+      "summary": "同じ結果でも、意図した場合と不注意の場合で扱いを分ける。",
+      "supersedes": "none"
+    },
+    {
+      "basis": "キリスト教の教会法・道徳神学",
+      "code": "sin-as-will",
+      "connectorId": "itonami.criminal-liability.doctrine",
+      "era": "roman-canon",
+      "id": "doctrine-sin-as-will",
+      "kind": "theory",
+      "name": "罪の本質を意思に置く思想",
+      "name_en": "Sin as an act of will",
+      "summary": "罪は外に表れた結果ではなく、内面の意思の問題であるとする。",
+      "supersedes": "none"
+    },
+    {
+      "basis": "cogitationis poenam nemo patitur（学説彙纂 D.48.19.18、ウルピアヌス）",
+      "code": "act-principle",
+      "connectorId": "itonami.criminal-liability.doctrine",
+      "era": "roman-canon",
+      "id": "doctrine-act-principle",
+      "kind": "principle",
+      "name": "行為主義",
+      "name_en": "No punishment for thought alone",
+      "summary": "思想や意図だけでは処罰しない。処罰には外部に表れた行為が要る。内心の自由の刑法上の表れ。",
+      "supersedes": "none"
+    },
+    {
+      "basis": "ベッカリーア、フォイエルバッハ",
+      "code": "legality",
+      "connectorId": "itonami.criminal-liability.doctrine",
+      "era": "enlightenment",
+      "id": "doctrine-legality",
+      "kind": "principle",
+      "name": "罪刑法定主義",
+      "name_en": "Nullum crimen sine lege",
+      "summary": "何が犯罪で、どの刑を科すかを、あらかじめ法律で定める。国家刑罰権の恣意を防ぐ。",
+      "supersedes": "none"
+    },
+    {
+      "basis": "近代刑法学の通説、刑法38条1項",
+      "code": "culpability-principle",
+      "connectorId": "itonami.criminal-liability.doctrine",
+      "era": "enlightenment",
+      "id": "doctrine-culpability-principle",
+      "kind": "principle",
+      "name": "責任主義",
+      "name_en": "Nulla poena sine culpa",
+      "summary": "故意または過失がなく、行為者を非難できない場合は処罰しない。結果責任を置き換えた中心原則。",
+      "supersedes": "erfolgshaftung"
+    },
+    {
+      "basis": "フォイエルバッハ",
+      "code": "psychological-coercion",
+      "connectorId": "itonami.criminal-liability.doctrine",
+      "era": "enlightenment",
+      "id": "doctrine-psychological-coercion",
+      "kind": "theory",
+      "name": "心理強制説",
+      "name_en": "Psychological coercion theory",
+      "summary": "刑罰の予告が犯罪の誘惑に対する心理的な対抗動機として働く。選択できる行為者を前提にする。",
+      "supersedes": "none"
+    },
+    {
+      "basis": "刑法学史の一般的整理",
+      "code": "classical-school",
+      "connectorId": "itonami.criminal-liability.doctrine",
+      "era": "schools",
+      "id": "doctrine-classical-school",
+      "kind": "theory",
+      "name": "古典学派",
+      "name_en": "Classical school",
+      "summary": "自由意思を持つ行為者が行った行為と責任の大きさに応じて刑を科す（行為主義・応報）。",
+      "supersedes": "none"
+    },
+    {
+      "basis": "リスト（マールブルク綱領、1882年）",
+      "code": "modern-school",
+      "connectorId": "itonami.criminal-liability.doctrine",
+      "era": "schools",
+      "id": "doctrine-modern-school",
+      "kind": "theory",
+      "name": "近代学派",
+      "name_en": "Modern (positivist) school",
+      "summary": "刑罰の目的を社会防衛と改善に置き、行為者の危険性に着目する（行為者主義）。",
+      "supersedes": "none"
+    },
+    {
+      "basis": "19世紀ドイツ刑法学",
+      "code": "psychological-culpability",
+      "connectorId": "itonami.criminal-liability.doctrine",
+      "era": "schools",
+      "id": "doctrine-psychological-culpability",
+      "kind": "theory",
+      "name": "心理的責任論",
+      "name_en": "Psychological theory of culpability",
+      "summary": "責任を、行為者と結果の間の心理的関係（故意・過失）そのものとみる。",
+      "supersedes": "none"
+    },
+    {
+      "basis": "フランク（1907年）",
+      "code": "normative-culpability",
+      "connectorId": "itonami.criminal-liability.doctrine",
+      "era": "normative",
+      "id": "doctrine-normative-culpability",
+      "kind": "theory",
+      "name": "規範的責任論",
+      "name_en": "Normative theory of culpability",
+      "summary": "責任を非難可能性とみる。故意・過失があっても、適法な行為を期待できなければ責任を否定しうる。",
+      "supersedes": "psychological-culpability"
+    },
+    {
+      "basis": "フロイデンタール（1922年）ほか",
+      "code": "expectability",
+      "connectorId": "itonami.criminal-liability.doctrine",
+      "era": "normative",
+      "id": "doctrine-expectability",
+      "kind": "theory",
+      "name": "期待可能性",
+      "name_en": "Zumutbarkeit",
+      "summary": "行為の当時、行為者に適法な行為を期待できたか。できなければ責任が阻却・減少される。",
+      "supersedes": "none"
+    },
+    {
+      "basis": "刑法39条・41条",
+      "code": "responsibility-capacity",
+      "connectorId": "itonami.criminal-liability.doctrine",
+      "era": "jp-meiji",
+      "id": "doctrine-responsibility-capacity",
+      "kind": "principle",
+      "name": "責任能力",
+      "name_en": "Criminal capacity",
+      "summary": "是非を弁別し、それに従って行動する能力。これを欠く者の行為は非難できず、罰しない。",
+      "supersedes": "none"
+    },
+    {
+      "basis": "刑法205条ほか、最判昭和32年2月26日",
+      "code": "result-aggravated-crime",
+      "connectorId": "itonami.criminal-liability.doctrine",
+      "era": "jp-meiji",
+      "id": "doctrine-result-aggravated-crime",
+      "kind": "vestige",
+      "name": "結果的加重犯",
+      "name_en": "Result-qualified offence",
+      "summary": "基本犯から重い結果が生じたとき重く罰する。判例は重い結果の予見可能性を要しないとし、結果責任の名残と批判される。",
+      "supersedes": "none"
+    },
+    {
+      "basis": "日本の刑法学説",
+      "code": "result-disvalue",
+      "connectorId": "itonami.criminal-liability.doctrine",
+      "era": "jp-postwar",
+      "id": "doctrine-result-disvalue",
+      "kind": "theory",
+      "name": "結果無価値論",
+      "name_en": "Erfolgsunwert",
+      "summary": "違法性の中心を法益侵害・危険という結果に置く。結果は今も違法と量刑の重要な要素。",
+      "supersedes": "none"
+    },
+    {
+      "basis": "日本の刑法学説",
+      "code": "act-disvalue",
+      "connectorId": "itonami.criminal-liability.doctrine",
+      "era": "jp-postwar",
+      "id": "doctrine-act-disvalue",
+      "kind": "theory",
+      "name": "行為無価値論",
+      "name_en": "Handlungsunwert",
+      "summary": "違法性の判断に、行為の態様や行為者の主観（故意など）も含める。",
+      "supersedes": "none"
+    },
+    {
+      "basis": "日本国憲法19条",
+      "code": "freedom-of-thought",
+      "connectorId": "itonami.criminal-liability.doctrine",
+      "era": "jp-postwar",
+      "id": "doctrine-freedom-of-thought",
+      "kind": "constitutional-right",
+      "name": "思想・良心の自由",
+      "name_en": "Freedom of thought and conscience",
+      "summary": "内心にとどまる限り、国家はこれを処罰も強制もできない。行為主義を憲法が裏付ける。",
+      "supersedes": "none"
+    },
+    {
+      "code": "deterrence-needs-choice",
+      "connectorId": "itonami.criminal-liability.rationale",
+      "id": "rationale-deterrence-needs-choice",
+      "name": "予防効果は選択可能性を前提とする",
+      "summary": "刑罰で将来の犯罪を防ぐには、行為者がやるかやめるかを選べなければならない。避けられない事故を罰しても誰の行動も変わらない。",
+      "supports": "culpability-principle"
+    },
+    {
+      "code": "limit-state-power",
+      "connectorId": "itonami.criminal-liability.rationale",
+      "id": "rationale-limit-state-power",
+      "name": "国家刑罰権の制限",
+      "summary": "結果だけで罰せるなら、国家は偶然の不運でも人を処罰できる。要件を法律と主観に結び付けて歯止めをかける。",
+      "supports": "legality"
+    },
+    {
+      "code": "blameworthiness",
+      "connectorId": "itonami.criminal-liability.rationale",
+      "id": "rationale-blameworthiness",
+      "name": "非難可能性",
+      "summary": "刑罰は、他の行為を選べた者への非難としてのみ正当化される。",
+      "supports": "normative-culpability"
+    },
+    {
+      "code": "moral-luck",
+      "connectorId": "itonami.criminal-liability.rationale",
+      "id": "rationale-moral-luck",
+      "name": "偶然による不公平の排除",
+      "summary": "同じ不注意でも、たまたま人がいたかで結果は変わる。結果だけで裁けば運が刑を決める。",
+      "supports": "culpability-principle"
+    },
+    {
+      "code": "will-is-the-wrong",
+      "connectorId": "itonami.criminal-liability.rationale",
+      "id": "rationale-will-is-the-wrong",
+      "name": "悪は意思に宿る",
+      "summary": "道徳的な非難の対象は外形ではなく、それを選んだ意思である。",
+      "supports": "sin-as-will"
+    },
+    {
+      "code": "inner-sphere",
+      "connectorId": "itonami.criminal-liability.rationale",
+      "id": "rationale-inner-sphere",
+      "name": "内心領域の不可侵",
+      "summary": "考えは外から確かめられず、罰すれば思想統制になる。処罰は外に表れた行為に限る。",
+      "supports": "act-principle"
+    },
+    {
+      "code": "ulpian",
+      "connectorId": "itonami.criminal-liability.thinker",
+      "contribution": "「何人も思考のゆえに罰せられない」（学説彙纂 D.48.19.18）",
+      "doctrine": "act-principle",
+      "era": "roman-canon",
+      "id": "thinker-ulpian",
+      "name": "ウルピアヌス"
+    },
+    {
+      "code": "beccaria",
+      "connectorId": "itonami.criminal-liability.thinker",
+      "contribution": "『犯罪と刑罰』（1764年）。恣意的・残虐な刑罰を批判",
+      "doctrine": "legality",
+      "era": "enlightenment",
+      "id": "thinker-beccaria",
+      "name": "チェーザレ・ベッカリーア"
+    },
+    {
+      "code": "feuerbach",
+      "connectorId": "itonami.criminal-liability.thinker",
+      "contribution": "心理強制説と罪刑法定主義の定式化（1801年の教科書）、バイエルン刑法典（1813年）",
+      "doctrine": "psychological-coercion",
+      "era": "enlightenment",
+      "id": "thinker-feuerbach",
+      "name": "P.J.A. フォイエルバッハ"
+    },
+    {
+      "code": "liszt",
+      "connectorId": "itonami.criminal-liability.thinker",
+      "contribution": "マールブルク綱領（1882年）。目的刑論と行為者への着目",
+      "doctrine": "modern-school",
+      "era": "schools",
+      "id": "thinker-liszt",
+      "name": "フランツ・フォン・リスト"
+    },
+    {
+      "code": "frank",
+      "connectorId": "itonami.criminal-liability.thinker",
+      "contribution": "「責任概念の構成について」（1907年）",
+      "doctrine": "normative-culpability",
+      "era": "normative",
+      "id": "thinker-frank",
+      "name": "ラインハルト・フランク"
+    },
+    {
+      "code": "freudenthal",
+      "connectorId": "itonami.criminal-liability.thinker",
+      "contribution": "期待可能性の理論（1922年）",
+      "doctrine": "expectability",
+      "era": "normative",
+      "id": "thinker-freudenthal",
+      "name": "ベルトホルト・フロイデンタール"
+    },
+    {
+      "article": "38条1項",
+      "code": "keiho-38-1",
+      "connectorId": "itonami.criminal-liability.provision",
+      "embodies": "culpability-principle",
+      "id": "provision-keiho-38-1",
+      "law_key": "jp-elaws:140AC0000000045",
+      "note": "本文が故意犯処罰の原則、ただし書が過失犯などの特別規定。",
+      "text": "罪を犯す意思がない行為は、罰しない。ただし、法律に特別の規定がある場合は、この限りでない。"
+    },
+    {
+      "article": "38条2項",
+      "code": "keiho-38-2",
+      "connectorId": "itonami.criminal-liability.provision",
+      "embodies": "culpability-principle",
+      "id": "provision-keiho-38-2",
+      "law_key": "jp-elaws:140AC0000000045",
+      "note": "認識していない重い事実で処断しない。",
+      "text": "重い罪に当たるべき行為をしたのに、行為の時にその重い罪に当たることとなる事実を知らなかった者は、その重い罪によって処断することはできない。"
+    },
+    {
+      "article": "39条",
+      "code": "keiho-39",
+      "connectorId": "itonami.criminal-liability.provision",
+      "embodies": "responsibility-capacity",
+      "id": "provision-keiho-39",
+      "law_key": "jp-elaws:140AC0000000045",
+      "note": "結果があっても、非難できない者は罰しない。",
+      "text": "心神喪失者の行為は、罰しない。２心神耗弱者の行為は、その刑を減軽する。"
+    },
+    {
+      "article": "41条",
+      "code": "keiho-41",
+      "connectorId": "itonami.criminal-liability.provision",
+      "embodies": "responsibility-capacity",
+      "id": "provision-keiho-41",
+      "law_key": "jp-elaws:140AC0000000045",
+      "note": "責任年齢。",
+      "text": "十四歳に満たない者の行為は、罰しない。"
+    },
+    {
+      "article": "43条",
+      "code": "keiho-43",
+      "connectorId": "itonami.criminal-liability.provision",
+      "embodies": "result-disvalue",
+      "id": "provision-keiho-43",
+      "law_key": "jp-elaws:140AC0000000045",
+      "note": "結果の有無が刑の重さに影響する。ただし書の中止犯は行為者の意思も考慮する。",
+      "text": "犯罪の実行に着手してこれを遂げなかった者は、その刑を減軽することができる。ただし、自己の意思により犯罪を中止したときは、その刑を減軽し、又は免除する。"
+    },
+    {
+      "article": "205条",
+      "code": "keiho-205",
+      "connectorId": "itonami.criminal-liability.provision",
+      "embodies": "result-aggravated-crime",
+      "id": "provision-keiho-205",
+      "law_key": "jp-elaws:140AC0000000045",
+      "note": "傷害致死。死の結果について故意を要しない結果的加重犯。",
+      "text": "身体を傷害し、よって人を死亡させた者は、三年以上の有期拘禁刑に処する。"
+    },
+    {
+      "article": "211条",
+      "code": "keiho-211",
+      "connectorId": "itonami.criminal-liability.provision",
+      "embodies": "dolus-culpa",
+      "id": "provision-keiho-211",
+      "law_key": "jp-elaws:140AC0000000045",
+      "note": "同じ死傷結果でも、過失犯は故意犯よりはるかに軽い。",
+      "text": "業務上必要な注意を怠り、よって人を死傷させた者は、五年以下の拘禁刑又は百万円以下の罰金に処する。重大な過失により人を死傷させた者も、同様とする。"
+    },
+    {
+      "article": "19条",
+      "code": "kenpo-19",
+      "connectorId": "itonami.criminal-liability.provision",
+      "embodies": "freedom-of-thought",
+      "id": "provision-kenpo-19",
+      "law_key": "jp-elaws:321CONSTITUTION",
+      "note": "内心にとどまる限り処罰しないことの憲法上の根拠。",
+      "text": "思想及び良心の自由は、これを侵してはならない。"
+    },
+    {
+      "article": "31条",
+      "code": "kenpo-31",
+      "connectorId": "itonami.criminal-liability.provision",
+      "embodies": "legality",
+      "id": "provision-kenpo-31",
+      "law_key": "jp-elaws:321CONSTITUTION",
+      "note": "罪刑法定主義の憲法上の根拠とされる。",
+      "text": "何人も、法律の定める手続によらなければ、その生命若しくは自由を奪はれ、又はその他の刑罰を科せられない。"
+    },
+    {
+      "category": "刑事",
+      "connectorId": "itonami.legislation.jp-elaws",
+      "id": "law-jp-elaws:113DF0000000036",
+      "law_key": "jp-elaws:113DF0000000036",
+      "local_id": "113DF0000000036",
+      "number": "明治十三年太政官布告第三十六号",
+      "promulgated_at": "1880-07-17",
+      "revision_id": "113DF0000000036_19081001_140AC0000000045",
+      "status": "repealed",
+      "text_cid": "bafkreievtexpgsrlrtszodoyycpzusjkkqihvtrorx4oz77buukuf4wu3u",
+      "text_sha256": "95992ef34a2b8ce5970dd8c09f9a492a54107ace2e8df8ecffe1a51542f2d4dd",
+      "title": "明治十三年太政官布告第三十六号（刑法）",
+      "url": "https://laws.e-gov.go.jp/law/113DF0000000036"
+    },
+    {
+      "category": "刑事",
+      "connectorId": "itonami.legislation.jp-elaws",
+      "id": "law-jp-elaws:140AC0000000045",
+      "law_key": "jp-elaws:140AC0000000045",
+      "local_id": "140AC0000000045",
+      "number": "明治四十年法律第四十五号",
+      "promulgated_at": "1907-04-24",
+      "revision_id": "140AC0000000045_20260521_507AC0000000039",
+      "status": "in-force",
+      "text_cid": "bafkreihcjmkcz22lpj2iufudlxsjq4h6szzbmx67bztdlcyfabf57bujua",
+      "text_sha256": "e24b142ceb4b7a748a16835de49870fe9672165fdf0e66358b05004bdf8689a0",
+      "title": "刑法",
+      "url": "https://laws.e-gov.go.jp/law/140AC0000000045"
+    },
+    {
+      "category": "憲法",
+      "connectorId": "itonami.legislation.jp-elaws",
+      "id": "law-jp-elaws:321CONSTITUTION",
+      "law_key": "jp-elaws:321CONSTITUTION",
+      "local_id": "321CONSTITUTION",
+      "number": "昭和二十一年憲法",
+      "promulgated_at": "1946-11-03",
+      "revision_id": "321CONSTITUTION_19470503_000000000000000",
+      "status": "in-force",
+      "text_cid": "bafkreigbb5zvqzwzifm3hdgl6jif5vnd3jrvsvzn4atvzh74lv4grke22u",
+      "text_sha256": "c10f735866d94159b38ccbf2505ed5a3da6359572de0275c9ffc5d7868a89ad5",
+      "title": "日本国憲法",
+      "url": "https://laws.e-gov.go.jp/law/321CONSTITUTION"
+    }
+  ],
+  "id": "criminal-liability-2026-12-05",
+  "includeDefaults": false,
+  "joinMappings": [
+    {
+      "kind": "inner",
+      "leftKey": "era",
+      "leftType": "cl_doctrine",
+      "name": "doctrine_era",
+      "rightKey": "code",
+      "rightType": "cl_era"
+    },
+    {
+      "kind": "inner",
+      "leftKey": "supersedes",
+      "leftType": "cl_doctrine",
+      "name": "doctrine_supersedes",
+      "rightKey": "code",
+      "rightType": "cl_doctrine"
+    },
+    {
+      "kind": "inner",
+      "leftKey": "supports",
+      "leftType": "cl_rationale",
+      "name": "rationale_supports",
+      "rightKey": "code",
+      "rightType": "cl_doctrine"
+    },
+    {
+      "kind": "inner",
+      "leftKey": "era",
+      "leftType": "cl_thinker",
+      "name": "thinker_era",
+      "rightKey": "code",
+      "rightType": "cl_era"
+    },
+    {
+      "kind": "inner",
+      "leftKey": "doctrine",
+      "leftType": "cl_thinker",
+      "name": "thinker_doctrine",
+      "rightKey": "code",
+      "rightType": "cl_doctrine"
+    },
+    {
+      "kind": "inner",
+      "leftKey": "embodies",
+      "leftType": "cl_provision",
+      "name": "provision_embodies",
+      "rightKey": "code",
+      "rightType": "cl_doctrine"
+    },
+    {
+      "kind": "inner",
+      "leftKey": "law_key",
+      "leftType": "cl_provision",
+      "name": "provision_law",
+      "rightKey": "law_key",
+      "rightType": "cl_law"
+    }
+  ],
+  "objectTypes": [
+    {
+      "attributes": {
+        "basis": "string",
+        "code": "string",
+        "era": "string",
+        "kind": "string",
+        "name": "string",
+        "name_en": "string",
+        "summary": "string",
+        "supersedes": "string"
+      },
+      "id": "cl_doctrine",
+      "key": [
+        "code"
+      ],
+      "name": "刑事責任の概念・原則・理論"
+    },
+    {
+      "attributes": {
+        "code": "string",
+        "name": "string",
+        "order": "string",
+        "summary": "string"
+      },
+      "id": "cl_era",
+      "key": [
+        "code"
+      ],
+      "name": "時代"
+    },
+    {
+      "attributes": {
+        "category": "string",
+        "law_key": "string",
+        "local_id": "string",
+        "number": "string",
+        "promulgated_at": "string",
+        "revision_id": "string",
+        "status": "string",
+        "text_cid": "string",
+        "text_sha256": "string",
+        "title": "string",
+        "url": "string"
+      },
+      "id": "cl_law",
+      "key": [
+        "law_key"
+      ],
+      "name": "法令（Itonami 法令カタログ）"
+    },
+    {
+      "attributes": {
+        "article": "string",
+        "code": "string",
+        "embodies": "string",
+        "law_key": "string",
+        "note": "string",
+        "text": "string"
+      },
+      "id": "cl_provision",
+      "key": [
+        "code"
+      ],
+      "name": "条文"
+    },
+    {
+      "attributes": {
+        "code": "string",
+        "name": "string",
+        "summary": "string",
+        "supports": "string"
+      },
+      "id": "cl_rationale",
+      "key": [
+        "code"
+      ],
+      "name": "移行の理由"
+    },
+    {
+      "attributes": {
+        "code": "string",
+        "contribution": "string",
+        "doctrine": "string",
+        "era": "string",
+        "name": "string"
+      },
+      "id": "cl_thinker",
+      "key": [
+        "code"
+      ],
+      "name": "思想家"
+    }
+  ]
+}

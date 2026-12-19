@@ -1,0 +1,11 @@
+{
+  "name": "@kotoba-lang/yataverse-torrent-peer-container",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Container image payload for the Yataverse torrent peer (webseed-only). Runtime deps only; the Docker image installs these in /app.",
+  "dependencies": {
+    "@noble/curves": "1.9.7",
+    "@noble/hashes": "1.8.0"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "id": "itonami-hirameki",
+  "upstream": {
+    "repo": "cloud-itonami/app-itonami-hirameki",
+    "commit": "5ab154589ee3d789c8396ecf6a6c71f099984c3a",
+    "path": "ontology/ontology.mts"
+  },
+  "sha256": "5fe85c74c637adb78a5d02be8514ef2aa9c8f5226d7badf283e82503ba23ef16",
+  "files": {
+    "ontology/ontology.mts": "5fe85c74c637adb78a5d02be8514ef2aa9c8f5226d7badf283e82503ba23ef16"
+  },
+  "acceptedAt": "2026-12-14T19:07:49.729Z",
+  "note": "Byte-for-byte copy of the maker entry and its relative-import closure. Do not edit here; re-run pnpm osdk:accept stage --update."
+}

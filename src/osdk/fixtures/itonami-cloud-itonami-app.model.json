@@ -1,0 +1,536 @@
+{
+  "id": "itonami-cloud-itonami-app",
+  "apiName": "itonami-cloud-itonami-app",
+  "rid": "ri.ontology.yataverse.ontology.itonami-cloud-itonami-app",
+  "displayName": "Itonami App",
+  "description": "Itonami sessions, human-only external operation approvals, and Manimani recordings (cloud-itonami/app-itonami-cloud-itonami-app)",
+  "source": {
+    "label": "github.com/cloud-itonami/app-itonami-cloud-itonami-app/osdk",
+    "path": "github.com/cloud-itonami/app-itonami-cloud-itonami-app/osdk/ontology.mts",
+    "sha256": "0e0b0722d74c4f7f32170389d55dc2c7d86fb5cdfb05ea6870df7f5a5e814269",
+    "makerVersion": "0.94.0",
+    "irSha256": "0d764f8dec75f94ce5c7ecbeef337a707de769726145e08c37951130eff239d6",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "ItonamiApproval": {
+      "apiName": "ItonamiApproval",
+      "displayName": "Itonami Approval",
+      "pluralDisplayName": "Itonami Approvals",
+      "primaryKey": "approvalId",
+      "titleProperty": "operationName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorKind"
+        },
+        "approvalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ApprovalId"
+        },
+        "dataCategories": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DataCategories"
+        },
+        "decidedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "DecidedAt"
+        },
+        "decision": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Decision"
+        },
+        "endpointOrigin": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EndpointOrigin"
+        },
+        "operationName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OperationName"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SessionId"
+        }
+      }
+    },
+    "ItonamiSession": {
+      "apiName": "ItonamiSession",
+      "displayName": "Itonami Session",
+      "pluralDisplayName": "Itonami Sessions",
+      "primaryKey": "sessionId",
+      "titleProperty": "sessionId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "accountDid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AccountDid"
+        },
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorKind"
+        },
+        "deviceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DeviceId"
+        },
+        "linkedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "LinkedAt"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SessionId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        }
+      }
+    },
+    "ManimaniRecording": {
+      "apiName": "ManimaniRecording",
+      "displayName": "Manimani Recording",
+      "pluralDisplayName": "Manimani Recordings",
+      "primaryKey": "recordingId",
+      "titleProperty": "recordingId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorKind"
+        },
+        "credentialRedactionEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "CredentialRedactionEnabled"
+        },
+        "recordingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RecordingId"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SessionId"
+        },
+        "startedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "StartedAt"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "session",
+      "displayName": "Session",
+      "linkTypeId": "itonami-session-approvals",
+      "sourceType": "ItonamiApproval",
+      "targetType": "ItonamiSession",
+      "cardinality": "ONE",
+      "sourceKey": "sessionId",
+      "targetKey": "sessionId",
+      "foreignKeyProperty": "sessionId"
+    },
+    {
+      "apiName": "approvals",
+      "displayName": "Approvals",
+      "linkTypeId": "itonami-session-approvals",
+      "sourceType": "ItonamiSession",
+      "targetType": "ItonamiApproval",
+      "cardinality": "MANY",
+      "sourceKey": "sessionId",
+      "targetKey": "sessionId",
+      "foreignKeyProperty": "sessionId"
+    },
+    {
+      "apiName": "recordings",
+      "displayName": "Recordings",
+      "linkTypeId": "itonami-session-recordings",
+      "sourceType": "ItonamiSession",
+      "targetType": "ManimaniRecording",
+      "cardinality": "MANY",
+      "sourceKey": "sessionId",
+      "targetKey": "sessionId",
+      "foreignKeyProperty": "sessionId"
+    },
+    {
+      "apiName": "session",
+      "displayName": "Session",
+      "linkTypeId": "itonami-session-recordings",
+      "sourceType": "ManimaniRecording",
+      "targetType": "ItonamiSession",
+      "cardinality": "ONE",
+      "sourceKey": "sessionId",
+      "targetKey": "sessionId",
+      "foreignKeyProperty": "sessionId"
+    }
+  ],
+  "actionTypes": {
+    "grant-itonami-approval": {
+      "apiName": "grant-itonami-approval",
+      "displayName": "外部操作承認を確定する",
+      "description": "itonami.approval.grant → ItonamiApproval. Irreversible human-only operation consent record.",
+      "parameterOrdering": [
+        "approvalId",
+        "sessionId",
+        "operationName",
+        "endpointOrigin",
+        "dataCategories",
+        "actorKind",
+        "decision",
+        "decidedAt"
+      ],
+      "parameters": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "human"
+          ],
+          "displayName": "ActorKind"
+        },
+        "approvalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ApprovalId"
+        },
+        "dataCategories": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "DataCategories"
+        },
+        "decidedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "DecidedAt"
+        },
+        "decision": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "approved",
+            "denied"
+          ],
+          "displayName": "Decision"
+        },
+        "endpointOrigin": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "EndpointOrigin"
+        },
+        "operationName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "OperationName"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "SessionId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ItonamiApproval",
+          "propertyValues": {
+            "approvalId": {
+              "type": "parameterId",
+              "parameterId": "approvalId"
+            },
+            "sessionId": {
+              "type": "parameterId",
+              "parameterId": "sessionId"
+            },
+            "operationName": {
+              "type": "parameterId",
+              "parameterId": "operationName"
+            },
+            "endpointOrigin": {
+              "type": "parameterId",
+              "parameterId": "endpointOrigin"
+            },
+            "dataCategories": {
+              "type": "parameterId",
+              "parameterId": "dataCategories"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            },
+            "decision": {
+              "type": "parameterId",
+              "parameterId": "decision"
+            },
+            "decidedAt": {
+              "type": "parameterId",
+              "parameterId": "decidedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "link-itonami-session": {
+      "apiName": "link-itonami-session",
+      "displayName": "セッションを連携する",
+      "description": "itonami.session.link → ItonamiSession. Link an Itonami account session to this device.",
+      "parameterOrdering": [
+        "sessionId",
+        "accountDid",
+        "deviceId",
+        "status",
+        "linkedAt",
+        "actorKind"
+      ],
+      "parameters": {
+        "accountDid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "AccountDid"
+        },
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "human",
+            "agent"
+          ],
+          "displayName": "ActorKind"
+        },
+        "deviceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "DeviceId"
+        },
+        "linkedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "LinkedAt"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "SessionId"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "linked",
+            "pending"
+          ],
+          "displayName": "Status"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ItonamiSession",
+          "propertyValues": {
+            "sessionId": {
+              "type": "parameterId",
+              "parameterId": "sessionId"
+            },
+            "accountDid": {
+              "type": "parameterId",
+              "parameterId": "accountDid"
+            },
+            "deviceId": {
+              "type": "parameterId",
+              "parameterId": "deviceId"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "linkedAt": {
+              "type": "parameterId",
+              "parameterId": "linkedAt"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "start-manimani-recording": {
+      "apiName": "start-manimani-recording",
+      "displayName": "Manimani 録画を開始する",
+      "description": "manimani.recording.start → ManimaniRecording. Start Manimani capture with credential redaction.",
+      "parameterOrdering": [
+        "recordingId",
+        "sessionId",
+        "status",
+        "credentialRedactionEnabled",
+        "actorKind",
+        "startedAt"
+      ],
+      "parameters": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "human",
+            "agent"
+          ],
+          "displayName": "ActorKind"
+        },
+        "credentialRedactionEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": true,
+          "displayName": "CredentialRedactionEnabled"
+        },
+        "recordingId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "RecordingId"
+        },
+        "sessionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "SessionId"
+        },
+        "startedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "StartedAt"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "recording",
+            "paused",
+            "stopped"
+          ],
+          "displayName": "Status"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ManimaniRecording",
+          "propertyValues": {
+            "recordingId": {
+              "type": "parameterId",
+              "parameterId": "recordingId"
+            },
+            "sessionId": {
+              "type": "parameterId",
+              "parameterId": "sessionId"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "credentialRedactionEnabled": {
+              "type": "parameterId",
+              "parameterId": "credentialRedactionEnabled"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            },
+            "startedAt": {
+              "type": "parameterId",
+              "parameterId": "startedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

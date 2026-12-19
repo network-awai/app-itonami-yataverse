@@ -1,0 +1,11 @@
+{
+  "schema": "awai.vm.forecast.v1",
+  "capacity": { "cpu": 4, "ram": 3.5, "disk": 8, "gpu": 0, "outbound": 0 },
+  "rateJpy": { "cpu": 2, "ram": 0.25, "disk": 0.01, "gpu": 0, "outbound": 0 },
+  "availability": 0.5,
+  "utilization": 0.3,
+  "fee": 0.15,
+  "idleWatts": 5,
+  "additionalLoadWatts": 20,
+  "electricityJpyPerKwh": 35
+}

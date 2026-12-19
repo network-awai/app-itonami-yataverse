@@ -1,0 +1,14 @@
+{
+  "id": "itonami-yotei",
+  "upstream": {
+    "repo": "network-awai/app-yotei",
+    "commit": "1d3feb043dfcf940ae6d693994f3cd88a814a4ff",
+    "path": "osdk/ontology.mts"
+  },
+  "sha256": "bc489d665845a841973085fe4dc1c35f3ac72f26a56ba611abb51c8b9e14b062",
+  "files": {
+    "osdk/ontology.mts": "bc489d665845a841973085fe4dc1c35f3ac72f26a56ba611abb51c8b9e14b062"
+  },
+  "acceptedAt": "2026-12-03T23:57:02.900Z",
+  "note": "Byte-for-byte copy of the maker entry and its relative-import closure. Do not edit here; re-run pnpm osdk:accept stage --update."
+}

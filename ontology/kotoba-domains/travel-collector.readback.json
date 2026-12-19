@@ -1,0 +1,577 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-17T14:53:41.457Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.travel-collector",
+  "basisCid": "bafyreiefi2f2xptjnqhuek5lj7ppzhcwiaw2gr4f37xieyn2uobzzrc5em",
+  "receiptCid": "bafyreifbttwfpbq72kd6ntt4q46zufwecjph4tocg6nimlavz5qea5ndze",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "9403c02be5a5e0f3aa8f8e597d615a60ebfbb281",
+    "path": "ontology/domains/travel-collector.kotoba",
+    "sha256": "ee28a9a5f293d47409c02f07e70046c188f84bfbdaa5b97de3289a2830d45715"
+  },
+  "classes": [
+    {
+      "objectType": "Kuko",
+      "columns": 13,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Kokugaisha",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Koro",
+      "columns": 9,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Jikokuhyo",
+      "columns": 9,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "HikoukiUnchin",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ShukuhakuBurando",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ShukuhakuShisetsu",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Kyakushitsu",
+      "columns": 5,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ShukuhakuRyokin",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Kushitsu",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "RentacarBurando",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "RentacarEigyosho",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ShashuKurasu",
+      "columns": 5,
+      "moduleCount": 64,
+      "sqlCount": 64,
+      "moduleSha256": "29ed8b691ec5a96ffac5caabd30f2df8277500e6accea5b17cc63d7799c9f26c",
+      "sqlSha256": "29ed8b691ec5a96ffac5caabd30f2df8277500e6accea5b17cc63d7799c9f26c",
+      "match": true
+    },
+    {
+      "objectType": "RentacarRyokin",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ShushuGen",
+      "columns": 7,
+      "moduleCount": 6,
+      "sqlCount": 6,
+      "moduleSha256": "5be3c918e8ae958225c1594c8b3414f6c7b669f2f381d58dd453a492d6b3c0a3",
+      "sqlSha256": "5be3c918e8ae958225c1594c8b3414f6c7b669f2f381d58dd453a492d6b3c0a3",
+      "match": true
+    },
+    {
+      "objectType": "TaishoKurasu",
+      "columns": 8,
+      "moduleCount": 14,
+      "sqlCount": 14,
+      "moduleSha256": "c0014c22d6a36cac9b1ca65d60d8b0fde3752d51dcf2ac4ff9e443d03ed4aada",
+      "sqlSha256": "c0014c22d6a36cac9b1ca65d60d8b0fde3752d51dcf2ac4ff9e443d03ed4aada",
+      "match": true
+    },
+    {
+      "objectType": "ShushuKiroku",
+      "columns": 9,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "MouraJokyo",
+      "columns": 11,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "f0bc0b8a8d7d69fe67f5fdcd15a4db8b6a0eed3df0e1ff55cb40ba4d17c93781",
+      "sqlSha256": "f0bc0b8a8d7d69fe67f5fdcd15a4db8b6a0eed3df0e1ff55cb40ba4d17c93781",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 18,
+      "sqlCount": 18,
+      "moduleSha256": "244735b39840d9464bb384bbca222d9adcae7b9831898c73d72916022faa7316",
+      "sqlSha256": "244735b39840d9464bb384bbca222d9adcae7b9831898c73d72916022faa7316",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 143,
+      "sqlCount": 143,
+      "moduleSha256": "509c6ddd8d2c6a6c7458ab8136aa0685fa6599e7a1b1dd80248a81cdbd591b67",
+      "sqlSha256": "509c6ddd8d2c6a6c7458ab8136aa0685fa6599e7a1b1dd80248a81cdbd591b67",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 13,
+      "sqlCount": 13,
+      "moduleSha256": "bfca87740a9d06f742c663e811c80b7c466ffa4620e37db8f3190734f285d4b7",
+      "sqlSha256": "bfca87740a9d06f742c663e811c80b7c466ffa4620e37db8f3190734f285d4b7",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKansoku",
+      "columns": 11,
+      "moduleCount": 9,
+      "sqlCount": 9,
+      "moduleSha256": "c21fa45b8f1b5556c3349203a34df38a0dff4bf6b963d53f97f18eec3338c72f",
+      "sqlSha256": "c21fa45b8f1b5556c3349203a34df38a0dff4bf6b963d53f97f18eec3338c72f",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 18,
+      "expectedRows": 18,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "HikoukiUnchin",
+          "instances": 0
+        },
+        {
+          "apiName": "Jikokuhyo",
+          "instances": 0
+        },
+        {
+          "apiName": "Kokugaisha",
+          "instances": 0
+        },
+        {
+          "apiName": "Koro",
+          "instances": 0
+        },
+        {
+          "apiName": "Kuko",
+          "instances": 0
+        },
+        {
+          "apiName": "Kushitsu",
+          "instances": 0
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 13,
+      "expectedRows": 13,
+      "match": true,
+      "sample": [
+        {
+          "relationId": ":tr/eigyosho-burando",
+          "fromClass": ":tr/RentacarEigyosho",
+          "toClass": ":tr/RentacarBurando",
+          "foreignKeyColumn": "burandoId"
+        },
+        {
+          "relationId": ":tr/jikokuhyo-koro",
+          "fromClass": ":tr/Jikokuhyo",
+          "toClass": ":tr/Koro",
+          "foreignKeyColumn": "koroId"
+        },
+        {
+          "relationId": ":tr/koro-kokugaisha",
+          "fromClass": ":tr/Koro",
+          "toClass": ":tr/Kokugaisha",
+          "foreignKeyColumn": "kokugaishaId"
+        },
+        {
+          "relationId": ":tr/koro-kuko",
+          "fromClass": ":tr/Koro",
+          "toClass": ":tr/Kuko",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":tr/kushitsu-kyakushitsu",
+          "fromClass": ":tr/Kushitsu",
+          "toClass": ":tr/Kyakushitsu",
+          "foreignKeyColumn": "kyakushitsuId"
+        },
+        {
+          "relationId": ":tr/kyakushitsu-shisetsu",
+          "fromClass": ":tr/Kyakushitsu",
+          "toClass": ":tr/ShukuhakuShisetsu",
+          "foreignKeyColumn": "shisetsuId"
+        }
+      ]
+    },
+    {
+      "name": "join:koro-kokugaisha",
+      "sql": "SELECT COUNT(*) AS n FROM Koro f JOIN Kokugaisha t ON t.kokugaishaId = f.kokugaishaId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:jikokuhyo-koro",
+      "sql": "SELECT COUNT(*) AS n FROM Jikokuhyo f JOIN Koro t ON t.koroId = f.koroId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:unchin-koro",
+      "sql": "SELECT COUNT(*) AS n FROM HikoukiUnchin f JOIN Koro t ON t.koroId = f.koroId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:shisetsu-burando",
+      "sql": "SELECT COUNT(*) AS n FROM ShukuhakuShisetsu f JOIN ShukuhakuBurando t ON t.burandoId = f.burandoId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:kyakushitsu-shisetsu",
+      "sql": "SELECT COUNT(*) AS n FROM Kyakushitsu f JOIN ShukuhakuShisetsu t ON t.shisetsuId = f.shisetsuId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:ryokin-kyakushitsu",
+      "sql": "SELECT COUNT(*) AS n FROM ShukuhakuRyokin f JOIN Kyakushitsu t ON t.kyakushitsuId = f.kyakushitsuId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:kushitsu-kyakushitsu",
+      "sql": "SELECT COUNT(*) AS n FROM Kushitsu f JOIN Kyakushitsu t ON t.kyakushitsuId = f.kyakushitsuId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:eigyosho-burando",
+      "sql": "SELECT COUNT(*) AS n FROM RentacarEigyosho f JOIN RentacarBurando t ON t.burandoId = f.burandoId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:rentacar-ryokin-eigyosho",
+      "sql": "SELECT COUNT(*) AS n FROM RentacarRyokin f JOIN RentacarEigyosho t ON t.eigyoshoId = f.eigyoshoId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:moura-kiroku",
+      "sql": "SELECT COUNT(*) AS n FROM MouraJokyo f JOIN ShushuKiroku t ON t.kirokuId = f.kirokuId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:moura-kurasu",
+      "sql": "SELECT COUNT(*) AS n FROM MouraJokyo f JOIN TaishoKurasu t ON t.kurasuId = f.kurasuId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "observed-data-canonical-in-sekai",
+      "sql": "SELECT dataset, sekaiTable, apiName, sekaiCount, moduleInstances, role FROM KotobaKansoku ORDER BY dataset, sekaiTable",
+      "rowCount": 9,
+      "expectedRows": 9,
+      "match": true,
+      "sample": [
+        {
+          "dataset": "travel",
+          "sekaiTable": "Kokugaisha",
+          "apiName": "Kokugaisha",
+          "sekaiCount": 6161,
+          "moduleInstances": 0,
+          "role": "module-class-reference-rows;observed-rows-canonical-in-sekai"
+        },
+        {
+          "dataset": "travel",
+          "sekaiTable": "Koro",
+          "apiName": "Koro",
+          "sekaiCount": 67663,
+          "moduleInstances": 0,
+          "role": "module-class-reference-rows;observed-rows-canonical-in-sekai"
+        },
+        {
+          "dataset": "travel",
+          "sekaiTable": "Kuko",
+          "apiName": "Kuko",
+          "sekaiCount": 86551,
+          "moduleInstances": 0,
+          "role": "module-class-reference-rows;observed-rows-canonical-in-sekai"
+        },
+        {
+          "dataset": "travel",
+          "sekaiTable": "RentacarBurando",
+          "apiName": "RentacarBurando",
+          "sekaiCount": 53,
+          "moduleInstances": 0,
+          "role": "module-class-reference-rows;observed-rows-canonical-in-sekai"
+        },
+        {
+          "dataset": "travel",
+          "sekaiTable": "RentacarEigyosho",
+          "apiName": "RentacarEigyosho",
+          "sekaiCount": 2638,
+          "moduleInstances": 0,
+          "role": "module-class-reference-rows;observed-rows-canonical-in-sekai"
+        },
+        {
+          "dataset": "travel",
+          "sekaiTable": "ShukuhakuBurando",
+          "apiName": "ShukuhakuBurando",
+          "sekaiCount": 347,
+          "moduleInstances": 0,
+          "role": "module-class-reference-rows;observed-rows-canonical-in-sekai"
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "observedCanonical": {
+    "epoch": "bafyreidyzaqbrwffxqfax6tx6fh75ebtdzqa4fvstukia3htfwt72sill4",
+    "asOf": "2026-12-17",
+    "datasets": [
+      "travel"
+    ],
+    "tables": [
+      {
+        "dataset": "travel",
+        "table": "Koro",
+        "count": 67663,
+        "sha256": "36679149a52ed29db4a0bac82f221f7e94a33416f60365a5a2ddee000d17ac5b"
+      },
+      {
+        "dataset": "travel",
+        "table": "Kuko",
+        "count": 86551,
+        "sha256": "084ea79a07fb388929e29cd6a87f5fd2c68c6fcd95438e22b2ea70c67239ac8b"
+      },
+      {
+        "dataset": "travel",
+        "table": "Kokugaisha",
+        "count": 6161,
+        "sha256": "d60a1c3b6e942e208d546281dd3806dac16c8711ceefae34ba5dc0c98eb6bba1"
+      },
+      {
+        "dataset": "travel",
+        "table": "RentacarBurando",
+        "count": 53,
+        "sha256": "3ffd6ddc5134f3ad40a81e9889aeaefe0f606d14d083415e8ca1a30ebe9f3997"
+      },
+      {
+        "dataset": "travel",
+        "table": "RentacarEigyosho",
+        "count": 2638,
+        "sha256": "c36c40a7240ce2a058826f40883935af4d8f29fcaa8f5188041170ebaa988e90"
+      },
+      {
+        "dataset": "travel",
+        "table": "ShukuhakuBurando",
+        "count": 347,
+        "sha256": "c6a0c6c97571c473d67ac25151a8c531fe6a82cb66256c8b0654a8fa1c3997e2"
+      },
+      {
+        "dataset": "travel",
+        "table": "ShukuhakuShisetsu",
+        "count": 6218,
+        "sha256": "e9480ea3745f9400f46b2b8bd1b7178d19d91eb558f47b3ecf004148c1341a82"
+      },
+      {
+        "dataset": "travel",
+        "table": "TravelMoura",
+        "count": 14,
+        "sha256": "e3e3b0cb21feb3f98e4ae090344dec9c6542841cb2369ff8cf541239109b63da"
+      },
+      {
+        "dataset": "travel",
+        "table": "TravelShard",
+        "count": 84,
+        "sha256": "7515a706e5f965d06456ca8a08b3f41393cbb00224cd03061bf698c528b3870d"
+      }
+    ],
+    "note": "observed rows stay canonical in this sekai epoch; this snapshot holds the module facts and reference rows only and records the relation in KotobaKansoku"
+  },
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true,
+    "sekaiRowsCopied": false
+  }
+}

@@ -1,0 +1,587 @@
+{
+  "id": "awai-fs",
+  "apiName": "awai-fs",
+  "rid": "ri.ontology.yataverse.ontology.awai-fs",
+  "displayName": "Awai FS",
+  "description": "Awai FS WNFS 0.3.0 private forest root, CARv1 ciphertext pack, and custody envelope OSDK ontology.",
+  "source": {
+    "label": "github.com/network-awai/awai-fs/osdk",
+    "path": "github.com/network-awai/awai-fs/osdk/ontology.mts",
+    "sha256": "bbec9fb1ce20de827f0afa5a37e0b9de97ac33da203103fb953e6df90a80c800",
+    "makerVersion": "0.94.0",
+    "irSha256": "ed989fab9e99200f01cc5ea7bcbf19398c6a842c80eadf60d768cfd50220a1f1",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "CiphertextPack": {
+      "apiName": "CiphertextPack",
+      "displayName": "Ciphertext Pack",
+      "pluralDisplayName": "Ciphertext Packs",
+      "description": "CARv1 ciphertext pack bounded to 10,000 blocks and 256 MiB total size.",
+      "primaryKey": "packId",
+      "titleProperty": "carVersion",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "blockCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "BlockCount"
+        },
+        "byteLength": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ByteLength"
+        },
+        "carVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CarVersion"
+        },
+        "cidHash": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CidHash"
+        },
+        "maxBlockPlaintextBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MaxBlockPlaintextBytes"
+        },
+        "packId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PackId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "RecordedAt"
+        },
+        "rootObjectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RootObjectId"
+        },
+        "verified": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Verified"
+        }
+      }
+    },
+    "CustodyEnvelope": {
+      "apiName": "CustodyEnvelope",
+      "displayName": "Custody Envelope",
+      "pluralDisplayName": "Custody Envelopes",
+      "description": "External Kotoba hybrid envelope wrapping WNFS root capability with explicit caller-supplied root and no implicit rollback.",
+      "primaryKey": "envelopeId",
+      "titleProperty": "envelopeFormat",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "callerSuppliedRoot": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "CallerSuppliedRoot"
+        },
+        "envelopeFormat": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EnvelopeFormat"
+        },
+        "envelopeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EnvelopeId"
+        },
+        "implicitRollbackAllowed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ImplicitRollbackAllowed"
+        },
+        "ownerDid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OwnerDid"
+        },
+        "rootObjectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RootObjectId"
+        },
+        "sealedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "SealedAt"
+        }
+      }
+    },
+    "PrivateForestRoot": {
+      "apiName": "PrivateForestRoot",
+      "displayName": "Private Forest Root",
+      "pluralDisplayName": "Private Forest Roots",
+      "description": "WNFS 0.3.0 private forest root commitment (24-byte XChaCha nonces only; SHA-256 default CID hash).",
+      "primaryKey": "rootObjectId",
+      "titleProperty": "rootCid",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "blockCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "BlockCount"
+        },
+        "cidHash": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CidHash"
+        },
+        "nonceBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "NonceBytes"
+        },
+        "ownerDid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OwnerDid"
+        },
+        "rootCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RootCid"
+        },
+        "rootObjectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RootObjectId"
+        },
+        "sealedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "SealedAt"
+        },
+        "wnfsSpecVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WnfsSpecVersion"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "forestRoot",
+      "displayName": "ForestRoot",
+      "linkTypeId": "root-ciphertext-packs",
+      "sourceType": "CiphertextPack",
+      "targetType": "PrivateForestRoot",
+      "cardinality": "ONE",
+      "sourceKey": "rootObjectId",
+      "targetKey": "rootObjectId",
+      "foreignKeyProperty": "rootObjectId"
+    },
+    {
+      "apiName": "forestRoot",
+      "displayName": "ForestRoot",
+      "linkTypeId": "root-custody-envelopes",
+      "sourceType": "CustodyEnvelope",
+      "targetType": "PrivateForestRoot",
+      "cardinality": "ONE",
+      "sourceKey": "rootObjectId",
+      "targetKey": "rootObjectId",
+      "foreignKeyProperty": "rootObjectId"
+    },
+    {
+      "apiName": "ciphertextPacks",
+      "displayName": "CiphertextPacks",
+      "linkTypeId": "root-ciphertext-packs",
+      "sourceType": "PrivateForestRoot",
+      "targetType": "CiphertextPack",
+      "cardinality": "MANY",
+      "sourceKey": "rootObjectId",
+      "targetKey": "rootObjectId",
+      "foreignKeyProperty": "rootObjectId"
+    },
+    {
+      "apiName": "custodyEnvelopes",
+      "displayName": "CustodyEnvelopes",
+      "linkTypeId": "root-custody-envelopes",
+      "sourceType": "PrivateForestRoot",
+      "targetType": "CustodyEnvelope",
+      "cardinality": "MANY",
+      "sourceKey": "rootObjectId",
+      "targetKey": "rootObjectId",
+      "foreignKeyProperty": "rootObjectId"
+    }
+  ],
+  "actionTypes": {
+    "register-ciphertext-pack": {
+      "apiName": "register-ciphertext-pack",
+      "displayName": "Register Ciphertext Pack",
+      "description": "Register a CARv1 ciphertext pack within WNFS admission limits.",
+      "parameterOrdering": [
+        "packId",
+        "rootObjectId",
+        "carVersion",
+        "cidHash",
+        "blockCount",
+        "byteLength",
+        "maxBlockPlaintextBytes",
+        "verified",
+        "recordedAt"
+      ],
+      "parameters": {
+        "blockCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "BlockCount"
+        },
+        "byteLength": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ByteLength"
+        },
+        "carVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CarVersion"
+        },
+        "cidHash": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CidHash"
+        },
+        "maxBlockPlaintextBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MaxBlockPlaintextBytes"
+        },
+        "packId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PackId"
+        },
+        "recordedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "RecordedAt"
+        },
+        "rootObjectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RootObjectId"
+        },
+        "verified": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "Verified"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CiphertextPack",
+          "propertyValues": {
+            "packId": {
+              "type": "parameterId",
+              "parameterId": "packId"
+            },
+            "rootObjectId": {
+              "type": "parameterId",
+              "parameterId": "rootObjectId"
+            },
+            "carVersion": {
+              "type": "parameterId",
+              "parameterId": "carVersion"
+            },
+            "cidHash": {
+              "type": "parameterId",
+              "parameterId": "cidHash"
+            },
+            "blockCount": {
+              "type": "parameterId",
+              "parameterId": "blockCount"
+            },
+            "byteLength": {
+              "type": "parameterId",
+              "parameterId": "byteLength"
+            },
+            "maxBlockPlaintextBytes": {
+              "type": "parameterId",
+              "parameterId": "maxBlockPlaintextBytes"
+            },
+            "verified": {
+              "type": "parameterId",
+              "parameterId": "verified"
+            },
+            "recordedAt": {
+              "type": "parameterId",
+              "parameterId": "recordedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "seal-custody-envelope": {
+      "apiName": "seal-custody-envelope",
+      "displayName": "Seal Custody Envelope",
+      "description": "Wrap a caller-supplied root capability in an external Kotoba envelope without implicit rollback.",
+      "parameterOrdering": [
+        "envelopeId",
+        "rootObjectId",
+        "ownerDid",
+        "envelopeFormat",
+        "implicitRollbackAllowed",
+        "callerSuppliedRoot",
+        "sealedAt"
+      ],
+      "parameters": {
+        "callerSuppliedRoot": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "CallerSuppliedRoot"
+        },
+        "envelopeFormat": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EnvelopeFormat"
+        },
+        "envelopeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EnvelopeId"
+        },
+        "implicitRollbackAllowed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "ImplicitRollbackAllowed"
+        },
+        "ownerDid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OwnerDid"
+        },
+        "rootObjectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RootObjectId"
+        },
+        "sealedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "SealedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CustodyEnvelope",
+          "propertyValues": {
+            "envelopeId": {
+              "type": "parameterId",
+              "parameterId": "envelopeId"
+            },
+            "rootObjectId": {
+              "type": "parameterId",
+              "parameterId": "rootObjectId"
+            },
+            "ownerDid": {
+              "type": "parameterId",
+              "parameterId": "ownerDid"
+            },
+            "envelopeFormat": {
+              "type": "parameterId",
+              "parameterId": "envelopeFormat"
+            },
+            "implicitRollbackAllowed": {
+              "type": "parameterId",
+              "parameterId": "implicitRollbackAllowed"
+            },
+            "callerSuppliedRoot": {
+              "type": "parameterId",
+              "parameterId": "callerSuppliedRoot"
+            },
+            "sealedAt": {
+              "type": "parameterId",
+              "parameterId": "sealedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "seal-forest-root": {
+      "apiName": "seal-forest-root",
+      "displayName": "Seal Forest Root",
+      "description": "Record a WNFS private forest root with 24-byte nonce and verified CID hash metadata.",
+      "parameterOrdering": [
+        "rootObjectId",
+        "ownerDid",
+        "wnfsSpecVersion",
+        "cidHash",
+        "rootCid",
+        "nonceBytes",
+        "blockCount",
+        "sealedAt"
+      ],
+      "parameters": {
+        "blockCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "BlockCount"
+        },
+        "cidHash": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CidHash"
+        },
+        "nonceBytes": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "NonceBytes"
+        },
+        "ownerDid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OwnerDid"
+        },
+        "rootCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RootCid"
+        },
+        "rootObjectId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RootObjectId"
+        },
+        "sealedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "SealedAt"
+        },
+        "wnfsSpecVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "WnfsSpecVersion"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "PrivateForestRoot",
+          "propertyValues": {
+            "rootObjectId": {
+              "type": "parameterId",
+              "parameterId": "rootObjectId"
+            },
+            "ownerDid": {
+              "type": "parameterId",
+              "parameterId": "ownerDid"
+            },
+            "wnfsSpecVersion": {
+              "type": "parameterId",
+              "parameterId": "wnfsSpecVersion"
+            },
+            "cidHash": {
+              "type": "parameterId",
+              "parameterId": "cidHash"
+            },
+            "rootCid": {
+              "type": "parameterId",
+              "parameterId": "rootCid"
+            },
+            "nonceBytes": {
+              "type": "parameterId",
+              "parameterId": "nonceBytes"
+            },
+            "blockCount": {
+              "type": "parameterId",
+              "parameterId": "blockCount"
+            },
+            "sealedAt": {
+              "type": "parameterId",
+              "parameterId": "sealedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

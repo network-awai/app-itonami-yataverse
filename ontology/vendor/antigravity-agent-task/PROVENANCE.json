@@ -1,0 +1,11 @@
+{
+  "id": "antigravity-agent-task",
+  "upstream": "antigravity/agent-task-osdk/ontology.mts",
+  "upstreamRoot": "YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces)",
+  "sha256": "33b7a1c4903ab69e37e695f388f9c3a1b9469907130f6d51509985bc412b9b93",
+  "files": {
+    "ontology.mts": "33b7a1c4903ab69e37e695f388f9c3a1b9469907130f6d51509985bc412b9b93"
+  },
+  "acceptedAt": "2026-12-04T01:34:47.786Z",
+  "note": "Byte-for-byte copy of the maker entry and its relative-import closure. Do not edit here; re-run pnpm osdk:accept stage --update."
+}

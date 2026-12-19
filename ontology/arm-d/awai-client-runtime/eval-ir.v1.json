@@ -1,0 +1,5022 @@
+{
+  "schema": "awai.arm-d.eval-ir.v1",
+  "status": "draft before rule-ledger fixing; AwaiSpec semantic approval pending",
+  "contract": {
+    "repository": "kotoba-lang/kotoba",
+    "commit": "3ce4e9f80c232ff0b6e97d4a60916eb8d8ef5d16",
+    "canonical": "lib/kotoba.wasmWebcomponent/docs/client-runtime.md",
+    "referenceBase": "lib/kotoba.wasmWebcomponent/docs/"
+  },
+  "ontology": {
+    "file": "ontology.mts",
+    "namespace": "com.awai.armd.",
+    "predicateTypeClass": "armd.predicate",
+    "applied": false,
+    "derivedLists": "derived/lists.json"
+  },
+  "input": {
+    "source": "AwaiSpec msg_7f4b55e4ce29: diff.md §5.1-5.2 adopted as the common entry of every arm (shared contract, not a D-only rule)",
+    "checks": [
+      {
+        "order": 1,
+        "check": "the bytes decode as UTF-8 (fatal; no replacement)",
+        "field": "input",
+        "error": "invalid-utf8"
+      },
+      {
+        "order": 2,
+        "check": "the bytes do not begin with a byte order mark (EF BB BF)",
+        "field": "input",
+        "error": "byte-order-mark"
+      },
+      {
+        "order": 3,
+        "check": "the text is one JSON value (the ECMAScript JSON.parse grammar)",
+        "field": "input",
+        "error": "invalid-json"
+      },
+      {
+        "order": 4,
+        "check": "no object at any depth has two members with the same decoded key",
+        "field": "input",
+        "error": "duplicate-key"
+      },
+      {
+        "order": 5,
+        "check": "config is an object with own keys requested and origins",
+        "field": "config",
+        "error": "missing-config-key"
+      },
+      {
+        "order": 6,
+        "check": "config.requested is an array",
+        "field": "config",
+        "error": "invalid-requested"
+      },
+      {
+        "order": 7,
+        "check": "config.origins is an array (a string is not read as one origin)",
+        "field": "config",
+        "error": "invalid-origins"
+      }
+    ],
+    "stop": "first-failure",
+    "result": {
+      "verdict": "reject-input",
+      "diagnostics": "exactly the one failing check",
+      "validator": "not-invoked"
+    },
+    "duplicateKeys": {
+      "depth": "every object at every depth",
+      "compare": "the key string after JSON escape decoding, compared by UTF-16 code units (so \"a\" and \"\\u0061\" are the same key; no Unicode normalization)"
+    },
+    "numbers": "ECMAScript JSON.parse double",
+    "configElements": "not coerced and not rejected at the entry: requested is used as Set members and origins keeps its non-empty strings (js:728-729, 782)"
+  },
+  "exception": {
+    "source": "AwaiSpec msg_7f4b55e4ce29: diff.md §5.3 adopted as an experimental fail-closed exception",
+    "verdict": "exception",
+    "compare": [
+      "class",
+      "pinned-js-site"
+    ],
+    "notCompared": [
+      "line numbers of the arm implementation",
+      "exception message text"
+    ],
+    "diagnostics": "none of the diagnostics collected before the exception is returned",
+    "record": {
+      "field": "client-runtime",
+      "error": "contract-exception"
+    },
+    "knownSites": [
+      {
+        "at": "js:937",
+        "expression": "save['mime-types'].includes?.('application/octet-stream')"
+      },
+      {
+        "at": "js:1934",
+        "expression": "SSH_COMMAND_ID.test(command.id) (ToString)"
+      },
+      {
+        "at": "js:275",
+        "expression": "Object.hasOwn(PATH_PARAM_CHARSETS, rule.charset) (ToPropertyKey)"
+      }
+    ],
+    "unknownSite": "an exception at any other site is also an exception verdict (rejected) and is reported separately as an implementation mismatch"
+  },
+  "projections": {
+    "path": "own data properties of records; a digit segment also indexes an array; {binding} is the string value of that binding of the current subject; anything else is absent",
+    "type": "absent | null | boolean | integer | number | string | array | object",
+    "string": "the string, else null",
+    "number": "the number, else null",
+    "integer": "the number when it is a safe integer, else null",
+    "boolean": "the boolean, else null",
+    "json": "JSON.stringify, null when absent",
+    "canonical": "canonical JSON (js:695-700): keys sorted by code unit, no spaces; null when absent",
+    "to-string": "ECMAScript ToString / ToPropertyKey of the value (null when absent); an object with an own `toString` property throws a TypeError at `throwsAt`",
+    "keys": "own keys of a record, sorted by code unit, each JSON-encoded and terminated with \";\"; null when not a record",
+    "items": "each element of an array (after `append`, `skip`, `filter`, `field`) JSON-encoded (absent: undefined) and terminated with \"\\n\"; null when not an array",
+    "canonical-items": "as items, with canonical JSON",
+    "set-items": "as items, but a record or array element is a token unique to its position (ECMAScript Set identity); absent is undefined",
+    "count": "number of own keys of a record, or of array elements whose JSON matches `matching`; null otherwise",
+    "url": "the WHATWG URL Standard parse of a string; `component` of the result, or null when it is not a string or does not parse",
+    "url-items": "as items, each element replaced by the JSON array of its `components` (null when it does not parse)",
+    "list": "the array (config and accumulators only)",
+    "nonempty-string-list": "the non-empty string elements (js:728-729)",
+    "append": "the array with the value at `append` (relative to the subject) added when the base is an array and that value is present",
+    "capture": "group 1 of `capture` on a string, else null",
+    "where": "keep elements whose value at `where.path` equals `where.equals` (records along the path)",
+    "evaluate": "run `subject` on the value (value), on each element in order (elements), or on each own entry {key, value} in order (entries); true when no subject reports a detail, stopping at the first that does; null when the container is not an array (elements) or a record (entries). The parent of an element is the record that holds the container.",
+    "concat": "the parts joined with `separator`; a null part is the empty string"
+  },
+  "selector": {
+    "encoding": "json-array",
+    "fields": [
+      [
+        "capability"
+      ],
+      [
+        "service"
+      ],
+      [
+        "operation"
+      ]
+    ]
+  },
+  "accumulators": {
+    "workerIds": {
+      "scope": "evaluation",
+      "initial": [],
+      "element": "string"
+    },
+    "selectors": {
+      "scope": "evaluation",
+      "initial": [],
+      "element": "string"
+    }
+  },
+  "verdict": {
+    "reject-input": "a common-entry check failed: one diagnostic {field, error} of input.checks; the validator is not invoked",
+    "allow": "no exception and the diagnostic array is empty",
+    "refuse": "no exception and the diagnostic array is not empty",
+    "exception": "a throw step or a throwing projection was reached: the result is the exception class and pinned site, with the one record diagnostic of `exception.record` (see `exception`)"
+  },
+  "sideEffects": {
+    "observedBy": "external-evaluator",
+    "osdkWriteActions": "never-applied"
+  },
+  "evidence": "Results computed with this IR are not executions of Foundry-native conditions and must not be cited as such.",
+  "entry": "descriptor",
+  "subjects": {
+    "descriptor": {
+      "action": "admit-client-runtime",
+      "key": "descriptorId",
+      "bindings": {
+        "descriptorId": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "subjectType": {
+          "from": "subject",
+          "path": [],
+          "as": "type"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "schema": {
+          "from": "subject",
+          "path": [
+            "schema"
+          ],
+          "as": "string"
+        },
+        "target": {
+          "from": "subject",
+          "path": [
+            "target"
+          ],
+          "as": "string"
+        },
+        "profile": {
+          "from": "subject",
+          "path": [
+            "profile"
+          ],
+          "as": "string"
+        },
+        "entry": {
+          "from": "subject",
+          "path": [
+            "entry"
+          ],
+          "as": "string"
+        },
+        "workersType": {
+          "from": "subject",
+          "path": [
+            "workers"
+          ],
+          "as": "type"
+        },
+        "localStateKeys": {
+          "from": "subject",
+          "path": [
+            "local-state"
+          ],
+          "as": "keys"
+        },
+        "localStateAdapter": {
+          "from": "subject",
+          "path": [
+            "local-state",
+            "adapter"
+          ],
+          "as": "string"
+        },
+        "localStateSchemaJson": {
+          "from": "subject",
+          "path": [
+            "local-state",
+            "schema"
+          ],
+          "as": "json"
+        },
+        "localStateVersionType": {
+          "from": "subject",
+          "path": [
+            "local-state",
+            "version"
+          ],
+          "as": "type"
+        },
+        "localStateVersionNum": {
+          "from": "subject",
+          "path": [
+            "local-state",
+            "version"
+          ],
+          "as": "number"
+        },
+        "operationsType": {
+          "from": "subject",
+          "path": [
+            "operations"
+          ],
+          "as": "type"
+        },
+        "updatePackagesItems": {
+          "from": "subject",
+          "path": [
+            "operations"
+          ],
+          "as": "set-items",
+          "where": {
+            "path": [
+              "endpoint",
+              "transport"
+            ],
+            "equals": "https"
+          },
+          "field": [
+            "endpoint",
+            "package-id"
+          ]
+        },
+        "updateKeysItems": {
+          "from": "subject",
+          "path": [
+            "operations"
+          ],
+          "as": "canonical-items",
+          "where": {
+            "path": [
+              "endpoint",
+              "transport"
+            ],
+            "equals": "https"
+          },
+          "field": [
+            "endpoint",
+            "publisher-key"
+          ]
+        },
+        "updatePlatformsItems": {
+          "from": "subject",
+          "path": [
+            "operations"
+          ],
+          "as": "canonical-items",
+          "where": {
+            "path": [
+              "endpoint",
+              "transport"
+            ],
+            "equals": "https"
+          },
+          "field": [
+            "endpoint",
+            "platforms"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "kind": "check",
+          "rule": "R01.shape",
+          "predicate": "R01.shape",
+          "onFalse": {
+            "emit": {
+              "field": "client-runtime",
+              "error": "invalid-shape"
+            },
+            "shortCircuit": "whole-evaluation"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R02.keys",
+          "predicate": "R02.keys",
+          "onFalse": {
+            "emit": {
+              "field": "client-runtime",
+              "error": "invalid-keys"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R02.schema",
+          "predicate": "R02.schema",
+          "onFalse": {
+            "emit": {
+              "field": "schema",
+              "error": "invalid-schema"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R02.target",
+          "predicate": "R02.target",
+          "onFalse": {
+            "emit": {
+              "field": "target",
+              "error": "invalid-target"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R02.profile",
+          "predicate": "R02.profile",
+          "onFalse": {
+            "emit": {
+              "field": "profile",
+              "error": "invalid-profile"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R02.entry",
+          "predicate": "R02.entry",
+          "onFalse": {
+            "emit": {
+              "field": "entry",
+              "error": "invalid-entry"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R03.workers",
+          "predicate": "R03.workers",
+          "onFalse": {
+            "emit": {
+              "field": "workers",
+              "error": "invalid-workers"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "each",
+          "rule": "R03.each-worker",
+          "predicate": "R03.workers-is-array",
+          "path": [
+            "workers"
+          ],
+          "subject": "worker",
+          "order": "input-order"
+        },
+        {
+          "kind": "delegate",
+          "rule": "R04.host-local",
+          "when": "R04.host-local.present",
+          "path": [
+            "host-local"
+          ],
+          "over": "value",
+          "subject": "host-local",
+          "projection": {
+            "into": "errors",
+            "emit": {
+              "field": "host-local"
+            }
+          },
+          "shortCircuit": "none"
+        },
+        {
+          "kind": "check",
+          "rule": "R05.local-state",
+          "predicate": "R05.local-state",
+          "onFalse": {
+            "emit": {
+              "field": "local-state",
+              "error": "invalid-local-state"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R06.operations",
+          "predicate": "R06.operations",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-operations"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "each",
+          "rule": "R06.each-operation",
+          "predicate": "R06.operations",
+          "path": [
+            "operations"
+          ],
+          "subject": "operation",
+          "order": "input-order"
+        },
+        {
+          "kind": "check",
+          "rule": "R09.update-set",
+          "predicate": "R09.update-set",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "update-operations-disagree"
+            },
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "worker": {
+      "action": "admit-client-runtime-worker",
+      "key": "workerKey",
+      "bindings": {
+        "workerKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "idJson": {
+          "from": "subject",
+          "path": [
+            "id"
+          ],
+          "as": "json"
+        },
+        "id": {
+          "from": "subject",
+          "path": [
+            "id"
+          ],
+          "as": "string"
+        },
+        "entry": {
+          "from": "subject",
+          "path": [
+            "entry"
+          ],
+          "as": "string"
+        },
+        "protocolJson": {
+          "from": "subject",
+          "path": [
+            "protocol"
+          ],
+          "as": "json"
+        },
+        "priorIdsList": {
+          "from": "accumulator",
+          "path": [
+            "workerIds"
+          ],
+          "as": "list"
+        }
+      },
+      "steps": [
+        {
+          "kind": "check",
+          "rule": "R03.worker",
+          "predicate": "R03.worker",
+          "onFalse": {
+            "emit": {
+              "field": "workers",
+              "error": "invalid-worker"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R03.duplicate-worker-id",
+          "predicate": "R03.duplicate-worker-id",
+          "onFalse": {
+            "emit": {
+              "field": "workers",
+              "error": "duplicate-worker-id"
+            },
+            "shortCircuit": "none"
+          },
+          "accumulator": {
+            "name": "workerIds",
+            "value": "id",
+            "update": "after-check"
+          }
+        }
+      ]
+    },
+    "host-local": {
+      "action": "admit-client-runtime-host-local",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "schema": {
+          "from": "subject",
+          "path": [
+            "schema"
+          ],
+          "as": "string"
+        },
+        "appId": {
+          "from": "subject",
+          "path": [
+            "app-id"
+          ],
+          "as": "string"
+        },
+        "callsItems": {
+          "from": "subject",
+          "path": [
+            "calls"
+          ],
+          "as": "items"
+        },
+        "storageKeys": {
+          "from": "subject",
+          "path": [
+            "storage"
+          ],
+          "as": "keys"
+        },
+        "storageClass": {
+          "from": "subject",
+          "path": [
+            "storage",
+            "class"
+          ],
+          "as": "string"
+        },
+        "storageBackup": {
+          "from": "subject",
+          "path": [
+            "storage",
+            "backup"
+          ],
+          "as": "string"
+        },
+        "storageAtRest": {
+          "from": "subject",
+          "path": [
+            "storage",
+            "at-rest"
+          ],
+          "as": "string"
+        },
+        "storageErasableBool": {
+          "from": "subject",
+          "path": [
+            "storage",
+            "erasable"
+          ],
+          "as": "boolean"
+        },
+        "quotaBytesInt": {
+          "from": "subject",
+          "path": [
+            "storage",
+            "quota-bytes"
+          ],
+          "as": "integer"
+        },
+        "maxValueBytesInt": {
+          "from": "subject",
+          "path": [
+            "storage",
+            "max-value-bytes"
+          ],
+          "as": "integer"
+        },
+        "maxEntriesInt": {
+          "from": "subject",
+          "path": [
+            "storage",
+            "max-entries"
+          ],
+          "as": "integer"
+        },
+        "storesItems": {
+          "from": "subject",
+          "path": [
+            "stores"
+          ],
+          "as": "items"
+        },
+        "keyDeclarationsItems": {
+          "from": "subject",
+          "path": [
+            "keys"
+          ],
+          "as": "items"
+        },
+        "keyDeclarationsValid": {
+          "from": "evaluate",
+          "subject": "host-local-key",
+          "path": [
+            "keys"
+          ],
+          "over": "elements",
+          "as": "valid"
+        },
+        "keyIdsItems": {
+          "from": "subject",
+          "path": [
+            "keys"
+          ],
+          "as": "set-items",
+          "field": [
+            "id"
+          ]
+        },
+        "saveKeys": {
+          "from": "subject",
+          "path": [
+            "save"
+          ],
+          "as": "keys"
+        },
+        "mimeTypesType": {
+          "from": "subject",
+          "path": [
+            "save",
+            "mime-types"
+          ],
+          "as": "type"
+        },
+        "mimeTypesIncludesType": {
+          "from": "subject",
+          "path": [
+            "save",
+            "mime-types",
+            "includes"
+          ],
+          "as": "type"
+        },
+        "mimeTypesItems": {
+          "from": "subject",
+          "path": [
+            "save",
+            "mime-types"
+          ],
+          "as": "items"
+        },
+        "mimeTypesString": {
+          "from": "subject",
+          "path": [
+            "save",
+            "mime-types"
+          ],
+          "as": "string"
+        },
+        "extensionsItems": {
+          "from": "subject",
+          "path": [
+            "save",
+            "octet-stream-extensions"
+          ],
+          "as": "items"
+        },
+        "saveMaxBytesInt": {
+          "from": "subject",
+          "path": [
+            "save",
+            "max-bytes"
+          ],
+          "as": "integer"
+        },
+        "linksKeys": {
+          "from": "subject",
+          "path": [
+            "links"
+          ],
+          "as": "keys"
+        },
+        "maxUrlLengthInt": {
+          "from": "subject",
+          "path": [
+            "links",
+            "max-url-length"
+          ],
+          "as": "integer"
+        },
+        "targetsCanonicalItems": {
+          "from": "subject",
+          "path": [
+            "links",
+            "targets"
+          ],
+          "as": "canonical-items"
+        },
+        "targetsValid": {
+          "from": "evaluate",
+          "subject": "link-target",
+          "path": [
+            "links",
+            "targets"
+          ],
+          "over": "elements",
+          "as": "valid"
+        },
+        "targetOriginsItems": {
+          "from": "subject",
+          "path": [
+            "links",
+            "targets"
+          ],
+          "as": "items",
+          "field": [
+            "origin"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.keys",
+          "predicate": "R04.host-local.keys",
+          "onFalse": {
+            "detail": "invalid-host-local-keys",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.schema",
+          "predicate": "R04.host-local.schema",
+          "onFalse": {
+            "detail": "invalid-host-local-schema",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.app-id",
+          "predicate": "R04.host-local.app-id",
+          "onFalse": {
+            "detail": "invalid-app-id",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.calls",
+          "predicate": "R04.host-local.calls",
+          "onFalse": {
+            "detail": "invalid-calls",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.storage-calls",
+          "predicate": "R04.host-local.storage-calls",
+          "onFalse": {
+            "detail": "storage-calls-need-storage-and-stores",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.storage.keys",
+          "predicate": "R04.host-local.storage.keys",
+          "onFalse": {
+            "detail": "invalid-storage",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.storage.class",
+          "predicate": "R04.host-local.storage.class",
+          "onFalse": {
+            "detail": "storage-must-be-device-only-excluded-encrypted-erasable",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.storage.cap",
+          "predicate": "R04.host-local.storage.cap",
+          "onFalse": {
+            "detail": "limit-over-global-cap",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.storage.limits",
+          "predicate": "R04.host-local.storage.limits",
+          "onFalse": {
+            "detail": "invalid-storage",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.stores",
+          "predicate": "R04.host-local.stores",
+          "onFalse": {
+            "detail": "invalid-stores",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.key-declarations",
+          "predicate": "R04.host-local.key-declarations",
+          "onFalse": {
+            "detail": "invalid-keys",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.save-needs-save",
+          "predicate": "R04.host-local.save-needs-save",
+          "onFalse": {
+            "detail": "device-save-needs-save",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.save.keys",
+          "predicate": "R04.host-local.save.keys",
+          "onFalse": {
+            "detail": "invalid-save",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "throw",
+          "rule": "R04.host-local.save.mime-includes",
+          "predicate": "R04.host-local.save.mime-includes",
+          "onFalse": {
+            "exception": "TypeError",
+            "at": "js:937"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.save.octet",
+          "predicate": "R04.host-local.save.octet",
+          "onFalse": {
+            "detail": "octet-stream-needs-extensions",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.save.extensions",
+          "predicate": "R04.host-local.save.extensions",
+          "onFalse": {
+            "detail": "save-extension-not-allowed",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.save.cap",
+          "predicate": "R04.host-local.save.cap",
+          "onFalse": {
+            "detail": "limit-over-global-cap",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.save.limits",
+          "predicate": "R04.host-local.save.limits",
+          "onFalse": {
+            "detail": "invalid-save",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.save.types",
+          "predicate": "R04.host-local.save.types",
+          "onFalse": {
+            "detail": "save-type-not-allowed",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.links-needs-links",
+          "predicate": "R04.host-local.links-needs-links",
+          "onFalse": {
+            "detail": "device-open-link-needs-links",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.links.keys",
+          "predicate": "R04.host-local.links.keys",
+          "onFalse": {
+            "detail": "invalid-links",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.links.cap",
+          "predicate": "R04.host-local.links.cap",
+          "onFalse": {
+            "detail": "limit-over-global-cap",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.links.limits",
+          "predicate": "R04.host-local.links.limits",
+          "onFalse": {
+            "detail": "invalid-links",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.links.public",
+          "predicate": "R04.host-local.links.public",
+          "onFalse": {
+            "detail": "internal-address-requires-lan-scope",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "host-local-key": {
+      "action": "admit-client-runtime-host-local-key",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "idJson": {
+          "from": "subject",
+          "path": [
+            "id"
+          ],
+          "as": "json"
+        },
+        "type": {
+          "from": "subject",
+          "path": [
+            "type"
+          ],
+          "as": "string"
+        },
+        "useItems": {
+          "from": "subject",
+          "path": [
+            "use"
+          ],
+          "as": "items"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.key",
+          "predicate": "R04.host-local.key",
+          "onFalse": {
+            "detail": "invalid",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "link-target": {
+      "action": "admit-client-runtime-link-target",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "origin": {
+          "from": "subject",
+          "path": [
+            "origin"
+          ],
+          "as": "string"
+        },
+        "originUrlOrigin": {
+          "from": "subject",
+          "path": [
+            "origin"
+          ],
+          "as": "url",
+          "component": "origin"
+        },
+        "path": {
+          "from": "subject",
+          "path": [
+            "path"
+          ],
+          "as": "string"
+        },
+        "pathParamsType": {
+          "from": "subject",
+          "path": [
+            "path-params"
+          ],
+          "as": "type"
+        },
+        "pathParamsKeys": {
+          "from": "subject",
+          "path": [
+            "path-params"
+          ],
+          "as": "keys"
+        },
+        "pathParamsValid": {
+          "from": "evaluate",
+          "subject": "path-param",
+          "path": [
+            "path-params"
+          ],
+          "over": "entries",
+          "as": "valid"
+        },
+        "pathAndParamKeys": {
+          "from": "concat",
+          "separator": "\n",
+          "parts": [
+            {
+              "from": "subject",
+              "path": [
+                "path"
+              ],
+              "as": "string"
+            },
+            {
+              "from": "subject",
+              "path": [
+                "path-params"
+              ],
+              "as": "keys"
+            }
+          ]
+        },
+        "queryParamsType": {
+          "from": "subject",
+          "path": [
+            "query-params"
+          ],
+          "as": "type"
+        },
+        "queryParamsKeys": {
+          "from": "subject",
+          "path": [
+            "query-params"
+          ],
+          "as": "keys"
+        },
+        "queryParamsValid": {
+          "from": "evaluate",
+          "subject": "link-query-param",
+          "path": [
+            "query-params"
+          ],
+          "over": "entries",
+          "as": "valid"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.links.target",
+          "predicate": "R04.host-local.links.target",
+          "onFalse": {
+            "detail": "invalid",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "link-query-param": {
+      "action": "admit-client-runtime-link-query-param",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "keyJson": {
+          "from": "subject",
+          "path": [
+            "key"
+          ],
+          "as": "json"
+        },
+        "ruleValid": {
+          "from": "evaluate",
+          "subject": "param-rule",
+          "path": [
+            "value"
+          ],
+          "over": "value",
+          "as": "valid"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R04.host-local.links.query-param",
+          "predicate": "R04.host-local.links.query-param",
+          "onFalse": {
+            "detail": "invalid",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "operation": {
+      "action": "admit-client-runtime-operation",
+      "key": "operationKey",
+      "bindings": {
+        "operationKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "subjectType": {
+          "from": "subject",
+          "path": [],
+          "as": "type"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "endpointType": {
+          "from": "subject",
+          "path": [
+            "endpoint"
+          ],
+          "as": "type"
+        },
+        "endpointKeys": {
+          "from": "subject",
+          "path": [
+            "endpoint"
+          ],
+          "as": "keys"
+        },
+        "transport": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "transport"
+          ],
+          "as": "string"
+        },
+        "origin": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "origin"
+          ],
+          "as": "string"
+        },
+        "originType": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "origin"
+          ],
+          "as": "type"
+        },
+        "originUrlOrigin": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "origin"
+          ],
+          "as": "url",
+          "component": "origin"
+        },
+        "originUrlHostname": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "origin"
+          ],
+          "as": "url",
+          "component": "hostname"
+        },
+        "path": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "path"
+          ],
+          "as": "string"
+        },
+        "method": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "method"
+          ],
+          "as": "string"
+        },
+        "pathParamsType": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "path-params"
+          ],
+          "as": "type"
+        },
+        "pathParamsKeys": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "path-params"
+          ],
+          "as": "keys"
+        },
+        "pathParamsValid": {
+          "from": "evaluate",
+          "subject": "path-param",
+          "path": [
+            "endpoint",
+            "path-params"
+          ],
+          "over": "entries",
+          "as": "valid"
+        },
+        "pathAndParamKeys": {
+          "from": "concat",
+          "separator": "\n",
+          "parts": [
+            {
+              "from": "subject",
+              "path": [
+                "endpoint",
+                "path"
+              ],
+              "as": "string"
+            },
+            {
+              "from": "subject",
+              "path": [
+                "endpoint",
+                "path-params"
+              ],
+              "as": "keys"
+            }
+          ]
+        },
+        "routesType": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "routes"
+          ],
+          "as": "type"
+        },
+        "routesCanonicalItems": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "routes"
+          ],
+          "as": "canonical-items"
+        },
+        "routesValid": {
+          "from": "evaluate",
+          "subject": "route",
+          "path": [
+            "endpoint",
+            "routes"
+          ],
+          "over": "elements",
+          "as": "valid"
+        },
+        "routesGenericFreeValid": {
+          "from": "evaluate",
+          "subject": "route-generic",
+          "path": [
+            "endpoint",
+            "routes"
+          ],
+          "over": "elements",
+          "as": "valid"
+        },
+        "routesRedirectValid": {
+          "from": "evaluate",
+          "subject": "route-redirect",
+          "path": [
+            "endpoint",
+            "routes"
+          ],
+          "over": "elements",
+          "as": "valid"
+        },
+        "browserActionJson": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "browser-action"
+          ],
+          "as": "json"
+        },
+        "browserAction": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "browser-action"
+          ],
+          "as": "string"
+        },
+        "recipient": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "recipient"
+          ],
+          "as": "string"
+        },
+        "scope": {
+          "from": "subject",
+          "path": [
+            "scope"
+          ],
+          "as": "string"
+        },
+        "capability": {
+          "from": "subject",
+          "path": [
+            "capability"
+          ],
+          "as": "string"
+        },
+        "capabilityJson": {
+          "from": "subject",
+          "path": [
+            "capability"
+          ],
+          "as": "json"
+        },
+        "serviceJson": {
+          "from": "subject",
+          "path": [
+            "service"
+          ],
+          "as": "json"
+        },
+        "operationJson": {
+          "from": "subject",
+          "path": [
+            "operation"
+          ],
+          "as": "json"
+        },
+        "dataCategoriesItems": {
+          "from": "subject",
+          "path": [
+            "data-categories"
+          ],
+          "as": "items"
+        },
+        "consent": {
+          "from": "subject",
+          "path": [
+            "consent"
+          ],
+          "as": "string"
+        },
+        "selector": {
+          "from": "selector"
+        },
+        "requestedList": {
+          "from": "config",
+          "path": [
+            "requested"
+          ],
+          "as": "list"
+        },
+        "appOriginsList": {
+          "from": "config",
+          "path": [
+            "origins"
+          ],
+          "as": "nonempty-string-list"
+        },
+        "priorSelectorsList": {
+          "from": "accumulator",
+          "path": [
+            "selectors"
+          ],
+          "as": "list"
+        },
+        "peerValid": {
+          "from": "evaluate",
+          "subject": "peer-endpoint",
+          "path": [
+            "endpoint"
+          ],
+          "over": "value",
+          "as": "valid"
+        },
+        "nearbyValid": {
+          "from": "evaluate",
+          "subject": "nearby-endpoint",
+          "path": [
+            "endpoint"
+          ],
+          "over": "value",
+          "as": "valid"
+        },
+        "sshEndpointValid": {
+          "from": "evaluate",
+          "subject": "ssh-endpoint",
+          "path": [
+            "endpoint"
+          ],
+          "over": "value",
+          "as": "valid"
+        },
+        "updateEndpointValid": {
+          "from": "evaluate",
+          "subject": "update-endpoint",
+          "path": [
+            "endpoint"
+          ],
+          "over": "value",
+          "as": "valid"
+        },
+        "agentEndpointValid": {
+          "from": "evaluate",
+          "subject": "agent-endpoint",
+          "path": [
+            "endpoint"
+          ],
+          "over": "value",
+          "as": "valid"
+        },
+        "artifactKeys": {
+          "from": "subject",
+          "path": [
+            "artifact"
+          ],
+          "as": "keys"
+        },
+        "artifactDelivery": {
+          "from": "subject",
+          "path": [
+            "artifact",
+            "delivery"
+          ],
+          "as": "string"
+        },
+        "artifactRevision": {
+          "from": "subject",
+          "path": [
+            "artifact",
+            "revision"
+          ],
+          "as": "string"
+        },
+        "artifactSha256": {
+          "from": "subject",
+          "path": [
+            "artifact",
+            "sha256"
+          ],
+          "as": "string"
+        },
+        "artifactMaxBytesInt": {
+          "from": "subject",
+          "path": [
+            "artifact",
+            "max-bytes"
+          ],
+          "as": "integer"
+        },
+        "redirectItems": {
+          "from": "subject",
+          "path": [
+            "redirect-origins"
+          ],
+          "as": "items"
+        },
+        "redirectShapeValid": {
+          "from": "evaluate",
+          "subject": "redirect-shape",
+          "path": [
+            "redirect-origins"
+          ],
+          "over": "elements",
+          "as": "valid"
+        },
+        "addressesItems": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "addresses"
+          ],
+          "as": "items"
+        },
+        "listenAddress": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "scope",
+            "listen-address"
+          ],
+          "as": "string"
+        },
+        "requestBody": {
+          "from": "subject",
+          "path": [
+            "request-body"
+          ],
+          "as": "string"
+        },
+        "responseBody": {
+          "from": "subject",
+          "path": [
+            "response-body"
+          ],
+          "as": "string"
+        },
+        "rootHostLocalStorageType": {
+          "from": "root",
+          "path": [
+            "host-local",
+            "storage"
+          ],
+          "as": "type"
+        }
+      },
+      "steps": [
+        {
+          "kind": "check",
+          "rule": "R06.generic-origin",
+          "predicate": "R06.generic-origin",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "generic-network-endpoint"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R06.generic-path",
+          "predicate": "R06.generic-path",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "generic-network-endpoint"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R06.generic-routes",
+          "predicate": "R06.generic-routes",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "generic-network-endpoint"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "delegate",
+          "rule": "R06.transport.ssh",
+          "when": "R06.transport.ssh.applies",
+          "path": [],
+          "over": "value",
+          "subject": "ssh-operation",
+          "projection": {
+            "into": "error",
+            "pick": "first",
+            "emit": {
+              "field": "operations",
+              "selector": {
+                "when": "R06.transport.selector"
+              }
+            },
+            "emitWhen": "non-empty"
+          },
+          "shortCircuit": "current-element"
+        },
+        {
+          "kind": "delegate",
+          "rule": "R06.transport.https-update",
+          "when": "R06.transport.https-update.applies",
+          "path": [],
+          "over": "value",
+          "subject": "update-operation",
+          "projection": {
+            "into": "error",
+            "pick": "first",
+            "emit": {
+              "field": "operations",
+              "selector": {
+                "when": "R06.transport.selector"
+              }
+            },
+            "emitWhen": "non-empty"
+          },
+          "shortCircuit": "current-element"
+        },
+        {
+          "kind": "delegate",
+          "rule": "R06.transport.native-process",
+          "when": "R06.transport.native-process.applies",
+          "path": [],
+          "over": "value",
+          "subject": "agent-operation",
+          "projection": {
+            "into": "error",
+            "pick": "first",
+            "emit": {
+              "field": "operations",
+              "selector": {
+                "when": "R06.transport.selector"
+              }
+            },
+            "emitWhen": "non-empty"
+          },
+          "shortCircuit": "current-element"
+        },
+        {
+          "kind": "check",
+          "rule": "R07.scope",
+          "predicate": "R07.scope",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-scope"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R07.operation.keys",
+          "predicate": "R07.operation.keys",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-operation"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R07.operation.capability",
+          "predicate": "R07.operation.capability",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-operation"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R07.operation.service",
+          "predicate": "R07.operation.service",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-operation"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R07.operation.operation",
+          "predicate": "R07.operation.operation",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-operation"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R07.operation.data-categories",
+          "predicate": "R07.operation.data-categories",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-operation"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R07.operation.endpoint",
+          "predicate": "R07.operation.endpoint",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-operation"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R09.artifact",
+          "predicate": "R09.artifact",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-operation"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R09.redirect",
+          "predicate": "R09.redirect",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-operation"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R07.operation.consent",
+          "predicate": "R07.operation.consent",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "invalid-operation"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R07.internal-address",
+          "predicate": "R07.internal-address",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "internal-address-requires-lan-scope",
+              "selector": "current-selector"
+            },
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "delegate",
+          "rule": "R08.disclosure",
+          "path": [
+            "disclosure"
+          ],
+          "over": "value",
+          "subject": "disclosure",
+          "shortCircuit": "none",
+          "projection": {
+            "into": "details",
+            "emit": {
+              "field": "operations",
+              "error": "invalid-disclosure",
+              "selector": "current-selector",
+              "details": "delegated"
+            },
+            "order": "delegated-detail-order",
+            "emitWhen": "non-empty"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R08.lan-addresses",
+          "predicate": "R08.lan-addresses",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "lan-scope-requires-internal-addresses",
+              "selector": "current-selector"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R08.duplicate-operation",
+          "predicate": "R08.duplicate-operation",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "duplicate-operation"
+            },
+            "shortCircuit": "none"
+          },
+          "accumulator": {
+            "name": "selectors",
+            "value": "selector",
+            "update": "after-check"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R08.capability-not-requested",
+          "predicate": "R08.capability-not-requested",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "capability-not-requested",
+              "selector": "current-selector"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R08.service-origin-is-app-origin",
+          "predicate": "R08.service-origin-is-app-origin",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "service-origin-is-app-origin",
+              "selector": "current-selector"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "each",
+          "rule": "R09.redirect.each",
+          "predicate": "R09.redirect.present",
+          "path": [
+            "redirect-origins"
+          ],
+          "subject": "redirect-origin",
+          "order": "input-order"
+        },
+        {
+          "kind": "check",
+          "rule": "R09.redirect.read-only",
+          "predicate": "R09.redirect.read-only",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "redirects-require-read-only-fixed-query",
+              "selector": "current-selector"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R09.browser-http-options",
+          "predicate": "R09.browser-http-options",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "browser-operation-has-http-options",
+              "selector": "current-selector"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "delegate",
+          "rule": "R09.body",
+          "when": "R09.body.declared",
+          "path": [],
+          "over": "value",
+          "subject": "body",
+          "projection": {
+            "into": "error",
+            "pick": "first",
+            "emit": {
+              "field": "operations",
+              "selector": "current-selector"
+            },
+            "emitWhen": "non-empty"
+          },
+          "shortCircuit": "none"
+        },
+        {
+          "kind": "check",
+          "rule": "R09.body.host-local-storage",
+          "predicate": "R09.body.host-local-storage",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "host-local-body-requires-storage",
+              "selector": "current-selector"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R09.artifact.read-only",
+          "predicate": "R09.artifact.read-only",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "artifact-requires-read-only-fixed-query",
+              "selector": "current-selector"
+            },
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "check",
+          "rule": "R09.generic-network-capability",
+          "predicate": "R09.generic-network-capability",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "generic-network-capability",
+              "selector": "current-selector"
+            },
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "route": {
+      "action": "admit-client-runtime-route",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "subjectType": {
+          "from": "subject",
+          "path": [],
+          "as": "type"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "pathParamsType": {
+          "from": "subject",
+          "path": [
+            "path-params"
+          ],
+          "as": "type"
+        },
+        "pathParamsKeys": {
+          "from": "subject",
+          "path": [
+            "path-params"
+          ],
+          "as": "keys"
+        },
+        "pathParamsValid": {
+          "from": "evaluate",
+          "subject": "path-param",
+          "path": [
+            "path-params"
+          ],
+          "over": "entries",
+          "as": "valid"
+        },
+        "method": {
+          "from": "subject",
+          "path": [
+            "method"
+          ],
+          "as": "string"
+        },
+        "path": {
+          "from": "subject",
+          "path": [
+            "path"
+          ],
+          "as": "string"
+        },
+        "pathPrefix": {
+          "from": "subject",
+          "path": [
+            "path-prefix"
+          ],
+          "as": "string"
+        },
+        "queryParamsItems": {
+          "from": "subject",
+          "path": [
+            "query-params"
+          ],
+          "as": "items"
+        },
+        "queryValuesType": {
+          "from": "subject",
+          "path": [
+            "query-values"
+          ],
+          "as": "type"
+        },
+        "queryValuesValid": {
+          "from": "evaluate",
+          "subject": "route-query-value",
+          "path": [
+            "query-values"
+          ],
+          "over": "entries",
+          "as": "valid"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R07.endpoint.routes.route",
+          "predicate": "R07.endpoint.routes.route",
+          "onFalse": {
+            "detail": "invalid",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "route-query-value": {
+      "action": "admit-client-runtime-route-query-value",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "keyJson": {
+          "from": "subject",
+          "path": [
+            "key"
+          ],
+          "as": "json"
+        },
+        "keyInQueryParams": {
+          "from": "concat",
+          "separator": "\n",
+          "parts": [
+            {
+              "from": "subject",
+              "path": [
+                "key"
+              ],
+              "as": "json"
+            },
+            {
+              "from": "parent",
+              "path": [
+                "query-params"
+              ],
+              "as": "items"
+            }
+          ]
+        },
+        "value": {
+          "from": "subject",
+          "path": [
+            "value"
+          ],
+          "as": "string"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R07.endpoint.routes.query-value",
+          "predicate": "R07.endpoint.routes.query-value",
+          "onFalse": {
+            "detail": "invalid",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "route-generic": {
+      "action": "admit-client-runtime-route-generic",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "subjectType": {
+          "from": "subject",
+          "path": [],
+          "as": "type"
+        },
+        "path": {
+          "from": "subject",
+          "path": [
+            "path"
+          ],
+          "as": "string"
+        },
+        "pathParamsType": {
+          "from": "subject",
+          "path": [
+            "path-params"
+          ],
+          "as": "type"
+        },
+        "pathAndParamKeys": {
+          "from": "concat",
+          "separator": "\n",
+          "parts": [
+            {
+              "from": "subject",
+              "path": [
+                "path"
+              ],
+              "as": "string"
+            },
+            {
+              "from": "subject",
+              "path": [
+                "path-params"
+              ],
+              "as": "keys"
+            }
+          ]
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R07.endpoint.routes.generic",
+          "predicate": "R07.endpoint.routes.generic",
+          "onFalse": {
+            "detail": "generic",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "route-redirect": {
+      "action": "admit-client-runtime-route-redirect",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "method": {
+          "from": "subject",
+          "path": [
+            "method"
+          ],
+          "as": "string"
+        },
+        "queryParamsAndValueKeys": {
+          "from": "concat",
+          "separator": "\n",
+          "parts": [
+            {
+              "from": "subject",
+              "path": [
+                "query-params"
+              ],
+              "as": "items"
+            },
+            {
+              "from": "subject",
+              "path": [
+                "query-values"
+              ],
+              "as": "keys"
+            }
+          ]
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R09.redirect.route-read-only",
+          "predicate": "R09.redirect.route-read-only",
+          "onFalse": {
+            "detail": "not-read-only",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "path-param": {
+      "action": "admit-client-runtime-path-param",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "keyInPath": {
+          "from": "concat",
+          "separator": "\n",
+          "parts": [
+            {
+              "from": "subject",
+              "path": [
+                "key"
+              ],
+              "as": "json"
+            },
+            {
+              "from": "parent",
+              "path": [
+                "path"
+              ],
+              "as": "string"
+            }
+          ]
+        },
+        "ruleValid": {
+          "from": "evaluate",
+          "subject": "param-rule",
+          "path": [
+            "value"
+          ],
+          "over": "value",
+          "as": "valid"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R07.endpoint.path-params.entry",
+          "predicate": "R07.endpoint.path-params.entry",
+          "onFalse": {
+            "detail": "invalid",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "param-rule": {
+      "action": "admit-client-runtime-param-rule",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "enumItems": {
+          "from": "subject",
+          "path": [
+            "enum"
+          ],
+          "as": "items"
+        },
+        "charsetKey": {
+          "from": "subject",
+          "path": [
+            "charset"
+          ],
+          "as": "to-string",
+          "throwsAt": "js:275"
+        },
+        "minLengthInt": {
+          "from": "subject",
+          "path": [
+            "min-length"
+          ],
+          "as": "integer"
+        },
+        "maxLengthInt": {
+          "from": "subject",
+          "path": [
+            "max-length"
+          ],
+          "as": "integer"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R07.endpoint.path-params.rule",
+          "predicate": "R07.endpoint.path-params.rule",
+          "onFalse": {
+            "detail": "invalid",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "redirect-shape": {
+      "action": "admit-client-runtime-redirect-shape",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "origin": {
+          "from": "subject",
+          "path": [],
+          "as": "string"
+        },
+        "originUrlOrigin": {
+          "from": "subject",
+          "path": [],
+          "as": "url",
+          "component": "origin"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R09.redirect.origin",
+          "predicate": "R09.redirect.origin",
+          "onFalse": {
+            "detail": "invalid",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "redirect-origin": {
+      "action": "admit-client-runtime-redirect-origin",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "declaredAndAppOrigins": {
+          "from": "concat",
+          "separator": "\n",
+          "parts": [
+            {
+              "from": "subject",
+              "path": [],
+              "as": "json"
+            },
+            {
+              "from": "config",
+              "path": [
+                "origins"
+              ],
+              "as": "items",
+              "filter": "nonempty-string"
+            }
+          ]
+        },
+        "declaredAndAppOriginUrls": {
+          "from": "concat",
+          "separator": "\n",
+          "parts": [
+            {
+              "from": "subject",
+              "path": [],
+              "as": "json"
+            },
+            {
+              "from": "config",
+              "path": [
+                "origins"
+              ],
+              "as": "url-items",
+              "filter": "nonempty-string",
+              "components": [
+                "protocol",
+                "port",
+                "hostname"
+              ]
+            }
+          ]
+        },
+        "selector": {
+          "from": "selector",
+          "of": "parent"
+        }
+      },
+      "steps": [
+        {
+          "kind": "check",
+          "rule": "R09.redirect.app-origin",
+          "predicate": "R09.redirect.app-origin",
+          "onFalse": {
+            "emit": {
+              "field": "operations",
+              "error": "redirect-origin-is-app-origin",
+              "selector": "current-selector"
+            },
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "peer-endpoint": {
+      "action": "admit-client-runtime-peer-endpoint",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "transport": {
+          "from": "subject",
+          "path": [
+            "transport"
+          ],
+          "as": "string"
+        },
+        "peerId": {
+          "from": "subject",
+          "path": [
+            "peer-id"
+          ],
+          "as": "string"
+        },
+        "addressesItems": {
+          "from": "subject",
+          "path": [
+            "addresses"
+          ],
+          "as": "items"
+        },
+        "addressesValid": {
+          "from": "evaluate",
+          "subject": "peer-address",
+          "path": [
+            "addresses"
+          ],
+          "over": "elements",
+          "as": "valid"
+        },
+        "protocol": {
+          "from": "subject",
+          "path": [
+            "protocol"
+          ],
+          "as": "string"
+        },
+        "actionJson": {
+          "from": "subject",
+          "path": [
+            "action"
+          ],
+          "as": "json"
+        },
+        "action": {
+          "from": "subject",
+          "path": [
+            "action"
+          ],
+          "as": "string"
+        },
+        "scopeKeys": {
+          "from": "subject",
+          "path": [
+            "scope"
+          ],
+          "as": "keys"
+        },
+        "snapshotCid": {
+          "from": "subject",
+          "path": [
+            "scope",
+            "snapshot-cid"
+          ],
+          "as": "string"
+        },
+        "maxTransferBytesInt": {
+          "from": "subject",
+          "path": [
+            "scope",
+            "max-transfer-bytes"
+          ],
+          "as": "integer"
+        },
+        "allowReadBackType": {
+          "from": "subject",
+          "path": [
+            "scope",
+            "allow-read-back"
+          ],
+          "as": "type"
+        },
+        "listenAddress": {
+          "from": "subject",
+          "path": [
+            "scope",
+            "listen-address"
+          ],
+          "as": "string"
+        },
+        "receiveMsInt": {
+          "from": "subject",
+          "path": [
+            "scope",
+            "receive-ms"
+          ],
+          "as": "integer"
+        },
+        "maxRequestBytesInt": {
+          "from": "subject",
+          "path": [
+            "max-request-bytes"
+          ],
+          "as": "integer"
+        },
+        "maxResponseBytesInt": {
+          "from": "subject",
+          "path": [
+            "max-response-bytes"
+          ],
+          "as": "integer"
+        },
+        "timeoutMsInt": {
+          "from": "subject",
+          "path": [
+            "timeout-ms"
+          ],
+          "as": "integer"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R07.endpoint.libp2p",
+          "predicate": "R07.endpoint.libp2p",
+          "onFalse": {
+            "detail": "invalid-peer-endpoint",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "peer-address": {
+      "action": "admit-client-runtime-peer-address",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "addressAndPeer": {
+          "from": "concat",
+          "separator": "\n",
+          "parts": [
+            {
+              "from": "subject",
+              "path": [],
+              "as": "string"
+            },
+            {
+              "from": "parent",
+              "path": [
+                "peer-id"
+              ],
+              "as": "string"
+            }
+          ]
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R07.endpoint.libp2p.address",
+          "predicate": "R07.endpoint.libp2p.address",
+          "onFalse": {
+            "detail": "invalid",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "nearby-endpoint": {
+      "action": "admit-client-runtime-nearby-endpoint",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "transport": {
+          "from": "subject",
+          "path": [
+            "transport"
+          ],
+          "as": "string"
+        },
+        "action": {
+          "from": "subject",
+          "path": [
+            "action"
+          ],
+          "as": "string"
+        },
+        "bearersItems": {
+          "from": "subject",
+          "path": [
+            "bearers"
+          ],
+          "as": "items"
+        },
+        "maxRequestBytesInt": {
+          "from": "subject",
+          "path": [
+            "max-request-bytes"
+          ],
+          "as": "integer"
+        },
+        "maxResponseBytesInt": {
+          "from": "subject",
+          "path": [
+            "max-response-bytes"
+          ],
+          "as": "integer"
+        },
+        "timeoutMsInt": {
+          "from": "subject",
+          "path": [
+            "timeout-ms"
+          ],
+          "as": "integer"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R07.endpoint.nearby",
+          "predicate": "R07.endpoint.nearby",
+          "onFalse": {
+            "detail": "invalid-nearby-endpoint",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "ssh-operation": {
+      "action": "admit-client-runtime-ssh-operation",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "target": {
+          "from": "root",
+          "path": [
+            "target"
+          ],
+          "as": "string"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "disclosureType": {
+          "from": "subject",
+          "path": [
+            "disclosure"
+          ],
+          "as": "type"
+        },
+        "frequency": {
+          "from": "subject",
+          "path": [
+            "disclosure",
+            "frequency"
+          ],
+          "as": "string"
+        },
+        "endpointAction": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "action"
+          ],
+          "as": "string"
+        },
+        "countryStatus": {
+          "from": "subject",
+          "path": [
+            "disclosure",
+            "countryStatus"
+          ],
+          "as": "string"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.target",
+          "predicate": "R06.transport.ssh.target",
+          "onFalse": {
+            "detail": "ssh-requires-desktop-target",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.scope",
+          "predicate": "R06.transport.ssh.scope",
+          "onFalse": {
+            "detail": "ssh-scope-is-per-host",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.http-options",
+          "predicate": "R06.transport.ssh.http-options",
+          "onFalse": {
+            "detail": "ssh-operation-has-http-options",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "delegate",
+          "rule": "R06.transport.ssh.endpoint",
+          "path": [
+            "endpoint"
+          ],
+          "over": "value",
+          "subject": "ssh-endpoint",
+          "projection": {
+            "into": "own-details",
+            "pick": "first"
+          },
+          "shortCircuit": "current-element"
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.frequency",
+          "predicate": "R06.transport.ssh.frequency",
+          "onFalse": {
+            "detail": "ssh-frequency-must-be-one-time",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.agent-recipient",
+          "predicate": "R06.transport.ssh.agent-recipient",
+          "onFalse": {
+            "detail": "agent-launch-recipient-unconfirmed",
+            "shortCircuit": "current-element"
+          }
+        }
+      ]
+    },
+    "ssh-endpoint": {
+      "action": "admit-client-runtime-ssh-endpoint",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "subjectType": {
+          "from": "subject",
+          "path": [],
+          "as": "type"
+        },
+        "transport": {
+          "from": "subject",
+          "path": [
+            "transport"
+          ],
+          "as": "string"
+        },
+        "action": {
+          "from": "subject",
+          "path": [
+            "action"
+          ],
+          "as": "string"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "host": {
+          "from": "subject",
+          "path": [
+            "host"
+          ],
+          "as": "string"
+        },
+        "timeoutMsInt": {
+          "from": "subject",
+          "path": [
+            "timeout-ms"
+          ],
+          "as": "integer"
+        },
+        "maxResponseBytesInt": {
+          "from": "subject",
+          "path": [
+            "max-response-bytes"
+          ],
+          "as": "integer"
+        },
+        "commandsItems": {
+          "from": "subject",
+          "path": [
+            "commands"
+          ],
+          "as": "items"
+        },
+        "commandIdsItems": {
+          "from": "subject",
+          "path": [
+            "commands"
+          ],
+          "as": "set-items",
+          "field": [
+            "id"
+          ]
+        },
+        "maxEntriesInt": {
+          "from": "subject",
+          "path": [
+            "max-entries"
+          ],
+          "as": "integer"
+        },
+        "maxFilesInt": {
+          "from": "subject",
+          "path": [
+            "max-files"
+          ],
+          "as": "integer"
+        },
+        "maxTotalBytesInt": {
+          "from": "subject",
+          "path": [
+            "max-total-bytes"
+          ],
+          "as": "integer"
+        },
+        "agentsItems": {
+          "from": "subject",
+          "path": [
+            "agents"
+          ],
+          "as": "items"
+        },
+        "agentIdsItems": {
+          "from": "subject",
+          "path": [
+            "agents"
+          ],
+          "as": "set-items",
+          "field": [
+            "id"
+          ]
+        },
+        "portsItems": {
+          "from": "subject",
+          "path": [
+            "target-ports"
+          ],
+          "as": "items"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.endpoint.record",
+          "predicate": "R06.transport.ssh.endpoint.record",
+          "onFalse": {
+            "detail": "invalid-ssh-endpoint",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.endpoint.keys",
+          "predicate": "R06.transport.ssh.endpoint.keys",
+          "onFalse": {
+            "detail": "invalid-ssh-endpoint",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.endpoint.host",
+          "predicate": "R06.transport.ssh.endpoint.host",
+          "onFalse": {
+            "detail": "invalid-ssh-host",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.endpoint.fetch-timeout",
+          "predicate": "R06.transport.ssh.endpoint.fetch-timeout",
+          "onFalse": {
+            "detail": "invalid-ssh-timeout",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.endpoint.exec-timeout",
+          "predicate": "R06.transport.ssh.endpoint.exec-timeout",
+          "onFalse": {
+            "detail": "invalid-ssh-timeout",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.endpoint.exec-response",
+          "predicate": "R06.transport.ssh.endpoint.exec-response",
+          "onFalse": {
+            "detail": "invalid-ssh-response-limit",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.endpoint.commands",
+          "predicate": "R06.transport.ssh.endpoint.commands",
+          "onFalse": {
+            "detail": "invalid-ssh-command",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "delegate",
+          "rule": "R06.transport.ssh.command",
+          "when": "R06.transport.ssh.endpoint.commands-ok",
+          "path": [
+            "commands"
+          ],
+          "over": "elements",
+          "subject": "ssh-command",
+          "projection": {
+            "into": "own-details",
+            "pick": "first"
+          },
+          "shortCircuit": "none"
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.endpoint.duplicate-command",
+          "predicate": "R06.transport.ssh.endpoint.duplicate-command",
+          "onFalse": {
+            "detail": "duplicate-ssh-command",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.endpoint.sftp-timeout",
+          "predicate": "R06.transport.ssh.endpoint.sftp-timeout",
+          "onFalse": {
+            "detail": "invalid-ssh-timeout",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.endpoint.sftp-list",
+          "predicate": "R06.transport.ssh.endpoint.sftp-list",
+          "onFalse": {
+            "detail": "invalid-sftp-limit",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.endpoint.sftp-transfer",
+          "predicate": "R06.transport.ssh.endpoint.sftp-transfer",
+          "onFalse": {
+            "detail": "invalid-sftp-limit",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.endpoint.agents",
+          "predicate": "R06.transport.ssh.endpoint.agents",
+          "onFalse": {
+            "detail": "invalid-ssh-agent",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "delegate",
+          "rule": "R06.transport.ssh.agent",
+          "when": "R06.transport.ssh.endpoint.agents-ok",
+          "path": [
+            "agents"
+          ],
+          "over": "elements",
+          "subject": "ssh-agent",
+          "projection": {
+            "into": "own-details",
+            "pick": "first"
+          },
+          "shortCircuit": "none"
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.endpoint.duplicate-agent",
+          "predicate": "R06.transport.ssh.endpoint.duplicate-agent",
+          "onFalse": {
+            "detail": "duplicate-ssh-agent",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.endpoint.ports",
+          "predicate": "R06.transport.ssh.endpoint.ports",
+          "onFalse": {
+            "detail": "invalid-ssh-ports",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "ssh-command": {
+      "action": "admit-client-runtime-ssh-command",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "idString": {
+          "from": "subject",
+          "path": [
+            "id"
+          ],
+          "as": "to-string",
+          "throwsAt": "js:1934"
+        },
+        "argvType": {
+          "from": "subject",
+          "path": [
+            "argv"
+          ],
+          "as": "type"
+        },
+        "argvItems": {
+          "from": "subject",
+          "path": [
+            "argv"
+          ],
+          "as": "items"
+        },
+        "argv0": {
+          "from": "subject",
+          "path": [
+            "argv"
+          ],
+          "as": "string",
+          "index": 0
+        },
+        "argParamsType": {
+          "from": "subject",
+          "path": [
+            "arg-params"
+          ],
+          "as": "type"
+        },
+        "argParamsCountNum": {
+          "from": "subject",
+          "path": [
+            "arg-params"
+          ],
+          "as": "count"
+        },
+        "placeholderCountNum": {
+          "from": "subject",
+          "path": [
+            "argv"
+          ],
+          "as": "count",
+          "skip": 1,
+          "matching": "^\":[A-Za-z][A-Za-z0-9_]*\"$"
+        },
+        "placeholdersValid": {
+          "from": "evaluate",
+          "subject": "ssh-placeholder",
+          "path": [
+            "argv"
+          ],
+          "over": "elements",
+          "skip": 1,
+          "as": "valid"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.command.shape",
+          "predicate": "R06.transport.ssh.command.shape",
+          "onFalse": {
+            "detail": "invalid-ssh-command",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.command.program",
+          "predicate": "R06.transport.ssh.command.program",
+          "onFalse": {
+            "detail": "invalid-ssh-command",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.command.indirect",
+          "predicate": "R06.transport.ssh.command.indirect",
+          "onFalse": {
+            "detail": "indirect-ssh-program",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.command.args",
+          "predicate": "R06.transport.ssh.command.args",
+          "onFalse": {
+            "detail": "invalid-ssh-command",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.command.unique-placeholders",
+          "predicate": "R06.transport.ssh.command.unique-placeholders",
+          "onFalse": {
+            "detail": "invalid-ssh-command",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.command.constrained",
+          "predicate": "R06.transport.ssh.command.constrained",
+          "onFalse": {
+            "detail": "unbounded-ssh-command",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.command.arg-params",
+          "predicate": "R06.transport.ssh.command.arg-params",
+          "onFalse": {
+            "detail": "unbounded-ssh-command",
+            "shortCircuit": "current-element"
+          }
+        }
+      ]
+    },
+    "ssh-agent": {
+      "action": "admit-client-runtime-ssh-agent",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "subjectType": {
+          "from": "subject",
+          "path": [],
+          "as": "type"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "cwd": {
+          "from": "subject",
+          "path": [
+            "cwd"
+          ],
+          "as": "string"
+        },
+        "idString": {
+          "from": "subject",
+          "path": [
+            "id"
+          ],
+          "as": "to-string",
+          "throwsAt": "js:1934"
+        },
+        "argvType": {
+          "from": "subject",
+          "path": [
+            "argv"
+          ],
+          "as": "type"
+        },
+        "argvItems": {
+          "from": "subject",
+          "path": [
+            "argv"
+          ],
+          "as": "items",
+          "append": [
+            "cwd"
+          ]
+        },
+        "argv0": {
+          "from": "subject",
+          "path": [
+            "argv"
+          ],
+          "as": "string",
+          "index": 0,
+          "append": [
+            "cwd"
+          ]
+        },
+        "argParamsType": {
+          "from": "subject",
+          "path": [
+            "arg-params"
+          ],
+          "as": "type"
+        },
+        "argParamsCountNum": {
+          "from": "subject",
+          "path": [
+            "arg-params"
+          ],
+          "as": "count"
+        },
+        "placeholderCountNum": {
+          "from": "subject",
+          "path": [
+            "argv"
+          ],
+          "as": "count",
+          "skip": 1,
+          "matching": "^\":[A-Za-z][A-Za-z0-9_]*\"$",
+          "append": [
+            "cwd"
+          ]
+        },
+        "placeholdersValid": {
+          "from": "evaluate",
+          "subject": "ssh-placeholder",
+          "path": [
+            "argv"
+          ],
+          "over": "elements",
+          "skip": 1,
+          "append": [
+            "cwd"
+          ],
+          "as": "valid"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.agent.record",
+          "predicate": "R06.transport.ssh.agent.record",
+          "onFalse": {
+            "detail": "invalid-ssh-agent",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.agent.keys",
+          "predicate": "R06.transport.ssh.agent.keys",
+          "onFalse": {
+            "detail": "invalid-ssh-agent",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.agent.cwd",
+          "predicate": "R06.transport.ssh.agent.cwd",
+          "onFalse": {
+            "detail": "invalid-ssh-agent",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.agent.shape",
+          "predicate": "R06.transport.ssh.agent.shape",
+          "onFalse": {
+            "detail": "invalid-ssh-agent",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.agent.program",
+          "predicate": "R06.transport.ssh.agent.program",
+          "onFalse": {
+            "detail": "invalid-ssh-agent",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.agent.indirect",
+          "predicate": "R06.transport.ssh.agent.indirect",
+          "onFalse": {
+            "detail": "indirect-ssh-program",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.agent.args",
+          "predicate": "R06.transport.ssh.agent.args",
+          "onFalse": {
+            "detail": "invalid-ssh-agent",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.agent.unique-placeholders",
+          "predicate": "R06.transport.ssh.agent.unique-placeholders",
+          "onFalse": {
+            "detail": "invalid-ssh-agent",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.agent.constrained",
+          "predicate": "R06.transport.ssh.agent.constrained",
+          "onFalse": {
+            "detail": "unbounded-ssh-command",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.agent.arg-params",
+          "predicate": "R06.transport.ssh.agent.arg-params",
+          "onFalse": {
+            "detail": "unbounded-ssh-command",
+            "shortCircuit": "current-element"
+          }
+        }
+      ]
+    },
+    "ssh-placeholder": {
+      "action": "admit-client-runtime-ssh-placeholder",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "arg": {
+          "from": "subject",
+          "path": [],
+          "as": "string"
+        },
+        "name": {
+          "from": "subject",
+          "path": [],
+          "as": "string",
+          "capture": "^:([A-Za-z][A-Za-z0-9_]*)$"
+        },
+        "ruleType": {
+          "from": "parent",
+          "path": [
+            "arg-params",
+            {
+              "binding": "name"
+            }
+          ],
+          "as": "type"
+        },
+        "ruleValid": {
+          "from": "evaluate",
+          "subject": "ssh-param-rule",
+          "path": [
+            "arg-params",
+            {
+              "binding": "name"
+            }
+          ],
+          "over": "value",
+          "base": "parent",
+          "as": "valid"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.placeholder",
+          "predicate": "R06.transport.ssh.placeholder",
+          "onFalse": {
+            "detail": "unbounded",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "ssh-param-rule": {
+      "action": "admit-client-runtime-ssh-param-rule",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "enumItems": {
+          "from": "subject",
+          "path": [
+            "enum"
+          ],
+          "as": "items"
+        },
+        "charsetKey": {
+          "from": "subject",
+          "path": [
+            "charset"
+          ],
+          "as": "to-string",
+          "throwsAt": "js:275"
+        },
+        "minLengthInt": {
+          "from": "subject",
+          "path": [
+            "min-length"
+          ],
+          "as": "integer"
+        },
+        "maxLengthInt": {
+          "from": "subject",
+          "path": [
+            "max-length"
+          ],
+          "as": "integer"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R06.transport.ssh.param-rule",
+          "predicate": "R06.transport.ssh.param-rule",
+          "onFalse": {
+            "detail": "invalid",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "update-operation": {
+      "action": "admit-client-runtime-update-operation",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "target": {
+          "from": "root",
+          "path": [
+            "target"
+          ],
+          "as": "string"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "disclosureType": {
+          "from": "subject",
+          "path": [
+            "disclosure"
+          ],
+          "as": "type"
+        },
+        "frequency": {
+          "from": "subject",
+          "path": [
+            "disclosure",
+            "frequency"
+          ],
+          "as": "string"
+        },
+        "endpointAction": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "action"
+          ],
+          "as": "string"
+        },
+        "redirectsAndAppOrigins": {
+          "from": "concat",
+          "separator": "\n",
+          "parts": [
+            {
+              "from": "subject",
+              "path": [
+                "endpoint",
+                "redirect-origins"
+              ],
+              "as": "items"
+            },
+            {
+              "from": "config",
+              "path": [
+                "origins"
+              ],
+              "as": "items",
+              "filter": "nonempty-string"
+            }
+          ]
+        },
+        "manifestAndAppOrigins": {
+          "from": "concat",
+          "separator": "\n",
+          "parts": [
+            {
+              "from": "subject",
+              "path": [
+                "endpoint",
+                "manifest"
+              ],
+              "as": "json"
+            },
+            {
+              "from": "config",
+              "path": [
+                "origins"
+              ],
+              "as": "items",
+              "filter": "nonempty-string"
+            }
+          ]
+        },
+        "artifactOriginAndAppOrigins": {
+          "from": "concat",
+          "separator": "\n",
+          "parts": [
+            {
+              "from": "subject",
+              "path": [
+                "endpoint",
+                "artifact-origin"
+              ],
+              "as": "json"
+            },
+            {
+              "from": "config",
+              "path": [
+                "origins"
+              ],
+              "as": "items",
+              "filter": "nonempty-string"
+            }
+          ]
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R06.transport.https-update.target",
+          "predicate": "R06.transport.https-update.target",
+          "onFalse": {
+            "detail": "update-requires-desktop-target",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.https-update.scope",
+          "predicate": "R06.transport.https-update.scope",
+          "onFalse": {
+            "detail": "update-scope-not-allowed",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.https-update.page-options",
+          "predicate": "R06.transport.https-update.page-options",
+          "onFalse": {
+            "detail": "update-operation-has-page-options",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "delegate",
+          "rule": "R06.transport.https-update.endpoint",
+          "path": [
+            "endpoint"
+          ],
+          "over": "value",
+          "subject": "update-endpoint",
+          "projection": {
+            "into": "own-details",
+            "pick": "first"
+          },
+          "shortCircuit": "current-element"
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.https-update.app-origin",
+          "predicate": "R06.transport.https-update.app-origin",
+          "onFalse": {
+            "detail": "service-origin-is-app-origin",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.https-update.frequency",
+          "predicate": "R06.transport.https-update.frequency",
+          "onFalse": {
+            "detail": "update-frequency-must-be-one-time",
+            "shortCircuit": "current-element"
+          }
+        }
+      ]
+    },
+    "update-endpoint": {
+      "action": "admit-client-runtime-update-endpoint",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "subjectType": {
+          "from": "subject",
+          "path": [],
+          "as": "type"
+        },
+        "transport": {
+          "from": "subject",
+          "path": [
+            "transport"
+          ],
+          "as": "string"
+        },
+        "action": {
+          "from": "subject",
+          "path": [
+            "action"
+          ],
+          "as": "string"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "manifest": {
+          "from": "subject",
+          "path": [
+            "manifest"
+          ],
+          "as": "string"
+        },
+        "artifactOrigin": {
+          "from": "subject",
+          "path": [
+            "artifact-origin"
+          ],
+          "as": "string"
+        },
+        "artifactPathPrefix": {
+          "from": "subject",
+          "path": [
+            "artifact-path-prefix"
+          ],
+          "as": "string"
+        },
+        "artifactUrl": {
+          "from": "concat",
+          "separator": "",
+          "parts": [
+            {
+              "from": "subject",
+              "path": [
+                "artifact-origin"
+              ],
+              "as": "string"
+            },
+            {
+              "from": "subject",
+              "path": [
+                "artifact-path-prefix"
+              ],
+              "as": "string"
+            }
+          ]
+        },
+        "redirectItems": {
+          "from": "subject",
+          "path": [
+            "redirect-origins"
+          ],
+          "as": "items"
+        },
+        "maxResponseBytesInt": {
+          "from": "subject",
+          "path": [
+            "max-response-bytes"
+          ],
+          "as": "integer"
+        },
+        "timeoutMsInt": {
+          "from": "subject",
+          "path": [
+            "timeout-ms"
+          ],
+          "as": "integer"
+        },
+        "packageId": {
+          "from": "subject",
+          "path": [
+            "package-id"
+          ],
+          "as": "string"
+        },
+        "platformsItems": {
+          "from": "subject",
+          "path": [
+            "platforms"
+          ],
+          "as": "items"
+        },
+        "publisherKeyKeys": {
+          "from": "subject",
+          "path": [
+            "publisher-key"
+          ],
+          "as": "keys"
+        },
+        "publisherKeyFormat": {
+          "from": "subject",
+          "path": [
+            "publisher-key",
+            "format"
+          ],
+          "as": "string"
+        },
+        "publisherKeyStatus": {
+          "from": "subject",
+          "path": [
+            "publisher-key",
+            "status"
+          ],
+          "as": "string"
+        },
+        "publisherPublicKey": {
+          "from": "subject",
+          "path": [
+            "publisher-key",
+            "public-key"
+          ],
+          "as": "string"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R06.transport.https-update.endpoint.record",
+          "predicate": "R06.transport.https-update.endpoint.record",
+          "onFalse": {
+            "detail": "invalid-update-endpoint",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.https-update.endpoint.keys",
+          "predicate": "R06.transport.https-update.endpoint.keys",
+          "onFalse": {
+            "detail": "invalid-update-endpoint",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.https-update.endpoint.manifest",
+          "predicate": "R06.transport.https-update.endpoint.manifest",
+          "onFalse": {
+            "detail": "invalid-update-manifest",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.https-update.endpoint.artifact-origin",
+          "predicate": "R06.transport.https-update.endpoint.artifact-origin",
+          "onFalse": {
+            "detail": "invalid-update-artifact-origin",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.https-update.endpoint.redirect-origins",
+          "predicate": "R06.transport.https-update.endpoint.redirect-origins",
+          "onFalse": {
+            "detail": "invalid-update-redirect-origins",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.https-update.endpoint.response-limit",
+          "predicate": "R06.transport.https-update.endpoint.response-limit",
+          "onFalse": {
+            "detail": "invalid-update-response-limit",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.https-update.endpoint.timeout",
+          "predicate": "R06.transport.https-update.endpoint.timeout",
+          "onFalse": {
+            "detail": "invalid-update-timeout",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.https-update.endpoint.package-id",
+          "predicate": "R06.transport.https-update.endpoint.package-id",
+          "onFalse": {
+            "detail": "invalid-update-package-id",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.https-update.endpoint.platforms",
+          "predicate": "R06.transport.https-update.endpoint.platforms",
+          "onFalse": {
+            "detail": "invalid-update-platforms",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.https-update.endpoint.publisher-key",
+          "predicate": "R06.transport.https-update.endpoint.publisher-key",
+          "onFalse": {
+            "detail": "invalid-update-publisher-key",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "agent-operation": {
+      "action": "admit-client-runtime-agent-operation",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "target": {
+          "from": "root",
+          "path": [
+            "target"
+          ],
+          "as": "string"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "disclosureType": {
+          "from": "subject",
+          "path": [
+            "disclosure"
+          ],
+          "as": "type"
+        },
+        "frequency": {
+          "from": "subject",
+          "path": [
+            "disclosure",
+            "frequency"
+          ],
+          "as": "string"
+        },
+        "countryStatus": {
+          "from": "subject",
+          "path": [
+            "disclosure",
+            "countryStatus"
+          ],
+          "as": "string"
+        },
+        "endpointAction": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "action"
+          ],
+          "as": "string"
+        },
+        "dataCategoriesItems": {
+          "from": "subject",
+          "path": [
+            "data-categories"
+          ],
+          "as": "items"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.target",
+          "predicate": "R06.transport.native-process.target",
+          "onFalse": {
+            "detail": "agent-requires-desktop-target",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.scope",
+          "predicate": "R06.transport.native-process.scope",
+          "onFalse": {
+            "detail": "agent-scope-not-allowed",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.page-options",
+          "predicate": "R06.transport.native-process.page-options",
+          "onFalse": {
+            "detail": "agent-operation-has-page-options",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "delegate",
+          "rule": "R06.transport.native-process.endpoint",
+          "path": [
+            "endpoint"
+          ],
+          "over": "value",
+          "subject": "agent-endpoint",
+          "projection": {
+            "into": "own-details",
+            "pick": "first"
+          },
+          "shortCircuit": "current-element"
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.frequency",
+          "predicate": "R06.transport.native-process.frequency",
+          "onFalse": {
+            "detail": "agent-frequency-must-be-one-time",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.recipient",
+          "predicate": "R06.transport.native-process.recipient",
+          "onFalse": {
+            "detail": "agent-recipient-unconfirmed",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.data-categories",
+          "predicate": "R06.transport.native-process.data-categories",
+          "onFalse": {
+            "detail": "agent-data-categories-incomplete",
+            "shortCircuit": "current-element"
+          }
+        }
+      ]
+    },
+    "agent-endpoint": {
+      "action": "admit-client-runtime-agent-endpoint",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "subjectType": {
+          "from": "subject",
+          "path": [],
+          "as": "type"
+        },
+        "transport": {
+          "from": "subject",
+          "path": [
+            "transport"
+          ],
+          "as": "string"
+        },
+        "action": {
+          "from": "subject",
+          "path": [
+            "action"
+          ],
+          "as": "string"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "agentsItems": {
+          "from": "subject",
+          "path": [
+            "agents"
+          ],
+          "as": "items"
+        },
+        "agentIdsItems": {
+          "from": "subject",
+          "path": [
+            "agents"
+          ],
+          "as": "set-items",
+          "field": [
+            "id"
+          ]
+        },
+        "cwdKindsItems": {
+          "from": "subject",
+          "path": [
+            "cwd-kinds"
+          ],
+          "as": "items"
+        },
+        "maxPromptBytesInt": {
+          "from": "subject",
+          "path": [
+            "max-prompt-bytes"
+          ],
+          "as": "integer"
+        },
+        "maxOutputBytesInt": {
+          "from": "subject",
+          "path": [
+            "max-output-bytes"
+          ],
+          "as": "integer"
+        },
+        "timeoutMsInt": {
+          "from": "subject",
+          "path": [
+            "timeout-ms"
+          ],
+          "as": "integer"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.endpoint.record",
+          "predicate": "R06.transport.native-process.endpoint.record",
+          "onFalse": {
+            "detail": "invalid-agent-endpoint",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.endpoint.keys",
+          "predicate": "R06.transport.native-process.endpoint.keys",
+          "onFalse": {
+            "detail": "invalid-agent-endpoint",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.endpoint.agents",
+          "predicate": "R06.transport.native-process.endpoint.agents",
+          "onFalse": {
+            "detail": "invalid-agent",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "delegate",
+          "rule": "R06.transport.native-process.template",
+          "when": "R06.transport.native-process.endpoint.agents-ok",
+          "path": [
+            "agents"
+          ],
+          "over": "elements",
+          "subject": "agent-template",
+          "projection": {
+            "into": "own-details",
+            "pick": "first"
+          },
+          "shortCircuit": "none"
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.endpoint.duplicate-agent",
+          "predicate": "R06.transport.native-process.endpoint.duplicate-agent",
+          "onFalse": {
+            "detail": "duplicate-agent",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.endpoint.cwd-kinds",
+          "predicate": "R06.transport.native-process.endpoint.cwd-kinds",
+          "onFalse": {
+            "detail": "invalid-agent-cwd-kinds",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.endpoint.limits",
+          "predicate": "R06.transport.native-process.endpoint.limits",
+          "onFalse": {
+            "detail": "invalid-agent-limit",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    },
+    "agent-template": {
+      "action": "admit-client-runtime-agent-template",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "action": {
+          "from": "parent",
+          "path": [
+            "action"
+          ],
+          "as": "string"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "promptInput": {
+          "from": "subject",
+          "path": [
+            "prompt-input"
+          ],
+          "as": "string"
+        },
+        "newConversationId": {
+          "from": "subject",
+          "path": [
+            "new-conversation-id"
+          ],
+          "as": "string"
+        },
+        "envelopeType": {
+          "from": "subject",
+          "path": [
+            "stdin-envelope"
+          ],
+          "as": "type"
+        },
+        "envelopeCanonical": {
+          "from": "subject",
+          "path": [
+            "stdin-envelope"
+          ],
+          "as": "canonical"
+        },
+        "idString": {
+          "from": "subject",
+          "path": [
+            "id"
+          ],
+          "as": "to-string",
+          "throwsAt": "js:1934"
+        },
+        "argvType": {
+          "from": "subject",
+          "path": [
+            "argv"
+          ],
+          "as": "type"
+        },
+        "argvItems": {
+          "from": "subject",
+          "path": [
+            "argv"
+          ],
+          "as": "items"
+        },
+        "argv0": {
+          "from": "subject",
+          "path": [
+            "argv"
+          ],
+          "as": "string",
+          "index": 0
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.template.keys",
+          "predicate": "R06.transport.native-process.template.keys",
+          "onFalse": {
+            "detail": "invalid-agent",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.template.prompt-input",
+          "predicate": "R06.transport.native-process.template.prompt-input",
+          "onFalse": {
+            "detail": "invalid-agent",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.template.conversation-id",
+          "predicate": "R06.transport.native-process.template.conversation-id",
+          "onFalse": {
+            "detail": "invalid-agent",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.template.envelope",
+          "predicate": "R06.transport.native-process.template.envelope",
+          "onFalse": {
+            "detail": "invalid-agent-stdin-envelope",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.template.argv",
+          "predicate": "R06.transport.native-process.template.argv",
+          "onFalse": {
+            "detail": "invalid-agent",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.template.prompt-file",
+          "predicate": "R06.transport.native-process.template.prompt-file",
+          "onFalse": {
+            "detail": "invalid-agent-prompt-file",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.template.placeholders",
+          "predicate": "R06.transport.native-process.template.placeholders",
+          "onFalse": {
+            "detail": "unbounded-agent-argv",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.template.conversation-once",
+          "predicate": "R06.transport.native-process.template.conversation-once",
+          "onFalse": {
+            "detail": "invalid-agent",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.template.command.shape",
+          "predicate": "R06.transport.native-process.template.command.shape",
+          "onFalse": {
+            "detail": "invalid-agent",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.template.command.program",
+          "predicate": "R06.transport.native-process.template.command.program",
+          "onFalse": {
+            "detail": "invalid-agent",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.template.command.indirect",
+          "predicate": "R06.transport.native-process.template.command.indirect",
+          "onFalse": {
+            "detail": "indirect-agent-program",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.template.command.args",
+          "predicate": "R06.transport.native-process.template.command.args",
+          "onFalse": {
+            "detail": "invalid-agent",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.template.command.unique-placeholders",
+          "predicate": "R06.transport.native-process.template.command.unique-placeholders",
+          "onFalse": {
+            "detail": "invalid-agent",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.template.command.constrained",
+          "predicate": "R06.transport.native-process.template.command.constrained",
+          "onFalse": {
+            "detail": "invalid-agent",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R06.transport.native-process.template.command.arg-params",
+          "predicate": "R06.transport.native-process.template.command.arg-params",
+          "onFalse": {
+            "detail": "invalid-agent",
+            "shortCircuit": "current-element"
+          }
+        }
+      ]
+    },
+    "body": {
+      "action": "admit-client-runtime-body",
+      "key": "nodeKey",
+      "bindings": {
+        "nodeKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "endpointType": {
+          "from": "subject",
+          "path": [
+            "endpoint"
+          ],
+          "as": "type"
+        },
+        "endpointOriginType": {
+          "from": "subject",
+          "path": [
+            "endpoint",
+            "origin"
+          ],
+          "as": "type"
+        },
+        "endpointKeys": {
+          "from": "subject",
+          "path": [
+            "endpoint"
+          ],
+          "as": "keys"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "requestBody": {
+          "from": "subject",
+          "path": [
+            "request-body"
+          ],
+          "as": "string"
+        },
+        "responseBody": {
+          "from": "subject",
+          "path": [
+            "response-body"
+          ],
+          "as": "string"
+        },
+        "maxRequestBytesInt": {
+          "from": "subject",
+          "path": [
+            "max-request-bytes"
+          ],
+          "as": "integer"
+        },
+        "maxResponseBytesInt": {
+          "from": "subject",
+          "path": [
+            "max-response-bytes"
+          ],
+          "as": "integer"
+        },
+        "contentType": {
+          "from": "subject",
+          "path": [
+            "content-type"
+          ],
+          "as": "string"
+        },
+        "timeoutMsInt": {
+          "from": "subject",
+          "path": [
+            "timeout-ms"
+          ],
+          "as": "integer"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R09.body.http-endpoint",
+          "predicate": "R09.body.http-endpoint",
+          "onFalse": {
+            "detail": "body-declaration-requires-http-endpoint",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R09.body.request-pair",
+          "predicate": "R09.body.request-pair",
+          "onFalse": {
+            "detail": "invalid-body-declaration",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R09.body.request-kind",
+          "predicate": "R09.body.request-kind",
+          "onFalse": {
+            "detail": "invalid-body-declaration",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R09.body.request-cap",
+          "predicate": "R09.body.request-cap",
+          "onFalse": {
+            "detail": "bytes-limit-over-global-cap",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R09.body.request-limit",
+          "predicate": "R09.body.request-limit",
+          "onFalse": {
+            "detail": "invalid-body-declaration",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R09.body.response-pair",
+          "predicate": "R09.body.response-pair",
+          "onFalse": {
+            "detail": "invalid-body-declaration",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R09.body.response-kind",
+          "predicate": "R09.body.response-kind",
+          "onFalse": {
+            "detail": "invalid-body-declaration",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R09.body.response-cap",
+          "predicate": "R09.body.response-cap",
+          "onFalse": {
+            "detail": "bytes-limit-over-global-cap",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R09.body.response-limit",
+          "predicate": "R09.body.response-limit",
+          "onFalse": {
+            "detail": "invalid-body-declaration",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R09.body.content-type",
+          "predicate": "R09.body.content-type",
+          "onFalse": {
+            "detail": "invalid-content-type",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R09.body.timeout",
+          "predicate": "R09.body.timeout",
+          "onFalse": {
+            "detail": "invalid-timeout",
+            "shortCircuit": "current-element"
+          }
+        }
+      ]
+    },
+    "disclosure": {
+      "action": "admit-client-runtime-disclosure",
+      "key": "disclosureKey",
+      "bindings": {
+        "disclosureKey": {
+          "from": "subject",
+          "path": [],
+          "as": "json"
+        },
+        "subjectType": {
+          "from": "subject",
+          "path": [],
+          "as": "type"
+        },
+        "keys": {
+          "from": "subject",
+          "path": [],
+          "as": "keys"
+        },
+        "countryStatus": {
+          "from": "subject",
+          "path": [
+            "countryStatus"
+          ],
+          "as": "string"
+        },
+        "country": {
+          "from": "subject",
+          "path": [
+            "country"
+          ],
+          "as": "string"
+        },
+        "countryType": {
+          "from": "subject",
+          "path": [
+            "country"
+          ],
+          "as": "type"
+        },
+        "specialCareBool": {
+          "from": "subject",
+          "path": [
+            "special-care"
+          ],
+          "as": "boolean"
+        },
+        "specialCareType": {
+          "from": "subject",
+          "path": [
+            "special-care"
+          ],
+          "as": "type"
+        },
+        "frequency": {
+          "from": "subject",
+          "path": [
+            "frequency"
+          ],
+          "as": "string"
+        },
+        "noteJson": {
+          "from": "subject",
+          "path": [
+            "note"
+          ],
+          "as": "json"
+        },
+        "recipientJson": {
+          "from": "subject",
+          "path": [
+            "recipient"
+          ],
+          "as": "json"
+        },
+        "confirmConditionJson": {
+          "from": "subject",
+          "path": [
+            "confirmCondition"
+          ],
+          "as": "json"
+        },
+        "dataItems": {
+          "from": "subject",
+          "path": [
+            "data"
+          ],
+          "as": "items"
+        },
+        "specialCareKindsItems": {
+          "from": "subject",
+          "path": [
+            "special-care-kinds"
+          ],
+          "as": "items"
+        },
+        "purposeJson": {
+          "from": "subject",
+          "path": [
+            "purpose"
+          ],
+          "as": "json"
+        },
+        "withdrawalJson": {
+          "from": "subject",
+          "path": [
+            "withdrawal"
+          ],
+          "as": "json"
+        },
+        "countryNameJson": {
+          "from": "subject",
+          "path": [
+            "country-name"
+          ],
+          "as": "json"
+        },
+        "foreignInfoUrl": {
+          "from": "subject",
+          "path": [
+            "foreign-info-url"
+          ],
+          "as": "string"
+        },
+        "foreignInfoUrlHref": {
+          "from": "subject",
+          "path": [
+            "foreign-info-url"
+          ],
+          "as": "url",
+          "component": "href"
+        },
+        "foreignInfoUrlProtocol": {
+          "from": "subject",
+          "path": [
+            "foreign-info-url"
+          ],
+          "as": "url",
+          "component": "protocol"
+        },
+        "foreignInfoUrlUsername": {
+          "from": "subject",
+          "path": [
+            "foreign-info-url"
+          ],
+          "as": "url",
+          "component": "username"
+        },
+        "foreignInfoUrlPassword": {
+          "from": "subject",
+          "path": [
+            "foreign-info-url"
+          ],
+          "as": "url",
+          "component": "password"
+        }
+      },
+      "steps": [
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.missing",
+          "predicate": "R08.disclosure.missing",
+          "onFalse": {
+            "detail": "missing-disclosure",
+            "shortCircuit": "current-element"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.keys",
+          "predicate": "R08.disclosure.keys",
+          "onFalse": {
+            "detail": "invalid-disclosure-keys",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.note",
+          "predicate": "R08.disclosure.note",
+          "onFalse": {
+            "detail": "invalid-note",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.note-pending",
+          "predicate": "R08.disclosure.note-pending",
+          "onFalse": {
+            "detail": "invalid-note",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.recipient",
+          "predicate": "R08.disclosure.recipient",
+          "onFalse": {
+            "detail": "invalid-recipient",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.country-status",
+          "predicate": "R08.disclosure.country-status",
+          "onFalse": {
+            "detail": "invalid-country-status",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.country-pending",
+          "predicate": "R08.disclosure.country-pending",
+          "onFalse": {
+            "detail": "invalid-country",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.confirm-condition",
+          "predicate": "R08.disclosure.confirm-condition",
+          "onFalse": {
+            "detail": "invalid-confirm-condition",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.country",
+          "predicate": "R08.disclosure.country",
+          "onFalse": {
+            "detail": "invalid-country",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.data",
+          "predicate": "R08.disclosure.data",
+          "onFalse": {
+            "detail": "invalid-data",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.special-care",
+          "predicate": "R08.disclosure.special-care",
+          "onFalse": {
+            "detail": "invalid-special-care",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.special-care-kinds",
+          "predicate": "R08.disclosure.special-care-kinds",
+          "onFalse": {
+            "detail": "invalid-special-care-kinds",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.purpose",
+          "predicate": "R08.disclosure.purpose",
+          "onFalse": {
+            "detail": "invalid-purpose",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.frequency",
+          "predicate": "R08.disclosure.frequency",
+          "onFalse": {
+            "detail": "invalid-frequency",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.withdrawal",
+          "predicate": "R08.disclosure.withdrawal",
+          "onFalse": {
+            "detail": "invalid-withdrawal",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.country-name",
+          "predicate": "R08.disclosure.country-name",
+          "onFalse": {
+            "detail": "invalid-country-name",
+            "shortCircuit": "none"
+          }
+        },
+        {
+          "kind": "detail",
+          "rule": "R08.disclosure.foreign-info-url",
+          "predicate": "R08.disclosure.foreign-info-url",
+          "onFalse": {
+            "detail": "invalid-foreign-info-url",
+            "shortCircuit": "none"
+          }
+        }
+      ]
+    }
+  }
+}

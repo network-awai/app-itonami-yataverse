@@ -1,0 +1,551 @@
+{
+  "id": "itonami-kumade",
+  "apiName": "itonami-kumade",
+  "rid": "ri.ontology.yataverse.ontology.itonami-kumade",
+  "displayName": "Kumade",
+  "description": "Kumade bounded crawl approval, content-addressed snapshot, and SafeSearch index OSDK ontology.",
+  "source": {
+    "label": "github.com/cloud-itonami/app-itonami-kumade/osdk",
+    "path": "github.com/cloud-itonami/app-itonami-kumade/osdk/ontology.mts",
+    "sha256": "66bde9ac504da24cab4b46db8fe04588e4a1f6176795d7e1ed4a134ea4cb1bf5",
+    "makerVersion": "0.94.0",
+    "irSha256": "a4b2d878625607310bb338212482a015213de65040c3880f6940602169efe4cb",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "CrawlApproval": {
+      "apiName": "CrawlApproval",
+      "displayName": "Crawl Approval",
+      "pluralDisplayName": "Crawl Approvals",
+      "description": "Human-approved external crawl or Common Crawl operation consent record in Kumade.",
+      "primaryKey": "approvalId",
+      "titleProperty": "origin",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActorKind"
+        },
+        "approvalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ApprovalId"
+        },
+        "captureServiceDeclared": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "CaptureServiceDeclared"
+        },
+        "decidedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "DecidedAt"
+        },
+        "decision": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Decision"
+        },
+        "operationName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OperationName"
+        },
+        "origin": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Origin"
+        }
+      }
+    },
+    "LocalSearchIndexEntry": {
+      "apiName": "LocalSearchIndexEntry",
+      "displayName": "Local Search Index Entry",
+      "pluralDisplayName": "Local Search Index Entries",
+      "description": "Local-only BM25 search index row enforcing SafeSearch by default with zero network egress.",
+      "primaryKey": "entryId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "entryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EntryId"
+        },
+        "indexedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "IndexedAt"
+        },
+        "safeSearchOnly": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SafeSearchOnly"
+        },
+        "safetyLabel": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SafetyLabel"
+        },
+        "snapshotSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SnapshotSha256"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Title"
+        }
+      }
+    },
+    "WebSnapshot": {
+      "apiName": "WebSnapshot",
+      "displayName": "Web Snapshot",
+      "pluralDisplayName": "Web Snapshots",
+      "description": "Content-addressed HTML/Markdown snapshot respecting robots/noindex and capture declaration rules.",
+      "primaryKey": "snapshotSha256",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "approvalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ApprovalId"
+        },
+        "byteLength": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ByteLength"
+        },
+        "canonicalUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CanonicalUrl"
+        },
+        "capturedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "CapturedAt"
+        },
+        "noindexDetected": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "NoindexDetected"
+        },
+        "robotsAllowed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RobotsAllowed"
+        },
+        "snapshotSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SnapshotSha256"
+        },
+        "sourceMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceMode"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Title"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "snapshots",
+      "displayName": "Snapshots",
+      "linkTypeId": "approval-snapshots",
+      "sourceType": "CrawlApproval",
+      "targetType": "WebSnapshot",
+      "cardinality": "MANY",
+      "sourceKey": "approvalId",
+      "targetKey": "approvalId",
+      "foreignKeyProperty": "approvalId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-index-entries",
+      "sourceType": "LocalSearchIndexEntry",
+      "targetType": "WebSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotSha256",
+      "targetKey": "snapshotSha256",
+      "foreignKeyProperty": "snapshotSha256"
+    },
+    {
+      "apiName": "approval",
+      "displayName": "Approval",
+      "linkTypeId": "approval-snapshots",
+      "sourceType": "WebSnapshot",
+      "targetType": "CrawlApproval",
+      "cardinality": "ONE",
+      "sourceKey": "approvalId",
+      "targetKey": "approvalId",
+      "foreignKeyProperty": "approvalId"
+    },
+    {
+      "apiName": "indexEntries",
+      "displayName": "IndexEntries",
+      "linkTypeId": "snapshot-index-entries",
+      "sourceType": "WebSnapshot",
+      "targetType": "LocalSearchIndexEntry",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotSha256",
+      "targetKey": "snapshotSha256",
+      "foreignKeyProperty": "snapshotSha256"
+    }
+  ],
+  "actionTypes": {
+    "index-local-snapshot": {
+      "apiName": "index-local-snapshot",
+      "displayName": "Index Local Snapshot",
+      "description": "Add a snapshot to the local SafeSearch-enforced index without external transmission.",
+      "parameterOrdering": [
+        "entryId",
+        "snapshotSha256",
+        "title",
+        "safetyLabel",
+        "safeSearchOnly",
+        "indexedAt"
+      ],
+      "parameters": {
+        "entryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EntryId"
+        },
+        "indexedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "IndexedAt"
+        },
+        "safeSearchOnly": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "SafeSearchOnly"
+        },
+        "safetyLabel": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SafetyLabel"
+        },
+        "snapshotSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SnapshotSha256"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "LocalSearchIndexEntry",
+          "propertyValues": {
+            "entryId": {
+              "type": "parameterId",
+              "parameterId": "entryId"
+            },
+            "snapshotSha256": {
+              "type": "parameterId",
+              "parameterId": "snapshotSha256"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "safetyLabel": {
+              "type": "parameterId",
+              "parameterId": "safetyLabel"
+            },
+            "safeSearchOnly": {
+              "type": "parameterId",
+              "parameterId": "safeSearchOnly"
+            },
+            "indexedAt": {
+              "type": "parameterId",
+              "parameterId": "indexedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-crawl-approval": {
+      "apiName": "record-crawl-approval",
+      "displayName": "Record Crawl Approval",
+      "description": "Record human-only explicit approval for an external fetch or Common Crawl lookup.",
+      "parameterOrdering": [
+        "approvalId",
+        "origin",
+        "operationName",
+        "actorKind",
+        "decision",
+        "captureServiceDeclared",
+        "decidedAt"
+      ],
+      "parameters": {
+        "actorKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ActorKind"
+        },
+        "approvalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ApprovalId"
+        },
+        "captureServiceDeclared": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "CaptureServiceDeclared"
+        },
+        "decidedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "DecidedAt"
+        },
+        "decision": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Decision"
+        },
+        "operationName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OperationName"
+        },
+        "origin": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Origin"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CrawlApproval",
+          "propertyValues": {
+            "approvalId": {
+              "type": "parameterId",
+              "parameterId": "approvalId"
+            },
+            "origin": {
+              "type": "parameterId",
+              "parameterId": "origin"
+            },
+            "operationName": {
+              "type": "parameterId",
+              "parameterId": "operationName"
+            },
+            "actorKind": {
+              "type": "parameterId",
+              "parameterId": "actorKind"
+            },
+            "decision": {
+              "type": "parameterId",
+              "parameterId": "decision"
+            },
+            "captureServiceDeclared": {
+              "type": "parameterId",
+              "parameterId": "captureServiceDeclared"
+            },
+            "decidedAt": {
+              "type": "parameterId",
+              "parameterId": "decidedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "save-web-snapshot": {
+      "apiName": "save-web-snapshot",
+      "displayName": "Save Web Snapshot",
+      "description": "Persist a verified content-addressed snapshot (refuses noindex and undeclared capture-service).",
+      "parameterOrdering": [
+        "snapshotSha256",
+        "approvalId",
+        "sourceMode",
+        "canonicalUrl",
+        "title",
+        "robotsAllowed",
+        "noindexDetected",
+        "byteLength",
+        "capturedAt"
+      ],
+      "parameters": {
+        "approvalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ApprovalId"
+        },
+        "byteLength": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ByteLength"
+        },
+        "canonicalUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CanonicalUrl"
+        },
+        "capturedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "CapturedAt"
+        },
+        "noindexDetected": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "NoindexDetected"
+        },
+        "robotsAllowed": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "RobotsAllowed"
+        },
+        "snapshotSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SnapshotSha256"
+        },
+        "sourceMode": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceMode"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "WebSnapshot",
+          "propertyValues": {
+            "snapshotSha256": {
+              "type": "parameterId",
+              "parameterId": "snapshotSha256"
+            },
+            "approvalId": {
+              "type": "parameterId",
+              "parameterId": "approvalId"
+            },
+            "sourceMode": {
+              "type": "parameterId",
+              "parameterId": "sourceMode"
+            },
+            "canonicalUrl": {
+              "type": "parameterId",
+              "parameterId": "canonicalUrl"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "robotsAllowed": {
+              "type": "parameterId",
+              "parameterId": "robotsAllowed"
+            },
+            "noindexDetected": {
+              "type": "parameterId",
+              "parameterId": "noindexDetected"
+            },
+            "byteLength": {
+              "type": "parameterId",
+              "parameterId": "byteLength"
+            },
+            "capturedAt": {
+              "type": "parameterId",
+              "parameterId": "capturedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

@@ -1,5 +1,5 @@
 # CIDs referenced in owned repositories, DNSLink and Linear that yataverse.com could serve only from READ_FALLBACK_URL
-# (xavier) on 2026-11-22. AWAI-3833, docs/fallback-only-inventory-2026-11-22.md. Input for scripts/migrate-fallback.mjs --cids.
+# (xavier) on 2026-11-22. AWAI-3833, docs/fallback-only-inventory-2026-11-22.md. Input for scripts/migrate-fallback.mts --cids.
 bafkreieohzgvptbe6bhx6uexoocrhkggccntpz3kjb5eds2q7cwviuceda
 bafkreidjx3xdea6ilurdkvbv3ztr4pwzfplvqykj2zfjqfbfucszo7m2hq
 bafkreibithcahjqpu2z35qilulm347w4exux53vwgf4hiyygm6dwujscp4

@@ -1,6 +1,6 @@
 // Node 22.18+ or 24. The default checks send no credentials and make only GET requests.
-import { encodeCarV1 } from '../src/car.mjs';
-import { CODEC_DAG_CBOR, SHA2_256, parseCid, rawCid } from '../src/cid.mjs';
+import { encodeCarV1 } from '../src/car.mts';
+import { CODEC_DAG_CBOR, SHA2_256, parseCid, rawCid } from '../src/cid.mts';
 
 import { createAwaiOsdkTokenProvider } from './awai-osdk-token.mts';
 

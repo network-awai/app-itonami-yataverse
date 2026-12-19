@@ -1,0 +1,83 @@
+C rows 1178 repos 72
+other URL	384	43 repos
+other literal	281	28 repos
+did:web:kotobase.net (CACAO aud / operator / peer DID)	260	30 repos
+KOTOBA_URL / backend default	132	34 repos
+APEX / host routing	57	4 repos
+xrpc endpoint	31	7 repos
+authn / cacao / siwe	25	6 repos
+datomic/query	6	4 repos
+biscuit-scope	2	1 repos
+
+kotoba-lang/kotoba	327
+network-awai/app-aozora	128
+network-awai/app-hyakka	125
+network-awai/app-aozora-engine	99
+com-junkawasaki/root	77
+network-awai/cloud-itonami	71
+network-awai/cloud-murakumo	56
+kotoba-lang/kotoba-lang	43
+cloud-itonami/app-itonami-cloud-itonami-app	27
+network-awai/app-kotoba-cloud	12
+cloud-itonami/app-itonami-cloud-itonami-commitment-ledger	11
+cloud-itonami/app-itonami-kagi	10
+network-awai/app-aozora-appview	10
+cloud-itonami/app-itonami-syosetsuka	9
+network-awai/local-manimani	9
+cloud-itonami/app-itonami-cloud-itonami-isic-6492	8
+cloud-itonami/app-itonami-kenbun	8
+cloud-itonami/app-itonami-cloud-itonami-isic-7120-cyberassurance	7
+cloud-itonami/app-itonami-cloud-itonami-isic-8291	7
+network-awai/network-isekai	7
+network-awai/nexus-x402	7
+cloud-itonami/app-itonami-auth	6
+cloud-itonami/app-itonami-inga-node	6
+cloud-itonami/app-itonami-otent-r2	6
+cloud-itonami/app-itonami-search	6
+cloud-itonami/app-itonami-cloud-itonami-isco-4313	5
+cloud-itonami/app-itonami-cloud-itonami-isic-5820	5
+com-junkawasaki/portfolio-bmc	5
+cloud-itonami/app-itonami-genko	4
+kotoba-lang/kotobase	4
+cloud-itonami/app-itonami-animeka-graph	3
+network-awai/cloud-murakumo-app	3
+cloud-itonami/app-itonami-aiueos	2
+cloud-itonami/app-itonami-audio	2
+cloud-itonami/app-itonami-avatar	2
+cloud-itonami/app-itonami-cloud-itonami-isic-6311-identity	2
+cloud-itonami/app-itonami-cloud-itonami-isic-649	2
+cloud-itonami/app-itonami-cloud-itonami-partners	2
+cloud-itonami/app-itonami-daw	2
+cloud-itonami/app-itonami-illust	2
+cloud-itonami/app-itonami-itonami	2
+cloud-itonami/app-itonami-mamori	2
+cloud-itonami/app-itonami-mangaka	2
+cloud-itonami/app-itonami-media	2
+cloud-itonami/app-itonami-motion	2
+cloud-itonami/app-itonami-news-hermes	2
+cloud-itonami/app-itonami-nle	2
+cloud-itonami/app-itonami-rig	2
+cloud-itonami/app-itonami-sculpt-actor	2
+cloud-itonami/app-itonami-shinshi-video	2
+cloud-itonami/app-itonami-sip	2
+cloud-itonami/app-itonami-tsumugu	2
+cloud-itonami/app-itonami-voice	2
+cloud-itonami/app-itonami-yabai-actor	2
+cloud-itonami/app-itonami-yukkuri-production	2
+com-junkawasaki/ghosthacker	2
+kotoba-lang/aiueos	2
+kotoba-lang/kami-engine	2
+network-awai/cloud-manimani	2
+cloud-itonami/app-itonami-banking	1
+cloud-itonami/app-itonami-cloud-itonami-isco-4227	1
+cloud-itonami/app-itonami-cloud-itonami-translation	1
+cloud-itonami/app-itonami-dougaka-kagaku	1
+cloud-itonami/app-itonami-dougaka	1
+cloud-itonami/app-itonami-gameka-business	1
+cloud-itonami/app-itonami-loop-system-dynamics	1
+cloud-itonami/app-itonami-yui	1
+com-junkawasaki/west-manifest	1
+kotoba-lang/kotobase-peer	1
+network-awai/app-itonami-yataverse	1
+network-awai/app-yakuwari	1
+network-awai/cloud-murakumo-api	1

@@ -1,0 +1,32 @@
+{
+  "source": "https://linear.app/kotobalabs/issue/AWAI-4320#comment-c1c9afbf-59c4-4c2f-a5be-fdb1a5a20d25",
+  "file": "public-vectors.json",
+  "sha256": "bb27bddc5790abe2d1daff2448cbff1379387317052452e4ef2375d263e44a8c",
+  "encoding": "UTF-8, no BOM, no trailing newline",
+  "config": {
+    "requested": [
+      "catalog/read"
+    ],
+    "origins": [
+      "https://app.example"
+    ]
+  },
+  "positive": [
+    "local",
+    "declared",
+    "version-max"
+  ],
+  "negative": [
+    "version-over",
+    "missing",
+    "unknown",
+    "invalid-shape",
+    "schema",
+    "consent",
+    "duplicate",
+    "unrequested",
+    "same-origin",
+    "missing-disclosure"
+  ],
+  "note": "Polarity only (expected == [] is allow). Expected diagnostics are read from public-vectors.json; no hidden inputs or derived oracles."
+}

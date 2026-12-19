@@ -1,0 +1,8 @@
+SELECT ?a ?tLabel ?ff ?ffLabel ?stock ?stockLabel ?ticker ?fleet ?emp WHERE {
+  ?a wdt:P31/wdt:P279* wd:Q46970 .
+  { ?a wdt:P229 [] } UNION { ?a wdt:P230 [] }
+  OPTIONAL { ?a wdt:P31 ?t }
+  OPTIONAL { ?a p:P414 ?st . ?st ps:P414 ?stock . OPTIONAL { ?st pq:P249 ?ticker } }
+  OPTIONAL { ?a wdt:P1128 ?emp }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+}

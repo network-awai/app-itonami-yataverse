@@ -1,0 +1,446 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-17T14:53:46.587Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.tsuka-kawase",
+  "basisCid": "bafyreibets4gc2ksojbtwwlnhwv2kid7yr4vzaganww6wbfrwpvassh544",
+  "receiptCid": "bafyreibzoxxsm3esoewy4ug3sabru63z2svw537dboycwm6uqnicabctdy",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "9403c02be5a5e0f3aa8f8e597d615a60ebfbb281",
+    "path": "ontology/domains/tsuka-kawase.kotoba",
+    "sha256": "0d41326a085f429ca8fd84df741a57b0abd271adda63e5ef266cbf249d47088a"
+  },
+  "classes": [
+    {
+      "objectType": "Tsuka",
+      "columns": 8,
+      "moduleCount": 178,
+      "sqlCount": 178,
+      "moduleSha256": "8c8ee2d76e65b143509eb4332ebab282d738b096dec9d873ffae69d0c54bfc85",
+      "sqlSha256": "8c8ee2d76e65b143509eb4332ebab282d738b096dec9d873ffae69d0c54bfc85",
+      "match": true
+    },
+    {
+      "objectType": "TsukaShisan",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KyokuchiPool",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KawasePair",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "RateGen",
+      "columns": 9,
+      "moduleCount": 11,
+      "sqlCount": 11,
+      "moduleSha256": "8f9e721f849296a8f1ff93fe17b3296e57d400b06d6042616d7cd43863192178",
+      "sqlSha256": "8f9e721f849296a8f1ff93fe17b3296e57d400b06d6042616d7cd43863192178",
+      "match": true
+    },
+    {
+      "objectType": "RateKansoku",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ChukanRate",
+      "columns": 9,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KawaseKeiro",
+      "columns": 14,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "SeisaiKankeiHantei",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "DevnetOperator",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "OperatorShugo",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "OperatorHendoTeian",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "QuorumShonin",
+      "columns": 5,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Henkin",
+      "columns": 10,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "Funsou",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "HoritsuKakunin",
+      "columns": 7,
+      "moduleCount": 8,
+      "sqlCount": 8,
+      "moduleSha256": "f3cc58bf0e21580fb443a11e998372acb580e9296d0169eee11c775d27a02fcd",
+      "sqlSha256": "f3cc58bf0e21580fb443a11e998372acb580e9296d0169eee11c775d27a02fcd",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "434f52565b4b7623a6a875bef35c47811eda1646f1c21f785a3cb7c12a0a1262",
+      "sqlSha256": "434f52565b4b7623a6a875bef35c47811eda1646f1c21f785a3cb7c12a0a1262",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 16,
+      "sqlCount": 16,
+      "moduleSha256": "0dd97730342a24f769784874daef456cd70537f2a090bddd4f6995b2c43132f5",
+      "sqlSha256": "0dd97730342a24f769784874daef456cd70537f2a090bddd4f6995b2c43132f5",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 126,
+      "sqlCount": 126,
+      "moduleSha256": "f3ae435718adb411596789ccf3b11c266c4b7b4821bfb1aa4e3f285a6e0d13fb",
+      "sqlSha256": "f3ae435718adb411596789ccf3b11c266c4b7b4821bfb1aa4e3f285a6e0d13fb",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 11,
+      "sqlCount": 11,
+      "moduleSha256": "6cf8d8d4c3b80329545e8a5c6e313d5e96f908601b2a55c11d49a412052fd287",
+      "sqlSha256": "6cf8d8d4c3b80329545e8a5c6e313d5e96f908601b2a55c11d49a412052fd287",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKansoku",
+      "columns": 11,
+      "moduleCount": 2,
+      "sqlCount": 2,
+      "moduleSha256": "7923c3173b7d9c0d775eec03c0cd334227012223b45cd4fb24d1b823d7c46bde",
+      "sqlSha256": "7923c3173b7d9c0d775eec03c0cd334227012223b45cd4fb24d1b823d7c46bde",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 16,
+      "expectedRows": 16,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "ChukanRate",
+          "instances": 0
+        },
+        {
+          "apiName": "DevnetOperator",
+          "instances": 0
+        },
+        {
+          "apiName": "Funsou",
+          "instances": 0
+        },
+        {
+          "apiName": "Henkin",
+          "instances": 0
+        },
+        {
+          "apiName": "HoritsuKakunin",
+          "instances": 8
+        },
+        {
+          "apiName": "KawaseKeiro",
+          "instances": 0
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 11,
+      "expectedRows": 11,
+      "match": true,
+      "sample": [
+        {
+          "relationId": ":tk/henkin-funsou",
+          "fromClass": ":tk/Henkin",
+          "toClass": ":tk/Funsou",
+          "foreignKeyColumn": "funsouId"
+        },
+        {
+          "relationId": ":tk/kansoku-rate-gen",
+          "fromClass": ":tk/RateKansoku",
+          "toClass": ":tk/RateGen",
+          "foreignKeyColumn": "rateGenId"
+        },
+        {
+          "relationId": ":tk/keiro-chukan-rate",
+          "fromClass": ":tk/KawaseKeiro",
+          "toClass": ":tk/ChukanRate",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":tk/keiro-pair",
+          "fromClass": ":tk/KawaseKeiro",
+          "toClass": ":tk/KawasePair",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":tk/pair-moto-pool",
+          "fromClass": ":tk/KawasePair",
+          "toClass": ":tk/KyokuchiPool",
+          "foreignKeyColumn": "motoPoolId"
+        },
+        {
+          "relationId": ":tk/pair-saki-pool",
+          "fromClass": ":tk/KawasePair",
+          "toClass": ":tk/KyokuchiPool",
+          "foreignKeyColumn": "sakiPoolId"
+        }
+      ]
+    },
+    {
+      "name": "join:shisan-tsuka",
+      "sql": "SELECT COUNT(*) AS n FROM TsukaShisan f JOIN Tsuka t ON t.tsukaCode = f.tsukaCode",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:pool-tsuka",
+      "sql": "SELECT COUNT(*) AS n FROM KyokuchiPool f JOIN Tsuka t ON t.tsukaCode = f.tsukaCode",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:pool-operator",
+      "sql": "SELECT COUNT(*) AS n FROM KyokuchiPool f JOIN DevnetOperator t ON t.operatorId = f.operatorId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:pair-moto-pool",
+      "sql": "SELECT COUNT(*) AS n FROM KawasePair f JOIN KyokuchiPool t ON t.poolId = f.motoPoolId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:pair-saki-pool",
+      "sql": "SELECT COUNT(*) AS n FROM KawasePair f JOIN KyokuchiPool t ON t.poolId = f.sakiPoolId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:kansoku-rate-gen",
+      "sql": "SELECT COUNT(*) AS n FROM RateKansoku f JOIN RateGen t ON t.rateGenId = f.rateGenId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:shonin-operator",
+      "sql": "SELECT COUNT(*) AS n FROM QuorumShonin f JOIN DevnetOperator t ON t.operatorId = f.operatorId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:henkin-funsou",
+      "sql": "SELECT COUNT(*) AS n FROM Henkin f JOIN Funsou t ON t.funsouId = f.funsouId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "observed-data-canonical-in-sekai",
+      "sql": "SELECT dataset, sekaiTable, apiName, sekaiCount, moduleInstances, role FROM KotobaKansoku ORDER BY dataset, sekaiTable",
+      "rowCount": 2,
+      "expectedRows": 2,
+      "match": true,
+      "sample": [
+        {
+          "dataset": "tsuka-kawase",
+          "sekaiTable": "ChukanRate",
+          "apiName": "ChukanRate",
+          "sekaiCount": 154,
+          "moduleInstances": 0,
+          "role": "module-class-reference-rows;observed-rows-canonical-in-sekai"
+        },
+        {
+          "dataset": "tsuka-kawase",
+          "sekaiTable": "RateKansoku",
+          "apiName": "RateKansoku",
+          "sekaiCount": 391,
+          "moduleInstances": 0,
+          "role": "module-class-reference-rows;observed-rows-canonical-in-sekai"
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "observedCanonical": {
+    "epoch": "bafyreidyzaqbrwffxqfax6tx6fh75ebtdzqa4fvstukia3htfwt72sill4",
+    "asOf": "2026-12-17",
+    "datasets": [
+      "tsuka-kawase"
+    ],
+    "tables": [
+      {
+        "dataset": "tsuka-kawase",
+        "table": "ChukanRate",
+        "count": 154,
+        "sha256": "62da873560e51f8c2b5e5230341f42e0d1ca314ef53a89886e36b39e7cd71103"
+      },
+      {
+        "dataset": "tsuka-kawase",
+        "table": "RateKansoku",
+        "count": 391,
+        "sha256": "0b8ffb1508f2cdf6ba83b44ed001c85bd6f0c4423e8a6204608d872c5a131a85"
+      }
+    ],
+    "note": "observed rows stay canonical in this sekai epoch; this snapshot holds the module facts and reference rows only and records the relation in KotobaKansoku"
+  },
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true,
+    "sekaiRowsCopied": false
+  }
+}

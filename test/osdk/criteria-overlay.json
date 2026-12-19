@@ -1,0 +1,27 @@
+{
+  "$comment": "Loopback-only submission criteria for the conformance rejection case. The pinned ontologies define no submission criteria (every action-level rule is `true`), so this overlay adds one IR-shaped comparison per ontology. Each entry also names the create action the suite exercises.",
+  "pc-7735hs-shipment": {
+    "plan-kanji-job": [
+      {
+        "condition": { "type": "comparison", "comparison": { "operator": "NOT_EQUALS", "left": { "type": "parameterId", "parameterId": "jobId" }, "right": { "type": "staticValue", "staticValue": { "type": "string", "string": "__yataverse_conformance_reject__" } } } },
+        "failureMessage": "jobId is reserved by the conformance overlay"
+      }
+    ]
+  },
+  "bot-execution": {
+    "acquire-workspace-lease": [
+      {
+        "condition": { "type": "comparison", "comparison": { "operator": "NOT_EQUALS", "left": { "type": "parameterId", "parameterId": "leaseId" }, "right": { "type": "staticValue", "staticValue": { "type": "string", "string": "__yataverse_conformance_reject__" } } } },
+        "failureMessage": "leaseId is reserved by the conformance overlay"
+      }
+    ]
+  },
+  "storage-worktree": {
+    "record-hygiene-run": [
+      {
+        "condition": { "type": "comparison", "comparison": { "operator": "NOT_EQUALS", "left": { "type": "parameterId", "parameterId": "runId" }, "right": { "type": "staticValue", "staticValue": { "type": "string", "string": "__yataverse_conformance_reject__" } } } },
+        "failureMessage": "runId is reserved by the conformance overlay"
+      }
+    ]
+  }
+}

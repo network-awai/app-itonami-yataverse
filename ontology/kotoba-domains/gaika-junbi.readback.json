@@ -1,0 +1,395 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-17T14:52:23.813Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.gaika-junbi",
+  "basisCid": "bafyreidsvzwqoiutaswefsc2oa2t334xzecidhay3wuo4ltjels5svv34y",
+  "receiptCid": "bafyreiekwk6j5oboz3l3x66zzsj6ih2z7mqd5nqzrmayxmzr7vjyx6jkwe",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "9403c02be5a5e0f3aa8f8e597d615a60ebfbb281",
+    "path": "ontology/domains/gaika-junbi.kotoba",
+    "sha256": "6f20b6c9f732817af5e6c4adff3fca61532b5240dcba98344ff67ce378e1751e"
+  },
+  "classes": [
+    {
+      "objectType": "KokkaFugo",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ChiikiJunbiShutai",
+      "columns": 7,
+      "moduleCount": 4,
+      "sqlCount": 4,
+      "moduleSha256": "85d8d42ddcdd943d6862ed40e12619e2c316ba2d8921a9af4288b080593d5094",
+      "sqlSha256": "85d8d42ddcdd943d6862ed40e12619e2c316ba2d8921a9af4288b080593d5094",
+      "match": true
+    },
+    {
+      "objectType": "JunbiShushuGen",
+      "columns": 8,
+      "moduleCount": 8,
+      "sqlCount": 8,
+      "moduleSha256": "255452fa129a088e5fd2589c5a105f6e9b97a13e5be73d0936f33e2c8fded07a",
+      "sqlSha256": "255452fa129a088e5fd2589c5a105f6e9b97a13e5be73d0936f33e2c8fded07a",
+      "match": true
+    },
+    {
+      "objectType": "JunbiKansoku",
+      "columns": 16,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "JunbiKosei",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "JunbiKetsuraku",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KokkaKankei",
+      "columns": 8,
+      "moduleCount": 6,
+      "sqlCount": 6,
+      "moduleSha256": "ad2e712592a11e12799066afb7b1a92f0cf8ed94a8d58a9a2641aee823165e62",
+      "sqlSha256": "ad2e712592a11e12799066afb7b1a92f0cf8ed94a8d58a9a2641aee823165e62",
+      "match": true
+    },
+    {
+      "objectType": "Dekigoto",
+      "columns": 8,
+      "moduleCount": 5,
+      "sqlCount": 5,
+      "moduleSha256": "c75c1a6febca0723f8bced2e986d590234e021a002428720409f0b966d85ea3d",
+      "sqlSha256": "c75c1a6febca0723f8bced2e986d590234e021a002428720409f0b966d85ea3d",
+      "match": true
+    },
+    {
+      "objectType": "Kouryu",
+      "columns": 9,
+      "moduleCount": 5,
+      "sqlCount": 5,
+      "moduleSha256": "9fa1e56bbf93054f1d7227cf8abfc08051b6f4b7f87f919b3bdd1a17e95b19b9",
+      "sqlSha256": "9fa1e56bbf93054f1d7227cf8abfc08051b6f4b7f87f919b3bdd1a17e95b19b9",
+      "match": true
+    },
+    {
+      "objectType": "Tantosha",
+      "columns": 9,
+      "moduleCount": 7,
+      "sqlCount": 7,
+      "moduleSha256": "887bda1a42d9f0ec27f5cc29e2bedd1b2d5c5397389c06d574607a234b93a604",
+      "sqlSha256": "887bda1a42d9f0ec27f5cc29e2bedd1b2d5c5397389c06d574607a234b93a604",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "5af14ab7ebf9c27d0eb2509ba12b4ae31a78adc5659046257295aa203209d11f",
+      "sqlSha256": "5af14ab7ebf9c27d0eb2509ba12b4ae31a78adc5659046257295aa203209d11f",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 10,
+      "sqlCount": 10,
+      "moduleSha256": "0a7304fa8a47ccdbf573b4404f3a80dcb2b6d173da9fe8551f475491ca768fc5",
+      "sqlSha256": "0a7304fa8a47ccdbf573b4404f3a80dcb2b6d173da9fe8551f475491ca768fc5",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 89,
+      "sqlCount": 89,
+      "moduleSha256": "8c4f2e39e057c492d25cc863e7338361f533bbe17b61ace36479bb3bd654106d",
+      "sqlSha256": "8c4f2e39e057c492d25cc863e7338361f533bbe17b61ace36479bb3bd654106d",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 6,
+      "sqlCount": 6,
+      "moduleSha256": "846e08c7400229da2f36b02193932aacb77c464b619d1a3c4e03135b6720faef",
+      "sqlSha256": "846e08c7400229da2f36b02193932aacb77c464b619d1a3c4e03135b6720faef",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKansoku",
+      "columns": 11,
+      "moduleCount": 5,
+      "sqlCount": 5,
+      "moduleSha256": "2b466e5352b677e981e0a200351fac59567d68edd61ff1afdd9bf2f97415c583",
+      "sqlSha256": "2b466e5352b677e981e0a200351fac59567d68edd61ff1afdd9bf2f97415c583",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 10,
+      "expectedRows": 10,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "ChiikiJunbiShutai",
+          "instances": 4
+        },
+        {
+          "apiName": "Dekigoto",
+          "instances": 5
+        },
+        {
+          "apiName": "JunbiKansoku",
+          "instances": 0
+        },
+        {
+          "apiName": "JunbiKetsuraku",
+          "instances": 0
+        },
+        {
+          "apiName": "JunbiKosei",
+          "instances": 0
+        },
+        {
+          "apiName": "JunbiShushuGen",
+          "instances": 8
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 6,
+      "expectedRows": 6,
+      "match": true,
+      "sample": [
+        {
+          "relationId": ":gj/dekigoto-kankei",
+          "fromClass": ":gj/Dekigoto",
+          "toClass": ":gj/KokkaKankei",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":gj/kansoku-shushu-gen",
+          "fromClass": ":gj/JunbiKansoku",
+          "toClass": ":gj/JunbiShushuGen",
+          "foreignKeyColumn": "shushuGenId"
+        },
+        {
+          "relationId": ":gj/ketsuraku-kokka",
+          "fromClass": ":gj/JunbiKetsuraku",
+          "toClass": ":gj/KokkaFugo",
+          "foreignKeyColumn": "kokkaId"
+        },
+        {
+          "relationId": ":gj/kokka-chiiki-shutai",
+          "fromClass": ":gj/KokkaFugo",
+          "toClass": ":gj/ChiikiJunbiShutai",
+          "foreignKeyColumn": "chiikiShutaiId"
+        },
+        {
+          "relationId": ":gj/kosei-shushu-gen",
+          "fromClass": ":gj/JunbiKosei",
+          "toClass": ":gj/JunbiShushuGen",
+          "foreignKeyColumn": "shushuGenId"
+        },
+        {
+          "relationId": ":gj/kouryu-kankei",
+          "fromClass": ":gj/Kouryu",
+          "toClass": ":gj/KokkaKankei",
+          "foreignKeyColumn": "kankeiId"
+        }
+      ]
+    },
+    {
+      "name": "join:kansoku-shushu-gen",
+      "sql": "SELECT COUNT(*) AS n FROM JunbiKansoku f JOIN JunbiShushuGen t ON t.shushuGenId = f.shushuGenId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:kosei-shushu-gen",
+      "sql": "SELECT COUNT(*) AS n FROM JunbiKosei f JOIN JunbiShushuGen t ON t.shushuGenId = f.shushuGenId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:ketsuraku-kokka",
+      "sql": "SELECT COUNT(*) AS n FROM JunbiKetsuraku f JOIN KokkaFugo t ON t.kokkaId = f.kokkaId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:kokka-chiiki-shutai",
+      "sql": "SELECT COUNT(*) AS n FROM KokkaFugo f JOIN ChiikiJunbiShutai t ON t.shutaiId = f.chiikiShutaiId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:kouryu-kankei",
+      "sql": "SELECT COUNT(*) AS n FROM Kouryu f JOIN KokkaKankei t ON t.kankeiId = f.kankeiId",
+      "rowCount": 1,
+      "n": 5,
+      "expectedN": 5,
+      "match": true,
+      "sample": [
+        {
+          "n": 5
+        }
+      ]
+    },
+    {
+      "name": "observed-data-canonical-in-sekai",
+      "sql": "SELECT dataset, sekaiTable, apiName, sekaiCount, moduleInstances, role FROM KotobaKansoku ORDER BY dataset, sekaiTable",
+      "rowCount": 5,
+      "expectedRows": 5,
+      "match": true,
+      "sample": [
+        {
+          "dataset": "gaika-junbi",
+          "sekaiTable": "CoferKosei",
+          "apiName": null,
+          "sekaiCount": 1782,
+          "moduleInstances": null,
+          "role": "observed-rows-canonical-in-sekai"
+        },
+        {
+          "dataset": "gaika-junbi",
+          "sekaiTable": "JunbiGetsuji (cells)",
+          "apiName": null,
+          "sekaiCount": 274703,
+          "moduleInstances": null,
+          "role": "observed-rows-canonical-in-sekai"
+        },
+        {
+          "dataset": "gaika-junbi",
+          "sekaiTable": "JunbiNenji (cells)",
+          "apiName": null,
+          "sekaiCount": 30974,
+          "moduleInstances": null,
+          "role": "observed-rows-canonical-in-sekai"
+        },
+        {
+          "dataset": "gaika-junbi",
+          "sekaiTable": "JunbiSaishin",
+          "apiName": null,
+          "sekaiCount": 199,
+          "moduleInstances": null,
+          "role": "observed-rows-canonical-in-sekai"
+        },
+        {
+          "dataset": "gaika-junbi",
+          "sekaiTable": "SekaiShard",
+          "apiName": null,
+          "sekaiCount": 360,
+          "moduleInstances": null,
+          "role": "observed-rows-canonical-in-sekai"
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "observedCanonical": {
+    "epoch": "bafyreidyzaqbrwffxqfax6tx6fh75ebtdzqa4fvstukia3htfwt72sill4",
+    "asOf": "2026-12-17",
+    "datasets": [
+      "gaika-junbi"
+    ],
+    "tables": [
+      {
+        "dataset": "gaika-junbi",
+        "table": "CoferKosei",
+        "count": 1782,
+        "sha256": "736aeb520f3852dbefe78d501f62fdf52bc0bcefc57db391c604e768a5f0bd17"
+      },
+      {
+        "dataset": "gaika-junbi",
+        "table": "JunbiGetsuji (cells)",
+        "count": 274703,
+        "sha256": "c733406a02a29a0f9a50ac15e7aab3e463f3877dd6acc83b40234a1e08e8f996"
+      },
+      {
+        "dataset": "gaika-junbi",
+        "table": "JunbiNenji (cells)",
+        "count": 30974,
+        "sha256": "72fc5526feb16dbf5db7fea6f21aff9c176c36a83491d0483a6469830ddd033a"
+      },
+      {
+        "dataset": "gaika-junbi",
+        "table": "JunbiSaishin",
+        "count": 199,
+        "sha256": "0c814df68e66b3533248e7f8fd0ddf69b9db270a837ad98d11c8d05887994fbf"
+      },
+      {
+        "dataset": "gaika-junbi",
+        "table": "SekaiShard",
+        "count": 360,
+        "sha256": "b664d6fbd0cf36af78ce5d0e9a8df52255d4a607a98ba912be8de2e93c620273"
+      }
+    ],
+    "note": "observed rows stay canonical in this sekai epoch; this snapshot holds the module facts and reference rows only and records the relation in KotobaKansoku"
+  },
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true,
+    "sekaiRowsCopied": false
+  }
+}

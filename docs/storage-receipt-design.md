@@ -154,7 +154,7 @@ YataverseStorageReceipt(
 
 ## 11. 実装の記録
 
-- **段階 1（[AWAI-3304](https://linear.app/kotobalabs/issue/AWAI-3304)）:** `src/keccak.mjs`、`src/eip712.mjs`、`src/dag-cbor.mjs` の `encodeDagCbor`、`src/receipt.mjs`。依存は足していない。
+- **段階 1（[AWAI-3304](https://linear.app/kotobalabs/issue/AWAI-3304)）:** `src/keccak.mts`、`src/eip712.mts`、`src/dag-cbor.mts` の `encodeDagCbor`、`src/receipt.mts`。依存は足していない。
 - **JSON の整数:** `kind`・`size`・`state`・`storeClass`・`acceptedAt`・`retentionUntil`・`keyEpoch` は JSON の number にする（hex にしない）。P0 の値はすべて 2^53 未満で、超える値は拒否する。bytes の field だけを 0x 付きの hex にする。
 - **署名鍵の secret:** `RECEIPT_SIGNING_KEY` は PKCS#8 ではなく Ed25519 の private JWK（`kty`・`crv`・`d`・`x`）にした。WebCrypto が private key から公開鍵を導けないため、`x` を併せて持ち、読み込み時に署名と検証を 1 回して `x` が `d` に対応することを確かめる。
 - **oracle の照合（2026-11-18、一回限り、手元のみ）:** viem 2.21.0（npm、`.agent-output/oracle/` に入れ、repo には入れない）の `hashTypedData`・`hashDomain`・`keccak256` を、`test/fixtures/receipt-vector.json` に対して Node v26.0.0 で実行した。
@@ -164,14 +164,22 @@ YataverseStorageReceipt(
   - keccak256（`a` を 200 個、2 block）: `0x96ea54061def936c4be90b518992fdc6f12f535068a256229aca54267b4d084d`
 
   いずれも本実装の値と一致した。これは参照実装と同じ値になるという証拠で、本実装が正しいことの証明ではない。test はこの値を固定値として持ち、oracle を CI や実行経路には入れない。
-- **段階 2・3（[AWAI-3305](https://linear.app/kotobalabs/issue/AWAI-3305)）:** `worker/src/receipts.mjs`。3 種類の書込みで受領証を返し、B2 の `ipld/receipts/by-request/<requestId>` に保存する。
+- **段階 2・3（[AWAI-3305](https://linear.app/kotobalabs/issue/AWAI-3305)）:** `worker/src/receipts.mts`。3 種類の書込みで受領証を返し、B2 の `ipld/receipts/by-request/<requestId>` に保存する。
   - 順序: 検査 → 署名鍵と既存の受領証の確認（衝突なら 409、bytes は保存しない）→ 保存と readback → 署名と受領証の保存。再送でも保存と readback はやり直し、受領証は保存済みのものを返す。
   - 衝突の判定: `kind`・`subject`・`size`・`contentDigest`・`requester` のどれかが違えば 409。
   - 署名鍵が無い、公開されていない、今有効でない場合は書込みを 503 にする（署名のない成功を返さない）。
   - policy の記録は dag-cbor の block として保存するので、`policyRevision` は block の CID の digest と同じになり、過去の版も `/ipfs/<cid>` で読める。WAF の rule は Worker の外の設定なので、policy には宣言として記録する（`EXTERNAL_WRITE_LIMITS`）。
   - 同じ `requestId` の新しい request が同時に 2 本来た場合、両方が新しい受領証を出し得る（内容は同じで `acceptedAt` だけが違う）。Worker は状態を持たないため防げない。内容が同じなので §7 の「矛盾する受領証」には当たらない。
   - 鍵（epoch 1、keyId `0xad062e68…eafc`）は 2026-11-18 に生成し、private JWK は手元に保存せず `wrangler secret put` に直接渡した。
-- **段階 4（[AWAI-3268](https://linear.app/kotobalabs/issue/AWAI-3268)）:** `src/client.mjs` の `putBytes`・`putCar` と、`yataverse verify-receipt`（`src/verify-receipt.mjs`）。
+- **段階 4（[AWAI-3268](https://linear.app/kotobalabs/issue/AWAI-3268)）:** `src/client.mts` の `putBytes`・`putCar` と、`yataverse verify-receipt`（`src/verify-receipt.mts`）。
   - client は書込みごとに乱数の `Yataverse-Request-Id` を送り、応答の受領証を §6 の手順で検証する。手元の値として、`subject`・`contentDigest`・`size`・`requestId` に加えて `requester`（送った bearer token の SHA-256）も照合する。別の request や別の requester の受領証を返す応答は拒否する。
   - 鍵は書込み先の `/.well-known/yataverse-receipt-keys.json` から取る（redirect は追わない）。`--keys <file>` で固定もできる。HTTPS の書込み先から鍵を取る場合、信頼の根は `did:web` と同じく、その host の TLS になる。
   - 受領証が無い応答: `https://yataverse.com` への書込みでは error にする。他の host では許すが、受領証があれば必ず検証する。
+
+## 12. 保持期間と消去（item 864、2026-12-07）
+
+- **保持期間:** 受領証の記録（`ipld/receipts/by-request/<requestId>`）は、**サーバーの発行時刻（`acceptedAt`、UTC）から 180 日**で消す。Kanji が確定した（#844/e13817、設計承認済み・**未適用**）。適用は B2 の lifecycle rule（prefix `ipld/receipts/by-request/`、180 日で非表示、翌日に削除）を推奨する。設定は owner が行う。
+- **§7 と §10 の決定 4 への影響:** 同じ `requestId` の再送に同じ受領証を返すのは、記録が残る 180 日の間だけである。それより後の再送は新しい受領証を受け取る。
+- **例外:** (a) 請求・紛争・保全要請・不正調査に紐づく受領証は `ipld/receipts-hold/<caseId>/` にコピーし、案件の終了から 30 日後まで残す（B2 の lifecycle は個別のファイルを除外できないため）。(b) 正当な請求（APPI 35 条）があれば、1 人の requester の受領証を人手で消す。(c) 支払いつき書込みは、時刻・金額・tx hash・`requestId` を別の会計記録に書く（requester は入れない）。
+- **Object Lock:** 受領証と個人データは `operator-archive` の compliance Object Lock の対象にしない。lock は発行者本人が lease を要求した block だけにかける（[保持の設計](retention-design.md) §17）。
+- 手順、鍵の要件、記録の残し方、owner の確認事項は [受領証の保持期間と消去の手順](receipt-retention-erasure.md) にある。

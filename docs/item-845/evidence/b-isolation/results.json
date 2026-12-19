@@ -1,0 +1,118 @@
+{
+  "date": "2026-12-07T07:16:03.248Z",
+  "port": 47845,
+  "cids": [
+    "bafkreia2synthaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "bafkreib2synthbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  ],
+  "browser": "158.0.8127.108",
+  "sameSiteCookieSend": [
+    {
+      "cid": "bafkreia2synthaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "cookie": null,
+      "secFetchSite": "cross-site",
+      "origin": "http://bafkreib2synthbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.localhost:47845"
+    },
+    {
+      "cid": "bafkreia2synthaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "cookie": null,
+      "secFetchSite": "cross-site",
+      "origin": null
+    }
+  ],
+  "sameSiteRisk": false,
+  "iframe": {
+    "iframeState": "embedded",
+    "inFrame": {
+      "ls": "from-A",
+      "cookie": "",
+      "dbs": [
+        "cid-db"
+      ]
+    }
+  },
+  "framedAStorageShared": true,
+  "checks": [
+    {
+      "name": "A: relative link resolves inside A's origin",
+      "pass": true,
+      "detail": "http://bafkreia2synthaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.localhost:47845/sub/page.html"
+    },
+    {
+      "name": "A: relative subresource resolves inside A's origin and is A's bytes",
+      "pass": true,
+      "detail": {
+        "img": "http://bafkreia2synthaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.localhost:47845/img/dot.svg",
+        "subHasOwnCid": true
+      }
+    },
+    {
+      "name": "A: Domain=localhost cookie is refused (only the host-only cookie is set)",
+      "pass": true,
+      "detail": "a_hostonly=1"
+    },
+    {
+      "name": "A: Service Worker scope is A's origin root",
+      "pass": true,
+      "detail": "http://bafkreia2synthaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.localhost:47845/"
+    },
+    {
+      "name": "A: A's Service Worker controls A",
+      "pass": true,
+      "detail": "bafkreia2synthaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "B cannot read A's cookies",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "B cannot read A's localStorage",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "B cannot read A's sessionStorage",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "B cannot see A's IndexedDB",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "B cannot see A's Cache Storage",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "B cannot see A's Service Worker registration",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "A's Service Worker does not intercept B",
+      "pass": true,
+      "detail": "not found"
+    },
+    {
+      "name": "B cannot read A's response cross-origin (CORS)",
+      "pass": true,
+      "detail": "blocked: Failed to fetch"
+    },
+    {
+      "name": "A framed in B cannot reach B's state (it only ever sees A-scoped state)",
+      "pass": true,
+      "detail": {
+        "ls": "from-A",
+        "cookie": "",
+        "dbs": [
+          "cid-db"
+        ]
+      }
+    }
+  ],
+  "passed": 14,
+  "failed": 0
+}
