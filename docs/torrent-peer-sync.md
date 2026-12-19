@@ -19,6 +19,7 @@ Plaintext never leaves the peer host. The 32-byte peer key is loaded from macOS 
 | --- | --- | --- |
 | Pin service | `worker/src/index.mts` on yataverse.com | Verified block storage in B2, receipts, `GET /ipfs/<cid>`, `PUT /ipfs/<cid>`, `POST /ipfs/` |
 | Torrent peer | `src/torrent-peer-sync.mts` on an owned always-on host | Tracker discovery, peer wire protocol, piece verification, local sealing |
+| Container peer (deployed) | `container/` on yataverse-torrent-peer.04-feasts-minded.workers.dev | Webseed Range fetch, piece verification, wrapped sealing to the Mac public key |
 | LAN CAS peer | `src/lan-node.mts` on fleet nodes | Ciphertext replication with quota checks and signed provider receipts |
 | Owner Mac | key holder and reader | Holds the only plaintext key, reads sealed blocks back, decrypts locally |
 
@@ -70,6 +71,10 @@ gad (peer host)                          Mac (owner)
 ```
 
 On `gad`, place the peer key in an owner-only file or environment variable (`YATAVERSE_TORRENT_PEER_KEY_HEX`), place the B2 gateway key at `~/.config/yataverse/gateway-key.json` (mode 0600), and run the same CLI there. The Mac then only needs `read` with the key in its keychain. B2 and yataverse.com will still see the peer host's IP for writes and reads, which is the intended separation. For torrents with a `url-list`, the webseed path also avoids swarm peer connections entirely; only the webseed server sees the fetching host's IP.
+
+
+
+Deployed 2026-12-19: the Container peer is live at `https://yataverse-torrent-peer.04-feasts-minded.workers.dev` in the cloud-kotoba account. A real Internet Archive torrent sync pinned to B2 (manifest CID `bafyreihqly2e32iyqkx63e3yofxe7pyvriyqiy23pvwu72vvlzu6bp2bpm`) and decrypted back on the Mac with a matching SHA-256. Local builds use `gad` Docker via `WRANGLER_DOCKER_BIN` because this Mac has no running Docker daemon.
 
 ## Cloudflare Container mode (webseed only)
 

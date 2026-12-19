@@ -143,6 +143,7 @@ export function wellKnown(pathname, env, limits, json) {
       role: 'pin service for ciphertext manifest roots',
       torrentProtocolOnWorker: false,
       peer: 'resident yataverse torrent peer (src/torrent-peer-sync.mts)',
+      containerPeer: 'Cloudflare Container webseed peer (container/, deployed at yataverse-torrent-peer.04-feasts-minded.workers.dev)',
       storage: {
         blocks: 'PUT /ipfs/<cid> (dag-cbor encrypted chunk and manifest blocks)',
         car: 'POST /ipfs/',

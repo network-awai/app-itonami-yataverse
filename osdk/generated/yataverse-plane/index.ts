@@ -7,6 +7,7 @@ export {
   torokuKensakuBun,
   torokuKirokuDanmen,
   torokuTenchiSakuinBunkatsu,
+  torokuTorrentPeerSync,
 } from './ontology/actions.js';
 export * as $Actions from './ontology/actions.js';
 export {} from './ontology/agents.js';
@@ -22,6 +23,7 @@ export {
   KirokuDanmen,
   KirokuShomei,
   TenchiSakuinBunkatsu,
+  TorrentPeerSync,
 } from './ontology/objects.js';
 export * as $Objects from './ontology/objects.js';
 export {} from './ontology/queries.js';
