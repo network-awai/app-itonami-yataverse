@@ -56,6 +56,18 @@ async function main(): Promise<void> {
   const apex = resolve(arg('--apex') ?? join(ROOT, '../network-awai-apex'));
   const mode = arg('--mode') ?? 'validate-only';
   const input = loadStandardVocabulary(apex, process.env.STANDARD_VOCAB_ITONAMI_ROOT);
+  if (flag('--refresh-receipt')) {
+    const existing = JSON.parse(readFileSync(RECEIPT_PATH, 'utf8')) as {
+      snapshots: Record<string, { basisCid: string; facts: number; rowCount: number }>;
+      live: Array<{ name: string; basisCid: string; query: string; status: number; rowCount: number; scalarCount: number | null; rows?: Record<string, unknown>[] }>;
+      codebookCounts: Record<string, number>; reportCount: number; standardReportCount: number; observedAt: string;
+    };
+    const receipt = standardVocabularyReceipt(input, existing.snapshots, existing.live, existing.codebookCounts, existing.reportCount, existing.standardReportCount, existing.observedAt);
+    writeFileSync(RECEIPT_PATH, `${JSON.stringify(receipt, null, 2)}\n`, 'utf8');
+    console.log(JSON.stringify({ ok: receipt.ok, refreshed: RECEIPT_PATH, rows: receipt.rows }, null, 2));
+    if (!receipt.ok) process.exitCode = 1;
+    return;
+  }
   const snapshots = buildStandardVocabularySnapshots(input);
   const store = new SekaiStore();
   for (const [name, s] of Object.entries(snapshots)) store.putCar(s.basisCid, s.carBytes);
