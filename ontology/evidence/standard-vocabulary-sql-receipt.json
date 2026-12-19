@@ -3,12 +3,12 @@
   "schemaVersion": "awai-standard-vocabulary-sql-receipt/v1",
   "scope": "codex:standard-vocab-100",
   "botItem": 1353,
-  "observedAt": "2026-12-19T17:28:55.333Z",
-  "sourceSha256": "b06aaa1d0b5092d69964259422d9fc20cf3172947e743a24f7e06c1ef9b3578c",
-  "codebookSourceSha256": "ef4a78386b635616ec8787fc2876918e3079ca039a90ecfc4cc2fb9e575a2c1a",
+  "observedAt": "2026-12-19T18:55:28.966Z",
+  "sourceSha256": "e23cef4239103efcd25e2a3f097994e7174adea733eb59b1314495d6e216b5e5",
+  "codebookSourceSha256": "341e75291d88b51d074c84273fec5d1214e674410a342b22fb5fc75a7e86f7fd",
   "snapshots": {
     "standard-families-00": {
-      "basisCid": "bafyreih32oqwouxinyjuihoq7qzo5rujp2tyui4yszkoor45l536aplokq",
+      "basisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
       "facts": 46,
       "rowCount": 46
     },
@@ -23,657 +23,657 @@
       "rowCount": 246
     },
     "standard-codebooks-00": {
-      "basisCid": "bafyreiewuxi64aqvnndzlbuajoeebihe7d5ozeqz52ovct76bdocd7zkuq",
+      "basisCid": "bafyreid4rdiefg3kggkmcsvyw6acodqnma55gpcizzyzwwfxxozazwvyva",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-01": {
-      "basisCid": "bafyreifcl7jdsvkworcc6w2y737jwpb3ojo2anprqwi5tzcrl5qxmkyige",
+      "basisCid": "bafyreicnprusps35vfp6spfodmcmbftnv6wvks3fnq53q427s4gl4t3rpa",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-02": {
-      "basisCid": "bafyreicbww5ad6qbzynjkd5xn4rcw72saobwppaw7rbb6qta6qeongobva",
+      "basisCid": "bafyreifwezgs7m2dwcbajd6uxmwbgtk57v2igzi4p3lfyku4essxzqgxpu",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-03": {
-      "basisCid": "bafyreiexnverat3ozybs25l3tdzjif7mxhzhxftwrnhxp67a2oxdsdtaeu",
+      "basisCid": "bafyreigcnkniisee6b2ffa2e5zls4yoyjhtseq5qtxs4uej4qvwpma32na",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-04": {
-      "basisCid": "bafyreifv4oczzttjvvacsfdjudaakkq5gcll5dy3niyig5iiztxbpu5t4u",
+      "basisCid": "bafyreig6k65olkkwytnjlvfq4ef5foryigkl2ykip3bxias3dytht2t3bm",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-05": {
-      "basisCid": "bafyreidhcbyhk7abmuda37nrqkfbrdpzgy445iwyxaywynzwwj7cvxjmhy",
+      "basisCid": "bafyreiacncnuntiybli7xvw73wp73jux4vvmkljwpx4awt3qq32mjr2ofm",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-06": {
-      "basisCid": "bafyreifptbi6wjh3uzdzljof64i3g4mmp4id2b5xgzsw4klwbfcmy7d2e4",
+      "basisCid": "bafyreiamg6j3bqioh6q77serqcb5cxn6pvunlujalrg4s6urur2ibaddr4",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-07": {
-      "basisCid": "bafyreihd6ltxgit5t4i2fz4yip632x5hxehv6pohtcvjinx64tmx32v6sa",
+      "basisCid": "bafyreie6jmlky72ouqdpf73d2fyh76vkzi5whfp7okfluzsiqxa6ghx3ua",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-08": {
-      "basisCid": "bafyreihsjd4toeqnzhpiyem7h2vsr5f5dc4edkn3y3empgk7appyzpylw4",
+      "basisCid": "bafyreicbflyci4wth77ui55zr25y7gnytzotga5slpbkrmp6jhuqftnlyu",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-09": {
-      "basisCid": "bafyreihseq7mlh2z4bkkjqsc2mudjdglh5nwyqgx5hapiza7cc3d23744a",
+      "basisCid": "bafyreidnkvwmzj4fjv2ckdbkerz4v2gi36gq3rms2rgrfh6xvsooolmsti",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-10": {
-      "basisCid": "bafyreics2hx3guqcl4hog4aci35dyq7mukdegynyuo2pizzsinltmuugz4",
+      "basisCid": "bafyreift5ep66cbufqb5mn5vi44dzgfjqt4ancrkd7fpxjb4bzgfpon36e",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-11": {
-      "basisCid": "bafyreigfle25bo7szgis5a35oqav2lx457dg4vdnrqxafc22lnyir2hrvu",
+      "basisCid": "bafyreicbkcdsxerfejykbalkd35r4bxdgsjjfvmrmczysu473fjbluxb2u",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-12": {
-      "basisCid": "bafyreie2hu7sdevg5vhxr2bh5lnpy7fa57wf6mvdcog6pmv6ch3xqs67gy",
+      "basisCid": "bafyreibym2f4t3rsqdetaz5rnguaz4bumqvwvydshvpfg5l6ufnsdyabwe",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-13": {
-      "basisCid": "bafyreibnekb2yqyco55ozhms5q35pwqtpvhd7cg5hlykd7gber4woyiite",
+      "basisCid": "bafyreighledwex7e4enoh2lawrygrv72ntnribckssbidgpkeabhz77a7u",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-14": {
-      "basisCid": "bafyreih6mk5fm3g272aqniivgzs7tjtmizlowg626l2cm4vqh2sljys5cu",
+      "basisCid": "bafyreih4ye52h3wr2y7plxlsslogcmejb5keylvwffh7dvcusref5dzxne",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-15": {
-      "basisCid": "bafyreibqyu65xb3rvfgbonirqbq2pkjn53555kvuhq4ckcdubjml7o56jy",
+      "basisCid": "bafyreic45zod24a7uoozvgsrfkhcxsuwwut7yjbb6gdtsdn76i66yhmahe",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-16": {
-      "basisCid": "bafyreiaite57c7wqvdtwztjnsbltandclctlhew35splhglty5vbywbrfa",
+      "basisCid": "bafyreid7o6pwqne36t4k4dfi46lqtfjbfzsh4rxorgcv2u2qkp3je6aev4",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-17": {
-      "basisCid": "bafyreiakvsn3yf7kl2cxzsxmptet7nzatrfycirloj7xlq3gzcvubfhydi",
+      "basisCid": "bafyreidwbydip4pe2f2ekysbhwacgk25l55k45qjrptrvfq2ljze335fqu",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-18": {
-      "basisCid": "bafyreifl7j36enbjioq2ym5tb5sn3hmw3km6elxi53uraxumuhtbiecqeu",
+      "basisCid": "bafyreib3aqen6flvuxydzcxkshjz36jaqeyed6pgzhrkkpshqlckfqubo4",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-19": {
-      "basisCid": "bafyreibayuytos5v6rotdmjzqgjqbcxb3mj3463bji5ifna7rdinrw4oxa",
+      "basisCid": "bafyreifwrlcpato6cmlzvdrcyns65jb7la33mxuqymumyhivr3mggc7umq",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-20": {
-      "basisCid": "bafyreihlb2mv6mcgix5fnwpmvhzrtmlbudpvfdlb4bwskf6jsbnyfmmozi",
+      "basisCid": "bafyreidgbt5zesvtbh3z4nb7g2fbresqalycajoa2m2oeia37y6czwup3u",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-21": {
-      "basisCid": "bafyreih4egjm5sm66lbwzminyqru2l3nh6dcxa6k5ux73ezadnys32tn24",
+      "basisCid": "bafyreigpfuicnezr6kwkztxqqkh5cgg56jmtxgpn6lgqfrbsp2axkd277m",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-22": {
-      "basisCid": "bafyreiba6bxw4hj2uf23lhegsmhlgaskm6bpndbt3sai3zazth5tnphdga",
+      "basisCid": "bafyreiaufjh5ezerlc7ydykmaust3enhm5iurcggb3kefvk2wghhgov6ry",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-23": {
-      "basisCid": "bafyreifoc7dc5lc7ufidj6lr2uzdl7uay6qzi3rousswrfbepjweegxc2q",
+      "basisCid": "bafyreif4dw7naqu2olk6dafp5pz7led4bmlhw6k3myikqbuu54jjarroa4",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-24": {
-      "basisCid": "bafyreidvm33qm4mjdwv4bc5cmdsdm2fyydnnvtisekwba7utuygr726oaa",
+      "basisCid": "bafyreibmu2j7c5xrezp4v5onc2n2ez3nimry5y6y6qppjlx3o6xklg5jay",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-25": {
-      "basisCid": "bafyreig5kyyj7eutxynom6yolctbsul2nnt3qz5v4lpb4j2bogpycd7uly",
+      "basisCid": "bafyreig32qmnf3sor7dwyrqrqn4jo4anbm7iisyr2svt5gnccah56uzata",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-26": {
-      "basisCid": "bafyreiahfnvsaj7q2lvkautkeej5hgtpoamhdfvxfxrfcg5f3kzevkbkii",
+      "basisCid": "bafyreiey6xp7q4dvrrrgzgovlptwzvxw3mk4rdtryzme7j46m5ndowzvsy",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-27": {
-      "basisCid": "bafyreie2jwl5zyhwodr5hsnzk4z4ola6u4zahsxxnjblfvj7plgwmhvqqy",
+      "basisCid": "bafyreif2j7ziir63elsfub6n5mytopyj2qb3fhj2ze5jjgckkulhjdwfjq",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-28": {
-      "basisCid": "bafyreidf3a2ljqmcz2pvrjnetocnwoopreosfqpdowfnqjsakax7pencky",
+      "basisCid": "bafyreibmcuhia6yx4vg7e7l6dow4zsd6wlja572h4zf47uutl2yqqebau4",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-29": {
-      "basisCid": "bafyreibgwlhcwp2kkgessdlpqg4g45lxfuoopo2t6pf6lyqf3en5r5tmsa",
+      "basisCid": "bafyreihjcwar764kpyx2557aldi6kv5ln6fa4qdscj7ly7cqhxblkjg5pm",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-30": {
-      "basisCid": "bafyreielwifuzzd5vl7zxke4lnzymf4lqlxkoeuifzfdmxkv3eb5bwib5a",
+      "basisCid": "bafyreih6lgpy36s7xogdax7jqys2i6u5tre7phxhnrf7caurmsxk6qas5a",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-31": {
-      "basisCid": "bafyreifdwih476g6mpmtcc6oy6tfzbowmsimshshxulkf5edbaedg2khta",
+      "basisCid": "bafyreifqph67ugievtqbnfj5sipm7u23b6pvyjwxudnq5seycjjuv6bq64",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-32": {
-      "basisCid": "bafyreickbcw7oyzjvpwrlsmtbznywse7jpyfxmxi3ijibqvduld4sqqb2u",
+      "basisCid": "bafyreiag6zarhp67ze7qdham3cy3rxajcbfsfwxzidgy62zhqrkddacxmm",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-33": {
-      "basisCid": "bafyreibgdys3diwivbu64bbfk3wf73ypue4nfst3ec74vbinwke7fgd5ue",
+      "basisCid": "bafyreif4zgnunccaa732kypwtkajum3clztq7mq6kf6cgx37izfuwah3jm",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-34": {
-      "basisCid": "bafyreiazh5fgr3nh4fewyj5depldn6cmnx3vtsiqrm6btwaazfd5khn7yu",
+      "basisCid": "bafyreiby5swle6mnj5p5wyfoscg4zczktyyvkjdblmy636ttqhf6exjhha",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-35": {
-      "basisCid": "bafyreifotv6nd43zma3hhayhv6iqufduixeubl4aswanywogqsstjmb7le",
+      "basisCid": "bafyreihcw54ls47k3mxvgxiqrckdxeennidd5t3sc5pdwrs2coolg25pay",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-36": {
-      "basisCid": "bafyreidyeyoxit6ifv4lpvzkr36ughfm74qeuh37jls6chop2atsmw6esq",
+      "basisCid": "bafyreifch3wez6xkafe2s2gsif2j5jnffrgmvmucdim6xpptyjdhvvq6jy",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-37": {
-      "basisCid": "bafyreief4subcgckme3t2orim7e4ins6xthwao4dkhvranbjqmxsiooo34",
+      "basisCid": "bafyreicq4e4rdtahigynovoqsbgzig44u52plussqihxoqtqw6cnuaznte",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-38": {
-      "basisCid": "bafyreigllw73u6i6yydvdg4se2lacjnfk3xsk5n5ocjymyxfcqijn27vy4",
+      "basisCid": "bafyreign5f5fbo2bmpwppxpug2htghdh2idhbyok3wzhqlndr7ry4j4v3q",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-39": {
-      "basisCid": "bafyreihhkm552o5mhqqccs2r5l6nfn7dtij3ik2nnkiquqfk5e6yrkyofe",
+      "basisCid": "bafyreico2cstwik6ti6cxt3tvw4kpvtijm56ddylk6mcfugt35tia4xxmm",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-40": {
-      "basisCid": "bafyreidkjj4dsqwg2v23uk63un57lhc4vkgslhy7do53nqsrah4dw4y6vm",
+      "basisCid": "bafyreihtucouuwcmxb5tkos6h7xo7mvjcj5iifibzpjhy7j5jo42fflbae",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-41": {
-      "basisCid": "bafyreibtieidaujetb5jrhlo5xu3a3d57gtvng5bmknaq75napihuqrpty",
+      "basisCid": "bafyreicdj3p23kj42bzxs52dsluguxcxjawtv2epajppdputzmudxijsau",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-42": {
-      "basisCid": "bafyreif3obctvzi6n3dmmtmkmsvyi2fe4ostmqcbcqek43uybggtdafoeu",
+      "basisCid": "bafyreifgdmekaeadrwtoqbs32fkr67i7qahufuulyftifbitrfwk2owrdi",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-43": {
-      "basisCid": "bafyreibt6c3igmrrll666gnlznv6pbng57mt55kxpuo6o347xbpg5mapva",
+      "basisCid": "bafyreiemimcblyo6xicccbxoptcpanaolcwssitjic42ahrnw7cddbpzyu",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-44": {
-      "basisCid": "bafyreigsbkj53h62rvhfyii7hqxxm5e4cc7tm2t6rawiqppqcpi4hi4t3y",
+      "basisCid": "bafyreib4gt7d4dh7ezlatoqjcrvwy5fxvawkhvn5yqjuwzb7scmr3cgpui",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-45": {
-      "basisCid": "bafyreieb37bqsc6xyglohxcxp7fa3y2qrxpmmterevsff7b4g4kfproale",
+      "basisCid": "bafyreiggam7w6pkadfsatr4m23ok2jch6vlq3y4suqbpwjhvmm26ljf6v4",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-46": {
-      "basisCid": "bafyreiddykjtwllc2fpz2shcsqhrjjankbgfyx5gpd2kbouvcn2oebc6wm",
+      "basisCid": "bafyreiex7ek234ulole4gzirv5ylg4bifphgtdll4rjqvzrxw3weizzwnu",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-47": {
-      "basisCid": "bafyreih65c5wv2uyvhf54ozctj5px4cs5i6rrqvi5gsyzwdqflr44pjxwi",
+      "basisCid": "bafyreieepkf6swdvvj52dtvik7jybxrsyd43wygtizo6t5for3hdo2ae6a",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-48": {
-      "basisCid": "bafyreibfx5md5b4qwg4aa52qdbyiacuxwxk6tbls7ycjo7dbfh2w7zxllm",
+      "basisCid": "bafyreibsq2lxgpmoirvlsyivufqnt6al4a5gl42364e4zptd2nffbxkjhy",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-49": {
-      "basisCid": "bafyreic6fw3qnfpzqh7prohohkzmmoe2o4do42vze36oesnnme3sgbkrie",
+      "basisCid": "bafyreih5xd246boyeovodllteqp7bkfa5sks6zfjphzc4r33d6mif2nyvu",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-50": {
-      "basisCid": "bafyreibafyzxu3kigrcdgjovzobuu3ljxpwwsqjqkke6vl527sntowmgli",
+      "basisCid": "bafyreidxh3pdpifupnhhek5ezgho6cpde7x6qkbqh457zomuksd5y27siu",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-51": {
-      "basisCid": "bafyreiajeuzzsiq5i3xoho75aatfhla6fclzbrjyymaza7gw735fulslf4",
+      "basisCid": "bafyreiboqbcdbay2wxhqj4ja53qflfvsxunw64bnjy4ikgi6cxfughdly4",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-52": {
-      "basisCid": "bafyreiax763ksd42ptjvhugfduidfcm67q6sfmnm5x25qopzzrba2figri",
+      "basisCid": "bafyreic5r4zgxcghfwt7bl2tuwyxbyvrmrhwonulzt6hvx747xl7hauo4y",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-53": {
-      "basisCid": "bafyreid63li4su2prwijfyfuua735hgvlwmp3vtjcttilsmn7fr656came",
+      "basisCid": "bafyreichzeumliu6bonqlanlrl5v7w56stexzsufkruyaqznnqqflpfjpm",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-54": {
-      "basisCid": "bafyreidu7qjbhiwhwgfdttsoqbakvtit5hqstmtbdya5aexcp25lu7s4aq",
+      "basisCid": "bafyreicwu3gow44ghyoydplhwqocsxu2ccbgvmmnx5vxt7ewnecnhggiou",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-55": {
-      "basisCid": "bafyreid4uim5zel5tlv6bp5m5au3rp3y3reov7ook4trmebe4bvqm6rhna",
+      "basisCid": "bafyreig5fnzb7ncd2gygthxjbcwwk27f6irte2whqwgqpae3acxeu5y2le",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-56": {
-      "basisCid": "bafyreicgt3l4biiwfmg47mvhgomrumywpactwzbckznz2ugyv6rrpwxg7m",
+      "basisCid": "bafyreid5cksz5qizevxxqi43bptqczhi5ivwp7vuvq6hymjwleu7o6nzee",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-57": {
-      "basisCid": "bafyreidaxmihdqv4nhkf2mkblf6pgqovgzi5ja5popmltzxhgpzsrdafzy",
+      "basisCid": "bafyreigtpy46da4g6dw5kfo34wi5cmp2fdvvymyotrggo4v6b6axaar4oy",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-58": {
-      "basisCid": "bafyreiehv2mthcmidovfugz5rbr26z36v3yp3vkoh6qrlha4mrfdp5vfsu",
+      "basisCid": "bafyreiaiw66kecpbrkdrq33w4fbu7pssjx7hfaifmjtxpoqq2ppnqfbgby",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-59": {
-      "basisCid": "bafyreiexsj72yuapth5uo25fxxqgzghdxr62efx7xbnkjtkangh5hpu6gy",
+      "basisCid": "bafyreiczkqrs5d6n2544bsq3alrt4oeisfzge6olbdb3thfajyuvyol34m",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-60": {
-      "basisCid": "bafyreie5hsg4v5difdx4v7w6qqcuq2abwcxasj4ue3sccnadipfohsjfoy",
+      "basisCid": "bafyreifgswmq4342ozdmfseshowkf4bzx7uno62yprk2fsl3c7k6anwa44",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-61": {
-      "basisCid": "bafyreiduiuqi7fjq3qxa5u375wspm46rj6x5vyxud5vbq3jlsb4catnrsa",
+      "basisCid": "bafyreid3mqsx27zvbsrxm7ttafwjblbmmqidr56txlheuqfm4dcd4uyisq",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-62": {
-      "basisCid": "bafyreicqvcgyhqw75z22634wfhdkkczvi3ugdosya4unm2ca6rzkuza4d4",
+      "basisCid": "bafyreiem4uny6h3o37wwifugzhoj6zk22fzzqghnqs5pnctowfimqp4vz4",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-63": {
-      "basisCid": "bafyreicfpapimdvhtt6x5mp7ru7vgwcmisagh3y54owluzrqq7r7qrt47y",
+      "basisCid": "bafyreif2k2adad7grrjn2vwakfpawhwevgswfgdnk2xzee4fzbsckr3724",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-64": {
-      "basisCid": "bafyreibq2muaftt6t24xf2zyrhjfyivbam2z6salgeu4f4zrwajpbfmsbq",
+      "basisCid": "bafyreiaykvmtu7f33en4e6adcjduqdul7lcbmtm2aavbvpy4gz4y6td2bu",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-65": {
-      "basisCid": "bafyreidgqf4iyg343fjndyi5gudkq62zz4schllozqpop63sxzwwfdyhxu",
+      "basisCid": "bafyreiga2d7hyfuu6ohkafd7itwz7arxy5pjjkmn6gxr5jk5wkw27ijobe",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-66": {
-      "basisCid": "bafyreihfiuqigja4evcxzjdcle22ukz37qi6rfixnoabb2juplu2k4a5qm",
+      "basisCid": "bafyreibih27zwed2ejzk3cop64wbfyliz2zgp2nflfs2hymgbp72nklwdu",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-67": {
-      "basisCid": "bafyreib255u2zmh5w24cwrrb7dah2l47mr7dbxb7kk3ayh33nqpr6t3nwi",
+      "basisCid": "bafyreiffzte5izg5wtj2tvz7woaqye76qznwjbfs46tqtd57zlrnj67nci",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-68": {
-      "basisCid": "bafyreiacp7ubmrrms23stay4u5tisinb7wisanx6zrrnxq7jwplirebqgi",
+      "basisCid": "bafyreigmax6q6ucvsydfyfrzapiaqxcseq7wesdtuth2gfe37jffimw22m",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-69": {
-      "basisCid": "bafyreiefxacq6wtbtop7dblrvqdmygv4t76ezu7wl46qdmkhqne6nbusam",
+      "basisCid": "bafyreibmmx6ioytwv6elcvva4trwn35bgjpqm6xanjn6ezqgvzmds6ihgq",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-70": {
-      "basisCid": "bafyreidarmdtcu6iy26sbg2fnlaymklomajragjbmmsfqjuj7dc6etsmva",
+      "basisCid": "bafyreia3l7hcbc7lxwwyxiewyuvymltqfmp2jv4jqq7xviecc6k6677rra",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-71": {
-      "basisCid": "bafyreifeipydigwjuyeficjwxpvxni5dmhbomvoxcforparkyauootnm24",
+      "basisCid": "bafyreihgx34h6hd5x65mkitbnid4cbsl62rq2iqqyipv2kejsvbpadavra",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-72": {
-      "basisCid": "bafyreifh6dp2x5kd3n75j7ok7kqnloxrjb5uvidzefcbdgql3zng6ajl5m",
+      "basisCid": "bafyreifkvu4raoqack6s5oqc55egh4tbhqktjixyqsjqxwuqn4g3cpgrui",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-73": {
-      "basisCid": "bafyreiexhsnpaltx5p7qe3xks7cbzwpduwairfkntln5nubdyvrslrkuxq",
+      "basisCid": "bafyreifyotnyefjly2d3v3czfejcuf34iogyscemebqplcabfgm2feaimi",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-74": {
-      "basisCid": "bafyreicjbuxnkkx4zmf2r6dir4awokp3ybgr7cg62uv7p7g7te6ghkhnja",
+      "basisCid": "bafyreid4vt6lvaifqlozm3wlmwtmzwq2o7bztdbdrabwomgugrvnz42ogq",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-75": {
-      "basisCid": "bafyreid4duinwlyvx3d6pgoqm3sbumo3rnte7tlgdpefujlmui4nkoebje",
+      "basisCid": "bafyreiduguifklogqtg4hf2muhssxmrkkp5oaqjmk35vuvcaonx6afaoki",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-76": {
-      "basisCid": "bafyreidpl3zbp5mtlbottq6u352jixvneb2bjtyz4nu35msvgusnxnmuai",
+      "basisCid": "bafyreihv7lknibiksna7i3fcq5dfejiaisp4yk7rq3eg6e6dsskavtipdm",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-77": {
-      "basisCid": "bafyreiei2jnxmxgbmqrsbb2pftilphigdjaebuvg7c4uzruocjy3nipha4",
+      "basisCid": "bafyreihivmqvcqvjil2hucs4wgakh26dwfef5qkjfekoyqiew2fxpguhhi",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-78": {
-      "basisCid": "bafyreicyocebalkysjh7lmf4ebcyqwjg6nec5gykeou7ksheoxgdpylzsm",
+      "basisCid": "bafyreiernsdlwbrsg3fa6cbjyzllz7rl4r7gzzd663mx5ayflibxiiloze",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-79": {
-      "basisCid": "bafyreidwnqhauxrpqjnnwnbjob5ndsstrl4sdh6i2igpycmwsziykxetru",
+      "basisCid": "bafyreies7hm7b7oqdgjshmqifnrwr6rlarvyj652bt4yaeh3hi3ynr6qdu",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-80": {
-      "basisCid": "bafyreidyrskxvagyx72ccbgxcufxxibebxd6652ps45goluidxtkfv7rf4",
+      "basisCid": "bafyreibyrh7agsavtvdym2mqfiopvhnxmmv7nuynm2kh6rmvspyjko2q4m",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-81": {
-      "basisCid": "bafyreid7wgrbmvdzykylzqr7rcj5w3u7tjuc6c6ggij26i43o5t6vrybby",
+      "basisCid": "bafyreidxsxsm2xzpdknqsd7dir25adtif2ekle6qmxmrfo2re5aolbkz5q",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-82": {
-      "basisCid": "bafyreiber35sjhdflypsebjyhaa3prqiwtzlk6r6j4zxpffdy25f2lz6da",
+      "basisCid": "bafyreib32swmremp5cr44oi7shqzmu3viufwal33fuwxrk5q2d6ug4yrke",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-83": {
-      "basisCid": "bafyreiaads6iigqg6kqjrfgtlrwpie4nnb6cph3vpe4k5pdmnmdtqyhul4",
+      "basisCid": "bafyreidzm2wdrvu7ryatikhurpa4l3zjgcd5ytkd3gg7ucolmkpq2aa4mq",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-84": {
-      "basisCid": "bafyreif3fj3idzucbynsy4owr3p3tptnzlpp2q7pdpqu5fyeunxrjon5om",
+      "basisCid": "bafyreiejm3za6b4x3xonsku3we5ocoqsbih5ffjunti5xw6gy43x2oca3i",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-85": {
-      "basisCid": "bafyreifbxd3rtg7keq5c2mfztwjod7axnvk47lepiz2fvvlf456tf4kzwq",
+      "basisCid": "bafyreie4kdytgkd5odypdoxb3xjzifvvhrrqu77vgjegfwk55gfsvavxge",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-86": {
-      "basisCid": "bafyreihhukf3wenbau7r7ovjzpkw4e5lo562mp6a3q7rha5qgwesvjez6a",
+      "basisCid": "bafyreigipftcnvn5kvhq7uu6rebiitaipmfyn57htqatc67l35gyl34vea",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-87": {
-      "basisCid": "bafyreignwvtdtjhi7so4rmyyqlig4em2opmb5apsshzt6hurm2c5loyvya",
+      "basisCid": "bafyreifgihweewk6dyjlmalw3343asslep32e3et2gbjwj4gm7dfbonip4",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-88": {
-      "basisCid": "bafyreidjloktpjaghhei3jchpxsriry7tl5oar2w7ofiyewsy6jiterpge",
+      "basisCid": "bafyreig65vxdoyive253jfgwwxo5u7uw4eparpparlmx23zngd7erqktla",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-89": {
-      "basisCid": "bafyreibrelthtdvr4oycehmiutk6ga6vc4zxrjslgrfnz4dq57qwar4d6q",
+      "basisCid": "bafyreicij4je3qtqd6ggzxvxozep4hih6q22oqk3nrkiisrcyjoz53pmca",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-90": {
-      "basisCid": "bafyreifilonjxkiz2inofzrqzx4l5rkfe7fh25ztx5lrkmilfaqn42f62a",
+      "basisCid": "bafyreig7vehmvrh376yanugd2vvkrikf2edfrhx5pbyu27dlhcav6k7use",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-91": {
-      "basisCid": "bafyreieheof37ozzagrklqr6f4bsaqe6bua3njm7ao4p4twiwyf737vtgy",
+      "basisCid": "bafyreif3u7i572vysx5577xcfarj5a5pvnljiydvs6f25w6gkowolxpx2u",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-92": {
-      "basisCid": "bafyreihaucmg52iklwvewxcqbguswjqxqnbezsc33p3ebg2xcx54vwzcz4",
+      "basisCid": "bafyreiftstd5erwrfuly26twqakqxo7djy66toxjlj36ov5ds7p654de6i",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-93": {
-      "basisCid": "bafyreieqe7xg6lydox4fafwcv67vu5lhkjhli6qh5ebehkwjk67dzc2mju",
+      "basisCid": "bafyreias43unb2frf6aqrt6yqt2uzsn2bfz466t5tggk4ar2gnif2w7qoy",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-94": {
-      "basisCid": "bafyreie7wppdlqowgyoxmatq3oajij4shfzk3ax5zepot4qvmsddycvvgi",
+      "basisCid": "bafyreibkualh5anwwyi34zesikifolnc7uszytbakogfherjpwp3wdkr24",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-95": {
-      "basisCid": "bafyreiabd6ilsbdb6o5zo2vsmhb542vtrdiygiyfhzgu3uyukqclxguvc4",
+      "basisCid": "bafyreid2d5gj36nqcdicyp5xgu5gv2tbym2g4yyfblxmdcpuduucz7w4e4",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-96": {
-      "basisCid": "bafyreiddujgswowkky3fa7k5fzd7rabozmkvol2ai4tojvbrikahhk6oha",
+      "basisCid": "bafyreig3a4zelrrqo2efhbro2zlplvl6jfpdtgriv7l6unk6ymfd3a5cxi",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-97": {
-      "basisCid": "bafyreihhnibxo6tyvtpwa5pll2a5cy7pgbvgkje4ihupyt52qynerquzni",
+      "basisCid": "bafyreieqaawefd3vq3gfeqe76tjxw7jfp462fqkty2pbp42xohtx3j4zve",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-98": {
-      "basisCid": "bafyreicfkor2ckt564tsgwrycmlyinln4xs5dlq5goaqfdk2cofygotooa",
+      "basisCid": "bafyreicfovu2ldjoeqkkwf3y7qy7yhnqwt6y6zygt5a6wwbzz364a2xpxm",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-99": {
-      "basisCid": "bafyreiglwkamrdvshw67xipygvuxwbilifkunnktspbn7v2bofwqdif2gm",
+      "basisCid": "bafyreicpwcihd33oclawl7de5d6mlt2es7beygidaszm3zf2naycvdezxi",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-100": {
-      "basisCid": "bafyreia4xt4rysnvl7t7qs4hqbrmiynerwcauxref4j2muwdxgvda3qa5q",
+      "basisCid": "bafyreicoulmavf4yjxvizxir2mhe4tnip2llbshuwmbcaydviuokzp7hzi",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-101": {
-      "basisCid": "bafyreieg5ojsap6yhtfmd65tlfwveu52nmqbs2qguprjtd477bq4piwgqy",
+      "basisCid": "bafyreif6sygwblawxyblfptoork2lxp7y6ezoxln3xro47ojxnfkp2msxa",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-102": {
-      "basisCid": "bafyreifeabbu5d7fs3ewhsrb4qtzk6edn5snimzcuckdn4gj6blesvcgvm",
+      "basisCid": "bafyreihaarl725zdxoo22n7u73v77nehrjelmueketbdaoctsgflhspvcq",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-103": {
-      "basisCid": "bafyreicziei7tx6xfbzfnd527gscskc3u7e6sgqwjukinfxng53vc73jqe",
+      "basisCid": "bafyreidydbkvuooaz2nujegvzxfpwvabhnlbdvxjsx3duxxiwu22fmrjge",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-104": {
-      "basisCid": "bafyreifyfnhe3ru5qohz6sxdwv6vdxslhlvr2vpc334u4ik6ciewwkb2wy",
+      "basisCid": "bafyreie7df7rauufckxivwlbdwp3nue3y4it62w2o4ek6ni5d35gqqy3zi",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-105": {
-      "basisCid": "bafyreif2r4vqlrjyzscfm6i55rx7vwnp4vg7xp5x5gep3rccdimo3zcltm",
+      "basisCid": "bafyreiaanuxh274b2v7wlfajh65casrr2umhppgylfxe3j6reit43qji64",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-106": {
-      "basisCid": "bafyreigxgr3cl3gvwclpmncz4qmyhaaxn7kdszqifbfwskvfvm5dxitooe",
+      "basisCid": "bafyreieqz2kugpmn5tnypahuzqvuhhxxatg44obxlfi5hxb3ffs74sx2uu",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-107": {
-      "basisCid": "bafyreieaivwkhzbmw6ys2cyusiwgcio5eld7ycyu7lczszg6xwa2atuwsq",
+      "basisCid": "bafyreielnepjazibjymodkunxhqha3kkbmz5ysz4tdvyl5n7m55bt4mm4a",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-108": {
-      "basisCid": "bafyreiaq62sj35kambru6zdfq3rc5jvvd2rin6np7birpvzjeesbwzc7ni",
+      "basisCid": "bafyreifsgbjojtvf2lvs7xgqokbfeb46o2ifwuou5efkpnovqi366dnxfm",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-109": {
-      "basisCid": "bafyreicne5zxni6b5ht4mzulnhcfhl6ix3hvxgp3tavk33o3xap5fbjki4",
+      "basisCid": "bafyreiggdffmih4wruddkpkqp5mku5b4qfovrmhxz2ssxnydhmeq5aipzm",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-110": {
-      "basisCid": "bafyreigyldwterj57zkaquuraguxm2gva2pmahwmeijr7s4zifjk24373m",
+      "basisCid": "bafyreifovaucivubth5bv2rm6go563lnmbzoeknjr4bakjojkr2uckn55m",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-111": {
-      "basisCid": "bafyreigpkfebtxlb3uhsufsllz7ugz4df23d2zyzamotjot4ji5dlkkmh4",
+      "basisCid": "bafyreiflv3gbcxb4f3t6clcrbbvak7zi5sd7xqcgojkyxi2xkny7db44a4",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-112": {
-      "basisCid": "bafyreifevcqw5pwpfmgncjjhgbcj34zox5esk6exzjlmutgpnukj5ml2oa",
+      "basisCid": "bafyreiarlcdrphyky5rl4vlfeg2m4gteqyd5izeworsptnmsxgqi2toppy",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-113": {
-      "basisCid": "bafyreid5aj7ntowhmwee7rollilc6f5jc3ttnd4gm7y5rdv74vj7emmtxm",
+      "basisCid": "bafyreihnk4xblnjclg3ysnsqesabopbsxjiok3sz2ipma7wfyrqfo6rkhm",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-114": {
-      "basisCid": "bafyreienliv3eossqhsge3tvvpvjfuqo6qeii422dvmj5rql7yn34nnuby",
+      "basisCid": "bafyreibqfoqswba6sltobp5rmkqj5mymm6p5aph62d3r54rkjk4pirk6ny",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-115": {
-      "basisCid": "bafyreih7gfwxcpjkiuh6xaomriso7y3wmzecrrb5js5tgeeqa27j6cz5fy",
+      "basisCid": "bafyreiefouajtnocizglybgp4a6zkzjupaosxdfetpqwqjkes4zkmhq4ce",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-116": {
-      "basisCid": "bafyreidk6fj5fwmvrmdeyzcmstcncnxbj2wa2ahuqdaa4kkxcwxvoszki4",
+      "basisCid": "bafyreic45ogwc4p3cxydd7filnmefsvkrivmrbevln5kjm3fab526m6m7q",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-117": {
-      "basisCid": "bafyreickbcu7pyhldzz6w4f7qnudlokhw5dypxmon3nfrz3vta377pdeci",
+      "basisCid": "bafyreiequgjrzzz3kbqdx2nrnmk2oqxsq45kq6lkv4rm4vivbzqg2tgv5m",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-118": {
-      "basisCid": "bafyreigo6lc4owsrcjy6ypzmx7l7g4znvmceorfdnqranvtbmci6wf6dia",
+      "basisCid": "bafyreihziajb7nc7dh3zcdicejksymwm67fe2nbwp52yezymm3ik5w3kdu",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-119": {
-      "basisCid": "bafyreicm3fmpmtje6qh6c6pvgmemoyguxzro3pkte2cegl4ivo4happkdy",
+      "basisCid": "bafyreicwzqkjxaa3xjm4gtriqm4u3gqgiv2vp6wic7yb4w6ofehhjw5xxq",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-120": {
-      "basisCid": "bafyreifnodynzz3k5x2gifdplgist7fyuu6eucj53wuuuxkzlnpxqz323a",
+      "basisCid": "bafyreicpwrrj5hhphqeedv7njp3hx4gr2nv76vhl6yhs3gphn5uu2xg34a",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-121": {
-      "basisCid": "bafyreiamaictbyzxpkabl42plq6ffv5zq6bcyggm6uda7vb5yecr2npwhe",
+      "basisCid": "bafyreidbidvvrid27pio4eu4a64urn25bisxqv74ky3l2yfksmwx337bdy",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-122": {
-      "basisCid": "bafyreigyzxvpkapm2qb56xmkdsqrhrw553jqrd5kyoa3u4wfuj42rlpqui",
+      "basisCid": "bafyreiagfefvzsknkpqcj7et5ot6tgnjyduopd7jb6tqwmjb7lmcr3beom",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-123": {
-      "basisCid": "bafyreidwmgj2pkm66hvzmps3hhztdlg5ucdkrlbmwhquvaafdhk5nr27dy",
+      "basisCid": "bafyreidze2a2vn4dvmk5ymghl4mry2cr5jnmpvqz4jomgub62tt4myx22q",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-124": {
-      "basisCid": "bafyreibs3y5saalqj7vnjp3sx7cszqmk2huogdstd46ek6r3zxwqdmros4",
+      "basisCid": "bafyreig7q7piq4rak7tydangiraysue2rmmorek5j337cghpvcrnbrdlwm",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-125": {
-      "basisCid": "bafyreihgrcddvotvtf4ufs7ztsaj2agdj7e4cbeis3psrv6hvnwbkui7ye",
+      "basisCid": "bafyreib4kuh7irv5snsyobrinfrocm6k22fdtax36t64gye5dufq4oi5py",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-126": {
-      "basisCid": "bafyreibk23d2solrilowjagbj6yolgoke6lecppmtz5u7eiiptuoc6ipzq",
+      "basisCid": "bafyreiandp242gzo6wm5xg4keym55zbssprc5mekslzusdsx7i5a4nt7nm",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-127": {
-      "basisCid": "bafyreicd4zr7hmjoxkegnj7ds3evfcomh4nqelfidls6rascbpfhuynufm",
+      "basisCid": "bafyreiaqq6dcym7e44ep2gzd7mgaucyct26f5nshyjv64wjgrjby5wz3su",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-128": {
-      "basisCid": "bafyreige5gqxrtt2aeqeiy7xlw7xvxvy65p7fxxsjfexejtvy65ckdlmka",
+      "basisCid": "bafyreia6oljxnkb7h4ewb3f3vgpyianfeai22pel3bsmzax7kx46ulbwda",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-129": {
-      "basisCid": "bafyreihsxyfx6hmujxyio6sg5k3tp4obp2o6akloz6prbamqgvqhgmlceq",
+      "basisCid": "bafyreibvssjbvkflebawnafb6siwh7z3fn7beuv273p25ut53bj7fcvwwy",
       "facts": 1500,
       "rowCount": 1500
     },
     "standard-codebooks-130": {
-      "basisCid": "bafyreie7glxbrhc3rleetgtn3qek7xxpttqkp34iiffjsu5senb5aupioa",
+      "basisCid": "bafyreig6vjlhx4f7fxap7aqele3eg3azcedsgq4djlutftx7ftuqks6xwy",
       "facts": 1266,
       "rowCount": 1266
     }
@@ -681,7 +681,7 @@
   "live": [
     {
       "name": "standard-families-00",
-      "basisCid": "bafyreih32oqwouxinyjuihoq7qzo5rujp2tyui4yszkoor45l536aplokq",
+      "basisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
       "query": "SELECT COUNT(*) AS n FROM StandardFamily",
       "status": 200,
       "rowCount": 1,
@@ -694,7 +694,7 @@
     },
     {
       "name": "standard-families-00",
-      "basisCid": "bafyreih32oqwouxinyjuihoq7qzo5rujp2tyui4yszkoor45l536aplokq",
+      "basisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
       "query": "SELECT COUNT(*) AS n FROM StandardScheme",
       "status": 200,
       "rowCount": 1,
@@ -707,7 +707,7 @@
     },
     {
       "name": "standard-families-00",
-      "basisCid": "bafyreih32oqwouxinyjuihoq7qzo5rujp2tyui4yszkoor45l536aplokq",
+      "basisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
       "query": "SELECT schemeId, familyId, collected, denominator, denominatorState, staleState, sqlVisible FROM StandardScheme ORDER BY schemeId",
       "status": 200,
       "rowCount": 36,
@@ -895,9 +895,9 @@
         },
         {
           "schemeId": "sekai-ietf-rfc-catalog",
-          "familyId": "wave5-codebooks-12",
+          "familyId": "ietf-rfc",
           "collected": 9880,
-          "denominator": 9880,
+          "denominator": 9884,
           "denominatorState": "measured",
           "staleState": "unknown",
           "sqlVisible": "pending"
@@ -985,7 +985,7 @@
         },
         {
           "schemeId": "sekai-schema-org",
-          "familyId": "wave5-codebooks-12",
+          "familyId": "schema-org",
           "collected": 3256,
           "denominator": 3256,
           "denominatorState": "measured",
@@ -1041,7 +1041,7 @@
     },
     {
       "name": "standard-families-00",
-      "basisCid": "bafyreih32oqwouxinyjuihoq7qzo5rujp2tyui4yszkoor45l536aplokq",
+      "basisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
       "query": "SELECT familyId, denominator, collected, missing, coverageRatio, denominatorState, sqlVisible FROM StandardFamily ORDER BY familyId",
       "status": 200,
       "rowCount": 10,
@@ -1077,9 +1077,9 @@
         {
           "familyId": "ietf-rfc",
           "denominator": 9884,
-          "collected": 9884,
-          "missing": 0,
-          "coverageRatio": 1,
+          "collected": 9880,
+          "missing": 4,
+          "coverageRatio": 0.9995953055443141,
           "denominatorState": "measured",
           "sqlVisible": "pending"
         },
@@ -1095,7 +1095,7 @@
         {
           "familyId": "oac-bunrui-12",
           "denominator": 26931,
-          "collected": 26968,
+          "collected": 26931,
           "missing": 0,
           "coverageRatio": 1,
           "denominatorState": "measured",
@@ -1193,7 +1193,7 @@
     },
     {
       "name": "standard-codebooks-00",
-      "basisCid": "bafyreiewuxi64aqvnndzlbuajoeebihe7d5ozeqz52ovct76bdocd7zkuq",
+      "basisCid": "bafyreid4rdiefg3kggkmcsvyw6acodqnma55gpcizzyzwwfxxozazwvyva",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1207,7 +1207,7 @@
     },
     {
       "name": "standard-codebooks-01",
-      "basisCid": "bafyreifcl7jdsvkworcc6w2y737jwpb3ojo2anprqwi5tzcrl5qxmkyige",
+      "basisCid": "bafyreicnprusps35vfp6spfodmcmbftnv6wvks3fnq53q427s4gl4t3rpa",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 3,
@@ -1229,7 +1229,7 @@
     },
     {
       "name": "standard-codebooks-02",
-      "basisCid": "bafyreicbww5ad6qbzynjkd5xn4rcw72saobwppaw7rbb6qta6qeongobva",
+      "basisCid": "bafyreifwezgs7m2dwcbajd6uxmwbgtk57v2igzi4p3lfyku4essxzqgxpu",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1243,7 +1243,7 @@
     },
     {
       "name": "standard-codebooks-03",
-      "basisCid": "bafyreiexnverat3ozybs25l3tdzjif7mxhzhxftwrnhxp67a2oxdsdtaeu",
+      "basisCid": "bafyreigcnkniisee6b2ffa2e5zls4yoyjhtseq5qtxs4uej4qvwpma32na",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1257,7 +1257,7 @@
     },
     {
       "name": "standard-codebooks-04",
-      "basisCid": "bafyreifv4oczzttjvvacsfdjudaakkq5gcll5dy3niyig5iiztxbpu5t4u",
+      "basisCid": "bafyreig6k65olkkwytnjlvfq4ef5foryigkl2ykip3bxias3dytht2t3bm",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 4,
@@ -1283,7 +1283,7 @@
     },
     {
       "name": "standard-codebooks-05",
-      "basisCid": "bafyreidhcbyhk7abmuda37nrqkfbrdpzgy445iwyxaywynzwwj7cvxjmhy",
+      "basisCid": "bafyreiacncnuntiybli7xvw73wp73jux4vvmkljwpx4awt3qq32mjr2ofm",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1297,7 +1297,7 @@
     },
     {
       "name": "standard-codebooks-06",
-      "basisCid": "bafyreifptbi6wjh3uzdzljof64i3g4mmp4id2b5xgzsw4klwbfcmy7d2e4",
+      "basisCid": "bafyreiamg6j3bqioh6q77serqcb5cxn6pvunlujalrg4s6urur2ibaddr4",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1311,7 +1311,7 @@
     },
     {
       "name": "standard-codebooks-07",
-      "basisCid": "bafyreihd6ltxgit5t4i2fz4yip632x5hxehv6pohtcvjinx64tmx32v6sa",
+      "basisCid": "bafyreie6jmlky72ouqdpf73d2fyh76vkzi5whfp7okfluzsiqxa6ghx3ua",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1325,7 +1325,7 @@
     },
     {
       "name": "standard-codebooks-08",
-      "basisCid": "bafyreihsjd4toeqnzhpiyem7h2vsr5f5dc4edkn3y3empgk7appyzpylw4",
+      "basisCid": "bafyreicbflyci4wth77ui55zr25y7gnytzotga5slpbkrmp6jhuqftnlyu",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1339,7 +1339,7 @@
     },
     {
       "name": "standard-codebooks-09",
-      "basisCid": "bafyreihseq7mlh2z4bkkjqsc2mudjdglh5nwyqgx5hapiza7cc3d23744a",
+      "basisCid": "bafyreidnkvwmzj4fjv2ckdbkerz4v2gi36gq3rms2rgrfh6xvsooolmsti",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 3,
@@ -1361,7 +1361,7 @@
     },
     {
       "name": "standard-codebooks-10",
-      "basisCid": "bafyreics2hx3guqcl4hog4aci35dyq7mukdegynyuo2pizzsinltmuugz4",
+      "basisCid": "bafyreift5ep66cbufqb5mn5vi44dzgfjqt4ancrkd7fpxjb4bzgfpon36e",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 3,
@@ -1383,7 +1383,7 @@
     },
     {
       "name": "standard-codebooks-11",
-      "basisCid": "bafyreigfle25bo7szgis5a35oqav2lx457dg4vdnrqxafc22lnyir2hrvu",
+      "basisCid": "bafyreicbkcdsxerfejykbalkd35r4bxdgsjjfvmrmczysu473fjbluxb2u",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1397,7 +1397,7 @@
     },
     {
       "name": "standard-codebooks-12",
-      "basisCid": "bafyreie2hu7sdevg5vhxr2bh5lnpy7fa57wf6mvdcog6pmv6ch3xqs67gy",
+      "basisCid": "bafyreibym2f4t3rsqdetaz5rnguaz4bumqvwvydshvpfg5l6ufnsdyabwe",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 2,
@@ -1415,7 +1415,7 @@
     },
     {
       "name": "standard-codebooks-13",
-      "basisCid": "bafyreibnekb2yqyco55ozhms5q35pwqtpvhd7cg5hlykd7gber4woyiite",
+      "basisCid": "bafyreighledwex7e4enoh2lawrygrv72ntnribckssbidgpkeabhz77a7u",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1429,7 +1429,7 @@
     },
     {
       "name": "standard-codebooks-14",
-      "basisCid": "bafyreih6mk5fm3g272aqniivgzs7tjtmizlowg626l2cm4vqh2sljys5cu",
+      "basisCid": "bafyreih4ye52h3wr2y7plxlsslogcmejb5keylvwffh7dvcusref5dzxne",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1443,7 +1443,7 @@
     },
     {
       "name": "standard-codebooks-15",
-      "basisCid": "bafyreibqyu65xb3rvfgbonirqbq2pkjn53555kvuhq4ckcdubjml7o56jy",
+      "basisCid": "bafyreic45zod24a7uoozvgsrfkhcxsuwwut7yjbb6gdtsdn76i66yhmahe",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1457,7 +1457,7 @@
     },
     {
       "name": "standard-codebooks-16",
-      "basisCid": "bafyreiaite57c7wqvdtwztjnsbltandclctlhew35splhglty5vbywbrfa",
+      "basisCid": "bafyreid7o6pwqne36t4k4dfi46lqtfjbfzsh4rxorgcv2u2qkp3je6aev4",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1471,7 +1471,7 @@
     },
     {
       "name": "standard-codebooks-17",
-      "basisCid": "bafyreiakvsn3yf7kl2cxzsxmptet7nzatrfycirloj7xlq3gzcvubfhydi",
+      "basisCid": "bafyreidwbydip4pe2f2ekysbhwacgk25l55k45qjrptrvfq2ljze335fqu",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 3,
@@ -1493,7 +1493,7 @@
     },
     {
       "name": "standard-codebooks-18",
-      "basisCid": "bafyreifl7j36enbjioq2ym5tb5sn3hmw3km6elxi53uraxumuhtbiecqeu",
+      "basisCid": "bafyreib3aqen6flvuxydzcxkshjz36jaqeyed6pgzhrkkpshqlckfqubo4",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1507,7 +1507,7 @@
     },
     {
       "name": "standard-codebooks-19",
-      "basisCid": "bafyreibayuytos5v6rotdmjzqgjqbcxb3mj3463bji5ifna7rdinrw4oxa",
+      "basisCid": "bafyreifwrlcpato6cmlzvdrcyns65jb7la33mxuqymumyhivr3mggc7umq",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 2,
@@ -1525,7 +1525,7 @@
     },
     {
       "name": "standard-codebooks-20",
-      "basisCid": "bafyreihlb2mv6mcgix5fnwpmvhzrtmlbudpvfdlb4bwskf6jsbnyfmmozi",
+      "basisCid": "bafyreidgbt5zesvtbh3z4nb7g2fbresqalycajoa2m2oeia37y6czwup3u",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1539,7 +1539,7 @@
     },
     {
       "name": "standard-codebooks-21",
-      "basisCid": "bafyreih4egjm5sm66lbwzminyqru2l3nh6dcxa6k5ux73ezadnys32tn24",
+      "basisCid": "bafyreigpfuicnezr6kwkztxqqkh5cgg56jmtxgpn6lgqfrbsp2axkd277m",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1553,7 +1553,7 @@
     },
     {
       "name": "standard-codebooks-22",
-      "basisCid": "bafyreiba6bxw4hj2uf23lhegsmhlgaskm6bpndbt3sai3zazth5tnphdga",
+      "basisCid": "bafyreiaufjh5ezerlc7ydykmaust3enhm5iurcggb3kefvk2wghhgov6ry",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1567,7 +1567,7 @@
     },
     {
       "name": "standard-codebooks-23",
-      "basisCid": "bafyreifoc7dc5lc7ufidj6lr2uzdl7uay6qzi3rousswrfbepjweegxc2q",
+      "basisCid": "bafyreif4dw7naqu2olk6dafp5pz7led4bmlhw6k3myikqbuu54jjarroa4",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1581,7 +1581,7 @@
     },
     {
       "name": "standard-codebooks-24",
-      "basisCid": "bafyreidvm33qm4mjdwv4bc5cmdsdm2fyydnnvtisekwba7utuygr726oaa",
+      "basisCid": "bafyreibmu2j7c5xrezp4v5onc2n2ez3nimry5y6y6qppjlx3o6xklg5jay",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1595,7 +1595,7 @@
     },
     {
       "name": "standard-codebooks-25",
-      "basisCid": "bafyreig5kyyj7eutxynom6yolctbsul2nnt3qz5v4lpb4j2bogpycd7uly",
+      "basisCid": "bafyreig32qmnf3sor7dwyrqrqn4jo4anbm7iisyr2svt5gnccah56uzata",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 3,
@@ -1617,7 +1617,7 @@
     },
     {
       "name": "standard-codebooks-26",
-      "basisCid": "bafyreiahfnvsaj7q2lvkautkeej5hgtpoamhdfvxfxrfcg5f3kzevkbkii",
+      "basisCid": "bafyreiey6xp7q4dvrrrgzgovlptwzvxw3mk4rdtryzme7j46m5ndowzvsy",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 5,
@@ -1647,7 +1647,7 @@
     },
     {
       "name": "standard-codebooks-27",
-      "basisCid": "bafyreie2jwl5zyhwodr5hsnzk4z4ola6u4zahsxxnjblfvj7plgwmhvqqy",
+      "basisCid": "bafyreif2j7ziir63elsfub6n5mytopyj2qb3fhj2ze5jjgckkulhjdwfjq",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1661,7 +1661,7 @@
     },
     {
       "name": "standard-codebooks-28",
-      "basisCid": "bafyreidf3a2ljqmcz2pvrjnetocnwoopreosfqpdowfnqjsakax7pencky",
+      "basisCid": "bafyreibmcuhia6yx4vg7e7l6dow4zsd6wlja572h4zf47uutl2yqqebau4",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1675,7 +1675,7 @@
     },
     {
       "name": "standard-codebooks-29",
-      "basisCid": "bafyreibgwlhcwp2kkgessdlpqg4g45lxfuoopo2t6pf6lyqf3en5r5tmsa",
+      "basisCid": "bafyreihjcwar764kpyx2557aldi6kv5ln6fa4qdscj7ly7cqhxblkjg5pm",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1689,7 +1689,7 @@
     },
     {
       "name": "standard-codebooks-30",
-      "basisCid": "bafyreielwifuzzd5vl7zxke4lnzymf4lqlxkoeuifzfdmxkv3eb5bwib5a",
+      "basisCid": "bafyreih6lgpy36s7xogdax7jqys2i6u5tre7phxhnrf7caurmsxk6qas5a",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1703,7 +1703,7 @@
     },
     {
       "name": "standard-codebooks-31",
-      "basisCid": "bafyreifdwih476g6mpmtcc6oy6tfzbowmsimshshxulkf5edbaedg2khta",
+      "basisCid": "bafyreifqph67ugievtqbnfj5sipm7u23b6pvyjwxudnq5seycjjuv6bq64",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1717,7 +1717,7 @@
     },
     {
       "name": "standard-codebooks-32",
-      "basisCid": "bafyreickbcw7oyzjvpwrlsmtbznywse7jpyfxmxi3ijibqvduld4sqqb2u",
+      "basisCid": "bafyreiag6zarhp67ze7qdham3cy3rxajcbfsfwxzidgy62zhqrkddacxmm",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1731,7 +1731,7 @@
     },
     {
       "name": "standard-codebooks-33",
-      "basisCid": "bafyreibgdys3diwivbu64bbfk3wf73ypue4nfst3ec74vbinwke7fgd5ue",
+      "basisCid": "bafyreif4zgnunccaa732kypwtkajum3clztq7mq6kf6cgx37izfuwah3jm",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1745,7 +1745,7 @@
     },
     {
       "name": "standard-codebooks-34",
-      "basisCid": "bafyreiazh5fgr3nh4fewyj5depldn6cmnx3vtsiqrm6btwaazfd5khn7yu",
+      "basisCid": "bafyreiby5swle6mnj5p5wyfoscg4zczktyyvkjdblmy636ttqhf6exjhha",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1759,7 +1759,7 @@
     },
     {
       "name": "standard-codebooks-35",
-      "basisCid": "bafyreifotv6nd43zma3hhayhv6iqufduixeubl4aswanywogqsstjmb7le",
+      "basisCid": "bafyreihcw54ls47k3mxvgxiqrckdxeennidd5t3sc5pdwrs2coolg25pay",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1773,7 +1773,7 @@
     },
     {
       "name": "standard-codebooks-36",
-      "basisCid": "bafyreidyeyoxit6ifv4lpvzkr36ughfm74qeuh37jls6chop2atsmw6esq",
+      "basisCid": "bafyreifch3wez6xkafe2s2gsif2j5jnffrgmvmucdim6xpptyjdhvvq6jy",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1787,7 +1787,7 @@
     },
     {
       "name": "standard-codebooks-37",
-      "basisCid": "bafyreief4subcgckme3t2orim7e4ins6xthwao4dkhvranbjqmxsiooo34",
+      "basisCid": "bafyreicq4e4rdtahigynovoqsbgzig44u52plussqihxoqtqw6cnuaznte",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1801,7 +1801,7 @@
     },
     {
       "name": "standard-codebooks-38",
-      "basisCid": "bafyreigllw73u6i6yydvdg4se2lacjnfk3xsk5n5ocjymyxfcqijn27vy4",
+      "basisCid": "bafyreign5f5fbo2bmpwppxpug2htghdh2idhbyok3wzhqlndr7ry4j4v3q",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1815,7 +1815,7 @@
     },
     {
       "name": "standard-codebooks-39",
-      "basisCid": "bafyreihhkm552o5mhqqccs2r5l6nfn7dtij3ik2nnkiquqfk5e6yrkyofe",
+      "basisCid": "bafyreico2cstwik6ti6cxt3tvw4kpvtijm56ddylk6mcfugt35tia4xxmm",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1829,7 +1829,7 @@
     },
     {
       "name": "standard-codebooks-40",
-      "basisCid": "bafyreidkjj4dsqwg2v23uk63un57lhc4vkgslhy7do53nqsrah4dw4y6vm",
+      "basisCid": "bafyreihtucouuwcmxb5tkos6h7xo7mvjcj5iifibzpjhy7j5jo42fflbae",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1843,7 +1843,7 @@
     },
     {
       "name": "standard-codebooks-41",
-      "basisCid": "bafyreibtieidaujetb5jrhlo5xu3a3d57gtvng5bmknaq75napihuqrpty",
+      "basisCid": "bafyreicdj3p23kj42bzxs52dsluguxcxjawtv2epajppdputzmudxijsau",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1857,7 +1857,7 @@
     },
     {
       "name": "standard-codebooks-42",
-      "basisCid": "bafyreif3obctvzi6n3dmmtmkmsvyi2fe4ostmqcbcqek43uybggtdafoeu",
+      "basisCid": "bafyreifgdmekaeadrwtoqbs32fkr67i7qahufuulyftifbitrfwk2owrdi",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 2,
@@ -1875,7 +1875,7 @@
     },
     {
       "name": "standard-codebooks-43",
-      "basisCid": "bafyreibt6c3igmrrll666gnlznv6pbng57mt55kxpuo6o347xbpg5mapva",
+      "basisCid": "bafyreiemimcblyo6xicccbxoptcpanaolcwssitjic42ahrnw7cddbpzyu",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1889,7 +1889,7 @@
     },
     {
       "name": "standard-codebooks-44",
-      "basisCid": "bafyreigsbkj53h62rvhfyii7hqxxm5e4cc7tm2t6rawiqppqcpi4hi4t3y",
+      "basisCid": "bafyreib4gt7d4dh7ezlatoqjcrvwy5fxvawkhvn5yqjuwzb7scmr3cgpui",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1903,7 +1903,7 @@
     },
     {
       "name": "standard-codebooks-45",
-      "basisCid": "bafyreieb37bqsc6xyglohxcxp7fa3y2qrxpmmterevsff7b4g4kfproale",
+      "basisCid": "bafyreiggam7w6pkadfsatr4m23ok2jch6vlq3y4suqbpwjhvmm26ljf6v4",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1917,7 +1917,7 @@
     },
     {
       "name": "standard-codebooks-46",
-      "basisCid": "bafyreiddykjtwllc2fpz2shcsqhrjjankbgfyx5gpd2kbouvcn2oebc6wm",
+      "basisCid": "bafyreiex7ek234ulole4gzirv5ylg4bifphgtdll4rjqvzrxw3weizzwnu",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1931,7 +1931,7 @@
     },
     {
       "name": "standard-codebooks-47",
-      "basisCid": "bafyreih65c5wv2uyvhf54ozctj5px4cs5i6rrqvi5gsyzwdqflr44pjxwi",
+      "basisCid": "bafyreieepkf6swdvvj52dtvik7jybxrsyd43wygtizo6t5for3hdo2ae6a",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1945,7 +1945,7 @@
     },
     {
       "name": "standard-codebooks-48",
-      "basisCid": "bafyreibfx5md5b4qwg4aa52qdbyiacuxwxk6tbls7ycjo7dbfh2w7zxllm",
+      "basisCid": "bafyreibsq2lxgpmoirvlsyivufqnt6al4a5gl42364e4zptd2nffbxkjhy",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1959,7 +1959,7 @@
     },
     {
       "name": "standard-codebooks-49",
-      "basisCid": "bafyreic6fw3qnfpzqh7prohohkzmmoe2o4do42vze36oesnnme3sgbkrie",
+      "basisCid": "bafyreih5xd246boyeovodllteqp7bkfa5sks6zfjphzc4r33d6mif2nyvu",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 2,
@@ -1977,7 +1977,7 @@
     },
     {
       "name": "standard-codebooks-50",
-      "basisCid": "bafyreibafyzxu3kigrcdgjovzobuu3ljxpwwsqjqkke6vl527sntowmgli",
+      "basisCid": "bafyreidxh3pdpifupnhhek5ezgho6cpde7x6qkbqh457zomuksd5y27siu",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -1991,7 +1991,7 @@
     },
     {
       "name": "standard-codebooks-51",
-      "basisCid": "bafyreiajeuzzsiq5i3xoho75aatfhla6fclzbrjyymaza7gw735fulslf4",
+      "basisCid": "bafyreiboqbcdbay2wxhqj4ja53qflfvsxunw64bnjy4ikgi6cxfughdly4",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 3,
@@ -2013,7 +2013,7 @@
     },
     {
       "name": "standard-codebooks-52",
-      "basisCid": "bafyreiax763ksd42ptjvhugfduidfcm67q6sfmnm5x25qopzzrba2figri",
+      "basisCid": "bafyreic5r4zgxcghfwt7bl2tuwyxbyvrmrhwonulzt6hvx747xl7hauo4y",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2027,7 +2027,7 @@
     },
     {
       "name": "standard-codebooks-53",
-      "basisCid": "bafyreid63li4su2prwijfyfuua735hgvlwmp3vtjcttilsmn7fr656came",
+      "basisCid": "bafyreichzeumliu6bonqlanlrl5v7w56stexzsufkruyaqznnqqflpfjpm",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2041,7 +2041,7 @@
     },
     {
       "name": "standard-codebooks-54",
-      "basisCid": "bafyreidu7qjbhiwhwgfdttsoqbakvtit5hqstmtbdya5aexcp25lu7s4aq",
+      "basisCid": "bafyreicwu3gow44ghyoydplhwqocsxu2ccbgvmmnx5vxt7ewnecnhggiou",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2055,7 +2055,7 @@
     },
     {
       "name": "standard-codebooks-55",
-      "basisCid": "bafyreid4uim5zel5tlv6bp5m5au3rp3y3reov7ook4trmebe4bvqm6rhna",
+      "basisCid": "bafyreig5fnzb7ncd2gygthxjbcwwk27f6irte2whqwgqpae3acxeu5y2le",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2069,7 +2069,7 @@
     },
     {
       "name": "standard-codebooks-56",
-      "basisCid": "bafyreicgt3l4biiwfmg47mvhgomrumywpactwzbckznz2ugyv6rrpwxg7m",
+      "basisCid": "bafyreid5cksz5qizevxxqi43bptqczhi5ivwp7vuvq6hymjwleu7o6nzee",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 3,
@@ -2091,7 +2091,7 @@
     },
     {
       "name": "standard-codebooks-57",
-      "basisCid": "bafyreidaxmihdqv4nhkf2mkblf6pgqovgzi5ja5popmltzxhgpzsrdafzy",
+      "basisCid": "bafyreigtpy46da4g6dw5kfo34wi5cmp2fdvvymyotrggo4v6b6axaar4oy",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2105,7 +2105,7 @@
     },
     {
       "name": "standard-codebooks-58",
-      "basisCid": "bafyreiehv2mthcmidovfugz5rbr26z36v3yp3vkoh6qrlha4mrfdp5vfsu",
+      "basisCid": "bafyreiaiw66kecpbrkdrq33w4fbu7pssjx7hfaifmjtxpoqq2ppnqfbgby",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2119,7 +2119,7 @@
     },
     {
       "name": "standard-codebooks-59",
-      "basisCid": "bafyreiexsj72yuapth5uo25fxxqgzghdxr62efx7xbnkjtkangh5hpu6gy",
+      "basisCid": "bafyreiczkqrs5d6n2544bsq3alrt4oeisfzge6olbdb3thfajyuvyol34m",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 3,
@@ -2141,7 +2141,7 @@
     },
     {
       "name": "standard-codebooks-60",
-      "basisCid": "bafyreie5hsg4v5difdx4v7w6qqcuq2abwcxasj4ue3sccnadipfohsjfoy",
+      "basisCid": "bafyreifgswmq4342ozdmfseshowkf4bzx7uno62yprk2fsl3c7k6anwa44",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2155,7 +2155,7 @@
     },
     {
       "name": "standard-codebooks-61",
-      "basisCid": "bafyreiduiuqi7fjq3qxa5u375wspm46rj6x5vyxud5vbq3jlsb4catnrsa",
+      "basisCid": "bafyreid3mqsx27zvbsrxm7ttafwjblbmmqidr56txlheuqfm4dcd4uyisq",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2169,7 +2169,7 @@
     },
     {
       "name": "standard-codebooks-62",
-      "basisCid": "bafyreicqvcgyhqw75z22634wfhdkkczvi3ugdosya4unm2ca6rzkuza4d4",
+      "basisCid": "bafyreiem4uny6h3o37wwifugzhoj6zk22fzzqghnqs5pnctowfimqp4vz4",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 2,
@@ -2187,7 +2187,7 @@
     },
     {
       "name": "standard-codebooks-63",
-      "basisCid": "bafyreicfpapimdvhtt6x5mp7ru7vgwcmisagh3y54owluzrqq7r7qrt47y",
+      "basisCid": "bafyreif2k2adad7grrjn2vwakfpawhwevgswfgdnk2xzee4fzbsckr3724",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2201,7 +2201,7 @@
     },
     {
       "name": "standard-codebooks-64",
-      "basisCid": "bafyreibq2muaftt6t24xf2zyrhjfyivbam2z6salgeu4f4zrwajpbfmsbq",
+      "basisCid": "bafyreiaykvmtu7f33en4e6adcjduqdul7lcbmtm2aavbvpy4gz4y6td2bu",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 3,
@@ -2223,7 +2223,7 @@
     },
     {
       "name": "standard-codebooks-65",
-      "basisCid": "bafyreidgqf4iyg343fjndyi5gudkq62zz4schllozqpop63sxzwwfdyhxu",
+      "basisCid": "bafyreiga2d7hyfuu6ohkafd7itwz7arxy5pjjkmn6gxr5jk5wkw27ijobe",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2237,7 +2237,7 @@
     },
     {
       "name": "standard-codebooks-66",
-      "basisCid": "bafyreihfiuqigja4evcxzjdcle22ukz37qi6rfixnoabb2juplu2k4a5qm",
+      "basisCid": "bafyreibih27zwed2ejzk3cop64wbfyliz2zgp2nflfs2hymgbp72nklwdu",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 2,
@@ -2255,7 +2255,7 @@
     },
     {
       "name": "standard-codebooks-67",
-      "basisCid": "bafyreib255u2zmh5w24cwrrb7dah2l47mr7dbxb7kk3ayh33nqpr6t3nwi",
+      "basisCid": "bafyreiffzte5izg5wtj2tvz7woaqye76qznwjbfs46tqtd57zlrnj67nci",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2269,7 +2269,7 @@
     },
     {
       "name": "standard-codebooks-68",
-      "basisCid": "bafyreiacp7ubmrrms23stay4u5tisinb7wisanx6zrrnxq7jwplirebqgi",
+      "basisCid": "bafyreigmax6q6ucvsydfyfrzapiaqxcseq7wesdtuth2gfe37jffimw22m",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2283,7 +2283,7 @@
     },
     {
       "name": "standard-codebooks-69",
-      "basisCid": "bafyreiefxacq6wtbtop7dblrvqdmygv4t76ezu7wl46qdmkhqne6nbusam",
+      "basisCid": "bafyreibmmx6ioytwv6elcvva4trwn35bgjpqm6xanjn6ezqgvzmds6ihgq",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2297,7 +2297,7 @@
     },
     {
       "name": "standard-codebooks-70",
-      "basisCid": "bafyreidarmdtcu6iy26sbg2fnlaymklomajragjbmmsfqjuj7dc6etsmva",
+      "basisCid": "bafyreia3l7hcbc7lxwwyxiewyuvymltqfmp2jv4jqq7xviecc6k6677rra",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2311,7 +2311,7 @@
     },
     {
       "name": "standard-codebooks-71",
-      "basisCid": "bafyreifeipydigwjuyeficjwxpvxni5dmhbomvoxcforparkyauootnm24",
+      "basisCid": "bafyreihgx34h6hd5x65mkitbnid4cbsl62rq2iqqyipv2kejsvbpadavra",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2325,7 +2325,7 @@
     },
     {
       "name": "standard-codebooks-72",
-      "basisCid": "bafyreifh6dp2x5kd3n75j7ok7kqnloxrjb5uvidzefcbdgql3zng6ajl5m",
+      "basisCid": "bafyreifkvu4raoqack6s5oqc55egh4tbhqktjixyqsjqxwuqn4g3cpgrui",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 2,
@@ -2343,7 +2343,7 @@
     },
     {
       "name": "standard-codebooks-73",
-      "basisCid": "bafyreiexhsnpaltx5p7qe3xks7cbzwpduwairfkntln5nubdyvrslrkuxq",
+      "basisCid": "bafyreifyotnyefjly2d3v3czfejcuf34iogyscemebqplcabfgm2feaimi",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 2,
@@ -2361,7 +2361,7 @@
     },
     {
       "name": "standard-codebooks-74",
-      "basisCid": "bafyreicjbuxnkkx4zmf2r6dir4awokp3ybgr7cg62uv7p7g7te6ghkhnja",
+      "basisCid": "bafyreid4vt6lvaifqlozm3wlmwtmzwq2o7bztdbdrabwomgugrvnz42ogq",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2375,7 +2375,7 @@
     },
     {
       "name": "standard-codebooks-75",
-      "basisCid": "bafyreid4duinwlyvx3d6pgoqm3sbumo3rnte7tlgdpefujlmui4nkoebje",
+      "basisCid": "bafyreiduguifklogqtg4hf2muhssxmrkkp5oaqjmk35vuvcaonx6afaoki",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 2,
@@ -2393,7 +2393,7 @@
     },
     {
       "name": "standard-codebooks-76",
-      "basisCid": "bafyreidpl3zbp5mtlbottq6u352jixvneb2bjtyz4nu35msvgusnxnmuai",
+      "basisCid": "bafyreihv7lknibiksna7i3fcq5dfejiaisp4yk7rq3eg6e6dsskavtipdm",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2407,7 +2407,7 @@
     },
     {
       "name": "standard-codebooks-77",
-      "basisCid": "bafyreiei2jnxmxgbmqrsbb2pftilphigdjaebuvg7c4uzruocjy3nipha4",
+      "basisCid": "bafyreihivmqvcqvjil2hucs4wgakh26dwfef5qkjfekoyqiew2fxpguhhi",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2421,7 +2421,7 @@
     },
     {
       "name": "standard-codebooks-78",
-      "basisCid": "bafyreicyocebalkysjh7lmf4ebcyqwjg6nec5gykeou7ksheoxgdpylzsm",
+      "basisCid": "bafyreiernsdlwbrsg3fa6cbjyzllz7rl4r7gzzd663mx5ayflibxiiloze",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2435,7 +2435,7 @@
     },
     {
       "name": "standard-codebooks-79",
-      "basisCid": "bafyreidwnqhauxrpqjnnwnbjob5ndsstrl4sdh6i2igpycmwsziykxetru",
+      "basisCid": "bafyreies7hm7b7oqdgjshmqifnrwr6rlarvyj652bt4yaeh3hi3ynr6qdu",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2449,7 +2449,7 @@
     },
     {
       "name": "standard-codebooks-80",
-      "basisCid": "bafyreidyrskxvagyx72ccbgxcufxxibebxd6652ps45goluidxtkfv7rf4",
+      "basisCid": "bafyreibyrh7agsavtvdym2mqfiopvhnxmmv7nuynm2kh6rmvspyjko2q4m",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2463,7 +2463,7 @@
     },
     {
       "name": "standard-codebooks-81",
-      "basisCid": "bafyreid7wgrbmvdzykylzqr7rcj5w3u7tjuc6c6ggij26i43o5t6vrybby",
+      "basisCid": "bafyreidxsxsm2xzpdknqsd7dir25adtif2ekle6qmxmrfo2re5aolbkz5q",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2477,7 +2477,7 @@
     },
     {
       "name": "standard-codebooks-82",
-      "basisCid": "bafyreiber35sjhdflypsebjyhaa3prqiwtzlk6r6j4zxpffdy25f2lz6da",
+      "basisCid": "bafyreib32swmremp5cr44oi7shqzmu3viufwal33fuwxrk5q2d6ug4yrke",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2491,7 +2491,7 @@
     },
     {
       "name": "standard-codebooks-83",
-      "basisCid": "bafyreiaads6iigqg6kqjrfgtlrwpie4nnb6cph3vpe4k5pdmnmdtqyhul4",
+      "basisCid": "bafyreidzm2wdrvu7ryatikhurpa4l3zjgcd5ytkd3gg7ucolmkpq2aa4mq",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2505,7 +2505,7 @@
     },
     {
       "name": "standard-codebooks-84",
-      "basisCid": "bafyreif3fj3idzucbynsy4owr3p3tptnzlpp2q7pdpqu5fyeunxrjon5om",
+      "basisCid": "bafyreiejm3za6b4x3xonsku3we5ocoqsbih5ffjunti5xw6gy43x2oca3i",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2519,7 +2519,7 @@
     },
     {
       "name": "standard-codebooks-85",
-      "basisCid": "bafyreifbxd3rtg7keq5c2mfztwjod7axnvk47lepiz2fvvlf456tf4kzwq",
+      "basisCid": "bafyreie4kdytgkd5odypdoxb3xjzifvvhrrqu77vgjegfwk55gfsvavxge",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2533,7 +2533,7 @@
     },
     {
       "name": "standard-codebooks-86",
-      "basisCid": "bafyreihhukf3wenbau7r7ovjzpkw4e5lo562mp6a3q7rha5qgwesvjez6a",
+      "basisCid": "bafyreigipftcnvn5kvhq7uu6rebiitaipmfyn57htqatc67l35gyl34vea",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2547,7 +2547,7 @@
     },
     {
       "name": "standard-codebooks-87",
-      "basisCid": "bafyreignwvtdtjhi7so4rmyyqlig4em2opmb5apsshzt6hurm2c5loyvya",
+      "basisCid": "bafyreifgihweewk6dyjlmalw3343asslep32e3et2gbjwj4gm7dfbonip4",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2561,7 +2561,7 @@
     },
     {
       "name": "standard-codebooks-88",
-      "basisCid": "bafyreidjloktpjaghhei3jchpxsriry7tl5oar2w7ofiyewsy6jiterpge",
+      "basisCid": "bafyreig65vxdoyive253jfgwwxo5u7uw4eparpparlmx23zngd7erqktla",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2575,7 +2575,7 @@
     },
     {
       "name": "standard-codebooks-89",
-      "basisCid": "bafyreibrelthtdvr4oycehmiutk6ga6vc4zxrjslgrfnz4dq57qwar4d6q",
+      "basisCid": "bafyreicij4je3qtqd6ggzxvxozep4hih6q22oqk3nrkiisrcyjoz53pmca",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2589,7 +2589,7 @@
     },
     {
       "name": "standard-codebooks-90",
-      "basisCid": "bafyreifilonjxkiz2inofzrqzx4l5rkfe7fh25ztx5lrkmilfaqn42f62a",
+      "basisCid": "bafyreig7vehmvrh376yanugd2vvkrikf2edfrhx5pbyu27dlhcav6k7use",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2603,7 +2603,7 @@
     },
     {
       "name": "standard-codebooks-91",
-      "basisCid": "bafyreieheof37ozzagrklqr6f4bsaqe6bua3njm7ao4p4twiwyf737vtgy",
+      "basisCid": "bafyreif3u7i572vysx5577xcfarj5a5pvnljiydvs6f25w6gkowolxpx2u",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2617,7 +2617,7 @@
     },
     {
       "name": "standard-codebooks-92",
-      "basisCid": "bafyreihaucmg52iklwvewxcqbguswjqxqnbezsc33p3ebg2xcx54vwzcz4",
+      "basisCid": "bafyreiftstd5erwrfuly26twqakqxo7djy66toxjlj36ov5ds7p654de6i",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2631,7 +2631,7 @@
     },
     {
       "name": "standard-codebooks-93",
-      "basisCid": "bafyreieqe7xg6lydox4fafwcv67vu5lhkjhli6qh5ebehkwjk67dzc2mju",
+      "basisCid": "bafyreias43unb2frf6aqrt6yqt2uzsn2bfz466t5tggk4ar2gnif2w7qoy",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2645,7 +2645,7 @@
     },
     {
       "name": "standard-codebooks-94",
-      "basisCid": "bafyreie7wppdlqowgyoxmatq3oajij4shfzk3ax5zepot4qvmsddycvvgi",
+      "basisCid": "bafyreibkualh5anwwyi34zesikifolnc7uszytbakogfherjpwp3wdkr24",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2659,7 +2659,7 @@
     },
     {
       "name": "standard-codebooks-95",
-      "basisCid": "bafyreiabd6ilsbdb6o5zo2vsmhb542vtrdiygiyfhzgu3uyukqclxguvc4",
+      "basisCid": "bafyreid2d5gj36nqcdicyp5xgu5gv2tbym2g4yyfblxmdcpuduucz7w4e4",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2673,7 +2673,7 @@
     },
     {
       "name": "standard-codebooks-96",
-      "basisCid": "bafyreiddujgswowkky3fa7k5fzd7rabozmkvol2ai4tojvbrikahhk6oha",
+      "basisCid": "bafyreig3a4zelrrqo2efhbro2zlplvl6jfpdtgriv7l6unk6ymfd3a5cxi",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2687,7 +2687,7 @@
     },
     {
       "name": "standard-codebooks-97",
-      "basisCid": "bafyreihhnibxo6tyvtpwa5pll2a5cy7pgbvgkje4ihupyt52qynerquzni",
+      "basisCid": "bafyreieqaawefd3vq3gfeqe76tjxw7jfp462fqkty2pbp42xohtx3j4zve",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2701,7 +2701,7 @@
     },
     {
       "name": "standard-codebooks-98",
-      "basisCid": "bafyreicfkor2ckt564tsgwrycmlyinln4xs5dlq5goaqfdk2cofygotooa",
+      "basisCid": "bafyreicfovu2ldjoeqkkwf3y7qy7yhnqwt6y6zygt5a6wwbzz364a2xpxm",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2715,7 +2715,7 @@
     },
     {
       "name": "standard-codebooks-99",
-      "basisCid": "bafyreiglwkamrdvshw67xipygvuxwbilifkunnktspbn7v2bofwqdif2gm",
+      "basisCid": "bafyreicpwcihd33oclawl7de5d6mlt2es7beygidaszm3zf2naycvdezxi",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2729,7 +2729,7 @@
     },
     {
       "name": "standard-codebooks-100",
-      "basisCid": "bafyreia4xt4rysnvl7t7qs4hqbrmiynerwcauxref4j2muwdxgvda3qa5q",
+      "basisCid": "bafyreicoulmavf4yjxvizxir2mhe4tnip2llbshuwmbcaydviuokzp7hzi",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2743,7 +2743,7 @@
     },
     {
       "name": "standard-codebooks-101",
-      "basisCid": "bafyreieg5ojsap6yhtfmd65tlfwveu52nmqbs2qguprjtd477bq4piwgqy",
+      "basisCid": "bafyreif6sygwblawxyblfptoork2lxp7y6ezoxln3xro47ojxnfkp2msxa",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2757,7 +2757,7 @@
     },
     {
       "name": "standard-codebooks-102",
-      "basisCid": "bafyreifeabbu5d7fs3ewhsrb4qtzk6edn5snimzcuckdn4gj6blesvcgvm",
+      "basisCid": "bafyreihaarl725zdxoo22n7u73v77nehrjelmueketbdaoctsgflhspvcq",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2771,7 +2771,7 @@
     },
     {
       "name": "standard-codebooks-103",
-      "basisCid": "bafyreicziei7tx6xfbzfnd527gscskc3u7e6sgqwjukinfxng53vc73jqe",
+      "basisCid": "bafyreidydbkvuooaz2nujegvzxfpwvabhnlbdvxjsx3duxxiwu22fmrjge",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2785,7 +2785,7 @@
     },
     {
       "name": "standard-codebooks-104",
-      "basisCid": "bafyreifyfnhe3ru5qohz6sxdwv6vdxslhlvr2vpc334u4ik6ciewwkb2wy",
+      "basisCid": "bafyreie7df7rauufckxivwlbdwp3nue3y4it62w2o4ek6ni5d35gqqy3zi",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2799,7 +2799,7 @@
     },
     {
       "name": "standard-codebooks-105",
-      "basisCid": "bafyreif2r4vqlrjyzscfm6i55rx7vwnp4vg7xp5x5gep3rccdimo3zcltm",
+      "basisCid": "bafyreiaanuxh274b2v7wlfajh65casrr2umhppgylfxe3j6reit43qji64",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2813,7 +2813,7 @@
     },
     {
       "name": "standard-codebooks-106",
-      "basisCid": "bafyreigxgr3cl3gvwclpmncz4qmyhaaxn7kdszqifbfwskvfvm5dxitooe",
+      "basisCid": "bafyreieqz2kugpmn5tnypahuzqvuhhxxatg44obxlfi5hxb3ffs74sx2uu",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2827,7 +2827,7 @@
     },
     {
       "name": "standard-codebooks-107",
-      "basisCid": "bafyreieaivwkhzbmw6ys2cyusiwgcio5eld7ycyu7lczszg6xwa2atuwsq",
+      "basisCid": "bafyreielnepjazibjymodkunxhqha3kkbmz5ysz4tdvyl5n7m55bt4mm4a",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2841,7 +2841,7 @@
     },
     {
       "name": "standard-codebooks-108",
-      "basisCid": "bafyreiaq62sj35kambru6zdfq3rc5jvvd2rin6np7birpvzjeesbwzc7ni",
+      "basisCid": "bafyreifsgbjojtvf2lvs7xgqokbfeb46o2ifwuou5efkpnovqi366dnxfm",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2855,7 +2855,7 @@
     },
     {
       "name": "standard-codebooks-109",
-      "basisCid": "bafyreicne5zxni6b5ht4mzulnhcfhl6ix3hvxgp3tavk33o3xap5fbjki4",
+      "basisCid": "bafyreiggdffmih4wruddkpkqp5mku5b4qfovrmhxz2ssxnydhmeq5aipzm",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2869,7 +2869,7 @@
     },
     {
       "name": "standard-codebooks-110",
-      "basisCid": "bafyreigyldwterj57zkaquuraguxm2gva2pmahwmeijr7s4zifjk24373m",
+      "basisCid": "bafyreifovaucivubth5bv2rm6go563lnmbzoeknjr4bakjojkr2uckn55m",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2883,7 +2883,7 @@
     },
     {
       "name": "standard-codebooks-111",
-      "basisCid": "bafyreigpkfebtxlb3uhsufsllz7ugz4df23d2zyzamotjot4ji5dlkkmh4",
+      "basisCid": "bafyreiflv3gbcxb4f3t6clcrbbvak7zi5sd7xqcgojkyxi2xkny7db44a4",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2897,7 +2897,7 @@
     },
     {
       "name": "standard-codebooks-112",
-      "basisCid": "bafyreifevcqw5pwpfmgncjjhgbcj34zox5esk6exzjlmutgpnukj5ml2oa",
+      "basisCid": "bafyreiarlcdrphyky5rl4vlfeg2m4gteqyd5izeworsptnmsxgqi2toppy",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2911,7 +2911,7 @@
     },
     {
       "name": "standard-codebooks-113",
-      "basisCid": "bafyreid5aj7ntowhmwee7rollilc6f5jc3ttnd4gm7y5rdv74vj7emmtxm",
+      "basisCid": "bafyreihnk4xblnjclg3ysnsqesabopbsxjiok3sz2ipma7wfyrqfo6rkhm",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2925,7 +2925,7 @@
     },
     {
       "name": "standard-codebooks-114",
-      "basisCid": "bafyreienliv3eossqhsge3tvvpvjfuqo6qeii422dvmj5rql7yn34nnuby",
+      "basisCid": "bafyreibqfoqswba6sltobp5rmkqj5mymm6p5aph62d3r54rkjk4pirk6ny",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2939,7 +2939,7 @@
     },
     {
       "name": "standard-codebooks-115",
-      "basisCid": "bafyreih7gfwxcpjkiuh6xaomriso7y3wmzecrrb5js5tgeeqa27j6cz5fy",
+      "basisCid": "bafyreiefouajtnocizglybgp4a6zkzjupaosxdfetpqwqjkes4zkmhq4ce",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2953,7 +2953,7 @@
     },
     {
       "name": "standard-codebooks-116",
-      "basisCid": "bafyreidk6fj5fwmvrmdeyzcmstcncnxbj2wa2ahuqdaa4kkxcwxvoszki4",
+      "basisCid": "bafyreic45ogwc4p3cxydd7filnmefsvkrivmrbevln5kjm3fab526m6m7q",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2967,7 +2967,7 @@
     },
     {
       "name": "standard-codebooks-117",
-      "basisCid": "bafyreickbcu7pyhldzz6w4f7qnudlokhw5dypxmon3nfrz3vta377pdeci",
+      "basisCid": "bafyreiequgjrzzz3kbqdx2nrnmk2oqxsq45kq6lkv4rm4vivbzqg2tgv5m",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2981,7 +2981,7 @@
     },
     {
       "name": "standard-codebooks-118",
-      "basisCid": "bafyreigo6lc4owsrcjy6ypzmx7l7g4znvmceorfdnqranvtbmci6wf6dia",
+      "basisCid": "bafyreihziajb7nc7dh3zcdicejksymwm67fe2nbwp52yezymm3ik5w3kdu",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -2995,7 +2995,7 @@
     },
     {
       "name": "standard-codebooks-119",
-      "basisCid": "bafyreicm3fmpmtje6qh6c6pvgmemoyguxzro3pkte2cegl4ivo4happkdy",
+      "basisCid": "bafyreicwzqkjxaa3xjm4gtriqm4u3gqgiv2vp6wic7yb4w6ofehhjw5xxq",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -3009,7 +3009,7 @@
     },
     {
       "name": "standard-codebooks-120",
-      "basisCid": "bafyreifnodynzz3k5x2gifdplgist7fyuu6eucj53wuuuxkzlnpxqz323a",
+      "basisCid": "bafyreicpwrrj5hhphqeedv7njp3hx4gr2nv76vhl6yhs3gphn5uu2xg34a",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -3023,7 +3023,7 @@
     },
     {
       "name": "standard-codebooks-121",
-      "basisCid": "bafyreiamaictbyzxpkabl42plq6ffv5zq6bcyggm6uda7vb5yecr2npwhe",
+      "basisCid": "bafyreidbidvvrid27pio4eu4a64urn25bisxqv74ky3l2yfksmwx337bdy",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -3037,7 +3037,7 @@
     },
     {
       "name": "standard-codebooks-122",
-      "basisCid": "bafyreigyzxvpkapm2qb56xmkdsqrhrw553jqrd5kyoa3u4wfuj42rlpqui",
+      "basisCid": "bafyreiagfefvzsknkpqcj7et5ot6tgnjyduopd7jb6tqwmjb7lmcr3beom",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -3051,7 +3051,7 @@
     },
     {
       "name": "standard-codebooks-123",
-      "basisCid": "bafyreidwmgj2pkm66hvzmps3hhztdlg5ucdkrlbmwhquvaafdhk5nr27dy",
+      "basisCid": "bafyreidze2a2vn4dvmk5ymghl4mry2cr5jnmpvqz4jomgub62tt4myx22q",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -3065,7 +3065,7 @@
     },
     {
       "name": "standard-codebooks-124",
-      "basisCid": "bafyreibs3y5saalqj7vnjp3sx7cszqmk2huogdstd46ek6r3zxwqdmros4",
+      "basisCid": "bafyreig7q7piq4rak7tydangiraysue2rmmorek5j337cghpvcrnbrdlwm",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -3079,7 +3079,7 @@
     },
     {
       "name": "standard-codebooks-125",
-      "basisCid": "bafyreihgrcddvotvtf4ufs7ztsaj2agdj7e4cbeis3psrv6hvnwbkui7ye",
+      "basisCid": "bafyreib4kuh7irv5snsyobrinfrocm6k22fdtax36t64gye5dufq4oi5py",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -3093,7 +3093,7 @@
     },
     {
       "name": "standard-codebooks-126",
-      "basisCid": "bafyreibk23d2solrilowjagbj6yolgoke6lecppmtz5u7eiiptuoc6ipzq",
+      "basisCid": "bafyreiandp242gzo6wm5xg4keym55zbssprc5mekslzusdsx7i5a4nt7nm",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -3107,7 +3107,7 @@
     },
     {
       "name": "standard-codebooks-127",
-      "basisCid": "bafyreicd4zr7hmjoxkegnj7ds3evfcomh4nqelfidls6rascbpfhuynufm",
+      "basisCid": "bafyreiaqq6dcym7e44ep2gzd7mgaucyct26f5nshyjv64wjgrjby5wz3su",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -3121,7 +3121,7 @@
     },
     {
       "name": "standard-codebooks-128",
-      "basisCid": "bafyreige5gqxrtt2aeqeiy7xlw7xvxvy65p7fxxsjfexejtvy65ckdlmka",
+      "basisCid": "bafyreia6oljxnkb7h4ewb3f3vgpyianfeai22pel3bsmzax7kx46ulbwda",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -3135,7 +3135,7 @@
     },
     {
       "name": "standard-codebooks-129",
-      "basisCid": "bafyreihsxyfx6hmujxyio6sg5k3tp4obp2o6akloz6prbamqgvqhgmlceq",
+      "basisCid": "bafyreibvssjbvkflebawnafb6siwh7z3fn7beuv273p25ut53bj7fcvwwy",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 1,
@@ -3149,7 +3149,7 @@
     },
     {
       "name": "standard-codebooks-130",
-      "basisCid": "bafyreie7glxbrhc3rleetgtn3qek7xxpttqkp34iiffjsu5senb5aupioa",
+      "basisCid": "bafyreig6vjlhx4f7fxap7aqele3eg3azcedsgq4djlutftx7ftuqks6xwy",
       "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
       "status": 200,
       "rowCount": 2,
@@ -3227,10 +3227,10 @@
       "schemeId": "w3c-tr",
       "staleState": "fresh",
       "sqlVisible": "verified",
-      "observedAt": "2026-12-19T15:14:23.667Z",
+      "observedAt": "2026-12-19T17:47:55.078Z",
       "fullTextBytesHeld": 0,
       "piiExcluded": true,
-      "snapshotBasisCid": "bafyreih32oqwouxinyjuihoq7qzo5rujp2tyui4yszkoor45l536aplokq",
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
       "liveSqlRowCount": 1246,
       "remainingBlocker": null
     },
@@ -3243,9 +3243,9 @@
       "requiresOwner": false,
       "metadataOnly": true,
       "denominator": 9884,
-      "collected": 9884,
-      "missing": 0,
-      "coverageRatio": 1,
+      "collected": 9880,
+      "missing": 4,
+      "coverageRatio": 0.9995953055443141,
       "denominatorState": "measured",
       "countSourceUrl": "https://www.rfc-editor.org/rfc-index.xml",
       "countMethod": "xml-rfc-entry-count",
@@ -3253,12 +3253,12 @@
       "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
       "schemeId": "sekai-ietf-rfc-catalog",
       "staleState": "fresh",
-      "sqlVisible": "unknown",
-      "observedAt": "2026-12-19T15:14:23.667Z",
+      "sqlVisible": "verified",
+      "observedAt": "2026-12-19T17:47:55.078Z",
       "fullTextBytesHeld": 0,
       "piiExcluded": true,
-      "snapshotBasisCid": "bafyreih32oqwouxinyjuihoq7qzo5rujp2tyui4yszkoor45l536aplokq",
-      "liveSqlRowCount": 0,
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
+      "liveSqlRowCount": 9880,
       "remainingBlocker": null
     },
     {
@@ -3280,12 +3280,12 @@
       "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
       "schemeId": "sekai-schema-org",
       "staleState": "fresh",
-      "sqlVisible": "unknown",
-      "observedAt": "2026-12-19T15:14:23.667Z",
+      "sqlVisible": "verified",
+      "observedAt": "2026-12-19T17:47:55.078Z",
       "fullTextBytesHeld": 0,
       "piiExcluded": true,
-      "snapshotBasisCid": "bafyreih32oqwouxinyjuihoq7qzo5rujp2tyui4yszkoor45l536aplokq",
-      "liveSqlRowCount": 0,
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
+      "liveSqlRowCount": 3256,
       "remainingBlocker": null
     },
     {
@@ -3308,10 +3308,10 @@
       "schemeId": "ieee-standards",
       "staleState": "fresh",
       "sqlVisible": "unknown",
-      "observedAt": "2026-12-19T15:14:23.667Z",
+      "observedAt": "2026-12-19T17:47:55.078Z",
       "fullTextBytesHeld": 0,
       "piiExcluded": true,
-      "snapshotBasisCid": "bafyreih32oqwouxinyjuihoq7qzo5rujp2tyui4yszkoor45l536aplokq",
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
       "liveSqlRowCount": 0,
       "remainingBlocker": "IEEE catalogue page exposes no public total and paid full text is excluded by policy"
     },
@@ -3335,10 +3335,10 @@
       "schemeId": "iec-standards",
       "staleState": "fresh",
       "sqlVisible": "unknown",
-      "observedAt": "2026-12-19T15:14:23.667Z",
+      "observedAt": "2026-12-19T17:47:55.078Z",
       "fullTextBytesHeld": 0,
       "piiExcluded": true,
-      "snapshotBasisCid": "bafyreih32oqwouxinyjuihoq7qzo5rujp2tyui4yszkoor45l536aplokq",
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
       "liveSqlRowCount": 0,
       "remainingBlocker": "IEC public catalogue does not expose a stable public total; full text requires purchase"
     },
@@ -3362,10 +3362,10 @@
       "schemeId": "iso-paid-standards",
       "staleState": "fresh",
       "sqlVisible": "unknown",
-      "observedAt": "2026-12-19T15:14:23.667Z",
+      "observedAt": "2026-12-19T17:47:55.078Z",
       "fullTextBytesHeld": 0,
       "piiExcluded": true,
-      "snapshotBasisCid": "bafyreih32oqwouxinyjuihoq7qzo5rujp2tyui4yszkoor45l536aplokq",
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
       "liveSqlRowCount": 0,
       "remainingBlocker": "ISO public catalogue is gated and does not expose a stable public total"
     },
@@ -3389,10 +3389,10 @@
       "schemeId": "ansi-nist",
       "staleState": "fresh",
       "sqlVisible": "unknown",
-      "observedAt": "2026-12-19T15:14:23.667Z",
+      "observedAt": "2026-12-19T17:47:55.078Z",
       "fullTextBytesHeld": 0,
       "piiExcluded": true,
-      "snapshotBasisCid": "bafyreih32oqwouxinyjuihoq7qzo5rujp2tyui4yszkoor45l536aplokq",
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
       "liveSqlRowCount": 0,
       "remainingBlocker": "ANSI/NIST is referenced as a standards-body pointer, not a single enumerable public vocabulary"
     },
@@ -3405,7 +3405,7 @@
       "requiresOwner": false,
       "metadataOnly": true,
       "denominator": 26931,
-      "collected": 26968,
+      "collected": 26931,
       "missing": 0,
       "coverageRatio": 1,
       "denominatorState": "measured",
@@ -3416,10 +3416,10 @@
       "schemeId": "oac-bunrui-12",
       "staleState": "unknown",
       "sqlVisible": "verified",
-      "observedAt": "2026-12-19T15:14:23.667Z",
+      "observedAt": "2026-12-19T17:47:55.078Z",
       "fullTextBytesHeld": 0,
       "piiExcluded": true,
-      "snapshotBasisCid": "bafyreih32oqwouxinyjuihoq7qzo5rujp2tyui4yszkoor45l536aplokq",
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
       "liveSqlRowCount": 26968,
       "remainingBlocker": null
     },
@@ -3443,11 +3443,11 @@
       "schemeId": "wave5-codebooks-12",
       "staleState": "unknown",
       "sqlVisible": "verified",
-      "observedAt": "2026-12-19T15:14:23.667Z",
+      "observedAt": "2026-12-19T17:47:55.078Z",
       "fullTextBytesHeld": 0,
       "piiExcluded": true,
-      "snapshotBasisCid": "bafyreih32oqwouxinyjuihoq7qzo5rujp2tyui4yszkoor45l536aplokq",
-      "liveSqlRowCount": 29855,
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
+      "liveSqlRowCount": 16719,
       "remainingBlocker": null
     },
     {
@@ -3470,10 +3470,10 @@
       "schemeId": "wave67-codebooks-11",
       "staleState": "unknown",
       "sqlVisible": "verified",
-      "observedAt": "2026-12-19T15:14:23.667Z",
+      "observedAt": "2026-12-19T17:47:55.078Z",
       "fullTextBytesHeld": 0,
       "piiExcluded": true,
-      "snapshotBasisCid": "bafyreih32oqwouxinyjuihoq7qzo5rujp2tyui4yszkoor45l536aplokq",
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
       "liveSqlRowCount": 138197,
       "remainingBlocker": null
     }
@@ -3488,8 +3488,8 @@
       "missing": 0,
       "coverageRatio": 1,
       "denominatorState": "measured",
-      "officialUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
+      "officialUrl": "https://unstats.un.org/unsd/classifications/Econ/ISIC",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "Per-scheme public codebook metadata",
       "ontologyFile": "ontology/oac-keisan-dataset.mts",
@@ -3497,6 +3497,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "UN Statistics Division",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -3514,8 +3515,8 @@
       "missing": 0,
       "coverageRatio": 1,
       "denominatorState": "measured",
-      "officialUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
+      "officialUrl": "https://unstats.un.org/unsd/classifications/Econ/COFOG",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "Per-scheme public codebook metadata",
       "ontologyFile": "ontology/oac-keisan-dataset.mts",
@@ -3523,6 +3524,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "UN Statistics Division",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -3540,8 +3542,8 @@
       "missing": 0,
       "coverageRatio": 1,
       "denominatorState": "measured",
-      "officialUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
+      "officialUrl": "https://www.ungm.org/Public/UNSPSC",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "Per-scheme public codebook metadata",
       "ontologyFile": "ontology/oac-keisan-dataset.mts",
@@ -3549,6 +3551,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "UNGM / GS1",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -3566,8 +3569,8 @@
       "missing": 0,
       "coverageRatio": 1,
       "denominatorState": "measured",
-      "officialUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
+      "officialUrl": "https://www.ilo.org/publications/international-standard-classification-occupations-isco-08",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "Per-scheme public codebook metadata",
       "ontologyFile": "ontology/oac-keisan-dataset.mts",
@@ -3575,6 +3578,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "ILO",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -3592,8 +3596,8 @@
       "missing": 0,
       "coverageRatio": 1,
       "denominatorState": "measured",
-      "officialUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
+      "officialUrl": "https://www.iso.org/iso-3166-country-codes.html",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "Per-scheme public codebook metadata",
       "ontologyFile": "ontology/oac-keisan-dataset.mts",
@@ -3601,6 +3605,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "ISO",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -3618,8 +3623,8 @@
       "missing": 0,
       "coverageRatio": 1,
       "denominatorState": "measured",
-      "officialUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
+      "officialUrl": "https://unstats.un.org/unsd/methodology/m49/",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "Per-scheme public codebook metadata",
       "ontologyFile": "ontology/oac-keisan-dataset.mts",
@@ -3627,6 +3632,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "UN Statistics Division",
       "sqlVisible": "verified",
       "duplicateOf": "overlap:iso3166",
       "fullTextBytesHeld": 0,
@@ -3644,8 +3650,8 @@
       "missing": 0,
       "coverageRatio": 1,
       "denominatorState": "measured",
-      "officialUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
+      "officialUrl": "https://www.gleif.org/en/lei-data/gleif-concatenated-file",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "Per-scheme public codebook metadata",
       "ontologyFile": "ontology/oac-keisan-dataset.mts",
@@ -3653,6 +3659,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "GLEIF",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -3670,8 +3677,8 @@
       "missing": 0,
       "coverageRatio": 1,
       "denominatorState": "measured",
-      "officialUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
+      "officialUrl": "https://www.apqc.org/process-frameworks",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "Per-scheme public codebook metadata",
       "ontologyFile": "ontology/oac-keisan-dataset.mts",
@@ -3679,6 +3686,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "APQC",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -3696,8 +3704,8 @@
       "missing": 0,
       "coverageRatio": 1,
       "denominatorState": "measured",
-      "officialUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
+      "officialUrl": "https://www.soumu.go.jp/toukei_toukatsu/index/seido/sangyo/02toukatsu01_03000027.html",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "Per-scheme public codebook metadata",
       "ontologyFile": "ontology/oac-keisan-dataset.mts",
@@ -3705,6 +3713,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "Statistics Bureau of Japan",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -3722,8 +3731,8 @@
       "missing": 0,
       "coverageRatio": 1,
       "denominatorState": "measured",
-      "officialUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
+      "officialUrl": "https://www.gs1.org/standards/id-keys/gtin",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "Per-scheme public codebook metadata",
       "ontologyFile": "ontology/oac-keisan-dataset.mts",
@@ -3731,6 +3740,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "GS1",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -3748,8 +3758,8 @@
       "missing": 0,
       "coverageRatio": 1,
       "denominatorState": "measured",
-      "officialUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
+      "officialUrl": "https://unstats.un.org/unsd/classifications/Econ/CPC",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "Per-scheme public codebook metadata",
       "ontologyFile": "ontology/oac-keisan-dataset.mts",
@@ -3757,6 +3767,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "UN Statistics Division",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -3774,8 +3785,8 @@
       "missing": 0,
       "coverageRatio": 1,
       "denominatorState": "measured",
-      "officialUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
+      "officialUrl": "https://www.wcotradetools.org/en/harmonized-system",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "Per-scheme public codebook metadata",
       "ontologyFile": "ontology/oac-keisan-dataset.mts",
@@ -3783,6 +3794,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "WCO",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -3801,7 +3813,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://download.geonames.org/export/dump/countryInfo.txt",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "CC-BY-4.0-GeoNames-Structured-Codes",
       "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
@@ -3809,6 +3821,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "GeoNames",
       "sqlVisible": "verified",
       "duplicateOf": "overlap:iso3166",
       "fullTextBytesHeld": 0,
@@ -3827,7 +3840,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "ISO-4217-Maintenance-Agency-Public-Code-List",
       "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
@@ -3835,6 +3848,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "ISO 4217 Maintenance Agency (SIX)",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -3853,7 +3867,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://www.iso20022.org/sites/default/files/ISO10383_MIC/ISO10383_MIC.csv",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "ISO-10383-Registration-Authority-Public-List",
       "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
@@ -3861,6 +3875,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "ISO 20022 Registration Authority",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -3879,7 +3894,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://iso639-3.sil.org/sites/iso639-3/files/downloads/iso-639-3.tab",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "SIL-ISO-639-3-Public-Code-Table",
       "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
@@ -3887,6 +3902,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "SIL International",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -3905,7 +3921,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://raw.githubusercontent.com/eggert/tz/main/zone1970.tab",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "Public-Domain-TZDB",
       "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
@@ -3913,6 +3929,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "IANA",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -3931,7 +3948,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://raw.githubusercontent.com/qudt/qudt-public-repo/main/src/main/rdf/vocab/unit/VOCAB_QUDT-UNITS-ALL.ttl",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "CC-BY-4.0-QUDT-Structured-Units",
       "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
@@ -3939,6 +3956,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "QUDT",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -3957,7 +3975,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/periodictable/JSON",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "US-Gov-Public-Domain-NCBI-PubChem",
       "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
@@ -3965,6 +3983,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "IUPAC / NCBI PubChem",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -3983,7 +4002,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://rxnav.nlm.nih.gov/REST/rxclass/allClasses.json?classTypes=ATC1-4",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "US-NLM-RxClass-Public-Codes",
       "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
@@ -3991,6 +4010,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "WHO / NLM RxClass",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -4009,7 +4029,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://api.openalex.org/domains?per-page=50",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "CC0-1.0-OpenAlex",
       "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
@@ -4017,6 +4037,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "OpenAlex",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -4027,7 +4048,7 @@
     },
     {
       "schemeId": "sekai-schema-org",
-      "familyId": "wave5-codebooks-12",
+      "familyId": "schema-org",
       "standardCode": "SCHEMA-ORG-LATEST",
       "denominator": 3256,
       "collected": 3256,
@@ -4035,7 +4056,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://schema.org/version/latest/schemaorg-current-https.jsonld",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "Apache-2.0-Schema-Org-Terms",
       "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
@@ -4043,6 +4064,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "Schema.org",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -4061,7 +4083,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://www.iana.org/assignments/ipv4-address-space/ipv4-address-space.csv",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "IANA-Public-Number-Registry",
       "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
@@ -4069,6 +4091,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "IANA",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -4079,15 +4102,15 @@
     },
     {
       "schemeId": "sekai-ietf-rfc-catalog",
-      "familyId": "wave5-codebooks-12",
+      "familyId": "ietf-rfc",
       "standardCode": "IETF-RFC-INDEX",
-      "denominator": 9880,
+      "denominator": 9884,
       "collected": 9880,
-      "missing": 0,
-      "coverageRatio": 1,
+      "missing": 4,
+      "coverageRatio": 0.9995953055443141,
       "denominatorState": "measured",
       "officialUrl": "https://www.rfc-editor.org/rfc-index.xml",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "IETF-RFC-Catalog-Metadata-Only",
       "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
@@ -4095,6 +4118,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "IETF / RFC Editor",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -4113,7 +4137,7 @@
       "coverageRatio": 0.7676845767298028,
       "denominatorState": "measured",
       "officialUrl": "https://www.sec.gov/files/company_tickers.json",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-unified-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "US-SEC-Public-Domain-EDGAR",
       "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
@@ -4121,6 +4145,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "US SEC",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -4139,7 +4164,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://www.jpx.co.jp/markets/statistics-equities/misc/tvdivq0000001vg2-att/data_j.xlsx",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-unified-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "JPX-Public-Listed-Codes",
       "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
@@ -4147,6 +4172,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "JPX / TSE",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -4165,7 +4191,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://laws.e-gov.go.jp/api/2/laws",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-unified-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "Digital-Agency-eGov-Law-API-v2-Metadata",
       "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
@@ -4173,6 +4199,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "Digital Agency of Japan",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -4191,7 +4218,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://api.openalex.org/topics",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-unified-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "CC0-1.0-OpenAlex",
       "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
@@ -4199,6 +4226,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "OpenAlex",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -4217,7 +4245,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://ftp.cdc.gov/pub/Health_Statistics/NCHS/Publications/ICD10CM/2025/ICD10-CM%20Code%20Descriptions%202025.zip",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-unified-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "US-CDC-Public-Domain-ICD10CM",
       "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
@@ -4225,6 +4253,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "CDC / WHO",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -4243,7 +4272,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://www.wipo.int/classifications/data/ipc/ITSupport_and_download_area/20250101/MasterFiles/ipc_scheme_20250101.zip",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-unified-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "WIPO-IPC-Public-Scheme",
       "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
@@ -4251,6 +4280,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "WIPO",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -4269,7 +4299,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://api.gleif.org/api/v1/lei-records?page[size]=100",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-unified-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "CC0-1.0-GLEIF",
       "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
@@ -4277,6 +4307,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "GLEIF",
       "sqlVisible": "verified",
       "duplicateOf": "overlap:gleif",
       "fullTextBytesHeld": 0,
@@ -4295,7 +4326,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://query.wikidata.org/sparql",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-unified-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "CC0-1.0-Wikidata",
       "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
@@ -4303,6 +4334,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "Wikimedia",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -4321,7 +4353,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-unified-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "5-RIR-Public-Delegation-Stats",
       "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
@@ -4329,6 +4361,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "ARIN / RIPE / APNIC / LACNIC / AFRINIC",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -4347,7 +4380,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://raw.githubusercontent.com/unicode-org/cldr-json/main/cldr-json/cldr-core/supplemental/territoryInfo.json",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-unified-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "Unicode-3.0-CLDR",
       "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
@@ -4355,6 +4388,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "Unicode CLDR",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
@@ -4373,7 +4407,7 @@
       "coverageRatio": 1,
       "denominatorState": "measured",
       "officialUrl": "https://publications.europa.eu/webapi/rdf/sparql",
-      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-unified-dataset.mts",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
       "countMethod": "existing-codebook-rows",
       "license": "EU-Publications-ELI-CC0",
       "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
@@ -4381,6 +4415,7 @@
       "staleState": "unknown",
       "requiresOwner": false,
       "metadataOnly": true,
+      "publisher": "EU Publications Office",
       "sqlVisible": "verified",
       "duplicateOf": null,
       "fullTextBytesHeld": 0,
