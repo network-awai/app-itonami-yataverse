@@ -3130,6 +3130,544 @@
           "type": "v2",
           "v2": {}
         }
+      },
+      "TorrentPeerSync": {
+        "objectType": {
+          "displayMetadata": {
+            "description": "Cloudflare Container webseed torrent sync record: infohash, manifest CID and pin target, with no plaintext or key material.",
+            "displayName": "Torrent Peer Sync",
+            "icon": {
+              "type": "blueprint",
+              "blueprint": {
+                "locator": "cube",
+                "color": "#2D72D2"
+              }
+            },
+            "pluralDisplayName": "Torrent Peer Syncs",
+            "visibility": "NORMAL"
+          },
+          "primaryKeys": [
+            "syncId"
+          ],
+          "propertyTypes": {
+            "syncId": {
+              "apiName": "syncId",
+              "displayMetadata": {
+                "displayName": "SyncId",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "infoHash": {
+              "apiName": "infoHash",
+              "displayMetadata": {
+                "displayName": "InfoHash",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "magnet": {
+              "apiName": "magnet",
+              "displayMetadata": {
+                "displayName": "Magnet",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "manifestCid": {
+              "apiName": "manifestCid",
+              "displayMetadata": {
+                "displayName": "ManifestCid",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "selectedFiles": {
+              "apiName": "selectedFiles",
+              "displayMetadata": {
+                "displayName": "SelectedFiles",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "chunkBytes": {
+              "apiName": "chunkBytes",
+              "displayMetadata": {
+                "displayName": "ChunkBytes",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "integer",
+                "integer": {}
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "blockCount": {
+              "apiName": "blockCount",
+              "displayMetadata": {
+                "displayName": "BlockCount",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "integer",
+                "integer": {}
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "totalBytes": {
+              "apiName": "totalBytes",
+              "displayMetadata": {
+                "displayName": "TotalBytes",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "integer",
+                "integer": {}
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "executorKind": {
+              "apiName": "executorKind",
+              "displayMetadata": {
+                "displayName": "ExecutorKind",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "pinTarget": {
+              "apiName": "pinTarget",
+              "displayMetadata": {
+                "displayName": "PinTarget",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "localPayloadTransit": {
+              "apiName": "localPayloadTransit",
+              "displayMetadata": {
+                "displayName": "LocalPayloadTransit",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "boolean",
+                "boolean": {}
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "homeIpExposedToOrigin": {
+              "apiName": "homeIpExposedToOrigin",
+              "displayMetadata": {
+                "displayName": "HomeIpExposedToOrigin",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "boolean",
+                "boolean": {}
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "r2Used": {
+              "apiName": "r2Used",
+              "displayMetadata": {
+                "displayName": "R2Used",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "boolean",
+                "boolean": {}
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "syncStatus": {
+              "apiName": "syncStatus",
+              "displayMetadata": {
+                "displayName": "SyncStatus",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "string",
+                "string": {
+                  "isLongText": false,
+                  "supportsEfficientLeadingWildcard": false,
+                  "supportsExactMatching": true
+                }
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            },
+            "jikkoJikoku": {
+              "apiName": "jikkoJikoku",
+              "displayMetadata": {
+                "displayName": "JikkoJikoku",
+                "visibility": "NORMAL"
+              },
+              "indexedForSearch": true,
+              "type": {
+                "type": "timestamp",
+                "timestamp": {}
+              },
+              "typeClasses": [
+                {
+                  "kind": "render_hint",
+                  "name": "SELECTABLE"
+                },
+                {
+                  "kind": "render_hint",
+                  "name": "SORTABLE"
+                }
+              ],
+              "status": {
+                "type": "active",
+                "active": {}
+              }
+            }
+          },
+          "titlePropertyTypeRid": "infoHash",
+          "apiName": "TorrentPeerSync",
+          "status": {
+            "type": "active",
+            "active": {}
+          },
+          "redacted": false,
+          "implementsInterfaces2": [],
+          "allImplementsInterfaces": {}
+        },
+        "datasources": [
+          {
+            "datasourceName": "TorrentPeerSync",
+            "datasource": {
+              "type": "datasetV2",
+              "datasetV2": {
+                "datasetRid": "TorrentPeerSync",
+                "propertyMapping": {
+                  "syncId": {
+                    "type": "column",
+                    "column": "syncId"
+                  },
+                  "infoHash": {
+                    "type": "column",
+                    "column": "infoHash"
+                  },
+                  "magnet": {
+                    "type": "column",
+                    "column": "magnet"
+                  },
+                  "manifestCid": {
+                    "type": "column",
+                    "column": "manifestCid"
+                  },
+                  "selectedFiles": {
+                    "type": "column",
+                    "column": "selectedFiles"
+                  },
+                  "chunkBytes": {
+                    "type": "column",
+                    "column": "chunkBytes"
+                  },
+                  "blockCount": {
+                    "type": "column",
+                    "column": "blockCount"
+                  },
+                  "totalBytes": {
+                    "type": "column",
+                    "column": "totalBytes"
+                  },
+                  "executorKind": {
+                    "type": "column",
+                    "column": "executorKind"
+                  },
+                  "pinTarget": {
+                    "type": "column",
+                    "column": "pinTarget"
+                  },
+                  "localPayloadTransit": {
+                    "type": "column",
+                    "column": "localPayloadTransit"
+                  },
+                  "homeIpExposedToOrigin": {
+                    "type": "column",
+                    "column": "homeIpExposedToOrigin"
+                  },
+                  "r2Used": {
+                    "type": "column",
+                    "column": "r2Used"
+                  },
+                  "syncStatus": {
+                    "type": "column",
+                    "column": "syncStatus"
+                  },
+                  "jikkoJikoku": {
+                    "type": "column",
+                    "column": "jikkoJikoku"
+                  }
+                }
+              }
+            },
+            "editsConfiguration": {
+              "onlyAllowPrivilegedEdits": false
+            },
+            "redacted": false
+          }
+        ],
+        "entityMetadata": {
+          "arePatchesEnabled": false,
+          "aliases": []
+        },
+        "propertySecurityGroupPackagingVersion": {
+          "type": "v2",
+          "v2": {}
+        }
       }
     },
     "sharedPropertyTypes": {},
@@ -8084,6 +8622,834 @@
               "affectedInterfaceTypes": [],
               "affectedObjectTypes": [
                 "AsshukuJikko"
+              ],
+              "affectedLinkTypes": [],
+              "typeGroups": []
+            }
+          }
+        }
+      },
+      "toroku-torrent-peer-sync": {
+        "actionType": {
+          "actionTypeLogic": {
+            "logic": {
+              "rules": [
+                {
+                  "type": "addObjectRule",
+                  "addObjectRule": {
+                    "objectTypeId": "TorrentPeerSync",
+                    "propertyValues": {
+                      "syncId": {
+                        "type": "parameterId",
+                        "parameterId": "syncId"
+                      },
+                      "infoHash": {
+                        "type": "parameterId",
+                        "parameterId": "infoHash"
+                      },
+                      "magnet": {
+                        "type": "parameterId",
+                        "parameterId": "magnet"
+                      },
+                      "manifestCid": {
+                        "type": "parameterId",
+                        "parameterId": "manifestCid"
+                      },
+                      "selectedFiles": {
+                        "type": "parameterId",
+                        "parameterId": "selectedFiles"
+                      },
+                      "chunkBytes": {
+                        "type": "parameterId",
+                        "parameterId": "chunkBytes"
+                      },
+                      "blockCount": {
+                        "type": "parameterId",
+                        "parameterId": "blockCount"
+                      },
+                      "totalBytes": {
+                        "type": "parameterId",
+                        "parameterId": "totalBytes"
+                      },
+                      "executorKind": {
+                        "type": "parameterId",
+                        "parameterId": "executorKind"
+                      },
+                      "pinTarget": {
+                        "type": "parameterId",
+                        "parameterId": "pinTarget"
+                      },
+                      "localPayloadTransit": {
+                        "type": "parameterId",
+                        "parameterId": "localPayloadTransit"
+                      },
+                      "homeIpExposedToOrigin": {
+                        "type": "parameterId",
+                        "parameterId": "homeIpExposedToOrigin"
+                      },
+                      "r2Used": {
+                        "type": "parameterId",
+                        "parameterId": "r2Used"
+                      },
+                      "syncStatus": {
+                        "type": "parameterId",
+                        "parameterId": "syncStatus"
+                      },
+                      "jikkoJikoku": {
+                        "type": "parameterId",
+                        "parameterId": "jikkoJikoku"
+                      }
+                    },
+                    "structFieldValues": {}
+                  }
+                }
+              ]
+            },
+            "validation": {
+              "actionTypeLevelValidation": {
+                "rules": {
+                  "0": {
+                    "condition": {
+                      "type": "true",
+                      "true": {}
+                    },
+                    "displayMetadata": {
+                      "failureMessage": "",
+                      "typeClasses": []
+                    }
+                  }
+                }
+              },
+              "parameterValidations": {
+                "syncId": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "infoHash": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "magnet": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "manifestCid": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "selectedFiles": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "text",
+                        "text": {
+                          "type": "text",
+                          "text": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "chunkBytes": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "numericInput",
+                        "numericInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "range",
+                        "range": {
+                          "type": "range",
+                          "range": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "blockCount": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "numericInput",
+                        "numericInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "range",
+                        "range": {
+                          "type": "range",
+                          "range": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "totalBytes": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "numericInput",
+                        "numericInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "range",
+                        "range": {
+                          "type": "range",
+                          "range": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "executorKind": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "oneOf",
+                        "oneOf": {
+                          "type": "oneOf",
+                          "oneOf": {
+                            "labelledValues": [
+                              {
+                                "label": "cloudflare-container",
+                                "value": {
+                                  "type": "string",
+                                  "string": "cloudflare-container"
+                                }
+                              },
+                              {
+                                "label": "resident-peer",
+                                "value": {
+                                  "type": "string",
+                                  "string": "resident-peer"
+                                }
+                              }
+                            ],
+                            "otherValueAllowed": {
+                              "allowed": false
+                            }
+                          }
+                        }
+                      },
+                      "required": {
+                        "type": "required",
+                        "required": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "pinTarget": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "oneOf",
+                        "oneOf": {
+                          "type": "oneOf",
+                          "oneOf": {
+                            "labelledValues": [
+                              {
+                                "label": "b2",
+                                "value": {
+                                  "type": "string",
+                                  "string": "b2"
+                                }
+                              },
+                              {
+                                "label": "yataverse",
+                                "value": {
+                                  "type": "string",
+                                  "string": "yataverse"
+                                }
+                              }
+                            ],
+                            "otherValueAllowed": {
+                              "allowed": false
+                            }
+                          }
+                        }
+                      },
+                      "required": {
+                        "type": "required",
+                        "required": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "localPayloadTransit": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "checkbox",
+                        "checkbox": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "boolean",
+                        "boolean": {
+                          "type": "boolean",
+                          "boolean": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "homeIpExposedToOrigin": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "checkbox",
+                        "checkbox": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "boolean",
+                        "boolean": {
+                          "type": "boolean",
+                          "boolean": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "r2Used": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "checkbox",
+                        "checkbox": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "boolean",
+                        "boolean": {
+                          "type": "boolean",
+                          "boolean": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "syncStatus": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "textInput",
+                        "textInput": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "oneOf",
+                        "oneOf": {
+                          "type": "oneOf",
+                          "oneOf": {
+                            "labelledValues": [
+                              {
+                                "label": "verified",
+                                "value": {
+                                  "type": "string",
+                                  "string": "verified"
+                                }
+                              },
+                              {
+                                "label": "failed",
+                                "value": {
+                                  "type": "string",
+                                  "string": "failed"
+                                }
+                              },
+                              {
+                                "label": "rejected",
+                                "value": {
+                                  "type": "string",
+                                  "string": "rejected"
+                                }
+                              }
+                            ],
+                            "otherValueAllowed": {
+                              "allowed": false
+                            }
+                          }
+                        }
+                      },
+                      "required": {
+                        "type": "required",
+                        "required": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                },
+                "jikkoJikoku": {
+                  "defaultValidation": {
+                    "display": {
+                      "renderHint": {
+                        "type": "dateTimePicker",
+                        "dateTimePicker": {}
+                      },
+                      "visibility": {
+                        "type": "editable",
+                        "editable": {}
+                      }
+                    },
+                    "validation": {
+                      "allowedValues": {
+                        "type": "datetime",
+                        "datetime": {
+                          "type": "datetime",
+                          "datetime": {}
+                        }
+                      },
+                      "required": {
+                        "type": "notRequired",
+                        "notRequired": {}
+                      }
+                    }
+                  },
+                  "conditionalOverrides": []
+                }
+              },
+              "sectionValidations": {}
+            }
+          },
+          "metadata": {
+            "apiName": "toroku-torrent-peer-sync",
+            "displayMetadata": {
+              "configuration": {
+                "defaultLayout": "FORM",
+                "displayAndFormat": {
+                  "table": {
+                    "columnWidthByParameterRid": {},
+                    "enableFileImport": true,
+                    "fitHorizontally": false,
+                    "frozenColumnCount": 0,
+                    "rowHeightInLines": 1
+                  }
+                },
+                "enableLayoutUserSwitch": false
+              },
+              "description": "Record a Container webseed sync and its B2 pin result without plaintext or secret material.",
+              "displayName": "Toroku Torrent Peer Sync",
+              "icon": {
+                "type": "blueprint",
+                "blueprint": {
+                  "locator": "edit",
+                  "color": "#000000"
+                }
+              },
+              "successMessage": [],
+              "typeClasses": [],
+              "applyingMessage": []
+            },
+            "parameterOrdering": [
+              "executorKind",
+              "pinTarget",
+              "syncStatus",
+              "syncId",
+              "infoHash",
+              "magnet",
+              "manifestCid",
+              "selectedFiles",
+              "chunkBytes",
+              "blockCount",
+              "totalBytes",
+              "localPayloadTransit",
+              "homeIpExposedToOrigin",
+              "r2Used",
+              "jikkoJikoku"
+            ],
+            "formContentOrdering": [],
+            "parameters": {
+              "syncId": {
+                "id": "syncId",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "SyncId",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "infoHash": {
+                "id": "infoHash",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "InfoHash",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "magnet": {
+                "id": "magnet",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "Magnet",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "manifestCid": {
+                "id": "manifestCid",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "ManifestCid",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "selectedFiles": {
+                "id": "selectedFiles",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "SelectedFiles",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "chunkBytes": {
+                "id": "chunkBytes",
+                "type": {
+                  "type": "integer",
+                  "integer": {}
+                },
+                "displayMetadata": {
+                  "displayName": "ChunkBytes",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "blockCount": {
+                "id": "blockCount",
+                "type": {
+                  "type": "integer",
+                  "integer": {}
+                },
+                "displayMetadata": {
+                  "displayName": "BlockCount",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "totalBytes": {
+                "id": "totalBytes",
+                "type": {
+                  "type": "integer",
+                  "integer": {}
+                },
+                "displayMetadata": {
+                  "displayName": "TotalBytes",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "executorKind": {
+                "id": "executorKind",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "ExecutorKind",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "pinTarget": {
+                "id": "pinTarget",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "PinTarget",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "localPayloadTransit": {
+                "id": "localPayloadTransit",
+                "type": {
+                  "type": "boolean",
+                  "boolean": {}
+                },
+                "displayMetadata": {
+                  "displayName": "LocalPayloadTransit",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "homeIpExposedToOrigin": {
+                "id": "homeIpExposedToOrigin",
+                "type": {
+                  "type": "boolean",
+                  "boolean": {}
+                },
+                "displayMetadata": {
+                  "displayName": "HomeIpExposedToOrigin",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "r2Used": {
+                "id": "r2Used",
+                "type": {
+                  "type": "boolean",
+                  "boolean": {}
+                },
+                "displayMetadata": {
+                  "displayName": "R2Used",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "syncStatus": {
+                "id": "syncStatus",
+                "type": {
+                  "type": "string",
+                  "string": {}
+                },
+                "displayMetadata": {
+                  "displayName": "SyncStatus",
+                  "description": "",
+                  "typeClasses": []
+                }
+              },
+              "jikkoJikoku": {
+                "id": "jikkoJikoku",
+                "type": {
+                  "type": "timestamp",
+                  "timestamp": {}
+                },
+                "displayMetadata": {
+                  "displayName": "JikkoJikoku",
+                  "description": "",
+                  "typeClasses": []
+                }
+              }
+            },
+            "sections": {},
+            "status": {
+              "type": "active",
+              "active": {}
+            },
+            "entities": {
+              "affectedInterfaceTypes": [],
+              "affectedObjectTypes": [
+                "TorrentPeerSync"
               ],
               "affectedLinkTypes": [],
               "typeGroups": []

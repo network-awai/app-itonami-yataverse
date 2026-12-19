@@ -10,7 +10,7 @@
     "sha256": "e33b0b76642ab4e026b6766ce24f7fa74cb416bde3140439517e01e447bb8680",
     "makerVersion": "0.94.0",
     "irSha256": "ac6a7abd2244fd1e2372fc549ea9d60214acfe90aeb05601027473021c72445a",
-    "matchesFolderIr": false
+    "matchesFolderIr": true
   },
   "objectTypes": {
     "AsshukuHoshin": {
