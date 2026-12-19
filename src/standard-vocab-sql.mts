@@ -300,10 +300,19 @@ export function standardVocabularyReceipt(
   standardReportCount: number,
   observedAt: string,
 ): Record<string, unknown> {
+  const familyMembers: Record<string, readonly string[]> = {
+    'w3c-tr': ['w3c-tr'],
+    'ietf-rfc': ['sekai-ietf-rfc-catalog'],
+    'schema-org': ['sekai-schema-org'],
+    'oac-bunrui-12': input.schemes.filter((s) => s.schemeId.startsWith('bunrui-')).map((s) => s.schemeId),
+    'wave5-codebooks-12': ['sekai-geonames-countries','sekai-iso4217','sekai-iso10383-mic','sekai-iso639-3','sekai-iana-tzdb','sekai-qudt-si-units','sekai-iupac-elements','sekai-who-atc','sekai-openalex-taxonomy','sekai-schema-org','sekai-iana-internet-alloc','sekai-ietf-rfc-catalog'],
+    'wave67-codebooks-11': input.schemes.filter((s) => !s.schemeId.startsWith('bunrui-') && !['w3c-tr','sekai-geonames-countries','sekai-iso4217','sekai-iso10383-mic','sekai-iso639-3','sekai-iana-tzdb','sekai-qudt-si-units','sekai-iupac-elements','sekai-who-atc','sekai-openalex-taxonomy','sekai-schema-org','sekai-iana-internet-alloc','sekai-ietf-rfc-catalog'].includes(s.schemeId)).map((s) => s.schemeId),
+  };
+  const countFamily = (familyId: string): number => (familyMembers[familyId] ?? []).reduce((n, id) => n + (codebookCounts[id] ?? 0), 0);
   const rows = input.rows.map((r) => {
     const snap = snapshots['standard-families-00'] ?? null;
     const visible = live.find((l) => l.name === 'standard-families-00' && l.query.includes('familyId') && l.status === 200 && l.rowCount > 0);
-    const familyCount = input.schemes.filter((s) => s.familyId === r.familyId).reduce((n, s) => n + (codebookCounts[s.schemeId] ?? 0), 0);
+    const familyCount = countFamily(r.familyId);
     return {
       ...r,
       snapshotBasisCid: snap?.basisCid ?? null,
