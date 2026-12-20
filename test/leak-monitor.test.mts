@@ -37,6 +37,15 @@ test('normalizers produce one leak event shape per source', () => {
   const rw = normalizeRansomwareVictim({ group: 'lockbit', domain: 'victim.example', victim: 'Victim Inc', attackdate: '2026-01-01', discovered: '2026-01-02T00:00:00Z', description: 'leak site claim' }, NOW);
   assert.equal(rw.flags.isClaim, true);
   assert.equal(rw.where.surface, 'ransomware-leak-site');
+  const rw2 = normalizeRansomwareVictim({ group: 'qilin', domain: '', victim: 'NoDomain Ltd', attackdate: '2026-12-19T21:18:58Z', data_size: '14 GB', claim_url: 'http://leak.example/post-1', url: 'https://www.ransomware.live/victim/nodomain', country: 'CH', activity: 'Transportation' }, NOW);
+  assert.equal(rw2.where.domain, null, 'empty domain normalizes to null');
+  assert.equal(rw2.domainId, null);
+  assert.deepEqual(rw2.what.dataClasses, ['data_size:14 GB']);
+  assert.equal(rw2.where.attribution, 'qilin');
+  assert.equal(rw2.where.url, 'http://leak.example/post-1', 'claim_url wins over url');
+  assert.ok(rw2.actorId && rw2.actorId.startsWith('actor:'));
+  const rw3 = normalizeRansomwareVictim({ group: 'ven0m', domain: 'LeakSite.ONION', victim: 'Onion victim', data_size: '' }, NOW);
+  assert.equal(rw3.where.domain, 'leaksite.onion', 'onion domains kept lowercased, unmasked');
   const df = normalizeDarkfieldVictim({ id: 42, victim: 'acme.example', published: '2026-02-01', status: 'claimed' }, NOW);
   assert.equal(df.id, 'darkfield:42');
   assert.equal(df.where.domain, 'acme.example');

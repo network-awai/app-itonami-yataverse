@@ -213,22 +213,36 @@ async function main(): Promise<void> {
     let ransomware: unknown[] = [];
     let darkfield: unknown[] = [];
     const sourceStatus: Record<string, 'ok' | 'empty' | 'failed' | 'skipped'> = {};
-    // ransomware.live intermittently serves its SPA HTML with 404. Accept only
-    // a JSON array; retry a few times before recording the source as failed.
-    // The bare endpoint is tried first; the ?limit=100 variant is the fallback.
-    const ransomwareUrls = [
-      'https://api.ransomware.live/v2/recentvictims',
-      'https://api.ransomware.live/v2/recentvictims?limit=100',
-    ];
-    for (let attempt = 0; attempt < 6 && !ransomware.length; attempt++) {
-      const url = ransomwareUrls[attempt % ransomwareUrls.length];
+    // ransomware.live intermittently serves its SPA HTML with 404, and the
+    // success depends on the egress path. Measured 2026-12-20: from this
+    // host the JSON is served only sporadically, while the gad fetch host
+    // (and the page=1 variant) answered 200 application/json reliably.
+    // Strategy: try the page=1 URL locally a few times, then fetch through
+    // the gad SSH host when configured (LEAKCAT_FETCH_HOST, default gad).
+    // Accept only a JSON array of objects; record failed, never empty, when
+    // every attempt returns HTML or an error.
+    const ransomwareUrl = 'https://api.ransomware.live/v2/recentvictims?limit=100&page=1';
+    const isVictimArray = (r: unknown): r is unknown[] =>
+      Array.isArray(r) && r.length > 0 && typeof r[0] === 'object' && r[0] !== null;
+    for (let attempt = 0; attempt < 3 && !ransomware.length; attempt++) {
       try {
-        const r = await fetchJson(url);
-        if (Array.isArray(r) && r.length && typeof r[0] === 'object' && r[0] !== null) { ransomware = r; sourceStatus['ransomware.live'] = 'ok'; break; }
-        if (Array.isArray(r) && r.length === 0) sourceStatus['ransomware.live'] = 'empty';
-        else sourceStatus['ransomware.live'] = 'failed';
+        const r = await fetchJson(ransomwareUrl);
+        if (isVictimArray(r)) { ransomware = r; sourceStatus['ransomware.live'] = 'ok'; break; }
+        sourceStatus['ransomware.live'] = 'failed';
       } catch { sourceStatus['ransomware.live'] = 'failed'; }
-      if (attempt < 5) await new Promise((res) => setTimeout(res, 3000));
+      if (attempt < 2) await new Promise((res) => setTimeout(res, 3000));
+    }
+    if (!ransomware.length) {
+      const fetchHost = strFlag(flags, 'fetch-host') ?? process.env.LEAKCAT_FETCH_HOST ?? 'gad';
+      if (fetchHost !== 'none') {
+        try {
+          const remoteCmd = `curl -sS -m 30 -H 'User-Agent: Mozilla/5.0' -H 'Accept: application/json' '${ransomwareUrl}'`;
+          const out = execFileSync('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', fetchHost, remoteCmd], { encoding: 'utf8', timeout: 120_000, maxBuffer: 16 * 1024 * 1024 });
+          const parsed = JSON.parse(out) as unknown;
+          if (isVictimArray(parsed)) { ransomware = parsed; sourceStatus['ransomware.live'] = 'ok'; }
+          else sourceStatus['ransomware.live'] = 'failed';
+        } catch { sourceStatus['ransomware.live'] = 'failed'; }
+      }
     }
     if (!ransomware.length && !sourceStatus['ransomware.live']) sourceStatus['ransomware.live'] = 'failed';
     try {
