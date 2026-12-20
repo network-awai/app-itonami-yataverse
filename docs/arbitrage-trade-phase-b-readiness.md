@@ -4,7 +4,21 @@ This note maps the ADR 0033 gates (G0–G5) and the ADR 0057 Phase B activation
 prerequisites to the `arbitrage-trade` ontology in this repository. Nothing here
 enables execution: `executionEnabled=false`, `execution=none`, `NoExecution`,
 and `EducationalOnly` remain in force, and activation stays `requiresOwner=true`.
-The ADR 0057 draft grants no execution permission.
+Owner accepted the ADR 0057 gate design on 2026-12-20. Acceptance grants no execution permission.
+
+## 2026-12-20 readiness readback (AWAI-4565)
+
+The machine-readable record is `docs/evidence/20261220-adr0057-phase-b-readiness.json`.
+It records the current gate reality against the landed Phase B model. The record
+is production-shaped evidence, not an `ActivationRequest` fixture. The landed
+model has **0 ActivationRequest rows**, so `evaluatePhaseBActivation` returns
+**0 rows (unknown / not-ready for execution)** and `listPhaseBGateStatus`
+returns **0 rows**. The gate prerequisites are explicitly missing: **0 satisfied,
+10 missing, 0 unknown, 0 failed**. The test fixture `ActivationRequest:act-1`
+with synthetic digests (`sha256:s3`, `sha256:adr`, `sha256:legal`) exists only
+inside `test/arbitrage-trade-ontology.test.mts` to exercise negative controls;
+it is never production evidence, and no production S3 receipt, cap value,
+allowlist entry or kill-switch release is fabricated.
 
 ## Where the Phase B gate model lives
 
@@ -20,7 +34,8 @@ The ADR 0057 draft grants no execution permission.
   `evaluatePhaseBActivation` and `listPhaseBGateStatus`, plus
   `assertPhaseBGuardrails`.
 - `docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md` in
-  `network-awai/network-awai-apex`: the Proposed ADR draft (not accepted).
+  `network-awai/network-awai-apex`: the ADR accepted by owner on 2026-12-20;
+  acceptance of the gate design grants no execution permission.
 
 ## Prerequisite checklist (ADR 0033 G0–G5 → ADR 0057)
 
@@ -32,11 +47,11 @@ The ADR 0057 draft grants no execution permission.
 | G3 paid signal read without execution | D5 paper vs live separation; D9 static guards | `GateEvaluation` gate `G3`; static `execution=none` and `executionEnabled=false` | open — Q4 legal review before any public step |
 | G4 relief pool allocation (3 purposes only) | D8 negative control | `GateEvaluation` gate `G4`; existing `ARBITRAGE_ALLOCATION_PURPOSES` | open — Q2 allocation ratio, Q3 recipient identification |
 | G5 running cost covered by own funds | D8 negative control | `GateEvaluation` gate `G5` (unknown is not success) | open |
-| ADR 0021 S3 passage (hard prerequisite) | D1, D9 | `ActivationRequest.s3GateReceiptRef/Digest` + `GateEvaluation` gate `S3` with matching digest | open — S3 not passed; JUN-168 items open |
-| Caps (per-trade, daily, total exposure) | D2 | `CapPolicy.perTradeLimit/dailyLimit/totalExposureLimit` (null or non-positive is not-ready) | open — Q7 owner values |
-| Venue/asset allowlist | D3 | `AllowlistEntry` kind `venue` and kind `asset`, status `active` | open — Q6 owner list |
-| Kill switch default engaged | D4 | `KillSwitch.state` must be `released`; default is `engaged` | open — Q8 halt/release operators |
-| Audit, public ledger, rollback | D6, D7 | `GateEvaluation` evidence refs; no rollback execution is in this repo | open — Q9 public scope, Q5 ledger |
+| ADR 0021 S3 passage (hard prerequisite) | D1, D9 | `ActivationRequest.s3GateReceiptRef/Digest` + `GateEvaluation` gate `S3` with matching digest | **missing** — S3 not passed; JUN-168 items open; no production receipt |
+| Caps (per-trade, daily, total exposure) | D2 | `CapPolicy.perTradeLimit/dailyLimit/totalExposureLimit` (null or non-positive is not-ready) | **missing** — Q7 owner values; no production cap policy |
+| Venue/asset allowlist | D3 | `AllowlistEntry` kind `venue` and kind `asset`, status `active` | **missing** — Q6 owner list; no production allowlist entries |
+| Kill switch default engaged | D4 | `KillSwitch.state` must be `released`; default is `engaged` | **missing** — Q8 halt/release operators; kill switch remains engaged |
+| Audit, public ledger, rollback | D6, D7 | `GateEvaluation` evidence refs; no rollback execution is in this repo | **missing** — Q9 public scope, Q5 ledger |
 
 ## Remaining owner decisions
 
