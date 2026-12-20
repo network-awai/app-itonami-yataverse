@@ -187,6 +187,14 @@ export const KEY_CUSTODY = Object.freeze([
     publicKeyMultibase: 'zDnaegNi5mhKAbe3RMSAoKwFTZzktz3bow26RXTSJBtgsSMTf',
     publicKeyFingerprint: 'c3b76ed1fc3c243dca282439bcd671719ecd737296bc49838f0f4dfb15de1f6d',
     purpose: 'repo signing key and request key of the Itonami bot account did:web:gishi.pds.yataverse.com', environment: 'production', createdAt: '2026-12-16T11:44:12Z' }),
+  Object.freeze({ keyRef: 'itonami-bot-honne', keystore: 'secure-enclave', host: '21mbp', algorithm: 'ES256 (P-256)',
+    publicKeyMultibase: 'zDnaeWEdJMHAoMm6oxJUPGNYAMZAw2m77A4H126GvDtx2YXwC',
+    publicKeyFingerprint: '42176e36abdc2c1e2bf727794288c1259495ed12f6de3ea7683a27b06e285248',
+    purpose: 'repo signing key and request key of the Itonami bot account did:web:honne.pds.yataverse.com', environment: 'production', createdAt: '2026-12-20T09:11:08Z' }),
+  Object.freeze({ keyRef: 'itonami-bot-dokushinjutsu', keystore: 'secure-enclave', host: '21mbp', algorithm: 'ES256 (P-256)',
+    publicKeyMultibase: 'zDnaeZ8mRkCpF7Wsw5opfCgAQxXzEkGMsZrQpxDrRrW7ud9k9',
+    publicKeyFingerprint: 'fe6bf1df7ef7b0da7a32b2e1b18083d5bbc1b4ab9d1e0c402c9e573bf4178c17',
+    purpose: 'repo signing key and request key of the Itonami bot account did:web:dokushinjutsu.pds.yataverse.com', environment: 'production', createdAt: '2026-12-20T09:11:10Z' }),
 ]);
 
 // ---- PdsBotAccount (codex:itonami-aozora-activity-report, owner item 1211) -------------------
@@ -227,6 +235,8 @@ const botAccount = (label: string, displayName: string, keyRef: string): Readonl
 /** 技師 (gishi): the Itonami Software Engineer bot. */
 export const PDS_BOT_ACCOUNTS: readonly Readonly<PdsBotAccount>[] = Object.freeze([
   botAccount('gishi', '技師 (Itonami Software Engineer)', 'itonami-bot-gishi'),
+  botAccount('honne', '本音 (Honne)', 'itonami-bot-honne'),
+  botAccount('dokushinjutsu', '読唇術 (Dokushinjutsu)', 'itonami-bot-dokushinjutsu'),
 ]);
 
 /** Hosted-repo entries (PDS_REPOS) for the bot accounts. */
