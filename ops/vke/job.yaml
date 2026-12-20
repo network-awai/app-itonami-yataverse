@@ -1,0 +1,124 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: leak-ingest-001
+  namespace: yataverse-leak
+  labels:
+    app: leak-ingest
+    work: torrent-ingest
+spec:
+  backoffLimit: 1
+  completions: 1
+  parallelism: 1
+  activeDeadlineSeconds: 43200
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: leak-ingest
+    spec:
+      restartPolicy: Never
+      nodeSelector:
+        vke.vultr.com/node-pool: vpn
+      tolerations:
+      - key: mithril.fund/ci
+        operator: Equal
+        value: dedicated
+        effect: NoSchedule
+      imagePullSecrets:
+      - name: ghcr-cred
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      initContainers:
+      - name: init-config
+        image: ghcr.io/network-awai/yataverse-leak-ingest:vke1
+        imagePullPolicy: Always
+        command:
+        - sh
+        - -c
+        - |
+          set -eu
+          mkdir -p /work/config/yataverse
+          python3 - <<'PY'
+          import json, os
+          gw = {
+              'endpoint': os.environ.get('B2_ENDPOINT', 'https://s3.us-west-004.backblazeb2.com'),
+              'bucket': os.environ.get('B2_BUCKET', 'yataverse-blocks'),
+              'namePrefix': os.environ.get('B2_PREFIX', 'ipld/'),
+              'applicationKeyId': os.environ['B2_KEY_ID'],
+              'applicationKey': os.environ['B2_APP_KEY'],
+          }
+          open('/work/config/yataverse/gateway-key.json', 'w').write(json.dumps(gw))
+          PY
+          chmod 600 /work/config/yataverse/gateway-key.json
+          cp /mnt/inputs/collection1.torrent /work/collection1.torrent
+          cp /mnt/inputs/recipient-public.hex /work/recipient-public.hex
+          ls -lh /work/collection1.torrent /work/recipient-public.hex
+        env:
+        - name: B2_ENDPOINT
+          valueFrom:
+            secretKeyRef:
+              name: leak-ingest-secrets
+              key: b2-endpoint
+        - name: B2_BUCKET
+          valueFrom:
+            secretKeyRef:
+              name: leak-ingest-secrets
+              key: b2-bucket
+        - name: B2_PREFIX
+          valueFrom:
+            secretKeyRef:
+              name: leak-ingest-secrets
+              key: b2-prefix
+        - name: B2_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: leak-ingest-secrets
+              key: b2-key-id
+        - name: B2_APP_KEY
+          valueFrom:
+            secretKeyRef:
+              name: leak-ingest-secrets
+              key: b2-app-key
+        volumeMounts:
+        - name: work
+          mountPath: /work
+        - name: inputs
+          mountPath: /mnt/inputs
+          readOnly: true
+        resources:
+          requests: {cpu: "250m", memory: "512Mi"}
+          limits: {cpu: "500m", memory: "1Gi"}
+      containers:
+      - name: ingest
+        image: ghcr.io/network-awai/yataverse-leak-ingest:vke1
+        imagePullPolicy: Always
+        command:
+        - sh
+        - -c
+        - |
+          set -eu
+          python3 /app/download.py
+          YATAVERSE_CONFIG_DIR=/work/config/yataverse node /app/seal-pin.mts
+        env:
+        - name: LEAK_STAGING_DIR
+          value: "/work"
+        - name: YATAVERSE_CONFIG_DIR
+          value: "/work/config/yataverse"
+        volumeMounts:
+        - name: work
+          mountPath: /work
+        resources:
+          requests: {cpu: "500m", memory: "1Gi", ephemeral-storage: "2Gi"}
+          limits: {cpu: "2", memory: "3Gi", ephemeral-storage: "4Gi"}
+      volumes:
+      - name: work
+        persistentVolumeClaim:
+          claimName: leak-staging
+      - name: inputs
+        secret:
+          secretName: leak-ingest-inputs
+          optional: false
+
