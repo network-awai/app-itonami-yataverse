@@ -464,7 +464,7 @@ test('MCP: yataverse_ontology_* tools round-trip & credential-like argument refu
 test('Worker HTTP: CAR import + receipt intact; /ontology/v1 schema, inspect, view, ops SQL/SPARQL, and fail-closed refusals', async () => {
   const s = fakeStore();
   const deps = { fetchImpl: s.fetchImpl, now: NOW };
-  const env = { ...ENV, MAX_BLOCK_BYTES: '65536' };
+  const env = { ...ENV, MAX_BLOCK_BYTES: '65536', ONTOLOGY_DEFAULT_BASIS_CID: createDefaultOntologySnapshot().basisCid };
   const snap = buildOntologySnapshot(demoSpec());
 
   // 1. Upload ontology snapshot CAR via existing POST /ipfs/ — verifies existing receipt contract stays intact
@@ -591,7 +591,7 @@ test('Worker HTTP: CAR import + receipt intact; /ontology/v1 schema, inspect, vi
 test('Worker HTTP visualization routes: GET /, /ontology, /ontology/viewer, /ontology/graph, POST /ontology/sql & /ontology/sparql', async () => {
   const s = fakeStore();
   const deps = { fetchImpl: s.fetchImpl, now: NOW };
-  const env = { ...ENV, MAX_BLOCK_BYTES: '65536' };
+  const env = { ...ENV, MAX_BLOCK_BYTES: '65536', ONTOLOGY_DEFAULT_BASIS_CID: createDefaultOntologySnapshot().basisCid };
   const snap = buildOntologySnapshot(demoSpec());
 
   // Import custom snapshot via existing CAR endpoint first

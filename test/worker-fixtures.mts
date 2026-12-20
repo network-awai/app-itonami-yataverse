@@ -4,7 +4,6 @@ import crypto from 'node:crypto';
 import { keyIdFor } from '../src/receipt.mts';
 import { decodeDagCbor } from '../src/dag-cbor.mts';
 import { byteRange } from '../worker/src/byte-range.mts';
-import { createDefaultOntologySnapshot } from '../src/ontology-viz.mts';
 
 export const TOKEN = 'yv_write_0123456789abcdef';
 export const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -31,9 +30,6 @@ export const ENV = {
   WRITE_REQUEST_LIMITER: UNLIMITED, WRITE_MIB_LIMITER: UNLIMITED,
   B2_ENDPOINT: 'https://s3.us-west-004.backblazeb2.com', B2_BUCKET: 'bucket', B2_KEY_ID: 'kid', B2_APP_KEY: 'secret',
   B2_PREFIX: 'ipld/', WRITE_TOKEN_SHA256: sha(TOKEN), MAX_BLOCK_BYTES: '1024',
-  // Existing route tests use the in-memory procurement fixture as their configured default.
-  // Production leaves this override unset and uses worker/src/ontology.mts DEFAULT_ONTOLOGY_BASIS_CID.
-  ONTOLOGY_DEFAULT_BASIS_CID: createDefaultOntologySnapshot().basisCid,
 };
 export const NOW = () => new Date('2026-11-18T00:00:00Z');
 
