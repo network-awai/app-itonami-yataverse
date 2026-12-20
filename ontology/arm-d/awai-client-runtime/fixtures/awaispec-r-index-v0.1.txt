@@ -1,0 +1,11 @@
+規則台帳レビュー用索引 v0.1 — 固定 commit 3ce4e9f80c232ff0b6e97d4a60916eb8d8ef5d16
+R01 入力が record 以外なら invalid-shape だけを返す。
+R02 必須/許容キー → invalid-keys。schema、target、profile、entry をこの順に検証 → invalid-schema、invalid-target、invalid-profile、invalid-entry。診断を累積。
+R03 workers は任意。非配列 → invalid-workers、形状不正 → invalid-worker、ID重複 → duplicate-worker-id。入力順。
+R04 host-local は任意。存在時に kotoba.host-local.v1 の診断を順序を変えず field=host-local に投影。
+R05 local-state の閉じた adapter/schema/version、正の safe integer → invalid-local-state。
+R06 operations 非配列 → invalid-operations。配列は入力順。汎用通信 → generic-network-endpoint。専用 transport ssh/https/native-process の個別診断を先行評価し、失敗した操作の後続検査を省略。
+R07 明示 scope が lan 以外 → invalid-scope。閉じた操作キー、名前、カテゴリ、endpoint、artifact、redirect、each-operation の不正 → invalid-operation。非 LAN の内部宛先 → internal-address-requires-lan-scope。各失敗で当該操作を短絡。
+R08 disclosure 詳細 → invalid-disclosure。LAN 指定で公開宛先等 → lan-scope-requires-internal-addresses。selector 重複 → duplicate-operation。要求能力外 → capability-not-requested。サービス及びリダイレクトがアプリ origin と重なると service-origin-is-app-origin / redirect-origin-is-app-origin。
+R09 リダイレクト／artifact の読取り固定 query 制約、非 HTTP 操作の HTTP オプション、body 宣言と host-local 保存依存、汎用能力をこの順に確認。redirects-require-read-only-fixed-query、browser-operation-has-http-options、body-declaration-requires-http-endpoint / invalid-body-declaration / invalid-content-type / invalid-timeout、host-local-body-requires-storage、artifact-requires-read-only-fixed-query、generic-network-capability。最後に更新操作セットの整合を検証。
+上記は外側の診断順序の照合索引。endpoint・専用 transport・host-local・disclosure・更新操作セットの補助規則と期待診断の平文化は残件。Arm D 生成には全分岐の共通台帳の合意が必要。

@@ -90,6 +90,7 @@ export function isPublicFoundryRequest(request, url) {
 export function handleFoundryOntology(request, url, { assertAllowed, json }) {
   const error = (status, errorCode, errorName) => json(status, { errorCode, errorName });
   const missing = (name) => error(404, 'NOT_FOUND', name);
+  if (url.searchParams.has('scenarioRid')) return error(400, 'INVALID_ARGUMENT', 'UnsupportedParameter');
   if (request.method !== 'GET') {
     return json(405, { errorCode: 'METHOD_NOT_ALLOWED', errorName: 'MethodNotAllowed' }, { allow: 'GET' });
   }
@@ -122,10 +123,11 @@ export function handleFoundryOntology(request, url, { assertAllowed, json }) {
     ? ['pageSize', 'pageToken'] : [];
   if (collection === 'objects') {
     allowedParams.push('select');
-    if (path.length === 3 || path.length === 6) allowedParams.push('pageSize', 'pageToken');
+    if (path.length === 3 || path.length === 6) allowedParams.push('pageSize', 'pageToken', 'snapshot');
   }
   if ([...url.searchParams.keys()].some((name) => !allowedParams.includes(name))
-    || ['pageSize', 'pageToken'].some((name) => url.searchParams.getAll(name).length > 1)) {
+    || ['pageSize', 'pageToken', 'snapshot'].some((name) => url.searchParams.getAll(name).length > 1)
+    || (url.searchParams.has('snapshot') && !['true', 'false'].includes(url.searchParams.get('snapshot')))) {
     return error(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
   }
 

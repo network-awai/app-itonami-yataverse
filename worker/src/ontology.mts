@@ -19,15 +19,21 @@
 // closure matching verifyOntologySnapshot), enforces READ_DENY_CIDS 451 / 503 fail-closed
 // across every route (including seeded & stateless CARs), and enforces strict DoS bounds.
 
+import { WORKER_SNAPSHOT_LIMITS } from '../../src/osdk/snapshot-limits.mts';
 import crypto from 'node:crypto';
 import { parseCid, CODEC_DAG_CBOR, SHA2_256 } from '../../src/cid.mts';
-import { checkWritableBlock } from '../../src/block.mts';
-import { decodeDagCbor, DagCborError } from '../../src/dag-cbor.mts';
+import { verifyWritableBlock } from '../../src/block.mts';
+import { DagCborError } from '../../src/dag-cbor.mts';
 import { CarError } from '../../src/car.mts';
 import {
   ONTOLOGY_SNAPSHOT_SCHEMA,
+  checkOntologyFacts,
+  checkSnapshotBudget,
+  checkPackedFacts,
+  checkSnapshotStorage,
+  snapshotPayloadBudget,
   fromDagCborSafe,
-  extractLinkCid,
+  ontologySnapshotRootLinks,
   verifyOntologySnapshot,
   OntologyError,
 } from '../../src/ontology.mts';
@@ -46,28 +52,27 @@ import {
 } from '../../src/ontology-viewer.mts';
 import { DENY_INVALID_ERROR } from './read-deny.mts';
 import { FOUNDRY_ONTOLOGIES_PATH, handleFoundryOntology } from './foundry-ontology.mts';
+import { WORKBENCH_CSS, WORKBENCH_HTML, WORKBENCH_JS } from '../../web/generated/workbench-assets.generated.mts';
+import {
+  applyReadOnlyCorsHeaders,
+  handleReadOnlyCorsPreflight,
+  isAllowedBrowserOrigin,
+} from '../../src/osdk/cors.mts';
 
 export const ONTOLOGY_PREFIX = '/ontology/v1/';
 export const MAX_OP_BODY_BYTES = 256 * 1024;
+export const SNAPSHOT_CACHE_HEADER = 'yataverse-snapshot-cache';
+export const SNAPSHOT_CACHE_MAX_ENTRIES = 8;
+export const SNAPSHOT_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 const DAG_CBOR_CT = 'application/vnd.ipld.dag-cbor';
 
-/** Hard upper bounds for unauthenticated public Worker requests (callers can only tighten). */
-export const WORKER_SNAPSHOT_LIMITS = Object.freeze({
-  maxObjectTypes: 64,
-  maxConnectors: 64,
-  maxFacts: 2_000,
-  maxQuads: 10_000,
-  maxJoins: 32,
-  maxJoinedRows: 10_000,
-  maxBlocks: 32,
-  maxBytes: 1 * 1024 * 1024,
-});
+export { FOUNDRY_SNAPSHOT_LIMITS, WORKER_SNAPSHOT_LIMITS } from '../../src/osdk/snapshot-limits.mts';
 
 export const WORKER_SQL_LIMITS = Object.freeze({
   maxQueryBytes: 8 * 1024,
   maxScanRows: 20_000,
-  maxResultRows: 500,
-  maxOutputBytes: 256 * 1024,
+  maxResultRows: 10_000,
+  maxOutputBytes: 4 * 1024 * 1024,
 });
 
 export const WORKER_SPARQL_LIMITS = Object.freeze({
@@ -76,6 +81,77 @@ export const WORKER_SPARQL_LIMITS = Object.freeze({
   maxSolutions: 500,
   maxOutputBytes: 256 * 1024,
 });
+
+// Bounded module-level LRU cache of verified immutable snapshots keyed by (storeScope, basisCid, limitsSignature).
+// Content-addressed snapshots are immutable; READ_DENY_CIDS is re-checked on every cache hit.
+const snapshotCache = new Map();
+let snapshotCacheBytes = 0;
+let snapshotCacheHits = 0;
+let snapshotCacheMisses = 0;
+
+function limitsSignature(limits) {
+  return [
+    limits.maxObjectTypes ?? '',
+    limits.maxConnectors ?? '',
+    limits.maxFacts ?? '',
+    limits.maxQuads ?? '',
+    limits.maxJoins ?? '',
+    limits.maxJoinedRows ?? '',
+    limits.maxBranches ?? '',
+    limits.maxBranchEdits ?? '',
+    limits.maxBlocks ?? '',
+    limits.maxBytes ?? '',
+  ].join(':');
+}
+
+function cacheGet(key) {
+  const entry = snapshotCache.get(key);
+  if (!entry) return null;
+  snapshotCache.delete(key);
+  snapshotCache.set(key, entry);
+  snapshotCacheHits += 1;
+  return entry;
+}
+
+function cacheSet(key, entry) {
+  // Charge the logical source as well as the retained compressed bytes.
+  entry.weight = entry.bytes + (entry.packedFacts?.size ?? 0);
+  if (entry.weight > SNAPSHOT_CACHE_MAX_BYTES) return;
+  const existing = snapshotCache.get(key);
+  if (existing) {
+    snapshotCacheBytes -= existing.weight;
+    snapshotCache.delete(key);
+  }
+  while (
+    snapshotCache.size > 0
+    && (snapshotCache.size >= SNAPSHOT_CACHE_MAX_ENTRIES || snapshotCacheBytes + entry.weight > SNAPSHOT_CACHE_MAX_BYTES)
+  ) {
+    const oldestKey = snapshotCache.keys().next().value;
+    const oldest = snapshotCache.get(oldestKey);
+    snapshotCache.delete(oldestKey);
+    snapshotCacheBytes -= oldest.weight;
+  }
+  snapshotCache.set(key, entry);
+  snapshotCacheBytes += entry.weight;
+}
+
+export function clearSnapshotCache() {
+  snapshotCache.clear();
+  snapshotCacheBytes = 0;
+  snapshotCacheHits = 0;
+  snapshotCacheMisses = 0;
+}
+
+export function getSnapshotCacheStats() {
+  return {
+    entries: snapshotCache.size,
+    bytes: snapshotCacheBytes,
+    hits: snapshotCacheHits,
+    misses: snapshotCacheMisses,
+    maxEntries: SNAPSHOT_CACHE_MAX_ENTRIES,
+    maxBytes: SNAPSHOT_CACHE_MAX_BYTES,
+  };
+}
 
 const JSON_HEADERS = {
   'content-type': 'application/json; charset=utf-8',
@@ -87,6 +163,8 @@ const VIEWER_SCRIPT_SHA256 = crypto.createHash('sha256').update(VIEWER_CLIENT_SC
 const BASE_CSP = "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; style-src 'unsafe-inline'; img-src 'self' data:;";
 export const HOME_CSP = `${BASE_CSP} script-src 'none';`;
 export const VIEWER_CSP = `${BASE_CSP} script-src 'sha256-${VIEWER_SCRIPT_SHA256}'; connect-src 'self';`;
+export const WORKBENCH_CSP =
+  "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://yataverse.com;";
 export const SVG_CSP = "default-src 'none'; base-uri 'none'; frame-ancestors 'none';";
 
 const jsonRes = (status, body, extra = {}) =>
@@ -109,6 +187,10 @@ export function isOntologyRoute(pathname) {
     || pathname === '/ontology'
     || pathname === '/ontology/'
     || pathname === '/ontology/viewer'
+    || pathname === '/ontology/workbench'
+    || pathname === '/ontology/workbench/'
+    || pathname === '/ontology/workbench/app.js'
+    || pathname === '/ontology/workbench/app.css'
     || pathname === '/ontology/graph'
     || pathname === '/ontology/sql'
     || pathname === '/ontology/sparql'
@@ -130,11 +212,13 @@ function assertCidsAllowed(cids, storeCtx) {
 }
 
 /**
- * Load and verify an ontology snapshot root + its 4 required DAG-CBOR child blocks from store.
+ * Load and verify the ontology snapshot root and declared DAG-CBOR child blocks from store.
  * Consistent with verifyOntologySnapshot closure policy: does NOT traverse external parentBasis
- * chains, enforces READ_DENY_CIDS on root, all 4 child CIDs, and parentBasis (when declared).
+ * chains, enforces READ_DENY_CIDS on root, all child CIDs, and parentBasis (when declared),
+ * performs 1x SHA-256 + 1x canonical DAG-CBOR decode per block, and caches verified immutable
+ * snapshots in a bounded LRU keyed by (storeScope, basisCid, limitsSignature).
  */
-export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPSHOT_LIMITS) {
+export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPSHOT_LIMITS, metaOut = null) {
   const parsed = parseCid(cid);
   if (!parsed || parsed.version !== 1 || parsed.codec !== CODEC_DAG_CBOR || parsed.hashCode !== SHA2_256) {
     throw new LoaderHttpError(400, 'invalid-basis-cid');
@@ -142,21 +226,43 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
   assertCidsAllowed([cid], storeCtx);
   if (!storeCtx.hasStore) throw new LoaderHttpError(503, 'store-not-configured');
 
-  const fetchOne = async (targetCid, isRoot) => {
+  const cacheKey = `${storeCtx.storeScope ?? 'default'}|${cid}|${limitsSignature(limits)}`;
+  const cached = cacheGet(cacheKey);
+  if (cached) {
+    assertCidsAllowed(cached.allCids, storeCtx);
+    // Recheck admission limits for this route so
+    // public and Foundry reads can share verified blocks without sharing limits.
+    const budget = snapshotPayloadBudget(limits, cached.snapshot.blockCids);
+    checkSnapshotStorage(budget, cached.bytes, cached.projectionBytes);
+    checkSnapshotBudget(budget, cached.bytes, cached.quadCount, cached.packedRdf, cached.packedFacts);
+    checkPackedFacts(budget, cached.packedFacts);
+    checkOntologyFacts(cached.factCount, limits, budget);
+    if (metaOut) metaOut.cache = 'hit';
+    return cached.snapshot;
+  }
+  snapshotCacheMisses += 1;
+  if (metaOut) metaOut.cache = 'miss';
+
+  const fetchOne = async (targetCid: string, isRoot: boolean, maximum: number, used = 0) => {
     const r = await storeCtx.readPublicBlock(targetCid);
     if (r.denied) throw new LoaderHttpError(r.error[0], r.error[1], storeCtx.denyHeaders);
     if (r.error) throw new LoaderHttpError(r.error[0], r.error[1]);
     if (r.absent) {
       throw new LoaderHttpError(isRoot ? 404 : 502, isRoot ? 'ontology-snapshot-not-found' : `closure-incomplete:${targetCid}`);
     }
-    const bad = checkWritableBlock(targetCid, r.bytes);
-    if (bad) throw new LoaderHttpError(400, `invalid-block:${bad}`);
+    if (used + r.bytes.length > maximum) throw new OntologyError('limit-exceeded', `maxBytes (${maximum})`);
     return r.bytes;
   };
+  const verify = (targetCid: string, bytes: Uint8Array) => {
+    const verified = verifyWritableBlock(targetCid, bytes);
+    if (verified.error) throw new LoaderHttpError(400, `invalid-block:${verified.error}`);
+    return { ...verified, bytes };
+  };
 
-  const rootBytes = await fetchOne(cid, true);
+  const rootBytes = await fetchOne(cid, true, limits.maxBytes);
+  const rootVerified = verify(cid, rootBytes);
   let rootDecoded;
-  try { rootDecoded = fromDagCborSafe(decodeDagCbor(rootBytes).value); }
+  try { rootDecoded = fromDagCborSafe(rootVerified.value); }
   catch (e) {
     if (e instanceof DagCborError) throw new LoaderHttpError(400, `not-canonical-dag-cbor:${e.code}`);
     throw e;
@@ -165,30 +271,56 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
     throw new OntologyError('invalid-snapshot-schema', String(rootDecoded?.schema));
   }
 
-  const registryCid = extractLinkCid(rootDecoded.registry, 'registry', { requireDagCbor: true });
-  const factsCid = extractLinkCid(rootDecoded.facts, 'facts', { requireDagCbor: true });
-  const quadsCid = extractLinkCid(rootDecoded.quads, 'quads', { requireDagCbor: true });
-  const joinsCid = extractLinkCid(rootDecoded.joins, 'joins', { requireDagCbor: true });
-  const parentBasisCid = rootDecoded.parentBasis ? extractLinkCid(rootDecoded.parentBasis, 'parentBasis', { requireDagCbor: true }) : null;
-
-  const childCids = [...new Set([registryCid, factsCid, quadsCid, joinsCid])];
-  assertCidsAllowed(parentBasisCid ? [...childCids, parentBasisCid] : childCids, storeCtx);
+  const { children, parentBasisCid } = ontologySnapshotRootLinks(rootDecoded);
+  const childCids = [...new Set(Object.values(children))];
+  const deniedCheckCids = parentBasisCid ? [...childCids, parentBasisCid] : childCids;
+  assertCidsAllowed(deniedCheckCids, storeCtx);
 
   const blocks = new Map([[cid, rootBytes]]);
+  const preverified = new Map<string, ReturnType<typeof verify> & { decodedSafe?: unknown }>();
+  preverified.set(cid, { ...rootVerified, decodedSafe: rootDecoded });
+  const budget = snapshotPayloadBudget(limits, children);
   let totalBytes = rootBytes.length;
+  let projectionBytes = 0;
+  const dedicated = Object.values(children).filter(child => child === children.quads).length === 1;
   for (const childCid of childCids) {
     if (blocks.has(childCid)) continue;
-    const b = await fetchOne(childCid, false);
+    const b = await fetchOne(childCid, false, budget.maxBytes, totalBytes);
     totalBytes += b.length;
-    if (totalBytes > limits.maxBytes) {
-      throw new OntologyError('limit-exceeded', `maxBytes (${limits.maxBytes})`);
-    }
+    if (dedicated && childCid === children.quads) projectionBytes = b.length;
+    checkSnapshotStorage(budget, totalBytes, projectionBytes);
     blocks.set(childCid, b);
+    // Leave the large arrays to the verifier's incremental decoder.
+    if (childCid === children.quads || (budget !== limits && childCid === children.facts)) continue;
+    preverified.set(childCid, verify(childCid, b));
   }
-  return verifyOntologySnapshot(blocks, { rootCid: cid, expectedBasisCid: cid, limits });
+  const snapshot = verifyOntologySnapshot(blocks, {
+    rootCid: cid,
+    expectedBasisCid: cid,
+    limits,
+    preverified,
+  });
+  const packedFacts = snapshot.packedFacts && { ...snapshot.packedFacts };
+  if (packedFacts) {
+    assertCidsAllowed([packedFacts.contentCid], storeCtx);
+    deniedCheckCids.push(packedFacts.contentCid);
+  }
+  const packedRdf = snapshot.packedRdf && { ...snapshot.packedRdf };
+  if (packedRdf) {
+    assertCidsAllowed([packedRdf.contentCid], storeCtx);
+    deniedCheckCids.push(packedRdf.contentCid);
+  }
+  cacheSet(cacheKey, {
+    snapshot, packedRdf, packedFacts,
+    projectionBytes: packedRdf ? projectionBytes : 0,
+    factCount: snapshot.stats.facts, quadCount: snapshot.stats.quads,
+    bytes: totalBytes,
+    allCids: [cid, ...deniedCheckCids],
+  });
+  return snapshot;
 }
 
-async function resolveSnapshotByQuery(cidParam, storeCtx) {
+async function resolveSnapshotByQuery(cidParam, storeCtx, metaOut = null) {
   if (!cidParam) {
     const seeded = createDefaultOntologySnapshot();
     assertCidsAllowed([...seeded.blocks.keys()], storeCtx);
@@ -199,7 +331,7 @@ async function resolveSnapshotByQuery(cidParam, storeCtx) {
     assertCidsAllowed([...seeded.blocks.keys()], storeCtx);
     return { snapshot: seeded, isSeededDefault: true };
   }
-  const snapshot = await loadSnapshotFromStore(cidParam, storeCtx);
+  const snapshot = await loadSnapshotFromStore(cidParam, storeCtx, WORKER_SNAPSHOT_LIMITS, metaOut);
   return { snapshot, isSeededDefault: false };
 }
 
@@ -248,13 +380,13 @@ function viewerResponse(rendered, format, snapshot, head, immutable) {
   });
 }
 
-function workerOpContext(storeCtx, extra = {}) {
+function workerOpContext(storeCtx, extra = {}, metaOut = null) {
   return {
     limits: WORKER_SNAPSHOT_LIMITS,
     sqlLimits: WORKER_SQL_LIMITS,
     sparqlLimits: WORKER_SPARQL_LIMITS,
     checkBlockCids: (cids) => assertCidsAllowed(cids, storeCtx),
-    loadSnapshot: (cid) => loadSnapshotFromStore(cid, storeCtx),
+    loadSnapshot: (cid) => loadSnapshotFromStore(cid, storeCtx, WORKER_SNAPSHOT_LIMITS, metaOut),
     ...extra,
   };
 }
@@ -281,14 +413,34 @@ async function handleDirectQuery(request, operation, storeCtx) {
   try {
     const seeded = createDefaultOntologySnapshot();
     const useSeeded = !opInput.carBase64 && (!requestedCid || requestedCid === seeded.basisCid);
+    const cacheMeta = { cache: null };
     const context = useSeeded
-      ? workerOpContext(storeCtx, { snapshot: seeded })
-      : workerOpContext(storeCtx);
+      ? workerOpContext(storeCtx, { snapshot: seeded }, cacheMeta)
+      : workerOpContext(storeCtx, {}, cacheMeta);
     const res = await invokeOntologyOperation(operation, opInput, context);
-    return jsonRes(200, res);
+    const extraHeaders = cacheMeta.cache ? { [SNAPSHOT_CACHE_HEADER]: cacheMeta.cache } : {};
+    return jsonRes(200, res, extraHeaders);
   } catch (e) {
     return errorToResponse(e);
   }
+}
+
+function ontologyReadOnlyCorsMethods(pathname) {
+  if (
+    pathname === '/ontology/sql'
+    || pathname === '/ontology/sparql'
+    || /^\/ontology\/v1\/ops\/[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(pathname)
+  ) {
+    return 'POST';
+  }
+  if (
+    pathname === '/ontology/graph'
+    || pathname === '/ontology/v1/schema'
+    || /^\/ontology\/v1\/inspect\/[A-Za-z0-9]+$/.test(pathname)
+  ) {
+    return 'GET, HEAD';
+  }
+  return null;
 }
 
 export async function handleOntology(request, url, storeCtx) {
@@ -297,6 +449,24 @@ export async function handleOntology(request, url, storeCtx) {
     return failRes(503, DENY_INVALID_ERROR, null, storeCtx.denyHeaders);
   }
 
+  const pathname = url.pathname;
+  const corsMethods = ontologyReadOnlyCorsMethods(pathname);
+  const origin = request.headers.get('origin');
+  if (corsMethods !== null) {
+    if (request.method === 'OPTIONS') {
+      return handleReadOnlyCorsPreflight(request, corsMethods, storeCtx.foundryBrowserOrigin);
+    }
+    if (origin !== null && !isAllowedBrowserOrigin(origin, storeCtx.foundryBrowserOrigin)) {
+      return failRes(403, 'origin-not-allowed', 'Origin is not in the Yataverse CORS allowlist', { vary: 'Origin' });
+    }
+  }
+  const response = await handleOntologyInner(request, url, storeCtx);
+  return (corsMethods !== null && origin !== null)
+    ? applyReadOnlyCorsHeaders(response, origin)
+    : response;
+}
+
+async function handleOntologyInner(request, url, storeCtx) {
   const pathname = url.pathname;
   const head = request.method === 'HEAD';
 
@@ -346,6 +516,7 @@ export async function handleOntology(request, url, storeCtx) {
           defaultBasisCid: seeded.basisCid,
           routes: {
             viewer: '/ontology/viewer',
+            workbench: '/ontology/workbench',
             graph: '/ontology/graph',
             sql: '/ontology/sql',
             sparql: '/ontology/sparql',
@@ -396,6 +567,48 @@ export async function handleOntology(request, url, storeCtx) {
       });
       return viewerResponse(rendered, format, snapshot, head, !isSeededDefault);
     } catch (e) { return errorToResponse(e); }
+  }
+
+  // 2b. GET /ontology/workbench (+ app.js / app.css static assets)
+  if (pathname === '/ontology/workbench' || pathname === '/ontology/workbench/') {
+    if (request.method !== 'GET' && !head) {
+      return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    }
+    return new Response(head ? null : WORKBENCH_HTML, {
+      status: 200,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'x-content-type-options': 'nosniff',
+        'content-security-policy': WORKBENCH_CSP,
+        'cache-control': 'public, max-age=300',
+      },
+    });
+  }
+  if (pathname === '/ontology/workbench/app.js') {
+    if (request.method !== 'GET' && !head) {
+      return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    }
+    return new Response(head ? null : WORKBENCH_JS, {
+      status: 200,
+      headers: {
+        'content-type': 'application/javascript; charset=utf-8',
+        'x-content-type-options': 'nosniff',
+        'cache-control': 'public, max-age=300',
+      },
+    });
+  }
+  if (pathname === '/ontology/workbench/app.css') {
+    if (request.method !== 'GET' && !head) {
+      return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    }
+    return new Response(head ? null : WORKBENCH_CSS, {
+      status: 200,
+      headers: {
+        'content-type': 'text/css; charset=utf-8',
+        'x-content-type-options': 'nosniff',
+        'cache-control': 'public, max-age=300',
+      },
+    });
   }
 
   // 3. GET /ontology/graph
@@ -527,8 +740,10 @@ export async function handleOntology(request, url, storeCtx) {
     let body;
     try { body = JSON.parse(raw.toString('utf8')); } catch { return failRes(400, 'body-not-json'); }
     try {
-      const res = await invokeOntologyOperation(operation, body, workerOpContext(storeCtx));
-      return jsonRes(200, res);
+      const cacheMeta = { cache: null };
+      const res = await invokeOntologyOperation(operation, body, workerOpContext(storeCtx, {}, cacheMeta));
+      const extraHeaders = cacheMeta.cache ? { [SNAPSHOT_CACHE_HEADER]: cacheMeta.cache } : {};
+      return jsonRes(200, res, extraHeaders);
     } catch (e) { return errorToResponse(e); }
   }
 

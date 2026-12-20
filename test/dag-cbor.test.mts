@@ -72,3 +72,47 @@ test('checkWritableBlock: raw and canonical dag-cbor pass; other codecs, mismatc
   assert.throws(() => cidFor(doc, 0x78), RangeError);
   assert.equal(cidFor(doc, CODEC_RAW), rawCid(doc));
 });
+
+test('chunked DAG-CBOR matches strict decoding at every boundary and across one-byte frames', async () => {
+  const { decodeDagCborChunks, decodeDagCborWithLinks, encodeDagCbor, encodeDagCborChunks } = await import('../src/dag-cbor.mts');
+  const a: unknown[] = [null, true, false, 24, 257, 65536, 2n ** 60n, -(2n ** 60n), '東京都🦊', new Uint8Array(260),
+    { ['あ'.repeat(10)]: 1, a: 2 }];
+  a.push({ cid: cidBytes(h('01')) });
+  const doc = { data: a, label: '結果', version: 1 };
+  const raw = encodeDagCbor(doc);
+  const chunks: Uint8Array[] = [];
+  encodeDagCborChunks(doc, { array: a, prepare: x => x, write: b => chunks.push(b.slice()) });
+  assert.deepEqual(Buffer.concat(chunks), Buffer.from(raw));
+  assert.throws(() => encodeDagCborChunks(doc, {
+    array: a, prepare: x => x, write: () => {}, maxRowBytes: 100,
+  }), /value-too-large/);
+  function from(parts: Uint8Array[], size = raw.length, maximum = size) {
+    let index = 0;
+    const rows: unknown[] = [];
+    const result = decodeDagCborChunks({ size, next: () => parts[index++] ?? new Uint8Array(), maxValueBytes: maximum }, {
+      field: 'data',
+      checkLength: n => assert.equal(n, a.length),
+      visit: row => rows.push(row),
+    });
+    assert.ok(result.value instanceof Map);
+    result.value.set('data', rows);
+    assert.equal(index, parts.length);
+    return result;
+  }
+  const expected = decodeDagCborWithLinks(raw);
+  for (let at = 1; at < raw.length; at++) {
+    assert.deepEqual(from([raw.subarray(0, at), raw.subarray(at)]), expected);
+  }
+  assert.deepEqual(from(Array.from(raw, b => Uint8Array.of(b))), expected);
+  assert.throws(() => from([raw.subarray(0, -1)]), /truncated/);
+  assert.throws(() => from([raw, Uint8Array.of(0)], raw.length + 1), /trailing-bytes/);
+  assert.throws(() => from([raw], raw.length, 100), /value-too-large/);
+  for (const [hex, error] of [
+    ['a2616201616102', /map-keys-not-sorted/], ['a2616101616102', /map-key-duplicate/],
+    ['62c080', /text-not-utf8/], ['1a00000001', /integer-not-minimal/],
+    ['fb7ff0000000000000', /float-not-finite/],
+  ] as const) {
+    const value = new Uint8Array(h(hex));
+    assert.throws(() => from(Array.from(value, b => Uint8Array.of(b)), value.length), error);
+  }
+});

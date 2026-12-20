@@ -1,6 +1,7 @@
 // 7735HS: what the OTA path does today, which protections are shown where, and what a
-// semi-forced update still needs. Device values were read on 2026-12-06, last on build
-// 1796450120 (user build, slot _a) after the interrupted-update test; code was read from network-awai/awai-os origin/main 2b0a75c3.
+// semi-forced update still needs. Device values were first read on 2026-12-06 (build 1796450120); the negative and
+// recovery tests of AWAI-4296 were run again on 2026-12-18 from build 1796450132, and the readings below are from
+// after them (1796450134, slot _a). Code was read from network-awai/awai-os origin/main 2b0a75c3.
 // shipment-data.mts reads otaPolicySources and otaPolicyCheckpoints, so every check is a row of the
 // shipment record. The policy, the readings and the delegation state are read from this file only.
 // The rows needed the shipment snapshot ceiling raised from 1 MiB to 2 MiB (owner decision 2026-12-06, AWAI-4301).
@@ -27,8 +28,8 @@ export type CheckState = 'device-verified' | 'vm-verified' | 'configured' | 'unv
 export type Reading = { key: string; value: string; basis: Basis; evidence: string };
 
 export const deviceReadings: Reading[] = [
-  { key: 'ro.build.version.incremental', value: '1796450120', basis: 'observed-device', evidence: 'adb shell getprop。中断試験の後' },
-  { key: 'ro.boot.slot_suffix', value: '_a', basis: 'observed-device', evidence: 'adb shell getprop。118（_a）→ 119（_b）→ 120（_a）と OTA 2 回で切り替わった' },
+  { key: 'ro.build.version.incremental', value: '1796450134', basis: 'observed-device', evidence: 'adb shell getprop。2026-12-18、起動しない版からの戻りの試験の後。134 は 132 に、実行されない vendor init の行を足した試験用の版' },
+  { key: 'ro.boot.slot_suffix', value: '_a', basis: 'observed-device', evidence: 'adb shell getprop。2026-12-18 は 132（_b）→ 134（_a）→ 135（_b、起動しない）→ 自動で _a に戻った' },
   { key: 'ro.build.type', value: 'user', basis: 'observed-device', evidence: 'adb shell getprop' },
   { key: 'ro.boot.verifiedbootstate', value: 'green', basis: 'observed-device', evidence: 'adb shell getprop' },
   { key: 'ro.boot.vbmeta.device_state', value: 'locked', basis: 'observed-device', evidence: 'adb shell getprop' },
@@ -36,7 +37,7 @@ export const deviceReadings: Reading[] = [
   { key: 'ro.ota.allow_downgrade', value: '(unset)', basis: 'observed-device', evidence: 'adb shell getprop' },
   { key: 'lineage.updater.uri', value: '(unset)', basis: 'observed-device', evidence: 'adb shell getprop。APK に埋めた配信先が使われる' },
   { key: 'otacerts', value: '/system/etc/security/otacerts.zip がある', basis: 'observed-device', evidence: 'adb shell ls' },
-  { key: 'updater-feed-url', value: 'https://ota.awai.network/v1/pc/pilot/{device}/{incr}/builds.json', basis: 'observed-device',
+  { key: 'updater-feed-url', value: '自前の OTA 配信元（URL は載せない）', basis: 'observed-device',
     evidence: '実機の Updater.apk（sha256 e5dbaf03af3e0aa9…）の文字列。download.lineageos.org は画面用のリンクとして残る' },
   { key: 'updater-awai-classes', value: 'PcMaintenance、PcPackagePolicy、automatic_pc_maintenance がある', basis: 'observed-device',
     evidence: '実機の Updater.apk の classes.dex' },
@@ -75,6 +76,8 @@ export type Check = {
   evidence: string;
   // Follow-up that would raise the state; empty when nothing is left to do.
   tracker: string;
+  // Day of the latest observation; 2026-12-06 when absent.
+  observedOn?: string;
 };
 
 export const securityChecks: Check[] = [
@@ -88,22 +91,25 @@ export const securityChecks: Check[] = [
     evidence: '2026-12-06 07:40〜07:48 UTC。logcat: initial url https://github.com/network-awai/awai-os/releases/download/awai-meiji-7735hs-1796450122-os-ota/456b9d25….zip、Verified correct signature 1 out of 1 signatures、Update successfully applied。AWAI-4304', tracker: '' },
   { checkId: 'feed-auto-install', label: '配信情報から自動で取得して入る', state: 'unverified', basis: 'observed-device',
     result: '自動メンテナンスをオンにした実機で、配信に 1 件が出た後に画面を消して 5 分待ったが始まらなかった。定期確認（Check every: Day）の時刻を待つ仕組みと読めるが、自動の取得・適用・再起動は一度も観測していない。',
-    evidence: '2026-12-06 07:40〜07:45 UTC。mWakefulness=Dozing、外部電源、Wi-Fi。update_engine のログなし。AWAI-4304', tracker: 'AWAI-4295' },
+    evidence: '2026-12-06 07:40〜07:45 UTC。mWakefulness=Dozing、外部電源、Wi-Fi。update_engine のログなし。AWAI-4304。2026-12-18 の AWAI-4296 の試験 6（pilot への 1 件の公開と無人の適用の観察）は、リリース manifest の鍵の参照が無く、未実行のまま', tracker: 'AWAI-4295' },
   { checkId: 'reject-unsigned', label: '署名の無い ZIP を受け付けない', state: 'device-verified', basis: 'observed-device',
-    result: 'Updater の取り込みで拒否。UpdateImporter: Verification failed, file has been deleted。スロットは _b のまま。',
-    evidence: '2026-12-06、4648 バイトの試験用 ZIP（sha256 9ea80c266481e0fd…）。logcat 04:42:38', tracker: '' },
+    result: 'Updater の取り込みで拒否。UpdateImporter: Verification failed, file has been deleted。スロットは _b のまま。2026-12-18 に 1796450132 で再試験し、同じく拒否（_b、green のまま）。',
+    evidence: '2026-12-06、4648 バイトの試験用 ZIP（sha256 9ea80c266481e0fd…）。logcat 04:42:38。2026-12-18: 727 バイトの OTA の形の ZIP（sha256 deb2418b…、post-timestamp 1796450199）、logcat 12:22:50', tracker: '', observedOn: '2026-12-18' },
   { checkId: 'reject-wrong-key', label: '別の鍵で署名した ZIP を受け付けない（Updater の全体署名の検査）', state: 'device-verified', basis: 'observed-device',
     result: '使い捨ての RSA-4096 の鍵で正しい形式の全体署名を付けた ZIP を、取り込みで拒否。UpdateImporter: Verification failed。',
-    evidence: '2026-12-06、6634 バイトの試験用 ZIP（sha256 d3ce5f270ef792bd…）。logcat 04:43:23。鍵は作成後に削除', tracker: '' },
+    evidence: '2026-12-06、6634 バイトの試験用 ZIP（sha256 d3ce5f270ef792bd…）。logcat 04:43:23。鍵は作成後に削除。2026-12-18 に 1796450132 で再試験: 2738 バイト（sha256 0eac780e…）、logcat 12:23:41 で拒否', tracker: '', observedOn: '2026-12-18' },
+  { checkId: 'reject-tampered', label: '製品鍵の署名の後で 1 バイト変えた ZIP を受け付けない', state: 'device-verified', basis: 'observed-device',
+    result: '署名済みの 1796450132 全体 OTA の 1 バイト（offset 659474175）を変えた ZIP を、取り込みで拒否。UpdateImporter: Verification failed。スロットは _b のまま。',
+    evidence: '2026-12-18、sha256 12929f53…9071。logcat 12:32:33', tracker: '', observedOn: '2026-12-18' },
   { checkId: 'accept-product-signed', label: '製品鍵で署名した ZIP は取り込みの検査を通る（対照）', state: 'device-verified', basis: 'observed-device',
     result: '署名済みの 1796450118 全体 OTA は「Update imported」になった。拒否が署名の有無と鍵で決まっていることの対照。',
-    evidence: '2026-12-06、1252649258 バイト（sha256 738417fd0ea8d772…）', tracker: '' },
+    evidence: '2026-12-06、1252649258 バイト（sha256 738417fd0ea8d772…）。2026-12-18 は署名済みの 1796450131（sha256 2ffd5412…）と 1796450132（sha256 0c046f97…）が取り込みを通った', tracker: '', observedOn: '2026-12-18' },
   { checkId: 'reject-downgrade', label: '古い版を入れさせない（Updater の検査）', state: 'device-verified', basis: 'observed-device',
     result: '取り込んだ 1796450118（post-timestamp 1796450118 < ro.build.date.utc 1796450119）は「This build is older than the installed system and cannot be applied.」と表示され、インストールの操作が出ない。',
-    evidence: '2026-12-06。前回の更新の残りを消してから取り込み直し、表示がこの ZIP のものであることを確かめた', tracker: '' },
+    evidence: '2026-12-06。前回の更新の残りを消してから取り込み直し、表示がこの ZIP のものであることを確かめた。2026-12-18 に 1796450132 の実機へ署名済みの 1796450131 を取り込み、同じ表示（「このビルドはインストールされているシステムよりも古いため適用できません」）で削除の操作だけが出た', tracker: '', observedOn: '2026-12-18' },
   { checkId: 'same-build-install', label: '入っているのと同じ版の ZIP に Install を出さない', state: 'missing', basis: 'observed-device',
     result: '実機と同じ版の署名済み ZIP を取り込むと Install の操作が出る。古い版は止めるが、同じ版は止めない。自動の経路は新しい版だけを選ぶので、手動の取り込みだけの話。',
-    evidence: '2026-12-06 の Updater の画面。AWAI-4296 の進行表', tracker: 'AWAI-4295' },
+    evidence: '2026-12-06 の Updater の画面。AWAI-4296 の進行表。2026-12-18 にも 1796450132 の実機で 132 の ZIP に Install が出て、裏のスロットへの適用まで進んだ', tracker: 'AWAI-4295', observedOn: '2026-12-18' },
   { checkId: 'engine-payload-key', label: 'update_engine が別の鍵の payload を拒否する', state: 'vm-verified', basis: 'observed-vm',
     result: 'kDownloadPayloadPubKeyVerificationError。スロットは変わらない。拒否は裏のスロットへ書いた後（78 秒）。実機では Updater の検査が先に止めるので、この段には届かない。',
     evidence: 'awai-os android/desktop/ota-reference-check/evidence/ota-reference-kvm-20261119.json T3、pc-ab-device/evidence/ota-rejection-kvm-20261120.json',
@@ -112,18 +118,20 @@ export const securityChecks: Check[] = [
     result: 'ro.ota.allow_downgrade が無いと kPayloadTimestampError。実機は値が無いことまで確認。user ビルドでは update_engine を直接呼べない（update_engine_client は shell から使えない）。',
     evidence: 'ota-reference-kvm-20261119.json T5、ota-rejection-kvm-20261120.json。deviceReadings の ro.ota.allow_downgrade',
     tracker: 'AWAI-4296' },
-  { checkId: 'boot-fallback', label: '新しいスロットが起動しないとき前のスロットに戻る', state: 'vm-verified', basis: 'observed-vm',
-    result: 'boot_b を壊すと GRUB がスロット a に戻った。カーネルは起動するが Android が起動しない場合（再試行回数の経路）は未実行。実機の user ビルドでは起動区画を adb から書けないので、手順が未定。',
-    evidence: 'ota-reference-kvm-20261119.json T8b、shared-disk-ota-kvm-20261119.json', tracker: 'AWAI-4296' },
+  { checkId: 'boot-fallback', label: '新しいスロットが起動しないとき前のスロットに戻る', state: 'device-verified', basis: 'observed-device',
+    result: '製品鍵で署名した 1796450135（init の最初で端末をリセットし、Android の起動完了に届かない版）を Updater で _b に入れ、adb reboot。86 秒（通常の再起動は約 31 秒）の後、人の操作なしに _a（1796450134）で起動、green、locked、35 秒で起動成功の印。GBL の再試行回数（3 回）の経路。user ビルドでは回数そのものは読めないので、根拠は起動したスロットと時間。KVM でも同じ GBL で 3 回の失敗の後に戻ることを確かめた。',
+    evidence: '2026-12-18 15:27〜15:29 UTC。logcat: 135 の Verified correct signature と Update successfully applied（15:28:04）、戻った起動で Checkpoint: Marked slot as booted successfully（15:29:34）と update_engine の Clearing update complete marker。ラボの KVM（factory イメージ、実機と同じ GBL）で再試行 X、XX、XXX の後に active=a。最初の 134 は vendor init に行を置いたため vendor_init の制限で実行されず、普通に起動した（試験の誤り）。Ctrl+Alt+Del を連打した 12-18 の前の試験は、起動の早い時期の押下が効いたか確かめられず、結論なし',
+    tracker: '', observedOn: '2026-12-18' },
   { checkId: 'interrupted-update', label: '更新の途中で再起動しても復旧する', state: 'device-verified', basis: 'observed-device',
     result: '120 の適用を 46% で adb reboot して止めた。35 秒で前のスロット（_b、119、green）で起動。Updater は自動では再開せず、Install を押し直すと update_engine が 51% から再開して kSuccess。再起動後は _a、120、green、locked。KVM で出た kNewRootfsVerificationError は出なかった。',
     evidence: '2026-12-06 05:32〜05:36 UTC。logcat: type: resume、Resuming after 495/967 operations (51%)、FilesystemVerifierAction kSuccess', tracker: '' },
-  { checkId: 'power-loss-update', label: '更新の途中で電源が落ちても復旧する', state: 'unverified', basis: 'observed-vm',
-    result: '実機では再起動による中断だけを試した。電源を落とす中断は未実行。KVM では VM を止めた後の再開が kNewRootfsVerificationError で失敗し、手動の reset_status の後に成功した。',
-    evidence: 'awai-os android/desktop/ota-reference-check/evidence/ota-reference-kvm-20261119.json T7、T7b', tracker: 'AWAI-4296' },
+  { checkId: 'power-loss-update', label: '更新の途中で電源が落ちても復旧する', state: 'device-verified', basis: 'observed-device',
+    result: '1796450132 の適用中（22%）に owner が電源ケーブルを抜いて挿し直した。前のスロット（_a、132、green、locked）で起動し、起動成功の印は 18.5 秒。Updater は自動では再開せず、Install を押すと update_engine が 25% から再開して署名を検証し、kSuccess。再起動後は _b、132、green、locked。KVM で出た kNewRootfsVerificationError は出なかった。',
+    evidence: '2026-12-18 13:35 UTC ごろ電源断。logcat: type: resume、Resuming after 258/1014 operations (25%)、Update successfully applied 13:39:40。最初の試行は適用の完了後に電源が切れたので数えない。KVM の結果は awai-os android/desktop/ota-reference-check/evidence/ota-reference-kvm-20261119.json T7、T7b',
+    tracker: '', observedOn: '2026-12-18' },
   { checkId: 'auto-resume', label: '中断した更新を Updater が自分で再開する', state: 'missing', basis: 'observed-device',
     result: '再起動後の Updater は「Download completed」に戻り、人が Install を押すまで何もしない。無人の更新では止まったままになる。',
-    evidence: '2026-12-06 05:33 UTC の Updater の画面', tracker: 'AWAI-4295' },
+    evidence: '2026-12-06 05:33 UTC の Updater の画面。2026-12-18 の電源断の後も同じで、Install を押すまで再開しなかった', tracker: 'AWAI-4295', observedOn: '2026-12-18' },
   { checkId: 'rollback-index', label: '起動時に巻き戻し番号（AVB rollback index）を強制する', state: 'configured', basis: 'read-from-code',
     result: 'ビルドは番号が無いと止まり、公開時に番号が下がらないことを検査する。起動時に保護された保存先と照合する仕組みは文書だけで未実装。',
     evidence: 'awai-os android/desktop/mainline-generic/ab/boot-image-board.mk:31、updater-feed.py:484-490、ab/boot-packaging.md:36-52',
@@ -134,7 +142,7 @@ export const securityChecks: Check[] = [
   { checkId: 'manifest-on-device', label: 'Ed25519 のリリース manifest を端末で検証する', state: 'missing', basis: 'read-from-code',
     result: '検証は公開時のホスト側だけ。', evidence: 'awai-os deploy/ota-feed/scripts/publish-index.py:58-67', tracker: 'AWAI-4294' },
   { checkId: 'package-url-digest', label: '自前の配信元のパッケージ URL にも SHA-256 の一致を求める', state: 'missing', basis: 'read-from-code',
-    result: 'GitHub の URL はファイル名が SHA-256。ota.awai.network の URL には求めていない。',
+    result: 'GitHub の URL はファイル名が SHA-256。自前の配信元の URL には求めていない。',
     evidence: 'updater-pc-maintenance.patch:373-402', tracker: 'AWAI-4294' },
   { checkId: 'build-path-pins', label: 'Generic のビルド手順に OTA の patch と検査が固定されている', state: 'missing', basis: 'read-from-code',
     result: 'updater-generic-auto-maintenance.patch が未固定。古い版を止める vendor の patch と verify-target-files は Generic の手順に無い。',
@@ -194,23 +202,22 @@ export type DelegationState = 'delegated-tooling-ready' | 'owner-approval-each-t
 
 export const signingDelegation = {
   tracker: 'AWAI-4298',
-  // The owner approved each step in 1Password on 2026-12-06: the three items were copied into the
-  // delegated vault, the read-only service account was created and its token went to the Keychain.
+  // The owner completed the one-time setup on 2026-12-06. How the keys are held is not recorded here.
   ownerSetupDone: true,
   firstUse: '試験用 digest 2 個（台帳 1〜2 行目）の後、1796450120 の vbmeta、payload 2 個、全体署名（台帳 3〜6 行目）に承認の画面なしで署名した。実機はこの OTA を受け入れ、検証起動 green で起動した。',
-  mechanism: '1Password の service account（署名用の保管庫だけを読める）。トークンは owner が Keychain に入れる。',
+  mechanism: '委譲用の鍵だけを読める読み取り専用の資格情報。保管の詳細はここに載せない。',
   keys: [
     { keyId: 'ota-release', uses: ['ota-payload', 'ota-whole-file'], state: 'delegated-tooling-ready' as DelegationState,
       note: 'OTA の payload と全体署名。' },
     { keyId: 'avb-release', uses: ['vbmeta'], state: 'delegated-tooling-ready' as DelegationState,
-      note: '最上位の vbmeta。owner が委譲用の保管庫に鍵の文書を写したときだけ使える。' },
+      note: '最上位の vbmeta。owner が委譲用に鍵を写したときだけ使える。' },
     { keyId: 'release-manifest', uses: ['feed-manifest'], state: 'owner-approval-each-time' as DelegationState,
-      note: 'Ed25519。配信情報の公開に使うことは 2026-12-06 に承認。初代の鍵（Keychain）は見つからず、1Password に release-2026-12 を発行して最初の manifest に署名した（signing-custody.mts、AWAI-4304）。' },
+      note: 'Ed25519。配信情報の公開に使うことは 2026-12-06 に承認。初代の鍵は見つからず、release-2026-12 を発行して最初の manifest に署名した（AWAI-4304）。' },
     { keyId: 'uefi-pk', uses: ['secure-boot'], state: 'owner-approval-each-time' as DelegationState,
       note: '委譲しない。' },
   ],
   rules: [
-    '許可した鍵と用途だけ。使えるのは owner が委譲用の保管庫に写した鍵だけ',
+    '許可した鍵と用途だけ。使えるのは owner が委譲用に写した鍵だけ',
     '鍵ごとに、署名済みのビルド番号より古いものは拒否',
     'Linear の issue を指定',
     '24 時間で 12 回まで',
@@ -221,7 +228,7 @@ export const signingDelegation = {
   notCovered: ['顧客向けの配信の公開', '実機への適用の判断'],
   limits: [
     '規則は呼び出す側のプロセスで動くので、トークンを持つプロセスを止める境界ではない',
-    '境界は service account の範囲、1Password の利用記録、取り消し',
+    '境界は資格情報の範囲、利用記録、取り消し',
   ],
 };
 
@@ -257,11 +264,41 @@ export const signedReleases = [{
   bytes: 1252649234,
   sha256: '456b9d25a24d6ec72ada8f4b3c7e2cbd02ba9eeea17804ac9d70660064b86461',
   vbmetaSha256: '8a66e9d16f25ab4ce41e062df600d39857c7b435f5229bde6027a7d380583c21',
-  signing: '委譲署名。台帳 7〜10 行目。manifest は release-2026-12（1Password）で署名',
+  signing: '委譲署名。台帳 7〜10 行目。manifest は release-2026-12 で署名',
   appliedOnDevice: true,
   // Offered on the pilot feed to build 1796450121 only, as a public pre-release asset. Not a customer release.
   publishedToCustomers: false,
   tracker: 'AWAI-4304',
+}, {
+  build: '1796450133',
+  file: 'Awai-Meiji-7735HS-1796450133-full.zip',
+  bytes: 1318947877,
+  sha256: '6bf97f6295635a186302593c375c6163fce36804a76753cd06d7da7d369d8f58',
+  vbmetaSha256: '',
+  signing: '委譲署名。台帳 57〜60 行目。132 から版と日付だけを変えた。AWAI-4296 の試験 6（pilot）用で、manifest は未署名',
+  appliedOnDevice: false,
+  publishedToCustomers: false,
+  tracker: 'AWAI-4296',
+}, {
+  build: '1796450134',
+  file: 'Awai-Meiji-7735HS-1796450134-full.zip',
+  bytes: 1318948397,
+  sha256: 'b74b0c72b369b68317a822c03361963f593a1670bcf09da8fe913172312f62f9',
+  vbmetaSha256: '',
+  signing: '委譲署名。台帳 61〜64 行目。起動を止める行を vendor init に置いた試験用の版。行は vendor_init の制限で実行されず、普通に起動した。ZIP は削除済み、どの配信にも載せていない。実機には入ったまま',
+  appliedOnDevice: true,
+  publishedToCustomers: false,
+  tracker: 'AWAI-4296',
+}, {
+  build: '1796450135',
+  file: 'Awai-Meiji-7735HS-1796450135-full.zip',
+  bytes: 1318946147,
+  sha256: 'cdedba7c1b1d3e06b2731ed51b3760a8d3604fe62c7163d98ebc73277f95c812',
+  vbmetaSha256: '',
+  signing: '委譲署名。台帳 65〜68 行目。system の init の最初で端末をリセットし、起動しない試験用の版。ZIP は削除済み、どの配信にも載せていない',
+  appliedOnDevice: true,
+  publishedToCustomers: false,
+  tracker: 'AWAI-4296',
 }];
 
 export const checksIn = (state: CheckState) => securityChecks.filter(check => check.state === state);
@@ -290,7 +327,7 @@ export const otaPolicyCheckpoints = securityChecks.map(check => ({
   group: 'ota',
   label: check.label,
   subject: 'Awai OS Meiji 7735HS',
-  observedOn: '2026-12-06',
+  observedOn: check.observedOn ?? '2026-12-06',
   artifact: check.result,
   publication: check.tracker ? `残作業 ${check.tracker}` : '残作業なし',
   device: deviceColumn[check.state],

@@ -2129,12 +2129,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "choice"
+          },
           "required": false,
           "displayName": "Choice"
         },
         "decidedOn": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "decidedOn"
           },
           "required": false,
           "displayName": "DecidedOn"
@@ -2152,12 +2162,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "sourceId"
+          },
           "required": false,
           "displayName": "SourceId"
         },
         "state": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "state"
           },
           "required": true,
           "allowedValues": [
@@ -2512,6 +2532,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "resolution"
+          },
           "required": false,
           "displayName": "Resolution"
         },
@@ -2519,12 +2544,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "sourceId"
+          },
           "required": false,
           "displayName": "SourceId"
         },
         "state": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "state"
           },
           "required": true,
           "allowedValues": [
@@ -2570,12 +2605,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "basis"
+          },
           "required": false,
           "displayName": "Basis"
         },
         "note": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "note"
           },
           "required": false,
           "displayName": "Note"
@@ -2592,6 +2637,11 @@
         "state": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "state"
           },
           "required": true,
           "allowedValues": [
@@ -2642,6 +2692,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "basis"
+          },
           "required": true,
           "allowedValues": [
             "observed-device",
@@ -2657,6 +2712,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "currentOs"
+          },
           "required": false,
           "displayName": "CurrentOs"
         },
@@ -2664,12 +2724,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "network"
+          },
           "required": false,
           "displayName": "Network"
         },
         "note": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "note"
           },
           "required": false,
           "displayName": "Note"
@@ -2687,12 +2757,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "sourceId"
+          },
           "required": false,
           "displayName": "SourceId"
         },
         "state": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "state"
           },
           "required": true,
           "allowedValues": [

@@ -1,0 +1,17 @@
+{
+  "id": "agent-dijkstra-planner",
+  "upstream": "shared/agent-dijkstra-planner-ontology/ontology.mts",
+  "upstreamRoot": "YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces)",
+  "sha256": "ad6267156a1b3ec33f8e7317b1c97dc1274faa99a2f714228907d92252e10ac3",
+  "files": {
+    "yataverse-model.json": "eb4f5bd8553cd22bea483f24cf97c868dd9dd41e1435437dfbc0db4a19ee6739"
+  },
+  "ontologyRid": "ri.ontology.yataverse.ontology.agent-dijkstra-planner",
+  "apiName": "agent-dijkstra-planner",
+  "counts": {
+    "objectTypes": 13,
+    "linkTypes": 16,
+    "actionTypes": 14
+  },
+  "note": "Byte-for-byte copy. Do not edit here; change upstream and run pnpm osdk:vendor <id>, then pnpm osdk:compile <id>."
+}

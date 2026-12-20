@@ -262,6 +262,97 @@
       "vendored": "ontology/vendor/mac-resource-control",
       "displayName": "AWAI 21mbp TOC Mac Resource & Process Control Ontology",
       "description": "Theory of Constraints (TOC 5 Focusing Steps + Drum-Buffer-Rope + Andon) complete resource, MCP, disk, and process control ontology for 21mbp (AWAI/KOTOBA/JUN scope only)."
+    },
+    {
+      "id": "edn-to-osdk-mts",
+      "source": "kanji/edn-to-osdk-mts-ontology",
+      "vendored": "ontology/vendor/edn-to-osdk-mts",
+      "displayName": "EDN-to-Palantir-OSDK (.mts) Unified Catalog & Parity Ontology",
+      "description": "Unified Palantir OSDK / Yataverse meta-ontology cataloging EDN schema/data artifacts, generated .mts OSDK ontologies and data modules, dual-run parity verification records, and migration rollout waves across cloud-itonami, kotoba-lang/network-awai, and com-junkawasaki (Kanji Item #655)."
+    },
+    {
+      "id": "itonami-agent-core",
+      "source": "kanji/itonami-agent-sform-osdk",
+      "vendored": "ontology/vendor/itonami-agent-core",
+      "entry": "exports/yataverse-model.json",
+      "displayName": "Itonami Agent Core (S-formed OaC)",
+      "description": "Itonami agent loop as S-formed Ontology-as-Code: sessions, turns, model steps, tool-call proposal, admission and enactment, context compaction, plan items, execution receipts and formal invariant checks (Kanji fixed input, Yataverse item 889)."
+    },
+    {
+      "id": "agent-dijkstra-planner",
+      "source": "shared/agent-dijkstra-planner-ontology",
+      "vendored": "ontology/vendor/agent-dijkstra-planner",
+      "displayName": "AWAI Agent Dijkstra Planner & Outcome Ontology",
+      "description": "Codebase and knowledge graph of the local repositories and notes, Dijkstra shortest-path agent work plans, and the ontologized outcome of every agent run (runs, artifacts, findings, edge cost observations, loop feedback) (Kanji handoff, Yataverse item 930)."
+    },
+    {
+      "id": "itonami-horei",
+      "source": "github.com/cloud-itonami/app-itonami-horei/ontology",
+      "vendored": "ontology/vendor/itonami-horei",
+      "entry": "ontology/ontology.mts",
+      "upstream": {
+        "repo": "cloud-itonami/app-itonami-horei",
+        "commit": "6e9172c699c70dbec3cbe3a73650c78cb861b94a",
+        "path": "ontology/ontology.mts"
+      },
+      "resident": {
+        "objectTypes": [
+          "HoreiAmendmentWatch",
+          "HoreiBotProfile",
+          "HoreiCourtRuling",
+          "HoreiHarassmentRuleProfile",
+          "HoreiInstitutionPack",
+          "HoreiInstrument",
+          "HoreiJudgmentBenchmark",
+          "HoreiJurisdiction",
+          "HoreiJurisdictionConstraintGate",
+          "HoreiPrimarySource",
+          "HoreiProhibitedVendor",
+          "HoreiRegulatoryObligation",
+          "HoreiRelationEdge",
+          "HoreiYataverseReceipt"
+        ],
+        "actions": {
+          "register-jurisdiction": "validate-only",
+          "register-primary-source": "validate-only",
+          "upsert-legal-instrument": "validate-only",
+          "upsert-regulatory-obligation": "validate-only",
+          "verify-yataverse-cid-receipt": "validate-only"
+        }
+      },
+      "displayName": "Itonami Horei",
+      "description": "Read-only public legal metadata, primary-source allowlist, and Green-Cross Yataverse CIDv1 receipt ontology (fullTextBytesHeld=0, zero user PII in resident profile)."
+    },
+    {
+      "id": "itonami-hirameki",
+      "source": "github.com/cloud-itonami/app-itonami-hirameki/ontology",
+      "vendored": "ontology/vendor/itonami-hirameki",
+      "entry": "ontology/ontology.mts",
+      "upstream": {
+        "repo": "cloud-itonami/app-itonami-hirameki",
+        "commit": "5ab154589ee3d789c8396ecf6a6c71f099984c3a",
+        "path": "ontology/ontology.mts"
+      },
+      "resident": {
+        "objectTypes": [
+          "TokkyoGensen",
+          "TokkyoInyoHen",
+          "TokkyoKaihoTokei",
+          "TokkyoKankatsu",
+          "TokkyoKenshoReceipt",
+          "TokkyoShutsugan"
+        ],
+        "actions": {
+          "register-tokkyo-kankatsu": "validate-only",
+          "register-tokkyo-gensen": "validate-only",
+          "upsert-tokkyo-shutsugan": "validate-only",
+          "record-tokkyo-inyo-hen": "validate-only",
+          "record-tokkyo-kaiho-tokei": "validate-only",
+          "record-tokkyo-kensho-receipt": "validate-only"
+        }
+      },
+      "displayName": "Itonami Hirameki",
+      "description": "Read-only patent bibliographic, citation-graph, release-clock (G1), and Green-Cross Yataverse CIDv1 receipt ontology (fullTextBytesHeld=0)."
     }
   ]
 }

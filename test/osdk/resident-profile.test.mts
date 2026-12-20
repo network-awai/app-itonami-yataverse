@@ -12,6 +12,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createClient } from 'osdk-client-295';
+import { objectTypeRid } from '../../src/osdk/object-wire.mts';
 import { operationMapEntries, residentFindings } from '../../src/osdk/acceptance.mts';
 import { parseResidentProfile, projectResident, type OntologyModel, type ResidentProfile } from '../../src/osdk/model.mts';
 import { loadModels } from '../../src/osdk/models.mts';
@@ -106,6 +107,33 @@ test('resident profiles parse strictly and project only the listed names', () =>
   assert.deepEqual(residentFindings(orders(), PROFILE), []);
 });
 
+test('Conjure metadata keeps resident-hidden types and links out of the response', async () => {
+  const model = { ...orders(), resident: PROFILE };
+  await withServer([model], 'resident', async (server, token) => {
+    const post = async (suffix: string, body: Json) => {
+      const response = await fetch(new URL(`ontology-metadata/api/ontology/${suffix}`, server.url), {
+        method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      assert.equal(response.status, 200);
+      return response.json();
+    };
+    const identities = await post('ontology/ontologies/load/all', {});
+    const version = identities.ontologies[model.rid].currentOntologyVersion;
+    const prefix = `ri.ontology.yataverse.object-type.${model.id}.`;
+    const market = prefix + 'Market';
+    const position = prefix + 'Position';
+    const metadata = await post('ontology/bulkLoadEntities', { objectTypes: [position, market].map(objectTypeRid => ({
+      identifier: { type: 'objectTypeRid', objectTypeRid }, versionReference: { type: 'ontologyVersion', ontologyVersion: version },
+    })) });
+    assert.deepEqual(metadata.objectTypes.map(entry => entry?.objectType.rid ?? null), [null, market]);
+    const links = await post('linkTypesForObjectTypes', {
+      objectTypeVersions: { [market]: version, [position]: version }, objectTypeBranches: {},
+    });
+    assert.deepEqual(links.linkTypes, { [market]: [] });
+  });
+});
+
 test('resident server: validate-only preview is VALID; returnEdits, execute and applyBatch are refused; the store does not change', async () => {
   const model = { ...orders(), resident: PROFILE };
   await withServer([model], 'resident', async (server, token) => {
@@ -127,6 +155,10 @@ test('resident server: validate-only preview is VALID; returnEdits, execute and 
       assert.equal(res.body.errorName, 'ActionNotPermitted');
       assert.equal(res.body.parameters.allowed, 'VALIDATE_ONLY');
     }
+    const deferred = await api.post('actions/preview-order-draft/applyAsync', { parameters: params });
+    assert.equal(deferred.status, 400);
+    assert.equal(deferred.body.errorName, 'ActionNotPermitted');
+    assert.equal(deferred.body.operationId, undefined);
     const batch = await api.post('actions/preview-order-draft/applyBatch', { requests: [{ parameters: params }] });
     assert.equal(batch.status, 400);
     assert.equal(batch.body.errorName, 'ActionNotPermitted');
@@ -141,6 +173,58 @@ test('resident server: object types and actions outside the profile are 404 ever
   const model = { ...orders(), resident: PROFILE };
   await withServer([model], 'resident', async (server, token) => {
     const api = http(server, token, model.rid);
+    const selection = {
+      objectTypes: ['Market', 'Position', 'constructor'], linkTypes: ['positions'],
+      actionTypes: ['preview-order-draft', 'constructor'], queryTypes: [], interfaceTypes: [],
+      includeActionTypeFullMetadata: true,
+    };
+    const selected = await api.post('metadata', selection);
+    assert.equal(selected.status, 200);
+    assert.deepEqual(Object.keys(selected.body.objectTypes), ['Market']);
+    assert.deepEqual(selected.body.objectTypes.Market.linkTypes, []);
+    const visible = selected.body.objectTypes.Market.objectType.rid;
+    const hidden = objectTypeRid(model, 'Position');
+    const sides = await api.post('outgoingLinkTypes/getByRidBatch?preview=true', {
+      requests: [visible, hidden].map(objectTypeRid => ({ objectTypeRid })),
+    });
+    assert.equal(sides.status, 200);
+    assert.deepEqual(sides.body, { data: { [visible]: [] } });
+    assert.deepEqual(Object.keys(selected.body.actionTypes), ['preview-order-draft']);
+    const action = await api.get('actionTypes/preview-order-draft/fullMetadata');
+    assert.equal(action.status, 200);
+    assert.deepEqual(action.body, selected.body.actionTypesFullMetadata['preview-order-draft']);
+    assert.equal((await api.get('actionTypes/constructor/fullMetadata')).status, 404);
+    const fullBatch = await api.post('actionTypes/getFullMetadataBatch', {
+      requests: [{ actionType: 'create-order-draft' }, { actionType: 'preview-order-draft' }],
+    });
+    assert.equal(fullBatch.status, 200);
+    assert.deepEqual(fullBatch.body.data, [action.body]);
+    const hiddenRid = 'ri.actions.yataverse.action-type.' + model.id + '.create-order-draft';
+    const byRid = await api.post('actionTypes/getByRidBatch', {
+      requests: [{ actionTypeRid: hiddenRid }, { actionTypeRid: action.body.actionType.rid }],
+    });
+    assert.equal(byRid.status, 200);
+    assert.deepEqual(byRid.body.data, [action.body.actionType]);
+    assert.equal((await api.get('actionTypes/byRid/' + hiddenRid)).status, 404);
+    const fullList = await api.get('actionTypesFullMetadata');
+    assert.equal(fullList.status, 200);
+    assert.deepEqual(fullList.body.data, [action.body]);
+    const search = await api.post('actionTypes/search', {
+      where: { type: 'status', value: 'ACTIVE' }, orderBy: { field: 'actionTypeDisplayName', direction: 'desc' },
+    });
+    assert.equal(search.status, 200);
+    assert.deepEqual(search.body, { data: [action.body.actionType], totalCount: '1' });
+    const fullSearch = await api.post('actionTypes/searchFullMetadata', {
+      where: { type: 'or', value: [
+        { type: 'actionTypeRid', value: hiddenRid }, { type: 'actionTypeRid', value: action.body.actionType.rid },
+      ] },
+    });
+    assert.equal(fullSearch.status, 200);
+    assert.deepEqual(fullSearch.body, { data: [action.body], totalCount: '1' });
+    const invalidSearch = await api.post('actionTypes/search', { where: { type: 'hasActionLog', value: false } });
+    assert.equal(invalidSearch.status, 400);
+    assert.equal(invalidSearch.body.errorName, 'UnsupportedActionTypeSearchFilter');
+    assert.equal((await api.post('metadata', { ...selection, objectTypes: false })).status, 400);
     const before = snapshot(server, model.id);
     for (const type of ['OrderDraft', 'Position']) {
       assert.equal((await api.get(`objectTypes/${type}`)).status, 404, type);
@@ -156,6 +240,25 @@ test('resident server: object types and actions outside the profile are 404 ever
       assert.equal((await api.post('objectSets/loadObjects', { objectSet: { type: 'union', objectSets: [{ type: 'base', objectType: 'Market' }, { type: 'base', objectType: type }] } })).status, 404);
     }
     assert.equal((await api.post('objectSets/loadObjects', { objectSet: { type: 'searchAround', objectSet: { type: 'base', objectType: 'Market' }, link: 'positions' } })).status, 404, 'a link to a hidden type');
+    const positionRid = `ri.ontology.yataverse.object-type.${model.id}.Position`;
+    const hiddenSql = await fetch(`${server.url}api/v2/sqlQueries/executeOntology?preview=true`, {
+      method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ontologyIdentifier: model.rid, query: `SELECT * FROM ${positionRid}` }),
+    });
+    assert.equal(hiddenSql.status, 404);
+    const error = await hiddenSql.json();
+    assert.equal(error.errorName, 'OntologyObjectTypeNotFound');
+    assert.deepEqual(error.parameters, { objectTypeRid: positionRid });
+    for (const objectSet of [
+      { type: 'base', objectType: 'Position' },
+      { type: 'searchAround', objectSet: { type: 'base', objectType: 'Market' }, link: 'positions' },
+    ]) {
+      const provider = await fetch(`${server.url}api/v2/sqlQueries/executeOntology?preview=true`, {
+        method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ ontologyIdentifier: model.rid, query: 'SELECT * FROM hidden', tableProviders: { hidden: objectSet } }),
+      });
+      assert.equal(provider.status, 404);
+    }
     assert.equal((await api.post('objectSets/loadObjects', { objectSet: { type: 'static', objects: [] } })).status, 404, 'static sets are not served');
     assert.equal((await api.get('actionTypes/create-order-draft')).status, 404);
     assert.equal((await api.post('actions/create-order-draft/apply', { parameters: { draftId: 'fixture-x' }, options: { mode: 'VALIDATE_ONLY' } })).status, 404);
@@ -260,6 +363,10 @@ test('itonami-torihiki (d0775a7) under its resident profile: only the validate-o
     const api = http(server, token, model.rid);
     const before = snapshot(server, model.id);
     const params = { draftId: 'fixture-757-test', side: 'sell', quantity: 2 };
+    const preview = client({ type: 'action', apiName: 'preview-order-draft' } as any);
+    for (const invalid of [{ draftId: 'other' }, { quantity: 0 }, { quantity: 1001 }]) {
+      assert.equal(((await preview.applyAction({ ...params, ...invalid }, { $validateOnly: true })) as Json).result, 'INVALID');
+    }
     assert.equal(((await client({ type: 'action', apiName: 'preview-order-draft' } as any).applyAction(params, { $validateOnly: true })) as Json).result, 'VALID');
     assert.equal(((await client({ type: 'action', apiName: 'preview-order-draft' } as any).applyAction({ ...params, side: 'hold' }, { $validateOnly: true })) as Json).result, 'INVALID');
     await assert.rejects(client({ type: 'action', apiName: 'preview-order-draft' } as any).applyAction(params, { $returnEdits: true }), (error: Json) => error.errorName === 'ActionNotPermitted');

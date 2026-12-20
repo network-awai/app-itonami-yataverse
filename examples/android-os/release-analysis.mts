@@ -1,6 +1,7 @@
 import { pathToFileURL } from 'node:url';
 import { shipmentRows } from './shipment-data.mts';
 import { loadReleaseCaptures, releaseCaptureRows, type ReleaseCapture } from './release-capture.mts';
+import { osOtaSigningGate, osOtaSigningStages } from './release-operations.mts';
 
 function median(values: number[]) {
   values.sort((left, right) => left - right);
@@ -37,6 +38,7 @@ export function analyzeRelease(releaseId: string, captures: ReleaseCapture[] = [
   }));
   return {
     releaseId,
+    osOtaSigningGates: osOtaSigningStages.map(stageId => osOtaSigningGate(stageId, releaseId, records)),
     stages: shipmentRows.AndroidReleaseStage.map(stage => ({
       ...stage,
       productAttemptCount: observations.filter(row => row.stageId === stage.stageId && row.scope === 'product').length,

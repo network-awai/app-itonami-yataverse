@@ -12,7 +12,7 @@ export const releaseOptimizationSources = [
   { sourceId: compressionReuseSource, label: '圧縮済み ramdisk の検証付き再利用', url: 'https://github.com/network-awai/awai-os/pull/641' },
   { sourceId: compressionFollowupSource, label: '圧縮の往復と ARM ネイティブの実測', url: 'https://linear.app/kotobalabs/issue/AWAI-4260#comment-cd91b831-78e1-4979-b21c-343d3a1f95f6' },
   { sourceId: compressionSource, label: '同一 vendor_boot 圧縮のホスト実測', url: 'https://linear.app/kotobalabs/issue/AWAI-4260#comment-e34a1e86-9af1-4ae4-b906-aa585df20fb8' },
-  { sourceId: storageSource, label: 'gad 外付け NBD の読み取り障害', url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-3dd32dc7-e11c-4658-96c0-e883666eb605' },
+  { sourceId: storageSource, label: 'ビルドホストの外付け NBD の読み取り障害', url: 'https://linear.app/kotobalabs/issue/AWAI-3064#comment-3dd32dc7-e11c-4658-96c0-e883666eb605' },
 ];
 
 const signedIdentity = '候補 ID、入力 SHA-256、署名鍵の公開指紋、パッケージ内容と署名を固定・独立照合。再現可能な試験入力では出力 SHA-256 も一致すること。';
@@ -26,7 +26,7 @@ type Proposal = {
 };
 
 const nativeCompressionRuns = [16070, 16100, 16050].map((durationMs, index) => ({
-  attemptId: `vendor-boot-lz4-gad-${index + 1}`, durationMs,
+  attemptId: `vendor-boot-lz4-buildhost-${index + 1}`, durationMs,
 }));
 const compressionRoundtrips = [
   [75499, 877, 11808, 509, 16841, 45408, 45],
@@ -40,7 +40,7 @@ const roundtripMetrics = [
 const compressionReuseRuns = [520, 320, 350].map((durationMs, index) => ({
   attemptId: `vendor-boot-lz4-reuse-${index + 1}`, durationMs,
 }));
-const armCompressionId = 'vendor-boot-lz4-21mbp-arm';
+const armCompressionId = 'vendor-boot-lz4-signhost-arm';
 const translatedCompressionId = 'vendor-boot-lz4-lima-product-window';
 const vendorRamdiskInput = 'sha256:3cc5d9665cda7bd332a45c1bf4352de56b7949b0f6ecb1f1e9a76716b1d529a7';
 const vendorRamdiskOutput = 'sha256:40575dd05396b280e7786807b42361a99c98e4d191a6638c8fc65ad24e0baa92';
@@ -68,7 +68,7 @@ const proposals: Proposal[] = [
     acceptance: '各経路3回の読戻しと再接続試験でハッシュ一致、EIO 0件、同じソースとキャッシュの出所を証明。',
     releaseGate: '既存データと唯一の出力を保持。読み戻し、空き容量、出力先とマウントを確認した経路だけをビルドに使う。',
     fallback: 'EIO、誤接続、ハッシュ差なら対象ボリュームへの書き込みを止め、別途承認済みで検証済みの独立ボリュームに限定する。',
-    prerequisites: [], observations: ['gad-nbd-read-error'],
+    prerequisites: [], observations: ['buildhost-nbd-read-error'],
   },
   {
     planId: 'uefi-tpm-lane', label: 'UEFI・TPM の信頼検証を別レーンで準備', stageId: 'firmware', wave: 1,
@@ -114,13 +114,13 @@ const proposals: Proposal[] = [
   },
   {
     planId: 'native-x86-aosp-build', label: 'AOSP のビルドホストとストレージを比較', stageId: 'build', wave: 2,
-    hypothesis: 'gad は AMD Ryzen AI MAX+ 395、32 論理 CPU の Linux x86_64 ホスト。7735HS 向け x86_64 ターゲットの AOSP ホストツールは gad でネイティブ実行できる。21mbp の ARM64 ゲストで x86_64 ホストツールを変換実行する場合に比べ、変換と共有ストレージの負荷を避けられる可能性がある。',
-    comparison: '同じ 7735HS ターゲット、manifest、ツール版、並列度、出力・キャッシュ条件でクリーンと増分をそれぞれ計測。まず同一 gad でローカル NVMe と 21mbp の有線 SSD を比較。次に同等のストレージ条件で、利用可能なら ARM64 ホストのネイティブ／変換実行を比較し、ツール非対応も記録する。Soong、Ninja、イメージ生成、転送、CPU 実行時間、I/O 待ち、キャッシュヒットを記録する。',
+    hypothesis: 'ビルドホストは Linux x86_64 ホスト。7735HS 向け x86_64 ターゲットの AOSP ホストツールはビルドホストでネイティブ実行できる。署名ホストの ARM64 ゲストで x86_64 ホストツールを変換実行する場合に比べ、変換と共有ストレージの負荷を避けられる可能性がある。',
+    comparison: '同じ 7735HS ターゲット、manifest、ツール版、並列度、出力・キャッシュ条件でクリーンと増分をそれぞれ計測。まず同一ビルドホストでローカル NVMe と署名ホストの有線 SSD を比較。次に同等のストレージ条件で、利用可能なら ARM64 ホストのネイティブ／変換実行を比較し、ツール非対応も記録する。Soong、Ninja、イメージ生成、転送、CPU 実行時間、I/O 待ち、キャッシュヒットを記録する。',
     metric: 'build-wall-duration',
     acceptance: '各経路3回以上でクリーンと増分の中央値を個別比較し、対象 ABI、パーティション構成と成果物を照合する。チェックアウト・転送込みの総所要時間で採否を判断する。vendor_boot の圧縮実測から全体短縮率を推定しない。',
     releaseGate: signedIdentity + ' ビルドホストの変更は未署名工程で検証し、正式署名は承認済みの鍵管理境界で行う。',
-    fallback: 'ストレージ条件を揃えられない場合は経路全体の比較として報告し、CPU の効果は未確定とする。現行の gad ネイティブビルドと既存出力を利用する。',
-    prerequisites: ['build-volume-readback'], observations: ['gad-nbd-read-error', 'transfer-readback-01'],
+    fallback: 'ストレージ条件を揃えられない場合は経路全体の比較として報告し、CPU の効果は未確定とする。現行のビルドホストのネイティブビルドと既存出力を利用する。',
+    prerequisites: ['build-volume-readback'], observations: ['buildhost-nbd-read-error', 'transfer-readback-01'],
   },
   {
     planId: 'incremental-next-build', label: '次版の増分ビルドと再利用を検証', stageId: 'build', wave: 2,
@@ -130,7 +130,7 @@ const proposals: Proposal[] = [
     acceptance: '3対以上で中央値20%以上短縮し、変更対象、ビルド ID、メタデータ、A/B パーティション構成、署名が独立検証を通る。',
     releaseGate: signedIdentity + ' 同じ次版リビジョンの出力だけを受入候補にする。',
     fallback: '入力証跡欠落、ビルド出力の混在、または差分で期待しないパーティションが変わった場合は隔離クリーンビルド。',
-    prerequisites: ['build-volume-readback'], observations: ['gad-nbd-read-error', 'transfer-readback-01'],
+    prerequisites: ['build-volume-readback'], observations: ['buildhost-nbd-read-error', 'transfer-readback-01'],
   },
   {
     planId: 'verification-publication-overlap', label: '独立検証・非公開配信準備を並行化', stageId: 'ota-publish', wave: 2,
@@ -155,7 +155,7 @@ export const releaseOptimizationEvidence = proposals.flatMap(({ planId, observat
 
 const observations = [
   ['signing-preparation-observed', 'keys', 'signing-preparation', 'completed-phase',
-    '入力・JDK の照合、Vault 99ロールの取得・搬送が重なる区間。区間内の作業時間は別途計測する。',
+    '入力・JDK の照合、署名入力の取得・搬送が重なる区間。区間内の作業時間は別途計測する。',
     [['phase-wall-duration', 125000, 'ms']]],
   ['apex-extraction-observed', 'sign', 'apex-single-extraction', 'observed-lower-bound',
     '正式署名中の deapexer 1プロセス。全 APEX の展開所要時間ではない。',
@@ -183,8 +183,8 @@ export const releaseOptimizationAttempts = [
   })),
   ...compressionRoundtrips.map(({ attemptId }) => ({
     ...compressionFollowup, attemptId, workload: 'vendor-boot-lz4-roundtrip',
-    configurationId: 'gad-native-vendor-boot-relay',
-    outcome: `21mbp で zstd 圧縮した20,387,842バイトを gad へ送信し、入力確認後に lz4 で圧縮。25,860,461バイトを戻して ${vendorRamdiskOutput} と照合。`,
+    configurationId: 'buildhost-native-vendor-boot-relay',
+    outcome: `署名ホストで zstd 圧縮した20,387,842バイトをビルドホストへ送信し、入力確認後に lz4 で圧縮。25,860,461バイトを戻して ${vendorRamdiskOutput} と照合。`,
   })),
   {
     ...compressionFollowup, attemptId: armCompressionId, configurationId: 'host-arm-vendor-boot-fixture',
@@ -196,9 +196,9 @@ export const releaseOptimizationAttempts = [
     outcome: `18:16:51–18:28:50 JST の lz4 起動から mkbootimg 起動まで。ストリームと共有ストレージを含む単発のログ区間。製品 ramdisk ${vendorRamdiskOutput}。`,
   },
   ...nativeCompressionRuns.map(({ attemptId }) => ({
-    ...vendorCompressionAttempt, attemptId, configurationId: 'gad-native-vendor-boot-fixture',
+    ...vendorCompressionAttempt, attemptId, configurationId: 'buildhost-native-vendor-boot-fixture',
     scope: 'fixture', status: 'succeeded',
-    outcome: `gad の Ryzen AI MAX+ 395 Linux x86_64 で同じ lz4 をローカル実行。転送、署名を含めず、出力 ${vendorRamdiskOutput} は製品から抽出した ramdisk と一致。`,
+    outcome: `ビルドホストの Linux x86_64 で同じ lz4 をローカル実行。転送、署名を含めず、出力 ${vendorRamdiskOutput} は製品から抽出した ramdisk と一致。`,
   })),
   ...observations.map(([attemptId, stageId, workload, status, outcome]) => ({
     attemptId, stageId, workload, status, outcome, releaseId: '7735hs-1796262941',
@@ -207,10 +207,10 @@ export const releaseOptimizationAttempts = [
     recordedAt: '2026-12-03T04:49:21Z',
   })),
   {
-    attemptId: 'gad-nbd-read-error', stageId: 'build', workload: 'existing-build-volume-readback',
-    status: 'failed', outcome: 'gad で外付け NBD 経由のビルドログ読戻しが EIO。読み取り専用の復旧診断で既存マウント、ソース、出力を変更していない。',
-    releaseId: '7735hs-1796262941', configurationId: 'gad-build-nbd', sourceId: storageSource,
-    scope: 'product', inputIdentity: 'gad-existing-build-volume', recordedAt: '2026-12-03T04:46:00Z',
+    attemptId: 'buildhost-nbd-read-error', stageId: 'build', workload: 'existing-build-volume-readback',
+    status: 'failed', outcome: 'ビルドホストで外付け NBD 経由のビルドログ読戻しが EIO。読み取り専用の復旧診断で既存マウント、ソース、出力を変更していない。',
+    releaseId: '7735hs-1796262941', configurationId: 'buildhost-build-nbd', sourceId: storageSource,
+    scope: 'product', inputIdentity: 'buildhost-existing-build-volume', recordedAt: '2026-12-03T04:46:00Z',
   },
 ];
 

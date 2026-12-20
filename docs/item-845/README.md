@@ -22,6 +22,7 @@ Their replacement is `https://yataverse.com/ipfs/<cid>`.
 | C | [Shared service: planes, identity, CACAO audience and Biscuit scopes](c-shared-service-identity.md) | Design. C-Q2/3/6/11 decided, C-Q8 conditional, C-Q1/4/5/7/9/10 have recommended answers (not rulings) |
 | D | [Archive readiness for the 12 retired-service repos](d-archive-readiness.md) | Assessment; no repo archived |
 | F | [Opaque-origin execution on yataverse.com (option 1)](f-opaque-sandbox.md): `/run/<cid>/`, host broker, local checks in Chromium, Firefox and WebKit | Draft; not deployed; `/run` stays off. Condition (a) fails while the host holds cookies. Includes a read-only cookie audit of yataverse.com and the separate-execution-domain alternative (F7) |
+| E | [Receipt retention: 180 days from `acceptedAt`](e-receipt-retention.md): delay model with the measured upload gap, replay cases per credential, reader filter, hold release branches; synthetic regression in `test/receipt-retention-model.test.mts` | Design; no key, lifecycle, bucket or Worker change |
 
 ## Evidence
 

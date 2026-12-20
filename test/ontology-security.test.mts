@@ -90,10 +90,10 @@ test('H-1: caller limits cannot exceed defaults/Worker caps or use invalid/unkno
     (e) => e instanceof SparqlError && e.code === 'invalid-limit-key',
   );
 
-  // Worker POST /ontology/sql rejects exceeding WORKER_SQL_LIMITS (20,000) or non-integer/negative
+  // Worker POST /ontology/sql rejects exceeding WORKER_SQL_LIMITS (maxScanRows=20,000, maxResultRows=10,000) or non-integer/negative
   for (const badLimits of [
     { maxScanRows: 25_000 },
-    { maxResultRows: 999 },
+    { maxResultRows: 10_001 },
     { maxQueryBytes: 64 * 1024 },
     { maxScanRows: -1 },
     { maxScanRows: 1.5 },

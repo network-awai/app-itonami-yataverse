@@ -1,0 +1,282 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-17T14:53:10.587Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.oac-contract-execution",
+  "basisCid": "bafyreibfn3q2u3kki4x4zxql522bstbok5xlm4vsswuvbx7gccnhxthv6y",
+  "receiptCid": "bafyreibggeqdajzkb35yhd6zzxydfhhqycc66tg62delof7uvcgcfwr6ku",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "9403c02be5a5e0f3aa8f8e597d615a60ebfbb281",
+    "path": "ontology/domains/oac-contract-execution.kotoba",
+    "sha256": "d4419ecaa635f1f53a53ccbb6e66463cd096343de7e17efc72ac9bef38205ef8"
+  },
+  "classes": [
+    {
+      "objectType": "ExecutionStage",
+      "columns": 10,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ExecutionLayer",
+      "columns": 11,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ConformanceLevel",
+      "columns": 9,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ReceiptContract",
+      "columns": 10,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ActionBinding",
+      "columns": 12,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "GateApproval",
+      "columns": 9,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "OwnerQuestion",
+      "columns": 11,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "1d5827fc822c6403e550a6d476c047dc9db4436b6c87e4eb906e65cfb5090c39",
+      "sqlSha256": "1d5827fc822c6403e550a6d476c047dc9db4436b6c87e4eb906e65cfb5090c39",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 7,
+      "sqlCount": 7,
+      "moduleSha256": "b61bbc45b156299eec04744d41afaf0819da225e865e0e2684bfba2d620fbbf0",
+      "sqlSha256": "b61bbc45b156299eec04744d41afaf0819da225e865e0e2684bfba2d620fbbf0",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 72,
+      "sqlCount": 72,
+      "moduleSha256": "30bb837c0d46a4f1e2dbdc64c611f68c995bb2e9d5774eef6aa227210893e49f",
+      "sqlSha256": "30bb837c0d46a4f1e2dbdc64c611f68c995bb2e9d5774eef6aa227210893e49f",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 6,
+      "sqlCount": 6,
+      "moduleSha256": "1b53c8124af8b2cfb701c931a3d96eb62c27ca2e81acc29bb7ea65c03b6571a2",
+      "sqlSha256": "1b53c8124af8b2cfb701c931a3d96eb62c27ca2e81acc29bb7ea65c03b6571a2",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 7,
+      "expectedRows": 7,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "ActionBinding",
+          "instances": 0
+        },
+        {
+          "apiName": "ConformanceLevel",
+          "instances": 0
+        },
+        {
+          "apiName": "ExecutionLayer",
+          "instances": 0
+        },
+        {
+          "apiName": "ExecutionStage",
+          "instances": 0
+        },
+        {
+          "apiName": "GateApproval",
+          "instances": 0
+        },
+        {
+          "apiName": "OwnerQuestion",
+          "instances": 0
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 6,
+      "expectedRows": 6,
+      "match": true,
+      "sample": [
+        {
+          "relationId": ":ocx/approval-layer",
+          "fromClass": ":ocx/GateApproval",
+          "toClass": ":ocx/ExecutionLayer",
+          "foreignKeyColumn": "layerId"
+        },
+        {
+          "relationId": ":ocx/binding-conformance",
+          "fromClass": ":ocx/ActionBinding",
+          "toClass": ":ocx/ConformanceLevel",
+          "foreignKeyColumn": "conformanceId"
+        },
+        {
+          "relationId": ":ocx/binding-layer",
+          "fromClass": ":ocx/ActionBinding",
+          "toClass": ":ocx/ExecutionLayer",
+          "foreignKeyColumn": "layerId"
+        },
+        {
+          "relationId": ":ocx/binding-receipt",
+          "fromClass": ":ocx/ActionBinding",
+          "toClass": ":ocx/ReceiptContract",
+          "foreignKeyColumn": "receiptId"
+        },
+        {
+          "relationId": ":ocx/layer-conformance",
+          "fromClass": ":ocx/ExecutionLayer",
+          "toClass": ":ocx/ConformanceLevel",
+          "foreignKeyColumn": "conformanceId"
+        },
+        {
+          "relationId": ":ocx/receipt-layer",
+          "fromClass": ":ocx/ReceiptContract",
+          "toClass": ":ocx/ExecutionLayer",
+          "foreignKeyColumn": "layerId"
+        }
+      ]
+    },
+    {
+      "name": "join:layer-conformance",
+      "sql": "SELECT COUNT(*) AS n FROM ExecutionLayer f JOIN ConformanceLevel t ON t.conformanceId = f.conformanceId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:binding-layer",
+      "sql": "SELECT COUNT(*) AS n FROM ActionBinding f JOIN ExecutionLayer t ON t.layerId = f.layerId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:binding-receipt",
+      "sql": "SELECT COUNT(*) AS n FROM ActionBinding f JOIN ReceiptContract t ON t.receiptId = f.receiptId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:binding-conformance",
+      "sql": "SELECT COUNT(*) AS n FROM ActionBinding f JOIN ConformanceLevel t ON t.conformanceId = f.conformanceId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:receipt-layer",
+      "sql": "SELECT COUNT(*) AS n FROM ReceiptContract f JOIN ExecutionLayer t ON t.layerId = f.layerId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:approval-layer",
+      "sql": "SELECT COUNT(*) AS n FROM GateApproval f JOIN ExecutionLayer t ON t.layerId = f.layerId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true
+  }
+}

@@ -4,7 +4,8 @@
 //   pnpm osdk:verify-backup --from <dir>
 //
 // Copies each ontology's objects.json and edits.jsonl as a consistent pair
-// (see src/osdk/backup.mts), replays the copy, and writes manifest.json with
+// (see src/osdk/backup.mts), replays the copy, captures any referenced
+// attachment files, and writes manifest.json with
 // the snapshot/journal sequence numbers, sha256 of every file, row counts
 // and the sha256 of the replayed state. The default output is
 // <data-dir>-backups/<UTC timestamp>. Prints the manifest summary, never row
@@ -28,6 +29,7 @@ const { values } = parseArgs({
 const summary = (manifest: BackupManifest, dir: string) => ({
   backup: dir,
   createdAt: manifest.createdAt,
+  ...(manifest.attachments ? { attachmentFiles: Object.keys(manifest.attachments).length } : {}),
   ontologies: Object.fromEntries(Object.entries(manifest.ontologies).map(([id, entry]) => [id, {
     rows: entry.rowCount, snapshotSeq: entry.snapshotSeq, journal: [entry.journalFirstSeq, entry.journalLastSeq], headSeq: entry.headSeq,
     objectsSha256: entry.files['objects.json'].sha256, journalSha256: entry.files['edits.jsonl'].sha256, stateSha256: entry.stateSha256,

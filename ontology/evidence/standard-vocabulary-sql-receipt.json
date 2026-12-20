@@ -1,0 +1,4461 @@
+{
+  "ok": true,
+  "schemaVersion": "awai-standard-vocabulary-sql-receipt/v1",
+  "scope": "codex:standard-vocab-100",
+  "botItem": 1353,
+  "observedAt": "2026-12-19T18:55:28.966Z",
+  "sourceSha256": "e23cef4239103efcd25e2a3f097994e7174adea733eb59b1314495d6e216b5e5",
+  "codebookSourceSha256": "8310ecfbde00f85674b66ff91d653b52ba261e0fc91356954325562354efc4e9",
+  "snapshots": {
+    "standard-families-00": {
+      "basisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
+      "facts": 46,
+      "rowCount": 46
+    },
+    "standard-reports-00": {
+      "basisCid": "bafyreiez5bmruwnjbgdbjqw4bjnsvwwatltpwphqj5e4ueqll63paeexty",
+      "facts": 1000,
+      "rowCount": 1000
+    },
+    "standard-reports-01": {
+      "basisCid": "bafyreihijdwdye5ldbkkovnokrcbqo6izvpzgi7mdco6eevakfbps5f35u",
+      "facts": 246,
+      "rowCount": 246
+    },
+    "standard-codebooks-00": {
+      "basisCid": "bafyreid4rdiefg3kggkmcsvyw6acodqnma55gpcizzyzwwfxxozazwvyva",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-01": {
+      "basisCid": "bafyreicnprusps35vfp6spfodmcmbftnv6wvks3fnq53q427s4gl4t3rpa",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-02": {
+      "basisCid": "bafyreifwezgs7m2dwcbajd6uxmwbgtk57v2igzi4p3lfyku4essxzqgxpu",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-03": {
+      "basisCid": "bafyreigcnkniisee6b2ffa2e5zls4yoyjhtseq5qtxs4uej4qvwpma32na",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-04": {
+      "basisCid": "bafyreig6k65olkkwytnjlvfq4ef5foryigkl2ykip3bxias3dytht2t3bm",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-05": {
+      "basisCid": "bafyreiacncnuntiybli7xvw73wp73jux4vvmkljwpx4awt3qq32mjr2ofm",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-06": {
+      "basisCid": "bafyreiamg6j3bqioh6q77serqcb5cxn6pvunlujalrg4s6urur2ibaddr4",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-07": {
+      "basisCid": "bafyreie6jmlky72ouqdpf73d2fyh76vkzi5whfp7okfluzsiqxa6ghx3ua",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-08": {
+      "basisCid": "bafyreicbflyci4wth77ui55zr25y7gnytzotga5slpbkrmp6jhuqftnlyu",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-09": {
+      "basisCid": "bafyreidnkvwmzj4fjv2ckdbkerz4v2gi36gq3rms2rgrfh6xvsooolmsti",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-10": {
+      "basisCid": "bafyreift5ep66cbufqb5mn5vi44dzgfjqt4ancrkd7fpxjb4bzgfpon36e",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-11": {
+      "basisCid": "bafyreicbkcdsxerfejykbalkd35r4bxdgsjjfvmrmczysu473fjbluxb2u",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-12": {
+      "basisCid": "bafyreibym2f4t3rsqdetaz5rnguaz4bumqvwvydshvpfg5l6ufnsdyabwe",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-13": {
+      "basisCid": "bafyreighledwex7e4enoh2lawrygrv72ntnribckssbidgpkeabhz77a7u",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-14": {
+      "basisCid": "bafyreih4ye52h3wr2y7plxlsslogcmejb5keylvwffh7dvcusref5dzxne",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-15": {
+      "basisCid": "bafyreic45zod24a7uoozvgsrfkhcxsuwwut7yjbb6gdtsdn76i66yhmahe",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-16": {
+      "basisCid": "bafyreid7o6pwqne36t4k4dfi46lqtfjbfzsh4rxorgcv2u2qkp3je6aev4",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-17": {
+      "basisCid": "bafyreidwbydip4pe2f2ekysbhwacgk25l55k45qjrptrvfq2ljze335fqu",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-18": {
+      "basisCid": "bafyreib3aqen6flvuxydzcxkshjz36jaqeyed6pgzhrkkpshqlckfqubo4",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-19": {
+      "basisCid": "bafyreifwrlcpato6cmlzvdrcyns65jb7la33mxuqymumyhivr3mggc7umq",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-20": {
+      "basisCid": "bafyreidgbt5zesvtbh3z4nb7g2fbresqalycajoa2m2oeia37y6czwup3u",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-21": {
+      "basisCid": "bafyreigpfuicnezr6kwkztxqqkh5cgg56jmtxgpn6lgqfrbsp2axkd277m",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-22": {
+      "basisCid": "bafyreiaufjh5ezerlc7ydykmaust3enhm5iurcggb3kefvk2wghhgov6ry",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-23": {
+      "basisCid": "bafyreif4dw7naqu2olk6dafp5pz7led4bmlhw6k3myikqbuu54jjarroa4",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-24": {
+      "basisCid": "bafyreibmu2j7c5xrezp4v5onc2n2ez3nimry5y6y6qppjlx3o6xklg5jay",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-25": {
+      "basisCid": "bafyreig32qmnf3sor7dwyrqrqn4jo4anbm7iisyr2svt5gnccah56uzata",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-26": {
+      "basisCid": "bafyreiey6xp7q4dvrrrgzgovlptwzvxw3mk4rdtryzme7j46m5ndowzvsy",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-27": {
+      "basisCid": "bafyreif2j7ziir63elsfub6n5mytopyj2qb3fhj2ze5jjgckkulhjdwfjq",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-28": {
+      "basisCid": "bafyreibmcuhia6yx4vg7e7l6dow4zsd6wlja572h4zf47uutl2yqqebau4",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-29": {
+      "basisCid": "bafyreihjcwar764kpyx2557aldi6kv5ln6fa4qdscj7ly7cqhxblkjg5pm",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-30": {
+      "basisCid": "bafyreih6lgpy36s7xogdax7jqys2i6u5tre7phxhnrf7caurmsxk6qas5a",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-31": {
+      "basisCid": "bafyreifqph67ugievtqbnfj5sipm7u23b6pvyjwxudnq5seycjjuv6bq64",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-32": {
+      "basisCid": "bafyreiag6zarhp67ze7qdham3cy3rxajcbfsfwxzidgy62zhqrkddacxmm",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-33": {
+      "basisCid": "bafyreif4zgnunccaa732kypwtkajum3clztq7mq6kf6cgx37izfuwah3jm",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-34": {
+      "basisCid": "bafyreiby5swle6mnj5p5wyfoscg4zczktyyvkjdblmy636ttqhf6exjhha",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-35": {
+      "basisCid": "bafyreihcw54ls47k3mxvgxiqrckdxeennidd5t3sc5pdwrs2coolg25pay",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-36": {
+      "basisCid": "bafyreifch3wez6xkafe2s2gsif2j5jnffrgmvmucdim6xpptyjdhvvq6jy",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-37": {
+      "basisCid": "bafyreicq4e4rdtahigynovoqsbgzig44u52plussqihxoqtqw6cnuaznte",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-38": {
+      "basisCid": "bafyreign5f5fbo2bmpwppxpug2htghdh2idhbyok3wzhqlndr7ry4j4v3q",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-39": {
+      "basisCid": "bafyreico2cstwik6ti6cxt3tvw4kpvtijm56ddylk6mcfugt35tia4xxmm",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-40": {
+      "basisCid": "bafyreihtucouuwcmxb5tkos6h7xo7mvjcj5iifibzpjhy7j5jo42fflbae",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-41": {
+      "basisCid": "bafyreicdj3p23kj42bzxs52dsluguxcxjawtv2epajppdputzmudxijsau",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-42": {
+      "basisCid": "bafyreifgdmekaeadrwtoqbs32fkr67i7qahufuulyftifbitrfwk2owrdi",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-43": {
+      "basisCid": "bafyreiemimcblyo6xicccbxoptcpanaolcwssitjic42ahrnw7cddbpzyu",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-44": {
+      "basisCid": "bafyreib4gt7d4dh7ezlatoqjcrvwy5fxvawkhvn5yqjuwzb7scmr3cgpui",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-45": {
+      "basisCid": "bafyreiggam7w6pkadfsatr4m23ok2jch6vlq3y4suqbpwjhvmm26ljf6v4",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-46": {
+      "basisCid": "bafyreiex7ek234ulole4gzirv5ylg4bifphgtdll4rjqvzrxw3weizzwnu",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-47": {
+      "basisCid": "bafyreieepkf6swdvvj52dtvik7jybxrsyd43wygtizo6t5for3hdo2ae6a",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-48": {
+      "basisCid": "bafyreibsq2lxgpmoirvlsyivufqnt6al4a5gl42364e4zptd2nffbxkjhy",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-49": {
+      "basisCid": "bafyreih5xd246boyeovodllteqp7bkfa5sks6zfjphzc4r33d6mif2nyvu",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-50": {
+      "basisCid": "bafyreidxh3pdpifupnhhek5ezgho6cpde7x6qkbqh457zomuksd5y27siu",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-51": {
+      "basisCid": "bafyreiboqbcdbay2wxhqj4ja53qflfvsxunw64bnjy4ikgi6cxfughdly4",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-52": {
+      "basisCid": "bafyreic5r4zgxcghfwt7bl2tuwyxbyvrmrhwonulzt6hvx747xl7hauo4y",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-53": {
+      "basisCid": "bafyreichzeumliu6bonqlanlrl5v7w56stexzsufkruyaqznnqqflpfjpm",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-54": {
+      "basisCid": "bafyreicwu3gow44ghyoydplhwqocsxu2ccbgvmmnx5vxt7ewnecnhggiou",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-55": {
+      "basisCid": "bafyreig5fnzb7ncd2gygthxjbcwwk27f6irte2whqwgqpae3acxeu5y2le",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-56": {
+      "basisCid": "bafyreid5cksz5qizevxxqi43bptqczhi5ivwp7vuvq6hymjwleu7o6nzee",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-57": {
+      "basisCid": "bafyreigtpy46da4g6dw5kfo34wi5cmp2fdvvymyotrggo4v6b6axaar4oy",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-58": {
+      "basisCid": "bafyreiaiw66kecpbrkdrq33w4fbu7pssjx7hfaifmjtxpoqq2ppnqfbgby",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-59": {
+      "basisCid": "bafyreiczkqrs5d6n2544bsq3alrt4oeisfzge6olbdb3thfajyuvyol34m",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-60": {
+      "basisCid": "bafyreifgswmq4342ozdmfseshowkf4bzx7uno62yprk2fsl3c7k6anwa44",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-61": {
+      "basisCid": "bafyreid3mqsx27zvbsrxm7ttafwjblbmmqidr56txlheuqfm4dcd4uyisq",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-62": {
+      "basisCid": "bafyreiem4uny6h3o37wwifugzhoj6zk22fzzqghnqs5pnctowfimqp4vz4",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-63": {
+      "basisCid": "bafyreif2k2adad7grrjn2vwakfpawhwevgswfgdnk2xzee4fzbsckr3724",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-64": {
+      "basisCid": "bafyreiaykvmtu7f33en4e6adcjduqdul7lcbmtm2aavbvpy4gz4y6td2bu",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-65": {
+      "basisCid": "bafyreiga2d7hyfuu6ohkafd7itwz7arxy5pjjkmn6gxr5jk5wkw27ijobe",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-66": {
+      "basisCid": "bafyreibih27zwed2ejzk3cop64wbfyliz2zgp2nflfs2hymgbp72nklwdu",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-67": {
+      "basisCid": "bafyreiffzte5izg5wtj2tvz7woaqye76qznwjbfs46tqtd57zlrnj67nci",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-68": {
+      "basisCid": "bafyreigmax6q6ucvsydfyfrzapiaqxcseq7wesdtuth2gfe37jffimw22m",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-69": {
+      "basisCid": "bafyreibmmx6ioytwv6elcvva4trwn35bgjpqm6xanjn6ezqgvzmds6ihgq",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-70": {
+      "basisCid": "bafyreia3l7hcbc7lxwwyxiewyuvymltqfmp2jv4jqq7xviecc6k6677rra",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-71": {
+      "basisCid": "bafyreihgx34h6hd5x65mkitbnid4cbsl62rq2iqqyipv2kejsvbpadavra",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-72": {
+      "basisCid": "bafyreifkvu4raoqack6s5oqc55egh4tbhqktjixyqsjqxwuqn4g3cpgrui",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-73": {
+      "basisCid": "bafyreifyotnyefjly2d3v3czfejcuf34iogyscemebqplcabfgm2feaimi",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-74": {
+      "basisCid": "bafyreid4vt6lvaifqlozm3wlmwtmzwq2o7bztdbdrabwomgugrvnz42ogq",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-75": {
+      "basisCid": "bafyreiduguifklogqtg4hf2muhssxmrkkp5oaqjmk35vuvcaonx6afaoki",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-76": {
+      "basisCid": "bafyreihv7lknibiksna7i3fcq5dfejiaisp4yk7rq3eg6e6dsskavtipdm",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-77": {
+      "basisCid": "bafyreihivmqvcqvjil2hucs4wgakh26dwfef5qkjfekoyqiew2fxpguhhi",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-78": {
+      "basisCid": "bafyreiernsdlwbrsg3fa6cbjyzllz7rl4r7gzzd663mx5ayflibxiiloze",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-79": {
+      "basisCid": "bafyreies7hm7b7oqdgjshmqifnrwr6rlarvyj652bt4yaeh3hi3ynr6qdu",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-80": {
+      "basisCid": "bafyreibyrh7agsavtvdym2mqfiopvhnxmmv7nuynm2kh6rmvspyjko2q4m",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-81": {
+      "basisCid": "bafyreidxsxsm2xzpdknqsd7dir25adtif2ekle6qmxmrfo2re5aolbkz5q",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-82": {
+      "basisCid": "bafyreib32swmremp5cr44oi7shqzmu3viufwal33fuwxrk5q2d6ug4yrke",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-83": {
+      "basisCid": "bafyreidzm2wdrvu7ryatikhurpa4l3zjgcd5ytkd3gg7ucolmkpq2aa4mq",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-84": {
+      "basisCid": "bafyreiejm3za6b4x3xonsku3we5ocoqsbih5ffjunti5xw6gy43x2oca3i",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-85": {
+      "basisCid": "bafyreie4kdytgkd5odypdoxb3xjzifvvhrrqu77vgjegfwk55gfsvavxge",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-86": {
+      "basisCid": "bafyreigipftcnvn5kvhq7uu6rebiitaipmfyn57htqatc67l35gyl34vea",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-87": {
+      "basisCid": "bafyreifgihweewk6dyjlmalw3343asslep32e3et2gbjwj4gm7dfbonip4",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-88": {
+      "basisCid": "bafyreig65vxdoyive253jfgwwxo5u7uw4eparpparlmx23zngd7erqktla",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-89": {
+      "basisCid": "bafyreicij4je3qtqd6ggzxvxozep4hih6q22oqk3nrkiisrcyjoz53pmca",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-90": {
+      "basisCid": "bafyreig7vehmvrh376yanugd2vvkrikf2edfrhx5pbyu27dlhcav6k7use",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-91": {
+      "basisCid": "bafyreif3u7i572vysx5577xcfarj5a5pvnljiydvs6f25w6gkowolxpx2u",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-92": {
+      "basisCid": "bafyreiftstd5erwrfuly26twqakqxo7djy66toxjlj36ov5ds7p654de6i",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-93": {
+      "basisCid": "bafyreias43unb2frf6aqrt6yqt2uzsn2bfz466t5tggk4ar2gnif2w7qoy",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-94": {
+      "basisCid": "bafyreibkualh5anwwyi34zesikifolnc7uszytbakogfherjpwp3wdkr24",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-95": {
+      "basisCid": "bafyreid2d5gj36nqcdicyp5xgu5gv2tbym2g4yyfblxmdcpuduucz7w4e4",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-96": {
+      "basisCid": "bafyreig3a4zelrrqo2efhbro2zlplvl6jfpdtgriv7l6unk6ymfd3a5cxi",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-97": {
+      "basisCid": "bafyreieqaawefd3vq3gfeqe76tjxw7jfp462fqkty2pbp42xohtx3j4zve",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-98": {
+      "basisCid": "bafyreicfovu2ldjoeqkkwf3y7qy7yhnqwt6y6zygt5a6wwbzz364a2xpxm",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-99": {
+      "basisCid": "bafyreicpwcihd33oclawl7de5d6mlt2es7beygidaszm3zf2naycvdezxi",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-100": {
+      "basisCid": "bafyreicoulmavf4yjxvizxir2mhe4tnip2llbshuwmbcaydviuokzp7hzi",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-101": {
+      "basisCid": "bafyreif6sygwblawxyblfptoork2lxp7y6ezoxln3xro47ojxnfkp2msxa",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-102": {
+      "basisCid": "bafyreihaarl725zdxoo22n7u73v77nehrjelmueketbdaoctsgflhspvcq",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-103": {
+      "basisCid": "bafyreidydbkvuooaz2nujegvzxfpwvabhnlbdvxjsx3duxxiwu22fmrjge",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-104": {
+      "basisCid": "bafyreie7df7rauufckxivwlbdwp3nue3y4it62w2o4ek6ni5d35gqqy3zi",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-105": {
+      "basisCid": "bafyreiaanuxh274b2v7wlfajh65casrr2umhppgylfxe3j6reit43qji64",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-106": {
+      "basisCid": "bafyreieqz2kugpmn5tnypahuzqvuhhxxatg44obxlfi5hxb3ffs74sx2uu",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-107": {
+      "basisCid": "bafyreielnepjazibjymodkunxhqha3kkbmz5ysz4tdvyl5n7m55bt4mm4a",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-108": {
+      "basisCid": "bafyreifsgbjojtvf2lvs7xgqokbfeb46o2ifwuou5efkpnovqi366dnxfm",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-109": {
+      "basisCid": "bafyreiggdffmih4wruddkpkqp5mku5b4qfovrmhxz2ssxnydhmeq5aipzm",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-110": {
+      "basisCid": "bafyreifovaucivubth5bv2rm6go563lnmbzoeknjr4bakjojkr2uckn55m",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-111": {
+      "basisCid": "bafyreiflv3gbcxb4f3t6clcrbbvak7zi5sd7xqcgojkyxi2xkny7db44a4",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-112": {
+      "basisCid": "bafyreiarlcdrphyky5rl4vlfeg2m4gteqyd5izeworsptnmsxgqi2toppy",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-113": {
+      "basisCid": "bafyreihnk4xblnjclg3ysnsqesabopbsxjiok3sz2ipma7wfyrqfo6rkhm",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-114": {
+      "basisCid": "bafyreibqfoqswba6sltobp5rmkqj5mymm6p5aph62d3r54rkjk4pirk6ny",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-115": {
+      "basisCid": "bafyreiefouajtnocizglybgp4a6zkzjupaosxdfetpqwqjkes4zkmhq4ce",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-116": {
+      "basisCid": "bafyreic45ogwc4p3cxydd7filnmefsvkrivmrbevln5kjm3fab526m6m7q",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-117": {
+      "basisCid": "bafyreiequgjrzzz3kbqdx2nrnmk2oqxsq45kq6lkv4rm4vivbzqg2tgv5m",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-118": {
+      "basisCid": "bafyreihziajb7nc7dh3zcdicejksymwm67fe2nbwp52yezymm3ik5w3kdu",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-119": {
+      "basisCid": "bafyreicwzqkjxaa3xjm4gtriqm4u3gqgiv2vp6wic7yb4w6ofehhjw5xxq",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-120": {
+      "basisCid": "bafyreicpwrrj5hhphqeedv7njp3hx4gr2nv76vhl6yhs3gphn5uu2xg34a",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-121": {
+      "basisCid": "bafyreidbidvvrid27pio4eu4a64urn25bisxqv74ky3l2yfksmwx337bdy",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-122": {
+      "basisCid": "bafyreiagfefvzsknkpqcj7et5ot6tgnjyduopd7jb6tqwmjb7lmcr3beom",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-123": {
+      "basisCid": "bafyreidze2a2vn4dvmk5ymghl4mry2cr5jnmpvqz4jomgub62tt4myx22q",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-124": {
+      "basisCid": "bafyreig7q7piq4rak7tydangiraysue2rmmorek5j337cghpvcrnbrdlwm",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-125": {
+      "basisCid": "bafyreib4kuh7irv5snsyobrinfrocm6k22fdtax36t64gye5dufq4oi5py",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-126": {
+      "basisCid": "bafyreiandp242gzo6wm5xg4keym55zbssprc5mekslzusdsx7i5a4nt7nm",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-127": {
+      "basisCid": "bafyreiaqq6dcym7e44ep2gzd7mgaucyct26f5nshyjv64wjgrjby5wz3su",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-128": {
+      "basisCid": "bafyreia6oljxnkb7h4ewb3f3vgpyianfeai22pel3bsmzax7kx46ulbwda",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-129": {
+      "basisCid": "bafyreibvssjbvkflebawnafb6siwh7z3fn7beuv273p25ut53bj7fcvwwy",
+      "facts": 1500,
+      "rowCount": 1500
+    },
+    "standard-codebooks-130": {
+      "basisCid": "bafyreig6vjlhx4f7fxap7aqele3eg3azcedsgq4djlutftx7ftuqks6xwy",
+      "facts": 1266,
+      "rowCount": 1266
+    }
+  },
+  "live": [
+    {
+      "name": "standard-families-00",
+      "basisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
+      "query": "SELECT COUNT(*) AS n FROM StandardFamily",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 10,
+      "rows": [
+        {
+          "n": 10
+        }
+      ]
+    },
+    {
+      "name": "standard-families-00",
+      "basisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
+      "query": "SELECT COUNT(*) AS n FROM StandardScheme",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 36,
+      "rows": [
+        {
+          "n": 36
+        }
+      ]
+    },
+    {
+      "name": "standard-families-00",
+      "basisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
+      "query": "SELECT schemeId, familyId, collected, denominator, denominatorState, staleState, sqlVisible FROM StandardScheme ORDER BY schemeId",
+      "status": 200,
+      "rowCount": 36,
+      "scalarCount": null,
+      "rows": [
+        {
+          "schemeId": "bunrui-apqc",
+          "familyId": "oac-bunrui-12",
+          "collected": 2017,
+          "denominator": 2017,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "bunrui-cofog",
+          "familyId": "oac-bunrui-12",
+          "collected": 188,
+          "denominator": 188,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "bunrui-cpc",
+          "familyId": "oac-bunrui-12",
+          "collected": 4596,
+          "denominator": 4596,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "bunrui-gleif",
+          "familyId": "oac-bunrui-12",
+          "collected": 233,
+          "denominator": 233,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "bunrui-gtin",
+          "familyId": "oac-bunrui-12",
+          "collected": 209,
+          "denominator": 209,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "bunrui-hs",
+          "familyId": "oac-bunrui-12",
+          "collected": 6957,
+          "denominator": 6957,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "bunrui-isco-08",
+          "familyId": "oac-bunrui-12",
+          "collected": 619,
+          "denominator": 619,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "bunrui-isic-rev5",
+          "familyId": "oac-bunrui-12",
+          "collected": 830,
+          "denominator": 830,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "bunrui-iso3166",
+          "familyId": "oac-bunrui-12",
+          "collected": 249,
+          "denominator": 249,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "bunrui-jsic",
+          "familyId": "oac-bunrui-12",
+          "collected": 2128,
+          "denominator": 2128,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "bunrui-unspsc",
+          "familyId": "oac-bunrui-12",
+          "collected": 8615,
+          "denominator": 8615,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "bunrui-unstats",
+          "familyId": "oac-bunrui-12",
+          "collected": 290,
+          "denominator": 290,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-cldr-territory-lang",
+          "familyId": "wave67-codebooks-11",
+          "collected": 1630,
+          "denominator": 1630,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-egov-jp-laws",
+          "familyId": "wave67-codebooks-11",
+          "collected": 9590,
+          "denominator": 9590,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-eli-global-jurisdictions",
+          "familyId": "wave67-codebooks-11",
+          "collected": 736,
+          "denominator": 736,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-geonames-countries",
+          "familyId": "wave5-codebooks-12",
+          "collected": 252,
+          "denominator": 252,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-gleif-lei",
+          "familyId": "wave67-codebooks-11",
+          "collected": 500,
+          "denominator": 500,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-iana-internet-alloc",
+          "familyId": "wave5-codebooks-12",
+          "collected": 481,
+          "denominator": 481,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-iana-tzdb",
+          "familyId": "wave5-codebooks-12",
+          "collected": 312,
+          "denominator": 312,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-icd10cm-codes",
+          "familyId": "wave67-codebooks-11",
+          "collected": 23324,
+          "denominator": 23324,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-ietf-rfc-catalog",
+          "familyId": "ietf-rfc",
+          "collected": 9880,
+          "denominator": 9884,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-iso10383-mic",
+          "familyId": "wave5-codebooks-12",
+          "collected": 2904,
+          "denominator": 2904,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-iso4217",
+          "familyId": "wave5-codebooks-12",
+          "collected": 178,
+          "denominator": 178,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-iso639-3",
+          "familyId": "wave5-codebooks-12",
+          "collected": 7928,
+          "denominator": 7928,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-iupac-elements",
+          "familyId": "wave5-codebooks-12",
+          "collected": 118,
+          "denominator": 118,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-jpx-issuers",
+          "familyId": "wave67-codebooks-11",
+          "collected": 4450,
+          "denominator": 4450,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-openalex-taxonomy",
+          "familyId": "wave5-codebooks-12",
+          "collected": 282,
+          "denominator": 282,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-openalex-topics",
+          "familyId": "wave67-codebooks-11",
+          "collected": 4516,
+          "denominator": 4516,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-qudt-si-units",
+          "familyId": "wave5-codebooks-12",
+          "collected": 2945,
+          "denominator": 2945,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-rir-global-bgp-asn",
+          "familyId": "wave67-codebooks-11",
+          "collected": 242,
+          "denominator": 242,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-schema-org",
+          "familyId": "schema-org",
+          "collected": 3256,
+          "denominator": 3256,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-sec-edgar-issuers",
+          "familyId": "wave67-codebooks-11",
+          "collected": 7944,
+          "denominator": 10348,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-who-atc",
+          "familyId": "wave5-codebooks-12",
+          "collected": 1319,
+          "denominator": 1319,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-wikidata-core-graph",
+          "familyId": "wave67-codebooks-11",
+          "collected": 3448,
+          "denominator": 3448,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "familyId": "wave67-codebooks-11",
+          "collected": 81817,
+          "denominator": 81817,
+          "denominatorState": "measured",
+          "staleState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "schemeId": "w3c-tr",
+          "familyId": "w3c-tr",
+          "collected": 1246,
+          "denominator": 1246,
+          "denominatorState": "measured",
+          "staleState": "fresh",
+          "sqlVisible": "verified"
+        }
+      ]
+    },
+    {
+      "name": "standard-families-00",
+      "basisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
+      "query": "SELECT familyId, denominator, collected, missing, coverageRatio, denominatorState, sqlVisible FROM StandardFamily ORDER BY familyId",
+      "status": 200,
+      "rowCount": 10,
+      "scalarCount": null,
+      "rows": [
+        {
+          "familyId": "ansi-nist",
+          "denominator": null,
+          "collected": 0,
+          "missing": null,
+          "coverageRatio": null,
+          "denominatorState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "familyId": "iec-standards",
+          "denominator": null,
+          "collected": 0,
+          "missing": null,
+          "coverageRatio": null,
+          "denominatorState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "familyId": "ieee-standards",
+          "denominator": null,
+          "collected": 0,
+          "missing": null,
+          "coverageRatio": null,
+          "denominatorState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "familyId": "ietf-rfc",
+          "denominator": 9884,
+          "collected": 9880,
+          "missing": 4,
+          "coverageRatio": 0.9995953055443141,
+          "denominatorState": "measured",
+          "sqlVisible": "pending"
+        },
+        {
+          "familyId": "iso-paid-standards",
+          "denominator": null,
+          "collected": 0,
+          "missing": null,
+          "coverageRatio": null,
+          "denominatorState": "unknown",
+          "sqlVisible": "pending"
+        },
+        {
+          "familyId": "oac-bunrui-12",
+          "denominator": 26931,
+          "collected": 26931,
+          "missing": 0,
+          "coverageRatio": 1,
+          "denominatorState": "measured",
+          "sqlVisible": "pending"
+        },
+        {
+          "familyId": "schema-org",
+          "denominator": 3256,
+          "collected": 3256,
+          "missing": 0,
+          "coverageRatio": 1,
+          "denominatorState": "measured",
+          "sqlVisible": "pending"
+        },
+        {
+          "familyId": "w3c-tr",
+          "denominator": 1246,
+          "collected": 1246,
+          "missing": 0,
+          "coverageRatio": 1,
+          "denominatorState": "measured",
+          "sqlVisible": "pending"
+        },
+        {
+          "familyId": "wave5-codebooks-12",
+          "denominator": 29855,
+          "collected": 29855,
+          "missing": 0,
+          "coverageRatio": 1,
+          "denominatorState": "measured",
+          "sqlVisible": "pending"
+        },
+        {
+          "familyId": "wave67-codebooks-11",
+          "denominator": 138197,
+          "collected": 138197,
+          "missing": 0,
+          "coverageRatio": 1,
+          "denominatorState": "measured",
+          "sqlVisible": "pending"
+        }
+      ]
+    },
+    {
+      "name": "standard-reports-00",
+      "basisCid": "bafyreiez5bmruwnjbgdbjqw4bjnsvwwatltpwphqj5e4ueqll63paeexty",
+      "query": "SELECT COUNT(*) AS n FROM StandardReport",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1000,
+      "rows": [
+        {
+          "n": 1000
+        }
+      ]
+    },
+    {
+      "name": "standard-reports-00",
+      "basisCid": "bafyreiez5bmruwnjbgdbjqw4bjnsvwwatltpwphqj5e4ueqll63paeexty",
+      "query": "SELECT COUNT(*) AS n FROM StandardReport WHERE maturity = 'Standard'",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 214,
+      "rows": [
+        {
+          "n": 214
+        }
+      ]
+    },
+    {
+      "name": "standard-reports-01",
+      "basisCid": "bafyreihijdwdye5ldbkkovnokrcbqo6izvpzgi7mdco6eevakfbps5f35u",
+      "query": "SELECT COUNT(*) AS n FROM StandardReport",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 246,
+      "rows": [
+        {
+          "n": 246
+        }
+      ]
+    },
+    {
+      "name": "standard-reports-01",
+      "basisCid": "bafyreihijdwdye5ldbkkovnokrcbqo6izvpzgi7mdco6eevakfbps5f35u",
+      "query": "SELECT COUNT(*) AS n FROM StandardReport WHERE maturity = 'Standard'",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 104,
+      "rows": [
+        {
+          "n": 104
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-00",
+      "basisCid": "bafyreid4rdiefg3kggkmcsvyw6acodqnma55gpcizzyzwwfxxozazwvyva",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "bunrui-apqc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-01",
+      "basisCid": "bafyreicnprusps35vfp6spfodmcmbftnv6wvks3fnq53q427s4gl4t3rpa",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 3,
+      "scalarCount": 795,
+      "rows": [
+        {
+          "schemeId": "bunrui-cpc",
+          "n": 795
+        },
+        {
+          "schemeId": "bunrui-apqc",
+          "n": 517
+        },
+        {
+          "schemeId": "bunrui-cofog",
+          "n": 188
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-02",
+      "basisCid": "bafyreifwezgs7m2dwcbajd6uxmwbgtk57v2igzi4p3lfyku4essxzqgxpu",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "bunrui-cpc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-03",
+      "basisCid": "bafyreigcnkniisee6b2ffa2e5zls4yoyjhtseq5qtxs4uej4qvwpma32na",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "bunrui-cpc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-04",
+      "basisCid": "bafyreig6k65olkkwytnjlvfq4ef5foryigkl2ykip3bxias3dytht2t3bm",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 4,
+      "scalarCount": 233,
+      "rows": [
+        {
+          "schemeId": "bunrui-gleif",
+          "n": 233
+        },
+        {
+          "schemeId": "bunrui-gtin",
+          "n": 209
+        },
+        {
+          "schemeId": "bunrui-cpc",
+          "n": 801
+        },
+        {
+          "schemeId": "bunrui-hs",
+          "n": 257
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-05",
+      "basisCid": "bafyreiacncnuntiybli7xvw73wp73jux4vvmkljwpx4awt3qq32mjr2ofm",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "bunrui-hs",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-06",
+      "basisCid": "bafyreiamg6j3bqioh6q77serqcb5cxn6pvunlujalrg4s6urur2ibaddr4",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "bunrui-hs",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-07",
+      "basisCid": "bafyreie6jmlky72ouqdpf73d2fyh76vkzi5whfp7okfluzsiqxa6ghx3ua",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "bunrui-hs",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-08",
+      "basisCid": "bafyreicbflyci4wth77ui55zr25y7gnytzotga5slpbkrmp6jhuqftnlyu",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "bunrui-hs",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-09",
+      "basisCid": "bafyreidnkvwmzj4fjv2ckdbkerz4v2gi36gq3rms2rgrfh6xvsooolmsti",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 3,
+      "scalarCount": 700,
+      "rows": [
+        {
+          "schemeId": "bunrui-hs",
+          "n": 700
+        },
+        {
+          "schemeId": "bunrui-isic-rev5",
+          "n": 181
+        },
+        {
+          "schemeId": "bunrui-isco-08",
+          "n": 619
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-10",
+      "basisCid": "bafyreift5ep66cbufqb5mn5vi44dzgfjqt4ancrkd7fpxjb4bzgfpon36e",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 3,
+      "scalarCount": 649,
+      "rows": [
+        {
+          "schemeId": "bunrui-isic-rev5",
+          "n": 649
+        },
+        {
+          "schemeId": "bunrui-iso3166",
+          "n": 286
+        },
+        {
+          "schemeId": "bunrui-jsic",
+          "n": 565
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-11",
+      "basisCid": "bafyreicbkcdsxerfejykbalkd35r4bxdgsjjfvmrmczysu473fjbluxb2u",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "bunrui-jsic",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-12",
+      "basisCid": "bafyreibym2f4t3rsqdetaz5rnguaz4bumqvwvydshvpfg5l6ufnsdyabwe",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 2,
+      "scalarCount": 1437,
+      "rows": [
+        {
+          "schemeId": "bunrui-unspsc",
+          "n": 1437
+        },
+        {
+          "schemeId": "bunrui-jsic",
+          "n": 63
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-13",
+      "basisCid": "bafyreighledwex7e4enoh2lawrygrv72ntnribckssbidgpkeabhz77a7u",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "bunrui-unspsc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-14",
+      "basisCid": "bafyreih4ye52h3wr2y7plxlsslogcmejb5keylvwffh7dvcusref5dzxne",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "bunrui-unspsc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-15",
+      "basisCid": "bafyreic45zod24a7uoozvgsrfkhcxsuwwut7yjbb6gdtsdn76i66yhmahe",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "bunrui-unspsc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-16",
+      "basisCid": "bafyreid7o6pwqne36t4k4dfi46lqtfjbfzsh4rxorgcv2u2qkp3je6aev4",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "bunrui-unspsc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-17",
+      "basisCid": "bafyreidwbydip4pe2f2ekysbhwacgk25l55k45qjrptrvfq2ljze335fqu",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 3,
+      "scalarCount": 1178,
+      "rows": [
+        {
+          "schemeId": "bunrui-unspsc",
+          "n": 1178
+        },
+        {
+          "schemeId": "bunrui-unstats",
+          "n": 290
+        },
+        {
+          "schemeId": "sekai-cldr-territory-lang",
+          "n": 32
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-18",
+      "basisCid": "bafyreib3aqen6flvuxydzcxkshjz36jaqeyed6pgzhrkkpshqlckfqubo4",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-cldr-territory-lang",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-19",
+      "basisCid": "bafyreifwrlcpato6cmlzvdrcyns65jb7la33mxuqymumyhivr3mggc7umq",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 2,
+      "scalarCount": 98,
+      "rows": [
+        {
+          "schemeId": "sekai-cldr-territory-lang",
+          "n": 98
+        },
+        {
+          "schemeId": "sekai-egov-jp-laws",
+          "n": 1402
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-20",
+      "basisCid": "bafyreidgbt5zesvtbh3z4nb7g2fbresqalycajoa2m2oeia37y6czwup3u",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-egov-jp-laws",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-21",
+      "basisCid": "bafyreigpfuicnezr6kwkztxqqkh5cgg56jmtxgpn6lgqfrbsp2axkd277m",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-egov-jp-laws",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-22",
+      "basisCid": "bafyreiaufjh5ezerlc7ydykmaust3enhm5iurcggb3kefvk2wghhgov6ry",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-egov-jp-laws",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-23",
+      "basisCid": "bafyreif4dw7naqu2olk6dafp5pz7led4bmlhw6k3myikqbuu54jjarroa4",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-egov-jp-laws",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-24",
+      "basisCid": "bafyreibmu2j7c5xrezp4v5onc2n2ez3nimry5y6y6qppjlx3o6xklg5jay",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-egov-jp-laws",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-25",
+      "basisCid": "bafyreig32qmnf3sor7dwyrqrqn4jo4anbm7iisyr2svt5gnccah56uzata",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 3,
+      "scalarCount": 736,
+      "rows": [
+        {
+          "schemeId": "sekai-eli-global-jurisdictions",
+          "n": 736
+        },
+        {
+          "schemeId": "sekai-egov-jp-laws",
+          "n": 688
+        },
+        {
+          "schemeId": "sekai-geonames-countries",
+          "n": 76
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-26",
+      "basisCid": "bafyreiey6xp7q4dvrrrgzgovlptwzvxw3mk4rdtryzme7j46m5ndowzvsy",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 5,
+      "scalarCount": 481,
+      "rows": [
+        {
+          "schemeId": "sekai-iana-internet-alloc",
+          "n": 481
+        },
+        {
+          "schemeId": "sekai-iana-tzdb",
+          "n": 312
+        },
+        {
+          "schemeId": "sekai-gleif-lei",
+          "n": 500
+        },
+        {
+          "schemeId": "sekai-geonames-countries",
+          "n": 176
+        },
+        {
+          "schemeId": "sekai-icd10cm-codes",
+          "n": 31
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-27",
+      "basisCid": "bafyreif2j7ziir63elsfub6n5mytopyj2qb3fhj2ze5jjgckkulhjdwfjq",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-icd10cm-codes",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-28",
+      "basisCid": "bafyreibmcuhia6yx4vg7e7l6dow4zsd6wlja572h4zf47uutl2yqqebau4",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-icd10cm-codes",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-29",
+      "basisCid": "bafyreihjcwar764kpyx2557aldi6kv5ln6fa4qdscj7ly7cqhxblkjg5pm",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-icd10cm-codes",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-30",
+      "basisCid": "bafyreih6lgpy36s7xogdax7jqys2i6u5tre7phxhnrf7caurmsxk6qas5a",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-icd10cm-codes",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-31",
+      "basisCid": "bafyreifqph67ugievtqbnfj5sipm7u23b6pvyjwxudnq5seycjjuv6bq64",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-icd10cm-codes",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-32",
+      "basisCid": "bafyreiag6zarhp67ze7qdham3cy3rxajcbfsfwxzidgy62zhqrkddacxmm",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-icd10cm-codes",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-33",
+      "basisCid": "bafyreif4zgnunccaa732kypwtkajum3clztq7mq6kf6cgx37izfuwah3jm",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-icd10cm-codes",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-34",
+      "basisCid": "bafyreiby5swle6mnj5p5wyfoscg4zczktyyvkjdblmy636ttqhf6exjhha",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-icd10cm-codes",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-35",
+      "basisCid": "bafyreihcw54ls47k3mxvgxiqrckdxeennidd5t3sc5pdwrs2coolg25pay",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-icd10cm-codes",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-36",
+      "basisCid": "bafyreifch3wez6xkafe2s2gsif2j5jnffrgmvmucdim6xpptyjdhvvq6jy",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-icd10cm-codes",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-37",
+      "basisCid": "bafyreicq4e4rdtahigynovoqsbgzig44u52plussqihxoqtqw6cnuaznte",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-icd10cm-codes",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-38",
+      "basisCid": "bafyreign5f5fbo2bmpwppxpug2htghdh2idhbyok3wzhqlndr7ry4j4v3q",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-icd10cm-codes",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-39",
+      "basisCid": "bafyreico2cstwik6ti6cxt3tvw4kpvtijm56ddylk6mcfugt35tia4xxmm",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-icd10cm-codes",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-40",
+      "basisCid": "bafyreihtucouuwcmxb5tkos6h7xo7mvjcj5iifibzpjhy7j5jo42fflbae",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-icd10cm-codes",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-41",
+      "basisCid": "bafyreicdj3p23kj42bzxs52dsluguxcxjawtv2epajppdputzmudxijsau",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-icd10cm-codes",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-42",
+      "basisCid": "bafyreifgdmekaeadrwtoqbs32fkr67i7qahufuulyftifbitrfwk2owrdi",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 2,
+      "scalarCount": 707,
+      "rows": [
+        {
+          "schemeId": "sekai-ietf-rfc-catalog",
+          "n": 707
+        },
+        {
+          "schemeId": "sekai-icd10cm-codes",
+          "n": 793
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-43",
+      "basisCid": "bafyreiemimcblyo6xicccbxoptcpanaolcwssitjic42ahrnw7cddbpzyu",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-ietf-rfc-catalog",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-44",
+      "basisCid": "bafyreib4gt7d4dh7ezlatoqjcrvwy5fxvawkhvn5yqjuwzb7scmr3cgpui",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-ietf-rfc-catalog",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-45",
+      "basisCid": "bafyreiggam7w6pkadfsatr4m23ok2jch6vlq3y4suqbpwjhvmm26ljf6v4",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-ietf-rfc-catalog",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-46",
+      "basisCid": "bafyreiex7ek234ulole4gzirv5ylg4bifphgtdll4rjqvzrxw3weizzwnu",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-ietf-rfc-catalog",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-47",
+      "basisCid": "bafyreieepkf6swdvvj52dtvik7jybxrsyd43wygtizo6t5for3hdo2ae6a",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-ietf-rfc-catalog",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-48",
+      "basisCid": "bafyreibsq2lxgpmoirvlsyivufqnt6al4a5gl42364e4zptd2nffbxkjhy",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-ietf-rfc-catalog",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-49",
+      "basisCid": "bafyreih5xd246boyeovodllteqp7bkfa5sks6zfjphzc4r33d6mif2nyvu",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 2,
+      "scalarCount": 173,
+      "rows": [
+        {
+          "schemeId": "sekai-ietf-rfc-catalog",
+          "n": 173
+        },
+        {
+          "schemeId": "sekai-iso10383-mic",
+          "n": 1327
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-50",
+      "basisCid": "bafyreidxh3pdpifupnhhek5ezgho6cpde7x6qkbqh457zomuksd5y27siu",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-iso10383-mic",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-51",
+      "basisCid": "bafyreiboqbcdbay2wxhqj4ja53qflfvsxunw64bnjy4ikgi6cxfughdly4",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 3,
+      "scalarCount": 1245,
+      "rows": [
+        {
+          "schemeId": "sekai-iso639-3",
+          "n": 1245
+        },
+        {
+          "schemeId": "sekai-iso4217",
+          "n": 178
+        },
+        {
+          "schemeId": "sekai-iso10383-mic",
+          "n": 77
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-52",
+      "basisCid": "bafyreic5r4zgxcghfwt7bl2tuwyxbyvrmrhwonulzt6hvx747xl7hauo4y",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-iso639-3",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-53",
+      "basisCid": "bafyreichzeumliu6bonqlanlrl5v7w56stexzsufkruyaqznnqqflpfjpm",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-iso639-3",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-54",
+      "basisCid": "bafyreicwu3gow44ghyoydplhwqocsxu2ccbgvmmnx5vxt7ewnecnhggiou",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-iso639-3",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-55",
+      "basisCid": "bafyreig5fnzb7ncd2gygthxjbcwwk27f6irte2whqwgqpae3acxeu5y2le",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-iso639-3",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-56",
+      "basisCid": "bafyreid5cksz5qizevxxqi43bptqczhi5ivwp7vuvq6hymjwleu7o6nzee",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 3,
+      "scalarCount": 683,
+      "rows": [
+        {
+          "schemeId": "sekai-iso639-3",
+          "n": 683
+        },
+        {
+          "schemeId": "sekai-iupac-elements",
+          "n": 118
+        },
+        {
+          "schemeId": "sekai-jpx-issuers",
+          "n": 699
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-57",
+      "basisCid": "bafyreigtpy46da4g6dw5kfo34wi5cmp2fdvvymyotrggo4v6b6axaar4oy",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-jpx-issuers",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-58",
+      "basisCid": "bafyreiaiw66kecpbrkdrq33w4fbu7pssjx7hfaifmjtxpoqq2ppnqfbgby",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-jpx-issuers",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-59",
+      "basisCid": "bafyreiczkqrs5d6n2544bsq3alrt4oeisfzge6olbdb3thfajyuvyol34m",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 3,
+      "scalarCount": 467,
+      "rows": [
+        {
+          "schemeId": "sekai-openalex-topics",
+          "n": 467
+        },
+        {
+          "schemeId": "sekai-jpx-issuers",
+          "n": 751
+        },
+        {
+          "schemeId": "sekai-openalex-taxonomy",
+          "n": 282
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-60",
+      "basisCid": "bafyreifgswmq4342ozdmfseshowkf4bzx7uno62yprk2fsl3c7k6anwa44",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-openalex-topics",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-61",
+      "basisCid": "bafyreid3mqsx27zvbsrxm7ttafwjblbmmqidr56txlheuqfm4dcd4uyisq",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-openalex-topics",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-62",
+      "basisCid": "bafyreiem4uny6h3o37wwifugzhoj6zk22fzzqghnqs5pnctowfimqp4vz4",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 2,
+      "scalarCount": 451,
+      "rows": [
+        {
+          "schemeId": "sekai-qudt-si-units",
+          "n": 451
+        },
+        {
+          "schemeId": "sekai-openalex-topics",
+          "n": 1049
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-63",
+      "basisCid": "bafyreif2k2adad7grrjn2vwakfpawhwevgswfgdnk2xzee4fzbsckr3724",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-qudt-si-units",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-64",
+      "basisCid": "bafyreiaykvmtu7f33en4e6adcjduqdul7lcbmtm2aavbvpy4gz4y6td2bu",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 3,
+      "scalarCount": 994,
+      "rows": [
+        {
+          "schemeId": "sekai-qudt-si-units",
+          "n": 994
+        },
+        {
+          "schemeId": "sekai-rir-global-bgp-asn",
+          "n": 242
+        },
+        {
+          "schemeId": "sekai-schema-org",
+          "n": 264
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-65",
+      "basisCid": "bafyreiga2d7hyfuu6ohkafd7itwz7arxy5pjjkmn6gxr5jk5wkw27ijobe",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-schema-org",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-66",
+      "basisCid": "bafyreibih27zwed2ejzk3cop64wbfyliz2zgp2nflfs2hymgbp72nklwdu",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 2,
+      "scalarCount": 1492,
+      "rows": [
+        {
+          "schemeId": "sekai-schema-org",
+          "n": 1492
+        },
+        {
+          "schemeId": "sekai-sec-edgar-issuers",
+          "n": 8
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-67",
+      "basisCid": "bafyreiffzte5izg5wtj2tvz7woaqye76qznwjbfs46tqtd57zlrnj67nci",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-sec-edgar-issuers",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-68",
+      "basisCid": "bafyreigmax6q6ucvsydfyfrzapiaqxcseq7wesdtuth2gfe37jffimw22m",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-sec-edgar-issuers",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-69",
+      "basisCid": "bafyreibmmx6ioytwv6elcvva4trwn35bgjpqm6xanjn6ezqgvzmds6ihgq",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-sec-edgar-issuers",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-70",
+      "basisCid": "bafyreia3l7hcbc7lxwwyxiewyuvymltqfmp2jv4jqq7xviecc6k6677rra",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-sec-edgar-issuers",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-71",
+      "basisCid": "bafyreihgx34h6hd5x65mkitbnid4cbsl62rq2iqqyipv2kejsvbpadavra",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-sec-edgar-issuers",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-72",
+      "basisCid": "bafyreifkvu4raoqack6s5oqc55egh4tbhqktjixyqsjqxwuqn4g3cpgrui",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 2,
+      "scalarCount": 436,
+      "rows": [
+        {
+          "schemeId": "sekai-sec-edgar-issuers",
+          "n": 436
+        },
+        {
+          "schemeId": "sekai-who-atc",
+          "n": 1064
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-73",
+      "basisCid": "bafyreifyotnyefjly2d3v3czfejcuf34iogyscemebqplcabfgm2feaimi",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 2,
+      "scalarCount": 1245,
+      "rows": [
+        {
+          "schemeId": "sekai-wikidata-core-graph",
+          "n": 1245
+        },
+        {
+          "schemeId": "sekai-who-atc",
+          "n": 255
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-74",
+      "basisCid": "bafyreid4vt6lvaifqlozm3wlmwtmzwq2o7bztdbdrabwomgugrvnz42ogq",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wikidata-core-graph",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-75",
+      "basisCid": "bafyreiduguifklogqtg4hf2muhssxmrkkp5oaqjmk35vuvcaonx6afaoki",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 2,
+      "scalarCount": 703,
+      "rows": [
+        {
+          "schemeId": "sekai-wikidata-core-graph",
+          "n": 703
+        },
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 797
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-76",
+      "basisCid": "bafyreihv7lknibiksna7i3fcq5dfejiaisp4yk7rq3eg6e6dsskavtipdm",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-77",
+      "basisCid": "bafyreihivmqvcqvjil2hucs4wgakh26dwfef5qkjfekoyqiew2fxpguhhi",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-78",
+      "basisCid": "bafyreiernsdlwbrsg3fa6cbjyzllz7rl4r7gzzd663mx5ayflibxiiloze",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-79",
+      "basisCid": "bafyreies7hm7b7oqdgjshmqifnrwr6rlarvyj652bt4yaeh3hi3ynr6qdu",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-80",
+      "basisCid": "bafyreibyrh7agsavtvdym2mqfiopvhnxmmv7nuynm2kh6rmvspyjko2q4m",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-81",
+      "basisCid": "bafyreidxsxsm2xzpdknqsd7dir25adtif2ekle6qmxmrfo2re5aolbkz5q",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-82",
+      "basisCid": "bafyreib32swmremp5cr44oi7shqzmu3viufwal33fuwxrk5q2d6ug4yrke",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-83",
+      "basisCid": "bafyreidzm2wdrvu7ryatikhurpa4l3zjgcd5ytkd3gg7ucolmkpq2aa4mq",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-84",
+      "basisCid": "bafyreiejm3za6b4x3xonsku3we5ocoqsbih5ffjunti5xw6gy43x2oca3i",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-85",
+      "basisCid": "bafyreie4kdytgkd5odypdoxb3xjzifvvhrrqu77vgjegfwk55gfsvavxge",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-86",
+      "basisCid": "bafyreigipftcnvn5kvhq7uu6rebiitaipmfyn57htqatc67l35gyl34vea",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-87",
+      "basisCid": "bafyreifgihweewk6dyjlmalw3343asslep32e3et2gbjwj4gm7dfbonip4",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-88",
+      "basisCid": "bafyreig65vxdoyive253jfgwwxo5u7uw4eparpparlmx23zngd7erqktla",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-89",
+      "basisCid": "bafyreicij4je3qtqd6ggzxvxozep4hih6q22oqk3nrkiisrcyjoz53pmca",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-90",
+      "basisCid": "bafyreig7vehmvrh376yanugd2vvkrikf2edfrhx5pbyu27dlhcav6k7use",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-91",
+      "basisCid": "bafyreif3u7i572vysx5577xcfarj5a5pvnljiydvs6f25w6gkowolxpx2u",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-92",
+      "basisCid": "bafyreiftstd5erwrfuly26twqakqxo7djy66toxjlj36ov5ds7p654de6i",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-93",
+      "basisCid": "bafyreias43unb2frf6aqrt6yqt2uzsn2bfz466t5tggk4ar2gnif2w7qoy",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-94",
+      "basisCid": "bafyreibkualh5anwwyi34zesikifolnc7uszytbakogfherjpwp3wdkr24",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-95",
+      "basisCid": "bafyreid2d5gj36nqcdicyp5xgu5gv2tbym2g4yyfblxmdcpuduucz7w4e4",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-96",
+      "basisCid": "bafyreig3a4zelrrqo2efhbro2zlplvl6jfpdtgriv7l6unk6ymfd3a5cxi",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-97",
+      "basisCid": "bafyreieqaawefd3vq3gfeqe76tjxw7jfp462fqkty2pbp42xohtx3j4zve",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-98",
+      "basisCid": "bafyreicfovu2ldjoeqkkwf3y7qy7yhnqwt6y6zygt5a6wwbzz364a2xpxm",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-99",
+      "basisCid": "bafyreicpwcihd33oclawl7de5d6mlt2es7beygidaszm3zf2naycvdezxi",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-100",
+      "basisCid": "bafyreicoulmavf4yjxvizxir2mhe4tnip2llbshuwmbcaydviuokzp7hzi",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-101",
+      "basisCid": "bafyreif6sygwblawxyblfptoork2lxp7y6ezoxln3xro47ojxnfkp2msxa",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-102",
+      "basisCid": "bafyreihaarl725zdxoo22n7u73v77nehrjelmueketbdaoctsgflhspvcq",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-103",
+      "basisCid": "bafyreidydbkvuooaz2nujegvzxfpwvabhnlbdvxjsx3duxxiwu22fmrjge",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-104",
+      "basisCid": "bafyreie7df7rauufckxivwlbdwp3nue3y4it62w2o4ek6ni5d35gqqy3zi",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-105",
+      "basisCid": "bafyreiaanuxh274b2v7wlfajh65casrr2umhppgylfxe3j6reit43qji64",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-106",
+      "basisCid": "bafyreieqz2kugpmn5tnypahuzqvuhhxxatg44obxlfi5hxb3ffs74sx2uu",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-107",
+      "basisCid": "bafyreielnepjazibjymodkunxhqha3kkbmz5ysz4tdvyl5n7m55bt4mm4a",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-108",
+      "basisCid": "bafyreifsgbjojtvf2lvs7xgqokbfeb46o2ifwuou5efkpnovqi366dnxfm",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-109",
+      "basisCid": "bafyreiggdffmih4wruddkpkqp5mku5b4qfovrmhxz2ssxnydhmeq5aipzm",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-110",
+      "basisCid": "bafyreifovaucivubth5bv2rm6go563lnmbzoeknjr4bakjojkr2uckn55m",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-111",
+      "basisCid": "bafyreiflv3gbcxb4f3t6clcrbbvak7zi5sd7xqcgojkyxi2xkny7db44a4",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-112",
+      "basisCid": "bafyreiarlcdrphyky5rl4vlfeg2m4gteqyd5izeworsptnmsxgqi2toppy",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-113",
+      "basisCid": "bafyreihnk4xblnjclg3ysnsqesabopbsxjiok3sz2ipma7wfyrqfo6rkhm",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-114",
+      "basisCid": "bafyreibqfoqswba6sltobp5rmkqj5mymm6p5aph62d3r54rkjk4pirk6ny",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-115",
+      "basisCid": "bafyreiefouajtnocizglybgp4a6zkzjupaosxdfetpqwqjkes4zkmhq4ce",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-116",
+      "basisCid": "bafyreic45ogwc4p3cxydd7filnmefsvkrivmrbevln5kjm3fab526m6m7q",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-117",
+      "basisCid": "bafyreiequgjrzzz3kbqdx2nrnmk2oqxsq45kq6lkv4rm4vivbzqg2tgv5m",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-118",
+      "basisCid": "bafyreihziajb7nc7dh3zcdicejksymwm67fe2nbwp52yezymm3ik5w3kdu",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-119",
+      "basisCid": "bafyreicwzqkjxaa3xjm4gtriqm4u3gqgiv2vp6wic7yb4w6ofehhjw5xxq",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-120",
+      "basisCid": "bafyreicpwrrj5hhphqeedv7njp3hx4gr2nv76vhl6yhs3gphn5uu2xg34a",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-121",
+      "basisCid": "bafyreidbidvvrid27pio4eu4a64urn25bisxqv74ky3l2yfksmwx337bdy",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-122",
+      "basisCid": "bafyreiagfefvzsknkpqcj7et5ot6tgnjyduopd7jb6tqwmjb7lmcr3beom",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-123",
+      "basisCid": "bafyreidze2a2vn4dvmk5ymghl4mry2cr5jnmpvqz4jomgub62tt4myx22q",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-124",
+      "basisCid": "bafyreig7q7piq4rak7tydangiraysue2rmmorek5j337cghpvcrnbrdlwm",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-125",
+      "basisCid": "bafyreib4kuh7irv5snsyobrinfrocm6k22fdtax36t64gye5dufq4oi5py",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-126",
+      "basisCid": "bafyreiandp242gzo6wm5xg4keym55zbssprc5mekslzusdsx7i5a4nt7nm",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-127",
+      "basisCid": "bafyreiaqq6dcym7e44ep2gzd7mgaucyct26f5nshyjv64wjgrjby5wz3su",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-128",
+      "basisCid": "bafyreia6oljxnkb7h4ewb3f3vgpyianfeai22pel3bsmzax7kx46ulbwda",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-129",
+      "basisCid": "bafyreibvssjbvkflebawnafb6siwh7z3fn7beuv273p25ut53bj7fcvwwy",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 1,
+      "scalarCount": 1500,
+      "rows": [
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 1500
+        }
+      ]
+    },
+    {
+      "name": "standard-codebooks-130",
+      "basisCid": "bafyreig6vjlhx4f7fxap7aqele3eg3azcedsgq4djlutftx7ftuqks6xwy",
+      "query": "SELECT schemeId, COUNT(*) AS n FROM StandardCodebook GROUP BY schemeId",
+      "status": 200,
+      "rowCount": 2,
+      "scalarCount": 1246,
+      "rows": [
+        {
+          "schemeId": "w3c-tr",
+          "n": 1246
+        },
+        {
+          "schemeId": "sekai-wipo-ipc",
+          "n": 20
+        }
+      ]
+    }
+  ],
+  "reportCount": 1246,
+  "standardReportCount": 318,
+  "codebookCounts": {
+    "bunrui-apqc": 2017,
+    "bunrui-cpc": 4596,
+    "bunrui-cofog": 188,
+    "bunrui-gleif": 233,
+    "bunrui-gtin": 209,
+    "bunrui-hs": 6957,
+    "bunrui-isic-rev5": 830,
+    "bunrui-isco-08": 619,
+    "bunrui-iso3166": 286,
+    "bunrui-jsic": 2128,
+    "bunrui-unspsc": 8615,
+    "bunrui-unstats": 290,
+    "sekai-cldr-territory-lang": 1630,
+    "sekai-egov-jp-laws": 9590,
+    "sekai-eli-global-jurisdictions": 736,
+    "sekai-geonames-countries": 252,
+    "sekai-iana-internet-alloc": 481,
+    "sekai-iana-tzdb": 312,
+    "sekai-gleif-lei": 500,
+    "sekai-icd10cm-codes": 23324,
+    "sekai-ietf-rfc-catalog": 9880,
+    "sekai-iso10383-mic": 2904,
+    "sekai-iso639-3": 7928,
+    "sekai-iso4217": 178,
+    "sekai-iupac-elements": 118,
+    "sekai-jpx-issuers": 4450,
+    "sekai-openalex-topics": 4516,
+    "sekai-openalex-taxonomy": 282,
+    "sekai-qudt-si-units": 2945,
+    "sekai-rir-global-bgp-asn": 242,
+    "sekai-schema-org": 3256,
+    "sekai-sec-edgar-issuers": 7944,
+    "sekai-who-atc": 1319,
+    "sekai-wikidata-core-graph": 3448,
+    "sekai-wipo-ipc": 81817,
+    "w3c-tr": 1246
+  },
+  "rows": [
+    {
+      "familyId": "w3c-tr",
+      "publisher": "W3C",
+      "officialUrl": "https://www.w3.org/TR/",
+      "accessClass": "public-codebook",
+      "license": "W3C Document License / W3C Software and Document Notice",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "denominator": 1246,
+      "collected": 1246,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "countSourceUrl": "https://www.w3.org/TR/",
+      "countMethod": "html-reported-total: reports across families",
+      "unknownReason": null,
+      "ontologyFile": "ontology/domains/standard-vocabulary/rows.kotoba",
+      "schemeId": "w3c-tr",
+      "staleState": "fresh",
+      "sqlVisible": "verified",
+      "observedAt": "2026-12-19T17:47:55.078Z",
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
+      "liveSqlRowCount": 1246,
+      "remainingBlocker": null
+    },
+    {
+      "familyId": "ietf-rfc",
+      "publisher": "IETF / RFC Editor",
+      "officialUrl": "https://www.rfc-editor.org/rfc-index.xml",
+      "accessClass": "public-codebook",
+      "license": "IETF Trust Legal Provisions / RFC Editor index metadata",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "denominator": 9884,
+      "collected": 9880,
+      "missing": 4,
+      "coverageRatio": 0.9995953055443141,
+      "denominatorState": "measured",
+      "countSourceUrl": "https://www.rfc-editor.org/rfc-index.xml",
+      "countMethod": "xml-rfc-entry-count",
+      "unknownReason": null,
+      "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
+      "schemeId": "sekai-ietf-rfc-catalog",
+      "staleState": "fresh",
+      "sqlVisible": "verified",
+      "observedAt": "2026-12-19T17:47:55.078Z",
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
+      "liveSqlRowCount": 9880,
+      "remainingBlocker": null
+    },
+    {
+      "familyId": "schema-org",
+      "publisher": "Schema.org",
+      "officialUrl": "https://schema.org/version/latest/schemaorg-current-https.jsonld",
+      "accessClass": "public-codebook",
+      "license": "Apache-2.0 / Schema.org terms",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "denominator": 3256,
+      "collected": 3256,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "countSourceUrl": "https://schema.org/version/latest/schemaorg-current-https.jsonld",
+      "countMethod": "jsonld-@graph-count",
+      "unknownReason": null,
+      "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
+      "schemeId": "sekai-schema-org",
+      "staleState": "fresh",
+      "sqlVisible": "verified",
+      "observedAt": "2026-12-19T17:47:55.078Z",
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
+      "liveSqlRowCount": 3256,
+      "remainingBlocker": null
+    },
+    {
+      "familyId": "ieee-standards",
+      "publisher": "IEEE Standards Association",
+      "officialUrl": "https://standards.ieee.org/ieee/standards/standards/",
+      "accessClass": "metadata-only-paid",
+      "license": "Paid standard; catalogue metadata only",
+      "requiresOwner": true,
+      "metadataOnly": true,
+      "denominator": null,
+      "collected": 0,
+      "missing": null,
+      "coverageRatio": null,
+      "denominatorState": "unknown",
+      "countSourceUrl": null,
+      "countMethod": "not-measured-publicly",
+      "unknownReason": "IEEE catalogue page exposes no public total and paid full text is excluded by policy",
+      "ontologyFile": "ontology/domains/jyuyo-infra.kotoba",
+      "schemeId": "ieee-standards",
+      "staleState": "fresh",
+      "sqlVisible": "unknown",
+      "observedAt": "2026-12-19T17:47:55.078Z",
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
+      "liveSqlRowCount": 0,
+      "remainingBlocker": "IEEE catalogue page exposes no public total and paid full text is excluded by policy"
+    },
+    {
+      "familyId": "iec-standards",
+      "publisher": "International Electrotechnical Commission",
+      "officialUrl": "https://www.iec.ch/functional-safety",
+      "accessClass": "metadata-only-paid",
+      "license": "Paid standard; catalogue metadata only",
+      "requiresOwner": true,
+      "metadataOnly": true,
+      "denominator": null,
+      "collected": 0,
+      "missing": null,
+      "coverageRatio": null,
+      "denominatorState": "unknown",
+      "countSourceUrl": null,
+      "countMethod": "not-measured-publicly",
+      "unknownReason": "IEC public catalogue does not expose a stable public total; full text requires purchase",
+      "ontologyFile": "ontology/domains/jyuyo-infra.kotoba",
+      "schemeId": "iec-standards",
+      "staleState": "fresh",
+      "sqlVisible": "unknown",
+      "observedAt": "2026-12-19T17:47:55.078Z",
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
+      "liveSqlRowCount": 0,
+      "remainingBlocker": "IEC public catalogue does not expose a stable public total; full text requires purchase"
+    },
+    {
+      "familyId": "iso-paid-standards",
+      "publisher": "International Organization for Standardization",
+      "officialUrl": "https://www.iso.org/standard/75106.html",
+      "accessClass": "metadata-only-paid",
+      "license": "Paid standard; catalogue metadata only",
+      "requiresOwner": true,
+      "metadataOnly": true,
+      "denominator": null,
+      "collected": 0,
+      "missing": null,
+      "coverageRatio": null,
+      "denominatorState": "unknown",
+      "countSourceUrl": null,
+      "countMethod": "not-measured-publicly",
+      "unknownReason": "ISO public catalogue is gated and does not expose a stable public total",
+      "ontologyFile": "ontology/domains/jyuyo-infra.kotoba",
+      "schemeId": "iso-paid-standards",
+      "staleState": "fresh",
+      "sqlVisible": "unknown",
+      "observedAt": "2026-12-19T17:47:55.078Z",
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
+      "liveSqlRowCount": 0,
+      "remainingBlocker": "ISO public catalogue is gated and does not expose a stable public total"
+    },
+    {
+      "familyId": "ansi-nist",
+      "publisher": "ANSI / NIST",
+      "officialUrl": "https://www.nist.gov/cyberframework",
+      "accessClass": "metadata-only-free",
+      "license": "US Government work / public metadata",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "denominator": null,
+      "collected": 0,
+      "missing": null,
+      "coverageRatio": null,
+      "denominatorState": "unknown",
+      "countSourceUrl": null,
+      "countMethod": "not-measured-publicly",
+      "unknownReason": "ANSI/NIST is referenced as a standards-body pointer, not a single enumerable public vocabulary",
+      "ontologyFile": "ontology/domains/jyuyo-infra.kotoba",
+      "schemeId": "ansi-nist",
+      "staleState": "fresh",
+      "sqlVisible": "unknown",
+      "observedAt": "2026-12-19T17:47:55.078Z",
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
+      "liveSqlRowCount": 0,
+      "remainingBlocker": "ANSI/NIST is referenced as a standards-body pointer, not a single enumerable public vocabulary"
+    },
+    {
+      "familyId": "oac-bunrui-12",
+      "publisher": "UN / ILO / UNDP / APQC / GS1 / WCO / Japan",
+      "officialUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/oac-keisan-dataset.mts",
+      "accessClass": "public-codebook",
+      "license": "Per-scheme public codebook metadata",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "denominator": 26931,
+      "collected": 26931,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "countSourceUrl": null,
+      "countMethod": "existing-codebook-rows",
+      "unknownReason": null,
+      "ontologyFile": "ontology/oac-keisan-dataset.mts",
+      "schemeId": "oac-bunrui-12",
+      "staleState": "unknown",
+      "sqlVisible": "verified",
+      "observedAt": "2026-12-19T17:47:55.078Z",
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
+      "liveSqlRowCount": 26968,
+      "remainingBlocker": null
+    },
+    {
+      "familyId": "wave5-codebooks-12",
+      "publisher": "Public registries (GeoNames, SIX, ISO, SIL, IANA, QUDT, NCBI, NLM, OpenAlex, Schema.org, IETF)",
+      "officialUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-wave5-dataset.mts",
+      "accessClass": "public-codebook",
+      "license": "Per-scheme public codebook metadata",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "denominator": 29855,
+      "collected": 29855,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "countSourceUrl": null,
+      "countMethod": "existing-codebook-rows",
+      "unknownReason": null,
+      "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
+      "schemeId": "wave5-codebooks-12",
+      "staleState": "unknown",
+      "sqlVisible": "verified",
+      "observedAt": "2026-12-19T17:47:55.078Z",
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
+      "liveSqlRowCount": 29855,
+      "remainingBlocker": null
+    },
+    {
+      "familyId": "wave67-codebooks-11",
+      "publisher": "Public registries (SEC, JPX, e-Gov, OpenAlex, CDC, WIPO, GLEIF, Wikidata, RIRs, Unicode, EU)",
+      "officialUrl": "https://github.com/cloud-itonami/itonami/blob/main/ontology/sekai-chishiki-unified-dataset.mts",
+      "accessClass": "public-codebook",
+      "license": "Per-scheme public codebook metadata",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "denominator": 138197,
+      "collected": 138197,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "countSourceUrl": null,
+      "countMethod": "existing-codebook-rows",
+      "unknownReason": null,
+      "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
+      "schemeId": "wave67-codebooks-11",
+      "staleState": "unknown",
+      "sqlVisible": "verified",
+      "observedAt": "2026-12-19T17:47:55.078Z",
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "snapshotBasisCid": "bafyreictcv4e57xiavlk6zwbk5wvbhyfcsior5bozyv45rcplbiisq5rju",
+      "liveSqlRowCount": 138197,
+      "remainingBlocker": null
+    }
+  ],
+  "schemes": [
+    {
+      "schemeId": "bunrui-isic-rev5",
+      "familyId": "oac-bunrui-12",
+      "standardCode": "ISIC-Rev.5",
+      "denominator": 830,
+      "collected": 830,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://unstats.un.org/unsd/classifications/Econ/ISIC",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "Per-scheme public codebook metadata",
+      "ontologyFile": "ontology/oac-keisan-dataset.mts",
+      "wave": "wave-1",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "UN Statistics Division",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 830,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "bunrui-cofog",
+      "familyId": "oac-bunrui-12",
+      "standardCode": "COFOG",
+      "denominator": 188,
+      "collected": 188,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://unstats.un.org/unsd/classifications/Econ/COFOG",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "Per-scheme public codebook metadata",
+      "ontologyFile": "ontology/oac-keisan-dataset.mts",
+      "wave": "wave-1",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "UN Statistics Division",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 188,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "bunrui-unspsc",
+      "familyId": "oac-bunrui-12",
+      "standardCode": "UNSPSC",
+      "denominator": 8615,
+      "collected": 8615,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://www.ungm.org/Public/UNSPSC",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "Per-scheme public codebook metadata",
+      "ontologyFile": "ontology/oac-keisan-dataset.mts",
+      "wave": "wave-1",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "UNGM / GS1",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 8615,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "bunrui-isco-08",
+      "familyId": "oac-bunrui-12",
+      "standardCode": "ISCO-08",
+      "denominator": 619,
+      "collected": 619,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://www.ilo.org/publications/international-standard-classification-occupations-isco-08",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "Per-scheme public codebook metadata",
+      "ontologyFile": "ontology/oac-keisan-dataset.mts",
+      "wave": "wave-1",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "ILO",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 619,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "bunrui-iso3166",
+      "familyId": "oac-bunrui-12",
+      "standardCode": "ISO3166",
+      "denominator": 249,
+      "collected": 249,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://www.iso.org/iso-3166-country-codes.html",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "Per-scheme public codebook metadata",
+      "ontologyFile": "ontology/oac-keisan-dataset.mts",
+      "wave": "wave-2",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "ISO",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 286,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "bunrui-unstats",
+      "familyId": "oac-bunrui-12",
+      "standardCode": "UNSTATS-M49",
+      "denominator": 290,
+      "collected": 290,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://unstats.un.org/unsd/methodology/m49/",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "Per-scheme public codebook metadata",
+      "ontologyFile": "ontology/oac-keisan-dataset.mts",
+      "wave": "wave-2",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "UN Statistics Division",
+      "sqlVisible": "verified",
+      "duplicateOf": "overlap:iso3166",
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 290,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": "overlap alias of overlap:iso3166"
+    },
+    {
+      "schemeId": "bunrui-gleif",
+      "familyId": "oac-bunrui-12",
+      "standardCode": "GLEIF-LEI-DENOM",
+      "denominator": 233,
+      "collected": 233,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://www.gleif.org/en/lei-data/gleif-concatenated-file",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "Per-scheme public codebook metadata",
+      "ontologyFile": "ontology/oac-keisan-dataset.mts",
+      "wave": "wave-2",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "GLEIF",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 233,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "bunrui-apqc",
+      "familyId": "oac-bunrui-12",
+      "standardCode": "APQC-PCF",
+      "denominator": 2017,
+      "collected": 2017,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://www.apqc.org/process-frameworks",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "Per-scheme public codebook metadata",
+      "ontologyFile": "ontology/oac-keisan-dataset.mts",
+      "wave": "wave-2",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "APQC",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 2017,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "bunrui-jsic",
+      "familyId": "oac-bunrui-12",
+      "standardCode": "JSIC",
+      "denominator": 2128,
+      "collected": 2128,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://www.soumu.go.jp/toukei_toukatsu/index/seido/sangyo/02toukatsu01_03000027.html",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "Per-scheme public codebook metadata",
+      "ontologyFile": "ontology/oac-keisan-dataset.mts",
+      "wave": "wave-2",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "Statistics Bureau of Japan",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 2128,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "bunrui-gtin",
+      "familyId": "oac-bunrui-12",
+      "standardCode": "GTIN",
+      "denominator": 209,
+      "collected": 209,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://www.gs1.org/standards/id-keys/gtin",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "Per-scheme public codebook metadata",
+      "ontologyFile": "ontology/oac-keisan-dataset.mts",
+      "wave": "wave-2",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "GS1",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 209,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "bunrui-cpc",
+      "familyId": "oac-bunrui-12",
+      "standardCode": "CPC",
+      "denominator": 4596,
+      "collected": 4596,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://unstats.un.org/unsd/classifications/Econ/CPC",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "Per-scheme public codebook metadata",
+      "ontologyFile": "ontology/oac-keisan-dataset.mts",
+      "wave": "wave-2",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "UN Statistics Division",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 4596,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "bunrui-hs",
+      "familyId": "oac-bunrui-12",
+      "standardCode": "HS",
+      "denominator": 6957,
+      "collected": 6957,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://www.wcotradetools.org/en/harmonized-system",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/oac-keisan-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "Per-scheme public codebook metadata",
+      "ontologyFile": "ontology/oac-keisan-dataset.mts",
+      "wave": "wave-2",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "WCO",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 6957,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-geonames-countries",
+      "familyId": "wave5-codebooks-12",
+      "standardCode": "GEONAMES-COUNTRIES",
+      "denominator": 252,
+      "collected": 252,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://download.geonames.org/export/dump/countryInfo.txt",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "CC-BY-4.0-GeoNames-Structured-Codes",
+      "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
+      "wave": "wave-5",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "GeoNames",
+      "sqlVisible": "verified",
+      "duplicateOf": "overlap:iso3166",
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 252,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": "overlap alias of overlap:iso3166"
+    },
+    {
+      "schemeId": "sekai-iso4217",
+      "familyId": "wave5-codebooks-12",
+      "standardCode": "ISO-4217",
+      "denominator": 178,
+      "collected": 178,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "ISO-4217-Maintenance-Agency-Public-Code-List",
+      "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
+      "wave": "wave-5",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "ISO 4217 Maintenance Agency (SIX)",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 178,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-iso10383-mic",
+      "familyId": "wave5-codebooks-12",
+      "standardCode": "ISO-10383-MIC",
+      "denominator": 2904,
+      "collected": 2904,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://www.iso20022.org/sites/default/files/ISO10383_MIC/ISO10383_MIC.csv",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "ISO-10383-Registration-Authority-Public-List",
+      "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
+      "wave": "wave-5",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "ISO 20022 Registration Authority",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 2904,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-iso639-3",
+      "familyId": "wave5-codebooks-12",
+      "standardCode": "ISO-639-3",
+      "denominator": 7928,
+      "collected": 7928,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://iso639-3.sil.org/sites/iso639-3/files/downloads/iso-639-3.tab",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "SIL-ISO-639-3-Public-Code-Table",
+      "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
+      "wave": "wave-5",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "SIL International",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 7928,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-iana-tzdb",
+      "familyId": "wave5-codebooks-12",
+      "standardCode": "IANA-TZDB",
+      "denominator": 312,
+      "collected": 312,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://raw.githubusercontent.com/eggert/tz/main/zone1970.tab",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "Public-Domain-TZDB",
+      "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
+      "wave": "wave-5",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "IANA",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 312,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-qudt-si-units",
+      "familyId": "wave5-codebooks-12",
+      "standardCode": "QUDT-UNITS-SI",
+      "denominator": 2945,
+      "collected": 2945,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://raw.githubusercontent.com/qudt/qudt-public-repo/main/src/main/rdf/vocab/unit/VOCAB_QUDT-UNITS-ALL.ttl",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "CC-BY-4.0-QUDT-Structured-Units",
+      "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
+      "wave": "wave-5",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "QUDT",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 2945,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-iupac-elements",
+      "familyId": "wave5-codebooks-12",
+      "standardCode": "IUPAC-ELEMENTS-118",
+      "denominator": 118,
+      "collected": 118,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/periodictable/JSON",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "US-Gov-Public-Domain-NCBI-PubChem",
+      "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
+      "wave": "wave-5",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "IUPAC / NCBI PubChem",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 118,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-who-atc",
+      "familyId": "wave5-codebooks-12",
+      "standardCode": "WHO-ATC-1-4",
+      "denominator": 1319,
+      "collected": 1319,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://rxnav.nlm.nih.gov/REST/rxclass/allClasses.json?classTypes=ATC1-4",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "US-NLM-RxClass-Public-Codes",
+      "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
+      "wave": "wave-5",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "WHO / NLM RxClass",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 1319,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-openalex-taxonomy",
+      "familyId": "wave5-codebooks-12",
+      "standardCode": "OPENALEX-TAXONOMY",
+      "denominator": 282,
+      "collected": 282,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://api.openalex.org/domains?per-page=50",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "CC0-1.0-OpenAlex",
+      "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
+      "wave": "wave-5",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "OpenAlex",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 282,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-schema-org",
+      "familyId": "schema-org",
+      "standardCode": "SCHEMA-ORG-LATEST",
+      "denominator": 3256,
+      "collected": 3256,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://schema.org/version/latest/schemaorg-current-https.jsonld",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "Apache-2.0-Schema-Org-Terms",
+      "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
+      "wave": "wave-5",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "Schema.org",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 3256,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-iana-internet-alloc",
+      "familyId": "wave5-codebooks-12",
+      "standardCode": "IANA-IP-ASN",
+      "denominator": 481,
+      "collected": 481,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://www.iana.org/assignments/ipv4-address-space/ipv4-address-space.csv",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "IANA-Public-Number-Registry",
+      "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
+      "wave": "wave-5",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "IANA",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 481,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-ietf-rfc-catalog",
+      "familyId": "ietf-rfc",
+      "standardCode": "IETF-RFC-INDEX",
+      "denominator": 9884,
+      "collected": 9880,
+      "missing": 4,
+      "coverageRatio": 0.9995953055443141,
+      "denominatorState": "measured",
+      "officialUrl": "https://www.rfc-editor.org/rfc-index.xml",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-wave5-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "IETF-RFC-Catalog-Metadata-Only",
+      "ontologyFile": "ontology/sekai-chishiki-wave5-dataset.mts",
+      "wave": "wave-5",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "IETF / RFC Editor",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 9880,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-sec-edgar-issuers",
+      "familyId": "wave67-codebooks-11",
+      "standardCode": "US-SEC-EDGAR-CIK",
+      "denominator": 10348,
+      "collected": 7944,
+      "missing": 2404,
+      "coverageRatio": 0.7676845767298028,
+      "denominatorState": "measured",
+      "officialUrl": "https://www.sec.gov/files/company_tickers.json",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "US-SEC-Public-Domain-EDGAR",
+      "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
+      "wave": "wave-6",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "US SEC",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 7944,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-jpx-issuers",
+      "familyId": "wave67-codebooks-11",
+      "standardCode": "JP-JPX-TSE-CODES",
+      "denominator": 4450,
+      "collected": 4450,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://www.jpx.co.jp/markets/statistics-equities/misc/tvdivq0000001vg2-att/data_j.xlsx",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "JPX-Public-Listed-Codes",
+      "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
+      "wave": "wave-6",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "JPX / TSE",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 4450,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-egov-jp-laws",
+      "familyId": "wave67-codebooks-11",
+      "standardCode": "JP-EGOV-LAWS-V2",
+      "denominator": 9590,
+      "collected": 9590,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://laws.e-gov.go.jp/api/2/laws",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "Digital-Agency-eGov-Law-API-v2-Metadata",
+      "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
+      "wave": "wave-6",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "Digital Agency of Japan",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 9590,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-openalex-topics",
+      "familyId": "wave67-codebooks-11",
+      "standardCode": "OPENALEX-TOPICS-4516",
+      "denominator": 4516,
+      "collected": 4516,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://api.openalex.org/topics",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "CC0-1.0-OpenAlex",
+      "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
+      "wave": "wave-6",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "OpenAlex",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 4516,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-icd10cm-codes",
+      "familyId": "wave67-codebooks-11",
+      "standardCode": "WHO-CDC-ICD10CM-CAT-2025",
+      "denominator": 23324,
+      "collected": 23324,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://ftp.cdc.gov/pub/Health_Statistics/NCHS/Publications/ICD10CM/2025/ICD10-CM%20Code%20Descriptions%202025.zip",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "US-CDC-Public-Domain-ICD10CM",
+      "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
+      "wave": "wave-6",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "CDC / WHO",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 23324,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-wipo-ipc",
+      "familyId": "wave67-codebooks-11",
+      "standardCode": "WIPO-IPC-20250101",
+      "denominator": 81817,
+      "collected": 81817,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://www.wipo.int/classifications/data/ipc/ITSupport_and_download_area/20250101/MasterFiles/ipc_scheme_20250101.zip",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "WIPO-IPC-Public-Scheme",
+      "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
+      "wave": "wave-6",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "WIPO",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 81817,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-gleif-lei",
+      "familyId": "wave67-codebooks-11",
+      "standardCode": "GLEIF-LEI-API-V1",
+      "denominator": 500,
+      "collected": 500,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://api.gleif.org/api/v1/lei-records?page[size]=100",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "CC0-1.0-GLEIF",
+      "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
+      "wave": "wave-6",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "GLEIF",
+      "sqlVisible": "verified",
+      "duplicateOf": "overlap:gleif",
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 500,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": "overlap alias of overlap:gleif"
+    },
+    {
+      "schemeId": "sekai-wikidata-core-graph",
+      "familyId": "wave67-codebooks-11",
+      "standardCode": "WIKIDATA-P279-CORE",
+      "denominator": 3448,
+      "collected": 3448,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://query.wikidata.org/sparql",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "CC0-1.0-Wikidata",
+      "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
+      "wave": "wave-7",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "Wikimedia",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 3448,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-rir-global-bgp-asn",
+      "familyId": "wave67-codebooks-11",
+      "standardCode": "RIR-5REG-BGP-ASN",
+      "denominator": 242,
+      "collected": 242,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://ftp.arin.net/pub/stats/arin/delegated-arin-extended-latest",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "5-RIR-Public-Delegation-Stats",
+      "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
+      "wave": "wave-7",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "ARIN / RIPE / APNIC / LACNIC / AFRINIC",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 242,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-cldr-territory-lang",
+      "familyId": "wave67-codebooks-11",
+      "standardCode": "UNICODE-CLDR-TERRITORY",
+      "denominator": 1630,
+      "collected": 1630,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://raw.githubusercontent.com/unicode-org/cldr-json/main/cldr-json/cldr-core/supplemental/territoryInfo.json",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "Unicode-3.0-CLDR",
+      "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
+      "wave": "wave-7",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "Unicode CLDR",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 1630,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "sekai-eli-global-jurisdictions",
+      "familyId": "wave67-codebooks-11",
+      "standardCode": "ELI-GLOBAL-252-JURISDICTIONS",
+      "denominator": 736,
+      "collected": 736,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://publications.europa.eu/webapi/rdf/sparql",
+      "countSourceUrl": "https://github.com/cloud-itonami/itonami/blob/479804c/ontology/sekai-chishiki-unified-dataset.mts",
+      "countMethod": "existing-codebook-rows",
+      "license": "EU-Publications-ELI-CC0",
+      "ontologyFile": "ontology/sekai-chishiki-unified-dataset.mts",
+      "wave": "wave-7",
+      "staleState": "unknown",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "publisher": "EU Publications Office",
+      "sqlVisible": "verified",
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 736,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    },
+    {
+      "schemeId": "w3c-tr",
+      "familyId": "w3c-tr",
+      "standardCode": "w3c-tr",
+      "denominator": 1246,
+      "collected": 1246,
+      "missing": 0,
+      "coverageRatio": 1,
+      "denominatorState": "measured",
+      "officialUrl": "https://www.w3.org/TR/",
+      "countSourceUrl": "https://www.w3.org/TR/",
+      "countMethod": "html-reported-total: reports across families",
+      "license": "W3C Document License / W3C Software and Document Notice",
+      "ontologyFile": "ontology/domains/standard-vocabulary/rows.kotoba",
+      "wave": "w3c-tr",
+      "staleState": "fresh",
+      "sqlVisible": "verified",
+      "requiresOwner": false,
+      "metadataOnly": true,
+      "duplicateOf": null,
+      "fullTextBytesHeld": 0,
+      "piiExcluded": true,
+      "liveSqlRowCount": 1246,
+      "codeRowsSqlVisible": true,
+      "remainingBlocker": null
+    }
+  ],
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "fullTextBytesHeld": 0,
+    "piiExcluded": true,
+    "port8788Touched": false
+  }
+}

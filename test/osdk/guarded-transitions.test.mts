@@ -85,8 +85,11 @@ for (const spec of [
       assert.equal((await step('job-a', 2, 'admitted', 'running')).status, 200);
 
       // removed is terminal.
-      assert.equal((await step('job-b', 1, 'planned', 'blocked')).status, 200);
+      assert.equal((await step('job-b', 1, 'planned', 'blocked', { blockers: 'missing input' })).status, 200);
+      assert.equal(store.get(spec.job, 'job-b')?.blockers, 'missing input');
       assert.equal((await step('job-b', 2, 'blocked', 'planned')).status, 200);
+      assert.equal(Object.hasOwn(store.get(spec.job, 'job-b')!, 'blockers'), false);
+      assert.equal(store.get(spec.transition, 'job-b#1')?.blockers, 'missing input');
       store.commit([{ type: 'modifyObject', objectType: spec.job, primaryKey: 'job-b', values: { state: 'removed' } }]);
       for (const to of ['planned', 'blocked', 'archived']) await expectRejected(step('job-b', 3, 'removed', to), 'illegal-transition');
     } finally {

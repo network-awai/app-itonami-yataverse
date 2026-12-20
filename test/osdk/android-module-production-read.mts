@@ -48,7 +48,7 @@ export async function verifyAndroidModuleRead(
     const qa = await client(AndroidIntegrationQaItem).fetchPage({ $pageSize: 20 });
     assert.equal(qa.data.length, 4);
     const evidence = await client(AndroidIntegrationQaEvidence).fetchPage({ $pageSize: 20 });
-    assert.equal(evidence.data.length, 9);
+    assert.equal(evidence.data.length, 11);
     for (const item of integrationQaItems) {
       const actual = qa.data.find(row => row.qaId === item.qaId);
       assert.ok(actual, item.qaId);

@@ -2,11 +2,11 @@
 // (Yataverse item 543). See docs/osdk-ontology-acceptance.md.
 //
 //   pnpm osdk:accept stage --id <apiName> --git <owner/repo>@<sha>:<path/to/ontology.mts> \
-//       --display-name <name> --description <text> [--update] \
+//       --display-name <name> --description <text> [--api-namespace <ns>] [--update] \
 //       [--resident '{"objectTypes":[],"actions":{"<action>":"validate-only"}}'] \
 //       [--operation-map <path/to/operations.mts at the same commit>]
 //   pnpm osdk:accept stage --id <apiName> --workspace <folder under ~/github/workspaces> \
-//       --display-name <name> --description <text> [--prefix <p>] [--update]
+//       --display-name <name> --description <text> [--prefix <p>] [--api-namespace <ns>] [--update]
 //   pnpm osdk:accept smoke --id <apiName>            # in-process smoke of the committed model only
 //   pnpm osdk:accept live  --id <apiName> [--port 8788] [--data-dir <dir>]
 //
@@ -38,8 +38,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { CLOUD_ITONAMI_ORG, checkNamespace, crossOntologyOverlaps, importClosure, operationMapEntries, residentFindings, validateIr, type Finding } from '../../src/osdk/acceptance.mts';
+import { isInterfaceLinkRule } from '../../src/osdk/interface-link-actions.mts';
+import { interfaceScopes } from '../../src/osdk/interface-sets.mts';
+import { traverse } from '../../src/osdk/query.mts';
+import type { OntologyStore } from '../../src/osdk/store.mts';
+import { makerNamespace } from '../../src/osdk/maker-namespace.mts';
 import { backupStores } from '../../src/osdk/backup.mts';
-import { parseResidentProfile, projectResident, type OntologyModel, type ResidentProfile } from '../../src/osdk/model.mts';
+import { actionInterfaceName, parseResidentProfile, projectResident, type OntologyModel, type ResidentProfile } from '../../src/osdk/model.mts';
 import { DEFAULT_DATA_DIR } from '../../src/osdk/placement.mts';
 import { residentCheckouts } from '../../src/osdk/resident.mts';
 import { startOsdkServer } from '../../src/osdk/server.mts';
@@ -65,6 +70,7 @@ const { values: opts } = parseArgs({
     'display-name': { type: 'string' },
     description: { type: 'string' },
     prefix: { type: 'string' },
+    'api-namespace': { type: 'string' },
     update: { type: 'boolean', default: false },
     port: { type: 'string', default: process.env.YATAVERSE_OSDK_PORT ?? '8788' },
     'data-dir': { type: 'string', default: process.env.YATAVERSE_OSDK_DATA_DIR ?? DEFAULT_DATA_DIR },
@@ -204,15 +210,63 @@ function paramsFor(model: OntologyModel, actionName: string, objects: Map<string
   const action = model.actionTypes[actionName];
   const params: Json = {};
   for (const [name, param] of Object.entries(action.parameters)) {
+    const interfaceName = actionInterfaceName(param.dataType);
+    if (interfaceName) {
+      // Maker's raw oneOf entries wrap an objectTypeId. Use the normalized
+      // implementation names and only types actually listed in this view.
+      const declaration = model.interfaces?.find(item => item.id === interfaceName);
+      const creating = param.dataType.type === 'objectType';
+      const type = declaration?.implementingTypes?.find(candidate => objects.has(candidate)
+        && (creating || objects.get(candidate)!.length > 0)
+        && (!param.allowedValues || param.allowedValues.includes(candidate)));
+      if (!type) continue;
+      if (creating) params[name] = type;
+      else {
+        const row = objects.get(type)![0];
+        const ref = { objectTypeApiName: type, primaryKeyValue: row[model.objectTypes[type].primaryKey] };
+        params[name] = param.dataType.type === 'array' ? [ref] : ref;
+      }
+      continue;
+    }
     const value = allowed[name]?.length ? allowed[name][0] : sampleValue(param.dataType as Json, objects, model, `${unique}-${name}`);
     if (value !== undefined) params[name] = value;
   }
   return params;
 }
 
-interface SmokeOptions { model: OntologyModel; baseUrl: string; token: string; execute: boolean; count: () => Promise<Record<string, number>> }
+// A successful no-op does not demonstrate persistence. Select a real
+// transition on synthetic rows using the graph left by previous actions.
+function sampleLinkChange(store: OntologyStore, name: string, params: Json) {
+  const { model } = store;
+  const action = model.actionTypes[name];
+  const rule = action.rules[0];
+  if (action.rules.length !== 1 || !isInterfaceLinkRule(rule)) return;
+  const scope = interfaceScopes(model, model.interfaces ?? []).find(item => item.type.apiName === rule.interfaceType);
+  const mappings = scope?.linkMappings.get(rule.interfaceLink);
+  const target = action.parameters[rule.targetParameter];
+  for (const [from, sides] of mappings ?? []) {
+    const allowed = action.parameters[rule.sourceParameter].allowedValues;
+    if (allowed && !allowed.includes(from)) continue;
+    for (const link of sides) {
+      const to = link.targetType;
+      if ((target.allowedValues && !target.allowedValues.includes(to)) || sides.filter(side => side.targetType === to).length !== 1) continue;
+      const key = model.objectTypes[to].primaryKey;
+      for (const row of store.all(from)) {
+        const present = new Set(traverse(store, link, row).map(peer => peer[key]));
+        const peer = store.all(to).find(other => present.has(other[key]) === (rule.type === 'deleteInterfaceLink'));
+        if (!peer) continue;
+        params[rule.sourceParameter] = { objectTypeApiName: from, primaryKeyValue: row[model.objectTypes[from].primaryKey] };
+        const ref = { objectTypeApiName: to, primaryKeyValue: peer[key] };
+        params[rule.targetParameter] = target.dataType.type === 'array' ? [ref] : ref;
+        return;
+      }
+    }
+  }
+}
 
-async function smoke({ model, baseUrl, token, execute, count }: SmokeOptions) {
+interface SmokeOptions { synthetic?: OntologyStore; model: OntologyModel; baseUrl: string; token: string; execute: boolean; count: () => Promise<Record<string, number>> }
+
+async function smoke({ synthetic, model, baseUrl, token, execute, count }: SmokeOptions) {
   const client = createClient(baseUrl, model.rid, async () => token);
   const objects = new Map<string, Json[]>();
   const listed: Record<string, number> = {};
@@ -226,6 +280,7 @@ async function smoke({ model, baseUrl, token, execute, count }: SmokeOptions) {
   const unique = randomBytes(4).toString('hex');
   for (const name of Object.keys(model.actionTypes)) {
     const params = paramsFor(model, name, objects, allowed[name] ?? {}, `${unique}-${name}`);
+    if (synthetic) sampleLinkChange(synthetic, name, params);
     const meta: Json = await (await fetch(new URL(`api/v2/ontologies/${model.rid}/actionTypes/${name}`, baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`), { headers: { authorization: `Bearer ${token}` } })).json();
     const result: Json = { action: name, rid: meta.rid, params: Object.keys(params) };
     const before = await count();
@@ -276,7 +331,7 @@ async function inProcessSmoke(model: OntologyModel) {
   const token = randomBytes(32).toString('hex');
   const server = await startOsdkServer({ models: [model], token, dataDir, seed: true, port: 0, profile: 'full' });
   try {
-    return await smoke({ model, baseUrl: server.url, token, execute: true, count: storeCount(model, server.stores.get(model.id)!) });
+    return await smoke({ model, synthetic: server.stores.get(model.id)!, baseUrl: server.url, token, execute: true, count: storeCount(model, server.stores.get(model.id)!) });
   } finally {
     await server.close();
     rmSync(dataDir, { recursive: true, force: true });
@@ -384,6 +439,9 @@ async function stage() {
   const registryDoc = JSON.parse(registryText);
   const registry = parseRegistry(registryDoc);
   const existing = registry.find((entry) => entry.id === id);
+  const apiNamespace = opts['api-namespace'] === undefined ? existing?.apiNamespace : makerNamespace(opts['api-namespace']);
+  if (existing && existing.apiNamespace !== apiNamespace) throw new Refused('cannot change the registered Maker apiNamespace');
+  if (apiNamespace) report.apiNamespace = apiNamespace;
   if (!opts['display-name'] && !existing) throw new Refused('--display-name and --description are required for a new ontology');
 
   let resident: ResidentProfile | undefined;
@@ -435,6 +493,7 @@ async function stage() {
     }
     writeFileSync(path.join(vendorDir, 'PROVENANCE.json'), JSON.stringify({
       id,
+      ...(apiNamespace ? { apiNamespace } : {}),
       ...(opts.git
         ? { upstream: { repo: fetched.upstream.repo, commit: fetched.upstream.commit, path: fetched.upstream.path } }
         : { upstream: `${opts.workspace}/ontology.mts`, upstreamRoot: 'YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces)' }),
@@ -446,6 +505,7 @@ async function stage() {
 
     const entry: RegistryEntry = {
       id,
+      ...(apiNamespace ? { apiNamespace } : {}),
       source: fetched.label,
       vendored,
       ...(fetched.entry !== 'ontology.mts' ? { entry: fetched.entry } : {}),
@@ -465,7 +525,7 @@ async function stage() {
     const irText = readFileSync(path.join(root, '.agent-output', 'osdk-src', id, 'ontology.ir.json'), 'utf8');
     const ir = JSON.parse(irText);
     report.irSha256 = sha256(irText);
-    const checked = validateIr(ir, id);
+    const checked = validateIr(ir, id, apiNamespace);
     findings.push(...checked.findings);
     if (fetched.folderIr) {
       const same = JSON.stringify(fetched.folderIr.ontology) === JSON.stringify(ir.ontology);

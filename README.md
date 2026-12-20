@@ -377,6 +377,7 @@ KV, D1 or Durable Objects.
 | Paid writes (`PUT /ipfs/<cid>` and `POST /ipfs/`, no `Authorization`) | **x402 v2 `exact`, USDC on Base** (AWAI-4279, `worker/src/x402-pay.mts`; off until every `X402_*` setting is present). See "Paid writes (x402)" below. |
 | `GET /auth/nonce` | `{nonce, expiresAt}` for a CACAO write. `503 cacao-not-configured` while the scheme is off. |
 | `GET /health` | Liveness only. |
+| `GET /llms.txt`, `GET /llms-full.txt` | Guidance for AI agents (llmstxt.org), `text/plain`. Edit `docs/agents/` and run `pnpm agent-docs`; the tests check that every route, header, setting and error code they name exists. |
 | Read deny list | `READ_DENY_CIDS` (AWAI-3629, `worker/src/read-deny.mts`): CIDs that are not served publicly. `451 unavailable-for-legal-reasons` with `Cache-Control: no-store` on `GET`/`HEAD /ipfs/<cid>`, CAR exports and name-host files. See "Read deny list" below. |
 | `GET` / `HEAD https://{name}{suffix}/{path}` | **Name plane** (JUN-1414, `worker/src/names.mts`; on for `.itonami.app` since 2026-11-21). See "Name plane" below. |
 
@@ -677,6 +678,75 @@ pnpm test:osdk       # official-client conformance + loopback/auth/persistence t
 
 [Operation, data placement, API surface and Spec-Gaps](docs/osdk-loopback-server.md) ·
 [latest conformance matrix](docs/osdk-conformance.md)
+
+### Concurrent Node.js subscriptions
+
+When two subscriptions start together, the Node transport in `@osdk/client` 2.x can close
+a WebSocket before it opens. To opt in to the Yataverse transport, preload it in the
+**client process** before your application imports the SDK. Keep using the official
+`createClient` and the application's own SDK version.
+
+With the packed Yataverse dependency installed (Node 22.18+):
+
+```console
+node --import @kotoba-lang/yataverse/node-subscriptions.js app.js
+```
+
+From a source checkout, use `node --import ./src/osdk/node-subscriptions.mts app.js`.
+The preload affects subsequent ESM and CommonJS loads of the Node subscription transport
+in all matching SDK 2.x copies in that process, including clients for other stacks.
+It does not change the server, credentials or previously loaded transports. Bundled SDKs
+may bypass the Node loader. To avoid a process-wide hook, wait for the first successful
+subscription before starting another on the same connection.
+
+### Reading bulk links from multiple Node clients
+
+The experimental `getBulkLinks` in `@osdk/client` 2.95.0, 2.96.0 and 2.105.0
+can reuse the first client's ontology list. A second client can fail with
+`ontology should be loaded` before it contacts its own metadata service.
+For multiple origins or credentials, create a separate client for each and
+optionally start Node 22.18+ with the bulk link preload before importing the SDK.
+
+```console
+node --import @kotoba-lang/yataverse/node-bulk-links.js app.js
+```
+
+From a checkout use `--import ./src/osdk/node-bulk-links.mts`. This opt-in
+loader changes the version lookup in memory for all matching ESM and CommonJS
+copies in the process. Each client fetches its own list and retains the SDK's
+per-client memoization. Create a new client when changing identity. The loader
+checks the package name, version and module digest. Other builds, previously
+loaded modules, browser bundles and installed files are unchanged. For those
+builds, use separate processes or read links from a filtered object set with
+`experimental_asyncIterLinks` when its result shape fits.
+
+### Bundling bulk links for browser clients
+
+For browser apps built with esbuild, use the plugin from the packed Yataverse
+package in the Node build script. Keep one SDK client per identity and origin.
+The normal `createClient` and `getBulkLinks` calls stay the same.
+
+```ts
+import { build } from 'esbuild';
+import { writeFile } from 'node:fs/promises';
+import { bulkLinksPlugin } from '@kotoba-lang/yataverse/bulk-links-plugin.js';
+
+const result = await build({
+  entryPoints: ['src/main.ts'], bundle: true, platform: 'browser',
+  format: 'esm', write: false, plugins: [bulkLinksPlugin()],
+});
+await writeFile('app.js', result.outputFiles[0].contents);
+```
+
+The plugin runs at build time. It scopes the verified SDK module's list
+lookup to the individual metadata client and leaves the installed files
+untouched. It checks the package name, SDK version and SHA-256 against the
+same releases as the Node preload. A recognized SDK path with an unknown
+version or digest fails the build. A build with no verified module also
+reports an error. Use the plugin on entries that bundle the SDK from disk,
+before plugins that replace SDK modules. Publish output only after the build
+succeeds. External SDK scripts and already bundled copies are outside its
+scope. No loader is needed in the browser.
 
 ## Test
 

@@ -11,6 +11,8 @@
   //   wrangler secret put B2_KEY_ID            an application key scoped to that bucket
   //   wrangler secret put B2_APP_KEY
   //   wrangler secret put WRITE_TOKEN_SHA256   comma-separated SHA-256 hex of write tokens
+  // Media transformation jobs additionally use FOUNDRY_MEDIA_TRANSFORM_KEY, a dedicated
+  // 32-byte base64url secret. Their encrypted records use the foundry-media-transformations/ B2 prefix.
   //   wrangler secret put RECEIPT_SIGNING_KEY  Ed25519 private JWK {kty, crv, d, x} (AWAI-3305).
   //                                            Its keyId must be in RECEIPT_PUBLIC_KEYS below, or
   //                                            writes fail closed with 503.
@@ -19,8 +21,16 @@
   "name": "yataverse-bytes",
   "main": "src/entry.mts",
   "compatibility_date": "2026-11-01",
-  "compatibility_flags": ["nodejs_compat"],
+  // global_fetch_strictly_public: the PDS identity checks fetch pds.yataverse.com (same zone) and the
+  // staging PDS on workers.dev (same account); without it those subrequests skip the PDS Worker (1042).
+  "compatibility_flags": ["nodejs_compat", "enable_request_signal", "global_fetch_strictly_public"],
   "workers_dev": false,
+  // Tesseract's CommonJS loader expects __dirname under nodejs_compat.
+  // The OCR module imports its WASM and language data directly.
+  "define": { "__dirname": "\"/\"" },
+  "rules": [
+    { "type": "Data", "globs": ["**/*.traineddata.gz"], "fallthrough": true }
+  ],
   "routes": [
     { "pattern": "yataverse.com", "custom_domain": true },
     // Name plane (JUN-1414): one-label hosts under itonami.app that fall to the proxied wildcard
@@ -97,12 +107,22 @@
     // must report the repo active. SERVICE_AUTH_DENY_DIDS (comma-separated) revokes a person.
     // Removing SERVICE_AUTH_AUD turns the scheme off (503).
     "SERVICE_AUTH_AUD": "did:web:yataverse.com",
-    "SERVICE_AUTH_PDS": "https://pds.aozora.app",
+    // The Aozora PDS (codex:aozora-pds-yataverse, owner decision item 1164): named as the
+    // #atproto_pds service of did:web:yataverse.com. Served by the separate yataverse-pds Worker
+    // (pds/wrangler.jsonc). Remove to drop the service entry.
+    "ATPROTO_PDS_ENDPOINT": "https://pds.yataverse.com",
+    // Origins whose pages may read /.well-known/did.json (Aozora's PDS probe). Read-only CORS.
+    "DID_DOC_READ_ORIGINS": "https://aozora.app, http://tauri.localhost, https://tauri.localhost, tauri://localhost",
+    // The Yataverse PDS (pds.yataverse.com) and its staging Worker import repo CARs with
+    // PDS-attested ES256 tokens (codex:aozora-pds-yataverse, owner decision item 1177).
+    "SERVICE_AUTH_PDS": "https://pds.aozora.app, https://pds.yataverse.com, https://yataverse-pds-staging.04-feasts-minded.workers.dev",
     "SERVICE_AUTH_DENY_DIDS": "",
-    // PDS-attested tokens (AWAI-3370): "<pds did:web>=<secp256k1 Multikey>", comma-separated. The
-    // PDS signs {iss: its DID, sub: member DID} with SERVICE_AUTH_SIGNING_KEY; pin its public half
-    // here when that key is provisioned. Empty: no PDS attestation is accepted.
-    "SERVICE_AUTH_PDS_KEYS": "",
+    // PDS-attested tokens (AWAI-3370): "<pds did:web>=<Multikey>", comma-separated; secp256k1
+    // (ES256K) or P-256 (ES256). The PDS signs {iss: its DID, sub: member DID}; only the public
+    // half is pinned here. The two Yataverse PDS keys are in the 21mbp Secure Enclave (KeyCustody
+    // yataverse-pds-prod f6afa45b...0748b5, yataverse-pds-staging 926b0453...ff2d5d). The
+    // production PDS signs nothing until the owner turns its live writes on.
+    "SERVICE_AUTH_PDS_KEYS": "did:web:pds.yataverse.com=zDnaeS45epmK2xjARWDXiCNzmv9L41qVmKbxtbH77BgVjVbtr, did:web:yataverse-pds-staging.04-feasts-minded.workers.dev=zDnaef5kpbm9Hy2TatTosnNrBcRFxQ8gCve19cT7ucBMpb5ka",
     "PLC_DIRECTORY_URL": "https://plc.directory",
     // Writes by CACAO with a fresh server-issued nonce (JUN-1426, worker/src/cacao-auth.mts; the
     // `:fresh-cacao-nonce` requirement of the durable-plane policy). The scheme is OFF until all four
@@ -147,6 +167,30 @@
   "ratelimits": [
     { "name": "WRITE_REQUEST_LIMITER", "namespace_id": "3160001", "simple": { "limit": 60, "period": 60 } },
     { "name": "WRITE_MIB_LIMITER", "namespace_id": "3160002", "simple": { "limit": 64, "period": 60 } }
+  ],
+  // Agent identity free-quota ledger (item 876, worker/src/agent-identity.mts). Decision
+  // msg_516a5d4a4181 (2026-12-08): the free quota is counted only in a Durable Object (KV cannot
+  // hold a cap). Exception to ADR 0031 D1 ("no Durable Objects") for this one class only (item 876
+  // e14355; docs/agent-identity-design.md). The first deploy with this migration needs its own owner
+  // approval (e14370), and after it the class, binding and migration stay: Cloudflare refuses a
+  // version rollback across a Durable Object class change, so recovery goes forward. The binding
+  // is inert: the agent path stays OFF until AGENT_IDENTITY_EVAL is "on" and the AGENT_ID_* values
+  // and the AGENT_ID_PEPPER secret are set, none of which is set here. The migration creates the
+  // (empty) SQLite-backed class at the next deploy.
+  // The Scenario migration adds one SQLite-backed coordinator per rebased RID. Once
+  // rebases have committed there, keep the binding and recover forward to retain them.
+  // Dataset transaction writes require an explicit writers list on the registered Dataset.
+  "durable_objects": {
+    "bindings": [
+      { "name": "AGENT_ID_LEDGER", "class_name": "AgentIdLedger" },
+      { "name": "FOUNDRY_SCENARIO_REVISIONS", "class_name": "FoundryScenarioRevision" },
+      { "name": "FOUNDRY_DATASET_REVISIONS", "class_name": "FoundryDatasetRevision" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1-agent-id-ledger", "new_sqlite_classes": ["AgentIdLedger"] },
+    { "tag": "v2-foundry-scenario-revisions", "new_sqlite_classes": ["FoundryScenarioRevision"] },
+    { "tag": "v3-foundry-dataset-revisions", "new_sqlite_classes": ["FoundryDatasetRevision"] }
   ],
   // Workers Logs (docs/log-privacy.md, item 864). The invocation log of a fetch records the request
   // URL and the request headers; Cloudflare documents no redaction of header values, so it would

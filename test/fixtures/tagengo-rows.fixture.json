@@ -1,0 +1,259 @@
+{
+ "schema": "tagengo-rows.v1",
+ "fixture": true,
+ "source": "cloud-itonami/itonami ontology/generated/tagengo-rows.json (origin/main 7137387, 2026-12-18) subset plus synthetic fixture.* rows",
+ "rows": {
+  "MessagePattern": [
+   {
+    "patternKey": "seed.bot.kanji.purpose@ja-JP",
+    "messageId": "seed.bot.kanji.purpose",
+    "languageTag": "ja-JP",
+    "syntax": "unicode-mf2",
+    "pattern": "セッション把握・Bot編成・21mbp OSDK 統括",
+    "patternSha256": "be2d21b6fc7d647338e5e14cd29ff0ca60e5b6c8d381e0f2971004cf0d2fcca6",
+    "source": "seed-i18n",
+    "confidence": 1,
+    "designDecisionId": "tagengo.message-format"
+   },
+   {
+    "patternKey": "seed.bot.kanji.purpose@en-US",
+    "messageId": "seed.bot.kanji.purpose",
+    "languageTag": "en-US",
+    "syntax": "unicode-mf2",
+    "pattern": "Session tracking, bot coordination, and 21mbp OSDK oversight",
+    "patternSha256": "5b2a9320ae991d29d2fe68226a605b8e410eb5e974a23a83b01e019fecce121a",
+    "source": "seed-i18n",
+    "confidence": 1,
+    "designDecisionId": "tagengo.message-format"
+   },
+   {
+    "patternKey": "shell.bots.count@ja-JP",
+    "messageId": "shell.bots.count",
+    "languageTag": "ja-JP",
+    "syntax": "unicode-mf2",
+    "pattern": "Bot {$count :integer} 件",
+    "patternSha256": "895f8bb31db72f3ea970b61dff1f4e976c263a90ef8e2fb02886b262c1e7b4af",
+    "source": "human",
+    "confidence": 1,
+    "designDecisionId": "tagengo.message-format"
+   },
+   {
+    "patternKey": "shell.bots.count@en-US",
+    "messageId": "shell.bots.count",
+    "languageTag": "en-US",
+    "syntax": "unicode-mf2",
+    "pattern": ".input {$count :integer}\n.match $count\n0 {{No bots}}\none {{{$count} bot}}\n* {{{$count} bots}}",
+    "patternSha256": "64bda2a618b15a71a721ff322bee16e0a0dd5369e36ca22b5ca7083b685e4154",
+    "source": "human",
+    "confidence": 1,
+    "designDecisionId": "tagengo.message-format"
+   },
+   {
+    "patternKey": "shell.workItems.waiting@ja-JP",
+    "messageId": "shell.workItems.waiting",
+    "languageTag": "ja-JP",
+    "syntax": "unicode-mf2",
+    "pattern": "{$name} さんの判断待ち: {$count :integer} 件",
+    "patternSha256": "57222117a0f30e5bf36179467eb8c0e657db0d1f7282d13681a8b02b473a5f12",
+    "source": "human",
+    "confidence": 1,
+    "designDecisionId": "tagengo.message-format"
+   },
+   {
+    "patternKey": "shell.workItems.waiting@en-US",
+    "messageId": "shell.workItems.waiting",
+    "languageTag": "en-US",
+    "syntax": "unicode-mf2",
+    "pattern": ".input {$count :integer}\n.match $count\none {{{$count} item waits on {$name}}}\n* {{{$count} items wait on {$name}}}",
+    "patternSha256": "3b21ea261a0036fba3dde40142d2c8e6ceace954a394cead96c15b2172554f53",
+    "source": "human",
+    "confidence": 1,
+    "designDecisionId": "tagengo.message-format"
+   },
+   {
+    "patternKey": "shell.queue.position@ja-JP",
+    "messageId": "shell.queue.position",
+    "languageTag": "ja-JP",
+    "syntax": "unicode-mf2",
+    "pattern": "待ち行列の {$position :integer} 番目",
+    "patternSha256": "3e85f7515d7a71743d85d4140fb7cb3c94636445e7dae3c72a2eeaae029c8870",
+    "source": "human",
+    "confidence": 1,
+    "designDecisionId": "tagengo.message-format"
+   },
+   {
+    "patternKey": "shell.queue.position@en-US",
+    "messageId": "shell.queue.position",
+    "languageTag": "en-US",
+    "syntax": "unicode-mf2",
+    "pattern": ".input {$position :integer select=ordinal}\n.match $position\none {{{$position}st in the queue}}\ntwo {{{$position}nd in the queue}}\nfew {{{$position}rd in the queue}}\n* {{{$position}th in the queue}}",
+    "patternSha256": "efd407466d52be685b083401de0c8ed3d4b31f1571940e853030b2f5ce469cfa",
+    "source": "human",
+    "confidence": 1,
+    "designDecisionId": "tagengo.message-format"
+   },
+   {
+    "patternKey": "shell.session.state@ja-JP",
+    "messageId": "shell.session.state",
+    "languageTag": "ja-JP",
+    "syntax": "unicode-mf2",
+    "pattern": ".input {$state :string}\n.match $state\nrunning {{実行中}}\nwaiting {{入力待ち}}\n* {{停止}}",
+    "patternSha256": "1417d2fe054e4392767437985f3fd418c110df61a794da34b61faa3b033be2ea",
+    "source": "human",
+    "confidence": 1,
+    "designDecisionId": "tagengo.message-format"
+   },
+   {
+    "patternKey": "shell.session.state@en-US",
+    "messageId": "shell.session.state",
+    "languageTag": "en-US",
+    "syntax": "unicode-mf2",
+    "pattern": ".input {$state :string}\n.match $state\nrunning {{Running}}\nwaiting {{Waiting for input}}\n* {{Stopped}}",
+    "patternSha256": "af06911d85422d1b13e381767dab313ef1105d9f36adf93b34d3e9d3f8150ec2",
+    "source": "human",
+    "confidence": 1,
+    "designDecisionId": "tagengo.message-format"
+   },
+   {
+    "patternKey": "shell.audit.recordedOn@ja-JP",
+    "messageId": "shell.audit.recordedOn",
+    "languageTag": "ja-JP",
+    "syntax": "unicode-mf2",
+    "pattern": "{$date :date length=long} に記録",
+    "patternSha256": "20c9b4d81358b8add94997cf648567530e181e5e3080d2bc00f2f7cc57d6a688",
+    "source": "human",
+    "confidence": 1,
+    "designDecisionId": "tagengo.message-format"
+   },
+   {
+    "patternKey": "shell.audit.recordedOn@en-US",
+    "messageId": "shell.audit.recordedOn",
+    "languageTag": "en-US",
+    "syntax": "unicode-mf2",
+    "pattern": "Recorded on {$date :date length=long}",
+    "patternSha256": "503d81ab19a3dfed3b74104171fdb3035e1d7f1bb5d4b8ad26a4f32184778f25",
+    "source": "human",
+    "confidence": 1,
+    "designDecisionId": "tagengo.message-format"
+   },
+   {
+    "patternKey": "fixture.only-en@en-US",
+    "messageId": "fixture.only-en",
+    "languageTag": "en-US",
+    "syntax": "unicode-mf2",
+    "pattern": "English only",
+    "patternSha256": "eda32f2849958d759095ce4509f925dc7fd2712b493b6d1b654d50031a52acaa",
+    "source": "human",
+    "confidence": 1,
+    "designDecisionId": "tagengo.message-format"
+   },
+   {
+    "patternKey": "fixture.de@de",
+    "messageId": "fixture.de",
+    "languageTag": "de",
+    "syntax": "unicode-mf2",
+    "pattern": "Deutsch {$n}",
+    "patternSha256": "8927e9188197e7e803ede27080d89513f2583200a4a8a9e1403787f151cde860",
+    "source": "human",
+    "confidence": 1,
+    "designDecisionId": "tagengo.message-format"
+   },
+   {
+    "patternKey": "fixture.de@de-AT",
+    "messageId": "fixture.de",
+    "languageTag": "de-AT",
+    "syntax": "unicode-mf2",
+    "pattern": "Österreich {$n}",
+    "patternSha256": "d310249389ecdff18919fc30eb52b6f753e7a0c4a95e4bf2068b337f7a5e811b",
+    "source": "human",
+    "confidence": 1,
+    "designDecisionId": "tagengo.message-format"
+   },
+   {
+    "patternKey": "fixture.broken@en-US",
+    "messageId": "fixture.broken",
+    "languageTag": "en-US",
+    "syntax": "unicode-mf2",
+    "pattern": "Broken {$n",
+    "patternSha256": "700099034992f31693971fda71f257a3ad5746d4477bf3aafa2b960669bf39ad",
+    "source": "human",
+    "confidence": 1,
+    "designDecisionId": "tagengo.message-format"
+   }
+  ],
+  "LocalizedText": [
+   {
+    "localizedTextId": "SyachiBot:bot:kanji#purpose@ja-JP",
+    "subjectRef": "SyachiBot:bot:kanji",
+    "field": "purpose",
+    "languageTag": "ja-JP",
+    "text": "セッション把握・Bot編成・21mbp OSDK 統括",
+    "source": "projection",
+    "confidence": 1,
+    "validFrom": null,
+    "validTo": null,
+    "messagePatternKey": "seed.bot.kanji.purpose@ja-JP"
+   },
+   {
+    "localizedTextId": "SyachiBot:bot:kanji#purpose@en-US",
+    "subjectRef": "SyachiBot:bot:kanji",
+    "field": "purpose",
+    "languageTag": "en-US",
+    "text": "Session tracking, bot coordination, and 21mbp OSDK oversight",
+    "source": "projection",
+    "confidence": 1,
+    "validFrom": null,
+    "validTo": null,
+    "messagePatternKey": "seed.bot.kanji.purpose@en-US"
+   },
+   {
+    "localizedTextId": "fixture:subject#title@ja-JP#old",
+    "subjectRef": "fixture:subject",
+    "field": "title",
+    "languageTag": "ja-JP",
+    "text": "旧タイトル",
+    "source": "human",
+    "confidence": 1,
+    "validFrom": null,
+    "validTo": "2026-12-01T00:00:00Z",
+    "messagePatternKey": null
+   },
+   {
+    "localizedTextId": "fixture:subject#title@ja-JP#new",
+    "subjectRef": "fixture:subject",
+    "field": "title",
+    "languageTag": "ja-JP",
+    "text": "新タイトル",
+    "source": "human",
+    "confidence": 1,
+    "validFrom": "2026-12-01T00:00:00Z",
+    "validTo": null,
+    "messagePatternKey": null
+   },
+   {
+    "localizedTextId": "fixture:subject#title@en-US",
+    "subjectRef": "fixture:subject",
+    "field": "title",
+    "languageTag": "en-US",
+    "text": "Title",
+    "source": "human",
+    "confidence": 1,
+    "validFrom": null,
+    "validTo": null,
+    "messagePatternKey": null
+   },
+   {
+    "localizedTextId": "fixture:subject#title@en-US#future",
+    "subjectRef": "fixture:subject",
+    "field": "title",
+    "languageTag": "en-US",
+    "text": "Future title",
+    "source": "human",
+    "confidence": 1,
+    "validFrom": "2027-01-01T00:00:00+09:00",
+    "validTo": null,
+    "messagePatternKey": null
+   }
+  ]
+ }
+}

@@ -134,13 +134,13 @@ test('SQL negative: fail-closed on writes, DDL, stacked queries, subqueries, arb
     );
   }
 
-  // Unsupported constructs
+  // Unsupported constructs (recursive CTEs, SET, duplicate DECLARE, FOR UPDATE, FETCH FIRST)
   for (const q of [
-    'WITH cte AS (SELECT * FROM tender) SELECT * FROM cte',
-    'SELECT id FROM tender UNION SELECT id FROM agency',
-    'SELECT * FROM (SELECT id FROM tender) sub',
-    'SELECT id FROM tender WHERE id IN (SELECT id FROM agency)',
-    'SELECT COUNT(*) OVER () FROM tender',
+    'WITH RECURSIVE cte AS (SELECT * FROM tender) SELECT * FROM cte',
+    'SET @x = 1',
+    'DECLARE @a INT = 1; DECLARE @b INT = 2; SELECT id FROM tender',
+    'SELECT * FROM tender FOR UPDATE',
+    'SELECT * FROM tender FETCH FIRST 5 ROWS ONLY',
   ]) {
     assert.throws(
       () => executeSql(snap, q),
@@ -174,5 +174,44 @@ test('SQL negative: fail-closed on writes, DDL, stacked queries, subqueries, arb
   assert.throws(
     () => executeSql(snap, 'SELECT * FROM tender', { maxOutputBytes: 40 }),
     (e) => e instanceof SqlError && e.code === 'output-size-exceeded',
+  );
+});
+
+test('SQL ILIKE, NOT ILIKE, and ILIKE ESCAPE are case-insensitive', () => {
+  const colTypes = new Map([
+    ['id', 'Utf8' as const],
+    ['title', 'Utf8' as const],
+  ]);
+  const db = {
+    tables: new Map([
+      [
+        'issuers',
+        {
+          name: 'issuers',
+          pkColumn: 'id',
+          ontologyKind: 'objectType' as const,
+          columns: ['id', 'title'],
+          columnTypes: colTypes,
+          rows: [
+            { id: '1', title: 'AAPL 100% Corp' },
+            { id: '2', title: 'Toyota Motor JP' },
+            { id: '3', title: 'NVIDIA_AI Labs' },
+          ],
+        },
+      ],
+    ]),
+  };
+
+  assert.deepEqual(
+    executeSql(db, "SELECT id FROM issuers WHERE title ILIKE '%aapl%' AND title NOT ILIKE '%motor%'").rows,
+    [{ id: '1' }],
+  );
+  assert.deepEqual(
+    executeSql(db, "SELECT id FROM issuers WHERE title NOT ILIKE '%aapl%' ORDER BY id ASC").rows,
+    [{ id: '2' }, { id: '3' }],
+  );
+  assert.deepEqual(
+    executeSql(db, "SELECT id FROM issuers WHERE title ILIKE '%100!%%' ESCAPE '!'").rows,
+    [{ id: '1' }],
   );
 });

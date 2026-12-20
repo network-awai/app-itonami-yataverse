@@ -1,0 +1,102 @@
+[
+  {
+    "runId": "murakumo-arithmetic-android-20261204",
+    "caseId": "murakumo-text",
+    "environment": "AwaiAccountQA Android 15 ARM64 isolated emulator",
+    "outcome": "fail",
+    "model": "Qwen3-0.6B-Q8_0 (SHA-256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031)",
+    "engine": "llama.cpp",
+    "outcomeDetail": "実推論が9トークンを返し、算術結果は正しい。数字のみという受入条件は不合格。解放は未確認。固定入力の再試行では WebView の評価がタイムアウト。再開時は新規アプリセッションで数字のみの応答とモデル解放を確認する。",
+    "artifactRef": "text-first-output.txt",
+    "artifactSha256": "fdf591c2f7d8a8fcf9c337fb7dbb58ba4325f3188746c14d69d02288ef77eaac",
+    "artifactBytes": 20,
+    "events": [
+      {
+        "state": "fixture-verified",
+        "detail": "公開元とモデルの SHA-256 が一致",
+        "elapsedMs": 0
+      },
+      {
+        "state": "imported",
+        "detail": "Android のファイル選択で取り込み確認",
+        "elapsedMs": 6930
+      },
+      {
+        "state": "loaded",
+        "detail": "モデルのロードを確認",
+        "elapsedMs": 9497
+      },
+      {
+        "state": "requested",
+        "detail": "固定の算術テストを送信",
+        "elapsedMs": 12040
+      },
+      {
+        "state": "generated",
+        "detail": "7 plus 5 equals 12. (9 output tokens)"
+      }
+    ]
+  },
+  {
+    "runId": "gaka-image-vulkan-20261117",
+    "caseId": "gaka-image",
+    "environment": "2026-11-17 Itonami → Murakumo physical Vulkan evidence",
+    "outcome": "historical-pass",
+    "model": "画像生成モデルの識別子は今回未照合",
+    "engine": "Vulkan",
+    "outcomeDetail": "当時の生成 PNG を読み戻し。512×512 RGBA。現行 Gaka での同等試験は未完了。再開時は現行の同一署名 APK と対応モデルを検証端末に揃え、新しい画像を生成してハッシュを採る。",
+    "artifactRef": "saved-image.png",
+    "artifactSha256": "f6c9090fb7344fd4503fc193e0dc09e31d5d5d6d5d5436a26cd2f35ddb3a574f",
+    "artifactBytes": 341012,
+    "events": [
+      {
+        "state": "requested",
+        "detail": "当時の画像生成要求",
+        "elapsedMs": 0
+      },
+      {
+        "state": "generated",
+        "detail": "当時の生成記録 80.5 秒",
+        "elapsedMs": 80500
+      },
+      {
+        "state": "verified",
+        "detail": "保存済み PNG をデコードし SHA-256 を照合"
+      }
+    ]
+  },
+  {
+    "runId": "dougaka-video-local-20261204",
+    "caseId": "dougaka-video",
+    "environment": "Local-only acceptance scope",
+    "outcome": "blocked",
+    "model": "",
+    "engine": "",
+    "outcomeDetail": "現行の宣言済み動画バックエンドには外部サービスへの操作別同意が必要。ローカルの対象モデルと実行経路は確認できず、生成未実施。再開条件はローカル動画実行経路の確認、または承認済みの検証用サービスでの操作別同意。完了後に MP4 を読み戻す。",
+    "events": [
+      {
+        "state": "opened",
+        "detail": "同一候補のオフライン UI 検証で動画モードを選択。08-dougaka-composer.png"
+      },
+      {
+        "state": "blocked",
+        "detail": "ローカル検証を優先するため、外部バックエンドには未送信"
+      }
+    ]
+  },
+  {
+    "runId": "gaka-offline-ui-android-20261204",
+    "caseId": "gaka-image",
+    "environment": "AwaiAccountQA Android 15 ARM64 isolated emulator / development-signed Gaka APK",
+    "outcome": "blocked",
+    "model": "",
+    "engine": "",
+    "outcomeDetail": "同一候補のオフライン UI 検証で provider 未利用と生成操作の無効を確認。追加の画面再採取では UI Automator がタイムアウト。",
+    "events": [
+      {
+        "state": "blocked",
+        "detail": "提供元が利用できない場合は画像生成が無効。07-gaka-missing-provider.png"
+      }
+    ]
+  }
+]

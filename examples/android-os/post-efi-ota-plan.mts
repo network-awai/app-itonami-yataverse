@@ -12,8 +12,8 @@ export type Step = {
 };
 
 const device = '実機担当 · Comet／7735HS';
-const release = '配信担当 · 21mbp／公開基盤';
-const verify = '照合担当 · gad／独立 HTTPS クライアント';
+const release = '配信担当 · 署名ホスト／公開基盤';
+const verify = '照合担当 · ビルドホスト／独立 HTTPS クライアント';
 const start = 'T0 は製品 EFI の同一 7735HS での起動確認。署名済み初回版と OTA は固定し、NVMe 導入済みかを開始時に記録する。';
 const stop = '候補、署名、スロット、データまたは復旧の照合に失敗した場合は公開を保留。T+140分時点で実機受入が終わっていなければ残りを再見積もりする。公開後の異常は対象 build の offer を withdraw し、既適用端末は別途復旧する。';
 
@@ -86,7 +86,7 @@ function planRows(plan: typeof plans[number]) {
   const { steps: _steps, ...scenario } = plan;
   return { tasks, scenario: { ...scenario, ...timing,
     targetMaxMinutes: 180, sourceId: postEfiOtaPlanSourceId, start, stop,
-    basis: '推定。隔離 VM のローカル OTA 64.156秒・再起動と読戻し27秒、本番 ZIP 検証後の GAD 独立確認140秒は観測済み。実機・公開の所要時間は未計測。' } };
+    basis: '推定。隔離 VM のローカル OTA 64.156秒・再起動と読戻し27秒、本番 ZIP 検証後のビルドホストでの独立確認140秒は観測済み。実機・公開の所要時間は未計測。' } };
 }
 
 const rows = plans.map(planRows);

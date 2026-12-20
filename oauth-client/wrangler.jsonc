@@ -1,0 +1,23 @@
+{
+  // yataverse-oauth-client — Aozora's ATProto OAuth client metadata (scope codex:aozora-pds-yataverse,
+  // owner decision item 1177). One Worker route, yataverse.com/oauth/*, in front of the
+  // yataverse-bytes custom domain (a route on the same hostname takes precedence). No DNS change,
+  // no other route, no bindings, no secrets, no storage: every version rollback is possible.
+  //
+  // Deploy (Cloudflare account cloud-kotoba), from merged main, after the gate:
+  //   node scripts/oauth-client-deploy.mts gate
+  //   cd oauth-client && CLOUDFLARE_ACCOUNT_ID=<cloud-kotoba id> npx wrangler deploy --var SOURCE_COMMIT:<main commit>
+  //   node scripts/oauth-client-deploy.mts probe
+  // Rollback: npx wrangler rollback <previous version id> --name yataverse-oauth-client
+  // Remove entirely: npx wrangler delete --name yataverse-oauth-client (/oauth/* goes back to yataverse-bytes).
+  "name": "yataverse-oauth-client",
+  "main": "src/index.mts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "yataverse.com/oauth/*", "zone_name": "yataverse.com" }
+  ],
+  "vars": { "SOURCE_COMMIT": "" },
+  // Off: request logs would contain the authorization code of /oauth/callback URLs.
+  "observability": { "enabled": false }
+}

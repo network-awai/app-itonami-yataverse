@@ -1,3 +1,10 @@
+import { registerHostedQueries, type AsyncQuery, type QueryFunction } from '../../src/osdk/async-query.mts';
+import { createFunctionExecutions, functionExecutionRoute } from '../../src/osdk/function-executions.mts';
+import { functionValueTypeRoute } from '../../src/osdk/function-value-types.mts';
+import { agentDefinitionVersionRoute } from './foundry-agent-definitions.mts';
+import { sweepMediaUploads } from './foundry-media-expiry.mts';
+import { agentSessionRoute, registerHostedAgents, type HostedAgent } from './foundry-agent-sessions.mts';
+import { functionsQueryRoute } from '../../src/osdk/functions-query.mts';
 // yataverse.com bytes-plane Worker: verified block reads and authenticated block writes,
 // with Backblaze B2 (S3-compatible API) as the block store.
 //
@@ -40,6 +47,9 @@
 //   GET  /awai-drive/v1/e2ee-heads/<headNameHex>
 //                          Head read for a live registered device (CACAO).
 //   GET /health           liveness, no configuration values.
+//   GET|HEAD /llms.txt, /llms-full.txt
+//                          guidance for AI agents (llmstxt.org), text/plain, generated from
+//                          docs/agents/ into agent-docs.generated.mts (item 875).
 //   GET|HEAD https://{name}{suffix}/{path}
 //                          the name plane (names.mts): a host one label under a suffix in
 //                          NAME_PLANE_SUFFIXES is served as a site from its DNSLink. Read-only;
@@ -76,20 +86,57 @@ import { admitWriteRequest, admitWriteBytes } from './write-limits.mts';
 import { isServiceAuth, verifyServiceAuth, IMPORT_CAR_LXM } from './service-auth.mts';
 import { signV4, regionFromEndpoint } from './sigv4.mts';
 import { isCacao, verifyCacao, issueNonce, blockResource, carResource, claimedCarDigest } from './cacao-auth.mts';
+import { serveWebsite, websiteHost } from './foundry-site.mts';
 import { isNameHost, underNameSuffix, handleName } from './names.mts';
 import { handleRun, runEnabled, runHeaders, RUN_PREFIX } from './run.mts';
 import {
   x402Config, decodePayment, requirementsFor, paymentMismatch, paymentRequired, verifyPayment, settlePayment, payerDid,
   PAYMENT_RESPONSE_HEADER, PAYMENT_SIGNATURE_HEADER, PAYMENT_REQUIRED_HEADER,
 } from './x402-pay.mts';
+import { agentIdentityConfig, erasureServiceOpen, operatorAllowed, isAgentSiwe, isDenied, verifyAgentSiwe, ledgerFor, networkKeys, requesterHexes, requesterHmacs, ERASE_RESOURCE, DISCLOSE_RESOURCE, erasureAcceptance, erasureStatusText } from './agent-identity.mts';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
-import { handleOntology, isOntologyRoute, loadSnapshotFromStore, WORKER_SNAPSHOT_LIMITS } from './ontology.mts';
-import { FOUNDRY_ONTOLOGIES, handleFoundryOntologies } from './foundry-v2.mts';
+import { handleOntology, isOntologyRoute, loadSnapshotFromStore, FOUNDRY_SNAPSHOT_LIMITS } from './ontology.mts';
+import { handleSnapshotV2, isSnapshotV2Route } from './snapshot-v2.mts';
+import { handleKikenSaitoLatest, isKikenSaitoLatestRoute } from './kiken-saito-latest.mts';
+import { subscriptionUrl } from '../../src/osdk/branch-route.mts';
+import { developerRoute } from '../../src/osdk/developer-releases.mts';
+import { languageModelRoute } from '../../src/osdk/language-models.mts';
+import { sdkLookup } from '../../src/osdk/sdk-packages.mts';
+import { conjureLinksRoute } from '../../src/osdk/conjure-links.mts';
+import { STREAMING_QUERY_ROUTE } from '../../src/osdk/streaming-query.mts';
+import { FOUNDRY_DATASETS } from './foundry-dataset-reads.mts';
+import { FOUNDRY_ONTOLOGIES, FOUNDRY_SQL_QUERIES, FOUNDRY_SUBSCRIPTIONS, handleFoundryOntologies } from './foundry-v2.mts';
+import { aipStudioRoute } from './foundry-aip-studio.mts';
+import { adminUsersGroupsRoute } from './foundry-admin-users.mts';
+import { adminMarkingRoute } from './foundry-admin-markings.mts';
+import { adminOrganizationRoute } from './foundry-admin-organizations.mts';
+import { adminEnrollmentAuthRoute } from './foundry-admin-enrollment-auth.mts';
+import { isLmsPath } from './foundry-chat-completions.mts';
+import {
+  FOUNDRY_OAUTH_AUTHORIZE_PATH, FOUNDRY_OAUTH_ORIGIN, FOUNDRY_OAUTH_REVOCATION_PATH, FOUNDRY_OAUTH_TOKEN_PATH,
+  forwardFoundryOAuthToken, redirectFoundryOAuthAuthorization,
+} from './foundry-oauth-token.mts';
+import type { WorkerStagedAction } from './foundry-staged-actions.mts';
 import { isPublicFoundryRequest } from './foundry-ontology.mts';
+import { readPrivateOntologySnapshot } from './foundry-private-snapshots.mts';
+import { FOUNDRY_MEDIA_SETS } from './foundry-media.mts';
+import { byteRange } from './byte-range.mts';
 import { errorLogFields } from './log-redact.mts';
+import { LLMS_TXT, LLMS_FULL_TXT } from './agent-docs.generated.mts';
 
-// Authenticated Foundry reads resolve only the deployment's pinned public CIDs.
-const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({ ...WORKER_SNAPSHOT_LIMITS, maxBytes: 2 * 1024 * 1024 });
+const DEFAULT_FETCH_IMPL = (input, init) => fetch(input, init);
+const fetchScopeIds = new WeakMap();
+let nextFetchScopeId = 1;
+function snapshotStoreScope(env, fetchImpl) {
+  let id = fetchScopeIds.get(fetchImpl);
+  if (id === undefined) {
+    id = nextFetchScopeId++;
+    fetchScopeIds.set(fetchImpl, id);
+  }
+  return JSON.stringify([
+    id, env?.B2_ENDPOINT, env?.B2_BUCKET, env?.B2_PREFIX ?? 'ipld/', env?.B2_KEY_ID, env?.READ_FALLBACK_URL,
+  ]);
+}
 
 export const DEFAULT_MAX_BLOCK_BYTES = 16 * 1024 * 1024;
 // Each imported block costs two store subrequests (PUT, readback GET) and each exported block
@@ -99,6 +146,10 @@ export const DEFAULT_MAX_CAR_BYTES = 32 * 1024 * 1024;
 const RAW = 'application/vnd.ipld.raw';
 const B2_TIMEOUT_MS = 30_000;
 const FALLBACK_TIMEOUT_MS = 15_000;
+
+// /llms.txt and /llms-full.txt (item 875): static text from docs/agents/, refreshed hourly.
+const AGENT_DOCS = Object.freeze({ __proto__: null, '/llms.txt': LLMS_TXT, '/llms-full.txt': LLMS_FULL_TXT });
+export const AGENT_DOCS_CACHE_CONTROL = 'public, max-age=3600';
 
 const json = (status, body, extra = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...extra } });
@@ -157,6 +208,11 @@ async function readCapped(res, cap) {
   return Buffer.concat(chunks);
 }
 
+/** The Worker's Backblaze B2 store (null when B2 is not configured); exported for snapshot/v2 compaction wiring and tests. */
+export function openWorkerB2Store(env, deps) {
+  return b2(env, deps);
+}
+
 function b2(env, deps) {
   const missing = ['B2_ENDPOINT', 'B2_BUCKET', 'B2_KEY_ID', 'B2_APP_KEY'].filter((k) => !env[k]);
   if (missing.length) return null;
@@ -172,10 +228,31 @@ function b2(env, deps) {
     if (versionId !== undefined) u.searchParams.set('versionId', versionId);
     return u.toString();
   };
-  const callAs = (cred) => (method, key, { body, payloadHash = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', headers = {}, versionId } = {}) => {
+  const b2MaxAttempts = Math.max(1, Number(deps.b2MaxAttempts ?? 4));
+  const b2RetryDelayMs = Array.isArray(deps.b2RetryDelayMs) ? deps.b2RetryDelayMs : [100, 250, 500];
+  const b2Sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const b2Random = deps.random ?? Math.random;
+  const b2RetryableStatuses = new Set([429, 500, 502, 503, 504]);
+  const callAs = (cred) => async (method, key, { body, payloadHash = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', headers = {}, versionId } = {}) => {
     const url = objectUrl(key, versionId);
-    const signed = signV4({ method, url, headers, payloadHash, keyId: cred.keyId, secret: cred.secret, region, now: deps.now() });
-    return deps.fetchImpl(url, { method, headers: signed, body, redirect: 'manual', signal: AbortSignal.timeout(B2_TIMEOUT_MS) });
+    const idempotent = method === 'GET' || method === 'HEAD' || method === 'PUT';
+    const attempts = idempotent ? b2MaxAttempts : 1;
+    let lastError;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const signed = signV4({ method, url, headers, payloadHash, keyId: cred.keyId, secret: cred.secret, region, now: deps.now() });
+      try {
+        const res = await deps.fetchImpl(url, { method, headers: signed, body, redirect: 'manual', signal: AbortSignal.timeout(B2_TIMEOUT_MS) });
+        if (!b2RetryableStatuses.has(res.status) || attempt + 1 >= attempts) return res;
+        await res.body?.cancel?.().catch(() => {});
+      } catch (err) {
+        lastError = err;
+        if (attempt + 1 >= attempts) throw err;
+      }
+      const baseDelay = Number(b2RetryDelayMs[attempt] ?? b2RetryDelayMs[b2RetryDelayMs.length - 1] ?? 500);
+      const jitter = baseDelay > 0 ? Math.floor(b2Random() * 50) : 0;
+      if (baseDelay + jitter > 0) await b2Sleep(baseDelay + jitter);
+    }
+    throw lastError ?? new Error('b2-retry-exhausted');
   };
   const call = callAs({ keyId: env.B2_KEY_ID, secret: env.B2_APP_KEY });
   // Locking writes use their own credential (B2_LOCK_KEY_ID / B2_LOCK_APP_KEY), so the key the
@@ -199,6 +276,32 @@ function b2(env, deps) {
     getArchiveReceipt: (rid) => call('GET', `receipts/archive/by-request/${rid}`),
     putArchiveReceipt: (rid, bytes) => call('PUT', `receipts/archive/by-request/${rid}`, { body: bytes, payloadHash: hex(sha256(bytes)),
       headers: { 'content-type': 'application/json' } }),
+    getScenario: (id) => call('GET', `foundry-scenarios/${id}`),
+    putScenario: (id, bytes) => call('PUT', `foundry-scenarios/${id}`, {
+      body: bytes, payloadHash: hex(sha256(bytes)), headers: { 'content-type': 'application/jose' },
+    }),
+    getTemporaryObjectSet: (id) => call('GET', `foundry-temporary-object-sets/${id}`),
+    putTemporaryObjectSet: (id, bytes) => call('PUT', `foundry-temporary-object-sets/${id}`, {
+      body: bytes, payloadHash: hex(sha256(bytes)), headers: { 'content-type': 'application/jose' },
+    }),
+    getMediaTransformJob: (id) => call('GET', 'foundry-media-transformations/' + id),
+    putMediaTransformJob: (id, bytes, digestHex) => call('PUT', 'foundry-media-transformations/' + id, {
+      body: bytes, payloadHash: digestHex,
+      headers: { 'content-type': 'application/jose', 'cache-control': 'no-store' },
+    }),
+    getSavedSql: (key) => call('GET', `foundry-sql-results/${key}`),
+    putSavedSql: (key, bytes) => call('PUT', `foundry-sql-results/${key}`, {
+      body: bytes, payloadHash: hex(sha256(bytes)), headers: { 'content-type': 'application/jose' },
+    }),
+    getPrivateOntologyCar: (cid) => call('GET', `foundry-private-ontology-cars/${cid}`),
+    getDatasetTransactionCar: (key) => call('GET', `foundry-dataset-transactions/${key}`),
+    putDatasetTransactionCar: (key, bytes) => call('PUT', `foundry-dataset-transactions/${key}`, {
+      body: bytes, payloadHash: hex(sha256(bytes)), headers: { 'content-type': 'application/jose' },
+    }),
+    getPrivateAttachment: (key) => call('GET', `foundry-private-attachments/${key}`),
+    putPrivateAttachment: (key, bytes) => call('PUT', `foundry-private-attachments/${key}`, {
+      body: bytes, payloadHash: hex(sha256(bytes)), headers: { 'content-type': 'application/octet-stream' },
+    }),
     get: (cid) => call('GET', cid),
     head: (cid) => call('HEAD', cid),
     // Content-Length is left to fetch (it is derived from the body) and is not signed.
@@ -212,8 +315,31 @@ function b2(env, deps) {
     getReceipt: (rid) => call('GET', `receipts/by-request/${rid}`),
     putReceipt: (rid, bytes) => call('PUT', `receipts/by-request/${rid}`, { body: bytes, payloadHash: hex(sha256(bytes)),
       headers: { 'content-type': 'application/vnd.ipld.dag-cbor' } }),
+    // Requester index for erasure (item 876, agent path only): an empty object at
+    // <B2_PREFIX>receipts/by-requester/<pepper version>/<requester HMAC>/<requestId hex>.
+    putRequesterMarker: (pepperVersion, requesterHex, rid) => call('PUT', `receipts/by-requester/${pepperVersion}/${requesterHex}/${rid}`,
+      { body: new Uint8Array(0), headers: { 'content-type': 'application/octet-stream' } }),
     putPack: (id, bytes) => call('PUT', `drive-packs/${id}`, { body: bytes, payloadHash: id,
       headers: { 'content-type': 'application/octet-stream' } }),
+    headSnapshotV2Pack: (packCid) => call('HEAD', `snapshot-v2-packs/${packCid}`),
+    getSnapshotV2PackRange: (packCid, start, end) => call('GET', `snapshot-v2-packs/${packCid}`, { headers: { range: `bytes=${start}-${end}` } }),
+    putSnapshotV2Pack: (packCid, bytes, digestHex) => call('PUT', `snapshot-v2-packs/${packCid}`, { body: bytes, payloadHash: digestHex,
+      headers: { 'content-type': 'application/vnd.ipld.car' } }),
+    headPrivateSnapshotV2Pack: (packCid) => call('HEAD', `snapshot-v2-private-packs/${packCid}`),
+    getPrivateSnapshotV2PackRange: (packCid, start, end) => call('GET', `snapshot-v2-private-packs/${packCid}`, { headers: { range: `bytes=${start}-${end}` } }),
+    putPrivateSnapshotV2Pack: (packCid, bytes, digestHex) => call('PUT', `snapshot-v2-private-packs/${packCid}`, { body: bytes, payloadHash: digestHex,
+      headers: { 'content-type': 'application/vnd.ipld.car' } }),
+    getAyatoriObject: (key) => call('GET', key),
+    headAyatoriObject: (key) => call('HEAD', key),
+    putAyatoriObject: (key, bytes, { contentType = 'application/octet-stream', ifNoneMatch, ifMatch } = {}) => call('PUT', key, {
+      body: bytes,
+      payloadHash: hex(sha256(bytes)),
+      headers: {
+        'content-type': contentType,
+        ...(ifNoneMatch !== undefined ? { 'if-none-match': ifNoneMatch } : {}),
+        ...(ifMatch !== undefined ? { 'if-match': ifMatch } : {}),
+      },
+    }),
   };
 }
 
@@ -231,24 +357,9 @@ const BLOCK_HEADERS = (cid, source) => ({
  * strong ETag ("<cid>"); a date or another tag means the whole block (no Last-Modified is sent).
  */
 export function blockRange(request, cid, length) {
-  const range = request.headers.get('range');
-  if (range === null) return null;
   const ifRange = request.headers.get('if-range');
   if (ifRange !== null && ifRange.trim() !== `"${cid}"`) return null;
-  const m = /^bytes=(\d{0,15})-(\d{0,15})$/.exec(range.trim());
-  if (!m || (m[1] === '' && m[2] === '')) return null;
-  let start, end;
-  if (m[1] === '') {                          // bytes=-N: the last N bytes
-    const n = Number(m[2]);
-    if (n === 0 || length === 0) return { unsatisfiable: true };
-    start = Math.max(0, length - n); end = length - 1;
-  } else {
-    start = Number(m[1]);
-    if (m[2] !== '' && Number(m[2]) < start) return null; // invalid range-spec: ignore the header
-    if (start >= length) return { unsatisfiable: true };
-    end = m[2] === '' ? length - 1 : Math.min(Number(m[2]), length - 1);
-  }
-  return { start, end };
+  return byteRange(request.headers.get('range'), length);
 }
 
 // Yataverse-Read-Source: `store` (B2) or `fallback` (READ_FALLBACK_URL). It lets an operator
@@ -413,6 +524,9 @@ async function writeBlock(request, cid, parsed, env, deps, store) {
   let writerDid = null;
   const x402 = x402For(request, env);
   if (x402?.error) return fail(...x402.error);
+  // Agent identity evaluation (item 876): only when AGENT_IDENTITY_EVAL is on; off, nothing changes.
+  const agent = !x402 && isAgentSiwe(authorization) ? agentIdentityConfig(env) : null;
+  if (agent) return await writeAgentBlock(request, cid, parsed, agent, env, deps, store);
   if (x402) {
     // Paid with x402: no write token or CACAO; the payer is the writer.
   } else if (isCacao(authorization)) {
@@ -473,6 +587,140 @@ async function writeBlock(request, cid, parsed, env, deps, store) {
   if (receipt.error) return fail(...receipt.error);
   logWrite(deps, scheme, 'block', bytes.length);
   return json(201, { cid, bytes: bytes.length, verified: true, receipt: receipt.json, receiptCid: receipt.cid }, writeHeaders([cid], env));
+}
+
+/**
+ * PUT /ipfs/<cid> with `Authorization: AgentSIWE ...` (item 876, evaluation, off by default):
+ * a wallet-signed ID made on the spot, charged to the free quota; when the quota is used up the
+ * answer is the x402 offer (402) so the agent can pay instead. The receipt's requester is the
+ * HMAC from agent-identity.mts.
+ */
+async function writeAgentBlock(request, cid, parsed, agent, env, deps, store) {
+  const nowMs = deps.now().getTime();
+  const v = verifyAgentSiwe(request.headers.get('authorization'), blockResource(cid), agent, nowMs);
+  if (v.error) return fail(...v.error, v.error[0] === 401 ? { 'www-authenticate': 'AgentSIWE' } : {});
+  // Denied under any pepper version, so a deny survives a rotation (runbook §4, §6).
+  if (isDenied(agent, v.did)) return fail(403, 'agent-id-denied');
+  if (parsed.version !== 1) return fail(400, 'put-requires-cidv1-sha2-256');
+  if (request.headers.has(LEASE_HEADER)) return fail(400, 'agent-free-tier-does-not-cover-leases');
+  const limited = await admitWriteRequest(request, env);
+  if (limited) return fail(...limited);
+  const ledger = ledgerFor(env);
+  if (!(await ledger.consumeNonce(v.nonce, nowMs))) return fail(401, 'agent-siwe-nonce-not-valid', { 'www-authenticate': 'AgentSIWE' });
+  const bytes = await readCapped(request, maxBytes(env));
+  if (!bytes) return fail(413, 'too-large');
+  const overBytes = await admitWriteBytes(request, env, bytes.length);
+  if (overBytes) return fail(...overBytes);
+  const bad = checkWritableBlock(cid, bytes);
+  if (bad) return fail(400, bad);
+  const contentDigest = new Uint8Array(parsed.digest);
+  const rid = requestIdOf(request, contentDigest);
+  if (rid.error) return fail(...rid.error);
+  // The quota counts the ID and network under every quota pepper version (current first, which is
+  // the one charged), so neither a rotation nor old and new deploys side by side reset the day.
+  const charge = { ids: requesterHexes(agent, v.did, 'quota'), nets: networkKeys(agent, request.headers.get('cf-connecting-ip')),
+                   bytes: bytes.length, nowMs, limits: agent.limits };
+  const c = await ledger.charge(charge);
+  if (!c.ok) {
+    const x402 = x402Config(env);
+    if (x402 && !x402.error) return paymentRequired(x402, request, bytes.length, c.reason, BLOCK_OFFER);
+    return fail(429, c.reason);
+  }
+  const claim = { kind: KIND.block, subject: cidToBytes(cid), size: bytes.length, contentDigest,
+                  requestId: rid.requestId, requester: v.requester };
+  const ops = receiptOps(env, deps, store);
+  const done = async (res) => { await ledger.refund({ ...charge, day: c.day }); return res; };
+  const begun = await ops.begin(claim);
+  if (begun.error) return done(fail(...begun.error));
+  // The requester index entry goes first, so a stored receipt always has one (an entry whose write
+  // then fails points at no receipt and is removed with the others on erasure).
+  const marker = await store.putRequesterMarker(agent.pepperVersion, hex(v.requester), hex(rid.requestId));
+  if (marker.status !== 200) return done(fail(502, `store-write-failed-${marker.status}`));
+  const err = await storeBlock(cid, bytes, env, store);
+  if (err) return done(fail(...err));
+  const receipt = await ops.finish(begun, claim);
+  if (receipt.error) return fail(...receipt.error);
+  logWrite(deps, 'agent-siwe', 'block', bytes.length);
+  return json(201, { cid, bytes: bytes.length, verified: true, receipt: receipt.json, receiptCid: receipt.cid }, writeHeaders([cid], env));
+}
+
+/** GET /agent-id/nonce and POST /agent-id/requests (erasure / disclosure identification). */
+async function agentIdRoute(request, url, agent, env, deps) {
+  const nowMs = deps.now().getTime();
+  const ledger = ledgerFor(env);
+  if (url.pathname === '/agent-id/nonce') {
+    if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });
+    const limited = await admitWriteRequest(request, env);
+    if (limited) return fail(...limited);
+    const n = await ledger.issueNonce(nowMs, agent.limits);
+    if (n.error) return fail(429, n.error, { 'retry-after': '3600', 'cache-control': 'no-store' });
+    return json(200, n, { 'cache-control': 'no-store' });
+  }
+  if (url.pathname === '/agent-id/metrics') {
+    // Operator view for the abuse criteria (aggregates only). Off unless AGENT_ID_METRICS_TOKEN_SHA256 is set.
+    if (!env.AGENT_ID_METRICS_TOKEN_SHA256) return fail(404, 'not-found');
+    if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });
+    if (!tokenAllowed(request.headers.get('authorization'), env.AGENT_ID_METRICS_TOKEN_SHA256))
+      return fail(401, 'unauthorized', { 'www-authenticate': 'Bearer' });
+    return json(200, await ledger.metrics(nowMs, agent.limits), { 'cache-control': 'no-store' });
+  }
+  if (url.pathname === '/agent-id/requests') {
+    if (request.method !== 'POST') return fail(405, 'method-not-allowed', { allow: 'POST' });
+    const action = url.searchParams.get('action');
+    const resource = action === 'erase' ? ERASE_RESOURCE : action === 'disclose' ? DISCLOSE_RESOURCE : null;
+    if (!resource) return fail(400, 'action-must-be-erase-or-disclose');
+    const v = verifyAgentSiwe(request.headers.get('authorization'), resource, agent, nowMs);
+    if (v.error) return fail(...v.error);
+    if (!(await ledger.consumeNonce(v.nonce, nowMs))) return fail(401, 'agent-siwe-nonce-not-valid');
+    const requesters = requesterHmacs(agent, v.did).map(({ pepperVersion, requester }) => ({ pepperVersion, requester: hex(requester) }));
+    if (action === 'disclose') return json(202, { action, requesters }, { 'cache-control': 'no-store' });
+    // Step 1 of 2: accepted, never "deleted". The operator lists receipts/by-requester/<version>/<requester>/
+    // (a hint only), verifies each receipt version's signed requester (scripts/agent-id-erasure-plan.mts),
+    // deletes the confirmed versions and the entries, and completes the request (runbook §5). The day's free-quota
+    // counter is kept (Legal msg_7f3fddbbb537).
+    const { requestId, acceptedAt } = await ledger.openErasure(requesters, nowMs);
+    const statusUrl = `${agent.uri}/agent-id/requests/${requestId}`;
+    return json(202, { action, requestId, state: 'accepted', acceptedAt, statusUrl, notice: erasureAcceptance(requestId, statusUrl) },
+                { 'cache-control': 'no-store' });
+  }
+  return (await erasureServiceRoute(request, url, env, deps)) ?? fail(404, 'not-found');
+}
+
+/**
+ * The status of an accepted erasure request and the operator's pending list and completion.
+ * Served while intake is on, and also after it is stopped (erasureServiceOpen), with the same
+ * authorization, so a stop never strands a request already accepted. -> Response or null.
+ */
+async function erasureServiceRoute(request, url, env, deps) {
+  const nowMs = deps.now().getTime();
+  const ledger = ledgerFor(env);
+  // Step 2 of 2: the status by request ID (the ID is 128 random bits and the answer holds no requester).
+  const statusMatch = /^\/agent-id\/requests\/([0-9a-f]{32})$/.exec(url.pathname);
+  if (statusMatch) {
+    if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });
+    const st = await ledger.erasureStatus(statusMatch[1], nowMs);
+    if (!st) return fail(404, 'unknown-request', { 'cache-control': 'no-store' });
+    return json(200, { ...st, message: erasureStatusText(st) }, { 'cache-control': 'no-store' });
+  }
+  // Operator: pending requests and completion (AGENT_ID_OPERATOR_TOKEN_SHA256).
+  if (url.pathname === '/agent-id/erasures' || url.pathname.startsWith('/agent-id/erasures/')) {
+    if (!operatorAllowed(request.headers.get('authorization'), env.AGENT_ID_OPERATOR_TOKEN_SHA256))
+      return fail(401, 'unauthorized', { 'www-authenticate': 'Bearer' });
+    if (url.pathname === '/agent-id/erasures') {
+      if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });
+      return json(200, { pending: await ledger.pendingErasures(nowMs) }, { 'cache-control': 'no-store' });
+    }
+    const done = /^\/agent-id\/erasures\/([0-9a-f]{32})\/complete$/.exec(url.pathname);
+    if (!done) return fail(404, 'not-found');
+    if (request.method !== 'POST') return fail(405, 'method-not-allowed', { allow: 'POST' });
+    let body = {};
+    try { const t = await request.text(); body = t ? JSON.parse(t) : {}; } catch { return fail(400, 'bad-json'); }
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) return fail(400, 'bad-json');
+    const r = await ledger.completeErasure(done[1], { nowMs, kept: body.kept ?? null });
+    if (r.error) return fail(...r.error);
+    return json(200, { ...r, message: erasureStatusText(r) }, { 'cache-control': 'no-store' });
+  }
+  return null;
 }
 
 export const LEASE_HEADER = 'yataverse-lease';
@@ -803,6 +1051,17 @@ function ipfsCors(request, env, methods) {
   return h;
 }
 
+// did:web:yataverse.com is read by Aozora's PDS probe from its WebView (codex:aozora-pds-yataverse).
+// DID_DOC_READ_ORIGINS (comma-separated, same form as IPFS_READ_ORIGINS) may read the document;
+// it is public and carries no credentials. Empty by default.
+export function didDocCors(request, env) {
+  const origin = request.headers.get('origin');
+  const allowed = String(env.DID_DOC_READ_ORIGINS ?? '').split(',').map((s) => s.trim()).filter((o) => READ_ORIGIN.test(o));
+  if (!origin || !allowed.includes(origin)) return { vary: 'Origin' };
+  return { vary: 'Origin', 'access-control-allow-origin': origin, 'access-control-allow-methods': 'GET, HEAD',
+    'access-control-allow-headers': 'accept', 'access-control-max-age': '600' };
+}
+
 const originRefused = (request, env) => {
   const origin = request.headers.get('origin');
   return origin !== null && !ipfsAllowedOrigins(env).includes(origin);
@@ -851,6 +1110,8 @@ export async function handle(request, env, deps = {}) {
       readDenyActive(env) ? (cid) => readDenied(cid, env) : null); }
     catch (e) { return withHeaders(storeFailure(e), runHeaders(env)); }
   }
+  const site = websiteHost(url, env.FOUNDRY_WEBSITE_HOSTS);
+  if (site !== undefined) return serveWebsite(request, url, env, deps.fetchImpl ?? fetch, site);
   if (url.pathname === '/ipfs' || url.pathname.startsWith('/ipfs/')) {
     const methods = (url.pathname === '/ipfs' || url.pathname === '/ipfs/') ? 'POST' : 'GET, HEAD';
     if (request.method === 'OPTIONS') return ipfsPreflight(request, env, methods);
@@ -864,17 +1125,35 @@ export async function handle(request, env, deps = {}) {
 async function handleCore(request, env, deps = {}) {
   // Call the global fetch unbound: Workers throws "Illegal invocation" when fetch runs
   // with another object as `this` (as `deps.fetchImpl(...)` would).
-  deps = { fetchImpl: (input, init) => fetch(input, init), now: () => new Date(), ...deps };
-  const url = new URL(request.url);
+  deps = { fetchImpl: DEFAULT_FETCH_IMPL, now: () => new Date(), ...deps };
+  const url = subscriptionUrl(new URL(request.url));
+  if (url.origin === FOUNDRY_OAUTH_ORIGIN
+      && (url.pathname === FOUNDRY_OAUTH_TOKEN_PATH || url.pathname === FOUNDRY_OAUTH_REVOCATION_PATH)) {
+    return forwardFoundryOAuthToken(request, url.pathname, readCapped, deps.fetchImpl);
+  }
+  if (url.origin === FOUNDRY_OAUTH_ORIGIN && url.pathname === FOUNDRY_OAUTH_AUTHORIZE_PATH) {
+    return redirectFoundryOAuthAuthorization(request, url);
+  }
   // Two handlers share /api/v2/ontologies. Anonymous non-browser reads of the catalog or of a
   // public device-app ontology fall through to handleOntology (foundry-ontology.mts); the rest
   // is the OAuth-protected API (foundry-v2.mts). See docs/foundry-ontology-v2.md#routing.
-  if ((url.pathname === FOUNDRY_ONTOLOGIES || url.pathname.startsWith(FOUNDRY_ONTOLOGIES + '/'))
-      && !isPublicFoundryRequest(request, url)) {
-    return handleFoundryOntologies(request, url, env, readCapped, (cid) => {
+  if (((url.pathname === FOUNDRY_ONTOLOGIES || url.pathname.startsWith(FOUNDRY_ONTOLOGIES + '/'))
+      && !isPublicFoundryRequest(request, url))
+      || STREAMING_QUERY_ROUTE.test(url.pathname) || functionsQueryRoute(url.pathname) || functionExecutionRoute(url.pathname)
+      || functionValueTypeRoute(url.pathname) || agentDefinitionVersionRoute(url.pathname) || agentSessionRoute(url.pathname)
+      || aipStudioRoute(url.pathname, request.method) || isLmsPath(url.pathname) || languageModelRoute(url.pathname)
+      || adminUsersGroupsRoute(url.pathname) || adminMarkingRoute(url.pathname) || adminOrganizationRoute(url.pathname) || adminEnrollmentAuthRoute(url.pathname) || conjureLinksRoute(url.pathname) || sdkLookup(url.pathname) || developerRoute(url.pathname)
+      || url.pathname.startsWith(FOUNDRY_MEDIA_SETS + '/')
+      || url.pathname.startsWith(FOUNDRY_SUBSCRIPTIONS + '/')
+      || url.pathname === FOUNDRY_DATASETS || url.pathname.startsWith(FOUNDRY_DATASETS + '/')
+      || url.pathname === FOUNDRY_SQL_QUERIES || url.pathname.startsWith(FOUNDRY_SQL_QUERIES + '/')) {
+    return handleFoundryOntologies(request, url, env, readCapped, async (cid, reader, branch, scenario) => {
       const store = b2(env, deps);
+      const privateSnapshot = await readPrivateOntologySnapshot(env, cid, reader, () => store, readCapped, FOUNDRY_SNAPSHOT_LIMITS, branch, scenario);
+      if (privateSnapshot) return privateSnapshot;
       return loadSnapshotFromStore(cid, {
         hasStore: Boolean(store),
+        storeScope: snapshotStoreScope(env, deps.fetchImpl),
         readPublicBlock: (blockCid) => readPublicBlock(blockCid, env, deps, store),
         readDenied: (blockCid) => readDenied(blockCid, env),
         readDenyInvalid: Boolean(readDenyList(env).invalid),
@@ -888,12 +1167,29 @@ async function handleCore(request, env, deps = {}) {
       } catch (failure) {
         return storeFailure(failure);
       }
-    }, deps.fetchImpl);
+    }, deps.fetchImpl, () => b2(env, deps), deps.now, deps.stagedActions, deps.hostedQueries, deps.functionExecutions, deps.executionContext, deps.hostedAgents);
+  }
+  if (url.pathname.startsWith('/agent-id/')) {
+    const agent = agentIdentityConfig(env);
+    if (agent) return await agentIdRoute(request, url, agent, env, deps);
+    // Intake and writes stopped: requests already accepted stay answerable and can be completed.
+    if (erasureServiceOpen(env)) {
+      const r = await erasureServiceRoute(request, url, env, deps);
+      if (r) return r;
+    }
   }
   if (url.pathname === '/auth/nonce') {
     if (request.method !== 'GET') return fail(405, 'method-not-allowed', { allow: 'GET' });
     const n = issueNonce(env, deps);
     return n.error ? fail(...n.error) : json(200, n, { 'cache-control': 'no-store' });
+  }
+  const agentDoc = AGENT_DOCS[url.pathname];
+  if (agentDoc !== undefined) {
+    if (request.method !== 'GET' && request.method !== 'HEAD') return fail(405, 'method-not-allowed', { allow: 'GET, HEAD' });
+    const body = Buffer.from(agentDoc, 'utf8');
+    return new Response(request.method === 'HEAD' ? null : body, { status: 200, headers: {
+      'content-type': 'text/plain; charset=utf-8', 'content-length': String(body.length),
+      'cache-control': AGENT_DOCS_CACHE_CONTROL, 'x-content-type-options': 'nosniff' } });
   }
   if (url.pathname === '/health') {
     if (request.method !== 'GET' && request.method !== 'HEAD') return fail(405, 'method-not-allowed', { allow: 'GET, HEAD' });
@@ -926,7 +1222,8 @@ async function handleCore(request, env, deps = {}) {
   }
   if (url.pathname.startsWith('/.well-known/')) {
     if (request.method !== 'GET' && request.method !== 'HEAD') return fail(405, 'method-not-allowed', { allow: 'GET, HEAD' });
-    return wellKnown(url.pathname, env, writeLimits(env), json) ?? fail(404, 'not-found');
+    const doc = wellKnown(url.pathname, env, writeLimits(env), json) ?? fail(404, 'not-found');
+    return url.pathname === '/.well-known/did.json' ? withHeaders(doc, didDocCors(request, env)) : doc;
   }
   const e2eePack = E2EE_PACK_PATH.exec(url.pathname);
   const e2eeHead = E2EE_HEAD_PATH.exec(url.pathname);
@@ -951,12 +1248,47 @@ async function handleCore(request, env, deps = {}) {
     }
     catch (e) { return storeFailure(e); }
   }
+  // kiken-saito-latest/v1 (AWAI-4497): the B2 pointer to the newest kiken-saito-delta/v1.
+  if (isKikenSaitoLatestRoute(url.pathname)) {
+    try {
+      const store = b2(env, deps);
+      return await handleKikenSaitoLatest(request, env, deps, store, {
+        readCapped,
+        admitWriteRequest,
+        writeAuthFailure,
+        readStoredBlock: (cid) => readPublicBlock(cid, env, deps, store),
+      });
+    } catch (e) { return storeFailure(e); }
+  }
+  if (isSnapshotV2Route(url.pathname)) {
+    try {
+      const store = b2(env, deps);
+      return await handleSnapshotV2(request, url, env, deps, store, {
+        readCapped,
+        admitWriteRequest,
+        admitWriteBytes,
+        receipts: store && receiptOps(env, deps, store),
+        requestIdOf,
+        tokenAllowed,
+        writeAuthFailure,
+        x402For,
+        x402Offer,
+        x402Charge,
+        paidHeaders,
+        withHeaders,
+        storeFailure,
+        logWrite,
+      });
+    } catch (e) { return storeFailure(e); }
+  }
   if (isOntologyRoute(url.pathname)) {
     try {
       const store = b2(env, deps);
       return await handleOntology(request, url, {
         readCapped,
         hasStore: Boolean(store),
+        storeScope: snapshotStoreScope(env, deps.fetchImpl),
+        foundryBrowserOrigin: typeof env.FOUNDRY_BROWSER_ORIGIN === 'string' ? env.FOUNDRY_BROWSER_ORIGIN : undefined,
         readPublicBlock: (cid) => readPublicBlock(cid, env, deps, store),
         readDenied: (cid) => readDenied(cid, env),
         readDenyInvalid: Boolean(readDenyList(env).invalid),
@@ -1014,4 +1346,20 @@ export async function handleLogged(request, env, deps = {}) {
   }
 }
 
-export default { fetch: (request, env) => handleLogged(request, env) };
+export function createWorker({ stagedActions, streamingFunctions = [], functions = [], agents = [] }: {
+  stagedActions?: readonly WorkerStagedAction[];
+  streamingFunctions?: readonly AsyncQuery[];
+  functions?: readonly QueryFunction[];
+  agents?: readonly HostedAgent[];
+} = {}) {
+  const hostedQueries = registerHostedQueries([...functions, ...streamingFunctions]);
+  const functionExecutions = createFunctionExecutions();
+  const hostedAgents = registerHostedAgents(agents);
+  return {
+    scheduled: async (_event, env) => { await sweepMediaUploads(env); },
+    fetch: (request, env, executionContext?: { waitUntil(task: Promise<void>): void }) =>
+      handleLogged(request, env, { stagedActions, hostedQueries, functionExecutions, executionContext, hostedAgents }),
+  };
+}
+
+export default createWorker();

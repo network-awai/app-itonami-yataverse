@@ -1,0 +1,80 @@
+{
+  "runtime": "workerd via miniflare 4.20260730.0 (local), compatibility date 2026-08-06",
+  "concurrency": [
+    {
+      "concurrent": 50,
+      "cap": 50,
+      "admitted": 50,
+      "rowsWritten": 150,
+      "rowsRead": 245,
+      "wallMs": 48
+    },
+    {
+      "concurrent": 200,
+      "cap": 50,
+      "admitted": 50,
+      "rowsWritten": 150,
+      "rowsRead": 695,
+      "wallMs": 95
+    },
+    {
+      "concurrent": 1000,
+      "cap": 50,
+      "admitted": 50,
+      "rowsWritten": 150,
+      "rowsRead": 3095,
+      "wallMs": 513
+    }
+  ],
+  "fullPath": {
+    "writes": 100,
+    "accepted": 100,
+    "statuses": [
+      201
+    ],
+    "rowsPerNonce": 2,
+    "rowsPerAcceptedWrite": 6,
+    "rowsReadPerAcceptedWrite": 7.09,
+    "refused": 20,
+    "refusedStatuses": [
+      429
+    ],
+    "rowsPerRefusedWrite": 3,
+    "b2": {
+      "put": 301,
+      "get": 200,
+      "head": 100
+    },
+    "b2Objects": 301,
+    "requesterIndexEntries": 100,
+    "metricsToday": {
+      "day": "2026-12-07",
+      "writes": 100,
+      "bytes": 409600,
+      "lateCharges": 0,
+      "lateRefunds": 0,
+      "networks": 25,
+      "capReached": false,
+      "nonces": 121,
+      "topBytes": 163840,
+      "topWrites": 40,
+      "topShareOfCap": 0.004,
+      "topShareOfUsed": 0.4
+    }
+  },
+  "expiry": {
+    "unusedNonces": 5000,
+    "nonceSpacingMs": 10000,
+    "sweeps": 835,
+    "noncesDeleted": 5000,
+    "rowsReadPerSweepMax": 18,
+    "rowsReadPerSweepFixed": 12,
+    "rowsWrittenPerNonceDeleted": 1,
+    "dayClose": {
+      "freeWrites": 10000,
+      "counterRows": 20002,
+      "rowsRead": 58994,
+      "rowsWritten": 19749
+    }
+  }
+}

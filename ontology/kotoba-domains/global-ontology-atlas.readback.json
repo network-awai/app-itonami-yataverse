@@ -1,0 +1,170 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-17T14:52:24.920Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.global-ontology-atlas",
+  "basisCid": "bafyreiho5vavros5kfrokfdtai4tjyshroerk37dpopi4of5vtjcuwp6kq",
+  "receiptCid": "bafyreib3c7vccplt4let7oylpbs35ryqvuwpxisojxhg7a4thwuzgwbl3i",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "9403c02be5a5e0f3aa8f8e597d615a60ebfbb281",
+    "path": "ontology/domains/global-ontology-atlas.kotoba",
+    "sha256": "886d556d0fcaaf2497f3a575bfef70b14242bdd829c887d6c40d3f87e251288d"
+  },
+  "classes": [
+    {
+      "objectType": "OntologyNode",
+      "columns": 1,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "CrossOntologyLink",
+      "columns": 1,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "LinkageDimension",
+      "columns": 1,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "YataverseLiveGraph",
+      "columns": 1,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "FleetRepositoryEntry",
+      "columns": 1,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "5a2f7e77b767553c0542feb3f67eb896152eed02f05a056db2f4f2327e8e67a0",
+      "sqlSha256": "5a2f7e77b767553c0542feb3f67eb896152eed02f05a056db2f4f2327e8e67a0",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 5,
+      "sqlCount": 5,
+      "moduleSha256": "3e3f20f0e60afa70c51da67d72566c9585a90d19e6174cb54e3c230c8426753b",
+      "sqlSha256": "3e3f20f0e60afa70c51da67d72566c9585a90d19e6174cb54e3c230c8426753b",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 5,
+      "sqlCount": 5,
+      "moduleSha256": "539976bc35dc2311d66e12b6d197238902653b302a1e32b03c5aec40c37a7ded",
+      "sqlSha256": "539976bc35dc2311d66e12b6d197238902653b302a1e32b03c5aec40c37a7ded",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 4,
+      "sqlCount": 4,
+      "moduleSha256": "e735a2b3d10813c084534b0ac2ff71ec918619a3ac0f2c4ab2629e51100cd8e3",
+      "sqlSha256": "e735a2b3d10813c084534b0ac2ff71ec918619a3ac0f2c4ab2629e51100cd8e3",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 5,
+      "expectedRows": 5,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "CrossOntologyLink",
+          "instances": 0
+        },
+        {
+          "apiName": "FleetRepositoryEntry",
+          "instances": 0
+        },
+        {
+          "apiName": "LinkageDimension",
+          "instances": 0
+        },
+        {
+          "apiName": "OntologyNode",
+          "instances": 0
+        },
+        {
+          "apiName": "YataverseLiveGraph",
+          "instances": 0
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 4,
+      "expectedRows": 4,
+      "match": true,
+      "sample": [
+        {
+          "relationId": ":atlas-rt/fleet-repo-belongs-to-wave-node",
+          "fromClass": ":atlas-rt/OntologyNode",
+          "toClass": ":atlas-rt/FleetRepositoryEntry",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":atlas-rt/ontology-node-incoming-link",
+          "fromClass": ":atlas-rt/OntologyNode",
+          "toClass": ":atlas-rt/CrossOntologyLink",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":atlas-rt/ontology-node-outgoing-link",
+          "fromClass": ":atlas-rt/OntologyNode",
+          "toClass": ":atlas-rt/CrossOntologyLink",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":atlas-rt/yataverse-graph-anchors-data-plane",
+          "fromClass": ":atlas-rt/OntologyNode",
+          "toClass": ":atlas-rt/YataverseLiveGraph",
+          "foreignKeyColumn": null
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true
+  }
+}

@@ -15,7 +15,7 @@ already-authorized owner session and one fresh approval per GET are needed
 for read-only inspection of a snapshot from another app. Product sharing
 and key transfer are separate from this test interface.
 
-See [Drive #12](https://github.com/network-awai/app-drive/pull/12) and
+See [Drive #12](https://github.com/network-awai/app-hozon/pull/12) and
 [AWAI-3399](https://linear.app/kotobalabs/issue/AWAI-3399).
 
 The WNFS codec artifacts use the Drive and AwaiFS revisions in `codecBuild`.

@@ -5,8 +5,11 @@ import { shipmentRows } from '../../examples/android-os/shipment-data.mts';
 import { androidApps, integrationQaEvidence, integrationQaItems, terms } from '../../examples/android-module-control/integration-qa.mts';
 import { products } from '../../examples/android-module-control/products.mts';
 import type { OntologyModel } from '../../src/osdk/model.mts';
-import { fullMetadata, ontologyV2, wireObject } from '../../src/osdk/object-wire.mts';
-import { evaluateObjectSet, findLink, page, traverse } from '../../src/osdk/query.mts';
+import { metadataOptions, ontologyFullMetadata } from '../../src/osdk/ontology-metadata.mts';
+import { fullMetadata, objectNotFoundParameters, objectTypeV2, ontologyV2, wireObject } from '../../src/osdk/object-wire.mts';
+import { findLink, order, page, traverse } from '../../src/osdk/query.mts';
+import { objectListingQuery, selection } from '../../src/osdk/object-set-reads.mts';
+import { projectSnapshotRows } from '../../src/osdk/object-set-snapshot.mts';
 import { OntologyStore, StoreError, type Row } from '../../src/osdk/store.mts';
 
 const catalog = {
@@ -32,76 +35,77 @@ const catalogs = [
   return { model, store };
 });
 
+export function androidOntologyCatalogs(): readonly { model: OntologyModel; store: OntologyStore }[] {
+  return catalogs;
+}
+
+export function androidOntologyByIdentifier(selector: string) {
+  return catalogs.find(({ model }) => selector === model.apiName || selector === model.rid);
+}
+
 export function androidOntologyPath(pathname: string) {
   const [, , , , selector, ...parts] = pathname.split('/');
-  const catalog = catalogs.find(({ model }) => selector === model.apiName || selector === model.rid);
+  const catalog = androidOntologyByIdentifier(selector);
   return catalog ? { catalog, parts } : undefined;
 }
 
-function supportedObjectSet(set: any, depth = 0): boolean {
-  if (depth > 4 || !set) return false;
-  switch (set.type) {
-    case 'base': return typeof set.objectType === 'string';
-    case 'static': return Array.isArray(set.objects) && set.objects.length <= 40
-      && set.objects.every(rid => typeof rid === 'string');
-    case 'filter': return set.where?.type === 'eq' && typeof set.where.field === 'string'
-      && typeof set.where.value === 'string' && supportedObjectSet(set.objectSet, depth + 1);
-    case 'searchAround': return typeof set.link === 'string' && supportedObjectSet(set.objectSet, depth + 1);
-    default: return false;
+export function androidListingQuery(url: URL, parts: string[]) {
+  const paginated = parts[0] === 'objects' && (parts.length === 2 || (parts.length === 5 && parts[3] === 'links'));
+  if (!paginated) return undefined;
+  const allowed = ['pageSize', 'pageToken', 'snapshot', 'orderBy', 'excludeRid', 'sdkPackageRid', 'sdkVersion'];
+  const valid = [...url.searchParams.keys()].every(name => name === 'select'
+    || (allowed.includes(name) && url.searchParams.getAll(name).length === 1));
+  const excludeRid = url.searchParams.get('excludeRid');
+  if (!valid || (excludeRid !== null && excludeRid !== 'true' && excludeRid !== 'false')) {
+    throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
   }
+  return objectListingQuery(url);
 }
 
 export async function readAndroidOntology(
-  request: Request,
   url: URL,
   { catalog: { model, store }, parts }: NonNullable<ReturnType<typeof androidOntologyPath>>,
-  readBody: (request: Request, limit: number) => Promise<Uint8Array | null>,
+  listing = androidListingQuery(url, parts), materialize = false, valueTypes?: Record<string, unknown>,
 ): Promise<object> {
   const [collection, typeName, key, links, linkName, linkedKey] = parts;
-  const paginated = collection === 'objects' && (parts.length === 2 || parts.length === 5);
   const metadataPreview = collection === 'objectTypes' && key === 'fullMetadata' && url.search === '?preview=true';
-  const pageOptions = paginated && [...url.searchParams.keys()].every(name =>
-    ['pageSize', 'pageToken'].includes(name) && url.searchParams.getAll(name).length === 1);
-  if (url.search && !metadataPreview && !pageOptions) {
+  const fullOntology = collection === 'fullMetadata' && parts.length === 1;
+  const listTypes = collection === 'objectTypes' && parts.length === 1;
+  const metadataOptionsAllowed = fullOntology && [...url.searchParams.keys()].every(name =>
+    ['preview', 'includeActionTypeFullMetadata', 'includeDatasources'].includes(name));
+  const typePagination = listTypes && [...url.searchParams.keys()].every(name =>
+    ['pageSize', 'pageToken', 'preview'].includes(name) && url.searchParams.getAll(name).length === 1);
+  if (url.search && !metadataPreview && !listing && !metadataOptionsAllowed && !typePagination) {
     throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedQueryParameter');
   }
-  const list = (type: string, rows: Row[], options: { pageSize?: unknown; pageToken?: unknown } = {}) => ({
-    ...page(rows.map(row => wireObject(model, type, row, undefined, false)),
-      options.pageSize ?? url.searchParams.get('pageSize'), options.pageToken ?? url.searchParams.get('pageToken'),
-      [url.pathname, type, options.pageSize ?? url.searchParams.get('pageSize')]),
-    totalCount: String(rows.length),
-  });
-  if (!parts.length) return ontologyV2(model);
-  if (collection === 'fullMetadata' && parts.length === 1) {
-    return {
-      ontology: ontologyV2(model),
-      objectTypes: Object.fromEntries(Object.values(model.objectTypes).map(type => [type.apiName, fullMetadata(model, type)])),
-      actionTypes: {}, queryTypes: {}, interfaceTypes: {}, sharedPropertyTypes: {}, valueTypes: {},
-    };
+  function list(type: string, rows: Row[]) {
+    const body = listing!;
+    const { pageSize, pageToken, orderBy, excludeRid } = body;
+    const fields = selection(model, [type], body);
+    const ordered = orderBy ? order(rows.map(row => ({ type, row })), model, orderBy).map(hit => hit.row) : rows;
+    const context = [url.pathname, type, pageSize ?? null];
+    if (orderBy || fields || excludeRid) context.push(JSON.stringify([orderBy, fields, excludeRid]));
+    const result = materialize ? { data: ordered } : page(ordered, pageSize, pageToken, context);
+    return { ...result, totalCount: String(ordered.length),
+      data: projectSnapshotRows(result.data, row => wireObject(model, type, row, fields, excludeRid), materialize) };
   }
+  if (!parts.length) return ontologyV2(model, model);
+  if (fullOntology) return ontologyFullMetadata(ontologyV2(model, model), model, [], metadataOptions(url), { valueTypes });
+  if (listTypes) {
+    const size = url.searchParams.get('pageSize');
+    return page(Object.values(model.objectTypes).map(type => objectTypeV2(model, type)),
+      size, url.searchParams.get('pageToken'), [url.pathname, size]);
+  }
+  if (collection === 'objectTypes' && typeName && parts.length === 2) return objectTypeV2(model, store.type(typeName));
   if (collection === 'objectTypes' && typeName && key === 'fullMetadata' && parts.length === 3) {
     return fullMetadata(model, store.type(typeName));
-  }
-  if (collection === 'objectSets' && typeName === 'loadObjects' && parts.length === 2) {
-    const bytes = await readBody(request, 8192);
-    if (!bytes) throw new StoreError(413, 'REQUEST_ENTITY_TOO_LARGE', 'RequestBodyTooLarge');
-    const body = JSON.parse(new TextDecoder().decode(bytes));
-    if (url.search || !supportedObjectSet(body?.objectSet) || body.orderBy
-        || body.select?.length || body.selectV2?.length) {
-      throw new StoreError(400, 'INVALID_ARGUMENT', 'UnsupportedObjectSet');
-    }
-    const { hits } = evaluateObjectSet(body.objectSet, { store, temporary: new Map() });
-    return {
-      ...page(hits.map(hit => wireObject(model, hit.type, hit.row, undefined, body.excludeRid === true)),
-        body.pageSize, body.pageToken, [url.pathname, body.objectSet, body.pageSize]),
-      totalCount: String(hits.length),
-    };
   }
   if (collection === 'objects' && typeName && parts.length <= 6) {
     const type = store.type(typeName);
     if (key === undefined) return list(typeName, store.all(typeName));
-    const row = store.get(typeName, store.primaryKey(typeName, decodeURIComponent(key)));
-    if (!row) throw new StoreError(404, 'NOT_FOUND', 'ObjectNotFound');
+    const primaryKey = store.primaryKey(typeName, decodeURIComponent(key));
+    const row = store.get(typeName, primaryKey);
+    if (!row) throw new StoreError(404, 'NOT_FOUND', 'ObjectNotFound', objectNotFoundParameters(type, primaryKey));
     if (links === undefined) return wireObject(model, type.apiName, row, undefined, false);
     if (links === 'links' && linkName) {
       const link = findLink(model, typeName, linkName);

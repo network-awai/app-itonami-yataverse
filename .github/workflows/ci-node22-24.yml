@@ -30,3 +30,17 @@ jobs:
           if [ -f "$RUNNER_TEMP/yataverse-time.txt" ]; then
             cat "$RUNNER_TEMP/yataverse-time.txt" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
+
+  # item 876: the agent identity ledger Durable Object in local workerd (miniflare). Installed on its
+  # own so the package does not depend on miniflare.
+  workerd-ledger:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.20.0'
+      - uses: pnpm/action-setup@v4.4.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir scripts/agent-id-bench install --ignore-workspace --frozen-lockfile
+      - run: node --test scripts/agent-id-bench/workerd.test.mts

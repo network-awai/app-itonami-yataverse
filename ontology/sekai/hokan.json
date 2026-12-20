@@ -1,0 +1,22 @@
+{
+  "schema": "yataverse.sekai.hokan/v1",
+  "at": "2026-12-17T12:34:39.164Z",
+  "shard": {
+    "cid": "bafkreieo6yacyqadcsua5pmjj3i6iwj6a6dsexkf7q4bd2byryoe2r35re",
+    "rows": 9,
+    "bytes": 4091,
+    "sha256": "8ef6002c400314a80ebd894ed1e4593e0787225d45fc3811e8388e1c4d477d89"
+  },
+  "prev": null,
+  "guards": {
+    "httpsOnly": true,
+    "ssrfGuard": true,
+    "robotsTxtRespected": true,
+    "redirectsFollowed": false,
+    "byteCap": 4194304,
+    "bodiesHeld": 0,
+    "piiExcluded": true,
+    "r2Used": false,
+    "storageBackend": "backblaze-b2"
+  }
+}

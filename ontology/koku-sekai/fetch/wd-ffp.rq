@@ -1,0 +1,7 @@
+SELECT ?p ?pLabel ?jaLabel ?op ?opLabel ?inc ?web WHERE {
+  ?p wdt:P31/wdt:P279* wd:Q1062332 .
+  OPTIONAL { { ?p wdt:P137 ?op } UNION { ?p wdt:P127 ?op } UNION { ?p wdt:P749 ?op } UNION { ?p wdt:P176 ?op } } 
+  OPTIONAL { ?p wdt:P571 ?inc } OPTIONAL { ?p wdt:P856 ?web }
+  OPTIONAL { ?p rdfs:label ?jaLabel FILTER(lang(?jaLabel)="ja") }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+}

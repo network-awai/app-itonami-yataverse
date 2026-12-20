@@ -926,6 +926,7 @@ export function renderOntologyHtml(snapshot, {
     <div class="yv-meta">basisCid: <code>${escapeXml(snapshot.basisCid)}</code> · schema: <code>${escapeXml(snapshot.schema)}</code> · read-only${isSeededDefault ? ' · seeded kotoba.ontology demo' : ' · verified IPLD block closure'}</div>
     <nav aria-label="Viewer navigation">
       <a href="/">Home</a>
+      <a href="/ontology/workbench">OSDK Workbench</a>
       <a href="${escapeXml(graphUrl)}">Graph JSON</a>
       <a href="${escapeXml(graphCborUrl)}">Graph DAG-CBOR</a>
       <a href="${escapeXml(apiBase)}/schema">Semantic Schema</a>
@@ -1066,6 +1067,7 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Yataverse — Verified Bytes Plane &amp; IPLD Ontology Viewer</title>
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="Guidance for AI agents">
   <style>
     :root { --yv-bg: #f8fafc; --yv-surface: #ffffff; --yv-border: #cbd5e1; --yv-ink: #0f172a; --yv-muted: #475569; --yv-accent: #1d4ed8; }
     * { box-sizing: border-box; }
@@ -1093,6 +1095,7 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
     <p class="lead">Verified content-addressed IPLD bytes plane (CIDv1 / DAG-CBOR / CARv1-v2 / signed storage receipts) and read-only Ontology SQL/SPARQL Viewer.</p>
     <div class="yv-actions">
       <a class="yv-btn" href="/ontology/viewer" data-operation="ontology.view">Open Interactive Ontology Viewer</a>
+      <a class="yv-btn yv-btn-secondary" href="/ontology/workbench">OSDK React Workbench</a>
       <a class="yv-btn yv-btn-secondary" href="/ontology/graph" data-operation="ontology.graph">Canonical Graph JSON</a>
       <a class="yv-btn yv-btn-secondary" href="/ontology/v1/schema">Semantic UI Schema</a>
       <a class="yv-btn yv-btn-secondary" href="/health">Health</a>
@@ -1116,6 +1119,7 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
         <thead><tr><th>Route</th><th>Description</th></tr></thead>
         <tbody>
           <tr><td><code>GET /ontology</code>, <code>GET /ontology/viewer[?cid=...]</code></td><td>Interactive Ontology Viewer HTML (SVG graph, Node Inspector, SQL/SPARQL consoles, Join coverage)</td></tr>
+          <tr><td><code>GET /ontology/workbench</code></td><td>Unified Palantir OSDK + <code>@osdk/react</code> + Yataverse Ontology SQL Workbench</td></tr>
           <tr><td><code>GET /ontology/graph[?cid=...&amp;format=json|dag-cbor]</code></td><td>Canonical layered graph model (JSON or canonical DAG-CBOR with CIDv1 ETag)</td></tr>
           <tr><td><code>POST /ontology/sql</code></td><td>Bounded, read-only, basis-pinned SQL SELECT engine (<code>ontology.query_sql</code>)</td></tr>
           <tr><td><code>POST /ontology/sparql</code></td><td>Bounded, read-only, basis-pinned SPARQL &amp; EDN algebra engine (<code>ontology.query_sparql</code>)</td></tr>

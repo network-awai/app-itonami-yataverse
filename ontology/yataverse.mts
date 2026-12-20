@@ -1,7 +1,9 @@
 import type { ActionTypeV2 } from '@osdk/foundry.ontologies';
+import { propertyTypeRid } from '../src/osdk/object-wire.mts';
 
 export const ontologySnapshot = {
   apiName: 'OntologySnapshot',
+  rid: 'ri.ontology.main.object-type.757da0ad-a7b6-4795-99fb-b8f61d5663a9',
   displayName: 'Ontology Snapshot',
   pluralDisplayName: 'Ontology Snapshots',
   description: 'Metadata from an explicitly published and CID-verified Yataverse snapshot.',
@@ -16,6 +18,7 @@ export const ontologySnapshot = {
 export const parentSnapshotLink = {
   apiName: 'parentSnapshot',
   displayName: 'Parent Snapshot',
+  forward: false,
   objectTypeApiName: ontologySnapshot.apiName,
   linkTypeRid: 'ri.ontology.main.link-type.5e98e0d7-17ae-4f28-90ed-d37c9bfc0d1e',
   cardinality: 'ONE',
@@ -31,14 +34,14 @@ export function snapshotTypeMetadata() {
     description: definition.description,
     primaryKey: definition.primaryKeyPropertyApiName,
     titleProperty: definition.titlePropertyApiName,
-    rid: 'ri.ontology.main.object-type.757da0ad-a7b6-4795-99fb-b8f61d5663a9',
+    rid: definition.rid,
     status: 'ACTIVE',
     icon: { type: 'blueprint', name: 'cube', color: '#106BA3' },
     aliases: [],
     datasources: [],
     properties: Object.fromEntries(Object.entries(definition.properties ?? {}).map(([name, property]) => [
       name,
-      { apiName: name, displayName: property.displayName, dataType: { type: property.type } },
+      { apiName: name, rid: propertyTypeRid(definition.rid, name), displayName: property.displayName, dataType: { type: property.type } },
     ])),
   };
   return { objectType, linkTypes: [parentSnapshotLink], implementsInterfaces: [], implementsInterfaces2: {}, sharedPropertyTypeMapping: {} };
@@ -91,6 +94,17 @@ export const listAwaiPublicResources = {
   parameters: {
     pathPrefix: { dataType: { type: 'string' }, required: true },
   },
+  output: { type: 'string' },
+  typeReferences: {},
+} as const;
+
+export const getAwaiVmUiPolicy = {
+  apiName: 'getAwaiVmUiPolicy',
+  displayName: 'Get Awai VM UI Policy',
+  description: 'Return the versioned limits, headroom thresholds, and earnings states for the Awai VM UI.',
+  rid: 'ri.function-registry.main.function.e5a832a5-e460-4981-8e10-1956424a07cf',
+  version: '1.0.0',
+  parameters: {},
   output: { type: 'string' },
   typeReferences: {},
 } as const;

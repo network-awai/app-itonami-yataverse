@@ -3,10 +3,10 @@
   "apiName": "orca-bots-linear",
   "rid": "ri.ontology.yataverse.ontology.orca-bots-linear",
   "displayName": "Orca Bots Linear Initiative Orchestration Ontology",
-  "description": "Unified Palantir Foundry OSDK ontology for all 34 live 21mbp Orca bots operating organically around Linear Initiatives, Projects, and Issues.",
+  "description": "Orca bots operating around Linear Initiatives, Projects and Issues (schema only; Kanji fixed input 847-registry-inputs-20261207, Yataverse item 847).",
   "source": {
     "label": "orca-bots-linear-osdk",
-    "path": "/Users/junkawasaki/github/workspaces/shared/orca-bots-linear-osdk/ontology.mts",
+    "path": "orca-bots-linear-osdk/ontology.mts",
     "sha256": "2703b65753579e4e804a59bf8c0e6d1ca46acdfc8185c7a1d7eb9b230739cf06",
     "makerVersion": "0.94.0",
     "irSha256": "abf4bf6f773dc66fe23f2e58546e557ad6582426c3fdd18b08dbc9f4eef1c8e2",
@@ -3042,12 +3042,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "detail"
+          },
           "required": false,
           "displayName": "Detail"
         },
         "gapKind": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "gapKind"
           },
           "required": false,
           "displayName": "GapKind"
@@ -3056,12 +3066,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "initiativeId"
+          },
           "required": false,
           "displayName": "InitiativeId"
         },
         "issueKey": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "issueKey"
           },
           "required": false,
           "displayName": "IssueKey"
@@ -3079,12 +3099,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ownerBotName"
+          },
           "required": false,
           "displayName": "OwnerBotName"
         },
         "resolution": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "resolution"
           },
           "required": false,
           "displayName": "Resolution"
@@ -3093,6 +3123,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "runId"
+          },
           "required": false,
           "displayName": "RunId"
         },
@@ -3100,12 +3135,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "severity"
+          },
           "required": false,
           "displayName": "Severity"
         },
         "status": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "status"
           },
           "required": false,
           "displayName": "Status"
@@ -3183,12 +3228,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "blockerIssueKey"
+          },
           "required": false,
           "displayName": "BlockerIssueKey"
         },
         "bodySummary": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "bodySummary"
           },
           "required": false,
           "displayName": "BodySummary"
@@ -3197,12 +3252,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "createdAt"
+          },
           "required": false,
           "displayName": "CreatedAt"
         },
         "fromBotId": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "fromBotId"
           },
           "required": false,
           "displayName": "FromBotId"
@@ -3211,6 +3276,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "fromBotName"
+          },
           "required": false,
           "displayName": "FromBotName"
         },
@@ -3218,12 +3288,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "handoffKind"
+          },
           "required": false,
           "displayName": "HandoffKind"
         },
         "issueKey": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "issueKey"
           },
           "required": false,
           "displayName": "IssueKey"
@@ -3241,12 +3321,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "orcaMsgId"
+          },
           "required": false,
           "displayName": "OrcaMsgId"
         },
         "status": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "status"
           },
           "required": false,
           "displayName": "Status"
@@ -3255,12 +3345,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "subject"
+          },
           "required": false,
           "displayName": "Subject"
         },
         "toBotId": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "toBotId"
           },
           "required": false,
           "displayName": "ToBotId"
@@ -3269,12 +3369,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "toBotName"
+          },
           "required": false,
           "displayName": "ToBotName"
         },
         "updatedAt": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "updatedAt"
           },
           "required": false,
           "displayName": "UpdatedAt"
@@ -3389,12 +3499,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ageDays"
+          },
           "required": false,
           "displayName": "AgeDays"
         },
         "assignee": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "assignee"
           },
           "required": false,
           "displayName": "Assignee"
@@ -3403,12 +3523,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "blockedByOpen"
+          },
           "required": false,
           "displayName": "BlockedByOpen"
         },
         "blocksCount": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "blocksCount"
           },
           "required": false,
           "displayName": "BlocksCount"
@@ -3417,12 +3547,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "createdAt"
+          },
           "required": false,
           "displayName": "CreatedAt"
         },
         "cycle": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "cycle"
           },
           "required": false,
           "displayName": "Cycle"
@@ -3431,12 +3571,22 @@
           "dataType": {
             "type": "integer"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "descriptionChars"
+          },
           "required": false,
           "displayName": "DescriptionChars"
         },
         "domain": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "domain"
           },
           "required": false,
           "displayName": "Domain"
@@ -3445,12 +3595,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "dueDate"
+          },
           "required": false,
           "displayName": "DueDate"
         },
         "escalationBotName": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "escalationBotName"
           },
           "required": false,
           "displayName": "EscalationBotName"
@@ -3459,12 +3619,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "estimate"
+          },
           "required": false,
           "displayName": "Estimate"
         },
         "githubRefCount": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "githubRefCount"
           },
           "required": false,
           "displayName": "GithubRefCount"
@@ -3473,12 +3643,22 @@
           "dataType": {
             "type": "boolean"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "hasAcceptance"
+          },
           "required": false,
           "displayName": "HasAcceptance"
         },
         "idleDays": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "idleDays"
           },
           "required": false,
           "displayName": "IdleDays"
@@ -3487,12 +3667,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "initiativeId"
+          },
           "required": false,
           "displayName": "InitiativeId"
         },
         "isOpen": {
           "dataType": {
             "type": "boolean"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "isOpen"
           },
           "required": false,
           "displayName": "IsOpen"
@@ -3501,12 +3691,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "labelsCsv"
+          },
           "required": false,
           "displayName": "LabelsCsv"
         },
         "lastRunId": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "lastRunId"
           },
           "required": false,
           "displayName": "LastRunId"
@@ -3524,12 +3724,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ownerBotId"
+          },
           "required": false,
           "displayName": "OwnerBotId"
         },
         "ownerBotName": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "ownerBotName"
           },
           "required": false,
           "displayName": "OwnerBotName"
@@ -3538,12 +3748,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "parentKey"
+          },
           "required": false,
           "displayName": "ParentKey"
         },
         "priority": {
           "dataType": {
             "type": "integer"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "priority"
           },
           "required": false,
           "displayName": "Priority"
@@ -3552,12 +3772,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "projectId"
+          },
           "required": false,
           "displayName": "ProjectId"
         },
         "projectName": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "projectName"
           },
           "required": false,
           "displayName": "ProjectName"
@@ -3566,12 +3796,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "readinessScore"
+          },
           "required": false,
           "displayName": "ReadinessScore"
         },
         "relationsFetched": {
           "dataType": {
             "type": "boolean"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "relationsFetched"
           },
           "required": false,
           "displayName": "RelationsFetched"
@@ -3580,12 +3820,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "routingReason"
+          },
           "required": false,
           "displayName": "RoutingReason"
         },
         "stateName": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "stateName"
           },
           "required": false,
           "displayName": "StateName"
@@ -3594,12 +3844,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "stateType"
+          },
           "required": false,
           "displayName": "StateType"
         },
         "teamKey": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "teamKey"
           },
           "required": false,
           "displayName": "TeamKey"
@@ -3608,12 +3868,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "title"
+          },
           "required": false,
           "displayName": "Title"
         },
         "updatedAt": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "updatedAt"
           },
           "required": false,
           "displayName": "UpdatedAt"
@@ -3622,12 +3892,22 @@
           "dataType": {
             "type": "double"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "urgencyScore"
+          },
           "required": false,
           "displayName": "UrgencyScore"
         },
         "url": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "url"
           },
           "required": false,
           "displayName": "Url"
@@ -3807,12 +4087,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "acceptanceCheck"
+          },
           "required": false,
           "displayName": "AcceptanceCheck"
         },
         "actionKind": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "actionKind"
           },
           "required": false,
           "displayName": "ActionKind"
@@ -3821,12 +4111,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "authorityLevel"
+          },
           "required": false,
           "displayName": "AuthorityLevel"
         },
         "botId": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "botId"
           },
           "required": false,
           "displayName": "BotId"
@@ -3835,6 +4135,11 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "botName"
+          },
           "required": false,
           "displayName": "BotName"
         },
@@ -3842,12 +4147,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "initiativeId"
+          },
           "required": false,
           "displayName": "InitiativeId"
         },
         "issueKey": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "issueKey"
           },
           "required": false,
           "displayName": "IssueKey"
@@ -3865,12 +4180,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "orcaMsgId"
+          },
           "required": false,
           "displayName": "OrcaMsgId"
         },
         "priorityScore": {
           "dataType": {
             "type": "double"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "priorityScore"
           },
           "required": false,
           "displayName": "PriorityScore"
@@ -3879,12 +4204,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "rationale"
+          },
           "required": false,
           "displayName": "Rationale"
         },
         "runId": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "runId"
           },
           "required": false,
           "displayName": "RunId"
@@ -3893,12 +4228,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "status"
+          },
           "required": false,
           "displayName": "Status"
         },
         "stopCondition": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "stopCondition"
           },
           "required": false,
           "displayName": "StopCondition"
@@ -3907,12 +4252,22 @@
           "dataType": {
             "type": "string"
           },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "summary"
+          },
           "required": false,
           "displayName": "Summary"
         },
         "updatedAt": {
           "dataType": {
             "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "updatedAt"
           },
           "required": false,
           "displayName": "UpdatedAt"

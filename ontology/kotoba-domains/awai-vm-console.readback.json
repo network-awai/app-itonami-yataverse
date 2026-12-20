@@ -1,0 +1,177 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-17T14:52:20.093Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.awai-vm-console",
+  "basisCid": "bafyreiflnuuniwamd5enxopdg2uvkwhs5a5r2bj2rkx3wzmom7v423j2gq",
+  "receiptCid": "bafyreifzgopx6iqhk52bvuibsjdis7b62saah353o6vz4ppzredvbbzhbm",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "9403c02be5a5e0f3aa8f8e597d615a60ebfbb281",
+    "path": "ontology/domains/awai-vm-console.kotoba",
+    "sha256": "00670109ae1b022f4bfa2adeb5af64ffa1f49f9dfc13507c95294e80c6c5ae91"
+  },
+  "classes": [
+    {
+      "objectType": "AwaiVmFleetHost",
+      "columns": 11,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "AwaiVmInstance",
+      "columns": 13,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "AwaiVmConsoleSession",
+      "columns": 6,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "AwaiVmRemoteActionReceipt",
+      "columns": 11,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "fcdfa773c1f91dcdd5c0233a9d06c1ad2fb306647adf3b7698ee37e9236fb88b",
+      "sqlSha256": "fcdfa773c1f91dcdd5c0233a9d06c1ad2fb306647adf3b7698ee37e9236fb88b",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 4,
+      "sqlCount": 4,
+      "moduleSha256": "6676a674c6bf8269cae1396cc36a9a157c03895450b758cca1ac80db3088c855",
+      "sqlSha256": "6676a674c6bf8269cae1396cc36a9a157c03895450b758cca1ac80db3088c855",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 41,
+      "sqlCount": 41,
+      "moduleSha256": "68ac7104a10656648f343bff21384b9865c1014615f4344417f2b4afe1e53f3d",
+      "sqlSha256": "68ac7104a10656648f343bff21384b9865c1014615f4344417f2b4afe1e53f3d",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 3,
+      "sqlCount": 3,
+      "moduleSha256": "a4f5403d706ba18f11a3ea4ca741606c3b2fdc39c33a334a6022a2db109b045c",
+      "sqlSha256": "a4f5403d706ba18f11a3ea4ca741606c3b2fdc39c33a334a6022a2db109b045c",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 4,
+      "expectedRows": 4,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "AwaiVmConsoleSession",
+          "instances": 0
+        },
+        {
+          "apiName": "AwaiVmFleetHost",
+          "instances": 0
+        },
+        {
+          "apiName": "AwaiVmInstance",
+          "instances": 0
+        },
+        {
+          "apiName": "AwaiVmRemoteActionReceipt",
+          "instances": 0
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 3,
+      "expectedRows": 3,
+      "match": true,
+      "sample": [
+        {
+          "relationId": ":vmc/action-targets-vm",
+          "fromClass": ":vmc/AwaiVmRemoteActionReceipt",
+          "toClass": ":vmc/AwaiVmInstance",
+          "foreignKeyColumn": "vmId"
+        },
+        {
+          "relationId": ":vmc/host-runs-vm",
+          "fromClass": ":vmc/AwaiVmFleetHost",
+          "toClass": ":vmc/AwaiVmInstance",
+          "foreignKeyColumn": "hostId"
+        },
+        {
+          "relationId": ":vmc/session-issued-action",
+          "fromClass": ":vmc/AwaiVmConsoleSession",
+          "toClass": ":vmc/AwaiVmRemoteActionReceipt",
+          "foreignKeyColumn": null
+        }
+      ]
+    },
+    {
+      "name": "join:host-runs-vm",
+      "sql": "SELECT COUNT(*) AS n FROM AwaiVmInstance f JOIN AwaiVmFleetHost t ON t.hostId = f.hostId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    },
+    {
+      "name": "join:action-targets-vm",
+      "sql": "SELECT COUNT(*) AS n FROM AwaiVmRemoteActionReceipt f JOIN AwaiVmInstance t ON t.vmId = f.vmId",
+      "rowCount": 1,
+      "n": 0,
+      "expectedN": 0,
+      "match": true,
+      "sample": [
+        {
+          "n": 0
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true
+  }
+}

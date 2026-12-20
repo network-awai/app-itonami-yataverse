@@ -1,0 +1,14 @@
+{
+  "id": "itonami-horei",
+  "upstream": {
+    "repo": "cloud-itonami/app-itonami-horei",
+    "commit": "6e9172c699c70dbec3cbe3a73650c78cb861b94a",
+    "path": "ontology/ontology.mts"
+  },
+  "sha256": "7ea1d54e6e32f7e63ce4422349727b2d2285a53e448847af0b703653247f8e38",
+  "files": {
+    "ontology/ontology.mts": "7ea1d54e6e32f7e63ce4422349727b2d2285a53e448847af0b703653247f8e38"
+  },
+  "acceptedAt": "2026-12-14T19:07:46.707Z",
+  "note": "Byte-for-byte copy of the maker entry and its relative-import closure. Do not edit here; re-run pnpm osdk:accept stage --update."
+}

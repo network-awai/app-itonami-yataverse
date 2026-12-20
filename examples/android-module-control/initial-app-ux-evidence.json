@@ -1,0 +1,133 @@
+[
+  {
+    "surfaceId": "itonami",
+    "metricId": "primary-visible",
+    "value": 1,
+    "screenshot": "01-itonami-entry.png",
+    "digest": "f83f6df69572e54621274f5c9f5737c50fde32f038793b1d0613be5c1a4fe572",
+    "finding": "最初の画面に Bot を選ぶ操作がある。ワークスペースの履歴を開く入口はこの画面では確認できない。",
+    "environment": "Android 15 ARM64・1440×900 / 160dpi・オフライン・Itonami 検証 APK"
+  },
+  {
+    "surfaceId": "itonami",
+    "metricId": "status-locations",
+    "value": 2,
+    "screenshot": "01-itonami-entry.png",
+    "digest": "f83f6df69572e54621274f5c9f5737c50fde32f038793b1d0613be5c1a4fe572",
+    "finding": "上部の「接続状態を確認できません」と左下の Zenoh / Matter が、接続可否を別の場所で示す。下部は文字が折り返し、復帰操作は見えない。",
+    "environment": "Android 15 ARM64・1440×900 / 160dpi・オフライン・Itonami 検証 APK"
+  },
+  {
+    "surfaceId": "manimani",
+    "metricId": "recovery-visible",
+    "value": 0,
+    "screenshot": "02-manimani-picker.png",
+    "digest": "8a6be18a0d3e4bf10852f4f1710eb23c355a5b662b56a9faf3ddd0538d11ca64",
+    "finding": "オフラインで「Bot を選ぶ」を押すと「確認中…」を経て元のボタンへ戻る。失敗理由、既存の会話、端末内会話のいずれの復帰導線も現れない。",
+    "environment": "Android 15 ARM64・1440×900 / 160dpi・オフライン・Itonami 内 Manimani。独立 APK ではない"
+  },
+  {
+    "surfaceId": "murakumo",
+    "metricId": "primary-visible",
+    "value": 1,
+    "screenshot": "03-murakumo-panel.png",
+    "digest": "067ce6b55422cb381f4525840fe4bfe00fbbe56d1ebebc6a02e28cff522d0036",
+    "finding": "推薦モデルのカードに取得とファイル取り込みがある。モデル一覧が先に立ち、ロード後に試す場所は初期画面に現れない。",
+    "environment": "Android 15 ARM64・1440×900 / 160dpi・オフライン・単体 Murakumo 開発 APK v1000。モデル未導入"
+  },
+  {
+    "surfaceId": "murakumo",
+    "metricId": "recovery-visible",
+    "value": 1,
+    "screenshot": "03-murakumo-panel.png",
+    "digest": "067ce6b55422cb381f4525840fe4bfe00fbbe56d1ebebc6a02e28cff522d0036",
+    "finding": "モデル未ロードでも Import from file が見える。メモリ不足の候補5件が初期表示に並ぶ。取り込み後の動作は今回未測定。",
+    "environment": "Android 15 ARM64・1440×900 / 160dpi・オフライン・単体 Murakumo 開発 APK v1000。モデル未導入"
+  },
+  {
+    "surfaceId": "gaka",
+    "metricId": "primary-visible",
+    "value": 1,
+    "screenshot": "04-gaka.png",
+    "digest": "425b2b7e7515e8fdf15976c40342d8fcb9e5b8bf57d9bdf0d33428b09a6c7dce",
+    "finding": "プロンプトの入力欄が見える。依存先が利用できない状態では生成ボタンが無効。",
+    "environment": "Android 15 ARM64・1440×900 / 160dpi・オフライン・Gaka ARM64 開発 APK v1000。対応 Murakumo に未接続"
+  },
+  {
+    "surfaceId": "gaka",
+    "metricId": "recovery-visible",
+    "value": 1,
+    "screenshot": "04-gaka.png",
+    "digest": "425b2b7e7515e8fdf15976c40342d8fcb9e5b8bf57d9bdf0d33428b09a6c7dce",
+    "finding": "依存先の未検出を示し「再確認」を表示する。適合する Murakumo を開く手順は画面に表示されない。",
+    "environment": "Android 15 ARM64・1440×900 / 160dpi・オフライン・Gaka ARM64 開発 APK v1000。対応 Murakumo に未接続"
+  },
+  {
+    "surfaceId": "dougaka",
+    "metricId": "primary-visible",
+    "value": 1,
+    "screenshot": "05-dougaka.png",
+    "digest": "e76262c7a71e3ae5df7e1ec03c1b2c844efb9c44f712165631d3c7b8649f0ecd",
+    "finding": "動画タブから作業種別を選べる。初期の画像タブでは上部にアクセストークン入力とモデル選択が並ぶ。",
+    "environment": "Android 15 ARM64・1440×900 / 160dpi・オフライン・Dougaka ARM64 開発 APK v1000。モデル未取得"
+  },
+  {
+    "surfaceId": "dougaka",
+    "metricId": "recovery-visible",
+    "value": 1,
+    "screenshot": "05-dougaka.png",
+    "digest": "e76262c7a71e3ae5df7e1ec03c1b2c844efb9c44f712165631d3c7b8649f0ecd",
+    "finding": "モデルがない状態に「モデルを更新」が見える。外部取得の成功は今回未測定。",
+    "environment": "Android 15 ARM64・1440×900 / 160dpi・オフライン・Dougaka ARM64 開発 APK v1000。モデル未取得"
+  },
+  {
+    "surfaceId": "itonami",
+    "metricId": "status-locations",
+    "value": 1,
+    "screenshot": "retest/01-itonami-single-status.png",
+    "digest": "ec7bf25cfc83e11cc800575ed6ca774c9344a3f5400d8c68edfa2b5293a3c174",
+    "finding": "接続状態の常時表示は右上の1か所。Zenoh と Matter は詳細を開いたときに表示され、閉じると隠れる。",
+    "environment": "Android 15 ARM64・1440×900・オフライン・開発署名 APK",
+    "apkSha256": "da10f6376a8bad9d49c973255c2b9b3007722afc8f77de07053449f179f16da4"
+  },
+  {
+    "surfaceId": "manimani",
+    "metricId": "recovery-visible",
+    "value": 1,
+    "screenshot": "retest/05-manimani-retry.png",
+    "digest": "aacb313306bd6b9ac3ad0307aebb8e38dbfb0f817f6f8840d535ccf926c5fb55",
+    "finding": "Bot 一覧取得の同意を閉じると理由・再試行・端末内会話を表示。端末内会話ボタンから実際に入力欄がある画面に遷移した。",
+    "environment": "Android 15 ARM64・1440×900・オフライン・開発署名 APK",
+    "apkSha256": "da10f6376a8bad9d49c973255c2b9b3007722afc8f77de07053449f179f16da4"
+  },
+  {
+    "surfaceId": "murakumo",
+    "metricId": "primary-visible",
+    "value": 1,
+    "screenshot": "retest/03-murakumo-models.png",
+    "digest": "e226241f194aabdb6a6de3411a7badefefa74621f10d2f7e9c1367325953393a",
+    "finding": "適合するモデル1件とテキスト推論の入口を表示。収まらない5件は折りたたみから開閉できる。推論へのリンクから入力へ移動し、未ロード時は生成ボタンが無効。",
+    "environment": "Android 15 ARM64・1440×900・オフライン・開発署名 APK",
+    "apkSha256": "12f114962530ba55ff19fc04081999170555b6e299f3c988ddfcaa98331a7a39"
+  },
+  {
+    "surfaceId": "gaka",
+    "metricId": "recovery-visible",
+    "value": 1,
+    "screenshot": "retest/07-gaka-missing-provider.png",
+    "digest": "e957a7045df10981c032a4c8742c9ece7cd8250536cacc5aa3fc6fc088eaea3c",
+    "finding": "Murakumo がない状態で必要な発行元署名と再確認を案内。再確認が動作し、製品のモデル制限と生成無効も維持される。",
+    "environment": "Android 15 ARM64・1440×900・オフライン・開発署名 APK",
+    "apkSha256": "0bd4f511ad9ba030184ea81cdcccd3a9d453dbd3eb67e5c47027101c69f5dccc"
+  },
+  {
+    "surfaceId": "dougaka",
+    "metricId": "primary-visible",
+    "value": 1,
+    "screenshot": "retest/08-dougaka-composer.png",
+    "digest": "af162737bbbac855df74c8b88c8aec4dad7e8ca7dcd88a20e90601863ecbbf26",
+    "finding": "制作入力を先に表示。動画へ切り替え、設定を展開するとトークン欄が現れる。外部処理の要求は未実施。",
+    "environment": "Android 15 ARM64・1440×900・オフライン・開発署名 APK",
+    "apkSha256": "418f86e207b83902f6d5111040f56d63ffcba578840d2ac28acb3c3f770c5b3c"
+  }
+]

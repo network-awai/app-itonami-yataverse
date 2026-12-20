@@ -35,6 +35,7 @@ test('Foundry v2 seven GET operations run over HTTP through the Worker', async (
   const devices = `${base}/objects/device`;
   const selected = `${devices}?select=label&pageSize=1`;
   const first = await get(selected);
+  assert.deepEqual(await get(`${selected}&snapshot=true`), first);
   assert.equal(first.totalCount, '2');
   assert.deepEqual(Object.keys(first.data[0]).sort(), ['__apiName', '__primaryKey', '__rid', 'label']);
   const last = await get(`${selected}&pageToken=${first.nextPageToken}`);
@@ -59,7 +60,7 @@ test('Foundry v2 seven GET operations run over HTTP through the Worker', async (
     [`appRelease/${releaseCid}`, 'releaseOf', appId],
     [`app/${appId}`, 'releases', releaseCid],
   ]) {
-    let query = `${base}/objects/${source}/links/${link}?pageSize=1`;
+    let query = `${base}/objects/${source}/links/${link}?pageSize=1&snapshot=true`;
     const keys = [];
     const start = query;
     while (query) {
@@ -71,6 +72,7 @@ test('Foundry v2 seven GET operations run over HTTP through the Worker', async (
     assert.ok(keys.includes(expected), link);
   }
   await get(`${base}/objects/installation/${key}/links/releases`, 404);
+  await get(`${devices}/${encodeURIComponent(device)}/links/hasInstallation?snapshot=invalid`, 400);
   assert.deepEqual((await get(`${devices}/example.invalid%3Adevice-002/links/hasInstallation`)).data, []);
 });
 

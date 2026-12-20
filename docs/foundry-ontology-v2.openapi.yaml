@@ -89,6 +89,7 @@ paths:
         - $ref: '#/components/parameters/Select'
         - $ref: '#/components/parameters/PageSize'
         - $ref: '#/components/parameters/PageToken'
+        - $ref: '#/components/parameters/Snapshot'
       responses:
         '200': { $ref: '#/components/responses/ObjectPage' }
         '400': { $ref: '#/components/responses/Error' }
@@ -131,6 +132,7 @@ paths:
         - $ref: '#/components/parameters/Select'
         - $ref: '#/components/parameters/PageSize'
         - $ref: '#/components/parameters/PageToken'
+        - $ref: '#/components/parameters/Snapshot'
       responses:
         '200': { $ref: '#/components/responses/ObjectPage' }
         '400': { $ref: '#/components/responses/Error' }
@@ -177,6 +179,11 @@ components:
       in: query
       description: Use the preceding nextPageToken with the same path, projection and page size.
       schema: { type: string }
+    Snapshot:
+      name: snapshot
+      in: query
+      description: Accepts the Foundry snapshot flag. The fixture already reads from a fixed CID.
+      schema: { type: boolean, default: false }
   schemas:
     Ontology:
       type: object

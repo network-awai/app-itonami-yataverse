@@ -1,0 +1,231 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-17T14:53:05.833Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.murakumo-7735hs-toc",
+  "basisCid": "bafyreiew6hi7bddlah3b6c5zfjioxrckwyskleutawhrvvo3nk3zmtea7m",
+  "receiptCid": "bafyreib4k3pdbmpeef74amt7s6xnn3armwh5lpnrwdiqvu2jbax3kx6y2e",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "9403c02be5a5e0f3aa8f8e597d615a60ebfbb281",
+    "path": "ontology/domains/murakumo-7735hs-toc.kotoba",
+    "sha256": "32525cffcdc7909c3922decbfeacafde8ffe1e90ab267160fa844d710bd112b4"
+  },
+  "classes": [
+    {
+      "objectType": "HardwareTierProfile",
+      "columns": 9,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "TocConstraintNode",
+      "columns": 1,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "TokenEconomicFlow",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "EconomicModelComparator",
+      "columns": 1,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "FocusingStepScenario",
+      "columns": 1,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "PrivacyStageBoundary",
+      "columns": 8,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "OwnerDecisionGate",
+      "columns": 7,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "WellBecomingDrumPolicy",
+      "columns": 9,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "ArbitrageDomainNode",
+      "columns": 1,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "OntologicObjectiveArchetype",
+      "columns": 1,
+      "moduleCount": 0,
+      "sqlCount": 0,
+      "moduleSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sqlSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "0360510d57481b99320ec444648bd3f21678078f66f1485750318a3adac99a0c",
+      "sqlSha256": "0360510d57481b99320ec444648bd3f21678078f66f1485750318a3adac99a0c",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 10,
+      "sqlCount": 10,
+      "moduleSha256": "9b33c69b5a3e55a5c8a2d20579c88c75eadf754888823bef5badaef197557dab",
+      "sqlSha256": "9b33c69b5a3e55a5c8a2d20579c88c75eadf754888823bef5badaef197557dab",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 45,
+      "sqlCount": 45,
+      "moduleSha256": "2f6543df0a1a069271d36f731821673d9f1a58ef8f2b39d75d578fe137e81740",
+      "sqlSha256": "2f6543df0a1a069271d36f731821673d9f1a58ef8f2b39d75d578fe137e81740",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 6,
+      "sqlCount": 6,
+      "moduleSha256": "88fa745d01fa903d1275300a2a3689803e51913e5e6e1678fbc9b4f8e9aeea6c",
+      "sqlSha256": "88fa745d01fa903d1275300a2a3689803e51913e5e6e1678fbc9b4f8e9aeea6c",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 10,
+      "expectedRows": 10,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "ArbitrageDomainNode",
+          "instances": 0
+        },
+        {
+          "apiName": "EconomicModelComparator",
+          "instances": 0
+        },
+        {
+          "apiName": "FocusingStepScenario",
+          "instances": 0
+        },
+        {
+          "apiName": "HardwareTierProfile",
+          "instances": 0
+        },
+        {
+          "apiName": "OntologicObjectiveArchetype",
+          "instances": 0
+        },
+        {
+          "apiName": "OwnerDecisionGate",
+          "instances": 0
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 6,
+      "expectedRows": 6,
+      "match": true,
+      "sample": [
+        {
+          "relationId": ":mk7/archetype-enforces-policy",
+          "fromClass": ":mk7/OntologicObjectiveArchetype",
+          "toClass": ":mk7/WellBecomingDrumPolicy",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":mk7/constraint-blocks-flow",
+          "fromClass": ":mk7/TocConstraintNode",
+          "toClass": ":mk7/TokenEconomicFlow",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":mk7/domain-serves-wellbecoming-drum",
+          "fromClass": ":mk7/ArbitrageDomainNode",
+          "toClass": ":mk7/WellBecomingDrumPolicy",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":mk7/gate-resolves-constraint",
+          "fromClass": ":mk7/OwnerDecisionGate",
+          "toClass": ":mk7/TocConstraintNode",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":mk7/scenario-addresses-constraint",
+          "fromClass": ":mk7/FocusingStepScenario",
+          "toClass": ":mk7/TocConstraintNode",
+          "foreignKeyColumn": null
+        },
+        {
+          "relationId": ":mk7/tier-supports-privacy-stage",
+          "fromClass": ":mk7/HardwareTierProfile",
+          "toClass": ":mk7/PrivacyStageBoundary",
+          "foreignKeyColumn": null
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true
+  }
+}

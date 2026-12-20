@@ -28,5 +28,6 @@ const rows = [
 export const modulePolicies = rows.map(([moduleId, name, implementation, adoption, moduleTarget,
   applicability, developmentUpdate, productionUpdate, evidence, upstream, validationScope]) => ({
   moduleId, name, implementation, adoption, moduleTarget,
+  platformId: 'android-aosp',
   applicability, developmentUpdate, productionUpdate, evidence, upstream, validationScope,
 }));
