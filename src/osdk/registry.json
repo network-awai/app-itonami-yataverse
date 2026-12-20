@@ -237,6 +237,32 @@
       "description": "Torihiki order drafts and positions; the resident server serves only the validate-only order preview (cloud-itonami/app-itonami-torihiki)"
     },
     {
+      "id": "arbitrage-trade",
+      "source": "ontology/arbitrage-trade",
+      "vendored": "ontology/arbitrage-trade",
+      "displayName": "Yataverse Arbitrage Trade Design",
+      "description": "ADR 0033 Phase A arbitrage observation, signal, trade-design draft, donation and revenue allocation ontology (NoExecution, EducationalOnly)",
+      "resident": {
+        "objectTypes": [
+          "ArbitrageOpportunity",
+          "PriceObservation",
+          "ArbitrageSignal",
+          "TradeDesign",
+          "DonationIntake",
+          "RevenueAllocation"
+        ],
+        "actions": {
+          "register-arbitrage-opportunity": "validate-only",
+          "record-price-observation": "validate-only",
+          "publish-arbitrage-signal": "validate-only",
+          "create-trade-design-draft": "validate-only",
+          "review-trade-design-draft": "validate-only",
+          "record-donation-intake": "validate-only",
+          "allocate-revenue": "validate-only"
+        }
+      }
+    },
+    {
       "id": "antigravity-agent-task",
       "source": "antigravity/agent-task-osdk",
       "vendored": "ontology/vendor/antigravity-agent-task",

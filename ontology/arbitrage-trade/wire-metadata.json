@@ -1,0 +1,3160 @@
+{
+  "ontology": {
+    "apiName": "arbitrage-trade",
+    "displayName": "Yataverse Arbitrage Trade Design",
+    "description": "ADR 0033 Phase A arbitrage observation, signal, trade-design draft, donation and revenue allocation ontology (NoExecution, EducationalOnly)",
+    "rid": "ri.ontology.yataverse.ontology.arbitrage-trade",
+    "defaultBranchOntologyVersion": "e7f74b07-7de6-8d3d-94d4-bec133d64063"
+  },
+  "objectTypes": {
+    "ArbitrageOpportunity": {
+      "objectType": {
+        "apiName": "ArbitrageOpportunity",
+        "displayName": "Arbitrage Opportunity",
+        "pluralDisplayName": "Arbitrage Opportunities",
+        "description": "Observed or proposed price or non-financial asymmetry. Phase A records a design proposal only; it never grants execution.",
+        "status": "ACTIVE",
+        "primaryKey": "opportunityId",
+        "titleProperty": "title",
+        "properties": {
+          "complianceFrameworks": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageOpportunity.property.complianceFrameworks",
+            "displayName": "ComplianceFrameworks"
+          },
+          "createdAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageOpportunity.property.createdAt",
+            "displayName": "CreatedAt"
+          },
+          "estimatedAffectedPopulation": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageOpportunity.property.estimatedAffectedPopulation",
+            "displayName": "EstimatedAffectedPopulation"
+          },
+          "evidenceRefs": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageOpportunity.property.evidenceRefs",
+            "displayName": "EvidenceRefs"
+          },
+          "executionEnabled": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageOpportunity.property.executionEnabled",
+            "displayName": "ExecutionEnabled"
+          },
+          "generatedAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageOpportunity.property.generatedAt",
+            "displayName": "GeneratedAt"
+          },
+          "kind": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageOpportunity.property.kind",
+            "displayName": "Kind"
+          },
+          "opportunityId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageOpportunity.property.opportunityId",
+            "displayName": "OpportunityId"
+          },
+          "requiresOwner": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageOpportunity.property.requiresOwner",
+            "displayName": "RequiresOwner"
+          },
+          "scope": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageOpportunity.property.scope",
+            "displayName": "Scope"
+          },
+          "severity": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageOpportunity.property.severity",
+            "displayName": "Severity"
+          },
+          "status": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageOpportunity.property.status",
+            "displayName": "Status"
+          },
+          "title": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageOpportunity.property.title",
+            "displayName": "Title"
+          },
+          "topicCategory": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageOpportunity.property.topicCategory",
+            "displayName": "TopicCategory"
+          }
+        },
+        "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageOpportunity",
+        "icon": {
+          "type": "blueprint",
+          "name": "cube",
+          "color": "#2D72D2"
+        },
+        "aliases": [],
+        "datasources": [],
+        "visibility": "NORMAL"
+      },
+      "linkTypes": [
+        {
+          "forward": true,
+          "apiName": "observations",
+          "displayName": "Observations",
+          "status": "ACTIVE",
+          "objectTypeApiName": "PriceObservation",
+          "cardinality": "MANY",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.arbitrage-trade.opportunity-observations"
+        },
+        {
+          "forward": true,
+          "apiName": "signals",
+          "displayName": "Signals",
+          "status": "ACTIVE",
+          "objectTypeApiName": "ArbitrageSignal",
+          "cardinality": "MANY",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.arbitrage-trade.signal-opportunity"
+        }
+      ],
+      "implementsInterfaces": [],
+      "implementsInterfaces2": {},
+      "sharedPropertyTypeMapping": {}
+    },
+    "ArbitrageSignal": {
+      "objectType": {
+        "apiName": "ArbitrageSignal",
+        "displayName": "Arbitrage Signal",
+        "pluralDisplayName": "Arbitrage Signals",
+        "description": "A proposal derived from fresh comparable observations. Paper PnL is an estimation, not investment advice, and no guaranteed yield. Phase A permits publication and estimation only; execution is always none.",
+        "status": "ACTIVE",
+        "primaryKey": "signalId",
+        "titleProperty": "signalId",
+        "properties": {
+          "asset": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageSignal.property.asset",
+            "displayName": "Asset"
+          },
+          "complianceFrameworks": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageSignal.property.complianceFrameworks",
+            "displayName": "ComplianceFrameworks"
+          },
+          "durationSeconds": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageSignal.property.durationSeconds",
+            "displayName": "DurationSeconds"
+          },
+          "evidenceRefs": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageSignal.property.evidenceRefs",
+            "displayName": "EvidenceRefs"
+          },
+          "execution": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageSignal.property.execution",
+            "displayName": "Execution"
+          },
+          "executionEnabled": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageSignal.property.executionEnabled",
+            "displayName": "ExecutionEnabled"
+          },
+          "feeAssumptionBps": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageSignal.property.feeAssumptionBps",
+            "displayName": "FeeAssumptionBps"
+          },
+          "opportunityId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageSignal.property.opportunityId",
+            "displayName": "OpportunityId"
+          },
+          "paperPnl": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageSignal.property.paperPnl",
+            "displayName": "PaperPnl"
+          },
+          "paperPnlLabel": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageSignal.property.paperPnlLabel",
+            "displayName": "PaperPnlLabel"
+          },
+          "publishedAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageSignal.property.publishedAt",
+            "displayName": "PublishedAt"
+          },
+          "signalId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageSignal.property.signalId",
+            "displayName": "SignalId"
+          },
+          "slippageAssumptionBps": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageSignal.property.slippageAssumptionBps",
+            "displayName": "SlippageAssumptionBps"
+          },
+          "spreadBps": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageSignal.property.spreadBps",
+            "displayName": "SpreadBps"
+          },
+          "status": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageSignal.property.status",
+            "displayName": "Status"
+          },
+          "venuePair": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageSignal.property.venuePair",
+            "displayName": "VenuePair"
+          }
+        },
+        "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.ArbitrageSignal",
+        "icon": {
+          "type": "blueprint",
+          "name": "cube",
+          "color": "#2D72D2"
+        },
+        "aliases": [],
+        "datasources": [],
+        "visibility": "NORMAL"
+      },
+      "linkTypes": [
+        {
+          "forward": true,
+          "apiName": "observations",
+          "displayName": "Observations",
+          "status": "ACTIVE",
+          "objectTypeApiName": "PriceObservation",
+          "cardinality": "MANY",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.arbitrage-trade.signal-observations"
+        },
+        {
+          "forward": false,
+          "apiName": "opportunity",
+          "displayName": "Opportunity",
+          "status": "ACTIVE",
+          "objectTypeApiName": "ArbitrageOpportunity",
+          "cardinality": "ONE",
+          "foreignKeyPropertyApiName": "opportunityId",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.arbitrage-trade.signal-opportunity"
+        },
+        {
+          "forward": true,
+          "apiName": "tradeDesigns",
+          "displayName": "TradeDesigns",
+          "status": "ACTIVE",
+          "objectTypeApiName": "TradeDesign",
+          "cardinality": "MANY",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.arbitrage-trade.trade-design-signal"
+        }
+      ],
+      "implementsInterfaces": [],
+      "implementsInterfaces2": {},
+      "sharedPropertyTypeMapping": {}
+    },
+    "DonationIntake": {
+      "objectType": {
+        "apiName": "DonationIntake",
+        "displayName": "Donation Intake",
+        "pluralDisplayName": "Donation Intakes",
+        "description": "ADR 0033 donation receipt reference. It records an intake and public receipt CID; it does not bind a wallet, sign, or move money.",
+        "status": "ACTIVE",
+        "primaryKey": "intakeId",
+        "titleProperty": "intakeId",
+        "properties": {
+          "amount": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.DonationIntake.property.amount",
+            "displayName": "Amount"
+          },
+          "asset": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.DonationIntake.property.asset",
+            "displayName": "Asset"
+          },
+          "executionEnabled": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.DonationIntake.property.executionEnabled",
+            "displayName": "ExecutionEnabled"
+          },
+          "intakeId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.DonationIntake.property.intakeId",
+            "displayName": "IntakeId"
+          },
+          "liveRail": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.DonationIntake.property.liveRail",
+            "displayName": "LiveRail"
+          },
+          "payerRef": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.DonationIntake.property.payerRef",
+            "displayName": "PayerRef"
+          },
+          "receiptCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.DonationIntake.property.receiptCid",
+            "displayName": "ReceiptCid"
+          },
+          "receivedAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.DonationIntake.property.receivedAt",
+            "displayName": "ReceivedAt"
+          },
+          "requiresOwner": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.DonationIntake.property.requiresOwner",
+            "displayName": "RequiresOwner"
+          },
+          "status": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.DonationIntake.property.status",
+            "displayName": "Status"
+          }
+        },
+        "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.DonationIntake",
+        "icon": {
+          "type": "blueprint",
+          "name": "cube",
+          "color": "#2D72D2"
+        },
+        "aliases": [],
+        "datasources": [],
+        "visibility": "NORMAL"
+      },
+      "linkTypes": [
+        {
+          "forward": true,
+          "apiName": "allocations",
+          "displayName": "Allocations",
+          "status": "ACTIVE",
+          "objectTypeApiName": "RevenueAllocation",
+          "cardinality": "MANY",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.arbitrage-trade.allocation-intake"
+        }
+      ],
+      "implementsInterfaces": [],
+      "implementsInterfaces2": {},
+      "sharedPropertyTypeMapping": {}
+    },
+    "PriceObservation": {
+      "objectType": {
+        "apiName": "PriceObservation",
+        "displayName": "Price Observation",
+        "pluralDisplayName": "Price Observations",
+        "description": "One observed venue/asset quote under awai-arb.price-observation.v1. Missing prices remain null and unknown values are never zero-filled.",
+        "status": "ACTIVE",
+        "primaryKey": "observationId",
+        "titleProperty": "observationId",
+        "properties": {
+          "ask": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.ask",
+            "displayName": "Ask"
+          },
+          "asset": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.asset",
+            "displayName": "Asset"
+          },
+          "bid": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.bid",
+            "displayName": "Bid"
+          },
+          "comparable": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.comparable",
+            "displayName": "Comparable"
+          },
+          "evidenceCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.evidenceCid",
+            "displayName": "EvidenceCid"
+          },
+          "fetchedAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.fetchedAt",
+            "displayName": "FetchedAt"
+          },
+          "fresh": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.fresh",
+            "displayName": "Fresh"
+          },
+          "last": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.last",
+            "displayName": "Last"
+          },
+          "marketId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.marketId",
+            "displayName": "MarketId"
+          },
+          "mid": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.mid",
+            "displayName": "Mid"
+          },
+          "observationId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.observationId",
+            "displayName": "ObservationId"
+          },
+          "opportunityId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.opportunityId",
+            "displayName": "OpportunityId"
+          },
+          "schemaVersion": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.schemaVersion",
+            "displayName": "SchemaVersion"
+          },
+          "signalId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.signalId",
+            "displayName": "SignalId"
+          },
+          "sourceUrl": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.sourceUrl",
+            "displayName": "SourceUrl"
+          },
+          "spot": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.spot",
+            "displayName": "Spot"
+          },
+          "spreadBps": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.spreadBps",
+            "displayName": "SpreadBps"
+          },
+          "unknownReason": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.unknownReason",
+            "displayName": "UnknownReason"
+          },
+          "venue": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.venue",
+            "displayName": "Venue"
+          },
+          "venueId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation.property.venueId",
+            "displayName": "VenueId"
+          }
+        },
+        "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.PriceObservation",
+        "icon": {
+          "type": "blueprint",
+          "name": "cube",
+          "color": "#2D72D2"
+        },
+        "aliases": [],
+        "datasources": [],
+        "visibility": "NORMAL"
+      },
+      "linkTypes": [
+        {
+          "forward": false,
+          "apiName": "opportunity",
+          "displayName": "Opportunity",
+          "status": "ACTIVE",
+          "objectTypeApiName": "ArbitrageOpportunity",
+          "cardinality": "ONE",
+          "foreignKeyPropertyApiName": "opportunityId",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.arbitrage-trade.opportunity-observations"
+        },
+        {
+          "forward": false,
+          "apiName": "signal",
+          "displayName": "Signal",
+          "status": "ACTIVE",
+          "objectTypeApiName": "ArbitrageSignal",
+          "cardinality": "ONE",
+          "foreignKeyPropertyApiName": "signalId",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.arbitrage-trade.signal-observations"
+        },
+        {
+          "forward": false,
+          "apiName": "venue",
+          "displayName": "Venue",
+          "status": "ACTIVE",
+          "objectTypeApiName": "VenueStatus",
+          "cardinality": "ONE",
+          "foreignKeyPropertyApiName": "venueId",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.arbitrage-trade.observation-venue"
+        }
+      ],
+      "implementsInterfaces": [],
+      "implementsInterfaces2": {},
+      "sharedPropertyTypeMapping": {}
+    },
+    "RevenueAllocation": {
+      "objectType": {
+        "apiName": "RevenueAllocation",
+        "displayName": "Revenue Allocation",
+        "pluralDisplayName": "Revenue Allocations",
+        "description": "ADR 0033 allocation of a donation receipt to running cost or relief pool. Intake total must equal allocation total for a net-zero check.",
+        "status": "ACTIVE",
+        "primaryKey": "allocationId",
+        "titleProperty": "allocationId",
+        "properties": {
+          "allocatedAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.RevenueAllocation.property.allocatedAt",
+            "displayName": "AllocatedAt"
+          },
+          "allocationId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.RevenueAllocation.property.allocationId",
+            "displayName": "AllocationId"
+          },
+          "amount": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.RevenueAllocation.property.amount",
+            "displayName": "Amount"
+          },
+          "asset": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.RevenueAllocation.property.asset",
+            "displayName": "Asset"
+          },
+          "executionEnabled": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.RevenueAllocation.property.executionEnabled",
+            "displayName": "ExecutionEnabled"
+          },
+          "intakeId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.RevenueAllocation.property.intakeId",
+            "displayName": "IntakeId"
+          },
+          "liveRail": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.RevenueAllocation.property.liveRail",
+            "displayName": "LiveRail"
+          },
+          "purpose": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.RevenueAllocation.property.purpose",
+            "displayName": "Purpose"
+          },
+          "receiptCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.RevenueAllocation.property.receiptCid",
+            "displayName": "ReceiptCid"
+          },
+          "requiresOwner": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.RevenueAllocation.property.requiresOwner",
+            "displayName": "RequiresOwner"
+          },
+          "status": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.RevenueAllocation.property.status",
+            "displayName": "Status"
+          }
+        },
+        "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.RevenueAllocation",
+        "icon": {
+          "type": "blueprint",
+          "name": "cube",
+          "color": "#2D72D2"
+        },
+        "aliases": [],
+        "datasources": [],
+        "visibility": "NORMAL"
+      },
+      "linkTypes": [
+        {
+          "forward": false,
+          "apiName": "intake",
+          "displayName": "Intake",
+          "status": "ACTIVE",
+          "objectTypeApiName": "DonationIntake",
+          "cardinality": "ONE",
+          "foreignKeyPropertyApiName": "intakeId",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.arbitrage-trade.allocation-intake"
+        }
+      ],
+      "implementsInterfaces": [],
+      "implementsInterfaces2": {},
+      "sharedPropertyTypeMapping": {}
+    },
+    "TradeDesign": {
+      "objectType": {
+        "apiName": "TradeDesign",
+        "displayName": "Trade Design",
+        "pluralDisplayName": "Trade Designs",
+        "description": "Design-only draft linked to a signal and Torihiki market reference. It records limits, fee assumptions and review state, with no submit or execution path. Live activation requiresOwner and remains disabled.",
+        "status": "ACTIVE",
+        "primaryKey": "tradeDesignId",
+        "titleProperty": "tradeDesignId",
+        "properties": {
+          "asset": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.asset",
+            "displayName": "Asset"
+          },
+          "complianceFrameworks": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.complianceFrameworks",
+            "displayName": "ComplianceFrameworks"
+          },
+          "createdAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.createdAt",
+            "displayName": "CreatedAt"
+          },
+          "execution": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.execution",
+            "displayName": "Execution"
+          },
+          "executionEnabled": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.executionEnabled",
+            "displayName": "ExecutionEnabled"
+          },
+          "feeAssumptionBps": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.feeAssumptionBps",
+            "displayName": "FeeAssumptionBps"
+          },
+          "killSwitch": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.killSwitch",
+            "displayName": "KillSwitch"
+          },
+          "limitPrice": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.limitPrice",
+            "displayName": "LimitPrice"
+          },
+          "marketId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.marketId",
+            "displayName": "MarketId"
+          },
+          "maxNotional": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.maxNotional",
+            "displayName": "MaxNotional"
+          },
+          "quantity": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.quantity",
+            "displayName": "Quantity"
+          },
+          "requiresOwner": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.requiresOwner",
+            "displayName": "RequiresOwner"
+          },
+          "reviewNote": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.reviewNote",
+            "displayName": "ReviewNote"
+          },
+          "reviewedAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.reviewedAt",
+            "displayName": "ReviewedAt"
+          },
+          "side": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.side",
+            "displayName": "Side"
+          },
+          "signalId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.signalId",
+            "displayName": "SignalId"
+          },
+          "slippageAssumptionBps": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.slippageAssumptionBps",
+            "displayName": "SlippageAssumptionBps"
+          },
+          "state": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.state",
+            "displayName": "State"
+          },
+          "tradeDesignId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.tradeDesignId",
+            "displayName": "TradeDesignId"
+          },
+          "venue": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.venue",
+            "displayName": "Venue"
+          },
+          "venueId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign.property.venueId",
+            "displayName": "VenueId"
+          }
+        },
+        "rid": "ri.ontology.yataverse.object-type.arbitrage-trade.TradeDesign",
+        "icon": {
+          "type": "blueprint",
+          "name": "cube",
+          "color": "#2D72D2"
+        },
+        "aliases": [],
+        "datasources": [],
+        "visibility": "NORMAL"
+      },
+      "linkTypes": [
+        {
+          "forward": false,
+          "apiName": "market",
+          "displayName": "Market",
+          "status": "ACTIVE",
+          "objectTypeApiName": "Market",
+          "cardinality": "ONE",
+          "foreignKeyPropertyApiName": "marketId",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.arbitrage-trade.trade-design-market"
+        },
+        {
+          "forward": false,
+          "apiName": "signal",
+          "displayName": "Signal",
+          "status": "ACTIVE",
+          "objectTypeApiName": "ArbitrageSignal",
+          "cardinality": "ONE",
+          "foreignKeyPropertyApiName": "signalId",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.arbitrage-trade.trade-design-signal"
+        },
+        {
+          "forward": false,
+          "apiName": "venue",
+          "displayName": "Venue",
+          "status": "ACTIVE",
+          "objectTypeApiName": "VenueStatus",
+          "cardinality": "ONE",
+          "foreignKeyPropertyApiName": "venueId",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.arbitrage-trade.trade-design-venue"
+        }
+      ],
+      "implementsInterfaces": [],
+      "implementsInterfaces2": {},
+      "sharedPropertyTypeMapping": {}
+    }
+  },
+  "actionTypes": {
+    "allocate-revenue": {
+      "apiName": "allocate-revenue",
+      "displayName": "Allocate Revenue",
+      "description": "ADR 0033 design-layer allocation of a donation receipt to running cost or relief pool. No live money movement.",
+      "status": "ACTIVE",
+      "parameters": {
+        "allocatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "AllocatedAt",
+          "typeClasses": []
+        },
+        "allocationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AllocationId",
+          "typeClasses": []
+        },
+        "amount": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Amount",
+          "typeClasses": []
+        },
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Asset",
+          "typeClasses": []
+        },
+        "intakeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "IntakeId",
+          "typeClasses": []
+        },
+        "purpose": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Purpose",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "runningCost",
+                    "value": "runningCost"
+                  },
+                  {
+                    "displayName": "reliefPool",
+                    "value": "reliefPool"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "receiptCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReceiptCid",
+          "typeClasses": []
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Status",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "recorded",
+                    "value": "recorded"
+                  },
+                  {
+                    "displayName": "unknown",
+                    "value": "unknown"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        }
+      },
+      "rid": "ri.actions.yataverse.action-type.arbitrage-trade.allocate-revenue",
+      "operations": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "RevenueAllocation"
+        }
+      ]
+    },
+    "create-trade-design-draft": {
+      "apiName": "create-trade-design-draft",
+      "displayName": "Create Trade Design Draft",
+      "description": "Create a design-only draft for review. Live activation requires owner approval; execution is none.",
+      "status": "ACTIVE",
+      "parameters": {
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Asset",
+          "typeClasses": []
+        },
+        "feeAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FeeAssumptionBps",
+          "typeClasses": []
+        },
+        "limitPrice": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "LimitPrice",
+          "typeClasses": []
+        },
+        "marketId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "MarketId",
+          "typeClasses": []
+        },
+        "maxNotional": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "MaxNotional",
+          "typeClasses": []
+        },
+        "quantity": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Quantity",
+          "typeClasses": []
+        },
+        "side": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Side",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "buy",
+                    "value": "buy"
+                  },
+                  {
+                    "displayName": "sell",
+                    "value": "sell"
+                  },
+                  {
+                    "displayName": "research",
+                    "value": "research"
+                  },
+                  {
+                    "displayName": "unspecified",
+                    "value": "unspecified"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "signalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SignalId",
+          "typeClasses": []
+        },
+        "slippageAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "SlippageAssumptionBps",
+          "typeClasses": []
+        },
+        "tradeDesignId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TradeDesignId",
+          "typeClasses": []
+        },
+        "venue": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Venue",
+          "typeClasses": []
+        },
+        "venueId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "VenueId",
+          "typeClasses": []
+        }
+      },
+      "rid": "ri.actions.yataverse.action-type.arbitrage-trade.create-trade-design-draft",
+      "operations": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "TradeDesign"
+        }
+      ]
+    },
+    "publish-arbitrage-signal": {
+      "apiName": "publish-arbitrage-signal",
+      "displayName": "Publish Arbitrage Signal",
+      "description": "Proposal-only signal publication. The action fixes execution to none and keeps executionEnabled false.",
+      "status": "ACTIVE",
+      "parameters": {
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Asset",
+          "typeClasses": []
+        },
+        "durationSeconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "DurationSeconds",
+          "typeClasses": []
+        },
+        "evidenceRefs": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceRefs",
+          "typeClasses": []
+        },
+        "feeAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FeeAssumptionBps",
+          "typeClasses": []
+        },
+        "opportunityId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OpportunityId",
+          "typeClasses": []
+        },
+        "paperPnl": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "PaperPnl",
+          "typeClasses": []
+        },
+        "publishedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "PublishedAt",
+          "typeClasses": []
+        },
+        "signalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SignalId",
+          "typeClasses": []
+        },
+        "slippageAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "SlippageAssumptionBps",
+          "typeClasses": []
+        },
+        "spreadBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "SpreadBps",
+          "typeClasses": []
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Status",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "proposed",
+                    "value": "proposed"
+                  },
+                  {
+                    "displayName": "published",
+                    "value": "published"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "venuePair": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "VenuePair",
+          "typeClasses": []
+        }
+      },
+      "rid": "ri.actions.yataverse.action-type.arbitrage-trade.publish-arbitrage-signal",
+      "operations": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "ArbitrageSignal"
+        }
+      ]
+    },
+    "record-donation-intake": {
+      "apiName": "record-donation-intake",
+      "displayName": "Record Donation Intake",
+      "description": "ADR 0033 design-layer record of a donation receipt. No wallet, signing key, or live rail is bound.",
+      "status": "ACTIVE",
+      "parameters": {
+        "amount": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Amount",
+          "typeClasses": []
+        },
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Asset",
+          "typeClasses": []
+        },
+        "intakeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "IntakeId",
+          "typeClasses": []
+        },
+        "payerRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PayerRef",
+          "typeClasses": []
+        },
+        "receiptCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReceiptCid",
+          "typeClasses": []
+        },
+        "receivedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ReceivedAt",
+          "typeClasses": []
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Status",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "recorded",
+                    "value": "recorded"
+                  },
+                  {
+                    "displayName": "unknown",
+                    "value": "unknown"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        }
+      },
+      "rid": "ri.actions.yataverse.action-type.arbitrage-trade.record-donation-intake",
+      "operations": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "DonationIntake"
+        }
+      ]
+    },
+    "record-price-observation": {
+      "apiName": "record-price-observation",
+      "displayName": "Record Price Observation",
+      "description": "Design-layer VALIDATE_ONLY record of a price observation. Missing values stay null; unknown is never zero-filled.",
+      "status": "ACTIVE",
+      "parameters": {
+        "ask": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Ask",
+          "typeClasses": []
+        },
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Asset",
+          "typeClasses": []
+        },
+        "bid": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Bid",
+          "typeClasses": []
+        },
+        "comparable": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": true,
+          "displayName": "Comparable",
+          "typeClasses": []
+        },
+        "evidenceCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceCid",
+          "typeClasses": []
+        },
+        "fetchedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "FetchedAt",
+          "typeClasses": []
+        },
+        "fresh": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": true,
+          "displayName": "Fresh",
+          "typeClasses": []
+        },
+        "last": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Last",
+          "typeClasses": []
+        },
+        "marketId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "MarketId",
+          "typeClasses": []
+        },
+        "mid": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Mid",
+          "typeClasses": []
+        },
+        "observationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObservationId",
+          "typeClasses": []
+        },
+        "opportunityId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OpportunityId",
+          "typeClasses": []
+        },
+        "signalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SignalId",
+          "typeClasses": []
+        },
+        "sourceUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceUrl",
+          "typeClasses": []
+        },
+        "spot": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Spot",
+          "typeClasses": []
+        },
+        "spreadBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "SpreadBps",
+          "typeClasses": []
+        },
+        "unknownReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnknownReason",
+          "typeClasses": []
+        },
+        "venue": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Venue",
+          "typeClasses": []
+        },
+        "venueId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "VenueId",
+          "typeClasses": []
+        }
+      },
+      "rid": "ri.actions.yataverse.action-type.arbitrage-trade.record-price-observation",
+      "operations": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "PriceObservation"
+        }
+      ]
+    },
+    "register-arbitrage-opportunity": {
+      "apiName": "register-arbitrage-opportunity",
+      "displayName": "Register Arbitrage Opportunity",
+      "description": "Design-layer VALIDATE_ONLY record of an observed or proposed opportunity. No trade execution is authorized.",
+      "status": "ACTIVE",
+      "parameters": {
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "CreatedAt",
+          "typeClasses": []
+        },
+        "estimatedAffectedPopulation": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "EstimatedAffectedPopulation",
+          "typeClasses": []
+        },
+        "evidenceRefs": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceRefs",
+          "typeClasses": []
+        },
+        "generatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "GeneratedAt",
+          "typeClasses": []
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Kind",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "information",
+                    "value": "information"
+                  },
+                  {
+                    "displayName": "goods",
+                    "value": "goods"
+                  },
+                  {
+                    "displayName": "procedural",
+                    "value": "procedural"
+                  },
+                  {
+                    "displayName": "social",
+                    "value": "social"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "opportunityId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OpportunityId",
+          "typeClasses": []
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Scope",
+          "typeClasses": []
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Severity",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "low",
+                    "value": "low"
+                  },
+                  {
+                    "displayName": "mid",
+                    "value": "mid"
+                  },
+                  {
+                    "displayName": "high",
+                    "value": "high"
+                  },
+                  {
+                    "displayName": "critical",
+                    "value": "critical"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Status",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "observed",
+                    "value": "observed"
+                  },
+                  {
+                    "displayName": "proposed",
+                    "value": "proposed"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title",
+          "typeClasses": []
+        },
+        "topicCategory": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TopicCategory",
+          "typeClasses": []
+        }
+      },
+      "rid": "ri.actions.yataverse.action-type.arbitrage-trade.register-arbitrage-opportunity",
+      "operations": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "ArbitrageOpportunity"
+        }
+      ]
+    },
+    "review-trade-design-draft": {
+      "apiName": "review-trade-design-draft",
+      "displayName": "Review Trade Design Draft",
+      "description": "Record review of a design-only draft. Review never activates execution and never clears the owner gate.",
+      "status": "ACTIVE",
+      "parameters": {
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "TradeDesign",
+            "objectTypeApiName": "TradeDesign"
+          },
+          "required": true,
+          "displayName": "Modify object",
+          "typeClasses": []
+        },
+        "reviewNote": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReviewNote",
+          "typeClasses": []
+        },
+        "reviewedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ReviewedAt",
+          "typeClasses": []
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "State",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "reviewed",
+                    "value": "reviewed"
+                  },
+                  {
+                    "displayName": "rejected",
+                    "value": "rejected"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        }
+      },
+      "rid": "ri.actions.yataverse.action-type.arbitrage-trade.review-trade-design-draft",
+      "operations": [
+        {
+          "type": "modifyObject",
+          "objectTypeApiName": "TradeDesign"
+        }
+      ]
+    }
+  },
+  "actionTypesFullMetadata": {
+    "allocate-revenue": {
+      "actionType": {
+        "apiName": "allocate-revenue",
+        "displayName": "Allocate Revenue",
+        "description": "ADR 0033 design-layer allocation of a donation receipt to running cost or relief pool. No live money movement.",
+        "status": "ACTIVE",
+        "parameters": {
+          "allocatedAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "required": false,
+            "displayName": "AllocatedAt",
+            "typeClasses": []
+          },
+          "allocationId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "AllocationId",
+            "typeClasses": []
+          },
+          "amount": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "Amount",
+            "typeClasses": []
+          },
+          "asset": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Asset",
+            "typeClasses": []
+          },
+          "intakeId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "IntakeId",
+            "typeClasses": []
+          },
+          "purpose": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "Purpose",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "runningCost",
+                      "value": "runningCost"
+                    },
+                    {
+                      "displayName": "reliefPool",
+                      "value": "reliefPool"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "receiptCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "ReceiptCid",
+            "typeClasses": []
+          },
+          "status": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "Status",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "recorded",
+                      "value": "recorded"
+                    },
+                    {
+                      "displayName": "unknown",
+                      "value": "unknown"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          }
+        },
+        "rid": "ri.actions.yataverse.action-type.arbitrage-trade.allocate-revenue",
+        "operations": [
+          {
+            "type": "createObject",
+            "objectTypeApiName": "RevenueAllocation"
+          }
+        ]
+      },
+      "fullLogicRules": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "RevenueAllocation",
+          "propertyArguments": {
+            "allocationId": {
+              "type": "parameterId",
+              "parameterId": "allocationId"
+            },
+            "intakeId": {
+              "type": "parameterId",
+              "parameterId": "intakeId"
+            },
+            "purpose": {
+              "type": "parameterId",
+              "parameterId": "purpose"
+            },
+            "amount": {
+              "type": "parameterId",
+              "parameterId": "amount"
+            },
+            "asset": {
+              "type": "parameterId",
+              "parameterId": "asset"
+            },
+            "receiptCid": {
+              "type": "parameterId",
+              "parameterId": "receiptCid"
+            },
+            "allocatedAt": {
+              "type": "parameterId",
+              "parameterId": "allocatedAt"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "liveRail": {
+              "type": "staticValue",
+              "value": false
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            }
+          },
+          "structPropertyArguments": {}
+        }
+      ]
+    },
+    "create-trade-design-draft": {
+      "actionType": {
+        "apiName": "create-trade-design-draft",
+        "displayName": "Create Trade Design Draft",
+        "description": "Create a design-only draft for review. Live activation requires owner approval; execution is none.",
+        "status": "ACTIVE",
+        "parameters": {
+          "asset": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Asset",
+            "typeClasses": []
+          },
+          "feeAssumptionBps": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "FeeAssumptionBps",
+            "typeClasses": []
+          },
+          "limitPrice": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "LimitPrice",
+            "typeClasses": []
+          },
+          "marketId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "MarketId",
+            "typeClasses": []
+          },
+          "maxNotional": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "MaxNotional",
+            "typeClasses": []
+          },
+          "quantity": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "Quantity",
+            "typeClasses": []
+          },
+          "side": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "Side",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "buy",
+                      "value": "buy"
+                    },
+                    {
+                      "displayName": "sell",
+                      "value": "sell"
+                    },
+                    {
+                      "displayName": "research",
+                      "value": "research"
+                    },
+                    {
+                      "displayName": "unspecified",
+                      "value": "unspecified"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "signalId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "SignalId",
+            "typeClasses": []
+          },
+          "slippageAssumptionBps": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "SlippageAssumptionBps",
+            "typeClasses": []
+          },
+          "tradeDesignId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "TradeDesignId",
+            "typeClasses": []
+          },
+          "venue": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Venue",
+            "typeClasses": []
+          },
+          "venueId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "VenueId",
+            "typeClasses": []
+          }
+        },
+        "rid": "ri.actions.yataverse.action-type.arbitrage-trade.create-trade-design-draft",
+        "operations": [
+          {
+            "type": "createObject",
+            "objectTypeApiName": "TradeDesign"
+          }
+        ]
+      },
+      "fullLogicRules": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "TradeDesign",
+          "propertyArguments": {
+            "tradeDesignId": {
+              "type": "parameterId",
+              "parameterId": "tradeDesignId"
+            },
+            "signalId": {
+              "type": "parameterId",
+              "parameterId": "signalId"
+            },
+            "marketId": {
+              "type": "parameterId",
+              "parameterId": "marketId"
+            },
+            "venue": {
+              "type": "parameterId",
+              "parameterId": "venue"
+            },
+            "venueId": {
+              "type": "parameterId",
+              "parameterId": "venueId"
+            },
+            "asset": {
+              "type": "parameterId",
+              "parameterId": "asset"
+            },
+            "side": {
+              "type": "parameterId",
+              "parameterId": "side"
+            },
+            "quantity": {
+              "type": "parameterId",
+              "parameterId": "quantity"
+            },
+            "limitPrice": {
+              "type": "parameterId",
+              "parameterId": "limitPrice"
+            },
+            "maxNotional": {
+              "type": "parameterId",
+              "parameterId": "maxNotional"
+            },
+            "feeAssumptionBps": {
+              "type": "parameterId",
+              "parameterId": "feeAssumptionBps"
+            },
+            "slippageAssumptionBps": {
+              "type": "parameterId",
+              "parameterId": "slippageAssumptionBps"
+            },
+            "killSwitch": {
+              "type": "staticValue",
+              "value": false
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "execution": {
+              "type": "staticValue",
+              "value": "none"
+            },
+            "state": {
+              "type": "staticValue",
+              "value": "draft"
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            },
+            "complianceFrameworks": {
+              "type": "staticValue",
+              "value": "NoExecution,EducationalOnly"
+            },
+            "createdAt": {
+              "type": "currentTime"
+            }
+          },
+          "structPropertyArguments": {}
+        }
+      ]
+    },
+    "publish-arbitrage-signal": {
+      "actionType": {
+        "apiName": "publish-arbitrage-signal",
+        "displayName": "Publish Arbitrage Signal",
+        "description": "Proposal-only signal publication. The action fixes execution to none and keeps executionEnabled false.",
+        "status": "ACTIVE",
+        "parameters": {
+          "asset": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Asset",
+            "typeClasses": []
+          },
+          "durationSeconds": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "DurationSeconds",
+            "typeClasses": []
+          },
+          "evidenceRefs": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "EvidenceRefs",
+            "typeClasses": []
+          },
+          "feeAssumptionBps": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "FeeAssumptionBps",
+            "typeClasses": []
+          },
+          "opportunityId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "OpportunityId",
+            "typeClasses": []
+          },
+          "paperPnl": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "PaperPnl",
+            "typeClasses": []
+          },
+          "publishedAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "required": false,
+            "displayName": "PublishedAt",
+            "typeClasses": []
+          },
+          "signalId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "SignalId",
+            "typeClasses": []
+          },
+          "slippageAssumptionBps": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "SlippageAssumptionBps",
+            "typeClasses": []
+          },
+          "spreadBps": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "SpreadBps",
+            "typeClasses": []
+          },
+          "status": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "Status",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "proposed",
+                      "value": "proposed"
+                    },
+                    {
+                      "displayName": "published",
+                      "value": "published"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "venuePair": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "VenuePair",
+            "typeClasses": []
+          }
+        },
+        "rid": "ri.actions.yataverse.action-type.arbitrage-trade.publish-arbitrage-signal",
+        "operations": [
+          {
+            "type": "createObject",
+            "objectTypeApiName": "ArbitrageSignal"
+          }
+        ]
+      },
+      "fullLogicRules": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "ArbitrageSignal",
+          "propertyArguments": {
+            "signalId": {
+              "type": "parameterId",
+              "parameterId": "signalId"
+            },
+            "opportunityId": {
+              "type": "parameterId",
+              "parameterId": "opportunityId"
+            },
+            "venuePair": {
+              "type": "parameterId",
+              "parameterId": "venuePair"
+            },
+            "asset": {
+              "type": "parameterId",
+              "parameterId": "asset"
+            },
+            "spreadBps": {
+              "type": "parameterId",
+              "parameterId": "spreadBps"
+            },
+            "durationSeconds": {
+              "type": "parameterId",
+              "parameterId": "durationSeconds"
+            },
+            "paperPnl": {
+              "type": "parameterId",
+              "parameterId": "paperPnl"
+            },
+            "feeAssumptionBps": {
+              "type": "parameterId",
+              "parameterId": "feeAssumptionBps"
+            },
+            "slippageAssumptionBps": {
+              "type": "parameterId",
+              "parameterId": "slippageAssumptionBps"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "publishedAt": {
+              "type": "parameterId",
+              "parameterId": "publishedAt"
+            },
+            "evidenceRefs": {
+              "type": "parameterId",
+              "parameterId": "evidenceRefs"
+            },
+            "execution": {
+              "type": "staticValue",
+              "value": "none"
+            },
+            "paperPnlLabel": {
+              "type": "staticValue",
+              "value": "estimation"
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            },
+            "complianceFrameworks": {
+              "type": "staticValue",
+              "value": "NoExecution,EducationalOnly"
+            }
+          },
+          "structPropertyArguments": {}
+        }
+      ]
+    },
+    "record-donation-intake": {
+      "actionType": {
+        "apiName": "record-donation-intake",
+        "displayName": "Record Donation Intake",
+        "description": "ADR 0033 design-layer record of a donation receipt. No wallet, signing key, or live rail is bound.",
+        "status": "ACTIVE",
+        "parameters": {
+          "amount": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "Amount",
+            "typeClasses": []
+          },
+          "asset": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Asset",
+            "typeClasses": []
+          },
+          "intakeId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "IntakeId",
+            "typeClasses": []
+          },
+          "payerRef": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "PayerRef",
+            "typeClasses": []
+          },
+          "receiptCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "ReceiptCid",
+            "typeClasses": []
+          },
+          "receivedAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "required": false,
+            "displayName": "ReceivedAt",
+            "typeClasses": []
+          },
+          "status": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "Status",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "recorded",
+                      "value": "recorded"
+                    },
+                    {
+                      "displayName": "unknown",
+                      "value": "unknown"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          }
+        },
+        "rid": "ri.actions.yataverse.action-type.arbitrage-trade.record-donation-intake",
+        "operations": [
+          {
+            "type": "createObject",
+            "objectTypeApiName": "DonationIntake"
+          }
+        ]
+      },
+      "fullLogicRules": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "DonationIntake",
+          "propertyArguments": {
+            "intakeId": {
+              "type": "parameterId",
+              "parameterId": "intakeId"
+            },
+            "amount": {
+              "type": "parameterId",
+              "parameterId": "amount"
+            },
+            "asset": {
+              "type": "parameterId",
+              "parameterId": "asset"
+            },
+            "receiptCid": {
+              "type": "parameterId",
+              "parameterId": "receiptCid"
+            },
+            "receivedAt": {
+              "type": "parameterId",
+              "parameterId": "receivedAt"
+            },
+            "payerRef": {
+              "type": "parameterId",
+              "parameterId": "payerRef"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "liveRail": {
+              "type": "staticValue",
+              "value": false
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            }
+          },
+          "structPropertyArguments": {}
+        }
+      ]
+    },
+    "record-price-observation": {
+      "actionType": {
+        "apiName": "record-price-observation",
+        "displayName": "Record Price Observation",
+        "description": "Design-layer VALIDATE_ONLY record of a price observation. Missing values stay null; unknown is never zero-filled.",
+        "status": "ACTIVE",
+        "parameters": {
+          "ask": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "Ask",
+            "typeClasses": []
+          },
+          "asset": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Asset",
+            "typeClasses": []
+          },
+          "bid": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "Bid",
+            "typeClasses": []
+          },
+          "comparable": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": true,
+            "displayName": "Comparable",
+            "typeClasses": []
+          },
+          "evidenceCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "EvidenceCid",
+            "typeClasses": []
+          },
+          "fetchedAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "required": false,
+            "displayName": "FetchedAt",
+            "typeClasses": []
+          },
+          "fresh": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": true,
+            "displayName": "Fresh",
+            "typeClasses": []
+          },
+          "last": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "Last",
+            "typeClasses": []
+          },
+          "marketId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "MarketId",
+            "typeClasses": []
+          },
+          "mid": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "Mid",
+            "typeClasses": []
+          },
+          "observationId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "ObservationId",
+            "typeClasses": []
+          },
+          "opportunityId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "OpportunityId",
+            "typeClasses": []
+          },
+          "signalId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "SignalId",
+            "typeClasses": []
+          },
+          "sourceUrl": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "SourceUrl",
+            "typeClasses": []
+          },
+          "spot": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "Spot",
+            "typeClasses": []
+          },
+          "spreadBps": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "SpreadBps",
+            "typeClasses": []
+          },
+          "unknownReason": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "UnknownReason",
+            "typeClasses": []
+          },
+          "venue": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Venue",
+            "typeClasses": []
+          },
+          "venueId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "VenueId",
+            "typeClasses": []
+          }
+        },
+        "rid": "ri.actions.yataverse.action-type.arbitrage-trade.record-price-observation",
+        "operations": [
+          {
+            "type": "createObject",
+            "objectTypeApiName": "PriceObservation"
+          }
+        ]
+      },
+      "fullLogicRules": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "PriceObservation",
+          "propertyArguments": {
+            "observationId": {
+              "type": "parameterId",
+              "parameterId": "observationId"
+            },
+            "opportunityId": {
+              "type": "parameterId",
+              "parameterId": "opportunityId"
+            },
+            "signalId": {
+              "type": "parameterId",
+              "parameterId": "signalId"
+            },
+            "venue": {
+              "type": "parameterId",
+              "parameterId": "venue"
+            },
+            "venueId": {
+              "type": "parameterId",
+              "parameterId": "venueId"
+            },
+            "asset": {
+              "type": "parameterId",
+              "parameterId": "asset"
+            },
+            "marketId": {
+              "type": "parameterId",
+              "parameterId": "marketId"
+            },
+            "bid": {
+              "type": "parameterId",
+              "parameterId": "bid"
+            },
+            "ask": {
+              "type": "parameterId",
+              "parameterId": "ask"
+            },
+            "mid": {
+              "type": "parameterId",
+              "parameterId": "mid"
+            },
+            "last": {
+              "type": "parameterId",
+              "parameterId": "last"
+            },
+            "spot": {
+              "type": "parameterId",
+              "parameterId": "spot"
+            },
+            "fetchedAt": {
+              "type": "parameterId",
+              "parameterId": "fetchedAt"
+            },
+            "fresh": {
+              "type": "parameterId",
+              "parameterId": "fresh"
+            },
+            "comparable": {
+              "type": "parameterId",
+              "parameterId": "comparable"
+            },
+            "spreadBps": {
+              "type": "parameterId",
+              "parameterId": "spreadBps"
+            },
+            "sourceUrl": {
+              "type": "parameterId",
+              "parameterId": "sourceUrl"
+            },
+            "evidenceCid": {
+              "type": "parameterId",
+              "parameterId": "evidenceCid"
+            },
+            "unknownReason": {
+              "type": "parameterId",
+              "parameterId": "unknownReason"
+            },
+            "schemaVersion": {
+              "type": "staticValue",
+              "value": "awai-arb.price-observation.v1"
+            }
+          },
+          "structPropertyArguments": {}
+        }
+      ]
+    },
+    "register-arbitrage-opportunity": {
+      "actionType": {
+        "apiName": "register-arbitrage-opportunity",
+        "displayName": "Register Arbitrage Opportunity",
+        "description": "Design-layer VALIDATE_ONLY record of an observed or proposed opportunity. No trade execution is authorized.",
+        "status": "ACTIVE",
+        "parameters": {
+          "createdAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "required": false,
+            "displayName": "CreatedAt",
+            "typeClasses": []
+          },
+          "estimatedAffectedPopulation": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": false,
+            "displayName": "EstimatedAffectedPopulation",
+            "typeClasses": []
+          },
+          "evidenceRefs": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "EvidenceRefs",
+            "typeClasses": []
+          },
+          "generatedAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "required": false,
+            "displayName": "GeneratedAt",
+            "typeClasses": []
+          },
+          "kind": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "Kind",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "information",
+                      "value": "information"
+                    },
+                    {
+                      "displayName": "goods",
+                      "value": "goods"
+                    },
+                    {
+                      "displayName": "procedural",
+                      "value": "procedural"
+                    },
+                    {
+                      "displayName": "social",
+                      "value": "social"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "opportunityId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "OpportunityId",
+            "typeClasses": []
+          },
+          "scope": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Scope",
+            "typeClasses": []
+          },
+          "severity": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "Severity",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "low",
+                      "value": "low"
+                    },
+                    {
+                      "displayName": "mid",
+                      "value": "mid"
+                    },
+                    {
+                      "displayName": "high",
+                      "value": "high"
+                    },
+                    {
+                      "displayName": "critical",
+                      "value": "critical"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "status": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "Status",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "observed",
+                      "value": "observed"
+                    },
+                    {
+                      "displayName": "proposed",
+                      "value": "proposed"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "title": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "Title",
+            "typeClasses": []
+          },
+          "topicCategory": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "TopicCategory",
+            "typeClasses": []
+          }
+        },
+        "rid": "ri.actions.yataverse.action-type.arbitrage-trade.register-arbitrage-opportunity",
+        "operations": [
+          {
+            "type": "createObject",
+            "objectTypeApiName": "ArbitrageOpportunity"
+          }
+        ]
+      },
+      "fullLogicRules": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "ArbitrageOpportunity",
+          "propertyArguments": {
+            "opportunityId": {
+              "type": "parameterId",
+              "parameterId": "opportunityId"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "severity": {
+              "type": "parameterId",
+              "parameterId": "severity"
+            },
+            "scope": {
+              "type": "parameterId",
+              "parameterId": "scope"
+            },
+            "topicCategory": {
+              "type": "parameterId",
+              "parameterId": "topicCategory"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "evidenceRefs": {
+              "type": "parameterId",
+              "parameterId": "evidenceRefs"
+            },
+            "estimatedAffectedPopulation": {
+              "type": "parameterId",
+              "parameterId": "estimatedAffectedPopulation"
+            },
+            "generatedAt": {
+              "type": "parameterId",
+              "parameterId": "generatedAt"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "complianceFrameworks": {
+              "type": "staticValue",
+              "value": "NoExecution,EducationalOnly"
+            }
+          },
+          "structPropertyArguments": {}
+        }
+      ]
+    },
+    "review-trade-design-draft": {
+      "actionType": {
+        "apiName": "review-trade-design-draft",
+        "displayName": "Review Trade Design Draft",
+        "description": "Record review of a design-only draft. Review never activates execution and never clears the owner gate.",
+        "status": "ACTIVE",
+        "parameters": {
+          "objectToModifyParameter": {
+            "dataType": {
+              "type": "object",
+              "objectApiName": "TradeDesign",
+              "objectTypeApiName": "TradeDesign"
+            },
+            "required": true,
+            "displayName": "Modify object",
+            "typeClasses": []
+          },
+          "reviewNote": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "ReviewNote",
+            "typeClasses": []
+          },
+          "reviewedAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "required": false,
+            "displayName": "ReviewedAt",
+            "typeClasses": []
+          },
+          "state": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "State",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "reviewed",
+                      "value": "reviewed"
+                    },
+                    {
+                      "displayName": "rejected",
+                      "value": "rejected"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          }
+        },
+        "rid": "ri.actions.yataverse.action-type.arbitrage-trade.review-trade-design-draft",
+        "operations": [
+          {
+            "type": "modifyObject",
+            "objectTypeApiName": "TradeDesign"
+          }
+        ]
+      },
+      "fullLogicRules": [
+        {
+          "type": "modifyObject",
+          "objectToModify": "objectToModifyParameter",
+          "propertyArguments": {
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "reviewNote": {
+              "type": "parameterId",
+              "parameterId": "reviewNote"
+            },
+            "reviewedAt": {
+              "type": "parameterId",
+              "parameterId": "reviewedAt"
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            }
+          },
+          "structPropertyArguments": {}
+        }
+      ]
+    }
+  },
+  "queryTypes": {},
+  "interfaceTypes": {},
+  "sharedPropertyTypes": {},
+  "valueTypes": {}
+}

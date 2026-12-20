@@ -1,0 +1,9 @@
+{
+  "id": "arbitrage-trade",
+  "upstream": "ontology/arbitrage-trade/ontology.mts",
+  "sha256": "638c6866f01a8d5ec994910bcc3dfc4456feee907ac99b1a9d4c0625678438b0",
+  "files": {
+    "ontology.mts": "638c6866f01a8d5ec994910bcc3dfc4456feee907ac99b1a9d4c0625678438b0"
+  },
+  "note": "Repository-owned design ontology. The compiled model is src/osdk/fixtures/arbitrage-trade.model.json; regenerate with pnpm run osdk:all:arbitrage-trade."
+}
