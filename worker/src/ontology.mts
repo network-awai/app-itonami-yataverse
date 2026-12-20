@@ -35,6 +35,8 @@ import {
   fromDagCborSafe,
   ontologySnapshotRootLinks,
   verifyOntologySnapshot,
+  ROW_PROVENANCE,
+  attachProvenance,
   OntologyError,
 } from '../../src/ontology.mts';
 import { SqlError } from '../../src/ontology-sql.mts';
@@ -67,7 +69,9 @@ export const SNAPSHOT_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 const DAG_CBOR_CT = 'application/vnd.ipld.dag-cbor';
 
 /** Production default for bare ontology routes. Pinned CIDs still load explicitly. */
-export const DEFAULT_ONTOLOGY_BASIS_CID = 'bafyreichufviyolzoeeyaz7rmhmj2qbsyoqgwlvg4i5if3yeaadxau5fma';
+export const DEFAULT_ONTOLOGY_BASIS_CID = 'bafyreiaeuorhqpwue6kob7vofskgcillcu5zjmhu4fhxgqwz6jwuvgmjsu';
+
+const COMPOSITE_SHARD_TABLE = 'Msc2020Shard';
 
 export { FOUNDRY_SNAPSHOT_LIMITS, WORKER_SNAPSHOT_LIMITS } from '../../src/osdk/snapshot-limits.mts';
 
@@ -323,6 +327,105 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
   return snapshot;
 }
 
+/**
+ * Materialize a small root snapshot's verified shard references into the SQL
+ * table catalog. Every shard is loaded through the same public block path and
+ * worker limits, so READ_DENY_CIDS and content verification remain fail-closed.
+ */
+export async function materializeComposedSnapshot(snapshot, storeCtx) {
+  const shardTable = snapshot.datasetTables?.[COMPOSITE_SHARD_TABLE];
+  if (!shardTable || !Array.isArray(shardTable.rows) || shardTable.rows.length === 0) return snapshot;
+  const composedTables = new Map();
+  for (const ref of shardTable.rows) {
+    const basisCid = String(ref?.basisCid ?? '');
+    const tableName = String(ref?.tableName ?? '');
+    if (!basisCid || !tableName) throw new LoaderHttpError(400, 'invalid-composite-shard');
+    assertCidsAllowed([basisCid], storeCtx);
+    const shard = await loadSnapshotFromStore(basisCid, storeCtx, WORKER_SNAPSHOT_LIMITS);
+    const table = shard.tables?.get(tableName.toLowerCase());
+    if (!table) throw new LoaderHttpError(400, 'composite-shard-table-missing');
+    const current = composedTables.get(tableName.toLowerCase());
+    if (!current) {
+      composedTables.set(tableName.toLowerCase(), {
+        name: table.name,
+        rows: [...table.rows],
+        columnMap: new Map(table.columnMap),
+        columnTypes: table.columnTypes,
+        tableKind: 'dataset',
+      });
+    } else {
+      if (JSON.stringify([...current.columnMap.entries()]) !== JSON.stringify([...table.columnMap.entries()])) {
+        throw new LoaderHttpError(400, 'composite-shard-schema-mismatch');
+      }
+      if (current.rows.length + table.rows.length > WORKER_SNAPSHOT_LIMITS.maxFacts) {
+        throw new LoaderHttpError(400, 'composite-shard-row-limit');
+      }
+      current.rows.push(...table.rows);
+    }
+  }
+  const tables = new Map(snapshot.tables);
+  for (const [tableName, table] of composedTables) tables.set(tableName, table);
+  for (const mapping of snapshot.joinMappings ?? []) {
+    const left = tables.get(String(mapping.leftType).toLowerCase());
+    const right = tables.get(String(mapping.rightType).toLowerCase());
+    if (!left || !right) continue;
+    if (!composedTables.has(String(mapping.leftType).toLowerCase()) && !composedTables.has(String(mapping.rightType).toLowerCase())) continue;
+    const lk = mapping.leftKey.replace(/[./-]/g, '_');
+    const rk = mapping.rightKey.replace(/[./-]/g, '_');
+    const rightIndex = new Map();
+    for (const row of right.rows) {
+      const value = row[rk];
+      if (value === undefined || value === null) continue;
+      const key = String(value);
+      const bucket = rightIndex.get(key) ?? [];
+      bucket.push(row);
+      rightIndex.set(key, bucket);
+    }
+    const joined = [];
+    for (const leftRow of left.rows) {
+      const leftValue = leftRow[lk];
+      const matches = leftValue !== undefined && leftValue !== null ? rightIndex.get(String(leftValue)) ?? [] : [];
+      if (matches.length === 0) {
+        if (mapping.kind !== 'left') continue;
+        const row = {};
+        for (const [key, value] of Object.entries(leftRow)) row[`${mapping.leftType}_${key}`] = value;
+        const provenance = leftRow[ROW_PROVENANCE];
+        joined.push(attachProvenance(row, [...(provenance?.sources ?? [null])], [...(provenance?.jurisdictions ?? [null])]));
+        continue;
+      }
+      for (const rightRow of matches) {
+        const row = {};
+        for (const [key, value] of Object.entries(leftRow)) row[`${mapping.leftType}_${key}`] = value;
+        for (const [key, value] of Object.entries(rightRow)) row[`${mapping.rightType}_${key}`] = value;
+        const leftProvenance = leftRow[ROW_PROVENANCE];
+        const rightProvenance = rightRow[ROW_PROVENANCE];
+        joined.push(attachProvenance(
+          row,
+          [...(leftProvenance?.sources ?? [null]), ...(rightProvenance?.sources ?? [null])],
+          [...(leftProvenance?.jurisdictions ?? [null]), ...(rightProvenance?.jurisdictions ?? [null])],
+        ));
+      }
+    }
+    const columnMap = new Map();
+    for (const row of joined) {
+      for (const key of Object.keys(row)) {
+        const lower = key.toLowerCase();
+        if (!columnMap.has(lower)) columnMap.set(lower, key);
+      }
+    }
+    tables.set(String(mapping.name).toLowerCase(), {
+      name: mapping.name,
+      rows: joined,
+      columnMap,
+      tableKind: 'dataset',
+    });
+  }
+  return Object.defineProperties({}, {
+    ...Object.getOwnPropertyDescriptors(snapshot),
+    tables: { value: tables, enumerable: true, configurable: true },
+  });
+}
+
 async function resolveSnapshotByQuery(cidParam, storeCtx, metaOut = null) {
   if (!cidParam) {
     const defaultBasisCid = storeCtx.defaultBasisCid ?? DEFAULT_ONTOLOGY_BASIS_CID;
@@ -423,14 +526,23 @@ async function handleDirectQuery(request, operation, storeCtx) {
     const useSeeded = !opInput.carBase64 && requestedCid === seeded.basisCid;
     let snapshot = null;
     if (!opInput.carBase64 && !requestedCid) {
-      snapshot = (await resolveSnapshotByQuery(null, storeCtx)).snapshot;
+      snapshot = await materializeComposedSnapshot((await resolveSnapshotByQuery(null, storeCtx)).snapshot, storeCtx);
     } else if (useSeeded) {
       snapshot = seeded;
     }
     const cacheMeta = { cache: null };
     const context = snapshot
       ? workerOpContext(storeCtx, { snapshot }, cacheMeta)
-      : workerOpContext(storeCtx, {}, cacheMeta);
+      : workerOpContext(storeCtx, operation === 'ontology.query_sql' && !opInput.carBase64 && requestedCid
+        ? {
+            loadSnapshot: async (cid) => {
+              const loaded = await loadSnapshotFromStore(cid, storeCtx, WORKER_SNAPSHOT_LIMITS, cacheMeta);
+              return loaded.datasetTables?.[COMPOSITE_SHARD_TABLE]
+                ? materializeComposedSnapshot(loaded, storeCtx)
+                : loaded;
+            },
+          }
+        : {}, cacheMeta);
     const res = await invokeOntologyOperation(operation, opInput, context);
     const extraHeaders = cacheMeta.cache ? { [SNAPSHOT_CACHE_HEADER]: cacheMeta.cache } : {};
     return jsonRes(200, res, extraHeaders);
