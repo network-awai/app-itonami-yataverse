@@ -129,6 +129,14 @@ const roundTrips: Record<string, { create: string; type: string; key: string; pa
     params: { kind: 'stalled-chat', status: 'open', targetId: 'bot-1', source: 'test', observedAt: '2026-12-03T00:00:00.000Z' },
     modify: { action: 'resolve-stall-incident', param: 'objectToModifyParameter', set: { status: 'resolved' } },
   },
+  'arbitrage-trade': {
+    create: 'create-trade-design-draft', type: 'TradeDesign', key: 'tradeDesignId',
+    params: {
+      signalId: 'sig-registry', marketId: 'BTC-USD@venue-a', venue: 'venue-a', venueId: 'venue-a', asset: 'BTC', side: 'research',
+      quantity: 2, limitPrice: 100, maxNotional: 200, feeAssumptionBps: 1.5, slippageAssumptionBps: 0.5,
+    },
+    modify: { action: 'review-trade-design-draft', param: 'objectToModifyParameter', set: { state: 'reviewed', reviewNote: 'design reviewed' } },
+  },
 };
 
 test('flow-needs-you and patrol-ontology start empty and take an @osdk/client applyAction round trip; existing ontology data stays', async () => {
@@ -151,6 +159,7 @@ test('flow-needs-you and patrol-ontology start empty and take an @osdk/client ap
       assert.equal(objects['storage-worktree'], 1);
       assert.equal(objects['flow-needs-you'], 0);
       assert.equal(objects['patrol-ontology'], 0);
+      assert.equal(objects['arbitrage-trade'], 0);
 
       const list: Json = await (await fetch(`${server.url}api/v2/ontologies`, { headers: { authorization: `Bearer ${token}` } })).json();
       for (const id of Object.keys(roundTrips)) assert.ok(list.data.some((entry: Json) => entry.apiName === id && entry.rid === `ri.ontology.yataverse.ontology.${id}`), id);
@@ -166,6 +175,15 @@ test('flow-needs-you and patrol-ontology start empty and take an @osdk/client ap
         assert.equal(created.type, 'edits', JSON.stringify(created));
         const page: Json = await client(objectDef(spec.type)).fetchPage({ $pageSize: 10 });
         assert.deepEqual(page.data.map((row: Json) => row.$primaryKey), [`${id}-row-1`]);
+        if (id === 'arbitrage-trade') {
+          assert.equal(page.data[0].execution, 'none');
+          assert.equal(page.data[0].executionEnabled, false);
+          assert.equal(page.data[0].requiresOwner, true);
+          assert.equal(page.data[0].killSwitch, false);
+          assert.equal(page.data[0].quantity, 2);
+          assert.equal(page.data[0].limitPrice, 100);
+          assert.equal(page.data[0].maxNotional, 200);
+        }
         if (spec.modify) {
           const modified: Json = await client(actionDef(spec.modify.action)).applyAction({ [spec.modify.param]: `${id}-row-1`, ...spec.modify.set }, { $returnEdits: true });
           assert.equal(modified.type, 'edits', JSON.stringify(modified));

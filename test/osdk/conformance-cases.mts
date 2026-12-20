@@ -256,6 +256,7 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
   const deletes = Object.values(model.actionTypes).filter((action) => action.rules.length === 1 && action.rules[0].type === 'deleteObject');
   const create = creates.find((action) => overlay[action.apiName])
     ?? creates.find((action) => deletes.some((d) => d.rules[0].objectType === action.rules[0].objectType))
+    ?? creates.find((action) => modifies.some((modify) => modify.rules[0].objectType === action.rules[0].objectType))
     ?? creates.find((action) => Object.keys(action.parameters).length > 1) // prefer one with a parameter besides its key
     ?? creates[0];
   const existing = (typeName: string) => rows.get(typeName)?.[0]?.$primaryKey;
@@ -354,8 +355,13 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
     if (!maker) throw new Skip(`no create action for ${target}`);
     const pk = `${createdPk}-m`;
     await client(actionDef(maker.apiName)).applyAction(paramsFor(maker, pk));
-    const [prop, source, value] = (modifiable(modify, 'string') ?? modifiable(modify, 'number'))!;
-    const response: Json = await client(actionDef(modify.apiName)).applyAction({ [modify.rules[0].objectParameter!]: pk, [source]: value }, { $returnEdits: true });
+    const [prop, source, fallback] = (modifiable(modify, 'string') ?? modifiable(modify, 'number'))!;
+    const parameter = modify.parameters[source];
+    const value = parameter?.allowedValues?.length ? parameter.allowedValues[0] : fallback;
+    const targetObject: Json = await client(objectDef(target)).fetchOne(pk);
+    const response: Json = await client(actionDef(modify.apiName)).applyAction({
+      [modify.rules[0].objectParameter!]: targetObject, [source]: value,
+    }, { $returnEdits: true });
     assert.deepEqual(response.modifiedObjects, [{ objectType: target, primaryKey: pk }]);
     const object: Json = await client(objectDef(target)).fetchOne(pk);
     assert.equal(object[prop], value);

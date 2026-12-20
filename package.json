@@ -53,6 +53,8 @@
     "osdk:compile:check": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts --check",
     "osdk:sdk:yataverse-plane": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/generate-yataverse-plane-sdk.mts",
     "osdk:all:yataverse-plane": "pnpm run osdk:compile yataverse-plane && pnpm run osdk:sdk:yataverse-plane",
+    "osdk:sdk:arbitrage-trade": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/generate-arbitrage-trade-sdk.mts",
+    "osdk:all:arbitrage-trade": "pnpm run osdk:compile arbitrage-trade && pnpm run osdk:sdk:arbitrage-trade",
     "web:build": "node web/scripts/build.mts",
     "web:typecheck": "tsc -p web/tsconfig.json --noEmit",
     "osdk:vendor": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/vendor-ontology.mts",

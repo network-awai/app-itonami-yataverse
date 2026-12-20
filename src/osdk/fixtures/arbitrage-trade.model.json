@@ -1,0 +1,2246 @@
+{
+  "id": "arbitrage-trade",
+  "apiName": "arbitrage-trade",
+  "rid": "ri.ontology.yataverse.ontology.arbitrage-trade",
+  "displayName": "Yataverse Arbitrage Trade Design",
+  "description": "ADR 0033 Phase A arbitrage observation, signal, trade-design draft, donation and revenue allocation ontology (NoExecution, EducationalOnly)",
+  "source": {
+    "label": "ontology/arbitrage-trade",
+    "path": "ontology/arbitrage-trade/ontology.mts",
+    "sha256": "638c6866f01a8d5ec994910bcc3dfc4456feee907ac99b1a9d4c0625678438b0",
+    "makerVersion": "0.94.0",
+    "irSha256": "d8596337004d7a42e3a0f85aa01713446e53522bac6cd759cfc67dfa58ecf6b0",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "ArbitrageOpportunity": {
+      "apiName": "ArbitrageOpportunity",
+      "displayName": "Arbitrage Opportunity",
+      "pluralDisplayName": "Arbitrage Opportunities",
+      "description": "Observed or proposed price or non-financial asymmetry. Phase A records a design proposal only; it never grants execution.",
+      "primaryKey": "opportunityId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "complianceFrameworks": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ComplianceFrameworks"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "CreatedAt"
+        },
+        "estimatedAffectedPopulation": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "EstimatedAffectedPopulation"
+        },
+        "evidenceRefs": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceRefs"
+        },
+        "executionEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ExecutionEnabled"
+        },
+        "generatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "GeneratedAt"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "opportunityId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OpportunityId"
+        },
+        "requiresOwner": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiresOwner"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Scope"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Severity"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Title"
+        },
+        "topicCategory": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TopicCategory"
+        }
+      }
+    },
+    "ArbitrageSignal": {
+      "apiName": "ArbitrageSignal",
+      "displayName": "Arbitrage Signal",
+      "pluralDisplayName": "Arbitrage Signals",
+      "description": "A proposal derived from fresh comparable observations. Paper PnL is an estimation, not investment advice, and no guaranteed yield. Phase A permits publication and estimation only; execution is always none.",
+      "primaryKey": "signalId",
+      "titleProperty": "signalId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Asset"
+        },
+        "complianceFrameworks": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ComplianceFrameworks"
+        },
+        "durationSeconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "DurationSeconds"
+        },
+        "evidenceRefs": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceRefs"
+        },
+        "execution": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Execution"
+        },
+        "executionEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ExecutionEnabled"
+        },
+        "feeAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FeeAssumptionBps"
+        },
+        "opportunityId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OpportunityId"
+        },
+        "paperPnl": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "PaperPnl"
+        },
+        "paperPnlLabel": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PaperPnlLabel"
+        },
+        "publishedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "PublishedAt"
+        },
+        "signalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SignalId"
+        },
+        "slippageAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "SlippageAssumptionBps"
+        },
+        "spreadBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "SpreadBps"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "venuePair": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "VenuePair"
+        }
+      }
+    },
+    "DonationIntake": {
+      "apiName": "DonationIntake",
+      "displayName": "Donation Intake",
+      "pluralDisplayName": "Donation Intakes",
+      "description": "ADR 0033 donation receipt reference. It records an intake and public receipt CID; it does not bind a wallet, sign, or move money.",
+      "primaryKey": "intakeId",
+      "titleProperty": "intakeId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "amount": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Amount"
+        },
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Asset"
+        },
+        "executionEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ExecutionEnabled"
+        },
+        "intakeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "IntakeId"
+        },
+        "liveRail": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "LiveRail"
+        },
+        "payerRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PayerRef"
+        },
+        "receiptCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReceiptCid"
+        },
+        "receivedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ReceivedAt"
+        },
+        "requiresOwner": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiresOwner"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        }
+      }
+    },
+    "PriceObservation": {
+      "apiName": "PriceObservation",
+      "displayName": "Price Observation",
+      "pluralDisplayName": "Price Observations",
+      "description": "One observed venue/asset quote under awai-arb.price-observation.v1. Missing prices remain null and unknown values are never zero-filled.",
+      "primaryKey": "observationId",
+      "titleProperty": "observationId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "ask": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Ask"
+        },
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Asset"
+        },
+        "bid": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Bid"
+        },
+        "comparable": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Comparable"
+        },
+        "evidenceCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceCid"
+        },
+        "fetchedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "FetchedAt"
+        },
+        "fresh": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Fresh"
+        },
+        "last": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Last"
+        },
+        "marketId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "MarketId"
+        },
+        "mid": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Mid"
+        },
+        "observationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ObservationId"
+        },
+        "opportunityId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OpportunityId"
+        },
+        "schemaVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SchemaVersion"
+        },
+        "signalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SignalId"
+        },
+        "sourceUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceUrl"
+        },
+        "spot": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Spot"
+        },
+        "spreadBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "SpreadBps"
+        },
+        "unknownReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnknownReason"
+        },
+        "venue": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Venue"
+        },
+        "venueId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "VenueId"
+        }
+      }
+    },
+    "RevenueAllocation": {
+      "apiName": "RevenueAllocation",
+      "displayName": "Revenue Allocation",
+      "pluralDisplayName": "Revenue Allocations",
+      "description": "ADR 0033 allocation of a donation receipt to running cost or relief pool. Intake total must equal allocation total for a net-zero check.",
+      "primaryKey": "allocationId",
+      "titleProperty": "allocationId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "allocatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "AllocatedAt"
+        },
+        "allocationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AllocationId"
+        },
+        "amount": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Amount"
+        },
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Asset"
+        },
+        "executionEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ExecutionEnabled"
+        },
+        "intakeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "IntakeId"
+        },
+        "liveRail": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "LiveRail"
+        },
+        "purpose": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Purpose"
+        },
+        "receiptCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReceiptCid"
+        },
+        "requiresOwner": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiresOwner"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        }
+      }
+    },
+    "TradeDesign": {
+      "apiName": "TradeDesign",
+      "displayName": "Trade Design",
+      "pluralDisplayName": "Trade Designs",
+      "description": "Design-only draft linked to a signal and Torihiki market reference. It records limits, fee assumptions and review state, with no submit or execution path. Live activation requiresOwner and remains disabled.",
+      "primaryKey": "tradeDesignId",
+      "titleProperty": "tradeDesignId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Asset"
+        },
+        "complianceFrameworks": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ComplianceFrameworks"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "CreatedAt"
+        },
+        "execution": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Execution"
+        },
+        "executionEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ExecutionEnabled"
+        },
+        "feeAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FeeAssumptionBps"
+        },
+        "killSwitch": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "KillSwitch"
+        },
+        "limitPrice": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "LimitPrice"
+        },
+        "marketId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "MarketId"
+        },
+        "maxNotional": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "MaxNotional"
+        },
+        "quantity": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "Quantity"
+        },
+        "requiresOwner": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiresOwner"
+        },
+        "reviewNote": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ReviewNote"
+        },
+        "reviewedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ReviewedAt"
+        },
+        "side": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Side"
+        },
+        "signalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SignalId"
+        },
+        "slippageAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "SlippageAssumptionBps"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State"
+        },
+        "tradeDesignId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TradeDesignId"
+        },
+        "venue": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Venue"
+        },
+        "venueId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "VenueId"
+        }
+      }
+    }
+  },
+  "importedObjectTypes": {
+    "Market": {
+      "apiName": "Market",
+      "displayName": "Market",
+      "pluralDisplayName": "Markets",
+      "primaryKey": "marketId",
+      "titleProperty": "symbol",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "dataLoaded": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Data Loaded"
+        },
+        "fundingRate": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Funding Rate"
+        },
+        "lastPrice": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Last Trade"
+        },
+        "markPrice": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Mark Price"
+        },
+        "marketId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Market ID"
+        },
+        "maxLeverage": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Max Leverage"
+        },
+        "openInterest": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Open Interest"
+        },
+        "oraclePrice": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Oracle Price"
+        },
+        "oraclePublishers": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Oracle Publishers"
+        },
+        "oracleStale": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Oracle Stale"
+        },
+        "readAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Last Read"
+        },
+        "spread": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Spread"
+        },
+        "symbol": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Symbol"
+        },
+        "venueId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Venue ID"
+        }
+      }
+    },
+    "VenueStatus": {
+      "apiName": "VenueStatus",
+      "displayName": "Venue Status",
+      "pluralDisplayName": "Venue Statuses",
+      "primaryKey": "venueId",
+      "titleProperty": "chainId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "chainId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Chain ID"
+        },
+        "collateral": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Collateral"
+        },
+        "consensus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Consensus"
+        },
+        "dataLoaded": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Data Loaded"
+        },
+        "endpoint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Endpoint"
+        },
+        "height": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "Height"
+        },
+        "readAt": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Last Read"
+        },
+        "singleSequencer": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Single Sequencer"
+        },
+        "stateRoot": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State Root"
+        },
+        "unbackedCollateral": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Unbacked Collateral"
+        },
+        "venueId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Venue ID"
+        },
+        "warningsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Warnings"
+        }
+      }
+    }
+  },
+  "importedEntities": {
+    "sharedPropertyTypes": {},
+    "interfaceTypes": {},
+    "objectTypes": {
+      "Market": {
+        "apiName": "Market",
+        "kind": "objectType",
+        "primaryKey": "marketId",
+        "properties": [
+          "dataLoaded",
+          "fundingRate",
+          "lastPrice",
+          "markPrice",
+          "marketId",
+          "maxLeverage",
+          "openInterest",
+          "oraclePrice",
+          "oraclePublishers",
+          "oracleStale",
+          "readAt",
+          "spread",
+          "symbol",
+          "venueId"
+        ]
+      },
+      "VenueStatus": {
+        "apiName": "VenueStatus",
+        "kind": "objectType",
+        "primaryKey": "venueId",
+        "properties": [
+          "chainId",
+          "collateral",
+          "consensus",
+          "dataLoaded",
+          "endpoint",
+          "height",
+          "readAt",
+          "singleSequencer",
+          "stateRoot",
+          "unbackedCollateral",
+          "venueId",
+          "warningsJson"
+        ]
+      }
+    }
+  },
+  "crossOntologyLinks": [
+    {
+      "linkTypeId": "trade-design-market",
+      "apiName": "tradeDesigns",
+      "sourceType": "Market",
+      "targetType": "TradeDesign",
+      "direction": "inbound",
+      "cardinality": "MANY"
+    },
+    {
+      "linkTypeId": "observation-venue",
+      "apiName": "venue",
+      "sourceType": "PriceObservation",
+      "targetType": "VenueStatus",
+      "direction": "outbound",
+      "cardinality": "ONE"
+    },
+    {
+      "linkTypeId": "trade-design-market",
+      "apiName": "market",
+      "sourceType": "TradeDesign",
+      "targetType": "Market",
+      "direction": "outbound",
+      "cardinality": "ONE"
+    },
+    {
+      "linkTypeId": "trade-design-venue",
+      "apiName": "venue",
+      "sourceType": "TradeDesign",
+      "targetType": "VenueStatus",
+      "direction": "outbound",
+      "cardinality": "ONE"
+    },
+    {
+      "linkTypeId": "observation-venue",
+      "apiName": "observations",
+      "sourceType": "VenueStatus",
+      "targetType": "PriceObservation",
+      "direction": "inbound",
+      "cardinality": "MANY"
+    },
+    {
+      "linkTypeId": "trade-design-venue",
+      "apiName": "tradeDesigns",
+      "sourceType": "VenueStatus",
+      "targetType": "TradeDesign",
+      "direction": "inbound",
+      "cardinality": "MANY"
+    }
+  ],
+  "links": [
+    {
+      "apiName": "observations",
+      "displayName": "Observations",
+      "linkTypeId": "opportunity-observations",
+      "sourceType": "ArbitrageOpportunity",
+      "targetType": "PriceObservation",
+      "cardinality": "MANY",
+      "sourceKey": "opportunityId",
+      "targetKey": "opportunityId",
+      "foreignKeyProperty": "opportunityId"
+    },
+    {
+      "apiName": "signals",
+      "displayName": "Signals",
+      "linkTypeId": "signal-opportunity",
+      "sourceType": "ArbitrageOpportunity",
+      "targetType": "ArbitrageSignal",
+      "cardinality": "MANY",
+      "sourceKey": "opportunityId",
+      "targetKey": "opportunityId",
+      "foreignKeyProperty": "opportunityId"
+    },
+    {
+      "apiName": "observations",
+      "displayName": "Observations",
+      "linkTypeId": "signal-observations",
+      "sourceType": "ArbitrageSignal",
+      "targetType": "PriceObservation",
+      "cardinality": "MANY",
+      "sourceKey": "signalId",
+      "targetKey": "signalId",
+      "foreignKeyProperty": "signalId"
+    },
+    {
+      "apiName": "opportunity",
+      "displayName": "Opportunity",
+      "linkTypeId": "signal-opportunity",
+      "sourceType": "ArbitrageSignal",
+      "targetType": "ArbitrageOpportunity",
+      "cardinality": "ONE",
+      "sourceKey": "opportunityId",
+      "targetKey": "opportunityId",
+      "foreignKeyProperty": "opportunityId"
+    },
+    {
+      "apiName": "tradeDesigns",
+      "displayName": "TradeDesigns",
+      "linkTypeId": "trade-design-signal",
+      "sourceType": "ArbitrageSignal",
+      "targetType": "TradeDesign",
+      "cardinality": "MANY",
+      "sourceKey": "signalId",
+      "targetKey": "signalId",
+      "foreignKeyProperty": "signalId"
+    },
+    {
+      "apiName": "allocations",
+      "displayName": "Allocations",
+      "linkTypeId": "allocation-intake",
+      "sourceType": "DonationIntake",
+      "targetType": "RevenueAllocation",
+      "cardinality": "MANY",
+      "sourceKey": "intakeId",
+      "targetKey": "intakeId",
+      "foreignKeyProperty": "intakeId"
+    },
+    {
+      "apiName": "tradeDesigns",
+      "displayName": "TradeDesigns",
+      "linkTypeId": "trade-design-market",
+      "sourceType": "Market",
+      "targetType": "TradeDesign",
+      "cardinality": "MANY",
+      "sourceKey": "marketId",
+      "targetKey": "marketId",
+      "foreignKeyProperty": "marketId"
+    },
+    {
+      "apiName": "opportunity",
+      "displayName": "Opportunity",
+      "linkTypeId": "opportunity-observations",
+      "sourceType": "PriceObservation",
+      "targetType": "ArbitrageOpportunity",
+      "cardinality": "ONE",
+      "sourceKey": "opportunityId",
+      "targetKey": "opportunityId",
+      "foreignKeyProperty": "opportunityId"
+    },
+    {
+      "apiName": "signal",
+      "displayName": "Signal",
+      "linkTypeId": "signal-observations",
+      "sourceType": "PriceObservation",
+      "targetType": "ArbitrageSignal",
+      "cardinality": "ONE",
+      "sourceKey": "signalId",
+      "targetKey": "signalId",
+      "foreignKeyProperty": "signalId"
+    },
+    {
+      "apiName": "venue",
+      "displayName": "Venue",
+      "linkTypeId": "observation-venue",
+      "sourceType": "PriceObservation",
+      "targetType": "VenueStatus",
+      "cardinality": "ONE",
+      "sourceKey": "venueId",
+      "targetKey": "venueId",
+      "foreignKeyProperty": "venueId"
+    },
+    {
+      "apiName": "intake",
+      "displayName": "Intake",
+      "linkTypeId": "allocation-intake",
+      "sourceType": "RevenueAllocation",
+      "targetType": "DonationIntake",
+      "cardinality": "ONE",
+      "sourceKey": "intakeId",
+      "targetKey": "intakeId",
+      "foreignKeyProperty": "intakeId"
+    },
+    {
+      "apiName": "market",
+      "displayName": "Market",
+      "linkTypeId": "trade-design-market",
+      "sourceType": "TradeDesign",
+      "targetType": "Market",
+      "cardinality": "ONE",
+      "sourceKey": "marketId",
+      "targetKey": "marketId",
+      "foreignKeyProperty": "marketId"
+    },
+    {
+      "apiName": "signal",
+      "displayName": "Signal",
+      "linkTypeId": "trade-design-signal",
+      "sourceType": "TradeDesign",
+      "targetType": "ArbitrageSignal",
+      "cardinality": "ONE",
+      "sourceKey": "signalId",
+      "targetKey": "signalId",
+      "foreignKeyProperty": "signalId"
+    },
+    {
+      "apiName": "venue",
+      "displayName": "Venue",
+      "linkTypeId": "trade-design-venue",
+      "sourceType": "TradeDesign",
+      "targetType": "VenueStatus",
+      "cardinality": "ONE",
+      "sourceKey": "venueId",
+      "targetKey": "venueId",
+      "foreignKeyProperty": "venueId"
+    },
+    {
+      "apiName": "observations",
+      "displayName": "Observations",
+      "linkTypeId": "observation-venue",
+      "sourceType": "VenueStatus",
+      "targetType": "PriceObservation",
+      "cardinality": "MANY",
+      "sourceKey": "venueId",
+      "targetKey": "venueId",
+      "foreignKeyProperty": "venueId"
+    },
+    {
+      "apiName": "tradeDesigns",
+      "displayName": "TradeDesigns",
+      "linkTypeId": "trade-design-venue",
+      "sourceType": "VenueStatus",
+      "targetType": "TradeDesign",
+      "cardinality": "MANY",
+      "sourceKey": "venueId",
+      "targetKey": "venueId",
+      "foreignKeyProperty": "venueId"
+    }
+  ],
+  "actionTypes": {
+    "allocate-revenue": {
+      "apiName": "allocate-revenue",
+      "displayName": "Allocate Revenue",
+      "description": "ADR 0033 design-layer allocation of a donation receipt to running cost or relief pool. No live money movement.",
+      "parameterOrdering": [
+        "purpose",
+        "status",
+        "allocationId",
+        "intakeId",
+        "amount",
+        "asset",
+        "receiptCid",
+        "allocatedAt"
+      ],
+      "parameters": {
+        "allocatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "AllocatedAt"
+        },
+        "allocationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AllocationId"
+        },
+        "amount": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Amount"
+        },
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Asset"
+        },
+        "intakeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "IntakeId"
+        },
+        "purpose": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "runningCost",
+            "reliefPool"
+          ],
+          "displayName": "Purpose"
+        },
+        "receiptCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReceiptCid"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "recorded",
+            "unknown"
+          ],
+          "displayName": "Status"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "RevenueAllocation",
+          "propertyValues": {
+            "allocationId": {
+              "type": "parameterId",
+              "parameterId": "allocationId"
+            },
+            "intakeId": {
+              "type": "parameterId",
+              "parameterId": "intakeId"
+            },
+            "purpose": {
+              "type": "parameterId",
+              "parameterId": "purpose"
+            },
+            "amount": {
+              "type": "parameterId",
+              "parameterId": "amount"
+            },
+            "asset": {
+              "type": "parameterId",
+              "parameterId": "asset"
+            },
+            "receiptCid": {
+              "type": "parameterId",
+              "parameterId": "receiptCid"
+            },
+            "allocatedAt": {
+              "type": "parameterId",
+              "parameterId": "allocatedAt"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "liveRail": {
+              "type": "staticValue",
+              "value": false
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "create-trade-design-draft": {
+      "apiName": "create-trade-design-draft",
+      "displayName": "Create Trade Design Draft",
+      "description": "Create a design-only draft for review. Live activation requires owner approval; execution is none.",
+      "parameterOrdering": [
+        "side",
+        "tradeDesignId",
+        "signalId",
+        "marketId",
+        "venue",
+        "venueId",
+        "asset",
+        "quantity",
+        "limitPrice",
+        "maxNotional",
+        "feeAssumptionBps",
+        "slippageAssumptionBps"
+      ],
+      "parameters": {
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Asset"
+        },
+        "feeAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FeeAssumptionBps"
+        },
+        "limitPrice": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "LimitPrice"
+        },
+        "marketId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "MarketId"
+        },
+        "maxNotional": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "MaxNotional"
+        },
+        "quantity": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Quantity"
+        },
+        "side": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "buy",
+            "sell",
+            "research",
+            "unspecified"
+          ],
+          "displayName": "Side"
+        },
+        "signalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SignalId"
+        },
+        "slippageAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "SlippageAssumptionBps"
+        },
+        "tradeDesignId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TradeDesignId"
+        },
+        "venue": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Venue"
+        },
+        "venueId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "VenueId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "TradeDesign",
+          "propertyValues": {
+            "tradeDesignId": {
+              "type": "parameterId",
+              "parameterId": "tradeDesignId"
+            },
+            "signalId": {
+              "type": "parameterId",
+              "parameterId": "signalId"
+            },
+            "marketId": {
+              "type": "parameterId",
+              "parameterId": "marketId"
+            },
+            "venue": {
+              "type": "parameterId",
+              "parameterId": "venue"
+            },
+            "venueId": {
+              "type": "parameterId",
+              "parameterId": "venueId"
+            },
+            "asset": {
+              "type": "parameterId",
+              "parameterId": "asset"
+            },
+            "side": {
+              "type": "parameterId",
+              "parameterId": "side"
+            },
+            "quantity": {
+              "type": "parameterId",
+              "parameterId": "quantity"
+            },
+            "limitPrice": {
+              "type": "parameterId",
+              "parameterId": "limitPrice"
+            },
+            "maxNotional": {
+              "type": "parameterId",
+              "parameterId": "maxNotional"
+            },
+            "feeAssumptionBps": {
+              "type": "parameterId",
+              "parameterId": "feeAssumptionBps"
+            },
+            "slippageAssumptionBps": {
+              "type": "parameterId",
+              "parameterId": "slippageAssumptionBps"
+            },
+            "killSwitch": {
+              "type": "staticValue",
+              "value": false
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "execution": {
+              "type": "staticValue",
+              "value": "none"
+            },
+            "state": {
+              "type": "staticValue",
+              "value": "draft"
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            },
+            "complianceFrameworks": {
+              "type": "staticValue",
+              "value": "NoExecution,EducationalOnly"
+            },
+            "createdAt": {
+              "type": "currentTime"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "publish-arbitrage-signal": {
+      "apiName": "publish-arbitrage-signal",
+      "displayName": "Publish Arbitrage Signal",
+      "description": "Proposal-only signal publication. The action fixes execution to none and keeps executionEnabled false.",
+      "parameterOrdering": [
+        "status",
+        "signalId",
+        "opportunityId",
+        "venuePair",
+        "asset",
+        "spreadBps",
+        "durationSeconds",
+        "paperPnl",
+        "feeAssumptionBps",
+        "slippageAssumptionBps",
+        "publishedAt",
+        "evidenceRefs"
+      ],
+      "parameters": {
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Asset"
+        },
+        "durationSeconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "DurationSeconds"
+        },
+        "evidenceRefs": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceRefs"
+        },
+        "feeAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FeeAssumptionBps"
+        },
+        "opportunityId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OpportunityId"
+        },
+        "paperPnl": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "PaperPnl"
+        },
+        "publishedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "PublishedAt"
+        },
+        "signalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SignalId"
+        },
+        "slippageAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "SlippageAssumptionBps"
+        },
+        "spreadBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "SpreadBps"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "proposed",
+            "published"
+          ],
+          "displayName": "Status"
+        },
+        "venuePair": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "VenuePair"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ArbitrageSignal",
+          "propertyValues": {
+            "signalId": {
+              "type": "parameterId",
+              "parameterId": "signalId"
+            },
+            "opportunityId": {
+              "type": "parameterId",
+              "parameterId": "opportunityId"
+            },
+            "venuePair": {
+              "type": "parameterId",
+              "parameterId": "venuePair"
+            },
+            "asset": {
+              "type": "parameterId",
+              "parameterId": "asset"
+            },
+            "spreadBps": {
+              "type": "parameterId",
+              "parameterId": "spreadBps"
+            },
+            "durationSeconds": {
+              "type": "parameterId",
+              "parameterId": "durationSeconds"
+            },
+            "paperPnl": {
+              "type": "parameterId",
+              "parameterId": "paperPnl"
+            },
+            "feeAssumptionBps": {
+              "type": "parameterId",
+              "parameterId": "feeAssumptionBps"
+            },
+            "slippageAssumptionBps": {
+              "type": "parameterId",
+              "parameterId": "slippageAssumptionBps"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "publishedAt": {
+              "type": "parameterId",
+              "parameterId": "publishedAt"
+            },
+            "evidenceRefs": {
+              "type": "parameterId",
+              "parameterId": "evidenceRefs"
+            },
+            "execution": {
+              "type": "staticValue",
+              "value": "none"
+            },
+            "paperPnlLabel": {
+              "type": "staticValue",
+              "value": "estimation"
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            },
+            "complianceFrameworks": {
+              "type": "staticValue",
+              "value": "NoExecution,EducationalOnly"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-donation-intake": {
+      "apiName": "record-donation-intake",
+      "displayName": "Record Donation Intake",
+      "description": "ADR 0033 design-layer record of a donation receipt. No wallet, signing key, or live rail is bound.",
+      "parameterOrdering": [
+        "status",
+        "intakeId",
+        "amount",
+        "asset",
+        "receiptCid",
+        "receivedAt",
+        "payerRef"
+      ],
+      "parameters": {
+        "amount": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Amount"
+        },
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Asset"
+        },
+        "intakeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "IntakeId"
+        },
+        "payerRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PayerRef"
+        },
+        "receiptCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ReceiptCid"
+        },
+        "receivedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ReceivedAt"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "recorded",
+            "unknown"
+          ],
+          "displayName": "Status"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "DonationIntake",
+          "propertyValues": {
+            "intakeId": {
+              "type": "parameterId",
+              "parameterId": "intakeId"
+            },
+            "amount": {
+              "type": "parameterId",
+              "parameterId": "amount"
+            },
+            "asset": {
+              "type": "parameterId",
+              "parameterId": "asset"
+            },
+            "receiptCid": {
+              "type": "parameterId",
+              "parameterId": "receiptCid"
+            },
+            "receivedAt": {
+              "type": "parameterId",
+              "parameterId": "receivedAt"
+            },
+            "payerRef": {
+              "type": "parameterId",
+              "parameterId": "payerRef"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "liveRail": {
+              "type": "staticValue",
+              "value": false
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-price-observation": {
+      "apiName": "record-price-observation",
+      "displayName": "Record Price Observation",
+      "description": "Design-layer VALIDATE_ONLY record of a price observation. Missing values stay null; unknown is never zero-filled.",
+      "parameterOrdering": [
+        "fresh",
+        "comparable",
+        "observationId",
+        "opportunityId",
+        "signalId",
+        "venue",
+        "venueId",
+        "asset",
+        "marketId",
+        "bid",
+        "ask",
+        "mid",
+        "last",
+        "spot",
+        "fetchedAt",
+        "spreadBps",
+        "sourceUrl",
+        "evidenceCid",
+        "unknownReason"
+      ],
+      "parameters": {
+        "ask": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Ask"
+        },
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Asset"
+        },
+        "bid": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Bid"
+        },
+        "comparable": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": true,
+          "displayName": "Comparable"
+        },
+        "evidenceCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceCid"
+        },
+        "fetchedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "FetchedAt"
+        },
+        "fresh": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": true,
+          "displayName": "Fresh"
+        },
+        "last": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Last"
+        },
+        "marketId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "MarketId"
+        },
+        "mid": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Mid"
+        },
+        "observationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ObservationId"
+        },
+        "opportunityId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OpportunityId"
+        },
+        "signalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SignalId"
+        },
+        "sourceUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceUrl"
+        },
+        "spot": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "Spot"
+        },
+        "spreadBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "SpreadBps"
+        },
+        "unknownReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnknownReason"
+        },
+        "venue": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Venue"
+        },
+        "venueId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "VenueId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "PriceObservation",
+          "propertyValues": {
+            "observationId": {
+              "type": "parameterId",
+              "parameterId": "observationId"
+            },
+            "opportunityId": {
+              "type": "parameterId",
+              "parameterId": "opportunityId"
+            },
+            "signalId": {
+              "type": "parameterId",
+              "parameterId": "signalId"
+            },
+            "venue": {
+              "type": "parameterId",
+              "parameterId": "venue"
+            },
+            "venueId": {
+              "type": "parameterId",
+              "parameterId": "venueId"
+            },
+            "asset": {
+              "type": "parameterId",
+              "parameterId": "asset"
+            },
+            "marketId": {
+              "type": "parameterId",
+              "parameterId": "marketId"
+            },
+            "bid": {
+              "type": "parameterId",
+              "parameterId": "bid"
+            },
+            "ask": {
+              "type": "parameterId",
+              "parameterId": "ask"
+            },
+            "mid": {
+              "type": "parameterId",
+              "parameterId": "mid"
+            },
+            "last": {
+              "type": "parameterId",
+              "parameterId": "last"
+            },
+            "spot": {
+              "type": "parameterId",
+              "parameterId": "spot"
+            },
+            "fetchedAt": {
+              "type": "parameterId",
+              "parameterId": "fetchedAt"
+            },
+            "fresh": {
+              "type": "parameterId",
+              "parameterId": "fresh"
+            },
+            "comparable": {
+              "type": "parameterId",
+              "parameterId": "comparable"
+            },
+            "spreadBps": {
+              "type": "parameterId",
+              "parameterId": "spreadBps"
+            },
+            "sourceUrl": {
+              "type": "parameterId",
+              "parameterId": "sourceUrl"
+            },
+            "evidenceCid": {
+              "type": "parameterId",
+              "parameterId": "evidenceCid"
+            },
+            "unknownReason": {
+              "type": "parameterId",
+              "parameterId": "unknownReason"
+            },
+            "schemaVersion": {
+              "type": "staticValue",
+              "value": "awai-arb.price-observation.v1"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "register-arbitrage-opportunity": {
+      "apiName": "register-arbitrage-opportunity",
+      "displayName": "Register Arbitrage Opportunity",
+      "description": "Design-layer VALIDATE_ONLY record of an observed or proposed opportunity. No trade execution is authorized.",
+      "parameterOrdering": [
+        "kind",
+        "severity",
+        "status",
+        "opportunityId",
+        "title",
+        "scope",
+        "topicCategory",
+        "evidenceRefs",
+        "estimatedAffectedPopulation",
+        "generatedAt",
+        "createdAt"
+      ],
+      "parameters": {
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "CreatedAt"
+        },
+        "estimatedAffectedPopulation": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "EstimatedAffectedPopulation"
+        },
+        "evidenceRefs": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceRefs"
+        },
+        "generatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "GeneratedAt"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "information",
+            "goods",
+            "procedural",
+            "social"
+          ],
+          "displayName": "Kind"
+        },
+        "opportunityId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OpportunityId"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Scope"
+        },
+        "severity": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "low",
+            "mid",
+            "high",
+            "critical"
+          ],
+          "displayName": "Severity"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "observed",
+            "proposed"
+          ],
+          "displayName": "Status"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title"
+        },
+        "topicCategory": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TopicCategory"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ArbitrageOpportunity",
+          "propertyValues": {
+            "opportunityId": {
+              "type": "parameterId",
+              "parameterId": "opportunityId"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "severity": {
+              "type": "parameterId",
+              "parameterId": "severity"
+            },
+            "scope": {
+              "type": "parameterId",
+              "parameterId": "scope"
+            },
+            "topicCategory": {
+              "type": "parameterId",
+              "parameterId": "topicCategory"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "evidenceRefs": {
+              "type": "parameterId",
+              "parameterId": "evidenceRefs"
+            },
+            "estimatedAffectedPopulation": {
+              "type": "parameterId",
+              "parameterId": "estimatedAffectedPopulation"
+            },
+            "generatedAt": {
+              "type": "parameterId",
+              "parameterId": "generatedAt"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "complianceFrameworks": {
+              "type": "staticValue",
+              "value": "NoExecution,EducationalOnly"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "review-trade-design-draft": {
+      "apiName": "review-trade-design-draft",
+      "displayName": "Review Trade Design Draft",
+      "description": "Record review of a design-only draft. Review never activates execution and never clears the owner gate.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "state",
+        "reviewNote",
+        "reviewedAt"
+      ],
+      "parameters": {
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "TradeDesign",
+            "objectTypeApiName": "TradeDesign"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "reviewNote": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "reviewNote"
+          },
+          "required": false,
+          "displayName": "ReviewNote"
+        },
+        "reviewedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "reviewedAt"
+          },
+          "required": false,
+          "displayName": "ReviewedAt"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "state"
+          },
+          "required": true,
+          "allowedValues": [
+            "reviewed",
+            "rejected"
+          ],
+          "displayName": "State"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "TradeDesign",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "reviewNote": {
+              "type": "parameterId",
+              "parameterId": "reviewNote"
+            },
+            "reviewedAt": {
+              "type": "parameterId",
+              "parameterId": "reviewedAt"
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}
