@@ -7,9 +7,9 @@
   "source": {
     "label": "ontology/yataverse-plane",
     "path": "ontology/yataverse-plane/ontology.mts",
-    "sha256": "fbe5558803b72f922d0397ac0f900aa5e974f83c5f7ff3667b9aa9b044cbd6ed",
+    "sha256": "d4a86f586b3d0b6c2a3635cc8a5120a5afd98203fd3102dadebe6263abfdc927",
     "makerVersion": "0.94.0",
-    "irSha256": "10906d74a245cc00b6037325791a9335244056847cb8e269edcdcf55108f6db5",
+    "irSha256": "035af6ff96eb704e3274159f83f3b184bb84cedcbcd59f19bf4fde987bed48be",
     "matchesFolderIr": true
   },
   "objectTypes": {
@@ -527,7 +527,7 @@
       "apiName": "LeakActor",
       "displayName": "Leak Actor",
       "pluralDisplayName": "Leak Actors",
-      "description": "Attribution-derived actor (ransomware group or attributed threat actor). Display names are masked when they look like addresses; raw contact strings are never stored as keys.",
+      "description": "Attribution-derived actor (ransomware group or attributed threat actor). Display names are kept exactly as published, including email-like handles and real addresses, for ontology linking (2026-12-20 owner directive).",
       "primaryKey": "actorId",
       "titleProperty": "displayName",
       "status": "ACTIVE",

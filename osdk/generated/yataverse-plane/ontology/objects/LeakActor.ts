@@ -93,7 +93,7 @@ export interface LeakActor extends $ObjectTypeDefinition {
     strictProps: LeakActor.StrictProps;
     requiredProps: 'actorId';
     apiName: 'LeakActor';
-    description: 'Attribution-derived actor (ransomware group or attributed threat actor). Display names are masked when they look like addresses; raw contact strings are never stored as keys.';
+    description: 'Attribution-derived actor (ransomware group or attributed threat actor). Display names are kept exactly as published, including email-like handles and real addresses, for ontology linking (2026-12-20 owner directive).';
     displayName: 'Leak Actor';
     icon: {
       type: 'blueprint';

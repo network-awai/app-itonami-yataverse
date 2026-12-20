@@ -215,13 +215,20 @@ async function main(): Promise<void> {
     const sourceStatus: Record<string, 'ok' | 'empty' | 'failed' | 'skipped'> = {};
     // ransomware.live intermittently serves its SPA HTML with 404. Accept only
     // a JSON array; retry a few times before recording the source as failed.
-    for (let attempt = 0; attempt < 4 && !ransomware.length; attempt++) {
+    // The bare endpoint is tried first; the ?limit=100 variant is the fallback.
+    const ransomwareUrls = [
+      'https://api.ransomware.live/v2/recentvictims',
+      'https://api.ransomware.live/v2/recentvictims?limit=100',
+    ];
+    for (let attempt = 0; attempt < 6 && !ransomware.length; attempt++) {
+      const url = ransomwareUrls[attempt % ransomwareUrls.length];
       try {
-        const r = await fetchJson('https://api.ransomware.live/v2/recentvictims?limit=100');
-        if (Array.isArray(r) && r.length && typeof r[0] === 'object') { ransomware = r; sourceStatus['ransomware.live'] = 'ok'; break; }
-        sourceStatus['ransomware.live'] = 'empty';
+        const r = await fetchJson(url);
+        if (Array.isArray(r) && r.length && typeof r[0] === 'object' && r[0] !== null) { ransomware = r; sourceStatus['ransomware.live'] = 'ok'; break; }
+        if (Array.isArray(r) && r.length === 0) sourceStatus['ransomware.live'] = 'empty';
+        else sourceStatus['ransomware.live'] = 'failed';
       } catch { sourceStatus['ransomware.live'] = 'failed'; }
-      if (attempt < 3) await new Promise((res) => setTimeout(res, 3000));
+      if (attempt < 5) await new Promise((res) => setTimeout(res, 3000));
     }
     if (!ransomware.length && !sourceStatus['ransomware.live']) sourceStatus['ransomware.live'] = 'failed';
     try {
@@ -257,7 +264,7 @@ async function main(): Promise<void> {
       const built = buildOntologySnapshot(input);
       const snap = verifyOntologySnapshot(built.carBytes, { expectedBasisCid: built.basisCid });
       const darkRows = executeSql(snap, "SELECT eventId, source, name, domain, surface, breachDate, addedDate FROM LeakEvent WHERE surface IN ('stealer-log','darkweb-forum','darkweb-market','onion','combo-list','ransomware-leak-site') ORDER BY addedDate DESC LIMIT 5").rows;
-      snapshotInfo = { basisCid: built.basisCid, blocks: built.blocks.size, darkPreview: darkRows };
+      snapshotInfo = { basisCid: built.basisCid, blocks: built.blocks.size, blockBytes: [...built.blocks.values()].reduce((n, b) => n + b.length, 0), carBytes: built.carBytes.length, darkPreview: darkRows };
       fs.writeFileSync(path.join(outDir, 'leak-snapshot.json'), JSON.stringify(snapshotInfo, null, 2), { mode: 0o600 });
       if (flags['pin-snapshot-b2']) {
         const blocks = [...built.blocks.entries()].map(([cid, bytes]) => ({ cid, bytes }));

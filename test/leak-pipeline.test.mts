@@ -49,10 +49,11 @@ test('unsafe tar paths are rejected', () => {
 
 test('murakumo analysis parses JSON reply and falls back honestly on failure', async () => {
   const members = [{ path: 'a.txt', bytes: new TextEncoder().encode('john@example.com:pass123 Login at example.com'), sha256: 'x'.repeat(64), origin: 'a.txt' }];
-  const ok = await analyzeWithMurakumo({ members, chat: async () => JSON.stringify({ kind: 'combo-list', summary: 'combo with emails', actorHints: ['SomeGroup'], domains: ['example.com'], hasEmails: true, hasPasswords: true, severity: 'high' }) });
+  const ok = await analyzeWithMurakumo({ members, chat: async () => JSON.stringify({ kind: 'combo-list', summary: 'combo with emails', actorHints: ['SomeGroup', 'crew@evil.example'], domains: ['example.com'], hasEmails: true, hasPasswords: true, severity: 'high' }) });
   assert.equal(ok[0].kind, 'combo-list');
   assert.equal(ok[0].severity, 'high');
   assert.deepEqual(ok[0].domains, ['example.com']);
+  assert.deepEqual(ok[0].actorHints, ['SomeGroup', 'crew@evil.example'], 'email-like actor hints are kept unmasked (2026-12-20 owner directive)');
   const bad = await analyzeWithMurakumo({ members, chat: async () => { throw new Error('down'); } });
   assert.equal(bad[0].severity, 'unknown');
   assert.equal(bad[0].summary, 'murakumo-analysis-unavailable');

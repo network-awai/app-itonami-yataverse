@@ -4,7 +4,7 @@
     "displayName": "Yataverse Plane Ontology",
     "description": "Canonical Yataverse snapshot, receipt, Ontology SQL workbench query, retention policy, and confirmation policy ontology",
     "rid": "ri.ontology.yataverse.ontology.yataverse-plane",
-    "defaultBranchOntologyVersion": "2fb461d6-ef9c-8b41-9a18-8a319ac7dc5a"
+    "defaultBranchOntologyVersion": "36196c13-3673-8860-a6ec-de23497a6bca"
   },
   "objectTypes": {
     "AsshukuHoshin": {
@@ -829,7 +829,7 @@
         "apiName": "LeakActor",
         "displayName": "Leak Actor",
         "pluralDisplayName": "Leak Actors",
-        "description": "Attribution-derived actor (ransomware group or attributed threat actor). Display names are masked when they look like addresses; raw contact strings are never stored as keys.",
+        "description": "Attribution-derived actor (ransomware group or attributed threat actor). Display names are kept exactly as published, including email-like handles and real addresses, for ontology linking (2026-12-20 owner directive).",
         "status": "ACTIVE",
         "primaryKey": "actorId",
         "titleProperty": "displayName",
