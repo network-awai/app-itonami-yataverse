@@ -529,14 +529,20 @@ async function handleDirectQuery(request, operation, storeCtx) {
       snapshot = await materializeComposedSnapshot((await resolveSnapshotByQuery(null, storeCtx)).snapshot, storeCtx);
     } else if (useSeeded) {
       snapshot = seeded;
-    } else if (operation === 'ontology.query_sql' && !opInput.carBase64 && requestedCid) {
-      const resolved = await resolveSnapshotByQuery(requestedCid, storeCtx);
-      snapshot = await materializeComposedSnapshot(resolved.snapshot, storeCtx);
     }
     const cacheMeta = { cache: null };
     const context = snapshot
       ? workerOpContext(storeCtx, { snapshot }, cacheMeta)
-      : workerOpContext(storeCtx, {}, cacheMeta);
+      : workerOpContext(storeCtx, operation === 'ontology.query_sql' && !opInput.carBase64 && requestedCid
+        ? {
+            loadSnapshot: async (cid) => {
+              const loaded = await loadSnapshotFromStore(cid, storeCtx, WORKER_SNAPSHOT_LIMITS, cacheMeta);
+              return loaded.datasetTables?.[COMPOSITE_SHARD_TABLE]
+                ? materializeComposedSnapshot(loaded, storeCtx)
+                : loaded;
+            },
+          }
+        : {}, cacheMeta);
     const res = await invokeOntologyOperation(operation, opInput, context);
     const extraHeaders = cacheMeta.cache ? { [SNAPSHOT_CACHE_HEADER]: cacheMeta.cache } : {};
     return jsonRes(200, res, extraHeaders);
