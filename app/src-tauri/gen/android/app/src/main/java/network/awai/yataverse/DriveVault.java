@@ -183,7 +183,34 @@ public final class DriveVault {
   return new JSONObject().put("folder",name);
  }
  public synchronized JSONObject execute(JSONObject q)throws Exception{String op=q.getString("op");JSONObject v=load();switch(op){
- case "vaultSession":{if(v==null){if(!q.optBoolean("initialize"))return new JSONObject().put("initialized",false);KeyStore existing=KeyStore.getInstance("AndroidKeyStore");existing.load(null);if(existing.containsAlias(ALIAS))throw new IOException("recovery-required");byte[] secret=new byte[32];new SecureRandom().nextBytes(secret);v=new JSONObject().put("secret",Base64.encodeToString(secret,Base64.NO_WRAP));Arrays.fill(secret,(byte)0);save(v,true);}JSONObject r=new JSONObject(v.toString());r.put("initialized",true);return r;}
+ case "vaultOntologyDirectory":{
+  // Populated only by the Android policy controller. No IPC setter or file fallback.
+  android.content.RestrictionsManager manager = context.getSystemService(android.content.RestrictionsManager.class);
+  android.os.Bundle policy = manager == null ? null : manager.getApplicationRestrictions();
+  String json = policy == null ? null : policy.getString("awai_ontology_v1");
+  if (json == null) return new JSONObject().put("organizations",new JSONArray()).put("revoked",new JSONArray());
+  if (json.length()>65536 || policy.getBoolean(android.os.UserManager.KEY_RESTRICTIONS_PENDING,false))
+   throw new IOException("account-approval-denied");
+  return new JSONObject(json);
+ }
+ case "vaultOntologyRead":
+ case "vaultOntologyCreate":{
+  if(v==null || !v.has("wnfsAccount")) throw new IOException("account-vault-mismatch");
+  String scope=digestId(q.getString("scope"));
+  JSONObject entries=v.has("ontologies")?v.getJSONObject("ontologies"):new JSONObject();
+  if(op.equals("vaultOntologyRead")) return new JSONObject().put("entry",entries.optJSONObject(scope));
+  if(!v.getString("wnfsAccount").equals(q.getString("account"))) throw new IOException("account-vault-mismatch");
+  if(entries.has(scope)) throw new IOException("file-exists");
+  JSONObject entry=q.getJSONObject("entry");
+  String wrapped=entry.getString("wrapped");
+  if(entries.length()>=32 || wrapped.length()>16384 || !wrapped.matches("[A-Za-z0-9_.-]+"))
+    throw new IOException("state-limit");
+  entries.put(scope,new JSONObject().put("wrapped",wrapped).put("recoveryId",digestId(entry.getString("recoveryId"))));
+  v.put("ontologies",entries);
+  save(v,false);
+  return new JSONObject();
+ }
+ case "vaultSession":{if(v==null){if(!q.optBoolean("initialize"))return new JSONObject().put("initialized",false);KeyStore existing=KeyStore.getInstance("AndroidKeyStore");existing.load(null);if(existing.containsAlias(ALIAS))throw new IOException("recovery-required");byte[] secret=new byte[32];new SecureRandom().nextBytes(secret);v=new JSONObject().put("secret",Base64.encodeToString(secret,Base64.NO_WRAP));Arrays.fill(secret,(byte)0);save(v,true);}JSONObject r=new JSONObject(v.toString());r.remove("ontologies");r.put("initialized",true);return r;}
  case "vaultRecord":{if(v==null||v.has("record"))throw new IOException("recovery-required");String record=q.getString("record");if(record.length()>16000)throw new IOException("state-limit");v.put("record",record);save(v,false);return new JSONObject();}
  case "vaultWnfsInventory":return new JSONObject().put("entries",inventory(WNFS_BYTES));
  case "vaultWnfsCommit":return commitWnfs(v,q);

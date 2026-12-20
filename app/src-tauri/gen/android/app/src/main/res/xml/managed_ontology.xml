@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<restrictions xmlns:android="http://schemas.android.com/apk/res/android">
+    <restriction android:key="awai_ontology_v1" android:restrictionType="string"
+        android:title="@string/ontology_policy" />
+</restrictions>

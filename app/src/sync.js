@@ -8,7 +8,7 @@ const core=window.AwaiDriveEncrypted;
 const b64=b=>{let s='';for(let i=0;i<b.length;i+=16384)s+=String.fromCharCode(...b.subarray(i,i+16384));return btoa(s);};
 const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const invoke=(op,extra={})=>window.__TAURI__.core.invoke('drive_call',{request:{op,...extra}});
-const runtime=runtimeFor(syncOrigin,wnfsEnabled),selectors=runtime.operations.map(o=>[o.capability,o.service,o.operation]);
+const runtime=runtimeFor(syncOrigin,true),selectors=runtime.operations.map(o=>[o.capability,o.service,o.operation]);
 const broker=createClientOperationBroker({runtime,requestedCapabilities:['yataverse.store'],approvedOperations:runtime.operations,hostSupportedOperations:selectors,consentHost:createClientConsentHost()});
 async function session(initialize=false){let s=await invoke('vaultSession',{initialize});if(!s.initialized)throw Error('recovery-required');const secret=unb64(s.secret);if(!s.record){const record=await core.newRecord(secret);await invoke('vaultRecord',{record});s={...s,record};}return {...s,secret};}
 const packs = createDrivePackClient({ origin: syncOrigin, capability: 'yataverse.store', broker, sha256: bytes => core.sha256(bytes) });
@@ -64,3 +64,21 @@ export const publicSnapshotRecipient = () => sharing(owner => accountSharing.pub
 export const grantSnapshotRecipient = recipient => sharing(owner => accountSharing.grant(owner, recipient));
 export const revokeSnapshotRecipient = id => sharing(owner => accountSharing.revoke(owner, id));
 export const restoreSharedSnapshot = (share, sender) => sharing(owner => accountSharing.restore(owner, share, sender));
+
+// The existing signed passkey link binds the WNFS recipient to the active account.
+// Only the trusted page derives a domain-separated wrapping handle from the vault.
+export const organizationCall = invoke;
+export async function organizationSession() {
+  if (!await supportsSharing() || syncOrigin!=='https://yataverse.com' || !receiptKeys) throw Error('unsupported-operation');
+  const owner = await session(true);
+  try {
+    const {proof} = await accountSharing.publicRecipient(owner);
+    const identity = {account:proof.claim.account,expires:proof.claim.expires};
+    const root = await crypto.subtle.importKey('raw',owner.secret,'HKDF',false,['deriveKey']);
+    const localKey = scope => crypto.subtle.deriveKey({
+      name:'HKDF',hash:'SHA-256',salt:new TextEncoder().encode(scope),
+      info:new TextEncoder().encode('network.awai.yataverse/organization-wrap/v1'),
+    },root,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+    return {identity,broker,receiptKeys,localKey};
+  } finally {owner.secret.fill(0);}
+}

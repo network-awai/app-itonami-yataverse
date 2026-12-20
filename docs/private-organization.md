@@ -77,3 +77,23 @@ JOIN beta__BusinessEvent b ON a.referenceCode = b.referenceCode
 - [回帰テスト](../test/osdk/private-organization.test.mts) では、二社の結合、片側の失効、範囲外の型、別法人・別版、鍵の相違、破損、署名拒否を検査する。CI では合成データとメモリ上の B2 を使う。
 - 実移行の判定は、原本のハッシュ一致、署名済み受領証、独立した再読、型ごとの件数、根拠リンクの全件結合、否定条件、無許可の閲覧拒否を記録する。監査には相関IDと判定だけを残す。鍵、原文、結果行、個人名、私有リンクをログに残さない。
 - 退職者の再認可拒否、鍵の世代交代、別端末での目録復元は管理サービスの受入条件。単一端末での検索成功をこれらの実績に含めない。
+
+## Awai OS での本人限定開設（AWAI-4574）
+
+上記の運用バッチとは別に、Android の Yataverse に本人用の初版作成を実装した。手順1〜3のうち、法人の審査、端末の登録、本人専用の復旧先の確認、法人の署名は開設前に済ませる。汎用の管理画面、複数の閲覧者、二台目の端末での復旧画面、WNFS 最新版の切替はこの操作に含めない。
+
+### 管理者による事前登録
+
+Android の管理対象アプリ設定 `awai_ontology_v1` に JSON 文字列を配る。形式は `{organizations: Organization[], revoked: string[]}`。型と署名対象は [organization-admission.mts](../src/osdk/organization-admission.mts)、テスト専用の互換例は [回帰テスト](../test/osdk/organization-owner.test.mts) にある。テスト鍵は登録しない。公開設定を手入力で差し替える機能は持たない。
+
+- 管理者は法人の固定 ID（org）、表示名（name）、その法人の信頼済み Ed25519 公開鍵（issuer）、本人の passkey DID（holder）、本人だけが復旧できる別の保管先の P-256 ECDH 公開座標（recovery.x と y）を確認する。復旧鍵の所持と本人への帰属は登録元で検証する。管理ポリシーの発行者が信頼の起点であり、アプリ単独では法人格や秘密鍵の所持を証明できない。
+- [Kotoba dango](https://github.com/kotoba-lang/kotoba/tree/d07d66579e63bbd3f2f9668512ad8948d7278e1d/lib/kotoba.dango) の root と present を使う。単一ブロック、caveats は空、before は失効する時刻の Unix 秒。唯一の権限は `[:ontology/create "kotoba://storage/<holder>/ontology/<ownerScope>"]`。本人の私有初版の作成、当該版の本人による閲覧と復旧だけを許す。ownerScope は上記の関数で計算する。nextKey、signature（root の署名）、seal（末尾鍵の署名）と各公開鍵のバイトはパディングなし base64url で渡す。多段委任や任意の条件付き証明は未対応。
+- revoked は失効したブロック CID の配列。配布済みの最新版を各通信の前後で再確認する。端末への失効情報の到着には管理プレーンの遅延がある。issuer の変更や復旧鍵の更新は別途移行・再封印が必要。旧世代の鍵は復旧を検証するまで保持する。
+
+### 利用者の操作
+
+Awai Home と同じ署名の Android 版 Yataverse で Private Ontology を開き、法人を選ぶ。初期データがあるときは許可済みの単一 CAR を選択する。省略時は空の Note を用意する。作成を押し、Home のアカウント確認と Kotoba broker の通信ごとの確認に応答する。復旧 ID を別の安全な保管先に残す。再度同じ法人を選び作成を押すと既存 ID を表示する。初版を上書きしない。
+
+[開設処理](../src/osdk/organization-owner.mts) は端末側で専用 AES-256 鍵を生成し、データと復旧用目録を暗号化して二つの Drive pack に保存する。復旧用目録にはデータ鍵と対象版、パック ID、受領証を収める。復旧用は ECDH-ES+A256KW と A256GCM、端末用は Android Keystore で保護された Drive secret から用途と領域を分けて HKDF で導出した鍵で封印する。処理中のデータ鍵は信頼済み WebView のメモリに入る。両方の署名と読戻しを検証し、端末用目録を開き直して本人限定 SQL を確認した後に、Android の暗号化保管領域に排他的に登録する。途中の中止では参照のない暗号文が残り得る。
+
+復旧ホストは同じ法人と本人の現在の許可を再確認し、信頼する控えの recoveryId と本人の非抽出 ECDH 秘密鍵ハンドルを `recover` に渡す。取得先から示された任意の ID を受け入れない。新しい保管領域での再読込と SQL 検証に成功して初めて復旧完了とする。検索は `query` と `owner__型名` を使う。他の法人、社員や bot に対する閲覧・横断権限は生成しない。
