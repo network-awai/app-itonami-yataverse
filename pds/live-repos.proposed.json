@@ -8,5 +8,15 @@
     "did": "did:web:gishi.pds.yataverse.com",
     "handle": "gishi.pds.yataverse.com",
     "signingKey": "zDnaegNi5mhKAbe3RMSAoKwFTZzktz3bow26RXTSJBtgsSMTf"
+  },
+  {
+    "did": "did:web:honne.pds.yataverse.com",
+    "handle": "honne.pds.yataverse.com",
+    "signingKey": "zDnaeWEdJMHAoMm6oxJUPGNYAMZAw2m77A4H126GvDtx2YXwC"
+  },
+  {
+    "did": "did:web:dokushinjutsu.pds.yataverse.com",
+    "handle": "dokushinjutsu.pds.yataverse.com",
+    "signingKey": "zDnaeZ8mRkCpF7Wsw5opfCgAQxXzEkGMsZrQpxDrRrW7ud9k9"
   }
 ]

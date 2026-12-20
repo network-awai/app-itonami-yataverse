@@ -15,6 +15,7 @@ import { parseCar } from '../src/car.mts';
 import { decodeDagCbor, linksIn } from '../src/dag-cbor.mts';
 import { verifyBlock, cidFromBytes } from '../src/cid.mts';
 import { runE2e, newClient, signIn, xrpc } from '../scripts/pds-e2e.mts';
+import { pdsRoutePatterns } from '../pds/src/ontology.mts';
 
 const ORIGIN = 'https://s.example.workers.dev';
 const HOST = 's.example.workers.dev';
@@ -217,7 +218,8 @@ test('live-writes enable: only the production Secure Enclave key, pinned in the 
   assert.equal(cfg.env, undefined);
   assert.equal(cfg.vars.PDS_LIVE_WRITES, 'on');
   assert.deepEqual(cfg.services.find((s) => s.binding === 'RELAY'), { binding: 'RELAY', service: 'yataverse-pds-relay', entrypoint: 'PdsRelayRpc' });
-  assert.deepEqual(cfg.routes, [{ pattern: 'pds.yataverse.com', custom_domain: true }, { pattern: 'gishi.pds.yataverse.com', custom_domain: true }]);
+  assert.deepEqual(cfg.routes.map((r) => r.pattern), pdsRoutePatterns());
+  assert.ok(cfg.routes.every((r) => r.custom_domain === true));
   // Same-zone subrequests (OAuth client metadata on yataverse.com) must go through the public front door.
   assert.ok(cfg.compatibility_flags.includes('global_fetch_strictly_public'));
   // The rollback target is the newest deployment (wrangler lists oldest first).

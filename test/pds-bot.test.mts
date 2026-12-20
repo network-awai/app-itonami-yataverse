@@ -140,4 +140,11 @@ test('PdsBotAccount drives repos, routes, relay pins and key auth in the checked
     assert.equal(k.keystore, 'secure-enclave');
     assert.equal(k.host, '21mbp');
   }
+  for (const label of ['gishi', 'honne', 'dokushinjutsu']) {
+    const b = PDS_BOT_ACCOUNTS.find((x) => x.botLabel === label);
+    assert.ok(b, `${label} bot account is registered`);
+    assert.equal(b!.handle, `${label}.pds.yataverse.com`);
+    assert.match(b!.publicKeyFingerprint, /^[0-9a-f]{64}$/);
+    assert.equal(b!.publicKeyMultibase.length, 49);
+  }
 });
