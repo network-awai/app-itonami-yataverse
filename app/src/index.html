@@ -4,10 +4,11 @@
   <div id="private-fields" hidden>
     <label for="private-org" id="private-label">法人</label>
     <select id="private-org" required></select>
-    <p id="private-help">閲覧は本人のみ。横断検索と bot 共有は無効です。登録済みの本人用復旧鍵を使います。</p>
+    <p id="private-help">閲覧は本人のみ。横断検索と bot 共有は無効です。初回登録では本人用の復旧鍵を発行します。</p>
     <label for="private-source" id="private-file">初期データ（任意の CAR ファイル）</label>
     <input type="file" id="private-source" accept=".car">
     <button id="private-create" type="button">Private Ontology を作成</button>
+    <button id="private-recover" type="button" class="tonal" hidden>復旧コードで復元</button>
   </div>
   <p id="private-status" role="status"></p>
 </details>

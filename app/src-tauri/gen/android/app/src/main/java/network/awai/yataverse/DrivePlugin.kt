@@ -26,6 +26,9 @@ class DrivePlugin(private val owner:Activity):Plugin(owner){
  private fun args(i:Invoke):JSONObject{val raw=i.getArgs().getString("payload");require(raw.toByteArray().size<=131072);return JSONObject(raw)}
  private fun code(e:Exception):String{android.util.Log.w("AwaiDrive",e.javaClass.simpleName+":"+e.stackTrace.take(10).joinToString(";"){it.className+"."+it.methodName+":"+it.lineNumber});if(e is FileAlreadyExistsException)return "file-exists";return e.message?.takeIf{it in setOf("account-broker-unavailable","account-approval-denied","account-vault-mismatch","invalid-name","invalid-path","storage-full","file-too-large","entry-limit","file-busy","source-size-changed","local-provider-required","unsynced-data","recovery-required","restore-mismatch","sync-size-limit")}?:"drive-operation-failed"}
  @Command fun execute(i:Invoke){try{val q=args(i);if(q.getString("op").startsWith("vault")){worker.execute{try{i.resolve(JSObject(vault.execute(q).toString()))}catch(e:Exception){i.reject(code(e))}};return};when(q.getString("op")){
+  "ownerRecovery"->owner.runOnUiThread {
+    OwnerRecovery.show(owner,q,{ value -> i.resolve(JSObject(value.toString())) },{ i.reject("account-approval-denied") })
+  }
   "accountProof"->{
    val host="network.awai.home"
    if(owner.packageManager.checkSignatures(host,owner.packageName)!=android.content.pm.PackageManager.SIGNATURE_MATCH)

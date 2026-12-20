@@ -14,8 +14,8 @@ const origin = 'https://yataverse.com';
 const profile = 'awai.ontology.recovery.v1';
 const utf8 = new TextEncoder();
 const decode = new TextDecoder('utf-8',{fatal:true});
-type Entry = {wrapped:string; recoveryId:string};
-type Host = Pick<PrivateHost,'broker'|'receiptKeys'|'capability'> & {
+export type Entry = {wrapped:string; recoveryId:string};
+export type Host = Pick<PrivateHost,'broker'|'receiptKeys'|'capability'> & {
   identity: {account:string; expires:number};
   directory(): Promise<Directory>;
   localKey(scope:string): Promise<CryptoKey>;
