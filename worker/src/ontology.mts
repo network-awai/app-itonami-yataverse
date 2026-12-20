@@ -66,6 +66,9 @@ export const SNAPSHOT_CACHE_MAX_ENTRIES = 8;
 export const SNAPSHOT_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 const DAG_CBOR_CT = 'application/vnd.ipld.dag-cbor';
 
+/** Production default for bare ontology routes. Pinned CIDs still load explicitly. */
+export const DEFAULT_ONTOLOGY_BASIS_CID = 'bafyreichufviyolzoeeyaz7rmhmj2qbsyoqgwlvg4i5if3yeaadxau5fma';
+
 export { FOUNDRY_SNAPSHOT_LIMITS, WORKER_SNAPSHOT_LIMITS } from '../../src/osdk/snapshot-limits.mts';
 
 export const WORKER_SQL_LIMITS = Object.freeze({
@@ -322,17 +325,22 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
 
 async function resolveSnapshotByQuery(cidParam, storeCtx, metaOut = null) {
   if (!cidParam) {
+    const defaultBasisCid = storeCtx.defaultBasisCid ?? DEFAULT_ONTOLOGY_BASIS_CID;
     const seeded = createDefaultOntologySnapshot();
-    assertCidsAllowed([...seeded.blocks.keys()], storeCtx);
-    return { snapshot: seeded, isSeededDefault: true };
+    if (defaultBasisCid === seeded.basisCid) {
+      assertCidsAllowed([...seeded.blocks.keys()], storeCtx);
+      return { snapshot: seeded, isSeededDefault: true, immutable: false };
+    }
+    const snapshot = await loadSnapshotFromStore(defaultBasisCid, storeCtx, WORKER_SNAPSHOT_LIMITS, metaOut);
+    return { snapshot, isSeededDefault: false, immutable: false };
   }
   const seeded = createDefaultOntologySnapshot();
-  if (cidParam === seeded.basisCid && !storeCtx.hasStore) {
+  if (cidParam === seeded.basisCid) {
     assertCidsAllowed([...seeded.blocks.keys()], storeCtx);
-    return { snapshot: seeded, isSeededDefault: true };
+    return { snapshot: seeded, isSeededDefault: true, immutable: false };
   }
   const snapshot = await loadSnapshotFromStore(cidParam, storeCtx, WORKER_SNAPSHOT_LIMITS, metaOut);
-  return { snapshot, isSeededDefault: false };
+  return { snapshot, isSeededDefault: false, immutable: true };
 }
 
 function errorToResponse(e) {
@@ -412,10 +420,16 @@ async function handleDirectQuery(request, operation, storeCtx) {
 
   try {
     const seeded = createDefaultOntologySnapshot();
-    const useSeeded = !opInput.carBase64 && (!requestedCid || requestedCid === seeded.basisCid);
+    const useSeeded = !opInput.carBase64 && requestedCid === seeded.basisCid;
+    let snapshot = null;
+    if (!opInput.carBase64 && !requestedCid) {
+      snapshot = (await resolveSnapshotByQuery(null, storeCtx)).snapshot;
+    } else if (useSeeded) {
+      snapshot = seeded;
+    }
     const cacheMeta = { cache: null };
-    const context = useSeeded
-      ? workerOpContext(storeCtx, { snapshot: seeded }, cacheMeta)
+    const context = snapshot
+      ? workerOpContext(storeCtx, { snapshot }, cacheMeta)
       : workerOpContext(storeCtx, {}, cacheMeta);
     const res = await invokeOntologyOperation(operation, opInput, context);
     const extraHeaders = cacheMeta.cache ? { [SNAPSHOT_CACHE_HEADER]: cacheMeta.cache } : {};
@@ -505,15 +519,14 @@ async function handleOntologyInner(request, url, storeCtx) {
       } catch (e) { return errorToResponse(e); }
     }
     try {
-      const seeded = createDefaultOntologySnapshot();
-      assertCidsAllowed([...seeded.blocks.keys()], storeCtx);
+      const defaultSnapshot = (await resolveSnapshotByQuery(null, storeCtx)).snapshot;
       const schema = getOntologySchema();
       const accept = (request.headers.get('accept') ?? '').toLowerCase();
       if (url.searchParams.get('format') === 'json' || (accept.includes('application/json') && !accept.includes('text/html'))) {
         const payload = JSON.stringify({
           ok: true,
           service: 'yataverse-bytes',
-          defaultBasisCid: seeded.basisCid,
+          defaultBasisCid: defaultSnapshot.basisCid,
           routes: {
             viewer: '/ontology/viewer',
             workbench: '/ontology/workbench',
@@ -530,7 +543,7 @@ async function handleOntologyInner(request, url, storeCtx) {
           headers: { ...JSON_HEADERS, 'cache-control': 'public, max-age=300' },
         });
       }
-      const html = renderYataverseHomeHtml(seeded, { schema });
+      const html = renderYataverseHomeHtml(defaultSnapshot, { schema });
       return new Response(head ? null : html, {
         status: 200,
         headers: {
@@ -558,14 +571,14 @@ async function handleOntologyInner(request, url, storeCtx) {
       return failRes(400, 'invalid-view-format', 'expected html, svg, or json');
     }
     try {
-      const { snapshot, isSeededDefault } = await resolveSnapshotByQuery(cidParam, storeCtx);
+      const { snapshot, isSeededDefault, immutable } = await resolveSnapshotByQuery(cidParam, storeCtx);
       const rendered = renderOntologyViewer(snapshot, {
         format,
         apiBase: '/ontology/v1',
         isSeededDefault,
         ...(activeLayersParam !== undefined ? { activeLayers: activeLayersParam } : {}),
       });
-      return viewerResponse(rendered, format, snapshot, head, !isSeededDefault);
+      return viewerResponse(rendered, format, snapshot, head, immutable);
     } catch (e) { return errorToResponse(e); }
   }
 
@@ -631,7 +644,7 @@ async function handleOntologyInner(request, url, storeCtx) {
       return failRes(400, 'invalid-max-nodes', 'maxNodes must be an integer between 1 and 500');
     }
     try {
-      const { snapshot, isSeededDefault } = await resolveSnapshotByQuery(cidParam, storeCtx);
+      const { snapshot, immutable } = await resolveSnapshotByQuery(cidParam, storeCtx);
       const graph = buildOntologyGraph(snapshot, {
         maxNodes,
         includeRdfSubjects: url.searchParams.get('includeRdfSubjects') === 'true',
@@ -639,7 +652,7 @@ async function handleOntologyInner(request, url, storeCtx) {
       });
       const { cid: graphCid, bytes: cborBytes } = encodeOntologyGraphDagCbor(graph);
       assertCidsAllowed([graphCid], storeCtx);
-      const cacheControl = isSeededDefault ? 'public, max-age=300' : 'public, max-age=31536000, immutable';
+      const cacheControl = immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=300';
       if (format === 'dag-cbor') {
         return new Response(head ? null : cborBytes, {
           status: 200,

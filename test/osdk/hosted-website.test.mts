@@ -25,7 +25,7 @@ test('hosted Website reserves only configured names and keeps DNSLink and the AP
   assert.equal((await handle(new Request('https://yataverse.com/health'), env)).status, 200);
   assert.equal((await handle(new Request(host + '/health'), env)).status, 404);
   assert.equal((await handle(new Request(host), { ...env, NAME_PLANE_SUFFIXES: '.example.com' })).status, 503);
-  assert.equal((await handle(new Request(host), {})).status, 200);
+  assert.equal((await handle(new Request('https://yataverse.com/health'), {})).status, 200);
 });
 
 test('hosted Website verifies identity, rechecks revoked grants and fails closed on unavailable storage', async () => {

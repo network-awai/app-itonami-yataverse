@@ -95,7 +95,7 @@ import {
 } from './x402-pay.mts';
 import { agentIdentityConfig, erasureServiceOpen, operatorAllowed, isAgentSiwe, isDenied, verifyAgentSiwe, ledgerFor, networkKeys, requesterHexes, requesterHmacs, ERASE_RESOURCE, DISCLOSE_RESOURCE, erasureAcceptance, erasureStatusText } from './agent-identity.mts';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
-import { handleOntology, isOntologyRoute, loadSnapshotFromStore, FOUNDRY_SNAPSHOT_LIMITS } from './ontology.mts';
+import { handleOntology, isOntologyRoute, loadSnapshotFromStore, FOUNDRY_SNAPSHOT_LIMITS, DEFAULT_ONTOLOGY_BASIS_CID } from './ontology.mts';
 import { handleSnapshotV2, isSnapshotV2Route } from './snapshot-v2.mts';
 import { handleKikenSaitoLatest, isKikenSaitoLatestRoute } from './kiken-saito-latest.mts';
 import { subscriptionUrl } from '../../src/osdk/branch-route.mts';
@@ -1287,6 +1287,7 @@ async function handleCore(request, env, deps = {}) {
       return await handleOntology(request, url, {
         readCapped,
         hasStore: Boolean(store),
+        defaultBasisCid: env.ONTOLOGY_DEFAULT_BASIS_CID || DEFAULT_ONTOLOGY_BASIS_CID,
         storeScope: snapshotStoreScope(env, deps.fetchImpl),
         foundryBrowserOrigin: typeof env.FOUNDRY_BROWSER_ORIGIN === 'string' ? env.FOUNDRY_BROWSER_ORIGIN : undefined,
         readPublicBlock: (cid) => readPublicBlock(cid, env, deps, store),

@@ -66,7 +66,7 @@ test('H-1: caller limits cannot exceed defaults/Worker caps or use invalid/unkno
   const snap = buildOntologySnapshot(securityFixtureSpec());
   const s = fakeStore();
   const deps = { fetchImpl: s.fetchImpl, now: NOW };
-  const env = { ...ENV, MAX_BLOCK_BYTES: '65536' };
+  const env = { ...ENV, MAX_BLOCK_BYTES: '65536', ONTOLOGY_DEFAULT_BASIS_CID: createDefaultOntologySnapshot().basisCid };
 
   // Direct engine rejects raising limits above hard defaults or unknown keys
   assert.throws(
@@ -506,7 +506,7 @@ test('L-1/L-2/L-3: child link codec enforcement, strict CSP without unsafe-inlin
   const childSnap = buildOntologySnapshot({ ...securityFixtureSpec(), basisCid: parentCid });
   const s = fakeStore();
   const deps = { fetchImpl: s.fetchImpl, now: NOW };
-  const env = { ...ENV, MAX_BLOCK_BYTES: '65536' };
+  const env = { ...ENV, MAX_BLOCK_BYTES: '65536', ONTOLOGY_DEFAULT_BASIS_CID: createDefaultOntologySnapshot().basisCid };
   for (const [cid, bytes] of childSnap.blocks.entries()) s.objects.set(`ipld/${cid}`, Buffer.from(bytes));
   const okChild = await workerHandle(new Request(`https://yataverse.com/ontology/v1/inspect/${childSnap.basisCid}`), env, deps);
   assert.equal(okChild.status, 200);
@@ -579,7 +579,7 @@ test('L-1/L-2/L-3: child link codec enforcement, strict CSP without unsafe-inlin
 test('N-1/N-2/N-3: malformed-type EDN/build return 400 (never 502), POST ontology.graph checks derived graphCid 451, REGEX s flag works, CSP SHA-256 matches inline script', async () => {
   const s = fakeStore();
   const deps = { fetchImpl: s.fetchImpl, now: NOW };
-  const env = { ...ENV, MAX_BLOCK_BYTES: '65536' };
+  const env = { ...ENV, MAX_BLOCK_BYTES: '65536', ONTOLOGY_DEFAULT_BASIS_CID: createDefaultOntologySnapshot().basisCid };
 
   // N-1: malformed-type ontology.build inputs -> 400 (never TypeError -> 502)
   for (const badBody of [
@@ -703,13 +703,13 @@ test('G2 activeLayers: [] yields 0 nodes / 0 edges consistently across buildOnto
   // Worker GET /ontology/graph?activeLayers= & GET /ontology/viewer?activeLayers= match
   const s = fakeStore();
   const deps = { fetchImpl: s.fetchImpl, now: NOW };
-  const wGraph = await workerHandle(new Request('https://yataverse.com/ontology/graph?activeLayers='), ENV, deps);
+  const wGraph = await workerHandle(new Request('https://yataverse.com/ontology/graph?activeLayers='), { ...ENV, ONTOLOGY_DEFAULT_BASIS_CID: seeded.basisCid }, deps);
   assert.equal(wGraph.status, 200);
   const wGraphJson = await wGraph.json();
   assert.equal(wGraphJson.result.nodeCount, 0);
   assert.equal(wGraphJson.result.edges.length, 0);
 
-  const wViewer = await workerHandle(new Request('https://yataverse.com/ontology/viewer?activeLayers='), ENV, deps);
+  const wViewer = await workerHandle(new Request('https://yataverse.com/ontology/viewer?activeLayers='), { ...ENV, ONTOLOGY_DEFAULT_BASIS_CID: seeded.basisCid }, deps);
   assert.equal(wViewer.status, 200);
   const wHtml = await wViewer.text();
   assert.match(wHtml, /data-active-layers=""/);
@@ -763,7 +763,7 @@ test('R3-1/R3-2/R3-3: __proto__ graphCid bypass refused, null-prototype EDN maps
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ algebraEdn: tc.edn }),
       }),
-      ENV,
+      { ...ENV, ONTOLOGY_DEFAULT_BASIS_CID: seeded.basisCid },
       deps,
     );
     assert.equal(res.status, 400, `expected HTTP 400 for ${tc.name}: ${tc.edn}`);
