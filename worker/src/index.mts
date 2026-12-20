@@ -88,6 +88,7 @@ import { signV4, regionFromEndpoint } from './sigv4.mts';
 import { isCacao, verifyCacao, issueNonce, blockResource, carResource, claimedCarDigest } from './cacao-auth.mts';
 import { serveWebsite, websiteHost } from './foundry-site.mts';
 import { isNameHost, underNameSuffix, handleName } from './names.mts';
+import { handleRun, runEnabled, runHeaders, RUN_PREFIX } from './run.mts';
 import {
   x402Config, decodePayment, requirementsFor, paymentMismatch, paymentRequired, verifyPayment, settlePayment, payerDid,
   PAYMENT_RESPONSE_HEADER, PAYMENT_SIGNATURE_HEADER, PAYMENT_REQUIRED_HEADER,
@@ -1100,6 +1101,15 @@ export async function handle(request, env, deps = {}) {
   }
   // Any other host under a name suffix (its apex, deeper labels) is not a site and not the API.
   if (underNameSuffix(url.hostname, env)) return fail(404, 'not-a-name-host', { 'cache-control': 'no-store' });
+  // The execution path (item 845 option 1): a UnixFS directory as a page in an opaque origin.
+  if (runEnabled(env) && url.pathname.startsWith(RUN_PREFIX)) {
+    deps = { fetchImpl: (input, init) => fetch(input, init), now: () => new Date(), ...deps };
+    const store = b2(env, deps);
+    if (!store) return fail(503, 'store-not-configured', runHeaders(env));
+    try { return await handleRun(request, url, env, (cid) => readPublicBlock(cid, env, deps, store),
+      readDenyActive(env) ? (cid) => readDenied(cid, env) : null); }
+    catch (e) { return withHeaders(storeFailure(e), runHeaders(env)); }
+  }
   const site = websiteHost(url, env.FOUNDRY_WEBSITE_HOSTS);
   if (site !== undefined) return serveWebsite(request, url, env, deps.fetchImpl ?? fetch, site);
   if (url.pathname === '/ipfs' || url.pathname.startsWith('/ipfs/')) {

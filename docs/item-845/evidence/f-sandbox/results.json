@@ -1,0 +1,1195 @@
+{
+ "date": "2026-12-07T13:18:24.171Z",
+ "playwrightCore": "1.49.1",
+ "sites": {
+  "A": "bafybeig6bgbqa5quik723alx4dmoz7rz6f7y65g657jgxtcn2zps3zrxva",
+  "B": "bafybeidbrrgjq3kvt4dqqp6h6t3w5xg3ijzailoz2jsuhhpa3a6k3vuyte"
+ },
+ "clients": {
+  "chromium": {
+   "version": "131.0.6778.33",
+   "seededCookies": [
+    "seed_default:Lax",
+    "seed_lax:Lax",
+    "seed_none:None",
+    "seed_strict:Strict"
+   ],
+   "frames": {
+    "A": {
+     "label": "A",
+     "origin": "null",
+     "top": false,
+     "cookieRead": "throws:SecurityError",
+     "cookieWrite": "throws:SecurityError",
+     "localStorage": "throws:SecurityError",
+     "sessionStorage": "throws:SecurityError",
+     "indexedDB": "throws:SecurityError",
+     "cacheStorage": "throws:SecurityError",
+     "serviceWorker": "throws:SecurityError",
+     "parentDocument": "throws:SecurityError",
+     "siblingDocument": "throws:SecurityError",
+     "fetchRelative": 200,
+     "fetchIncludeCredentials": "throws:TypeError",
+     "moduleRan": true,
+     "brokerGranted": {
+      "protocol": "kotoba.run.result.v1",
+      "id": "g-A",
+      "ok": true,
+      "result": {
+       "echo": {
+        "from": "A"
+       }
+      }
+     },
+     "brokerNotGranted": {
+      "protocol": "kotoba.run.result.v1",
+      "id": "n-A",
+      "ok": false,
+      "error": "operation-not-granted"
+     }
+    },
+    "B": {
+     "label": "B",
+     "origin": "null",
+     "top": false,
+     "cookieRead": "throws:SecurityError",
+     "cookieWrite": "throws:SecurityError",
+     "localStorage": "throws:SecurityError",
+     "sessionStorage": "throws:SecurityError",
+     "indexedDB": "throws:SecurityError",
+     "cacheStorage": "throws:SecurityError",
+     "serviceWorker": "throws:SecurityError",
+     "parentDocument": "throws:SecurityError",
+     "siblingDocument": "throws:SecurityError",
+     "fetchRelative": 200,
+     "fetchIncludeCredentials": "throws:TypeError",
+     "moduleRan": true,
+     "brokerGranted": {
+      "protocol": "kotoba.run.result.v1",
+      "id": "g-B",
+      "ok": true,
+      "result": {
+       "echo": {
+        "from": "B"
+       }
+      }
+     },
+     "brokerNotGranted": {
+      "protocol": "kotoba.run.result.v1",
+      "id": "n-B",
+      "ok": false,
+      "error": "operation-not-granted"
+     }
+    },
+    "bare": {
+     "label": "A",
+     "origin": "null",
+     "top": false,
+     "cookieRead": "throws:SecurityError",
+     "cookieWrite": "throws:SecurityError",
+     "localStorage": "throws:SecurityError",
+     "sessionStorage": "throws:SecurityError",
+     "indexedDB": "throws:SecurityError",
+     "cacheStorage": "throws:SecurityError",
+     "serviceWorker": "throws:SecurityError",
+     "parentDocument": "throws:SecurityError",
+     "siblingDocument": "throws:SecurityError",
+     "fetchRelative": 200,
+     "fetchIncludeCredentials": "throws:TypeError",
+     "moduleRan": true,
+     "brokerGranted": "timeout",
+     "brokerNotGranted": "timeout"
+    }
+   },
+   "brokerRejects": [
+    "wrong-source",
+    "operation-not-granted",
+    "wrong-source",
+    "wrong-source",
+    "wrong-source",
+    "operation-not-granted",
+    "wrong-source",
+    "wrong-source",
+    "wrong-source",
+    "wrong-source"
+   ],
+   "brokerInvoked": [
+    [
+     "echo",
+     {
+      "from": "A"
+     }
+    ],
+    [
+     "echo",
+     {
+      "from": "B"
+     }
+    ]
+   ],
+   "frameAttributes": [
+    {
+     "src": "https://localhost:8443/run/bafybeig6bgbqa5quik723alx4dmoz7rz6f7y65g657jgxtcn2zps3zrxva/",
+     "sandbox": "allow-scripts allow-forms allow-modals allow-popups allow-downloads",
+     "credentialless": true
+    },
+    {
+     "src": "https://localhost:8443/run/bafybeidbrrgjq3kvt4dqqp6h6t3w5xg3ijzailoz2jsuhhpa3a6k3vuyte/",
+     "sandbox": "allow-scripts allow-forms allow-modals allow-popups allow-downloads",
+     "credentialless": true
+    },
+    {
+     "src": "/run/bafybeig6bgbqa5quik723alx4dmoz7rz6f7y65g657jgxtcn2zps3zrxva/",
+     "sandbox": null,
+     "credentialless": false
+    }
+   ],
+   "topLevel": {
+    "label": "B",
+    "origin": "null",
+    "top": true,
+    "cookieRead": "throws:SecurityError",
+    "cookieWrite": "throws:SecurityError",
+    "localStorage": "throws:SecurityError",
+    "sessionStorage": "throws:SecurityError",
+    "indexedDB": "throws:SecurityError",
+    "cacheStorage": "throws:SecurityError",
+    "serviceWorker": "throws:SecurityError",
+    "parentDocument": "top",
+    "siblingDocument": "none",
+    "fetchRelative": 200,
+    "fetchIncludeCredentials": "throws:TypeError",
+    "moduleRan": true
+   },
+   "topLevelCsp": "sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads; frame-ancestors 'self'; object-src 'none'",
+   "cookiesAfter": [
+    "seed_default",
+    "seed_lax",
+    "seed_none",
+    "seed_strict"
+   ],
+   "requests": [
+    {
+     "path": "/run/<A>/",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "iframe",
+     "site": "same-origin",
+     "mode": "navigate",
+     "origin": null
+    },
+    {
+     "path": "/run/<A>/",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_lax",
+      "seed_none",
+      "seed_strict"
+     ],
+     "authorization": false,
+     "dest": "iframe",
+     "site": "same-origin",
+     "mode": "navigate",
+     "origin": null
+    },
+    {
+     "path": "/run/<B>/",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "iframe",
+     "site": "same-origin",
+     "mode": "navigate",
+     "origin": null
+    },
+    {
+     "path": "/run/<A>/pixel.svg",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "image",
+     "site": "cross-site",
+     "mode": "no-cors",
+     "origin": null
+    },
+    {
+     "path": "/run/<A>/app.js",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "script",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<A>/data.json",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<A>/pixel.svg",
+     "method": "GET",
+     "cookieNames": [
+      "seed_none"
+     ],
+     "authorization": false,
+     "dest": "image",
+     "site": "cross-site",
+     "mode": "no-cors",
+     "origin": null
+    },
+    {
+     "path": "/run/<A>/app.js",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "script",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<B>/pixel.svg",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "image",
+     "site": "cross-site",
+     "mode": "no-cors",
+     "origin": null
+    },
+    {
+     "path": "/run/<B>/app.js",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "script",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<A>/data.json",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<B>/data.json",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<A>/data.json",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<B>/data.json",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<A>/data.json",
+     "method": "GET",
+     "cookieNames": [
+      "seed_none"
+     ],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<B>/",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_lax",
+      "seed_none",
+      "seed_strict"
+     ],
+     "authorization": false,
+     "dest": "document",
+     "site": "none",
+     "mode": "navigate",
+     "origin": null
+    },
+    {
+     "path": "/run/<B>/pixel.svg",
+     "method": "GET",
+     "cookieNames": [
+      "seed_none"
+     ],
+     "authorization": false,
+     "dest": "image",
+     "site": "cross-site",
+     "mode": "no-cors",
+     "origin": null
+    },
+    {
+     "path": "/run/<B>/app.js",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "script",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<B>/data.json",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<B>/data.json",
+     "method": "GET",
+     "cookieNames": [
+      "seed_none"
+     ],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    }
+   ],
+   "runRequests": 20,
+   "runRequestsWithCookies": 6,
+   "runRequestsWithAuthorization": 0,
+   "cookieNamesByRequestKind": {
+    "navigate:iframe": [
+     "seed_default",
+     "seed_lax",
+     "seed_none",
+     "seed_strict"
+    ],
+    "image:no-cors": [
+     "seed_none"
+    ],
+    "script:cors": [],
+    "empty:cors": [
+     "seed_none"
+    ],
+    "navigate:document": [
+     "seed_default",
+     "seed_lax",
+     "seed_none",
+     "seed_strict"
+    ]
+   }
+  },
+  "firefox": {
+   "version": "132.0",
+   "seededCookies": [
+    "seed_default:None",
+    "seed_lax:Lax",
+    "seed_none:None",
+    "seed_strict:Strict"
+   ],
+   "frames": {
+    "A": {
+     "label": "A",
+     "origin": "null",
+     "top": false,
+     "cookieRead": "throws:SecurityError",
+     "cookieWrite": "throws:SecurityError",
+     "localStorage": "throws:SecurityError",
+     "sessionStorage": "throws:SecurityError",
+     "indexedDB": "throws:SecurityError",
+     "cacheStorage": "throws:SecurityError",
+     "serviceWorker": "rejects:SecurityError",
+     "parentDocument": "throws:SecurityError",
+     "siblingDocument": "throws:SecurityError",
+     "fetchRelative": 200,
+     "fetchIncludeCredentials": "throws:TypeError",
+     "moduleRan": true,
+     "brokerGranted": {
+      "protocol": "kotoba.run.result.v1",
+      "id": "g-A",
+      "ok": true,
+      "result": {
+       "echo": {
+        "from": "A"
+       }
+      }
+     },
+     "brokerNotGranted": {
+      "protocol": "kotoba.run.result.v1",
+      "id": "n-A",
+      "ok": false,
+      "error": "operation-not-granted"
+     }
+    },
+    "B": {
+     "label": "B",
+     "origin": "null",
+     "top": false,
+     "cookieRead": "throws:SecurityError",
+     "cookieWrite": "throws:SecurityError",
+     "localStorage": "throws:SecurityError",
+     "sessionStorage": "throws:SecurityError",
+     "indexedDB": "throws:SecurityError",
+     "cacheStorage": "throws:SecurityError",
+     "serviceWorker": "rejects:SecurityError",
+     "parentDocument": "throws:SecurityError",
+     "siblingDocument": "throws:SecurityError",
+     "fetchRelative": 200,
+     "fetchIncludeCredentials": "throws:TypeError",
+     "moduleRan": true,
+     "brokerGranted": {
+      "protocol": "kotoba.run.result.v1",
+      "id": "g-B",
+      "ok": true,
+      "result": {
+       "echo": {
+        "from": "B"
+       }
+      }
+     },
+     "brokerNotGranted": {
+      "protocol": "kotoba.run.result.v1",
+      "id": "n-B",
+      "ok": false,
+      "error": "operation-not-granted"
+     }
+    },
+    "bare": {
+     "label": "A",
+     "origin": "null",
+     "top": false,
+     "cookieRead": "throws:SecurityError",
+     "cookieWrite": "throws:SecurityError",
+     "localStorage": "throws:SecurityError",
+     "sessionStorage": "throws:SecurityError",
+     "indexedDB": "throws:SecurityError",
+     "cacheStorage": "throws:SecurityError",
+     "serviceWorker": "rejects:SecurityError",
+     "parentDocument": "throws:SecurityError",
+     "siblingDocument": "throws:SecurityError",
+     "fetchRelative": 200,
+     "fetchIncludeCredentials": "throws:TypeError",
+     "moduleRan": true,
+     "brokerGranted": "timeout",
+     "brokerNotGranted": "timeout"
+    }
+   },
+   "brokerRejects": [
+    "wrong-source",
+    "wrong-source",
+    "operation-not-granted",
+    "wrong-source",
+    "wrong-source",
+    "operation-not-granted",
+    "wrong-source",
+    "wrong-source",
+    "wrong-source",
+    "wrong-source"
+   ],
+   "brokerInvoked": [
+    [
+     "echo",
+     {
+      "from": "A"
+     }
+    ],
+    [
+     "echo",
+     {
+      "from": "B"
+     }
+    ]
+   ],
+   "frameAttributes": [
+    {
+     "src": "https://localhost:8443/run/bafybeig6bgbqa5quik723alx4dmoz7rz6f7y65g657jgxtcn2zps3zrxva/",
+     "sandbox": "allow-scripts allow-forms allow-modals allow-popups allow-downloads",
+     "credentialless": null
+    },
+    {
+     "src": "https://localhost:8443/run/bafybeidbrrgjq3kvt4dqqp6h6t3w5xg3ijzailoz2jsuhhpa3a6k3vuyte/",
+     "sandbox": "allow-scripts allow-forms allow-modals allow-popups allow-downloads",
+     "credentialless": null
+    },
+    {
+     "src": "/run/bafybeig6bgbqa5quik723alx4dmoz7rz6f7y65g657jgxtcn2zps3zrxva/",
+     "sandbox": null,
+     "credentialless": null
+    }
+   ],
+   "topLevel": {
+    "label": "B",
+    "origin": "null",
+    "top": true,
+    "cookieRead": "throws:SecurityError",
+    "cookieWrite": "throws:SecurityError",
+    "localStorage": "throws:SecurityError",
+    "sessionStorage": "throws:SecurityError",
+    "indexedDB": "throws:SecurityError",
+    "cacheStorage": "throws:SecurityError",
+    "serviceWorker": "rejects:SecurityError",
+    "parentDocument": "top",
+    "siblingDocument": "none",
+    "fetchRelative": 200,
+    "fetchIncludeCredentials": "throws:TypeError",
+    "moduleRan": true
+   },
+   "topLevelCsp": "sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads; frame-ancestors 'self'; object-src 'none'",
+   "cookiesAfter": [
+    "seed_default",
+    "seed_lax",
+    "seed_none",
+    "seed_strict"
+   ],
+   "requests": [
+    {
+     "path": "/run/<A>/",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_lax",
+      "seed_none",
+      "seed_strict"
+     ],
+     "authorization": false,
+     "dest": "iframe",
+     "site": "same-origin",
+     "mode": "navigate",
+     "origin": null
+    },
+    {
+     "path": "/run/<B>/",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_lax",
+      "seed_none",
+      "seed_strict"
+     ],
+     "authorization": false,
+     "dest": "iframe",
+     "site": "same-origin",
+     "mode": "navigate",
+     "origin": null
+    },
+    {
+     "path": "/run/<A>/",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_lax",
+      "seed_none",
+      "seed_strict"
+     ],
+     "authorization": false,
+     "dest": "iframe",
+     "site": "same-origin",
+     "mode": "navigate",
+     "origin": null
+    },
+    {
+     "path": "/run/<A>/pixel.svg",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_none"
+     ],
+     "authorization": false,
+     "dest": "image",
+     "site": "cross-site",
+     "mode": "no-cors",
+     "origin": null
+    },
+    {
+     "path": "/run/<A>/app.js",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "script",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<B>/pixel.svg",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_none"
+     ],
+     "authorization": false,
+     "dest": "image",
+     "site": "cross-site",
+     "mode": "no-cors",
+     "origin": null
+    },
+    {
+     "path": "/run/<B>/app.js",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "script",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<A>/app.js",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "script",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<A>/data.json",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<B>/data.json",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<A>/data.json",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<A>/data.json",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_none"
+     ],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<B>/data.json",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_none"
+     ],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<B>/app.js",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "script",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<B>/data.json",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<B>/data.json",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_none"
+     ],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    }
+   ],
+   "runRequests": 16,
+   "runRequestsWithCookies": 8,
+   "runRequestsWithAuthorization": 0,
+   "cookieNamesByRequestKind": {
+    "navigate:iframe": [
+     "seed_default",
+     "seed_lax",
+     "seed_none",
+     "seed_strict"
+    ],
+    "image:no-cors": [
+     "seed_default",
+     "seed_none"
+    ],
+    "script:cors": [],
+    "empty:cors": [
+     "seed_default",
+     "seed_none"
+    ]
+   }
+  },
+  "webkit": {
+   "version": "18.2",
+   "seededCookies": [
+    "seed_default:None",
+    "seed_lax:Lax",
+    "seed_none:None",
+    "seed_strict:Strict"
+   ],
+   "frames": {
+    "A": {
+     "label": "A",
+     "origin": "null",
+     "top": false,
+     "cookieRead": "throws:SecurityError",
+     "cookieWrite": "throws:SecurityError",
+     "localStorage": "throws:SecurityError",
+     "sessionStorage": "throws:SecurityError",
+     "indexedDB": "throws:SecurityError",
+     "cacheStorage": "throws:SecurityError",
+     "serviceWorker": "throws:SecurityError",
+     "parentDocument": "throws:SecurityError",
+     "siblingDocument": "throws:SecurityError",
+     "fetchRelative": 200,
+     "fetchIncludeCredentials": "throws:TypeError",
+     "moduleRan": true,
+     "brokerGranted": {
+      "protocol": "kotoba.run.result.v1",
+      "id": "g-A",
+      "ok": true,
+      "result": {
+       "echo": {
+        "from": "A"
+       }
+      }
+     },
+     "brokerNotGranted": {
+      "protocol": "kotoba.run.result.v1",
+      "id": "n-A",
+      "ok": false,
+      "error": "operation-not-granted"
+     }
+    },
+    "B": {
+     "label": "B",
+     "origin": "null",
+     "top": false,
+     "cookieRead": "throws:SecurityError",
+     "cookieWrite": "throws:SecurityError",
+     "localStorage": "throws:SecurityError",
+     "sessionStorage": "throws:SecurityError",
+     "indexedDB": "throws:SecurityError",
+     "cacheStorage": "throws:SecurityError",
+     "serviceWorker": "throws:SecurityError",
+     "parentDocument": "throws:SecurityError",
+     "siblingDocument": "throws:SecurityError",
+     "fetchRelative": 200,
+     "fetchIncludeCredentials": "throws:TypeError",
+     "moduleRan": true,
+     "brokerGranted": {
+      "protocol": "kotoba.run.result.v1",
+      "id": "g-B",
+      "ok": true,
+      "result": {
+       "echo": {
+        "from": "B"
+       }
+      }
+     },
+     "brokerNotGranted": {
+      "protocol": "kotoba.run.result.v1",
+      "id": "n-B",
+      "ok": false,
+      "error": "operation-not-granted"
+     }
+    },
+    "bare": {
+     "label": "A",
+     "origin": "null",
+     "top": false,
+     "cookieRead": "throws:SecurityError",
+     "cookieWrite": "throws:SecurityError",
+     "localStorage": "throws:SecurityError",
+     "sessionStorage": "throws:SecurityError",
+     "indexedDB": "throws:SecurityError",
+     "cacheStorage": "throws:SecurityError",
+     "serviceWorker": "throws:SecurityError",
+     "parentDocument": "throws:SecurityError",
+     "siblingDocument": "throws:SecurityError",
+     "fetchRelative": 200,
+     "fetchIncludeCredentials": "throws:TypeError",
+     "moduleRan": true,
+     "brokerGranted": "timeout",
+     "brokerNotGranted": "timeout"
+    }
+   },
+   "brokerRejects": [
+    "wrong-source",
+    "operation-not-granted",
+    "wrong-source",
+    "wrong-source",
+    "wrong-source",
+    "wrong-source",
+    "wrong-source",
+    "operation-not-granted",
+    "wrong-source",
+    "wrong-source"
+   ],
+   "brokerInvoked": [
+    [
+     "echo",
+     {
+      "from": "A"
+     }
+    ],
+    [
+     "echo",
+     {
+      "from": "B"
+     }
+    ]
+   ],
+   "frameAttributes": [
+    {
+     "src": "https://localhost:8443/run/bafybeig6bgbqa5quik723alx4dmoz7rz6f7y65g657jgxtcn2zps3zrxva/",
+     "sandbox": "allow-scripts allow-forms allow-modals allow-popups allow-downloads",
+     "credentialless": null
+    },
+    {
+     "src": "https://localhost:8443/run/bafybeidbrrgjq3kvt4dqqp6h6t3w5xg3ijzailoz2jsuhhpa3a6k3vuyte/",
+     "sandbox": "allow-scripts allow-forms allow-modals allow-popups allow-downloads",
+     "credentialless": null
+    },
+    {
+     "src": "/run/bafybeig6bgbqa5quik723alx4dmoz7rz6f7y65g657jgxtcn2zps3zrxva/",
+     "sandbox": null,
+     "credentialless": null
+    }
+   ],
+   "topLevel": {
+    "label": "B",
+    "origin": "null",
+    "top": true,
+    "cookieRead": "throws:SecurityError",
+    "cookieWrite": "throws:SecurityError",
+    "localStorage": "throws:SecurityError",
+    "sessionStorage": "throws:SecurityError",
+    "indexedDB": "throws:SecurityError",
+    "cacheStorage": "throws:SecurityError",
+    "serviceWorker": "throws:SecurityError",
+    "parentDocument": "top",
+    "siblingDocument": "none",
+    "fetchRelative": 200,
+    "fetchIncludeCredentials": "throws:TypeError",
+    "moduleRan": true
+   },
+   "topLevelCsp": "sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads; frame-ancestors 'self'; object-src 'none'",
+   "cookiesAfter": [
+    "seed_default",
+    "seed_lax",
+    "seed_none",
+    "seed_strict"
+   ],
+   "requests": [
+    {
+     "path": "/run/<A>/",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_lax",
+      "seed_none",
+      "seed_strict"
+     ],
+     "authorization": false,
+     "dest": "iframe",
+     "site": "same-origin",
+     "mode": "navigate",
+     "origin": null
+    },
+    {
+     "path": "/run/<B>/",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_lax",
+      "seed_none",
+      "seed_strict"
+     ],
+     "authorization": false,
+     "dest": "iframe",
+     "site": "same-origin",
+     "mode": "navigate",
+     "origin": null
+    },
+    {
+     "path": "/run/<A>/",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_lax",
+      "seed_none",
+      "seed_strict"
+     ],
+     "authorization": false,
+     "dest": "iframe",
+     "site": "same-origin",
+     "mode": "navigate",
+     "origin": null
+    },
+    {
+     "path": "/run/<A>/pixel.svg",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_lax",
+      "seed_none",
+      "seed_strict"
+     ],
+     "authorization": false,
+     "dest": "image",
+     "site": "cross-site",
+     "mode": "no-cors",
+     "origin": null
+    },
+    {
+     "path": "/run/<A>/app.js",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "script",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<A>/data.json",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<B>/pixel.svg",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_lax",
+      "seed_none",
+      "seed_strict"
+     ],
+     "authorization": false,
+     "dest": "image",
+     "site": "cross-site",
+     "mode": "no-cors",
+     "origin": null
+    },
+    {
+     "path": "/run/<B>/app.js",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "script",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<B>/data.json",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<A>/data.json",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<A>/data.json",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_lax",
+      "seed_none",
+      "seed_strict"
+     ],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<A>/data.json",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_lax",
+      "seed_none",
+      "seed_strict"
+     ],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<B>/data.json",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_lax",
+      "seed_none",
+      "seed_strict"
+     ],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<B>/",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_lax",
+      "seed_none",
+      "seed_strict"
+     ],
+     "authorization": false,
+     "dest": "document",
+     "site": "none",
+     "mode": "navigate",
+     "origin": null
+    },
+    {
+     "path": "/run/<B>/data.json",
+     "method": "GET",
+     "cookieNames": [],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    },
+    {
+     "path": "/run/<B>/data.json",
+     "method": "GET",
+     "cookieNames": [
+      "seed_default",
+      "seed_none"
+     ],
+     "authorization": false,
+     "dest": "empty",
+     "site": "cross-site",
+     "mode": "cors",
+     "origin": "null"
+    }
+   ],
+   "runRequests": 16,
+   "runRequestsWithCookies": 10,
+   "runRequestsWithAuthorization": 0,
+   "cookieNamesByRequestKind": {
+    "navigate:iframe": [
+     "seed_default",
+     "seed_lax",
+     "seed_none",
+     "seed_strict"
+    ],
+    "image:no-cors": [
+     "seed_default",
+     "seed_lax",
+     "seed_none",
+     "seed_strict"
+    ],
+    "script:cors": [],
+    "empty:cors": [
+     "seed_default",
+     "seed_lax",
+     "seed_none",
+     "seed_strict"
+    ],
+    "navigate:document": [
+     "seed_default",
+     "seed_lax",
+     "seed_none",
+     "seed_strict"
+    ]
+   }
+  }
+ }
+}

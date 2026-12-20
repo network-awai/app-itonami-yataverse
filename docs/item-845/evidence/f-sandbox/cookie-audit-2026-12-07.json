@@ -1,0 +1,492 @@
+{
+ "checkedAt": [
+  "2026-12-07T15:06:40.353Z",
+  "2026-12-07T15:07:56.086Z"
+ ],
+ "rows": [
+  {
+   "host": "yataverse.com",
+   "path": "/",
+   "method": "HEAD",
+   "status": 200,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "yataverse.com",
+   "path": "/",
+   "method": "GET",
+   "status": 200,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "yataverse.com",
+   "path": "/health",
+   "method": "HEAD",
+   "status": 200,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "yataverse.com",
+   "path": "/health",
+   "method": "GET",
+   "status": 200,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "HEAD",
+   "status": 200,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "GET",
+   "status": 200,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "www.yataverse.com",
+   "path": "/",
+   "method": "HEAD",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "www.yataverse.com",
+   "path": "/",
+   "method": "GET",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "www.yataverse.com",
+   "path": "/health",
+   "method": "HEAD",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "www.yataverse.com",
+   "path": "/health",
+   "method": "GET",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "www.yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "HEAD",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "www.yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "GET",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "api.yataverse.com",
+   "path": "/",
+   "method": "HEAD",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "api.yataverse.com",
+   "path": "/",
+   "method": "GET",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "api.yataverse.com",
+   "path": "/health",
+   "method": "HEAD",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "api.yataverse.com",
+   "path": "/health",
+   "method": "GET",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "api.yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "HEAD",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "api.yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "GET",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "datoms.yataverse.com",
+   "path": "/",
+   "method": "HEAD",
+   "status": 200,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "datoms.yataverse.com",
+   "path": "/",
+   "method": "GET",
+   "status": 200,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "datoms.yataverse.com",
+   "path": "/health",
+   "method": "HEAD",
+   "status": 405,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "datoms.yataverse.com",
+   "path": "/health",
+   "method": "GET",
+   "status": 405,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "datoms.yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "HEAD",
+   "status": 405,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "datoms.yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "GET",
+   "status": 405,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "wiki.yataverse.com",
+   "path": "/",
+   "method": "HEAD",
+   "status": 200,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "wiki.yataverse.com",
+   "path": "/",
+   "method": "GET",
+   "status": 200,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "wiki.yataverse.com",
+   "path": "/health",
+   "method": "HEAD",
+   "status": 200,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "wiki.yataverse.com",
+   "path": "/health",
+   "method": "GET",
+   "status": 200,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "wiki.yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "HEAD",
+   "status": 404,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "wiki.yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "GET",
+   "status": 404,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "search.yataverse.com",
+   "path": "/",
+   "method": "HEAD",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "search.yataverse.com",
+   "path": "/",
+   "method": "GET",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "search.yataverse.com",
+   "path": "/health",
+   "method": "HEAD",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "search.yataverse.com",
+   "path": "/health",
+   "method": "GET",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "search.yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "HEAD",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "search.yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "GET",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "auth.yataverse.com",
+   "path": "/",
+   "method": "HEAD",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "auth.yataverse.com",
+   "path": "/",
+   "method": "GET",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "auth.yataverse.com",
+   "path": "/health",
+   "method": "HEAD",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "auth.yataverse.com",
+   "path": "/health",
+   "method": "GET",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "auth.yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "HEAD",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "auth.yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "GET",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "ipfs.yataverse.com",
+   "path": "/",
+   "method": "HEAD",
+   "error": "timeout"
+  },
+  {
+   "host": "ipfs.yataverse.com",
+   "path": "/",
+   "method": "GET",
+   "error": "timeout"
+  },
+  {
+   "host": "ipfs.yataverse.com",
+   "path": "/health",
+   "method": "HEAD",
+   "error": "timeout"
+  },
+  {
+   "host": "ipfs.yataverse.com",
+   "path": "/health",
+   "method": "GET",
+   "error": "timeout"
+  },
+  {
+   "host": "ipfs.yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "HEAD",
+   "error": "timeout"
+  },
+  {
+   "host": "ipfs.yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "GET",
+   "error": "timeout"
+  },
+  {
+   "host": "ipns.yataverse.com",
+   "path": "/",
+   "method": "HEAD",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "ipns.yataverse.com",
+   "path": "/",
+   "method": "GET",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "ipns.yataverse.com",
+   "path": "/health",
+   "method": "HEAD",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "ipns.yataverse.com",
+   "path": "/health",
+   "method": "GET",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "ipns.yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "HEAD",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "ipns.yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "GET",
+   "error": "ENOTFOUND"
+  },
+  {
+   "host": "bafkreihycktywyg2l4wh3gydzih44fgt5k6jobd2jni5edhu7sw72toiqm.ipfs.yataverse.com",
+   "path": "/",
+   "method": "HEAD",
+   "error": "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE"
+  },
+  {
+   "host": "bafkreihycktywyg2l4wh3gydzih44fgt5k6jobd2jni5edhu7sw72toiqm.ipfs.yataverse.com",
+   "path": "/",
+   "method": "GET",
+   "error": "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE"
+  },
+  {
+   "host": "bafkreihycktywyg2l4wh3gydzih44fgt5k6jobd2jni5edhu7sw72toiqm.ipfs.yataverse.com",
+   "path": "/health",
+   "method": "HEAD",
+   "error": "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE"
+  },
+  {
+   "host": "bafkreihycktywyg2l4wh3gydzih44fgt5k6jobd2jni5edhu7sw72toiqm.ipfs.yataverse.com",
+   "path": "/health",
+   "method": "GET",
+   "error": "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE"
+  },
+  {
+   "host": "bafkreihycktywyg2l4wh3gydzih44fgt5k6jobd2jni5edhu7sw72toiqm.ipfs.yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "HEAD",
+   "error": "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE"
+  },
+  {
+   "host": "bafkreihycktywyg2l4wh3gydzih44fgt5k6jobd2jni5edhu7sw72toiqm.ipfs.yataverse.com",
+   "path": "/.well-known/did.json",
+   "method": "GET",
+   "error": "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE"
+  },
+  {
+   "host": "yataverse.com",
+   "path": "/ipfs/bafkreihycktywyg2l4wh3gydzih44fgt5k6jobd2jni5edhu7sw72toiqm",
+   "method": "HEAD",
+   "error": "timeout"
+  },
+  {
+   "host": "yataverse.com",
+   "path": "/ipfs/bafkreihycktywyg2l4wh3gydzih44fgt5k6jobd2jni5edhu7sw72toiqm",
+   "method": "GET",
+   "error": "timeout"
+  },
+  {
+   "host": "yataverse.com",
+   "path": "/run/x/",
+   "method": "HEAD",
+   "status": 404,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "yataverse.com",
+   "path": "/run/x/",
+   "method": "GET",
+   "status": 404,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "yataverse.com",
+   "path": "/no-such-route",
+   "method": "HEAD",
+   "status": 404,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "yataverse.com",
+   "path": "/no-such-route",
+   "method": "GET",
+   "status": 404,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "yataverse.com",
+   "path": "/ipfs/bafkreighys57mw7s4avhddinjjmrwbrtxymv5pgxmuzirokr2k22hq2ea4",
+   "method": "HEAD",
+   "status": 200,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "yataverse.com",
+   "path": "/ipfs/bafkreighys57mw7s4avhddinjjmrwbrtxymv5pgxmuzirokr2k22hq2ea4",
+   "method": "GET",
+   "status": 200,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "yataverse.com",
+   "path": "/ipfs/bafkreigee73ngsuzj2fqlnzygqhz3mmvgk6xopsf4icyvdqvngrmdwycvq",
+   "method": "HEAD",
+   "error": "timeout"
+  },
+  {
+   "host": "yataverse.com",
+   "path": "/ipfs/bafkreigee73ngsuzj2fqlnzygqhz3mmvgk6xopsf4icyvdqvngrmdwycvq",
+   "method": "GET",
+   "error": "timeout"
+  },
+  {
+   "host": "yataverse.com",
+   "path": "/ipfs/bafkreihycktywyg2l4wh3gydzih44fgt5k6jobd2jni5edhu7sw72toiqm",
+   "method": "HEAD",
+   "status": 504,
+   "setCookie": 0,
+   "cookies": []
+  },
+  {
+   "host": "yataverse.com",
+   "path": "/ipfs/bafkreihycktywyg2l4wh3gydzih44fgt5k6jobd2jni5edhu7sw72toiqm",
+   "method": "GET",
+   "status": 504,
+   "setCookie": 0,
+   "cookies": []
+  }
+ ]
+}
