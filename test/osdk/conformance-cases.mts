@@ -254,9 +254,9 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
   const creates = Object.values(model.actionTypes).filter((action) => action.rules.length === 1 && action.rules[0].type === 'addObject');
   const modifies = Object.values(model.actionTypes).filter((action) => action.rules.length === 1 && action.rules[0].type === 'modifyObject');
   const deletes = Object.values(model.actionTypes).filter((action) => action.rules.length === 1 && action.rules[0].type === 'deleteObject');
-  const create = creates.find((action) => modifies.some((modify) => modify.rules[0].objectType === action.rules[0].objectType))
-    ?? creates.find((action) => overlay[action.apiName])
+  const create = creates.find((action) => overlay[action.apiName])
     ?? creates.find((action) => deletes.some((d) => d.rules[0].objectType === action.rules[0].objectType))
+    ?? creates.find((action) => modifies.some((modify) => modify.rules[0].objectType === action.rules[0].objectType))
     ?? creates.find((action) => Object.keys(action.parameters).length > 1) // prefer one with a parameter besides its key
     ?? creates[0];
   const existing = (typeName: string) => rows.get(typeName)?.[0]?.$primaryKey;
