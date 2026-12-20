@@ -1,0 +1,116 @@
+{
+  "schema": "awai.arbitrage.phase-b-readiness.v1",
+  "observedAt": "2026-12-20T00:00:00Z",
+  "scope": "codex:AWAI-4565",
+  "adr": {
+    "number": "0057",
+    "repository": "network-awai/network-awai-apex",
+    "path": "docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md",
+    "status": "Accepted",
+    "acceptedOn": "2026-12-20",
+    "acceptanceGrantsExecutionPermission": false
+  },
+  "phase": "B",
+  "executionEnabled": false,
+  "execution": "none",
+  "complianceFrameworks": ["NoExecution", "EducationalOnly"],
+  "requiresOwner": true,
+  "killSwitch": "engaged",
+  "evaluation": {
+    "activationRequestsObserved": 0,
+    "evaluatePhaseBActivation": {
+      "verdict": "unknown",
+      "rows": [],
+      "reason": "No ActivationRequest row exists in the landed ontology; an absent request has no ready-for-owner verdict. The landed model is not-ready for execution."
+    },
+    "listPhaseBGateStatus": {
+      "verdict": "unknown",
+      "rows": [],
+      "reason": "No ActivationRequest row exists, so there are no request-scoped GateEvaluation rows. Gate prerequisites below are explicitly missing, not satisfied."
+    },
+    "readyForOwner": false,
+    "productionEvidence": false
+  },
+  "prerequisites": [
+    {
+      "id": "S3",
+      "title": "ADR 0021 S3 passage / JUN-168 closure",
+      "status": "missing",
+      "evidenceRefs": [
+        "network-awai/network-awai-apex:docs/adr/0021-bot-funding-key-on-the-awai-chain.md",
+        "network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#D1",
+        "linear:JUN-168"
+      ],
+      "note": "S3 receipt/readback, financial genesis, funding source, capped grant, distributed reservation and live CID bridge are unresolved. No synthetic S3 receipt is recorded here."
+    },
+    {
+      "id": "Q1",
+      "title": "Donation floor",
+      "status": "missing",
+      "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q1"],
+      "note": "No owner-governed floor or currency/unit value is recorded."
+    },
+    {
+      "id": "Q2",
+      "title": "Allocation ratio",
+      "status": "missing",
+      "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q2"],
+      "note": "No owner-governed running-cost : relief-pool ratio is recorded."
+    },
+    {
+      "id": "Q3",
+      "title": "Relief recipient identification and consent",
+      "status": "missing",
+      "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q3"],
+      "note": "No owner/Legal identification method, consent record format or actual consent record is recorded."
+    },
+    {
+      "id": "Q4",
+      "title": "Jurisdiction, tax and fund-settlement analysis",
+      "status": "missing",
+      "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q4"],
+      "note": "No jurisdiction-by-jurisdiction legal, tax or registration analysis is recorded; no public or live step may begin."
+    },
+    {
+      "id": "Q5",
+      "title": "Settlement ledger canonical source",
+      "status": "missing",
+      "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q5", "linear:JUN-168"],
+      "note": "JUN-168 has not selected a canonical settlement ledger."
+    },
+    {
+      "id": "Q6",
+      "title": "Initial venue and asset allowlist",
+      "status": "missing",
+      "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q6"],
+      "note": "No production AllowlistEntry is recorded."
+    },
+    {
+      "id": "Q7",
+      "title": "Initial cap values with currency and unit",
+      "status": "missing",
+      "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q7"],
+      "note": "No production CapPolicy values are recorded; null or unknown is not zero-filled."
+    },
+    {
+      "id": "Q8",
+      "title": "Halt/release operators and receipt format",
+      "status": "missing",
+      "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q8"],
+      "note": "No delegated operators, receipt format or release record is recorded; kill switch remains engaged."
+    },
+    {
+      "id": "Q9",
+      "title": "Public ledger scope",
+      "status": "missing",
+      "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q9"],
+      "note": "No owner/Legal public/private field scope is recorded."
+    }
+  ],
+  "summary": {
+    "satisfied": 0,
+    "missing": 10,
+    "unknown": 0,
+    "failed": 0
+  }
+}

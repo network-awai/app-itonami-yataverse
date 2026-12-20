@@ -404,6 +404,32 @@ test('Phase B gate evaluation is ready-for-owner only when every prerequisite is
   assert.notEqual(row.verdict, 'ready');
 });
 
+test('Phase B landed model has no ActivationRequest and stays not-ready with no production evidence', () => {
+  const snap = gateSnap((facts) => {
+    for (let index = facts.length - 1; index >= 0; index -= 1) {
+      if (String(facts[index].id).startsWith('ActivationRequest:')) facts.splice(index, 1);
+    }
+  });
+  assert.deepEqual(executeOntologySqlFunction(snap, 'evaluatePhaseBActivation', {}).rows, []);
+  assert.deepEqual(executeOntologySqlFunction(snap, 'listPhaseBGateStatus', {}).rows, []);
+  const readiness = JSON.parse(readFileSync(new URL('../docs/evidence/20261220-adr0057-phase-b-readiness.json', import.meta.url), 'utf8'));
+  assert.equal(readiness.adr.status, 'Accepted');
+  assert.equal(readiness.executionEnabled, false);
+  assert.equal(readiness.execution, 'none');
+  assert.equal(readiness.requiresOwner, true);
+  assert.equal(readiness.killSwitch, 'engaged');
+  assert.equal(readiness.evaluation.productionEvidence, false);
+  assert.equal(readiness.evaluation.activationRequestsObserved, 0);
+  assert.equal(readiness.evaluation.readyForOwner, false);
+  assert.equal(readiness.prerequisites.length, 10);
+  assert.ok(readiness.prerequisites.every((entry: { status: string }) => entry.status === 'missing'));
+  assert.equal(readiness.summary.satisfied, 0);
+  assert.equal(readiness.summary.missing, 10);
+  const phases = phaseBFacts();
+  assert.equal(phases.some((row) => String(row.id).startsWith('ActivationRequest:')), true);
+  assert.equal(String(phases[0].id), 'ActivationRequest:act-1', 'readiness assertions must not treat the synthetic fixture as production');
+});
+
 test('Phase B gate evaluation fails closed when ADR approval, S3 receipt or legal review is missing or unknown', () => {
   for (const field of ['adrApprovalRef', 'adrApprovalDigest', 's3GateReceiptRef', 's3GateReceiptDigest', 'legalReviewRef', 'legalReviewDigest']) {
     const missing = gateSnap((facts) => {

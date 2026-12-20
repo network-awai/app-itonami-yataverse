@@ -10,9 +10,10 @@
   "adr": {
     "number": "0057",
     "path": "network-awai/network-awai-apex/docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md",
-    "status": "Proposed",
+    "status": "Accepted",
+    "acceptedOn": "2026-12-20",
     "phase": "B",
-    "note": "Phase B gate definitions only. Activation stays requiresOwner=true and executionEnabled=false."
+    "note": "Owner accepted the gate design on 2026-12-20. Acceptance grants no execution permission; Phase B stays not-ready until ADR 0021 S3 and Q1-Q9 close with evidence. Activation stays requiresOwner=true and executionEnabled=false."
   },
   "phaseA": {
     "pullRequest": 456,
