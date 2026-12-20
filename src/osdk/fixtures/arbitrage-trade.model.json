@@ -7,9 +7,9 @@
   "source": {
     "label": "ontology/arbitrage-trade",
     "path": "ontology/arbitrage-trade/ontology.mts",
-    "sha256": "3ecfccd17a73195f11feb3bb65daa0ed5ca6d2c86100f1bbac1092adbcd54791",
+    "sha256": "180d60ee01e31373995b4844a95838c5ec0ac1d3d509159df7737889491abba0",
     "makerVersion": "0.94.0",
-    "irSha256": "9a674e860fb8ab62b559894f78342c3c7c7e6224c004ba6af93fba5677393412",
+    "irSha256": "263f6a22188cfff63270e8328775958394939d400b293e304ba54ec8134cde5d",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -691,6 +691,312 @@
         }
       }
     },
+    "MarketAnalysis": {
+      "apiName": "MarketAnalysis",
+      "displayName": "Market Analysis",
+      "pluralDisplayName": "Market Analyses",
+      "description": "Deterministic per venue-pair/asset analysis over observed signals and observations. It reports observed spread and duration metrics only, with no future-return prediction and no execution.",
+      "primaryKey": "marketAnalysisId",
+      "titleProperty": "marketAnalysisId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "analysisLabel": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AnalysisLabel"
+        },
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Asset"
+        },
+        "avgDurationSeconds": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "AvgDurationSeconds"
+        },
+        "avgSpreadBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "AvgSpreadBps"
+        },
+        "comparableKnownCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ComparableKnownCount"
+        },
+        "comparableRatio": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "ComparableRatio"
+        },
+        "evidenceRefs": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceRefs"
+        },
+        "execution": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Execution"
+        },
+        "executionEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ExecutionEnabled"
+        },
+        "freshKnownCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "FreshKnownCount"
+        },
+        "freshRatio": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FreshRatio"
+        },
+        "marketAnalysisId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "MarketAnalysisId"
+        },
+        "maxDurationSeconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MaxDurationSeconds"
+        },
+        "maxSpreadBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "MaxSpreadBps"
+        },
+        "minDurationSeconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MinDurationSeconds"
+        },
+        "minSpreadBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "MinSpreadBps"
+        },
+        "observationCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ObservationCount"
+        },
+        "requiresOwner": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiresOwner"
+        },
+        "schemaVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SchemaVersion"
+        },
+        "signalCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "SignalCount"
+        },
+        "venuePair": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "VenuePair"
+        }
+      }
+    },
+    "PaperSpreadForecast": {
+      "apiName": "PaperSpreadForecast",
+      "displayName": "Paper Spread Forecast",
+      "pluralDisplayName": "Paper Spread Forecasts",
+      "description": "Paper-only persistence estimate from observed spread duration, observation count and signal count. It is an estimation, not a market-price prediction or expected profit, and execution remains none.",
+      "primaryKey": "paperForecastId",
+      "titleProperty": "paperForecastId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Asset"
+        },
+        "assumptions": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Assumptions"
+        },
+        "comparableKnownCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ComparableKnownCount"
+        },
+        "comparableRatio": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "ComparableRatio"
+        },
+        "evidenceRefs": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceRefs"
+        },
+        "execution": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Execution"
+        },
+        "executionEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ExecutionEnabled"
+        },
+        "feeAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FeeAssumptionBps"
+        },
+        "forecastKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ForecastKind"
+        },
+        "forecastLabel": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ForecastLabel"
+        },
+        "freshKnownCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "FreshKnownCount"
+        },
+        "freshRatio": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FreshRatio"
+        },
+        "inputsDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InputsDigest"
+        },
+        "netSpreadBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "NetSpreadBps"
+        },
+        "observationCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ObservationCount"
+        },
+        "observedDurationSeconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ObservedDurationSeconds"
+        },
+        "paperForecastId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PaperForecastId"
+        },
+        "persistenceEstimate": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "PersistenceEstimate"
+        },
+        "persistenceHorizonSeconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "PersistenceHorizonSeconds"
+        },
+        "requiresOwner": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiresOwner"
+        },
+        "schemaVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SchemaVersion"
+        },
+        "signalCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "SignalCount"
+        },
+        "signalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SignalId"
+        },
+        "slippageAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "SlippageAssumptionBps"
+        },
+        "tradeDesignId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TradeDesignId"
+        },
+        "venuePair": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "VenuePair"
+        }
+      }
+    },
     "PriceObservation": {
       "apiName": "PriceObservation",
       "displayName": "Price Observation",
@@ -823,6 +1129,306 @@
         }
       }
     },
+    "RecommendationGateEvidence": {
+      "apiName": "RecommendationGateEvidence",
+      "displayName": "Recommendation Gate Evidence",
+      "pluralDisplayName": "Recommendation Gate Evidence",
+      "description": "Read-only snapshot of Phase B cap, allowlist and kill-switch evidence attached to a scorecard. It never changes or lifts a gate.",
+      "primaryKey": "evidenceId",
+      "titleProperty": "evidenceId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Asset"
+        },
+        "assetAllowlisted": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "AssetAllowlisted"
+        },
+        "capPolicyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CapPolicyId"
+        },
+        "capStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CapStatus"
+        },
+        "dailyLimit": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "DailyLimit"
+        },
+        "evidenceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceId"
+        },
+        "execution": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Execution"
+        },
+        "executionEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ExecutionEnabled"
+        },
+        "gateSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "GateSummary"
+        },
+        "killSwitchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KillSwitchId"
+        },
+        "killSwitchState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KillSwitchState"
+        },
+        "perTradeLimit": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "PerTradeLimit"
+        },
+        "requiresOwner": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiresOwner"
+        },
+        "scorecardId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScorecardId"
+        },
+        "totalExposureLimit": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "TotalExposureLimit"
+        },
+        "venueAllowlisted": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "VenueAllowlisted"
+        },
+        "venueId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "VenueId"
+        }
+      }
+    },
+    "RecommendationScorecard": {
+      "apiName": "RecommendationScorecard",
+      "displayName": "Recommendation Scorecard",
+      "pluralDisplayName": "Recommendation Scorecards",
+      "description": "DesignDecision-shaped ontology scorecard for an arbitrage design suggestion. Weights come from canonical policy and never from the deciding agent; a score is assessment-only and never grants authority.",
+      "primaryKey": "scorecardId",
+      "titleProperty": "scorecardId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "chosenOption": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ChosenOption"
+        },
+        "criteria": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Criteria"
+        },
+        "criteriaJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CriteriaJson"
+        },
+        "criteriaSetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CriteriaSetId"
+        },
+        "criteriaVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CriteriaVersion"
+        },
+        "criterionEvidenceJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CriterionEvidenceJson"
+        },
+        "decisionStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DecisionStatus"
+        },
+        "evidenceRefs": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceRefs"
+        },
+        "execution": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Execution"
+        },
+        "executionEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ExecutionEnabled"
+        },
+        "gateStateEvidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "GateStateEvidence"
+        },
+        "grantsAuthority": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GrantsAuthority"
+        },
+        "inputsDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InputsDigest"
+        },
+        "optionTotalsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OptionTotalsJson"
+        },
+        "optionsConsidered": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OptionsConsidered"
+        },
+        "ownerDecisionRequired": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "OwnerDecisionRequired"
+        },
+        "ownerReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OwnerReason"
+        },
+        "question": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Question"
+        },
+        "requiresOwner": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiresOwner"
+        },
+        "schemaVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SchemaVersion"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Scope"
+        },
+        "scopeType": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScopeType"
+        },
+        "scoreBreakdownJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScoreBreakdownJson"
+        },
+        "scorecardId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScorecardId"
+        },
+        "signalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SignalId"
+        },
+        "totalScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "TotalScore"
+        },
+        "tradeDesignId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TradeDesignId"
+        },
+        "weightsDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WeightsDigest"
+        },
+        "weightsVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "WeightsVersion"
+        }
+      }
+    },
     "RevenueAllocation": {
       "apiName": "RevenueAllocation",
       "displayName": "Revenue Allocation",
@@ -922,6 +1528,18 @@
             "type": "string"
           },
           "displayName": "ComplianceFrameworks"
+        },
+        "costEvidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CostEvidenceRef"
+        },
+        "costPerformanceScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "CostPerformanceScore"
         },
         "createdAt": {
           "dataType": {
@@ -1036,6 +1654,126 @@
             "type": "string"
           },
           "displayName": "VenueId"
+        }
+      }
+    },
+    "TradeRecommendation": {
+      "apiName": "TradeRecommendation",
+      "displayName": "Trade Recommendation Suggest",
+      "pluralDisplayName": "Trade Recommendation Suggests",
+      "description": "Read-only suggestion for owner/design review. It carries a RecommendationScorecard, is labelled estimation, requires owner review and never authorizes trade execution.",
+      "primaryKey": "recommendationId",
+      "titleProperty": "recommendationId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "chosenOption": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ChosenOption"
+        },
+        "evidenceRefs": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceRefs"
+        },
+        "execution": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Execution"
+        },
+        "executionEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ExecutionEnabled"
+        },
+        "grantsAuthority": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GrantsAuthority"
+        },
+        "inputsDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InputsDigest"
+        },
+        "ownerDecisionRequired": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "OwnerDecisionRequired"
+        },
+        "ownerReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OwnerReason"
+        },
+        "rationale": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Rationale"
+        },
+        "recommendationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RecommendationId"
+        },
+        "recommendationLabel": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RecommendationLabel"
+        },
+        "requiresOwner": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiresOwner"
+        },
+        "schemaVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SchemaVersion"
+        },
+        "scorecardId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScorecardId"
+        },
+        "signalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SignalId"
+        },
+        "suggestion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Suggestion"
+        },
+        "totalScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "TotalScore"
+        },
+        "tradeDesignId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "TradeDesignId"
         }
       }
     }
@@ -1494,6 +2232,50 @@
       "foreignKeyProperty": "venueId"
     },
     {
+      "apiName": "scorecard",
+      "displayName": "Scorecard",
+      "linkTypeId": "scorecard-gate-evidence",
+      "sourceType": "RecommendationGateEvidence",
+      "targetType": "RecommendationScorecard",
+      "cardinality": "ONE",
+      "sourceKey": "scorecardId",
+      "targetKey": "scorecardId",
+      "foreignKeyProperty": "scorecardId"
+    },
+    {
+      "apiName": "gateEvidence",
+      "displayName": "GateEvidence",
+      "linkTypeId": "scorecard-gate-evidence",
+      "sourceType": "RecommendationScorecard",
+      "targetType": "RecommendationGateEvidence",
+      "cardinality": "MANY",
+      "sourceKey": "scorecardId",
+      "targetKey": "scorecardId",
+      "foreignKeyProperty": "scorecardId"
+    },
+    {
+      "apiName": "recommendations",
+      "displayName": "Recommendations",
+      "linkTypeId": "recommendation-scorecard",
+      "sourceType": "RecommendationScorecard",
+      "targetType": "TradeRecommendation",
+      "cardinality": "MANY",
+      "sourceKey": "scorecardId",
+      "targetKey": "scorecardId",
+      "foreignKeyProperty": "scorecardId"
+    },
+    {
+      "apiName": "tradeDesign",
+      "displayName": "TradeDesign",
+      "linkTypeId": "scorecard-trade-design",
+      "sourceType": "RecommendationScorecard",
+      "targetType": "TradeDesign",
+      "cardinality": "ONE",
+      "sourceKey": "tradeDesignId",
+      "targetKey": "tradeDesignId",
+      "foreignKeyProperty": "tradeDesignId"
+    },
+    {
       "apiName": "intake",
       "displayName": "Intake",
       "linkTypeId": "allocation-intake",
@@ -1516,6 +2298,17 @@
       "foreignKeyProperty": "marketId"
     },
     {
+      "apiName": "scorecards",
+      "displayName": "Scorecards",
+      "linkTypeId": "scorecard-trade-design",
+      "sourceType": "TradeDesign",
+      "targetType": "RecommendationScorecard",
+      "cardinality": "MANY",
+      "sourceKey": "tradeDesignId",
+      "targetKey": "tradeDesignId",
+      "foreignKeyProperty": "tradeDesignId"
+    },
+    {
       "apiName": "signal",
       "displayName": "Signal",
       "linkTypeId": "trade-design-signal",
@@ -1536,6 +2329,17 @@
       "sourceKey": "venueId",
       "targetKey": "venueId",
       "foreignKeyProperty": "venueId"
+    },
+    {
+      "apiName": "scorecard",
+      "displayName": "Scorecard",
+      "linkTypeId": "recommendation-scorecard",
+      "sourceType": "TradeRecommendation",
+      "targetType": "RecommendationScorecard",
+      "cardinality": "ONE",
+      "sourceKey": "scorecardId",
+      "targetKey": "scorecardId",
+      "foreignKeyProperty": "scorecardId"
     },
     {
       "apiName": "observations",
@@ -1711,7 +2515,9 @@
         "limitPrice",
         "maxNotional",
         "feeAssumptionBps",
-        "slippageAssumptionBps"
+        "slippageAssumptionBps",
+        "costPerformanceScore",
+        "costEvidenceRef"
       ],
       "parameters": {
         "asset": {
@@ -1720,6 +2526,20 @@
           },
           "required": false,
           "displayName": "Asset"
+        },
+        "costEvidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CostEvidenceRef"
+        },
+        "costPerformanceScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "CostPerformanceScore"
         },
         "feeAssumptionBps": {
           "dataType": {
@@ -1857,6 +2677,14 @@
             "slippageAssumptionBps": {
               "type": "parameterId",
               "parameterId": "slippageAssumptionBps"
+            },
+            "costPerformanceScore": {
+              "type": "parameterId",
+              "parameterId": "costPerformanceScore"
+            },
+            "costEvidenceRef": {
+              "type": "parameterId",
+              "parameterId": "costEvidenceRef"
             },
             "killSwitch": {
               "type": "staticValue",
@@ -2585,6 +3413,518 @@
       ],
       "criteria": []
     },
+    "record-market-analysis": {
+      "apiName": "record-market-analysis",
+      "displayName": "Record Market Analysis",
+      "description": "Record a deterministic observed-market analysis. No future-return prediction, investment advice or execution.",
+      "parameterOrdering": [
+        "venuePair",
+        "asset",
+        "marketAnalysisId",
+        "signalCount",
+        "observationCount",
+        "minSpreadBps",
+        "maxSpreadBps",
+        "avgSpreadBps",
+        "minDurationSeconds",
+        "maxDurationSeconds",
+        "avgDurationSeconds",
+        "freshRatio",
+        "comparableRatio",
+        "freshKnownCount",
+        "comparableKnownCount",
+        "evidenceRefs"
+      ],
+      "parameters": {
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Asset"
+        },
+        "avgDurationSeconds": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "AvgDurationSeconds"
+        },
+        "avgSpreadBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "AvgSpreadBps"
+        },
+        "comparableKnownCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ComparableKnownCount"
+        },
+        "comparableRatio": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "ComparableRatio"
+        },
+        "evidenceRefs": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceRefs"
+        },
+        "freshKnownCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "FreshKnownCount"
+        },
+        "freshRatio": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FreshRatio"
+        },
+        "marketAnalysisId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "MarketAnalysisId"
+        },
+        "maxDurationSeconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MaxDurationSeconds"
+        },
+        "maxSpreadBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "MaxSpreadBps"
+        },
+        "minDurationSeconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "MinDurationSeconds"
+        },
+        "minSpreadBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "MinSpreadBps"
+        },
+        "observationCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ObservationCount"
+        },
+        "signalCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "SignalCount"
+        },
+        "venuePair": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "VenuePair"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "MarketAnalysis",
+          "propertyValues": {
+            "marketAnalysisId": {
+              "type": "parameterId",
+              "parameterId": "marketAnalysisId"
+            },
+            "venuePair": {
+              "type": "parameterId",
+              "parameterId": "venuePair"
+            },
+            "asset": {
+              "type": "parameterId",
+              "parameterId": "asset"
+            },
+            "signalCount": {
+              "type": "parameterId",
+              "parameterId": "signalCount"
+            },
+            "observationCount": {
+              "type": "parameterId",
+              "parameterId": "observationCount"
+            },
+            "minSpreadBps": {
+              "type": "parameterId",
+              "parameterId": "minSpreadBps"
+            },
+            "maxSpreadBps": {
+              "type": "parameterId",
+              "parameterId": "maxSpreadBps"
+            },
+            "avgSpreadBps": {
+              "type": "parameterId",
+              "parameterId": "avgSpreadBps"
+            },
+            "minDurationSeconds": {
+              "type": "parameterId",
+              "parameterId": "minDurationSeconds"
+            },
+            "maxDurationSeconds": {
+              "type": "parameterId",
+              "parameterId": "maxDurationSeconds"
+            },
+            "avgDurationSeconds": {
+              "type": "parameterId",
+              "parameterId": "avgDurationSeconds"
+            },
+            "freshRatio": {
+              "type": "parameterId",
+              "parameterId": "freshRatio"
+            },
+            "comparableRatio": {
+              "type": "parameterId",
+              "parameterId": "comparableRatio"
+            },
+            "freshKnownCount": {
+              "type": "parameterId",
+              "parameterId": "freshKnownCount"
+            },
+            "comparableKnownCount": {
+              "type": "parameterId",
+              "parameterId": "comparableKnownCount"
+            },
+            "evidenceRefs": {
+              "type": "parameterId",
+              "parameterId": "evidenceRefs"
+            },
+            "analysisLabel": {
+              "type": "staticValue",
+              "value": "observed-only"
+            },
+            "execution": {
+              "type": "staticValue",
+              "value": "none"
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "schemaVersion": {
+              "type": "staticValue",
+              "value": "awai-arb.market-analysis.v1"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-paper-spread-forecast": {
+      "apiName": "record-paper-spread-forecast",
+      "displayName": "Record Paper Spread Forecast",
+      "description": "Record a paper-only persistence estimate with explicit assumptions and evidence. It is not a market-price prediction or expected profit.",
+      "parameterOrdering": [
+        "tradeDesignId",
+        "signalId",
+        "paperForecastId",
+        "venuePair",
+        "asset",
+        "observedDurationSeconds",
+        "signalCount",
+        "observationCount",
+        "freshRatio",
+        "comparableRatio",
+        "freshKnownCount",
+        "comparableKnownCount",
+        "netSpreadBps",
+        "feeAssumptionBps",
+        "slippageAssumptionBps",
+        "persistenceEstimate",
+        "persistenceHorizonSeconds",
+        "assumptions",
+        "evidenceRefs",
+        "inputsDigest"
+      ],
+      "parameters": {
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Asset"
+        },
+        "assumptions": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Assumptions"
+        },
+        "comparableKnownCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ComparableKnownCount"
+        },
+        "comparableRatio": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "ComparableRatio"
+        },
+        "evidenceRefs": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceRefs"
+        },
+        "feeAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FeeAssumptionBps"
+        },
+        "freshKnownCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "FreshKnownCount"
+        },
+        "freshRatio": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FreshRatio"
+        },
+        "inputsDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InputsDigest"
+        },
+        "netSpreadBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "NetSpreadBps"
+        },
+        "observationCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ObservationCount"
+        },
+        "observedDurationSeconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ObservedDurationSeconds"
+        },
+        "paperForecastId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PaperForecastId"
+        },
+        "persistenceEstimate": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "PersistenceEstimate"
+        },
+        "persistenceHorizonSeconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "PersistenceHorizonSeconds"
+        },
+        "signalCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "SignalCount"
+        },
+        "signalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "SignalId"
+        },
+        "slippageAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "SlippageAssumptionBps"
+        },
+        "tradeDesignId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "TradeDesignId"
+        },
+        "venuePair": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "VenuePair"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "PaperSpreadForecast",
+          "propertyValues": {
+            "paperForecastId": {
+              "type": "parameterId",
+              "parameterId": "paperForecastId"
+            },
+            "tradeDesignId": {
+              "type": "parameterId",
+              "parameterId": "tradeDesignId"
+            },
+            "signalId": {
+              "type": "parameterId",
+              "parameterId": "signalId"
+            },
+            "venuePair": {
+              "type": "parameterId",
+              "parameterId": "venuePair"
+            },
+            "asset": {
+              "type": "parameterId",
+              "parameterId": "asset"
+            },
+            "observedDurationSeconds": {
+              "type": "parameterId",
+              "parameterId": "observedDurationSeconds"
+            },
+            "signalCount": {
+              "type": "parameterId",
+              "parameterId": "signalCount"
+            },
+            "observationCount": {
+              "type": "parameterId",
+              "parameterId": "observationCount"
+            },
+            "freshRatio": {
+              "type": "parameterId",
+              "parameterId": "freshRatio"
+            },
+            "comparableRatio": {
+              "type": "parameterId",
+              "parameterId": "comparableRatio"
+            },
+            "freshKnownCount": {
+              "type": "parameterId",
+              "parameterId": "freshKnownCount"
+            },
+            "comparableKnownCount": {
+              "type": "parameterId",
+              "parameterId": "comparableKnownCount"
+            },
+            "netSpreadBps": {
+              "type": "parameterId",
+              "parameterId": "netSpreadBps"
+            },
+            "feeAssumptionBps": {
+              "type": "parameterId",
+              "parameterId": "feeAssumptionBps"
+            },
+            "slippageAssumptionBps": {
+              "type": "parameterId",
+              "parameterId": "slippageAssumptionBps"
+            },
+            "persistenceEstimate": {
+              "type": "parameterId",
+              "parameterId": "persistenceEstimate"
+            },
+            "persistenceHorizonSeconds": {
+              "type": "parameterId",
+              "parameterId": "persistenceHorizonSeconds"
+            },
+            "assumptions": {
+              "type": "parameterId",
+              "parameterId": "assumptions"
+            },
+            "evidenceRefs": {
+              "type": "parameterId",
+              "parameterId": "evidenceRefs"
+            },
+            "inputsDigest": {
+              "type": "parameterId",
+              "parameterId": "inputsDigest"
+            },
+            "forecastLabel": {
+              "type": "staticValue",
+              "value": "estimation"
+            },
+            "forecastKind": {
+              "type": "staticValue",
+              "value": "paper-persistence-estimate"
+            },
+            "execution": {
+              "type": "staticValue",
+              "value": "none"
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "schemaVersion": {
+              "type": "staticValue",
+              "value": "awai-arb.paper-spread-forecast.v1"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
     "record-price-observation": {
       "apiName": "record-price-observation",
       "displayName": "Record Price Observation",
@@ -2829,6 +4169,694 @@
             "schemaVersion": {
               "type": "staticValue",
               "value": "awai-arb.price-observation.v1"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-recommendation-gate-evidence": {
+      "apiName": "record-recommendation-gate-evidence",
+      "displayName": "Record Recommendation Gate Evidence",
+      "description": "Attach read-only cap, allowlist and kill-switch evidence to a scorecard. This action never changes or lifts a gate.",
+      "parameterOrdering": [
+        "scorecardId",
+        "evidenceId",
+        "capPolicyId",
+        "capStatus",
+        "perTradeLimit",
+        "dailyLimit",
+        "totalExposureLimit",
+        "venueId",
+        "venueAllowlisted",
+        "asset",
+        "assetAllowlisted",
+        "killSwitchId",
+        "killSwitchState",
+        "gateSummary"
+      ],
+      "parameters": {
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Asset"
+        },
+        "assetAllowlisted": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "AssetAllowlisted"
+        },
+        "capPolicyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CapPolicyId"
+        },
+        "capStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CapStatus"
+        },
+        "dailyLimit": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "DailyLimit"
+        },
+        "evidenceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceId"
+        },
+        "gateSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "GateSummary"
+        },
+        "killSwitchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KillSwitchId"
+        },
+        "killSwitchState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KillSwitchState"
+        },
+        "perTradeLimit": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "PerTradeLimit"
+        },
+        "scorecardId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ScorecardId"
+        },
+        "totalExposureLimit": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "TotalExposureLimit"
+        },
+        "venueAllowlisted": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "VenueAllowlisted"
+        },
+        "venueId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "VenueId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "RecommendationGateEvidence",
+          "propertyValues": {
+            "evidenceId": {
+              "type": "parameterId",
+              "parameterId": "evidenceId"
+            },
+            "scorecardId": {
+              "type": "parameterId",
+              "parameterId": "scorecardId"
+            },
+            "capPolicyId": {
+              "type": "parameterId",
+              "parameterId": "capPolicyId"
+            },
+            "capStatus": {
+              "type": "parameterId",
+              "parameterId": "capStatus"
+            },
+            "perTradeLimit": {
+              "type": "parameterId",
+              "parameterId": "perTradeLimit"
+            },
+            "dailyLimit": {
+              "type": "parameterId",
+              "parameterId": "dailyLimit"
+            },
+            "totalExposureLimit": {
+              "type": "parameterId",
+              "parameterId": "totalExposureLimit"
+            },
+            "venueId": {
+              "type": "parameterId",
+              "parameterId": "venueId"
+            },
+            "venueAllowlisted": {
+              "type": "parameterId",
+              "parameterId": "venueAllowlisted"
+            },
+            "asset": {
+              "type": "parameterId",
+              "parameterId": "asset"
+            },
+            "assetAllowlisted": {
+              "type": "parameterId",
+              "parameterId": "assetAllowlisted"
+            },
+            "killSwitchId": {
+              "type": "parameterId",
+              "parameterId": "killSwitchId"
+            },
+            "killSwitchState": {
+              "type": "parameterId",
+              "parameterId": "killSwitchState"
+            },
+            "gateSummary": {
+              "type": "parameterId",
+              "parameterId": "gateSummary"
+            },
+            "execution": {
+              "type": "staticValue",
+              "value": "none"
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-recommendation-scorecard": {
+      "apiName": "record-recommendation-scorecard",
+      "displayName": "Record Recommendation Scorecard",
+      "description": "Record a DesignDecision-shaped scorecard. Weights are canonical policy inputs; the score is assessment-only and never grants authority.",
+      "parameterOrdering": [
+        "question",
+        "scope",
+        "chosenOption",
+        "decisionStatus",
+        "scorecardId",
+        "scopeType",
+        "signalId",
+        "tradeDesignId",
+        "optionsConsidered",
+        "criteria",
+        "criteriaJson",
+        "scoreBreakdownJson",
+        "criterionEvidenceJson",
+        "optionTotalsJson",
+        "totalScore",
+        "ownerDecisionRequired",
+        "ownerReason",
+        "gateStateEvidence",
+        "evidenceRefs",
+        "inputsDigest"
+      ],
+      "parameters": {
+        "chosenOption": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "observe-only",
+            "draft-design",
+            "reject",
+            "owner-decision"
+          ],
+          "displayName": "ChosenOption"
+        },
+        "criteria": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Criteria"
+        },
+        "criteriaJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CriteriaJson"
+        },
+        "criterionEvidenceJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CriterionEvidenceJson"
+        },
+        "decisionStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "estimation",
+            "owner-decision-required"
+          ],
+          "displayName": "DecisionStatus"
+        },
+        "evidenceRefs": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceRefs"
+        },
+        "gateStateEvidence": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "GateStateEvidence"
+        },
+        "inputsDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InputsDigest"
+        },
+        "optionTotalsJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OptionTotalsJson"
+        },
+        "optionsConsidered": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OptionsConsidered"
+        },
+        "ownerDecisionRequired": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "OwnerDecisionRequired"
+        },
+        "ownerReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OwnerReason"
+        },
+        "question": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Question"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Scope"
+        },
+        "scopeType": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScopeType"
+        },
+        "scoreBreakdownJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScoreBreakdownJson"
+        },
+        "scorecardId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ScorecardId"
+        },
+        "signalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SignalId"
+        },
+        "totalScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "TotalScore"
+        },
+        "tradeDesignId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TradeDesignId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "RecommendationScorecard",
+          "propertyValues": {
+            "scorecardId": {
+              "type": "parameterId",
+              "parameterId": "scorecardId"
+            },
+            "question": {
+              "type": "parameterId",
+              "parameterId": "question"
+            },
+            "scope": {
+              "type": "parameterId",
+              "parameterId": "scope"
+            },
+            "scopeType": {
+              "type": "parameterId",
+              "parameterId": "scopeType"
+            },
+            "signalId": {
+              "type": "parameterId",
+              "parameterId": "signalId"
+            },
+            "tradeDesignId": {
+              "type": "parameterId",
+              "parameterId": "tradeDesignId"
+            },
+            "optionsConsidered": {
+              "type": "parameterId",
+              "parameterId": "optionsConsidered"
+            },
+            "criteria": {
+              "type": "parameterId",
+              "parameterId": "criteria"
+            },
+            "criteriaJson": {
+              "type": "parameterId",
+              "parameterId": "criteriaJson"
+            },
+            "scoreBreakdownJson": {
+              "type": "parameterId",
+              "parameterId": "scoreBreakdownJson"
+            },
+            "criterionEvidenceJson": {
+              "type": "parameterId",
+              "parameterId": "criterionEvidenceJson"
+            },
+            "optionTotalsJson": {
+              "type": "parameterId",
+              "parameterId": "optionTotalsJson"
+            },
+            "totalScore": {
+              "type": "parameterId",
+              "parameterId": "totalScore"
+            },
+            "chosenOption": {
+              "type": "parameterId",
+              "parameterId": "chosenOption"
+            },
+            "ownerDecisionRequired": {
+              "type": "parameterId",
+              "parameterId": "ownerDecisionRequired"
+            },
+            "ownerReason": {
+              "type": "parameterId",
+              "parameterId": "ownerReason"
+            },
+            "gateStateEvidence": {
+              "type": "parameterId",
+              "parameterId": "gateStateEvidence"
+            },
+            "evidenceRefs": {
+              "type": "parameterId",
+              "parameterId": "evidenceRefs"
+            },
+            "inputsDigest": {
+              "type": "parameterId",
+              "parameterId": "inputsDigest"
+            },
+            "decisionStatus": {
+              "type": "parameterId",
+              "parameterId": "decisionStatus"
+            },
+            "criteriaSetId": {
+              "type": "staticValue",
+              "value": "design-default"
+            },
+            "criteriaVersion": {
+              "type": "staticValue",
+              "value": "design-default@2026-12-18.2"
+            },
+            "weightsVersion": {
+              "type": "staticValue",
+              "value": "design-default@2026-12-18.2"
+            },
+            "weightsDigest": {
+              "type": "staticValue",
+              "value": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859"
+            },
+            "execution": {
+              "type": "staticValue",
+              "value": "none"
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "grantsAuthority": {
+              "type": "staticValue",
+              "value": false
+            },
+            "schemaVersion": {
+              "type": "staticValue",
+              "value": "awai-arb.recommendation-scorecard.v1"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-trade-recommendation": {
+      "apiName": "record-trade-recommendation",
+      "displayName": "Record Trade Recommendation Suggest",
+      "description": "Record a design-only suggestion for owner review. It never authorizes execution and requiresOwner remains true.",
+      "parameterOrdering": [
+        "scorecardId",
+        "suggestion",
+        "recommendationId",
+        "signalId",
+        "tradeDesignId",
+        "rationale",
+        "chosenOption",
+        "totalScore",
+        "ownerDecisionRequired",
+        "ownerReason",
+        "evidenceRefs",
+        "inputsDigest"
+      ],
+      "parameters": {
+        "chosenOption": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ChosenOption"
+        },
+        "evidenceRefs": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceRefs"
+        },
+        "inputsDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "InputsDigest"
+        },
+        "ownerDecisionRequired": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "OwnerDecisionRequired"
+        },
+        "ownerReason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "OwnerReason"
+        },
+        "rationale": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Rationale"
+        },
+        "recommendationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RecommendationId"
+        },
+        "scorecardId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ScorecardId"
+        },
+        "signalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SignalId"
+        },
+        "suggestion": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Suggestion"
+        },
+        "totalScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "TotalScore"
+        },
+        "tradeDesignId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "TradeDesignId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "TradeRecommendation",
+          "propertyValues": {
+            "recommendationId": {
+              "type": "parameterId",
+              "parameterId": "recommendationId"
+            },
+            "scorecardId": {
+              "type": "parameterId",
+              "parameterId": "scorecardId"
+            },
+            "signalId": {
+              "type": "parameterId",
+              "parameterId": "signalId"
+            },
+            "tradeDesignId": {
+              "type": "parameterId",
+              "parameterId": "tradeDesignId"
+            },
+            "suggestion": {
+              "type": "parameterId",
+              "parameterId": "suggestion"
+            },
+            "rationale": {
+              "type": "parameterId",
+              "parameterId": "rationale"
+            },
+            "chosenOption": {
+              "type": "parameterId",
+              "parameterId": "chosenOption"
+            },
+            "totalScore": {
+              "type": "parameterId",
+              "parameterId": "totalScore"
+            },
+            "ownerDecisionRequired": {
+              "type": "parameterId",
+              "parameterId": "ownerDecisionRequired"
+            },
+            "ownerReason": {
+              "type": "parameterId",
+              "parameterId": "ownerReason"
+            },
+            "evidenceRefs": {
+              "type": "parameterId",
+              "parameterId": "evidenceRefs"
+            },
+            "inputsDigest": {
+              "type": "parameterId",
+              "parameterId": "inputsDigest"
+            },
+            "recommendationLabel": {
+              "type": "staticValue",
+              "value": "estimation"
+            },
+            "execution": {
+              "type": "staticValue",
+              "value": "none"
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "grantsAuthority": {
+              "type": "staticValue",
+              "value": false
+            },
+            "schemaVersion": {
+              "type": "staticValue",
+              "value": "awai-arb.trade-recommendation.v1"
             }
           }
         }

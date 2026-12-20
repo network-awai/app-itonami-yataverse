@@ -26,6 +26,16 @@ import {
   ARBITRAGE_PHASE_B_KILL_SWITCH_STATES,
   ARBITRAGE_PHASE_B_VERDICTS,
   ARBITRAGE_PRICE_OBSERVATION_SCHEMA,
+  ARBITRAGE_DESIGN_CRITERIA,
+  ARBITRAGE_DESIGN_CRITERIA_VERSION,
+  ARBITRAGE_DESIGN_WEIGHTS_DIGEST,
+  ARBITRAGE_FORECAST_SCHEMA,
+  ARBITRAGE_MARKET_ANALYSIS_LABEL,
+  ARBITRAGE_MARKET_ANALYSIS_SCHEMA,
+  ARBITRAGE_RECOMMENDATION_GUARDRAILS,
+  ARBITRAGE_SCORECARD_OPTIONS,
+  ARBITRAGE_SCORECARD_CRITERIA,
+  ARBITRAGE_SCORECARD_SCHEMA,
   ARBITRAGE_TRADE_ACTION_NAMES,
   ARBITRAGE_TRADE_EXAMPLE_QUERY,
   ARBITRAGE_TRADE_LINKS,
@@ -34,6 +44,7 @@ import {
   arbitrageReadOnlyFunctionMetadata,
   arbitrageReadOnlyFunctions,
   arbitrageTradeModel,
+  assertRecommendationGuardrails,
   assertPhaseBGuardrails,
 } from '../src/arbitrage-trade-ontology.mts';
 
@@ -139,7 +150,7 @@ function snapshot(editFacts?: (facts: Array<Record<string, unknown>>) => void) {
     fact('TradeDesign', 'design-1', {
       tradeDesignId: 'design-1', signalId: 'sig-1', marketId: 'BTC-USD@venue-a', venue: 'venue-a', venueId: 'venue-a',
       asset: 'BTC', side: 'research', quantity: 2, limitPrice: 100, maxNotional: 200, feeAssumptionBps: 1.5,
-      slippageAssumptionBps: 0.5, killSwitch: false, requiresOwner: true, execution: ARBITRAGE_EXECUTION, state: 'draft',
+      slippageAssumptionBps: 0.5, costPerformanceScore: 10, costEvidenceRef: 'cid:cost-1', killSwitch: false, requiresOwner: true, execution: ARBITRAGE_EXECUTION, state: 'draft',
       reviewNote: null, reviewedAt: null, createdAt: '2026-12-20T00:00:03Z', executionEnabled: false, complianceFrameworks: 'NoExecution,EducationalOnly',
     }),
     fact('DonationIntake', 'intake-1', {
@@ -170,10 +181,11 @@ test('arbitrage-trade ontology compiles from source and exposes the design-only 
   assert.equal(model.source.sha256, sourceSha);
   assert.deepEqual(Object.keys(model.objectTypes).sort(), [
     'ActivationRequest', 'AllowlistEntry', 'ArbitrageOpportunity', 'ArbitrageSignal', 'CapPolicy',
-    'DonationIntake', 'GateEvaluation', 'KillSwitch', 'PriceObservation', 'RevenueAllocation', 'TradeDesign',
+    'DonationIntake', 'GateEvaluation', 'KillSwitch', 'MarketAnalysis', 'PaperSpreadForecast', 'PriceObservation',
+    'RecommendationGateEvidence', 'RecommendationScorecard', 'RevenueAllocation', 'TradeDesign', 'TradeRecommendation',
   ]);
   assert.deepEqual(Object.keys(model.importedObjectTypes ?? {}).sort(), ['Market', 'VenueStatus']);
-  assert.equal(model.links.length, 22);
+  assert.equal(model.links.length, 28);
   assert.deepEqual(Object.keys(model.actionTypes).sort(), [...ARBITRAGE_TRADE_ACTION_NAMES].sort());
   assert.deepEqual(arbitrageTradeModel().links, model.links);
   assert.equal(ARBITRAGE_GUARDRAILS.executionEnabled, false);
@@ -185,6 +197,25 @@ test('arbitrage-trade ontology compiles from source and exposes the design-only 
   assert.equal(ARBITRAGE_GUARDRAILS.noGuaranteedYield, true);
   assert.equal(ARBITRAGE_GUARDRAILS.paperPnlIsEstimation, true);
   assert.equal(ARBITRAGE_GUARDRAILS.unknownPricesStayNull, true);
+  assert.deepEqual(ARBITRAGE_DESIGN_CRITERIA.map((entry) => [entry.id, entry.weight]), [
+    ['verified-goal-throughput', 4], ['reversibility', 3], ['canonical-source-alignment', 3],
+    ['impact-containment', 2], ['operational-simplicity', 1], ['cost-performance', 3],
+  ]);
+  assert.equal(ARBITRAGE_DESIGN_CRITERIA_VERSION, 'design-default@2026-12-18.2');
+  assert.equal(ARBITRAGE_DESIGN_WEIGHTS_DIGEST, '01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859');
+  assert.equal(ARBITRAGE_SCORECARD_SCHEMA, 'awai-arb.recommendation-scorecard.v1');
+  assert.equal(ARBITRAGE_FORECAST_SCHEMA, 'awai-arb.paper-spread-forecast.v1');
+  assert.equal(ARBITRAGE_MARKET_ANALYSIS_SCHEMA, 'awai-arb.market-analysis.v1');
+  assert.equal(ARBITRAGE_MARKET_ANALYSIS_LABEL, 'observed-only');
+  assert.deepEqual(ARBITRAGE_SCORECARD_OPTIONS, ['observe-only', 'draft-design', 'reject']);
+  assert.deepEqual(ARBITRAGE_SCORECARD_CRITERIA, ['verified-goal-throughput', 'reversibility', 'canonical-source-alignment', 'impact-containment', 'operational-simplicity', 'cost-performance']);
+  assert.equal(ARBITRAGE_RECOMMENDATION_GUARDRAILS.executionEnabled, false);
+  assert.equal(ARBITRAGE_RECOMMENDATION_GUARDRAILS.execution, 'none');
+  assert.equal(ARBITRAGE_RECOMMENDATION_GUARDRAILS.recommendationRequiresOwner, true);
+  assert.equal(ARBITRAGE_RECOMMENDATION_GUARDRAILS.scoreNeverGrantsAuthority, true);
+  assert.equal(ARBITRAGE_RECOMMENDATION_GUARDRAILS.tieIsOwnerDecision, true);
+  assert.equal(ARBITRAGE_RECOMMENDATION_GUARDRAILS.missingEvidenceIsOwnerDecision, true);
+  assert.doesNotThrow(() => assertRecommendationGuardrails());
   assert.equal(Object.keys(model.actionTypes).some((name) => /submit|execute/.test(name)), false);
   for (const action of Object.values(arbitrageTradeModel().actionTypes)) {
     assert.equal(action.parameters.execution, undefined);
@@ -289,8 +320,9 @@ test('paper PnL shows fee and slippage assumptions, and revenue loop check requi
     receiptCid: 'cid:intake-1', liveRail: false, executionEnabled: false,
   }]);
   assert.deepEqual(Object.keys(arbitrageReadOnlyFunctionMetadata()).sort(), [
-    'checkRevenueLoop', 'evaluatePhaseBActivation', 'findArbitrageSignalCandidates', 'forecastPaperPnl',
-    'listPhaseBGateStatus', 'summarizeSpreadDuration',
+    'analyzeMarketSpreads', 'checkRevenueLoop', 'computeRecommendationScorecards', 'computeTradeRecommendationSuggest', 'evaluatePhaseBActivation',
+    'findArbitrageSignalCandidates', 'forecastPaperPnl', 'forecastPaperSpreadPersistence',
+    'listPhaseBGateStatus', 'listRecommendationGateEvidence', 'rankTradeDesignDrafts', 'summarizeSpreadDuration',
   ]);
   const mismatchBuilt = snapshot((facts) => {
     const allocation = facts.find((row) => row.id === 'RevenueAllocation:alloc-2')!;
@@ -312,10 +344,230 @@ test('paper PnL shows fee and slippage assumptions, and revenue loop check requi
   }]);
 });
 
+test('market analysis reports observed spread and duration metrics without future-return prediction', () => {
+  const built = snapshot();
+  const snap = verifyOntologySnapshot(built.carBytes, { expectedBasisCid: built.basisCid });
+  const rows = executeOntologySqlFunction(snap, 'analyzeMarketSpreads', {}).rows;
+  assert.deepEqual(rows, [{
+    marketAnalysisId: 'analysis:venue-a->venue-b:BTC', venuePair: 'venue-a->venue-b', asset: 'BTC',
+    signalCount: 1, observationCount: 3, minSpreadBps: 12.5, maxSpreadBps: 12.5, avgSpreadBps: 12.5,
+    minDurationSeconds: 3600, maxDurationSeconds: 3600, avgDurationSeconds: 3600,
+    freshRatio: 2 / 3, comparableRatio: 2 / 3, freshKnownCount: 3, comparableKnownCount: 3,
+    evidenceRefs: 'signals:1;observations:3', schemaVersion: ARBITRAGE_MARKET_ANALYSIS_SCHEMA,
+    analysisLabel: ARBITRAGE_MARKET_ANALYSIS_LABEL, execution: 'none', executionEnabled: false, requiresOwner: true,
+  }]);
+  assert.equal(JSON.stringify(rows).includes('expectedReturn'), false);
+  const unknownBuilt = snapshot((facts) => {
+    const observation = facts.find((row) => row.id === 'PriceObservation:obs-1')!;
+    observation.fresh = null;
+    observation.comparable = null;
+  });
+  const unknownSnap = verifyOntologySnapshot(unknownBuilt.carBytes, { expectedBasisCid: unknownBuilt.basisCid });
+  const unknown = executeOntologySqlFunction(unknownSnap, 'analyzeMarketSpreads', {}).rows[0];
+  assert.equal(unknown.freshRatio, 0.5);
+  assert.equal(unknown.comparableRatio, 0.5);
+  const noKnownBuilt = snapshot((facts) => {
+    for (const row of facts) if (row.id.startsWith('PriceObservation:')) { row.fresh = null; row.comparable = null; }
+  });
+  const noKnownSnap = verifyOntologySnapshot(noKnownBuilt.carBytes, { expectedBasisCid: noKnownBuilt.basisCid });
+  const noKnown = executeOntologySqlFunction(noKnownSnap, 'analyzeMarketSpreads', {}).rows[0];
+  assert.equal(noKnown.freshRatio, null);
+  assert.equal(noKnown.comparableRatio, null);
+});
+
+test('paper spread persistence is a labelled estimation with assumptions and null on missing evidence', () => {
+  const built = snapshot();
+  const snap = verifyOntologySnapshot(built.carBytes, { expectedBasisCid: built.basisCid });
+  const row = executeOntologySqlFunction(snap, 'forecastPaperSpreadPersistence', {}).rows[0];
+  assert.equal(row.schemaVersion, ARBITRAGE_FORECAST_SCHEMA);
+  assert.equal(row.forecastLabel, 'estimation');
+  assert.equal(row.forecastKind, 'paper-persistence-estimate');
+  assert.equal(row.execution, 'none');
+  assert.equal(row.executionEnabled, false);
+  assert.equal(row.requiresOwner, true);
+  assert.equal(row.netSpreadBps, 10.5);
+  assert.equal(row.persistenceEstimate, 4 / 9);
+  assert.match(row.assumptions, /feeAssumptionBps=1\.5/);
+  assert.match(row.assumptions, /slippageAssumptionBps=0\.5/);
+  assert.match(row.assumptions, /persistenceModel=observed-duration-count-only/);
+  assert.match(row.inputsDigest, /^paper-spread-forecast\.v1\|design-1\|sig-1\|/);
+  assert.equal(/expectedProfit|guaranteed/i.test(JSON.stringify(row)), false);
+  for (const field of ['durationSeconds', 'spreadBps']) {
+    const missingBuilt = snapshot((facts) => {
+      const signal = facts.find((entry) => entry.id === 'ArbitrageSignal:sig-1')!;
+      signal[field] = null;
+    });
+    const missingSnap = verifyOntologySnapshot(missingBuilt.carBytes, { expectedBasisCid: missingBuilt.basisCid });
+    assert.equal(executeOntologySqlFunction(missingSnap, 'forecastPaperSpreadPersistence', {}).rows[0].persistenceEstimate, null, field);
+  }
+  const missingFeeBuilt = snapshot((facts) => {
+    facts.find((entry) => entry.id === 'TradeDesign:design-1')!.feeAssumptionBps = null;
+  });
+  const missingFeeSnap = verifyOntologySnapshot(missingFeeBuilt.carBytes, { expectedBasisCid: missingFeeBuilt.basisCid });
+  assert.equal(executeOntologySqlFunction(missingFeeSnap, 'forecastPaperSpreadPersistence', {}).rows[0].persistenceEstimate, null);
+});
+
+test('recommendation scorecards are deterministic and missing cost evidence goes to the owner, never zero-filled', () => {
+  const built = snapshot();
+  const snap = verifyOntologySnapshot(built.carBytes, { expectedBasisCid: built.basisCid });
+  const first = executeOntologySqlFunction(snap, 'computeRecommendationScorecards', {}).rows[0];
+  const second = executeOntologySqlFunction(snap, 'computeRecommendationScorecards', {}).rows[0];
+  assert.deepEqual(first, second);
+  assert.equal(first.schemaVersion, ARBITRAGE_SCORECARD_SCHEMA);
+  assert.equal(first.criteriaVersion, ARBITRAGE_DESIGN_CRITERIA_VERSION);
+  assert.equal(first.weightsVersion, ARBITRAGE_DESIGN_CRITERIA_VERSION);
+  assert.equal(first.weightsDigest, ARBITRAGE_DESIGN_WEIGHTS_DIGEST);
+  assert.equal(first.execution, 'none');
+  assert.equal(first.executionEnabled, false);
+  assert.equal(first.requiresOwner, true);
+  assert.equal(first.grantsAuthority, false);
+  assert.equal(first.totalScore, 134);
+  assert.equal(first.chosenOption, 'draft-design');
+  assert.equal(first.ownerDecisionRequired, false);
+  assert.equal(first.ownerReason, 'unique-highest');
+  assert.match(first.scoreBreakdownJson, /verified-goal-throughput=3\.5/);
+  assert.match(first.scoreBreakdownJson, /cost-performance=10\.0/);
+  assert.match(first.criterionEvidenceJson, /cost-performance:cid:cost-1/);
+  assert.match(first.inputsDigest, /\|design-default@2026-12-18\.2$/);
+  assert.match(first.gateStateEvidence, /allowlistScore=10\.0;capScore=10\.0;killSwitchScore=10\.0/);
+  const suggestion = executeOntologySqlFunction(snap, 'computeTradeRecommendationSuggest', {}).rows[0];
+  assert.equal(suggestion.recommendationLabel, 'estimation');
+  assert.equal(suggestion.suggestion, 'draft-design');
+  assert.equal(suggestion.execution, 'none');
+  assert.equal(suggestion.executionEnabled, false);
+  assert.equal(suggestion.requiresOwner, true);
+  assert.equal(suggestion.grantsAuthority, false);
+  assert.equal(suggestion.ownerDecisionRequired, false);
+  const ranked = executeOntologySqlFunction(snap, 'rankTradeDesignDrafts', {}).rows;
+  assert.deepEqual(ranked, [{
+    tradeDesignId: 'design-1', signalId: 'sig-1', asset: 'BTC', totalScore: 134,
+    ownerDecisionRequired: false, ownerReason: 'unique-highest', criteriaVersion: ARBITRAGE_DESIGN_CRITERIA_VERSION,
+    weightsVersion: ARBITRAGE_DESIGN_CRITERIA_VERSION, weightsDigest: ARBITRAGE_DESIGN_WEIGHTS_DIGEST,
+    execution: 'none', executionEnabled: false, requiresOwner: true, grantsAuthority: false,
+  }]);
+  const missingBuilt = snapshot((facts) => {
+    facts.find((row) => row.id === 'ArbitrageSignal:sig-1')!.spreadBps = null;
+  });
+  const missingSnap = verifyOntologySnapshot(missingBuilt.carBytes, { expectedBasisCid: missingBuilt.basisCid });
+  const missing = executeOntologySqlFunction(missingSnap, 'computeRecommendationScorecards', {}).rows[0];
+  assert.equal(missing.totalScore, null);
+  assert.equal(missing.ownerDecisionRequired, true);
+  assert.equal(missing.chosenOption, 'owner-decision');
+});
+
+test('fee and slippage assumptions change the score, and a missing score is never zero-filled', () => {
+  const highBuilt = snapshot((facts) => {
+    const design = facts.find((row) => row.id === 'TradeDesign:design-1')!;
+    design.feeAssumptionBps = 0.5;
+    design.slippageAssumptionBps = 0.5;
+  });
+  const lowBuilt = snapshot((facts) => {
+    const design = facts.find((row) => row.id === 'TradeDesign:design-1')!;
+    design.feeAssumptionBps = 4;
+    design.slippageAssumptionBps = 2;
+  });
+  const highSnap = verifyOntologySnapshot(highBuilt.carBytes, { expectedBasisCid: highBuilt.basisCid });
+  const lowSnap = verifyOntologySnapshot(lowBuilt.carBytes, { expectedBasisCid: lowBuilt.basisCid });
+  const high = executeOntologySqlFunction(highSnap, 'computeRecommendationScorecards', {}).rows[0];
+  const low = executeOntologySqlFunction(lowSnap, 'computeRecommendationScorecards', {}).rows[0];
+  assert.ok(high.totalScore === null || low.totalScore === null || high.totalScore > low.totalScore);
+  assert.notEqual(high.scoreBreakdownJson, low.scoreBreakdownJson);
+  assert.notEqual(high.inputsDigest, low.inputsDigest);
+  const zeroBuilt = snapshot((facts) => {
+    const design = facts.find((row) => row.id === 'TradeDesign:design-1')!;
+    design.feeAssumptionBps = 6.3;
+    design.slippageAssumptionBps = 6.3;
+  });
+  const zeroSnap = verifyOntologySnapshot(zeroBuilt.carBytes, { expectedBasisCid: zeroBuilt.basisCid });
+  const zero = executeOntologySqlFunction(zeroSnap, 'computeRecommendationScorecards', {}).rows[0];
+  assert.equal(zero.totalScore, 120);
+  // A draft total equal to the observe-only baseline is an exact tie at the
+  // top score, so the canonical DesignDecision rule routes it to the owner.
+  assert.equal(zero.ownerDecisionRequired, true);
+  assert.equal(zero.chosenOption, 'owner-decision');
+  assert.equal(zero.ownerReason, 'tie');
+  const noCostBuilt = snapshot((facts) => {
+    const design = facts.find((row) => row.id === 'TradeDesign:design-1')!;
+    design.costPerformanceScore = null;
+  });
+  const noCostSnap = verifyOntologySnapshot(noCostBuilt.carBytes, { expectedBasisCid: noCostBuilt.basisCid });
+  const noCost = executeOntologySqlFunction(noCostSnap, 'computeRecommendationScorecards', {}).rows[0];
+  assert.equal(noCost.totalScore, null);
+  assert.equal(noCost.ownerDecisionRequired, true);
+  assert.equal(noCost.ownerReason, 'missing-input');
+});
+
+test('an exact tie between scorecard options requires the owner decision', () => {
+  const built = snapshot();
+  const snap = verifyOntologySnapshot(built.carBytes, { expectedBasisCid: built.basisCid });
+  const row = executeOntologySqlFunction(snap, 'computeRecommendationScorecards', {}).rows[0];
+  assert.equal(row.optionTotalsJson, 'observe-only=120;draft-design=134;reject=90');
+  const tiedBuilt = snapshot((facts) => {
+    const design = facts.find((entry) => entry.id === 'TradeDesign:design-1')!;
+    // Zero net spread sets verified-goal-throughput to exactly 0, so the
+    // total is exactly the observe-only baseline (120) with no float drift.
+    design.feeAssumptionBps = 6.25;
+    design.slippageAssumptionBps = 6.25;
+  });
+  const tiedSnap = verifyOntologySnapshot(tiedBuilt.carBytes, { expectedBasisCid: tiedBuilt.basisCid });
+  const tied = executeOntologySqlFunction(tiedSnap, 'computeRecommendationScorecards', {}).rows[0];
+  assert.equal(tied.totalScore, 120);
+  assert.equal(tied.ownerDecisionRequired, true);
+  assert.equal(tied.ownerReason, 'tie');
+  assert.equal(tied.chosenOption, 'owner-decision');
+});
+
+test('recommendation functions refuse execution overrides and gate evidence remains read-only', () => {
+  const built = snapshot((facts) => {
+    const design = facts.find((row) => row.id === 'TradeDesign:design-1')!;
+    design.execution = 'live';
+    design.executionEnabled = true;
+  });
+  const snap = verifyOntologySnapshot(built.carBytes, { expectedBasisCid: built.basisCid });
+  assert.equal(executeOntologySqlFunction(snap, 'computeRecommendationScorecards', {}).rows[0].totalScore, null);
+  assert.equal(executeOntologySqlFunction(snap, 'rankTradeDesignDrafts', {}).rows.length, 0);
+  assert.equal(executeOntologySqlFunction(snap, 'computeRecommendationScorecards', { executionEnabled: true }).rows[0].totalScore, null);
+  assert.equal(executeOntologySqlFunction(snap, 'computeRecommendationScorecards', { execution: 'live', requiresOwner: false }).rows[0].totalScore, null);
+  const normalBuilt = snapshot();
+  const normalSnap = verifyOntologySnapshot(normalBuilt.carBytes, { expectedBasisCid: normalBuilt.basisCid });
+  const evidence = executeOntologySqlFunction(normalSnap, 'listRecommendationGateEvidence', {}).rows[0];
+  assert.equal(evidence.execution, 'none');
+  assert.equal(evidence.executionEnabled, false);
+  assert.equal(evidence.requiresOwner, true);
+  assert.equal(evidence.venueAllowlisted, true);
+  assert.equal(evidence.assetAllowlisted, true);
+  assert.equal(evidence.capStatus, 'active');
+  assert.equal(evidence.killSwitchState, 'released');
+  const store = new OntologyStore(model);
+  for (const name of ['record-market-analysis', 'record-paper-spread-forecast', 'record-recommendation-scorecard', 'record-recommendation-gate-evidence', 'record-trade-recommendation']) {
+    for (const guard of ['execution', 'executionEnabled', 'requiresOwner', 'grantsAuthority']) {
+      assert.equal(model.actionTypes[name].parameters[guard], undefined, `${name}.${guard}`);
+    }
+    const action = model.actionTypes[name];
+    const params: Record<string, unknown> = name === 'record-market-analysis'
+      ? { marketAnalysisId: 'analysis-2', venuePair: 'venue-a->venue-b', asset: 'BTC' }
+      : name === 'record-paper-spread-forecast'
+        ? { paperForecastId: 'forecast-2', tradeDesignId: 'design-1', signalId: 'sig-1' }
+        : name === 'record-recommendation-scorecard'
+          ? { scorecardId: 'scorecard-2', question: 'Review?', scope: 'signal:sig-1', chosenOption: 'observe-only', decisionStatus: 'estimation' }
+          : name === 'record-recommendation-gate-evidence'
+            ? { evidenceId: 'evidence-2', scorecardId: 'scorecard-2' }
+            : { recommendationId: 'recommendation-2', scorecardId: 'scorecard-2', suggestion: 'observe-only' };
+    const validated = validateAction(store, action, params);
+    assert.equal(validated.validation.result, 'VALID', name);
+  }
+});
+
 test('registered arbitrage-trade model is served by the resident server as VALIDATE_ONLY', async (t) => {
   const [registered] = loadModels(['arbitrage-trade']);
   assert.equal(registered.id, 'arbitrage-trade');
   assert.equal(registered.resident?.actions['create-trade-design-draft'], 'validate-only');
+  for (const name of ['MarketAnalysis', 'PaperSpreadForecast', 'RecommendationScorecard', 'RecommendationGateEvidence', 'TradeRecommendation']) {
+    assert.ok(registered.resident?.objectTypes.includes(name), name);
+  }
+  for (const name of ['record-market-analysis', 'record-paper-spread-forecast', 'record-recommendation-scorecard', 'record-recommendation-gate-evidence', 'record-trade-recommendation']) {
+    assert.equal(registered.resident?.actions[name], 'validate-only', name);
+  }
   const token = randomBytes(32).toString('base64url');
   const server = await startOsdkServer({ models: [registered], token, seed: false, profile: 'resident' });
   t.after(() => server.close());

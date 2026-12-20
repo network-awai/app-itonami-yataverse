@@ -18,6 +18,20 @@ export namespace createTradeDesignDraft {
       nullable: true;
       type: 'string';
     };
+    costEvidenceRef: {
+      description: undefined;
+      displayName: 'CostEvidenceRef';
+      multiplicity: false;
+      nullable: true;
+      type: 'string';
+    };
+    costPerformanceScore: {
+      description: undefined;
+      displayName: 'CostPerformanceScore';
+      multiplicity: false;
+      nullable: true;
+      type: 'double';
+    };
     feeAssumptionBps: {
       description: undefined;
       displayName: 'FeeAssumptionBps';
@@ -103,6 +117,10 @@ export namespace createTradeDesignDraft {
   export interface Params {
     readonly asset?: ActionParam.PrimitiveType<'string'> | null;
 
+    readonly costEvidenceRef?: ActionParam.PrimitiveType<'string'> | null;
+
+    readonly costPerformanceScore?: ActionParam.PrimitiveType<'double'> | null;
+
     readonly feeAssumptionBps?: ActionParam.PrimitiveType<'double'> | null;
 
     readonly limitPrice?: ActionParam.PrimitiveType<'double'> | null;
@@ -151,6 +169,8 @@ export namespace createTradeDesignDraft {
  * from being applied. If a parameter modifies an object's property, null will clear the data from
  * the object, whereas undefined would not modify that property._
  * @param {ActionParam.PrimitiveType<"string">} [asset]
+ * @param {ActionParam.PrimitiveType<"string">} [costEvidenceRef]
+ * @param {ActionParam.PrimitiveType<"double">} [costPerformanceScore]
  * @param {ActionParam.PrimitiveType<"double">} [feeAssumptionBps]
  * @param {ActionParam.PrimitiveType<"double">} [limitPrice]
  * @param {ActionParam.PrimitiveType<"string">} [marketId]

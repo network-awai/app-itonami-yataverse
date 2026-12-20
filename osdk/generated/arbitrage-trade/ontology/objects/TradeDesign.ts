@@ -2,6 +2,7 @@ import type { PropertyDef as $PropertyDef } from '@osdk/client';
 import { $osdkMetadata } from '../../OntologyMetadata.js';
 import type { $ExpectedClientVersion } from '../../OntologyMetadata.js';
 import type { Market } from './Market.js';
+import type { RecommendationScorecard } from './RecommendationScorecard.js';
 import type { ArbitrageSignal } from './ArbitrageSignal.js';
 import type { VenueStatus } from './VenueStatus.js';
 import type {
@@ -21,6 +22,8 @@ export namespace TradeDesign {
   export type PropertyKeys =
     | 'asset'
     | 'complianceFrameworks'
+    | 'costEvidenceRef'
+    | 'costPerformanceScore'
     | 'createdAt'
     | 'execution'
     | 'executionEnabled'
@@ -43,6 +46,7 @@ export namespace TradeDesign {
 
   export interface Links {
     readonly market: $SingleLinkAccessor<Market>;
+    readonly scorecards: RecommendationScorecard.ObjectSet;
     readonly signal: $SingleLinkAccessor<ArbitrageSignal>;
     readonly venue: $SingleLinkAccessor<VenueStatus>;
   }
@@ -56,6 +60,14 @@ export namespace TradeDesign {
      *   display name: 'ComplianceFrameworks'
      */
     readonly complianceFrameworks: $PropType['string'] | undefined;
+    /**
+     *   display name: 'CostEvidenceRef'
+     */
+    readonly costEvidenceRef: $PropType['string'] | undefined;
+    /**
+     *   display name: 'CostPerformanceScore'
+     */
+    readonly costPerformanceScore: $PropType['double'] | undefined;
     /**
      *   display name: 'CreatedAt'
      */
@@ -174,6 +186,7 @@ export interface TradeDesign extends $ObjectTypeDefinition {
     inverseInterfaceMap: {};
     links: {
       market: $ObjectMetadata.Link<Market, false>;
+      scorecards: $ObjectMetadata.Link<RecommendationScorecard, true>;
       signal: $ObjectMetadata.Link<ArbitrageSignal, false>;
       venue: $ObjectMetadata.Link<VenueStatus, false>;
     };
@@ -189,6 +202,14 @@ export interface TradeDesign extends $ObjectTypeDefinition {
        *   display name: 'ComplianceFrameworks'
        */
       complianceFrameworks: $PropertyDef<'string', 'nullable', 'single'>;
+      /**
+       *   display name: 'CostEvidenceRef'
+       */
+      costEvidenceRef: $PropertyDef<'string', 'nullable', 'single'>;
+      /**
+       *   display name: 'CostPerformanceScore'
+       */
+      costPerformanceScore: $PropertyDef<'double', 'nullable', 'single'>;
       /**
        *   display name: 'CreatedAt'
        */
