@@ -1,10 +1,15 @@
 export {
   allocateRevenue,
   createTradeDesignDraft,
+  defineCapPolicy,
   publishArbitrageSignal,
   recordDonationIntake,
+  recordGateEvaluation,
+  recordKillSwitch,
   recordPriceObservation,
+  registerAllowlistEntry,
   registerArbitrageOpportunity,
+  requestActivation,
   reviewTradeDesignDraft,
 } from './ontology/actions.js';
 export * as $Actions from './ontology/actions.js';
@@ -13,9 +18,14 @@ export * as $Agents from './ontology/agents.js';
 export {} from './ontology/interfaces.js';
 export * as $Interfaces from './ontology/interfaces.js';
 export {
+  ActivationRequest,
+  AllowlistEntry,
   ArbitrageOpportunity,
   ArbitrageSignal,
+  CapPolicy,
   DonationIntake,
+  GateEvaluation,
+  KillSwitch,
   Market,
   PriceObservation,
   RevenueAllocation,

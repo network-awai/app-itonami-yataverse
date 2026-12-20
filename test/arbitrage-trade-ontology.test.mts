@@ -17,6 +17,14 @@ import {
   ARBITRAGE_EXECUTION,
   ARBITRAGE_GUARDRAILS,
   ARBITRAGE_PAPER_PNL_LABEL,
+  ARBITRAGE_PHASE_B_ALLOWLIST_STATUSES,
+  ARBITRAGE_PHASE_B_CAP_POLICY_STATUSES,
+  ARBITRAGE_PHASE_B_GATE_SCHEMA,
+  ARBITRAGE_PHASE_B_GATE_STATUSES,
+  ARBITRAGE_PHASE_B_GATES,
+  ARBITRAGE_PHASE_B_GUARDRAILS,
+  ARBITRAGE_PHASE_B_KILL_SWITCH_STATES,
+  ARBITRAGE_PHASE_B_VERDICTS,
   ARBITRAGE_PRICE_OBSERVATION_SCHEMA,
   ARBITRAGE_TRADE_ACTION_NAMES,
   ARBITRAGE_TRADE_EXAMPLE_QUERY,
@@ -26,6 +34,7 @@ import {
   arbitrageReadOnlyFunctionMetadata,
   arbitrageReadOnlyFunctions,
   arbitrageTradeModel,
+  assertPhaseBGuardrails,
 } from '../src/arbitrage-trade-ontology.mts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -37,6 +46,45 @@ const connector = (type: string) => `arbitrage-trade.${type}`;
 const fact = (type: string, id: string, values: Record<string, unknown>) => ({
   id: `${type}:${id}`, connectorId: connector(type), ...values,
 });
+
+// ADR 0057 Phase B gate fixtures. The baseline set is fully satisfied so that
+// individual tests can flip one prerequisite to missing, unknown or denied.
+function phaseBFacts(): Array<Record<string, unknown>> {
+  return [
+    fact('ActivationRequest', 'act-1', {
+      activationRequestId: 'act-1', requestedBy: 'did:web:owner.invalid',
+      adrApprovalRef: 'adr:0057', adrApprovalDigest: 'sha256:adr',
+      s3GateReceiptRef: 'receipt:s3-1', s3GateReceiptDigest: 'sha256:s3',
+      legalReviewRef: 'legal:review-1', legalReviewDigest: 'sha256:legal',
+      venueId: 'venue-a', asset: 'BTC', capPolicyId: 'cap-1', killSwitchId: 'ks-1',
+      status: 'requested', createdAt: '2026-12-20T00:00:00Z',
+      requiresOwner: true, execution: 'none', executionEnabled: false,
+    }),
+    fact('GateEvaluation', 'gate-s3', {
+      gateEvaluationId: 'gate-s3', activationRequestId: 'act-1', gate: 'S3', status: 'satisfied',
+      evidenceRef: 'receipt:s3-1', evidenceDigest: 'sha256:s3', observedAt: '2026-12-20T00:00:00Z',
+      expiresAt: '2026-12-20T01:00:00Z', note: 'S3 gate receipt', schemaVersion: ARBITRAGE_PHASE_B_GATE_SCHEMA,
+      executionEnabled: false, requiresOwner: true,
+    }),
+    fact('CapPolicy', 'cap-1', {
+      capPolicyId: 'cap-1', currency: 'USD', perTradeLimit: 100, dailyLimit: 500, totalExposureLimit: 1000,
+      status: 'active', effectiveFrom: '2026-12-20T00:00:00Z', reviewedAt: '2026-12-20T00:00:00Z',
+      evidenceRef: 'policy:cap-1', requiresOwner: true, executionEnabled: false,
+    }),
+    fact('AllowlistEntry', 'al-venue', {
+      allowlistEntryId: 'al-venue', kind: 'venue', venueId: 'venue-a', asset: null, status: 'active',
+      evidenceRef: 'policy:allowlist', addedAt: '2026-12-20T00:00:00Z', requiresOwner: true, executionEnabled: false,
+    }),
+    fact('AllowlistEntry', 'al-asset', {
+      allowlistEntryId: 'al-asset', kind: 'asset', venueId: null, asset: 'BTC', status: 'active',
+      evidenceRef: 'policy:allowlist', addedAt: '2026-12-20T00:00:00Z', requiresOwner: true, executionEnabled: false,
+    }),
+    fact('KillSwitch', 'ks-1', {
+      killSwitchId: 'ks-1', state: 'released', scope: 'global', reason: 'owner release',
+      changedAt: '2026-12-20T00:00:00Z', changedBy: 'owner', requiresOwner: true, executionEnabled: false,
+    }),
+  ];
+}
 
 function snapshot(editFacts?: (facts: Array<Record<string, unknown>>) => void) {
   const objectTypes = Object.values(model.objectTypes).map((type) => ({
@@ -106,6 +154,7 @@ function snapshot(editFacts?: (facts: Array<Record<string, unknown>>) => void) {
       allocationId: 'alloc-2', intakeId: 'intake-1', purpose: 'reliefPool', amount: 3, asset: 'USDC',
       receiptCid: 'cid:intake-1', allocatedAt: '2026-12-20T00:00:04Z', status: 'recorded', liveRail: false, requiresOwner: true, executionEnabled: false,
     }),
+    ...phaseBFacts(),
   ];
   editFacts?.(facts);
   const input = {
@@ -120,10 +169,11 @@ test('arbitrage-trade ontology compiles from source and exposes the design-only 
   assert.equal(model.rid, 'ri.ontology.yataverse.ontology.arbitrage-trade');
   assert.equal(model.source.sha256, sourceSha);
   assert.deepEqual(Object.keys(model.objectTypes).sort(), [
-    'ArbitrageOpportunity', 'ArbitrageSignal', 'DonationIntake', 'PriceObservation', 'RevenueAllocation', 'TradeDesign',
+    'ActivationRequest', 'AllowlistEntry', 'ArbitrageOpportunity', 'ArbitrageSignal', 'CapPolicy',
+    'DonationIntake', 'GateEvaluation', 'KillSwitch', 'PriceObservation', 'RevenueAllocation', 'TradeDesign',
   ]);
   assert.deepEqual(Object.keys(model.importedObjectTypes ?? {}).sort(), ['Market', 'VenueStatus']);
-  assert.equal(model.links.length, 16);
+  assert.equal(model.links.length, 22);
   assert.deepEqual(Object.keys(model.actionTypes).sort(), [...ARBITRAGE_TRADE_ACTION_NAMES].sort());
   assert.deepEqual(arbitrageTradeModel().links, model.links);
   assert.equal(ARBITRAGE_GUARDRAILS.executionEnabled, false);
@@ -239,7 +289,8 @@ test('paper PnL shows fee and slippage assumptions, and revenue loop check requi
     receiptCid: 'cid:intake-1', liveRail: false, executionEnabled: false,
   }]);
   assert.deepEqual(Object.keys(arbitrageReadOnlyFunctionMetadata()).sort(), [
-    'checkRevenueLoop', 'findArbitrageSignalCandidates', 'forecastPaperPnl', 'summarizeSpreadDuration',
+    'checkRevenueLoop', 'evaluatePhaseBActivation', 'findArbitrageSignalCandidates', 'forecastPaperPnl',
+    'listPhaseBGateStatus', 'summarizeSpreadDuration',
   ]);
   const mismatchBuilt = snapshot((facts) => {
     const allocation = facts.find((row) => row.id === 'RevenueAllocation:alloc-2')!;
@@ -282,6 +333,257 @@ test('registered arbitrage-trade model is served by the resident server as VALID
   const validated = await fetch(new URL('actions/create-trade-design-draft/apply', base), {
     method: 'POST', headers, body: JSON.stringify({
       parameters: { tradeDesignId: 'design-resident', signalId: 'sig-1', marketId: 'BTC-USD@venue-a', venue: 'venue-a', venueId: 'venue-a', asset: 'BTC', side: 'research' },
+      options: { mode: 'VALIDATE_ONLY' },
+    }),
+  });
+  assert.equal(validated.status, 200);
+  assert.equal((await validated.json() as { validation: { result: string } }).validation.result, 'VALID');
+  assert.equal(server.stores.get('arbitrage-trade')!.count(), 0);
+});
+
+// ---------------------------------------------------------------------------
+// ADR 0057 (AWAI-4556) Phase B gate design tests. Nothing here enables
+// execution: every path stays VALIDATE_ONLY and executionEnabled=false.
+// ---------------------------------------------------------------------------
+
+function gateSnap(editFacts?: (facts: Array<Record<string, unknown>>) => void) {
+  const built = snapshot(editFacts);
+  return verifyOntologySnapshot(built.carBytes, { expectedBasisCid: built.basisCid });
+}
+
+function verdictOf(snap: ReturnType<typeof gateSnap>, requestId = 'act-1'): string | null {
+  const row = executeOntologySqlFunction(snap, 'evaluatePhaseBActivation', {}).rows.find((r: any) => r.activationRequestId === requestId);
+  return row ? row.verdict : null;
+}
+
+test('Phase B gate model exposes the five gate objects, links and actions with static guards', () => {
+  assert.deepEqual(Object.keys(ARBITRAGE_PHASE_B_GUARDRAILS), [
+    'executionEnabled', 'execution', 'complianceFrameworks', 'activationRequiresOwner', 'killSwitchDefault',
+    'killSwitchReleaseRequiresOwner', 'capsRequired', 'allowlistRequired', 'unknownEvidenceIsNotReady',
+    'readyMeansOwnerDecisionNotPermission', 'actionMode', 'gates', 'gateStatuses', 'verdicts', 'killSwitchStates',
+  ]);
+  assert.equal(ARBITRAGE_PHASE_B_GUARDRAILS.executionEnabled, false);
+  assert.equal(ARBITRAGE_PHASE_B_GUARDRAILS.execution, 'none');
+  assert.equal(ARBITRAGE_PHASE_B_GUARDRAILS.activationRequiresOwner, true);
+  assert.equal(ARBITRAGE_PHASE_B_GUARDRAILS.killSwitchDefault, 'engaged');
+  assert.equal(ARBITRAGE_PHASE_B_GUARDRAILS.killSwitchReleaseRequiresOwner, true);
+  assert.equal(ARBITRAGE_PHASE_B_GUARDRAILS.unknownEvidenceIsNotReady, true);
+  assert.equal(ARBITRAGE_PHASE_B_GUARDRAILS.readyMeansOwnerDecisionNotPermission, true);
+  assert.equal(ARBITRAGE_PHASE_B_GUARDRAILS.actionMode, 'VALIDATE_ONLY');
+  assert.deepEqual([...ARBITRAGE_PHASE_B_GATES], ['G0', 'G1', 'G2', 'G3', 'G4', 'G5', 'S3']);
+  assert.deepEqual([...ARBITRAGE_PHASE_B_GATE_STATUSES], ['satisfied', 'missing', 'unknown', 'failed']);
+  assert.deepEqual([...ARBITRAGE_PHASE_B_VERDICTS], ['not-ready', 'unknown', 'ready-for-owner']);
+  assert.deepEqual([...ARBITRAGE_PHASE_B_KILL_SWITCH_STATES], ['engaged', 'released']);
+  assert.deepEqual([...ARBITRAGE_PHASE_B_ALLOWLIST_STATUSES], ['active', 'inactive', 'revoked', 'unknown']);
+  assert.deepEqual([...ARBITRAGE_PHASE_B_CAP_POLICY_STATUSES], ['draft', 'active', 'revoked', 'unknown']);
+  assert.equal(ARBITRAGE_PHASE_B_GATE_SCHEMA, 'awai-arb.phase-b-gate.v1');
+  for (const name of ['GateEvaluation', 'CapPolicy', 'AllowlistEntry', 'KillSwitch', 'ActivationRequest']) {
+    assert.ok(model.objectTypes[name], name);
+  }
+  assert.ok(model.objectTypes.ActivationRequest.properties.requiresOwner);
+  assert.ok(model.objectTypes.ActivationRequest.properties.executionEnabled);
+  assert.ok(model.objectTypes.KillSwitch.properties.state);
+  assert.ok(model.objectTypes.CapPolicy.properties.perTradeLimit);
+  assert.ok(model.objectTypes.CapPolicy.properties.dailyLimit);
+  assert.ok(model.objectTypes.CapPolicy.properties.totalExposureLimit);
+  for (const link of ['activation-gate-evaluations', 'activation-cap-policy', 'activation-kill-switch']) {
+    assert.ok(model.links.some((entry) => entry.linkTypeId === link), link);
+  }
+  assert.doesNotThrow(() => assertPhaseBGuardrails());
+});
+
+test('Phase B gate evaluation is ready-for-owner only when every prerequisite is satisfied, never permission', () => {
+  const snap = gateSnap();
+  const row = executeOntologySqlFunction(snap, 'evaluatePhaseBActivation', {}).rows[0];
+  assert.equal(row.verdict, 'ready-for-owner');
+  assert.equal(row.requiresOwner, true);
+  assert.equal(row.execution, 'none');
+  assert.equal(row.executionEnabled, false);
+  // No verdict is an execution permission.
+  assert.ok(ARBITRAGE_PHASE_B_VERDICTS.includes(row.verdict));
+  assert.notEqual(row.verdict, 'ready');
+});
+
+test('Phase B gate evaluation fails closed when ADR approval, S3 receipt or legal review is missing or unknown', () => {
+  for (const field of ['adrApprovalRef', 'adrApprovalDigest', 's3GateReceiptRef', 's3GateReceiptDigest', 'legalReviewRef', 'legalReviewDigest']) {
+    const missing = gateSnap((facts) => {
+      const request = facts.find((f) => f.id === 'ActivationRequest:act-1')!;
+      request[field] = null;
+    });
+    assert.equal(verdictOf(missing), 'not-ready', `${field}=null`);
+    const blank = gateSnap((facts) => {
+      const request = facts.find((f) => f.id === 'ActivationRequest:act-1')!;
+      request[field] = '';
+    });
+    assert.equal(verdictOf(blank), 'not-ready', `${field}=''`);
+  }
+  const unknown = gateSnap((facts) => {
+    const request = facts.find((f) => f.id === 'ActivationRequest:act-1')!;
+    request.requiresOwner = null;
+  });
+  assert.equal(verdictOf(unknown), 'unknown');
+});
+
+test('Phase B S3 gate must be satisfied and match the activation receipt digest', () => {
+  for (const status of ['missing', 'unknown', 'failed']) {
+    const snap = gateSnap((facts) => {
+      facts.find((f) => f.id === 'GateEvaluation:gate-s3')!.status = status;
+    });
+    assert.equal(verdictOf(snap), 'not-ready', `status=${status}`);
+  }
+  const digestMismatch = gateSnap((facts) => {
+    facts.find((f) => f.id === 'GateEvaluation:gate-s3')!.evidenceDigest = 'sha256:other';
+  });
+  assert.equal(verdictOf(digestMismatch), 'not-ready');
+  const noEvaluation = gateSnap((facts) => {
+    const index = facts.findIndex((f) => f.id === 'GateEvaluation:gate-s3');
+    facts.splice(index, 1);
+  });
+  assert.equal(verdictOf(noEvaluation), 'not-ready');
+});
+
+test('Phase B cap policy denies activation when inactive, revoked, unknown or any limit is null or non-positive', () => {
+  for (const status of ['draft', 'revoked', 'unknown']) {
+    const snap = gateSnap((facts) => {
+      facts.find((f) => f.id === 'CapPolicy:cap-1')!.status = status;
+    });
+    assert.equal(verdictOf(snap), 'not-ready', `status=${status}`);
+  }
+  for (const limit of ['perTradeLimit', 'dailyLimit', 'totalExposureLimit']) {
+    const nullLimit = gateSnap((facts) => {
+      facts.find((f) => f.id === 'CapPolicy:cap-1')![limit] = null;
+    });
+    assert.equal(verdictOf(nullLimit), 'not-ready', `${limit}=null`);
+    const zeroLimit = gateSnap((facts) => {
+      facts.find((f) => f.id === 'CapPolicy:cap-1')![limit] = 0;
+    });
+    assert.equal(verdictOf(zeroLimit), 'not-ready', `${limit}=0`);
+    const negativeLimit = gateSnap((facts) => {
+      facts.find((f) => f.id === 'CapPolicy:cap-1')![limit] = -1;
+    });
+    assert.equal(verdictOf(negativeLimit), 'not-ready', `${limit}<0`);
+  }
+  const missingPolicy = gateSnap((facts) => {
+    const index = facts.findIndex((f) => f.id === 'CapPolicy:cap-1');
+    facts.splice(index, 1);
+  });
+  assert.equal(verdictOf(missingPolicy), 'not-ready');
+});
+
+test('Phase B allowlist denies activation for unlisted, inactive or unknown venue or asset', () => {
+  for (const status of ['inactive', 'revoked', 'unknown']) {
+    const venue = gateSnap((facts) => {
+      facts.find((f) => f.id === 'AllowlistEntry:al-venue')!.status = status;
+    });
+    assert.equal(verdictOf(venue), 'not-ready', `venue status=${status}`);
+    const asset = gateSnap((facts) => {
+      facts.find((f) => f.id === 'AllowlistEntry:al-asset')!.status = status;
+    });
+    assert.equal(verdictOf(asset), 'not-ready', `asset status=${status}`);
+  }
+  const unlistedVenue = gateSnap((facts) => {
+    facts.find((f) => f.id === 'ActivationRequest:act-1')!.venueId = 'venue-unlisted';
+  });
+  assert.equal(verdictOf(unlistedVenue), 'not-ready');
+  const unlistedAsset = gateSnap((facts) => {
+    facts.find((f) => f.id === 'ActivationRequest:act-1')!.asset = 'ETH';
+  });
+  assert.equal(verdictOf(unlistedAsset), 'not-ready');
+  const unknownAsset = gateSnap((facts) => {
+    facts.find((f) => f.id === 'ActivationRequest:act-1')!.asset = null;
+  });
+  assert.equal(verdictOf(unknownAsset), 'not-ready');
+});
+
+test('Phase B kill switch engaged or missing blocks activation and unknown stays unknown', () => {
+  const engaged = gateSnap((facts) => {
+    facts.find((f) => f.id === 'KillSwitch:ks-1')!.state = 'engaged';
+  });
+  assert.equal(verdictOf(engaged), 'not-ready');
+  const unknownState = gateSnap((facts) => {
+    facts.find((f) => f.id === 'KillSwitch:ks-1')!.state = null;
+  });
+  assert.equal(verdictOf(unknownState), 'not-ready');
+  const missingSwitch = gateSnap((facts) => {
+    const index = facts.findIndex((f) => f.id === 'KillSwitch:ks-1');
+    facts.splice(index, 1);
+  });
+  assert.equal(verdictOf(missingSwitch), 'not-ready');
+  const missingRequest = gateSnap((facts) => {
+    const index = facts.findIndex((f) => f.id === 'ActivationRequest:act-1');
+    facts.splice(index, 1);
+  });
+  assert.deepEqual(executeOntologySqlFunction(missingRequest, 'evaluatePhaseBActivation', {}).rows, []);
+});
+
+test('Phase B static guards cannot be overridden and gate actions stay VALIDATE_ONLY', () => {
+  const store = new OntologyStore(model);
+  const request = model.actionTypes['request-activation'];
+  const params = {
+    activationRequestId: 'act-2', requestedBy: 'did:web:owner.invalid',
+    adrApprovalRef: 'adr:0057', adrApprovalDigest: 'sha256:adr', s3GateReceiptRef: 'receipt:s3-2',
+    s3GateReceiptDigest: 'sha256:s3', legalReviewRef: 'legal:review-2', legalReviewDigest: 'sha256:legal',
+    venueId: 'venue-a', asset: 'BTC', capPolicyId: 'cap-1', killSwitchId: 'ks-1', status: 'requested',
+  };
+  assert.throws(() => validateAction(store, request, { ...params, executionEnabled: true }), { errorName: 'ActionParameterNotFound' });
+  assert.throws(() => validateAction(store, request, { ...params, requiresOwner: false }), { errorName: 'ActionParameterNotFound' });
+  assert.throws(() => validateAction(store, request, { ...params, execution: 'live' }), { errorName: 'ActionParameterNotFound' });
+  const validated = validateAction(store, request, params);
+  assert.equal(validated.validation.result, 'VALID');
+  const [edit] = planEdits(store, request, validated);
+  assert.equal(edit.type, 'addObject');
+  assert.equal(edit.row.executionEnabled, false);
+  assert.equal(edit.row.execution, 'none');
+  assert.equal(edit.row.requiresOwner, true);
+  for (const name of ['record-gate-evaluation', 'define-cap-policy', 'register-allowlist-entry', 'record-kill-switch']) {
+    for (const guard of ['execution', 'executionEnabled', 'requiresOwner']) {
+      assert.equal(model.actionTypes[name].parameters[guard], undefined, `${name}.${guard}`);
+    }
+  }
+  const kill = model.actionTypes['record-kill-switch'];
+  assert.throws(() => validateAction(store, kill, {
+    killSwitchId: 'ks-2', state: 'engaged', scope: 'global', reason: 'test', changedAt: '2026-12-20T00:00:00Z', changedBy: 'agent', executionEnabled: true,
+  }), { errorName: 'ActionParameterNotFound' });
+  const killValid = validateAction(store, kill, {
+    killSwitchId: 'ks-2', state: 'engaged', scope: 'global', reason: 'test', changedAt: '2026-12-20T00:00:00Z', changedBy: 'agent',
+  });
+  assert.equal(killValid.validation.result, 'VALID');
+  const [killEdit] = planEdits(store, kill, killValid);
+  assert.equal(killEdit.row.executionEnabled, false);
+  assert.equal(killEdit.row.requiresOwner, true);
+  const badKillState = validateAction(store, kill, {
+    killSwitchId: 'ks-3', state: 'armed', scope: 'global', reason: 'test', changedAt: '2026-12-20T00:00:00Z', changedBy: 'agent',
+  });
+  assert.equal(badKillState.validation.result, 'INVALID');
+  const gate = model.actionTypes['record-gate-evaluation'];
+  const badGate = validateAction(store, gate, {
+    gateEvaluationId: 'ge-2', activationRequestId: 'act-1', gate: 'G9', status: 'satisfied',
+  });
+  assert.equal(badGate.validation.result, 'INVALID');
+  const badStatus = validateAction(store, gate, {
+    gateEvaluationId: 'ge-3', activationRequestId: 'act-1', gate: 'G1', status: 'ready',
+  });
+  assert.equal(badStatus.validation.result, 'INVALID');
+});
+
+test('Phase B gate actions are served as VALIDATE_ONLY and reject apply on the resident server', async (t) => {
+  const [registered] = loadModels(['arbitrage-trade']);
+  for (const name of ['record-gate-evaluation', 'define-cap-policy', 'register-allowlist-entry', 'record-kill-switch', 'request-activation']) {
+    assert.equal(registered.resident?.actions[name], 'validate-only', name);
+  }
+  const token = randomBytes(32).toString('base64url');
+  const server = await startOsdkServer({ models: [registered], token, seed: false, profile: 'resident' });
+  t.after(() => server.close());
+  const base = new URL(`api/v2/ontologies/${registered.rid}/`, server.url);
+  const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+  const action = await fetch(new URL('actions/request-activation/apply', base), {
+    method: 'POST', headers, body: JSON.stringify({ parameters: {}, options: { mode: 'VALIDATE_AND_EXECUTE' } }),
+  });
+  assert.equal(action.status, 400);
+  assert.equal((await action.json() as { errorName: string }).errorName, 'ActionNotPermitted');
+  const validated = await fetch(new URL('actions/record-gate-evaluation/apply', base), {
+    method: 'POST', headers, body: JSON.stringify({
+      parameters: { gateEvaluationId: 'ge-resident', activationRequestId: 'act-1', gate: 'G1', status: 'satisfied' },
       options: { mode: 'VALIDATE_ONLY' },
     }),
   });
