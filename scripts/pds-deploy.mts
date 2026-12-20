@@ -66,7 +66,7 @@ function gate(): Check[] {
   return checks;
 }
 
-async function probe(origin = PDS): Promise<Check[]> {
+export async function probe(origin = PDS): Promise<Check[]> {
   const checks: Check[] = [];
   const get = (url: string, headers: Record<string, string> = {}) => fetch(url, { headers: { accept: 'application/json', ...headers }, redirect: 'error' });
   const add = async (name: string, f: () => Promise<boolean | string>) => {
@@ -112,7 +112,9 @@ async function probe(origin = PDS): Promise<Check[]> {
   await add('write-refused', async () => {
     const r = await fetch(`${origin}/xrpc/com.atproto.repo.createRecord`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     const b = await r.json();
-    return r.status === 403 && b.error === 'LiveWritesDisabled' && b.requiresOwner === true || `HTTP ${r.status} ${b.error}`;
+    // Production may be intentionally writes-on with a live broker; an unauthenticated write
+    // must still be refused (401 InvalidToken), while a writes-off target returns 403.
+    return (r.status === 401 && b.error === 'InvalidToken') || (r.status === 403 && b.error === 'LiveWritesDisabled' && b.requiresOwner === true) || `HTTP ${r.status} ${b.error}`;
   });
   await add('apex-did-names-pds', async () => {
     const r = await get(APEX_DID_DOC, { origin: AOZORA_ORIGIN });
