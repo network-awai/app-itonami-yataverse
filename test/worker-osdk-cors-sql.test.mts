@@ -16,6 +16,53 @@ import {
 import { handle as workerHandle } from '../worker/src/index.mts';
 import { ENV, NOW, TOKEN, fakeStore } from './worker-fixtures.mts';
 
+test('bare ontology SQL composes verified dataset shards without losing explicit CIDs', async () => {
+  const s = fakeStore();
+  const deps = { fetchImpl: s.fetchImpl, now: NOW };
+  const columns = [
+    { name: 'mscCode', type: 'string' },
+    { name: 'label', type: 'string' },
+  ];
+  const shard = buildOntologySnapshot({
+    id: 'msc-shard',
+    objectTypes: [{ id: 'Msc2020Code', name: 'MSC 2020 Code', attributes: { mscCode: 'string', label: 'string' }, key: ['mscCode'] }],
+    connectors: [{ id: 'itonami.math.msc2020', name: 'MSC 2020 Codes', objectType: 'Msc2020Code', status: 'implemented' }],
+    facts: [{ id: 'msc-code:00A05', connectorId: 'itonami.math.msc2020', mscCode: '00A05', label: 'Mathematics in general' }],
+  });
+  const root = buildOntologySnapshot({
+    id: 'msc-root',
+    objectTypes: [],
+    connectors: [],
+    datasetTables: {
+      Msc2020Shard: {
+        columns: [{ name: 'shardId', type: 'string' }, { name: 'basisCid', type: 'string' }, { name: 'tableName', type: 'string' }, { name: 'rows', type: 'long' }, { name: 'bytes', type: 'long' }],
+        rows: [{ shardId: 'msc-01', basisCid: shard.basisCid, tableName: 'Msc2020Code', rows: 1, bytes: 1 }],
+      },
+    },
+  });
+  for (const [cid, bytes] of [...shard.blocks, ...root.blocks]) s.objects.set(`ipld/${cid}`, bytes);
+  const env = { ...ENV, MAX_BLOCK_BYTES: '16777216', ONTOLOGY_DEFAULT_BASIS_CID: root.basisCid };
+
+  const bare = await workerHandle(new Request('https://yataverse.com/ontology/sql', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ query: "SELECT label FROM Msc2020Code WHERE mscCode = '00A05'" }),
+  }), env, deps);
+  const bareText = await bare.text();
+  assert.equal(bare.status, 200, bareText);
+  const bareBody = JSON.parse(bareText);
+  assert.equal(bareBody.basisCid, root.basisCid);
+  assert.deepEqual(bareBody.result.rows, [{ label: 'Mathematics in general' }]);
+
+  const explicit = await workerHandle(new Request('https://yataverse.com/ontology/sql', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ cid: root.basisCid, query: "SELECT label FROM Msc2020Code WHERE mscCode = '00A05'" }),
+  }), env, deps);
+  assert.equal(explicit.status, 200);
+  const explicitBody = await explicit.json();
+  assert.equal(explicitBody.basisCid, root.basisCid);
+  assert.deepEqual(explicitBody.result.rows, [{ label: 'Mathematics in general' }]);
+});
+
 const ONTOLOGY_RID = 'ri.ontology.main.ontology.4e27b225-e842-4ae0-bf16-7661adca2713';
 const SCHEMA_CID = new CidLink('bafyreidurzpnqfjdxzxnzeipdebipkmkushheiu7t5mm24sba6xu6b7cwy', ':cid/ontology');
 const SOURCE_CID = new CidLink(encodeRawBlock(encodeUtf8('cors-sql-source')).cid, ':cid/source-form');
