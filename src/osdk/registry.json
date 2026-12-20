@@ -241,7 +241,7 @@
       "source": "ontology/arbitrage-trade",
       "vendored": "ontology/arbitrage-trade",
       "displayName": "Yataverse Arbitrage Trade Design",
-      "description": "ADR 0033 Phase A arbitrage observation, signal, trade-design draft, donation and revenue allocation ontology (NoExecution, EducationalOnly)",
+      "description": "ADR 0033 Phase A arbitrage observation, signal, trade-design draft, donation and revenue allocation ontology, plus ADR 0057 Phase B activation gate definitions (NoExecution, EducationalOnly)",
       "resident": {
         "objectTypes": [
           "ArbitrageOpportunity",
@@ -249,7 +249,12 @@
           "ArbitrageSignal",
           "TradeDesign",
           "DonationIntake",
-          "RevenueAllocation"
+          "RevenueAllocation",
+          "GateEvaluation",
+          "CapPolicy",
+          "AllowlistEntry",
+          "KillSwitch",
+          "ActivationRequest"
         ],
         "actions": {
           "register-arbitrage-opportunity": "validate-only",
@@ -258,7 +263,12 @@
           "create-trade-design-draft": "validate-only",
           "review-trade-design-draft": "validate-only",
           "record-donation-intake": "validate-only",
-          "allocate-revenue": "validate-only"
+          "allocate-revenue": "validate-only",
+          "record-gate-evaluation": "validate-only",
+          "define-cap-policy": "validate-only",
+          "register-allowlist-entry": "validate-only",
+          "record-kill-switch": "validate-only",
+          "request-activation": "validate-only"
         }
       }
     },

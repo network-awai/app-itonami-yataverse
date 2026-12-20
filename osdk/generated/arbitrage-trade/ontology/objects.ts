@@ -1,6 +1,11 @@
+export { ActivationRequest } from './objects/ActivationRequest.js';
+export { AllowlistEntry } from './objects/AllowlistEntry.js';
 export { ArbitrageOpportunity } from './objects/ArbitrageOpportunity.js';
 export { ArbitrageSignal } from './objects/ArbitrageSignal.js';
+export { CapPolicy } from './objects/CapPolicy.js';
 export { DonationIntake } from './objects/DonationIntake.js';
+export { GateEvaluation } from './objects/GateEvaluation.js';
+export { KillSwitch } from './objects/KillSwitch.js';
 export { Market } from './objects/Market.js';
 export { PriceObservation } from './objects/PriceObservation.js';
 export { RevenueAllocation } from './objects/RevenueAllocation.js';

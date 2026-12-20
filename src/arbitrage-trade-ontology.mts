@@ -16,6 +16,14 @@ import {
   ARBITRAGE_EXECUTION,
   ARBITRAGE_GUARDRAILS,
   ARBITRAGE_PAPER_PNL_LABEL,
+  ARBITRAGE_PHASE_B_ALLOWLIST_STATUSES,
+  ARBITRAGE_PHASE_B_CAP_POLICY_STATUSES,
+  ARBITRAGE_PHASE_B_GATE_SCHEMA,
+  ARBITRAGE_PHASE_B_GATE_STATUSES,
+  ARBITRAGE_PHASE_B_GATES,
+  ARBITRAGE_PHASE_B_GUARDRAILS,
+  ARBITRAGE_PHASE_B_KILL_SWITCH_STATES,
+  ARBITRAGE_PHASE_B_VERDICTS,
   ARBITRAGE_PRICE_OBSERVATION_SCHEMA,
 } from '../ontology/arbitrage-trade/policy.mts';
 
@@ -25,6 +33,14 @@ export {
   ARBITRAGE_EXECUTION,
   ARBITRAGE_GUARDRAILS,
   ARBITRAGE_PAPER_PNL_LABEL,
+  ARBITRAGE_PHASE_B_ALLOWLIST_STATUSES,
+  ARBITRAGE_PHASE_B_CAP_POLICY_STATUSES,
+  ARBITRAGE_PHASE_B_GATE_SCHEMA,
+  ARBITRAGE_PHASE_B_GATE_STATUSES,
+  ARBITRAGE_PHASE_B_GATES,
+  ARBITRAGE_PHASE_B_GUARDRAILS,
+  ARBITRAGE_PHASE_B_KILL_SWITCH_STATES,
+  ARBITRAGE_PHASE_B_VERDICTS,
   ARBITRAGE_PRICE_OBSERVATION_SCHEMA,
 };
 
@@ -36,7 +52,12 @@ export type ArbitrageObjectName =
   | 'ArbitrageSignal'
   | 'TradeDesign'
   | 'DonationIntake'
-  | 'RevenueAllocation';
+  | 'RevenueAllocation'
+  | 'GateEvaluation'
+  | 'CapPolicy'
+  | 'AllowlistEntry'
+  | 'KillSwitch'
+  | 'ActivationRequest';
 
 export const ARBITRAGE_TRADE_ACTION_NAMES = Object.freeze([
   'register-arbitrage-opportunity',
@@ -46,6 +67,11 @@ export const ARBITRAGE_TRADE_ACTION_NAMES = Object.freeze([
   'review-trade-design-draft',
   'record-donation-intake',
   'allocate-revenue',
+  'record-gate-evaluation',
+  'define-cap-policy',
+  'register-allowlist-entry',
+  'record-kill-switch',
+  'request-activation',
 ] as const);
 
 function compiledArbitrageModel(): OntologyModel {
@@ -83,6 +109,9 @@ export const ARBITRAGE_TRADE_LINKS = Object.freeze([
   { apiName: 'trade-design-venue', sourceType: 'TradeDesign', targetType: 'VenueStatus', foreignKeyProperty: 'venueId' },
   { apiName: 'observation-venue', sourceType: 'PriceObservation', targetType: 'VenueStatus', foreignKeyProperty: 'venueId' },
   { apiName: 'allocation-intake', sourceType: 'RevenueAllocation', targetType: 'DonationIntake', foreignKeyProperty: 'intakeId' },
+  { apiName: 'activation-gate-evaluations', sourceType: 'ActivationRequest', targetType: 'GateEvaluation', foreignKeyProperty: 'activationRequestId' },
+  { apiName: 'activation-cap-policy', sourceType: 'ActivationRequest', targetType: 'CapPolicy', foreignKeyProperty: 'capPolicyId' },
+  { apiName: 'activation-kill-switch', sourceType: 'ActivationRequest', targetType: 'KillSwitch', foreignKeyProperty: 'killSwitchId' },
 ] as const);
 
 export function arbitrageSqlTables(): Record<string, DatasetTable> {
@@ -94,6 +123,36 @@ export function arbitrageSqlTables(): Record<string, DatasetTable> {
 export function arbitrageDatasetSqlTables(): Map<string, SqlTable> {
   return new Map(Object.entries(arbitrageSqlTables()).map(([name, table]) => [name.toLowerCase(), datasetSqlTable(name, table)]));
 }
+
+// ADR 0057 Phase B read-only evaluation SQL. Static guards (executionEnabled,
+// execution, requiresOwner, kill switch default) are checked inside the query
+// and cannot be overridden by caller parameters. NULL or missing evidence is
+// not-ready / unknown and is never zero-filled.
+const PHASE_B_ACTIVATION_VERDICT_SQL = `SELECT r.activationRequestId, r.venueId, r.asset,
+  r.requiresOwner, r.execution, r.executionEnabled,
+  CASE
+    WHEN r.activationRequestId IS NULL OR r.requiresOwner IS NULL THEN 'unknown'
+    WHEN r.requiresOwner = false OR r.execution <> 'none' OR r.executionEnabled = true THEN 'not-ready'
+    WHEN r.adrApprovalRef IS NULL OR LENGTH(TRIM(r.adrApprovalRef)) = 0 OR r.adrApprovalDigest IS NULL OR LENGTH(TRIM(r.adrApprovalDigest)) = 0 THEN 'not-ready'
+    WHEN r.s3GateReceiptRef IS NULL OR LENGTH(TRIM(r.s3GateReceiptRef)) = 0 OR r.s3GateReceiptDigest IS NULL OR LENGTH(TRIM(r.s3GateReceiptDigest)) = 0 THEN 'not-ready'
+    WHEN r.legalReviewRef IS NULL OR LENGTH(TRIM(r.legalReviewRef)) = 0 OR r.legalReviewDigest IS NULL OR LENGTH(TRIM(r.legalReviewDigest)) = 0 THEN 'not-ready'
+    WHEN NOT EXISTS (SELECT 1 FROM GateEvaluation g WHERE g.activationRequestId = r.activationRequestId AND g.gate = 'S3' AND g.status = 'satisfied' AND g.evidenceDigest = r.s3GateReceiptDigest) THEN 'not-ready'
+    WHEN NOT EXISTS (SELECT 1 FROM CapPolicy c WHERE c.capPolicyId = r.capPolicyId AND c.status = 'active' AND c.perTradeLimit > 0 AND c.dailyLimit > 0 AND c.totalExposureLimit > 0) THEN 'not-ready'
+    WHEN NOT EXISTS (SELECT 1 FROM AllowlistEntry v WHERE v.kind = 'venue' AND v.venueId = r.venueId AND v.status = 'active') THEN 'not-ready'
+    WHEN NOT EXISTS (SELECT 1 FROM AllowlistEntry a WHERE a.kind = 'asset' AND a.asset = r.asset AND a.status = 'active') THEN 'not-ready'
+    WHEN NOT EXISTS (SELECT 1 FROM KillSwitch k WHERE k.killSwitchId = r.killSwitchId AND k.state = 'released') THEN 'not-ready'
+    ELSE 'ready-for-owner'
+  END AS verdict
+FROM ActivationRequest r
+ORDER BY r.activationRequestId ASC`;
+
+const PHASE_B_GATE_STATUS_SQL = `SELECT r.activationRequestId, g.gate, g.status,
+  CASE WHEN g.status = 'satisfied' THEN true WHEN g.status IN ('missing', 'unknown', 'failed') THEN false ELSE NULL END AS gateSatisfied,
+  g.evidenceRef, g.evidenceDigest, g.observedAt, g.expiresAt,
+  r.requiresOwner, r.execution, r.executionEnabled
+FROM ActivationRequest r
+LEFT JOIN GateEvaluation g ON g.activationRequestId = r.activationRequestId
+ORDER BY r.activationRequestId ASC, g.gate ASC`;
 
 export function arbitrageReadOnlyFunctions() {
   return Object.freeze({
@@ -146,6 +205,18 @@ export function arbitrageReadOnlyFunctions() {
         ORDER BY i.intakeId ASC`,
       parameters: {}, output: { type: 'array', subType: { type: 'struct', fields: [] } }, typeReferences: {},
     },
+    evaluatePhaseBActivation: {
+      apiName: 'evaluatePhaseBActivation', version: '1.0.0',
+      description: 'Evaluate whether a Phase B ActivationRequest has all prerequisites satisfied. Missing or unknown evidence is not-ready or unknown, never ready. ready-for-owner is an input for an owner decision, not execution permission.',
+      sql: PHASE_B_ACTIVATION_VERDICT_SQL,
+      parameters: {}, output: { type: 'array', subType: { type: 'struct', fields: [] } }, typeReferences: {},
+    },
+    listPhaseBGateStatus: {
+      apiName: 'listPhaseBGateStatus', version: '1.0.0',
+      description: 'List each ADR 0033 / ADR 0057 gate for every ActivationRequest with its status. Missing rows stay missing and are never counted as satisfied.',
+      sql: PHASE_B_GATE_STATUS_SQL,
+      parameters: {}, output: { type: 'array', subType: { type: 'struct', fields: [] } }, typeReferences: {},
+    },
   });
 }
 
@@ -180,10 +251,44 @@ export function assertArbitrageGuardrails() {
   }
   for (const [name, table] of Object.entries(ARBITRAGE_TRADE_TABLES)) {
     for (const column of table.columns) {
-      if (['bid', 'ask', 'mid', 'last', 'spot', 'spreadBps', 'paperPnl', 'quantity', 'limitPrice', 'maxNotional', 'amount'].includes(column.name) && column.type !== 'double') {
+      if (['bid', 'ask', 'mid', 'last', 'spot', 'spreadBps', 'paperPnl', 'quantity', 'limitPrice', 'maxNotional', 'amount', 'perTradeLimit', 'dailyLimit', 'totalExposureLimit'].includes(column.name) && column.type !== 'double') {
         throw new Error(`arbitrage-trade: ${name}.${column.name} must stay numeric and nullable`);
       }
     }
+  }
+  assertPhaseBGuardrails(model);
+}
+
+/** ADR 0057 Phase B static guards: execution stays disabled and owner gates stay non-overridable. */
+export function assertPhaseBGuardrails(model: OntologyModel = arbitrageTradeModel()) {
+  if (ARBITRAGE_PHASE_B_GUARDRAILS.executionEnabled !== false || ARBITRAGE_PHASE_B_GUARDRAILS.execution !== 'none') {
+    throw new Error('arbitrage-trade: Phase B execution must remain disabled');
+  }
+  if (ARBITRAGE_PHASE_B_GUARDRAILS.activationRequiresOwner !== true || ARBITRAGE_PHASE_B_GUARDRAILS.killSwitchDefault !== 'engaged' || ARBITRAGE_PHASE_B_GUARDRAILS.killSwitchReleaseRequiresOwner !== true) {
+    throw new Error('arbitrage-trade: Phase B owner and kill switch guards drifted');
+  }
+  if (ARBITRAGE_PHASE_B_GATE_SCHEMA !== 'awai-arb.phase-b-gate.v1') throw new Error('arbitrage-trade: Phase B gate schema drifted');
+  if (ARBITRAGE_PHASE_B_GATES.join(',') !== 'G0,G1,G2,G3,G4,G5,S3') throw new Error('arbitrage-trade: Phase B gates drifted');
+  if (ARBITRAGE_PHASE_B_VERDICTS.join(',') !== 'not-ready,unknown,ready-for-owner') throw new Error('arbitrage-trade: Phase B verdicts drifted');
+  const phaseBActions = ['record-gate-evaluation', 'define-cap-policy', 'register-allowlist-entry', 'record-kill-switch', 'request-activation'];
+  for (const name of phaseBActions) {
+    const action = model.actionTypes[name];
+    if (!action) throw new Error(`arbitrage-trade: Phase B action ${name} is missing`);
+    if (Object.keys(action.parameters).some((key) => /execute|submit|order/.test(key))) {
+      throw new Error(`arbitrage-trade: ${name} must not expose an execution parameter`);
+    }
+    for (const guard of ['execution', 'executionEnabled', 'requiresOwner']) {
+      if (action.parameters[guard]) throw new Error(`arbitrage-trade: ${name} exposes ${guard} as an override parameter`);
+    }
+  }
+  const activation = model.actionTypes['request-activation'];
+  if (!activation) throw new Error('arbitrage-trade: request-activation action is missing');
+  const rules = activation.rules[0].propertyValues;
+  if (rules.requiresOwner?.value !== true) throw new Error('arbitrage-trade: request-activation requiresOwner must be static true');
+  if (rules.execution?.value !== 'none') throw new Error('arbitrage-trade: request-activation execution must be static none');
+  if (rules.executionEnabled?.value !== false) throw new Error('arbitrage-trade: request-activation executionEnabled must be static false');
+  if (model.objectTypes.ActivationRequest?.properties.executionEnabled?.dataType?.type !== 'boolean') {
+    throw new Error('arbitrage-trade: ActivationRequest.executionEnabled must stay boolean');
   }
 }
 

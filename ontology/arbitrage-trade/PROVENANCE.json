@@ -1,9 +1,21 @@
 {
   "id": "arbitrage-trade",
   "upstream": "ontology/arbitrage-trade/ontology.mts",
-  "sha256": "638c6866f01a8d5ec994910bcc3dfc4456feee907ac99b1a9d4c0625678438b0",
+  "sha256": "3ecfccd17a73195f11feb3bb65daa0ed5ca6d2c86100f1bbac1092adbcd54791",
   "files": {
-    "ontology.mts": "638c6866f01a8d5ec994910bcc3dfc4456feee907ac99b1a9d4c0625678438b0"
+    "ontology.mts": "3ecfccd17a73195f11feb3bb65daa0ed5ca6d2c86100f1bbac1092adbcd54791",
+    "policy.mts": "2a830a494447d36b2189963ec8cc75b6586f4a15ab4d18c7bff0a182fb643124"
   },
-  "note": "Repository-owned design ontology. The compiled model is src/osdk/fixtures/arbitrage-trade.model.json; regenerate with pnpm run osdk:all:arbitrage-trade."
+  "note": "Repository-owned design ontology. Phase A landed in PR #456; Phase B gate definitions (ADR 0057) add GateEvaluation, CapPolicy, AllowlistEntry, KillSwitch and ActivationRequest without enabling execution. The compiled model is src/osdk/fixtures/arbitrage-trade.model.json; regenerate with pnpm run osdk:all:arbitrage-trade.",
+  "adr": {
+    "number": "0057",
+    "path": "network-awai/network-awai-apex/docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md",
+    "status": "Proposed",
+    "phase": "B",
+    "note": "Phase B gate definitions only. Activation stays requiresOwner=true and executionEnabled=false."
+  },
+  "phaseA": {
+    "pullRequest": 456,
+    "mergeCommit": "c0fe68341d36c4244d17bfce272945db996dc726"
+  }
 }

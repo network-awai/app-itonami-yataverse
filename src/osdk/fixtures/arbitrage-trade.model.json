@@ -3,16 +3,196 @@
   "apiName": "arbitrage-trade",
   "rid": "ri.ontology.yataverse.ontology.arbitrage-trade",
   "displayName": "Yataverse Arbitrage Trade Design",
-  "description": "ADR 0033 Phase A arbitrage observation, signal, trade-design draft, donation and revenue allocation ontology (NoExecution, EducationalOnly)",
+  "description": "ADR 0033 Phase A arbitrage observation, signal, trade-design draft, donation and revenue allocation ontology, plus ADR 0057 Phase B activation gate definitions (NoExecution, EducationalOnly)",
   "source": {
     "label": "ontology/arbitrage-trade",
     "path": "ontology/arbitrage-trade/ontology.mts",
-    "sha256": "638c6866f01a8d5ec994910bcc3dfc4456feee907ac99b1a9d4c0625678438b0",
+    "sha256": "3ecfccd17a73195f11feb3bb65daa0ed5ca6d2c86100f1bbac1092adbcd54791",
     "makerVersion": "0.94.0",
-    "irSha256": "d8596337004d7a42e3a0f85aa01713446e53522bac6cd759cfc67dfa58ecf6b0",
+    "irSha256": "9a674e860fb8ab62b559894f78342c3c7c7e6224c004ba6af93fba5677393412",
     "matchesFolderIr": null
   },
   "objectTypes": {
+    "ActivationRequest": {
+      "apiName": "ActivationRequest",
+      "displayName": "Activation Request",
+      "pluralDisplayName": "Activation Requests",
+      "description": "Request to evaluate Phase B activation. It records evidence references only. requiresOwner is always true and executionEnabled is always false; a request never activates execution.",
+      "primaryKey": "activationRequestId",
+      "titleProperty": "activationRequestId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "activationRequestId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActivationRequestId"
+        },
+        "adrApprovalDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AdrApprovalDigest"
+        },
+        "adrApprovalRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AdrApprovalRef"
+        },
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Asset"
+        },
+        "capPolicyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CapPolicyId"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "CreatedAt"
+        },
+        "execution": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Execution"
+        },
+        "executionEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ExecutionEnabled"
+        },
+        "killSwitchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KillSwitchId"
+        },
+        "legalReviewDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LegalReviewDigest"
+        },
+        "legalReviewRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "LegalReviewRef"
+        },
+        "requestedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RequestedBy"
+        },
+        "requiresOwner": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiresOwner"
+        },
+        "s3GateReceiptDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "S3GateReceiptDigest"
+        },
+        "s3GateReceiptRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "S3GateReceiptRef"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "venueId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "VenueId"
+        }
+      }
+    },
+    "AllowlistEntry": {
+      "apiName": "AllowlistEntry",
+      "displayName": "Allowlist Entry",
+      "pluralDisplayName": "Allowlist Entries",
+      "description": "Phase B venue or asset allowlist entry. Only entries with kind venue or asset and status active are usable; unknown venues or assets are denied.",
+      "primaryKey": "allowlistEntryId",
+      "titleProperty": "allowlistEntryId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "addedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "AddedAt"
+        },
+        "allowlistEntryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "AllowlistEntryId"
+        },
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Asset"
+        },
+        "evidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceRef"
+        },
+        "executionEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ExecutionEnabled"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Kind"
+        },
+        "requiresOwner": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiresOwner"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "venueId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "VenueId"
+        }
+      }
+    },
     "ArbitrageOpportunity": {
       "apiName": "ArbitrageOpportunity",
       "displayName": "Arbitrage Opportunity",
@@ -217,6 +397,84 @@
         }
       }
     },
+    "CapPolicy": {
+      "apiName": "CapPolicy",
+      "displayName": "Cap Policy",
+      "pluralDisplayName": "Cap Policies",
+      "description": "Phase B exposure limits. perTrade, daily and total exposure limits are governed values; null or non-positive limits stay unknown and never permit execution.",
+      "primaryKey": "capPolicyId",
+      "titleProperty": "capPolicyId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "capPolicyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CapPolicyId"
+        },
+        "currency": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Currency"
+        },
+        "dailyLimit": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "DailyLimit"
+        },
+        "effectiveFrom": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "EffectiveFrom"
+        },
+        "evidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceRef"
+        },
+        "executionEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ExecutionEnabled"
+        },
+        "perTradeLimit": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "PerTradeLimit"
+        },
+        "requiresOwner": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiresOwner"
+        },
+        "reviewedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ReviewedAt"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        },
+        "totalExposureLimit": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "TotalExposureLimit"
+        }
+      }
+    },
     "DonationIntake": {
       "apiName": "DonationIntake",
       "displayName": "Donation Intake",
@@ -286,6 +544,150 @@
             "type": "string"
           },
           "displayName": "Status"
+        }
+      }
+    },
+    "GateEvaluation": {
+      "apiName": "GateEvaluation",
+      "displayName": "Gate Evaluation",
+      "pluralDisplayName": "Gate Evaluations",
+      "description": "Read-only evaluation result of one ADR 0033 / ADR 0057 gate. Missing or unknown evidence is not-ready, never ready. A ready result is an input for an owner decision, not execution permission.",
+      "primaryKey": "gateEvaluationId",
+      "titleProperty": "gateEvaluationId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "activationRequestId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ActivationRequestId"
+        },
+        "evidenceDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceDigest"
+        },
+        "evidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceRef"
+        },
+        "executionEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ExecutionEnabled"
+        },
+        "expiresAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ExpiresAt"
+        },
+        "gate": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Gate"
+        },
+        "gateEvaluationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "GateEvaluationId"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Note"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        },
+        "requiresOwner": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiresOwner"
+        },
+        "schemaVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SchemaVersion"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Status"
+        }
+      }
+    },
+    "KillSwitch": {
+      "apiName": "KillSwitch",
+      "displayName": "Kill Switch",
+      "pluralDisplayName": "Kill Switches",
+      "description": "Phase B kill switch state. Default is engaged (execution off). Only the owner can release it; engagement halts new orders.",
+      "primaryKey": "killSwitchId",
+      "titleProperty": "killSwitchId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "changedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ChangedAt"
+        },
+        "changedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ChangedBy"
+        },
+        "executionEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ExecutionEnabled"
+        },
+        "killSwitchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KillSwitchId"
+        },
+        "reason": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Reason"
+        },
+        "requiresOwner": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiresOwner"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Scope"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "State"
         }
       }
     },
@@ -916,6 +1318,39 @@
   ],
   "links": [
     {
+      "apiName": "capPolicy",
+      "displayName": "CapPolicy",
+      "linkTypeId": "activation-cap-policy",
+      "sourceType": "ActivationRequest",
+      "targetType": "CapPolicy",
+      "cardinality": "ONE",
+      "sourceKey": "capPolicyId",
+      "targetKey": "capPolicyId",
+      "foreignKeyProperty": "capPolicyId"
+    },
+    {
+      "apiName": "gateEvaluations",
+      "displayName": "GateEvaluations",
+      "linkTypeId": "activation-gate-evaluations",
+      "sourceType": "ActivationRequest",
+      "targetType": "GateEvaluation",
+      "cardinality": "MANY",
+      "sourceKey": "activationRequestId",
+      "targetKey": "activationRequestId",
+      "foreignKeyProperty": "activationRequestId"
+    },
+    {
+      "apiName": "killSwitch",
+      "displayName": "KillSwitch",
+      "linkTypeId": "activation-kill-switch",
+      "sourceType": "ActivationRequest",
+      "targetType": "KillSwitch",
+      "cardinality": "ONE",
+      "sourceKey": "killSwitchId",
+      "targetKey": "killSwitchId",
+      "foreignKeyProperty": "killSwitchId"
+    },
+    {
       "apiName": "observations",
       "displayName": "Observations",
       "linkTypeId": "opportunity-observations",
@@ -971,6 +1406,17 @@
       "foreignKeyProperty": "signalId"
     },
     {
+      "apiName": "activationRequests",
+      "displayName": "ActivationRequests",
+      "linkTypeId": "activation-cap-policy",
+      "sourceType": "CapPolicy",
+      "targetType": "ActivationRequest",
+      "cardinality": "MANY",
+      "sourceKey": "capPolicyId",
+      "targetKey": "capPolicyId",
+      "foreignKeyProperty": "capPolicyId"
+    },
+    {
       "apiName": "allocations",
       "displayName": "Allocations",
       "linkTypeId": "allocation-intake",
@@ -980,6 +1426,28 @@
       "sourceKey": "intakeId",
       "targetKey": "intakeId",
       "foreignKeyProperty": "intakeId"
+    },
+    {
+      "apiName": "activationRequest",
+      "displayName": "ActivationRequest",
+      "linkTypeId": "activation-gate-evaluations",
+      "sourceType": "GateEvaluation",
+      "targetType": "ActivationRequest",
+      "cardinality": "ONE",
+      "sourceKey": "activationRequestId",
+      "targetKey": "activationRequestId",
+      "foreignKeyProperty": "activationRequestId"
+    },
+    {
+      "apiName": "activationRequests",
+      "displayName": "ActivationRequests",
+      "linkTypeId": "activation-kill-switch",
+      "sourceType": "KillSwitch",
+      "targetType": "ActivationRequest",
+      "cardinality": "MANY",
+      "sourceKey": "killSwitchId",
+      "targetKey": "killSwitchId",
+      "foreignKeyProperty": "killSwitchId"
     },
     {
       "apiName": "tradeDesigns",
@@ -1422,6 +1890,146 @@
       ],
       "criteria": []
     },
+    "define-cap-policy": {
+      "apiName": "define-cap-policy",
+      "displayName": "Define Cap Policy",
+      "description": "Record a Phase B cap policy draft with per-trade, daily and total exposure limits. Limits are governed values; agents cannot change them and execution stays disabled.",
+      "parameterOrdering": [
+        "status",
+        "capPolicyId",
+        "currency",
+        "perTradeLimit",
+        "dailyLimit",
+        "totalExposureLimit",
+        "effectiveFrom",
+        "reviewedAt",
+        "evidenceRef"
+      ],
+      "parameters": {
+        "capPolicyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CapPolicyId"
+        },
+        "currency": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Currency"
+        },
+        "dailyLimit": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "DailyLimit"
+        },
+        "effectiveFrom": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "EffectiveFrom"
+        },
+        "evidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceRef"
+        },
+        "perTradeLimit": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "PerTradeLimit"
+        },
+        "reviewedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ReviewedAt"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "draft",
+            "active",
+            "revoked",
+            "unknown"
+          ],
+          "displayName": "Status"
+        },
+        "totalExposureLimit": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "TotalExposureLimit"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "CapPolicy",
+          "propertyValues": {
+            "capPolicyId": {
+              "type": "parameterId",
+              "parameterId": "capPolicyId"
+            },
+            "currency": {
+              "type": "parameterId",
+              "parameterId": "currency"
+            },
+            "perTradeLimit": {
+              "type": "parameterId",
+              "parameterId": "perTradeLimit"
+            },
+            "dailyLimit": {
+              "type": "parameterId",
+              "parameterId": "dailyLimit"
+            },
+            "totalExposureLimit": {
+              "type": "parameterId",
+              "parameterId": "totalExposureLimit"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "effectiveFrom": {
+              "type": "parameterId",
+              "parameterId": "effectiveFrom"
+            },
+            "reviewedAt": {
+              "type": "parameterId",
+              "parameterId": "reviewedAt"
+            },
+            "evidenceRef": {
+              "type": "parameterId",
+              "parameterId": "evidenceRef"
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
     "publish-arbitrage-signal": {
       "apiName": "publish-arbitrage-signal",
       "displayName": "Publish Arbitrage Signal",
@@ -1722,6 +2330,261 @@
       ],
       "criteria": []
     },
+    "record-gate-evaluation": {
+      "apiName": "record-gate-evaluation",
+      "displayName": "Record Gate Evaluation",
+      "description": "Record one Phase B gate evaluation. Missing or unknown evidence stays not-ready; a ready result never grants execution.",
+      "parameterOrdering": [
+        "gate",
+        "status",
+        "gateEvaluationId",
+        "activationRequestId",
+        "evidenceRef",
+        "evidenceDigest",
+        "observedAt",
+        "expiresAt",
+        "note"
+      ],
+      "parameters": {
+        "activationRequestId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ActivationRequestId"
+        },
+        "evidenceDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceDigest"
+        },
+        "evidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceRef"
+        },
+        "expiresAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ExpiresAt"
+        },
+        "gate": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "G0",
+            "G1",
+            "G2",
+            "G3",
+            "G4",
+            "G5",
+            "S3"
+          ],
+          "displayName": "Gate"
+        },
+        "gateEvaluationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "GateEvaluationId"
+        },
+        "note": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Note"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ObservedAt"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "satisfied",
+            "missing",
+            "unknown",
+            "failed"
+          ],
+          "displayName": "Status"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "GateEvaluation",
+          "propertyValues": {
+            "gateEvaluationId": {
+              "type": "parameterId",
+              "parameterId": "gateEvaluationId"
+            },
+            "activationRequestId": {
+              "type": "parameterId",
+              "parameterId": "activationRequestId"
+            },
+            "gate": {
+              "type": "parameterId",
+              "parameterId": "gate"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "evidenceRef": {
+              "type": "parameterId",
+              "parameterId": "evidenceRef"
+            },
+            "evidenceDigest": {
+              "type": "parameterId",
+              "parameterId": "evidenceDigest"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            },
+            "expiresAt": {
+              "type": "parameterId",
+              "parameterId": "expiresAt"
+            },
+            "note": {
+              "type": "parameterId",
+              "parameterId": "note"
+            },
+            "schemaVersion": {
+              "type": "staticValue",
+              "value": "awai-arb.phase-b-gate.v1"
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-kill-switch": {
+      "apiName": "record-kill-switch",
+      "displayName": "Record Kill Switch",
+      "description": "Record a Phase B kill switch state. Engaged (off) is the default. Releasing it requires an owner decision and remains outside agent automation.",
+      "parameterOrdering": [
+        "state",
+        "killSwitchId",
+        "scope",
+        "reason",
+        "changedAt",
+        "changedBy"
+      ],
+      "parameters": {
+        "changedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ChangedAt"
+        },
+        "changedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ChangedBy"
+        },
+        "killSwitchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KillSwitchId"
+        },
+        "reason": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Reason"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Scope"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "engaged",
+            "released"
+          ],
+          "displayName": "State"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "KillSwitch",
+          "propertyValues": {
+            "killSwitchId": {
+              "type": "parameterId",
+              "parameterId": "killSwitchId"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "scope": {
+              "type": "parameterId",
+              "parameterId": "scope"
+            },
+            "reason": {
+              "type": "parameterId",
+              "parameterId": "reason"
+            },
+            "changedAt": {
+              "type": "parameterId",
+              "parameterId": "changedAt"
+            },
+            "changedBy": {
+              "type": "parameterId",
+              "parameterId": "changedBy"
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
     "record-price-observation": {
       "apiName": "record-price-observation",
       "displayName": "Record Price Observation",
@@ -1972,6 +2835,126 @@
       ],
       "criteria": []
     },
+    "register-allowlist-entry": {
+      "apiName": "register-allowlist-entry",
+      "displayName": "Register Allowlist Entry",
+      "description": "Record a Phase B venue or asset allowlist entry. Only active entries are usable; adding or removing entries stays with the owner and execution stays disabled.",
+      "parameterOrdering": [
+        "kind",
+        "status",
+        "allowlistEntryId",
+        "venueId",
+        "asset",
+        "evidenceRef",
+        "addedAt"
+      ],
+      "parameters": {
+        "addedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "AddedAt"
+        },
+        "allowlistEntryId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AllowlistEntryId"
+        },
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Asset"
+        },
+        "evidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceRef"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "venue",
+            "asset"
+          ],
+          "displayName": "Kind"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "active",
+            "inactive",
+            "revoked",
+            "unknown"
+          ],
+          "displayName": "Status"
+        },
+        "venueId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "VenueId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "AllowlistEntry",
+          "propertyValues": {
+            "allowlistEntryId": {
+              "type": "parameterId",
+              "parameterId": "allowlistEntryId"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "venueId": {
+              "type": "parameterId",
+              "parameterId": "venueId"
+            },
+            "asset": {
+              "type": "parameterId",
+              "parameterId": "asset"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "evidenceRef": {
+              "type": "parameterId",
+              "parameterId": "evidenceRef"
+            },
+            "addedAt": {
+              "type": "parameterId",
+              "parameterId": "addedAt"
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
     "register-arbitrage-opportunity": {
       "apiName": "register-arbitrage-opportunity",
       "displayName": "Register Arbitrage Opportunity",
@@ -2144,6 +3127,209 @@
             "complianceFrameworks": {
               "type": "staticValue",
               "value": "NoExecution,EducationalOnly"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "request-activation": {
+      "apiName": "request-activation",
+      "displayName": "Request Activation",
+      "description": "Record an owner-gated Phase B activation request with ADR approval, S3 gate receipt and legal review references. The action never enables execution; execution stays none and executionEnabled stays false.",
+      "parameterOrdering": [
+        "status",
+        "activationRequestId",
+        "requestedBy",
+        "adrApprovalRef",
+        "adrApprovalDigest",
+        "s3GateReceiptRef",
+        "s3GateReceiptDigest",
+        "legalReviewRef",
+        "legalReviewDigest",
+        "venueId",
+        "asset",
+        "capPolicyId",
+        "killSwitchId",
+        "createdAt"
+      ],
+      "parameters": {
+        "activationRequestId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "ActivationRequestId"
+        },
+        "adrApprovalDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AdrApprovalDigest"
+        },
+        "adrApprovalRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "AdrApprovalRef"
+        },
+        "asset": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Asset"
+        },
+        "capPolicyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "CapPolicyId"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "CreatedAt"
+        },
+        "killSwitchId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KillSwitchId"
+        },
+        "legalReviewDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LegalReviewDigest"
+        },
+        "legalReviewRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "LegalReviewRef"
+        },
+        "requestedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RequestedBy"
+        },
+        "s3GateReceiptDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "S3GateReceiptDigest"
+        },
+        "s3GateReceiptRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "S3GateReceiptRef"
+        },
+        "status": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "requested",
+            "evaluated",
+            "rejected"
+          ],
+          "displayName": "Status"
+        },
+        "venueId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "VenueId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ActivationRequest",
+          "propertyValues": {
+            "activationRequestId": {
+              "type": "parameterId",
+              "parameterId": "activationRequestId"
+            },
+            "requestedBy": {
+              "type": "parameterId",
+              "parameterId": "requestedBy"
+            },
+            "adrApprovalRef": {
+              "type": "parameterId",
+              "parameterId": "adrApprovalRef"
+            },
+            "adrApprovalDigest": {
+              "type": "parameterId",
+              "parameterId": "adrApprovalDigest"
+            },
+            "s3GateReceiptRef": {
+              "type": "parameterId",
+              "parameterId": "s3GateReceiptRef"
+            },
+            "s3GateReceiptDigest": {
+              "type": "parameterId",
+              "parameterId": "s3GateReceiptDigest"
+            },
+            "legalReviewRef": {
+              "type": "parameterId",
+              "parameterId": "legalReviewRef"
+            },
+            "legalReviewDigest": {
+              "type": "parameterId",
+              "parameterId": "legalReviewDigest"
+            },
+            "venueId": {
+              "type": "parameterId",
+              "parameterId": "venueId"
+            },
+            "asset": {
+              "type": "parameterId",
+              "parameterId": "asset"
+            },
+            "capPolicyId": {
+              "type": "parameterId",
+              "parameterId": "capPolicyId"
+            },
+            "killSwitchId": {
+              "type": "parameterId",
+              "parameterId": "killSwitchId"
+            },
+            "status": {
+              "type": "parameterId",
+              "parameterId": "status"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "execution": {
+              "type": "staticValue",
+              "value": "none"
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
             }
           }
         }
