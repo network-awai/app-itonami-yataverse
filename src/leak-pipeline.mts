@@ -186,7 +186,10 @@ export function sampleText(bytes: Uint8Array, maxChars = DEFAULT_SAMPLE_CHARS): 
 export type MurakumoChatFn = (prompt: string, system: string) => Promise<string>;
 
 export async function analyzeWithMurakumo(input: { members: ExpandedMember[]; chat: MurakumoChatFn; maxMembers?: number; sampleChars?: number }): Promise<MurakumoAnalysis[]> {
-  const system = 'You analyze leak dataset samples for breach monitoring. Reply with ONLY JSON: {"kind":"stealer-log|combo-list|credential-dump|database|document|other","summary":"one short sentence","actorHints":["..."],"domains":["example.com"],"hasEmails":true,"hasPasswords":false,"severity":"critical|high|medium|low|unknown"}. Actor hints are group or persona names mentioned in the sample, never email addresses. Domains are registrable domains mentioned. Do not invent facts not present in the sample.';
+  // Owner directive 2026-12-20: keep actor hints exactly as found, including
+  // email-like handles and real addresses, so ontology linking can use them.
+  // Only whitespace/control cleanup and length/count caps are applied below.
+  const system = 'You analyze leak dataset samples for breach monitoring. Reply with ONLY JSON: {"kind":"stealer-log|combo-list|credential-dump|database|document|other","summary":"one short sentence","actorHints":["..."],"domains":["example.com"],"hasEmails":true,"hasPasswords":false,"severity":"critical|high|medium|low|unknown"}. Actor hints are group, persona, handle, or address strings exactly as mentioned in the sample. Domains are registrable domains mentioned. Do not invent facts not present in the sample.';
   const out: MurakumoAnalysis[] = [];
   const limit = input.maxMembers ?? 12;
   for (const m of input.members.slice(0, limit)) {
@@ -211,7 +214,9 @@ export async function analyzeWithMurakumo(input: { members: ExpandedMember[]; ch
       path: m.path,
       kind: String(parsed.kind ?? 'other').slice(0, 40),
       summary: String(parsed.summary ?? '').slice(0, 300),
-      actorHints: Array.isArray(parsed.actorHints) ? parsed.actorHints.map(String).filter((s) => !s.includes('@')).slice(0, 8) : [],
+      actorHints: Array.isArray(parsed.actorHints)
+        ? parsed.actorHints.map((s) => String(s).replace(/[\u0000-\u001f\u007f]/g, ' ').split(/\s+/).join(' ').trim().slice(0, 200)).filter((s) => s.length > 0).slice(0, 8)
+        : [],
       domains: Array.isArray(parsed.domains) ? parsed.domains.map(String).map((d) => d.toLowerCase()).filter((d) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(d)).slice(0, 16) : [],
       hasEmails: Boolean(parsed.hasEmails),
       hasPasswords: Boolean(parsed.hasPasswords),

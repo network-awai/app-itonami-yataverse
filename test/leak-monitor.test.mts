@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  actorDisplayName,
+  actorIdOf,
   buildLeakCatalog,
   classifyLeakSurface,
   evaluateLeakAlerts,
@@ -49,6 +51,21 @@ test('watchlist probe never fabricates and keys by sha16 only', async () => {
   const leaked = await probeWatchlist(['owner@example.com'], async () => ({ status: 200, breaches: [{ Name: '000webhost' }] }), NOW);
   assert.equal(leaked[0].status, 'leaked');
   assert.equal(leaked[0].leakCount, 1);
+});
+
+test('actor attribution is kept unmasked for ontology analysis', () => {
+  // Owner directive 2026-12-20: real addresses and email-like handles in
+  // published attribution stay intact; only whitespace is normalized.
+  assert.equal(actorDisplayName('  JimScott.Sec@Example.org '), 'JimScott.Sec@Example.org');
+  assert.equal(actorDisplayName('Threat   Actor\t888'), 'Threat Actor 888');
+  const a = actorIdOf('DeviantOllam@example.net', 'hibp');
+  const b = actorIdOf('deviantollam@example.net', 'hibp');
+  assert.ok(a && a === b, 'actor id hashes the full normalized attribution, case-insensitively');
+  const ev = normalizeHibpBreach({ Name: 'X1', Title: 'X1', Domain: 'x1.example', Attribution: 'crew@evil.example', DataClasses: ['Email addresses'] }, NOW);
+  assert.equal(ev.where.attribution, 'crew@evil.example');
+  assert.ok(ev.actorId && ev.actorId.startsWith('actor:'));
+  const catalog = buildLeakCatalog({ hibp: [{ Name: 'X1', Title: 'X1', Domain: 'x1.example', Attribution: 'crew@evil.example', DataClasses: ['Email addresses'] }] }, NOW);
+  assert.equal(catalog.actors[0].displayName, 'crew@evil.example');
 });
 
 test('alerts escalate dark password leaks to critical with rotation action', () => {

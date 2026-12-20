@@ -170,6 +170,39 @@ Coverage is reported per run in `counts.sourceStatus` and never upgraded from fa
 
 Ontology objects now also include `LeakActor`, `LeakDomain`, and `LeakAnalysis` (`toroku-leak-actor`, `toroku-leak-domain`, `toroku-leak-analysis`). `LeakEvent.actorId` and `LeakEvent.domainId` link events to those rollups, so SQL can answer actor and domain questions directly.
 
+### Unmasked attribution (2026-12-20 owner directive)
+
+Actor attribution is stored exactly as published, with no masking. Email-like handles and real addresses (for example `JimScott.Sec@protonmail.com`, `BenjaminBlue@exploit.im`) are kept intact in `LeakEvent.attribution`, `LeakActor.displayName`, and Murakumo `actorHints`, so ontology queries can link real actors and domains. Only whitespace/control cleanup and length caps are applied. `actorId` hashes the full normalized attribution, so IDs for email-like actors changed in this run. Watchlist probe rows remain keyed by `sha256(email)[:16]`; the raw watchlist file itself is never written into a record.
+
+Recorded unmasked run (2026-12-20): HIBP 1062 ok, XposedOrNot 811 ok, ransomware.live failed (bare endpoint tried first, then `?limit=100`, SPA HTML/404 on all attempts), darkfield failed (gate HTML). Total 1873 events, dark-surfacing 130, email-bearing 1865, password-bearing 1202, verified 1797, 1018 unique domains, 751 domains in both sources, 42 unique actors. Snapshot basis `bafyreichh3r2rtf7dm7utqjkgqk4ekt4krfcrnbs5h47fkziodbx67o6jm` pinned to B2 (`yataverse-blocks`, prefix `ipld/`, 5 objects). Murakumo aggregate analysis (prompt sha256 `4ff513e66a2e9971ba0753160063b01742de4334aad6ff347adeb94e0cb8e09e`) ranked `JimScott.Sec@protonmail.com` (604,599,171 claimed, 20 events) and `BenjaminBlue@exploit.im` (445,669,391 claimed, 8 events, 6 dark) as the top attributed actors, with recent dark activity concentrated on BreachForums 2026 (`bf.st`, `breached.st`) and Careers360 (onion, `Threat Actor 888`, 3,609,421 claimed). Claimed counts remain claims.
+
+### Volume and Backblaze B2 cost
+
+Measured on the 2026-12-20 unmasked run:
+
+| Layer | Size | Notes |
+| --- | --- | --- |
+| Compact event rows (1,873) | 1,154,021 bytes | JSON without pretty printing |
+| Actor rollups (42) | 9,424 bytes | includes full unmasked display names |
+| Domain rollups (1,018) | 191,479 bytes | |
+| Pretty catalog JSON | 2,088,033 bytes (gzip 143,115) | local evidence file, not the B2 object |
+| Ontology SQL snapshot blocks | 15,558,256 bytes in 5 blocks (CAR 15,558,507) | 11.5x expansion over compact rows from quad/RDF encoding |
+| Identified torrent bodies not yet synced | 54,966,522,752 bytes (51.2 GiB) | Collection #1 38,654,000,000 + Facebook 533M 16,312,522,752, both magnet-only in current records |
+
+Backblaze B2 list pricing checked 2026-12-20 on the official pricing page: $5/TB/month pay-as-you-go in page copy (page meta also showed a $6.95/TB/mo starting price, used below as an upper bound), free egress up to 3x average stored data, $0.01/GB egress overage, Class A/B/C calls free, Class D $0.004 per 10,000 calls after the first 2,500/day.
+
+| Stored volume | $5/TB/mo | $6.95/TB/mo |
+| --- | --- | --- |
+| One catalog snapshot (15.6 MB) | $0.0001/mo | $0.0001/mo |
+| 30 daily snapshots retained (0.44 GiB) | $0.002/mo | $0.003/mo |
+| Identified torrent bodies (51.2 GiB) | $0.25/mo | $0.35/mo |
+| 100 GiB | $0.49/mo | $0.68/mo |
+| 1 TiB | $5.00/mo | $6.95/mo |
+| 10 TiB | $50/mo | $69.50/mo |
+| 100 TiB | $500/mo | $695/mo |
+
+Storage cost is dominated by torrent bodies, not metadata. Even retaining every daily snapshot for a year stays under 6 GiB ($0.03/mo at $5/TB). Reading the identified 51.2 GiB once stays inside the 3x free-egress allowance while it is stored; worst-case overage pricing for a 51.2 GiB read would be about $0.55. Sealed-chunk overhead (per-chunk envelope and manifest) is small next to payload but is included automatically once bodies are pinned. The full stealer/combo universe has no reliable total size in current records; if every drop were retained at TB scale, use the 1-100 TiB rows above. Collection #1 and Facebook bodies are not yet in B2 because their records are magnet-only with no webseed, and local free space (Mac ~11 GiB, `gad` ~39 GiB) cannot hold Collection #1.
+
 ## Torrent pipeline (decrypt, expand, analyze, snapshot)
 
 `leak-pipeline` runs the torrent half end to end: decrypt a pinned manifest CAR with the owner key, expand gzip/tar/zip members with path and budget guards, optionally classify bounded samples with the Murakumo Qwen4 worker, then materialize analyses into an Ontology snapshot (optionally pinned to B2).

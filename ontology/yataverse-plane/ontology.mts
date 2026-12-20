@@ -604,7 +604,7 @@ export const leakActor = defineObject({
   apiName: "LeakActor",
   displayName: "Leak Actor",
   pluralDisplayName: "Leak Actors",
-  description: "Attribution-derived actor (ransomware group or attributed threat actor). Display names are masked when they look like addresses; raw contact strings are never stored as keys.",
+  description: "Attribution-derived actor (ransomware group or attributed threat actor). Display names are kept exactly as published, including email-like handles and real addresses, for ontology linking (2026-12-20 owner directive).",
   primaryKeyPropertyApiName: "actorId",
   titlePropertyApiName: "displayName",
   properties: {

@@ -13,9 +13,11 @@
 // a HIBP subscription key the probe reports `unknown`, never a fabricated
 // clean or leaked result.
 //
-// Privacy boundary: this module never stores a raw watchlist address in a
-// published record. Probe results are keyed by sha256(email)[:16] only,
-// mirroring the Hermes watch_probe contract.
+// Handling boundary (owner directive 2026-12-20): actor attribution and
+// other breach-metadata identifiers are stored exactly as published, with
+// no masking, so ontology analysis can link real actors and addresses.
+// Watchlist probe results stay keyed by sha256(email)[:16] only; the raw
+// watchlist itself is read locally and never written to a record here.
 import crypto from 'node:crypto';
 
 export type LeakSurface =
@@ -80,20 +82,28 @@ const SURFACE_PATTERNS: Array<[LeakSurface, RegExp]> = [
 const sha256hex = (s: string) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 const sha16OfEmail = (email: string) => sha256hex(email.trim().toLowerCase()).slice(0, 16);
 
-const EMAIL_LIKE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+// Full actor display name as published. Only whitespace/control cleanup and
+// a length cap are applied. Email-like handles and real addresses are kept
+// intact for ontology linking (owner directive 2026-12-20).
+export function actorDisplayName(name: string): string {
+  return name
+    .replace(/[<>]/g, ' ')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .split(/\s+/)
+    .join(' ')
+    .trim()
+    .slice(0, 200);
+}
 
+// Deprecated alias kept for existing callers. Despite the historical name,
+// this no longer masks anything.
 export function maskActorDisplay(name: string): string {
-  const clean = name.replace(/<[^>]+>/g, ' ').split(/\s+/).join(' ').trim().slice(0, 120);
-  if (EMAIL_LIKE.test(clean)) {
-    const local = clean.split('@')[0] ?? clean;
-    return `${local}@…`;
-  }
-  return clean;
+  return actorDisplayName(name);
 }
 
 export function actorIdOf(attribution: string | null, source: string): string | null {
   if (!attribution || !attribution.trim()) return null;
-  const normalized = maskActorDisplay(attribution).toLowerCase();
+  const normalized = actorDisplayName(attribution).toLowerCase();
   if (!normalized || normalized === 'unknown') return null;
   void source;
   return `actor:${sha256hex(normalized).slice(0, 16)}`;
@@ -294,7 +304,7 @@ export function buildLeakCatalog(input: { hibp?: unknown[]; xron?: unknown[]; ra
     if (e.actorId) actorSet.add(e.actorId);
     const stamp = e.when.addedDate ?? e.when.breachDate ?? e.when.firstSeenAt;
     if (e.actorId) {
-      const display = maskActorDisplay(e.where.attribution ?? e.actorId);
+      const display = actorDisplayName(e.where.attribution ?? e.actorId);
       const cur = actorAgg.get(e.actorId) ?? { displayName: display, kind: actorKindOf(e.where.attribution, e.source), sources: new Map<string, number>(), count: 0, dark: 0, first: stamp, last: stamp };
       cur.count++;
       if (DARK_SURFACES.has(e.where.surface)) cur.dark++;
