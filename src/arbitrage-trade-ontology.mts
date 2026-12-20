@@ -25,6 +25,20 @@ import {
   ARBITRAGE_PHASE_B_KILL_SWITCH_STATES,
   ARBITRAGE_PHASE_B_VERDICTS,
   ARBITRAGE_PRICE_OBSERVATION_SCHEMA,
+  ARBITRAGE_DESIGN_CRITERIA,
+  ARBITRAGE_DESIGN_CRITERIA_SOURCE,
+  ARBITRAGE_DESIGN_CRITERIA_SOURCE_SHA256,
+  ARBITRAGE_DESIGN_CRITERIA_VERSION,
+  ARBITRAGE_DESIGN_WEIGHTS_DIGEST,
+  ARBITRAGE_FORECAST_SCHEMA,
+  ARBITRAGE_MARKET_ANALYSIS_GUARDRAILS,
+  ARBITRAGE_MARKET_ANALYSIS_LABEL,
+  ARBITRAGE_MARKET_ANALYSIS_SCHEMA,
+  ARBITRAGE_RECOMMENDATION_GUARDRAILS,
+  ARBITRAGE_SCORECARD_OPTIONS,
+  ARBITRAGE_SCORECARD_CRITERIA,
+  ARBITRAGE_SCORECARD_OPTION_BASELINES,
+  ARBITRAGE_SCORECARD_SCHEMA,
 } from '../ontology/arbitrage-trade/policy.mts';
 
 export {
@@ -42,6 +56,20 @@ export {
   ARBITRAGE_PHASE_B_KILL_SWITCH_STATES,
   ARBITRAGE_PHASE_B_VERDICTS,
   ARBITRAGE_PRICE_OBSERVATION_SCHEMA,
+  ARBITRAGE_DESIGN_CRITERIA,
+  ARBITRAGE_DESIGN_CRITERIA_SOURCE,
+  ARBITRAGE_DESIGN_CRITERIA_SOURCE_SHA256,
+  ARBITRAGE_DESIGN_CRITERIA_VERSION,
+  ARBITRAGE_DESIGN_WEIGHTS_DIGEST,
+  ARBITRAGE_FORECAST_SCHEMA,
+  ARBITRAGE_MARKET_ANALYSIS_GUARDRAILS,
+  ARBITRAGE_MARKET_ANALYSIS_LABEL,
+  ARBITRAGE_MARKET_ANALYSIS_SCHEMA,
+  ARBITRAGE_RECOMMENDATION_GUARDRAILS,
+  ARBITRAGE_SCORECARD_OPTIONS,
+  ARBITRAGE_SCORECARD_CRITERIA,
+  ARBITRAGE_SCORECARD_OPTION_BASELINES,
+  ARBITRAGE_SCORECARD_SCHEMA,
 };
 
 export const ARBITRAGE_TRADE_ONTOLOGY_ID = 'arbitrage-trade' as const;
@@ -57,7 +85,12 @@ export type ArbitrageObjectName =
   | 'CapPolicy'
   | 'AllowlistEntry'
   | 'KillSwitch'
-  | 'ActivationRequest';
+  | 'ActivationRequest'
+  | 'MarketAnalysis'
+  | 'PaperSpreadForecast'
+  | 'RecommendationScorecard'
+  | 'RecommendationGateEvidence'
+  | 'TradeRecommendation';
 
 export const ARBITRAGE_TRADE_ACTION_NAMES = Object.freeze([
   'register-arbitrage-opportunity',
@@ -72,6 +105,11 @@ export const ARBITRAGE_TRADE_ACTION_NAMES = Object.freeze([
   'register-allowlist-entry',
   'record-kill-switch',
   'request-activation',
+  'record-market-analysis',
+  'record-paper-spread-forecast',
+  'record-recommendation-scorecard',
+  'record-recommendation-gate-evidence',
+  'record-trade-recommendation',
 ] as const);
 
 function compiledArbitrageModel(): OntologyModel {
@@ -112,6 +150,9 @@ export const ARBITRAGE_TRADE_LINKS = Object.freeze([
   { apiName: 'activation-gate-evaluations', sourceType: 'ActivationRequest', targetType: 'GateEvaluation', foreignKeyProperty: 'activationRequestId' },
   { apiName: 'activation-cap-policy', sourceType: 'ActivationRequest', targetType: 'CapPolicy', foreignKeyProperty: 'capPolicyId' },
   { apiName: 'activation-kill-switch', sourceType: 'ActivationRequest', targetType: 'KillSwitch', foreignKeyProperty: 'killSwitchId' },
+  { apiName: 'scorecard-trade-design', sourceType: 'RecommendationScorecard', targetType: 'TradeDesign', foreignKeyProperty: 'tradeDesignId' },
+  { apiName: 'recommendation-scorecard', sourceType: 'TradeRecommendation', targetType: 'RecommendationScorecard', foreignKeyProperty: 'scorecardId' },
+  { apiName: 'scorecard-gate-evidence', sourceType: 'RecommendationGateEvidence', targetType: 'RecommendationScorecard', foreignKeyProperty: 'scorecardId' },
 ] as const);
 
 export function arbitrageSqlTables(): Record<string, DatasetTable> {
@@ -153,6 +194,243 @@ const PHASE_B_GATE_STATUS_SQL = `SELECT r.activationRequestId, g.gate, g.status,
 FROM ActivationRequest r
 LEFT JOIN GateEvaluation g ON g.activationRequestId = r.activationRequestId
 ORDER BY r.activationRequestId ASC, g.gate ASC`;
+
+// AWAI-4567 read-only analysis, paper forecast and suggestion SQL. These
+// queries calculate only from landed ontology rows. Static execution guards
+// are checked in the query and are never caller parameters; missing evidence
+// stays NULL and a score never grants authority.
+const ANALYZE_MARKET_SPREADS_SQL = `WITH signal_metrics AS (
+  SELECT venuePair, asset, COUNT(*) AS signalCount,
+    MIN(spreadBps) AS minSpreadBps, MAX(spreadBps) AS maxSpreadBps, AVG(spreadBps) AS avgSpreadBps,
+    MIN(durationSeconds) AS minDurationSeconds, MAX(durationSeconds) AS maxDurationSeconds,
+    AVG(durationSeconds) AS avgDurationSeconds,
+    COUNT(CASE WHEN evidenceRefs IS NOT NULL AND LENGTH(TRIM(evidenceRefs)) > 0 THEN 1 END) AS evidenceSignalCount
+  FROM ArbitrageSignal
+  WHERE spreadBps IS NOT NULL AND durationSeconds IS NOT NULL
+  GROUP BY venuePair, asset
+), observation_metrics AS (
+  SELECT s.venuePair, s.asset, COUNT(*) AS observationCount,
+    COUNT(o.fresh) AS freshKnownCount, SUM(CASE WHEN o.fresh = true THEN 1 ELSE 0 END) AS freshTrueCount,
+    COUNT(o.comparable) AS comparableKnownCount, SUM(CASE WHEN o.comparable = true THEN 1 ELSE 0 END) AS comparableTrueCount,
+    COUNT(CASE WHEN o.evidenceCid IS NOT NULL AND LENGTH(TRIM(o.evidenceCid)) > 0 THEN 1 END) AS evidenceObservationCount
+  FROM ArbitrageSignal s LEFT JOIN PriceObservation o ON o.signalId = s.signalId
+  GROUP BY s.venuePair, s.asset
+)
+SELECT CONCAT('analysis:', sm.venuePair, ':', sm.asset) AS marketAnalysisId,
+  sm.venuePair, sm.asset, sm.signalCount, om.observationCount,
+  sm.minSpreadBps, sm.maxSpreadBps, sm.avgSpreadBps,
+  sm.minDurationSeconds, sm.maxDurationSeconds, sm.avgDurationSeconds,
+  CASE WHEN om.freshKnownCount IS NULL OR om.freshKnownCount = 0 THEN NULL
+    ELSE CAST(om.freshTrueCount AS DOUBLE) / om.freshKnownCount END AS freshRatio,
+  CASE WHEN om.comparableKnownCount IS NULL OR om.comparableKnownCount = 0 THEN NULL
+    ELSE CAST(om.comparableTrueCount AS DOUBLE) / om.comparableKnownCount END AS comparableRatio,
+  om.freshKnownCount, om.comparableKnownCount,
+  CONCAT('signals:', sm.evidenceSignalCount, ';observations:', om.evidenceObservationCount) AS evidenceRefs,
+  'awai-arb.market-analysis.v1' AS schemaVersion, 'observed-only' AS analysisLabel,
+  'none' AS execution, false AS executionEnabled, true AS requiresOwner
+FROM signal_metrics sm LEFT JOIN observation_metrics om ON om.venuePair = sm.venuePair AND om.asset = sm.asset
+ORDER BY sm.venuePair ASC, sm.asset ASC`;
+
+const FORECAST_PAPER_SPREAD_PERSISTENCE_SQL = `WITH observation_metrics AS (
+  SELECT signalId, COUNT(*) AS observationCount,
+    COUNT(fresh) AS freshKnownCount, SUM(CASE WHEN fresh = true THEN 1 ELSE 0 END) AS freshTrueCount,
+    COUNT(comparable) AS comparableKnownCount, SUM(CASE WHEN comparable = true THEN 1 ELSE 0 END) AS comparableTrueCount
+  FROM PriceObservation GROUP BY signalId
+)
+SELECT CONCAT('forecast:', d.tradeDesignId) AS paperForecastId,
+  d.tradeDesignId, d.signalId, s.venuePair, d.asset, s.durationSeconds AS observedDurationSeconds,
+  CASE WHEN om.freshKnownCount IS NULL OR om.freshKnownCount = 0 THEN NULL
+    ELSE CAST(om.freshTrueCount AS DOUBLE) / om.freshKnownCount END AS freshRatio,
+  CASE WHEN om.comparableKnownCount IS NULL OR om.comparableKnownCount = 0 THEN NULL
+    ELSE CAST(om.comparableTrueCount AS DOUBLE) / om.comparableKnownCount END AS comparableRatio,
+  om.freshKnownCount, om.comparableKnownCount,
+  CASE WHEN s.signalId IS NULL OR s.spreadBps IS NULL OR d.feeAssumptionBps IS NULL OR d.slippageAssumptionBps IS NULL THEN NULL
+    ELSE s.spreadBps - d.feeAssumptionBps - d.slippageAssumptionBps END AS netSpreadBps,
+  d.feeAssumptionBps, d.slippageAssumptionBps,
+  CASE WHEN d.tradeDesignId IS NULL OR s.signalId IS NULL OR s.durationSeconds IS NULL OR s.durationSeconds <= 0
+      OR s.spreadBps IS NULL OR d.feeAssumptionBps IS NULL OR d.slippageAssumptionBps IS NULL
+      OR om.observationCount IS NULL OR om.observationCount = 0
+      OR om.freshKnownCount IS NULL OR om.freshKnownCount = 0
+      OR om.comparableKnownCount IS NULL OR om.comparableKnownCount = 0
+      OR d.execution <> 'none' OR d.executionEnabled = true THEN NULL
+    ELSE LEAST(1.0, CAST(s.durationSeconds AS DOUBLE) / 3600.0)
+      * LEAST(1.0, CAST(om.observationCount AS DOUBLE) / 3.0)
+      * (CAST(om.freshTrueCount AS DOUBLE) / om.freshKnownCount)
+      * (CAST(om.comparableTrueCount AS DOUBLE) / om.comparableKnownCount)
+  END AS persistenceEstimate,
+  s.durationSeconds AS persistenceHorizonSeconds,
+  CONCAT('feeAssumptionBps=', COALESCE(CAST(d.feeAssumptionBps AS STRING), 'null'),
+    ';slippageAssumptionBps=', COALESCE(CAST(d.slippageAssumptionBps AS STRING), 'null'),
+    ';persistenceModel=observed-duration-count-only') AS assumptions,
+  CONCAT('signal:', COALESCE(s.evidenceRefs, 'null'), ';design:', COALESCE(d.tradeDesignId, 'null')) AS evidenceRefs,
+  CONCAT('paper-spread-forecast.v1|', COALESCE(d.tradeDesignId, 'null'), '|', COALESCE(d.signalId, 'null'), '|',
+    COALESCE(CAST(s.spreadBps AS STRING), 'null'), '|', COALESCE(CAST(d.feeAssumptionBps AS STRING), 'null'), '|',
+    COALESCE(CAST(d.slippageAssumptionBps AS STRING), 'null'), '|', COALESCE(CAST(s.durationSeconds AS STRING), 'null'), '|',
+    COALESCE(CAST(om.observationCount AS STRING), 'null')) AS inputsDigest,
+  'awai-arb.paper-spread-forecast.v1' AS schemaVersion, 'estimation' AS forecastLabel,
+  'paper-persistence-estimate' AS forecastKind, 'none' AS execution, false AS executionEnabled, true AS requiresOwner
+FROM TradeDesign d
+LEFT JOIN ArbitrageSignal s ON s.signalId = d.signalId
+LEFT JOIN observation_metrics om ON om.signalId = d.signalId
+ORDER BY d.tradeDesignId ASC`;
+
+// The six design-default criteria and weights are embedded here from the
+// canonical Design Decision policy. No SQL parameter accepts weights or
+// criteria, so a caller cannot override them.
+const SCORECARD_CRITERIA = JSON.stringify(ARBITRAGE_DESIGN_CRITERIA);
+const SCORECARD_OPTIONS = JSON.stringify(ARBITRAGE_SCORECARD_OPTIONS);
+const SCORECARD_OBSERVE_BASELINE = ARBITRAGE_SCORECARD_OPTION_BASELINES.observeOnly;
+const SCORECARD_REJECT_BASELINE = ARBITRAGE_SCORECARD_OPTION_BASELINES.reject;
+const OBSERVE_ONLY_TOTAL = `(${ARBITRAGE_DESIGN_CRITERIA[0].weight} * ${SCORECARD_OBSERVE_BASELINE.verifiedGoalScore} + ${ARBITRAGE_DESIGN_CRITERIA[1].weight} * ${SCORECARD_OBSERVE_BASELINE.reversibilityScore} + ${ARBITRAGE_DESIGN_CRITERIA[2].weight} * ${SCORECARD_OBSERVE_BASELINE.canonicalScore} + ${ARBITRAGE_DESIGN_CRITERIA[3].weight} * ${SCORECARD_OBSERVE_BASELINE.impactScore} + ${ARBITRAGE_DESIGN_CRITERIA[4].weight} * ${SCORECARD_OBSERVE_BASELINE.operationalScore} + ${ARBITRAGE_DESIGN_CRITERIA[5].weight} * ${SCORECARD_OBSERVE_BASELINE.costScore})`;
+const REJECT_TOTAL = `(${ARBITRAGE_DESIGN_CRITERIA[0].weight} * ${SCORECARD_REJECT_BASELINE.verifiedGoalScore} + ${ARBITRAGE_DESIGN_CRITERIA[1].weight} * ${SCORECARD_REJECT_BASELINE.reversibilityScore} + ${ARBITRAGE_DESIGN_CRITERIA[2].weight} * ${SCORECARD_REJECT_BASELINE.canonicalScore} + ${ARBITRAGE_DESIGN_CRITERIA[3].weight} * ${SCORECARD_REJECT_BASELINE.impactScore} + ${ARBITRAGE_DESIGN_CRITERIA[4].weight} * ${SCORECARD_REJECT_BASELINE.operationalScore} + ${ARBITRAGE_DESIGN_CRITERIA[5].weight} * ${SCORECARD_REJECT_BASELINE.costScore})`;
+const SCORECARD_CTE_SQL = `WITH observation_metrics AS (
+  SELECT signalId, COUNT(*) AS observationCount,
+    COUNT(fresh) AS freshKnownCount, SUM(CASE WHEN fresh = true THEN 1 ELSE 0 END) AS freshTrueCount,
+    COUNT(comparable) AS comparableKnownCount, SUM(CASE WHEN comparable = true THEN 1 ELSE 0 END) AS comparableTrueCount
+  FROM PriceObservation GROUP BY signalId
+), signal_metrics AS (
+  SELECT venuePair, asset, COUNT(*) AS signalCount
+  FROM ArbitrageSignal GROUP BY venuePair, asset
+), raw AS (
+  SELECT d.tradeDesignId, d.signalId, d.asset, d.venueId, s.venuePair, s.spreadBps, s.durationSeconds, s.evidenceRefs,
+    d.feeAssumptionBps, d.slippageAssumptionBps, d.costPerformanceScore, d.costEvidenceRef, d.execution, d.executionEnabled, d.requiresOwner,
+    CASE WHEN s.spreadBps IS NULL OR d.feeAssumptionBps IS NULL OR d.slippageAssumptionBps IS NULL THEN NULL
+      ELSE s.spreadBps - d.feeAssumptionBps - d.slippageAssumptionBps END AS netSpreadBps,
+    om.observationCount, om.freshKnownCount, om.freshTrueCount, om.comparableKnownCount, om.comparableTrueCount,
+    sm.signalCount,
+    CASE WHEN EXISTS (SELECT 1 FROM AllowlistEntry a WHERE a.kind = 'venue' AND a.venueId = d.venueId AND a.status = 'active')
+      THEN 10.0 ELSE 0.0 END AS allowlistScore,
+    CASE WHEN EXISTS (SELECT 1 FROM CapPolicy c WHERE c.status = 'active' AND c.perTradeLimit > 0 AND c.dailyLimit > 0 AND c.totalExposureLimit > 0)
+      THEN 10.0 ELSE 0.0 END AS capScore,
+    CASE WHEN EXISTS (SELECT 1 FROM KillSwitch k WHERE k.state = 'released') THEN 10.0 ELSE 0.0 END AS killSwitchScore,
+    CASE WHEN costPerformanceScore IS NULL OR costPerformanceScore < 0 OR costPerformanceScore > 10
+        OR costEvidenceRef IS NULL OR LENGTH(TRIM(costEvidenceRef)) = 0 THEN NULL
+      ELSE costPerformanceScore END AS costScore
+  FROM TradeDesign d
+  LEFT JOIN ArbitrageSignal s ON s.signalId = d.signalId
+  LEFT JOIN observation_metrics om ON om.signalId = d.signalId
+  LEFT JOIN signal_metrics sm ON sm.venuePair = s.venuePair AND sm.asset = d.asset
+), scored AS (
+  SELECT *,
+    CASE WHEN netSpreadBps IS NULL THEN NULL WHEN netSpreadBps <= 0 THEN 0.0 ELSE LEAST(10.0, netSpreadBps / 3.0) END AS verifiedGoalScore,
+    killSwitchScore AS reversibilityScore,
+    CASE WHEN evidenceRefs IS NULL OR LENGTH(TRIM(evidenceRefs)) = 0 THEN NULL ELSE 10.0 END AS canonicalScore,
+    CASE WHEN allowlistScore IS NULL OR capScore IS NULL OR killSwitchScore IS NULL THEN NULL
+      ELSE LEAST(10.0, (allowlistScore + capScore + killSwitchScore) / 3.0) END AS impactScore,
+    CASE WHEN feeAssumptionBps IS NULL OR slippageAssumptionBps IS NULL THEN NULL
+      ELSE CASE WHEN feeAssumptionBps < 0 OR slippageAssumptionBps < 0 THEN NULL ELSE 10.0 END END AS operationalScore,
+    costScore AS costScore
+  FROM raw
+), complete AS (
+  SELECT *, CASE WHEN execution <> 'none' OR executionEnabled = true OR requiresOwner = false
+      OR verifiedGoalScore IS NULL OR reversibilityScore IS NULL OR canonicalScore IS NULL
+      OR impactScore IS NULL OR operationalScore IS NULL OR costScore IS NULL THEN NULL
+    ELSE 4.0 * verifiedGoalScore + 3.0 * reversibilityScore + 3.0 * canonicalScore
+      + 2.0 * impactScore + 1.0 * operationalScore + 3.0 * costScore END AS totalScore
+  FROM scored
+)`;
+
+const SCORECARD_SQL = `${SCORECARD_CTE_SQL} SELECT CONCAT('scorecard:', tradeDesignId) AS scorecardId,
+  CONCAT('Should ', asset, ' signal ', COALESCE(signalId, 'unknown'), ' remain observe-only, become a draft design, or be rejected?') AS question,
+  CONCAT('signal:', COALESCE(signalId, 'unknown'), ';tradeDesign:', tradeDesignId) AS scope,
+  'trade-design' AS scopeType, signalId, tradeDesignId, '${SCORECARD_OPTIONS}' AS optionsConsidered,
+  '${SCORECARD_CRITERIA}' AS criteria,
+  'design-default' AS criteriaSetId, 'design-default@2026-12-18.2' AS criteriaVersion,
+  'design-default@2026-12-18.2' AS weightsVersion,
+  '${ARBITRAGE_DESIGN_WEIGHTS_DIGEST}' AS weightsDigest, '${SCORECARD_CRITERIA}' AS criteriaJson,
+  CONCAT('verified-goal-throughput=', COALESCE(CAST(verifiedGoalScore AS STRING), 'null'),
+    ';reversibility=', COALESCE(CAST(reversibilityScore AS STRING), 'null'),
+    ';canonical-source-alignment=', COALESCE(CAST(canonicalScore AS STRING), 'null'),
+    ';impact-containment=', COALESCE(CAST(impactScore AS STRING), 'null'),
+    ';operational-simplicity=', COALESCE(CAST(operationalScore AS STRING), 'null'),
+    ';cost-performance=', COALESCE(CAST(costScore AS STRING), 'null')) AS scoreBreakdownJson,
+  CONCAT('verified-goal-throughput:', COALESCE(evidenceRefs, 'null'), ';reversibility:', COALESCE(CAST(killSwitchScore AS STRING), 'null'),
+    ';canonical-source-alignment:', COALESCE(evidenceRefs, 'null'), ';impact-containment:', COALESCE(CAST(allowlistScore AS STRING), 'null'),
+    ',', COALESCE(CAST(capScore AS STRING), 'null'), ',', COALESCE(CAST(killSwitchScore AS STRING), 'null'),
+    ';operational-simplicity:', COALESCE(CAST(feeAssumptionBps AS STRING), 'null'), ',', COALESCE(CAST(slippageAssumptionBps AS STRING), 'null'),
+    ';cost-performance:', COALESCE(costEvidenceRef, 'null')) AS criterionEvidenceJson,
+  CASE WHEN totalScore IS NULL THEN CONCAT('observe-only=', CAST(${OBSERVE_ONLY_TOTAL} AS DOUBLE),
+      ';draft-design=null;reject=', CAST(${REJECT_TOTAL} AS DOUBLE))
+    ELSE CONCAT('observe-only=', CAST(${OBSERVE_ONLY_TOTAL} AS DOUBLE),
+      ';draft-design=', CAST(totalScore AS DOUBLE),
+      ';reject=', CAST(${REJECT_TOTAL} AS DOUBLE)) END AS optionTotalsJson,
+  totalScore,
+  CASE WHEN totalScore IS NULL OR totalScore = ${OBSERVE_ONLY_TOTAL} THEN 'owner-decision'
+    WHEN totalScore > ${OBSERVE_ONLY_TOTAL} THEN 'draft-design' ELSE 'observe-only' END AS chosenOption,
+  CASE WHEN totalScore IS NULL OR totalScore = ${OBSERVE_ONLY_TOTAL} THEN true ELSE false END AS ownerDecisionRequired,
+  CASE WHEN totalScore IS NULL THEN 'missing-input' WHEN totalScore = ${OBSERVE_ONLY_TOTAL} THEN 'tie' ELSE 'unique-highest' END AS ownerReason,
+  CONCAT('allowlistScore=', COALESCE(CAST(allowlistScore AS STRING), 'null'),
+    ';capScore=', COALESCE(CAST(capScore AS STRING), 'null'),
+    ';killSwitchScore=', COALESCE(CAST(killSwitchScore AS STRING), 'null')) AS gateStateEvidence,
+  CONCAT('signal:', COALESCE(evidenceRefs, 'null'), ';design:', COALESCE(tradeDesignId, 'null'),
+    ';allowlistScore:', COALESCE(CAST(allowlistScore AS STRING), 'null'),
+    ';capScore:', COALESCE(CAST(capScore AS STRING), 'null'),
+    ';killSwitchScore:', COALESCE(CAST(killSwitchScore AS STRING), 'null')) AS evidenceRefs,
+  CONCAT('scorecard.v1|', COALESCE(tradeDesignId, 'null'), '|', COALESCE(signalId, 'null'), '|',
+    COALESCE(CAST(netSpreadBps AS STRING), 'null'), '|', COALESCE(CAST(durationSeconds AS STRING), 'null'), '|',
+    COALESCE(CAST(observationCount AS STRING), 'null'), '|', COALESCE(CAST(signalCount AS STRING), 'null'), '|',
+    COALESCE(CAST(freshKnownCount AS STRING), 'null'), '|', COALESCE(CAST(freshTrueCount AS STRING), 'null'), '|',
+    COALESCE(CAST(comparableKnownCount AS STRING), 'null'), '|', COALESCE(CAST(comparableTrueCount AS STRING), 'null'), '|',
+    COALESCE(CAST(allowlistScore AS STRING), 'null'), '|', COALESCE(CAST(capScore AS STRING), 'null'), '|',
+    COALESCE(CAST(killSwitchScore AS STRING), 'null'), '|', 'design-default@2026-12-18.2') AS inputsDigest,
+  'awai-arb.recommendation-scorecard.v1' AS schemaVersion,
+  CASE WHEN totalScore IS NULL OR totalScore = ${OBSERVE_ONLY_TOTAL} THEN 'owner-decision-required' ELSE 'estimation' END AS decisionStatus,
+  'none' AS execution, false AS executionEnabled, true AS requiresOwner, false AS grantsAuthority
+FROM complete
+ORDER BY totalScore DESC NULLS LAST, tradeDesignId ASC`;
+
+const TRADE_RECOMMENDATION_SQL = `${SCORECARD_CTE_SQL} SELECT CONCAT('recommendation:', tradeDesignId) AS recommendationId,
+  CONCAT('scorecard:', tradeDesignId) AS scorecardId, signalId, tradeDesignId,
+  CASE WHEN totalScore IS NULL OR totalScore = ${OBSERVE_ONLY_TOTAL} THEN 'owner-decision'
+    WHEN totalScore > ${OBSERVE_ONLY_TOTAL} THEN 'draft-design' ELSE 'observe-only' END AS suggestion,
+  CONCAT('paper-only scorecard total=', COALESCE(CAST(totalScore AS STRING), 'null'), '; no execution authority') AS rationale,
+  CASE WHEN totalScore IS NULL OR totalScore = ${OBSERVE_ONLY_TOTAL} THEN 'owner-decision'
+    WHEN totalScore > ${OBSERVE_ONLY_TOTAL} THEN 'draft-design' ELSE 'observe-only' END AS chosenOption,
+  totalScore,
+  CASE WHEN totalScore IS NULL OR totalScore = ${OBSERVE_ONLY_TOTAL} THEN true ELSE false END AS ownerDecisionRequired,
+  CASE WHEN totalScore IS NULL THEN 'missing-input' WHEN totalScore = ${OBSERVE_ONLY_TOTAL} THEN 'tie' ELSE 'unique-highest' END AS ownerReason,
+  'estimation' AS recommendationLabel,
+  CONCAT('signal:', COALESCE(evidenceRefs, 'null'), ';design:', COALESCE(tradeDesignId, 'null')) AS evidenceRefs,
+  CONCAT('recommendation.v1|', COALESCE(tradeDesignId, 'null'), '|', COALESCE(signalId, 'null'), '|',
+    COALESCE(CAST(netSpreadBps AS STRING), 'null'), '|', COALESCE(CAST(durationSeconds AS STRING), 'null'), '|',
+    COALESCE(CAST(observationCount AS STRING), 'null'), '|', COALESCE(CAST(signalCount AS STRING), 'null'), '|',
+    COALESCE(CAST(allowlistScore AS STRING), 'null'), '|', COALESCE(CAST(capScore AS STRING), 'null'), '|',
+    COALESCE(CAST(killSwitchScore AS STRING), 'null'), '|', 'design-default@2026-12-18.2') AS inputsDigest,
+  'awai-arb.trade-recommendation.v1' AS schemaVersion, 'none' AS execution, false AS executionEnabled,
+  true AS requiresOwner, false AS grantsAuthority
+FROM complete
+ORDER BY totalScore DESC NULLS LAST, tradeDesignId ASC`;
+
+const RECOMMENDATION_GATE_EVIDENCE_SQL = `${SCORECARD_CTE_SQL} SELECT CONCAT('gate-evidence:', tradeDesignId) AS evidenceId,
+  CONCAT('scorecard:', tradeDesignId) AS scorecardId,
+  (SELECT MIN(c.capPolicyId) FROM CapPolicy c WHERE c.status = 'active' AND c.perTradeLimit > 0 AND c.dailyLimit > 0 AND c.totalExposureLimit > 0) AS capPolicyId,
+  (SELECT MIN(c.status) FROM CapPolicy c WHERE c.status = 'active' AND c.perTradeLimit > 0 AND c.dailyLimit > 0 AND c.totalExposureLimit > 0) AS capStatus,
+  (SELECT MIN(c.perTradeLimit) FROM CapPolicy c WHERE c.status = 'active' AND c.perTradeLimit > 0 AND c.dailyLimit > 0 AND c.totalExposureLimit > 0) AS perTradeLimit,
+  (SELECT MIN(c.dailyLimit) FROM CapPolicy c WHERE c.status = 'active' AND c.perTradeLimit > 0 AND c.dailyLimit > 0 AND c.totalExposureLimit > 0) AS dailyLimit,
+  (SELECT MIN(c.totalExposureLimit) FROM CapPolicy c WHERE c.status = 'active' AND c.perTradeLimit > 0 AND c.dailyLimit > 0 AND c.totalExposureLimit > 0) AS totalExposureLimit,
+  venueId,
+  CASE WHEN EXISTS (SELECT 1 FROM AllowlistEntry a WHERE a.kind = 'venue' AND a.venueId = raw.venueId AND a.status = 'active') THEN true ELSE false END AS venueAllowlisted,
+  asset,
+  CASE WHEN EXISTS (SELECT 1 FROM AllowlistEntry a WHERE a.kind = 'asset' AND a.asset = raw.asset AND a.status = 'active') THEN true ELSE false END AS assetAllowlisted,
+  (SELECT MIN(k.killSwitchId) FROM KillSwitch k WHERE k.state = 'released') AS killSwitchId,
+  (SELECT MIN(k.state) FROM KillSwitch k WHERE k.state = 'released') AS killSwitchState,
+  CONCAT('venueAllowlisted=', CASE WHEN EXISTS (SELECT 1 FROM AllowlistEntry a WHERE a.kind = 'venue' AND a.venueId = raw.venueId AND a.status = 'active') THEN 'true' ELSE 'false' END,
+    ';assetAllowlisted=', CASE WHEN EXISTS (SELECT 1 FROM AllowlistEntry a WHERE a.kind = 'asset' AND a.asset = raw.asset AND a.status = 'active') THEN 'true' ELSE 'false' END,
+    ';capStatus=', COALESCE((SELECT MIN(c.status) FROM CapPolicy c WHERE c.status = 'active' AND c.perTradeLimit > 0 AND c.dailyLimit > 0 AND c.totalExposureLimit > 0), 'unknown'),
+    ';killSwitchState=', COALESCE((SELECT MIN(k.state) FROM KillSwitch k WHERE k.state = 'released'), 'unknown')) AS gateSummary,
+  'none' AS execution, false AS executionEnabled, true AS requiresOwner
+FROM raw
+ORDER BY tradeDesignId ASC`;
+
+const RANK_TRADE_DESIGN_DRAFTS_SQL = `${SCORECARD_CTE_SQL} SELECT tradeDesignId, signalId, asset, totalScore,
+  CASE WHEN totalScore IS NULL OR totalScore = ${OBSERVE_ONLY_TOTAL} THEN true ELSE false END AS ownerDecisionRequired,
+  CASE WHEN totalScore IS NULL THEN 'missing-input' WHEN totalScore = ${OBSERVE_ONLY_TOTAL} THEN 'tie' ELSE 'unique-highest' END AS ownerReason,
+  'design-default@2026-12-18.2' AS criteriaVersion, 'design-default@2026-12-18.2' AS weightsVersion,
+  '${ARBITRAGE_DESIGN_WEIGHTS_DIGEST}' AS weightsDigest,
+  'none' AS execution, false AS executionEnabled, true AS requiresOwner, false AS grantsAuthority
+FROM complete
+WHERE execution = 'none' AND executionEnabled = false
+ORDER BY totalScore DESC NULLS LAST, tradeDesignId ASC`;
 
 export function arbitrageReadOnlyFunctions() {
   return Object.freeze({
@@ -217,6 +495,42 @@ export function arbitrageReadOnlyFunctions() {
       sql: PHASE_B_GATE_STATUS_SQL,
       parameters: {}, output: { type: 'array', subType: { type: 'struct', fields: [] } }, typeReferences: {},
     },
+    analyzeMarketSpreads: {
+      apiName: 'analyzeMarketSpreads', version: '1.0.0',
+      description: 'Compute deterministic per venue-pair/asset observed spread, duration and fresh/comparable metrics from landed signals and observations. No future-return prediction and no execution.',
+      sql: ANALYZE_MARKET_SPREADS_SQL,
+      parameters: {}, output: { type: 'array', subType: { type: 'struct', fields: [] } }, typeReferences: {},
+    },
+    forecastPaperSpreadPersistence: {
+      apiName: 'forecastPaperSpreadPersistence', version: '1.0.0',
+      description: 'Estimate paper-only observed spread persistence from duration, observation count and the fresh/comparable ratios. It lists fee and slippage assumptions, returns null when inputs are missing, and is not a price prediction or expected profit.',
+      sql: FORECAST_PAPER_SPREAD_PERSISTENCE_SQL,
+      parameters: {}, output: { type: 'array', subType: { type: 'struct', fields: [] } }, typeReferences: {},
+    },
+    computeRecommendationScorecards: {
+      apiName: 'computeRecommendationScorecards', version: '1.0.0',
+      description: 'Compute DesignDecision-shaped suggestion scorecards using canonical design-default weights. Ties or missing evidence require an owner decision; the result is assessment-only and never grants execution authority.',
+      sql: SCORECARD_SQL,
+      parameters: {}, output: { type: 'array', subType: { type: 'struct', fields: [] } }, typeReferences: {},
+    },
+    rankTradeDesignDrafts: {
+      apiName: 'rankTradeDesignDrafts', version: '1.0.0',
+      description: 'Rank TradeDesign drafts by the deterministic ontology score. The ordering is a design-review aid only and never authorizes trading.',
+      sql: RANK_TRADE_DESIGN_DRAFTS_SQL,
+      parameters: {}, output: { type: 'array', subType: { type: 'struct', fields: [] } }, typeReferences: {},
+    },
+    listRecommendationGateEvidence: {
+      apiName: 'listRecommendationGateEvidence', version: '1.0.0',
+      description: 'Surface read-only cap, allowlist and kill-switch evidence for scorecard inputs. It never changes or lifts any Phase B gate.',
+      sql: RECOMMENDATION_GATE_EVIDENCE_SQL,
+      parameters: {}, output: { type: 'array', subType: { type: 'struct', fields: [] } }, typeReferences: {},
+    },
+    computeTradeRecommendationSuggest: {
+      apiName: 'computeTradeRecommendationSuggest', version: '1.0.0',
+      description: 'Return a design-only suggestion for owner review from the ontology scorecard. It is labelled estimation, execution is none, requiresOwner is true and it never authorizes trading.',
+      sql: TRADE_RECOMMENDATION_SQL,
+      parameters: {}, output: { type: 'array', subType: { type: 'struct', fields: [] } }, typeReferences: {},
+    },
   });
 }
 
@@ -257,6 +571,7 @@ export function assertArbitrageGuardrails() {
     }
   }
   assertPhaseBGuardrails(model);
+  assertRecommendationGuardrails(model);
 }
 
 /** ADR 0057 Phase B static guards: execution stays disabled and owner gates stay non-overridable. */
@@ -289,6 +604,43 @@ export function assertPhaseBGuardrails(model: OntologyModel = arbitrageTradeMode
   if (rules.executionEnabled?.value !== false) throw new Error('arbitrage-trade: request-activation executionEnabled must be static false');
   if (model.objectTypes.ActivationRequest?.properties.executionEnabled?.dataType?.type !== 'boolean') {
     throw new Error('arbitrage-trade: ActivationRequest.executionEnabled must stay boolean');
+  }
+}
+
+/** AWAI-4567 static guards for analysis, paper forecast and recommendation/suggest. */
+export function assertRecommendationGuardrails(model: OntologyModel = arbitrageTradeModel()) {
+  if (ARBITRAGE_MARKET_ANALYSIS_GUARDRAILS.executionEnabled !== false || ARBITRAGE_MARKET_ANALYSIS_GUARDRAILS.execution !== 'none') {
+    throw new Error('arbitrage-trade: market analysis execution must remain disabled');
+  }
+  if (ARBITRAGE_RECOMMENDATION_GUARDRAILS.executionEnabled !== false || ARBITRAGE_RECOMMENDATION_GUARDRAILS.execution !== 'none') {
+    throw new Error('arbitrage-trade: recommendation execution must remain disabled');
+  }
+  if (ARBITRAGE_RECOMMENDATION_GUARDRAILS.recommendationRequiresOwner !== true || ARBITRAGE_RECOMMENDATION_GUARDRAILS.scoreNeverGrantsAuthority !== true) {
+    throw new Error('arbitrage-trade: recommendation owner/authority guards drifted');
+  }
+  if (ARBITRAGE_DESIGN_CRITERIA_VERSION !== 'design-default@2026-12-18.2' || ARBITRAGE_DESIGN_WEIGHTS_DIGEST !== '01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859') {
+    throw new Error('arbitrage-trade: canonical DesignDecision weights drifted');
+  }
+  if (ARBITRAGE_DESIGN_CRITERIA.map((criterion) => `${criterion.id}:${criterion.weight}`).join(',') !== 'verified-goal-throughput:4,reversibility:3,canonical-source-alignment:3,impact-containment:2,operational-simplicity:1,cost-performance:3') {
+    throw new Error('arbitrage-trade: canonical DesignDecision criteria drifted');
+  }
+  for (const name of ['MarketAnalysis', 'PaperSpreadForecast', 'RecommendationScorecard', 'RecommendationGateEvidence', 'TradeRecommendation']) {
+    const type = model.objectTypes[name];
+    if (!type) throw new Error(`arbitrage-trade: ${name} object type is missing`);
+    if (!type.properties.execution || !type.properties.executionEnabled || !type.properties.requiresOwner) {
+      throw new Error(`arbitrage-trade: ${name} must carry execution, executionEnabled and requiresOwner guards`);
+    }
+  }
+  for (const name of ['record-market-analysis', 'record-paper-spread-forecast', 'record-recommendation-scorecard', 'record-recommendation-gate-evidence', 'record-trade-recommendation']) {
+    const action = model.actionTypes[name];
+    if (!action) throw new Error(`arbitrage-trade: ${name} action is missing`);
+    for (const guard of ['execution', 'executionEnabled', 'requiresOwner', 'grantsAuthority']) {
+      if (action.parameters[guard]) throw new Error(`arbitrage-trade: ${name} exposes ${guard} as an override parameter`);
+    }
+    const rules = action.rules[0].propertyValues;
+    if (rules.execution?.value !== 'none' || rules.executionEnabled?.value !== false || rules.requiresOwner?.value !== true) {
+      throw new Error(`arbitrage-trade: ${name} must keep static no-execution guards`);
+    }
   }
 }
 
