@@ -194,7 +194,11 @@ export function normalizeXronBreach(b: Record<string, unknown>, firstSeenAt: str
 
 export function normalizeRansomwareVictim(v: Record<string, unknown>, firstSeenAt: string): LeakEventRecord {
   const victim = String(v.victim ?? v.domain ?? 'unknown');
-  const domain = typeof v.domain === 'string' ? v.domain.toLowerCase() : null;
+  // Bare domain values that are onion addresses or contain credentials are
+  // kept as-is for linking (2026-12-20 unmasked directive); only trim/case
+  // normalization is applied. Empty strings become null.
+  const rawDomain = typeof v.domain === 'string' ? v.domain.trim().toLowerCase() : '';
+  const domain = rawDomain || null;
   return {
     id: `ransomware.live:${String(v.group ?? 'unknown')}|${domain ?? victim}`,
     source: 'ransomware.live',
@@ -202,8 +206,10 @@ export function normalizeRansomwareVictim(v: Record<string, unknown>, firstSeenA
     actorId: actorIdOf(typeof v.group === 'string' ? v.group : null, 'ransomware.live'),
     domainId: domainIdOf(domain),
     when: { breachDate: validDate(v.attackdate), addedDate: null, discovered: typeof v.discovered === 'string' ? v.discovered.slice(0, 19) : null, firstSeenAt },
-    where: { domain, surface: 'ransomware-leak-site', evidence: typeof v.description === 'string' ? v.description.slice(0, 220) : null, attribution: typeof v.group === 'string' ? v.group : null, url: typeof v.url === 'string' ? v.url : typeof v.claim_url === 'string' ? v.claim_url : null },
-    what: { dataClasses: [], emailLeaked: false, passwordLeaked: false, claimedCount: null },
+    where: { domain, surface: 'ransomware-leak-site', evidence: typeof v.description === 'string' ? v.description.slice(0, 220) : null, attribution: typeof v.group === 'string' ? v.group : null, url: typeof v.claim_url === 'string' && v.claim_url ? v.claim_url : typeof v.url === 'string' ? v.url : null },
+    // data_size is a human string like "14 GB"; record it in dataClasses for
+    // analysis without inventing a numeric claimed count.
+    what: { dataClasses: typeof v.data_size === 'string' && v.data_size.trim() ? [`data_size:${v.data_size.trim()}`] : [], emailLeaked: false, passwordLeaked: false, claimedCount: null },
     flags: { verified: false, sensitive: false, stealerLog: false, malware: false, isClaim: true },
   };
 }
