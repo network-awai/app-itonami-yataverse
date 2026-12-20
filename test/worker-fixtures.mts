@@ -30,6 +30,8 @@ export const ENV = {
   WRITE_REQUEST_LIMITER: UNLIMITED, WRITE_MIB_LIMITER: UNLIMITED,
   B2_ENDPOINT: 'https://s3.us-west-004.backblazeb2.com', B2_BUCKET: 'bucket', B2_KEY_ID: 'kid', B2_APP_KEY: 'secret',
   B2_PREFIX: 'ipld/', WRITE_TOKEN_SHA256: sha(TOKEN), MAX_BLOCK_BYTES: '1024',
+  // Tests that do not provide a store exercise the original in-memory demo route.
+  ONTOLOGY_DEFAULT_BASIS_CID: 'bafyreiguv25njqmgq3nksfula2pkkflztdcltyrc4jzo3gv4yonfnfa4em',
 };
 export const NOW = () => new Date('2026-11-18T00:00:00Z');
 
