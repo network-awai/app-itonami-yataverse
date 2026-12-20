@@ -1,0 +1,79 @@
+# 法人の Private Ontology を作成し、共有し、検索する手順
+
+AWAI-4572 · 2026-12-20 · v1 提案。対象は [Yataverse](../AGENTS.md) の信頼済みクライアント。ここでいう「作成」は、法人の管理者が、特定の閲覧範囲に対して、復旧できる最初の版と検索権限を確立すること。B2 にファイルがあるだけでは作成完了としない。
+
+## どの仕様を使うか
+
+| 状態 | 仕組みと信頼境界 |
+| --- | --- |
+| 既存の設計方針 | [Awai OS 保存契約](https://github.com/network-awai/awai-os/blob/main/docs/otehon/app-storage.md) と [Awai FS](https://github.com/network-awai/network-awai-apex/blob/main/docs/awai-fs-storage-architecture.md) では、AwaiFS/WNFS が私有領域、Kotobase が履歴・関係・索引、Yataverse がバイトの保存を担当する。[ADR 0041 D4](https://github.com/network-awai/network-awai-apex/blob/main/docs/adr/0041-yataverse-proof-of-storage-network.md) と [ADR 0048 §10](https://github.com/network-awai/network-awai-apex/blob/main/docs/adr/0048-android-key-and-approval-service.md) は暗号文だけを預ける。後者のデータ鍵の章は設計段階。 |
+| 既存の別経路 | [Foundry Private OAuth CAR](foundry-ontology-v2.md#private-oauth-ontology-cars) は運用者が CAR を封印し、Worker にも復号鍵を設定する。承認済み basis CID と OAuth の subject、clientId で判定し、行・列・ブランチ等の view を適用できる。動的な法人開設機能ではない。Worker に復号を許すデータだけに使う。 |
+| 今回の実装 | [クライアント](../src/osdk/private-organization.mts) と [運用CLI](../scripts/osdk/private-organization.mts) は、既に認証したホスト、専用鍵、決定済みの許可、検証対象の CAR を入力とする。暗号化と権限判定と SQL はクライアント内。既存の [Drive pack](../src/drive-packs.mts) と [B2 保存処理](../worker/src/drive-packs.mts) を使う。 |
+| 追加統合が必要 | 以下の管理画面、法人資格の審査、鍵の発行・配布・復旧、dango の委任判定、WNFS の最新版ポインタ更新、Kotobase への自動反映は目標仕様。今回のバッチはこれらを代行しない。[v2 のページ単位の暗号化](snapshot-v2.md) は大規模化の移行候補。 |
+
+## 管理者と利用者の操作順
+
+例は架空の甲社と乙社。最初は甲社の一部門で開始する。乙社が取引先であること、同じ人が二社の代表者であること、両社が同じグループであることは、いずれも閲覧許可を生まない。
+
+1. **法人を選ぶ**。人は Awai アカウントでサインインする。管理サービスは本人、クライアント、所属、管理委任の範囲、失効を照合する。新規なら法人の識別子と管理者の権限を検証し、既存なら同じ ID に戻す。社名変更で ID を変えない。個人の手元にある記録は当初は個人所有。対象法人を文中の社名から自動決定しない。
+2. **用途と開示範囲を選ぶ**。例は「甲社の契約管理」「法務のみ」「監査目的」。原本の保管場所、保持条件、訂正権限、復旧責任者を定める。法人内でも人事と営業のように閲覧者が異なる範囲は別の RID、私有領域、鍵に分ける。各 RID に検索用の短い別名を割り当てる。別名は権限を持たない。
+3. **鍵を準備する**。管理者が OS の鍵サービスで、法人・開示範囲・世代専用のデータ鍵を作成するか既存の鍵参照を選ぶ。アカウント署名鍵、bot 運用鍵、B2 アプリ鍵を流用しない。ホストは鍵参照の所属と世代、復旧手段を確認する。復旧には別の許可端末等で保護した鍵と暗号化した目録の両方が要る。鍵をチャット、Git、Linear、Worker、平文ファイルに出さない。鍵を確認できない場合も、入力の検査まで進められる。
+4. **根拠を取り込む**。原本は元の権限下に残す。許可した項目だけを OSDK の型に変換し、出来事、主張、出典、根拠リンクを別の行にする。主張には確認済み・推論・未確認を区別して入れる。発生日、資料日、採録時刻を別々に記録する。出典リンクは原本の閲覧権を付与しない。初版も更新も [buildOntologySnapshot](../src/ontology.mts) で CAR を作り、元の件数、代表的な SQL 結果、basis CID、SHA-256 を固定する。
+5. **保存を検証する**。ホストが publish の権限、対象組織、RID、全 ObjectType、basis、原本ダイジェスト、書込先を照合する。VALIDATE_ONLY では外部送信しない。返る照合値は実行許可を与えない。入力、許可、目的、鍵参照が変わった場合はやり直す。
+6. **保存して読み戻す**。VALIDATE_AND_EXECUTE で再検証し、ランダム IV の AES-256-GCM で CAR を暗号化する。保存要求は暗号文を格納した CAR だけ。署名した受領証を既知の公開鍵で検証し、GET の SHA-256、復号後の法人・版の一致、CAR の各 CID を確認する。失敗したら旧版を保持し、候補を検索対象にしない。
+7. **最新版を切り替える**。管理サービスは保存結果の packId と basis、鍵世代、受領証を私有目録に記録する。候補版の閲覧を限定して再検索し、元データの件数と根拠の結合を照合する。独立した端末からの復旧確認後に旧版を前提とする条件付き更新で最新ポインタを進める。競合時は再読して再計画する。現 CLI の到達点は候補版の受領証ファイルまで。切替は別操作。
+8. **共有する**。管理者が相手の本人または bot、クライアント、利用目的、許す操作、版、型、期限を指定する。所有者の委任、担当ロール、実行環境の許可、原本の開示条件の積集合を使う。鍵の使用は信頼済みホストに閉じる。行・列限定の相手には事前に別の開示用 CAR を作る。生の復号鍵を持つ人には SQL 側の絞り込みを強制できない。
+9. **横断検索する**。利用者が甲社と乙社、目的、問い合わせを選ぶ。両社で同じ目的に対する query と federate の両方が許可済みの場合にだけそれぞれを読み戻し、端末内で型付きテーブルを別名付きで公開する。明示した対象に一つでも不足があれば全体を拒否する。結果を第三者に渡す権限は別途判定する。結果を再保存するときは入力全体の閲覧条件を引き継ぐ。
+10. **異動・退職・漏洩に対応する**。許可を失効させ、古いセッションとキャッシュを無効にし、新世代の鍵で再封印する。残る読者だけに新しい参照を配る。既に相手が取得した過去の平文や鍵は回収できない。事業移管時は移管元を保持し、承継対象を審査してから移管先に新しい版を作る。資格や登録の自動承継を推定しない。
+11. **復旧する**。承認済みの別端末で保護された目録と対応する世代の鍵を復旧し、手順6の読戻しと手順7の検索照合を再実行する。旧版へ戻す場合も現在の許可を適用する。鍵の紛失や原本との不一致があれば、復旧未完了として残す。
+
+## 実装の入出力と制限
+
+| 対象 | v1 の契約 |
+| --- | --- |
+| 信頼する入力 | 管理ホストが認証した session と authorize(alias) の現在の許可。subject、clientId、purpose の完全一致と expiresAt（UTCミリ秒）、操作、版を検査。識別子をブラウザの自己申告から作らない。 |
+| 版の識別 | org、ontologyRid、basisCid、keyRef をプロファイル名とともに順序固定の JSON 配列にし、その SHA-256 を CAR の前に置いて一緒に認証暗号化。keyRef は世代ごとに変える。鍵は非抽出の AES-GCM 256 bit CryptoKey。 |
+| バイト保存 | 外側は単一 raw ブロックの CARv1。JWE ヘッダーは alg、enc、typ のみ。PUT /awai-drive/v1/packs/{暗号パックのSHA-256} → B2 の drive-packs/ 配下。GET は ID を知る誰でも可能。通信先にはサイズ・時刻・アクセスパターンが見える。平文 backend へのフォールバックなし。 |
+| 保存の証拠 | [固定した鍵](../app/receipt-trust.json) で edge-gateway の署名、対象、サイズ、digest を検査。Drive の GET に加えて再度 GET し、復号と basis の再検証後に保存結果を返す。[受領証](storage-receipt-design.md) が示すのはその時点の保存と読戻し。将来の保持、Object Lock、独立レプリカは別の証明を要する。 |
+| SQL | 一度に1〜8法人、1法人1版。入力は1版8 MiB以下かつ [Workerの上限](../src/osdk/snapshot-limits.mts) 以内。alias は英小文字で始まる英小文字・数字32字以内。テーブル名は alias__ObjectType。個別に許可した型だけを提供。生の facts、quads、未指定版、branch、scenario を公開しない。結果の basis は許可集合を表すローカル識別子。公開CARのCIDとしては使えない。 |
+| 障害 | 許可期限、鍵、対象の読戻し、受領証のどれかが不正なら失敗。PUT 後の中断では未参照の暗号文が残り得る。再封印では別の packId ができるため自動削除しない。 |
+
+### 運用バッチの手順
+
+バッチは管理者の専用アカウントでのみ実行する。設定を編集できる利用者に対する認可境界にはならない。複数人向けには、信頼済みホスト側でセッション、最新の認可、鍵ハンドルを供給する。ブラウザにはこの CLI を公開しない。アプリから外部操作を行う場合は既存の承認 broker を介する。
+
+下は架空の設定。~/.config/yataverse/private-organizations.json（所有者専用のディレクトリとファイル）を管理するのはホスト。設定に鍵本体は含めない。入力ディレクトリは所有者専用で、index.json に basisCid と sha256、その隣に対応する <basisCid>.car を置く。
+
+```json
+{
+  "session": {"subject":"operator","clientId":"audit","purpose":"audit"},
+  "grants": [{
+    "alias":"alpha","org":"org-a","ontologyRid":"ri.awai.ontology.a",
+    "basisCid":"<verified-basis>","keyRef":"org-a/legal/epoch-1",
+    "subject":"operator","clientId":"audit","purpose":"audit","expiresAt":0,
+    "actions":["publish"],"objectTypes":["BusinessEvent","CaseClaim","EvidenceRef","EvidenceLink"]
+  }]
+}
+```
+
+例は期限切れ。運用時は許可元が決定した期限と対象版を使う。検証は鍵不要。実行と検索は鍵プロバイダーが子プロセスの FD 3 に鍵参照から32バイトの base64url 値への JSON 辞書を一度だけ pipe で渡す場合に限る。コマンド行、環境変数、ファイルに鍵を置かない。ホストで非抽出鍵を直接使える場合はライブラリの key(ref) に委譲する。
+
+```console
+node scripts/osdk/private-organization.mts VALIDATE_ONLY alpha /private/input
+node scripts/osdk/private-organization.mts VALIDATE_AND_EXECUTE alpha /private/input <validation>
+node scripts/osdk/private-organization.mts query alpha,beta < authorized-query.sql
+```
+
+保存成功時に入力と同じディレクトリに private-<alias>-<basisCid>.json ができる。管理者が署名・保存先を確認し、候補版の query 許可に対応する packId を設定する。既存ファイルは上書きしない。乙社も同様に独立した鍵・許可を用意する。単独参照は query、複数法人の同時参照は各社に query と federate が必要。検索例は、両社で照合を許された共通参照番号がある場合に限定する。
+
+```sql
+SELECT a.referenceCode, a.eventDay AS firstDay, b.eventDay AS nextDay
+FROM alpha__BusinessEvent a
+JOIN beta__BusinessEvent b ON a.referenceCode = b.referenceCode
+```
+
+### 受入と運用上の残件
+
+- [回帰テスト](../test/osdk/private-organization.test.mts) では、二社の結合、片側の失効、範囲外の型、別法人・別版、鍵の相違、破損、署名拒否を検査する。CI では合成データとメモリ上の B2 を使う。
+- 実移行の判定は、原本のハッシュ一致、署名済み受領証、独立した再読、型ごとの件数、根拠リンクの全件結合、否定条件、無許可の閲覧拒否を記録する。監査には相関IDと判定だけを残す。鍵、原文、結果行、個人名、私有リンクをログに残さない。
+- 退職者の再認可拒否、鍵の世代交代、別端末での目録復元は管理サービスの受入条件。単一端末での検索成功をこれらの実績に含めない。
