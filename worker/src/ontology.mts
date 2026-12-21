@@ -64,7 +64,8 @@ import { POSITION_MAP_CATALOG, getPositionMapDetail, positionMapCatalogEntry } f
 import { POSITION_MAP_HTML, POSITION_MAP_JS, POSITION_MAP_CSS, renderPositionMapSvgFallback } from '../../web/generated/position-map-assets.generated.mts';
 import { renderPositionMapSvgFallbackForMap } from '../../web/src/position-map/svg-fallback.mts';
 import { buildAtgLayout, isAtgLayoutMode, ATG_LAYOUT_DECLARATION } from '../../ontology/atg-layout/atg-layout.mts';
-import { VIEWER_HTML, VIEWER_JS, VIEWER_CSS } from '../../web/generated/viewer-assets.generated.mts';
+import { VIEWER_HTML, VIEWER_JS, VIEWER_CSS, VIEWER_SQL_WORKER_JS } from '../../web/generated/viewer-assets.generated.mts';
+import { encodeCarV1, CAR_CONTENT_TYPE } from '../../src/car.mts';
 import {
   applyReadOnlyCorsHeaders,
   handleReadOnlyCorsPreflight,
@@ -184,7 +185,7 @@ const BASE_CSP = "default-src 'none'; base-uri 'none'; form-action 'self'; frame
 export const HOME_CSP = `${BASE_CSP} script-src 'none';`;
 export const VIEWER_CSP = `${BASE_CSP} script-src 'sha256-${VIEWER_SCRIPT_SHA256}'; connect-src 'self';`;
 export const VIEWER_APP_CSP =
-  "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://yataverse.com;";
+  "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://yataverse.com;";
 export const POSITION_MAP_CSP =
   "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://yataverse.com;";
 export const WORKBENCH_CSP =
@@ -213,6 +214,8 @@ export function isOntologyRoute(pathname) {
     || pathname === '/ontology/viewer'
     || pathname === '/ontology/viewer/app.js'
     || pathname === '/ontology/viewer/app.css'
+    || pathname === '/ontology/viewer/sql-worker.js'
+    || pathname === '/ontology/v1/snapshot-car'
     || pathname === POSITION_MAP_PATH
     || pathname.startsWith(POSITION_MAP_PATH + '/')
     || pathname === '/ontology/workbench'
@@ -664,6 +667,7 @@ function ontologyReadOnlyCorsMethods(pathname) {
     pathname === '/ontology/graph'
     || pathname === '/ontology/v1/schema'
     || pathname === '/ontology/v1/tensor-layout'
+    || pathname === '/ontology/v1/snapshot-car'
     || pathname === '/ontology/v1/position-maps'
     || pathname === '/ontology/v1/position-map'
     || /^\/ontology\/v1\/position-maps\/.+$/.test(pathname)
@@ -814,6 +818,30 @@ async function handleOntologyInner(request, url, storeCtx) {
   if (pathname === '/ontology/viewer/app.css') {
     if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
     return new Response(head ? null : VIEWER_CSS, { status: 200, headers: { 'content-type': 'text/css; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
+  }
+
+  // AWAI-4640: self-hosted client SQL Web Worker (worker-src 'self').
+  if (pathname === '/ontology/viewer/sql-worker.js') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    return new Response(head ? null : VIEWER_SQL_WORKER_JS, { status: 200, headers: { 'content-type': 'application/javascript; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
+  }
+
+  // AWAI-4640: immutable edge-cacheable snapshot CAR for client-side SQL.
+  // Zero server SQL compute: bytes verified once, then served from edge cache.
+  if (pathname === '/ontology/v1/snapshot-car') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    const cidParam = url.searchParams.get('cid') ?? url.searchParams.get('basisCid');
+    try {
+      if (cidParam) assertValidDagCborBasisCid(cidParam);
+      const { snapshot, immutable } = await resolveSnapshotByQuery(cidParam, storeCtx);
+      const blocks = snapshot.blockList && snapshot.blockList.length ? snapshot.blockList : [...snapshot.blocks.entries()].map(([cid, bytes]) => ({ cid, bytes }));
+      assertCidsAllowed(blocks.map((b) => b.cid), storeCtx);
+      const carBytes = encodeCarV1([snapshot.basisCid], blocks);
+      return new Response(head ? null : carBytes, {
+        status: 200,
+        headers: { 'content-type': CAR_CONTENT_TYPE, 'content-length': String(carBytes.length), 'x-content-type-options': 'nosniff', 'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=300', etag: '"' + snapshot.basisCid + '"', 'yataverse-basis-cid': snapshot.basisCid },
+      });
+    } catch (e) { return errorToResponse(e); }
   }
 
   // 2b. GET /ontology/workbench (+ app.js / app.css static assets)
