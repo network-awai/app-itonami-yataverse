@@ -52,6 +52,8 @@ export function YataverseSpaApp(props: YataverseSpaAppProps) {
             <a href="/">Static home</a>
             <span aria-hidden="true"> · </span>
             <a href="/ontology/graph">Graph JSON</a>
+            <span aria-hidden="true"> · </span>
+            <a href="/wiki">Object Wiki</a>
           </span>
         </header>
         <div className="yv-spa-body">
