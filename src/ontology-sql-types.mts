@@ -186,6 +186,25 @@ export function nativeSqlType(value: unknown, depth = 0): SqlArrowType | undefin
   if (depth > MAX_ARROW_NESTING) return undefined;
   const spec = typeof value === 'string' ? parseOntologyType(value) : value;
   if (!isWireType(spec)) return undefined;
+  // Resource references are projected as deterministic Struct descriptors so
+  // SQL never silently drops attachment or mediaReference columns. The value
+  // itself stays a {rid} / {mimeType,reference} object (AWAI-4607).
+  if (spec.type === 'attachment') {
+    return structOf([{ name: 'rid', type: 'Utf8' }]);
+  }
+  if (spec.type === 'mediaReference') {
+    return structOf([
+      { name: 'mimeType', type: 'Utf8' },
+      { name: 'reference', type: structOf([
+        { name: 'type', type: 'Utf8' },
+        { name: 'mediaSetViewItem', type: structOf([
+          { name: 'mediaSetRid', type: 'Utf8' },
+          { name: 'mediaSetViewRid', type: 'Utf8' },
+          { name: 'mediaItemRid', type: 'Utf8' },
+        ]) },
+      ]) },
+    ]);
+  }
   if (spec.type === 'vector' && vectorDimension(spec.dimension)) return listOf('Float32');
   if (spec.type === 'array') return listOf(nativeSqlType(spec.subType, depth + 1));
   if (spec.type === 'map') return mapOf(nativeSqlType(spec.keyType, depth + 1), nativeSqlType(spec.valueType, depth + 1));
