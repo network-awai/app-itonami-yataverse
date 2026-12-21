@@ -59,14 +59,14 @@ import {
 } from '../../src/ontology-viewer.mts';
 import { DENY_INVALID_ERROR } from './read-deny.mts';
 import { FOUNDRY_ONTOLOGIES_PATH, handleFoundryOntology } from './foundry-ontology.mts';
-import { WORKBENCH_CSS, WORKBENCH_HTML, WORKBENCH_JS } from '../../web/generated/workbench-assets.generated.mts';
 import { POSITION_MAP_CATALOG, getPositionMapDetail, positionMapCatalogEntry } from '../../ontology/position-map/position-map.mts';
-import { POSITION_MAP_HTML, POSITION_MAP_JS, POSITION_MAP_CSS, renderPositionMapSvgFallback } from '../../web/generated/position-map-assets.generated.mts';
+import { renderPositionMapSvgFallback } from '../../web/generated/position-map-assets.generated.mts';
 import { renderPositionMapSvgFallbackForMap } from '../../web/src/position-map/svg-fallback.mts';
 import { buildAtgLayout, isAtgLayoutMode, ATG_LAYOUT_DECLARATION } from '../../ontology/atg-layout/atg-layout.mts';
-import { VIEWER_HTML, VIEWER_JS, VIEWER_CSS, VIEWER_SQL_WORKER_JS } from '../../web/generated/viewer-assets.generated.mts';
+import { VIEWER_SQL_WORKER_JS } from '../../web/generated/viewer-assets.generated.mts';
 import { handleCatalogWiki, isCatalogWikiRoute } from './catalog-wiki.mts';
 import { encodeCarV1, CAR_CONTENT_TYPE } from '../../src/car.mts';
+import { SPA_HTML, SPA_JS, SPA_CSS, SPA_VIEWER_HTML, SPA_POSITION_MAP_HTML, SPA_WORKBENCH_HTML } from '../../web/generated/spa-assets.generated.mts';
 import {
   applyReadOnlyCorsHeaders,
   handleReadOnlyCorsPreflight,
@@ -192,6 +192,9 @@ export const POSITION_MAP_CSP =
 export const WORKBENCH_CSP =
   "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://yataverse.com;";
 export const SVG_CSP = "default-src 'none'; base-uri 'none'; frame-ancestors 'none';";
+export const SPA_CSP =
+  "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; worker-src 'self'; connect-src 'self' https://yataverse.com;";
+export const SPA_PATH = '/app';
 
 const jsonRes = (status, body, extra = {}) =>
   new Response(JSON.stringify(body), { status, headers: { ...JSON_HEADERS, ...extra } });
@@ -211,6 +214,8 @@ class LoaderHttpError extends Error {
 export function isOntologyRoute(pathname) {
   return pathname === '/'
     || isCatalogWikiRoute(pathname)
+    || pathname === '/app'
+    || pathname.startsWith('/app/')
     || pathname === '/ontology'
     || pathname === '/ontology/'
     || pathname === '/ontology/viewer'
@@ -785,6 +790,22 @@ async function handleOntologyInner(request, url, storeCtx) {
     } catch (e) { return errorToResponse(e); }
   }
 
+  // 1b. GET /app (+ /app/app.js|app.css) — AWAI-4649 unified shared SPA shell.
+  // Same bundle serves /ontology/viewer, /ontology/position-map and
+  // /ontology/workbench so deck.gl/react ship once (single SPA_JS/SPA_CSS).
+  if (pathname === SPA_PATH || pathname === SPA_PATH + '/') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    return new Response(head ? null : SPA_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': SPA_CSP, 'cache-control': 'public, max-age=300' } });
+  }
+  if (pathname === SPA_PATH + '/app.js') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    return new Response(head ? null : SPA_JS, { status: 200, headers: { 'content-type': 'application/javascript; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
+  }
+  if (pathname === SPA_PATH + '/app.css') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    return new Response(head ? null : SPA_CSS, { status: 200, headers: { 'content-type': 'text/css; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
+  }
+
   // 2. GET /ontology | /ontology/ | /ontology/viewer (AWAI-4615 ATG observatory;
   // classic Semantic HTML stays at ?format=html, SVG at ?format=svg, JSON via Accept.)
   if (pathname === '/ontology' || pathname === '/ontology/' || pathname === '/ontology/viewer') {
@@ -806,7 +827,7 @@ async function handleOntologyInner(request, url, storeCtx) {
     // Explicit ?format=html|svg|json always selects the classic viewer.
     const acceptHeader = (request.headers.get('accept') ?? '').toLowerCase();
     if (!url.searchParams.get('format') && acceptHeader.includes('text/html')) {
-      return new Response(head ? null : VIEWER_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': VIEWER_APP_CSP, 'cache-control': 'public, max-age=300' } });
+      return new Response(head ? null : SPA_VIEWER_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': SPA_CSP, 'cache-control': 'public, max-age=300' } });
     }
     try {
       const { snapshot, isSeededDefault, immutable } = await resolveSnapshotByQuery(cidParam, storeCtx);
@@ -821,11 +842,11 @@ async function handleOntologyInner(request, url, storeCtx) {
   }
   if (pathname === '/ontology/viewer/app.js') {
     if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
-    return new Response(head ? null : VIEWER_JS, { status: 200, headers: { 'content-type': 'application/javascript; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
+    return new Response(head ? null : SPA_JS, { status: 200, headers: { 'content-type': 'application/javascript; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
   }
   if (pathname === '/ontology/viewer/app.css') {
     if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
-    return new Response(head ? null : VIEWER_CSS, { status: 200, headers: { 'content-type': 'text/css; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
+    return new Response(head ? null : SPA_CSS, { status: 200, headers: { 'content-type': 'text/css; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
   }
 
   // AWAI-4640: self-hosted client SQL Web Worker (worker-src 'self').
@@ -857,12 +878,12 @@ async function handleOntologyInner(request, url, storeCtx) {
     if (request.method !== 'GET' && !head) {
       return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
     }
-    return new Response(head ? null : WORKBENCH_HTML, {
+    return new Response(head ? null : SPA_WORKBENCH_HTML, {
       status: 200,
       headers: {
         'content-type': 'text/html; charset=utf-8',
         'x-content-type-options': 'nosniff',
-        'content-security-policy': WORKBENCH_CSP,
+        'content-security-policy': SPA_CSP,
         'cache-control': 'public, max-age=300',
       },
     });
@@ -871,7 +892,7 @@ async function handleOntologyInner(request, url, storeCtx) {
     if (request.method !== 'GET' && !head) {
       return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
     }
-    return new Response(head ? null : WORKBENCH_JS, {
+    return new Response(head ? null : SPA_JS, {
       status: 200,
       headers: {
         'content-type': 'application/javascript; charset=utf-8',
@@ -884,7 +905,7 @@ async function handleOntologyInner(request, url, storeCtx) {
     if (request.method !== 'GET' && !head) {
       return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
     }
-    return new Response(head ? null : WORKBENCH_CSS, {
+    return new Response(head ? null : SPA_CSS, {
       status: 200,
       headers: {
         'content-type': 'text/css; charset=utf-8',
@@ -972,13 +993,13 @@ async function handleOntologyInner(request, url, storeCtx) {
       const svg = renderPositionMapSvgFallbackForMap(fullMap, url.searchParams.get('axisSetRid') ?? url.searchParams.get('axisSetId') ?? undefined);
       return new Response(head ? null : svg, { status: 200, headers: { 'content-type': 'image/svg+xml; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': SVG_CSP, 'cache-control': 'public, max-age=300' } });
     }
-    return new Response(head ? null : POSITION_MAP_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': POSITION_MAP_CSP, 'cache-control': 'public, max-age=300' } });
+    return new Response(head ? null : SPA_POSITION_MAP_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': SPA_CSP, 'cache-control': 'public, max-age=300' } });
   }
   if (pathname.startsWith(POSITION_MAP_PATH + '/')) {
     const rest = pathname.slice(POSITION_MAP_PATH.length + 1);
     if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
-    if (rest === 'app.js') return new Response(head ? null : POSITION_MAP_JS, { status: 200, headers: { 'content-type': 'application/javascript; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
-    if (rest === 'app.css') return new Response(head ? null : POSITION_MAP_CSS, { status: 200, headers: { 'content-type': 'text/css; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
+    if (rest === 'app.js') return new Response(head ? null : SPA_JS, { status: 200, headers: { 'content-type': 'application/javascript; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
+    if (rest === 'app.css') return new Response(head ? null : SPA_CSS, { status: 200, headers: { 'content-type': 'text/css; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
     let rid = rest;
     try { rid = decodeURIComponent(rest); } catch { return failRes(400, 'invalid-rid', 'malformed RID encoding'); }
     const detail = getPositionMapDetail(rid, { axisSetRef: url.searchParams.get('axisSetRid') ?? url.searchParams.get('axisSetId') ?? undefined, basis: url.searchParams.get('basis') ?? undefined });
@@ -995,7 +1016,7 @@ async function handleOntologyInner(request, url, storeCtx) {
     if (url.searchParams.get('format') === 'json' || accept.includes('application/json')) {
       return jsonRes(200, detail.body, { 'cache-control': 'public, max-age=300' });
     }
-    return new Response(head ? null : POSITION_MAP_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': POSITION_MAP_CSP, 'cache-control': 'public, max-age=300' } });
+    return new Response(head ? null : SPA_POSITION_MAP_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': SPA_CSP, 'cache-control': 'public, max-age=300' } });
   }
 
   // 5. Versioned /ontology/v1/* Semantic UI operation routes

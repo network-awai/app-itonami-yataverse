@@ -1,0 +1,22 @@
+.yv-spa-shell { position: fixed; inset: 0; display: flex; flex-direction: column; background: #040712; color: #e2e8f0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+.yv-spa-nav { position: relative; z-index: 20; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.45rem 0.9rem; background: rgba(10, 16, 34, 0.92); border-bottom: 1px solid rgba(148, 163, 184, 0.22); backdrop-filter: blur(14px); }
+.yv-spa-brand { font-weight: 700; color: #e0f2fe; letter-spacing: 0.02em; }
+.yv-spa-tabs { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+.yv-spa-tab { appearance: none; border: 1px solid rgba(148, 163, 184, 0.3); background: rgba(15, 23, 42, 0.85); color: #cbd5e1; border-radius: 999px; padding: 0.28rem 0.75rem; font-size: 0.82rem; cursor: pointer; }
+.yv-spa-tab:hover { border-color: rgba(56, 189, 248, 0.7); color: #e0f2fe; }
+.yv-spa-tab-active { background: rgba(56, 189, 248, 0.22); border-color: #38bdf8; color: #e0f2fe; }
+.yv-spa-badge { font-size: 0.72rem; color: #a5f3fc; border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 999px; padding: 0.12rem 0.55rem; background: rgba(8, 47, 75, 0.6); }
+.yv-spa-links { margin-left: auto; font-size: 0.8rem; color: #94a3b8; }
+.yv-spa-links a { color: #7dd3fc; }
+.yv-spa-body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.yv-spa-body .atg-fullpage { position: absolute; inset: 0; width: 100%; height: 100%; }
+.yv-spa-drive { max-width: 980px; margin: 0 auto; padding: 1.25rem; overflow-y: auto; height: 100%; }
+.yv-spa-drive h1 { color: #e0f2fe; }
+.yv-spa-card { background: rgba(10, 16, 34, 0.72); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 10px; padding: 1rem; margin: 1rem 0; }
+.yv-spa-card h2 { color: #a5f3fc; margin-top: 0; }
+.yv-spa-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.75rem 0; }
+.yv-spa-btn { appearance: none; border: 1px solid rgba(148, 163, 184, 0.3); background: rgba(15, 23, 42, 0.85); color: #cbd5e1; border-radius: 999px; padding: 0.35rem 0.8rem; font-size: 0.82rem; cursor: pointer; }
+.yv-spa-btn:hover { border-color: #38bdf8; color: #e0f2fe; }
+.yv-spa-muted { color: #94a3b8; font-size: 0.88rem; }
+.yv-spa-danger { color: #fca5a5; }
+.yv-spa-shell .yv-shell { height: 100%; overflow-y: auto; }
