@@ -127,6 +127,9 @@
   },
   "packageManager": "pnpm@10.17.1",
   "devDependencies": {
+    "@deck.gl/core": "9.4.2",
+    "@deck.gl/layers": "9.4.2",
+    "@deck.gl/react": "9.4.2",
     "@happy-dom/global-registrator": "21.0.4",
     "@osdk/api": "2.96.0",
     "@osdk/client": "2.96.0",

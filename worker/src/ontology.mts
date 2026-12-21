@@ -14,6 +14,11 @@
 //   GET  /ontology/v1/inspect/<cid>      -> ontology.inspect for a verified DAG-CBOR snapshot CID
 //   GET  /ontology/v1/view/<cid>         -> Semantic UI HTML/SVG/JSON viewer (?format=html|svg|json)
 //   POST /ontology/v1/ops/<operation>    -> invoke noun.verb operation (read-only)
+//   GET  /ontology/v1/position-maps      -> RID catalog of canonical positioning maps (AWAI-4234)
+//   GET  /ontology/v1/position-maps/<rid> -> full validated map + projection (400 invalid RID / 404 unknown)
+//   GET  /ontology/v1/position-map?rid=...&axisSetRid=...&basis=... -> query-string variant
+//   GET  /ontology/position-map[/<rid>]  -> React + deck.gl viewer (SVG fallback)
+//   GET  /ontology/position-map/app.js|app.css -> viewer assets
 //
 // Reads blocks strictly through the Worker's readPublicBlock pipeline (5-block root+children
 // closure matching verifyOntologySnapshot), enforces READ_DENY_CIDS 451 / 503 fail-closed
@@ -55,6 +60,8 @@ import {
 import { DENY_INVALID_ERROR } from './read-deny.mts';
 import { FOUNDRY_ONTOLOGIES_PATH, handleFoundryOntology } from './foundry-ontology.mts';
 import { WORKBENCH_CSS, WORKBENCH_HTML, WORKBENCH_JS } from '../../web/generated/workbench-assets.generated.mts';
+import { POSITION_MAP_CATALOG, getPositionMapDetail, positionMapCatalogEntry } from '../../ontology/position-map/position-map.mts';
+import { POSITION_MAP_HTML, POSITION_MAP_JS, POSITION_MAP_CSS, renderPositionMapSvgFallback } from '../../web/generated/position-map-assets.generated.mts';
 import {
   applyReadOnlyCorsHeaders,
   handleReadOnlyCorsPreflight,
@@ -62,6 +69,7 @@ import {
 } from '../../src/osdk/cors.mts';
 
 export const ONTOLOGY_PREFIX = '/ontology/v1/';
+export const POSITION_MAP_PATH = '/ontology/position-map';
 export const MAX_OP_BODY_BYTES = 256 * 1024;
 export const SNAPSHOT_CACHE_HEADER = 'yataverse-snapshot-cache';
 export const SNAPSHOT_CACHE_MAX_ENTRIES = 8;
@@ -170,6 +178,8 @@ const VIEWER_SCRIPT_SHA256 = crypto.createHash('sha256').update(VIEWER_CLIENT_SC
 const BASE_CSP = "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; style-src 'unsafe-inline'; img-src 'self' data:;";
 export const HOME_CSP = `${BASE_CSP} script-src 'none';`;
 export const VIEWER_CSP = `${BASE_CSP} script-src 'sha256-${VIEWER_SCRIPT_SHA256}'; connect-src 'self';`;
+export const POSITION_MAP_CSP =
+  "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://yataverse.com;";
 export const WORKBENCH_CSP =
   "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://yataverse.com;";
 export const SVG_CSP = "default-src 'none'; base-uri 'none'; frame-ancestors 'none';";
@@ -194,6 +204,8 @@ export function isOntologyRoute(pathname) {
     || pathname === '/ontology'
     || pathname === '/ontology/'
     || pathname === '/ontology/viewer'
+    || pathname === POSITION_MAP_PATH
+    || pathname.startsWith(POSITION_MAP_PATH + '/')
     || pathname === '/ontology/workbench'
     || pathname === '/ontology/workbench/'
     || pathname === '/ontology/workbench/app.js'
@@ -562,6 +574,9 @@ function ontologyReadOnlyCorsMethods(pathname) {
   if (
     pathname === '/ontology/graph'
     || pathname === '/ontology/v1/schema'
+    || pathname === '/ontology/v1/position-maps'
+    || pathname === '/ontology/v1/position-map'
+    || /^\/ontology\/v1\/position-maps\/.+$/.test(pathname)
     || /^\/ontology\/v1\/inspect\/[A-Za-z0-9]+$/.test(pathname)
   ) {
     return 'GET, HEAD';
@@ -805,6 +820,32 @@ async function handleOntologyInner(request, url, storeCtx) {
     return handleDirectQuery(request, 'ontology.query_sparql', storeCtx);
   }
 
+  // 4b. GET /ontology/position-map viewer (+ app.js / app.css) and /ontology/v1/position-maps API (AWAI-4234)
+  if (pathname === POSITION_MAP_PATH || pathname === POSITION_MAP_PATH + '/') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    return new Response(head ? null : POSITION_MAP_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': POSITION_MAP_CSP, 'cache-control': 'public, max-age=300' } });
+  }
+  if (pathname.startsWith(POSITION_MAP_PATH + '/')) {
+    const rest = pathname.slice(POSITION_MAP_PATH.length + 1);
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    if (rest === 'app.js') return new Response(head ? null : POSITION_MAP_JS, { status: 200, headers: { 'content-type': 'application/javascript; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
+    if (rest === 'app.css') return new Response(head ? null : POSITION_MAP_CSS, { status: 200, headers: { 'content-type': 'text/css; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
+    let rid = rest;
+    try { rid = decodeURIComponent(rest); } catch { return failRes(400, 'invalid-rid', 'malformed RID encoding'); }
+    const detail = getPositionMapDetail(rid, { axisSetRef: url.searchParams.get('axisSetRid') ?? url.searchParams.get('axisSetId') ?? undefined, basis: url.searchParams.get('basis') ?? undefined });
+    if (detail.status === 400) return failRes(400, detail.error, detail.detail);
+    if (detail.status === 404) return failRes(404, detail.error, detail.detail);
+    const accept = (request.headers.get('accept') ?? '').toLowerCase();
+    if (url.searchParams.get('format') === 'svg' || (!url.searchParams.get('format') && accept.includes('image/svg+xml'))) {
+      const svg = renderPositionMapSvgFallback(detail.body);
+      return new Response(head ? null : svg, { status: 200, headers: { 'content-type': 'image/svg+xml; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': SVG_CSP, 'cache-control': 'public, max-age=300' } });
+    }
+    if (url.searchParams.get('format') === 'json' || accept.includes('application/json')) {
+      return jsonRes(200, detail.body, { 'cache-control': 'public, max-age=300' });
+    }
+    return new Response(head ? null : POSITION_MAP_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': POSITION_MAP_CSP, 'cache-control': 'public, max-age=300' } });
+  }
+
   // 5. Versioned /ontology/v1/* Semantic UI operation routes
   if (!pathname.startsWith(ONTOLOGY_PREFIX)) return failRes(404, 'not-found');
   const path = pathname.slice(ONTOLOGY_PREFIX.length);
@@ -818,6 +859,33 @@ async function handleOntologyInner(request, url, storeCtx) {
       status: 200,
       headers: { ...JSON_HEADERS, 'cache-control': 'public, max-age=300' },
     });
+  }
+
+  if (path === 'position-maps') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    const body = JSON.stringify({ ok: true, schema: 'yataverse.ontology.position-map-catalog/v1', maps: POSITION_MAP_CATALOG.map(positionMapCatalogEntry), proposalOnly: true, grantsAuthority: false });
+    return new Response(head ? null : body, { status: 200, headers: { ...JSON_HEADERS, 'cache-control': 'public, max-age=300' } });
+  }
+
+  if (path === 'position-map') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    const rid = url.searchParams.get('rid') ?? url.searchParams.get('mapId');
+    if (!rid) return failRes(400, 'invalid-rid', 'rid query parameter is required');
+    const detail = getPositionMapDetail(rid, { axisSetRef: url.searchParams.get('axisSetRid') ?? url.searchParams.get('axisSetId') ?? undefined, basis: url.searchParams.get('basis') ?? undefined });
+    if (detail.status === 400) return failRes(400, detail.error, detail.detail);
+    if (detail.status === 404) return failRes(404, detail.error, detail.detail);
+    return new Response(head ? null : JSON.stringify(detail.body), { status: 200, headers: { ...JSON_HEADERS, 'cache-control': 'public, max-age=300' } });
+  }
+
+  const positionMapMatch = /^position-maps\/(.+)$/.exec(path);
+  if (positionMapMatch) {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    let rid = positionMapMatch[1];
+    try { rid = decodeURIComponent(positionMapMatch[1]); } catch { return failRes(400, 'invalid-rid', 'malformed RID encoding'); }
+    const detail = getPositionMapDetail(rid, { axisSetRef: url.searchParams.get('axisSetRid') ?? url.searchParams.get('axisSetId') ?? undefined, basis: url.searchParams.get('basis') ?? undefined });
+    if (detail.status === 400) return failRes(400, detail.error, detail.detail);
+    if (detail.status === 404) return failRes(404, detail.error, detail.detail);
+    return new Response(head ? null : JSON.stringify(detail.body), { status: 200, headers: { ...JSON_HEADERS, 'cache-control': 'public, max-age=300' } });
   }
 
   const inspectMatch = /^inspect\/([A-Za-z0-9]+)$/.exec(path);
