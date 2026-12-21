@@ -62,6 +62,8 @@ import { FOUNDRY_ONTOLOGIES_PATH, handleFoundryOntology } from './foundry-ontolo
 import { WORKBENCH_CSS, WORKBENCH_HTML, WORKBENCH_JS } from '../../web/generated/workbench-assets.generated.mts';
 import { POSITION_MAP_CATALOG, getPositionMapDetail, positionMapCatalogEntry } from '../../ontology/position-map/position-map.mts';
 import { POSITION_MAP_HTML, POSITION_MAP_JS, POSITION_MAP_CSS, renderPositionMapSvgFallback } from '../../web/generated/position-map-assets.generated.mts';
+import { buildAtgLayout, isAtgLayoutMode, ATG_LAYOUT_DECLARATION } from '../../ontology/atg-layout/atg-layout.mts';
+import { VIEWER_HTML, VIEWER_JS, VIEWER_CSS } from '../../web/generated/viewer-assets.generated.mts';
 import {
   applyReadOnlyCorsHeaders,
   handleReadOnlyCorsPreflight,
@@ -70,6 +72,8 @@ import {
 
 export const ONTOLOGY_PREFIX = '/ontology/v1/';
 export const POSITION_MAP_PATH = '/ontology/position-map';
+export const VIEWER_PATH = '/ontology/viewer';
+export const TENSOR_LAYOUT_PATH = '/ontology/v1/tensor-layout';
 export const MAX_OP_BODY_BYTES = 256 * 1024;
 export const SNAPSHOT_CACHE_HEADER = 'yataverse-snapshot-cache';
 export const SNAPSHOT_CACHE_MAX_ENTRIES = 8;
@@ -178,6 +182,8 @@ const VIEWER_SCRIPT_SHA256 = crypto.createHash('sha256').update(VIEWER_CLIENT_SC
 const BASE_CSP = "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; style-src 'unsafe-inline'; img-src 'self' data:;";
 export const HOME_CSP = `${BASE_CSP} script-src 'none';`;
 export const VIEWER_CSP = `${BASE_CSP} script-src 'sha256-${VIEWER_SCRIPT_SHA256}'; connect-src 'self';`;
+export const VIEWER_APP_CSP =
+  "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://yataverse.com;";
 export const POSITION_MAP_CSP =
   "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://yataverse.com;";
 export const WORKBENCH_CSP =
@@ -204,6 +210,8 @@ export function isOntologyRoute(pathname) {
     || pathname === '/ontology'
     || pathname === '/ontology/'
     || pathname === '/ontology/viewer'
+    || pathname === '/ontology/viewer/app.js'
+    || pathname === '/ontology/viewer/app.css'
     || pathname === POSITION_MAP_PATH
     || pathname.startsWith(POSITION_MAP_PATH + '/')
     || pathname === '/ontology/workbench'
@@ -574,6 +582,7 @@ function ontologyReadOnlyCorsMethods(pathname) {
   if (
     pathname === '/ontology/graph'
     || pathname === '/ontology/v1/schema'
+    || pathname === '/ontology/v1/tensor-layout'
     || pathname === '/ontology/v1/position-maps'
     || pathname === '/ontology/v1/position-map'
     || /^\/ontology\/v1\/position-maps\/.+$/.test(pathname)
@@ -683,7 +692,8 @@ async function handleOntologyInner(request, url, storeCtx) {
     } catch (e) { return errorToResponse(e); }
   }
 
-  // 2. GET /ontology | /ontology/ | /ontology/viewer
+  // 2. GET /ontology | /ontology/ | /ontology/viewer (AWAI-4615 ATG observatory;
+  // classic Semantic HTML stays at ?format=html, SVG at ?format=svg, JSON via Accept.)
   if (pathname === '/ontology' || pathname === '/ontology/' || pathname === '/ontology/viewer') {
     if (request.method !== 'GET' && !head) {
       return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
@@ -694,19 +704,35 @@ async function handleOntologyInner(request, url, storeCtx) {
       : undefined;
     const format = url.searchParams.get('format')
       ?? ((request.headers.get('accept') ?? '').includes('application/json') ? 'json' : 'html');
-    if (!['html', 'svg', 'json'].includes(format)) {
+    if (!['html', 'svg', 'json', 'app'].includes(format)) {
       return failRes(400, 'invalid-view-format', 'expected html, svg, or json');
+    }
+    // Browser HTML requests (Accept: text/html) get the ATG React/deck.gl app.
+    // Requests without an HTML Accept (tests, curl, API clients) keep the
+    // classic Semantic HTML viewer, preserving its CSP/screen-state contracts.
+    // Explicit ?format=html|svg|json always selects the classic viewer.
+    const acceptHeader = (request.headers.get('accept') ?? '').toLowerCase();
+    if (!url.searchParams.get('format') && acceptHeader.includes('text/html')) {
+      return new Response(head ? null : VIEWER_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': VIEWER_APP_CSP, 'cache-control': 'public, max-age=300' } });
     }
     try {
       const { snapshot, isSeededDefault, immutable } = await resolveSnapshotByQuery(cidParam, storeCtx);
       const rendered = renderOntologyViewer(snapshot, {
-        format,
+        format: format === 'app' ? 'html' : format,
         apiBase: '/ontology/v1',
         isSeededDefault,
         ...(activeLayersParam !== undefined ? { activeLayers: activeLayersParam } : {}),
       });
-      return viewerResponse(rendered, format, snapshot, head, immutable);
+      return viewerResponse(rendered, format === 'app' ? 'html' : format, snapshot, head, immutable);
     } catch (e) { return errorToResponse(e); }
+  }
+  if (pathname === '/ontology/viewer/app.js') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    return new Response(head ? null : VIEWER_JS, { status: 200, headers: { 'content-type': 'application/javascript; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
+  }
+  if (pathname === '/ontology/viewer/app.css') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    return new Response(head ? null : VIEWER_CSS, { status: 200, headers: { 'content-type': 'text/css; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
   }
 
   // 2b. GET /ontology/workbench (+ app.js / app.css static assets)
@@ -859,6 +885,38 @@ async function handleOntologyInner(request, url, storeCtx) {
       status: 200,
       headers: { ...JSON_HEADERS, 'cache-control': 'public, max-age=300' },
     });
+  }
+
+  // AWAI-4615: GET /ontology/v1/tensor-layout (ATG-inspired deterministic layout)
+  if (path === 'tensor-layout') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    const modeParam = url.searchParams.get('mode') ?? 'hilbert-3d';
+    if (!isAtgLayoutMode(modeParam)) return failRes(400, 'invalid-mode', 'mode must be hilbert-3d, mean-width-relaxed, adelic-shells, or layered-tensor');
+    const maxNodesRaw = url.searchParams.get('maxNodes');
+    const maxNodes = maxNodesRaw ? Number(maxNodesRaw) : 64;
+    if (!Number.isInteger(maxNodes) || maxNodes < 1 || maxNodes > 500) return failRes(400, 'invalid-max-nodes', 'maxNodes must be an integer between 1 and 500');
+    const positionMapRid = url.searchParams.get('positionMapRid');
+    const basisCidParam = url.searchParams.get('basisCid') ?? url.searchParams.get('cid');
+    if (positionMapRid) {
+      let rid = positionMapRid;
+      try { rid = decodeURIComponent(positionMapRid); } catch { return failRes(400, 'invalid-rid', 'malformed RID encoding'); }
+      const detail = getPositionMapDetail(rid, { axisSetRef: url.searchParams.get('axisSetRid') ?? url.searchParams.get('axisSetId') ?? undefined, basis: basisCidParam ?? undefined });
+      if (detail.status === 400) return failRes(400, detail.error, detail.detail);
+      if (detail.status === 404) return failRes(404, detail.error, detail.detail);
+      const fullMap = POSITION_MAP_CATALOG.find((m) => m.rid === rid || m.mapId === rid);
+      if (!fullMap) return failRes(404, 'position-map-not-found', 'unknown position map');
+      try {
+        const layout = buildAtgLayout({ positionMap: fullMap, axisSetRef: url.searchParams.get('axisSetRid') ?? url.searchParams.get('axisSetId') ?? undefined, mode: modeParam });
+        return new Response(head ? null : JSON.stringify({ ok: true, operation: 'ontology.tensor_layout', declaration: ATG_LAYOUT_DECLARATION, result: layout }), { status: 200, headers: { ...JSON_HEADERS, 'cache-control': 'public, max-age=300' } });
+      } catch (e) { return failRes(400, 'invalid-tensor-layout', e instanceof Error ? e.message : String(e)); }
+    }
+    try {
+      const { snapshot, immutable } = await resolveSnapshotByQuery(basisCidParam, storeCtx);
+      const graph = buildOntologyGraph(snapshot, { maxNodes });
+      const layout = buildAtgLayout({ graph, mode: modeParam });
+      const cacheControl = immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=300';
+      return new Response(head ? null : JSON.stringify({ ok: true, operation: 'ontology.tensor_layout', basisCid: snapshot.basisCid, declaration: ATG_LAYOUT_DECLARATION, result: layout }), { status: 200, headers: { ...JSON_HEADERS, 'cache-control': cacheControl, etag: '"' + snapshot.basisCid + '.' + modeParam + '"' } });
+    } catch (e) { return errorToResponse(e); }
   }
 
   if (path === 'position-maps') {

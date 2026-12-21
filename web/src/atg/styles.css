@@ -1,0 +1,73 @@
+/* AWAI-4615 dark ATG observatory theme (shared by viewer + position-map). */
+.atg-observatory {
+  position: relative;
+  background: radial-gradient(ellipse at 50% 32%, #0b1430 0%, #040712 68%);
+  color: #e2e8f0;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  border-radius: 12px;
+  overflow: hidden;
+  min-height: 560px;
+}
+.atg-glass {
+  background: rgba(10, 16, 34, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-radius: 10px;
+}
+.atg-topbar {
+  display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;
+  margin: 0.75rem; padding: 0.55rem 0.9rem; position: relative; z-index: 3;
+}
+.atg-telemetry {
+  display: flex; gap: 1rem; flex-wrap: wrap; align-items: center;
+  margin: 0 0.75rem 0.5rem; padding: 0.45rem 0.9rem; font-size: 0.82rem; position: relative; z-index: 3;
+}
+.atg-canvas { position: relative; z-index: 1; min-height: 560px; }
+.atg-canvas svg { display: block; width: 100%; height: auto; }
+.atg-dock {
+  display: flex; gap: 1rem; flex-wrap: wrap; align-items: center;
+  margin: 0.5rem 0.75rem 0.75rem; padding: 0.55rem 0.9rem; position: relative; z-index: 3;
+}
+.atg-dock-group { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
+.atg-pill {
+  appearance: none; border: 1px solid rgba(148, 163, 184, 0.25); background: rgba(15, 23, 42, 0.7);
+  color: #cbd5e1; border-radius: 999px; padding: 0.3rem 0.7rem; font-size: 0.8rem; cursor: pointer;
+}
+.atg-pill:hover { border-color: rgba(56, 189, 248, 0.6); color: #e0f2fe; }
+.atg-pill-active { background: rgba(56, 189, 248, 0.22); border-color: #38bdf8; color: #e0f2fe; }
+.atg-badge {
+  font-size: 0.72rem; color: #a5f3fc; border: 1px solid rgba(56, 189, 248, 0.4);
+  border-radius: 999px; padding: 0.18rem 0.6rem; background: rgba(8, 47, 73, 0.55);
+}
+.atg-hud-muted { color: #94a3b8; font-size: 0.82rem; }
+.atg-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; }
+.atg-spacer { flex: 1; }
+.atg-drawer {
+  position: absolute; top: 7.5rem; right: 0.75rem; width: min(340px, 92vw); max-height: 30rem; overflow-y: auto;
+  background: rgba(10, 16, 34, 0.82); border: 1px solid rgba(148, 163, 184, 0.16);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border-radius: 10px; padding: 0.9rem 1rem; z-index: 4; font-size: 0.88rem;
+}
+.atg-drawer h2 { margin: 0.2rem 0 0.5rem; font-size: 1.05rem; color: #e0f2fe; }
+.atg-drawer h3 { margin: 0.9rem 0 0.4rem; font-size: 0.92rem; color: #a5f3fc; }
+.atg-drawer dl { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.8rem; margin: 0.5rem 0; }
+.atg-drawer dt { color: #94a3b8; font-size: 0.78rem; }
+.atg-drawer dd { margin: 0; overflow-wrap: anywhere; }
+.atg-drawer a { color: #7dd3fc; }
+.atg-factor-list { margin: 0.3rem 0; padding-left: 1.1rem; }
+.atg-factor-list li { margin-bottom: 0.55rem; }
+.atg-dot { display: inline-block; width: 0.65rem; height: 0.65rem; border-radius: 50%; margin-right: 0.4rem; vertical-align: middle; }
+.atg-observatory select, .atg-observatory input[type='text'] {
+  background: rgba(15, 23, 42, 0.85); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 6px; padding: 0.3rem 0.5rem; font-size: 0.82rem;
+}
+.atg-observatory label { font-size: 0.82rem; color: #cbd5e1; }
+.atg-page { background: #040712; color: #e2e8f0; min-height: 100vh; font-family: system-ui, sans-serif; }
+.atg-page-main { max-width: 1240px; margin: 0 auto; padding: 1rem 1.25rem 2.5rem; }
+.atg-page-main h1 { color: #e0f2fe; }
+.atg-page-main nav a { color: #7dd3fc; }
+.atg-page-main section { background: rgba(10, 16, 34, 0.72); border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 10px; padding: 1rem; margin: 1rem 0; }
+.atg-page-main table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.atg-page-main th, .atg-page-main td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid rgba(148, 163, 184, 0.14); vertical-align: top; }
+.atg-page-main code { overflow-wrap: anywhere; color: #a5f3fc; }
