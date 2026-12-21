@@ -64,3 +64,82 @@ with the `ghcr-cred` imagePullSecret copied into the
 - Delete the PVC only after the manifest CID is recorded; the
   reclaim policy is Retain.
 
+
+## Convert stage: Mac query / VKE process / B2 store
+
+Topology for querying already-sealed torrent data:
+
+- **Mac** issues queries. It holds the recipient private key, the snapshot
+  page key, and the runner private key. Raw keys never leave the Mac
+  keychain / 0600 config files (ADR-0093).
+- **VKE** runs the convert Job (`ops/vke/convert-job.yaml`). It receives
+  only the wrapped snapshot page key envelope (`snapshot-keys.mts`), B2
+  credentials from `leak-ingest-secrets`, and — only when the owner
+  provisions the bounded `leak-runner-keys` Secret — the runner private
+  key for that job window. Without the Secret the job fails closed.
+- **B2** stores ciphertext only: wrapped transport blocks under
+  `ipld/<cid>`, and private snapshot packs under
+  `snapshot-v2-private-packs/<packCid>` (matching the Worker b2() layout).
+
+Query path on the Mac (`src/b2-decrypt-adapter.mts`):
+
+```
+Ayatori materializer / Ontology SQL
+  -> openB2PrivateSnapshot()
+    -> HEAD pack, then Range GETs only for touched pages
+    -> per-page AES-256-GCM decrypt + verifyBlock(plaintextCid)
+  -> reader.pointLookup / executeSql / blockStore.get
+```
+
+Only touched pages decrypt. Ordered range queries against the keyless
+server view fail closed with
+`:kotobase.storage/opaque-unordered-range-refused`.
+
+Key provisioning for a convert run:
+
+```sh
+# On the Mac: generate keys and wrap the page key for the runner.
+node --input-type=module -e "
+  import { loadOrCreateSnapshotPageKey, loadOrCreateRunnerKeypair, wrapSnapshotKeyForRunner } from './src/snapshot-keys.mts';
+  import fs from 'node:fs';
+  const pageKey = loadOrCreateSnapshotPageKey();
+  const runner = loadOrCreateRunnerKeypair();
+  const env = wrapSnapshotKeyForRunner(pageKey, runner.publicKeyBytes32);
+  fs.writeFileSync('.agent-output/wrapped-page-key.json', JSON.stringify(env, null, 2), { mode: 0o600 });
+  fs.writeFileSync('.agent-output/snapshot-runner-private.hex', Buffer.from(runner.privateKeyBytes32).toString('hex') + '\n', { mode: 0o600 });
+  console.log('wrapped', env.pageKeyFingerprint);
+"
+
+# Create the bounded Secret and apply the convert Job.
+kubectl -n yataverse-leak create secret generic leak-runner-keys \
+  --from-file=snapshot-runner-private.hex=.agent-output/snapshot-runner-private.hex \
+  --from-file=wrapped-page-key.json=.agent-output/wrapped-page-key.json
+kubectl apply -f ops/vke/convert-job.yaml  # set TORRENT_MANIFEST_CID first
+kubectl -n yataverse-leak logs -f job/leak-convert-001
+```
+
+After the job completes, delete the bounded Secret:
+
+```sh
+kubectl -n yataverse-leak delete secret leak-runner-keys
+```
+
+Mac-side query example:
+
+```ts
+import { loadSnapshotPageKey } from './src/snapshot-keys.mts';
+import { openB2PrivateSnapshot } from './src/b2-decrypt-adapter.mts';
+
+const handle = await openB2PrivateSnapshot(
+  { packCid: '<snapshotPackCid>' },
+  { pageKeyBytes32: loadSnapshotPageKey() },
+);
+const row = await handle.reader.pointLookup(3n);
+const sql = await handle.executeSql(
+  'SELECT eid, name FROM expanded_member ORDER BY eid LIMIT 10');
+console.log(handle.stats());
+```
+
+Tests: `test/snapshot-b2-adapter.test.mts` covers key custody, wrap/unwrap,
+B2 Range lazy decrypt, SQL execution, wrong-key rejection, and wrapped
+transport chunk fetch against an in-memory fake B2.
