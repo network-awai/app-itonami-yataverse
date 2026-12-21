@@ -318,6 +318,7 @@ export function AtgInspector(props: { site: AtgSite | null; factor: AtgFactor | 
         <a href={props.viewerHref}>Open in viewer</a> · <a href="/ontology/workbench">Workbench</a> · <a href="/ontology/graph">Graph JSON</a>
         {layout.basisCid ? <> · <a href={'/ontology/graph?cid=' + encodeURIComponent(layout.basisCid)}>Graph for CID</a></> : null}
         {site?.rid ? <> · <a href={'/ontology/viewer?rid=' + encodeURIComponent(site.rid)}>Viewer (rid)</a></> : null}
+        {site?.meta?.wiki_href ? <> · <a href={String(site.meta.wiki_href)}>Open in Object Wiki →</a></> : null}
       </nav>
     </aside>
   );
@@ -360,8 +361,7 @@ export function AtgObservatory(props: {
           {props.extraControls}
         </div>
         {props.topExtra ? <div className="atg-toprow">{props.topExtra}</div> : null}
-      </div>
-      <div className="atg-telemetry atg-glass" data-testid="atg-telemetry" style={{ top: props.topExtra ? 'calc(0.6rem + 3.4rem + 0.5rem)' : undefined }}>
+              <div className="atg-telemetry atg-glass" data-testid="atg-telemetry">
         <span>sites <b>{layout.stats.siteCount}</b></span>
         <span>factors <b>{layout.stats.factorCount}</b></span>
         <span>total mean-width <b className="atg-mono">{layout.stats.totalMeanWidth.toFixed(2)}</b></span>
@@ -369,6 +369,8 @@ export function AtgObservatory(props: {
         {layout.relaxation ? <span>relaxed <b className="atg-mono">{layout.relaxation.relaxedTotalMeanWidth.toFixed(2)}</b> ({layout.relaxation.iterationCount} iters)</span> : null}
         <span title={layout.lossDeclaration}>loss: {layout.method}</span>
       </div>
+      </div>
+
       <div className="atg-canvas" data-testid="atg-canvas">
         {useSvg ? (
           <AtgSvgFallback layout={layout} />

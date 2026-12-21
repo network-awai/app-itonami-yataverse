@@ -953,7 +953,7 @@ function MetadataPolicyPanel({
 
 export function YataverseWorkbenchApp(props: YataverseWorkbenchAppProps) {
   const runtimeMode: YataverseRuntimeMode = props.runtimeMode ?? 'remote-yataverse';
-  const [themeMode, setThemeMode] = useState<'light' | 'dark'>('light');
+  const [themeMode, setThemeMode] = useState<'light' | 'dark'>('dark');
   const [activeTab, setActiveTab] = useState<WorkbenchTab>(props.initialTab ?? 'daicho');
   const [selectedDanmenId, setSelectedDanmenId] = useState<string | undefined>(undefined);
   const [tokenInput, setTokenInput] = useState<string>(props.initialToken ?? '');
