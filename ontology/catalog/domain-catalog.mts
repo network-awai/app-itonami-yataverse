@@ -438,6 +438,37 @@ export const DOMAIN_CATALOG: readonly DomainCatalogEntry[] = Object.freeze([
     basisCid: 'bafyreidlv3eiefpy4vy3hvwbs3evdjy76vaixhvqanpadbm6awdx4k3xgq',
     defaultSqlPreset: "SELECT iataCode, displayName FROM Airport ORDER BY iataCode LIMIT 20",
   },
+  {
+    domainId: 'wikipedia-hyakka',
+    rid: 'ri.ontology.yataverse.domain.wikipedia-hyakka',
+    displayName: 'Wikipedia / Wikidata Hyakka (hyakka-chishiki)',
+    displayNameJa: 'Wikipedia / Wikidata 百科',
+    description: 'Wikipedia articles (CC BY-SA 4.0, structured facts/QIDs/langlinks metadata-only by default) linked to Wikidata entities (CC0-1.0) with P31/P17 and identifier claims (P1278 LEI, P494 ICD-10, P267 ATC, P1566 GeoNames, P239 ICAO, P498 ISO-4217, MIC/CIK/IMO). Registered from the AWAI-4659 live coverage audit (AWAI-4671); body text mirroring requires the commercial-ok-body B2 gate. Track 3 (AWAI-4661) 4-5 hop crosswalks join Wikidata items to the corporate, medical and geospatial domains; finance identifier claims (CIK/MIC) join through the corporate domain in this catalog.',
+    sourceRepo: 'cloud-itonami/itonami',
+    sourceRef: 'docs/evidence/hyakka-chishiki-coverage-20261221/baseline-coverage.json',
+    observedAt: '2026-12-21T14:14:05.597Z',
+    entityCount: 3448,
+    shardCount: null,
+    bytesStored: null,
+    license: 'Wikidata CC0-1.0; Wikipedia CC BY-SA 4.0 (metadata-only default, fullTextBytesHeld=0)',
+    commercialOk: true,
+    objectTypes: [
+      ot('wikipedia-hyakka', 'WikipediaArticle', 'qid', 'title', 'A Wikipedia article stub bound to its Wikidata item (site, pageid, QID, title, langlink/category/link counts; no body text held).'),
+      ot('wikipedia-hyakka', 'WikidataEntity', 'qid', 'label', 'A Wikidata item (CC0) with P31/P17 and identifier claims used for cross-domain joins.'),
+      ot('wikipedia-hyakka', 'HyakkaClaim', 'claimId', 'qid', 'A structured Wikipedia/Wikidata fact claim (identifier or statement) in the verified hyakka-chishiki slice; fullTextBytesHeld=0.'),
+    ],
+    linkTypes: [
+      lt('article-same-as-wikidata', 'wikipedia-hyakka', 'WikipediaArticle', 'wikipedia-hyakka', 'WikidataEntity', 'same-as', 'observed'),
+      lt('wikidata-entity-matches-corporate', 'wikipedia-hyakka', 'WikidataEntity', 'corporate', 'CorporateEntity', 'matches-entity', 'schema-bridge'),
+      lt('wikidata-entity-matches-medical', 'wikipedia-hyakka', 'WikidataEntity', 'medical', 'MedicalConcept', 'matches-entity', 'schema-bridge'),
+      lt('wikidata-entity-matches-geospatial', 'wikipedia-hyakka', 'WikidataEntity', 'geospatial', 'GeoFeature', 'matches-entity', 'schema-bridge'),
+    ],
+    storagePlane: 'b2-public-sharded',
+    queryability: 'metadata-only',
+    queryabilityReason: 'AWAI-4659 baseline: fullTextBytesHeld=0; the verified B2/Yataverse pack (basisCid below, 54 entities, SQL COUNT verified 2026-12-21) makes the slice queryable via Ontology SQL on the pack CID, while this Worker exposes only catalog and schema navigation for wikipedia-hyakka until a live row route for the 3448-entity slice exists, so the catalog stays metadata-only fail-closed.',
+    basisCid: 'bafkreihpuqsvi5gnj76tlgdo5hlo5dntujdufg3mdtqhdcnikbphtyk6yi',
+    defaultSqlPreset: "SELECT COUNT(*) AS n FROM entities",
+  },
 ] as const);
 
 export const CROSS_DOMAIN_BRIDGES: readonly CrossDomainBridge[] = Object.freeze([
@@ -449,6 +480,9 @@ export const CROSS_DOMAIN_BRIDGES: readonly CrossDomainBridge[] = Object.freeze(
   { apiName: 'index-key-matches-corporate', fromDomain: 'partitioned-index', fromType: 'IndexKey', toDomain: 'corporate', toType: 'CorporateEntity', relationKind: 'matches-entity', evidenceStatus: 'schema-bridge', sourceRef: 'docs/evidence/inverted-index-partitioned-bench-20261221/README.md' },
   { apiName: 'msc-classifies-subject', fromDomain: 'mathematics', fromType: 'Msc2020Code', toDomain: 'position-map', toType: 'PositioningSubject', relationKind: 'classifies', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/catalog/domain-catalog.mts' },
   { apiName: 'tender-won-by-entity', fromDomain: 'government', fromType: 'Tender', toDomain: 'corporate', toType: 'CorporateEntity', relationKind: 'won-by', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/catalog/domain-catalog.mts' },
+  { apiName: 'wikidata-entity-matches-corporate', fromDomain: 'wikipedia-hyakka', fromType: 'WikidataEntity', toDomain: 'corporate', toType: 'CorporateEntity', relationKind: 'matches-entity', evidenceStatus: 'schema-bridge', sourceRef: 'docs/evidence/hyakka-chishiki-coverage-20261221/baseline-coverage.json' },
+  { apiName: 'wikidata-entity-matches-medical', fromDomain: 'wikipedia-hyakka', fromType: 'WikidataEntity', toDomain: 'medical', toType: 'MedicalConcept', relationKind: 'matches-entity', evidenceStatus: 'schema-bridge', sourceRef: 'docs/evidence/hyakka-chishiki-coverage-20261221/baseline-coverage.json' },
+  { apiName: 'wikidata-entity-matches-geospatial', fromDomain: 'wikipedia-hyakka', fromType: 'WikidataEntity', toDomain: 'geospatial', toType: 'GeoFeature', relationKind: 'matches-entity', evidenceStatus: 'schema-bridge', sourceRef: 'docs/evidence/hyakka-chishiki-coverage-20261221/baseline-coverage.json' },
 ] as const);
 
 const DOMAIN_SLUG_RE = /^[a-z][a-z0-9-]{0,63}$/;
