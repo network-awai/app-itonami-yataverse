@@ -1,0 +1,195 @@
+{
+  "schema": "awai.arbitrage.phase-b-closure-dossier.v1",
+  "observedAt": "2026-12-21T00:00:00Z",
+  "scope": "codex:AWAI-4565",
+  "task": { "linear": "AWAI-4565", "parent": "AWAI-4556", "botItem": 1455 },
+  "purpose": "Agent-first preparation only. This dossier closes no gate, activates nothing, and grants no execution permission. It inventories prerequisites, scores Q1-Q9 as DesignDecision candidates under canonical weights, proposes PROPOSAL_ONLY draft values, and isolates the minimal owner-only decisions.",
+  "sources": [
+    { "ref": "docs/evidence/20261220-adr0057-phase-b-readiness.json", "note": "Historical dated readback. Immutable. observedAt 2026-12-20T00:00:00Z, executionEnabled=false, execution=none, requiresOwner=true, killSwitch=engaged, ActivationRequest count 0, satisfied 0 / missing 10 / unknown 0 / failed 0." },
+    { "ref": "docs/arbitrage-trade-phase-b-readiness.md", "note": "ADR 0033 G0-G5 mapped to ADR 0057 D1-D9 in the landed ontology." },
+    { "ref": "network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md", "status": "Accepted", "acceptedOn": "2026-12-20", "acceptanceGrantsExecutionPermission": false },
+    { "ref": "network-awai/network-awai-apex:docs/adr/0021-bot-funding-key-on-the-awai-chain.md", "note": "ADR 0021 S3 hard prerequisite still missing. JUN-168 open." },
+    { "ref": "ontology/arbitrage-trade/ontology.mts", "sha256": "180d60ee01e31373995b4844a95838c5ec0ac1d3d509159df7737889491abba0" },
+    { "ref": "ontology/arbitrage-trade/policy.mts", "sha256": "1a88f4a2f35050ccbe6e3073100731f969cbccfe9ff9164fef0b8768037fdc34" },
+    { "ref": "src/arbitrage-trade-ontology.mts", "functions": ["evaluatePhaseBActivation", "listPhaseBGateStatus", "assertPhaseBGuardrails", "computeRecommendationScorecards"] },
+    { "ref": "test/arbitrage-trade-ontology.test.mts", "note": "Fixture ActivationRequest act-1 with synthetic digests sha256:s3 / sha256:adr / sha256:legal exists only in tests. Never production evidence." },
+    { "ref": "preceding PRs", "pullRequests": [461, 462, 466, 475] }
+  ],
+  "guardrailsVerified": {
+    "executionEnabled": false,
+    "execution": "none",
+    "complianceFrameworks": ["NoExecution", "EducationalOnly"],
+    "requiresOwner": true,
+    "killSwitch": "engaged",
+    "killSwitchDefault": "engaged",
+    "killSwitchReleaseRequiresOwner": true,
+    "activationRequestCount": 0,
+    "gateEvaluationProductionCount": 0,
+    "productionCapPolicyCount": 0,
+    "productionAllowlistEntryCount": 0,
+    "productionKillSwitchReleaseCount": 0,
+    "brokerBinding": 0,
+    "signingKeys": 0,
+    "wallets": 0,
+    "orderRoutes": 0,
+    "settlementRails": 0,
+    "realMoneyCalls": 0,
+    "actionMode": "VALIDATE_ONLY",
+    "newShScripts": 0,
+    "newMjsScripts": 0,
+    "port8788Touched": false
+  },
+  "baselineReadiness": {
+    "satisfied": 0,
+    "missing": 10,
+    "unknown": 0,
+    "failed": 0,
+    "evaluatePhaseBActivation": { "verdict": "unknown", "rows": 0, "reason": "No ActivationRequest row exists in the landed ontology." },
+    "listPhaseBGateStatus": { "verdict": "unknown", "rows": 0, "reason": "No ActivationRequest row exists, so there are no request-scoped GateEvaluation rows." },
+    "readyForOwner": false,
+    "productionEvidence": false
+  },
+  "classificationKey": {
+    "a_agent_completable": "Rule/evidence preparation an agent can complete inside this repo without owner, host, legal or money authority. Completion here means a draft or readback is prepared. It never satisfies an activation gate by itself.",
+    "b_physical_host": "Requires a physical or host action such as real S3 passage evidence on a host. Agents can prepare checklists and verification steps but cannot fabricate the receipt.",
+    "c_owner_legal_money": "Legal, contract, real-money or owner-only decision. Routed by classifyGate / routeGate discipline. Decision scores never grant authority, lift a hold, or change consent or safety conditions."
+  },
+  "prerequisites": [
+    { "id": "G0", "title": "Current state readback (settlements=0, simulation)", "adr0033": "G0", "adr0057": "D8", "status": "prepared-not-satisfied", "classification": "a_agent_completable", "evidenceRefs": ["docs/evidence/20261220-adr0057-phase-b-readiness.json", "docs/arbitrage-trade-phase-b-readiness.md"], "agentPrepDone": "Dated readback recorded 2026-12-20 and re-verified 2026-12-21 by test run. Refresh is agent-completable each cycle.", "ownerDecision": "none for the readback itself" },
+    { "id": "G1", "title": "Donation seller registration", "adr0033": "G1", "adr0057": "D3/D9", "status": "missing", "classification": "c_owner_legal_money", "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q1", "network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q6"], "agentPrep": "Registration checklist and candidate venue inventory can be drafted. Seller/mainnet registration itself is owner/legal.", "ownerDecision": "OD-3" },
+    { "id": "G2", "title": "Public ledger intake to use by CID", "adr0033": "G2", "adr0057": "D6", "status": "missing", "classification": "c_owner_legal_money", "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q5", "linear:JUN-168"], "agentPrep": "CID intake evidence shape exists (DonationIntake.receiptCid, checkRevenueLoop net-zero). Canonical ledger choice is JUN-168, owner-gated.", "ownerDecision": "OD-2 and OD-3" },
+    { "id": "G3", "title": "Paid signal read without execution", "adr0033": "G3", "adr0057": "D5/D9", "status": "missing", "classification": "c_owner_legal_money", "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q4"], "agentPrep": "Static guards execution=none and executionEnabled=false are verified by tests. Any public step needs Q4 legal review first.", "ownerDecision": "OD-2" },
+    { "id": "G4", "title": "Relief pool allocation (runningCost / reliefPool only)", "adr0033": "G4", "adr0057": "D8", "status": "missing", "classification": "c_owner_legal_money", "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q2", "network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q3"], "agentPrep": "ARBITRAGE_ALLOCATION_PURPOSES=[runningCost, reliefPool] and net-zero check exist. Ratio and recipient identification are owner/legal.", "ownerDecision": "OD-1 and OD-2" },
+    { "id": "G5", "title": "Running cost covered by own funds", "adr0033": "G5", "adr0057": "D8", "status": "missing", "classification": "c_owner_legal_money", "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q2"], "agentPrep": "Cost inventory template can be prepared. Committing own funds for running cost is a real-money owner decision.", "ownerDecision": "OD-1" },
+    { "id": "S3", "title": "ADR 0021 S3 passage / JUN-168 closure", "adr0033": "hard prerequisite", "adr0057": "D1/D9", "status": "missing", "classification": "b_physical_host with c_owner_legal_money acceptance", "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0021-bot-funding-key-on-the-awai-chain.md", "network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#D1", "linear:JUN-168"], "agentPrep": "Verification checklist only. No synthetic S3 receipt, financial genesis, funding source, capped grant, distributed reservation or live CID bridge is recorded anywhere in production evidence.", "ownerDecision": "OD-4. Owner accepts a real S3 receipt when host evidence exists. Agents cannot create it." },
+    { "id": "CAPS", "title": "CapPolicy per-trade / daily / total exposure", "adr0057": "D2/Q7", "status": "missing", "classification": "c_owner_legal_money", "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q7"], "agentPrep": "PROPOSAL_ONLY shape in proposalOnly.capPolicy. Production count remains 0.", "ownerDecision": "OD-1" },
+    { "id": "ALLOWLIST", "title": "Venue and asset AllowlistEntry", "adr0057": "D3/Q6", "status": "missing", "classification": "c_owner_legal_money", "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q6"], "agentPrep": "PROPOSAL_ONLY shape in proposalOnly.allowlistEntries. Production count remains 0.", "ownerDecision": "OD-3" },
+    { "id": "KILLSWITCH", "title": "KillSwitch released state", "adr0057": "D4/Q8", "status": "missing-engaged", "classification": "c_owner_legal_money", "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q8"], "agentPrep": "PROPOSAL_ONLY shape keeps state=engaged. Release requires owner. Production release count remains 0.", "ownerDecision": "OD-3" },
+    { "id": "AUDIT", "title": "Audit, public ledger and rollback", "adr0057": "D6/D7", "status": "missing", "classification": "c_owner_legal_money", "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q5", "network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q9"], "agentPrep": "Field inventory template can be prepared. Public/private scope and canonical ledger are owner/legal. No rollback execution exists in this repo.", "ownerDecision": "OD-2 and OD-3" },
+    { "id": "Q1", "title": "Donation floor", "status": "missing", "classification": "c_owner_legal_money", "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q1"], "note": "No owner-governed floor or currency/unit value is recorded. Null stays null." },
+    { "id": "Q2", "title": "Allocation ratio runningCost:reliefPool", "status": "missing", "classification": "c_owner_legal_money", "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q2"], "note": "No owner-governed ratio is recorded." },
+    { "id": "Q3", "title": "Relief recipient identification and consent", "status": "missing", "classification": "c_owner_legal_money", "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q3"], "note": "No identification method, consent record format or consent record exists. Legal required." },
+    { "id": "Q4", "title": "Jurisdiction, tax and fund-settlement analysis", "status": "missing", "classification": "c_owner_legal_money", "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q4"], "note": "No jurisdiction-by-jurisdiction analysis is recorded. No public or live step may begin." },
+    { "id": "Q5", "title": "Settlement ledger canonical source", "status": "missing", "classification": "c_owner_legal_money", "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q5", "linear:JUN-168"], "note": "JUN-168 has not selected a canonical settlement ledger." },
+    { "id": "Q6", "title": "Initial venue and asset allowlist", "status": "missing", "classification": "c_owner_legal_money", "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q6"], "note": "No production AllowlistEntry is recorded." },
+    { "id": "Q7", "title": "Initial cap values with currency and unit", "status": "missing", "classification": "c_owner_legal_money", "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q7"], "note": "No production CapPolicy values are recorded. Null or unknown is not zero-filled." },
+    { "id": "Q8", "title": "Halt/release operators and receipt format", "status": "missing", "classification": "c_owner_legal_money", "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q8"], "note": "No delegated operators, receipt format or release record is recorded. Kill switch remains engaged." },
+    { "id": "Q9", "title": "Public ledger scope", "status": "missing", "classification": "c_owner_legal_money", "evidenceRefs": ["network-awai/network-awai-apex:docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md#Q9"], "note": "No owner/Legal public/private field scope is recorded." }
+  ],
+  "designDecisionPolicy": {
+    "criteriaVersion": "design-default@2026-12-18.2",
+    "weightsVersion": "design-default@2026-12-18.2",
+    "weightsDigest": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859",
+    "source": "com-junkawasaki/west-manifest@ee15238aa35dd4f1450928a5a76c440ceb740e6f:docs/process-cycle/ontology/design-decision-policy.mts",
+    "sourceSha256": "3e486508e94eab9cc2e905b539ebd4736d68383e40e62a9e794c07eb8aaa9a7c",
+    "criteria": [
+      { "id": "verified-goal-throughput", "weight": 4 },
+      { "id": "reversibility", "weight": 3 },
+      { "id": "canonical-source-alignment", "weight": 3 },
+      { "id": "impact-containment", "weight": 2 },
+      { "id": "operational-simplicity", "weight": 1 },
+      { "id": "cost-performance", "weight": 3 }
+    ],
+    "note": "Canonical weights pinned in ontology/arbitrage-trade/policy.mts (ARBITRAGE_DESIGN_CRITERIA). No weights were invented or overridden here. Scores are 0-10 per criterion authored for this dossier from current evidence. Maximum total is 160. A score never grants authority. requiresOwner comes from classifyGate / routeGate classification (c), never from the score. Tie or missing score goes to the owner."
+  },
+  "designDecisions": [
+    { "id": "Q1", "question": "What donation floor, in which currency and unit, applies before any Phase B step?", "scope": "codex:AWAI-4565 Q1", "options": [
+      { "id": "defer-keep-missing", "scores": [0, 10, 10, 10, 10, 10], "total": 120 },
+      { "id": "prepare-proposal-only", "scores": [6, 10, 8, 10, 8, 8], "total": 130 },
+      { "id": "decide-now-without-evidence", "scores": [2, 4, 4, 5, 6, 5], "total": 63 }],
+      "highestOption": "prepare-proposal-only", "ownerDecisionRequired": true, "ownerReason": "unique-highest-is-preparation-only", "classification": "c_owner_legal_money", "evidence": "ADR 0057 Q1. No governed floor value exists. Preparation wins because drafting a floor template is reversible and contained. Choosing the actual floor value remains owner-only (OD-1)." },
+    { "id": "Q2", "question": "What runningCost:reliefPool allocation ratio applies?", "scope": "codex:AWAI-4565 Q2", "options": [
+      { "id": "defer-keep-missing", "scores": [0, 10, 10, 10, 10, 10], "total": 120 },
+      { "id": "prepare-proposal-only", "scores": [6, 10, 8, 10, 8, 8], "total": 130 },
+      { "id": "decide-ratio-now-without-cost-evidence", "scores": [2, 4, 4, 5, 6, 5], "total": 63 }],
+      "highestOption": "prepare-proposal-only", "ownerDecisionRequired": true, "ownerReason": "unique-highest-is-preparation-only", "classification": "c_owner_legal_money", "evidence": "ADR 0057 Q2. Allocation purposes exist in code. The ratio value is owner-only (OD-1)." },
+    { "id": "Q3", "question": "How are relief recipients identified and how is consent recorded?", "scope": "codex:AWAI-4565 Q3", "options": [
+      { "id": "defer-keep-missing", "scores": [0, 10, 10, 10, 10, 10], "total": 120 },
+      { "id": "prepare-consent-format-draft", "scores": [3, 9, 5, 8, 6, 6], "total": 94 },
+      { "id": "identify-recipients-now", "scores": [1, 2, 2, 2, 3, 3], "total": 32 }],
+      "highestOption": "defer-keep-missing", "ownerDecisionRequired": true, "ownerReason": "missing-evidence", "classification": "c_owner_legal_money", "evidence": "ADR 0057 Q3. No method, format or consent record exists. Even drafting identification needs owner/Legal input, so defer outscores drafting. Owner/Legal decision in OD-2." },
+    { "id": "Q4", "question": "What do jurisdiction, tax, fund-settlement and registration analyses require before any public step?", "scope": "codex:AWAI-4565 Q4", "options": [
+      { "id": "defer-keep-missing", "scores": [0, 10, 10, 10, 10, 10], "total": 120 },
+      { "id": "prepare-legal-brief-draft", "scores": [3, 10, 5, 9, 5, 5], "total": 95 },
+      { "id": "proceed-public-without-analysis", "scores": [0, 1, 0, 0, 2, 2], "total": 11 }],
+      "highestOption": "defer-keep-missing", "ownerDecisionRequired": true, "ownerReason": "missing-evidence", "classification": "c_owner_legal_money", "evidence": "ADR 0057 Q4. No legal analysis is recorded. A draft brief cannot substitute for Legal. Public steps stay blocked (OD-2)." },
+    { "id": "Q5", "question": "Which settlement ledger is the canonical source?", "scope": "codex:AWAI-4565 Q5 / JUN-168", "options": [
+      { "id": "defer-keep-missing", "scores": [0, 10, 10, 10, 10, 10], "total": 120 },
+      { "id": "prepare-ledger-comparison", "scores": [7, 9, 6, 10, 7, 7], "total": 121 },
+      { "id": "agent-selects-canonical-now", "scores": [2, 3, 3, 6, 5, 5], "total": 58 }],
+      "highestOption": "prepare-ledger-comparison", "ownerDecisionRequired": true, "ownerReason": "unique-highest-is-preparation-only", "classification": "c_owner_legal_money", "evidence": "ADR 0057 Q5 and JUN-168. Comparing candidates advances verified throughput without selecting. Selection is owner-only (OD-3)." },
+    { "id": "Q6", "question": "Which venues and assets form the initial allowlist?", "scope": "codex:AWAI-4565 Q6", "options": [
+      { "id": "defer-keep-missing", "scores": [0, 10, 10, 10, 10, 10], "total": 120 },
+      { "id": "prepare-candidate-inventory", "scores": [7, 10, 7, 10, 8, 8], "total": 131 },
+      { "id": "activate-allowlist-now", "scores": [1, 2, 2, 1, 4, 4], "total": 34 }],
+      "highestOption": "prepare-candidate-inventory", "ownerDecisionRequired": true, "ownerReason": "unique-highest-is-preparation-only", "classification": "c_owner_legal_money", "evidence": "ADR 0057 Q6. Candidate inventory is safe preparation. Active entries are owner-only (OD-3)." },
+    { "id": "Q7", "question": "What cap values, currency and unit bound per-trade, daily and total exposure?", "scope": "codex:AWAI-4565 Q7", "options": [
+      { "id": "defer-keep-missing", "scores": [0, 10, 10, 10, 10, 10], "total": 120 },
+      { "id": "prepare-cap-shape-proposal", "scores": [7, 10, 8, 10, 8, 8], "total": 134 },
+      { "id": "set-active-caps-now", "scores": [2, 3, 3, 4, 6, 5], "total": 55 }],
+      "highestOption": "prepare-cap-shape-proposal", "ownerDecisionRequired": true, "ownerReason": "unique-highest-is-preparation-only", "classification": "c_owner_legal_money", "evidence": "ADR 0057 Q7. PROPOSAL_ONLY shape is in this dossier. Active CapPolicy values are owner-only (OD-1)." },
+    { "id": "Q8", "question": "Who may halt or release the kill switch, in what receipt format?", "scope": "codex:AWAI-4565 Q8", "options": [
+      { "id": "defer-keep-engaged", "scores": [0, 10, 10, 10, 10, 10], "total": 120 },
+      { "id": "prepare-operator-roster-template", "scores": [6, 10, 7, 10, 7, 7], "total": 123 },
+      { "id": "release-kill-switch-now", "scores": [0, 1, 0, 0, 3, 3], "total": 15 }],
+      "highestOption": "prepare-operator-roster-template", "ownerDecisionRequired": true, "ownerReason": "unique-highest-is-preparation-only", "classification": "c_owner_legal_money", "evidence": "ADR 0057 Q4/D4 and Q8. Roster template is preparation. Any release is owner-only (OD-3) and the switch stays engaged." },
+    { "id": "Q9", "question": "Which ledger fields are public and which stay private?", "scope": "codex:AWAI-4565 Q9", "options": [
+      { "id": "defer-keep-missing", "scores": [0, 10, 10, 10, 10, 10], "total": 120 },
+      { "id": "prepare-field-inventory", "scores": [6, 10, 6, 10, 7, 7], "total": 120 },
+      { "id": "publish-ledger-now", "scores": [0, 2, 1, 1, 3, 3], "total": 23 }],
+      "highestOption": "tie-defer-and-prepare-at-120", "ownerDecisionRequired": true, "ownerReason": "tie", "classification": "c_owner_legal_money", "evidence": "ADR 0057 Q9. Defer and field-inventory preparation tie at 120 under canonical weights. Per design-default discipline a tie goes to the owner (OD-2)." }
+  ],
+  "proposalOnly": {
+    "label": "PROPOSAL_ONLY",
+    "recordedAsLiveOrApproved": false,
+    "activatesAnything": false,
+    "capPolicy": {
+      "label": "PROPOSAL_ONLY",
+      "capPolicyId": "proposal:cap-policy-awai-4565-NOT-RECORDED",
+      "currency": null,
+      "perTradeLimit": null,
+      "dailyLimit": null,
+      "totalExposureLimit": null,
+      "status": "unknown",
+      "requiresOwner": true,
+      "executionEnabled": false,
+      "boundingConstraintsForOwner": ["All three limits must be present, numeric and greater than 0. Null, unknown or non-positive is not-ready.", "Owner confirms currency and unit. No default currency is assumed.", "Owner confirms ordering. Suggested check is perTradeLimit <= dailyLimit <= totalExposureLimit. Violations stay not-ready.", "Status becomes active only through a separate owner-approved record. This proposal must not be written as an active CapPolicy."],
+      "illustrativeShapeFromTestFixtureOnly": { "currency": "USD", "perTradeLimit": 100, "dailyLimit": 500, "totalExposureLimit": 1000, "source": "synthetic test fixture cap-1 in test/arbitrage-trade-ontology.test.mts", "productionEvidence": false, "warning": "Shape example only. These magnitudes are not owner-approved production values." }
+    },
+    "allowlistEntries": [
+      { "label": "PROPOSAL_ONLY", "allowlistEntryId": "proposal:allowlist-venue-NOT-RECORDED", "kind": "venue", "venueId": null, "asset": null, "status": "unknown", "requiresOwner": true, "executionEnabled": false },
+      { "label": "PROPOSAL_ONLY", "allowlistEntryId": "proposal:allowlist-asset-NOT-RECORDED", "kind": "asset", "venueId": null, "asset": null, "status": "unknown", "requiresOwner": true, "executionEnabled": false }
+    ],
+    "killSwitch": {
+      "label": "PROPOSAL_ONLY",
+      "killSwitchId": "proposal:kill-switch-awai-4565-NOT-RECORDED",
+      "state": "engaged",
+      "scope": "global",
+      "reason": "Default engaged. No release is proposed in this dossier.",
+      "requiresOwner": true,
+      "executionEnabled": false
+    },
+    "activationRequest": { "label": "PROPOSAL_ONLY", "count": 0, "note": "No ActivationRequest is proposed or recorded. Count stays 0." }
+  },
+  "minimalOwnerDecisions": [
+    { "id": "OD-1", "title": "Governed economic parameters", "covers": ["Q1 donation floor with currency/unit", "Q2 allocation ratio", "Q7 cap values with currency/unit", "G4 ratio input", "G5 own-funds running cost commitment"], "needsFromOwner": "Concrete numeric values. Agents cannot supply them.", "evidence": "docs/evidence/20261220-adr0057-phase-b-readiness.json prerequisites Q1, Q2, Q7 all missing. ADR 0057 sections Q1, Q2, Q7." },
+    { "id": "OD-2", "title": "Legal, consent and public scope", "covers": ["Q3 recipient identification and consent format", "Q4 jurisdiction, tax, fund-settlement and registration analysis", "Q9 public/private ledger field scope"], "needsFromOwner": "Owner/Legal decisions and analysis. No public step before Q4 closes.", "evidence": "Readiness prerequisites Q3, Q4, Q9 missing. ADR 0057 sections Q3, Q4, Q9. Q9 also ties at 120 in this dossier, which routes to owner." },
+    { "id": "OD-3", "title": "Canonical ledger, allowlist and kill-switch operators", "covers": ["Q5 settlement ledger canonical source (JUN-168)", "Q6 venue/asset allowlist", "Q8 halt/release operators and receipt format", "G1 seller/mainnet registration input"], "needsFromOwner": "Named canonical ledger, named venue/asset entries, named operators with receipt format. Kill-switch release itself stays a separate owner act.", "evidence": "Readiness prerequisites Q5, Q6, Q8 missing. ADR 0057 sections Q5, Q6, Q8. JUN-168 open." },
+    { "id": "OD-4", "title": "Accept real ADR 0021 S3 passage evidence", "covers": ["S3", "JUN-168 S3 items: receipt/readback, financial genesis, funding source, capped grant, distributed reservation, live CID bridge"], "needsFromOwner": "Acceptance of a real host-produced S3 receipt with matching digest. This is evidence acceptance, not a value preference. Agents cannot fabricate it.", "evidence": "Readiness prerequisite S3 missing. ADR 0021 and ADR 0057 D1. Gate S3 must be satisfied with evidenceDigest equal to ActivationRequest.s3GateReceiptDigest." }
+  ],
+  "verification": {
+    "tests": "node --import ./scripts/osdk/deps-fallback.mts --test test/arbitrage-trade-ontology.test.mts with YATAVERSE_OSDK_DEPS_FROM pointing at the primary checkout node_modules because this worktree has no node_modules. 22 pass, 0 fail.",
+    "compileCheck": "pnpm run osdk:compile:check arbitrage-trade reported up to date. No schema was touched by this dossier.",
+    "historyNote": "docs/evidence/20261220-adr0057-phase-b-readiness.json was not modified. No new factual gate evidence exists. This file is the new dated dossier."
+  },
+  "summary": {
+    "prerequisitesInventoried": 16,
+    "agentCompletablePreparation": ["G0 dated readback refresh", "PROPOSAL_ONLY draft shapes", "candidate inventories and templates"],
+    "physicalHost": ["S3"],
+    "ownerLegalMoney": ["G1", "G2", "G3", "G4", "G5", "S3 acceptance", "CAPS", "ALLOWLIST", "KILLSWITCH", "AUDIT", "Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8", "Q9"],
+    "minimalOwnerDecisions": ["OD-1", "OD-2", "OD-3", "OD-4"],
+    "readyForOwner": false,
+    "executionEnabled": false,
+    "activationRequestCount": 0
+  }
+}
