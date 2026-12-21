@@ -213,6 +213,67 @@ test('AWAI-4650 worker routes: catalog, domains, search, objects, wiki shells, h
   assert.equal(postRes.status, 405);
 });
 
+test('AWAI-4671 wikipedia-hyakka registration: Track 2 entry, metadata-only fail-closed, clean cross-domain bridges', async () => {
+  const entry = getDomainEntry('wikipedia-hyakka');
+  assert.ok(entry, 'wikipedia-hyakka must be registered');
+  assert.equal(entry.rid, 'ri.ontology.yataverse.domain.wikipedia-hyakka');
+  assert.equal(entry.sourceRepo, 'cloud-itonami/itonami');
+  assert.equal(entry.sourceRef, 'docs/evidence/hyakka-chishiki-coverage-20261221/baseline-coverage.json');
+  assert.equal(entry.observedAt, '2026-12-21T14:14:05.597Z');
+  assert.equal(entry.entityCount, 3448);
+  assert.equal(entry.basisCid, 'bafkreihpuqsvi5gnj76tlgdo5hlo5dntujdufg3mdtqhdcnikbphtyk6yi');
+  assert.equal(entry.license, 'Wikidata CC0-1.0; Wikipedia CC BY-SA 4.0 (metadata-only default, fullTextBytesHeld=0)');
+  assert.equal(entry.commercialOk, true);
+  assert.equal(entry.storagePlane, 'b2-public-sharded');
+  // No live-pack enum exists in yataverse.ontology.domain-catalog/v1 and this
+  // Worker has no live row route for the slice, so fail closed as metadata-only.
+  assert.equal(entry.queryability, 'metadata-only');
+  assert.match(entry.queryabilityReason, /fullTextBytesHeld=0/);
+  assert.match(entry.queryabilityReason, /54 entities/);
+  assert.ok(!/collection-1|private-pack|encrypted-pack/i.test(entry.domainId + ' ' + entry.description + ' ' + entry.sourceRef));
+  assert.deepEqual(entry.objectTypes.map((t) => t.apiName), ['WikipediaArticle', 'WikidataEntity', 'HyakkaClaim']);
+  for (const t of entry.objectTypes) {
+    assert.equal(t.rid, 'ri.ontology.yataverse.domain-wikipedia-hyakka.' + t.apiName.toLowerCase());
+  }
+  const linkNames = entry.linkTypes.map((l) => l.apiName);
+  for (const expected of ['article-same-as-wikidata', 'wikidata-entity-matches-corporate', 'wikidata-entity-matches-medical', 'wikidata-entity-matches-geospatial']) {
+    assert.ok(linkNames.includes(expected), expected);
+  }
+  const bridges = CROSS_DOMAIN_BRIDGES.filter((b) => b.fromDomain === 'wikipedia-hyakka');
+  assert.deepEqual(bridges.map((b) => b.apiName).sort(), ['wikidata-entity-matches-corporate', 'wikidata-entity-matches-geospatial', 'wikidata-entity-matches-medical']);
+  for (const bridge of bridges) {
+    assert.equal(bridge.evidenceStatus, 'schema-bridge');
+    assert.ok(getDomainEntry(bridge.toDomain), bridge.apiName);
+  }
+  assert.equal(domainCatalogSummary().domainCount, 13);
+  assert.ok(domainCatalogSummary().metadataOnlyDomains.includes('wikipedia-hyakka'));
+  // Worker surfaces: catalog listing, domain route and schema object page.
+  const { handle } = await import('../worker/src/index.mts');
+  const { fakeStore, ENV, NOW } = await import('./worker-fixtures.mts');
+  const { createDefaultOntologySnapshot } = await import('../src/ontology-viz.mts');
+  const s = fakeStore();
+  const deps = { fetchImpl: s.fetchImpl, now: NOW };
+  const env = { ...ENV, ONTOLOGY_DEFAULT_BASIS_CID: createDefaultOntologySnapshot().basisCid };
+  const catalogBody = await (await handle(new Request('https://yataverse.com/ontology/v1/catalog'), env, deps)).json();
+  assert.equal(catalogBody.summary.domainCount, 13);
+  assert.equal(catalogBody.privatePacksExcluded, true);
+  const listed = catalogBody.domains.find((d: { domainId: string }) => d.domainId === 'wikipedia-hyakka');
+  assert.ok(listed, 'catalog lists wikipedia-hyakka');
+  assert.equal(listed.license, entry.license);
+  const domainRes = await handle(new Request('https://yataverse.com/ontology/v1/domains/wikipedia-hyakka'), env, deps);
+  assert.equal(domainRes.status, 200);
+  const domainBody = await domainRes.json();
+  assert.equal(domainBody.privatePacksExcluded, true);
+  assert.equal(domainBody.domain.domainId, 'wikipedia-hyakka');
+  const schemaPage = resolveWikiObject('wikipedia-hyakka', 'WikidataEntity', 'wikidataentity-root');
+  assert.equal(schemaPage.ok, true);
+  if (!schemaPage.ok) return;
+  assert.equal(schemaPage.card.queryability, 'metadata-only');
+  assert.equal(schemaPage.card.provenance.basisCid, entry.basisCid);
+  assert.ok(schemaPage.card.outboundLinks.some((l) => l.linkType === 'wikidata-entity-matches-corporate' && l.crossDomain));
+  assert.ok(schemaPage.card.outboundLinks.some((l) => l.linkType === 'wikidata-entity-matches-medical' && l.crossDomain));
+});
+
 test('AWAI-4650 sources: no dangerouslySetInnerHTML, no literal unicode escapes in wiki surfaces', async () => {
   const files = [
     'web/src/wiki/ObjectWikiApp.tsx',
