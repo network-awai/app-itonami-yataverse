@@ -1,0 +1,1334 @@
+{
+  "schema": "awai.arbitrage.strategy-paper-comparison.v1",
+  "ticket": "AWAI-4611",
+  "scope": "codex:AWAI-4611",
+  "parent": "AWAI-4556",
+  "feeds": "AWAI-4565",
+  "fetchedAt": "2026-12-21T11:11:39Z",
+  "sourceFiles": [
+    "docs/arbitrage-strategy-catalog-awai-4610.md",
+    "docs/evidence/20261221-awai-4610-strategy-catalog.json",
+    "ontology/arbitrage-trade/ontology.mts",
+    "src/arbitrage-trade-ontology.mts",
+    "scripts/import-arbitrage-observations.mts"
+  ],
+  "arbObserve": {
+    "launchAgent": "gui/501/network.awai.arb-observe",
+    "state": "loaded, runs=151, last exit code 0, interval 60s, not running at instant of print (StartInterval)",
+    "dataDir": "~/github/workspaces/awai-arb/price-observation",
+    "todayFile": "price_observations-2026-12-21.jsonl",
+    "todayLinesAtCheck": 153,
+    "latestTickStartedAt": "2026-12-21T11:10:50.362+00:00",
+    "historyPreserved": true,
+    "gapNote": "no files 2026-12-06..2026-12-20 in listing; Dec 5 file has 17 lines then gap until Dec 21. History not deleted or truncated by this task.",
+    "retiredJUN1525ReDisabled": false,
+    "murakumoSourceStillSlowNotFresh": true,
+    "murakumo": {
+      "elapsedMs": 10327,
+      "fresh": false,
+      "notFreshReasons": [
+        "slow answer 10327 ms"
+      ]
+    },
+    "errLog": "5x DEADLINE tick did not finish in 55 s (historical)"
+  },
+  "fetches": [
+    {
+      "url": "https://api.kraken.com/0/public/Ticker?pair=XBTUSD,ETHUSD,XETHXXBT",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:03Z",
+      "values": {
+        "XXBTZUSD": {
+          "ask": 45107.3,
+          "bid": 45107.2,
+          "last": 45107.5
+        },
+        "XETHZUSD": {
+          "ask": 1488.28,
+          "bid": 1488.27,
+          "last": 1488.27
+        },
+        "XETHXXBT": {
+          "ask": 0.033,
+          "bid": 0.032991,
+          "last": 0.033
+        }
+      }
+    },
+    {
+      "url": "https://api.kraken.com/0/public/Depth?pair=XBTUSD&count=5",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:03Z",
+      "values": {
+        "bestAsk": 45107.3,
+        "bestBid": 45107.2
+      }
+    },
+    {
+      "url": "https://api.kraken.com/0/public/Depth?pair=ETHUSD&count=5",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:03Z",
+      "values": {
+        "bestAsk": 1488.28,
+        "bestBid": 1488.27
+      }
+    },
+    {
+      "url": "https://api.kraken.com/0/public/Depth?pair=ETHXBT&count=5",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:39Z",
+      "values": {
+        "bestAskEthPerBtc": 0.033007,
+        "bestBidEthPerBtc": 0.033001
+      }
+    },
+    {
+      "url": "https://api.coinbase.com/v2/prices/{BTC,ETH,USDC}-USD/spot",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:39Z",
+      "values": {
+        "BTC_USD": 45119.2,
+        "ETH_USD": 1488.92,
+        "USDC_USD": 1
+      }
+    },
+    {
+      "url": "https://api.coinbase.com/v2/prices/BTC-JPY/spot",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:03Z",
+      "values": {
+        "BTC_JPY_coinbaseSpot": 7284766.134734564,
+        "ETH_JPY_coinbaseSpot": 240373.5843927649
+      }
+    },
+    {
+      "url": "https://api.kraken.com/0/public/Ticker?pair=XBTJPY",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:03Z",
+      "values": {
+        "XXBTZJPY": {
+          "ask": 7297546,
+          "bid": 7059627,
+          "last": 7292993
+        },
+        "note": "wide JPY book; spread makes mid unreliable"
+      }
+    },
+    {
+      "url": "https://api.frankfurter.app/latest?from=USD&to=JPY",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:03Z",
+      "values": {
+        "amount": 1,
+        "base": "USD",
+        "date": "2026-12-18",
+        "rates": {
+          "JPY": 161.5
+        }
+      }
+    },
+    {
+      "url": "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:05Z",
+      "values": {
+        "cubeTime": "2026-12-18",
+        "USD_per_EUR": 1.0704,
+        "JPY_per_EUR": 172.87,
+        "implied_JPY_per_USD": 161.50037369207772
+      }
+    },
+    {
+      "url": "POST https://api.hyperliquid.xyz/info {type:metaAndAssetCtxs}",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:14Z",
+      "values": {
+        "BTC": {
+          "fundingPerHour": 0.0000125,
+          "markPx": 45132,
+          "midPx": 45134.5,
+          "oraclePx": 45148
+        },
+        "ETH": {
+          "fundingPerHour": 0.0000124187,
+          "markPx": 1489.3,
+          "midPx": 1489.35,
+          "oraclePx": 1489.97
+        }
+      }
+    },
+    {
+      "url": "POST https://api.hyperliquid.xyz/info {type:fundingHistory,coin:BTC}",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:14Z",
+      "values": {
+        "BTC": [
+          {
+            "fundingRate": 0.0000116047,
+            "time": 1797847200067
+          },
+          {
+            "fundingRate": 0.0000125,
+            "time": 1797850800058
+          }
+        ]
+      }
+    },
+    {
+      "url": "https://www.okx.com/api/v5/public/funding-rate?instId=BTC-USDT-SWAP",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:14Z",
+      "values": {
+        "BTC_USDT_SWAP": {
+          "fundingRate": 0.0000820628709785,
+          "settFundingRate": 0.0000625419337919,
+          "premium": -0.0004691438346313,
+          "fundingTimeMs": 1797868800000
+        }
+      }
+    },
+    {
+      "url": "https://futures.kraken.com/derivatives/api/v3/tickers/PF_XBTUSD",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:39Z",
+      "values": {
+        "PF_XBTUSD": {
+          "fundingRatePctPerHour": 0.600297008982265,
+          "relativeFundingRate": 0.000013316904166667,
+          "markPrice": 45117.63169731359,
+          "indexPrice": 45111.7
+        },
+        "PF_ETHUSD": {
+          "relativeFundingRate": 0.0000109949625
+        }
+      }
+    },
+    {
+      "url": "https://indexer.dydx.trade/v4/perpetualMarkets",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:15Z",
+      "values": {
+        "BTC_USD_nextFundingRate": 0.00000111363636363636,
+        "ETH_USD_nextFundingRate": 0.00000476136363636364
+      }
+    },
+    {
+      "url": "https://api.deribit.com/api/v2/public/get_funding_rate_history?instrument_name=BTC-PERPETUAL&count=1",
+      "status": "fetch-failed",
+      "fetchedAt": "2026-12-21T11:11:03Z",
+      "values": {
+        "note": "TypeError fetch failed; kept null, not fabricated"
+      }
+    },
+    {
+      "url": "https://yields.llama.fi/pools",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:39Z",
+      "values": {
+        "aaveV3EthereumUSDC": {
+          "apy": 3.3705,
+          "tvlUsd": 451559794
+        },
+        "aaveV3EthereumUSDT": {
+          "apy": 2.874,
+          "tvlUsd": 555328727
+        },
+        "aaveV3EthereumWETH": {
+          "apy": 1.39249,
+          "tvlUsd": 467920972
+        },
+        "sparkSavingsUSDT": {
+          "apy": 4.25,
+          "tvlUsd": 640156614
+        },
+        "caveat": "supply APY only; borrow APY, utilization, gas and withdrawal costs not in this snapshot"
+      }
+    },
+    {
+      "url": "https://api.dexscreener.com/latest/dex/pairs/ethereum/0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:40Z",
+      "values": {
+        "pairAddress": "0x88e6A0c2dDD26FEEb64F039a2c41296FcB3f5640",
+        "dexId": "uniswap",
+        "labels": [
+          "v3"
+        ],
+        "base": "WETH",
+        "quote": "USDC",
+        "priceUsd": 1489.34,
+        "priceNative": 1489.342,
+        "liquidityUsd": 55739650.7,
+        "volumeH24Usd": 26503628.78,
+        "caveat": "pool price only; swap fee tier, gas, slippage at size and bridge cost are null"
+      }
+    },
+    {
+      "url": "https://hyperliquid.gitbook.io/hyperliquid-docs/trading/fees.md",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:39Z",
+      "values": {
+        "perpsBaseTier0": {
+          "takerPct": 0.045,
+          "makerPct": 0.015
+        },
+        "note": "volume-tiered; tier 0 base rate from fetched fees.md"
+      }
+    },
+    {
+      "url": "https://www.kraken.com/features/fee-schedule",
+      "status": "200-scrape-inconclusive",
+      "fetchedAt": "2026-12-21T11:11:15Z",
+      "values": {
+        "note": "fee page returned 200 HTML but no clean maker/taker table was extracted; Kraken spot/maker fees stay null in strict view. AWAI-4604 baseline (Kraken Pro taker 0.40%) is cited separately, not re-fetched here."
+      }
+    },
+    {
+      "url": "https://www.coinbase.com/pricing",
+      "status": 403,
+      "fetchedAt": "2026-12-21T11:11:15Z",
+      "values": {
+        "note": "403 on pricing pages; Coinbase fee tiers stay null in strict view. AWAI-4604 baseline cites Coinbase Advanced taker ~0.90% from prior evidence, not re-fetched here."
+      }
+    },
+    {
+      "url": "https://api.murakumo.cloud/v1/models",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:58Z",
+      "elapsedMsNote": "slow ~10.4s, consistent with arb-observe not-fresh",
+      "values": {
+        "qwen4_35b_a3b": {
+          "id": "qwen4-35b-a3b",
+          "is_ready": true,
+          "ready_replicas": 8,
+          "free_replicas": 8,
+          "busy_replicas": 0,
+          "context_window": 16384,
+          "price": null,
+          "pricing": null,
+          "note": "no price field in model object; local unit cost unknown/null"
+        }
+      }
+    },
+    {
+      "url": "https://api.murakumo.cloud/health",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:58Z",
+      "values": {
+        "ok": true,
+        "service": "local-murakumo"
+      }
+    },
+    {
+      "url": "https://openrouter.ai/deepseek/deepseek-chat",
+      "status": 200,
+      "fetchedAt": "2026-12-21T11:11:39Z",
+      "values": {
+        "model": "deepseek/deepseek-chat",
+        "inputPer1MUsd": 0.2574,
+        "outputPer1MUsd": 1.029,
+        "note": "DeepSeek V3 listed price on OpenRouter; not like-for-like with qwen4-35b-a3b quality/latency"
+      }
+    }
+  ],
+  "costs": {
+    "awai4604TakerHurdleBps": 140,
+    "hyperliquidPerps": {
+      "takerBps": 4.5,
+      "makerBps": 1.5,
+      "source": "https://hyperliquid.gitbook.io/hyperliquid-docs/trading/fees.md"
+    },
+    "triangular3LegTakerBps": null,
+    "triangularProposalHypothesisBps": 120,
+    "lendingGasAndWithdrawalBps": null,
+    "dexSwapFeeAndGasBps": null,
+    "fxTransferWireBps": null,
+    "murakumoLocalUnitCostUsdPerToken": null
+  },
+  "derived": {
+    "triangleCycleBps": 0.9076172925381876,
+    "fxImpliedJpyPerBtcFromUsd": 7286750.8,
+    "fxGrossBps": 2.7244049139371147,
+    "hlFundingBpsPerHourBtc": 0.125,
+    "cexDexGrossBps": 2.8208365795331205,
+    "lendingSpreadPp": 0.4964999999999997
+  },
+  "strategies": [
+    {
+      "strategyId": "cex-spot-taker",
+      "grossEdgeBps": 1.0441165859247825,
+      "knownFrictionBps": 140,
+      "frictionSource": "AWAI-4604 baseline fee 130 + slippage 10; transfer/rebalance/network excluded and unknown",
+      "strictNetEdgeBps": -138.95588341407523,
+      "proposalNetEdgeBps": -138.95588341407523,
+      "verdict": "fail-hurdle",
+      "missing": [
+        "transfer-receipt",
+        "rebalance-receipt",
+        "network-fee-receipt"
+      ]
+    },
+    {
+      "strategyId": "cex-spot-maker-inventory",
+      "grossEdgeBps": 1.0441165859247825,
+      "knownFrictionBps": null,
+      "frictionSource": "maker schedule not cleanly re-fetched (Kraken/Coinbase fee pages inconclusive/403); pre-funded inventory fill evidence absent",
+      "strictNetEdgeBps": null,
+      "proposalNetEdgeBps": null,
+      "verdict": "unknown",
+      "missing": [
+        "maker-fee-schedule",
+        "inventory-balances",
+        "maker-fill-evidence",
+        "dual-venue-depth-series"
+      ]
+    },
+    {
+      "strategyId": "cex-dex-spot",
+      "grossEdgeBps": 2.8208365795331205,
+      "knownFrictionBps": null,
+      "frictionSource": "DexScreener Uniswap v3 WETH/USDC pool priceUsd 1489.34 vs Coinbase ETH-USD 1488.92; swap fee tier, gas, slippage null",
+      "strictNetEdgeBps": null,
+      "proposalNetEdgeBps": null,
+      "verdict": "unknown",
+      "missing": [
+        "dex-swap-fee-tier",
+        "gas-receipts",
+        "pool-depth-at-size",
+        "bridge-transfer-receipts"
+      ]
+    },
+    {
+      "strategyId": "triangular-spot",
+      "grossEdgeBps": 0.9076172925381876,
+      "knownFrictionBps": 120,
+      "frictionSource": "proposal hypothesis only: 3 legs x 40bps AWAI-4604 Kraken Pro taker; strict per-leg schedule not re-fetched",
+      "strictNetEdgeBps": null,
+      "proposalNetEdgeBps": -119.09238270746181,
+      "verdict": "fail-hurdle",
+      "missing": [
+        "per-leg-fee-schedule-refetch",
+        "leg-feasibility-receipts"
+      ]
+    },
+    {
+      "strategyId": "fx-regional-spread",
+      "grossEdgeBps": 2.7244049139371147,
+      "knownFrictionBps": null,
+      "frictionSource": "Frankfurter USD/JPY 161.5 (2026-12-18) x Coinbase BTC-USD implies JPY vs Coinbase BTC-JPY spot; Kraken JPY book wide/stale. Wire/withdrawal cost null.",
+      "strictNetEdgeBps": null,
+      "proposalNetEdgeBps": null,
+      "verdict": "unknown",
+      "missing": [
+        "fx-withdrawal-wire-cost",
+        "jpy-transfer-fees",
+        "regional-quote-series"
+      ]
+    },
+    {
+      "strategyId": "funding-rate-basis",
+      "grossEdgeBps": 0.125,
+      "knownFrictionBps": 4.5,
+      "frictionSource": "Hyperliquid perps tier0 taker 0.045% fetched; spot leg fee, borrow/margin, transfer unknown. Funding is hourly snapshot, not locked income.",
+      "strictNetEdgeBps": null,
+      "proposalNetEdgeBps": null,
+      "verdict": "unknown",
+      "missing": [
+        "spot-leg-fee",
+        "borrow-margin-costs",
+        "funding-history-stability",
+        "transfer-receipts"
+      ],
+      "annualizedCarryHypothesisBps": 1095
+    },
+    {
+      "strategyId": "lending-rate-spread",
+      "grossEdgeBps": 0.4964999999999997,
+      "knownFrictionBps": null,
+      "frictionSource": "DefiLlama supply APYs fetched (Aave USDC 3.3705% vs USDT 2.874%); borrow APY, gas, withdrawal/transfer costs null",
+      "strictNetEdgeBps": null,
+      "proposalNetEdgeBps": null,
+      "verdict": "unknown",
+      "missing": [
+        "borrow-apy",
+        "gas-receipts",
+        "withdrawal-transfer-costs",
+        "utilization-series"
+      ]
+    },
+    {
+      "strategyId": "compute-inference-arbitrage",
+      "grossEdgeBps": null,
+      "knownFrictionBps": null,
+      "frictionSource": "Murakumo qwen4-35b-a3b listed with null price; OpenRouter DeepSeek V3 $0.2574/$1.029 per 1M fetched but not like-for-like. Electricity/amortization null.",
+      "strictNetEdgeBps": null,
+      "proposalNetEdgeBps": null,
+      "verdict": "unknown",
+      "missing": [
+        "murakumo-unit-cost-receipts",
+        "throughput-quality-equivalence",
+        "latency-series"
+      ]
+    }
+  ],
+  "screening": {
+    "strictPositiveNetEdge": [],
+    "proposalPositiveNetEdge": [],
+    "track3CandidatesForAWAI4565": [],
+    "note": "Track 3 extraction uses the strict view only. Proposal-positive but unverified legs (e.g. triangular hypothesis) are NOT promoted. Zero survivors is valid."
+  },
+  "notionalPolicy": {
+    "label": "PROPOSAL_ONLY",
+    "kind": "ESTIMATION_HYPOTHESIS",
+    "sizesUsd": [
+      1000,
+      10000
+    ],
+    "note": "Illustrative paper sizes to inspect forecastPaperPnl mechanics alongside the strict null baseline. Never presented as live capital allocation.",
+    "strictBaseline": "quantity/limitPrice/maxNotional null => paperPnlEstimate null"
+  },
+  "ontology": {
+    "basisCid": "bafyreihrauxbtza76ukyjlfwyuokrjbsfsrrjguarjlzb5f5uwef7qcope",
+    "carSha256": "d50b9fe959360f891f5f3ace37da1103c7ed5cc0fdd225301d1e564023faf1cc",
+    "carBytes": 142314,
+    "deterministicTwice": {
+      "listArbitrageStrategies": true,
+      "evaluatePaperStrategyViability": true,
+      "compareArbitrageStrategies": true,
+      "forecastPaperPnl": true
+    },
+    "listed": [
+      {
+        "strategyId": "cex-dex-spot",
+        "title": "CEX versus DEX liquidity pool spot",
+        "strategyClass": "cex-dex-spot",
+        "requiredDataKinds": "ticker,depth,gas,transfer,latency",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "DEX swap fee, pool slippage and gas unknown; no receipt",
+        "missingEvidenceFields": "dex-pool-ticker-depth-series,gas-receipts,swap-fee-slippage-model,bridge-transfer-receipts",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "schemaVersion": "awai-arb.arbitrage-strategy.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true
+      },
+      {
+        "strategyId": "cex-spot-maker-inventory",
+        "title": "CEX spot maker with pre-funded dual-venue inventory",
+        "strategyClass": "cex-spot",
+        "requiredDataKinds": "ticker,depth,inventory,transfer,latency",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "maker-only/maker-taker schedule unknown; pre-funded dual-venue inventory assumed; transfer excluded until receipted",
+        "missingEvidenceFields": "dual-venue-ticker-depth-series,maker-fee-schedule,inventory-balances,rebalance-transfer-receipts,maker-fill-evidence",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "schemaVersion": "awai-arb.arbitrage-strategy.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true
+      },
+      {
+        "strategyId": "cex-spot-taker",
+        "title": "CEX spot taker baseline",
+        "strategyClass": "cex-spot",
+        "requiredDataKinds": "ticker,latency,transfer",
+        "dataAvailability": "observed",
+        "knownFrictionModel": "feeAssumptionBps=130;slippageAssumptionBps=10;combinedBps=140;excludes transfer, rebalance and network fees",
+        "missingEvidenceFields": "transfer-receipt,rebalance-receipt,network-fee-receipt,governed-costPerformanceScore,quantity-limitPrice-notional",
+        "evidenceRef": "docs/evidence/20261221-awai-4604-us-taker-paper-estimate.json",
+        "observedEpisodeCount": 1972,
+        "clearHurdleCount": 3,
+        "hurdleBps": 140,
+        "feeAssumptionBps": 130,
+        "slippageAssumptionBps": 10,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "schemaVersion": "awai-arb.arbitrage-strategy.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true
+      },
+      {
+        "strategyId": "compute-inference-arbitrage",
+        "title": "Local Murakumo versus external inference API unit-cost spread",
+        "strategyClass": "compute-inference-arbitrage",
+        "requiredDataKinds": "unit-cost,latency",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "local Murakumo unit cost versus external inference API unit price unknown; no receipt",
+        "missingEvidenceFields": "murakumo-unit-cost-receipts,external-inference-price-receipts,throughput-quality-equivalence,latency-series",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "schemaVersion": "awai-arb.arbitrage-strategy.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true
+      },
+      {
+        "strategyId": "funding-rate-basis",
+        "title": "Spot versus perpetual funding and basis",
+        "strategyClass": "funding-rate-basis",
+        "requiredDataKinds": "ticker,depth,funding,borrow,transfer,latency",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "funding payments and borrow/margin costs unknown; no receipt",
+        "missingEvidenceFields": "perp-funding-history,spot-perp-basis-series,borrow-margin-costs,transfer-receipts",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "schemaVersion": "awai-arb.arbitrage-strategy.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true
+      },
+      {
+        "strategyId": "fx-regional-spread",
+        "title": "Regional fiat, JPY and stablecoin spread",
+        "strategyClass": "fx-regional-spread",
+        "requiredDataKinds": "ticker,transfer,latency",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "regional fiat and stablecoin transfer and conversion fees unknown; no receipt",
+        "missingEvidenceFields": "regional-fiat-quotes,jpy-stablecoin-spread-series,transfer-fees,onboarding-compliance-costs",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "schemaVersion": "awai-arb.arbitrage-strategy.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true
+      },
+      {
+        "strategyId": "lending-rate-spread",
+        "title": "Cross-venue borrow and lend rate spread",
+        "strategyClass": "lending-rate-spread",
+        "requiredDataKinds": "ticker,borrow,transfer,latency",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "borrow/lend rate spread net of fees unknown; no receipt",
+        "missingEvidenceFields": "cross-venue-borrow-rates,lending-rates,utilization-series,transfer-receipts",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "schemaVersion": "awai-arb.arbitrage-strategy.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true
+      },
+      {
+        "strategyId": "triangular-spot",
+        "title": "Single-venue three-leg triangular spot cycle",
+        "strategyClass": "triangular-spot",
+        "requiredDataKinds": "ticker,depth,latency,transfer",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "sum of three leg fees unknown; no receipt",
+        "missingEvidenceFields": "three-leg-ticker-depth-series,per-leg-fee-schedule,leg-feasibility-receipts",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "schemaVersion": "awai-arb.arbitrage-strategy.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true
+      }
+    ],
+    "evaluated": [
+      {
+        "strategyId": "cex-dex-spot",
+        "title": "CEX versus DEX liquidity pool spot",
+        "strategyClass": "cex-dex-spot",
+        "requiredDataKinds": "ticker,depth,gas,transfer,latency",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "DEX swap fee, pool slippage and gas unknown; no receipt",
+        "missingEvidenceFields": "dex-pool-ticker-depth-series,gas-receipts,swap-fee-slippage-model,bridge-transfer-receipts",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "paperVerifiedGoalScore": null,
+        "paperCanonicalScore": "10.0",
+        "paperOperationalScore": null,
+        "paperHypothesisScore": null,
+        "paperViability": null,
+        "paperDataState": "unobserved",
+        "criteriaVersion": "design-default@2026-12-18.2",
+        "weightsVersion": "design-default@2026-12-18.2",
+        "weightsDigest": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859",
+        "excludedPhaseBCriteria": "reversibility,impact-containment",
+        "phaseBGateStatus": "not-ready",
+        "schemaVersion": "awai-arb.paper-strategy-viability.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true,
+        "proposalOnly": true,
+        "executionPermission": false,
+        "grantsAuthority": false
+      },
+      {
+        "strategyId": "cex-spot-maker-inventory",
+        "title": "CEX spot maker with pre-funded dual-venue inventory",
+        "strategyClass": "cex-spot",
+        "requiredDataKinds": "ticker,depth,inventory,transfer,latency",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "maker-only/maker-taker schedule unknown; pre-funded dual-venue inventory assumed; transfer excluded until receipted",
+        "missingEvidenceFields": "dual-venue-ticker-depth-series,maker-fee-schedule,inventory-balances,rebalance-transfer-receipts,maker-fill-evidence",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "paperVerifiedGoalScore": null,
+        "paperCanonicalScore": "10.0",
+        "paperOperationalScore": null,
+        "paperHypothesisScore": null,
+        "paperViability": null,
+        "paperDataState": "unobserved",
+        "criteriaVersion": "design-default@2026-12-18.2",
+        "weightsVersion": "design-default@2026-12-18.2",
+        "weightsDigest": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859",
+        "excludedPhaseBCriteria": "reversibility,impact-containment",
+        "phaseBGateStatus": "not-ready",
+        "schemaVersion": "awai-arb.paper-strategy-viability.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true,
+        "proposalOnly": true,
+        "executionPermission": false,
+        "grantsAuthority": false
+      },
+      {
+        "strategyId": "cex-spot-taker",
+        "title": "CEX spot taker baseline",
+        "strategyClass": "cex-spot",
+        "requiredDataKinds": "ticker,latency,transfer",
+        "dataAvailability": "observed",
+        "knownFrictionModel": "feeAssumptionBps=130;slippageAssumptionBps=10;combinedBps=140;excludes transfer, rebalance and network fees",
+        "missingEvidenceFields": "transfer-receipt,rebalance-receipt,network-fee-receipt,governed-costPerformanceScore,quantity-limitPrice-notional",
+        "evidenceRef": "docs/evidence/20261221-awai-4604-us-taker-paper-estimate.json",
+        "observedEpisodeCount": 1972,
+        "clearHurdleCount": 3,
+        "hurdleBps": 140,
+        "feeAssumptionBps": 130,
+        "slippageAssumptionBps": 10,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "paperVerifiedGoalScore": 0.15212981744421905,
+        "paperCanonicalScore": "10.0",
+        "paperOperationalScore": "10.0",
+        "paperHypothesisScore": null,
+        "paperViability": null,
+        "paperDataState": "observed",
+        "criteriaVersion": "design-default@2026-12-18.2",
+        "weightsVersion": "design-default@2026-12-18.2",
+        "weightsDigest": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859",
+        "excludedPhaseBCriteria": "reversibility,impact-containment",
+        "phaseBGateStatus": "not-ready",
+        "schemaVersion": "awai-arb.paper-strategy-viability.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true,
+        "proposalOnly": true,
+        "executionPermission": false,
+        "grantsAuthority": false
+      },
+      {
+        "strategyId": "compute-inference-arbitrage",
+        "title": "Local Murakumo versus external inference API unit-cost spread",
+        "strategyClass": "compute-inference-arbitrage",
+        "requiredDataKinds": "unit-cost,latency",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "local Murakumo unit cost versus external inference API unit price unknown; no receipt",
+        "missingEvidenceFields": "murakumo-unit-cost-receipts,external-inference-price-receipts,throughput-quality-equivalence,latency-series",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "paperVerifiedGoalScore": null,
+        "paperCanonicalScore": "10.0",
+        "paperOperationalScore": null,
+        "paperHypothesisScore": null,
+        "paperViability": null,
+        "paperDataState": "unobserved",
+        "criteriaVersion": "design-default@2026-12-18.2",
+        "weightsVersion": "design-default@2026-12-18.2",
+        "weightsDigest": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859",
+        "excludedPhaseBCriteria": "reversibility,impact-containment",
+        "phaseBGateStatus": "not-ready",
+        "schemaVersion": "awai-arb.paper-strategy-viability.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true,
+        "proposalOnly": true,
+        "executionPermission": false,
+        "grantsAuthority": false
+      },
+      {
+        "strategyId": "funding-rate-basis",
+        "title": "Spot versus perpetual funding and basis",
+        "strategyClass": "funding-rate-basis",
+        "requiredDataKinds": "ticker,depth,funding,borrow,transfer,latency",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "funding payments and borrow/margin costs unknown; no receipt",
+        "missingEvidenceFields": "perp-funding-history,spot-perp-basis-series,borrow-margin-costs,transfer-receipts",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "paperVerifiedGoalScore": null,
+        "paperCanonicalScore": "10.0",
+        "paperOperationalScore": null,
+        "paperHypothesisScore": null,
+        "paperViability": null,
+        "paperDataState": "unobserved",
+        "criteriaVersion": "design-default@2026-12-18.2",
+        "weightsVersion": "design-default@2026-12-18.2",
+        "weightsDigest": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859",
+        "excludedPhaseBCriteria": "reversibility,impact-containment",
+        "phaseBGateStatus": "not-ready",
+        "schemaVersion": "awai-arb.paper-strategy-viability.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true,
+        "proposalOnly": true,
+        "executionPermission": false,
+        "grantsAuthority": false
+      },
+      {
+        "strategyId": "fx-regional-spread",
+        "title": "Regional fiat, JPY and stablecoin spread",
+        "strategyClass": "fx-regional-spread",
+        "requiredDataKinds": "ticker,transfer,latency",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "regional fiat and stablecoin transfer and conversion fees unknown; no receipt",
+        "missingEvidenceFields": "regional-fiat-quotes,jpy-stablecoin-spread-series,transfer-fees,onboarding-compliance-costs",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "paperVerifiedGoalScore": null,
+        "paperCanonicalScore": "10.0",
+        "paperOperationalScore": null,
+        "paperHypothesisScore": null,
+        "paperViability": null,
+        "paperDataState": "unobserved",
+        "criteriaVersion": "design-default@2026-12-18.2",
+        "weightsVersion": "design-default@2026-12-18.2",
+        "weightsDigest": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859",
+        "excludedPhaseBCriteria": "reversibility,impact-containment",
+        "phaseBGateStatus": "not-ready",
+        "schemaVersion": "awai-arb.paper-strategy-viability.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true,
+        "proposalOnly": true,
+        "executionPermission": false,
+        "grantsAuthority": false
+      },
+      {
+        "strategyId": "lending-rate-spread",
+        "title": "Cross-venue borrow and lend rate spread",
+        "strategyClass": "lending-rate-spread",
+        "requiredDataKinds": "ticker,borrow,transfer,latency",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "borrow/lend rate spread net of fees unknown; no receipt",
+        "missingEvidenceFields": "cross-venue-borrow-rates,lending-rates,utilization-series,transfer-receipts",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "paperVerifiedGoalScore": null,
+        "paperCanonicalScore": "10.0",
+        "paperOperationalScore": null,
+        "paperHypothesisScore": null,
+        "paperViability": null,
+        "paperDataState": "unobserved",
+        "criteriaVersion": "design-default@2026-12-18.2",
+        "weightsVersion": "design-default@2026-12-18.2",
+        "weightsDigest": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859",
+        "excludedPhaseBCriteria": "reversibility,impact-containment",
+        "phaseBGateStatus": "not-ready",
+        "schemaVersion": "awai-arb.paper-strategy-viability.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true,
+        "proposalOnly": true,
+        "executionPermission": false,
+        "grantsAuthority": false
+      },
+      {
+        "strategyId": "triangular-spot",
+        "title": "Single-venue three-leg triangular spot cycle",
+        "strategyClass": "triangular-spot",
+        "requiredDataKinds": "ticker,depth,latency,transfer",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "sum of three leg fees unknown; no receipt",
+        "missingEvidenceFields": "three-leg-ticker-depth-series,per-leg-fee-schedule,leg-feasibility-receipts",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "paperVerifiedGoalScore": null,
+        "paperCanonicalScore": "10.0",
+        "paperOperationalScore": null,
+        "paperHypothesisScore": null,
+        "paperViability": null,
+        "paperDataState": "unobserved",
+        "criteriaVersion": "design-default@2026-12-18.2",
+        "weightsVersion": "design-default@2026-12-18.2",
+        "weightsDigest": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859",
+        "excludedPhaseBCriteria": "reversibility,impact-containment",
+        "phaseBGateStatus": "not-ready",
+        "schemaVersion": "awai-arb.paper-strategy-viability.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true,
+        "proposalOnly": true,
+        "executionPermission": false,
+        "grantsAuthority": false
+      }
+    ],
+    "compared": [
+      {
+        "strategyId": "cex-dex-spot",
+        "title": "CEX versus DEX liquidity pool spot",
+        "strategyClass": "cex-dex-spot",
+        "requiredDataKinds": "ticker,depth,gas,transfer,latency",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "DEX swap fee, pool slippage and gas unknown; no receipt",
+        "missingEvidenceFields": "dex-pool-ticker-depth-series,gas-receipts,swap-fee-slippage-model,bridge-transfer-receipts",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "paperVerifiedGoalScore": null,
+        "paperCanonicalScore": "10.0",
+        "paperOperationalScore": null,
+        "paperHypothesisScore": null,
+        "paperViability": null,
+        "paperDataState": "unobserved",
+        "criteriaVersion": "design-default@2026-12-18.2",
+        "weightsVersion": "design-default@2026-12-18.2",
+        "weightsDigest": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859",
+        "excludedPhaseBCriteria": "reversibility,impact-containment",
+        "phaseBGateStatus": "not-ready",
+        "schemaVersion": "awai-arb.paper-strategy-viability.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true,
+        "proposalOnly": true,
+        "executionPermission": false,
+        "grantsAuthority": false
+      },
+      {
+        "strategyId": "cex-spot-maker-inventory",
+        "title": "CEX spot maker with pre-funded dual-venue inventory",
+        "strategyClass": "cex-spot",
+        "requiredDataKinds": "ticker,depth,inventory,transfer,latency",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "maker-only/maker-taker schedule unknown; pre-funded dual-venue inventory assumed; transfer excluded until receipted",
+        "missingEvidenceFields": "dual-venue-ticker-depth-series,maker-fee-schedule,inventory-balances,rebalance-transfer-receipts,maker-fill-evidence",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "paperVerifiedGoalScore": null,
+        "paperCanonicalScore": "10.0",
+        "paperOperationalScore": null,
+        "paperHypothesisScore": null,
+        "paperViability": null,
+        "paperDataState": "unobserved",
+        "criteriaVersion": "design-default@2026-12-18.2",
+        "weightsVersion": "design-default@2026-12-18.2",
+        "weightsDigest": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859",
+        "excludedPhaseBCriteria": "reversibility,impact-containment",
+        "phaseBGateStatus": "not-ready",
+        "schemaVersion": "awai-arb.paper-strategy-viability.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true,
+        "proposalOnly": true,
+        "executionPermission": false,
+        "grantsAuthority": false
+      },
+      {
+        "strategyId": "cex-spot-taker",
+        "title": "CEX spot taker baseline",
+        "strategyClass": "cex-spot",
+        "requiredDataKinds": "ticker,latency,transfer",
+        "dataAvailability": "observed",
+        "knownFrictionModel": "feeAssumptionBps=130;slippageAssumptionBps=10;combinedBps=140;excludes transfer, rebalance and network fees",
+        "missingEvidenceFields": "transfer-receipt,rebalance-receipt,network-fee-receipt,governed-costPerformanceScore,quantity-limitPrice-notional",
+        "evidenceRef": "docs/evidence/20261221-awai-4604-us-taker-paper-estimate.json",
+        "observedEpisodeCount": 1972,
+        "clearHurdleCount": 3,
+        "hurdleBps": 140,
+        "feeAssumptionBps": 130,
+        "slippageAssumptionBps": 10,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "paperVerifiedGoalScore": 0.15212981744421905,
+        "paperCanonicalScore": "10.0",
+        "paperOperationalScore": "10.0",
+        "paperHypothesisScore": null,
+        "paperViability": null,
+        "paperDataState": "observed",
+        "criteriaVersion": "design-default@2026-12-18.2",
+        "weightsVersion": "design-default@2026-12-18.2",
+        "weightsDigest": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859",
+        "excludedPhaseBCriteria": "reversibility,impact-containment",
+        "phaseBGateStatus": "not-ready",
+        "schemaVersion": "awai-arb.paper-strategy-viability.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true,
+        "proposalOnly": true,
+        "executionPermission": false,
+        "grantsAuthority": false
+      },
+      {
+        "strategyId": "compute-inference-arbitrage",
+        "title": "Local Murakumo versus external inference API unit-cost spread",
+        "strategyClass": "compute-inference-arbitrage",
+        "requiredDataKinds": "unit-cost,latency",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "local Murakumo unit cost versus external inference API unit price unknown; no receipt",
+        "missingEvidenceFields": "murakumo-unit-cost-receipts,external-inference-price-receipts,throughput-quality-equivalence,latency-series",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "paperVerifiedGoalScore": null,
+        "paperCanonicalScore": "10.0",
+        "paperOperationalScore": null,
+        "paperHypothesisScore": null,
+        "paperViability": null,
+        "paperDataState": "unobserved",
+        "criteriaVersion": "design-default@2026-12-18.2",
+        "weightsVersion": "design-default@2026-12-18.2",
+        "weightsDigest": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859",
+        "excludedPhaseBCriteria": "reversibility,impact-containment",
+        "phaseBGateStatus": "not-ready",
+        "schemaVersion": "awai-arb.paper-strategy-viability.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true,
+        "proposalOnly": true,
+        "executionPermission": false,
+        "grantsAuthority": false
+      },
+      {
+        "strategyId": "funding-rate-basis",
+        "title": "Spot versus perpetual funding and basis",
+        "strategyClass": "funding-rate-basis",
+        "requiredDataKinds": "ticker,depth,funding,borrow,transfer,latency",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "funding payments and borrow/margin costs unknown; no receipt",
+        "missingEvidenceFields": "perp-funding-history,spot-perp-basis-series,borrow-margin-costs,transfer-receipts",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "paperVerifiedGoalScore": null,
+        "paperCanonicalScore": "10.0",
+        "paperOperationalScore": null,
+        "paperHypothesisScore": null,
+        "paperViability": null,
+        "paperDataState": "unobserved",
+        "criteriaVersion": "design-default@2026-12-18.2",
+        "weightsVersion": "design-default@2026-12-18.2",
+        "weightsDigest": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859",
+        "excludedPhaseBCriteria": "reversibility,impact-containment",
+        "phaseBGateStatus": "not-ready",
+        "schemaVersion": "awai-arb.paper-strategy-viability.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true,
+        "proposalOnly": true,
+        "executionPermission": false,
+        "grantsAuthority": false
+      },
+      {
+        "strategyId": "fx-regional-spread",
+        "title": "Regional fiat, JPY and stablecoin spread",
+        "strategyClass": "fx-regional-spread",
+        "requiredDataKinds": "ticker,transfer,latency",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "regional fiat and stablecoin transfer and conversion fees unknown; no receipt",
+        "missingEvidenceFields": "regional-fiat-quotes,jpy-stablecoin-spread-series,transfer-fees,onboarding-compliance-costs",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "paperVerifiedGoalScore": null,
+        "paperCanonicalScore": "10.0",
+        "paperOperationalScore": null,
+        "paperHypothesisScore": null,
+        "paperViability": null,
+        "paperDataState": "unobserved",
+        "criteriaVersion": "design-default@2026-12-18.2",
+        "weightsVersion": "design-default@2026-12-18.2",
+        "weightsDigest": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859",
+        "excludedPhaseBCriteria": "reversibility,impact-containment",
+        "phaseBGateStatus": "not-ready",
+        "schemaVersion": "awai-arb.paper-strategy-viability.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true,
+        "proposalOnly": true,
+        "executionPermission": false,
+        "grantsAuthority": false
+      },
+      {
+        "strategyId": "lending-rate-spread",
+        "title": "Cross-venue borrow and lend rate spread",
+        "strategyClass": "lending-rate-spread",
+        "requiredDataKinds": "ticker,borrow,transfer,latency",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "borrow/lend rate spread net of fees unknown; no receipt",
+        "missingEvidenceFields": "cross-venue-borrow-rates,lending-rates,utilization-series,transfer-receipts",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "paperVerifiedGoalScore": null,
+        "paperCanonicalScore": "10.0",
+        "paperOperationalScore": null,
+        "paperHypothesisScore": null,
+        "paperViability": null,
+        "paperDataState": "unobserved",
+        "criteriaVersion": "design-default@2026-12-18.2",
+        "weightsVersion": "design-default@2026-12-18.2",
+        "weightsDigest": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859",
+        "excludedPhaseBCriteria": "reversibility,impact-containment",
+        "phaseBGateStatus": "not-ready",
+        "schemaVersion": "awai-arb.paper-strategy-viability.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true,
+        "proposalOnly": true,
+        "executionPermission": false,
+        "grantsAuthority": false
+      },
+      {
+        "strategyId": "triangular-spot",
+        "title": "Single-venue three-leg triangular spot cycle",
+        "strategyClass": "triangular-spot",
+        "requiredDataKinds": "ticker,depth,latency,transfer",
+        "dataAvailability": "unobserved",
+        "knownFrictionModel": "sum of three leg fees unknown; no receipt",
+        "missingEvidenceFields": "three-leg-ticker-depth-series,per-leg-fee-schedule,leg-feasibility-receipts",
+        "evidenceRef": "docs/arbitrage-strategy-catalog-awai-4610.md",
+        "observedEpisodeCount": null,
+        "clearHurdleCount": null,
+        "hurdleBps": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "paperCostScore": null,
+        "paperCostEvidenceRef": null,
+        "paperVerifiedGoalScore": null,
+        "paperCanonicalScore": "10.0",
+        "paperOperationalScore": null,
+        "paperHypothesisScore": null,
+        "paperViability": null,
+        "paperDataState": "unobserved",
+        "criteriaVersion": "design-default@2026-12-18.2",
+        "weightsVersion": "design-default@2026-12-18.2",
+        "weightsDigest": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859",
+        "excludedPhaseBCriteria": "reversibility,impact-containment",
+        "phaseBGateStatus": "not-ready",
+        "schemaVersion": "awai-arb.paper-strategy-viability.v1",
+        "execution": "none",
+        "executionEnabled": false,
+        "requiresOwner": true,
+        "proposalOnly": true,
+        "executionPermission": false,
+        "grantsAuthority": false
+      }
+    ],
+    "forecastPaperPnl": [
+      {
+        "tradeDesignId": "design-awai4611-proposal1000",
+        "signalId": "sig-awai4611-btc",
+        "asset": "BTC",
+        "quantity": 0.02216923774401403,
+        "limitPrice": 45107.55,
+        "maxNotional": 1000,
+        "feeAssumptionBps": 130,
+        "slippageAssumptionBps": 10,
+        "spreadBps": 1.0441165859247825,
+        "paperPnlEstimate": -13.895588341407525,
+        "paperPnlLabel": "estimation",
+        "execution": "none"
+      },
+      {
+        "tradeDesignId": "design-awai4611-proposal10000",
+        "signalId": "sig-awai4611-btc",
+        "asset": "BTC",
+        "quantity": 0.22169237744014028,
+        "limitPrice": 45107.55,
+        "maxNotional": 10000,
+        "feeAssumptionBps": 130,
+        "slippageAssumptionBps": 10,
+        "spreadBps": 1.0441165859247825,
+        "paperPnlEstimate": -138.95588341407523,
+        "paperPnlLabel": "estimation",
+        "execution": "none"
+      },
+      {
+        "tradeDesignId": "design-awai4611-strict",
+        "signalId": "sig-awai4611-btc",
+        "asset": "BTC",
+        "quantity": null,
+        "limitPrice": null,
+        "maxNotional": null,
+        "feeAssumptionBps": null,
+        "slippageAssumptionBps": null,
+        "spreadBps": 1.0441165859247825,
+        "paperPnlEstimate": null,
+        "paperPnlLabel": "estimation",
+        "execution": "none"
+      }
+    ]
+  },
+  "guardrails": {
+    "executionEnabled": false,
+    "execution": "none",
+    "requiresOwner": true,
+    "proposalOnly": true,
+    "executionPermission": false,
+    "grantsAuthority": false,
+    "killSwitch": "engaged",
+    "activationRequests": 0,
+    "liveTradesExecuted": false,
+    "publicFeedPublished": false,
+    "notificationsSent": false,
+    "emailsSent": false,
+    "brokerWalletKeyBinding": false,
+    "port8788Touched": false,
+    "gftdTouched": false,
+    "strategyGuardrails": {
+      "executionEnabled": false,
+      "execution": "none",
+      "requiresOwner": true,
+      "proposalOnly": true,
+      "executionPermission": false,
+      "grantsAuthority": false,
+      "weightsAreCanonical": true,
+      "missingEvidenceStaysNull": true,
+      "paperScoreExcludesPhaseBGates": true,
+      "actionMode": "VALIDATE_ONLY",
+      "criteriaVersion": "design-default@2026-12-18.2",
+      "weightsDigest": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859",
+      "paperCriteria": [
+        "verified-goal-throughput",
+        "canonical-source-alignment",
+        "operational-simplicity",
+        "cost-performance"
+      ],
+      "excludedPhaseBCriteria": [
+        "reversibility",
+        "impact-containment"
+      ],
+      "paperObserveOnlyTotal": 70,
+      "paperRejectTotal": 40
+    },
+    "baseGuardrailsExecutionEnabled": false
+  },
+  "blockersForAWAI4565": [
+    "maker fee schedules for Kraken/Coinbase spot not cleanly re-fetched (403/inconclusive scrape)",
+    "transfer/rebalance/network receipts absent for cex-spot-taker and maker-inventory",
+    "DEX swap fee tier, Ethereum gas, slippage-at-size and bridge costs null",
+    "per-leg triangular fee schedule refetch and leg feasibility receipts absent",
+    "perp funding history stability, spot-leg fees, borrow/margin costs absent",
+    "lending borrow APY, gas, withdrawal costs and utilization series absent",
+    "FX wire/withdrawal and JPY transfer fees absent; Kraken JPY book wide",
+    "Murakumo local unit cost, electricity/amortization and quality equivalence absent; models endpoint slow (~10s) and price null",
+    "Deribit funding endpoint fetch-failed; kept null"
+  ]
+}

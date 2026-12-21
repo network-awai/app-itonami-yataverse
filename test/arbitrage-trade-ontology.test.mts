@@ -1086,3 +1086,70 @@ test('AWAI-4610 companion evidence stays faithful to the immutable AWAI-4604 bas
   assert.equal(catalog.guardrails.killSwitch, 'engaged');
   assert.doesNotThrow(() => assertPhaseBGuardrails());
 });
+
+// ---------------------------------------------------------------------------
+// AWAI-4611 Track 2 paper comparison. Strict screening promotes nothing on
+// the 2026-12-21 snapshot. Unknown frictions stay null. Execution blocked.
+// ---------------------------------------------------------------------------
+test('AWAI-4611 paper comparison evidence keeps strict nulls, zero promotions and blocked execution', () => {
+  const evidence = JSON.parse(readFileSync(new URL('../docs/evidence/20261221-awai-4611-strategy-paper-comparison.json', import.meta.url), 'utf8'));
+  assert.equal(evidence.ticket, 'AWAI-4611');
+  assert.equal(evidence.schema, 'awai.arbitrage.strategy-paper-comparison.v1');
+  assert.equal(evidence.strategies.length, 8);
+  assert.deepEqual(evidence.screening.strictPositiveNetEdge, []);
+  assert.deepEqual(evidence.screening.proposalPositiveNetEdge, []);
+  assert.deepEqual(evidence.screening.track3CandidatesForAWAI4565, []);
+  for (const row of evidence.strategies) {
+    assert.ok(!('expectedReturn' in row), row.strategyId);
+    if (row.strictNetEdgeBps !== null) assert.ok(row.strictNetEdgeBps <= 0, row.strategyId);
+  }
+  const taker = evidence.strategies.find((row: any) => row.strategyId === 'cex-spot-taker');
+  assert.equal(taker.verdict, 'fail-hurdle');
+  assert.ok(taker.strictNetEdgeBps < 0);
+  const triangle = evidence.strategies.find((row: any) => row.strategyId === 'triangular-spot');
+  assert.equal(triangle.verdict, 'fail-hurdle');
+  assert.equal(triangle.strictNetEdgeBps, null);
+  assert.ok(triangle.grossEdgeBps > 0 && triangle.grossEdgeBps < 10);
+  assert.ok(triangle.proposalNetEdgeBps < 0);
+  for (const id of ['cex-spot-maker-inventory', 'funding-rate-basis', 'lending-rate-spread', 'cex-dex-spot', 'fx-regional-spread', 'compute-inference-arbitrage']) {
+    const row = evidence.strategies.find((entry: any) => entry.strategyId === id);
+    assert.equal(row.strictNetEdgeBps, null, id);
+    assert.equal(row.verdict, 'unknown', id);
+  }
+  assert.equal(evidence.ontology.deterministicTwice.listArbitrageStrategies, true);
+  assert.equal(evidence.ontology.deterministicTwice.evaluatePaperStrategyViability, true);
+  assert.equal(evidence.ontology.deterministicTwice.compareArbitrageStrategies, true);
+  assert.equal(evidence.ontology.deterministicTwice.forecastPaperPnl, true);
+  assert.equal(evidence.ontology.listed.length, 8);
+  for (const row of evidence.ontology.evaluated) assert.equal(row.paperHypothesisScore, null, row.strategyId);
+  const strictPnl = evidence.ontology.forecastPaperPnl.find((row: any) => row.tradeDesignId === 'design-awai4611-strict');
+  assert.equal(strictPnl.paperPnlEstimate, null);
+  const proposalPnl = evidence.ontology.forecastPaperPnl.find((row: any) => row.tradeDesignId === 'design-awai4611-proposal1000');
+  assert.ok(proposalPnl.paperPnlEstimate !== null && proposalPnl.paperPnlEstimate < 0);
+  assert.equal(proposalPnl.execution, 'none');
+  assert.equal(evidence.notionalPolicy.label, 'PROPOSAL_ONLY');
+  assert.equal(evidence.notionalPolicy.kind, 'ESTIMATION_HYPOTHESIS');
+  assert.deepEqual(evidence.notionalPolicy.sizesUsd, [1000, 10000]);
+  assert.equal(evidence.guardrails.executionEnabled, false);
+  assert.equal(evidence.guardrails.execution, 'none');
+  assert.equal(evidence.guardrails.requiresOwner, true);
+  assert.equal(evidence.guardrails.executionPermission, false);
+  assert.equal(evidence.guardrails.killSwitch, 'engaged');
+  assert.equal(evidence.guardrails.activationRequests, 0);
+  assert.equal(evidence.guardrails.liveTradesExecuted, false);
+  assert.equal(evidence.guardrails.port8788Touched, false);
+  assert.equal(evidence.guardrails.gftdTouched, false);
+  assert.equal(evidence.arbObserve.murakumoSourceStillSlowNotFresh, true);
+  assert.equal(evidence.arbObserve.retiredJUN1525ReDisabled, false);
+  assert.ok(evidence.blockersForAWAI4565.length >= 5);
+  const doc = readFileSync(new URL('../docs/arbitrage-paper-comparison-awai-4611.md', import.meta.url), 'utf8');
+  assert.match(doc, /AWAI-4611/);
+  assert.match(doc, /arb-observe/);
+  assert.match(doc, /Zero strategies/);
+  const script = readFileSync(new URL('../scripts/evaluate-arbitrage-strategies-awai-4611.mts', import.meta.url), 'utf8');
+  assert.match(script, /evaluatePaperStrategyViability/);
+  assert.match(script, /compareArbitrageStrategies/);
+  assert.match(script, /listArbitrageStrategies/);
+  assert.match(script, /forecastPaperPnl/);
+  assert.doesNotThrow(() => assertStrategyGuardrails());
+});
