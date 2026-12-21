@@ -24,6 +24,7 @@ import {
   assertSafeKey,
   OntologyError,
 } from './ontology.mts';
+import { buildAtgLayout, ATG_LAYOUT_DECLARATION } from '../ontology/atg-layout/atg-layout.mts';
 
 export const ONTOLOGY_GRAPH_SCHEMA = 'yataverse.ontology.graph/v1';
 export const MAX_GRAPH_NODES = 500;
@@ -1050,7 +1051,8 @@ export function renderOntologyHtml(snapshot, {
 /** Render the Yataverse root landing page (`GET /`) — zero executable script tags. */
 export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
   const graph = buildOntologyGraph(defaultSnapshot, { maxNodes: 24 });
-  const previewSvg = renderOntologySvg(graph, { maxNodes: 24, interactive: false });
+  const atgLayout = buildAtgLayout({ graph, mode: 'hilbert-3d' });
+  const previewSvg = renderAtgSvg(graph, atgLayout);
   const ops = schema?.operations ?? [];
   const homeScreenState = {
     screenId: 'yataverse.home',
@@ -1069,32 +1071,37 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
   <title>Yataverse — Verified Bytes Plane &amp; IPLD Ontology Viewer</title>
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Guidance for AI agents">
   <style>
-    :root { --yv-bg: #f8fafc; --yv-surface: #ffffff; --yv-border: #cbd5e1; --yv-ink: #0f172a; --yv-muted: #475569; --yv-accent: #1d4ed8; }
+    :root { --yv-bg: #040712; --yv-surface: rgba(10, 16, 34, 0.72); --yv-border: rgba(148, 163, 184, 0.16); --yv-ink: #e2e8f0; --yv-muted: #94a3b8; --yv-accent: #38bdf8; }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--yv-bg); color: var(--yv-ink); line-height: 1.55; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: radial-gradient(ellipse at 50% 30%, #0b1430 0%, #040712 68%); color: var(--yv-ink); line-height: 1.55; }
     header, main { max-width: 1080px; margin: 0 auto; padding: 1.25rem; }
-    header { background: var(--yv-surface); border-bottom: 1px solid var(--yv-border); }
+    header { background: var(--yv-surface); border-bottom: 1px solid var(--yv-border); backdrop-filter: blur(14px); }
     h1 { margin: 0 0 0.3rem 0; font-size: 1.55rem; }
     p.lead { margin: 0; color: var(--yv-muted); }
-    section { background: var(--yv-surface); border: 1px solid var(--yv-border); border-radius: 8px; padding: 1rem 1.25rem; margin: 1rem 0; }
+    section { background: var(--yv-surface); border: 1px solid var(--yv-border); border-radius: 10px; padding: 1rem 1.25rem; margin: 1rem 0; backdrop-filter: blur(14px); }
     .yv-actions { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.9rem; }
-    .yv-btn { display: inline-block; padding: 0.5rem 1rem; border-radius: 6px; text-decoration: none; font-weight: 600; border: 1px solid var(--yv-accent); background: var(--yv-accent); color: #ffffff; }
-    .yv-btn-secondary { background: #ffffff; color: var(--yv-accent); }
+    .yv-btn { display: inline-block; padding: 0.5rem 1rem; border-radius: 999px; text-decoration: none; font-weight: 600; border: 1px solid var(--yv-accent); background: rgba(56, 189, 248, 0.22); color: #e0f2fe; }
+    .yv-btn-secondary { background: rgba(15, 23, 42, 0.7); color: #7dd3fc; }
     form.yv-inline { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
-    input[type="text"] { flex: 1 1 320px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9rem; padding: 0.5rem; border: 1px solid var(--yv-border); border-radius: 6px; }
-    button { padding: 0.5rem 1rem; border-radius: 6px; border: 1px solid var(--yv-accent); background: var(--yv-accent); color: #ffffff; font-weight: 600; cursor: pointer; }
+    input[type="text"] { flex: 1 1 320px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9rem; padding: 0.5rem; border: 1px solid var(--yv-border); border-radius: 6px; background: rgba(15, 23, 42, 0.85); color: #e2e8f0; }
+    button { padding: 0.5rem 1rem; border-radius: 999px; border: 1px solid var(--yv-accent); background: rgba(56, 189, 248, 0.22); color: #e0f2fe; font-weight: 600; cursor: pointer; }
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
     th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--yv-border); }
-    th { background: #f1f5f9; }
+    th { background: rgba(15, 23, 42, 0.85); }
+    td, th { color: #e2e8f0; }
+    code { color: #a5f3fc; }
+    a { color: #7dd3fc; }
     .yv-graph { overflow-x: auto; }
+    .atg-badge { font-size: 0.78rem; color: #a5f3fc; border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 999px; padding: 0.2rem 0.7rem; display: inline-block; margin-top: 0.6rem; background: rgba(8, 47, 73, 0.55); }
   </style>
 </head>
 <body data-service="yataverse-bytes" data-default-basis-cid="${escapeXml(defaultSnapshot.basisCid)}" data-screen-id="yataverse.home" data-status="ready">
   <header>
-    <h1>Yataverse</h1>
-    <p class="lead">Verified content-addressed IPLD bytes plane (CIDv1 / DAG-CBOR / CARv1-v2 / signed storage receipts) and read-only Ontology SQL/SPARQL Viewer.</p>
+    <h1>Yataverse — Arithmetic Tensor Geometry Observatory</h1>
+    <p class="lead">Verified content-addressed IPLD bytes plane (CIDv1 / DAG-CBOR / CARv1-v2 / signed storage receipts) and read-only Ontology SQL/SPARQL Viewer, projected as an ATG-inspired tensor space.</p>
+    <p><span class="atg-badge">${escapeXml(ATG_LAYOUT_DECLARATION)}</span></p>
     <div class="yv-actions">
-      <a class="yv-btn" href="/ontology/viewer" data-operation="ontology.view">Open Interactive Ontology Viewer</a>
+      <a class="yv-btn" href="/ontology/viewer" data-operation="ontology.view">Open ATG Tensor Observatory</a>
       <a class="yv-btn yv-btn-secondary" href="/ontology/workbench">OSDK React Workbench</a><a class="yv-btn yv-btn-secondary" href="/ontology/position-map">Conceptual Positioning Map</a>
       <a class="yv-btn yv-btn-secondary" href="/ontology/graph" data-operation="ontology.graph">Canonical Graph JSON</a>
       <a class="yv-btn yv-btn-secondary" href="/ontology/v1/schema">Semantic UI Schema</a>
@@ -1109,7 +1116,8 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
 
   <main>
     <section aria-labelledby="preview-heading">
-      <h2 id="preview-heading">Seeded Ontology Preview (<code>${escapeXml(defaultSnapshot.id)}</code>)</h2>
+      <h2 id="preview-heading">Seeded ATG Tensor Preview (<code>${escapeXml(defaultSnapshot.id)}</code>)</h2>
+      <p class="lead">Live spectrum below: <a href="/ontology/viewer">orbit the tensor space in 3D</a> · <a href="/ontology/v1/tensor-layout?mode=hilbert-3d">tensor-layout JSON</a> · sites ${atgLayout.stats.siteCount} · factors ${atgLayout.stats.factorCount} · total mean-width ${atgLayout.stats.totalMeanWidth.toFixed(2)}</p>
       <div class="yv-graph">${previewSvg}</div>
     </section>
 
@@ -1118,9 +1126,10 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
       <table>
         <thead><tr><th>Route</th><th>Description</th></tr></thead>
         <tbody>
-          <tr><td><code>GET /ontology</code>, <code>GET /ontology/viewer[?cid=...]</code></td><td>Interactive Ontology Viewer HTML (SVG graph, Node Inspector, SQL/SPARQL consoles, Join coverage)</td></tr>
+          <tr><td><code>GET /ontology</code>, <code>GET /ontology/viewer[?cid=...]</code></td><td>ATG Tensor Observatory (React + deck.gl 3D; classic HTML/SVG table fallbacks via ?format=html|svg)</td></tr>
           <tr><td><code>GET /ontology/position-map[/&lt;rid&gt;]</code></td><td>Conceptual positioning map viewer (React + deck.gl, SVG fallback; RID primary key, AWAI-4234)</td></tr><tr><td><code>GET /ontology/workbench</code></td><td>Unified Palantir OSDK + <code>@osdk/react</code> + Yataverse Ontology SQL Workbench</td></tr>
           <tr><td><code>GET /ontology/graph[?cid=...&amp;format=json|dag-cbor]</code></td><td>Canonical layered graph model (JSON or canonical DAG-CBOR with CIDv1 ETag)</td></tr>
+          <tr><td><code>GET /ontology/v1/tensor-layout[?mode=...]</code></td><td>ATG-inspired deterministic tensor layout JSON (hilbert-3d | mean-width-relaxed | adelic-shells | layered-tensor)</td></tr>
           <tr><td><code>POST /ontology/sql</code></td><td>Bounded, read-only, basis-pinned SQL SELECT engine (<code>ontology.query_sql</code>)</td></tr>
           <tr><td><code>POST /ontology/sparql</code></td><td>Bounded, read-only, basis-pinned SPARQL &amp; EDN algebra engine (<code>ontology.query_sparql</code>)</td></tr>
           <tr><td><code>GET /ontology/v1/schema</code></td><td>Machine-readable Semantic UI <code>noun.verb</code> catalog (${ops.length} operations)</td></tr>
@@ -1135,4 +1144,40 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
   <script type="application/json" id="yataverse-semantic-schema">${safeJsonScript({ service: 'yataverse-bytes', defaultBasisCid: defaultSnapshot.basisCid, schema })}</script>
 </body>
 </html>`;
+}
+
+/** Dark server-rendered ATG tensor preview SVG (pure function, no DOM). */
+export function renderAtgSvg(graph, layout) {
+  const W = 960; const H = 480; const pad = 56;
+  const pts = layout.sites.map((s) => s.point);
+  const minX = Math.min(0, ...pts.map((p) => p.x)); const maxX = Math.max(1, ...pts.map((p) => p.x));
+  const minY = Math.min(0, ...pts.map((p) => p.y)); const maxY = Math.max(1, ...pts.map((p) => p.y));
+  const sx = (x) => pad + ((x - minX) / Math.max(1e-9, maxX - minX)) * (W - pad * 2);
+  const sy = (y) => H - pad - ((y - minY) / Math.max(1e-9, maxY - minY)) * (H - pad * 2);
+  const byId = new Map(layout.sites.map((s) => [s.id, s]));
+  const hex = (kind, lifecycle) => lifecycle === 'proposed' ? '#fbbf24' : lifecycle === 'accepted' ? '#38bdf8' : kind === 'connector' ? '#38bdf8' : kind === 'object-type' ? '#a78bfa' : kind === 'fact' ? '#34d399' : '#94a3b8';
+  const parts = [];
+  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="ATG tensor preview for ${escapeXml(graph.basisCid)}" data-basis-cid="${escapeXml(graph.basisCid)}" data-atg-mode="${escapeXml(layout.mode)}">`);
+  parts.push(`<defs><radialGradient id="atg-home-bg" cx="50%" cy="38%" r="80%"><stop offset="0%" stop-color="#0b1430"/><stop offset="100%" stop-color="#040712"/></radialGradient></defs>`);
+  parts.push(`<rect width="${W}" height="${H}" fill="url(#atg-home-bg)" stroke="#1e293b" rx="8"/>`);
+  for (const f of layout.factors) {
+    if (f.hull2d.length < 3) continue;
+    const d = f.hull2d.map((p, i) => (i === 0 ? 'M ' : 'L ') + sx(p.x).toFixed(1) + ' ' + sy(p.y).toFixed(1)).join(' ') + ' Z';
+    parts.push(`<path d="${d}" fill="#38bdf8" fill-opacity="0.10" stroke="#38bdf8" stroke-opacity="0.55" data-factor-id="${escapeXml(f.id)}"><title>tensor factor ${escapeXml(f.kind)} mean-width ${f.meanWidth.toFixed(3)} (${escapeXml(f.formula)})</title></path>`);
+  }
+  for (const e of layout.edges) {
+    const a = byId.get(e.from); const b = byId.get(e.to);
+    if (!a || !b) continue;
+    const x1 = sx(a.point.x); const y1 = sy(a.point.y); const x2 = sx(b.point.x); const y2 = sy(b.point.y);
+    const mx = (x1 + x2) / 2; const my = (y1 + y2) / 2 - 14;
+    parts.push(`<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="#64748b" stroke-width="1.2" stroke-opacity="0.75" data-edge-id="${escapeXml(e.id)}"><title>${escapeXml(e.label)}</title></path>`);
+  }
+  for (const s of layout.sites) {
+    const cx = sx(s.point.x); const cy = sy(s.point.y); const color = hex(s.kind, s.lifecycle);
+    const label = s.label.length > 26 ? s.label.slice(0, 23) + '...' : s.label;
+    parts.push(`<g data-node-id="${escapeXml(s.id)}" data-kind="${escapeXml(s.kind)}" data-layer="${escapeXml(s.layer)}"><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(9 + Math.min(6, s.degree)).toFixed(1)}" fill="${color}" fill-opacity="0.16"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(4 + Math.min(5, s.degree)).toFixed(1)}" fill="${color}" stroke="#e0f2fe" stroke-width="1.2"><title>${escapeXml(s.label)} (${escapeXml(s.kind)}) h=${s.archimedeanHeight.toFixed(3)}</title></circle><text x="${(cx + 12).toFixed(1)}" y="${(cy - 8).toFixed(1)}" font-size="11" fill="#e2e8f0">${escapeXml(label)}</text></g>`);
+  }
+  parts.push(`<text x="${pad}" y="24" font-size="13" fill="#e0f2fe" font-weight="600">ATG tensor space · ${escapeXml(layout.mode)} · sites ${layout.stats.siteCount} · total mean-width ${layout.stats.totalMeanWidth.toFixed(2)}</text>`);
+  parts.push('</svg>');
+  return parts.join('');
 }
