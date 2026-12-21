@@ -65,6 +65,7 @@ import { POSITION_MAP_HTML, POSITION_MAP_JS, POSITION_MAP_CSS, renderPositionMap
 import { renderPositionMapSvgFallbackForMap } from '../../web/src/position-map/svg-fallback.mts';
 import { buildAtgLayout, isAtgLayoutMode, ATG_LAYOUT_DECLARATION } from '../../ontology/atg-layout/atg-layout.mts';
 import { VIEWER_HTML, VIEWER_JS, VIEWER_CSS, VIEWER_SQL_WORKER_JS } from '../../web/generated/viewer-assets.generated.mts';
+import { handleCatalogWiki, isCatalogWikiRoute } from './catalog-wiki.mts';
 import { encodeCarV1, CAR_CONTENT_TYPE } from '../../src/car.mts';
 import {
   applyReadOnlyCorsHeaders,
@@ -209,6 +210,7 @@ class LoaderHttpError extends Error {
 
 export function isOntologyRoute(pathname) {
   return pathname === '/'
+    || isCatalogWikiRoute(pathname)
     || pathname === '/ontology'
     || pathname === '/ontology/'
     || pathname === '/ontology/viewer'
@@ -704,6 +706,12 @@ export async function handleOntology(request, url, storeCtx) {
 async function handleOntologyInner(request, url, storeCtx) {
   const pathname = url.pathname;
   const head = request.method === 'HEAD';
+
+  // AWAI-4650: unified public domain catalog + Object Wiki (isolated hook).
+  if (isCatalogWikiRoute(pathname)) {
+    const wikiRes = await handleCatalogWiki(request, url);
+    if (wikiRes) return wikiRes;
+  }
 
   if (pathname === FOUNDRY_ONTOLOGIES_PATH || pathname.startsWith(FOUNDRY_ONTOLOGIES_PATH + '/')) {
     try {

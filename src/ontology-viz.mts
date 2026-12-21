@@ -1102,6 +1102,7 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
     <p><span class="atg-badge">${escapeXml(ATG_LAYOUT_DECLARATION)}</span></p>
     <div class="yv-actions">
       <a class="yv-btn" href="/ontology/viewer" data-operation="ontology.view">Open ATG Tensor Observatory</a>
+      <a class="yv-btn yv-btn-secondary" href="/wiki" data-operation="ontology.wiki">Yataverse Wiki - Cross-Domain Explorer</a>
       <a class="yv-btn yv-btn-secondary" href="/ontology/workbench">OSDK React Workbench</a><a class="yv-btn yv-btn-secondary" href="/ontology/position-map">Conceptual Positioning Map</a>
       <a class="yv-btn yv-btn-secondary" href="/ontology/graph" data-operation="ontology.graph">Canonical Graph JSON</a>
       <a class="yv-btn yv-btn-secondary" href="/ontology/v1/schema">Semantic UI Schema</a>
