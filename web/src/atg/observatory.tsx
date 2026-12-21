@@ -6,7 +6,7 @@ import type { ComponentType, ReactElement } from 'react';
 import { ATG_LAYOUT_MODES, type AtgLayoutMode } from '../../../ontology/atg-layout/atg-layout.mts';
 import { AtgSvgFallback } from './svg.js';
 import { atgKindColor, factorColor, type AtgEdge, type AtgFactor, type AtgLayout, type AtgSite } from './types.mjs';
-import { boundingSphere, computeOrbitFitZoom, displayLabel, ATG_WORLD_RADIUS } from './view-fit.mjs';
+import { boundingSphere, computeOrbitFitZoom, displayLabel, displayLabelTruncated, layoutLabelBoxes, ATG_WORLD_RADIUS } from './view-fit.mjs';
 
 export const ATG_MODES = ATG_LAYOUT_MODES;
 
@@ -217,11 +217,16 @@ export function AtgDeckCanvas(props: {
     }
     // 6. Labels: connectors/object-types always; facts on selection.
     if (props.showLabels && TextLayer) {
-      const labeled = visibleSites.filter((s) => s.kind === 'connector' || s.kind === 'object-type' || s.kind === 'subject' || selected?.id === s.id);
+      const labeledAll = visibleSites.filter((s) => s.kind === 'connector' || s.kind === 'object-type' || s.kind === 'subject' || selected?.id === s.id);
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+      const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+      const labelBoxes = labeledAll.map((s) => ({ id: s.id, kind: s.kind, degree: s.degree, box: { x: (vw / 2 + s.point.x * 0.35), y: (vh / 2 - s.point.y * 0.35), w: 110, h: 16 } }));
+      const keptLabels = layoutLabelBoxes(labelBoxes);
+      const labeled = labeledAll.filter((s) => s.id === selected?.id || keptLabels.has(s.id));
       built.push(new TextLayer({
         id: 'atg-labels', data: labeled,
         getPosition: (s: AtgSite) => [s.point.x, s.point.y, s.point.z],
-        getText: (s: AtgSite) => displayLabel(s.label, s.id),
+        getText: (s: AtgSite) => displayLabelTruncated(s.label, s.id, 16),
         getSize: 12, sizeUnits: 'pixels',
         getColor: [226, 232, 240, 255],
         background: true, getBackgroundColor: [10, 16, 34, 200],
@@ -322,6 +327,7 @@ export function AtgObservatory(props: {
   layout: AtgLayout;
   onModeChange?: (mode: AtgLayoutMode) => void;
   extraControls?: ReactElement;
+  topExtra?: ReactElement;
   viewerHref?: string;
 }): ReactElement {
   const [viewMode, setViewMode] = useState<'orbit' | 'plan'>('orbit');
@@ -346,13 +352,16 @@ export function AtgObservatory(props: {
   return (
     <div className="atg-observatory" data-testid="atg-observatory" data-atg-mode={layout.mode} key={resetKey}>
       <div className="atg-topbar atg-glass">
+        <div className="atg-toprow">
         <strong>Yataverse ATG Ontology Observatory</strong>
         <span className="atg-hud-muted atg-mono">{layout.basisCid ?? layout.rid ?? ''}</span>
         <span className="atg-badge" title={layout.declaration}>{'ATG-inspired deterministic projection (not a proof)'}</span>
         <span className="atg-spacer" />
-        {props.extraControls}
+          {props.extraControls}
+        </div>
+        {props.topExtra ? <div className="atg-toprow">{props.topExtra}</div> : null}
       </div>
-      <div className="atg-telemetry atg-glass" data-testid="atg-telemetry">
+      <div className="atg-telemetry atg-glass" data-testid="atg-telemetry" style={{ top: props.topExtra ? 'calc(0.6rem + 3.4rem + 0.5rem)' : undefined }}>
         <span>sites <b>{layout.stats.siteCount}</b></span>
         <span>factors <b>{layout.stats.factorCount}</b></span>
         <span>total mean-width <b className="atg-mono">{layout.stats.totalMeanWidth.toFixed(2)}</b></span>
