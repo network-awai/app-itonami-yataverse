@@ -43,6 +43,11 @@ export function viewportFillFraction(width: number, height: number, radius: numb
 }
 
 /** Short human-readable display label (strip long prefixes, truncate at 22). */
+/** AWAI-4640 declutter: hard cap label width so Msc2020/OpenAlex shards cannot touch. */
+export function displayLabelTruncated(label: string, id?: string, maxChars = 16): string {
+  const s = String(label ?? ''); const stripped = s.replace(/^(itonami\.math\.|connector:|type:|fact:|rdf:)/, ''); const head = stripped.length > maxChars ? stripped.slice(0, Math.max(0, maxChars - 1)) + '\u2026' : stripped;
+  void id; return head || String(id ?? "site");
+}
 export function displayLabel(label: string, id?: string): string {
   let s = String(label ?? '');
   const strip = (prefix: string) => { if (s.startsWith(prefix)) s = s.slice(prefix.length); };
