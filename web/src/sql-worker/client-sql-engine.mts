@@ -8,6 +8,7 @@ import { parseCar } from '../../../src/car.mts';
 import { WORKER_SNAPSHOT_LIMITS } from '../../../src/osdk/snapshot-limits.mts';
 import { createHttpRangeReader, openSnapshotV2SqlTables } from '../../../src/snapshot-v2/sql-table-adapter.mts';
 import { executeSnapshotV2Query, openSnapshotV2 } from '../../../src/snapshot-v2/index.mts';
+import { materializeCatalogDatasets, type CatalogDatasetRows } from './catalog-datasets.mts';
 
 export const CLIENT_SQL_LIMITS = Object.freeze({
   maxQueryBytes: 8 * 1024,
@@ -29,7 +30,7 @@ export type ClientSqlTelemetry = {
   scannedRows: number;
   truncated: boolean;
   basisCid: string | null;
-  sourceKind: 'snapshot-car' | 'carv2-range' | 'carv2-pushdown-query';
+  sourceKind: 'snapshot-car' | 'carv2-range' | 'carv2-pushdown-query' | 'catalog-datasets';
   rateLimitedNotice: string;
 };
 
@@ -191,6 +192,37 @@ export async function runClientPushdownQueryOnCarV2Range(
       elapsedMs: Math.round(performance.now() - startedAt),
       rowCount: res.rows.length, scannedRows: res.rows.length, truncated: false,
       basisCid: res.receipt.basisCid, sourceKind: 'carv2-pushdown-query', rateLimitedNotice: SERVER_SQL_RATE_NOTICE,
+    },
+  };
+}
+
+
+/** AWAI-4672: run one read-only SQL query against the merged snapshot +
+ *  catalog-dataset tables inside the Web Worker. The caller merges dataset
+ *  tables into the mounted snapshot via withCatalogDatasets() once per
+ *  session; this helper only executes (still 0 server SQL calls). */
+export function runClientSqlOnCatalogDatasets(
+  snapshot: { tables: Map<string, unknown>; basisCid?: string | null },
+  sql: string,
+  opts: { limits?: Partial<ClientSqlLimits>; startedAt?: number; bytesFetched?: number; datasetRows?: CatalogDatasetRows } = {},
+): ClientSqlResult {
+  const startedAt = opts.startedAt ?? performance.now();
+  const { sql: checked, limits } = assertClientReadOnlySql(sql, opts.limits);
+  const res = executeSql(snapshot as never, checked, {
+    basisCid: snapshot.basisCid ?? null,
+    hardLimits: limits,
+    limits: { maxScanRows: limits.maxScanRows, maxResultRows: limits.maxResultRows, maxOutputBytes: limits.maxOutputBytes, timeoutMs: limits.timeoutMs },
+  }) as { columns: string[]; rows: Record<string, unknown>[]; rowCount: number; scannedRows: number };
+  return {
+    basisCid: snapshot.basisCid ?? null, query: checked, columns: res.columns, rows: res.rows,
+    rowCount: res.rowCount, scannedRows: res.scannedRows, readOnly: true,
+    telemetry: {
+      executionPlane: 'client-web-worker', serverSqlCalls: 0,
+      bytesFetched: opts.bytesFetched ?? 0, rangeRequests: 0, cacheHits: 0,
+      elapsedMs: Math.round(performance.now() - startedAt),
+      rowCount: res.rowCount, scannedRows: res.scannedRows,
+      truncated: res.rowCount >= limits.maxResultRows,
+      basisCid: snapshot.basisCid ?? null, sourceKind: 'catalog-datasets', rateLimitedNotice: SERVER_SQL_RATE_NOTICE,
     },
   };
 }

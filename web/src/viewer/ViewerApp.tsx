@@ -9,7 +9,7 @@ import { AtgObservatory } from '../atg/observatory.js';
 import { AtgSvgFallback } from '../atg/svg.js';
 import { isWebGlAvailable } from '../atg/observatory.js';
 import type { AtgLayout } from '../atg/types.mjs';
-import { projectSqlRowsToAtgGraph, SQL_PRESET_QUERIES, defaultSqlPreset } from '../../../ontology/atg-layout/sql-projection.mts';
+import { projectSqlRowsToAtgGraph, SQL_PRESET_QUERIES, defaultSqlPreset, CATALOG_ORBIT_PRESET_QUERIES, catalogOrbitPresetById } from '../../../ontology/atg-layout/sql-projection.mts';
 
 type GraphResponse = { ok?: boolean; basisCid?: string; result?: AtgGraphInput & { graphCid?: string } };
 type SqlTelemetry = { executionPlane?: string; serverSqlCalls?: number; elapsedMs?: number; rowCount?: number; bytesFetched?: number; rangeRequests?: number; cacheHits?: number; sourceKind?: string; basisCid?: string | null };
@@ -41,8 +41,9 @@ export function ViewerApp() {
   const [loading, setLoading] = useState(true);
   const [webGlFailed, setWebGlFailed] = useState(false);
   const [showFallbacks, setShowFallbacks] = useState(false);
-  const [sqlText, setSqlText] = useState(defaultSqlPreset().sql);
-  const [presetId, setPresetId] = useState(defaultSqlPreset().id);
+  const initialPreset = catalogOrbitPresetById(params.get('preset') ?? '') ?? defaultSqlPreset();
+  const [sqlText, setSqlText] = useState(initialPreset.sql);
+  const [presetId, setPresetId] = useState(initialPreset.id);
   const [sourceKind, setSourceKind] = useState<'snapshot' | 'carv2-range-url'>('snapshot');
   const [rangeUrl, setRangeUrl] = useState('');
   const [allowServerFallback, setAllowServerFallback] = useState(false);
@@ -106,7 +107,7 @@ export function ViewerApp() {
           const data = event.data as Record<string, unknown>;
           if (data.type === 'mounted' && typeof data.basisCid === 'string') {
             basisRef.current = data.basisCid;
-            runSqlQuery(defaultSqlPreset().sql, w);
+            runSqlQuery(catalogOrbitPresetById(presetId)?.sql ?? initialPreset.sql, w);
           }
           if (data.type === 'result') {
             applySqlResult(data);
@@ -179,6 +180,19 @@ export function ViewerApp() {
     }
   };
 
+  const choosePreset = (id: string) => {
+    const p = [...CATALOG_ORBIT_PRESET_QUERIES, ...SQL_PRESET_QUERIES].find((x) => x.id === id);
+    if (!p) return;
+    setPresetId(p.id);
+    setSqlText(p.sql);
+    try {
+      const url = new URL(window.location.href);
+      if (catalogOrbitPresetById(p.id)) url.searchParams.set('preset', p.id); else url.searchParams.delete('preset');
+      window.history.replaceState(null, '', url.toString());
+    } catch { /* replaceState is best-effort */ }
+    debouncedRun(p.sql);
+  };
+
   const debouncedRun = (sql: string) => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => runSqlQuery(sql), 350);
@@ -206,9 +220,12 @@ export function ViewerApp() {
         <span className="atg-hud-muted">POST /ontology/sql has per-request limits only (no per-IP 429); client execution avoids server SQL load.</span>
       </div>
       <div className="atg-sqlbar-row">
-        <label>Preset <select aria-label="SQL preset" value={presetId} onChange={(e) => { setPresetId(e.target.value); const p = SQL_PRESET_QUERIES.find((x) => x.id === e.target.value); if (p) { setSqlText(p.sql); debouncedRun(p.sql); } }}>
-          {SQL_PRESET_QUERIES.map((p) => (<option key={p.id} value={p.id}>{p.label}</option>))}
+        <label>Preset <select aria-label="SQL preset" value={presetId} onChange={(e) => choosePreset(e.target.value)}>
+          {[...CATALOG_ORBIT_PRESET_QUERIES.map((p) => ({ id: p.id, label: p.label })), ...SQL_PRESET_QUERIES.map((p) => ({ id: p.id, label: p.label }))].map((p) => (<option key={p.id} value={p.id}>{p.label}</option>))}
         </select></label>
+        <span data-testid="catalog-preset-chips" role="group" aria-label="1-click catalog orbit presets">
+          {CATALOG_ORBIT_PRESET_QUERIES.map((p) => (<button key={p.id} type="button" data-preset={p.id} className={presetId === p.id ? 'atg-pill atg-pill-active' : 'atg-pill'} aria-pressed={presetId === p.id} onClick={() => choosePreset(p.id)}>{p.label}</button>))}
+        </span>
         <label>Data Source <select aria-label="Data Source" value={sourceKind} onChange={(e) => setSourceKind(e.target.value as 'snapshot' | 'carv2-range-url')}>
           <option value="snapshot">Snapshot (Client SQL)</option>
           <option value="carv2-range-url">Public CARv2 Range URL</option>
