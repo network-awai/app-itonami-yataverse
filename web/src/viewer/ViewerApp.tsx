@@ -16,7 +16,8 @@ export function ViewerApp() {
   const cid = params.get('cid') ?? '';
   const maxNodesRaw = params.get('maxNodes');
   const maxNodes = maxNodesRaw && Number.isInteger(Number(maxNodesRaw)) ? Math.min(500, Math.max(1, Number(maxNodesRaw))) : 64;
-  const [mode, setMode] = useState<AtgLayoutMode>('hilbert-3d');
+  const initialMode = params.get('mode');
+  const [mode, setMode] = useState<AtgLayoutMode>(initialMode === 'hilbert-3d' || initialMode === 'mean-width-relaxed' || initialMode === 'adelic-shells' || initialMode === 'layered-tensor' ? initialMode : 'hilbert-3d');
   const [customCid, setCustomCid] = useState(cid);
   const [loadedCid, setLoadedCid] = useState(cid);
   const [graph, setGraph] = useState<AtgGraphInput | null>(null);
