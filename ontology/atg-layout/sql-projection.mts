@@ -149,13 +149,13 @@ export function projectSqlRowsToAtgGraph(
       const from = cellText(row[srcCol!]);
       const to = cellText(row[tgtCol!]);
       const pred = predCol ? cellText(row[predCol]) : null;
-      if (from) addNode(from, labelOf(row, from), pred && (row['subject'] !== undefined) ? 'rdf-subject' : kindOf(row), from === row[srcCol] ? 'subject' : layerOf(row, kindOf(row)), { sqlSource: 'pair-source' });
-      if (to) addNode(to, labelOf(row, to), pred && (row['subject'] !== undefined) ? 'rdf-subject' : kindOf(row), 'subject', { sqlSource: 'pair-target' });
+      if (from) addNode(from, cellText(row['label']) ?? labelOf(row, from), pred && (row['subject'] !== undefined) ? 'rdf-subject' : kindOf(row), from === row[srcCol] ? 'subject' : layerOf(row, kindOf(row)), { sqlSource: 'pair-source', ...(row['wiki_href'] !== undefined ? { wiki_href: row['wiki_href'] } : {}), ...(row['entity_count'] !== undefined ? { entity_count: row['entity_count'] } : {}), ...(row['queryability'] !== undefined ? { queryability: row['queryability'] } : {}) });
+      if (to) addNode(to, cellText(row['target_label']) ?? labelOf(row, to), pred && (row['subject'] !== undefined) ? 'rdf-subject' : kindOf(row), 'subject', { sqlSource: 'pair-target', ...(row['target_wiki_href'] !== undefined ? { wiki_href: row['target_wiki_href'] } : row['wiki_href'] !== undefined ? { wiki_href: row['wiki_href'] } : {}) });
       if (from && to) addEdge(from, to, pred ?? cellText(row['kind']) ?? 'sql-edge', pred ?? '', { sqlSource: srcCol });
       // A row may also carry its own entity id (e.g. ontology_facts.id).
       const selfId = idCol ? cellText(row[idCol]) : null;
       if (selfId && selfId !== from && selfId !== to) {
-        addNode(selfId, labelOf(row, selfId), kindOf(row), layerOf(row, kindOf(row)), { sqlSource: 'pair-row' });
+        addNode(selfId, labelOf(row, selfId), kindOf(row), layerOf(row, kindOf(row)), { sqlSource: 'pair-row', ...(row['wiki_href'] !== undefined ? { wiki_href: row['wiki_href'] } : {}) });
       }
     }
   } else {
@@ -170,7 +170,7 @@ export function projectSqlRowsToAtgGraph(
       const entityId = entityCol ? cellText(row[entityCol]) : null;
       const rowId = entityId ?? ('row:' + i);
       const label = labelCol ? (cellText(row[labelCol]) ?? rowId) : (cellText(row[entityCol ?? '']) ?? rowId);
-      addNode(rowId, label, kindOf(row), layerOf(row, kindOf(row)), entityCol ? { sqlSource: 'tabular-row', sqlColumn: entityCol } : { sqlSource: 'tabular-row' });
+      addNode(rowId, label, kindOf(row), layerOf(row, kindOf(row)), { sqlSource: 'tabular-row', ...(entityCol ? { sqlColumn: entityCol } : {}), ...(row['wiki_href'] !== undefined ? { wiki_href: row['wiki_href'] } : {}), ...(row['entity_count'] !== undefined ? { entity_count: row['entity_count'] } : {}), ...(row['queryability'] !== undefined ? { queryability: row['queryability'] } : {}), ...(row['lifecycle'] !== undefined ? { lifecycle: row['lifecycle'] } : {}), ...(row['rid'] !== undefined ? { rid: row['rid'] } : {}), ...(row['x'] !== undefined && row['y'] !== undefined ? { x: row['x'], y: row['y'] } : {}) });
       for (const col of [...fkCols, ...catCols]) {
         const v = cellText(row[col]);
         if (!v || v === rowId) continue;
@@ -285,3 +285,81 @@ export function clientSideSqlRuntimeDecision(): PositionMapDesignDecision {
 export function recomputeClientSideSqlRuntimeDecision(decision: PositionMapDesignDecision) {
   return recomputeDesignDecisionFor(decision, { decisionId: CLIENT_SQL_RUNTIME_DECISION_ID, scope: CLIENT_SQL_SCOPE });
 }
+
+// ---- AWAI-4672 unified catalog-orbit presets + monograph DesignDecision ----
+export const MONOGRAPH_TOP_DECISION_ID = 'yataverse.home.information-is-physics-monograph' as const;
+export const MONOGRAPH_TOP_SCOPE = 'codex:AWAI-4672' as const;
+
+export function monographTopDesignDecision(): PositionMapDesignDecision {
+  const table = {
+    'a-editorial-monograph-plus-catalog-3d-presets': { 'verified-goal-throughput': 10, reversibility: 9, 'canonical-source-alignment': 10, 'impact-containment': 9, 'operational-simplicity': 7, 'cost-performance': 10 },
+    'b-keep-cluttered-multi-button-home': { 'verified-goal-throughput': 4, reversibility: 7, 'canonical-source-alignment': 5, 'impact-containment': 6, 'operational-simplicity': 6, 'cost-performance': 5 },
+    'c-full-webgl-home-dropping-script-none': { 'verified-goal-throughput': 6, reversibility: 4, 'canonical-source-alignment': 3, 'impact-containment': 3, 'operational-simplicity': 4, 'cost-performance': 4 },
+  };
+  const evidence: Record<string, string> = {
+    'verified-goal-throughput': 'monograph top keeps script-src none on / while one-click client-SQL presets load every dynamic catalog domain, bridge, value-chain row and position-map subject into the 3D ATG orbit',
+    reversibility: 'revert to previous Worker version or previous home renderer; no Durable Object migration and no data migration',
+    'canonical-source-alignment': 'single canonical executeSql engine plus dynamic DOMAIN_CATALOG reads; the 13th domain flows through without editing catalog entries',
+    'impact-containment': 'public read-only feeds only; private packs excluded; zero server SQL; CSP contracts preserved on / and viewer',
+    'operational-simplicity': 'one home renderer rewrite plus additive worker dataset tables and preset chips; existing SEO and CID flows unchanged',
+    'cost-performance': 'zero server SQL compute for orbit queries; static monograph HTML is cacheable and needs no runtime script',
+  };
+  const criteria = canonicalDesignCriteria();
+  const options = [
+    { id: 'a-editorial-monograph-plus-catalog-3d-presets', title: 'Editorial monograph top (script-src none) plus 1-click dynamic catalog/bridges/value-chain/position-map client-SQL 3D presets' },
+    { id: 'b-keep-cluttered-multi-button-home', title: 'Keep the current cluttered multi-button home with narrow math preview' },
+    { id: 'c-full-webgl-home-dropping-script-none', title: 'Full WebGL home dropping the script-src none contract on /' },
+  ] as const;
+  const scores: PositionMapDesignDecision['scores'] = [];
+  for (const o of options) {
+    for (const c of criteria) {
+      scores.push({ optionId: o.id, criterionId: c.id, score: (table[o.id as keyof typeof table]?.[c.id as keyof (typeof table)[keyof typeof table]] ?? 5) as number, evidence: [evidence[c.id] ?? evidence['verified-goal-throughput']!] });
+    }
+  }
+  const draft: PositionMapDesignDecision = {
+    decisionId: MONOGRAPH_TOP_DECISION_ID,
+    question: 'How should the Yataverse top page and 1-click catalog orbit be shaped (AWAI-4672)?',
+    scope: MONOGRAPH_TOP_SCOPE,
+    criteriaSetId: POSITION_MAP_CRITERIA_SET_ID,
+    criteriaSetVersion: '2026-12-18.2',
+    criteria,
+    options: options.map((o) => ({ id: o.id, title: o.title, gate: { features: { physicalPresence: false, legalOrContract: false, realMoney: false, thirdPartyImpact: false } } })),
+    scores,
+    totals: [], ranking: [], chosenOptionId: '',
+    gateClass: 'a', gateRoute: 'inside-existing-authority', requiresOwner: false, outcome: 'agent-executes',
+    hold: false, secretsLogged: false, mutatesPort8788: false,
+    observedAt: '2026-12-21T00:00:00.000Z',
+    inputsDigest: '',
+    policyRef: {
+      repository: 'com-junkawasaki/west-manifest',
+      path: 'docs/process-cycle/ontology/design-decision-policy.mts',
+      revision: 'origin/main',
+      blobSha: POSITION_MAP_CRITERIA_POLICY_BLOB,
+      sha256: POSITION_MAP_CRITERIA_POLICY_SHA256,
+    },
+  };
+  const computed = recomputeDesignDecisionFor(draft, { decisionId: MONOGRAPH_TOP_DECISION_ID, scope: MONOGRAPH_TOP_SCOPE });
+  return {
+    ...draft,
+    totals: computed.totals,
+    ranking: computed.ranking,
+    chosenOptionId: computed.winner ?? '',
+    gateClass: computed.gateClass ?? 'a',
+    gateRoute: computed.gateRoute,
+    requiresOwner: computed.requiresOwner,
+    outcome: computed.requiresOwner ? 'owner-decides' : 'agent-executes',
+    inputsDigest: computed.inputsDigest,
+  };
+}
+export function recomputeMonographTopDesignDecision(decision: PositionMapDesignDecision) {
+  return recomputeDesignDecisionFor(decision, { decisionId: MONOGRAPH_TOP_DECISION_ID, scope: MONOGRAPH_TOP_SCOPE });
+}
+
+// ---- AWAI-4672 unified catalog-orbit presets (pure; also used by the worker) ----
+export const CATALOG_ORBIT_PRESET_QUERIES: readonly SqlPreset[] = Object.freeze([
+  { id: 'catalog-bridges', label: 'Catalog & Bridges', sql: 'SELECT d.id AS source_id, d.display_name AS label, t.id AS target_id, t.display_name AS target_label, b.relation_kind AS predicate, d.wiki_href AS wiki_href, t.wiki_href AS target_wiki_href, d.queryability AS queryability, d.entity_count AS entity_count FROM catalog_domains d JOIN catalog_bridges b ON d.id = b.from_domain JOIN catalog_domains t ON b.to_domain = t.id ORDER BY d.id, b.id LIMIT 250', description: 'All public domains plus cross-domain bridges in one tensor field.' },
+  { id: 'value-chain', label: 'Value Chain', sql: 'SELECT id, chain_label AS label, provenance_kind AS kind, participant_capture_pct, leakage_usd, lock_in, guardrail_status, wiki_href FROM value_chain_rows ORDER BY id LIMIT 250', description: 'Real value-chain benchmark rows (data != authority).' },
+  { id: 'position-map', label: 'Position Map (OaC 6)', sql: 'SELECT id, rid, label, kind, x, y, lifecycle, wiki_href FROM position_map_subjects ORDER BY label, lifecycle LIMIT 250', description: 'Canonical oac-six-ways subjects with accepted/proposed positions.' },
+  { id: 'mathematics', label: 'Math Snapshot (CAR)', sql: 'SELECT id, ontology_type, ontology_source, status, title, name FROM ontology_facts ORDER BY ontology_type, id LIMIT 250', description: 'Seeded immutable snapshot CAR facts.' },
+] as const);
+export function catalogOrbitPresetById(id: string): SqlPreset | null { return CATALOG_ORBIT_PRESET_QUERIES.find((p) => p.id === id) ?? null; }

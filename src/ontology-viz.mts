@@ -25,6 +25,7 @@ import {
   OntologyError,
 } from './ontology.mts';
 import { buildAtgLayout, ATG_LAYOUT_DECLARATION } from '../ontology/atg-layout/atg-layout.mts';
+import { DOMAIN_CATALOG, getDomainEntry } from '../ontology/catalog/domain-catalog.mts';
 
 export const ONTOLOGY_GRAPH_SCHEMA = 'yataverse.ontology.graph/v1';
 export const MAX_GRAPH_NODES = 500;
@@ -1048,11 +1049,8 @@ export function renderOntologyHtml(snapshot, {
 </html>`;
 }
 
-/** Render the Yataverse root landing page (`GET /`) — zero executable script tags. */
+/** Render the Yataverse root landing page (`GET /`) \u2014 AWAI-4672 Information is Physics monograph. */
 export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
-  const graph = buildOntologyGraph(defaultSnapshot, { maxNodes: 24 });
-  const atgLayout = buildAtgLayout({ graph, mode: 'hilbert-3d' });
-  const previewSvg = renderAtgSvg(graph, atgLayout);
   const ops = schema?.operations ?? [];
   const homeScreenState = {
     screenId: 'yataverse.home',
@@ -1062,85 +1060,140 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
     selectedNodeId: null,
     ops: ops.map((o) => o.operation),
   };
-
+  const partitioned = getDomainEntry('partitioned-index');
+  const corporate = getDomainEntry('corporate');
+  const domainCount = DOMAIN_CATALOG.length;
+  const indexedLabel = partitioned && partitioned.entityCount !== null
+    ? partitioned.entityCount.toLocaleString('en-US') + ' indexed entities \u00b7 ' + String(partitioned.shardCount ?? 0) + ' shards'
+    : 'indexed entities';
+  const corporateLabel = corporate && corporate.entityCount !== null
+    ? corporate.entityCount.toLocaleString('en-US') + ' corporate catalog'
+    : 'corporate catalog';
+  const graph = buildOntologyGraph(defaultSnapshot, { maxNodes: 24 });
+  const atgLayout = buildAtgLayout({ graph, mode: 'hilbert-3d' });
+  const layoutBadge = 'data-atg-mode="' + escapeXml(atgLayout.mode) + '"';
+  const simplex = '<svg data-atg-mode="hilbert-3d" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 360" role="img" aria-label="Convex hull simplex of three non-separable sites" data-simplex="site-a-site-b-site-c">'
+    + '<defs><radialGradient id="mono-bg" cx="50%" cy="38%" r="80%"><stop offset="0%" stop-color="#0b1224"/><stop offset="100%" stop-color="#07090f"/></radialGradient></defs>'
+    + '<rect width="520" height="360" fill="url(#mono-bg)" stroke="#233044" rx="10"/>'
+    + '<line x1="52" y1="302" x2="478" y2="302" stroke="#334155" stroke-width="1"/>'
+    + '<line x1="52" y1="302" x2="52" y2="42" stroke="#334155" stroke-width="1"/>'
+    + '<polygon points="118,238 352,92 438,264" fill="#38bdf8" fill-opacity="0.14" stroke="#7dd3fc" stroke-width="1.2"/>'
+    + '<line x1="118" y1="238" x2="118" y2="302" stroke="#38bdf8" stroke-opacity="0.55" stroke-dasharray="4 4"/>'
+    + '<line x1="352" y1="92" x2="352" y2="302" stroke="#38bdf8" stroke-opacity="0.55" stroke-dasharray="4 4"/>'
+    + '<line x1="438" y1="264" x2="438" y2="302" stroke="#38bdf8" stroke-opacity="0.55" stroke-dasharray="4 4"/>'
+    + '<circle cx="118" cy="302" r="2.6" fill="#38bdf8"/>'
+    + '<circle cx="352" cy="302" r="2.6" fill="#38bdf8"/>'
+    + '<circle cx="438" cy="302" r="2.6" fill="#38bdf8"/>'
+    + '<circle cx="118" cy="238" r="13" fill="#38bdf8" fill-opacity="0.2" stroke="#e0f2fe" stroke-width="1.4"/>'
+    + '<circle cx="352" cy="92" r="13" fill="#a78bfa" fill-opacity="0.2" stroke="#e0f2fe" stroke-width="1.4"/>'
+    + '<circle cx="438" cy="264" r="13" fill="#34d399" fill-opacity="0.2" stroke="#e0f2fe" stroke-width="1.4"/>'
+    + '<text x="126" y="222" font-family="ui-monospace, Menlo, monospace" font-size="13" fill="#e2e8f0">site a \u00b7 physical</text>'
+    + '<text x="330" y="76" font-family="ui-monospace, Menlo, monospace" font-size="13" fill="#e2e8f0">site b \u00b7 record</text>'
+    + '<text x="386" y="250" font-family="ui-monospace, Menlo, monospace" font-size="13" fill="#e2e8f0">site c \u00b7 concept</text>'
+    + '<text x="196" y="196" font-family="ui-monospace, Menlo, monospace" font-size="13" fill="#a5f3fc">conv(a, b, c)</text>'
+    + '<text x="52" y="338" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#94a3b8">ATG-inspired projection \u00b7 not a theorem proof</text>'
+    + '</svg>';
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Yataverse — Verified Bytes Plane &amp; IPLD Ontology Viewer</title>
+  <title>Yataverse \u2014 Information is Physics</title>
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Guidance for AI agents">
   <style>
-    :root { --yv-bg: #040712; --yv-surface: rgba(10, 16, 34, 0.72); --yv-border: rgba(148, 163, 184, 0.16); --yv-ink: #e2e8f0; --yv-muted: #94a3b8; --yv-accent: #38bdf8; }
+    :root { --bg: #07090f; --border: rgba(148, 163, 184, 0.18); --ink: #e8edf5; --muted: #9aa7ba; --accent: #38bdf8; }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: radial-gradient(ellipse at 50% 30%, #0b1430 0%, #040712 68%); color: var(--yv-ink); line-height: 1.55; }
-    header, main { max-width: 1080px; margin: 0 auto; padding: 0.7rem 1.25rem; }
-    header { background: var(--yv-surface); border-bottom: 1px solid var(--yv-border); backdrop-filter: blur(14px); }
-    h1 { margin: 0 0 0.3rem 0; font-size: 1.55rem; }
-    p.lead { margin: 0; color: var(--yv-muted); }
-    section { background: var(--yv-surface); border: 1px solid var(--yv-border); border-radius: 10px; padding: 0.7rem 1.25rem; margin: 0.7rem 0; backdrop-filter: blur(14px); }
-    .yv-actions { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.9rem; }
-    .yv-btn { display: inline-block; padding: 0.5rem 1rem; border-radius: 999px; text-decoration: none; font-weight: 600; border: 1px solid var(--yv-accent); background: rgba(56, 189, 248, 0.22); color: #e0f2fe; }
-    .yv-btn-secondary { background: rgba(15, 23, 42, 0.7); color: #7dd3fc; }
-    form.yv-inline { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
-    input[type="text"] { flex: 1 1 320px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9rem; padding: 0.5rem; border: 1px solid var(--yv-border); border-radius: 6px; background: rgba(15, 23, 42, 0.85); color: #e2e8f0; }
-    button { padding: 0.5rem 1rem; border-radius: 999px; border: 1px solid var(--yv-accent); background: rgba(56, 189, 248, 0.22); color: #e0f2fe; font-weight: 600; cursor: pointer; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-    th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--yv-border); }
-    th { background: rgba(15, 23, 42, 0.85); }
-    td, th { color: #e2e8f0; }
-    code { color: #a5f3fc; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #07090f; color: var(--ink); line-height: 1.6; }
+    .mono-nav { max-width: 1120px; margin: 0 auto; padding: 1.1rem 1.5rem; display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+    .mono-wordmark { font-family: Georgia, 'Times New Roman', serif; font-size: 1.25rem; letter-spacing: 0.02em; color: var(--ink); text-decoration: none; }
+    .mono-navlinks { margin-left: auto; display: flex; gap: 1.1rem; flex-wrap: wrap; font-size: 0.88rem; }
+    .mono-navlinks a { color: var(--muted); text-decoration: none; }
+    .mono-navlinks a:hover { color: #e0f2fe; text-decoration: underline; }
+    main { max-width: 1120px; margin: 0 auto; padding: 2.2rem 1.5rem 1.4rem; }
+    .mono-hero { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 2.5rem; align-items: start; }
+    @media (max-width: 820px) { .mono-hero { grid-template-columns: 1fr; } }
+    h1 { margin: 0 0 0.4rem 0; font-family: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', serif; font-weight: 400; font-size: clamp(2rem, 4.6vw, 3.1rem); line-height: 1.18; letter-spacing: 0.01em; }
+    .mono-sub { font-family: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', serif; font-size: 1.15rem; color: var(--muted); margin: 0 0 1.1rem 0; }
+    .mono-lead { color: var(--muted); margin: 0 0 1.2rem 0; font-size: 1rem; max-width: 34rem; }
+    .mono-eq { border-left: 2px solid #38bdf8; padding: 0.35rem 0 0.35rem 0.9rem; margin: 0 0 1.4rem 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.95rem; color: #bae6fd; overflow-wrap: anywhere; }
+    .mono-search { display: flex; gap: 0.5rem; margin: 0 0 1.1rem 0; max-width: 28rem; }
+    .mono-search input { flex: 1; min-width: 0; font-size: 0.92rem; padding: 0.55rem 0.8rem; border: 1px solid var(--border); border-radius: 6px; background: rgba(15, 23, 42, 0.85); color: var(--ink); }
+    .mono-search button { padding: 0.55rem 1rem; border-radius: 6px; border: 1px solid var(--accent); background: rgba(56, 189, 248, 0.18); color: #e0f2fe; font-weight: 600; cursor: pointer; }
+    .mono-actions { display: flex; flex-direction: column; gap: 0.35rem; max-width: 28rem; }
+    .mono-actions a { color: #7dd3fc; text-decoration: none; font-size: 0.95rem; }
+    .mono-actions a:hover { text-decoration: underline; }
+    .mono-figure { min-width: 0; }
+    .mono-figure svg { width: 100%; height: auto; display: block; }
+    .mono-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; border-top: 1px solid var(--border); margin-top: 2.4rem; padding-top: 1.1rem; }
+    @media (max-width: 820px) { .mono-metrics { grid-template-columns: repeat(2, 1fr); } }
+    .mono-metric b { display: block; font-family: Georgia, serif; font-weight: 400; font-size: 1.25rem; color: var(--ink); }
+    .mono-metric span { color: var(--muted); font-size: 0.82rem; }
+    details.mono-drawer { border-top: 1px solid var(--border); margin-top: 1.8rem; padding-top: 0.8rem; }
+    details.mono-drawer summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
+    .mono-drawer form { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.8rem 0; }
+    .mono-drawer input[type="text"] { flex: 1 1 320px; font-family: ui-monospace, Menlo, monospace; font-size: 0.9rem; padding: 0.5rem; border: 1px solid var(--border); border-radius: 6px; background: rgba(15, 23, 42, 0.85); color: var(--ink); }
+    .mono-drawer button { padding: 0.5rem 1rem; border-radius: 999px; border: 1px solid var(--accent); background: rgba(56, 189, 248, 0.22); color: #e0f2fe; font-weight: 600; cursor: pointer; }
+    .mono-drawer nav { display: flex; gap: 0.9rem; flex-wrap: wrap; font-size: 0.9rem; }
     a { color: #7dd3fc; }
-    .yv-graph { overflow-x: auto; }
-    .atg-badge { font-size: 0.78rem; color: #a5f3fc; border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 999px; padding: 0.2rem 0.7rem; display: inline-block; margin-top: 0.6rem; background: rgba(8, 47, 73, 0.55); }
+    code { color: #a5f3fc; }
   </style>
 </head>
 <body data-service="yataverse-bytes" data-default-basis-cid="${escapeXml(defaultSnapshot.basisCid)}" data-screen-id="yataverse.home" data-status="ready">
-  <header>
-    <h1>Yataverse — Arithmetic Tensor Geometry Observatory</h1>
-    <p class="lead">Verified content-addressed IPLD bytes plane (CIDv1 / DAG-CBOR / CARv1-v2 / signed storage receipts) and read-only Ontology SQL/SPARQL Viewer, projected as an ATG-inspired tensor space.</p>
-    <p><span class="atg-badge">${escapeXml(ATG_LAYOUT_DECLARATION)}</span></p>
-    <div class="yv-actions">
-      <a class="yv-btn" href="/ontology/viewer" data-operation="ontology.view">Open ATG Tensor Observatory</a>
-      <a class="yv-btn yv-btn-secondary" href="/wiki" data-operation="ontology.wiki">Yataverse Wiki - Cross-Domain Explorer</a>
-      <a class="yv-btn yv-btn-secondary" href="/ontology/workbench">OSDK React Workbench</a><a class="yv-btn yv-btn-secondary" href="/ontology/position-map">Conceptual Positioning Map</a>
-      <a class="yv-btn yv-btn-secondary" href="/ontology/graph" data-operation="ontology.graph">Canonical Graph JSON</a>
-      <a class="yv-btn yv-btn-secondary" href="/ontology/v1/schema">Semantic UI Schema</a>
-      <a class="yv-btn yv-btn-secondary" href="/health">Health</a>
-    </div>
-    <form class="yv-inline" method="get" action="/ontology/viewer" data-operation="ontology.view">
-      <label for="yv-home-cid" style="position:absolute;width:1px;height:1px;overflow:hidden;">Ontology Snapshot CID</label>
-      <input id="yv-home-cid" name="cid" type="text" placeholder="bafyrei... (enter a stored DAG-CBOR ontology snapshot CID)">
-      <button type="submit">Visualize CID</button>
-    </form>
-  </header>
-
+  <nav class="mono-nav" aria-label="Yataverse">
+    <a class="mono-wordmark" href="/">Yataverse</a>
+    <span class="mono-navlinks">
+      <a href="/ontology/viewer?preset=catalog-bridges">Observatory</a>
+      <a href="/wiki">Wiki</a>
+      <a href="/ontology/workbench">Workbench</a>
+      <a href="/app">App</a>
+    </span>
+  </nav>
   <main>
-    <section aria-labelledby="preview-heading">
-      <h2 id="preview-heading">Seeded ATG Tensor Preview (<code>${escapeXml(defaultSnapshot.id)}</code>)</h2>
-      <p class="lead">Live spectrum below: <a href="/ontology/viewer">orbit the tensor space in 3D</a> · <a href="/ontology/v1/tensor-layout?mode=hilbert-3d">tensor-layout JSON</a> · sites ${atgLayout.stats.siteCount} · factors ${atgLayout.stats.factorCount} · total mean-width ${atgLayout.stats.totalMeanWidth.toFixed(2)}</p>
-      <div class="yv-graph">${previewSvg}</div>
-    </section>
-
-    <section aria-labelledby="routes-heading">
-      <h2 id="routes-heading">Public Endpoints</h2>
-      <table>
-        <thead><tr><th>Route</th><th>Description</th></tr></thead>
-        <tbody>
-          <tr><td><code>GET /ontology</code>, <code>GET /ontology/viewer[?cid=...]</code></td><td>ATG Tensor Observatory (React + deck.gl 3D; classic HTML/SVG table fallbacks via ?format=html|svg)</td></tr>
-          <tr><td><code>GET /ontology/position-map[/&lt;rid&gt;]</code></td><td>Conceptual positioning map viewer (React + deck.gl, SVG fallback; RID primary key, AWAI-4234)</td></tr><tr><td><code>GET /ontology/workbench</code></td><td>Unified Palantir OSDK + <code>@osdk/react</code> + Yataverse Ontology SQL Workbench</td></tr>
-          <tr><td><code>GET /ontology/graph[?cid=...&amp;format=json|dag-cbor]</code></td><td>Canonical layered graph model (JSON or canonical DAG-CBOR with CIDv1 ETag)</td></tr>
-          <tr><td><code>GET /ontology/v1/tensor-layout[?mode=...]</code></td><td>ATG-inspired deterministic tensor layout JSON (hilbert-3d | mean-width-relaxed | adelic-shells | layered-tensor)</td></tr>
-          <tr><td><code>POST /ontology/sql</code></td><td>Bounded, read-only, basis-pinned SQL SELECT engine (<code>ontology.query_sql</code>)</td></tr>
-          <tr><td><code>POST /ontology/sparql</code></td><td>Bounded, read-only, basis-pinned SPARQL &amp; EDN algebra engine (<code>ontology.query_sparql</code>)</td></tr>
-          <tr><td><code>GET /ontology/v1/schema</code></td><td>Machine-readable Semantic UI <code>noun.verb</code> catalog (${ops.length} operations)</td></tr>
-          <tr><td><code>GET|PUT /ipfs/&lt;cid&gt;</code>, <code>POST /ipfs/</code></td><td>Verified raw/DAG-CBOR/UnixFS blocks and CARv1/CARv2 import with signed storage receipts</td></tr>
-          <tr><td><code>GET /.well-known/yataverse-receipt-keys.json</code></td><td>Published Ed25519 receipt verification keys</td></tr>
-        </tbody>
-      </table>
-    </section>
+    <div class="mono-hero">
+      <div>
+        <h1>Information is Physics.</h1>
+        <p class="mono-sub">Its geometry is a tensor space.</p>
+        <p class="mono-lead">Yataverse is an open, realtime ontologic digital twin: the physical world, its records, and its concepts held together as realized information with a causal ledger and incidence boundaries & \u2014 a web that never forgets, where every claim carries its provenance.</p>
+        <p class="mono-eq">cost(S) = w(conv(S)) &nbsp;\u00b7&nbsp; 2 sites: \u2016x\u1d62 \u2212 x\u2c7c\u2016\u2082 &nbsp;\u00b7&nbsp; 3 sites: \u00bd perimeter</p>
+        <form class="mono-search" method="get" action="/wiki" role="search">
+          <input name="q" type="text" placeholder="Search entities, laws, medicine, corporations, math..." aria-label="Search the Object Wiki">
+          <button type="submit">Search</button>
+        </form>
+        <div class="mono-actions">
+          <a href="/ontology/viewer?preset=catalog-bridges">\u2192 3D ATG Space</a>
+          <a href="/wiki">\u2192 Object Wiki</a>
+          <a href="/ontology/viewer?preset=mathematics">\u2192 Client SQL</a>
+          <a href="/app">\u2192 Unified App</a>
+        </div>
+      </div>
+      <figure class="mono-figure" ${layoutBadge} aria-label="Three non-separable site simplex">${simplex}</figure>
+    </div>
+    <div class="mono-metrics" aria-label="Verified public catalog metrics">
+      <div class="mono-metric"><b>${escapeXml(indexedLabel.split(' indexed')[0])}</b><span>indexed entities \u00b7 ${escapeXml(String(partitioned?.shardCount ?? 0))} shards \u00b7 ${escapeXml(partitioned?.queryability ?? 'live-indexed')}</span></div>
+      <div class="mono-metric"><b>${escapeXml(String(domainCount))} domains</b><span>public catalog &amp; bridges</span></div>
+      <div class="mono-metric"><b>${escapeXml(corporateLabel.split(' corporate')[0])}</b><span>corporate catalog</span></div>
+      <div class="mono-metric"><b>0 server SQL</b><span>client Web Worker default</span></div>
+    </div>
+    <details class="mono-drawer">
+      <summary>Developer &amp; CID drawer</summary>
+      <form method="get" action="/ontology/viewer" data-operation="ontology.view">
+        <label for="yv-home-cid">Ontology Snapshot CID</label>
+        <input id="yv-home-cid" name="cid" type="text" placeholder="bafyrei... (enter a stored DAG-CBOR ontology snapshot CID)">
+        <button type="submit">Visualize CID</button>
+      </form>
+      <nav aria-label="Developer links">
+        <a href="/ontology/position-map">Position Map</a>
+        <a href="/ontology/graph" data-operation="ontology.graph">Canonical Graph JSON</a>
+        <a href="/ontology/v1/schema">Semantic UI Schema</a>
+        <a href="/ontology/v1/catalog">Catalog JSON</a>
+        <a href="/health">Health</a>
+        <a href="/llms.txt">llms.txt</a>
+        <a href="/ontology/viewer">ATG Tensor Observatory</a>
+        <a href="/ontology/workbench">OSDK React Workbench</a>
+      </nav>
+      <p><span class="atg-badge">${escapeXml(ATG_LAYOUT_DECLARATION)}</span> \u00b7 seeded snapshot <code>${escapeXml(defaultSnapshot.id)}</code></p>
+    </details>
   </main>
-
   <script type="application/json" id="yataverse-screen-state">${safeJsonScript(homeScreenState)}</script>
   <script type="application/json" id="yataverse-semantic-schema">${safeJsonScript({ service: 'yataverse-bytes', defaultBasisCid: defaultSnapshot.basisCid, schema })}</script>
 </body>

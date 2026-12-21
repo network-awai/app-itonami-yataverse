@@ -1,12 +1,30 @@
-// AWAI-4640: self-hosted Web Worker entry. Runs canonical Ontology SQL off-thread.
+// AWAI-4640 + AWAI-4672: self-hosted Web Worker entry. Runs canonical
+// Ontology SQL off-thread, including the public catalog / value-chain /
+// position-map dataset tables materialized once per session (0 server SQL).
 import './buffer-entry.mjs';
-import { openSnapshotCar, runClientSqlOnSnapshot, runClientSqlOnCarV2Range, assertPublicRangeUrl, CLIENT_SQL_LIMITS } from './client-sql-engine.mjs';
+import { openSnapshotCar, runClientSqlOnSnapshot, runClientSqlOnCarV2Range, runClientSqlOnCatalogDatasets, assertPublicRangeUrl, assertClientReadOnlySql, CLIENT_SQL_LIMITS } from './client-sql-engine.mjs';
+import { withCatalogDatasets, fetchCatalogDatasets, CATALOG_DATASET_TABLES } from './catalog-datasets.mjs';
 import { projectedColumnsForSql, byteSizeRangeForSql } from './projector.mjs';
 type Mounted = ReturnType<typeof openSnapshotCar>;
-let mounted: Mounted | null = null;
+let mounted: Mounted & { tables: Map<string, unknown>; basisCid: string } | null = null;
 let snapshotCacheHits = 0;
+let catalogBytesFetched = 0;
+let catalogLoaded = false;
 function post(msg: unknown): void { (self as unknown as { postMessage: (m: unknown) => void }).postMessage(msg); }
-type WorkerMsg = { type?: string; carBytes?: Uint8Array; basisCid?: string; seq?: number; sql?: string; sourceKind?: string; rangeUrl?: string; rangeSize?: number };
+type WorkerMsg = { type?: string; carBytes?: Uint8Array; basisCid?: string; seq?: number; sql?: string; sourceKind?: string; rangeUrl?: string; rangeSize?: number; catalogFeed?: unknown; positionMapFeed?: unknown };
+const CATALOG_TABLE_RE = /\b(catalog_domains|catalog_object_types|catalog_bridges|value_chain_rows|position_map_subjects|position_map_deltas)\b/i;
+async function ensureCatalogDatasets(feed?: { catalogFeed?: unknown; positionMapFeed?: unknown }): Promise<void> {
+  if (!mounted || catalogLoaded) return;
+  try {
+    const loaded = feed?.catalogFeed !== undefined || feed?.positionMapFeed !== undefined
+      ? { catalogFeed: feed?.catalogFeed, positionMapFeed: feed?.positionMapFeed, bytesFetched: 0 }
+      : await fetchCatalogDatasets();
+    catalogBytesFetched += loaded.bytesFetched;
+    const merged = withCatalogDatasets(mounted.snapshot as never, { catalogFeed: loaded.catalogFeed, positionMapFeed: loaded.positionMapFeed }) as unknown as { tables: Map<string, unknown> };
+    (mounted.snapshot as unknown as { tables: Map<string, unknown> }).tables = merged.tables;
+    catalogLoaded = true;
+  } catch { /* snapshot tables still answer mathematics presets */ }
+}
 (self as unknown as { addEventListener: (t: string, f: (e: MessageEvent<WorkerMsg>) => void) => void }).addEventListener('message', async (event: MessageEvent<WorkerMsg>) => {
   const data = event.data;
   if (!data || typeof data !== 'object') return;
@@ -14,8 +32,10 @@ type WorkerMsg = { type?: string; carBytes?: Uint8Array; basisCid?: string; seq?
     try {
       const opened = openSnapshotCar(data.carBytes as Uint8Array, data.basisCid);
       if (mounted && mounted.basisCid === opened.basisCid) snapshotCacheHits += 1;
-      mounted = opened;
-      post({ type: 'mounted', basisCid: opened.basisCid, bytesFetched: opened.bytesFetched, cacheHits: snapshotCacheHits, serverSqlCalls: 0 });
+      mounted = opened as typeof mounted;
+      catalogLoaded = false;
+      await ensureCatalogDatasets({ catalogFeed: data.catalogFeed, positionMapFeed: data.positionMapFeed });
+      post({ type: 'mounted', basisCid: opened.basisCid, bytesFetched: opened.bytesFetched + catalogBytesFetched, cacheHits: snapshotCacheHits, serverSqlCalls: 0, catalogTablesLoaded: catalogLoaded, catalogTables: [...CATALOG_DATASET_TABLES] });
     } catch (e) { post({ type: 'error', code: 'mount-failed', detail: String((e as Error)?.message || e), serverSqlCalls: 0 }); }
     return;
   }
@@ -31,6 +51,14 @@ type WorkerMsg = { type?: string; carBytes?: Uint8Array; basisCid?: string; seq?
         return;
       }
       if (!mounted) { post({ type: 'error', seq, code: 'not-mounted', detail: 'snapshot not mounted', serverSqlCalls: 0 }); return; }
+      await ensureCatalogDatasets({ catalogFeed: data.catalogFeed, positionMapFeed: data.positionMapFeed });
+      assertClientReadOnlySql(sql);
+      if (CATALOG_TABLE_RE.test(sql) && catalogLoaded) {
+        const snap = mounted.snapshot as unknown as { tables: Map<string, unknown>; basisCid?: string };
+        const res = runClientSqlOnCatalogDatasets({ tables: snap.tables, basisCid: mounted.basisCid }, sql, { startedAt, bytesFetched: catalogBytesFetched });
+        post({ type: 'result', seq, basisCid: res.basisCid, columns: res.columns, rows: res.rows, rowCount: res.rowCount, scannedRows: res.scannedRows, telemetry: { ...res.telemetry, cacheHits: snapshotCacheHits } });
+        return;
+      }
       const res = runClientSqlOnSnapshot(mounted, sql, { startedAt });
       post({ type: 'result', seq, basisCid: res.basisCid, columns: res.columns, rows: res.rows, rowCount: res.rowCount, scannedRows: res.scannedRows, telemetry: { ...res.telemetry, cacheHits: snapshotCacheHits } });
     } catch (e) {

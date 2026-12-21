@@ -20,3 +20,9 @@
 .yv-spa-muted { color: #94a3b8; font-size: 0.88rem; }
 .yv-spa-danger { color: #fca5a5; }
 .yv-spa-shell .yv-shell { height: 100%; overflow-y: auto; }
+
+/* AWAI-4672: dark glass Workbench controls inside the unified SPA. */
+.yv-spa-body .yv-shell button, .yv-spa-body .yv-shell .yv-btn, .yv-spa-body .yv-shell .yv-tab { appearance: none; border: 1px solid rgba(148,163,184,0.35); background: rgba(15,23,42,0.88); color: #e2e8f0; border-radius: 999px; padding: 0.35rem 0.8rem; font-size: 0.82rem; cursor: pointer; }
+.yv-spa-body .yv-shell .yv-btn:hover, .yv-spa-body .yv-shell .yv-tab:hover { border-color: rgba(56,189,248,0.7); color: #e0f2fe; }
+.yv-spa-body .yv-shell .yv-tab-active { background: rgba(56,189,248,0.25); border-color: #38bdf8; color: #e0f2fe; }
+.yv-spa-body .yv-shell select, .yv-spa-body .yv-shell input { background: rgba(15,23,42,0.9); color: #e2e8f0; border: 1px solid rgba(148,163,184,0.35); border-radius: 6px; }
