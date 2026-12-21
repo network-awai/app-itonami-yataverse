@@ -5,6 +5,7 @@ app/src-tauri/target/
 web/dist/
 web/dist-position-map/
 web/dist-viewer/
+web/dist-wiki/
 
 # Materialized from pinned dependencies by pnpm prepare
 /worker/src/foundry-aac-decoder.wasm

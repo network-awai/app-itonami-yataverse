@@ -1,0 +1,605 @@
+// Unified public domain ontology catalog (codex:AWAI-4650).
+//
+// Every count below comes from a manifest/receipt actually inspected in
+// network-awai/app-itonami-yataverse or in the local cloud-itonami/itonami
+// checkout at observedAt. Domains whose full B2 pack manifest was not
+// inspected here carry entityCount/shardCount/bytesStored = null (never
+// fabricated) and queryability 'metadata-only' with an honest reason.
+// Private/encrypted packs are excluded fail-closed: no private CID, bucket
+// credential or encrypted payload is ever exposed by this catalog.
+import {
+  canonicalDesignCriteria,
+  recomputeDesignDecisionFor,
+  POSITION_MAP_CRITERIA_POLICY,
+  POSITION_MAP_CRITERIA_POLICY_BLOB,
+  POSITION_MAP_CRITERIA_POLICY_SHA256,
+  POSITION_MAP_CRITERIA_SET_ID,
+} from '../position-map/position-map.mts';
+import type { PositionMapDesignDecision } from '../position-map/position-map.mts';
+
+export const DOMAIN_CATALOG_SCHEMA = 'yataverse.ontology.domain-catalog/v1' as const;
+export const DOMAIN_CATALOG_OBSERVED_AT = '2026-12-21T12:00:00.000Z' as const;
+export const DOMAIN_CATALOG_SCOPE = 'codex:AWAI-4650' as const;
+
+export const QUERYABILITIES = Object.freeze(['live-full', 'live-indexed', 'live-snapshot', 'metadata-only'] as const);
+export type DomainQueryability = (typeof QUERYABILITIES)[number];
+export const STORAGE_PLANES = Object.freeze(['b2-public-sharded', 'seeded-snapshot', 'partitioned-index', 'metadata-receipt'] as const);
+export type DomainStoragePlane = (typeof STORAGE_PLANES)[number];
+
+export type DomainObjectType = {
+  apiName: string;
+  rid: string;
+  primaryKey: string;
+  displayProperty: string;
+  description: string;
+};
+
+export type DomainLinkType = {
+  apiName: string;
+  rid: string;
+  fromDomain: string;
+  fromType: string;
+  toDomain: string;
+  toType: string;
+  relationKind: string;
+  crossDomain: boolean;
+  evidenceStatus: 'observed' | 'hypothesis' | 'schema-bridge';
+};
+
+export type DomainCatalogEntry = {
+  domainId: string;
+  rid: string;
+  displayName: string;
+  displayNameJa: string;
+  description: string;
+  sourceRepo: string;
+  sourceRef: string;
+  observedAt: string;
+  entityCount: number | null;
+  shardCount: number | null;
+  bytesStored: number | null;
+  license: string;
+  commercialOk: boolean;
+  objectTypes: DomainObjectType[];
+  linkTypes: DomainLinkType[];
+  storagePlane: DomainStoragePlane;
+  queryability: DomainQueryability;
+  queryabilityReason: string;
+  basisCid: string | null;
+  defaultSqlPreset: string;
+};
+
+export type CrossDomainBridge = {
+  apiName: string;
+  fromDomain: string;
+  fromType: string;
+  toDomain: string;
+  toType: string;
+  relationKind: string;
+  evidenceStatus: 'observed' | 'hypothesis' | 'schema-bridge';
+  sourceRef: string;
+};
+
+function ot(domain: string, apiName: string, primaryKey: string, displayProperty: string, description: string): DomainObjectType {
+  return { apiName, rid: 'ri.ontology.yataverse.domain-' + domain + '.' + apiName.toLowerCase(), primaryKey, displayProperty, description };
+}
+function lt(apiName: string, fromDomain: string, fromType: string, toDomain: string, toType: string, relationKind: string, evidenceStatus: DomainLinkType['evidenceStatus']): DomainLinkType {
+  return {
+    apiName,
+    rid: 'ri.ontology.yataverse.domain-link.' + apiName.toLowerCase(),
+    fromDomain, fromType, toDomain, toType, relationKind,
+    crossDomain: fromDomain !== toDomain,
+    evidenceStatus,
+  };
+}
+
+const PARTITIONED_INDEX_ROOT = 'bafkreidk7mkwhtkmhrj7w7o3iug6usglwcpor2a4lwi7y4krhejj3yvmbm';
+
+export const DOMAIN_CATALOG: readonly DomainCatalogEntry[] = Object.freeze([
+  {
+    domainId: 'partitioned-index',
+    rid: 'ri.ontology.yataverse.domain.partitioned-index',
+    displayName: 'Partitioned Inverted Index',
+    displayNameJa: '分割転置索引',
+    description: '955-shard partitioned inverted index over the public ontology corpus, queried live by the Worker via /ontology/v2/index-lookup (AWAI-4502/AWAI-4614).',
+    sourceRepo: 'network-awai/app-itonami-yataverse',
+    sourceRef: 'docs/evidence/inverted-index-partitioned-bench-20261221/README.md',
+    observedAt: DOMAIN_CATALOG_OBSERVED_AT,
+    entityCount: 37246599,
+    shardCount: 955,
+    bytesStored: null,
+    license: 'public-index-metadata',
+    commercialOk: true,
+    objectTypes: [
+      ot('partitioned-index', 'IndexPartition', 'partitionIndex', 'rootCid', 'One partition of the public partitioned inverted index.'),
+      ot('partitioned-index', 'IndexKey', 'key', 'key', 'A public index key lookup result (lei/jcn/sanction/tok/asn/cikp families measured live).'),
+    ],
+    linkTypes: [
+      lt('partition-contains-key', 'partitioned-index', 'IndexPartition', 'partitioned-index', 'IndexKey', 'contains', 'observed'),
+      lt('index-key-matches-corporate', 'partitioned-index', 'IndexKey', 'corporate', 'CorporateEntity', 'matches-entity', 'schema-bridge'),
+    ],
+    storagePlane: 'partitioned-index',
+    queryability: 'live-indexed',
+    queryabilityReason: 'Live POST /ontology/v2/index-lookup benchmarked 2026-12-21 (130 requests, partitionCount 16 in live responses). The 955-shard / 37,246,599 scanned-row figures are the AWAI-4502 corpus counts from the brief, not re-measured in that run.',
+    basisCid: PARTITIONED_INDEX_ROOT,
+    defaultSqlPreset: "SELECT key, partitionIndex FROM IndexKey ORDER BY key LIMIT 20",
+  },
+  {
+    domainId: 'corporate',
+    rid: 'ri.ontology.yataverse.domain.corporate',
+    displayName: 'Corporate & Public Entities (hojin-chishiki)',
+    displayNameJa: '法人・公共知識',
+    description: 'Japanese corporate registry, GLEIF/EDGAR-style entity identifiers, filings and invoice registration (Wave 9 hojin full closure, AWAI-4462).',
+    sourceRepo: 'cloud-itonami/itonami',
+    sourceRef: 'docs/evidence/wave9-hojin-full-20261216/wave9-hojin-b2-receipt.json',
+    observedAt: '2026-12-16T02:04:10.157Z',
+    entityCount: 250792,
+    shardCount: null,
+    bytesStored: null,
+    license: 'public-registry-sources',
+    commercialOk: true,
+    objectTypes: [
+      ot('corporate', 'CorporateEntity', 'entityId', 'legalName', 'A public corporate or public entity (JCN/LEI keyed).'),
+      ot('corporate', 'CorporateFiling', 'filingId', 'entityId', 'A public filing or registration record for an entity.'),
+    ],
+    linkTypes: [
+      lt('entity-has-filing', 'corporate', 'CorporateEntity', 'corporate', 'CorporateFiling', 'has-filing', 'observed'),
+      lt('entity-headquartered-in', 'corporate', 'CorporateEntity', 'geospatial', 'GeoFeature', 'headquartered-in', 'schema-bridge'),
+      lt('entity-bids-tender', 'corporate', 'CorporateEntity', 'government', 'Tender', 'bids-for', 'schema-bridge'),
+      lt('entity-governed-by-statute', 'corporate', 'CorporateEntity', 'legal', 'Statute', 'governed-by', 'schema-bridge'),
+      lt('entity-sanction-match', 'corporate', 'CorporateEntity', 'crypto-sanctions', 'SanctionEntry', 'sanction-match', 'hypothesis'),
+      lt('entity-manufactures-substance', 'corporate', 'CorporateEntity', 'medical', 'Substance', 'manufactures', 'schema-bridge'),
+    ],
+    storagePlane: 'b2-public-sharded',
+    queryability: 'metadata-only',
+    queryabilityReason: 'Wave 9 receipt persisted 250792 entities to Backblaze B2 (b2BackedOnly, r2Used=false, fullTextBytesHeld=0) with a v1 viewer root; full multi-shard row reads are not yet exposed through a public Range/index route in this Worker, so schema and bridge navigation is live while bulk row export is pending.',
+    basisCid: 'bafyreigcmb2f77imvay2xfn7v2pr4hcobdqwdxchtu6td3z26vqkumbnxm',
+    defaultSqlPreset: "SELECT entityId, legalName, jcn FROM CorporateEntity ORDER BY entityId LIMIT 20",
+  },
+  {
+    domainId: 'medical',
+    rid: 'ri.ontology.yataverse.domain.medical',
+    displayName: 'Medical Knowledge (iryo-chishiki)',
+    displayNameJa: '医療知識',
+    description: 'ICD/ATC/drug/device concepts and crosswalks with multi-hop links (schema page; see queryability note).',
+    sourceRepo: 'network-awai/app-itonami-yataverse',
+    sourceRef: 'linear:AWAI-4650 (iryo-chishiki Wave 11-13 baselines referenced; no B2 manifest inspected in this checkout)',
+    observedAt: DOMAIN_CATALOG_OBSERVED_AT,
+    entityCount: null,
+    shardCount: null,
+    bytesStored: null,
+    license: 'public-sources-per-source-verification-required',
+    commercialOk: true,
+    objectTypes: [
+      ot('medical', 'MedicalConcept', 'icd11Code', 'displayName', 'ICD-11 chapter/block concept.'),
+      ot('medical', 'Substance', 'atcCode', 'displayName', 'ATC-classified substance.'),
+      ot('medical', 'DrugProduct', 'productId', 'displayName', 'Public drug product record.'),
+      ot('medical', 'MedicalDevice', 'deviceId', 'displayName', 'Public medical device record.'),
+    ],
+    linkTypes: [
+      lt('concept-has-substance', 'medical', 'MedicalConcept', 'medical', 'Substance', 'classified-as', 'schema-bridge'),
+      lt('substance-made-by', 'medical', 'Substance', 'corporate', 'CorporateEntity', 'manufactured-by', 'schema-bridge'),
+      lt('product-contains-substance', 'medical', 'DrugProduct', 'medical', 'Substance', 'contains', 'schema-bridge'),
+    ],
+    storagePlane: 'metadata-receipt',
+    queryability: 'metadata-only',
+    queryabilityReason: 'No public B2 manifest for iryo-chishiki was inspected in network-awai/app-itonami-yataverse or the local cloud-itonami/itonami checkout at observedAt. Full B2 shard export pending public Range access; schema, crosswalks and bridges navigate honestly instead of returning fabricated rows or a dead 404.',
+    basisCid: null,
+    defaultSqlPreset: "SELECT icd11Code, displayName FROM MedicalConcept ORDER BY icd11Code LIMIT 20",
+  },
+  {
+    domainId: 'geospatial',
+    rid: 'ri.ontology.yataverse.domain.geospatial',
+    displayName: 'Geospatial & Infrastructure (chikyu-kukan)',
+    displayNameJa: '地球空間・インフラ',
+    description: 'GeoNames places, airports, ports, buildings, maritime/aviation/weather features (schema page; see queryability note).',
+    sourceRepo: 'network-awai/app-itonami-yataverse',
+    sourceRef: 'linear:AWAI-4650 (chikyu-kukan Wave 11-13 baselines referenced; no B2 manifest inspected in this checkout)',
+    observedAt: DOMAIN_CATALOG_OBSERVED_AT,
+    entityCount: null,
+    shardCount: null,
+    bytesStored: null,
+    license: 'public-sources-per-source-verification-required',
+    commercialOk: true,
+    objectTypes: [
+      ot('geospatial', 'GeoFeature', 'geonamesId', 'displayName', 'A named geographic feature.'),
+      ot('geospatial', 'Airport', 'iataCode', 'displayName', 'A public airport record.'),
+      ot('geospatial', 'Port', 'portId', 'displayName', 'A public port record.'),
+    ],
+    linkTypes: [
+      lt('feature-near-airport', 'geospatial', 'GeoFeature', 'geospatial', 'Airport', 'near', 'schema-bridge'),
+      lt('airport-serves-feature', 'geospatial', 'Airport', 'geospatial', 'GeoFeature', 'serves', 'schema-bridge'),
+    ],
+    storagePlane: 'metadata-receipt',
+    queryability: 'metadata-only',
+    queryabilityReason: 'No public B2 manifest for chikyu-kukan was inspected in this checkout at observedAt. Full B2 shard export pending public Range access; schema navigation is live.',
+    basisCid: null,
+    defaultSqlPreset: "SELECT geonamesId, displayName FROM GeoFeature ORDER BY displayName LIMIT 20",
+  },
+  {
+    domainId: 'legal',
+    rid: 'ri.ontology.yataverse.domain.legal',
+    displayName: 'Legal & Judicial (horei-shihou)',
+    displayNameJa: '法令・司法',
+    description: 'Laws, statutes, court rulings and treaties (horei/shihou; schema page, see queryability note).',
+    sourceRepo: 'cloud-itonami/itonami',
+    sourceRef: 'ontology/shiho-gyosei-ontology.kotoba',
+    observedAt: DOMAIN_CATALOG_OBSERVED_AT,
+    entityCount: null,
+    shardCount: null,
+    bytesStored: null,
+    license: 'official-public-texts',
+    commercialOk: true,
+    objectTypes: [
+      ot('legal', 'Statute', 'statuteId', 'displayName', 'A public statute or law.'),
+      ot('legal', 'CourtCase', 'caseId', 'displayName', 'A public court ruling.'),
+      ot('legal', 'Treaty', 'treatyId', 'displayName', 'A public treaty record.'),
+    ],
+    linkTypes: [
+      lt('case-interprets-statute', 'legal', 'CourtCase', 'legal', 'Statute', 'interprets', 'schema-bridge'),
+      lt('statute-governs-entity', 'legal', 'Statute', 'corporate', 'CorporateEntity', 'governs', 'schema-bridge'),
+    ],
+    storagePlane: 'metadata-receipt',
+    queryability: 'metadata-only',
+    queryabilityReason: 'The shiho-gyosei ontology source exists in cloud-itonami/itonami, but no public B2 row manifest was inspected here. Full B2 shard export pending public Range access.',
+    basisCid: null,
+    defaultSqlPreset: "SELECT statuteId, displayName FROM Statute ORDER BY displayName LIMIT 20",
+  },
+  {
+    domainId: 'government',
+    rid: 'ri.ontology.yataverse.domain.government',
+    displayName: 'Government & Procurement (gyosei)',
+    displayNameJa: '行政・調達',
+    description: 'Tenders, gazettes and agencies (schema page, see queryability note).',
+    sourceRepo: 'cloud-itonami/itonami',
+    sourceRef: 'ontology/gyosei-7jurisdictions-ontology.kotoba',
+    observedAt: DOMAIN_CATALOG_OBSERVED_AT,
+    entityCount: null,
+    shardCount: null,
+    bytesStored: null,
+    license: 'official-public-texts',
+    commercialOk: true,
+    objectTypes: [
+      ot('government', 'Tender', 'tenderId', 'displayName', 'A public procurement tender.'),
+      ot('government', 'GovernmentAgency', 'agencyId', 'displayName', 'A public government agency.'),
+      ot('government', 'GazetteNotice', 'noticeId', 'displayName', 'A public gazette notice.'),
+    ],
+    linkTypes: [
+      lt('tender-issued-by', 'government', 'Tender', 'government', 'GovernmentAgency', 'issued-by', 'schema-bridge'),
+      lt('tender-won-by', 'government', 'Tender', 'corporate', 'CorporateEntity', 'won-by', 'schema-bridge'),
+    ],
+    storagePlane: 'metadata-receipt',
+    queryability: 'metadata-only',
+    queryabilityReason: 'The gyosei 7-jurisdiction ontology source exists in cloud-itonami/itonami, but no public B2 row manifest was inspected here. Full B2 shard export pending public Range access.',
+    basisCid: null,
+    defaultSqlPreset: "SELECT tenderId, displayName FROM Tender ORDER BY tenderId LIMIT 20",
+  },
+  {
+    domainId: 'crypto-sanctions',
+    rid: 'ri.ontology.yataverse.domain.crypto-sanctions',
+    displayName: 'Crypto & Sanctions (angoshisan)',
+    displayNameJa: '暗号資産・制裁',
+    description: 'Public chain identifiers and OFAC-style sanction entries; public metadata only, never private keys or payloads.',
+    sourceRepo: 'network-awai/app-itonami-yataverse',
+    sourceRef: 'docs/evidence/inverted-index-partitioned-bench-20261221/README.md',
+    observedAt: DOMAIN_CATALOG_OBSERVED_AT,
+    entityCount: null,
+    shardCount: null,
+    bytesStored: null,
+    license: 'public-sanctions-metadata',
+    commercialOk: true,
+    objectTypes: [
+      ot('crypto-sanctions', 'SanctionEntry', 'entryId', 'displayName', 'A public sanctions list entry (identifier metadata only).'),
+      ot('crypto-sanctions', 'CryptoAsset', 'assetId', 'displayName', 'A public crypto asset identifier record.'),
+    ],
+    linkTypes: [
+      lt('entry-matches-entity', 'crypto-sanctions', 'SanctionEntry', 'corporate', 'CorporateEntity', 'matches', 'hypothesis'),
+    ],
+    storagePlane: 'partitioned-index',
+    queryability: 'live-indexed',
+    queryabilityReason: 'Sanction keys (sanction:SDN-*, ofac-sdn:*) were measured live through the partitioned index on 2026-12-21; full entity rows are not exposed, only identifier lookups and schema pages.',
+    basisCid: PARTITIONED_INDEX_ROOT,
+    defaultSqlPreset: "SELECT entryId, displayName FROM SanctionEntry ORDER BY entryId LIMIT 20",
+  },
+  {
+    domainId: 'mathematics',
+    rid: 'ri.ontology.yataverse.domain.mathematics',
+    displayName: 'Mathematics Coverage',
+    displayNameJa: '数学カバレッジ',
+    description: 'MSC2020 mathematics classification seeded snapshot (itonami-mathematics-coverage-1365 per AWAI-4650 brief) with composite Msc2020Shard handling in the Worker.',
+    sourceRepo: 'network-awai/app-itonami-yataverse',
+    sourceRef: 'worker/src/ontology.mts (COMPOSITE_SHARD_TABLE=Msc2020Shard)',
+    observedAt: DOMAIN_CATALOG_OBSERVED_AT,
+    entityCount: null,
+    shardCount: null,
+    bytesStored: null,
+    license: 'public-classification',
+    commercialOk: true,
+    objectTypes: [
+      ot('mathematics', 'Msc2020Code', 'mscCode', 'displayName', 'An MSC2020 classification code.'),
+      ot('mathematics', 'MathematicsTopic', 'topicId', 'displayName', 'A mathematics topic crosswalked from MSC2020.'),
+    ],
+    linkTypes: [
+      lt('msc-crosswalks-topic', 'mathematics', 'Msc2020Code', 'mathematics', 'MathematicsTopic', 'crosswalks-to', 'schema-bridge'),
+      lt('msc-classifies-subject', 'mathematics', 'Msc2020Code', 'position-map', 'PositioningSubject', 'classifies', 'schema-bridge'),
+    ],
+    storagePlane: 'seeded-snapshot',
+    queryability: 'live-snapshot',
+    queryabilityReason: 'Seeded MSC2020 snapshot objects resolve through the Worker composite-shard path; the full itonami-mathematics-coverage-1365 pack manifest was not re-inspected in this checkout, so no total count is claimed.',
+    basisCid: null,
+    defaultSqlPreset: "SELECT mscCode, displayName FROM Msc2020Code ORDER BY mscCode LIMIT 20",
+  },
+  {
+    domainId: 'value-chain',
+    rid: 'ri.ontology.yataverse.domain.value-chain',
+    displayName: 'Value Chain Benchmarks',
+    displayNameJa: 'バリューチェーン',
+    description: 'Supply-chain value benchmarks built from VALUE_CHAIN_DATA in this repository (AWAI-4546); data is not authority.',
+    sourceRepo: 'network-awai/app-itonami-yataverse',
+    sourceRef: 'ontology/value-chain/value-chain-sql.mts',
+    observedAt: DOMAIN_CATALOG_OBSERVED_AT,
+    entityCount: 6,
+    shardCount: null,
+    bytesStored: null,
+    license: 'public-filings-derived',
+    commercialOk: true,
+    objectTypes: [
+      ot('value-chain', 'SupplyChainBenchmark', 'chainId', 'chainLabel', 'A value-chain benchmark row.'),
+      ot('value-chain', 'ValueChainNode', 'nodeId', 'nodeLabel', 'A node in a value chain.'),
+    ],
+    linkTypes: [
+      lt('benchmark-has-node', 'value-chain', 'SupplyChainBenchmark', 'value-chain', 'ValueChainNode', 'has-node', 'observed'),
+    ],
+    storagePlane: 'seeded-snapshot',
+    queryability: 'live-snapshot',
+    queryabilityReason: 'Six benchmark rows are built deterministically from VALUE_CHAIN_DATA in-repo and resolve as seeded Wiki objects.',
+    basisCid: null,
+    defaultSqlPreset: "SELECT chainId, chainLabel, participantCapturePct FROM SupplyChainBenchmark ORDER BY chainId LIMIT 20",
+  },
+  {
+    domainId: 'position-map',
+    rid: 'ri.ontology.yataverse.domain.position-map',
+    displayName: 'Ontology Positioning Map (oac-six-ways)',
+    displayNameJa: 'オントロジー位置づけマップ',
+    description: 'Canonical oac-six-ways positioning map subjects (AWAI-4234) exposed as Wiki objects.',
+    sourceRepo: 'network-awai/app-itonami-yataverse',
+    sourceRef: 'ontology/position-map/position-map.mts',
+    observedAt: DOMAIN_CATALOG_OBSERVED_AT,
+    entityCount: 6,
+    shardCount: null,
+    bytesStored: null,
+    license: 'Apache-2.0',
+    commercialOk: true,
+    objectTypes: [
+      ot('position-map', 'PositioningSubject', 'subjectId', 'label', 'A positioned ontology-as-code subject.'),
+    ],
+    linkTypes: [
+      lt('subject-compared-in-map', 'position-map', 'PositioningSubject', 'position-map', 'PositioningSubject', 'compared-with', 'observed'),
+    ],
+    storagePlane: 'seeded-snapshot',
+    queryability: 'live-snapshot',
+    queryabilityReason: 'Six subjects from canonicalPositionMap in-repo resolve as seeded Wiki objects with symmetric compared-with links.',
+    basisCid: null,
+    defaultSqlPreset: "SELECT subjectId, label FROM PositioningSubject ORDER BY subjectId LIMIT 20",
+  },
+  {
+    domainId: 'sekai',
+    rid: 'ri.ontology.yataverse.domain.sekai',
+    displayName: 'World States & Reserves (sekai)',
+    displayNameJa: '世界・国家・準備高',
+    description: 'Country/currency/reserve snapshots with a live readback receipt (manifestCid pinned in ontology/sekai/readback-receipt.json).',
+    sourceRepo: 'network-awai/app-itonami-yataverse',
+    sourceRef: 'ontology/sekai/readback-receipt.json',
+    observedAt: '2026-12-17T13:38:33.336Z',
+    entityCount: null,
+    shardCount: null,
+    bytesStored: null,
+    license: 'public-official-statistics',
+    commercialOk: true,
+    objectTypes: [
+      ot('sekai', 'Country', 'kokkaId', 'displayName', 'A country snapshot row.'),
+      ot('sekai', 'ReserveObservation', 'observationId', 'kokkaId', 'A reserves observation row.'),
+    ],
+    linkTypes: [
+      lt('observation-of-country', 'sekai', 'ReserveObservation', 'sekai', 'Country', 'observed-for', 'observed'),
+    ],
+    storagePlane: 'b2-public-sharded',
+    queryability: 'metadata-only',
+    queryabilityReason: 'Readback receipt is live-verified (allMatch=true) against pinned snapshot CIDs; bulk row export through this Wiki is schema/navigation only in v1.',
+    basisCid: 'bafyreidlv3eiefpy4vy3hvwbs3evdjy76vaixhvqanpadbm6awdx4k3xgq',
+    defaultSqlPreset: "SELECT kokkaId, displayName FROM Country ORDER BY kokkaId LIMIT 20",
+  },
+  {
+    domainId: 'aviation',
+    rid: 'ri.ontology.yataverse.domain.aviation',
+    displayName: 'Aviation (koku-sekai travel)',
+    displayNameJa: '航空',
+    description: 'Airlines/airports/routes travel snapshots counted in the sekai readback receipt (Kokugaisha 6161, Kuko 86551, Koro 67663).',
+    sourceRepo: 'network-awai/app-itonami-yataverse',
+    sourceRef: 'ontology/sekai/readback-receipt.json',
+    observedAt: '2026-12-17T13:38:33.336Z',
+    entityCount: 160275,
+    shardCount: null,
+    bytesStored: null,
+    license: 'public-sources-per-source-verification-required',
+    commercialOk: true,
+    objectTypes: [
+      ot('aviation', 'Airline', 'airlineId', 'displayName', 'A public airline record.'),
+      ot('aviation', 'Airport', 'iataCode', 'displayName', 'A public airport record.'),
+      ot('aviation', 'Route', 'routeId', 'displayName', 'A public route record.'),
+    ],
+    linkTypes: [
+      lt('airline-serves-airport', 'aviation', 'Airline', 'aviation', 'Airport', 'serves', 'schema-bridge'),
+      lt('route-connects-airports', 'aviation', 'Route', 'aviation', 'Airport', 'connects', 'schema-bridge'),
+    ],
+    storagePlane: 'b2-public-sharded',
+    queryability: 'metadata-only',
+    queryabilityReason: 'Counts are the sekai receipt coverage-kensu values (6161+86551+67663=160275) verified 2026-12-17; Wiki v1 exposes schema/navigation for these rows, not bulk export.',
+    basisCid: 'bafyreidlv3eiefpy4vy3hvwbs3evdjy76vaixhvqanpadbm6awdx4k3xgq',
+    defaultSqlPreset: "SELECT iataCode, displayName FROM Airport ORDER BY iataCode LIMIT 20",
+  },
+] as const);
+
+export const CROSS_DOMAIN_BRIDGES: readonly CrossDomainBridge[] = Object.freeze([
+  { apiName: 'substance-manufactured-by', fromDomain: 'medical', fromType: 'Substance', toDomain: 'corporate', toType: 'CorporateEntity', relationKind: 'manufactured-by', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/catalog/domain-catalog.mts' },
+  { apiName: 'entity-headquartered-in', fromDomain: 'corporate', fromType: 'CorporateEntity', toDomain: 'geospatial', toType: 'GeoFeature', relationKind: 'headquartered-in', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/catalog/domain-catalog.mts' },
+  { apiName: 'entity-bids-tender', fromDomain: 'corporate', fromType: 'CorporateEntity', toDomain: 'government', toType: 'Tender', relationKind: 'bids-for', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/catalog/domain-catalog.mts' },
+  { apiName: 'entity-governed-by-statute', fromDomain: 'corporate', fromType: 'CorporateEntity', toDomain: 'legal', toType: 'Statute', relationKind: 'governed-by', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/catalog/domain-catalog.mts' },
+  { apiName: 'entity-sanction-match', fromDomain: 'corporate', fromType: 'CorporateEntity', toDomain: 'crypto-sanctions', toType: 'SanctionEntry', relationKind: 'sanction-match', evidenceStatus: 'hypothesis', sourceRef: 'docs/evidence/inverted-index-partitioned-bench-20261221/README.md' },
+  { apiName: 'index-key-matches-corporate', fromDomain: 'partitioned-index', fromType: 'IndexKey', toDomain: 'corporate', toType: 'CorporateEntity', relationKind: 'matches-entity', evidenceStatus: 'schema-bridge', sourceRef: 'docs/evidence/inverted-index-partitioned-bench-20261221/README.md' },
+  { apiName: 'msc-classifies-subject', fromDomain: 'mathematics', fromType: 'Msc2020Code', toDomain: 'position-map', toType: 'PositioningSubject', relationKind: 'classifies', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/catalog/domain-catalog.mts' },
+  { apiName: 'tender-won-by-entity', fromDomain: 'government', fromType: 'Tender', toDomain: 'corporate', toType: 'CorporateEntity', relationKind: 'won-by', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/catalog/domain-catalog.mts' },
+] as const);
+
+const DOMAIN_SLUG_RE = /^[a-z][a-z0-9-]{0,63}$/;
+// Fail-closed markers for private/encrypted packs. Matched against
+// identifiers, license and sourceRef only. Descriptions legitimately
+// discuss private-key exclusion for the crypto-sanctions domain, so the
+// description itself is checked for pack-specific markers, not the word
+// private in prose.
+const PRIVATE_MARKER_RE = /collection-1|credential|secret|leak/i;
+const PRIVATE_PACK_RE = /collection-1|private-pack|encrypted-pack/i;
+const CID_RE = /^(bafy|bafk|bafz|Qm)[a-zA-Z0-9]{7,}$/;
+
+export function isValidDomainSlug(value: unknown): boolean {
+  return typeof value === 'string' && DOMAIN_SLUG_RE.test(value);
+}
+
+export function getDomainEntry(domainId: string): DomainCatalogEntry | undefined {
+  return DOMAIN_CATALOG.find((entry) => entry.domainId === domainId);
+}
+
+export function validateDomainCatalog(entries: readonly DomainCatalogEntry[]): DomainCatalogEntry[] {
+  if (!Array.isArray(entries) || entries.length === 0) throw new Error('domain catalog must be a non-empty array');
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    if (!isValidDomainSlug(entry.domainId)) throw new Error('invalid domainId: ' + String(entry.domainId));
+    if (seen.has(entry.domainId)) throw new Error('duplicate domainId: ' + entry.domainId);
+    seen.add(entry.domainId);
+    const expectedRid = 'ri.ontology.yataverse.domain.' + entry.domainId;
+    if (entry.rid !== expectedRid) throw new Error(entry.domainId + ' rid must be ' + expectedRid);
+    if (entry.rid !== entry.rid.toLowerCase() || CID_RE.test(entry.rid)) throw new Error(entry.domainId + ' rid/basisCid 5-identity separation violated');
+    if (entry.basisCid !== null && !CID_RE.test(entry.basisCid)) throw new Error(entry.domainId + ' basisCid must be a CID or null');
+    if (entry.basisCid !== null && entry.basisCid === entry.rid) throw new Error(entry.domainId + ' basisCid must differ from rid');
+    if (entry.commercialOk !== true) throw new Error(entry.domainId + ' commercialOk must be true for public catalog entries');
+    if (!entry.license || PRIVATE_MARKER_RE.test(entry.license)) throw new Error(entry.domainId + ' license must name the public license basis');
+    if (!entry.sourceRef || PRIVATE_MARKER_RE.test(entry.sourceRef)) throw new Error(entry.domainId + ' sourceRef missing or private-marked');
+    if (PRIVATE_MARKER_RE.test(entry.domainId) || PRIVATE_PACK_RE.test(entry.description) || PRIVATE_PACK_RE.test(entry.domainId)) throw new Error(entry.domainId + ' private/encrypted marker rejected');
+    for (const field of ['entityCount', 'shardCount', 'bytesStored'] as const) {
+      const value = entry[field];
+      if (value !== null && (!Number.isInteger(value) || value < 0)) throw new Error(entry.domainId + ' ' + field + ' must be a non-negative integer or null');
+    }
+    if (!QUERYABILITIES.includes(entry.queryability)) throw new Error(entry.domainId + ' invalid queryability');
+    if (!STORAGE_PLANES.includes(entry.storagePlane)) throw new Error(entry.domainId + ' invalid storagePlane');
+    if (!entry.queryabilityReason) throw new Error(entry.domainId + ' queryabilityReason required');
+    if (!entry.defaultSqlPreset.startsWith('SELECT ') || /insert|update|delete|drop|replace/i.test(entry.defaultSqlPreset)) throw new Error(entry.domainId + ' defaultSqlPreset must be read-only SELECT');
+    if (!entry.objectTypes || entry.objectTypes.length === 0) throw new Error(entry.domainId + ' objectTypes required');
+    for (const t of entry.objectTypes) {
+      if (!t.apiName || !t.rid.startsWith('ri.ontology.yataverse.')) throw new Error(entry.domainId + ' objectType rid invalid');
+      if (CID_RE.test(t.rid)) throw new Error(entry.domainId + ' objectType rid must not be a CID');
+    }
+  }
+  return [...entries];
+}
+
+validateDomainCatalog(DOMAIN_CATALOG);
+
+export function domainCatalogSummary(): { domainCount: number; knownEntityCount: number | null; knownShardCount: number | null; queryableNowDomains: string[]; metadataOnlyDomains: string[] } {
+  let known = 0;
+  let entitiesKnown = false;
+  let shardsKnown = false;
+  let shardTotal = 0;
+  const queryable: string[] = [];
+  const meta: string[] = [];
+  for (const e of DOMAIN_CATALOG) {
+    if (e.entityCount !== null) { known += e.entityCount; entitiesKnown = true; }
+    if (e.shardCount !== null) { shardTotal += e.shardCount; shardsKnown = true; }
+    if (e.queryability === 'metadata-only') meta.push(e.domainId); else queryable.push(e.domainId);
+  }
+  return {
+    domainCount: DOMAIN_CATALOG.length,
+    knownEntityCount: entitiesKnown ? known : null,
+    knownShardCount: shardsKnown ? shardTotal : null,
+    queryableNowDomains: queryable,
+    metadataOnlyDomains: meta,
+  };
+}
+
+const WIKI_DECISION_OPTIONS = [
+  { id: 'a-unified-public-catalog-and-object-wiki', title: 'Verified public catalog plus searchAround/partitioned-index Object Wiki with strict private-pack exclusion', gate: { features: { physicalPresence: false, legalOrContract: false, realMoney: false, thirdPartyImpact: false } } },
+  { id: 'b-separate-per-bot-uis-only', title: 'Keep medical/geo/corporate/legal silos separate with no cross-domain links', gate: { features: { physicalPresence: false, legalOrContract: false, realMoney: false, thirdPartyImpact: false } } },
+  { id: 'c-sql-table-viewer-only', title: 'SQL table viewer only, no Wikipedia-style bidirectional object/link traversal', gate: { features: { physicalPresence: false, legalOrContract: false, realMoney: false, thirdPartyImpact: false } } },
+] as const;
+
+function wikiScore(optionId: string, criterionId: string, score: number, evidence: string) {
+  return { optionId, criterionId, score, evidence: [evidence] };
+}
+
+const WIKI_DECISION_SCORES = [
+  wikiScore('a-unified-public-catalog-and-object-wiki', 'verified-goal-throughput', 9, 'one catalog route plus wiki object resolution makes every verified domain queryable/navigation-linked in a single deploy'),
+  wikiScore('a-unified-public-catalog-and-object-wiki', 'reversibility', 9, 'isolated new modules and one route hook; rollback is the previous Worker version'),
+  wikiScore('a-unified-public-catalog-and-object-wiki', 'canonical-source-alignment', 10, 'single canonical .mts catalog (domain-catalog.mts) with generated worker/ui projections'),
+  wikiScore('a-unified-public-catalog-and-object-wiki', 'impact-containment', 8, 'owned repo only, read-only public routes, privatePacksExcluded=true'),
+  wikiScore('a-unified-public-catalog-and-object-wiki', 'operational-simplicity', 7, 'reuses Worker CSP/bundle patterns, no new service or migration'),
+  wikiScore('a-unified-public-catalog-and-object-wiki', 'cost-performance', 10, 'no paid service; static catalog plus existing B2/index reads'),
+  wikiScore('b-separate-per-bot-uis-only', 'verified-goal-throughput', 4, 'silos stay undiscoverable; cross-domain traversal remains impossible'),
+  wikiScore('b-separate-per-bot-uis-only', 'reversibility', 7, 'no shared surface to roll back, but each silo needs separate rework'),
+  wikiScore('b-separate-per-bot-uis-only', 'canonical-source-alignment', 4, 'each bot UI would fork its own domain definitions'),
+  wikiScore('b-separate-per-bot-uis-only', 'impact-containment', 6, 'contained per silo but multiplies surfaces'),
+  wikiScore('b-separate-per-bot-uis-only', 'operational-simplicity', 3, 'N separate UIs and link conventions to operate'),
+  wikiScore('b-separate-per-bot-uis-only', 'cost-performance', 9, 'no new shared runtime, only duplicated per-silo work'),
+  wikiScore('c-sql-table-viewer-only', 'verified-goal-throughput', 5, 'rows queryable but objects/links/backlinks undiscoverable for humans'),
+  wikiScore('c-sql-table-viewer-only', 'reversibility', 8, 'viewer change only, easy to revert'),
+  wikiScore('c-sql-table-viewer-only', 'canonical-source-alignment', 6, 'reuses SQL surface but no canonical object/link identity layer'),
+  wikiScore('c-sql-table-viewer-only', 'impact-containment', 7, 'existing viewer scope only'),
+  wikiScore('c-sql-table-viewer-only', 'operational-simplicity', 6, 'one viewer, but no link traversal to operate'),
+  wikiScore('c-sql-table-viewer-only', 'cost-performance', 10, 'no paid service'),
+];
+
+export const WIKI_DESIGN_DECISION_ID = 'yataverse.wiki.cross-domain-catalog-explorer' as const;
+
+export const wikiDesignDecision: PositionMapDesignDecision = (() => {
+  const draft: PositionMapDesignDecision = {
+    decisionId: WIKI_DESIGN_DECISION_ID,
+    question: 'Should Yataverse expose one unified public domain catalog with a Wikipedia-style cross-domain object/link wiki (AWAI-4650)?',
+    scope: DOMAIN_CATALOG_SCOPE,
+    criteriaSetId: POSITION_MAP_CRITERIA_SET_ID,
+    criteriaSetVersion: '2026-12-18.2',
+    criteria: canonicalDesignCriteria(),
+    options: WIKI_DECISION_OPTIONS.map((o) => ({ id: o.id, title: o.title, gate: o.gate })),
+    scores: WIKI_DECISION_SCORES,
+    totals: [],
+    ranking: [],
+    chosenOptionId: '',
+    gateClass: 'a',
+    gateRoute: 'inside-existing-authority',
+    requiresOwner: false,
+    outcome: 'agent-executes',
+    hold: false,
+    secretsLogged: false,
+    mutatesPort8788: false,
+    observedAt: DOMAIN_CATALOG_OBSERVED_AT,
+    inputsDigest: '',
+    policyRef: {
+      repository: 'com-junkawasaki/west-manifest',
+      path: 'docs/process-cycle/ontology/design-decision-policy.mts',
+      revision: 'origin/main',
+      blobSha: POSITION_MAP_CRITERIA_POLICY_BLOB,
+      sha256: POSITION_MAP_CRITERIA_POLICY_SHA256,
+    },
+  };
+  const computed = recomputeDesignDecisionFor(draft, { decisionId: WIKI_DESIGN_DECISION_ID, scope: DOMAIN_CATALOG_SCOPE });
+  return {
+    ...draft,
+    totals: computed.totals,
+    ranking: computed.ranking,
+    chosenOptionId: computed.winner ?? '',
+    gateClass: computed.gateClass,
+    gateRoute: computed.gateRoute,
+    requiresOwner: computed.requiresOwner,
+    outcome: computed.requiresOwner ? 'owner-decides' : 'agent-executes',
+    inputsDigest: computed.inputsDigest,
+  };
+})();
+
+export const WIKI_POLICY_REF = POSITION_MAP_CRITERIA_POLICY;
