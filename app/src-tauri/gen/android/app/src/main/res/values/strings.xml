@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Yataverse</string>
     <string name="main_activity_title">Yataverse</string>
+    <string name="ontology_policy">Private Ontology</string>
 </resources>

@@ -101,6 +101,7 @@
     "@tesseract.js-data/eng": "1.0.0",
     "@tesseract.js-data/jpn": "1.0.0",
     "@zip.js/zip.js": "2.25.1",
+    "buffer": "6.0.3",
     "csv-parse": "7.0.3",
     "dicom-parser": "1.8.21",
     "fast-png": "8.0.0",

@@ -254,7 +254,12 @@
           "CapPolicy",
           "AllowlistEntry",
           "KillSwitch",
-          "ActivationRequest"
+          "ActivationRequest",
+          "MarketAnalysis",
+          "PaperSpreadForecast",
+          "RecommendationScorecard",
+          "RecommendationGateEvidence",
+          "TradeRecommendation"
         ],
         "actions": {
           "register-arbitrage-opportunity": "validate-only",
@@ -268,7 +273,12 @@
           "define-cap-policy": "validate-only",
           "register-allowlist-entry": "validate-only",
           "record-kill-switch": "validate-only",
-          "request-activation": "validate-only"
+          "request-activation": "validate-only",
+          "record-market-analysis": "validate-only",
+          "record-paper-spread-forecast": "validate-only",
+          "record-recommendation-scorecard": "validate-only",
+          "record-recommendation-gate-evidence": "validate-only",
+          "record-trade-recommendation": "validate-only"
         }
       }
     },

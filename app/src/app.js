@@ -32,3 +32,10 @@ $('evict').onclick=()=>{$('evict-confirm').showModal();};
 $('evict-cancel').onclick=()=>$('evict-confirm').close();
 $('evict-allow').onclick=()=>{$('evict-confirm').close();task(async()=>{await encryptedSync.evict();parent='';await list();$('storage').textContent=t('sync.evicted');});};
 if(!encryptedSync.configured){$('sync').hidden=true;$('restore').hidden=true;$('evict').hidden=true;}
+
+if ((await window.__TAURI__?.core.invoke('awai_host_info').catch(()=>null))?.platform==='android') {
+  import('./organization.js').then(m=>m.mountOrganization()).catch(()=>{
+    document.getElementById('private-area').hidden=false;
+    document.getElementById('private-status').textContent='Private Ontology unavailable';
+  });
+}

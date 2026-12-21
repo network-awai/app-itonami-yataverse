@@ -1,12 +1,12 @@
 {
   "id": "arbitrage-trade",
   "upstream": "ontology/arbitrage-trade/ontology.mts",
-  "sha256": "3ecfccd17a73195f11feb3bb65daa0ed5ca6d2c86100f1bbac1092adbcd54791",
+  "sha256": "180d60ee01e31373995b4844a95838c5ec0ac1d3d509159df7737889491abba0",
   "files": {
-    "ontology.mts": "3ecfccd17a73195f11feb3bb65daa0ed5ca6d2c86100f1bbac1092adbcd54791",
-    "policy.mts": "2a830a494447d36b2189963ec8cc75b6586f4a15ab4d18c7bff0a182fb643124"
+    "ontology.mts": "180d60ee01e31373995b4844a95838c5ec0ac1d3d509159df7737889491abba0",
+    "policy.mts": "1a88f4a2f35050ccbe6e3073100731f969cbccfe9ff9164fef0b8768037fdc34"
   },
-  "note": "Repository-owned design ontology. Phase A landed in PR #456; Phase B gate definitions (ADR 0057) add GateEvaluation, CapPolicy, AllowlistEntry, KillSwitch and ActivationRequest without enabling execution. The compiled model is src/osdk/fixtures/arbitrage-trade.model.json; regenerate with pnpm run osdk:all:arbitrage-trade.",
+  "note": "Repository-owned design ontology. Phase A landed in PR #456; Phase B gate definitions (ADR 0057) add GateEvaluation, CapPolicy, AllowlistEntry, KillSwitch and ActivationRequest without enabling execution. AWAI-4567 adds MarketAnalysis, PaperSpreadForecast, RecommendationScorecard, RecommendationGateEvidence and TradeRecommendation as read-only assessment artifacts (executionEnabled=false, VALIDATE_ONLY). The compiled model is src/osdk/fixtures/arbitrage-trade.model.json; regenerate with pnpm run osdk:all:arbitrage-trade.",
   "adr": {
     "number": "0057",
     "path": "network-awai/network-awai-apex/docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md",

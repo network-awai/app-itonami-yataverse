@@ -177,6 +177,8 @@ export const tradeDesign = defineObject({
     maxNotional: dbl(),
     feeAssumptionBps: dbl(),
     slippageAssumptionBps: dbl(),
+    costPerformanceScore: dbl(),
+    costEvidenceRef: str(),
     killSwitch: bool(),
     requiresOwner: bool(),
     execution: str(),
@@ -347,6 +349,175 @@ export const activationRequest = defineObject({
   },
 });
 
+// AWAI-4567: ontology-calculated market analysis, paper forecast and
+// recommendation scorecards. These records are assessment/design artifacts.
+// They never bind a broker, order route, signing key or execution path.
+export const marketAnalysis = defineObject({
+  apiName: "MarketAnalysis",
+  displayName: "Market Analysis",
+  pluralDisplayName: "Market Analyses",
+  description: "Deterministic per venue-pair/asset analysis over observed signals and observations. It reports observed spread and duration metrics only, with no future-return prediction and no execution.",
+  primaryKeyPropertyApiName: "marketAnalysisId",
+  titlePropertyApiName: "marketAnalysisId",
+  properties: {
+    marketAnalysisId: str(),
+    venuePair: str(),
+    asset: str(),
+    signalCount: int(),
+    observationCount: int(),
+    minSpreadBps: dbl(),
+    maxSpreadBps: dbl(),
+    avgSpreadBps: dbl(),
+    minDurationSeconds: int(),
+    maxDurationSeconds: int(),
+    avgDurationSeconds: dbl(),
+    freshRatio: dbl(),
+    comparableRatio: dbl(),
+    freshKnownCount: int(),
+    comparableKnownCount: int(),
+    evidenceRefs: str(),
+    schemaVersion: str(),
+    analysisLabel: str(),
+    execution: str(),
+    executionEnabled: bool(),
+    requiresOwner: bool(),
+  },
+});
+
+export const paperSpreadForecast = defineObject({
+  apiName: "PaperSpreadForecast",
+  displayName: "Paper Spread Forecast",
+  pluralDisplayName: "Paper Spread Forecasts",
+  description: "Paper-only persistence estimate from observed spread duration, observation count and signal count. It is an estimation, not a market-price prediction or expected profit, and execution remains none.",
+  primaryKeyPropertyApiName: "paperForecastId",
+  titlePropertyApiName: "paperForecastId",
+  properties: {
+    paperForecastId: str(),
+    tradeDesignId: str(),
+    signalId: str(),
+    venuePair: str(),
+    asset: str(),
+    observedDurationSeconds: int(),
+    signalCount: int(),
+    observationCount: int(),
+    freshRatio: dbl(),
+    comparableRatio: dbl(),
+    freshKnownCount: int(),
+    comparableKnownCount: int(),
+    netSpreadBps: dbl(),
+    feeAssumptionBps: dbl(),
+    slippageAssumptionBps: dbl(),
+    persistenceEstimate: dbl(),
+    persistenceHorizonSeconds: int(),
+    assumptions: str(),
+    evidenceRefs: str(),
+    inputsDigest: str(),
+    schemaVersion: str(),
+    forecastLabel: str(),
+    forecastKind: str(),
+    execution: str(),
+    executionEnabled: bool(),
+    requiresOwner: bool(),
+  },
+});
+
+export const recommendationScorecard = defineObject({
+  apiName: "RecommendationScorecard",
+  displayName: "Recommendation Scorecard",
+  pluralDisplayName: "Recommendation Scorecards",
+  description: "DesignDecision-shaped ontology scorecard for an arbitrage design suggestion. Weights come from canonical policy and never from the deciding agent; a score is assessment-only and never grants authority.",
+  primaryKeyPropertyApiName: "scorecardId",
+  titlePropertyApiName: "scorecardId",
+  properties: {
+    scorecardId: str(),
+    question: str(),
+    scope: str(),
+    scopeType: str(),
+    signalId: str(),
+    tradeDesignId: str(),
+    optionsConsidered: str(),
+    criteria: str(),
+    criteriaSetId: str(),
+    criteriaVersion: str(),
+    weightsVersion: str(),
+    weightsDigest: str(),
+    criteriaJson: str(),
+    scoreBreakdownJson: str(),
+    criterionEvidenceJson: str(),
+    optionTotalsJson: str(),
+    totalScore: dbl(),
+    chosenOption: str(),
+    ownerDecisionRequired: bool(),
+    ownerReason: str(),
+    gateStateEvidence: str(),
+    evidenceRefs: str(),
+    inputsDigest: str(),
+    schemaVersion: str(),
+    decisionStatus: str(),
+    execution: str(),
+    executionEnabled: bool(),
+    requiresOwner: bool(),
+    grantsAuthority: bool(),
+  },
+});
+
+export const recommendationGateEvidence = defineObject({
+  apiName: "RecommendationGateEvidence",
+  displayName: "Recommendation Gate Evidence",
+  pluralDisplayName: "Recommendation Gate Evidence",
+  description: "Read-only snapshot of Phase B cap, allowlist and kill-switch evidence attached to a scorecard. It never changes or lifts a gate.",
+  primaryKeyPropertyApiName: "evidenceId",
+  titlePropertyApiName: "evidenceId",
+  properties: {
+    evidenceId: str(),
+    scorecardId: str(),
+    capPolicyId: str(),
+    capStatus: str(),
+    perTradeLimit: dbl(),
+    dailyLimit: dbl(),
+    totalExposureLimit: dbl(),
+    venueId: str(),
+    venueAllowlisted: bool(),
+    asset: str(),
+    assetAllowlisted: bool(),
+    killSwitchId: str(),
+    killSwitchState: str(),
+    gateSummary: str(),
+    execution: str(),
+    executionEnabled: bool(),
+    requiresOwner: bool(),
+  },
+});
+
+export const tradeRecommendation = defineObject({
+  apiName: "TradeRecommendation",
+  displayName: "Trade Recommendation Suggest",
+  pluralDisplayName: "Trade Recommendation Suggests",
+  description: "Read-only suggestion for owner/design review. It carries a RecommendationScorecard, is labelled estimation, requires owner review and never authorizes trade execution.",
+  primaryKeyPropertyApiName: "recommendationId",
+  titlePropertyApiName: "recommendationId",
+  properties: {
+    recommendationId: str(),
+    scorecardId: str(),
+    signalId: str(),
+    tradeDesignId: str(),
+    suggestion: str(),
+    rationale: str(),
+    chosenOption: str(),
+    totalScore: dbl(),
+    ownerDecisionRequired: bool(),
+    ownerReason: str(),
+    recommendationLabel: str(),
+    evidenceRefs: str(),
+    inputsDigest: str(),
+    schemaVersion: str(),
+    execution: str(),
+    executionEnabled: bool(),
+    requiresOwner: bool(),
+    grantsAuthority: bool(),
+  },
+});
+
 export const opportunityObservations = defineLink({
   apiName: "opportunity-observations",
   one: {
@@ -490,6 +661,45 @@ export const activationKillSwitch = defineLink({
   manyForeignKeyProperty: "killSwitchId",
 });
 
+export const scorecardTradeDesign = defineLink({
+  apiName: "scorecard-trade-design",
+  one: {
+    object: tradeDesign,
+    metadata: { apiName: "scorecards" },
+  },
+  toMany: {
+    object: recommendationScorecard,
+    metadata: { apiName: "tradeDesign" },
+  },
+  manyForeignKeyProperty: "tradeDesignId",
+});
+
+export const scorecardRecommendations = defineLink({
+  apiName: "recommendation-scorecard",
+  one: {
+    object: recommendationScorecard,
+    metadata: { apiName: "recommendations" },
+  },
+  toMany: {
+    object: tradeRecommendation,
+    metadata: { apiName: "scorecard" },
+  },
+  manyForeignKeyProperty: "scorecardId",
+});
+
+export const scorecardGateEvidence = defineLink({
+  apiName: "scorecard-gate-evidence",
+  one: {
+    object: recommendationScorecard,
+    metadata: { apiName: "gateEvidence" },
+  },
+  toMany: {
+    object: recommendationGateEvidence,
+    metadata: { apiName: "scorecard" },
+  },
+  manyForeignKeyProperty: "scorecardId",
+});
+
 export const registerArbitrageOpportunity = defineCreateObjectAction({
   objectType: arbitrageOpportunity,
   apiName: "register-arbitrage-opportunity",
@@ -566,7 +776,7 @@ export const reviewTradeDesignDraft = defineModifyObjectAction({
   apiName: "review-trade-design-draft",
   displayName: "Review Trade Design Draft",
   description: "Record review of a design-only draft. Review never activates execution and never clears the owner gate.",
-  excludedProperties: ["tradeDesignId", "signalId", "marketId", "venue", "venueId", "asset", "side", "quantity", "limitPrice", "maxNotional", "feeAssumptionBps", "slippageAssumptionBps", "killSwitch", "execution", "createdAt", "executionEnabled", "complianceFrameworks"],
+  excludedProperties: ["tradeDesignId", "signalId", "marketId", "venue", "venueId", "asset", "side", "quantity", "limitPrice", "maxNotional", "feeAssumptionBps", "slippageAssumptionBps", "costPerformanceScore", "costEvidenceRef", "killSwitch", "execution", "createdAt", "executionEnabled", "complianceFrameworks"],
   nonParameterMappings: {
     requiresOwner: { type: "staticValue", staticValue: { type: "boolean", boolean: true } },
     executionEnabled: { type: "staticValue", staticValue: { type: "boolean", boolean: false } },
@@ -698,5 +908,112 @@ export const requestActivation = defineCreateObjectAction({
   },
   parameterConfiguration: {
     status: { required: true, allowedValues: oneOf("requested", "evaluated", "rejected") },
+  },
+});
+
+// AWAI-4567 read-only assessment artifacts. These actions are validation-only
+// records; they never submit an order or enable execution.
+export const recordMarketAnalysis = defineCreateObjectAction({
+  objectType: marketAnalysis,
+  apiName: "record-market-analysis",
+  displayName: "Record Market Analysis",
+  description: "Record a deterministic observed-market analysis. No future-return prediction, investment advice or execution.",
+  primaryKeyOption: "userInput",
+  excludedProperties: ["analysisLabel", "execution", "executionEnabled", "requiresOwner"],
+  nonParameterMappings: {
+    analysisLabel: { type: "staticValue", staticValue: { type: "string", string: "observed-only" } },
+    execution: { type: "staticValue", staticValue: { type: "string", string: "none" } },
+    executionEnabled: { type: "staticValue", staticValue: { type: "boolean", boolean: false } },
+    requiresOwner: { type: "staticValue", staticValue: { type: "boolean", boolean: true } },
+    schemaVersion: { type: "staticValue", staticValue: { type: "string", string: "awai-arb.market-analysis.v1" } },
+  },
+  parameterConfiguration: {
+    venuePair: { required: true },
+    asset: { required: true },
+  },
+});
+
+export const recordPaperSpreadForecast = defineCreateObjectAction({
+  objectType: paperSpreadForecast,
+  apiName: "record-paper-spread-forecast",
+  displayName: "Record Paper Spread Forecast",
+  description: "Record a paper-only persistence estimate with explicit assumptions and evidence. It is not a market-price prediction or expected profit.",
+  primaryKeyOption: "userInput",
+  excludedProperties: ["forecastLabel", "forecastKind", "execution", "executionEnabled", "requiresOwner"],
+  nonParameterMappings: {
+    forecastLabel: { type: "staticValue", staticValue: { type: "string", string: "estimation" } },
+    forecastKind: { type: "staticValue", staticValue: { type: "string", string: "paper-persistence-estimate" } },
+    execution: { type: "staticValue", staticValue: { type: "string", string: "none" } },
+    executionEnabled: { type: "staticValue", staticValue: { type: "boolean", boolean: false } },
+    requiresOwner: { type: "staticValue", staticValue: { type: "boolean", boolean: true } },
+    schemaVersion: { type: "staticValue", staticValue: { type: "string", string: "awai-arb.paper-spread-forecast.v1" } },
+  },
+  parameterConfiguration: {
+    tradeDesignId: { required: true },
+    signalId: { required: true },
+  },
+});
+
+export const recordRecommendationScorecard = defineCreateObjectAction({
+  objectType: recommendationScorecard,
+  apiName: "record-recommendation-scorecard",
+  displayName: "Record Recommendation Scorecard",
+  description: "Record a DesignDecision-shaped scorecard. Weights are canonical policy inputs; the score is assessment-only and never grants authority.",
+  primaryKeyOption: "userInput",
+  excludedProperties: ["criteriaSetId", "criteriaVersion", "weightsVersion", "weightsDigest", "execution", "executionEnabled", "requiresOwner", "grantsAuthority"],
+  nonParameterMappings: {
+    criteriaSetId: { type: "staticValue", staticValue: { type: "string", string: "design-default" } },
+    criteriaVersion: { type: "staticValue", staticValue: { type: "string", string: "design-default@2026-12-18.2" } },
+    weightsVersion: { type: "staticValue", staticValue: { type: "string", string: "design-default@2026-12-18.2" } },
+    weightsDigest: { type: "staticValue", staticValue: { type: "string", string: "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859" } },
+    execution: { type: "staticValue", staticValue: { type: "string", string: "none" } },
+    executionEnabled: { type: "staticValue", staticValue: { type: "boolean", boolean: false } },
+    requiresOwner: { type: "staticValue", staticValue: { type: "boolean", boolean: true } },
+    grantsAuthority: { type: "staticValue", staticValue: { type: "boolean", boolean: false } },
+    schemaVersion: { type: "staticValue", staticValue: { type: "string", string: "awai-arb.recommendation-scorecard.v1" } },
+  },
+  parameterConfiguration: {
+    question: { required: true },
+    scope: { required: true },
+    chosenOption: { required: true, allowedValues: oneOf("observe-only", "draft-design", "reject", "owner-decision") },
+    decisionStatus: { required: true, allowedValues: oneOf("estimation", "owner-decision-required") },
+  },
+});
+
+export const recordRecommendationGateEvidence = defineCreateObjectAction({
+  objectType: recommendationGateEvidence,
+  apiName: "record-recommendation-gate-evidence",
+  displayName: "Record Recommendation Gate Evidence",
+  description: "Attach read-only cap, allowlist and kill-switch evidence to a scorecard. This action never changes or lifts a gate.",
+  primaryKeyOption: "userInput",
+  excludedProperties: ["execution", "executionEnabled", "requiresOwner"],
+  nonParameterMappings: {
+    execution: { type: "staticValue", staticValue: { type: "string", string: "none" } },
+    executionEnabled: { type: "staticValue", staticValue: { type: "boolean", boolean: false } },
+    requiresOwner: { type: "staticValue", staticValue: { type: "boolean", boolean: true } },
+  },
+  parameterConfiguration: {
+    scorecardId: { required: true },
+  },
+});
+
+export const recordTradeRecommendation = defineCreateObjectAction({
+  objectType: tradeRecommendation,
+  apiName: "record-trade-recommendation",
+  displayName: "Record Trade Recommendation Suggest",
+  description: "Record a design-only suggestion for owner review. It never authorizes execution and requiresOwner remains true.",
+  primaryKeyOption: "userInput",
+  excludedProperties: ["recommendationLabel", "execution", "executionEnabled", "requiresOwner", "grantsAuthority"],
+  nonParameterMappings: {
+    recommendationLabel: { type: "staticValue", staticValue: { type: "string", string: "estimation" } },
+    execution: { type: "staticValue", staticValue: { type: "string", string: "none" } },
+    executionEnabled: { type: "staticValue", staticValue: { type: "boolean", boolean: false } },
+    requiresOwner: { type: "staticValue", staticValue: { type: "boolean", boolean: true } },
+    grantsAuthority: { type: "staticValue", staticValue: { type: "boolean", boolean: false } },
+    schemaVersion: { type: "staticValue", staticValue: { type: "string", string: "awai-arb.trade-recommendation.v1" } },
+  },
+  parameterConfiguration: {
+    scorecardId: { required: true },
+    suggestion: { required: true },
   },
 });

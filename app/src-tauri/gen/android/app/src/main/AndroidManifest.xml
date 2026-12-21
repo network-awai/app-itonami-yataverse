@@ -17,6 +17,7 @@
         android:label="@string/app_name"
         android:theme="@style/Theme.awai_drive"
         android:usesCleartextTraffic="${usesCleartextTraffic}">
+        <meta-data android:name="android.content.APP_RESTRICTIONS" android:resource="@xml/managed_ontology" />
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
             android:launchMode="singleTask"
