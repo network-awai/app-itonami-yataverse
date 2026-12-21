@@ -10,6 +10,8 @@ COPY src/ ./src/
 COPY scripts/torrent-peer-sync.mts ./scripts/torrent-peer-sync.mts
 COPY ops/vke/download.py /app/download.py
 COPY ops/vke/seal-pin.mts /app/seal-pin.mts
+COPY ops/vke/convert-pin.mts /app/convert-pin.mts
+COPY ops/vke/convert-job.yaml /app/convert-job.yaml
 ENV NODE_ENV=production
 RUN mkdir -p /work/sealed /work/config/yataverse && chown -R node:node /work /app
 USER node
