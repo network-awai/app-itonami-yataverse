@@ -1,4 +1,5 @@
 // AWAI-4640: self-hosted Web Worker entry. Runs canonical Ontology SQL off-thread.
+import './buffer-entry.mjs';
 import { openSnapshotCar, runClientSqlOnSnapshot, runClientSqlOnCarV2Range, assertPublicRangeUrl, CLIENT_SQL_LIMITS } from './client-sql-engine.mjs';
 import { projectedColumnsForSql, byteSizeRangeForSql } from './projector.mjs';
 type Mounted = ReturnType<typeof openSnapshotCar>;

@@ -1,3 +1,4 @@
+import '../sql-worker/buffer-entry.mjs';
 import '../atg/styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

@@ -176,7 +176,6 @@ await build({
   sourcemap: false,
   loader: { '.woff2': 'dataurl', '.woff': 'dataurl', '.ttf': 'dataurl', '.svg': 'dataurl', '.png': 'dataurl' },
   define: { 'process.env.NODE_ENV': '"production"', __VITE_YATAVERSE_BASE_URL__: JSON.stringify(viteBaseUrl) },
-  banner: { js: "import{Buffer}from'buffer';globalThis.Buffer=Buffer;" },
   plugins: [browserCompatPlugin],
 });
 const viewerJs = await readFile(path.join(viewerOutDir, 'main.js'), 'utf8');
