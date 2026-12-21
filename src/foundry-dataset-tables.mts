@@ -2,6 +2,8 @@ import { castDecimal } from './ontology-sql-decimal.mts';
 import { isSqlTimestampType, parseSqlTimestamp } from './ontology-sql-datetime.mts';
 import { parseInt64 } from './ontology-sql-int64.mts';
 import { declaredColumnTypes, validStructFieldNames, type SqlArrowType } from './ontology-sql-types.mts';
+import { isAttachmentReference } from './osdk/attachment-values.mts';
+import { isPublicMediaReference } from './osdk/media-references.mts';
 import type { SqlTable } from './osdk/sql-object-set-tables.mts';
 
 type DatasetColumn = { name: string; type: string };
@@ -25,7 +27,10 @@ function validCell(value: unknown, type: SqlArrowType): boolean {
     if (type.kind === 'Decimal') return Boolean(castDecimal(value, type));
     if (type.kind === 'List') return Array.isArray(value) && value.every(item => validCell(item, type.element));
     if (type.kind === 'Struct') return plain(value) && Object.keys(value).every(name =>
-      type.fields.some(field => field.name === name && validCell(value[name], field.type)));
+      type.fields.some(field => field.name === name && validCell(value[name], field.type)))
+      // Attachment / mediaReference descriptors are exact-shape Struct values (AWAI-4607).
+      && (isAttachmentStruct(type) ? isAttachmentReference(value)
+        : isMediaReferenceStruct(type) ? isPublicMediaReference(value) : true);
     const pairs = Array.isArray(value) ? value : plain(value) && type.key === 'Utf8' ? Object.entries(value) : undefined;
     return Boolean(pairs?.every(pair => Array.isArray(pair) && pair.length === 2
       && pair[0] != null && validCell(pair[0], type.key) && validCell(pair[1], type.value)));
@@ -41,6 +46,19 @@ function validCell(value: unknown, type: SqlArrowType): boolean {
   if (type === 'Float32' || type === 'Float64') return typeof value === 'number' && Number.isFinite(value);
   const bound = integerBounds.get(type);
   return Boolean(bound && typeof value === 'number' && Number.isInteger(value) && bound[0] <= value && value <= bound[1]);
+}
+
+function isAttachmentStruct(type: SqlArrowType): boolean {
+  return typeof type === 'object' && type.kind === 'Struct' && type.fields.length === 1
+    && type.fields[0].name === 'rid' && type.fields[0].type === 'Utf8';
+}
+
+function isMediaReferenceStruct(type: SqlArrowType): boolean {
+  return typeof type === 'object' && type.kind === 'Struct' && type.fields.length === 2
+    && type.fields[0].name === 'mimeType' && type.fields[0].type === 'Utf8'
+    && type.fields[1].name === 'reference'
+    && typeof type.fields[1].type === 'object'
+    && (type.fields[1].type as { kind?: string }).kind === 'Struct';
 }
 
 function datasetColumnTypes(columns: DatasetColumn[]) {
