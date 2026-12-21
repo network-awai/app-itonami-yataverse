@@ -518,6 +518,39 @@ export const tradeRecommendation = defineObject({
   },
 });
 
+// AWAI-4610: multi-strategy catalog. Catalog rows record required data,
+// availability and missing evidence only. Unobserved strategies carry null
+// counts and costs; nothing here invents prices, PnL or profitability.
+export const arbitrageStrategy = defineObject({
+  apiName: "ArbitrageStrategy",
+  displayName: "Arbitrage Strategy",
+  pluralDisplayName: "Arbitrage Strategies",
+  description: "Registered paper-stage arbitrage strategy hypothesis. It records strategy class, required data kinds, data availability, known friction model and missing evidence. Execution stays none and requiresOwner stays true; registration never authorizes trading.",
+  primaryKeyPropertyApiName: "strategyId",
+  titlePropertyApiName: "title",
+  properties: {
+    strategyId: str(),
+    title: str(),
+    strategyClass: str(),
+    requiredDataKinds: str(),
+    dataAvailability: str(),
+    knownFrictionModel: str(),
+    missingEvidenceFields: str(),
+    evidenceRef: str(),
+    observedEpisodeCount: int(),
+    clearHurdleCount: int(),
+    hurdleBps: dbl(),
+    feeAssumptionBps: dbl(),
+    slippageAssumptionBps: dbl(),
+    paperCostScore: dbl(),
+    paperCostEvidenceRef: str(),
+    schemaVersion: str(),
+    execution: str(),
+    executionEnabled: bool(),
+    requiresOwner: bool(),
+  },
+});
+
 export const opportunityObservations = defineLink({
   apiName: "opportunity-observations",
   one: {
@@ -1015,5 +1048,27 @@ export const recordTradeRecommendation = defineCreateObjectAction({
   parameterConfiguration: {
     scorecardId: { required: true },
     suggestion: { required: true },
+  },
+});
+
+// AWAI-4610: register a catalog strategy hypothesis. Static guards cannot be
+// overridden by callers; closed value sets reject unknown classes and
+// availability values. Registration records missing evidence faithfully.
+export const recordArbitrageStrategy = defineCreateObjectAction({
+  objectType: arbitrageStrategy,
+  apiName: "record-arbitrage-strategy",
+  displayName: "Record Arbitrage Strategy",
+  description: "Record a paper-stage strategy hypothesis with required data kinds, data availability, known friction model and missing evidence. Execution stays none, executionEnabled stays false and requiresOwner stays true.",
+  primaryKeyOption: "userInput",
+  excludedProperties: ["execution", "executionEnabled", "requiresOwner", "schemaVersion"],
+  nonParameterMappings: {
+    schemaVersion: { type: "staticValue", staticValue: { type: "string", string: "awai-arb.arbitrage-strategy.v1" } },
+    execution: { type: "staticValue", staticValue: { type: "string", string: "none" } },
+    executionEnabled: { type: "staticValue", staticValue: { type: "boolean", boolean: false } },
+    requiresOwner: { type: "staticValue", staticValue: { type: "boolean", boolean: true } },
+  },
+  parameterConfiguration: {
+    strategyClass: { required: true, allowedValues: oneOf("cex-spot", "cex-dex-spot", "triangular-spot", "fx-regional-spread", "funding-rate-basis", "lending-rate-spread", "compute-inference-arbitrage") },
+    dataAvailability: { required: true, allowedValues: oneOf("observed", "partial", "unobserved") },
   },
 });

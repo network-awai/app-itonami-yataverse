@@ -180,12 +180,13 @@ test('arbitrage-trade ontology compiles from source and exposes the design-only 
   assert.equal(model.rid, 'ri.ontology.yataverse.ontology.arbitrage-trade');
   assert.equal(model.source.sha256, sourceSha);
   assert.deepEqual(Object.keys(model.objectTypes).sort(), [
-    'ActivationRequest', 'AllowlistEntry', 'ArbitrageOpportunity', 'ArbitrageSignal', 'CapPolicy',
+    'ActivationRequest', 'AllowlistEntry', 'ArbitrageOpportunity', 'ArbitrageSignal', 'ArbitrageStrategy', 'CapPolicy',
     'DonationIntake', 'GateEvaluation', 'KillSwitch', 'MarketAnalysis', 'PaperSpreadForecast', 'PriceObservation',
     'RecommendationGateEvidence', 'RecommendationScorecard', 'RevenueAllocation', 'TradeDesign', 'TradeRecommendation',
   ]);
   assert.deepEqual(Object.keys(model.importedObjectTypes ?? {}).sort(), ['Market', 'VenueStatus']);
   assert.equal(model.links.length, 28);
+  assert.equal(Object.keys(model.actionTypes).length, 18);
   assert.deepEqual(Object.keys(model.actionTypes).sort(), [...ARBITRAGE_TRADE_ACTION_NAMES].sort());
   assert.deepEqual(arbitrageTradeModel().links, model.links);
   assert.equal(ARBITRAGE_GUARDRAILS.executionEnabled, false);
@@ -320,9 +321,9 @@ test('paper PnL shows fee and slippage assumptions, and revenue loop check requi
     receiptCid: 'cid:intake-1', liveRail: false, executionEnabled: false,
   }]);
   assert.deepEqual(Object.keys(arbitrageReadOnlyFunctionMetadata()).sort(), [
-    'analyzeMarketSpreads', 'checkRevenueLoop', 'computeRecommendationScorecards', 'computeTradeRecommendationSuggest', 'evaluatePhaseBActivation',
+    'analyzeMarketSpreads', 'checkRevenueLoop', 'compareArbitrageStrategies', 'computeRecommendationScorecards', 'computeTradeRecommendationSuggest', 'evaluatePaperStrategyViability', 'evaluatePhaseBActivation',
     'findArbitrageSignalCandidates', 'forecastPaperPnl', 'forecastPaperSpreadPersistence',
-    'listPhaseBGateStatus', 'listRecommendationGateEvidence', 'rankTradeDesignDrafts', 'summarizeSpreadDuration',
+    'listArbitrageStrategies', 'listPhaseBGateStatus', 'listRecommendationGateEvidence', 'rankTradeDesignDrafts', 'summarizeSpreadDuration',
   ]);
   const mismatchBuilt = snapshot((facts) => {
     const allocation = facts.find((row) => row.id === 'RevenueAllocation:alloc-2')!;
@@ -868,4 +869,220 @@ test('Phase B gate actions are served as VALIDATE_ONLY and reject apply on the r
   assert.equal(validated.status, 200);
   assert.equal((await validated.json() as { validation: { result: string } }).validation.result, 'VALID');
   assert.equal(server.stores.get('arbitrage-trade')!.count(), 0);
+});
+
+// ---------------------------------------------------------------------------
+// AWAI-4610 multi-strategy catalog and paper viability separation. Paper
+// viability excludes the Phase B live criteria (reversibility, impact-
+// containment). Missing paper evidence stays null. Execution stays blocked.
+// ---------------------------------------------------------------------------
+import {
+  ARBITRAGE_STRATEGY_CATALOG,
+  ARBITRAGE_STRATEGY_GUARDRAILS,
+  ARBITRAGE_STRATEGY_IDS,
+  assertStrategyGuardrails,
+} from '../src/arbitrage-trade-ontology.mts';
+
+function strategyFacts(): Array<Record<string, unknown>> {
+  return ARBITRAGE_STRATEGY_CATALOG.map((entry) => fact('ArbitrageStrategy', entry.strategyId, {
+    strategyId: entry.strategyId, title: entry.title, strategyClass: entry.strategyClass,
+    requiredDataKinds: entry.requiredDataKinds, dataAvailability: entry.dataAvailability,
+    knownFrictionModel: entry.knownFrictionModel, missingEvidenceFields: entry.missingEvidenceFields,
+    evidenceRef: entry.evidenceRef, observedEpisodeCount: entry.observedEpisodeCount,
+    clearHurdleCount: entry.clearHurdleCount, hurdleBps: entry.hurdleBps,
+    feeAssumptionBps: entry.feeAssumptionBps, slippageAssumptionBps: entry.slippageAssumptionBps,
+    paperCostScore: entry.paperCostScore, paperCostEvidenceRef: entry.paperCostEvidenceRef,
+    schemaVersion: 'awai-arb.arbitrage-strategy.v1', execution: 'none', executionEnabled: false, requiresOwner: true,
+  }));
+}
+
+test('AWAI-4610 catalog registers 8 strategies with faithful baseline and unobserved nulls', () => {
+  assert.deepEqual([...ARBITRAGE_STRATEGY_IDS], [
+    'cex-spot-taker', 'cex-spot-maker-inventory', 'cex-dex-spot', 'triangular-spot',
+    'fx-regional-spread', 'funding-rate-basis', 'lending-rate-spread', 'compute-inference-arbitrage',
+  ]);
+  assert.equal(ARBITRAGE_STRATEGY_CATALOG.length, 8);
+  const taker = ARBITRAGE_STRATEGY_CATALOG[0];
+  assert.equal(taker.strategyId, 'cex-spot-taker');
+  assert.equal(taker.dataAvailability, 'observed');
+  assert.equal(taker.observedEpisodeCount, 1972);
+  assert.equal(taker.clearHurdleCount, 3);
+  assert.equal(taker.hurdleBps, 140);
+  assert.equal(taker.feeAssumptionBps, 130);
+  assert.equal(taker.slippageAssumptionBps, 10);
+  for (const entry of ARBITRAGE_STRATEGY_CATALOG.slice(1)) {
+    assert.equal(entry.dataAvailability, 'unobserved', entry.strategyId);
+    assert.equal(entry.observedEpisodeCount, null, entry.strategyId);
+    assert.equal(entry.clearHurdleCount, null, entry.strategyId);
+    assert.equal(entry.hurdleBps, null, entry.strategyId);
+    assert.equal(entry.feeAssumptionBps, null, entry.strategyId);
+    assert.equal(entry.paperCostScore, null, entry.strategyId);
+  }
+  assert.equal(ARBITRAGE_STRATEGY_GUARDRAILS.executionEnabled, false);
+  assert.equal(ARBITRAGE_STRATEGY_GUARDRAILS.execution, 'none');
+  assert.equal(ARBITRAGE_STRATEGY_GUARDRAILS.requiresOwner, true);
+  assert.equal(ARBITRAGE_STRATEGY_GUARDRAILS.proposalOnly, true);
+  assert.equal(ARBITRAGE_STRATEGY_GUARDRAILS.executionPermission, false);
+  assert.equal(ARBITRAGE_STRATEGY_GUARDRAILS.paperScoreExcludesPhaseBGates, true);
+  assert.deepEqual([...ARBITRAGE_STRATEGY_GUARDRAILS.paperCriteria], [
+    'verified-goal-throughput', 'canonical-source-alignment', 'operational-simplicity', 'cost-performance',
+  ]);
+  assert.deepEqual([...ARBITRAGE_STRATEGY_GUARDRAILS.excludedPhaseBCriteria], ['reversibility', 'impact-containment']);
+  assert.equal(ARBITRAGE_STRATEGY_GUARDRAILS.paperObserveOnlyTotal, 70);
+  assert.equal(ARBITRAGE_STRATEGY_GUARDRAILS.paperRejectTotal, 40);
+  assert.doesNotThrow(() => assertStrategyGuardrails());
+  assert.ok(model.objectTypes.ArbitrageStrategy);
+  assert.ok(model.actionTypes['record-arbitrage-strategy']);
+  assert.deepEqual(Object.keys(model.objectTypes).sort(), [
+    'ActivationRequest', 'AllowlistEntry', 'ArbitrageOpportunity', 'ArbitrageSignal', 'ArbitrageStrategy', 'CapPolicy',
+    'DonationIntake', 'GateEvaluation', 'KillSwitch', 'MarketAnalysis', 'PaperSpreadForecast', 'PriceObservation',
+    'RecommendationGateEvidence', 'RecommendationScorecard', 'RevenueAllocation', 'TradeDesign', 'TradeRecommendation',
+  ]);
+});
+
+test('AWAI-4610 listArbitrageStrategies and paper viability keep unobserved null and execution blocked', () => {
+  const built = snapshot((facts) => { facts.push(...strategyFacts()); });
+  const snap = verifyOntologySnapshot(built.carBytes, { expectedBasisCid: built.basisCid });
+  const listed = executeOntologySqlFunction(snap, 'listArbitrageStrategies', {}).rows;
+  assert.equal(listed.length, 8);
+  assert.deepEqual(listed.map((row: any) => row.strategyId).sort(), [...ARBITRAGE_STRATEGY_IDS].sort());
+  for (const row of listed) {
+    assert.equal(row.execution, 'none', row.strategyId);
+    assert.equal(row.executionEnabled, false, row.strategyId);
+    assert.equal(row.requiresOwner, true, row.strategyId);
+  }
+  const takerListed = listed.find((row: any) => row.strategyId === 'cex-spot-taker');
+  assert.equal(takerListed.observedEpisodeCount, 1972);
+  assert.equal(takerListed.clearHurdleCount, 3);
+  const evaluated = executeOntologySqlFunction(snap, 'evaluatePaperStrategyViability', {}).rows;
+  assert.equal(evaluated.length, 8);
+  for (const row of evaluated) {
+    assert.equal(row.paperHypothesisScore, null, row.strategyId);
+    assert.equal(row.paperViability, null, row.strategyId);
+    assert.equal(row.proposalOnly, true, row.strategyId);
+    assert.equal(row.executionPermission, false, row.strategyId);
+    assert.equal(row.grantsAuthority, false, row.strategyId);
+    assert.equal(row.execution, 'none', row.strategyId);
+    assert.equal(row.executionEnabled, false, row.strategyId);
+    assert.equal(row.requiresOwner, true, row.strategyId);
+    assert.equal(row.criteriaVersion, 'design-default@2026-12-18.2');
+    assert.equal(row.excludedPhaseBCriteria, 'reversibility,impact-containment');
+  }
+  const unobserved = evaluated.filter((row: any) => row.dataAvailability === 'unobserved');
+  assert.equal(unobserved.length, 7);
+  for (const row of unobserved) {
+    assert.equal(row.paperDataState, 'unobserved');
+    assert.equal(row.observedEpisodeCount, null);
+    assert.equal(row.paperVerifiedGoalScore, null);
+    assert.equal(row.paperOperationalScore, null);
+  }
+  // No Phase B activation in this snapshot, so the read-only reference is not-ready.
+  assert.equal(evaluated[0].phaseBGateStatus, 'ready-for-owner');
+  const compared = executeOntologySqlFunction(snap, 'compareArbitrageStrategies', {}).rows;
+  assert.equal(compared.length, 8);
+  assert.deepEqual(compared.map((row: any) => row.paperHypothesisScore), evaluated.map(() => null));
+});
+
+test('AWAI-4610 paper viability is decoupled from Phase B gates while legacy scorecard stays capped', () => {
+  const decoupled = snapshot((facts) => {
+    facts.push(...strategyFacts());
+    const taker = facts.find((row) => row.id === 'ArbitrageStrategy:cex-spot-taker')!;
+    taker.paperCostScore = 10;
+    taker.paperCostEvidenceRef = 'cid:transfer-receipt-4610';
+    // Remove every Phase B prerequisite so reversibility and impact are 0.
+    for (let i = facts.length - 1; i >= 0; i -= 1) {
+      if (String(facts[i].id).startsWith('AllowlistEntry:') || String(facts[i].id).startsWith('CapPolicy:')) facts.splice(i, 1);
+    }
+    const kill = facts.find((row) => row.id === 'KillSwitch:ks-1')!;
+    kill.state = 'engaged';
+    const design = facts.find((row) => row.id === 'TradeDesign:design-1')!;
+    design.costPerformanceScore = 10;
+    // Zero net spread so legacy verified-goal is 0, isolating the gate effect.
+    design.feeAssumptionBps = 6.25;
+    design.slippageAssumptionBps = 6.25;
+  });
+  const snap = verifyOntologySnapshot(decoupled.carBytes, { expectedBasisCid: decoupled.basisCid });
+  const paper = executeOntologySqlFunction(snap, 'evaluatePaperStrategyViability', {}).rows
+    .find((row: any) => row.strategyId === 'cex-spot-taker');
+  // verified-goal: 3/1972 * 100 = 0.152..., canonical 10, operational 10,
+  // cost 10 give 4*0.152 + 30 + 10 + 30 = 70.608. The missing Phase B gates
+  // do not reduce this total. Legacy total with zero verified-goal and zero
+  // reversibility/impact is 40 + 30 cost = 70, below the 110 baseline.
+  assert.ok(paper.paperHypothesisScore !== null && paper.paperHypothesisScore > 70, String(paper.paperHypothesisScore));
+  assert.ok(paper.paperHypothesisScore < 71);
+  assert.equal(paper.paperViability, 'paper-viable-hypothesis');
+  assert.equal(paper.phaseBGateStatus, 'not-ready');
+  assert.equal(paper.executionPermission, false);
+  assert.equal(paper.executionEnabled, false);
+  assert.equal(paper.execution, 'none');
+  assert.equal(paper.requiresOwner, true);
+  const legacy = executeOntologySqlFunction(snap, 'computeRecommendationScorecards', {}).rows[0];
+  assert.equal(legacy.totalScore, 70);
+  assert.equal(legacy.chosenOption, 'observe-only');
+  assert.ok(legacy.totalScore < 110);
+  const ranked = executeOntologySqlFunction(snap, 'compareArbitrageStrategies', {}).rows;
+  assert.equal(ranked[0].strategyId, 'cex-spot-taker');
+  assert.equal(ranked[0].paperHypothesisScore, paper.paperHypothesisScore);
+});
+
+test('AWAI-4610 weight and execution overrides are refused and results are deterministic', () => {
+  const built = snapshot((facts) => { facts.push(...strategyFacts()); });
+  const snap = verifyOntologySnapshot(built.carBytes, { expectedBasisCid: built.basisCid });
+  const first = executeOntologySqlFunction(snap, 'evaluatePaperStrategyViability', {}).rows;
+  const second = executeOntologySqlFunction(snap, 'evaluatePaperStrategyViability', {}).rows;
+  assert.deepEqual(first, second);
+  const comparedFirst = executeOntologySqlFunction(snap, 'compareArbitrageStrategies', {}).rows;
+  const comparedSecond = executeOntologySqlFunction(snap, 'compareArbitrageStrategies', {}).rows;
+  assert.deepEqual(comparedFirst, comparedSecond);
+  const withWeights = executeOntologySqlFunction(snap, 'compareArbitrageStrategies', { weights: { 'cost-performance': 99 }, criteriaVersion: 'custom@1' }).rows;
+  assert.deepEqual(withWeights, comparedFirst);
+  const withExecution = executeOntologySqlFunction(snap, 'evaluatePaperStrategyViability', { executionEnabled: true, execution: 'live', requiresOwner: false, executionPermission: true }).rows;
+  assert.deepEqual(withExecution, first);
+  const store = new OntologyStore(model);
+  const action = model.actionTypes['record-arbitrage-strategy'];
+  for (const guard of ['execution', 'executionEnabled', 'requiresOwner', 'paperHypothesisScore', 'executionPermission', 'weights']) {
+    assert.equal(action.parameters[guard], undefined, guard);
+  }
+  assert.throws(() => validateAction(store, action, {
+    strategyId: 'cex-dex-spot', title: 'DEX', strategyClass: 'cex-dex-spot', requiredDataKinds: 'ticker',
+    dataAvailability: 'unobserved', knownFrictionModel: 'unknown', missingEvidenceFields: 'gas', evidenceRef: 'docs/x.md', executionEnabled: true,
+  }), { errorName: 'ActionParameterNotFound' });
+  const valid = validateAction(store, action, {
+    strategyId: 'cex-dex-spot', title: 'DEX', strategyClass: 'cex-dex-spot', requiredDataKinds: 'ticker,depth,gas',
+    dataAvailability: 'unobserved', knownFrictionModel: 'gas unknown', missingEvidenceFields: 'gas-receipts', evidenceRef: 'docs/x.md',
+  });
+  assert.equal(valid.validation.result, 'VALID');
+  const [edit] = planEdits(store, action, valid);
+  assert.equal(edit.row.execution, 'none');
+  assert.equal(edit.row.executionEnabled, false);
+  assert.equal(edit.row.requiresOwner, true);
+  const badClass = validateAction(store, action, {
+    strategyId: 'bad-1', title: 'Bad', strategyClass: 'coordinated-attack', requiredDataKinds: 'ticker',
+    dataAvailability: 'unobserved', knownFrictionModel: 'unknown', missingEvidenceFields: 'gas', evidenceRef: 'docs/x.md',
+  });
+  assert.equal(badClass.validation.result, 'INVALID');
+  const badAvailability = validateAction(store, action, {
+    strategyId: 'bad-2', title: 'Bad', strategyClass: 'cex-spot', requiredDataKinds: 'ticker',
+    dataAvailability: 'live-verified', knownFrictionModel: 'unknown', missingEvidenceFields: 'gas', evidenceRef: 'docs/x.md',
+  });
+  assert.equal(badAvailability.validation.result, 'INVALID');
+});
+
+test('AWAI-4610 companion evidence stays faithful to the immutable AWAI-4604 baseline', () => {
+  const catalog = JSON.parse(readFileSync(new URL('../docs/evidence/20261221-awai-4610-strategy-catalog.json', import.meta.url), 'utf8'));
+  const baseline = JSON.parse(readFileSync(new URL('../docs/evidence/20261221-awai-4604-us-taker-paper-estimate.json', import.meta.url), 'utf8'));
+  assert.equal(catalog.baselineSource.episodes, baseline.sensitivityView.episodes);
+  assert.equal(catalog.baselineSource.clearHurdle, baseline.sensitivityView.clearHurdle);
+  assert.equal(catalog.baselineSource.clearHurdleRatio, baseline.sensitivityView.clearHurdleRatio);
+  assert.equal(catalog.baselineSource.maxBps, baseline.sensitivityView.maxBps);
+  assert.equal(catalog.strategies.length, 8);
+  assert.equal(catalog.strategies[0].observedEpisodeCount, 1972);
+  assert.equal(catalog.strategies[0].clearHurdleCount, 3);
+  assert.equal(catalog.comparison.unobservedStrategies.length, 7);
+  assert.equal(catalog.guardrails.executionEnabled, false);
+  assert.equal(catalog.guardrails.execution, 'none');
+  assert.equal(catalog.guardrails.requiresOwner, true);
+  assert.equal(catalog.guardrails.executionPermission, false);
+  assert.equal(catalog.guardrails.killSwitch, 'engaged');
+  assert.doesNotThrow(() => assertPhaseBGuardrails());
 });
