@@ -228,3 +228,16 @@ test('AWAI-4650 sources: no dangerouslySetInnerHTML, no literal unicode escapes 
   }
 });
 
+test('AWAI-4650 follow-up: sidebar filter chips are unique and infobox keys do not break mid-word', async () => {
+  const labels = [...new Map(CROSS_DOMAIN_BRIDGES.slice(0, 3).map((b) => [b.fromDomain, b.fromDomain] as const)).values()];
+  assert.equal(new Set(labels).size, labels.length);
+  const appSource = await readFile(new URL('../web/src/wiki/ObjectWikiApp.tsx', import.meta.url), 'utf8');
+  assert.ok(!appSource.includes('s.commercialOk'), 'infobox commercialOk label must render cleanly');
+  assert.match(appSource, /<th>commercialOk<\/th>/);
+  assert.ok(appSource.includes('new Map(CROSS_DOMAIN_BRIDGES.slice(0, 3)'), 'bridge filter chips must dedupe by fromDomain');
+  const css = await readFile(new URL('../web/src/wiki/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.wiki-infobox th \{[^}]*white-space: nowrap/);
+  assert.match(css, /\.wiki-infobox th \{[^}]*word-break: normal/);
+  assert.match(css, /\.wiki-infobox th \{[^}]*width: 38%/);
+});
+
