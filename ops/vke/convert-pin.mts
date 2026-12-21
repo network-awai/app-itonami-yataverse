@@ -21,7 +21,6 @@ import {
   decodeTorrentManifest,
   loadB2GatewayOpts,
   openSealedChunkWrapped,
-  putBlockToB2Direct,
   type TorrentManifestValue,
 } from './src/torrent-peer-sync.mts';
 import { expandArchiveMembers, analyzeWithMurakumo, type MurakumoChatFn } from './src/leak-pipeline.mts';
@@ -45,6 +44,24 @@ function loadRunnerPrivateKey(): Uint8Array {
     if (/^[0-9a-f]{64}$/i.test(hex)) return new Uint8Array(Buffer.from(hex, 'hex'));
   }
   throw new Error('runner-key-missing: provision the runner private key into the bounded job Secret');
+}
+
+function loadTransportPrivateKey(): Uint8Array {
+  const fromEnv = process.env.COLLECTION1_RECIPIENT_PRIVATE_HEX;
+  if (fromEnv && /^[0-9a-f]{64}$/i.test(fromEnv.trim())) {
+    return new Uint8Array(Buffer.from(fromEnv.trim(), 'hex'));
+  }
+  const candidates = [
+    path.join(ROOT, 'config', 'yataverse', 'collection1-recipient-private.hex'),
+    path.join(ROOT, 'collection1-recipient-private.hex'),
+  ];
+  for (const file of candidates) {
+    if (fs.existsSync(file)) {
+      const hex = fs.readFileSync(file, 'utf8').trim();
+      if (/^[0-9a-f]{64}$/i.test(hex)) return new Uint8Array(Buffer.from(hex, 'hex'));
+    }
+  }
+  throw new Error('transport-key-missing: provision collection1-recipient-private.hex into the bounded job Secret');
 }
 
 function loadWrappedKeyEnvelope(): WrappedSnapshotKey {
@@ -77,16 +94,41 @@ async function fetchBlockFromB2(cid: string): Promise<Uint8Array> {
   return new Uint8Array(await res.arrayBuffer());
 }
 
-function putPackObject(packCid: string, bytes: Uint8Array): Promise<{ cid: string; bytes: number; verified: true }> {
-  // Pack objects live under snapshot-v2-private-packs/<packCid> (see worker b2()).
-  // putBlockToB2Direct keys blocks at <prefix><cid>; for packs we pin the pack
-  // bytes through the same verified path using a synthetic key by passing the
-  // pack CID as the object key suffix after temporarily overriding prefix.
-  return putBlockToB2Direct(packCid, bytes, { prefix: 'snapshot-v2-private-packs/' });
+function b2PackUrl(opts: ReturnType<typeof loadB2GatewayOpts>, packCid: string): string {
+  const endpoint = opts.endpoint ?? 'https://s3.us-west-004.backblazeb2.com';
+  const base = endpoint.endsWith('/') ? endpoint.slice(0, -1) : endpoint;
+  const bucket = opts.bucket ?? 'yataverse-blocks';
+  return base + '/' + bucket + '/' + (opts.prefix ?? 'ipld/') + 'snapshot-v2-private-packs/' + packCid;
+}
+
+async function putPackObject(packCid: string, bytes: Uint8Array): Promise<{ bytes: number; verified: true }> {
+  // Pack objects live under snapshot-v2-private-packs/<packCid>. The CAR bytes
+  // do not hash to the manifest CID, so putBlockToB2Direct (which verifies the
+  // whole bytes against the CID) cannot be used here. Do PUT + HEAD + GET and
+  // verify length and sha256 of the readback instead.
+  const opts = loadB2GatewayOpts();
+  const endpoint = opts.endpoint ?? 'https://s3.us-west-004.backblazeb2.com';
+  const region = opts.region ?? regionFromEndpoint(endpoint) ?? undefined;
+  if (!opts.keyId || !opts.secret || !region) throw new Error('b2-credentials-incomplete');
+  const url = b2PackUrl(opts, packCid);
+  const digestHex = sha256Hex(bytes);
+  const putHeaders = signV4({ method: 'PUT', url, headers: { 'content-type': 'application/vnd.ipld.car' }, payloadHash: digestHex, keyId: opts.keyId, secret: opts.secret, region });
+  const put = await fetch(url, { method: 'PUT', headers: putHeaders, body: bytes, signal: AbortSignal.timeout(120_000), redirect: 'manual' });
+  if (!put.ok) throw new Error('b2-pack-put-failed:' + put.status + ':' + (await put.text().catch(() => '')).slice(0, 200));
+  const headHeaders = signV4({ method: 'HEAD', url, headers: {}, payloadHash: sha256Hex(new Uint8Array(0)), keyId: opts.keyId, secret: opts.secret, region });
+  const head = await fetch(url, { method: 'HEAD', headers: headHeaders, signal: AbortSignal.timeout(60_000), redirect: 'manual' });
+  if (!head.ok) throw new Error('b2-pack-head-failed:' + head.status + ':' + (await head.text().catch(() => '')).slice(0, 200));
+  const getHeaders = signV4({ method: 'GET', url, headers: {}, payloadHash: sha256Hex(new Uint8Array(0)), keyId: opts.keyId, secret: opts.secret, region });
+  const got = await fetch(url, { method: 'GET', headers: getHeaders, signal: AbortSignal.timeout(120_000), redirect: 'manual' });
+  if (!got.ok) throw new Error('b2-pack-get-failed:' + got.status);
+  const back = new Uint8Array(await got.arrayBuffer());
+  if (back.length !== bytes.length) throw new Error('b2-pack-readback-length-mismatch');
+  if (sha256Hex(back) !== digestHex) throw new Error('b2-pack-readback-mismatch');
+  return { bytes: bytes.length, verified: true };
 }
 
 async function loadManifest(): Promise<TorrentManifestValue> {
-  const local = path.join(ROOT, 'sealed', 'manifest.json');
+  const local = fs.existsSync(path.join(ROOT, 'sealed-v2', 'manifest.json')) ? path.join(ROOT, 'sealed-v2', 'manifest.json') : path.join(ROOT, 'sealed', 'manifest.json');
   if (fs.existsSync(local)) {
     const raw = JSON.parse(fs.readFileSync(local, 'utf8')) as { manifest?: TorrentManifestValue } & TorrentManifestValue;
     const manifest = (raw.manifest ?? raw) as TorrentManifestValue;
@@ -106,31 +148,114 @@ function concatBytes(parts: Uint8Array[]): Uint8Array {
   return out;
 }
 
+async function inventoryTarGzStream(joined: Uint8Array, maxBytes: number): Promise<{ members: number; expandedBytes: number; truncated: boolean }> {
+  const { createGunzip } = await import('node:zlib');
+  const { Readable } = await import('node:stream');
+  let members = 0;
+  let expandedBytes = 0;
+  let truncated = false;
+  const src = Readable.from([Buffer.from(joined)]);
+  const gz = src.pipe(createGunzip());
+  let headerBuf: Buffer = Buffer.alloc(0);
+  let remaining = -1;
+  const chunks: Buffer[] = [];
+  for await (const part of gz) {
+    chunks.push(part as Buffer);
+    const buf = Buffer.concat(chunks);
+    let off = 0;
+    while (off + 512 <= buf.length) {
+      const header = buf.subarray(off, off + 512);
+      if (header.every((b) => b === 0)) { off += 512; continue; }
+      const sizeText = new TextDecoder('utf-8', { fatal: false }).decode(header.subarray(124, 136)).trim();
+      const size = sizeText ? parseInt(sizeText, 8) : 0;
+      if (!Number.isFinite(size) || size < 0) { truncated = true; break; }
+      const typeFlag = String.fromCharCode(header[156] ?? 48);
+      if (typeFlag === '0' || typeFlag === '\0' || typeFlag === '7') {
+        members++;
+        expandedBytes += size;
+        if (expandedBytes > maxBytes) truncated = true;
+      }
+      const advance = Math.ceil(size / 512) * 512;
+      off += 512 + advance;
+      if (truncated) break;
+    }
+    if (truncated) break;
+    // keep only the tail that has not been parsed yet to bound memory
+    const tail = buf.subarray(Math.max(0, buf.length - 1024 * 1024));
+    chunks.length = 0;
+    if (tail.length) chunks.push(Buffer.from(tail));
+  }
+  return { members, expandedBytes, truncated };
+}
+
+async function fspReadFile(p: string): Promise<Uint8Array> { const { readFile } = await import('node:fs/promises'); return new Uint8Array(await readFile(p)); }
+
+function pvcFilePath(relPath: string): string {
+  return path.join(ROOT, relPath);
+}
+
+async function hashPvcFile(fullPath: string): Promise<{ sha256: string; bytes: number }> {
+  const { createReadStream } = await import('node:fs');
+  const hash = crypto.createHash('sha256');
+  let bytes = 0;
+  for await (const part of createReadStream(fullPath, { highWaterMark: 4 * 1024 * 1024 })) {
+    const buf = part as Buffer;
+    hash.update(buf);
+    bytes += buf.length;
+  }
+  return { sha256: hash.digest('hex'), bytes };
+}
+
+async function inventoryTarGzFile(fullPath: string, maxBytes: number): Promise<{ members: number; expandedBytes: number; truncated: boolean }> {
+  const { createGunzip } = await import('node:zlib');
+  const { createReadStream } = await import('node:fs');
+  let members = 0;
+  let expandedBytes = 0;
+  let truncated = false;
+  const gz = createGunzip();
+  const src = createReadStream(fullPath, { highWaterMark: 4 * 1024 * 1024 });
+  src.pipe(gz);
+  const chunks: Buffer[] = [];
+  for await (const part of gz) {
+    chunks.push(part as Buffer);
+    const buf = Buffer.concat(chunks);
+    let off = 0;
+    while (off + 512 <= buf.length) {
+      const header = buf.subarray(off, off + 512);
+      if (header.every((b) => b === 0)) { off += 512; continue; }
+      const sizeText = new TextDecoder('utf-8', { fatal: false }).decode(header.subarray(124, 136)).trim();
+      const size = sizeText ? parseInt(sizeText, 8) : 0;
+      if (!Number.isFinite(size) || size < 0) { truncated = true; break; }
+      const typeFlag = String.fromCharCode(header[156] ?? 48);
+      if (typeFlag === '0' || typeFlag === '\0' || typeFlag === '7') {
+        members++;
+        expandedBytes += size;
+        if (expandedBytes > maxBytes) truncated = true;
+      }
+      off += 512 + Math.ceil(size / 512) * 512;
+      if (truncated) break;
+    }
+    if (truncated) break;
+    const tail = buf.subarray(Math.max(0, buf.length - 1024 * 1024));
+    chunks.length = 0;
+    if (tail.length) chunks.push(Buffer.from(tail));
+  }
+  return { members, expandedBytes, truncated };
+}
+
 async function main(): Promise<void> {
   fs.mkdirSync(OUT, { recursive: true, mode: 0o700 });
   const runnerPrivate = loadRunnerPrivateKey();
+  const transportPrivate = loadTransportPrivateKey();
   const pageKey = unwrapSnapshotKeyWithRunner(loadWrappedKeyEnvelope(), runnerPrivate);
   const manifest = await loadManifest();
-  const files = new Map<string, Uint8Array>();
-  let chunkCount = 0;
-  for (const file of manifest.files) {
-    const parts: Uint8Array[] = [];
-    for (const chunk of file.chunks) {
-      const sealedBytes = await fetchBlockFromB2(chunk.cid);
-      const plain = await openSealedChunkWrapped(runnerPrivate, sealedBytes, chunk.cid);
-      parts.push(plain);
-      chunkCount++;
-    }
-    const joined = concatBytes(parts);
-    const digest = crypto.createHash('sha256').update(joined).digest('hex');
-    if (digest !== file.plainSha256) throw new Error('plain-sha256-mismatch:' + file.path);
-    files.set(file.path, joined);
-  }
-  const { members } = expandArchiveMembers(files, {
-    maxMembers: Number(process.env.LEAK_MAX_MEMBERS ?? 2000),
-    maxExpandedBytes: Number(process.env.LEAK_MAX_EXPANDED_BYTES ?? 256 * 1024 * 1024),
-    maxDepth: 3,
-  });
+  // Stream each torrent file: fetch + decrypt chunks one file at a time,
+  // hash incrementally, expand that single archive, sample bounded text for
+  // Murakumo, then release it before the next file. Nothing holds the whole
+  // 39GB corpus in memory. Murakumo is capped by LEAK_ANALYZE_MAX.
+  const analyzeMax = Number(process.env.LEAK_ANALYZE_MAX ?? 24);
+  const maxMembers = Number(process.env.LEAK_MAX_MEMBERS ?? 2000);
+  const maxExpandedBytes = Number(process.env.LEAK_MAX_EXPANDED_BYTES ?? 256 * 1024 * 1024);
   const murakumoUrl = process.env.MURAKUMO_URL ?? 'http://murakumo:8094/v1/chat/completions';
   const chat: MurakumoChatFn = async (prompt: string, system: string) => {
     const res = await fetch(murakumoUrl, {
@@ -146,31 +271,132 @@ async function main(): Promise<void> {
     const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
     return json.choices?.[0]?.message?.content ?? '';
   };
-  const analyses = await analyzeWithMurakumo({ members, chat, maxMembers: members.length });
   const schemaCid = new CidLink(encodeRawBlock(encodeUtf8('yataverse.leak-ontology/v1')).cid, ':cid/ontology');
   const sourceCid = new CidLink(encodeRawBlock(encodeUtf8(manifest.infoHash)).cid, ':cid/source-form');
   const entities: EntityRecord[] = [];
   const edges: EdgeRecord[] = [];
   let eid = 1n;
-  for (const m of members) {
-    entities.push({
-      eid,
-      entityClass: ':leak/ExpandedMember',
-      name: m.path.slice(0, 512),
-      domain: 'leak',
-      relPath: 'leak/' + m.path.slice(0, 480),
-      byteSize: BigInt(m.bytes.length),
-      lineCount: 1n,
-      symbolCount: 0n,
-      exportCount: 0n,
-      commentRatio: ExactF64.fromNumber(0),
-      isPureForm: false,
-      hasExports: false,
-      sourceCid,
-      txEpoch: 1n,
+  let chunkCount = 0;
+  let membersExpanded = 0;
+  let analysesCount = 0;
+  let analyzed = 0;
+  for (const file of manifest.files) {
+    const pvcPath = pvcFilePath(file.path);
+    const usePvc = fs.existsSync(pvcPath) && fs.statSync(pvcPath).size === file.length;
+    let joined: Uint8Array;
+    if (usePvc) {
+      const hashed = await hashPvcFile(pvcPath);
+      if (hashed.sha256 !== file.plainSha256 || hashed.bytes !== file.length) throw new Error('pvc-plain-mismatch:' + file.path);
+      chunkCount += file.chunks.length;
+      const isTarGzPre = /\.(tar\.gz|tgz)$/i.test(file.path);
+      if (isTarGzPre) {
+        const inv = await inventoryTarGzFile(pvcPath, maxExpandedBytes);
+        membersExpanded += inv.members;
+        entities.push({
+          eid,
+          entityClass: ':leak/ArchiveInventory',
+          name: file.path.slice(0, 512),
+          domain: 'leak',
+          relPath: 'leak/' + file.path.slice(0, 480),
+          byteSize: BigInt(file.length),
+          lineCount: BigInt(inv.members),
+          symbolCount: 0n,
+          exportCount: 0n,
+          commentRatio: ExactF64.fromNumber(0),
+          isPureForm: false,
+          hasExports: false,
+          sourceCid,
+          txEpoch: 1n,
+        });
+        edges.push({ srcEid: 1n, relKind: ':leak/from-torrent', dstEid: eid });
+        eid++;
+        console.log('converted-file-inventory', file.path, 'members', inv.members, 'expandedBytes', inv.expandedBytes, 'truncated', inv.truncated);
+        continue;
+      }
+      joined = new Uint8Array(await fspReadFile(pvcPath));
+    } else {
+      const parts: Uint8Array[] = [];
+      const hash = crypto.createHash('sha256');
+      let fileBytes = 0;
+      for (const chunk of file.chunks) {
+        const sealedBytes = await fetchBlockFromB2(chunk.cid);
+        const plain = await openSealedChunkWrapped(transportPrivate, sealedBytes, chunk.cid);
+        hash.update(plain);
+        fileBytes += plain.length;
+        parts.push(plain);
+        chunkCount++;
+      }
+      if (hash.digest('hex') !== file.plainSha256) throw new Error('plain-sha256-mismatch:' + file.path);
+      if (fileBytes !== file.length) throw new Error('plain-length-mismatch:' + file.path);
+      joined = concatBytes(parts);
+      parts.length = 0;
+    }
+    // Large archives: stream-inventory only (name count + expanded size is
+    // derived from tar headers via gunzip stream). Full in-memory expansion
+    // is reserved for archives whose joined size fits the budget, because
+    // expandArchiveMembers gunzips whole files into RAM.
+    const isTarGz = /\.(tar\.gz|tgz)$/i.test(file.path);
+    let members: ReturnType<typeof expandArchiveMembers>['members'] = [];
+    if (isTarGz) {
+      const inv = await inventoryTarGzStream(joined, maxExpandedBytes);
+      membersExpanded += inv.members;
+      entities.push({
+        eid,
+        entityClass: ':leak/ArchiveInventory',
+        name: file.path.slice(0, 512),
+        domain: 'leak',
+        relPath: 'leak/' + file.path.slice(0, 480),
+        byteSize: BigInt(file.length),
+        lineCount: BigInt(inv.members),
+        symbolCount: 0n,
+        exportCount: 0n,
+        commentRatio: ExactF64.fromNumber(0),
+        isPureForm: false,
+        hasExports: false,
+        sourceCid,
+        txEpoch: 1n,
+      });
+      edges.push({ srcEid: 1n, relKind: ':leak/from-torrent', dstEid: eid });
+      eid++;
+      console.log('converted-file-inventory', file.path, 'members', inv.members, 'expandedBytes', inv.expandedBytes, 'truncated', inv.truncated);
+      continue;
+    }
+    const expanded = expandArchiveMembers(new Map([[file.path, joined]]), {
+      maxMembers,
+      maxExpandedBytes,
+      maxDepth: 3,
     });
-    edges.push({ srcEid: 1n, relKind: ':leak/from-torrent', dstEid: eid });
-    eid++;
+    members = expanded.members;
+    membersExpanded += members.length;
+    let analyses: Awaited<ReturnType<typeof analyzeWithMurakumo>> = [];
+    if (analyzed < analyzeMax) {
+      const budget = Math.min(analyzeMax - analyzed, members.length);
+      analyses = await analyzeWithMurakumo({ members, chat, maxMembers: budget });
+      analyzed += analyses.length;
+      analysesCount += analyses.length;
+    }
+    for (const m of members) {
+      entities.push({
+        eid,
+        entityClass: ':leak/ExpandedMember',
+        name: m.path.slice(0, 512),
+        domain: 'leak',
+        relPath: 'leak/' + m.path.slice(0, 480),
+        byteSize: BigInt(m.bytes.length),
+        lineCount: 1n,
+        symbolCount: 0n,
+        exportCount: 0n,
+        commentRatio: ExactF64.fromNumber(0),
+        isPureForm: false,
+        hasExports: false,
+        sourceCid,
+        txEpoch: 1n,
+      });
+      edges.push({ srcEid: 1n, relKind: ':leak/from-torrent', dstEid: eid });
+      eid++;
+    }
+    void analyses;
+    console.log('converted-file', file.path, 'members', members.length, 'totalEntities', entities.length);
   }
   const sealed = await sealPrivateSnapshotV2({
     keyBytes32: pageKey,
@@ -185,8 +411,8 @@ async function main(): Promise<void> {
     torrentInfoHash: manifest.infoHash,
     torrentFiles: manifest.files.length,
     chunksOpened: chunkCount,
-    membersExpanded: members.length,
-    analyses: analyses.length,
+    membersExpanded,
+    analyses: analysesCount,
     snapshotPackCid: packCid,
     snapshotEpoch: String(process.env.SNAPSHOT_EPOCH ?? '1'),
     encryptedPages: String(sealed.manifest.privateDirectory.encryptedPageCount),

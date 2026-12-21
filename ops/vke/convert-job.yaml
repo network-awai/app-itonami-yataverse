@@ -33,7 +33,7 @@ spec:
         fsGroup: 1000
       initContainers:
       - name: init-config
-        image: ghcr.io/network-awai/yataverse-leak-ingest:vke1
+        image: ghcr.io/network-awai/yataverse-leak-ingest:vke6
         imagePullPolicy: Always
         command:
         - sh
@@ -60,6 +60,10 @@ spec:
           if [ -f /mnt/runner/wrapped-page-key.json ]; then
             cp /mnt/runner/wrapped-page-key.json /work/wrapped-page-key.json
             chmod 600 /work/wrapped-page-key.json
+          fi
+          if [ -f /mnt/runner/collection1-recipient-private.hex ]; then
+            cp /mnt/runner/collection1-recipient-private.hex /work/config/yataverse/collection1-recipient-private.hex
+            chmod 600 /work/config/yataverse/collection1-recipient-private.hex
           fi
         env:
         - name: B2_ENDPOINT
@@ -95,18 +99,26 @@ spec:
           readOnly: true
       containers:
       - name: convert
-        image: ghcr.io/network-awai/yataverse-leak-ingest:vke1
+        image: ghcr.io/network-awai/yataverse-leak-ingest:vke6
         imagePullPolicy: Always
         command: ["node", "/app/convert-pin.mts"]
         env:
         - name: LEAK_STAGING_DIR
           value: /work
+        - name: YATAVERSE_CONFIG_DIR
+          value: /work/config/yataverse
         - name: TORRENT_MANIFEST_CID
-          value: "__TORRENT_MANIFEST_CID__"
+          value: "bafyreia5k6zphxv6knydx4va4svnqov5c2fukxw4ggbaux5rwxnc66tum4"
         - name: SNAPSHOT_EPOCH
           value: "1"
         - name: MURAKUMO_URL
-          value: "__MURAKUMO_URL__"
+          value: "http://murakumo:8094/v1/chat/completions"
+        - name: LEAK_ANALYZE_MAX
+          value: "0"
+        - name: LEAK_MAX_MEMBERS
+          value: "2000"
+        - name: LEAK_MAX_EXPANDED_BYTES
+          value: "268435456"
         volumeMounts:
         - name: work
           mountPath: /work
@@ -123,3 +135,5 @@ spec:
             path: snapshot-runner-private.hex
           - key: wrapped-page-key.json
             path: wrapped-page-key.json
+          - key: collection1-recipient-private.hex
+            path: collection1-recipient-private.hex
