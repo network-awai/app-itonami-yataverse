@@ -3183,6 +3183,50 @@ function assembleWorkerSqlTables(input: {
   return tables;
 }
 
+export type HyakkaPackTables = {
+  readonly manifestCid: string;
+  readonly encryptionMode: string;
+  readonly entities: Record<string, unknown>[];
+  readonly edges: Record<string, unknown>[];
+  readonly sqlTables: Map<string, SqlTable>;
+};
+
+export async function loadHyakkaPackTables(
+  store: SnapshotV2Store,
+  env: Record<string, unknown>,
+  deps: Record<string, unknown>,
+  packCid: string,
+  expectedManifestCid: string,
+  sql?: string,
+): Promise<HyakkaPackTables> {
+  parsePackCid(packCid);
+  assertCidsNotDenied([packCid, expectedManifestCid], env);
+  const edgeCache = resolveEdgeCache(deps, env);
+  const rangeReader = await openB2RangeReader(adapterFor(store, packCid, false), env, { edgeCache, packCid });
+  const reader = await AsyncPublicSnapshotV2Reader.open(rangeReader, env);
+  if (reader.manifestCid !== expectedManifestCid) throw new RouteHttpError(502, 'hyakka-manifest-mismatch');
+  if (reader.manifest.encryption.mode !== 'none') throw new RouteHttpError(403, 'hyakka-private-pack-refused');
+  const hints = sql ? extractWorkerSqlPushdownHints(sql, {}, { allowRangePushdown: true }) : null;
+  const applied = hints ? applyWorkerSqlPushdown(hints, { sql: sql ?? '' }, { allowRangePushdown: true }) : null;
+  const includeCsrLinkTables = applied ? (applied.inferredIncludeCsrLinkTables || /edges|requires/i.test(sql ?? '')) : true;
+  const shard = await materializeWorkerShardData(reader, rangeReader, {
+    columns: applied?.appliedColumns,
+    domainColumns: applied?.appliedDomainColumns,
+    includeCsrLinkTables,
+    maxEntityRows: WORKER_SNAPSHOT_V2_SQL_LIMITS.maxScanRows,
+    maxEdgeRows: WORKER_SNAPSHOT_V2_SQL_LIMITS.maxScanRows,
+  });
+  const rowsByTable = new Map<string, { name: string; sourceClass?: string; rows: Record<string, unknown>[] }>();
+  for (const [cls, rows] of shard.rowsByClass.entries()) {
+    const name = classToSqlTableName(cls);
+    rowsByTable.set(name.toLowerCase(), { name, sourceClass: cls, rows });
+  }
+  const edgesByRel = new Map<string, { name: string; rows: Record<string, unknown>[] }>();
+  for (const [relName, rows] of shard.edgesByRel.entries()) edgesByRel.set(relName.toLowerCase(), { name: relName, rows });
+  const tables = assembleWorkerSqlTables({ activeCols: shard.activeCols, activeDomainCols: shard.activeDomainCols, allRows: shard.allRows, rowsByTable, declaredClasses: shard.declaredClasses, edgeRows: shard.edgeRows, edgesByRel, includeCsrLinkTables, seedCsrTables: shard.hasPagedCsr });
+  return { manifestCid: reader.manifestCid, encryptionMode: reader.manifest.encryption.mode, entities: shard.allRows, edges: shard.edgeRows, sqlTables: tables };
+}
+
 async function handleSqlQuery(
   request: Request,
   packCid: string,

@@ -97,6 +97,7 @@ import { agentIdentityConfig, erasureServiceOpen, operatorAllowed, isAgentSiwe, 
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, FOUNDRY_SNAPSHOT_LIMITS, DEFAULT_ONTOLOGY_BASIS_CID } from './ontology.mts';
 import { handleSnapshotV2, isSnapshotV2Route } from './snapshot-v2.mts';
+import { handleHyakkaLive, isHyakkaLiveRoute } from './hyakka-live.mts';
 import { handleKikenSaitoLatest, isKikenSaitoLatestRoute } from './kiken-saito-latest.mts';
 import { subscriptionUrl } from '../../src/osdk/branch-route.mts';
 import { developerRoute } from '../../src/osdk/developer-releases.mts';
@@ -1260,6 +1261,12 @@ async function handleCore(request, env, deps = {}) {
       });
     } catch (e) { return storeFailure(e); }
   }
+  if (isHyakkaLiveRoute(url.pathname)) {
+    try {
+      const store = b2(env, deps);
+      return await handleHyakkaLive(request, url, env, deps, store);
+    } catch (e) { return storeFailure(e); }
+  }
   if (isSnapshotV2Route(url.pathname)) {
     try {
       const store = b2(env, deps);
@@ -1293,6 +1300,9 @@ async function handleCore(request, env, deps = {}) {
         readPublicBlock: (cid) => readPublicBlock(cid, env, deps, store),
         readDenied: (cid) => readDenied(cid, env),
         readDenyInvalid: Boolean(readDenyList(env).invalid),
+        env,
+        deps,
+        snapshotV2Store: store,
         carLimits: carLimits(env),
         denyHeaders: DENY_HEADERS,
       });

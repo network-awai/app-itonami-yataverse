@@ -225,11 +225,10 @@ test('AWAI-4671 wikipedia-hyakka registration: Track 2 entry, metadata-only fail
   assert.equal(entry.license, 'Wikidata CC0-1.0; Wikipedia CC BY-SA 4.0 (metadata-only default, fullTextBytesHeld=0)');
   assert.equal(entry.commercialOk, true);
   assert.equal(entry.storagePlane, 'b2-public-sharded');
-  // No live-pack enum exists in yataverse.ontology.domain-catalog/v1 and this
-  // Worker has no live row route for the slice, so fail closed as metadata-only.
-  assert.equal(entry.queryability, 'metadata-only');
+  // AWAI-4676 promotes the domain to live-snapshot with worker row routes.
+  assert.equal(entry.queryability, 'live-snapshot');
   assert.match(entry.queryabilityReason, /fullTextBytesHeld=0/);
-  assert.match(entry.queryabilityReason, /54 entities/);
+  assert.match(entry.queryabilityReason, /54 entities, 82 edges/);
   assert.ok(!/collection-1|private-pack|encrypted-pack/i.test(entry.domainId + ' ' + entry.description + ' ' + entry.sourceRef));
   assert.deepEqual(entry.objectTypes.map((t) => t.apiName), ['WikipediaArticle', 'WikidataEntity', 'HyakkaClaim']);
   for (const t of entry.objectTypes) {
@@ -246,7 +245,8 @@ test('AWAI-4671 wikipedia-hyakka registration: Track 2 entry, metadata-only fail
     assert.ok(getDomainEntry(bridge.toDomain), bridge.apiName);
   }
   assert.equal(domainCatalogSummary().domainCount, 13);
-  assert.ok(domainCatalogSummary().metadataOnlyDomains.includes('wikipedia-hyakka'));
+  assert.ok(domainCatalogSummary().queryableNowDomains.includes('wikipedia-hyakka'));
+  assert.ok(!domainCatalogSummary().metadataOnlyDomains.includes('wikipedia-hyakka'));
   // Worker surfaces: catalog listing, domain route and schema object page.
   const { handle } = await import('../worker/src/index.mts');
   const { fakeStore, ENV, NOW } = await import('./worker-fixtures.mts');
@@ -268,7 +268,7 @@ test('AWAI-4671 wikipedia-hyakka registration: Track 2 entry, metadata-only fail
   const schemaPage = resolveWikiObject('wikipedia-hyakka', 'WikidataEntity', 'wikidataentity-root');
   assert.equal(schemaPage.ok, true);
   if (!schemaPage.ok) return;
-  assert.equal(schemaPage.card.queryability, 'metadata-only');
+  assert.equal(schemaPage.card.queryability, 'live-snapshot');
   assert.equal(schemaPage.card.provenance.basisCid, entry.basisCid);
   assert.ok(schemaPage.card.outboundLinks.some((l) => l.linkType === 'wikidata-entity-matches-corporate' && l.crossDomain));
   assert.ok(schemaPage.card.outboundLinks.some((l) => l.linkType === 'wikidata-entity-matches-medical' && l.crossDomain));
