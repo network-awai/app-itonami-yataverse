@@ -514,6 +514,82 @@ function workerOpContext(storeCtx, extra = {}, metaOut = null) {
   };
 }
 
+// AWAI-4614: fail fast on malformed direct-query input BEFORE any snapshot load.
+// handleDirectQuery used to materialize the default basis (B2 fetches + DAG-CBOR
+// verification + composite-shard materialization) and only then let
+// invokeOntologyOperation reject unknown fields or a missing query, so a cold
+// invalid POST /ontology/sql paid the full cold-snapshot cost (measured live
+// at 11.7-16.7 s on 2026-12-21). This pre-check mirrors the operation specs in
+// src/ontology-viewer.mts (allowed fields, required/mutually-exclusive query
+// carriers, basisCid shape, and the engine empty/oversized query guards) and
+// raises the same OntologyError codes invokeOntologyOperation would raise, so
+// the HTTP status and error body are unchanged. invokeOntologyOperation still
+// re-validates everything downstream; this only moves the ordering.
+const DIRECT_QUERY_FIELDS = {
+  'ontology.query_sql': new Set(['basisCid', 'carBase64', 'query', 'jurisdiction', 'allowedSources', 'limits']),
+  'ontology.query_sparql': new Set(['basisCid', 'carBase64', 'query', 'algebraEdn', 'algebra', 'jurisdiction', 'allowedSources', 'limits']),
+};
+
+function assertValidDagCborBasisCid(cid) {
+  const parsed = parseCid(cid);
+  if (!parsed || parsed.version !== 1 || parsed.codec !== CODEC_DAG_CBOR || parsed.hashCode !== SHA2_256) {
+    throw new LoaderHttpError(400, 'invalid-basis-cid');
+  }
+}
+
+function validateDirectQueryInput(operation, input, requestedCid) {
+  const allowed = DIRECT_QUERY_FIELDS[operation];
+  for (const key of Object.keys(input)) {
+    if (!allowed.has(key)) throw new OntologyError('unknown-input-field', `${operation}.${key}`);
+  }
+  if (input.basisCid !== undefined && input.basisCid !== null && typeof input.basisCid !== 'string') {
+    throw new OntologyError('invalid-input-type', `${operation}.basisCid must be a string`);
+  }
+  if (typeof requestedCid === 'string' && requestedCid) assertValidDagCborBasisCid(requestedCid);
+  if (operation === 'ontology.query_sql') {
+    if (input.query === undefined || input.query === null) {
+      throw new OntologyError('missing-required-field', 'ontology.query_sql.query');
+    }
+    if (typeof input.query !== 'string') {
+      throw new OntologyError('invalid-input-type', 'ontology.query_sql.query must be a string');
+    }
+    if (!input.query.trim()) throw new OntologyError('sql-empty', 'SQL query must be a non-empty string');
+    if (Buffer.byteLength(input.query, 'utf8') > WORKER_SQL_LIMITS.maxQueryBytes) {
+      throw new OntologyError('sql-query-too-large', `exceeds ${WORKER_SQL_LIMITS.maxQueryBytes} bytes`);
+    }
+  } else {
+    if (input.query !== undefined && typeof input.query !== 'string') {
+      throw new OntologyError('invalid-input-type', 'ontology.query_sparql.query must be a string');
+    }
+    if (input.algebraEdn !== undefined && typeof input.algebraEdn !== 'string') {
+      throw new OntologyError('invalid-input-type', 'ontology.query_sparql.algebraEdn must be a string');
+    }
+    if (input.algebra !== undefined && (input.algebra === null || typeof input.algebra !== 'object' || Array.isArray(input.algebra))) {
+      throw new OntologyError('invalid-input-type', 'ontology.query_sparql.algebra must be an object');
+    }
+    const carriers = [
+      typeof input.query === 'string',
+      typeof input.algebraEdn === 'string',
+      Boolean(input.algebra && typeof input.algebra === 'object'),
+    ].filter(Boolean).length;
+    if (carriers !== 1) {
+      throw new OntologyError('invalid-sparql-arguments', 'provide exactly one of query, algebraEdn, or algebra');
+    }
+    if (typeof input.query === 'string') {
+      if (!input.query.trim()) throw new OntologyError('sparql-empty', 'SPARQL query must be a non-empty string');
+      if (Buffer.byteLength(input.query, 'utf8') > WORKER_SPARQL_LIMITS.maxQueryBytes) {
+        throw new OntologyError('sparql-query-too-large', `exceeds ${WORKER_SPARQL_LIMITS.maxQueryBytes} bytes`);
+      }
+    }
+    if (typeof input.algebraEdn === 'string') {
+      if (!input.algebraEdn.trim()) throw new OntologyError('sparql-empty', 'EDN algebra must be a non-empty string');
+      if (Buffer.byteLength(input.algebraEdn, 'utf8') > WORKER_SPARQL_LIMITS.maxQueryBytes) {
+        throw new OntologyError('sparql-query-too-large', `EDN algebra exceeds ${WORKER_SPARQL_LIMITS.maxQueryBytes} bytes`);
+      }
+    }
+  }
+}
+
 async function handleDirectQuery(request, operation, storeCtx) {
   if (request.method !== 'POST') {
     return failRes(405, 'method-not-allowed', null, { allow: 'POST' });
@@ -534,6 +610,10 @@ async function handleDirectQuery(request, operation, storeCtx) {
   if (requestedCid && !opInput.basisCid) opInput.basisCid = requestedCid;
 
   try {
+    // AWAI-4614: validate before resolveSnapshotByQuery/materializeComposedSnapshot
+    // (and before the lazy loadSnapshot path) so malformed input costs zero B2
+    // fetches even on a cold isolate. Errors map through errorToResponse below.
+    validateDirectQueryInput(operation, opInput, requestedCid);
     const seeded = createDefaultOntologySnapshot();
     const useSeeded = !opInput.carBase64 && requestedCid === seeded.basisCid;
     let snapshot = null;
