@@ -231,3 +231,21 @@ test('live-writes enable: only the production Secure Enclave key, pinned in the 
   assert.equal(prod.vars.PDS_LIVE_WRITES, 'off');
   assert.equal((prod.services ?? []).some((s) => s.binding === 'RELAY'), false);
 });
+
+test('deploy probe accepts the intended writes-on 401 as well as writes-off 403', async () => {
+  const { probe } = await import('../scripts/pds-deploy.mts');
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = (async (input) => {
+      const url = String(input);
+      if (url.endsWith('/xrpc/com.atproto.repo.createRecord')) return new Response('{"error":"InvalidToken"}', { status: 401, headers: { 'content-type': 'application/json' } });
+      if (url.includes('/.well-known/')) return new Response('{"resource":"https://pds.yataverse.com","authorization_servers":["https://pds.yataverse.com"],"issuer":"https://pds.yataverse.com","token_endpoint":"https://pds.yataverse.com/oauth/token"}', { status: 200, headers: { 'content-type': 'application/json' } });
+      if (url.includes('describeServer')) return new Response('{"did":"did:web:pds.yataverse.com"}', { status: 200, headers: { 'content-type': 'application/json', 'access-control-allow-origin': 'http://tauri.localhost' } });
+      return originalFetch(input);
+    }) as typeof fetch;
+    const checks = await probe();
+    assert.equal(checks.find((c) => c.name === 'write-refused')?.ok, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
