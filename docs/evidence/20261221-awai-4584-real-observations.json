@@ -1,0 +1,307 @@
+{
+  "schema": "awai.arbitrage.real-observations-import.v1",
+  "ticket": "AWAI-4584",
+  "scope": "codex:AWAI-4584",
+  "importedAt": "2026-12-21T08:01:07.093Z",
+  "source": {
+    "repository": "network-awai/app-itonami-arbitrage",
+    "dataDirPolicy": "~/github/workspaces/awai-arb/price-observation",
+    "schema": [
+      "awai-arb.price-observation.v1"
+    ],
+    "filesDigestSha256": "0eb157de9610d03f5a8bb6d64f4d9f4f2a02180b6aab6cf8573dc40e892b4fd2",
+    "files": [
+      {
+        "name": "price_observations-2026-11-21.jsonl",
+        "lines": 277,
+        "sha256": "612561389e9cb4ed62994e0cb7e7cd5e0ef068f7b6d9be25ffacad944d439331"
+      },
+      {
+        "name": "price_observations-2026-11-22.jsonl",
+        "lines": 1381,
+        "sha256": "d7a51c11cf5f403229b66a8942cce9426e635609074ab7713adee0e399fde2ab"
+      },
+      {
+        "name": "price_observations-2026-11-23.jsonl",
+        "lines": 1400,
+        "sha256": "f337da81aaaddfa0c556b92ad363ff231132e0323af381811dcef559e477e0a3"
+      },
+      {
+        "name": "price_observations-2026-11-24.jsonl",
+        "lines": 1408,
+        "sha256": "867b0ba2a0d1a846f68bdcebed790b49b7d751f22d987334e4e83ba414995d57"
+      },
+      {
+        "name": "price_observations-2026-11-25.jsonl",
+        "lines": 1404,
+        "sha256": "21a460b71ab8639311eec5f0189e20e796f72e793bb18e7b1553ba74e25838c9"
+      },
+      {
+        "name": "price_observations-2026-11-26.jsonl",
+        "lines": 1410,
+        "sha256": "1160586bfeab7d22023003b4e165715f817171129c2bf86931149480afdf2719"
+      },
+      {
+        "name": "price_observations-2026-11-27.jsonl",
+        "lines": 1409,
+        "sha256": "5e69da8a1371f225069097de63ab443f42c16e0a4f9a76b9df2ef1443927584b"
+      },
+      {
+        "name": "price_observations-2026-11-28.jsonl",
+        "lines": 1408,
+        "sha256": "791f1b20205a4af4b1c97410791970ecc49171085052ccc12965849fe694949c"
+      },
+      {
+        "name": "price_observations-2026-11-29.jsonl",
+        "lines": 1406,
+        "sha256": "81416b352ba045b47d3227ddecf9df68827ac9d97847788cceb784c3498bbb79"
+      },
+      {
+        "name": "price_observations-2026-11-30.jsonl",
+        "lines": 1400,
+        "sha256": "b61d2eb4bb7055fa6a5417614dec540ea5f45712c2bc922f9c82a6da921ca1b7"
+      },
+      {
+        "name": "price_observations-2026-12-01.jsonl",
+        "lines": 1402,
+        "sha256": "cede8d4a5505614318e234be48ccd7fa3da3c70ef304ee208c89ef95493c2bbb"
+      },
+      {
+        "name": "price_observations-2026-12-02.jsonl",
+        "lines": 698,
+        "sha256": "479c01db256647483b94a6b900da45954c8bf8322125ef68612884ee29d0679c"
+      },
+      {
+        "name": "price_observations-2026-12-03.jsonl",
+        "lines": 1205,
+        "sha256": "e43311dd099506eeaf14246b5df03ed694e447f5b7e5dbd4acb246f24f03b45a"
+      },
+      {
+        "name": "price_observations-2026-12-04.jsonl",
+        "lines": 1140,
+        "sha256": "227fb11a3d50161ded6ba890becfd136b2d19bbc391f27b8b77d0f0fce39b836"
+      },
+      {
+        "name": "price_observations-2026-12-05.jsonl",
+        "lines": 17,
+        "sha256": "2f2b213e9a4ff187e0d6132da86a0e84cc22b183d642c536367ac070ee5afda3"
+      }
+    ],
+    "ticks": 17365,
+    "firstStartedAt": "2026-11-21T19:04:09.863+00:00",
+    "lastStartedAt": "2026-12-05T00:18:47.329+00:00",
+    "ageSecondsAtImport": 1410140,
+    "stale": true,
+    "thresholdBps": 10,
+    "instruments": {
+      "BTC-USD": {
+        "gapObservations": 17342,
+        "usable": 17245,
+        "atOrAboveThreshold": 1326,
+        "minBps": 0.0008171436404722674,
+        "maxBps": 413.9643948655791
+      },
+      "ETH-USD": {
+        "gapObservations": 17358,
+        "usable": 17348,
+        "atOrAboveThreshold": 1413,
+        "minBps": 0,
+        "maxBps": 267.11263871015603
+      },
+      "USDC-USD": {
+        "gapObservations": 17357,
+        "usable": 17356,
+        "atOrAboveThreshold": 0,
+        "minBps": 0,
+        "maxBps": 5.50151291605242
+      }
+    }
+  },
+  "mapping": {
+    "episodeDefinition": "consecutive usable gaps (comparable, fetch skew <= 5000 ms) at or above threshold, grouped by instrument and low/high venue pair",
+    "episodesRecorded": 1971,
+    "signalSpread": "peak diff_bps within episode",
+    "signalDurationSeconds": "last minus first tick within episode",
+    "observationLegsPerEpisode": 2,
+    "missingPricesStayNull": true,
+    "feeAndSlippageAssumptions": null,
+    "costPerformanceScore": null
+  },
+  "validation": {
+    "mode": "VALIDATE_ONLY",
+    "storeRowsAfterValidation": 0,
+    "byAction": {
+      "register-arbitrage-opportunity": {
+        "valid": 3,
+        "invalid": 0
+      },
+      "publish-arbitrage-signal": {
+        "valid": 1971,
+        "invalid": 0
+      },
+      "create-trade-design-draft": {
+        "valid": 1971,
+        "invalid": 0
+      },
+      "record-price-observation": {
+        "valid": 3942,
+        "invalid": 0
+      }
+    }
+  },
+  "snapshot": {
+    "canonicalPath": "buildOntologySnapshot + verifyOntologySnapshot (src/ontology.mts)",
+    "id": "arbitrage-trade-awai4584-real-observations",
+    "basisCid": "bafyreictugy5iu7tip375tymy4wubakuhp5ikleuujf5otfte7hq52wwzq",
+    "carBytes": 50061778,
+    "carSha256": "8e030bcd02817e97004d2b8bebdd81d45d2eabaada5af6efd1133f351e40b6c4",
+    "factCounts": {
+      "ArbitrageOpportunity": 3,
+      "ArbitrageSignal": 1971,
+      "TradeDesign": 1971,
+      "PriceObservation": 3942
+    },
+    "productionEndpointMutated": false
+  },
+  "functions": {
+    "deterministicTwice": {
+      "analyzeMarketSpreads": true,
+      "forecastPaperSpreadPersistence": true,
+      "computeRecommendationScorecards": true,
+      "rankTradeDesignDrafts": true,
+      "listRecommendationGateEvidence": true,
+      "computeTradeRecommendationSuggest": true
+    },
+    "summaries": [
+      {
+        "function": "analyzeMarketSpreads",
+        "rows": 4,
+        "groups": [
+          {
+            "venuePair": "coinbase->kraken",
+            "asset": "BTC",
+            "signalCount": 544,
+            "observationCount": 1088,
+            "minSpreadBps": 10.008311249776987,
+            "maxSpreadBps": 413.9643948655791,
+            "avgSpreadBps": 18.99413127062808,
+            "freshRatio": 1,
+            "comparableRatio": 1,
+            "execution": "none",
+            "executionEnabled": false,
+            "requiresOwner": true
+          },
+          {
+            "venuePair": "coinbase->kraken",
+            "asset": "ETH",
+            "signalCount": 542,
+            "observationCount": 1084,
+            "minSpreadBps": 10.00918001717584,
+            "maxSpreadBps": 267.11263871015603,
+            "avgSpreadBps": 18.606886642842582,
+            "freshRatio": 1,
+            "comparableRatio": 1,
+            "execution": "none",
+            "executionEnabled": false,
+            "requiresOwner": true
+          },
+          {
+            "venuePair": "kraken->coinbase",
+            "asset": "BTC",
+            "signalCount": 372,
+            "observationCount": 744,
+            "minSpreadBps": 10.00843813904325,
+            "maxSpreadBps": 88.43604493084833,
+            "avgSpreadBps": 17.042665884335378,
+            "freshRatio": 1,
+            "comparableRatio": 1,
+            "execution": "none",
+            "executionEnabled": false,
+            "requiresOwner": true
+          },
+          {
+            "venuePair": "kraken->coinbase",
+            "asset": "ETH",
+            "signalCount": 513,
+            "observationCount": 1026,
+            "minSpreadBps": 10.001512574431878,
+            "maxSpreadBps": 95.05205568648984,
+            "avgSpreadBps": 17.111134233784345,
+            "freshRatio": 1,
+            "comparableRatio": 1,
+            "execution": "none",
+            "executionEnabled": false,
+            "requiresOwner": true
+          }
+        ]
+      },
+      {
+        "function": "forecastPaperSpreadPersistence",
+        "rows": 1971,
+        "nullPersistence": 1971,
+        "knownPersistence": 0
+      },
+      {
+        "function": "computeRecommendationScorecards",
+        "rows": 1971,
+        "nullTotalScore": 1971,
+        "ownerDecisionRequired": 1971,
+        "ownerReasons": [
+          "missing-input"
+        ],
+        "suggestions": [
+          "owner-decision"
+        ],
+        "allGuarded": true
+      },
+      {
+        "function": "rankTradeDesignDrafts",
+        "rows": 1971,
+        "nullTotalScore": 1971,
+        "ownerDecisionRequired": 1971,
+        "ownerReasons": [
+          "missing-input"
+        ],
+        "suggestions": [
+          "undefined"
+        ],
+        "allGuarded": true
+      },
+      {
+        "function": "listRecommendationGateEvidence",
+        "rows": 1971,
+        "venueAllowlisted": 0,
+        "assetAllowlisted": 0,
+        "capStatusValues": [
+          "null"
+        ],
+        "killSwitchStateValues": [
+          "null"
+        ]
+      },
+      {
+        "function": "computeTradeRecommendationSuggest",
+        "rows": 1971,
+        "nullTotalScore": 1971,
+        "ownerDecisionRequired": 1971,
+        "ownerReasons": [
+          "missing-input"
+        ],
+        "suggestions": [
+          "owner-decision"
+        ],
+        "allGuarded": true
+      }
+    ]
+  },
+  "guardrails": {
+    "executionEnabled": false,
+    "execution": "none",
+    "requiresOwner": true,
+    "grantsAuthority": false,
+    "publicFeedPublished": false,
+    "notificationsSent": false,
+    "liveTradesExecuted": false,
+    "port8788Touched": false
+  }
+}
