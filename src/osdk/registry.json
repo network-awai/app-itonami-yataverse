@@ -259,7 +259,8 @@
           "PaperSpreadForecast",
           "RecommendationScorecard",
           "RecommendationGateEvidence",
-          "TradeRecommendation"
+          "TradeRecommendation",
+          "ArbitrageStrategy"
         ],
         "actions": {
           "register-arbitrage-opportunity": "validate-only",
@@ -278,7 +279,8 @@
           "record-paper-spread-forecast": "validate-only",
           "record-recommendation-scorecard": "validate-only",
           "record-recommendation-gate-evidence": "validate-only",
-          "record-trade-recommendation": "validate-only"
+          "record-trade-recommendation": "validate-only",
+          "record-arbitrage-strategy": "validate-only"
         }
       }
     },

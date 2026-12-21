@@ -428,6 +428,13 @@ export function recomputePositionMapResourceIdKeyDecision(decision: PositionMapD
   return recomputeDesignDecision(decision, { decisionId: POSITION_MAP_RESOURCE_ID_KEY_DECISION_ID, scope: POSITION_MAP_RESOURCE_ID_KEY_SCOPE });
 }
 
+// Generic recompute for additional canonical decisions that reuse the pinned
+// design-default@2026-12-18.2 criteria (AWAI-4615 ATG viewer decisions).
+// The historical schema/RID-key decisions above keep their exact validation.
+export function recomputeDesignDecisionFor(decision: PositionMapDesignDecision, expected: { decisionId: string; scope: string }) {
+  return recomputeDesignDecision(decision, expected);
+}
+
 export function validatePositionMap(input: unknown): PositionMap {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('position map must be an object');
   const map = input as PositionMap;

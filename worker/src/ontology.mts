@@ -62,6 +62,11 @@ import { FOUNDRY_ONTOLOGIES_PATH, handleFoundryOntology } from './foundry-ontolo
 import { WORKBENCH_CSS, WORKBENCH_HTML, WORKBENCH_JS } from '../../web/generated/workbench-assets.generated.mts';
 import { POSITION_MAP_CATALOG, getPositionMapDetail, positionMapCatalogEntry } from '../../ontology/position-map/position-map.mts';
 import { POSITION_MAP_HTML, POSITION_MAP_JS, POSITION_MAP_CSS, renderPositionMapSvgFallback } from '../../web/generated/position-map-assets.generated.mts';
+import { renderPositionMapSvgFallbackForMap } from '../../web/src/position-map/svg-fallback.mts';
+import { buildAtgLayout, isAtgLayoutMode, ATG_LAYOUT_DECLARATION } from '../../ontology/atg-layout/atg-layout.mts';
+import { VIEWER_HTML, VIEWER_JS, VIEWER_CSS, VIEWER_SQL_WORKER_JS } from '../../web/generated/viewer-assets.generated.mts';
+import { handleCatalogWiki, isCatalogWikiRoute } from './catalog-wiki.mts';
+import { encodeCarV1, CAR_CONTENT_TYPE } from '../../src/car.mts';
 import {
   applyReadOnlyCorsHeaders,
   handleReadOnlyCorsPreflight,
@@ -70,6 +75,8 @@ import {
 
 export const ONTOLOGY_PREFIX = '/ontology/v1/';
 export const POSITION_MAP_PATH = '/ontology/position-map';
+export const VIEWER_PATH = '/ontology/viewer';
+export const TENSOR_LAYOUT_PATH = '/ontology/v1/tensor-layout';
 export const MAX_OP_BODY_BYTES = 256 * 1024;
 export const SNAPSHOT_CACHE_HEADER = 'yataverse-snapshot-cache';
 export const SNAPSHOT_CACHE_MAX_ENTRIES = 8;
@@ -178,6 +185,8 @@ const VIEWER_SCRIPT_SHA256 = crypto.createHash('sha256').update(VIEWER_CLIENT_SC
 const BASE_CSP = "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; style-src 'unsafe-inline'; img-src 'self' data:;";
 export const HOME_CSP = `${BASE_CSP} script-src 'none';`;
 export const VIEWER_CSP = `${BASE_CSP} script-src 'sha256-${VIEWER_SCRIPT_SHA256}'; connect-src 'self';`;
+export const VIEWER_APP_CSP =
+  "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://yataverse.com;";
 export const POSITION_MAP_CSP =
   "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://yataverse.com;";
 export const WORKBENCH_CSP =
@@ -201,9 +210,14 @@ class LoaderHttpError extends Error {
 
 export function isOntologyRoute(pathname) {
   return pathname === '/'
+    || isCatalogWikiRoute(pathname)
     || pathname === '/ontology'
     || pathname === '/ontology/'
     || pathname === '/ontology/viewer'
+    || pathname === '/ontology/viewer/app.js'
+    || pathname === '/ontology/viewer/app.css'
+    || pathname === '/ontology/viewer/sql-worker.js'
+    || pathname === '/ontology/v1/snapshot-car'
     || pathname === POSITION_MAP_PATH
     || pathname.startsWith(POSITION_MAP_PATH + '/')
     || pathname === '/ontology/workbench'
@@ -514,6 +528,82 @@ function workerOpContext(storeCtx, extra = {}, metaOut = null) {
   };
 }
 
+// AWAI-4614: fail fast on malformed direct-query input BEFORE any snapshot load.
+// handleDirectQuery used to materialize the default basis (B2 fetches + DAG-CBOR
+// verification + composite-shard materialization) and only then let
+// invokeOntologyOperation reject unknown fields or a missing query, so a cold
+// invalid POST /ontology/sql paid the full cold-snapshot cost (measured live
+// at 11.7-16.7 s on 2026-12-21). This pre-check mirrors the operation specs in
+// src/ontology-viewer.mts (allowed fields, required/mutually-exclusive query
+// carriers, basisCid shape, and the engine empty/oversized query guards) and
+// raises the same OntologyError codes invokeOntologyOperation would raise, so
+// the HTTP status and error body are unchanged. invokeOntologyOperation still
+// re-validates everything downstream; this only moves the ordering.
+const DIRECT_QUERY_FIELDS = {
+  'ontology.query_sql': new Set(['basisCid', 'carBase64', 'query', 'jurisdiction', 'allowedSources', 'limits']),
+  'ontology.query_sparql': new Set(['basisCid', 'carBase64', 'query', 'algebraEdn', 'algebra', 'jurisdiction', 'allowedSources', 'limits']),
+};
+
+function assertValidDagCborBasisCid(cid) {
+  const parsed = parseCid(cid);
+  if (!parsed || parsed.version !== 1 || parsed.codec !== CODEC_DAG_CBOR || parsed.hashCode !== SHA2_256) {
+    throw new LoaderHttpError(400, 'invalid-basis-cid');
+  }
+}
+
+function validateDirectQueryInput(operation, input, requestedCid) {
+  const allowed = DIRECT_QUERY_FIELDS[operation];
+  for (const key of Object.keys(input)) {
+    if (!allowed.has(key)) throw new OntologyError('unknown-input-field', `${operation}.${key}`);
+  }
+  if (input.basisCid !== undefined && input.basisCid !== null && typeof input.basisCid !== 'string') {
+    throw new OntologyError('invalid-input-type', `${operation}.basisCid must be a string`);
+  }
+  if (typeof requestedCid === 'string' && requestedCid) assertValidDagCborBasisCid(requestedCid);
+  if (operation === 'ontology.query_sql') {
+    if (input.query === undefined || input.query === null) {
+      throw new OntologyError('missing-required-field', 'ontology.query_sql.query');
+    }
+    if (typeof input.query !== 'string') {
+      throw new OntologyError('invalid-input-type', 'ontology.query_sql.query must be a string');
+    }
+    if (!input.query.trim()) throw new OntologyError('sql-empty', 'SQL query must be a non-empty string');
+    if (Buffer.byteLength(input.query, 'utf8') > WORKER_SQL_LIMITS.maxQueryBytes) {
+      throw new OntologyError('sql-query-too-large', `exceeds ${WORKER_SQL_LIMITS.maxQueryBytes} bytes`);
+    }
+  } else {
+    if (input.query !== undefined && typeof input.query !== 'string') {
+      throw new OntologyError('invalid-input-type', 'ontology.query_sparql.query must be a string');
+    }
+    if (input.algebraEdn !== undefined && typeof input.algebraEdn !== 'string') {
+      throw new OntologyError('invalid-input-type', 'ontology.query_sparql.algebraEdn must be a string');
+    }
+    if (input.algebra !== undefined && (input.algebra === null || typeof input.algebra !== 'object' || Array.isArray(input.algebra))) {
+      throw new OntologyError('invalid-input-type', 'ontology.query_sparql.algebra must be an object');
+    }
+    const carriers = [
+      typeof input.query === 'string',
+      typeof input.algebraEdn === 'string',
+      Boolean(input.algebra && typeof input.algebra === 'object'),
+    ].filter(Boolean).length;
+    if (carriers !== 1) {
+      throw new OntologyError('invalid-sparql-arguments', 'provide exactly one of query, algebraEdn, or algebra');
+    }
+    if (typeof input.query === 'string') {
+      if (!input.query.trim()) throw new OntologyError('sparql-empty', 'SPARQL query must be a non-empty string');
+      if (Buffer.byteLength(input.query, 'utf8') > WORKER_SPARQL_LIMITS.maxQueryBytes) {
+        throw new OntologyError('sparql-query-too-large', `exceeds ${WORKER_SPARQL_LIMITS.maxQueryBytes} bytes`);
+      }
+    }
+    if (typeof input.algebraEdn === 'string') {
+      if (!input.algebraEdn.trim()) throw new OntologyError('sparql-empty', 'EDN algebra must be a non-empty string');
+      if (Buffer.byteLength(input.algebraEdn, 'utf8') > WORKER_SPARQL_LIMITS.maxQueryBytes) {
+        throw new OntologyError('sparql-query-too-large', `EDN algebra exceeds ${WORKER_SPARQL_LIMITS.maxQueryBytes} bytes`);
+      }
+    }
+  }
+}
+
 async function handleDirectQuery(request, operation, storeCtx) {
   if (request.method !== 'POST') {
     return failRes(405, 'method-not-allowed', null, { allow: 'POST' });
@@ -534,6 +624,10 @@ async function handleDirectQuery(request, operation, storeCtx) {
   if (requestedCid && !opInput.basisCid) opInput.basisCid = requestedCid;
 
   try {
+    // AWAI-4614: validate before resolveSnapshotByQuery/materializeComposedSnapshot
+    // (and before the lazy loadSnapshot path) so malformed input costs zero B2
+    // fetches even on a cold isolate. Errors map through errorToResponse below.
+    validateDirectQueryInput(operation, opInput, requestedCid);
     const seeded = createDefaultOntologySnapshot();
     const useSeeded = !opInput.carBase64 && requestedCid === seeded.basisCid;
     let snapshot = null;
@@ -574,6 +668,8 @@ function ontologyReadOnlyCorsMethods(pathname) {
   if (
     pathname === '/ontology/graph'
     || pathname === '/ontology/v1/schema'
+    || pathname === '/ontology/v1/tensor-layout'
+    || pathname === '/ontology/v1/snapshot-car'
     || pathname === '/ontology/v1/position-maps'
     || pathname === '/ontology/v1/position-map'
     || /^\/ontology\/v1\/position-maps\/.+$/.test(pathname)
@@ -610,6 +706,12 @@ export async function handleOntology(request, url, storeCtx) {
 async function handleOntologyInner(request, url, storeCtx) {
   const pathname = url.pathname;
   const head = request.method === 'HEAD';
+
+  // AWAI-4650: unified public domain catalog + Object Wiki (isolated hook).
+  if (isCatalogWikiRoute(pathname)) {
+    const wikiRes = await handleCatalogWiki(request, url);
+    if (wikiRes) return wikiRes;
+  }
 
   if (pathname === FOUNDRY_ONTOLOGIES_PATH || pathname.startsWith(FOUNDRY_ONTOLOGIES_PATH + '/')) {
     try {
@@ -683,7 +785,8 @@ async function handleOntologyInner(request, url, storeCtx) {
     } catch (e) { return errorToResponse(e); }
   }
 
-  // 2. GET /ontology | /ontology/ | /ontology/viewer
+  // 2. GET /ontology | /ontology/ | /ontology/viewer (AWAI-4615 ATG observatory;
+  // classic Semantic HTML stays at ?format=html, SVG at ?format=svg, JSON via Accept.)
   if (pathname === '/ontology' || pathname === '/ontology/' || pathname === '/ontology/viewer') {
     if (request.method !== 'GET' && !head) {
       return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
@@ -694,18 +797,58 @@ async function handleOntologyInner(request, url, storeCtx) {
       : undefined;
     const format = url.searchParams.get('format')
       ?? ((request.headers.get('accept') ?? '').includes('application/json') ? 'json' : 'html');
-    if (!['html', 'svg', 'json'].includes(format)) {
+    if (!['html', 'svg', 'json', 'app'].includes(format)) {
       return failRes(400, 'invalid-view-format', 'expected html, svg, or json');
+    }
+    // Browser HTML requests (Accept: text/html) get the ATG React/deck.gl app.
+    // Requests without an HTML Accept (tests, curl, API clients) keep the
+    // classic Semantic HTML viewer, preserving its CSP/screen-state contracts.
+    // Explicit ?format=html|svg|json always selects the classic viewer.
+    const acceptHeader = (request.headers.get('accept') ?? '').toLowerCase();
+    if (!url.searchParams.get('format') && acceptHeader.includes('text/html')) {
+      return new Response(head ? null : VIEWER_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': VIEWER_APP_CSP, 'cache-control': 'public, max-age=300' } });
     }
     try {
       const { snapshot, isSeededDefault, immutable } = await resolveSnapshotByQuery(cidParam, storeCtx);
       const rendered = renderOntologyViewer(snapshot, {
-        format,
+        format: format === 'app' ? 'html' : format,
         apiBase: '/ontology/v1',
         isSeededDefault,
         ...(activeLayersParam !== undefined ? { activeLayers: activeLayersParam } : {}),
       });
-      return viewerResponse(rendered, format, snapshot, head, immutable);
+      return viewerResponse(rendered, format === 'app' ? 'html' : format, snapshot, head, immutable);
+    } catch (e) { return errorToResponse(e); }
+  }
+  if (pathname === '/ontology/viewer/app.js') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    return new Response(head ? null : VIEWER_JS, { status: 200, headers: { 'content-type': 'application/javascript; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
+  }
+  if (pathname === '/ontology/viewer/app.css') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    return new Response(head ? null : VIEWER_CSS, { status: 200, headers: { 'content-type': 'text/css; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
+  }
+
+  // AWAI-4640: self-hosted client SQL Web Worker (worker-src 'self').
+  if (pathname === '/ontology/viewer/sql-worker.js') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    return new Response(head ? null : VIEWER_SQL_WORKER_JS, { status: 200, headers: { 'content-type': 'application/javascript; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
+  }
+
+  // AWAI-4640: immutable edge-cacheable snapshot CAR for client-side SQL.
+  // Zero server SQL compute: bytes verified once, then served from edge cache.
+  if (pathname === '/ontology/v1/snapshot-car') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    const cidParam = url.searchParams.get('cid') ?? url.searchParams.get('basisCid');
+    try {
+      if (cidParam) assertValidDagCborBasisCid(cidParam);
+      const { snapshot, immutable } = await resolveSnapshotByQuery(cidParam, storeCtx);
+      const blocks = snapshot.blockList && snapshot.blockList.length ? snapshot.blockList : [...snapshot.blocks.entries()].map(([cid, bytes]) => ({ cid, bytes }));
+      assertCidsAllowed(blocks.map((b) => b.cid), storeCtx);
+      const carBytes = encodeCarV1([snapshot.basisCid], blocks);
+      return new Response(head ? null : carBytes, {
+        status: 200,
+        headers: { 'content-type': CAR_CONTENT_TYPE, 'content-length': String(carBytes.length), 'x-content-type-options': 'nosniff', 'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=300', etag: '"' + snapshot.basisCid + '"', 'yataverse-basis-cid': snapshot.basisCid },
+      });
     } catch (e) { return errorToResponse(e); }
   }
 
@@ -823,6 +966,12 @@ async function handleOntologyInner(request, url, storeCtx) {
   // 4b. GET /ontology/position-map viewer (+ app.js / app.css) and /ontology/v1/position-maps API (AWAI-4234)
   if (pathname === POSITION_MAP_PATH || pathname === POSITION_MAP_PATH + '/') {
     if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    if (url.searchParams.get('format') === 'svg') {
+      const fullMap = POSITION_MAP_CATALOG[0];
+      if (!fullMap) return failRes(404, 'position-map-not-found', 'no position map catalogued');
+      const svg = renderPositionMapSvgFallbackForMap(fullMap, url.searchParams.get('axisSetRid') ?? url.searchParams.get('axisSetId') ?? undefined);
+      return new Response(head ? null : svg, { status: 200, headers: { 'content-type': 'image/svg+xml; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': SVG_CSP, 'cache-control': 'public, max-age=300' } });
+    }
     return new Response(head ? null : POSITION_MAP_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': POSITION_MAP_CSP, 'cache-control': 'public, max-age=300' } });
   }
   if (pathname.startsWith(POSITION_MAP_PATH + '/')) {
@@ -837,7 +986,10 @@ async function handleOntologyInner(request, url, storeCtx) {
     if (detail.status === 404) return failRes(404, detail.error, detail.detail);
     const accept = (request.headers.get('accept') ?? '').toLowerCase();
     if (url.searchParams.get('format') === 'svg' || (!url.searchParams.get('format') && accept.includes('image/svg+xml'))) {
-      const svg = renderPositionMapSvgFallback(detail.body);
+      const fullMap = POSITION_MAP_CATALOG.find((m) => m.rid === rid || m.mapId === rid);
+      const svg = fullMap
+        ? renderPositionMapSvgFallbackForMap(fullMap, url.searchParams.get('axisSetRid') ?? url.searchParams.get('axisSetId') ?? undefined)
+        : renderPositionMapSvgFallback(detail.body);
       return new Response(head ? null : svg, { status: 200, headers: { 'content-type': 'image/svg+xml; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': SVG_CSP, 'cache-control': 'public, max-age=300' } });
     }
     if (url.searchParams.get('format') === 'json' || accept.includes('application/json')) {
@@ -859,6 +1011,38 @@ async function handleOntologyInner(request, url, storeCtx) {
       status: 200,
       headers: { ...JSON_HEADERS, 'cache-control': 'public, max-age=300' },
     });
+  }
+
+  // AWAI-4615: GET /ontology/v1/tensor-layout (ATG-inspired deterministic layout)
+  if (path === 'tensor-layout') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    const modeParam = url.searchParams.get('mode') ?? 'hilbert-3d';
+    if (!isAtgLayoutMode(modeParam)) return failRes(400, 'invalid-mode', 'mode must be hilbert-3d, mean-width-relaxed, adelic-shells, or layered-tensor');
+    const maxNodesRaw = url.searchParams.get('maxNodes');
+    const maxNodes = maxNodesRaw ? Number(maxNodesRaw) : 64;
+    if (!Number.isInteger(maxNodes) || maxNodes < 1 || maxNodes > 500) return failRes(400, 'invalid-max-nodes', 'maxNodes must be an integer between 1 and 500');
+    const positionMapRid = url.searchParams.get('positionMapRid');
+    const basisCidParam = url.searchParams.get('basisCid') ?? url.searchParams.get('cid');
+    if (positionMapRid) {
+      let rid = positionMapRid;
+      try { rid = decodeURIComponent(positionMapRid); } catch { return failRes(400, 'invalid-rid', 'malformed RID encoding'); }
+      const detail = getPositionMapDetail(rid, { axisSetRef: url.searchParams.get('axisSetRid') ?? url.searchParams.get('axisSetId') ?? undefined, basis: basisCidParam ?? undefined });
+      if (detail.status === 400) return failRes(400, detail.error, detail.detail);
+      if (detail.status === 404) return failRes(404, detail.error, detail.detail);
+      const fullMap = POSITION_MAP_CATALOG.find((m) => m.rid === rid || m.mapId === rid);
+      if (!fullMap) return failRes(404, 'position-map-not-found', 'unknown position map');
+      try {
+        const layout = buildAtgLayout({ positionMap: fullMap, axisSetRef: url.searchParams.get('axisSetRid') ?? url.searchParams.get('axisSetId') ?? undefined, mode: modeParam });
+        return new Response(head ? null : JSON.stringify({ ok: true, operation: 'ontology.tensor_layout', declaration: ATG_LAYOUT_DECLARATION, result: layout }), { status: 200, headers: { ...JSON_HEADERS, 'cache-control': 'public, max-age=300' } });
+      } catch (e) { return failRes(400, 'invalid-tensor-layout', e instanceof Error ? e.message : String(e)); }
+    }
+    try {
+      const { snapshot, immutable } = await resolveSnapshotByQuery(basisCidParam, storeCtx);
+      const graph = buildOntologyGraph(snapshot, { maxNodes });
+      const layout = buildAtgLayout({ graph, mode: modeParam });
+      const cacheControl = immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=300';
+      return new Response(head ? null : JSON.stringify({ ok: true, operation: 'ontology.tensor_layout', basisCid: snapshot.basisCid, declaration: ATG_LAYOUT_DECLARATION, result: layout }), { status: 200, headers: { ...JSON_HEADERS, 'cache-control': cacheControl, etag: '"' + snapshot.basisCid + '.' + modeParam + '"' } });
+    } catch (e) { return errorToResponse(e); }
   }
 
   if (path === 'position-maps') {

@@ -1,12 +1,12 @@
 {
   "id": "arbitrage-trade",
   "upstream": "ontology/arbitrage-trade/ontology.mts",
-  "sha256": "180d60ee01e31373995b4844a95838c5ec0ac1d3d509159df7737889491abba0",
+  "sha256": "1a6c72dac2118c14e29e2a21ff1c6ff695925aa1fc7f34f3c9e31636e754a8f4",
   "files": {
-    "ontology.mts": "180d60ee01e31373995b4844a95838c5ec0ac1d3d509159df7737889491abba0",
-    "policy.mts": "1a88f4a2f35050ccbe6e3073100731f969cbccfe9ff9164fef0b8768037fdc34"
+    "ontology.mts": "1a6c72dac2118c14e29e2a21ff1c6ff695925aa1fc7f34f3c9e31636e754a8f4",
+    "policy.mts": "5b6f8aa6c9a86d35d550a2648e0e9e09f37a5e777e0d65e3bf992059be9dd705"
   },
-  "note": "Repository-owned design ontology. Phase A landed in PR #456; Phase B gate definitions (ADR 0057) add GateEvaluation, CapPolicy, AllowlistEntry, KillSwitch and ActivationRequest without enabling execution. AWAI-4567 adds MarketAnalysis, PaperSpreadForecast, RecommendationScorecard, RecommendationGateEvidence and TradeRecommendation as read-only assessment artifacts (executionEnabled=false, VALIDATE_ONLY). The compiled model is src/osdk/fixtures/arbitrage-trade.model.json; regenerate with pnpm run osdk:all:arbitrage-trade.",
+  "note": "Repository-owned design ontology. Phase A landed in PR #456; Phase B gate definitions (ADR 0057) add GateEvaluation, CapPolicy, AllowlistEntry, KillSwitch and ActivationRequest without enabling execution. AWAI-4567 adds MarketAnalysis, PaperSpreadForecast, RecommendationScorecard, RecommendationGateEvidence and TradeRecommendation as read-only assessment artifacts (executionEnabled=false, VALIDATE_ONLY). AWAI-4610 adds ArbitrageStrategy multi-strategy catalog (8 strategies, record-arbitrage-strategy VALIDATE_ONLY) and paper-stage viability read-only functions (listArbitrageStrategies, evaluatePaperStrategyViability, compareArbitrageStrategies) that separate paperHypothesisScore from phaseBGateStatus. The compiled model is src/osdk/fixtures/arbitrage-trade.model.json; regenerate with pnpm run osdk:all:arbitrage-trade.",
   "adr": {
     "number": "0057",
     "path": "network-awai/network-awai-apex/docs/adr/0057-donation-arbitrage-phase-b-execution-gates.md",

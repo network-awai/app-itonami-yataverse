@@ -64,6 +64,20 @@ function buildEpisodes(ticks:Tick[],threshold:number){
   episodes.sort((a,b)=>a.first.started_at.localeCompare(b.first.started_at)||a.instrument.localeCompare(b.instrument));
   return {episodes,aggregate};
 }
+function pct(sorted:number[],q:number){ if(!sorted.length) return null; const i=Math.min(sorted.length-1,Math.max(0,Math.floor(q*sorted.length))); return sorted[i]; }
+function sensitivityView(episodes:any[],feeAssumptionBps:number|null,slippageAssumptionBps:number|null){
+  const spreads=episodes.map((e:any)=>e.peakGap.diff_bps as number).sort((a:number,b:number)=>a-b);
+  const hurdle=(feeAssumptionBps??0)+(slippageAssumptionBps??0);
+  const clear=spreads.filter((v:number)=>v>hurdle).length;
+  const net=spreads.map((v:number)=>v-hurdle).sort((a:number,b:number)=>a-b);
+  const byInstrument:Record<string,any>={};
+  for(const inst of [...new Set(episodes.map((e:any)=>e.instrument))]){
+    const vals=episodes.filter((e:any)=>e.instrument===inst).map((e:any)=>e.peakGap.diff_bps as number).sort((a:number,b:number)=>a-b);
+    byInstrument[inst as string]={episodes:vals.length,clear140:vals.filter((v:number)=>v>140).length,maxBps:vals.length?vals[vals.length-1]:null,medianBps:pct(vals,0.5),p95Bps:pct(vals,0.95),medianNetBpsAfter140:vals.length?pct(vals,0.5)!-140:null,p95NetBpsAfter140:vals.length?pct(vals,0.95)!-140:null};
+  }
+  return {label:'ESTIMATION_HYPOTHESIS',status:'sensitivity-only; not an Ontology SQL result and not evidence for costPerformanceScore',hurdleBps:hurdle,feeAssumptionBps,slippageAssumptionBps,episodes:spreads.length,clearHurdle:clear,clearHurdleRatio:spreads.length?clear/spreads.length:null,maxBps:spreads.length?spreads[spreads.length-1]:null,medianBps:pct(spreads,0.5),p95Bps:pct(spreads,0.95),medianNetBps:pct(net,0.5),p95NetBps:pct(net,0.95),byInstrument,costScoreSensitivityNote:'Offline arithmetic only. With fee=130 slippage=10 netSpreadBps=spread-140. verifiedGoalScore=0 if net<=0 else min(10,net/3). Other scorecard components in real data: reversibility=killSwitchScore (0 when no released KillSwitch), canonical=10 when signal evidenceRefs present, impact=(allowlist 0 + cap 0 + killSwitch 0)/3=0, operational=10, costPerformanceScore=null => costScore null => totalScore null => owner-decision/missing-input regardless of cost hypothesis range. If costPerformanceScore were supplied 0..10 with costEvidenceRef, total=40+4*verifiedGoalScore+3*costPerformanceScore. Observe-only baseline total is 110. Draft-design requires total>110, total=110 is tie/owner-decision, total<110 observe-only. Even at verifiedGoal=10,cost=10 total=100<110, so with current missing gate evidence all supplied-cost variants would still resolve observe-only, never draft-design. Reject baseline total=80.',hypotheticalTotals:{observeOnlyBaseline:110,rejectBaseline:80,formula:'40 + 4*verifiedGoalScore + 3*costPerformanceScore',bestCaseVerified10Cost10:100}};
+}
+
 function summarize(name:string,rows:any[]){
   const s:Record<string,unknown>={function:name,rows:rows.length};
   if(name==='analyzeMarketSpreads') s.groups=rows.map(r=>({venuePair:r.venuePair,asset:r.asset,signalCount:r.signalCount,observationCount:r.observationCount,minSpreadBps:r.minSpreadBps,maxSpreadBps:r.maxSpreadBps,avgSpreadBps:r.avgSpreadBps,freshRatio:r.freshRatio,comparableRatio:r.comparableRatio,execution:r.execution,executionEnabled:r.executionEnabled,requiresOwner:r.requiresOwner}));
@@ -78,6 +92,12 @@ async function main(){
   const outDir=path.resolve(ROOT,argVal(argv,'--out-dir','.agent-output/arbitrage-4584'));
   const evidenceOut=path.resolve(ROOT,argVal(argv,'--evidence-out','docs/evidence/20261221-awai-4584-real-observations.json'));
   const threshold=Number(argVal(argv,'--threshold-bps','10'));
+  const feeArg=argVal(argv,'--fee-assumption-bps','');
+  const slippageArg=argVal(argv,'--slippage-assumption-bps','');
+  const feeAssumptionBps=feeArg===''?null:Number(feeArg);
+  const slippageAssumptionBps=slippageArg===''?null:Number(slippageArg);
+  const ticket=argVal(argv,'--ticket','AWAI-4584');
+  const idSuffix=ticket.toLowerCase().replace(/[^a-z0-9]+/g,'');
   if(!existsSync(dataDir)) throw new Error('missing data dir '+dataDir);
   const {files,ticks}=readTicks(dataDir);
   if(ticks.length===0) throw new Error('no ticks in '+dataDir);
@@ -104,23 +124,23 @@ async function main(){
   for(const t of ticks) for(const g of t.gaps||[]) if(!firstByInstrument[g.instrument]) firstByInstrument[g.instrument]=t;
   const oppByInstrument:Record<string,string>={};
   for(const instrument of Object.keys(ASSET)){
-    const opportunityId='opp-awai4584-'+instrument.toLowerCase().replace('-usd','');
+    const opportunityId='opp-'+idSuffix+'-'+instrument.toLowerCase().replace('-usd','');
     oppByInstrument[instrument]=opportunityId;
     const first=firstByInstrument[instrument]||ticks[0];
-    plan('register-arbitrage-opportunity','ArbitrageOpportunity',opportunityId,{opportunityId,title:'Observed cross-venue spread episodes for '+instrument+' (AWAI-4584)',kind:'information',severity:'mid',scope:'cross-venue',topicCategory:'spot-crypto',status:'observed',evidenceRefs:'sha256:'+filesDigest,generatedAt:new Date(first.started_at).toISOString(),createdAt:new Date(first.started_at).toISOString()});
+    plan('register-arbitrage-opportunity','ArbitrageOpportunity',opportunityId,{opportunityId,title:'Observed cross-venue spread episodes for '+instrument+' ('+ticket+')',kind:'information',severity:'mid',scope:'cross-venue',topicCategory:'spot-crypto',status:'observed',evidenceRefs:'sha256:'+filesDigest,generatedAt:new Date(first.started_at).toISOString(),createdAt:new Date(first.started_at).toISOString()});
   }
   episodes.forEach((ep,index)=>{
     const suffix=String(index+1).padStart(5,'0');
     const opportunityId=oppByInstrument[ep.instrument];
-    const signalId='sig-awai4584-'+suffix;
+    const signalId='sig-'+idSuffix+'-'+suffix;
     const durationSeconds=Math.max(0,Math.round((new Date(ep.last.started_at).getTime()-new Date(ep.first.started_at).getTime())/1000));
     plan('publish-arbitrage-signal','ArbitrageSignal',signalId,{signalId,opportunityId,venuePair:ep.venuePair,asset:ep.asset,spreadBps:ep.peakGap.diff_bps,durationSeconds,status:'proposed',publishedAt:new Date(ep.first.started_at).toISOString(),evidenceRefs:'episodes:'+ep.instrument+';observations:'+ep.count});
-    const tradeDesignId='design-awai4584-'+suffix;
-    const designRow=plan('create-trade-design-draft','TradeDesign',tradeDesignId,{tradeDesignId,signalId,marketId:ep.instrument+'@'+ep.peakGap.low.source,venue:ep.peakGap.low.source,venueId:ep.peakGap.low.source,asset:ep.asset,side:'research'});
+    const tradeDesignId='design-'+idSuffix+'-'+suffix;
+    const designRow=plan('create-trade-design-draft','TradeDesign',tradeDesignId,{tradeDesignId,signalId,marketId:ep.instrument+'@'+ep.peakGap.low.source,venue:ep.peakGap.low.source,venueId:ep.peakGap.low.source,asset:ep.asset,side:'research',feeAssumptionBps,slippageAssumptionBps});
     designRow.createdAt=new Date(ep.first.started_at).toISOString();
     const legs=[{source:ep.peakGap.low.source,price:ep.peakGap.low.price},{source:ep.peakGap.high.source,price:ep.peakGap.high.price}];
     legs.forEach((leg,legIndex)=>{
-      const observationId='obs-awai4584-'+suffix+'-'+(legIndex===0?'low':'high');
+      const observationId='obs-'+idSuffix+'-'+suffix+'-'+(legIndex===0?'low':'high');
       const found=findPrice(ep.peak,leg.source,ep.instrument);
       const entry=found?found.entry:null; const pe=found?found.price:null;
       plan('record-price-observation','PriceObservation',observationId,{observationId,opportunityId,signalId,venue:leg.source,venueId:leg.source,asset:ep.asset,marketId:ep.instrument+'@'+leg.source,bid:pe&&typeof pe.bid==='number'?pe.bid:null,ask:pe&&typeof pe.ask==='number'?pe.ask:null,mid:pe&&typeof pe.bid==='number'&&typeof pe.ask==='number'?pe.price:null,last:pe&&typeof pe.last==='number'?pe.last:null,spot:leg.price,fetchedAt:entry?new Date(entry.fetched_at).toISOString():new Date(ep.peak.started_at).toISOString(),fresh:entry?entry.fresh===true:false,comparable:ep.peakGap.comparable===true&&ep.peakGap.fetch_skew_ms<=5000,spreadBps:ep.peakGap.diff_bps,sourceUrl:'https://local.invalid/awai-arb/'+ep.instrument,evidenceCid:'cid:sha256:'+sha(ep.peak.started_at+'|'+leg.source+'|'+ep.instrument+'|'+leg.price),unknownReason:entry?null:'source-unavailable'});
@@ -131,7 +151,7 @@ async function main(){
   const connectors=objectTypes.map((t:any)=>({id:'arbitrage-trade.'+t.id,name:t.name,objectType:t.id,status:'implemented'}));
   const localLinks=ARBITRAGE_TRADE_LINKS.filter((l:any)=>model.objectTypes[l.sourceType]&&model.objectTypes[l.targetType]);
   const relations=localLinks.map((l:any)=>({apiName:l.apiName,sourceObjectType:l.sourceType,sourceRelationApiName:l.apiName+'_source',targetObjectType:l.targetType,targetRelationApiName:l.apiName+'_target',backingObjectType:l.sourceType,sourceKeyColumn:model.objectTypes[l.sourceType].primaryKey,targetKeyColumn:l.foreignKeyProperty}));
-  const built=buildOntologySnapshot({id:'arbitrage-trade-awai4584-real-observations',includeDefaults:false,objectTypes,connectors,relations,facts,sqlFunctions:Object.values(arbitrageReadOnlyFunctions())},{limits:{maxFacts:30000,maxQuads:500000,maxBytes:67108864}});
+  const built=buildOntologySnapshot({id:'arbitrage-trade-'+idSuffix+'-real-observations',includeDefaults:false,objectTypes,connectors,relations,facts,sqlFunctions:Object.values(arbitrageReadOnlyFunctions())},{limits:{maxFacts:30000,maxQuads:500000,maxBytes:67108864}});
   const snap=verifyOntologySnapshot(built.carBytes,{expectedBasisCid:built.basisCid,limits:{maxFacts:30000,maxQuads:500000,maxBytes:67108864}});
   const deterministic:Record<string,boolean>={}; const summaries:any[]=[];
   for(const name of SIX){ const a=executeOntologySqlFunction(snap,name,{}).rows; const b=executeOntologySqlFunction(snap,name,{}).rows; deterministic[name]=JSON.stringify(a)===JSON.stringify(b); summaries.push(summarize(name,a)); }
@@ -141,7 +161,7 @@ async function main(){
   mkdirSync(outDir,{recursive:true}); mkdirSync(path.dirname(evidenceOut),{recursive:true});
   writeFileSync(path.join(outDir,'snapshot.car'),Buffer.from(built.carBytes));
   const now=new Date(); const lastAt=ticks[ticks.length-1].started_at; const age=Math.round((now.getTime()-new Date(lastAt).getTime())/1000);
-  const evidence={schema:'awai.arbitrage.real-observations-import.v1',ticket:'AWAI-4584',scope:'codex:AWAI-4584',importedAt:now.toISOString(),source:{repository:'network-awai/app-itonami-arbitrage',dataDirPolicy:'~/github/workspaces/awai-arb/price-observation',schema:schemas,filesDigestSha256:filesDigest,files,ticks:ticks.length,firstStartedAt:ticks[0].started_at,lastStartedAt:lastAt,ageSecondsAtImport:age,stale:age>120,thresholdBps:threshold,instruments:aggregate},mapping:{episodeDefinition:'consecutive usable gaps (comparable, fetch skew <= 5000 ms) at or above threshold, grouped by instrument and low/high venue pair',episodesRecorded:episodes.length,signalSpread:'peak diff_bps within episode',signalDurationSeconds:'last minus first tick within episode',observationLegsPerEpisode:2,missingPricesStayNull:true,feeAndSlippageAssumptions:null,costPerformanceScore:null},validation:{mode:'VALIDATE_ONLY',storeRowsAfterValidation:store.count(),byAction:validation},snapshot:{canonicalPath:'buildOntologySnapshot + verifyOntologySnapshot (src/ontology.mts)',id:'arbitrage-trade-awai4584-real-observations',basisCid:built.basisCid,carBytes:built.carBytes.length,carSha256,factCounts,productionEndpointMutated:false},functions:{deterministicTwice:deterministic,summaries},guardrails:{executionEnabled:ARBITRAGE_GUARDRAILS.executionEnabled,execution:ARBITRAGE_EXECUTION,requiresOwner:true,grantsAuthority:false,publicFeedPublished:false,notificationsSent:false,liveTradesExecuted:false,port8788Touched:false}};
+  const evidence={schema: feeAssumptionBps===null&&slippageAssumptionBps===null?'awai.arbitrage.real-observations-import.v1':'awai.arbitrage.paper-estimate-import.v1',ticket,scope:'codex:'+ticket,exactBaseline: feeAssumptionBps===null&&slippageAssumptionBps===null?'missing-input-null':'us-taker-paper-estimation',costPerformanceScoreNote:'null in exact Ontology SQL facts; no fabricated transfer/rebalance receipt. Sensitivity view is separate ESTIMATION_HYPOTHESIS.',sensitivityView:sensitivityView(episodes,feeAssumptionBps,slippageAssumptionBps),importedAt:now.toISOString(),source:{repository:'network-awai/app-itonami-arbitrage',dataDirPolicy:'~/github/workspaces/awai-arb/price-observation',schema:schemas,filesDigestSha256:filesDigest,files,ticks:ticks.length,firstStartedAt:ticks[0].started_at,lastStartedAt:lastAt,ageSecondsAtImport:age,stale:age>120,thresholdBps:threshold,instruments:aggregate},mapping:{episodeDefinition:'consecutive usable gaps (comparable, fetch skew <= 5000 ms) at or above threshold, grouped by instrument and low/high venue pair',episodesRecorded:episodes.length,signalSpread:'peak diff_bps within episode',signalDurationSeconds:'last minus first tick within episode',observationLegsPerEpisode:2,missingPricesStayNull:true,feeAndSlippageAssumptions:{feeAssumptionBps,slippageAssumptionBps,combinedBps:(feeAssumptionBps===null||slippageAssumptionBps===null)?null:feeAssumptionBps+slippageAssumptionBps,basis:feeAssumptionBps===130&&slippageAssumptionBps===10?'AWAI-4604 US taker paper-estimation baseline (Coinbase Advanced Intro 1 US taker ~0.90% + Kraken Pro $0-$10k taker 0.40% fee=130; slippage=10; combined 140 excluding transfer/rebalance/network fees)':null},costPerformanceScore:null,costEvidenceRef:null},validation:{mode:'VALIDATE_ONLY',storeRowsAfterValidation:store.count(),byAction:validation},snapshot:{canonicalPath:'buildOntologySnapshot + verifyOntologySnapshot (src/ontology.mts)',id:'arbitrage-trade-'+idSuffix+'-real-observations',basisCid:built.basisCid,carBytes:built.carBytes.length,carSha256,factCounts,productionEndpointMutated:false},functions:{deterministicTwice:deterministic,summaries},guardrails:{executionEnabled:ARBITRAGE_GUARDRAILS.executionEnabled,execution:ARBITRAGE_EXECUTION,requiresOwner:true,grantsAuthority:false,publicFeedPublished:false,notificationsSent:false,liveTradesExecuted:false,port8788Touched:false}};
   writeFileSync(evidenceOut,JSON.stringify(evidence,null,2)+'\n');
   writeFileSync(path.join(outDir,'evidence.json'),JSON.stringify(evidence,null,2)+'\n');
   process.stdout.write(JSON.stringify({ticks:ticks.length,firstStartedAt:ticks[0].started_at,lastStartedAt:lastAt,episodes:episodes.length,facts:factCounts,basisCid:built.basisCid,carSha256,deterministic,evidenceOut},null,2)+'\n');

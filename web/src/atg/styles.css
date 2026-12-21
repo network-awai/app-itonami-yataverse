@@ -1,0 +1,60 @@
+/* AWAI-4615 polish: dark full-viewport ATG observatory (shared viewer + position-map). */
+html, body { margin: 0; padding: 0; background: #040712 !important; color: #e2e8f0; color-scheme: dark; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+*, *::before, *::after { box-sizing: border-box; }
+.atg-fullpage { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; overflow: hidden; background: radial-gradient(ellipse at 50% 32%, #0b1430 0%, #040712 68%); }
+.atg-observatory { position: absolute; inset: 0; width: 100%; height: 100%; background: radial-gradient(ellipse at 50% 32%, #0b1430 0%, #040712 68%); color: #e2e8f0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; overflow: hidden; }
+.atg-glass { background: rgba(10, 16, 34, 0.72); border: 1px solid rgba(148, 163, 184, 0.18); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-radius: 10px; }
+.atg-topbar { position: absolute; top: 0.6rem; left: 0.6rem; right: 0.6rem; display: flex; align-items: center; gap: 0.6rem 0.75rem; flex-wrap: wrap; min-width: 0; padding: 0.5rem 0.9rem; z-index: 6; }
+.atg-telemetry { position: absolute; top: auto; right: 0.6rem; display: flex; gap: 0.5rem 0.9rem; flex-wrap: wrap; align-items: center; padding: 0.45rem 0.9rem; font-size: 0.82rem; z-index: 6; max-width: min(720px, 96vw); min-width: 0; }
+.atg-canvas { position: absolute; inset: 0; z-index: 1; }
+.atg-canvas canvas, .atg-canvas svg { display: block; }
+.atg-canvas svg { width: 100%; height: 100%; }
+.atg-dock { position: absolute; left: 0.6rem; bottom: 0.6rem; display: flex; gap: 0.9rem; flex-wrap: wrap; align-items: center; padding: 0.55rem 0.9rem; z-index: 6; max-width: calc(100vw - 1.2rem); }
+.atg-dock-group { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
+.atg-pill { appearance: none; border: 1px solid rgba(148, 163, 184, 0.3); background: rgba(15, 23, 42, 0.85); color: #cbd5e1; border-radius: 999px; padding: 0.3rem 0.7rem; font-size: 0.8rem; cursor: pointer; }
+.atg-pill:hover { border-color: rgba(56, 189, 248, 0.7); color: #e0f2fe; }
+.atg-pill-active { background: rgba(56, 189, 248, 0.25); border-color: #38bdf8; color: #e0f2fe; }
+.atg-badge { font-size: 0.72rem; color: #a5f3fc; border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 999px; padding: 0.18rem 0.6rem; background: rgba(8, 47, 73, 0.6); }
+.atg-hud-muted { color: #94a3b8; font-size: 0.82rem; }
+.atg-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; }
+.atg-spacer { flex: 1; }
+.atg-drawer { position: absolute; top: 4.2rem; right: 0.75rem; width: min(340px, 92vw); max-height: calc(100vh - 10rem); overflow-y: auto; background: rgba(10, 16, 34, 0.85); border: 1px solid rgba(148, 163, 184, 0.2); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-radius: 10px; padding: 0.9rem 1rem; z-index: 8; font-size: 0.88rem; }
+.atg-drawer h2 { margin: 0.2rem 0 0.5rem; font-size: 1.05rem; color: #e0f2fe; }
+.atg-drawer h3 { margin: 0.9rem 0 0.4rem; font-size: 0.92rem; color: #a5f3fc; }
+.atg-drawer dl { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.8rem; margin: 0.5rem 0; }
+.atg-drawer dt { color: #94a3b8; font-size: 0.78rem; }
+.atg-drawer dd { margin: 0; overflow-wrap: anywhere; }
+.atg-drawer a { color: #7dd3fc; }
+.atg-factor-list { margin: 0.3rem 0; padding-left: 1.1rem; }
+.atg-factor-list li { margin-bottom: 0.55rem; }
+.atg-dot { display: inline-block; width: 0.65rem; height: 0.65rem; border-radius: 50%; margin-right: 0.4rem; vertical-align: middle; }
+.atg-observatory select, .atg-observatory input, .atg-page-main select, .atg-page-main input { background: rgba(15, 23, 42, 0.9) !important; color: #e2e8f0 !important; border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 6px; padding: 0.3rem 0.5rem; font-size: 0.82rem; }
+.atg-observatory label { font-size: 0.82rem; color: #cbd5e1; }
+.atg-observatory a { color: #7dd3fc; }
+.atg-page { background: #040712; color: #e2e8f0; min-height: 100vh; font-family: system-ui, sans-serif; }
+.atg-page-main { max-width: 1240px; margin: 0 auto; padding: 1rem 1.25rem 2.5rem; color: #e2e8f0; }
+.atg-page-main h1 { color: #e0f2fe; }
+.atg-page-main nav a { color: #7dd3fc; }
+.atg-page-main section { background: rgba(10, 16, 34, 0.72); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 10px; padding: 1rem; margin: 1rem 0; }
+.atg-page-main table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.atg-page-main th, .atg-page-main td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid rgba(148, 163, 184, 0.14); vertical-align: top; color: #e2e8f0; }
+.atg-page-main code { overflow-wrap: anywhere; color: #a5f3fc; }
+.atg-drawer-tabs { position: absolute; left: 0.6rem; top: 7rem; z-index: 7; display: flex; flex-direction: column; gap: 0.4rem; }
+.atg-drawer-panel { position: absolute; left: 0.6rem; top: 7rem; width: min(520px, 94vw); max-height: calc(100vh - 12rem); overflow-y: auto; z-index: 7; padding: 0.9rem 1rem; font-size: 0.85rem; }
+.atg-drawer-panel table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+.atg-drawer-panel th, .atg-drawer-panel td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid rgba(148, 163, 184, 0.14); vertical-align: top; }
+
+/* AWAI-4640 SQL query bar + telemetry badge */
+.atg-sqlbar { position: absolute; left: 0.6rem; right: 0.6rem; bottom: 3.4rem; z-index: 7; padding: 0.55rem 0.8rem; display: flex; flex-direction: column; gap: 0.45rem; min-width: 0; }
+.atg-sqlbar-row { display: flex; flex-wrap: wrap; gap: 0.45rem 0.6rem; align-items: center; min-width: 0; }
+.atg-sqlbar textarea { flex: 1 1 320px; min-width: 0; background: rgba(2,6,23,0.9); color: #e2e8f0; border: 1px solid rgba(148,163,184,0.35); border-radius: 6px; padding: 0.45rem 0.6rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; }
+.atg-exec-badge { display: inline-flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; align-items: center; min-width: 0; }
+.atg-exec-badge-server { border-color: rgba(251,191,36,0.7) !important; color: #fde68a !important; background: rgba(69,26,3,0.75) !important; }
+.atg-topbar > * { min-width: 0; }
+.atg-observatory { padding-top: 0; }
+
+/* AWAI-4640: top HUD rows never overlap (flex wrap + min-width 0) */
+.atg-topbar { flex-direction: column; align-items: stretch; }
+.atg-toprow { display: flex; flex-wrap: wrap; gap: 0.45rem 0.75rem; align-items: center; min-width: 0; }
+.atg-toprow > * { min-width: 0; }
+.atg-sqlbar { position: static; }

@@ -18,5 +18,10 @@
     "did": "did:web:dokushinjutsu.pds.yataverse.com",
     "handle": "dokushinjutsu.pds.yataverse.com",
     "signingKey": "zDnaeZ8mRkCpF7Wsw5opfCgAQxXzEkGMsZrQpxDrRrW7ud9k9"
+  },
+  {
+    "did": "did:web:hyoka.pds.yataverse.com",
+    "handle": "hyoka.pds.yataverse.com",
+    "signingKey": "zDnaeeQTUMvdvFyWTiTMmQjPVCjUZ1Yz8KbzJRtvhgc3ujUFj"
   }
 ]
