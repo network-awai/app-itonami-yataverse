@@ -225,8 +225,8 @@ export function ObjectWikiApp() {
           <h2>Domain Catalog</h2>
           <p>
             <button type="button" className="wiki-chip" onClick={() => setDomainFilter(null)}>All domains</button>
-            {CROSS_DOMAIN_BRIDGES.slice(0, 3).map((b) => (
-              <button key={b.apiName} type="button" className="wiki-chip" onClick={() => setDomainFilter(b.fromDomain)}>{b.fromDomain} + bridges</button>
+            {[...new Map(CROSS_DOMAIN_BRIDGES.slice(0, 3).map((b) => [b.fromDomain, b.fromDomain] as const)).values()].map((domainId) => (
+              <button key={domainId} type="button" className="wiki-chip" onClick={() => setDomainFilter(domainId)}>{domainId} + bridges</button>
             ))}
           </p>
           {filteredDomains.map((d) => (
@@ -284,7 +284,7 @@ export function ObjectWikiApp() {
                       <tr><th>license</th><td>{card.provenance.license}</td></tr>
                       <tr><th>observedAt</th><td>{card.provenance.observedAt}</td></tr>
                       <tr><th>storagePlane</th><td>{card.provenance.executionPlane}</td></tr>
-                      <tr><th>s.commercialOk</th><td>true</td></tr>
+                      <tr><th>commercialOk</th><td>true</td></tr>
                     </tbody>
                   </table>
                 </aside>

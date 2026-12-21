@@ -27,9 +27,11 @@ html, body { margin: 0; background: #040712; color: #e2e8f0; }
 .wiki-pill-hypothesis { color: #fcd34d; border-color: rgba(252, 211, 77, 0.55); }
 .wiki-identity { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; color: #a5f3fc; overflow-wrap: anywhere; background: rgba(8, 47, 73, 0.45); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 8px; padding: 0.6rem 0.8rem; margin: 0.8rem 0; }
 .wiki-article-grid { display: grid; grid-template-columns: 1fr 320px; gap: 1rem; align-items: start; }
-.wiki-infobox { border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 10px; padding: 0.8rem; background: rgba(15, 23, 42, 0.65); }
+.wiki-infobox { border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 10px; padding: 0.8rem; background: rgba(15, 23, 42, 0.65); min-width: 0; }
 .wiki-infobox table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-.wiki-infobox th, .wiki-infobox td { text-align: left; padding: 0.35rem 0.45rem; border-bottom: 1px solid rgba(148, 163, 184, 0.14); vertical-align: top; overflow-wrap: anywhere; }
+.wiki-infobox th { width: 38%; white-space: nowrap; word-break: normal; overflow-wrap: normal; }
+.wiki-infobox td { overflow-wrap: anywhere; }
+.wiki-infobox th, .wiki-infobox td { text-align: left; padding: 0.35rem 0.45rem; border-bottom: 1px solid rgba(148, 163, 184, 0.14); vertical-align: top; }
 .wiki-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.9rem 0; }
 .wiki-actions a { color: #e0f2fe; background: rgba(56, 189, 248, 0.25); border: 1px solid rgba(56, 189, 248, 0.55); border-radius: 999px; padding: 0.45rem 0.9rem; text-decoration: none; font-weight: 600; }
 .wiki-link-chip { margin: 0.15rem 0.25rem 0.15rem 0; display: inline-block; cursor: pointer; font-size: 0.85rem; }
