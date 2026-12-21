@@ -195,6 +195,10 @@ export const KEY_CUSTODY = Object.freeze([
     publicKeyMultibase: 'zDnaeZ8mRkCpF7Wsw5opfCgAQxXzEkGMsZrQpxDrRrW7ud9k9',
     publicKeyFingerprint: 'fe6bf1df7ef7b0da7a32b2e1b18083d5bbc1b4ab9d1e0c402c9e573bf4178c17',
     purpose: 'repo signing key and request key of the Itonami bot account did:web:dokushinjutsu.pds.yataverse.com', environment: 'production', createdAt: '2026-12-20T09:11:10Z' }),
+  Object.freeze({ keyRef: 'itonami-bot-hyoka', keystore: 'secure-enclave', host: '21mbp', algorithm: 'ES256 (P-256)',
+    publicKeyMultibase: 'zDnaeeQTUMvdvFyWTiTMmQjPVCjUZ1Yz8KbzJRtvhgc3ujUFj',
+    publicKeyFingerprint: 'cbb8251c5d7731639adc0b7b82d8dfc42086c13523d928f06c0f2f56ca67c148',
+    purpose: 'repo signing key and request key of the Itonami bot account did:web:hyoka.pds.yataverse.com', environment: 'production', createdAt: '2026-12-21T11:09:22Z' }),
 ]);
 
 // ---- PdsBotAccount (codex:itonami-aozora-activity-report, owner item 1211) -------------------
@@ -237,6 +241,7 @@ export const PDS_BOT_ACCOUNTS: readonly Readonly<PdsBotAccount>[] = Object.freez
   botAccount('gishi', '技師 (Itonami Software Engineer)', 'itonami-bot-gishi'),
   botAccount('honne', '本音 (Honne)', 'itonami-bot-honne'),
   botAccount('dokushinjutsu', '読唇術 (Dokushinjutsu)', 'itonami-bot-dokushinjutsu'),
+  botAccount('hyoka', '評価 (Hyoka)', 'itonami-bot-hyoka'),
 ]);
 
 /** Hosted-repo entries (PDS_REPOS) for the bot accounts. */

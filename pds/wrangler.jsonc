@@ -25,7 +25,8 @@
     { "pattern": "pds.yataverse.com", "custom_domain": true },
     { "pattern": "gishi.pds.yataverse.com", "custom_domain": true },
     { "pattern": "honne.pds.yataverse.com", "custom_domain": true },
-    { "pattern": "dokushinjutsu.pds.yataverse.com", "custom_domain": true }
+    { "pattern": "dokushinjutsu.pds.yataverse.com", "custom_domain": true },
+    { "pattern": "hyoka.pds.yataverse.com", "custom_domain": true }
   ],
   // Blocks come from the bytes plane Worker (Backblaze B2, CID-checked again here).
   "services": [
@@ -40,7 +41,7 @@
     "PDS_REPOS": "[]",
     // Bot accounts that sign their own write requests with their account key (account-auth.mts,
     // PdsBotAccount). Only takes effect for accounts that are also in PDS_REPOS.
-    "PDS_ACCOUNT_KEY_AUTH_DIDS": "did:web:gishi.pds.yataverse.com,did:web:honne.pds.yataverse.com,did:web:dokushinjutsu.pds.yataverse.com",
+    "PDS_ACCOUNT_KEY_AUTH_DIDS": "did:web:gishi.pds.yataverse.com,did:web:honne.pds.yataverse.com,did:web:dokushinjutsu.pds.yataverse.com,did:web:hyoka.pds.yataverse.com",
     // Live writes (YataversePdsTarget.liveWritesEnabled). "off" by default; "on" also needs
     // PDS_LIVE_WRITES_OWNER_DECISION, and is an owner decision (requiresOwner: true).
     "PDS_LIVE_WRITES": "off",
