@@ -37,8 +37,8 @@ function mockCatalogFeed(extra013 = false) {
   }));
   if (extra013) {
     domains.push({
-      domainId: 'wikipedia-hyakka',
-      displayName: 'Wikipedia Hyakka',
+      domainId: 'mock-extra-domain',
+      displayName: 'Mock Extra Domain',
       queryability: 'live-indexed',
       storagePlane: 'partitioned-index',
       entityCount: 12345,
@@ -46,7 +46,7 @@ function mockCatalogFeed(extra013 = false) {
       license: 'CC-BY-SA-4.0',
       commercialOk: true,
       sourceRepo: 'network-awai/app-itonami-yataverse',
-      objectTypes: [{ apiName: 'HyakkaArticle', rid: 'ri.ontology.yataverse.domain-wikipedia-hyakka.hyakkaarticle', primaryKey: 'articleId', displayProperty: 'title', description: 'Mock 13th domain article.' }],
+      objectTypes: [{ apiName: 'MockExtraArticle', rid: 'ri.ontology.yataverse.domain-mock-extra-domain.mockextraarticle', primaryKey: 'articleId', displayProperty: 'title', description: 'Mock extra domain article.' }],
     } as never);
   }
   return { ok: true, domains, crossDomainBridges: CROSS_DOMAIN_BRIDGES };
@@ -97,7 +97,7 @@ test('monograph top: title, h1, equation, metrics, search, drawer, data attrs, n
   assert.ok(!html.includes('\\u'), 'zero literal unicode escapes in rendered home');
 });
 
-test('catalog datasets: dynamic ingestion including mock 13th domain, 0 server SQL', () => {
+test('catalog datasets: dynamic ingestion including mock extra domain, 0 server SQL', () => {
   const base = createDefaultOntologySnapshot();
   const feed12 = mockCatalogFeed(false);
   const rows12 = materializeCatalogDatasets({ catalogFeed: feed12 });
@@ -105,14 +105,21 @@ test('catalog datasets: dynamic ingestion including mock 13th domain, 0 server S
   assert.ok(CATALOG_DATASET_TABLES.includes('catalog_domains'));
   const merged12 = withCatalogDatasets(base as never, { catalogFeed: feed12 });
   assert.equal(merged12.catalogDatasetDomainCount, DOMAIN_CATALOG.length);
+  const liveCount = DOMAIN_CATALOG.filter((d) => d.queryability !== 'metadata-only').length;
+  assert.equal(getDomainEntry('wikipedia-hyakka')?.queryability, 'live-snapshot');
+  assert.ok(liveCount >= 6, 'live domains include promoted wikipedia-hyakka, got ' + liveCount);
   const feed13 = mockCatalogFeed(true);
   const merged13 = withCatalogDatasets(base as never, { catalogFeed: feed13 });
   assert.equal(merged13.catalogDatasetDomainCount, DOMAIN_CATALOG.length + 1);
-  const res13 = runQueryOnCatalogDatasets(merged13 as never, "SELECT id, display_name, wiki_href FROM catalog_domains WHERE id = 'wikipedia-hyakka'");
+  const res13 = runQueryOnCatalogDatasets(merged13 as never, "SELECT id, display_name, wiki_href FROM catalog_domains WHERE id = 'mock-extra-domain'");
   assert.equal(res13.serverSqlCalls, 0);
   assert.equal(res13.rowCount, 1);
-  assert.equal(res13.rows[0].id, 'wikipedia-hyakka');
-  assert.match(String(res13.rows[0].wiki_href), /wikipedia-hyakka/);
+  assert.equal(res13.rows[0].id, 'mock-extra-domain');
+  assert.match(String(res13.rows[0].wiki_href), /mock-extra-domain/);
+  const hyakkaRes = runQueryOnCatalogDatasets(merged13 as never, "SELECT id, queryability, wiki_href FROM catalog_domains WHERE id = 'wikipedia-hyakka'");
+  assert.equal(hyakkaRes.serverSqlCalls, 0);
+  assert.equal(hyakkaRes.rowCount, 1);
+  assert.equal(hyakkaRes.rows[0].queryability, 'live-snapshot');
 });
 
 test('catalog orbit presets execute with 0 server SQL and project into all 4 ATG modes preserving wiki_href', () => {
