@@ -1074,11 +1074,11 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
     :root { --yv-bg: #040712; --yv-surface: rgba(10, 16, 34, 0.72); --yv-border: rgba(148, 163, 184, 0.16); --yv-ink: #e2e8f0; --yv-muted: #94a3b8; --yv-accent: #38bdf8; }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: radial-gradient(ellipse at 50% 30%, #0b1430 0%, #040712 68%); color: var(--yv-ink); line-height: 1.55; }
-    header, main { max-width: 1080px; margin: 0 auto; padding: 1.25rem; }
+    header, main { max-width: 1080px; margin: 0 auto; padding: 0.7rem 1.25rem; }
     header { background: var(--yv-surface); border-bottom: 1px solid var(--yv-border); backdrop-filter: blur(14px); }
     h1 { margin: 0 0 0.3rem 0; font-size: 1.55rem; }
     p.lead { margin: 0; color: var(--yv-muted); }
-    section { background: var(--yv-surface); border: 1px solid var(--yv-border); border-radius: 10px; padding: 1rem 1.25rem; margin: 1rem 0; backdrop-filter: blur(14px); }
+    section { background: var(--yv-surface); border: 1px solid var(--yv-border); border-radius: 10px; padding: 0.7rem 1.25rem; margin: 0.7rem 0; backdrop-filter: blur(14px); }
     .yv-actions { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.9rem; }
     .yv-btn { display: inline-block; padding: 0.5rem 1rem; border-radius: 999px; text-decoration: none; font-weight: 600; border: 1px solid var(--yv-accent); background: rgba(56, 189, 248, 0.22); color: #e0f2fe; }
     .yv-btn-secondary { background: rgba(15, 23, 42, 0.7); color: #7dd3fc; }
@@ -1148,36 +1148,65 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
 
 /** Dark server-rendered ATG tensor preview SVG (pure function, no DOM). */
 export function renderAtgSvg(graph, layout) {
-  const W = 960; const H = 480; const pad = 56;
+  const W = 960; const H = 480; const pad = Math.round(W * 0.12);
   const pts = layout.sites.map((s) => s.point);
-  const minX = Math.min(0, ...pts.map((p) => p.x)); const maxX = Math.max(1, ...pts.map((p) => p.x));
-  const minY = Math.min(0, ...pts.map((p) => p.y)); const maxY = Math.max(1, ...pts.map((p) => p.y));
+  let minX = -1; let maxX = 1; let minY = -1; let maxY = 1;
+  if (pts.length > 0) {
+    minX = Math.min(...pts.map((p) => p.x)); maxX = Math.max(...pts.map((p) => p.x));
+    minY = Math.min(...pts.map((p) => p.y)); maxY = Math.max(...pts.map((p) => p.y));
+    const spanX = Math.max(1e-9, maxX - minX); const spanY = Math.max(1e-9, maxY - minY);
+    minX -= spanX * 0.12; maxX += spanX * 0.12; minY -= spanY * 0.12; maxY += spanY * 0.12;
+  }
   const sx = (x) => pad + ((x - minX) / Math.max(1e-9, maxX - minX)) * (W - pad * 2);
-  const sy = (y) => H - pad - ((y - minY) / Math.max(1e-9, maxY - minY)) * (H - pad * 2);
+  const sy = (y) => H - pad - ((y - minY) / Math.max(1e-9, maxY - minY)) * (H - pad * 2 - 24);
   const byId = new Map(layout.sites.map((s) => [s.id, s]));
   const hex = (kind, lifecycle) => lifecycle === 'proposed' ? '#fbbf24' : lifecycle === 'accepted' ? '#38bdf8' : kind === 'connector' ? '#38bdf8' : kind === 'object-type' ? '#a78bfa' : kind === 'fact' ? '#34d399' : '#94a3b8';
+  const shortLabel = (s) => {
+    let t = String(s.label ?? s.id);
+    for (const p of ['itonami.math.', 'Msc2020LevelGroup:', 'connector:', 'type:', 'fact:']) if (t.startsWith(p)) t = t.slice(p.length);
+    return t.length > 22 ? t.slice(0, 21) + '\u2026' : t;
+  };
+  const priority = (kind) => (kind === 'connector' ? 0 : kind === 'object-type' || kind === 'subject' ? 1 : 2);
+  const labelOrder = [...layout.sites].sort((a, b) => (priority(a.kind) - priority(b.kind)) || (b.degree - a.degree) || (a.id < b.id ? -1 : 1));
+  const keptBoxes = [];
+  const keptIds = new Set();
+  for (const s of labelOrder) {
+    const cx = sx(s.point.x); const cy = sy(s.point.y); const text = shortLabel(s);
+    const box = { x: cx + 12, y: cy - 20, w: text.length * 6.4, h: 15 };
+    const hit = keptBoxes.some((k) => box.x < k.x + k.w && box.x + box.w > k.x && box.y < k.y + k.h && box.y + box.h > k.y);
+    if (!hit) { keptBoxes.push(box); keptIds.add(s.id); }
+  }
   const parts = [];
   parts.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="ATG tensor preview for ${escapeXml(graph.basisCid)}" data-basis-cid="${escapeXml(graph.basisCid)}" data-atg-mode="${escapeXml(layout.mode)}">`);
   parts.push(`<defs><radialGradient id="atg-home-bg" cx="50%" cy="38%" r="80%"><stop offset="0%" stop-color="#0b1430"/><stop offset="100%" stop-color="#040712"/></radialGradient></defs>`);
   parts.push(`<rect width="${W}" height="${H}" fill="url(#atg-home-bg)" stroke="#1e293b" rx="8"/>`);
+  for (const f of [0.3, 0.55, 0.8]) parts.push(`<circle cx="${W / 2}" cy="${H / 2}" r="${(Math.min(W, H) * f * 0.42).toFixed(1)}" fill="none" stroke="#38bdf8" stroke-opacity="0.14" stroke-dasharray="4 4"/>`);
   for (const f of layout.factors) {
     if (f.hull2d.length < 3) continue;
     const d = f.hull2d.map((p, i) => (i === 0 ? 'M ' : 'L ') + sx(p.x).toFixed(1) + ' ' + sy(p.y).toFixed(1)).join(' ') + ' Z';
-    parts.push(`<path d="${d}" fill="#38bdf8" fill-opacity="0.10" stroke="#38bdf8" stroke-opacity="0.55" data-factor-id="${escapeXml(f.id)}"><title>tensor factor ${escapeXml(f.kind)} mean-width ${f.meanWidth.toFixed(3)} (${escapeXml(f.formula)})</title></path>`);
+    parts.push(`<path d="${d}" fill="#38bdf8" fill-opacity="0.13" stroke="#38bdf8" stroke-opacity="0.6" data-factor-id="${escapeXml(f.id)}"><title>tensor factor ${escapeXml(f.kind)} mean-width ${f.meanWidth.toFixed(3)} (${escapeXml(f.formula)})</title></path>`);
   }
   for (const e of layout.edges) {
     const a = byId.get(e.from); const b = byId.get(e.to);
     if (!a || !b) continue;
     const x1 = sx(a.point.x); const y1 = sy(a.point.y); const x2 = sx(b.point.x); const y2 = sy(b.point.y);
     const mx = (x1 + x2) / 2; const my = (y1 + y2) / 2 - 14;
-    parts.push(`<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="#64748b" stroke-width="1.2" stroke-opacity="0.75" data-edge-id="${escapeXml(e.id)}"><title>${escapeXml(e.label)}</title></path>`);
+    const stroke = e.kind === 'delta' || String(e.kind).includes('join') ? '#fbbf24' : '#7dd3fc';
+    parts.push(`<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${stroke}" stroke-width="1.4" stroke-opacity="0.8" data-edge-id="${escapeXml(e.id)}"><title>${escapeXml(e.label)}</title></path>`);
   }
+  const floorY = Math.max(pad, Math.min(H - pad, sy(0)));
   for (const s of layout.sites) {
     const cx = sx(s.point.x); const cy = sy(s.point.y); const color = hex(s.kind, s.lifecycle);
-    const label = s.label.length > 26 ? s.label.slice(0, 23) + '...' : s.label;
-    parts.push(`<g data-node-id="${escapeXml(s.id)}" data-kind="${escapeXml(s.kind)}" data-layer="${escapeXml(s.layer)}"><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(9 + Math.min(6, s.degree)).toFixed(1)}" fill="${color}" fill-opacity="0.16"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(4 + Math.min(5, s.degree)).toFixed(1)}" fill="${color}" stroke="#e0f2fe" stroke-width="1.2"><title>${escapeXml(s.label)} (${escapeXml(s.kind)}) h=${s.archimedeanHeight.toFixed(3)}</title></circle><text x="${(cx + 12).toFixed(1)}" y="${(cy - 8).toFixed(1)}" font-size="11" fill="#e2e8f0">${escapeXml(label)}</text></g>`);
+    const label = shortLabel(s);
+    const labelSvg = keptIds.has(s.id) ? `<text x="${(cx + 13).toFixed(1)}" y="${(cy - 9).toFixed(1)}" font-size="11" fill="#e2e8f0">${escapeXml(label)}</text>` : '';
+    parts.push(`<g data-node-id="${escapeXml(s.id)}" data-kind="${escapeXml(s.kind)}" data-layer="${escapeXml(s.layer)}"><line x1="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${floorY.toFixed(1)}" stroke="${color}" stroke-opacity="0.35" stroke-dasharray="3 3"/><circle cx="${cx.toFixed(1)}" cy="${floorY.toFixed(1)}" r="2.4" fill="${color}" fill-opacity="0.8"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(11 + Math.min(7, s.degree)).toFixed(1)}" fill="${color}" fill-opacity="0.18"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(5 + Math.min(5, s.degree)).toFixed(1)}" fill="${color}" stroke="#e0f2fe" stroke-width="1.2"><title>${escapeXml(s.label)} (${escapeXml(s.kind)}) h=${s.archimedeanHeight.toFixed(3)}</title></circle>${labelSvg}</g>`);
   }
-  parts.push(`<text x="${pad}" y="24" font-size="13" fill="#e0f2fe" font-weight="600">ATG tensor space · ${escapeXml(layout.mode)} · sites ${layout.stats.siteCount} · total mean-width ${layout.stats.totalMeanWidth.toFixed(2)}</text>`);
+  const legendKinds = ['connector', 'object-type', 'fact'];
+  legendKinds.forEach((kind, i) => {
+    const lx = W - pad - 300 + i * 105;
+    parts.push(`<g transform="translate(${lx},${H - 18})"><circle r="5" fill="${hex(kind)}"/><text x="9" y="4" font-size="10" fill="#cbd5e1">${kind}</text></g>`);
+  });
+  parts.push(`<text x="${pad}" y="24" font-size="13" fill="#e0f2fe" font-weight="600">ATG tensor space \u00b7 ${escapeXml(layout.mode)} \u00b7 sites ${layout.stats.siteCount} \u00b7 total mean-width ${layout.stats.totalMeanWidth.toFixed(2)}</text>`);
   parts.push('</svg>');
   return parts.join('');
 }

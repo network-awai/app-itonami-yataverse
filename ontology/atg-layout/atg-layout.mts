@@ -52,6 +52,9 @@ export type AtgSite = {
   placeLabel: string;
   stratum: string;
   point: AtgPoint;
+  // Canonical (raw) coordinates before view framing. For position maps these
+  // are the verbatim [0,100] axis values; `point` is centered/scaled for display.
+  canonicalPoint?: AtgPoint;
   rid?: string;
   lifecycle?: string;
   meta: Record<string, unknown>;
@@ -102,6 +105,7 @@ export type AtgLayoutResult = {
   basisCid: string | null;
   rid: string | null;
   axisSetRid?: string;
+  framing?: { center: AtgPoint; radius: number; worldRadius: number; canonicalCenter: AtgPoint };
   stats: {
     siteCount: number;
     edgeCount: number;
@@ -615,7 +619,7 @@ export function buildAtgLayout(input: { graph?: AtgGraphInput; positionMap?: Pos
   }
   const heights = rawSites.map((s, i) => Math.log(1 + (degree[i] ?? 0) + numericMetaWeight(s.meta)));
   const hMax = heights.reduce((m, x) => Math.max(m, x), 0);
-  const ZMAX = 24;
+  const ZMAX = 110;
   const heightScaled = heights.map((h) => (hMax > 1e-12 ? (h / hMax) * ZMAX : 0));
 
   // Place proxies: distinct place labels in sorted order get sequential primes.
@@ -627,7 +631,7 @@ export function buildAtgLayout(input: { graph?: AtgGraphInput; positionMap?: Pos
   let relaxation: AtgLayoutResult['relaxation'];
   let productFormulaBalance: AtgLayoutResult['productFormulaBalance'];
 
-  const radiusScale = 100;
+  const radiusScale = 140;
   if (mode === 'adelic-shells') {
     // Concentric ultrametric shells per place; angle from spectral order.
     const spec = spectralEmbedding(ids, spectralEdges);
@@ -635,13 +639,13 @@ export function buildAtgLayout(input: { graph?: AtgGraphInput; positionMap?: Pos
     for (let i = 0; i < rawSites.length; i++) {
       const s = rawSites[i]!;
       const pIdx = placeIndex.get(placeLabelFor(s.kind, s.layer, s.meta)) ?? 0;
-      const shellR = 12 + pIdx * 14;
+      const shellR = 22 + pIdx * 24;
       const ang = Math.atan2(ys[i] ?? 0, xs[i] ?? 0);
       // radial jitter from height keeps sites distinct deterministically
       const r = shellR + (heightScaled[i] ?? 0) * 0.15;
       // Lifecycle stratum offset keeps accepted/proposed twins from collapsing
       // onto the same shell point (position maps share one place label).
-      const stratumOffset = s.lifecycle === 'proposed' ? 6 : s.lifecycle === 'accepted' ? -3 : 0;
+      const stratumOffset = s.lifecycle === 'proposed' ? 14 : s.lifecycle === 'accepted' ? -7 : 0;
       const rr = r + stratumOffset;
       points.set(s.id, { x: round6(Math.cos(ang) * rr), y: round6(Math.sin(ang) * rr), z: round6((heightScaled[i] ?? 0) + stratumOffset) });
     }
@@ -659,13 +663,17 @@ export function buildAtgLayout(input: { graph?: AtgGraphInput; positionMap?: Pos
     };
   } else if (mode === 'layered-tensor' || mode === 'mean-width-relaxed' || mode === 'hilbert-3d') {
     if (isPositionMap && rawSites.every((s) => s.basePoint)) {
-      // Position-map sites keep their canonical (x,y); z encodes lifecycle.
+      // Position-map sites are centered on the [0,100] axis midpoint (50,50)
+      // and scaled to the world radius; canonical values stay in canonicalPoint.
       for (let i = 0; i < rawSites.length; i++) {
         const bp = rawSites[i]!.basePoint!;
-        points.set(rawSites[i]!.id, { x: round6(bp.x), y: round6(bp.y), z: round6(bp.z + (heightScaled[i] ?? 0) * 0.1) });
+        const cx = (bp.x - 50) * 2.4;
+        const cy = (bp.y - 50) * 2.4;
+        const cz = (bp.z + (heightScaled[i] ?? 0) * 0.1) * 2.4;
+        points.set(rawSites[i]!.id, { x: round6(cx), y: round6(cy), z: round6(cz) });
       }
-      method = 'position-map-canonical-xy + lifecycle-height';
-      lossDeclaration = 'position-map (x,y) preserved exactly; z carries lifecycle and a small height proxy';
+      method = 'position-map-centered-xy + lifecycle-height';
+      lossDeclaration = 'position-map canonical [0,100] values preserved in canonicalPoint; display point centered at (0,0) and scaled x2.4; z carries lifecycle and a small height proxy';
     } else {
       const spec = spectralEmbedding(ids, spectralEdges);
       const xs = scaleToRange(spec.xs, radiusScale); const ys = scaleToRange(spec.ys, radiusScale);
@@ -677,16 +685,16 @@ export function buildAtgLayout(input: { graph?: AtgGraphInput; positionMap?: Pos
     if (mode === 'layered-tensor') {
       // Re-stack z by stratum plane.
       const plane = (s: RawSite): number => {
-        if (s.lifecycle === 'proposed') return 30;
+        if (s.lifecycle === 'proposed') return 95;
         if (s.lifecycle === 'accepted') return 0;
-        if (s.kind === 'connector') return 30;
-        if (s.kind === 'object-type') return 15;
+        if (s.kind === 'connector') return 95;
+        if (s.kind === 'object-type') return 48;
         if (s.kind === 'fact') return 0;
-        return 7;
+        return 24;
       };
       for (const s of rawSites) {
         const p = points.get(s.id)!;
-        p.z = round6(plane(s) + (heightScaled[indexOf.get(s.id) ?? 0] ?? 0) * 0.05);
+        p.z = round6(plane(s) + (heightScaled[indexOf.get(s.id) ?? 0] ?? 0) * 0.12);
       }
       method = (method ? method + ' + ' : '') + 'layered-tensor-strata';
       lossDeclaration = lossDeclaration + '; z quantized onto connector/object-type/fact (or accepted/proposed) stratum planes';
@@ -733,6 +741,7 @@ export function buildAtgLayout(input: { graph?: AtgGraphInput; positionMap?: Pos
       placeLabel: placeLabelFor(s.kind, s.layer, s.meta),
       stratum: stratumFor(s.kind, s.lifecycle),
       point: { x: round6(p.x), y: round6(p.y), z: round6(p.z) },
+      ...(s.basePoint ? { canonicalPoint: { x: round6(s.basePoint.x), y: round6(s.basePoint.y), z: round6(s.basePoint.z) } } : {}),
       ...(s.rid ? { rid: s.rid } : {}),
       ...(s.lifecycle ? { lifecycle: s.lifecycle } : {}),
       meta: s.meta,
@@ -747,6 +756,15 @@ export function buildAtgLayout(input: { graph?: AtgGraphInput; positionMap?: Pos
   const avgEdge = edges.length ? round6(edges.reduce((s, e) => s + e.length, 0) / edges.length) : 0;
   const hMin = heights.length ? Math.min(...heights) : 0;
   const hMaxV = heights.length ? Math.max(...heights) : 0;
+  const framing = (() => {
+    if (sites.length === 0) return { center: { x: 0, y: 0, z: 0 }, radius: 1, worldRadius: radiusScale, canonicalCenter: { x: 0, y: 0, z: 0 } };
+    let cx = 0; let cy = 0; let cz = 0;
+    for (const s of sites) { cx += s.point.x; cy += s.point.y; cz += s.point.z; }
+    cx /= sites.length; cy /= sites.length; cz /= sites.length;
+    let r = 0;
+    for (const s of sites) r = Math.max(r, Math.hypot(s.point.x - cx, s.point.y - cy, s.point.z - cz));
+    return { center: { x: round6(cx), y: round6(cy), z: round6(cz) }, radius: round6(Math.max(r, 1)), worldRadius: radiusScale, canonicalCenter: { x: 50, y: 50, z: 0 } };
+  })();
 
   return {
     schema: ATG_LAYOUT_SCHEMA,
@@ -757,6 +775,7 @@ export function buildAtgLayout(input: { graph?: AtgGraphInput; positionMap?: Pos
     lossDeclaration: lossDeclaration || 'deterministic projection; see per-factor loss declarations',
     basisCid,
     rid,
+    framing,
     ...(isPositionMap && input.positionMap ? { axisSetRid: positionMapProjection(input.positionMap, input.axisSetRef ?? input.positionMap.defaultAxisSetRid ?? input.positionMap.defaultAxisSetId).axisSet.rid } : {}),
     stats: {
       siteCount: sites.length, edgeCount: edges.length, factorCount: factors.length,

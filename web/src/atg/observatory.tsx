@@ -6,6 +6,7 @@ import type { ComponentType, ReactElement } from 'react';
 import { ATG_LAYOUT_MODES, type AtgLayoutMode } from '../../../ontology/atg-layout/atg-layout.mts';
 import { AtgSvgFallback } from './svg.js';
 import { atgKindColor, factorColor, type AtgEdge, type AtgFactor, type AtgLayout, type AtgSite } from './types.mjs';
+import { boundingSphere, computeOrbitFitZoom, displayLabel, ATG_WORLD_RADIUS } from './view-fit.mjs';
 
 export const ATG_MODES = ATG_LAYOUT_MODES;
 
@@ -37,6 +38,17 @@ function bezier(a: number[], b: number[], lift: number): number[][] {
 function prefersReducedMotion(): boolean {
   try { return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; }
   catch { return false; }
+}
+
+function ATgFrameR(layout: AtgLayout): number {
+  const pts = layout.sites.map((s) => s.point);
+  const sphere = boundingSphere(pts);
+  return Math.max(sphere.radius * 1.15, ATG_WORLD_RADIUS * 0.7);
+}
+
+function fitTarget(layout: AtgLayout): { center: [number, number, number]; radius: number } {
+  const sphere = boundingSphere(layout.sites.map((s) => s.point));
+  return { center: [sphere.center.x, sphere.center.y, sphere.center.z], radius: sphere.radius };
 }
 
 export function AtgDeckCanvas(props: {
@@ -87,10 +99,11 @@ export function AtgDeckCanvas(props: {
     const LineLayer = L.LineLayer; const PathLayer = L.PathLayer;
     const ScatterplotLayer = L.ScatterplotLayer; const TextLayer = L.TextLayer;
     const SolidPolygonLayer = L.SolidPolygonLayer; const PolygonLayer = L.PolygonLayer;
+    const frameR = Math.max(60, Math.round(ATgFrameR(layout)));
     // 1. Base reference plane: axes + valuation rings.
     if (LineLayer) {
-      const R = 120;
-      const rings = [30, 60, 90, 120].map((r) => {
+      const R = frameR;
+      const rings = [0.28, 0.52, 0.78, 1.0].map((f) => R * f).map((r) => {
         const segs: number[][] = [];
         for (let i = 0; i < 48; i++) {
           const a1 = (2 * Math.PI * i) / 48; const a2 = (2 * Math.PI * (i + 1)) / 48;
@@ -177,16 +190,16 @@ export function AtgDeckCanvas(props: {
       built.push(new ScatterplotLayer({
         id: 'atg-halo', data: visibleSites,
         getPosition: (s: AtgSite) => [s.point.x, s.point.y, s.point.z],
-        getRadius: (s: AtgSite) => 2.2 + Math.min(3, s.degree * 0.4),
-        radiusUnits: 'common',
-        getFillColor: (s: AtgSite) => { const c = atgKindColor(s.kind, s.lifecycle); return [c[0], c[1], c[2], selected && selected.id !== s.id ? 40 : 55]; },
+        getRadius: (s: AtgSite) => 14 + Math.min(10, s.degree * 1.2),
+        radiusUnits: 'pixels',
+        getFillColor: (s: AtgSite) => { const c = atgKindColor(s.kind, s.lifecycle); return [c[0], c[1], c[2], selected && selected.id !== s.id ? 35 : 70]; },
         billboard: true, pickable: false,
       }));
       built.push(new ScatterplotLayer({
         id: 'atg-sites', data: visibleSites,
         getPosition: (s: AtgSite) => [s.point.x, s.point.y, s.point.z],
-        getRadius: (s: AtgSite) => 1.1 + Math.min(1.8, s.degree * 0.25),
-        radiusUnits: 'common',
+        getRadius: (s: AtgSite) => 5 + Math.min(4, s.degree * 0.6),
+        radiusUnits: 'pixels',
         getFillColor: (s: AtgSite) => { const c = atgKindColor(s.kind, s.lifecycle); return selected && selected.id !== s.id ? [c[0], c[1], c[2], 90] : [c[0], c[1], c[2], 245]; },
         getLineColor: (s: AtgSite) => (selected?.id === s.id ? [224, 242, 254, 255] : [4, 7, 18, 200]),
         stroked: true, lineWidthUnits: 'pixels', getLineWidth: (s: AtgSite) => (selected?.id === s.id ? 2.5 : 1),
@@ -197,19 +210,19 @@ export function AtgDeckCanvas(props: {
       built.push(new ScatterplotLayer({
         id: 'atg-floor-anchors', data: visibleSites,
         getPosition: (s: AtgSite) => [s.point.x, s.point.y, 0],
-        getRadius: 0.7, radiusUnits: 'common',
+        getRadius: 3, radiusUnits: 'pixels',
         getFillColor: (s: AtgSite) => { const c = atgKindColor(s.kind, s.lifecycle); return [c[0], c[1], c[2], 160]; },
         billboard: true, pickable: false,
       }));
     }
     // 6. Labels: connectors/object-types always; facts on selection.
     if (props.showLabels && TextLayer) {
-      const labeled = visibleSites.filter((s) => s.kind === 'connector' || s.kind === 'object-type' || selected?.id === s.id);
+      const labeled = visibleSites.filter((s) => s.kind === 'connector' || s.kind === 'object-type' || s.kind === 'subject' || selected?.id === s.id);
       built.push(new TextLayer({
         id: 'atg-labels', data: labeled,
         getPosition: (s: AtgSite) => [s.point.x, s.point.y, s.point.z],
-        getText: (s: AtgSite) => s.label,
-        getSize: 13, sizeUnits: 'pixels',
+        getText: (s: AtgSite) => displayLabel(s.label, s.id),
+        getSize: 12, sizeUnits: 'pixels',
         getColor: [226, 232, 240, 255],
         background: true, getBackgroundColor: [10, 16, 34, 200],
         getPixelOffset: [10, -10],
@@ -225,19 +238,23 @@ export function AtgDeckCanvas(props: {
   const Deck = DeckGLComponent;
   const OrbitView = (viewsModule?.OrbitView ?? viewsModule?.default) as unknown;
   const OrthographicView = viewsModule?.OrthographicView as unknown;
+  const fit = fitTarget(props.layout);
+  const viewW = typeof window !== 'undefined' ? window.innerWidth : 1280;
+  const viewH = typeof window !== 'undefined' ? window.innerHeight : 800;
+  const fitZoom = computeOrbitFitZoom(viewW, viewH, fit.radius, 0.68);
   const deckProps: Record<string, unknown> = {
-    layers, controller: true, width: '100%', height: 560,
+    layers, controller: true, width: '100%', height: '100%',
     getCursor: ({ isHovering }: { isHovering: boolean }) => (isHovering ? 'pointer' : 'grab'),
     parameters: { clearColor: [0.016, 0.027, 0.07, 1] },
   };
   if (props.viewMode === 'orbit' && OrbitView) {
     deckProps.views = new (OrbitView as new (p: Record<string, unknown>) => unknown)({ id: 'atg-orbit' });
-    deckProps.initialViewState = { target: [0, 0, 8], zoom: -1.2, minZoom: -4, maxZoom: 3, rotationX: 38, rotationOrbit: props.autoOrbit ? orbit : -28 };
+    deckProps.initialViewState = { target: fit.center, zoom: fitZoom, minZoom: -6, maxZoom: 6, rotationX: 34, rotationOrbit: props.autoOrbit ? orbit : -28 };
   } else if (OrthographicView) {
     deckProps.views = new (OrthographicView as new (p: Record<string, unknown>) => unknown)({ id: 'atg-plan' });
-    deckProps.initialViewState = { target: [0, 0, 0], zoom: -1.2, minZoom: -4, maxZoom: 3 };
+    deckProps.initialViewState = { target: fit.center, zoom: fitZoom, minZoom: -6, maxZoom: 6 };
   } else {
-    deckProps.initialViewState = { target: [0, 0, 8], zoom: -1.2, minZoom: -4, maxZoom: 3 };
+    deckProps.initialViewState = { target: fit.center, zoom: fitZoom, minZoom: -6, maxZoom: 6, rotationX: 34, rotationOrbit: props.autoOrbit ? orbit : -28 };
   }
   return <Deck {...deckProps} />;
 }
@@ -267,6 +284,7 @@ export function AtgInspector(props: { site: AtgSite | null; factor: AtgFactor | 
           <p><span className="atg-dot" style={{ background: site.kind === 'connector' ? '#38bdf8' : site.kind === 'object-type' ? '#a78bfa' : site.kind === 'fact' ? '#34d399' : site.lifecycle === 'proposed' ? '#fbbf24' : '#94a3b8' }} />{site.kind}{site.lifecycle ? ' · ' + site.lifecycle : ''} · degree {site.degree}</p>
           <dl>
             <dt>coordinates (x, y, z)</dt><dd className="atg-mono">{site.point.x.toFixed(3)}, {site.point.y.toFixed(3)}, {site.point.z.toFixed(3)}</dd>
+            {site.canonicalPoint ? <><dt>canonical [0,100]</dt><dd className="atg-mono">{site.canonicalPoint.x.toFixed(1)}, {site.canonicalPoint.y.toFixed(1)}</dd></> : null}
             <dt>Archimedean height h∞</dt><dd className="atg-mono">{site.archimedeanHeight.toFixed(6)}</dd>
             <dt>placeProxy</dt><dd className="atg-mono">{site.placeProxy} ({site.placeLabel})</dd>
             <dt>stratum</dt><dd>{site.stratum}</dd>
@@ -316,7 +334,7 @@ export function AtgObservatory(props: {
   const [selectedSite, setSelectedSite] = useState<AtgSite | null>(null);
   const [selectedFactor, setSelectedFactor] = useState<AtgFactor | null>(null);
   const [webGlFailed, setWebGlFailed] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(true);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [resetKey, setResetKey] = useState(0);
   const layout = props.layout;
   const useSvg = webGlFailed || (typeof window !== 'undefined' && !isWebGlAvailable());

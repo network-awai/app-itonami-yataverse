@@ -62,6 +62,7 @@ import { FOUNDRY_ONTOLOGIES_PATH, handleFoundryOntology } from './foundry-ontolo
 import { WORKBENCH_CSS, WORKBENCH_HTML, WORKBENCH_JS } from '../../web/generated/workbench-assets.generated.mts';
 import { POSITION_MAP_CATALOG, getPositionMapDetail, positionMapCatalogEntry } from '../../ontology/position-map/position-map.mts';
 import { POSITION_MAP_HTML, POSITION_MAP_JS, POSITION_MAP_CSS, renderPositionMapSvgFallback } from '../../web/generated/position-map-assets.generated.mts';
+import { renderPositionMapSvgFallbackForMap } from '../../web/src/position-map/svg-fallback.mts';
 import { buildAtgLayout, isAtgLayoutMode, ATG_LAYOUT_DECLARATION } from '../../ontology/atg-layout/atg-layout.mts';
 import { VIEWER_HTML, VIEWER_JS, VIEWER_CSS } from '../../web/generated/viewer-assets.generated.mts';
 import {
@@ -929,6 +930,12 @@ async function handleOntologyInner(request, url, storeCtx) {
   // 4b. GET /ontology/position-map viewer (+ app.js / app.css) and /ontology/v1/position-maps API (AWAI-4234)
   if (pathname === POSITION_MAP_PATH || pathname === POSITION_MAP_PATH + '/') {
     if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    if (url.searchParams.get('format') === 'svg') {
+      const fullMap = POSITION_MAP_CATALOG[0];
+      if (!fullMap) return failRes(404, 'position-map-not-found', 'no position map catalogued');
+      const svg = renderPositionMapSvgFallbackForMap(fullMap, url.searchParams.get('axisSetRid') ?? url.searchParams.get('axisSetId') ?? undefined);
+      return new Response(head ? null : svg, { status: 200, headers: { 'content-type': 'image/svg+xml; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': SVG_CSP, 'cache-control': 'public, max-age=300' } });
+    }
     return new Response(head ? null : POSITION_MAP_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': POSITION_MAP_CSP, 'cache-control': 'public, max-age=300' } });
   }
   if (pathname.startsWith(POSITION_MAP_PATH + '/')) {
@@ -943,7 +950,10 @@ async function handleOntologyInner(request, url, storeCtx) {
     if (detail.status === 404) return failRes(404, detail.error, detail.detail);
     const accept = (request.headers.get('accept') ?? '').toLowerCase();
     if (url.searchParams.get('format') === 'svg' || (!url.searchParams.get('format') && accept.includes('image/svg+xml'))) {
-      const svg = renderPositionMapSvgFallback(detail.body);
+      const fullMap = POSITION_MAP_CATALOG.find((m) => m.rid === rid || m.mapId === rid);
+      const svg = fullMap
+        ? renderPositionMapSvgFallbackForMap(fullMap, url.searchParams.get('axisSetRid') ?? url.searchParams.get('axisSetId') ?? undefined)
+        : renderPositionMapSvgFallback(detail.body);
       return new Response(head ? null : svg, { status: 200, headers: { 'content-type': 'image/svg+xml; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': SVG_CSP, 'cache-control': 'public, max-age=300' } });
     }
     if (url.searchParams.get('format') === 'json' || accept.includes('application/json')) {
