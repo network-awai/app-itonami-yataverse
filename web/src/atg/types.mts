@@ -5,7 +5,7 @@ export type AtgPoint = { x: number; y: number; z: number };
 export type AtgSite = {
   id: string; label: string; kind: string; layer: string; degree: number;
   height: number; archimedeanHeight: number; placeProxy: number; placeLabel: string;
-  stratum: string; point: AtgPoint; rid?: string; lifecycle?: string;
+  stratum: string; point: AtgPoint; canonicalPoint?: AtgPoint; rid?: string; lifecycle?: string;
   meta?: Record<string, unknown>;
 };
 export type AtgEdge = { id: string; from: string; to: string; kind: string; label: string; length: number; meta?: Record<string, unknown> };
@@ -17,6 +17,7 @@ export type AtgFactor = {
 export type AtgLayout = {
   schema: string; version: number; declaration: string; mode: string; method: string; lossDeclaration: string;
   basisCid: string | null; rid: string | null; axisSetRid?: string;
+  framing?: { center: AtgPoint; radius: number; worldRadius: number; canonicalCenter: AtgPoint };
   stats: { siteCount: number; edgeCount: number; factorCount: number; totalMeanWidth: number; maxFactorMeanWidth: number; avgEdgeLength: number; heightRange: { min: number; max: number }; basisCid: string | null; schema: string };
   sites: AtgSite[]; edges: AtgEdge[]; factors: AtgFactor[];
   relaxation?: { initialTotalMeanWidth: number; relaxedTotalMeanWidth: number; iterationCount: number; converged: boolean; delta: number };

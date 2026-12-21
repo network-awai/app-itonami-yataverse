@@ -1,6 +1,6 @@
-// AWAI-4615: Yataverse ATG Ontology Observatory on /ontology/viewer.
-// Full-viewport React 19 + deck.gl 9.4.2 surface over the ATG layout engine.
-// Preserves ?cid= and ?maxNodes=, and keeps classic/table/SQL fallbacks.
+// AWAI-4615 polish: Yataverse ATG Ontology Observatory on /ontology/viewer.
+// Full-viewport dark surface; deck.gl canvas owns the whole frame.
+// Preserves ?cid= and ?maxNodes=, classic fallback at ?format=html.
 import { useEffect, useMemo, useState } from 'react';
 import { buildAtgLayout, ATG_LAYOUT_MODES, type AtgLayoutMode } from '../../../ontology/atg-layout/atg-layout.mts';
 import type { AtgGraphInput } from '../../../ontology/atg-layout/atg-layout.mts';
@@ -23,6 +23,7 @@ export function ViewerApp() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [webGlFailed, setWebGlFailed] = useState(false);
+  const [showFallbacks, setShowFallbacks] = useState(false);
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -54,8 +55,8 @@ export function ViewerApp() {
   const submitCid = () => { setLoadedCid(customCid.trim()); };
   const extraControls = (
     <>
-      <form onSubmit={(e) => { e.preventDefault(); submitCid(); }}>
-        <input aria-label="Basis CID" type="text" value={customCid} placeholder="bafyrei..." onChange={(e) => setCustomCid(e.target.value)} />{' '}
+      <form onSubmit={(e) => { e.preventDefault(); submitCid(); }} style={{ display: 'inline-flex', gap: '0.4rem', alignItems: 'center' }}>
+        <input aria-label="Basis CID" type="text" value={customCid} placeholder="bafyrei..." onChange={(e) => setCustomCid(e.target.value)} />
         <button type="submit" className="atg-pill">Load CID</button>
       </form>
       <label>maxNodes <input aria-label="maxNodes" type="number" min={1} max={500} defaultValue={maxNodes} onBlur={(e) => {
@@ -63,38 +64,45 @@ export function ViewerApp() {
         if (Number.isInteger(v) && v >= 1 && v <= 500) window.location.search = new URLSearchParams({ ...(loadedCid ? { cid: loadedCid } : {}), maxNodes: String(v), mode }).toString();
       }} /></label>
       <nav aria-label="Ontology views">
-        <a href="/ontology/workbench">Workbench</a> \u00b7 <a href="/ontology/graph">Graph JSON</a> \u00b7 <a href="/ontology/position-map">Positioning Map</a>
+        <a href="/ontology/workbench">Workbench</a> {'\u00b7'} <a href="/ontology/graph">Graph JSON</a> {'\u00b7'} <a href="/ontology/position-map">Positioning Map</a>
       </nav>
     </>
   );
+  if (useSvg && layout && !error) {
+    return (
+      <main data-testid="ontology-viewer" className="atg-page-main">
+        <h1>Yataverse ATG Ontology Observatory</h1>
+        <div data-testid="viewer-svg-fallback"><AtgSvgFallback layout={layout} /></div>
+        {extraControls}
+        <p><a href="/ontology/viewer?format=html">Classic HTML viewer</a> {'\u00b7'} <a href="/ontology/graph">Graph JSON</a> {'\u00b7'} <a href="/ontology/workbench">Workbench</a></p>
+      </main>
+    );
+  }
   return (
-    <main data-testid="ontology-viewer" className="atg-page-main">
-      <h1>Yataverse ATG Ontology Observatory</h1>
-      <p>Arithmetic tensor geometry layout of the ontology graph. Modes: {ATG_LAYOUT_MODES.join(', ')}.</p>
-      {loading ? <p data-testid="viewer-loading">Loading ontology graph\u2026</p> : null}
-      {error ? <p data-testid="viewer-error" role="alert">Could not load graph: {error}</p> : null}
+    <main data-testid="ontology-viewer" className="atg-fullpage">
+      {loading ? <p data-testid="viewer-loading" className="atg-hud-muted" style={{ position: 'absolute', top: '4.5rem', left: '1rem', zIndex: 9 }}>Loading ontology graph\u2026</p> : null}
+      {error ? <p data-testid="viewer-error" role="alert" style={{ position: 'absolute', top: '4.5rem', left: '1rem', zIndex: 9, color: '#fca5a5' }}>Could not load graph: {error}</p> : null}
       {layout && !error ? (
-        useSvg ? (
-          <>
-            <div data-testid="viewer-svg-fallback"><AtgSvgFallback layout={layout} /></div>
-            {extraControls}
-            <p><a href="/ontology/viewer?format=html">Classic HTML viewer</a> \u00b7 <a href="/ontology/graph">Graph JSON</a> \u00b7 <a href="/ontology/workbench">Workbench</a></p>
-          </>
-        ) : (
-          <AtgObservatory layout={layout} onModeChange={setMode} extraControls={extraControls} viewerHref="/ontology/viewer" />
-        )
+        <AtgObservatory layout={layout} onModeChange={setMode} extraControls={extraControls} viewerHref="/ontology/viewer" />
       ) : null}
-      <section aria-label="Classic fallbacks">
-        <h2>Classic &amp; table fallbacks</h2>
-        <p>The classic Semantic HTML viewer (table, SQL/SPARQL consoles, join coverage) remains available:</p>
-        <ul>
-          <li><a href="/ontology/viewer?format=html">Classic HTML viewer (?format=html)</a></li>
-          <li><a href="/ontology/viewer?format=svg">Server-rendered SVG (?format=svg)</a> \u00b7 <a href="/ontology/position-map">Conceptual Positioning Map (/ontology/position-map)</a></li>
-          <li><a href="/ontology/graph">Canonical graph JSON (/ontology/graph)</a></li>
-          <li><a href="/ontology/workbench">OSDK React Workbench (/ontology/workbench)</a></li>
-          <li><a href="/ontology/v1/tensor-layout">ATG tensor-layout JSON (/ontology/v1/tensor-layout)</a></li>
-        </ul>
-      </section>
+      <div style={{ position: 'absolute', right: '0.6rem', bottom: '4.2rem', zIndex: 7 }}>
+        <button type="button" className="atg-pill atg-glass" aria-expanded={showFallbacks} onClick={() => setShowFallbacks((v) => !v)}>Classic fallbacks</button>
+      </div>
+      {showFallbacks ? (
+        <section aria-label="Classic fallbacks" className="atg-drawer-panel atg-glass" style={{ right: '0.6rem', left: 'auto' }}>
+          <h2>Classic &amp; table fallbacks</h2>
+          <p>The classic Semantic HTML viewer (table, SQL/SPARQL consoles, join coverage) remains available:</p>
+          <ul>
+            <li><a href="/ontology/viewer?format=html">Classic HTML viewer (?format=html)</a></li>
+            <li><a href="/ontology/viewer?format=svg">Server-rendered SVG (?format=svg)</a> {'\u00b7'} <a href="/ontology/position-map">Conceptual Positioning Map (/ontology/position-map)</a></li>
+            <li><a href="/ontology/graph">Canonical graph JSON (/ontology/graph)</a></li>
+            <li><a href="/ontology/workbench">OSDK React Workbench (/ontology/workbench)</a></li>
+            <li><a href="/ontology/v1/tensor-layout">ATG tensor-layout JSON (/ontology/v1/tensor-layout)</a></li>
+          </ul>
+          <p className="atg-hud-muted">Modes: {ATG_LAYOUT_MODES.join(', ')}</p>
+        </section>
+      ) : null}
     </main>
   );
 }
+

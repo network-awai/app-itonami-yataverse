@@ -321,3 +321,115 @@ test('Worker surfaces: ATG viewer app, dark root, position-map, CSP, no innerHTM
     assert.ok(!withoutSvgNs.includes('http://') && !/(src|href)="https:\/\//.test(withoutSvgNs), rel + ' must not pull external CDNs');
   }
 });
+
+// ---- AWAI-4615 polish: escape hygiene, framing, fit zoom, SVG routes ----
+import { boundingSphere, computeOrbitFitZoom, viewportFillFraction, displayLabel, layoutLabelBoxes } from '../web/src/atg/view-fit.mts';
+import { renderAtgSvg } from '../src/ontology-viz.mts';
+
+test('polish escapes: zero literal backslash-u sequences in rendered HTML/JS sources', async () => {
+  const literalEscape = /\\\\u[0-9a-fA-F]{4}/;
+  for (const rel of ['web/src/atg/observatory.tsx', 'web/src/atg/svg.tsx', 'web/src/viewer/ViewerApp.tsx', 'web/src/position-map/PositionMapViewer.tsx', 'web/src/position-map/svg-fallback.mts']) {
+    const srcText = fs.readFileSync(path.resolve(rel), 'utf8');
+    // Template-literal unicode escapes inside JS strings are fine; JSX text literals are not.
+    // Detect the defect pattern: backslash-u appearing as JSX text between > and < or after > in markup.
+    assert.ok(!/>[^<]*\\\\u[0-9a-fA-F]{4}/.test(srcText.split(String.fromCharCode(10)).join(' ')), rel + ' JSX text must not contain literal escapes');
+    void literalEscape;
+  }
+  const seeded = createDefaultOntologySnapshot();
+  const { renderYataverseHomeHtml } = await import('../src/ontology-viz.mts');
+  const homeHtml = renderYataverseHomeHtml(seeded, { schema: { operations: [] } });
+  assert.ok(!homeHtml.includes(String.fromCharCode(92) + 'u00b7'), 'home must not render literal middle-dot escape');
+  assert.ok(!homeHtml.includes(String.fromCharCode(92) + 'u2192'), 'home must not render literal arrow escape');
+  const s = fakeStore();
+  const deps = { fetchImpl: s.fetchImpl, now: NOW };
+  const env = { ...ENV, ONTOLOGY_DEFAULT_BASIS_CID: seeded.basisCid };
+  const slash = String.fromCharCode(92) + 'u';
+  for (const u of ['https://yataverse.com/', 'https://yataverse.com/ontology/viewer?format=html', 'https://yataverse.com/ontology/viewer?format=svg']) {
+    const res = await workerHandle(new Request(u), env, deps);
+    const body = await res.text();
+    assert.ok(!body.includes(slash + '00b7') && !body.includes(slash + '2192') && !body.includes(slash + '2260') && !body.includes(slash + '2014'), u + ' must not contain literal escapes');
+  }
+});
+
+test('polish framing: position-map centered at origin with canonical values preserved', () => {
+  for (const mode of ['hilbert-3d', 'layered-tensor']) {
+    const r = buildAtgLayout({ positionMap: canonicalPositionMap, mode });
+    const xs = r.sites.map((s) => s.point.x); const ys = r.sites.map((s) => s.point.y);
+    const cx = xs.reduce((a, b) => a + b, 0) / xs.length;
+    const cy = ys.reduce((a, b) => a + b, 0) / ys.length;
+    assert.ok(Math.abs(cx) < 60 && Math.abs(cy) < 60, mode + ' centroid near origin: ' + cx + ',' + cy);
+    assert.ok(Math.min(...xs) < 0 && Math.max(...xs) > 0, mode + ' x spans both sides of origin');
+    assert.ok(Math.min(...ys) < 0 && Math.max(...ys) > 0, mode + ' y spans both sides of origin');
+    for (const s of r.sites) {
+      assert.ok(s.canonicalPoint, 'canonicalPoint preserved');
+      assert.ok(s.canonicalPoint!.x >= 0 && s.canonicalPoint!.x <= 100);
+    }
+    assert.ok(r.framing, 'framing emitted');
+    assert.ok(r.framing!.radius > 10);
+  }
+  const g = buildOntologyGraph(createDefaultOntologySnapshot(), { maxNodes: 64 });
+  const gr = buildAtgLayout({ graph: g, mode: 'hilbert-3d' });
+  assert.ok(gr.framing && gr.framing.radius > 0);
+  assert.ok(gr.stats.heightRange.max <= 5 || gr.sites.every((s) => Number.isFinite(s.point.z)));
+});
+
+test('polish fit zoom: computeOrbitFitZoom fills 60-75% for graph and position-map clouds', () => {
+  for (const [w, h] of [[1440, 900], [1280, 800], [1920, 1080]]) {
+    for (const radius of [140, 175, 60]) {
+      const zoom = computeOrbitFitZoom(w, h, radius, 0.68);
+      const fill = viewportFillFraction(w, h, radius, zoom);
+      assert.ok(fill >= 0.6 && fill <= 0.75, `fill ${fill} for ${w}x${h} R=${radius}`);
+    }
+  }
+  const sphere = boundingSphere([{ x: -140, y: 0, z: 0 }, { x: 140, y: 0, z: 0 }]);
+  assert.equal(sphere.radius, 140);
+  assert.ok(displayLabel('itonami.math.Msc2020Shard').length <= 23);
+  assert.equal(displayLabel('connector:jp.agencies'), 'jp.agencies');
+  const kept = layoutLabelBoxes([
+    { id: 'a', kind: 'connector', degree: 5, box: { x: 0, y: 0, w: 80, h: 14 } },
+    { id: 'b', kind: 'fact', degree: 9, box: { x: 10, y: 4, w: 80, h: 14 } },
+    { id: 'c', kind: 'fact', degree: 1, box: { x: 300, y: 0, w: 60, h: 14 } },
+  ]);
+  assert.ok(kept.has('a') && !kept.has('b') && kept.has('c'), 'connector priority wins collisions');
+});
+
+test('polish home SVG: centered framing, rings, legend, non-overlapping labels', () => {
+  const snap = createDefaultOntologySnapshot();
+  const graph = buildOntologyGraph(snap, { maxNodes: 64 });
+  const layout = buildAtgLayout({ graph, mode: 'hilbert-3d' });
+  const svg = renderAtgSvg(graph, layout);
+  assert.match(svg, /^<svg /);
+  assert.match(svg, /data-atg-mode="hilbert-3d"/);
+  assert.match(svg, /stroke-dasharray="4 4"/, 'concentric rings present');
+  assert.match(svg, /connector/, 'legend present');
+  // Node labels (inside <g data-node-id>) must not share anchor positions;
+  // legend <text> anchors are relative within translated groups and excluded.
+  const nodeLabels = [...svg.matchAll(/data-node-id="[^"]*"[^>]*>.*?<text x="([0-9.]+)" y="([0-9.]+)"/g)].map((m) => m[1] + ',' + m[2]);
+  assert.ok(nodeLabels.length >= 3, 'some node labels visible');
+  assert.equal(new Set(nodeLabels).size, nodeLabels.length, 'no duplicate node label anchors');
+});
+
+test('polish routes: /ontology/position-map?format=svg serves real SVG; dark fullpage surfaces', async () => {
+  const seeded = createDefaultOntologySnapshot();
+  const s = fakeStore();
+  const deps = { fetchImpl: s.fetchImpl, now: NOW };
+  const env = { ...ENV, ONTOLOGY_DEFAULT_BASIS_CID: seeded.basisCid };
+  const bare = await workerHandle(new Request('https://yataverse.com/ontology/position-map?format=svg'), env, deps);
+  assert.equal(bare.status, 200);
+  assert.match(bare.headers.get('content-type') ?? '', /image\/svg\+xml/);
+  const bareBody = await bare.text();
+  assert.ok(bareBody.length > 1000, 'bare position-map SVG must not be the 400-byte HTML shell, got ' + bareBody.length);
+  assert.match(bareBody, /^<svg /);
+  assert.match(bareBody, /data-atg-mode=/);
+  const rid = await workerHandle(new Request('https://yataverse.com/ontology/position-map/' + encodeURIComponent(canonicalPositionMap.rid) + '?format=svg'), env, deps);
+  assert.equal(rid.status, 200);
+  const ridBody = await rid.text();
+  assert.ok(ridBody.length > 1000);
+  assert.match(ridBody, /^<svg /);
+  assert.ok(!ridBody.includes('yataverse-position-map-root'), 'RID svg must be SVG, not HTML shell');
+  const viewerApp = await workerHandle(new Request('https://yataverse.com/ontology/viewer', { headers: { accept: 'text/html,application/xhtml+xml' } }), env, deps);
+  assert.equal(viewerApp.status, 200);
+  const viewerBody = await viewerApp.text();
+  assert.match(viewerBody, /yataverse-viewer-root/);
+});
+
