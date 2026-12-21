@@ -39,9 +39,33 @@ import {
   ARBITRAGE_SCORECARD_CRITERIA,
   ARBITRAGE_SCORECARD_OPTION_BASELINES,
   ARBITRAGE_SCORECARD_SCHEMA,
+  ARBITRAGE_STRATEGY_CATALOG,
+  ARBITRAGE_STRATEGY_CLASSES,
+  ARBITRAGE_STRATEGY_DATA_AVAILABILITIES,
+  ARBITRAGE_STRATEGY_DATA_KINDS,
+  ARBITRAGE_STRATEGY_GUARDRAILS,
+  ARBITRAGE_STRATEGY_IDS,
+  ARBITRAGE_STRATEGY_SCHEMA,
+  ARBITRAGE_PAPER_CRITERIA,
+  ARBITRAGE_PAPER_EXCLUDED_PHASE_B_CRITERIA,
+  ARBITRAGE_PAPER_OBSERVE_ONLY_TOTAL,
+  ARBITRAGE_PAPER_REJECT_TOTAL,
+  ARBITRAGE_PAPER_VIABILITY_SCHEMA,
 } from '../ontology/arbitrage-trade/policy.mts';
 
 export {
+  ARBITRAGE_PAPER_CRITERIA,
+  ARBITRAGE_PAPER_EXCLUDED_PHASE_B_CRITERIA,
+  ARBITRAGE_PAPER_OBSERVE_ONLY_TOTAL,
+  ARBITRAGE_PAPER_REJECT_TOTAL,
+  ARBITRAGE_PAPER_VIABILITY_SCHEMA,
+  ARBITRAGE_STRATEGY_CATALOG,
+  ARBITRAGE_STRATEGY_CLASSES,
+  ARBITRAGE_STRATEGY_DATA_AVAILABILITIES,
+  ARBITRAGE_STRATEGY_DATA_KINDS,
+  ARBITRAGE_STRATEGY_GUARDRAILS,
+  ARBITRAGE_STRATEGY_IDS,
+  ARBITRAGE_STRATEGY_SCHEMA,
   ARBITRAGE_ALLOCATION_PURPOSES,
   ARBITRAGE_COMPLIANCE_FRAMEWORKS,
   ARBITRAGE_EXECUTION,
@@ -90,7 +114,8 @@ export type ArbitrageObjectName =
   | 'PaperSpreadForecast'
   | 'RecommendationScorecard'
   | 'RecommendationGateEvidence'
-  | 'TradeRecommendation';
+  | 'TradeRecommendation'
+  | 'ArbitrageStrategy';
 
 export const ARBITRAGE_TRADE_ACTION_NAMES = Object.freeze([
   'register-arbitrage-opportunity',
@@ -110,6 +135,7 @@ export const ARBITRAGE_TRADE_ACTION_NAMES = Object.freeze([
   'record-recommendation-scorecard',
   'record-recommendation-gate-evidence',
   'record-trade-recommendation',
+  'record-arbitrage-strategy',
 ] as const);
 
 function compiledArbitrageModel(): OntologyModel {
@@ -432,6 +458,84 @@ FROM complete
 WHERE execution = 'none' AND executionEnabled = false
 ORDER BY totalScore DESC NULLS LAST, tradeDesignId ASC`;
 
+// AWAI-4610 paper viability. The paper hypothesis score uses ONLY
+// verified-goal-throughput (weight 4), canonical-source-alignment (3),
+// operational-simplicity (1) and cost-performance (3) from
+// design-default@2026-12-18.2. The Phase B live-execution criteria
+// reversibility (3) and impact-containment (2) are excluded here and
+// reported separately as phaseBGateStatus, so a missing Phase B gate never
+// zeroes, caps or nulls a paper hypothesis score. Missing paper evidence
+// returns null components and a null total; it is never zero-filled.
+// Observe-only paper baseline is 70 and reject paper baseline is 40.
+const PAPER_VIABILITY_CTE_SQL = `WITH gate_status AS (
+  SELECT CASE
+    WHEN EXISTS (SELECT 1 FROM ActivationRequest r WHERE r.requiresOwner IS NULL) THEN 'unknown'
+    WHEN EXISTS (SELECT 1 FROM ActivationRequest r
+      WHERE r.requiresOwner = true AND r.execution = 'none' AND r.executionEnabled = false
+        AND r.adrApprovalRef IS NOT NULL AND LENGTH(TRIM(r.adrApprovalRef)) > 0 AND r.adrApprovalDigest IS NOT NULL AND LENGTH(TRIM(r.adrApprovalDigest)) > 0
+        AND r.s3GateReceiptRef IS NOT NULL AND LENGTH(TRIM(r.s3GateReceiptRef)) > 0 AND r.s3GateReceiptDigest IS NOT NULL AND LENGTH(TRIM(r.s3GateReceiptDigest)) > 0
+        AND r.legalReviewRef IS NOT NULL AND LENGTH(TRIM(r.legalReviewRef)) > 0 AND r.legalReviewDigest IS NOT NULL AND LENGTH(TRIM(r.legalReviewDigest)) > 0
+        AND EXISTS (SELECT 1 FROM GateEvaluation g WHERE g.activationRequestId = r.activationRequestId AND g.gate = 'S3' AND g.status = 'satisfied' AND g.evidenceDigest = r.s3GateReceiptDigest)
+        AND EXISTS (SELECT 1 FROM CapPolicy c WHERE c.capPolicyId = r.capPolicyId AND c.status = 'active' AND c.perTradeLimit > 0 AND c.dailyLimit > 0 AND c.totalExposureLimit > 0)
+        AND EXISTS (SELECT 1 FROM AllowlistEntry v WHERE v.kind = 'venue' AND v.venueId = r.venueId AND v.status = 'active')
+        AND EXISTS (SELECT 1 FROM AllowlistEntry a WHERE a.kind = 'asset' AND a.asset = r.asset AND a.status = 'active')
+        AND EXISTS (SELECT 1 FROM KillSwitch k WHERE k.killSwitchId = r.killSwitchId AND k.state = 'released')
+    ) THEN 'ready-for-owner'
+    ELSE 'not-ready' END AS phaseBGateStatus
+), paper_scored AS (
+  SELECT s.*,
+    CASE WHEN s.paperCostScore IS NULL OR s.paperCostScore < 0 OR s.paperCostScore > 10
+      OR s.paperCostEvidenceRef IS NULL OR LENGTH(TRIM(s.paperCostEvidenceRef)) = 0 THEN NULL
+      ELSE s.paperCostScore END AS paperCostScoreValid,
+    CASE WHEN s.evidenceRef IS NULL OR LENGTH(TRIM(s.evidenceRef)) = 0 THEN NULL ELSE 10.0 END AS paperCanonicalScore,
+    CASE WHEN s.dataAvailability = 'observed' AND s.observedEpisodeCount IS NOT NULL AND s.clearHurdleCount IS NOT NULL AND s.observedEpisodeCount > 0 THEN
+      CASE WHEN s.clearHurdleCount <= 0 THEN 0.0
+        ELSE LEAST(10.0, (CAST(s.clearHurdleCount AS DOUBLE) / CAST(s.observedEpisodeCount AS DOUBLE)) * 100.0) END
+      ELSE NULL END AS paperVerifiedGoalScore,
+    CASE WHEN s.dataAvailability = 'observed' AND s.feeAssumptionBps IS NOT NULL AND s.slippageAssumptionBps IS NOT NULL
+      AND s.feeAssumptionBps >= 0 AND s.slippageAssumptionBps >= 0 THEN 10.0 ELSE NULL END AS paperOperationalScore,
+    CASE WHEN s.dataAvailability IN ('observed', 'partial', 'unobserved') THEN s.dataAvailability ELSE 'unknown' END AS paperDataState
+  FROM ArbitrageStrategy s
+), paper_complete AS (
+  SELECT *, CASE WHEN paperCostScoreValid IS NULL OR paperCanonicalScore IS NULL
+      OR paperVerifiedGoalScore IS NULL OR paperOperationalScore IS NULL THEN NULL
+    ELSE 4.0 * paperVerifiedGoalScore + 3.0 * paperCanonicalScore
+      + 1.0 * paperOperationalScore + 3.0 * paperCostScoreValid END AS paperHypothesisScore
+  FROM paper_scored
+  WHERE execution = 'none' AND executionEnabled = false AND requiresOwner = true
+)`;
+
+const PAPER_EVALUATE_SELECT = `SELECT s.strategyId, s.title, s.strategyClass, s.requiredDataKinds, s.dataAvailability,
+  s.knownFrictionModel, s.missingEvidenceFields, s.evidenceRef,
+  s.observedEpisodeCount, s.clearHurdleCount, s.hurdleBps, s.feeAssumptionBps, s.slippageAssumptionBps,
+  s.paperCostScoreValid AS paperCostScore, s.paperCostEvidenceRef,
+  s.paperVerifiedGoalScore, s.paperCanonicalScore, s.paperOperationalScore,
+  s.paperHypothesisScore,
+  CASE WHEN s.paperHypothesisScore IS NULL THEN NULL
+    WHEN s.paperHypothesisScore = 70 THEN 'tie'
+    WHEN s.paperHypothesisScore > 70 THEN 'paper-viable-hypothesis'
+    ELSE 'observe-only' END AS paperViability,
+  s.paperDataState,
+  'design-default@2026-12-18.2' AS criteriaVersion, 'design-default@2026-12-18.2' AS weightsVersion,
+  '${ARBITRAGE_DESIGN_WEIGHTS_DIGEST}' AS weightsDigest,
+  'reversibility,impact-containment' AS excludedPhaseBCriteria,
+  (SELECT phaseBGateStatus FROM gate_status) AS phaseBGateStatus,
+  'awai-arb.paper-strategy-viability.v1' AS schemaVersion,
+  'none' AS execution, false AS executionEnabled, true AS requiresOwner,
+  true AS proposalOnly, false AS executionPermission, false AS grantsAuthority
+FROM paper_complete s`;
+
+const PAPER_EVALUATE_SQL = PAPER_VIABILITY_CTE_SQL + PAPER_EVALUATE_SELECT + ' ORDER BY s.strategyId ASC';
+const PAPER_COMPARE_SQL = PAPER_VIABILITY_CTE_SQL + PAPER_EVALUATE_SELECT + ' ORDER BY CASE WHEN s.paperHypothesisScore IS NULL THEN 1 ELSE 0 END ASC, s.paperHypothesisScore DESC NULLS LAST, s.strategyId ASC';
+
+const LIST_STRATEGIES_SQL = `SELECT s.strategyId, s.title, s.strategyClass, s.requiredDataKinds, s.dataAvailability,
+  s.knownFrictionModel, s.missingEvidenceFields, s.evidenceRef,
+  s.observedEpisodeCount, s.clearHurdleCount, s.hurdleBps, s.feeAssumptionBps, s.slippageAssumptionBps,
+  s.paperCostScore, s.paperCostEvidenceRef, s.schemaVersion, s.execution, s.executionEnabled, s.requiresOwner
+FROM ArbitrageStrategy s
+ORDER BY s.strategyId ASC`;
+
+
 export function arbitrageReadOnlyFunctions() {
   return Object.freeze({
     findArbitrageSignalCandidates: {
@@ -531,6 +635,24 @@ export function arbitrageReadOnlyFunctions() {
       sql: TRADE_RECOMMENDATION_SQL,
       parameters: {}, output: { type: 'array', subType: { type: 'struct', fields: [] } }, typeReferences: {},
     },
+    listArbitrageStrategies: {
+      apiName: 'listArbitrageStrategies', version: '1.0.0',
+      description: 'List registered multi-strategy arbitrage catalog rows with data availability, missing evidence and static no-execution guardrails. Catalog registration never authorizes trading.',
+      sql: LIST_STRATEGIES_SQL,
+      parameters: {}, output: { type: 'array', subType: { type: 'struct', fields: [] } }, typeReferences: {},
+    },
+    evaluatePaperStrategyViability: {
+      apiName: 'evaluatePaperStrategyViability', version: '1.0.0',
+      description: 'Evaluate paper-stage strategy viability separately from Phase B live activation gates. The paper hypothesis score is proposal-only, returns null when required evidence is missing, and never grants execution permission. Phase B status is a read-only reference.',
+      sql: PAPER_EVALUATE_SQL,
+      parameters: {}, output: { type: 'array', subType: { type: 'struct', fields: [] } }, typeReferences: {},
+    },
+    compareArbitrageStrategies: {
+      apiName: 'compareArbitrageStrategies', version: '1.0.0',
+      description: 'Rank catalog strategies deterministically by the paper hypothesis score under canonical design-default weights. Callers cannot override weights; null scores sort last and never grant authority.',
+      sql: PAPER_COMPARE_SQL,
+      parameters: {}, output: { type: 'array', subType: { type: 'struct', fields: [] } }, typeReferences: {},
+    },
   });
 }
 
@@ -545,6 +667,43 @@ JOIN ArbitrageSignal s ON s.signalId = o.signalId
 JOIN TradeDesign d ON d.signalId = s.signalId
 WHERE o.fresh = true AND o.comparable = true AND o.spreadBps >= 10.0
 ORDER BY o.observationId`;
+
+/** AWAI-4610 static guards for the strategy catalog and paper viability. */
+export function assertStrategyGuardrails(model: OntologyModel = arbitrageTradeModel()) {
+  if (ARBITRAGE_STRATEGY_GUARDRAILS.executionEnabled !== false || ARBITRAGE_STRATEGY_GUARDRAILS.execution !== 'none') {
+    throw new Error('arbitrage-trade: strategy execution must remain disabled');
+  }
+  if (ARBITRAGE_STRATEGY_GUARDRAILS.requiresOwner !== true || ARBITRAGE_STRATEGY_GUARDRAILS.proposalOnly !== true || ARBITRAGE_STRATEGY_GUARDRAILS.executionPermission !== false) {
+    throw new Error('arbitrage-trade: strategy owner/proposal guards drifted');
+  }
+  if (ARBITRAGE_STRATEGY_GUARDRAILS.paperScoreExcludesPhaseBGates !== true || ARBITRAGE_STRATEGY_GUARDRAILS.missingEvidenceStaysNull !== true) {
+    throw new Error('arbitrage-trade: paper viability must exclude Phase B gates and keep missing evidence null');
+  }
+  if (ARBITRAGE_STRATEGY_CATALOG.length !== 8) throw new Error('arbitrage-trade: strategy catalog must hold 8 strategies');
+  if (ARBITRAGE_STRATEGY_CATALOG.map((entry) => entry.strategyId).join(',') !== ARBITRAGE_STRATEGY_IDS.join(',')) {
+    throw new Error('arbitrage-trade: strategy catalog ids drifted');
+  }
+  const type = model.objectTypes.ArbitrageStrategy;
+  if (!type) throw new Error('arbitrage-trade: ArbitrageStrategy object type is missing');
+  for (const field of ['strategyId', 'strategyClass', 'requiredDataKinds', 'dataAvailability', 'knownFrictionModel', 'missingEvidenceFields', 'execution', 'executionEnabled', 'requiresOwner']) {
+    if (!type.properties[field]) throw new Error('arbitrage-trade: ArbitrageStrategy.' + field + ' is missing');
+  }
+  const action = model.actionTypes['record-arbitrage-strategy'];
+  if (!action) throw new Error('arbitrage-trade: record-arbitrage-strategy action is missing');
+  for (const guard of ['execution', 'executionEnabled', 'requiresOwner', 'paperHypothesisScore', 'executionPermission', 'weights', 'criteriaWeights']) {
+    if (action.parameters[guard]) throw new Error('arbitrage-trade: record-arbitrage-strategy exposes ' + guard + ' as an override parameter');
+  }
+  const rules = action.rules[0].propertyValues;
+  if (rules.execution?.value !== 'none' || rules.executionEnabled?.value !== false || rules.requiresOwner?.value !== true) {
+    throw new Error('arbitrage-trade: record-arbitrage-strategy must keep static no-execution guards');
+  }
+  if (action.parameters.strategyClass?.allowedValues?.join(',') !== ARBITRAGE_STRATEGY_CLASSES.join(',')) {
+    throw new Error('arbitrage-trade: strategyClass closed values drifted');
+  }
+  if (action.parameters.dataAvailability?.allowedValues?.join(',') !== ARBITRAGE_STRATEGY_DATA_AVAILABILITIES.join(',')) {
+    throw new Error('arbitrage-trade: dataAvailability closed values drifted');
+  }
+}
 
 export function assertArbitrageGuardrails() {
   const model = arbitrageTradeModel();
@@ -572,6 +731,7 @@ export function assertArbitrageGuardrails() {
   }
   assertPhaseBGuardrails(model);
   assertRecommendationGuardrails(model);
+  assertStrategyGuardrails(model);
 }
 
 /** ADR 0057 Phase B static guards: execution stays disabled and owner gates stay non-overridable. */

@@ -1,0 +1,213 @@
+{
+  "schema": "awai.arbitrage.strategy-catalog.v1",
+  "ticket": "AWAI-4610",
+  "scope": "codex:AWAI-4610",
+  "parent": "AWAI-4556",
+  "criteriaVersion": "design-default@2026-12-18.2",
+  "weightsDigest": "01c099e10191e4a805e9d2dddcbddea6e4a1c3ea5606c1d41c00b82f3a0bd859",
+  "paperCriteria": [
+    "verified-goal-throughput",
+    "canonical-source-alignment",
+    "operational-simplicity",
+    "cost-performance"
+  ],
+  "excludedPhaseBCriteria": [
+    "reversibility",
+    "impact-containment"
+  ],
+  "paperObserveOnlyTotal": 70,
+  "paperRejectTotal": 40,
+  "baselineSource": {
+    "path": "docs/evidence/20261221-awai-4604-us-taker-paper-estimate.json",
+    "episodes": 1972,
+    "clearHurdle": 3,
+    "clearHurdleRatio": 0.0015212981744421906,
+    "hurdleBps": 140,
+    "feeAssumptionBps": 130,
+    "slippageAssumptionBps": 10,
+    "maxBps": 413.9643948655791,
+    "medianBps": 14.348660311394665,
+    "p95Bps": 35.0654463000439,
+    "byInstrument": {
+      "ETH-USD": {
+        "episodes": 1056,
+        "clear140": 2,
+        "maxBps": 267.11263871015603,
+        "medianBps": 14.210283455239278,
+        "p95Bps": 34.40332119694431,
+        "medianNetBpsAfter140": -125.78971654476072,
+        "p95NetBpsAfter140": -105.59667880305568
+      },
+      "BTC-USD": {
+        "episodes": 916,
+        "clear140": 1,
+        "maxBps": 413.9643948655791,
+        "medianBps": 14.506509888358783,
+        "p95Bps": 35.79882827502227,
+        "medianNetBpsAfter140": -125.49349011164122,
+        "p95NetBpsAfter140": -104.20117172497774
+      }
+    },
+    "note": "Immutable historical evidence. Copied by reference only; the AWAI-4604 file is not modified."
+  },
+  "strategies": [
+    {
+      "strategyId": "cex-spot-taker",
+      "strategyClass": "cex-spot",
+      "requiredDataKinds": "ticker,latency,transfer",
+      "dataAvailability": "observed",
+      "knownFrictionModel": "feeAssumptionBps=130;slippageAssumptionBps=10;combinedBps=140;excludes transfer, rebalance and network fees",
+      "missingEvidenceFields": "transfer-receipt,rebalance-receipt,network-fee-receipt,governed-costPerformanceScore,quantity-limitPrice-notional",
+      "observedEpisodeCount": 1972,
+      "clearHurdleCount": 3,
+      "hurdleBps": 140,
+      "feeAssumptionBps": 130,
+      "slippageAssumptionBps": 10,
+      "paperHypothesisScore": null,
+      "paperViability": null,
+      "paperDataState": "observed"
+    },
+    {
+      "strategyId": "cex-spot-maker-inventory",
+      "strategyClass": "cex-spot",
+      "requiredDataKinds": "ticker,depth,inventory,transfer,latency",
+      "dataAvailability": "unobserved",
+      "knownFrictionModel": "maker-only/maker-taker schedule unknown; pre-funded dual-venue inventory assumed; transfer excluded until receipted",
+      "missingEvidenceFields": "dual-venue-ticker-depth-series,maker-fee-schedule,inventory-balances,rebalance-transfer-receipts,maker-fill-evidence",
+      "observedEpisodeCount": null,
+      "clearHurdleCount": null,
+      "hurdleBps": null,
+      "feeAssumptionBps": null,
+      "slippageAssumptionBps": null,
+      "paperHypothesisScore": null,
+      "paperViability": null,
+      "paperDataState": "unobserved"
+    },
+    {
+      "strategyId": "cex-dex-spot",
+      "strategyClass": "cex-dex-spot",
+      "requiredDataKinds": "ticker,depth,gas,transfer,latency",
+      "dataAvailability": "unobserved",
+      "knownFrictionModel": "DEX swap fee, pool slippage and gas unknown; no receipt",
+      "missingEvidenceFields": "dex-pool-ticker-depth-series,gas-receipts,swap-fee-slippage-model,bridge-transfer-receipts",
+      "observedEpisodeCount": null,
+      "clearHurdleCount": null,
+      "hurdleBps": null,
+      "feeAssumptionBps": null,
+      "slippageAssumptionBps": null,
+      "paperHypothesisScore": null,
+      "paperViability": null,
+      "paperDataState": "unobserved"
+    },
+    {
+      "strategyId": "triangular-spot",
+      "strategyClass": "triangular-spot",
+      "requiredDataKinds": "ticker,depth,latency,transfer",
+      "dataAvailability": "unobserved",
+      "knownFrictionModel": "sum of three leg fees unknown; no receipt",
+      "missingEvidenceFields": "three-leg-ticker-depth-series,per-leg-fee-schedule,leg-feasibility-receipts",
+      "observedEpisodeCount": null,
+      "clearHurdleCount": null,
+      "hurdleBps": null,
+      "feeAssumptionBps": null,
+      "slippageAssumptionBps": null,
+      "paperHypothesisScore": null,
+      "paperViability": null,
+      "paperDataState": "unobserved"
+    },
+    {
+      "strategyId": "fx-regional-spread",
+      "strategyClass": "fx-regional-spread",
+      "requiredDataKinds": "ticker,transfer,latency",
+      "dataAvailability": "unobserved",
+      "knownFrictionModel": "regional fiat and stablecoin transfer and conversion fees unknown; no receipt",
+      "missingEvidenceFields": "regional-fiat-quotes,jpy-stablecoin-spread-series,transfer-fees,onboarding-compliance-costs",
+      "observedEpisodeCount": null,
+      "clearHurdleCount": null,
+      "hurdleBps": null,
+      "feeAssumptionBps": null,
+      "slippageAssumptionBps": null,
+      "paperHypothesisScore": null,
+      "paperViability": null,
+      "paperDataState": "unobserved"
+    },
+    {
+      "strategyId": "funding-rate-basis",
+      "strategyClass": "funding-rate-basis",
+      "requiredDataKinds": "ticker,depth,funding,borrow,transfer,latency",
+      "dataAvailability": "unobserved",
+      "knownFrictionModel": "funding payments and borrow/margin costs unknown; no receipt",
+      "missingEvidenceFields": "perp-funding-history,spot-perp-basis-series,borrow-margin-costs,transfer-receipts",
+      "observedEpisodeCount": null,
+      "clearHurdleCount": null,
+      "hurdleBps": null,
+      "feeAssumptionBps": null,
+      "slippageAssumptionBps": null,
+      "paperHypothesisScore": null,
+      "paperViability": null,
+      "paperDataState": "unobserved"
+    },
+    {
+      "strategyId": "lending-rate-spread",
+      "strategyClass": "lending-rate-spread",
+      "requiredDataKinds": "ticker,borrow,transfer,latency",
+      "dataAvailability": "unobserved",
+      "knownFrictionModel": "borrow/lend rate spread net of fees unknown; no receipt",
+      "missingEvidenceFields": "cross-venue-borrow-rates,lending-rates,utilization-series,transfer-receipts",
+      "observedEpisodeCount": null,
+      "clearHurdleCount": null,
+      "hurdleBps": null,
+      "feeAssumptionBps": null,
+      "slippageAssumptionBps": null,
+      "paperHypothesisScore": null,
+      "paperViability": null,
+      "paperDataState": "unobserved"
+    },
+    {
+      "strategyId": "compute-inference-arbitrage",
+      "strategyClass": "compute-inference-arbitrage",
+      "requiredDataKinds": "unit-cost,latency",
+      "dataAvailability": "unobserved",
+      "knownFrictionModel": "local Murakumo unit cost versus external inference API unit price unknown; no receipt",
+      "missingEvidenceFields": "murakumo-unit-cost-receipts,external-inference-price-receipts,throughput-quality-equivalence,latency-series",
+      "observedEpisodeCount": null,
+      "clearHurdleCount": null,
+      "hurdleBps": null,
+      "feeAssumptionBps": null,
+      "slippageAssumptionBps": null,
+      "paperHypothesisScore": null,
+      "paperViability": null,
+      "paperDataState": "unobserved"
+    }
+  ],
+  "comparison": {
+    "cexSpotTakerFaithful": true,
+    "observedStrategies": [
+      "cex-spot-taker"
+    ],
+    "unobservedStrategies": [
+      "cex-spot-maker-inventory",
+      "cex-dex-spot",
+      "triangular-spot",
+      "fx-regional-spread",
+      "funding-rate-basis",
+      "lending-rate-spread",
+      "compute-inference-arbitrage"
+    ],
+    "note": "Only cex-spot-taker carries observed counts. Every unobserved strategy keeps null counts, hurdles, fees and paper scores. No profitability is claimed for any strategy."
+  },
+  "guardrails": {
+    "executionEnabled": false,
+    "execution": "none",
+    "requiresOwner": true,
+    "proposalOnly": true,
+    "executionPermission": false,
+    "grantsAuthority": false,
+    "killSwitch": "engaged",
+    "activationRequests": 0,
+    "liveTradesExecuted": false,
+    "publicFeedPublished": false,
+    "notificationsSent": false,
+    "port8788Touched": false
+  }
+}

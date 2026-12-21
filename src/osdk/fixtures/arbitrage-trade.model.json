@@ -7,9 +7,9 @@
   "source": {
     "label": "ontology/arbitrage-trade",
     "path": "ontology/arbitrage-trade/ontology.mts",
-    "sha256": "180d60ee01e31373995b4844a95838c5ec0ac1d3d509159df7737889491abba0",
+    "sha256": "1a6c72dac2118c14e29e2a21ff1c6ff695925aa1fc7f34f3c9e31636e754a8f4",
     "makerVersion": "0.94.0",
-    "irSha256": "263f6a22188cfff63270e8328775958394939d400b293e304ba54ec8134cde5d",
+    "irSha256": "a620f4355ecc91de3f82daeca57d61c4cdc9c8f6fe68acbddf02ea529fb953b8",
     "matchesFolderIr": null
   },
   "objectTypes": {
@@ -394,6 +394,132 @@
             "type": "string"
           },
           "displayName": "VenuePair"
+        }
+      }
+    },
+    "ArbitrageStrategy": {
+      "apiName": "ArbitrageStrategy",
+      "displayName": "Arbitrage Strategy",
+      "pluralDisplayName": "Arbitrage Strategies",
+      "description": "Registered paper-stage arbitrage strategy hypothesis. It records strategy class, required data kinds, data availability, known friction model and missing evidence. Execution stays none and requiresOwner stays true; registration never authorizes trading.",
+      "primaryKey": "strategyId",
+      "titleProperty": "title",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "clearHurdleCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ClearHurdleCount"
+        },
+        "dataAvailability": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "DataAvailability"
+        },
+        "evidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EvidenceRef"
+        },
+        "execution": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Execution"
+        },
+        "executionEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ExecutionEnabled"
+        },
+        "feeAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "FeeAssumptionBps"
+        },
+        "hurdleBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "HurdleBps"
+        },
+        "knownFrictionModel": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "KnownFrictionModel"
+        },
+        "missingEvidenceFields": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "MissingEvidenceFields"
+        },
+        "observedEpisodeCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ObservedEpisodeCount"
+        },
+        "paperCostEvidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PaperCostEvidenceRef"
+        },
+        "paperCostScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "PaperCostScore"
+        },
+        "requiredDataKinds": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RequiredDataKinds"
+        },
+        "requiresOwner": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiresOwner"
+        },
+        "schemaVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SchemaVersion"
+        },
+        "slippageAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "SlippageAssumptionBps"
+        },
+        "strategyClass": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StrategyClass"
+        },
+        "strategyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StrategyId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Title"
         }
       }
     },
@@ -3034,6 +3160,234 @@
             "complianceFrameworks": {
               "type": "staticValue",
               "value": "NoExecution,EducationalOnly"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-arbitrage-strategy": {
+      "apiName": "record-arbitrage-strategy",
+      "displayName": "Record Arbitrage Strategy",
+      "description": "Record a paper-stage strategy hypothesis with required data kinds, data availability, known friction model and missing evidence. Execution stays none, executionEnabled stays false and requiresOwner stays true.",
+      "parameterOrdering": [
+        "strategyClass",
+        "dataAvailability",
+        "strategyId",
+        "title",
+        "requiredDataKinds",
+        "knownFrictionModel",
+        "missingEvidenceFields",
+        "evidenceRef",
+        "observedEpisodeCount",
+        "clearHurdleCount",
+        "hurdleBps",
+        "feeAssumptionBps",
+        "slippageAssumptionBps",
+        "paperCostScore",
+        "paperCostEvidenceRef"
+      ],
+      "parameters": {
+        "clearHurdleCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ClearHurdleCount"
+        },
+        "dataAvailability": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "observed",
+            "partial",
+            "unobserved"
+          ],
+          "displayName": "DataAvailability"
+        },
+        "evidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "EvidenceRef"
+        },
+        "feeAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "FeeAssumptionBps"
+        },
+        "hurdleBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "HurdleBps"
+        },
+        "knownFrictionModel": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "KnownFrictionModel"
+        },
+        "missingEvidenceFields": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "MissingEvidenceFields"
+        },
+        "observedEpisodeCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "ObservedEpisodeCount"
+        },
+        "paperCostEvidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "PaperCostEvidenceRef"
+        },
+        "paperCostScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "PaperCostScore"
+        },
+        "requiredDataKinds": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "RequiredDataKinds"
+        },
+        "slippageAssumptionBps": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "SlippageAssumptionBps"
+        },
+        "strategyClass": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "cex-spot",
+            "cex-dex-spot",
+            "triangular-spot",
+            "fx-regional-spread",
+            "funding-rate-basis",
+            "lending-rate-spread",
+            "compute-inference-arbitrage"
+          ],
+          "displayName": "StrategyClass"
+        },
+        "strategyId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "StrategyId"
+        },
+        "title": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "Title"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ArbitrageStrategy",
+          "propertyValues": {
+            "strategyId": {
+              "type": "parameterId",
+              "parameterId": "strategyId"
+            },
+            "title": {
+              "type": "parameterId",
+              "parameterId": "title"
+            },
+            "strategyClass": {
+              "type": "parameterId",
+              "parameterId": "strategyClass"
+            },
+            "requiredDataKinds": {
+              "type": "parameterId",
+              "parameterId": "requiredDataKinds"
+            },
+            "dataAvailability": {
+              "type": "parameterId",
+              "parameterId": "dataAvailability"
+            },
+            "knownFrictionModel": {
+              "type": "parameterId",
+              "parameterId": "knownFrictionModel"
+            },
+            "missingEvidenceFields": {
+              "type": "parameterId",
+              "parameterId": "missingEvidenceFields"
+            },
+            "evidenceRef": {
+              "type": "parameterId",
+              "parameterId": "evidenceRef"
+            },
+            "observedEpisodeCount": {
+              "type": "parameterId",
+              "parameterId": "observedEpisodeCount"
+            },
+            "clearHurdleCount": {
+              "type": "parameterId",
+              "parameterId": "clearHurdleCount"
+            },
+            "hurdleBps": {
+              "type": "parameterId",
+              "parameterId": "hurdleBps"
+            },
+            "feeAssumptionBps": {
+              "type": "parameterId",
+              "parameterId": "feeAssumptionBps"
+            },
+            "slippageAssumptionBps": {
+              "type": "parameterId",
+              "parameterId": "slippageAssumptionBps"
+            },
+            "paperCostScore": {
+              "type": "parameterId",
+              "parameterId": "paperCostScore"
+            },
+            "paperCostEvidenceRef": {
+              "type": "parameterId",
+              "parameterId": "paperCostEvidenceRef"
+            },
+            "schemaVersion": {
+              "type": "staticValue",
+              "value": "awai-arb.arbitrage-strategy.v1"
+            },
+            "execution": {
+              "type": "staticValue",
+              "value": "none"
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
             }
           }
         }

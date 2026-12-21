@@ -2,6 +2,7 @@ export { allocateRevenue } from './actions/allocateRevenue.js';
 export { createTradeDesignDraft } from './actions/createTradeDesignDraft.js';
 export { defineCapPolicy } from './actions/defineCapPolicy.js';
 export { publishArbitrageSignal } from './actions/publishArbitrageSignal.js';
+export { recordArbitrageStrategy } from './actions/recordArbitrageStrategy.js';
 export { recordDonationIntake } from './actions/recordDonationIntake.js';
 export { recordGateEvaluation } from './actions/recordGateEvaluation.js';
 export { recordKillSwitch } from './actions/recordKillSwitch.js';
