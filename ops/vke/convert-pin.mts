@@ -23,7 +23,7 @@ import {
   openSealedChunkWrapped,
   type TorrentManifestValue,
 } from './src/torrent-peer-sync.mts';
-import { expandArchiveMembers, analyzeWithMurakumo, type MurakumoChatFn } from './src/leak-pipeline.mts';
+import { expandArchiveMembers, analyzeWithMurakumo, type MurakumoChatFn, type ExpandedMember } from './src/leak-pipeline.mts';
 import { sealPrivateSnapshotV2 } from './src/snapshot-v2/private-pages.mts';
 import { CidLink, ExactF64, encodeRawBlock, encodeUtf8 } from './src/snapshot-v2/codec.mts';
 import type { EntityRecord, EdgeRecord } from './src/snapshot-v2/layouts.mts';
@@ -243,6 +243,116 @@ async function inventoryTarGzFile(fullPath: string, maxBytes: number): Promise<{
   return { members, expandedBytes, truncated };
 }
 
+async function sampleFirstTarMembersFromFile(
+  fullPath: string,
+  want: number,
+  maxFileBytes: number,
+): Promise<Array<{ path: string; bytes: Uint8Array }>> {
+  const { createGunzip } = await import('node:zlib');
+  const { createReadStream } = await import('node:fs');
+  const gz = createGunzip();
+  const src = createReadStream(fullPath, { highWaterMark: 4 * 1024 * 1024 });
+  src.pipe(gz);
+  const out: Array<{ path: string; bytes: Uint8Array }> = [];
+  let buf: Buffer = Buffer.alloc(0);
+  let currentName = '';
+  let currentSize = -1;
+  let currentSkip = 0;
+  let currentParts: Buffer[] = [];
+  let currentKept = 0;
+  const finishMember = () => {
+    if (currentName && currentKept > 0) out.push({ path: currentName, bytes: new Uint8Array(Buffer.concat(currentParts)) });
+    currentName = '';
+    currentSize = -1;
+    currentSkip = 0;
+    currentParts = [];
+    currentKept = 0;
+  };
+  for await (const part of gz) {
+    buf = Buffer.concat([buf, part as Buffer]);
+    let off = 0;
+    while (off < buf.length) {
+      if (currentSize < 0) {
+        if (buf.length - off < 512) break;
+        const header = buf.subarray(off, off + 512);
+        if (header.every((b) => b === 0)) { off += 512; continue; }
+        const sizeText = new TextDecoder('utf-8', { fatal: false }).decode(header.subarray(124, 136)).trim();
+        const size = sizeText ? parseInt(sizeText, 8) : 0;
+        const typeFlag = String.fromCharCode(header[156] ?? 48);
+        const name = new TextDecoder('utf-8', { fatal: false }).decode(header.subarray(0, 100)).replace(/\0.*$/s, '');
+        const prefix = new TextDecoder('utf-8', { fatal: false }).decode(header.subarray(345, 500)).replace(/\0.*$/s, '');
+        const fullName = prefix ? prefix + '/' + name : name;
+        if ((typeFlag === '0' || typeFlag === '\0' || typeFlag === '7') && fullName && out.length < want) {
+          currentName = fullName;
+          currentSize = size;
+        } else {
+          currentName = '';
+          currentSize = size;
+        }
+        off += 512;
+        continue;
+      }
+      const take = Math.min(currentSize - currentSkip, buf.length - off);
+      if (take <= 0) break;
+      if (currentName) {
+        const room = maxFileBytes - currentKept;
+        if (room > 0) {
+          const keep = Math.min(take, room);
+          currentParts.push(Buffer.from(buf.subarray(off, off + keep)));
+          currentKept += keep;
+        }
+      }
+      currentSkip += take;
+      off += take;
+      if (currentSkip >= currentSize) {
+        const pad = (512 - (currentSize % 512)) % 512;
+        const havePad = Math.min(pad, buf.length - off);
+        off += havePad;
+        if (havePad < pad) { currentSkip = currentSize; break; }
+        finishMember();
+        if (out.length >= want) { src.destroy(); gz.destroy(); return out; }
+      }
+    }
+    buf = buf.subarray(off);
+    if (out.length >= want) break;
+  }
+  finishMember();
+  return out;
+}
+
+function pushAnalysisEntities(
+  entities: EntityRecord[],
+  edges: EdgeRecord[],
+  analyses: Awaited<ReturnType<typeof analyzeWithMurakumo>>,
+  sourceCid: CidLink,
+  allocEid: () => bigint,
+): void {
+  for (const a of analyses) {
+    const eid = allocEid();
+    const actorPart = a.actorHints.slice(0, 3).join(',');
+    const domainPart = a.domains.slice(0, 3).join(',');
+    entities.push({
+      eid,
+      entityClass: ':leak/MurakumoAnalysis',
+      name: (a.path + '|' + a.kind + '|' + a.severity + '|' + actorPart + '|' + domainPart).slice(0, 512),
+      domain: 'leak',
+      relPath: 'leak/analysis/' + a.path.slice(0, 460),
+      byteSize: BigInt(a.summary.length),
+      lineCount: BigInt(a.actorHints.length * 100 + a.domains.length),
+      symbolCount: a.hasEmails ? 1n : 0n,
+      exportCount: a.hasPasswords ? 1n : 0n,
+      commentRatio: ExactF64.fromNumber(0),
+      isPureForm: false,
+      hasExports: false,
+      sourceCid,
+      txEpoch: 1n,
+      entityKey: a.kind,
+      externalId: a.promptSha256,
+    });
+    edges.push({ srcEid: 1n, relKind: ':leak/analyzed-by-murakumo', dstEid: eid });
+  }
+}
+
 async function main(): Promise<void> {
   fs.mkdirSync(OUT, { recursive: true, mode: 0o700 });
   const runnerPrivate = loadRunnerPrivateKey();
@@ -291,6 +401,29 @@ async function main(): Promise<void> {
       const isTarGzPre = /\.(tar\.gz|tgz)$/i.test(file.path);
       if (isTarGzPre) {
         const inv = await inventoryTarGzFile(pvcPath, maxExpandedBytes);
+        // Murakumo sampling: stream the first few members from the PVC file
+        // and analyze bounded text samples. Analysis results become
+        // :leak/MurakumoAnalysis entities in the same snapshot.
+        if (analyzeMax > 0 && analyzed < analyzeMax) {
+          const want = Math.min(analyzeMax - analyzed, 3);
+          try {
+            const sampled = await sampleFirstTarMembersFromFile(pvcPath, want, 1024 * 1024);
+            if (sampled.length > 0) {
+              const membersForAnalysis: ExpandedMember[] = sampled.map((s) => ({
+                path: file.path + '::' + s.path,
+                bytes: s.bytes,
+                sha256: crypto.createHash('sha256').update(s.bytes).digest('hex'),
+                origin: file.path,
+              }));
+              const analyses2 = await analyzeWithMurakumo({ members: membersForAnalysis, chat, maxMembers: membersForAnalysis.length });
+              analyzed += analyses2.length;
+              analysesCount += analyses2.length;
+              pushAnalysisEntities(entities, edges, analyses2, sourceCid, () => eid++);
+            }
+          } catch (e) {
+            console.log('murakumo-sample-failed', file.path, String(e).slice(0, 300));
+          }
+        }
         membersExpanded += inv.members;
         entities.push({
           eid,
@@ -395,7 +528,7 @@ async function main(): Promise<void> {
       edges.push({ srcEid: 1n, relKind: ':leak/from-torrent', dstEid: eid });
       eid++;
     }
-    void analyses;
+    if (analyses.length > 0) pushAnalysisEntities(entities, edges, analyses, sourceCid, () => eid++);
     console.log('converted-file', file.path, 'members', members.length, 'totalEntities', entities.length);
   }
   const sealed = await sealPrivateSnapshotV2({
