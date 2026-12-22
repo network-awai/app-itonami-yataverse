@@ -1,25 +1,25 @@
 {
   "schema": "yataverse.kotoba-domains.readback/v1",
-  "at": "2026-12-17T14:53:50.291Z",
+  "at": "2026-12-22T06:14:41.443Z",
   "live": true,
   "url": "https://yataverse.com/ontology/sql",
   "module": "network-awai.apex.domain.keiji-tetsuzuki",
-  "basisCid": "bafyreihm3kcgmtxqurzzm52gfyaatt7mv3bacsy34vdkvgvp733iotbe2y",
-  "receiptCid": "bafyreic5bpz4dc7mjblozyrqfs47bxwdjgwe5glmppow7xjklqwyisadfe",
+  "basisCid": "bafyreice4iffnxkgt7ybpgovtld6n3gnzr2zmhz2x7jdjafisfamgjzl6m",
+  "receiptCid": "bafyreiagnymm3r5s7jbdyfwavekcr76hipwefrrumcwppror3wfytdmspy",
   "source": {
     "repo": "network-awai/network-awai-apex",
-    "commit": "b79285ad4b3fd07e8974673a1190344fee280839",
+    "commit": "5d89fc1f398a9bb22b15da7d8c94b0499afb1497",
     "path": "ontology/domains/keiji-tetsuzuki.kotoba",
-    "sha256": "e7d8d35677ad22c08cb4b7e0147db3c9c531a465d3d6a66dea6961442ec87725"
+    "sha256": "e33769708ba0580e818dd42c9f9eecb072a1455e5c0b63dbebe75a969896a602"
   },
   "classes": [
     {
       "objectType": "Shutten",
       "columns": 9,
-      "moduleCount": 30,
-      "sqlCount": 30,
-      "moduleSha256": "0c780687e4b4dc6dc5fee65231cf706f4941fe2acb3b9a8f9f927f6ecf6f2d59",
-      "sqlSha256": "0c780687e4b4dc6dc5fee65231cf706f4941fe2acb3b9a8f9f927f6ecf6f2d59",
+      "moduleCount": 32,
+      "sqlCount": 32,
+      "moduleSha256": "f55ab3e26e9ed6f90fda1cfa89ae8ef4b452aa349908456cac872ec7854aafca",
+      "sqlSha256": "f55ab3e26e9ed6f90fda1cfa89ae8ef4b452aa349908456cac872ec7854aafca",
       "match": true
     },
     {
@@ -63,8 +63,8 @@
       "columns": 10,
       "moduleCount": 12,
       "sqlCount": 12,
-      "moduleSha256": "f47d7e68dea0937879562b845680ac5188f229f01da8c7ee1f8c50455bd699dd",
-      "sqlSha256": "f47d7e68dea0937879562b845680ac5188f229f01da8c7ee1f8c50455bd699dd",
+      "moduleSha256": "dac042d6f9e547394c73589c667977326759cb58172b40c74231a56d5fa85a91",
+      "sqlSha256": "dac042d6f9e547394c73589c667977326759cb58172b40c74231a56d5fa85a91",
       "match": true
     },
     {
@@ -122,39 +122,57 @@
       "match": true
     },
     {
+      "objectType": "KihanKisoku",
+      "columns": 8,
+      "moduleCount": 21,
+      "sqlCount": 21,
+      "moduleSha256": "2d692254dede2ef2ead7e8ba207103a8aba7d6d7a266b05085b344a0e6c63036",
+      "sqlSha256": "2d692254dede2ef2ead7e8ba207103a8aba7d6d7a266b05085b344a0e6c63036",
+      "match": true
+    },
+    {
+      "objectType": "BetsukiYoshiki",
+      "columns": 6,
+      "moduleCount": 2,
+      "sqlCount": 2,
+      "moduleSha256": "6967aab835a9d7ca8069f446e6301f68733234d705bdb8c09b4aa3e33119d757",
+      "sqlSha256": "6967aab835a9d7ca8069f446e6301f68733234d705bdb8c09b4aa3e33119d757",
+      "match": true
+    },
+    {
       "objectType": "KotobaModule",
       "columns": 13,
       "moduleCount": 1,
       "sqlCount": 1,
-      "moduleSha256": "382880d75ca3edb08048abf731658976cd3e80317426251301f5524cd05d5498",
-      "sqlSha256": "382880d75ca3edb08048abf731658976cd3e80317426251301f5524cd05d5498",
+      "moduleSha256": "0d3dfc3065c2d8b2e61f94a7256506479b2dbf1673acb36cbec9eba2bce21e9a",
+      "sqlSha256": "0d3dfc3065c2d8b2e61f94a7256506479b2dbf1673acb36cbec9eba2bce21e9a",
       "match": true
     },
     {
       "objectType": "KotobaKurasu",
       "columns": 6,
-      "moduleCount": 12,
-      "sqlCount": 12,
-      "moduleSha256": "7b670f4a9089f1b3d3e4fe90444368e5eadb540510d507324b9132a8014ad6ab",
-      "sqlSha256": "7b670f4a9089f1b3d3e4fe90444368e5eadb540510d507324b9132a8014ad6ab",
+      "moduleCount": 14,
+      "sqlCount": 14,
+      "moduleSha256": "54430cf20872d2a03e7befff848fe4dc9ef673229ffa5668550b07c4e313fc13",
+      "sqlSha256": "54430cf20872d2a03e7befff848fe4dc9ef673229ffa5668550b07c4e313fc13",
       "match": true
     },
     {
       "objectType": "KotobaZokusei",
       "columns": 8,
-      "moduleCount": 111,
-      "sqlCount": 111,
-      "moduleSha256": "97a62464e1afbb9eb5e926e0ece33f9e6799a89e76068d8eda4ed0b494ce4fa3",
-      "sqlSha256": "97a62464e1afbb9eb5e926e0ece33f9e6799a89e76068d8eda4ed0b494ce4fa3",
+      "moduleCount": 125,
+      "sqlCount": 125,
+      "moduleSha256": "f914eddf886391953680b0102d3d3723f8d9e963f2df7300666582f579eb38d8",
+      "sqlSha256": "f914eddf886391953680b0102d3d3723f8d9e963f2df7300666582f579eb38d8",
       "match": true
     },
     {
       "objectType": "KotobaKankei",
       "columns": 6,
-      "moduleCount": 7,
-      "sqlCount": 7,
-      "moduleSha256": "bc6f986d2bdf707b33ac0907b9d5dad5d758951255e5f39b93121b48ac9377e9",
-      "sqlSha256": "bc6f986d2bdf707b33ac0907b9d5dad5d758951255e5f39b93121b48ac9377e9",
+      "moduleCount": 9,
+      "sqlCount": 9,
+      "moduleSha256": "9baf5ed858528eebe5be58ed572b01ff3495f1c289f2ab0cfa05a705928c6da3",
+      "sqlSha256": "9baf5ed858528eebe5be58ed572b01ff3495f1c289f2ab0cfa05a705928c6da3",
       "match": true
     }
   ],
@@ -162,10 +180,14 @@
     {
       "name": "classes-with-instance-counts",
       "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
-      "rowCount": 12,
-      "expectedRows": 12,
+      "rowCount": 14,
+      "expectedRows": 14,
       "match": true,
       "sample": [
+        {
+          "apiName": "BetsukiYoshiki",
+          "instances": 2
+        },
         {
           "apiName": "Bunki",
           "instances": 17
@@ -185,18 +207,14 @@
         {
           "apiName": "Joyaku",
           "instances": 11
-        },
-        {
-          "apiName": "Kikan",
-          "instances": 20
         }
       ]
     },
     {
       "name": "relations",
       "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
-      "rowCount": 7,
-      "expectedRows": 7,
+      "rowCount": 9,
+      "expectedRows": 9,
       "match": true,
       "sample": [
         {
@@ -224,16 +242,16 @@
           "foreignKeyColumn": null
         },
         {
+          "relationId": ":kt/kisoku-kanren",
+          "fromClass": ":kt/KihanKisoku",
+          "toClass": ":kt/KihanKisoku",
+          "foreignKeyColumn": null
+        },
+        {
           "relationId": ":kt/madoguchi-kikan",
           "fromClass": ":kt/Madoguchi",
           "toClass": ":kt/Kikan",
           "foreignKeyColumn": "kikanId"
-        },
-        {
-          "relationId": ":kt/madoguchi-moushide",
-          "fromClass": ":kt/Madoguchi",
-          "toClass": ":kt/Moushide",
-          "foreignKeyColumn": null
         }
       ]
     },
