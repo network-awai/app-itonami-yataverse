@@ -405,23 +405,32 @@ such a write is refused as before; with some of them set it is `503 x402-not-ful
 3. The Worker checks the body first (CID, codec, CAR closure), recomputes the requirement from the body
    it received and requires `accepted` (and the authorization's `to` and `value`) to match it exactly,
    then asks the facilitator to `/verify`. If the same payer already holds a receipt for this request id,
-   that receipt is returned and nothing is charged. Otherwise the payment is `/settle`d, and only a
-   settled write is stored, read back and receipted. The receipt's `requester` is the SHA-256 of
+   that receipt is returned and nothing is charged. Otherwise a payment record is written
+   (`receipts/payments/<request id>`), the payment is `/settle`d, and only a settled write is stored, read back and receipted. The receipt's `requester` is the SHA-256 of
    `did:pkh:<network>:<payer>`. `PAYMENT-RESPONSE` (base64 JSON: `success`, `transaction`, `network`,
    `payer`) comes with the `201`, and with a `5xx` if storing fails after the payment settled.
 
-Replay: the Worker keeps no state; the EIP-3009 nonce is consumed on chain at settlement, so one signed
-authorization pays for one write. A payment is not bound to one body beyond its price: like any x402
+Replay: the EIP-3009 nonce is consumed on chain at settlement, so one signed authorization pays for one
+write. A payment is not bound to one body beyond its price: like any x402
 payment, a leaked `PAYMENT-SIGNATURE` could be spent on another write of the same price before its
 owner sends it. A paid write cannot carry `Yataverse-Lease` (`400 x402-does-not-pay-for-leases`):
 it buys the edge-gateway store (`storeClass` 1, no retention promise), not a retention lease. The write
 rate limits apply as to every write. The other schemes are unchanged.
 
-Residual risks, because the Worker keeps no state: (1) two concurrent paid requests by the same payer for
-the same request id, each with its own signed authorization, can both settle before either receipt is
-written; (2) when settlement times out or is pending, or storing fails after it, the payer may have paid
-without a stored write. `PAYMENT-RESPONSE` names the transaction whenever the facilitator reported one;
-a retry needs a new authorization. A receipt is keyed by request id, which defaults to the content
+When a write fails after the payment (AWAI-4326), send the same write again. The payment record decides:
+
+| Record | A retry |
+|---|---|
+| `settled` | is stored and receipted without a new charge, for the same payer and the same content |
+| `settling` (the answer was lost, or the transaction is pending) | must carry the identical signed payment; any other gets `409 earlier-payment-outcome-unknown` until the first is reconciled |
+| `failed` | may carry a new payment |
+
+The record holds payer, amount, nonce, state and the last `PAYMENT-RESPONSE`, not the signature. If it
+cannot be written, nothing is charged. Refunds are decided by a person.
+
+Residual risk: two concurrent paid requests by the same payer for the same request id, each with its own
+signed authorization, can both settle, because the store has no confirmed atomic create (AWAI-4325).
+A receipt is keyed by request id, which defaults to the content
 digest, so a second payer writing content someone else already paid for gets `409 request-id-conflict`
 (before any charge) unless it sends its own `Yataverse-Request-Id`.
 
