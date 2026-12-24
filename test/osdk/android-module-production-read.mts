@@ -96,8 +96,8 @@ export async function verifyAndroidModuleRead(
     assert.equal(demoArtifact.status, 'module-built-image-not-assembled');
     assert.equal(demoArtifact.digest, undefined);
     const armComparison = await client(types.AndroidDemoComparison).fetchOne('awai-launcher-mac-arm64');
-    assert.equal(armComparison.status, 'coordinating-arm64-build');
-    assert.equal((await armComparison.$link.artifact.fetchOne()).status, 'awaiting-verified-arm64-build');
+    assert.equal(armComparison.status, 'arm64-image-built-vm-boot-unverified');
+    assert.equal((await armComparison.$link.artifact.fetchOne()).status, 'image-built-vm-boot-unverified');
     const { data: retiredEnvironments } = await comparison.$link.environments.fetchPage({ $pageSize: 10 });
     const { data: armEnvironments } = await armComparison.$link.environments.fetchPage({ $pageSize: 10 });
     assert.deepEqual(retiredEnvironments.map(row => row.accelerator).sort(), ['KVM', 'TCG']);
@@ -121,6 +121,22 @@ export async function verifyAndroidModuleRead(
       assert.deepEqual(observations.map(row => row.observationId).sort(), expected.map(row => row.observationId).sort());
       for (const record of observations) {
         assert.equal((await record.$link.artifact.fetchOne()).artifactId, record.artifactId);
+      }
+    }
+    const cfComparison = await client(types.AndroidDemoComparison).fetchOne('awai-launcher-cuttlefish-vm-first');
+    assert.equal((await cfComparison.$link.artifact.fetchOne()).digest,
+      '520adbf4372a65959268476fd355c32097e545bf0ac6091bce01f3e8e7c9af18');
+    const { data: cfEnvironments } = await cfComparison.$link.environments.fetchPage({ $pageSize: 10 });
+    assert.deepEqual(cfEnvironments.map(row => [row.guestAbi, row.accelerator]), [['x86_64', 'KVM']]);
+    const { data: cfCases } = await cfComparison.$link.cases.fetchPage({ $pageSize: 10 });
+    assert.deepEqual(cfCases.map(row => row.phase).sort(), ['distribution', 'image', 'physical', 'source', 'vm', 'vm']);
+    for (const testCase of cfCases) {
+      const { data: observations } = await testCase.$link.observations.fetchPage({ $pageSize: 10 });
+      const expected = launcherDemoCatalog.AndroidDemoCaseEvidence.filter(row => row.caseId === testCase.caseId);
+      assert.deepEqual(observations.map(row => row.observationId).sort(), expected.map(row => row.observationId).sort());
+      if (testCase.phase === 'distribution' || testCase.phase === 'physical') {
+        assert.equal(testCase.status, 'unverified');
+        assert.ok(observations.every(row => row.result === 'unverified'), testCase.caseId);
       }
     }
     return { product: product.name, packageName: app.packageName, terms: [itonami.termId, appTerm.termId],
