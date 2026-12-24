@@ -135,11 +135,11 @@ test('full write path: OAuth sign-in, every write method, signed commits, readba
   assert.ok(res.ok, JSON.stringify(res.steps.filter((x) => !x.ok)));
   assert.deepEqual(res.steps.map((x) => x.step), [
     'write-without-valid-token-refused', 'oauth-signin', 'getSession', 'createRecord', 'getRecord-after-create',
-    'record-block-on-bytes-plane', 'putRecord', 'uploadBlob', 'applyWrites', 'listRecords-after-applyWrites', 'deleteRecord', 'getRecord-after-delete',
+    'record-block-on-bytes-plane', 'putRecord', 'uploadBlob', 'getServiceAuth', 'service-auth-import', 'getServiceAuth-refuses-other-methods', 'applyWrites', 'listRecords-after-applyWrites', 'deleteRecord', 'getRecord-after-delete',
     'getLatestCommit', 'getRepo-signature-verifies', 'refresh-token-rotation',
   ]);
-  // Four commits and one blob, each imported once; the token signature came from the broker too.
-  assert.equal(s.bytes.imports.length, 5);
+  // Four commits, one blob and one file of an outside app, each imported once; the token signature came from the broker too.
+  assert.equal(s.bytes.imports.length, 6);
   assert.ok(s.relay.seen.kinds.includes('service-auth'));
   assert.equal(s.relay.seen.kinds.filter((k) => k === 'commit').length, 4);
   for (const [cid, b] of s.bytes.blocks) assert.ok(verifyBlock(cid, b));
@@ -161,6 +161,23 @@ test('tokens are DPoP-bound: another key or a replayed proof is refused', async 
   const wrongType = await xrpc(c, 'com.atproto.repo.createRecord', { repo: DID, collection: 'app.bsky.feed.post', record: { $type: 'app.bsky.feed.like' } });
   assert.equal(wrongType.status, 400);
   assert.equal(wrongType.body.error, 'InvalidRecord');
+});
+
+test('getServiceAuth attests the signed-in account only, for CAR import only, for at most 240 seconds', async () => {
+  const s = setup();
+  const m = 'com.atproto.server.getServiceAuth', ok = { aud: 'did:web:yataverse.com', lxm: 'com.yataverse.importCar' };
+  const now = Math.floor(Date.now() / 1000);
+  const c = await newClient(ORIGIN, s.f);
+  assert.equal((await xrpc({ ...c, accessToken: 'x'.repeat(43) }, m, undefined, { query: ok })).status, 401, 'no session');
+  assert.equal(s.relay.seen.kinds.length, 0, 'nothing was signed');
+  await signIn(c, HOST);
+  for (const [why, query] of [['another audience', { ...ok, aud: 'did:web:evil.example' }], ['no method', { aud: ok.aud }], ['past exp', { ...ok, exp: String(now - 1) }], ['long exp', { ...ok, exp: String(now + 3600) }], ['not a number', { ...ok, exp: '1e9' }]] as const)
+    assert.equal((await xrpc(c, m, undefined, { query })).status, 400, why);
+  const r = await xrpc(c, m, undefined, { query: { ...ok, exp: String(now + 60) } });
+  const p = JSON.parse(new TextDecoder().decode(b64url.decode(r.body.token.split('.')[1])!));
+  assert.deepEqual([p.iss, p.sub, p.aud, p.lxm, p.exp], [DID, DID, ok.aud, ok.lxm, now + 60]);
+  const stolen = await xrpc({ ...(await newClient(ORIGIN, s.f)), accessToken: c.accessToken }, m, undefined, { query: ok });
+  assert.equal(stolen.status, 401, 'another DPoP key');
 });
 
 test('staging writes off and production without the owner flag refuse writes and sign-in', async () => {
