@@ -3,5 +3,11 @@
   "upstream": "kanji/awai-toc-tps-ontology/ontology.mts",
   "upstreamRoot": "YATAVERSE_OSDK_WORKSPACES (default ~/github/workspaces)",
   "sha256": "0ef463e8636c2e5ef310059ea20af49f93fe902e604b484585352f09b9865ca0",
-  "note": "Byte-for-byte copy. Do not edit here; change upstream and run pnpm osdk:vendor <id>, then pnpm osdk:compile <id>."
+  "note": "Byte-for-byte copy. Do not edit here; change upstream and run pnpm osdk:vendor <id>, then pnpm osdk:compile <id>.",
+  "actionCriteria": {
+    "schema": "yataverse.action-criteria.v1",
+    "actions": 23,
+    "criteria": 13,
+    "sha256": "80463364efea4e5c99e32647626b07eba462040530aa67d1234506cd36893d8c"
+  }
 }

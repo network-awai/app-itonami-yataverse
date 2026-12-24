@@ -117,6 +117,8 @@ for (const entry of entries) {
     sha256: sha256(bytes),
     ...(Object.keys(files).length ? { files } : {}),
     ...exportMeta,
+    // Kept across a refresh: osdk:compile compares the new criteria with it (AWAI-4323).
+    ...(provenance?.actionCriteria ? { actionCriteria: provenance.actionCriteria } : {}),
     note: 'Byte-for-byte copy. Do not edit here; change upstream and run pnpm osdk:vendor <id>, then pnpm osdk:compile <id>.',
   }, null, 2) + '\n');
   console.log(`${entry.id}: copied ${Object.keys(files).length > 1 ? Object.entries(files).map(([file, digest]) => `${file} sha256 ${digest}`).join(', ') : `${bytes.length} bytes, sha256 ${sha256(bytes)}`}`);

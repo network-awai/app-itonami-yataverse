@@ -2,7 +2,11 @@
 // that the loopback OSDK server serves. A vendored entry whose file is .json
 // holds maker IR that is already compiled (Yataverse item 889) and skips maker.
 //
-//   node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts [--check]
+//   node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts [<id>] [--check | --pin-criteria]
+//
+// --pin-criteria writes the sha256 of the action criteria into the vendored
+// PROVENANCE.json (AWAI-4323). Without it a source whose criteria differ from
+// the pinned ones is refused, so read the change before you pin it.
 //
 // Each source is read, hashed and copied byte for byte into
 // .agent-output/osdk-src/<id>/ (scratch, not committed) so that its
@@ -14,6 +18,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { criteriaOfIr, criteriaOfModel, pinCriteria } from '../../src/osdk/criteria-digest.mts';
 import { fromMakerIr } from '../../src/osdk/model.mts';
 import { residentCheckoutFor } from '../../src/osdk/resident.mts';
 import { SOURCES } from '../../src/osdk/sources.mts';
@@ -186,7 +191,8 @@ const LOCAL_SOURCES = [
 ];
 
 const allSources: Array<(typeof SOURCES)[number] & { out?: string }> = [...SOURCES, ...LOCAL_SOURCES];
-const selector = process.argv.slice(2).find((arg) => arg !== '--check');
+const pinning = process.argv.includes('--pin-criteria');
+const selector = process.argv.slice(2).find((arg) => !arg.startsWith('--'));
 const selected = selector ? allSources.filter((source) => source.id === selector) : allSources;
 if (!selected.length) throw new Error(`Unknown ontology source: ${selector}`);
 
@@ -240,6 +246,16 @@ for (const source of selected) {
     description: source.description,
     source: { label: source.label, path: `${source.label}/${irEntry ? path.basename(source.path) : 'ontology.mts'}`, sha256: digest, makerVersion: irEntry ? 'n/a (compiled IR)' : makerVersion, irSha256: sha256(irText), matchesFolderIr },
   });
+  const pin = pinCriteria(criteriaOfModel(model));
+  if (pin.sha256 !== pinCriteria(criteriaOfIr(ir)).sha256) throw new Error(`${source.id}: the compiled action criteria differ from the maker IR`);
+  const provenanceFile = source.vendoredRoot && path.join(source.vendoredRoot, 'PROVENANCE.json');
+  if (provenanceFile && existsSync(provenanceFile)) {
+    const provenance = JSON.parse(readFileSync(provenanceFile, 'utf8'));
+    if (pinning && selector && !check) writeFileSync(provenanceFile, JSON.stringify({ ...provenance, actionCriteria: pin }, null, 2) + '\n');
+    else if (provenance.actionCriteria && provenance.actionCriteria.sha256 !== pin.sha256) {
+      throw new Error(`${source.id}: action criteria are ${pin.sha256} (${pin.criteria}), PROVENANCE.json pins ${provenance.actionCriteria.sha256} (${provenance.actionCriteria.criteria}); read the change, then run pnpm osdk:compile ${source.id} --pin-criteria`);
+    }
+  }
   if (irEntry) {
     const document = JSON.parse(irText);
     const counts = { objectTypes: Object.keys(model.objectTypes).length, directedLinks: model.links.length, actionTypes: Object.keys(model.actionTypes).length };
