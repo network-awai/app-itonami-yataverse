@@ -98,6 +98,7 @@ import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEA
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, FOUNDRY_SNAPSHOT_LIMITS, DEFAULT_ONTOLOGY_BASIS_CID } from './ontology.mts';
 import { handleSnapshotV2, isSnapshotV2Route } from './snapshot-v2.mts';
 import { handleHyakkaLive, isHyakkaLiveRoute } from './hyakka-live.mts';
+import { handleAppStoreSync, isAppStoreSyncRoute } from './app-store-sync.mts';
 import { handleKikenSaitoLatest, isKikenSaitoLatestRoute } from './kiken-saito-latest.mts';
 import { subscriptionUrl } from '../../src/osdk/branch-route.mts';
 import { developerRoute } from '../../src/osdk/developer-releases.mts';
@@ -1265,6 +1266,18 @@ async function handleCore(request, env, deps = {}) {
     try {
       const store = b2(env, deps);
       return await handleHyakkaLive(request, url, env, deps, store);
+    } catch (e) { return storeFailure(e); }
+  }
+  if (isAppStoreSyncRoute(url.pathname)) {
+    try {
+      const store = b2(env, deps);
+      const syncRes = await handleAppStoreSync(request, url, env, deps, store, {
+        readCapped,
+        admitWriteRequest,
+        writeAuthFailure,
+        readStoredBlock: (cid) => readPublicBlock(cid, env, deps, store),
+      });
+      if (syncRes) return syncRes;
     } catch (e) { return storeFailure(e); }
   }
   if (isSnapshotV2Route(url.pathname)) {

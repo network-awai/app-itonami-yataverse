@@ -8,6 +8,7 @@ import { canonicalPositionMap } from '../position-map/position-map.mts';
 import { VALUE_CHAIN_DATA, VALUE_CHAIN_SCHEMA } from '../value-chain/value-chain-sql.mts';
 import { DOMAIN_CATALOG, CROSS_DOMAIN_BRIDGES, getDomainEntry, isValidDomainSlug } from '../catalog/domain-catalog.mts';
 import type { DomainCatalogEntry } from '../catalog/domain-catalog.mts';
+import { SEEDED_APP_STORE_SYNC_SNAPSHOT } from '../app-store-sync/latest-snapshot.generated.mts';
 
 export const OBJECT_WIKI_SCHEMA = 'yataverse.ontology.object-wiki/v1' as const;
 export const WIKI_SEARCH_MAX_QUERY_CHARS = 120;
@@ -129,6 +130,57 @@ const SEEDED_OBJECTS: SeededObject[] = [
       { name: 'chainId', value: 'awai-app' },
     ],
   },
+  {
+    domainId: 'app-store-sync',
+    objectType: 'AppSyncDrift',
+    primaryKey: 'current',
+    title: `App Store Sync Drift (${SEEDED_APP_STORE_SYNC_SNAPSHOT.syncStatus})`,
+    summary: `Live store.itonami.app rev ${SEEDED_APP_STORE_SYNC_SNAPSHOT.driftView.live_site_rev ?? 'unmeasured'} vs awai-os rev ${SEEDED_APP_STORE_SYNC_SNAPSHOT.driftView.repo_catalog_rev ?? 'unmeasured'} (${SEEDED_APP_STORE_SYNC_SNAPSHOT.driftView.exact_match_count} exact-match, ${SEEDED_APP_STORE_SYNC_SNAPSHOT.driftView.classification_only_count} classification-only, ${SEEDED_APP_STORE_SYNC_SNAPSHOT.driftView.handover_pair_count} handover-pair).`,
+    status: 'observed',
+    properties: [
+      { name: 'drift_id', value: 'current' },
+      { name: 'sync_status', value: SEEDED_APP_STORE_SYNC_SNAPSHOT.syncStatus },
+      { name: 'live_site_rev', value: String(SEEDED_APP_STORE_SYNC_SNAPSHOT.driftView.live_site_rev ?? 'unmeasured') },
+      { name: 'repo_catalog_rev', value: String(SEEDED_APP_STORE_SYNC_SNAPSHOT.driftView.repo_catalog_rev ?? 'unmeasured') },
+      { name: 'live_site_expired', value: String(SEEDED_APP_STORE_SYNC_SNAPSHOT.driftView.live_site_expired ?? 'unmeasured') },
+      { name: 'repo_pointer_expired', value: String(SEEDED_APP_STORE_SYNC_SNAPSHOT.driftView.repo_pointer_expired ?? 'unmeasured') },
+      { name: 'days_until_expiry', value: String(SEEDED_APP_STORE_SYNC_SNAPSHOT.driftView.days_until_expiry ?? 'unmeasured') },
+    ],
+  },
+  ...SEEDED_APP_STORE_SYNC_SNAPSHOT.storeCatalogApps
+    .filter((a) => ['network.itonami.shirohan', 'network.itonami.hiring', 'network.itonami.yotei', 'network.awai.drive'].includes(a.package_id))
+    .map((a): SeededObject => ({
+      domainId: 'app-store-sync',
+      objectType: 'StoreCatalogApp',
+      primaryKey: a.package_id,
+      title: `${a.display_name} (${a.package_id})`,
+      summary: `Store catalog app ${a.package_id} at repo rev ${a.repo_catalog_rev ?? 'unmeasured'} / live rev ${a.live_site_rev ?? 'absent'}${a.handover_target_id ? ` (hands over to ${a.handover_target_id})` : ''}.`,
+      status: 'observed',
+      properties: [
+        { name: 'package_id', value: a.package_id },
+        { name: 'version_name', value: a.version_name ?? 'unmeasured' },
+        { name: 'repo_catalog_rev', value: String(a.repo_catalog_rev ?? 'unmeasured') },
+        { name: 'live_site_rev', value: String(a.live_site_rev ?? 'absent') },
+        { name: 'handover_target_id', value: a.handover_target_id ?? '' },
+      ],
+    })),
+  ...SEEDED_APP_STORE_SYNC_SNAPSHOT.correspondences
+    .filter((c) => c.relation_type === 'exact-match' || c.relation_type === 'handover-pair')
+    .map((c): SeededObject => ({
+      domainId: 'app-store-sync',
+      objectType: 'AppCorrespondence',
+      primaryKey: c.mapping_id,
+      title: `${c.relation_type}: ${c.package_id ?? c.site_key ?? c.mapping_id}`,
+      summary: `Correspondence ${c.mapping_id} (${c.relation_type}, confidence=${c.confidence}). Evidence: ${c.evidence_ref}.`,
+      status: 'observed',
+      properties: [
+        { name: 'mapping_id', value: c.mapping_id },
+        { name: 'relation_type', value: c.relation_type },
+        { name: 'package_id', value: c.package_id ?? '' },
+        { name: 'site_key', value: c.site_key ?? '' },
+        { name: 'classification_code', value: c.classification_code ?? '' },
+      ],
+    })),
 ];
 
 function findSeeded(domain: string, objectType: string, pk: string): SeededObject | undefined {
@@ -176,6 +228,19 @@ function outboundFor(domain: string, objectType: string, pk: string): WikiLink[]
   if (domain === 'mathematics' && objectType === 'Msc2020Code' && pk === '00A05') {
     links.push({ ...wikiLink('msc-classifies-subject', 'classifies', 'position-map', 'PositioningSubject', 'kotoba', 'Kotoba OaC', 'schema-bridge'), crossDomain: true });
   }
+  if (domain === 'app-store-sync' && objectType === 'StoreCatalogApp') {
+    for (const c of SEEDED_APP_STORE_SYNC_SNAPSHOT.correspondences) {
+      if (c.package_id === pk && (c.relation_type === 'exact-match' || c.relation_type === 'handover-pair')) {
+        links.push(wikiLink('correspondence-links-store-app', c.relation_type, 'app-store-sync', 'AppCorrespondence', c.mapping_id, c.mapping_id, 'observed'));
+      }
+    }
+  }
+  if (domain === 'app-store-sync' && objectType === 'AppCorrespondence') {
+    const corr = SEEDED_APP_STORE_SYNC_SNAPSHOT.correspondences.find((c) => c.mapping_id === pk);
+    if (corr?.package_id && ['network.itonami.shirohan', 'network.itonami.hiring', 'network.itonami.yotei', 'network.awai.drive'].includes(corr.package_id)) {
+      links.push(wikiLink('correspondence-links-store-app', 'links-store-app', 'app-store-sync', 'StoreCatalogApp', corr.package_id, corr.package_id, 'observed'));
+    }
+  }
   const seen = new Set<string>();
   return links.filter((l) => {
     const key = l.linkType + '|' + l.targetHref;
@@ -202,6 +267,12 @@ function inboundFor(domain: string, objectType: string, pk: string): WikiLink[] 
     const chainId = pk.slice(0, -':creator'.length);
     const datum = VALUE_CHAIN_DATA.find((d) => d.chainId === chainId);
     if (datum) return [wikiLink('benchmark-has-node', 'has-node', 'value-chain', 'SupplyChainBenchmark', chainId, datum.chainLabel, 'observed')];
+  }
+  if (domain === 'app-store-sync' && objectType === 'AppCorrespondence') {
+    const corr = SEEDED_APP_STORE_SYNC_SNAPSHOT.correspondences.find((c) => c.mapping_id === pk);
+    if (corr?.package_id && ['network.itonami.shirohan', 'network.itonami.hiring', 'network.itonami.yotei', 'network.awai.drive'].includes(corr.package_id)) {
+      return [wikiLink('correspondence-links-store-app', corr.relation_type, 'app-store-sync', 'StoreCatalogApp', corr.package_id, corr.package_id, 'observed')];
+    }
   }
   return [];
 }
