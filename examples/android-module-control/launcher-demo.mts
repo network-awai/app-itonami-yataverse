@@ -20,12 +20,38 @@ const mac = 'mac-m1-max-x86-qemu-tcg';
 const avd = 'mac-m1-max-arm64-avd';
 const observedOn = '2026-12-03 JST';
 
+// AWAI-4244 Stage 3: merged Awai OS changes and the Android OS VM-first
+// Cuttlefish QA (2026-12-22 / 2026-12-24). Evidence stays separated as Source,
+// Image, VM, Distribution, Physical and Unverified; a VM pass is never counted
+// as a signed-image, distribution or 7735HS physical acceptance.
+const awaiOsPr = (n: number) => `https://github.com/network-awai/awai-os/pull/${n}`;
+const mergedSources = [
+  [623, '31ec38ddc15bf0ff42f53f6d45226ac98effe14c', 'Awai Launcher の ItonamiTaskbar 左レール（試験導入）'],
+  [1146, '663130b670296669aa88314a3a1b3b95c4559eb2', 'apply-itonami-launcher.py と OSDK の itonami-launcher プロファイル'],
+  [1390, 'c523b60d99ce6cab0dec1b00fc722f7feee2fa5a', 'ItonamiTaskbar.isSupported() が ARM64 開発 AVD lineage_sdk_awai_arm64 を許可'],
+  [1392, 'b5efa3e1397f24d1135ab186325b72403096d34c', 'lineage_cf_phone_x86_64 の左レールと OSDK cuttlefish-launcher-qa'],
+  [1393, '172ee70da02d188cfe371eb2fea5630d63407ee1', 'OSDK image-apk-inventory と cuttlefish-manimani-ipc-qa'],
+  [1415, '8857b1633b0e6cf0f2f157ed7f56e4c14498f3b7', 'RC 1796450148 の fleet manifest、ship-os と rc148-inventory-02 の記録'],
+  [1416, 'cc6d51afb5691974fc5302d8c834324eba9dbc5b', '署名済み RC 148 APK での Home → Itonami → Murakumo の Cuttlefish QA'],
+] as const;
+const cfComparisonId = 'awai-launcher-cuttlefish-vm-first';
+const cfEnv = 'awai-vm-android-cuttlefish-x86_64';
+const cfLauncherQaId = 'cf-launcher-qa-quickstep';
+const rc147Id = 'rc-1796450147-super-image';
+const rc148Id = 'rc-1796450148-super-image';
+const homeApkId = 'rc148-awai-home-v26-apk';
+const itonamiApkId = 'rc148-itonami-v1005-apk';
+const murakumoApkId = 'rc148-murakumo-v1001-apk';
+const murakumoNetApkId = 'rc148-murakumo-net-v1000-apk';
+const ipcSigner = '24cb740848c3fd946decb46f3d0b6b871b7d3ce097a30eb30f5ddcd5d81c67f4';
+const vmObservedOn = '2026-12-22 / 2026-12-24 JST';
+
 const artifacts = [
   {
     artifactId: candidateId, name: 'Awai Launcher #623 デモイメージ',
     kind: 'proposed-bootable-demo-image', status: 'module-built-image-not-assembled',
     target: 'Mainline Generic x86_64 / Generic_x86_64',
-    revision: 'PR head e982688c87c1b25fcbbc880ebed9eca493975526 / Launcher3 pin 3e0e4f1955992788768547ae2c4115537bc957a6',
+    revision: 'merged 31ec38ddc15bf0ff42f53f6d45226ac98effe14c（旧 PR head e982688c は履歴）/ Launcher3 pin 3e0e4f1955992788768547ae2c4115537bc957a6',
     sourceUrl: launcherPr,
   },
   {
@@ -43,7 +69,7 @@ const artifacts = [
     artifactId: x86ApkId, name: 'Awai Launcher #623 Quickstep APK',
     kind: 'isolated-module-apk', status: 'dex-verified-not-booted',
     target: 'lineage_Generic_x86_64 / cp2a / userdebug / AOSP testkey',
-    revision: 'e982688c87c1b25fcbbc880ebed9eca493975526',
+    revision: '旧 PR head e982688c87c1b25fcbbc880ebed9eca493975526 でビルド（merged 31ec38dd 以前の履歴記録）',
     digest: '8de2314c6be5e9f05486ace82b9aae4100fc0a28b5feee53746f8dc5eae21270', sourceUrl: launcherPr,
   },
   {
@@ -52,25 +78,81 @@ const artifacts = [
     target: 'lineage_virtio_x86_64 / user/test-keys', revision: '1796108160', sourceUrl: launcherPr,
   },
   {
-    artifactId: armTargetId, name: 'Awai VM 用 ARM64 開発イメージ',
-    kind: 'proposed-bootable-demo-image', status: 'awaiting-verified-arm64-build',
-    target: 'lineage_sdk_awai_arm64 / Apple Silicon / Android arm64-v8a', revision: 'ビルド成果物の manifest・fingerprint を受領後に固定',
-    sourceUrl: awaiVmPr,
+    artifactId: armTargetId, name: 'Awai Launcher ARM64 開発 AVD イメージ',
+    kind: 'built-development-avd-image', status: 'image-built-vm-boot-unverified',
+    target: 'lineage_sdk_awai_arm64 / Android arm64-v8a / 開発 AVD',
+    revision: 'avd-build.20261222071829 / ZIP sha256 先頭 b93bc849 / Quickstep APK sha256 先頭 d06acb96（classes2.dex に ItonamiTaskbar ×3、lineage_sdk_awai_arm64 ×1）',
+    sourceUrl: awaiOsPr(1390),
   },
-].map(artifact => ({ ...artifact, appId: 'awai-launcher-android' }));
+  // Source: merged Awai OS changes.
+  ...mergedSources.map(([n, sha, name]) => ({
+    artifactId: `awai-os-pr-${n}`, name: `Awai OS #${n}: ${name}`,
+    kind: 'merged-source-change', status: 'merged',
+    target: 'network-awai/awai-os main', revision: sha, sourceUrl: awaiOsPr(n),
+  })),
+  // Image: separated by candidate.
+  {
+    artifactId: cfLauncherQaId, name: 'Cuttlefish 開発イメージの Quickstep APK',
+    kind: 'development-vm-image-apk', status: 'vm-launcher-qa-passed',
+    target: 'lineage_cf_phone_x86_64 / vsoc_x86_64 / 開発イメージ（Awai OS 出荷イメージではない）',
+    revision: 'source-build-overlay.20261222141936（ItonamiTaskbar 参照 11）',
+    digest: 'ff54541f779dff450766ce7719ee34c1921dd8eb157a6e56d6bad2cbaf339e68', sourceUrl: awaiOsPr(1392),
+  },
+  {
+    artifactId: rc147Id, name: 'RC 1796450147 super イメージの APK 棚卸し',
+    kind: 'release-candidate-image', status: 'inventoried-blocked-for-offline-pairing',
+    target: 'super-1796450147.raw.zst / 7735HS x86_64', revision: '1796450147',
+    sourceUrl: awaiOsPr(1393),
+  },
+  {
+    artifactId: rc148Id, name: 'RC 1796450148 super イメージ',
+    kind: 'release-candidate-image', status: 'inventoried-rc148-inventory-02',
+    target: 'super-1796450148.raw.zst / 7735HS x86_64', revision: '1796450148 / rc148-inventory-02',
+    digest: '520adbf4372a65959268476fd355c32097e545bf0ac6091bce01f3e8e7c9af18', sourceUrl: awaiOsPr(1415),
+  },
+  {
+    artifactId: homeApkId, name: 'AwaiHome v26 APK', kind: 'signed-release-apk', status: 'verified-in-rc148-inventory',
+    target: '5,030,127 B / 署名者 c1bb6041（Home pin）', revision: 'versionCode 26',
+    digest: 'f0110423fc70ddb353ba5f1729a17e67bd191a4e15845d968b81a4bda996b3b4', sourceUrl: awaiOsPr(1416),
+  },
+  {
+    artifactId: itonamiApkId, appId: 'itonami-android', name: 'AwaiStandardItonami v1005 APK',
+    kind: 'signed-release-apk', status: 'verified-in-rc148-inventory',
+    target: `94,525,534 B / 署名者 ${ipcSigner} / INTERNET なし / arm64-v8a・x86_64`, revision: 'versionCode 1005',
+    digest: 'ddfc3e903aa7cb46d9aeb2b0708a48915dffda6fd7c752963435c224e5a6189e', sourceUrl: awaiOsPr(1416),
+  },
+  {
+    artifactId: murakumoApkId, appId: 'murakumo-android', name: 'AwaiStandardMurakumo v1001 APK',
+    kind: 'signed-release-apk', status: 'verified-in-rc148-inventory',
+    target: `37,083,664 B / 署名者 ${ipcSigner} / INTERNET なし / arm64-v8a・x86_64`, revision: 'versionCode 1001',
+    digest: '69cde32b417f2867387094dd8c7392f92519b12754de493e1236a724c31018b5', sourceUrl: awaiOsPr(1416),
+  },
+  {
+    artifactId: murakumoNetApkId, appId: 'murakumo-net-android', name: 'AwaiStandardMurakumoNet v1000 APK',
+    kind: 'signed-release-apk', status: 'recorded-separately-holds-internet',
+    target: '24,630,331 B / 署名者 24cb7408 / INTERNET あり（設計どおり）', revision: 'versionCode 1000',
+    digest: '720728f84b9132173f81bcaa5c4a03bb6c3fcacf4faf219c58debd106c8da640', sourceUrl: awaiOsPr(1416),
+  },
+].map(artifact => ({ appId: 'awai-launcher-android', ...artifact }));
 
 const comparisons = [{
   comparisonId, artifactId: candidateId, name: 'ビルドホスト KVM と Mac TCG の同一イメージ比較',
   status: 'cancelled-by-owner',
   imageAdmission: '同一の #623 収録済み起動イメージを SHA-256 で固定。target-files と Quickstep APK の DEX で ItonamiTaskbar を照合。Generic_x86_64 と主ディスプレイ条件を確認。',
   controls: '元イメージは読み取り専用で各 VM に個別オーバーレイを用意。画面サイズ・DPI、アプリ、マウス・キーボード、操作順、初期状態をそろえる。vCPU、RAM、描画方式、QEMU 版、加速方式、ホスト負荷は記録し、差は比較条件に残す。',
-  procedure: '旧計画は中止。2026-12-03 JST のオーナー指示により、この Mac で x86 エミュレーションを再開せず、Apple Silicon では ARM64 の Awai VM に切り替える。ビルドホストの x86_64 KVM は Mac とは別経路。',
+  procedure: '旧計画は中止。2026-12-03 JST のオーナー指示により Mac の x86 エミュレーションは再開しない。後継は Android OS VM-first のベアメタル KVM 上の Cuttlefish（awai-launcher-cuttlefish-vm-first）。',
 }, {
-  comparisonId: armComparisonId, artifactId: armTargetId, name: 'Apple Silicon 向け Awai VM の ARM64 開発経路',
-  status: 'coordinating-arm64-build',
-  imageAdmission: 'Awai VM のコンテナ構成側と一つの ARM64 ビルドを共有。manifest、lunch、成果物の SHA-256、ゲスト ABI と VM 用起動条件を受領して照合する。',
-  controls: 'この Mac は同一 ISA の ARM64 仮想化を使う。出荷イメージ、製品署名、実機経路から分離する。ARM64 AVD の起動と #623 の左レール表示は独立して判定する。',
-  procedure: '#632 側の ARM64 成果物を照合 → Mac の Awai VM/Android Emulator で起動 → ARM64 デモ用の製品許可条件に合わせ、ゲスト内で Quickstep HOME と主ディスプレイを確認 → 左レール、HOME・Recents、起動・切替、右側の実境界を記録。',
+  comparisonId: armComparisonId, artifactId: armTargetId, name: 'ARM64 開発 AVD の Awai Launcher 経路',
+  status: 'arm64-image-built-vm-boot-unverified',
+  imageAdmission: 'avd-build.20261222071829 の ZIP と Quickstep APK を SHA-256 で固定し、classes2.dex の ItonamiTaskbar と lineage_sdk_awai_arm64 の参照を照合済み（#1390）。',
+  controls: '出荷イメージ、製品署名、実機経路から分離する。Mac ローカルの GUI・エミュレーターでは判定しない。ARM64 AVD の起動と左レール表示は独立して判定する。',
+  procedure: '受入済みの ARM64 Android VM ノード（awai-vm-android）が 0 台のため起動は未実施。ノード受入後に OSDK Action（VALIDATE_ONLY → VALIDATE_AND_EXECUTE）で起動し、左レール、HOME・Recents、起動・切替を記録する。',
+}, {
+  comparisonId: cfComparisonId, artifactId: rc148Id, name: 'Android OS VM-first の Cuttlefish QA（Launcher と Manimani IPC）',
+  status: 'vm-qa-passed-distribution-and-physical-unverified',
+  imageAdmission: 'Source は merged #623・#1146・#1390・#1392・#1393・#1415・#1416。Image は候補ごとに分離（Cuttlefish 開発イメージ、RC 147、RC 148 の rc148-inventory-02 と署名済み APK）。',
+  controls: 'ベアメタル KVM ノードの awai-vm-android（Cuttlefish x86_64、instance 7）で実行。Cuttlefish は開発イメージで Awai OS 出荷イメージではない。VM の合格を配布・実機の合格に集計しない。',
+  procedure: 'OSDK Action cuttlefish-launcher-qa、image-apk-inventory、cuttlefish-manimani-ipc-qa を VALIDATE_ONLY → VALIDATE_AND_EXECUTE で実行し、validate receipt と証跡の SHA-256 を記録する。',
 }];
 
 const environments = [
@@ -91,14 +173,22 @@ const environments = [
     sourceUrl: utm,
   },
   {
-    environmentId: avd, comparisonId: armComparisonId, name: 'M1 Max Mac · Awai VM / Android Emulator', role: 'arm64-demo-target',
+    environmentId: avd, comparisonId: armComparisonId, name: 'M1 Max Mac · Android Emulator（退役した Mac ローカル経路）', role: 'retired-mac-local-arm64-avd',
     hostCpu: 'Apple M1 Max / arm64 / 32 GiB', hostOs: 'macOS 26.4 (25E246)', guestAbi: 'arm64-v8a',
     accelerator: 'ARM64 同一 ISA 加速の候補', executableVersion: 'Android Emulator 36.3.10.0 / build 14472402',
     executableSha256: 'ef55321a27b3aaaa33f43d6555774546c807fbc8e7028f7fee40e2dae590023d',
-    scope: 'SDK バージョンとホスト実行ファイルを確認。Awai OS ARM64 の起動と左レールは未確認。#623 の現行 Generic_x86_64 制限をそのまま満たす環境ではない。',
+    scope: 'SDK バージョンとホスト実行ファイルを 2026-12-03 に確認した履歴記録。ADR-0011 により Mac ローカルでは起動判定しない。ARM64 AVD の起動は受入済み ARM64 Android VM ノードで行う。',
     sourceUrl: androidEmulator,
   },
 ].map(environment => ({ comparisonId, ...environment, observedOn }));
+environments.push({
+  environmentId: cfEnv, comparisonId: cfComparisonId, name: 'Awai VM（awai-vm-android）· Cuttlefish x86_64 · ベアメタル KVM',
+  role: 'android-os-vm-first-qa', hostCpu: 'x86_64', hostOs: 'Linux / ベアメタル KVM（/dev/kvm）', guestAbi: 'x86_64',
+  accelerator: 'KVM', executableVersion: 'Cuttlefish lineage_cf_phone_x86_64 / OSDK cuttlefish-launcher-qa・cuttlefish-manimani-ipc-qa',
+  executableSha256: '1979d07c2f022f3737c1c4c44fd5e9ddeecb29e7710b4da743425244ca7d21fc',
+  scope: 'Cuttlefish host package の SHA-256 を記録。instance 7 のみ使用し、実行後にランタイムを削除。Awai OS 出荷イメージでの起動ではない。',
+  sourceUrl: awaiOsPr(1392), observedOn: vmObservedOn,
+});
 
 const cases = [
   ['623-image-inclusion', '左レールのビルド収録', 'artifact-admission', 'module-verified-image-not-assembled',
@@ -131,6 +221,27 @@ const cases = [
 ].map(([caseId, name, phase, status, expected, evidenceRequired]) =>
   ({ caseId, comparisonId: caseId.startsWith('mac-arm64-') ? armComparisonId : comparisonId,
     name, phase, status, expected, evidenceRequired }));
+cases.push(...[
+  ['cf-source-merged', 'Source: merged Awai OS 変更', 'source', 'merged',
+    '左レール、適用スクリプト、ARM64・Cuttlefish 許可条件、QA Action、RC 148 記録が main に merge 済み。',
+    'PR URL と merge commit SHA'],
+  ['cf-image-admission', 'Image: 候補ごとの APK 棚卸し', 'image', 'inventoried',
+    '候補イメージごとに APK のバイト数、SHA-256、署名者、権限、ABI を照合する。',
+    'image-apk-inventory の結果、super イメージと APK の SHA-256'],
+  ['cf-launcher-qa', 'VM: Cuttlefish の Launcher 左レール', 'vm', 'pass',
+    'Cuttlefish 開発イメージで左レール、レールからの起動、Recents、履歴復帰が動く。',
+    'cuttlefish-launcher-qa の runId、Quickstep の SHA-256、画面記録'],
+  ['cf-manimani-ipc-qa', 'VM: Home → Itonami → Murakumo', 'vm', 'pass',
+    '署名済み RC 148 APK で同一署名の LOCAL_INFERENCE、拒否経路、Home の確認、モデル遅延ロードと取消・解放・再ロードが動く。',
+    'validate receipt、証跡の SHA-256、各判定'],
+  ['cf-distribution', 'Distribution: 配布経路', 'distribution', 'unverified',
+    '本番 F-Droid フィードと RC 148 の OTA 公開から同じ APK が取得できる。',
+    'フィード応答、OTA 公開記録'],
+  ['cf-physical-7735hs', 'Physical: 7735HS 実機受入', 'physical', 'unverified',
+    '7735HS 実機に署名済みイメージを導入し、同じ Home → Itonami → Murakumo の経路を確認する。',
+    '実機のシリアル・ABI・イメージハッシュの棚卸しと受入記録'],
+].map(([caseId, name, phase, status, expected, evidenceRequired]) =>
+  ({ caseId, comparisonId: cfComparisonId, name, phase, status, expected, evidenceRequired })));
 
 const evidence = [
   {
@@ -177,6 +288,83 @@ const evidence = [
     finding: '既存 Generic_x86_64 条件に lineage_sdk_awai_arm64 の製品名を追加し、主ディスプレイと既存のセットアップ・ピン留め・ウィンドウ条件を維持。隔離 fixture で適用・再適用を確認し、ARM64 ビルド担当と共有。',
     limitation: 'パッチ適用の試験。ARM64 イメージのビルド、ゲスト起動、左レールの実画面は未確認。',
     sourceUrl: awaiVmPr,
+  },
+  // Source
+  ...mergedSources.map(([n, sha, name]) => ({
+    observationId: `source-awai-os-${n}-merged`, caseId: 'cf-source-merged', artifactId: `awai-os-pr-${n}`,
+    name: `Source: #${n} merged`, scope: 'source', result: 'merged',
+    finding: `${name}。merge commit ${sha}。`,
+    limitation: 'ソースの merge のみ。イメージ収録、VM、配布、実機の結果はそれぞれ別記録。', sourceUrl: awaiOsPr(n),
+  })),
+  // Image
+  {
+    observationId: 'image-arm64-avd-20261222071829', caseId: 'mac-arm64-build-admission', artifactId: armTargetId,
+    name: 'Image: ARM64 開発 AVD のビルド', scope: 'image', result: 'image-verified',
+    finding: 'avd-build.20261222071829。ZIP sha256 先頭 b93bc849、Quickstep APK sha256 先頭 d06acb96。classes2.dex に ItonamiTaskbar ×3、lineage_sdk_awai_arm64 ×1。',
+    limitation: 'イメージの照合のみ。ARM64 VM の起動は未確認。', sourceUrl: awaiOsPr(1390),
+  },
+  {
+    observationId: 'image-rc147-apk-inventory', caseId: 'cf-image-admission', artifactId: rc147Id,
+    name: 'Image: RC 147 の APK 棚卸し', scope: 'image', result: 'inventoried-blocked',
+    finding: '100 APK を棚卸し、Awai APK 8 本。Itonami 1004 は INTERNET を要求し、Home v25。Dougaka と Drive は x86_64 のみ。',
+    limitation: 'Itonami 1004 が INTERNET を持つため端末内の会話は提供されない。RC 148 で置換。', sourceUrl: awaiOsPr(1393),
+  },
+  {
+    observationId: 'image-rc148-inventory-02', caseId: 'cf-image-admission', artifactId: rc148Id,
+    name: 'Image: RC 148 の rc148-inventory-02', scope: 'image', result: 'inventoried',
+    finding: `主要 APK 13 本を照合。AwaiHome v26、AwaiStandardItonami v1005、AwaiStandardMurakumo v1001 は記録の SHA-256 と一致。Itonami と Murakumo は署名者 ${ipcSigner}、INTERNET なし、arm64-v8a・x86_64。`,
+    limitation: 'イメージの棚卸し。OTA 公開と 7735HS 実機への導入は別記録。', sourceUrl: awaiOsPr(1415),
+  },
+  {
+    observationId: 'image-rc148-murakumo-net-separate', caseId: 'cf-image-admission', artifactId: murakumoNetApkId,
+    name: 'Image: Murakumo Net v1000 は別記録', scope: 'image', result: 'recorded-separately',
+    finding: 'AwaiStandardMurakumoNet v1000 は設計どおり INTERNET を持つ。端末内 IPC の判定には含めない。',
+    limitation: 'ネットワーク経路の受入はこの記録の対象外。', sourceUrl: awaiOsPr(1416),
+  },
+  {
+    observationId: 'unverified-standalone-manimani-apk', caseId: 'cf-image-admission', artifactId: rc148Id,
+    name: 'Unverified: 独立 Manimani APK', scope: 'unverified', result: 'unverified',
+    finding: '独立した Manimani APK は存在しない。Manimani の入口は Home と Itonami 側。',
+    limitation: '独立 APK の package と受入は未決定・未確認。', sourceUrl: awaiOsPr(1416),
+  },
+  // VM
+  {
+    observationId: 'vm-cuttlefish-launcher-qa-20261222143533', caseId: 'cf-launcher-qa', artifactId: cfLauncherQaId,
+    environmentId: cfEnv, name: 'VM: cuttlefish-launcher-qa', scope: 'vm', result: 'pass',
+    finding: 'cuttlefish-launcher-qa.20261222143533（instance 7）が合格。左レール表示、レールからの起動、Recents、履歴の復帰を確認。',
+    limitation: 'Cuttlefish 開発イメージ。Awai OS 出荷イメージ、ARM64、7735HS 実機の結果ではない。', sourceUrl: awaiOsPr(1392),
+  },
+  {
+    observationId: 'vm-cuttlefish-manimani-ipc-qa-20261224141739', caseId: 'cf-manimani-ipc-qa', artifactId: itonamiApkId,
+    environmentId: cfEnv, name: 'VM: cuttlefish-manimani-ipc-qa', scope: 'vm', result: 'pass',
+    finding: 'cuttlefish-manimani-ipc-qa.20261224141739（instance 7）。validate receipt 5a0318a9986dd67608fe5f0eb8b1f619b72f98a39d11333975ecdfc94e5e8bcb、証跡 dd31f6b410288c92e66ae8b63905fda5add78dfab50149ebcec0128b08b45571。同一署名の LOCAL_INFERENCE、shell uid 2000 の拒否、AOSP test key で再署名した Itonami の拒否（homeShowsUntrusted=false は参考値: Home は再署名版を外し端末内モードに戻る）、Home の FLAG_SECURE 確認の拒否・承認、Murakumo の拒否・戻る・承認、model-not-loaded、固定 GGUF の遅延ロード応答、生成中の取消、解放、再ロードが合格。',
+    limitation: '署名済み RC 148 APK を Cuttlefish 開発イメージに導入した VM 試験。音声・マイクは未確認。', sourceUrl: awaiOsPr(1416),
+  },
+  {
+    observationId: 'unverified-voice-mic-capture', caseId: 'cf-manimani-ipc-qa', artifactId: itonamiApkId,
+    environmentId: cfEnv, name: 'Unverified: 音声・マイク入力', scope: 'unverified', result: 'unverified',
+    finding: 'Cuttlefish にはマイクがなく、音声入力は試験していない。',
+    limitation: '実機または音声入力のある VM で別途確認する。', sourceUrl: awaiOsPr(1416),
+  },
+  {
+    observationId: 'unverified-arm64-avd-vm-boot', caseId: 'mac-arm64-rail-boot', artifactId: armTargetId,
+    name: 'Unverified: ARM64 AVD の VM 起動', scope: 'unverified', result: 'unverified',
+    finding: '受入済みの ARM64 Android VM ノードが 0 台のため、ARM64 AVD は起動していない。',
+    limitation: 'ARM64 の左レール実画面は未確認。', sourceUrl: awaiOsPr(1390),
+  },
+  // Distribution
+  {
+    observationId: 'distribution-fdroid-and-ota', caseId: 'cf-distribution', artifactId: rc148Id,
+    name: 'Distribution: F-Droid フィードと OTA 公開', scope: 'distribution', result: 'unverified',
+    finding: '本番 F-Droid フィードは 404（#1393 時点）。何も公開していない。RC 148 の OTA 公開は AWAI-4683 で別管理。',
+    limitation: '配布経路からの取得と更新は未確認。', sourceUrl: awaiOsPr(1393),
+  },
+  // Physical
+  {
+    observationId: 'physical-7735hs-acceptance', caseId: 'cf-physical-7735hs', artifactId: rc148Id,
+    name: 'Physical: 7735HS 実機受入', scope: 'physical', result: 'unverified',
+    finding: '7735HS 実機では何も実行していない。',
+    limitation: '実機の棚卸し（シリアル・ABI・イメージハッシュ）と受入が未完了。', sourceUrl: awaiOsPr(1416),
   },
 ];
 

@@ -103,6 +103,19 @@ Murakumo IPC の署名、Manimani 別 APK の4件。旧開発機の試験は
 比較の上流欄はソース上の仕様。上流と Awai を同じ装置で測った性能比較ではない。
 
 - Launcher の VM 記録は #623 の Quickstep APK を組み込んだ ビルドホスト の隔離デモ。
+- Launcher の現行記録は Android OS VM-first の Cuttlefish（`awai-vm-android`、ベアメタル KVM）。
+  `AndroidDemoComparison` `awai-launcher-cuttlefish-vm-first` の各 `AndroidDemoCase` は
+  Source・Image・VM・Distribution・Physical に分かれ、未確認の項目は `result: unverified`。
+  Source は merged の [awai-os#623](https://github.com/network-awai/awai-os/pull/623)
+  （`31ec38dd`）、[#1146](https://github.com/network-awai/awai-os/pull/1146)、
+  [#1390](https://github.com/network-awai/awai-os/pull/1390)、
+  [#1392](https://github.com/network-awai/awai-os/pull/1392)、
+  [#1393](https://github.com/network-awai/awai-os/pull/1393)、
+  [#1415](https://github.com/network-awai/awai-os/pull/1415)、
+  [#1416](https://github.com/network-awai/awai-os/pull/1416)。
+  VM は OSDK Action `cuttlefish-launcher-qa`・`image-apk-inventory`・`cuttlefish-manimani-ipc-qa`
+  を `VALIDATE_ONLY` → `VALIDATE_AND_EXECUTE` で実行した記録。Mac の x86 エミュレーションと
+  Mac ローカルの AVD は退役した履歴記録として残す。
 - Wizard の記録はその VM が搭載していた APK の見え方。特に日本語の順序は
   Mainline Generic のパッチ記述と異なるため、そのパッチを焼き込んだ APK を
   特定して再試験するまで候補の合否は保留する。
