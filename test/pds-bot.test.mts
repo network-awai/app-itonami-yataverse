@@ -10,7 +10,7 @@ import { handle } from '../pds/src/index.mts';
 import { b64url, multikeyToP256, p256Multikey, toLowS, verifyP256 } from '../pds/src/keys.mts';
 import { decodeDagCbor } from '../src/dag-cbor.mts';
 import { parseCar } from '../src/car.mts';
-import { accountKeyJwtInput, linkFacets, postRecord } from '../scripts/pds-bot-post.mts';
+import { accountKeyJwtInput, disclosureErrors, linkFacets, postRecord, profileRecord } from '../scripts/pds-bot-post.mts';
 import { PDS_BOT_ACCOUNTS, KEY_CUSTODY, pdsRoutePatterns, botRepoEntries } from '../pds/src/ontology.mts';
 import { configChecks, stripJsonc } from '../scripts/pds-deploy.mts';
 import { readFileSync } from 'node:fs';
@@ -147,4 +147,17 @@ test('PdsBotAccount drives repos, routes, relay pins and key auth in the checked
     assert.match(b!.publicKeyFingerprint, /^[0-9a-f]{64}$/);
     assert.equal(b!.publicKeyMultibase.length, 49);
   }
+});
+
+test('every bot account says that it is a bot, who runs it and where to ask for a correction (AWAI-4024)', () => {
+  for (const b of PDS_BOT_ACCOUNTS) {
+    const r = profileRecord(b);
+    assert.deepEqual([b.botLabel, disclosureErrors(r)], [b.botLabel, []]);
+    assert.equal(r.displayName, b.displayName);
+    assert.deepEqual(r.labels.values, [{ val: 'bot' }]);
+  }
+  assert.throws(() => profileRecord({ botLabel: 'new-bot', displayName: 'New' }), /no text for this bot/);
+  assert.deepEqual(disclosureErrors({ description: '設計判断の根拠とスコアを公開します。' }), ['does not say that it is a bot', 'names no operator', 'has no place to ask for a correction']);
+  assert.deepEqual(disclosureErrors({ description: 'awai.network の bot です。https://example.org a@example.org' }), ['contains an e-mail address']);
+  assert.ok(disclosureErrors(undefined).length === 3);
 });

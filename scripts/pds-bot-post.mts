@@ -9,13 +9,16 @@
 //
 //   node scripts/pds-bot-post.mts post    --bot gishi --text <text> [--pds <origin>]
 //   node scripts/pds-bot-post.mts delete  --bot gishi --uri at://<did>/app.bsky.feed.post/<rkey> [--pds <origin>]
-//   node scripts/pds-bot-post.mts profile --bot gishi [--description <text>] [--pds <origin>]
+//   node scripts/pds-bot-post.mts profile --bot gishi [--pds <origin>]
+//   node scripts/pds-bot-post.mts restore-profile --bot gishi --record <file> [--pds <origin>]   a saved earlier record
+//   node scripts/pds-bot-post.mts check-profiles   no write: every live bot profile says what BOT_ABOUT says
 //   ... --staging   the same write on the staging PDS, as its test account (staging key)
 //
 // The caller (cloud-itonami/itonami publish-activity-report) has already run the ontology action
 // and the content guard; this script only refuses what is not a bot post or profile.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Enclave } from './pds-signing-broker.mts';
@@ -53,6 +56,38 @@ export function postRecord(text: string, createdAt = new Date().toISOString()) {
   return { $type: 'app.bsky.feed.post', text, createdAt, langs: ['ja'], ...(facets.length ? { facets } : {}) };
 }
 
+/** Who runs the bots and where a reader asks for a correction (AWAI-4024). A public tracker, never a person. */
+export const BOT_DISCLOSURE = 'awai.network が運営する bot です（自動投稿を含みます）。訂正・苦情の窓口: https://github.com/cloud-itonami/app-itonami-itonami-registry/issues';
+
+/** What each bot does and does not do; the disclosure follows on its own line. */
+export const BOT_ABOUT: Readonly<Record<string, string>> = {
+  gishi: 'マージされた変更などの開発の節目を報告します。',
+  honne: '公開された音声・映像の観測指標と、仮説としての感情・不一致シグナルを分けて案内します。根拠は Yataverse に保存します。',
+  dokushinjutsu: '音声のない映像から口の動きを読む評価の指標（CER/WER）を案内します。結果は仮説で、法科学的な判定ではありません。',
+  hyoka: '設計判断の根拠とスコアを公開し、再現できる記録だけを案内します。',
+};
+
+export function profileRecord(bot: Pick<PdsBotAccount, 'botLabel' | 'displayName'>) {
+  const about = BOT_ABOUT[bot.botLabel];
+  if (!about) throw new Error(`${bot.botLabel}: BOT_ABOUT has no text for this bot`);
+  return {
+    $type: 'app.bsky.actor.profile', displayName: bot.displayName, description: `${about}\n${BOT_DISCLOSURE}`,
+    labels: { $type: 'com.atproto.label.defs#selfLabels', values: [{ val: 'bot' }] },
+  };
+}
+
+/** What a published profile lacks: that it is a bot, who runs it, where to ask for a correction. */
+export function disclosureErrors(record: { description?: unknown } | undefined): string[] {
+  const d = typeof record?.description === 'string' ? record.description : '';
+  const e = [];
+  if (!/\bbot\b|ボット/i.test(d)) e.push('does not say that it is a bot');
+  if (!d.includes('awai.network')) e.push('names no operator');
+  if (!/https:\/\/\S+/.test(d)) e.push('has no place to ask for a correction');
+  if (/[\w.+-]+@[\w-]+\.\w+/.test(d)) e.push('contains an e-mail address');
+  if ([...new Intl.Segmenter('ja').segment(d)].length > 256) e.push('is longer than 256 characters');
+  return e;
+}
+
 /** The account's broker for one write: resolves when the relay says ready. */
 function startBroker(pds: string, bot: PdsBotAccount): Promise<{ stop: () => void }> {
   return new Promise((resolve, reject) => {
@@ -88,6 +123,15 @@ export async function botWrite(opts: { bot: PdsBotAccount; pds: string; method: 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [cmd, ...a] = process.argv.slice(2);
   const opt = (n: string) => { const i = a.indexOf(n); return i >= 0 ? a[i + 1] : undefined; };
+  if (cmd === 'check-profiles') {
+    const rows = await Promise.all(PDS_BOT_ACCOUNTS.map(async (b) => {
+      const res = await fetch(`${PDS_ORIGIN}/xrpc/com.atproto.repo.getRecord?repo=${b.did}&collection=app.bsky.actor.profile&rkey=self`);
+      const live = res.ok ? (await res.json()) as { cid?: string; value?: { description?: string } } : {};
+      return { bot: b.botLabel, cid: live.cid ?? null, matches: live.value?.description === profileRecord(b).description, errors: disclosureErrors(live.value) };
+    }));
+    console.log(JSON.stringify(rows, null, 2));
+    process.exit(rows.every((r) => r.matches && !r.errors.length) ? 0 : 1);
+  }
   const staging = a.includes('--staging');
   const pds = staging ? STAGING_ORIGIN : (opt('--pds') ?? PDS_ORIGIN);
   // Staging (workers.dev has no per-bot subdomains): the staging test account stands in for the bot,
@@ -104,10 +148,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (!m || m[1] !== bot.did) { console.error('--uri must be a post of this bot'); process.exit(2); }
     out = await botWrite({ bot, pds, method: 'com.atproto.repo.deleteRecord', body: { collection: 'app.bsky.feed.post', rkey: m[2] } });
   } else if (cmd === 'profile') {
-    const record = { $type: 'app.bsky.actor.profile', displayName: bot.displayName, description: opt('--description') ?? 'Itonami の Bot です。マージされた変更などの節目を報告します。' };
+    out = await botWrite({ bot, pds, method: 'com.atproto.repo.putRecord', body: { collection: 'app.bsky.actor.profile', rkey: 'self', record: profileRecord(bot) } });
+  } else if (cmd === 'restore-profile' && opt('--record')) {
+    const record = JSON.parse(readFileSync(opt('--record')!, 'utf8')).value;
+    if (record?.$type !== 'app.bsky.actor.profile' || record.displayName !== bot.displayName) { console.error('--record must be a saved profile record of this bot'); process.exit(2); }
     out = await botWrite({ bot, pds, method: 'com.atproto.repo.putRecord', body: { collection: 'app.bsky.actor.profile', rkey: 'self', record } });
   } else {
-    console.error('usage: node scripts/pds-bot-post.mts post --bot <label> --text <t> | delete --bot <label> --uri <at-uri> | profile --bot <label> [--description <t>]');
+    console.error('usage: node scripts/pds-bot-post.mts post --bot <label> --text <t> | delete --bot <label> --uri <at-uri> | profile --bot <label> | restore-profile --bot <label> --record <file> | check-profiles');
     process.exit(2);
   }
   console.log(JSON.stringify(out, null, 2));
