@@ -452,9 +452,21 @@ function logWrite(deps, scheme, kind, bytes) {
 
 const contentType = (request) => (request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
 
+function configuredWriteTokenDigests(env) {
+  const digests = [];
+  if (typeof env.WRITE_TOKEN_SHA256 === 'string' && env.WRITE_TOKEN_SHA256.trim()) {
+    digests.push(env.WRITE_TOKEN_SHA256.trim());
+  }
+  if (typeof env.YATAVERSE_WRITE_TOKEN === 'string' && env.YATAVERSE_WRITE_TOKEN.trim()) {
+    digests.push(hex(sha256(env.YATAVERSE_WRITE_TOKEN.trim())));
+  }
+  return digests.join(',');
+}
+
 function writeAuthFailure(request, env) {
-  if (!env.WRITE_TOKEN_SHA256) return fail(503, 'writes-not-configured');
-  if (!tokenAllowed(request.headers.get('authorization'), env.WRITE_TOKEN_SHA256))
+  const configured = configuredWriteTokenDigests(env);
+  if (!configured) return fail(503, 'writes-not-configured');
+  if (!tokenAllowed(request.headers.get('authorization'), configured))
     return fail(401, 'unauthorized', { 'www-authenticate': 'Bearer' });
   return null;
 }

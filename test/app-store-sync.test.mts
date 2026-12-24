@@ -537,6 +537,65 @@ test('AWAI-3758 Worker routes, CORS (store.itonami.app + itonami.cloud), B2 poin
   assert.equal(readB2Body.snapshotSource, 'b2-latest');
   assert.equal(readB2Body.basisCid, SEEDED_APP_STORE_SYNC_BASIS_CID);
 
+  // env.YATAVERSE_WRITE_TOKEN works alongside (or without) WRITE_TOKEN_SHA256; wrong token 401, neither 503.
+  const altToken = 'yv_alt_0123456789abcdef0123456789abcdef';
+  const altEnv = { ...b2Env, WRITE_TOKEN_SHA256: sha256Hex('other-unrelated-token-1234567890'), YATAVERSE_WRITE_TOKEN: altToken };
+  const altOnlyEnv = { ...b2Env, WRITE_TOKEN_SHA256: '', YATAVERSE_WRITE_TOKEN: altToken };
+  const noAuthEnv = { ...b2Env, WRITE_TOKEN_SHA256: '', YATAVERSE_WRITE_TOKEN: '' };
+  const altSnapObj = { ...SEEDED_APP_STORE_SYNC_SNAPSHOT, generatedAt: '2026-12-24T12:16:00.000Z' };
+  const altSnapBytes = new TextEncoder().encode(JSON.stringify(altSnapObj));
+  const altSnapCid = rawCid(altSnapBytes);
+  const latestPayload = JSON.stringify({
+    schemaVersion: 'awai.app-store-sync-latest/v1',
+    snapshotCid: altSnapCid,
+    basisCid: SEEDED_APP_STORE_SYNC_BASIS_CID,
+    snapshotSha256: sha256Hex(JSON.stringify(altSnapObj)),
+    syncStatus: 'drift-detected',
+    publishedAt: '2026-12-24T12:16:00.000Z',
+    storageBackend: 'backblaze-b2',
+    r2Used: false,
+  });
+  const altPutBlock = await handle(
+    new Request(`https://yataverse.com/ipfs/${altSnapCid}`, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${altToken}`, 'content-type': 'application/vnd.ipld.raw' },
+      body: altSnapBytes,
+    }),
+    altEnv,
+    { fetchImpl: s.fetchImpl, now: NOW },
+  );
+  assert.equal(altPutBlock.status, 201);
+  const altPutLatest = await handle(
+    new Request('https://yataverse.com/api/v1/app-store-sync/latest', {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${altToken}`, 'content-type': 'application/json' },
+      body: latestPayload,
+    }),
+    altOnlyEnv,
+    { fetchImpl: s.fetchImpl, now: NOW },
+  );
+  assert.equal(altPutLatest.status, 200);
+  const wrongTokenPut = await handle(
+    new Request('https://yataverse.com/api/v1/app-store-sync/latest', {
+      method: 'PUT',
+      headers: { authorization: 'Bearer wrong_token_0123456789abcdef', 'content-type': 'application/json' },
+      body: latestPayload,
+    }),
+    altEnv,
+    { fetchImpl: s.fetchImpl, now: NOW },
+  );
+  assert.equal(wrongTokenPut.status, 401);
+  const unconfiguredPut = await handle(
+    new Request('https://yataverse.com/api/v1/app-store-sync/latest', {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${altToken}`, 'content-type': 'application/json' },
+      body: latestPayload,
+    }),
+    noAuthEnv,
+    { fetchImpl: s.fetchImpl, now: NOW },
+  );
+  assert.equal(unconfiguredPut.status, 503);
+
   // Design decision recomputes cleanly.
   assert.equal(appStoreSyncDesignDecision.chosenOptionId, 'a-yataverse-ontology-sql-single-source-of-truth');
   assert.equal(appStoreSyncDesignDecision.requiresOwner, false);
