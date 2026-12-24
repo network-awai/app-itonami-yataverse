@@ -21,13 +21,24 @@ const NAME = /^[a-z0-9][a-z0-9.@-]{1,119}$/;
 const HOST = /^[a-z0-9-]{1,32}$/;
 const HEX_64 = /^[0-9a-f]{64}$/;
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
-export const BOT_HEALTH = ['ok', 'waiting', 'late', 'failing', 'stuck', 'no-receipt', 'timer-off', 'unmeasured'] as const;
+export const BOT_HEALTH = ['ok', 'waiting', 'late', 'failing', 'stuck', 'no-receipt', 'timer-off', 'unmeasured', 'held', 'paused'] as const;
+export const BOT_EVALUATION = ['pass', 'fail', 'none'] as const;
 
 export interface BotStatusRow {
   readonly name: string;
   readonly health: (typeof BOT_HEALTH)[number];
   readonly everySec: number | null;
   readonly lastRunAt: string | null;
+  /** Result of the bot's newest evaluation; absent in a status written before evaluations were linked. */
+  readonly evaluation?: (typeof BOT_EVALUATION)[number];
+}
+
+/** One effect outside the bots: how many faults of a public surface they found, and how many of those ended. */
+export interface BotOutcome {
+  readonly measure: string;
+  readonly since: string;
+  readonly found: number;
+  readonly ended: number;
 }
 
 export interface BotStateCopyHead {
@@ -43,6 +54,7 @@ export interface BotStatusLatest {
   readonly host: string;
   readonly bots: readonly BotStatusRow[];
   readonly stateCopy: BotStateCopyHead | null;
+  readonly outcome?: BotOutcome;
 }
 
 export interface BotStatusStore {
@@ -65,30 +77,37 @@ const fail = (status: number, error: string, extra: Record<string, string> = {})
 const isInstant = (v: unknown): v is string => typeof v === 'string' && ISO_INSTANT.test(v) && !Number.isNaN(Date.parse(v));
 const isCount = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 
-function exactKeys(v: unknown, keys: readonly string[]): v is Record<string, unknown> {
+/** All `keys`, any of `optional`, nothing else. */
+function exactKeys(v: unknown, keys: readonly string[], optional: readonly string[] = []): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v)
-    && Object.keys(v).length === keys.length && keys.every((k) => k in v);
+    && keys.every((k) => k in v) && Object.keys(v).every((k) => keys.includes(k) || optional.includes(k));
 }
 
 /** -> the document, or a string naming the first problem. */
 export function validateBotStatusLatest(v: unknown): BotStatusLatest | string {
-  if (!exactKeys(v, ['schemaVersion', 'at', 'host', 'bots', 'stateCopy'])) return 'unexpected-fields';
+  if (!exactKeys(v, ['schemaVersion', 'at', 'host', 'bots', 'stateCopy'], ['outcome'])) return 'unexpected-fields';
   if (v.schemaVersion !== BOT_STATUS_LATEST_SCHEMA) return 'invalid-schemaVersion';
   if (!isInstant(v.at)) return 'invalid-at';
   if (typeof v.host !== 'string' || !HOST.test(v.host)) return 'invalid-host';
   if (!Array.isArray(v.bots) || v.bots.length === 0 || v.bots.length > MAX_ROWS) return 'invalid-bots';
   for (const b of v.bots as unknown[]) {
-    if (!exactKeys(b, ['name', 'health', 'everySec', 'lastRunAt'])) return 'unexpected-bot-fields';
+    if (!exactKeys(b, ['name', 'health', 'everySec', 'lastRunAt'], ['evaluation'])) return 'unexpected-bot-fields';
     if (typeof b.name !== 'string' || !NAME.test(b.name)) return 'invalid-bot-name';
     if (!(BOT_HEALTH as readonly unknown[]).includes(b.health)) return 'invalid-bot-health';
     if (b.everySec !== null && !isCount(b.everySec)) return 'invalid-bot-everySec';
     if (b.lastRunAt !== null && !isInstant(b.lastRunAt)) return 'invalid-bot-lastRunAt';
+    if ('evaluation' in b && !(BOT_EVALUATION as readonly unknown[]).includes(b.evaluation)) return 'invalid-bot-evaluation';
   }
   if (new Set((v.bots as BotStatusRow[]).map((b) => b.name)).size !== v.bots.length) return 'duplicate-bot-name';
   if (v.stateCopy !== null) {
     const c = v.stateCopy;
     if (!exactKeys(c, ['at', 'indexSha256', 'bytes'])) return 'unexpected-stateCopy-fields';
     if (!isInstant(c.at) || typeof c.indexSha256 !== 'string' || !HEX_64.test(c.indexSha256) || !isCount(c.bytes)) return 'invalid-stateCopy';
+  }
+  if ('outcome' in v) {
+    const o = v.outcome;
+    if (!exactKeys(o, ['measure', 'since', 'found', 'ended'])) return 'unexpected-outcome-fields';
+    if (typeof o.measure !== 'string' || !NAME.test(o.measure) || !isInstant(o.since) || !isCount(o.found) || !isCount(o.ended) || o.ended > o.found) return 'invalid-outcome';
   }
   return v as unknown as BotStatusLatest;
 }
