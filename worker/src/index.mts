@@ -49,6 +49,9 @@ import { functionsQueryRoute } from '../../src/osdk/functions-query.mts';
 //   POST /awai-drive/v1/volumes/<volume>/commits, GET .../commits/head|<epoch>
 //                          The commit chain of one Awai volume (volume-commits.mts, AWAI-4133). A commit on
 //                          an old base epoch is refused. Off until VOLUME_COMMIT_ALLOWLIST names a volume.
+//   PUT|GET /awai-drive/v1/volumes/<volume>/objects/<sha256>, GET .../usage, POST .../plans
+//                          Its encrypted objects, the bytes it uses and its limit (volume-objects.mts,
+//                          volume-plans.mts, AWAI-4205).
 //   GET /health           liveness, no configuration values.
 //   GET|HEAD /llms.txt, /llms-full.txt
 //                          guidance for AI agents (llmstxt.org), text/plain, generated from
@@ -99,7 +102,8 @@ import {
 } from './x402-pay.mts';
 import { ABANDONED_AFTER_SECONDS, reservationUrl, reserve } from './reservation.mts';
 import { RESERVATION_HEADER, skippedFor } from './skipped-reservations.mts';
-import { VOLUME_COMMIT_PATH, handleVolumeCommits } from './volume-commits.mts';
+import { VOLUME_COMMIT_PATH, handleVolumeCommits, handleVolumeParts } from './volume-commits.mts';
+import { VOLUME_OBJECT_PATH } from './volume-objects.mts';
 import { agentIdentityConfig, erasureServiceOpen, operatorAllowed, isAgentSiwe, isDenied, verifyAgentSiwe, ledgerFor, networkKeys, requesterHexes, requesterHmacs, ERASE_RESOURCE, DISCLOSE_RESOURCE, erasureAcceptance, erasureStatusText } from './agent-identity.mts';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, FOUNDRY_SNAPSHOT_LIMITS, DEFAULT_ONTOLOGY_BASIS_CID } from './ontology.mts';
@@ -345,7 +349,9 @@ function b2(env, deps) {
     putE2eePack: (id, bytes) => call('PUT', `e2ee-packs/${id}`, { body: bytes, payloadHash: id,
       headers: { 'content-type': 'application/octet-stream' } }),
     // Volume commits: <B2_PREFIX>volume-commits/<volume>/<epoch>, and `hint` beside them.
+    // Its encrypted objects and plan events are below <volume>/objects/ and <volume>/plans/.
     getVolumeObject: (key) => call('GET', `volume-commits/${key}`),
+    headVolumeObject: (key) => call('HEAD', `volume-commits/${key}`),
     putVolumeObject: (key, bytes) => call('PUT', `volume-commits/${key}`, { body: bytes, payloadHash: hex(sha256(bytes)),
       headers: { 'content-type': 'application/json' } }),
     // Receipt records: <B2_PREFIX>receipts/by-request/<requestId hex>.
@@ -1382,11 +1388,14 @@ async function handleCore(request, env, deps = {}) {
     catch (e) { return storeFailure(e); }
   }
   const volume = VOLUME_COMMIT_PATH.exec(url.pathname);
-  if (volume) {
+  const volumePart = VOLUME_OBJECT_PATH.exec(url.pathname);
+  if (volume || volumePart) {
     try {
       const at = reservationUrl(env); const signer = at && await receiptSigner(env, deps);
-      return await handleVolumeCommits(request, volume[1], volume[2], env, b2(env, deps), { now: deps.now, readCapped, admitWriteRequest,
-        reserve: at && signer ? (ask) => reserve(at, SIGNER_DID, signer, deps, ask) : null });
+      const shared = { now: deps.now, readCapped, admitWriteRequest, admitWriteBytes,
+        reserve: at && signer ? (ask) => reserve(at, SIGNER_DID, signer, deps, ask) : null };
+      return volumePart ? await handleVolumeParts(request, volumePart[1], volumePart[2], volumePart[3], env, b2(env, deps), shared)
+        : await handleVolumeCommits(request, volume[1], volume[2], env, b2(env, deps), shared);
     } catch (e) { return storeFailure(e); }
   }
   const pack = DRIVE_PACK_PATH.exec(url.pathname);
