@@ -98,6 +98,7 @@ import {
   PAYMENT_RESPONSE_HEADER, PAYMENT_SIGNATURE_HEADER, PAYMENT_REQUIRED_HEADER,
 } from './x402-pay.mts';
 import { ABANDONED_AFTER_SECONDS, reservationUrl, reserve } from './reservation.mts';
+import { RESERVATION_HEADER, skippedFor } from './skipped-reservations.mts';
 import { VOLUME_COMMIT_PATH, handleVolumeCommits } from './volume-commits.mts';
 import { agentIdentityConfig, erasureServiceOpen, operatorAllowed, isAgentSiwe, isDenied, verifyAgentSiwe, ledgerFor, networkKeys, requesterHexes, requesterHmacs, ERASE_RESOURCE, DISCLOSE_RESOURCE, erasureAcceptance, erasureStatusText } from './agent-identity.mts';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
@@ -179,18 +180,24 @@ export function writeLimits(env) {
 /** Receipt helpers bound to one request's env, deps and store. */
 const receiptOps = (env, deps, store) => ({
   /** An unpaid write. Under a request id of the client's choosing, the id is reserved first; when
-   *  the id is the content digest, every write under it has the same content. A reservation service
-   *  that does not answer does not stop unpaid writes: no money moves, and the bytes are
-   *  content-addressed. */
+   *  the id is the content digest, every write under it has the same content. While the reservation
+   *  service does not answer, the id is held by this Worker, for a limited time and number
+   *  (skipped-reservations.mts); the answer then carries `Yataverse-Reservation: pending`. */
   begin: async (claim) => {
     const begun = await beginReceipt(claim, env, deps, store);
-    const url = reservationUrl(env);
-    if (!begun.fresh || !url || hex(claim.requestId) === hex(claim.contentDigest)) return begun;
-    const r = await reserve(url, SIGNER_DID, begun.signer, deps,
-      { key: hex(claim.requestId), holder: hex(sha256(Buffer.from(`${writeDigest(claim)}:${hex(claim.requester)}`))), ttlSeconds: 600 });
+    const url = reservationUrl(env), key = hex(claim.requestId);
+    if (!url || key === hex(claim.contentDigest)) return begun;
+    const holder = hex(sha256(Buffer.from(`${writeDigest(claim)}:${hex(claim.requester)}`))), skipped = skippedFor(env);
+    // A write accepted during an outage whose id turned out to belong to another write: its receipt is not repeated.
+    if (begun.prior && skipped && (await skipped.standing(key)).lost === holder) return { error: [409, 'request-id-conflict'] };
+    if (!begun.fresh) return begun;
+    const r = await reserve(url, SIGNER_DID, begun.signer, deps, { key, holder, ttlSeconds: 600 });
     if (r.held && !r.held.sameHolder) return { error: [409, 'request-id-conflict'] };
-    if (r.error) logLine(deps, { event: 'reservation-skipped', reason: r.error[1] });
-    return begun;
+    if (!r.error) return begun;
+    const kept = await skipped?.skip(key, holder, deps.now().getTime()).catch(() => null);
+    logLine(deps, { event: 'reservation-skipped', reason: r.error[1], held: kept?.state ?? 'nowhere' });
+    if (kept?.state === 'conflict') return { error: [409, 'request-id-conflict'] };
+    return kept?.state === 'held' ? { ...begun, pending: true } : { error: r.error };
   },
   beginPaid: (claim) => beginReceipt(claim, env, deps, store),
   reserve: (begun, ask) => reserve(reservationUrl(env), SIGNER_DID, begun.signer, deps, ask),
@@ -636,6 +643,7 @@ const paymentDigest = (payment) => {
 };
 const writeDigest = (claim) => hex(sha256(Buffer.from(JSON.stringify([claim.kind, hex(claim.subject), claim.size, hex(claim.contentDigest)]))));
 
+const pendingHeaders = (begun) => (begun?.pending ? { [RESERVATION_HEADER]: 'pending' } : {});
 const paidHeaders = (paid) => (paid ? { [PAYMENT_RESPONSE_HEADER]: paid } : {});
 
 /** PUT one already-checked block, read it back and verify. -> null or [status, error]. */
@@ -719,7 +727,7 @@ async function writeBlock(request, cid, parsed, env, deps, store) {
   const receipt = await ops.finish(begun, claim);
   if (receipt.error) return fail(...receipt.error);
   logWrite(deps, scheme, 'block', bytes.length);
-  return json(201, { cid, bytes: bytes.length, verified: true, receipt: receipt.json, receiptCid: receipt.cid }, writeHeaders([cid], env));
+  return json(201, { cid, bytes: bytes.length, verified: true, receipt: receipt.json, receiptCid: receipt.cid }, { ...writeHeaders([cid], env), ...pendingHeaders(begun) });
 }
 
 /**
@@ -774,7 +782,7 @@ async function writeAgentBlock(request, cid, parsed, agent, env, deps, store) {
   const receipt = await ops.finish(begun, claim);
   if (receipt.error) return fail(...receipt.error);
   logWrite(deps, 'agent-siwe', 'block', bytes.length);
-  return json(201, { cid, bytes: bytes.length, verified: true, receipt: receipt.json, receiptCid: receipt.cid }, writeHeaders([cid], env));
+  return json(201, { cid, bytes: bytes.length, verified: true, receipt: receipt.json, receiptCid: receipt.cid }, { ...writeHeaders([cid], env), ...pendingHeaders(begun) });
 }
 
 /** GET /agent-id/nonce and POST /agent-id/requests (erasure / disclosure identification). */
@@ -1098,7 +1106,7 @@ async function importCar(request, env, deps, store, oauth) {
   logWrite(deps, x402 ? 'x402' : oauth ? 'oauth' : viaServiceAuth ? 'service-auth' : viaCacao ? 'cacao' : 'token', 'car', total);
   return json(201, { roots: car.roots, carVersion: car.version, blocks: blocks.size, bytes: total,
                      external: closure.external, verified: true, receipt: receipt.json, receiptCid: receipt.cid },
-              { ...writeHeaders([...blocks.keys()], env), ...paidHeaders(paid) });
+              { ...writeHeaders([...blocks.keys()], env), ...paidHeaders(paid), ...pendingHeaders(begun) });
 }
 
 /** GET /ipfs/<root>?format=car: a CARv1 (order=dfs, dups=n) of the root's DAG or just the root. */

@@ -38,7 +38,7 @@ export function publishedKeys(env) {
 const active = (k, nowMs) => k.notBefore <= nowMs && (k.notAfter == null || nowMs < k.notAfter) && (k.revokedAt == null || nowMs < k.revokedAt);
 
 const cachedSigners = new Map();   // secret name -> { source, signer }
-async function signerFor(env, name = 'RECEIPT_SIGNING_KEY') {
+export async function signerFor(env, name = 'RECEIPT_SIGNING_KEY') {
   if (!env[name]) return null;
   if (cachedSigners.get(name)?.source !== env[name]) cachedSigners.set(name, { source: env[name], signer: await importSigningKey(env[name]) });
   return cachedSigners.get(name).signer;

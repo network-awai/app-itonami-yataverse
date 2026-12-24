@@ -1508,6 +1508,7 @@ async function handlePutPack(
       verified: true,
       receipt: receipt.json,
       receiptCid: receipt.cid,
+      ...(begun.pending ? { reservation: 'pending' } : {}),
     },
     helpers.paidHeaders(paid),
   );
