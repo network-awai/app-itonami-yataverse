@@ -18,6 +18,7 @@
 //   POST /oauth/par, GET /oauth/authorize[/status], POST /oauth/token, POST /oauth/revoke   (oauth.mts)
 //   GET  /broker/connect                             WebSocket of the 21mbp signing broker -> relay
 //   GET  /xrpc/com.atproto.server.getSession         DPoP-authenticated
+//   GET  /xrpc/com.atproto.server.getServiceAuth?aud=&lxm=[&exp=]   DPoP-authenticated; CAR import on yataverse.com only
 //   POST /xrpc/com.atproto.repo.{createRecord,putRecord,deleteRecord,applyWrites,uploadBlob}
 //                                                    liveWriteGate first (403 LiveWritesDisabled
 //                                                    while off), then OAuth DPoP auth (writes.mts)
@@ -38,7 +39,7 @@ import {
 } from './repo.mts';
 import { OAuthError, SUPPORTED_SCOPES, authenticate, authorizeStart, authorizeStatus, par, revoke, token, type AsContext, type Relay } from './oauth.mts';
 import { accountDidDocument, authenticateAccountKey, checkAccountKeyCollection, isAccountKeyAuth } from './account-auth.mts';
-import { commitWrites, importCarToken, opsFromApplyWrites, opsFromCreate, opsFromDelete, opsFromPut, uploadBlob, type WriteContext } from './writes.mts';
+import { commitWrites, importCarToken, serviceAuthGrant, opsFromApplyWrites, opsFromCreate, opsFromDelete, opsFromPut, uploadBlob, type WriteContext } from './writes.mts';
 
 export const DEFAULT_ALLOWED_ORIGINS = 'https://aozora.app, http://tauri.localhost, https://tauri.localhost, tauri://localhost';
 const VERSION = 'yataverse-pds/0.2.0';
@@ -309,6 +310,21 @@ async function writeContext(env, relay: Relay, target: PdsTarget, fetchImpl: typ
   };
 }
 
+/**
+ * A token the signed-in account can show to another service (AWAI-3370). OAuth sessions only: a bot
+ * account's own key may post, not store files, so account-key requests are refused here.
+ */
+async function serviceAuthRoute(request: Request, url: URL, env, target: PdsTarget, ctx: AsContext): Promise<Response> {
+  const auth = await authenticate(request, ctx);
+  if (!auth.scope.split(' ').includes('transition:generic')) throw new XrpcError(403, 'InsufficientScope', 'service auth needs transition:generic');
+  const { repos } = hostedRepos(env);
+  const repo = repos.find((r) => r.did === auth.sub);
+  if (!repo?.signingKey) throw new XrpcError(403, 'RepoNotWritable', 'the signed-in account is not hosted here with a signing key');
+  const { exp } = serviceAuthGrant(url.searchParams);
+  const serviceKey = repos.find((r) => r.did === target.serviceDid)?.signingKey ?? repo.signingKey;
+  return json(200, { token: await importCarToken(ctx.relay, target.serviceDid, repo, serviceKey, undefined, exp) }, { 'cache-control': 'no-store' });
+}
+
 async function readJsonBody(request: Request, max = 1_000_000) {
   if (!String(request.headers.get('content-type') ?? '').startsWith('application/json')) throw new XrpcError(400, 'InvalidRequest', 'body must be application/json');
   const t = await request.text();
@@ -435,6 +451,14 @@ export async function handle(request: Request, env, fetchImpl: typeof fetch = fe
           const r = ctx.repos.find((x) => x.did === auth.sub);
           return withCors(json(200, { did: auth.sub, handle: r?.handle ?? 'handle.invalid', active: true }));
         } catch (e) {
+          if (e instanceof OAuthError) return withCors(json(e.status, { error: 'InvalidToken', message: e.message }, e.headers));
+          throw e;
+        }
+      }
+      if (method === 'com.atproto.server.getServiceAuth') {
+        if (liveWriteGate(env) || !relay) return withCors(xrpcError(401, 'AuthRequired', 'no sessions while live writes are off'));
+        try { return withCors(await serviceAuthRoute(request, url, env, target, asCtx())); }
+        catch (e) {
           if (e instanceof OAuthError) return withCors(json(e.status, { error: 'InvalidToken', message: e.message }, e.headers));
           throw e;
         }

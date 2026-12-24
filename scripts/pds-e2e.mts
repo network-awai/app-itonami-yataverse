@@ -13,9 +13,9 @@
 import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { parseCar } from '../src/car.mts';
+import { encodeCarV1, parseCar } from '../src/car.mts';
 import { decodeDagCbor, encodeDagCbor } from '../src/dag-cbor.mts';
-import { verifyBlock } from '../src/cid.mts';
+import { rawCid, verifyBlock } from '../src/cid.mts';
 import { b64url, multikeyToP256, verifyP256 } from '../pds/src/keys.mts';
 
 export const CLIENT_ID = 'https://yataverse.com/oauth/client-metadata.json';
@@ -88,11 +88,11 @@ export async function refresh(c: Client): Promise<void> {
   c.accessToken = t.body.access_token; c.refreshToken = t.body.refresh_token;
 }
 
-export async function xrpc(c: Client, method: string, body?: unknown, opts: { raw?: Uint8Array; contentType?: string } = {}) {
+export async function xrpc(c: Client, method: string, body?: unknown, opts: { raw?: Uint8Array; contentType?: string; query?: Record<string, string> } = {}) {
   const url = `${c.origin}/xrpc/${method}`;
   const isPost = body !== undefined || opts.raw !== undefined;
   const ath = b64url.encode(sha256(enc.encode(c.accessToken!)));
-  const r = await c.fetch(url, { method: isPost ? 'POST' : 'GET', headers: {
+  const r = await c.fetch(opts.query ? `${url}?${new URLSearchParams(opts.query)}` : url, { method: isPost ? 'POST' : 'GET', headers: {
     authorization: `DPoP ${c.accessToken}`, dpop: await dpopProof(c, isPost ? 'POST' : 'GET', url, { ath }),
     ...(isPost ? { 'content-type': opts.contentType ?? 'application/json' } : {}),
   }, body: opts.raw ?? (body === undefined ? undefined : JSON.stringify(body)) });
@@ -148,6 +148,14 @@ export async function runE2e(origin: string, handle: string, fetchImpl: typeof f
     check('putRecord', prof.status === 200 && prof.body.uri === `at://${did}/app.bsky.actor.profile/self`, prof.body);
     const blob = await xrpc(c, 'com.atproto.repo.uploadBlob', undefined, { raw: enc.encode(`e2e blob ${now}`), contentType: 'text/plain' });
     check('uploadBlob', blob.status === 200 && blob.body.blob?.ref?.$link?.startsWith('bafkrei'), blob.body);
+    // An outside app stores its own file with the token of the signed-in account (AWAI-3370).
+    const sa = await xrpc(c, 'com.atproto.server.getServiceAuth', undefined, { query: { aud: 'did:web:yataverse.com', lxm: 'com.yataverse.importCar' } });
+    check('getServiceAuth', sa.status === 200 && sa.body.token?.split('.').length === 3, sa.status);
+    const file = enc.encode(`e2e service auth ${now}`), cid = rawCid(file);
+    const put = await fetchImpl('https://yataverse.com/ipfs/', { method: 'POST', headers: { 'content-type': 'application/vnd.ipld.car', authorization: `Bearer ${sa.body.token}` }, body: encodeCarV1([cid], [{ cid, bytes: file }]) });
+    check('service-auth-import', put.status === 201 || put.status === 200, put.status);
+    const other = await xrpc(c, 'com.atproto.server.getServiceAuth', undefined, { query: { aud: 'did:web:yataverse.com', lxm: 'com.atproto.repo.createRecord' } });
+    check('getServiceAuth-refuses-other-methods', other.status === 400, other.status);
     const like = { $type: 'app.bsky.feed.like', subject: { uri: post.body.uri, cid: post.body.cid }, createdAt: now };
     const aw = await xrpc(c, 'com.atproto.repo.applyWrites', { repo: did, writes: [
       { $type: 'com.atproto.repo.applyWrites#create', collection: 'app.bsky.feed.like', value: like },

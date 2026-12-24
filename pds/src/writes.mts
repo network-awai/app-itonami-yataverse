@@ -174,23 +174,34 @@ export async function uploadBlob(ctx: WriteContext, repo: HostedRepo, bytes: Uin
 
 // ---- Bytes plane CAR import with a PDS-attested service-auth token ----------------------------
 const tokenCache = new Map<string, { token: string; exp: number }>();
+const TOKEN_LIFETIME_S = 240;
+
+/** Checks a getServiceAuth query. Only CAR import on the bytes plane is attested; everything else is refused. */
+export function serviceAuthGrant(q: URLSearchParams, nowS = Math.floor(Date.now() / 1000)): { exp?: number } {
+  if (q.get('aud') !== BYTES_AUD || q.get('lxm') !== IMPORT_CAR_LXM) throw new XrpcError(400, 'InvalidRequest', `this PDS attests only aud=${BYTES_AUD} with lxm=${IMPORT_CAR_LXM}`);
+  const raw = q.get('exp');
+  if (raw === null) return {};
+  const exp = /^\d{1,12}$/.test(raw) ? Number(raw) : 0;
+  if (exp <= nowS || exp > nowS + TOKEN_LIFETIME_S) throw new XrpcError(400, 'BadExpiration', `exp must be within ${TOKEN_LIFETIME_S} seconds from now`);
+  return { exp };
+}
 
 /**
  * ES256 JWT {iss: PDS service DID, sub: repo DID, aud: did:web:yataverse.com, lxm: importCar},
  * signed through the broker with `attesterKey`, the service account's key the bytes plane pins.
  */
-export async function importCarToken(relay: Relay, serviceDid: string, repo: HostedRepo, attesterKey: string = repo.signingKey!, nowS = Math.floor(Date.now() / 1000)): Promise<string> {
+export async function importCarToken(relay: Relay, serviceDid: string, repo: HostedRepo, attesterKey: string = repo.signingKey!, nowS = Math.floor(Date.now() / 1000), wantedExp?: number): Promise<string> {
   const k = `${serviceDid}|${repo.did}|${attesterKey}`;
-  const hit = tokenCache.get(k);
+  const hit = wantedExp === undefined ? tokenCache.get(k) : undefined;
   if (hit && hit.exp - 30 > nowS) return hit.token;
   const enc = (o: unknown) => b64url.encode(new TextEncoder().encode(JSON.stringify(o)));
-  const exp = nowS + 240;
+  const exp = wantedExp ?? nowS + TOKEN_LIFETIME_S;
   const input = `${enc({ typ: 'JWT', alg: 'ES256' })}.${enc({ iss: serviceDid, sub: repo.did, aud: BYTES_AUD, lxm: IMPORT_CAR_LXM, iat: nowS, exp })}`;
   const msg = new TextEncoder().encode(input);
   const sig = b64url.decode(await relay.sign(attesterKey, 'service-auth', b64url.encode(msg)));
   if (!sig || !verifyP256(multikeyToP256(attesterKey)!, msg, toLowS(sig))) throw new XrpcError(502, 'SigningFailed', 'service-auth signature does not verify');
   const token = `${input}.${b64url.encode(toLowS(sig))}`;
-  tokenCache.set(k, { token, exp });
+  if (wantedExp === undefined) tokenCache.set(k, { token, exp });
   return token;
 }
 
