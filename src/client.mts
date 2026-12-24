@@ -145,6 +145,9 @@ export function makeClient(cfg, { fetchImpl = fetch, authorize, allowInsecureFor
     throw new YataverseError('too-many-redirects');
   }
 
+  /** A 401 means the credential no longer works: never offer a cached copy of it again (AWAI-4170). */
+  const dropRefusedAuth = (res) => { if (res.status === 401) authorize?.invalidate?.(); };
+
   /** PUT one block. -> { body (parsed JSON or null), requestId, auth }. */
   async function putBlock(cid, bytes, { requestId, leaseHeader } = {}) {
     if (!isCidShape(cid)) throw new YataverseError('bad-cid');
@@ -160,6 +163,7 @@ export function makeClient(cfg, { fetchImpl = fetch, authorize, allowInsecureFor
       headers: { authorization: auth, 'content-type': 'application/vnd.ipld.raw', [REQUEST_ID_HEADER]: rid.toString('hex'),
                  ...(leaseHeader ? { [LEASE_HEADER]: leaseHeader } : {}) }, body: bytes,
     });
+    dropRefusedAuth(res);
     if (res.status >= 200 && res.status < 300) return { body: await jsonOrNull(res), requestId: rid, auth };
     if (REDIRECTS.has(res.status)) throw new YataverseError('put-redirected', 'a write is never followed to another host');
     // A leased write is refused for reasons a plain write never meets; pass the host's own code on.
@@ -252,6 +256,7 @@ export function makeClient(cfg, { fetchImpl = fetch, authorize, allowInsecureFor
       method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(120_000),
       headers: { authorization: auth, 'content-type': CAR_CONTENT_TYPE, [REQUEST_ID_HEADER]: rid.toString('hex') }, body: bytes,
     });
+    dropRefusedAuth(res);
     if (REDIRECTS.has(res.status)) throw new YataverseError('car-put-redirected', 'a write is never followed to another host');
     let j = null; try { j = await res.json(); } catch { /* not JSON */ }
     if (res.status !== 201) throw new YataverseError('car-put-failed', `HTTP ${res.status}${j?.error ? ` ${j.error}` : ''}`);
@@ -283,6 +288,7 @@ export function makeClient(cfg, { fetchImpl = fetch, authorize, allowInsecureFor
     const res = await fetchImpl(new URL(`/retention/v1/status/${leaseId}`, base), { method: 'PUT', redirect: 'manual', signal: timeout(),
       headers: { authorization: await authorize(), 'content-type': 'application/json' },
       body: JSON.stringify({ lease: leaseEnvelopeToJson(leaseEnv), status: statusEnvelopeToJson(statusEnv) }) });
+    dropRefusedAuth(res);
     const j = await jsonOrNull(res);
     if (res.status !== 200) {
       const code = typeof j?.error === 'string' && /^[a-z0-9-]{1,80}$/.test(j.error) ? j.error : `http-${res.status}`;
