@@ -74,9 +74,7 @@ export class SkippedReservations {
 /** The alarm of that instance. */
 export async function reconcileSkipped(s: SkippedReservations, env: Record<string, any>, caller: string, signer: { privateKey: CryptoKey }, deps = { now: () => new Date(), fetchImpl: ((i, o) => fetch(i, o)) as typeof fetch }) {
   const url = reservationUrl(env);
-  const done = await s.reconcile(deps.now().getTime(), async (key, holder) => (url ? reserve(url, caller, signer, deps, { key, holder, ttlSeconds: MAX_TTL_SECONDS }) : { error: [503, 'no-reservation-url'] }));
-  console.log(JSON.stringify({ event: 'skipped-reservations', ...done }));
-  return done;
+  return s.reconcile(deps.now().getTime(), async (key, holder) => (url ? reserve(url, caller, signer, deps, { key, holder, ttlSeconds: MAX_TTL_SECONDS }) : { error: [503, 'no-reservation-url'] }));
 }
 
 /** The stub for this request, or null without the binding. */
