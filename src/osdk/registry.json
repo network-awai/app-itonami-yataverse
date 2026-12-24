@@ -401,6 +401,23 @@
       },
       "displayName": "Itonami Hirameki",
       "description": "Read-only patent bibliographic, citation-graph, release-clock (G1), and Green-Cross Yataverse CIDv1 receipt ontology (fullTextBytesHeld=0)."
+    },
+    {
+      "id": "awai-7735hs-fleet",
+      "source": "github.com/network-awai/awai-os/android/desktop/pc-ab-device/osdk",
+      "vendored": "ontology/vendor/awai-7735hs-fleet",
+      "entry": "android/desktop/pc-ab-device/osdk/ontology.mts",
+      "upstream": {
+        "repo": "network-awai/awai-os",
+        "commit": "be59c7fa96a6974cf7414e5ec0081a5b0985b995",
+        "path": "android/desktop/pc-ab-device/osdk/ontology.mts"
+      },
+      "resident": {
+        "objectTypes": [],
+        "actions": {}
+      },
+      "displayName": "Awai 7735HS fleet",
+      "description": "Fleet PCs, signed EFI images, factory images, fleet operations and boot observations of the 7735HS line"
     }
   ]
 }

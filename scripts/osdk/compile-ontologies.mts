@@ -11,9 +11,9 @@
 // process because its ontology state is a module singleton.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fromMakerIr } from '../../src/osdk/model.mts';
 import { residentCheckoutFor } from '../../src/osdk/resident.mts';
 import { SOURCES } from '../../src/osdk/sources.mts';
@@ -41,6 +41,15 @@ if (process.argv[2] === '--child') {
   const { preserveMakerLinks } = await import('./preserve-maker-links.mts');
   const ir = JSON.parse(readFileSync(output, 'utf8'));
   if (preserveMakerLinks(ir.ontology)) writeFileSync(output, JSON.stringify(ir, null, 2) + '\n');
+  // A source may export acceptanceCases for the osdk:accept smoke (AWAI-4331).
+  // They are not part of the model. Maker has already loaded this module, so
+  // the import returns that instance and defines nothing a second time.
+  const casesFile = path.join(path.dirname(output), 'acceptance-cases.json');
+  rmSync(casesFile, { force: true });
+  if (/^export const acceptanceCases\b/m.test(readFileSync(input, 'utf8'))) {
+    const { acceptanceCases } = await import(pathToFileURL(input).href);
+    writeFileSync(casesFile, JSON.stringify(acceptanceCases, null, 2) + '\n');
+  }
   process.exit(0);
 }
 

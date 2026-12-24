@@ -334,3 +334,28 @@ export function operationMapEntries(text: string): Array<{ operation: string; ac
   }
   return out;
 }
+
+export interface AcceptanceCase { action: string; params: Record<string, unknown> }
+
+/** Checks a source's exported acceptanceCases (AWAI-4331): each names an action of the model and gives its parameters. */
+export function parseAcceptanceCases(value: unknown, model: Pick<OntologyModel, 'actionTypes'>): AcceptanceCase[] {
+  if (!Array.isArray(value)) throw new Error('acceptanceCases must be an array of { action, params }');
+  return value.map((item, index) => {
+    const { action, params } = (item ?? {}) as Partial<AcceptanceCase>;
+    if (typeof action !== 'string' || !Object.hasOwn(model.actionTypes, action)) throw new Error(`acceptanceCases[${index}]: ${String(action)} is not an action of this ontology`);
+    if (!params || typeof params !== 'object' || Array.isArray(params)) throw new Error(`acceptanceCases[${index}] (${action}): params must be an object`);
+    return { action, params };
+  });
+}
+
+/**
+ * The failed submission criteria of a validation that is INVALID for no other
+ * reason, or undefined. A bad parameter is a fault of the ontology or of the
+ * smoke, and criteria next to it do not excuse it.
+ */
+export function criteriaOnly(validation: { result?: string; parameters?: Record<string, { result?: string }>; submissionCriteria?: Array<{ result?: string; configuredFailureMessage?: string }> } | undefined): string[] | undefined {
+  if (validation?.result !== 'INVALID') return undefined;
+  if (Object.values(validation.parameters ?? {}).some((item) => item.result !== 'VALID')) return undefined;
+  const failed = (validation.submissionCriteria ?? []).filter((item) => item.result === 'INVALID');
+  return failed.length ? failed.map((item) => item.configuredFailureMessage ?? 'submission criterion') : undefined;
+}

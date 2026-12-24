@@ -37,7 +37,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { CLOUD_ITONAMI_ORG, checkNamespace, crossOntologyOverlaps, importClosure, operationMapEntries, residentFindings, validateIr, type Finding } from '../../src/osdk/acceptance.mts';
+import { CLOUD_ITONAMI_ORG, checkNamespace, criteriaOnly, crossOntologyOverlaps, importClosure, operationMapEntries, parseAcceptanceCases, residentFindings, validateIr, type Finding } from '../../src/osdk/acceptance.mts';
 import { isInterfaceLinkRule } from '../../src/osdk/interface-link-actions.mts';
 import { interfaceScopes } from '../../src/osdk/interface-sets.mts';
 import { traverse } from '../../src/osdk/query.mts';
@@ -264,6 +264,19 @@ function sampleLinkChange(store: OntologyStore, name: string, params: Json) {
   }
 }
 
+/** The valid cases the source exports as acceptanceCases, from the compile scratch when present. */
+function acceptanceCases(model: OntologyModel) {
+  const file = path.join(root, '.agent-output', 'osdk-src', model.id, 'acceptance-cases.json');
+  return existsSync(file) ? parseAcceptanceCases(JSON.parse(readFileSync(file, 'utf8')), model) : [];
+}
+
+/** Synthetic values cannot satisfy submission criteria; say so instead of refusing the ontology. */
+function warnCriteria(actions: Json[], covered: Set<string>) {
+  for (const { action, criteria } of actions) {
+    if (criteria) findings.push({ level: 'warning', code: covered.has(action) ? 'smoke-criteria' : 'smoke-criteria-uncovered', message: `${action}: synthetic values do not meet its submission criteria (${criteria.join('; ')}); ${covered.has(action) ? 'covered by acceptanceCases' : 'no acceptance case commits it'}` });
+  }
+}
+
 interface SmokeOptions { synthetic?: OntologyStore; model: OntologyModel; baseUrl: string; token: string; execute: boolean; count: () => Promise<Record<string, number>> }
 
 async function smoke({ synthetic, model, baseUrl, token, execute, count }: SmokeOptions) {
@@ -276,11 +289,8 @@ async function smoke({ synthetic, model, baseUrl, token, execute, count }: Smoke
     listed[type] = page.data.length;
   }
   const allowed = allowedValues(model.id);
-  const actions: Json[] = [];
   const unique = randomBytes(4).toString('hex');
-  for (const name of Object.keys(model.actionTypes)) {
-    const params = paramsFor(model, name, objects, allowed[name] ?? {}, `${unique}-${name}`);
-    if (synthetic) sampleLinkChange(synthetic, name, params);
+  const check = async (name: string, params: Json) => {
     const meta: Json = await (await fetch(new URL(`api/v2/ontologies/${model.rid}/actionTypes/${name}`, baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`), { headers: { authorization: `Bearer ${token}` } })).json();
     const result: Json = { action: name, rid: meta.rid, params: Object.keys(params) };
     const before = await count();
@@ -289,6 +299,8 @@ async function smoke({ synthetic, model, baseUrl, token, execute, count }: Smoke
       result.validateOnly = dry?.result ?? 'VALID';
       if (dry?.result === 'INVALID') {
         result.invalid = Object.entries<Json>(dry.parameters ?? {}).filter(([, value]) => value.result === 'INVALID').map(([key, value]) => `${key}: ${(value.evaluatedConstraints ?? []).map((c: Json) => c.reason ?? c.type).join(', ')}`);
+        const criteria = criteriaOnly(dry);
+        if (criteria) result.criteria = criteria;
       }
     } catch (error) {
       result.validateOnly = `ERROR ${(error as Error).message.split('\n')[0].slice(0, 200)}`;
@@ -306,8 +318,17 @@ async function smoke({ synthetic, model, baseUrl, token, execute, count }: Smoke
         result.returnEdits = `ERROR ${(error as Error).message.split('\n')[0].slice(0, 200)}`;
       }
     }
-    actions.push(result);
+    return result;
+  };
+  const actions: Json[] = [];
+  for (const name of Object.keys(model.actionTypes)) {
+    const params = paramsFor(model, name, objects, allowed[name] ?? {}, `${unique}-${name}`);
+    if (synthetic) sampleLinkChange(synthetic, name, params);
+    actions.push(await check(name, params));
   }
+  // In order, on the same store: a case may use an object an earlier case created.
+  const cases: Json[] = [];
+  if (execute) for (const item of acceptanceCases(model)) cases.push(await check(item.action, item.params));
   // An action with rules must commit its edits. An action without rules (a
   // preview) must return zero edits and leave the store as it was.
   const executed = (item: Json) => {
@@ -315,8 +336,11 @@ async function smoke({ synthetic, model, baseUrl, token, execute, count }: Smoke
     if (item.rules > 0) return item.returnEditsPersisted === true;
     return item.returnEdits.added + item.returnEdits.modified + item.returnEdits.deleted === 0 && item.returnEditsPersisted === false;
   };
-  const ok = actions.every((item) => item.validateOnly === 'VALID' && !item.validateOnlyPersisted && (!execute || executed(item)));
-  return { ok, listed, actions };
+  const passed = (item: Json) => item.validateOnly === 'VALID' && !item.validateOnlyPersisted && (!execute || executed(item));
+  // Criteria alone may refuse synthetic values. A given case has no such excuse.
+  const ok = actions.every((item) => passed(item) || (execute && item.criteria && !item.validateOnlyPersisted)) && cases.every(passed);
+  if (execute) warnCriteria(actions, new Set(cases.filter(passed).map((item) => item.action)));
+  return { ok, listed, actions, ...(cases.length ? { cases } : {}) };
 }
 
 const storeCount = (model: OntologyModel, store: { all(type: string): Json[]; version: number }) => async () => {
@@ -397,6 +421,8 @@ async function residentSmoke(model: OntologyModel, profile: ResidentProfile) {
       try {
         const dry: Json = await client({ type: 'action', apiName: name } as any).applyAction(params, { $validateOnly: true });
         result.validateOnly = dry?.result ?? 'VALID';
+        const criteria = criteriaOnly(dry);
+        if (criteria) result.criteria = criteria;
       } catch (error) {
         result.validateOnly = `ERROR ${(error as Error).message.split('\n')[0].slice(0, 200)}`;
       }
@@ -418,7 +444,7 @@ async function residentSmoke(model: OntologyModel, profile: ResidentProfile) {
       result.after = { objects: Object.entries(after).filter(([key]) => !key.startsWith('$')).reduce((sum, [, n]) => sum + (n as number), 0), version: after.$version };
       actions.push(result);
     }
-    const ok = actions.every((item) => item.validateOnly === 'VALID' && item.nonValidateRefused && item.batchRefused && item.storeUnchanged)
+    const ok = actions.every((item) => (item.validateOnly === 'VALID' || item.criteria) && item.nonValidateRefused && item.batchRefused && item.storeUnchanged)
       && hiddenTypes.every((item) => item.notFound) && hiddenActions.every((item) => item.notFound);
     return { ok, profile: 'resident', listed, actions, hidden: { objectTypes: hiddenTypes, actions: hiddenActions } };
   } finally {
