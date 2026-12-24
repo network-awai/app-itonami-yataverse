@@ -45,6 +45,19 @@ test('free text cannot get in: unknown fields and malformed values are refused',
     [doc({ bots: [{ ...bot, health: 'fine' }] }), 'invalid-bot-health'],
     [doc({ bots: [bot, bot] }), 'duplicate-bot-name'],
     [doc({ bots: [] }), 'invalid-bots'],
+    [doc({ bots: [{ ...bot, evaluation: 'good' }] }), 'invalid-bot-evaluation'],
+    [doc({ outcome: { measure: 'x-y', since: at(0), found: 1, ended: 0, note: 'x' } }), 'unexpected-outcome-fields'],
+    [doc({ outcome: { measure: 'x-y', since: at(0), found: 1, ended: 2 } }), 'invalid-outcome'],
+    [doc({ outcome: { measure: 'free text here', since: at(0), found: 1, ended: 0 } }), 'invalid-outcome'],
     [doc({ stateCopy: { at: at(0), indexSha256: 'zz', bytes: 1 } }), 'invalid-stateCopy'],
   ] as const) assert.equal(validateBotStatusLatest(bad), why);
+});
+
+test('held, paused, the evaluation and the outcome are accepted, and a status without them still is', () => {
+  const full = doc({
+    bots: [{ ...bot, health: 'held', evaluation: 'fail' }, { ...bot, name: 'itonami-honne-shushu', health: 'paused', evaluation: 'none' }],
+    outcome: { measure: 'public-page-fault-ended', since: at(-60), found: 0, ended: 0 },
+  });
+  assert.deepEqual(validateBotStatusLatest(full), full);
+  assert.deepEqual(validateBotStatusLatest(doc()), doc());
 });
