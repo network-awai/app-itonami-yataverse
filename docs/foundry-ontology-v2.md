@@ -93,6 +93,12 @@ the one-time PKCE code exchange for the configured application origin. The
 callback and the access token use the issuer `https://yataverse.com/multipass`.
 Refresh tokens and token revocation require additional support.
 
+`pnpm run check:browser-oauth --authn DIR` runs the official browser SDK
+(`createPublicOauthClient`) through this Worker and the Awai issuer in one process.
+DIR is the `authn` folder of a `network-awai/kotobase-control-plane` checkout. It
+covers sign-in, consent, the Ontology read, a reused code, a foreign origin, another
+verifier and a changed state. The passkey session is synthetic.
+
 ## Restricted Developer Console clients
 
 For a public browser client, use the same restricted operation policy with

@@ -54,6 +54,7 @@
     "tokkyo-catalog:sync": "node scripts/tokkyo-catalog.mts sync",
     "tokkyo-catalog:check": "node scripts/tokkyo-catalog.mts check",
     "agent-docs:check": "node scripts/gen-agent-docs.mts --check",
+    "check:browser-oauth": "node --conditions=browser scripts/osdk/check-browser-oauth.mts",
     "test:osdk": "node --import ./scripts/osdk/deps-fallback.mts --test test/osdk/*.test.mts",
     "osdk:compile": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts",
     "osdk:compile:check": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/compile-ontologies.mts --check",
