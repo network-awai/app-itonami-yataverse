@@ -1,0 +1,465 @@
+{
+  "schema": "awai.design-decision.v1",
+  "input": {
+    "decisionId": "awai-4133.switch-on",
+    "scope": "codex:AWAI-161",
+    "criteriaSetId": "design-default@2026-12-18.2",
+    "question": "Is the volume commit route switched on now, after the live check?",
+    "options": [
+      {
+        "id": "a-off-until-an-app-syncs",
+        "title": "Keep the allowlist empty; test through a version at 0 percent",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "b-one-test-volume",
+        "title": "Name one volume of our own test account in the production configuration",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "c-every-volume",
+        "title": "Serve every volume",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      }
+    ],
+    "scores": [
+      {
+        "optionId": "a-off-until-an-app-syncs",
+        "criterionId": "verified-goal-throughput",
+        "score": 6,
+        "evidence": [
+          "the live race check ran without the switch; no app sends volume commits yet (awai-fs host/commit-chain.mts is only used by the Node host)"
+        ]
+      },
+      {
+        "optionId": "a-off-until-an-app-syncs",
+        "criterionId": "reversibility",
+        "score": 10,
+        "evidence": [
+          "production is unchanged; the test version is removed by one deploy"
+        ]
+      },
+      {
+        "optionId": "a-off-until-an-app-syncs",
+        "criterionId": "canonical-source-alignment",
+        "score": 9,
+        "evidence": [
+          "docs/volume-commits.md: off until a volume is named"
+        ]
+      },
+      {
+        "optionId": "a-off-until-an-app-syncs",
+        "criterionId": "impact-containment",
+        "score": 10,
+        "evidence": [
+          "normal traffic answered 404 volume-not-served during the whole check"
+        ]
+      },
+      {
+        "optionId": "a-off-until-an-app-syncs",
+        "criterionId": "operational-simplicity",
+        "score": 9,
+        "evidence": [
+          "no key to keep and no list to maintain"
+        ]
+      },
+      {
+        "optionId": "a-off-until-an-app-syncs",
+        "criterionId": "cost-performance",
+        "score": 9,
+        "evidence": [
+          "no standing cost"
+        ]
+      },
+      {
+        "optionId": "b-one-test-volume",
+        "criterionId": "verified-goal-throughput",
+        "score": 7,
+        "evidence": [
+          "the next client test could start without uploading a version; the first app would still need its own transport"
+        ]
+      },
+      {
+        "optionId": "b-one-test-volume",
+        "criterionId": "reversibility",
+        "score": 9,
+        "evidence": [
+          "one line and one deploy to undo; the stored commits stay"
+        ]
+      },
+      {
+        "optionId": "b-one-test-volume",
+        "criterionId": "canonical-source-alignment",
+        "score": 8,
+        "evidence": [
+          "the documented switch, used for a volume without an app"
+        ]
+      },
+      {
+        "optionId": "b-one-test-volume",
+        "criterionId": "impact-containment",
+        "score": 8,
+        "evidence": [
+          "whoever knows the volume name can read its commit count and root (docs/volume-commits.md)"
+        ]
+      },
+      {
+        "optionId": "b-one-test-volume",
+        "criterionId": "operational-simplicity",
+        "score": 6,
+        "evidence": [
+          "one signing key has to be kept safely for a test volume"
+        ]
+      },
+      {
+        "optionId": "b-one-test-volume",
+        "criterionId": "cost-performance",
+        "score": 7,
+        "evidence": [
+          "a few B2 and reservation requests per commit"
+        ]
+      },
+      {
+        "optionId": "c-every-volume",
+        "criterionId": "verified-goal-throughput",
+        "score": 4,
+        "evidence": [
+          "no app would use it yet"
+        ]
+      },
+      {
+        "optionId": "c-every-volume",
+        "criterionId": "reversibility",
+        "score": 5,
+        "evidence": [
+          "stored commits of other people cannot be taken back"
+        ]
+      },
+      {
+        "optionId": "c-every-volume",
+        "criterionId": "canonical-source-alignment",
+        "score": 3,
+        "evidence": [
+          "against the documented default"
+        ]
+      },
+      {
+        "optionId": "c-every-volume",
+        "criterionId": "impact-containment",
+        "score": 2,
+        "evidence": [
+          "anyone could create volumes; only the request limit holds"
+        ]
+      },
+      {
+        "optionId": "c-every-volume",
+        "criterionId": "operational-simplicity",
+        "score": 7,
+        "evidence": [
+          "no list to maintain"
+        ]
+      },
+      {
+        "optionId": "c-every-volume",
+        "criterionId": "cost-performance",
+        "score": 5,
+        "evidence": [
+          "open-ended storage"
+        ]
+      }
+    ],
+    "hold": false,
+    "observedAt": "2026-12-24T19:11:35Z",
+    "secretsLogged": false,
+    "mutatesPort8788": false
+  },
+  "evaluatedAt": "2026-12-24T19:12:25.841Z",
+  "record": {
+    "schema": "design-decision.v1",
+    "scope": "codex:design-decision-scoring",
+    "version": "2026-12-18.1",
+    "decisionId": "awai-4133.switch-on",
+    "question": "Is the volume commit route switched on now, after the live check?",
+    "handanScope": "codex:AWAI-161",
+    "criteriaSet": {
+      "id": "design-default",
+      "version": "2026-12-18.2",
+      "source": "codex:design-decision-scoring; owner directive 2026-12-18 (Bot item 1314 follow-up: measure the unknown costs, add a cost criterion, re-decide)",
+      "criteria": [
+        {
+          "id": "verified-goal-throughput",
+          "weight": 4,
+          "meaning": "more independently verified Goal units per week",
+          "source": "JUN-1841 Handan TOC Throughput"
+        },
+        {
+          "id": "reversibility",
+          "weight": 3,
+          "meaning": "easier and verified rollback",
+          "source": "handan-deploy-policy.mts rollback / owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+        },
+        {
+          "id": "canonical-source-alignment",
+          "weight": 3,
+          "meaning": "keeps one canonical .mts / Ontology SDK source and generated projections",
+          "source": "JUN-1823 / JUN-1841 canonical .mts governance"
+        },
+        {
+          "id": "impact-containment",
+          "weight": 2,
+          "meaning": "smaller impact scope (owned repo before owned org before public)",
+          "source": "owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+        },
+        {
+          "id": "operational-simplicity",
+          "weight": 1,
+          "meaning": "fewer moving parts and dependencies to operate",
+          "source": "owner-gates-policy.mts evaluateRuntimeDependency (KOTOBA-262)"
+        },
+        {
+          "id": "cost-performance",
+          "weight": 3,
+          "meaning": "lower monthly cost for the same verified work; scored by cost-performance-policy.mts costPerformanceScores from measured / public-listed intervals, and missing (owner decides) while the cost interval is indeterminate",
+          "source": "owner directive 2026-12-18 (Bot item 1314 follow-up); docs/research/cost-performance-1314-addendum-2026-12-18.md"
+        }
+      ],
+      "rationale": "Weight 3 puts cost in the second tier with reversibility and canonical-source alignment and below verified-goal-throughput (4): cost per unit of verified work matters, but cheaper unverified work is no gain (JUN-1841). The weight was fixed before the re-decision was scored; at 4 or more it can flip the 2026-12-18 CI plane decision (see the addendum), and that is recorded rather than hidden.",
+      "validation": "pending: set under the owner directive by the implementing agent, which earns no reward from the CI plane outcome; an independent verifier must confirm the weight against comparable decisions before it counts as an adopted trial weight (JUN-1841); until then it is the canonical default with this note",
+      "supersedes": "design-default@2026-12-18.1"
+    },
+    "options": [
+      {
+        "id": "a-off-until-an-app-syncs",
+        "title": "Keep the allowlist empty; test through a version at 0 percent",
+        "gateClass": "a",
+        "gateRoute": "inside-existing-authority",
+        "requiresOwner": false,
+        "total": 137,
+        "breakdown": [
+          {
+            "criterionId": "verified-goal-throughput",
+            "weight": 4,
+            "score": 6,
+            "weighted": 24,
+            "evidence": [
+              "the live race check ran without the switch; no app sends volume commits yet (awai-fs host/commit-chain.mts is only used by the Node host)"
+            ]
+          },
+          {
+            "criterionId": "reversibility",
+            "weight": 3,
+            "score": 10,
+            "weighted": 30,
+            "evidence": [
+              "production is unchanged; the test version is removed by one deploy"
+            ]
+          },
+          {
+            "criterionId": "canonical-source-alignment",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "docs/volume-commits.md: off until a volume is named"
+            ]
+          },
+          {
+            "criterionId": "impact-containment",
+            "weight": 2,
+            "score": 10,
+            "weighted": 20,
+            "evidence": [
+              "normal traffic answered 404 volume-not-served during the whole check"
+            ]
+          },
+          {
+            "criterionId": "operational-simplicity",
+            "weight": 1,
+            "score": 9,
+            "weighted": 9,
+            "evidence": [
+              "no key to keep and no list to maintain"
+            ]
+          },
+          {
+            "criterionId": "cost-performance",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "no standing cost"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "b-one-test-volume",
+        "title": "Name one volume of our own test account in the production configuration",
+        "gateClass": "a",
+        "gateRoute": "inside-existing-authority",
+        "requiresOwner": false,
+        "total": 122,
+        "breakdown": [
+          {
+            "criterionId": "verified-goal-throughput",
+            "weight": 4,
+            "score": 7,
+            "weighted": 28,
+            "evidence": [
+              "the next client test could start without uploading a version; the first app would still need its own transport"
+            ]
+          },
+          {
+            "criterionId": "reversibility",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "one line and one deploy to undo; the stored commits stay"
+            ]
+          },
+          {
+            "criterionId": "canonical-source-alignment",
+            "weight": 3,
+            "score": 8,
+            "weighted": 24,
+            "evidence": [
+              "the documented switch, used for a volume without an app"
+            ]
+          },
+          {
+            "criterionId": "impact-containment",
+            "weight": 2,
+            "score": 8,
+            "weighted": 16,
+            "evidence": [
+              "whoever knows the volume name can read its commit count and root (docs/volume-commits.md)"
+            ]
+          },
+          {
+            "criterionId": "operational-simplicity",
+            "weight": 1,
+            "score": 6,
+            "weighted": 6,
+            "evidence": [
+              "one signing key has to be kept safely for a test volume"
+            ]
+          },
+          {
+            "criterionId": "cost-performance",
+            "weight": 3,
+            "score": 7,
+            "weighted": 21,
+            "evidence": [
+              "a few B2 and reservation requests per commit"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "c-every-volume",
+        "title": "Serve every volume",
+        "gateClass": "a",
+        "gateRoute": "inside-existing-authority",
+        "requiresOwner": false,
+        "total": 66,
+        "breakdown": [
+          {
+            "criterionId": "verified-goal-throughput",
+            "weight": 4,
+            "score": 4,
+            "weighted": 16,
+            "evidence": [
+              "no app would use it yet"
+            ]
+          },
+          {
+            "criterionId": "reversibility",
+            "weight": 3,
+            "score": 5,
+            "weighted": 15,
+            "evidence": [
+              "stored commits of other people cannot be taken back"
+            ]
+          },
+          {
+            "criterionId": "canonical-source-alignment",
+            "weight": 3,
+            "score": 3,
+            "weighted": 9,
+            "evidence": [
+              "against the documented default"
+            ]
+          },
+          {
+            "criterionId": "impact-containment",
+            "weight": 2,
+            "score": 2,
+            "weighted": 4,
+            "evidence": [
+              "anyone could create volumes; only the request limit holds"
+            ]
+          },
+          {
+            "criterionId": "operational-simplicity",
+            "weight": 1,
+            "score": 7,
+            "weighted": 7,
+            "evidence": [
+              "no list to maintain"
+            ]
+          },
+          {
+            "criterionId": "cost-performance",
+            "weight": 3,
+            "score": 5,
+            "weighted": 15,
+            "evidence": [
+              "open-ended storage"
+            ]
+          }
+        ]
+      }
+    ],
+    "ranking": [
+      "a-off-until-an-app-syncs",
+      "b-one-test-volume",
+      "c-every-volume"
+    ],
+    "winner": "a-off-until-an-app-syncs",
+    "outcome": "agent-executes",
+    "ownerReason": null,
+    "requiresOwner": false,
+    "autoExecute": true,
+    "ownerAsk": null,
+    "reasons": [
+      "winner 'a-off-until-an-app-syncs' total 137 is unique; its gate route is inside-existing-authority (requiresOwner: false)"
+    ],
+    "inputsDigest": "fe54fda270df043e30f95476cf45356f4290e40e6e7c630cd9fa84906a658b7c",
+    "evaluatedAt": "2026-12-24T19:12:25.841Z",
+    "authority": "assessment-only",
+    "proposalOnly": true,
+    "grantsAuthority": false
+  }
+}
