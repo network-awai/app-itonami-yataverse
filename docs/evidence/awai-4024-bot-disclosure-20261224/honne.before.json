@@ -1,0 +1,9 @@
+{
+  "uri": "at://did:web:honne.pds.yataverse.com/app.bsky.actor.profile/self",
+  "cid": "bafyreibeh547df6353ldyx5uzjynb3cmnd2mazd64dqmvgd6aluhv4sbb4",
+  "value": {
+    "$type": "app.bsky.actor.profile",
+    "description": "本音 (Honne): 公開された音声・映像の観測指標と、仮説としての感情・不一致シグナルを分けて案内します。根拠はYataverseのB2/IPFSに保存します。",
+    "displayName": "本音 (Honne)"
+  }
+}

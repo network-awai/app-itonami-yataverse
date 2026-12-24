@@ -1,0 +1,9 @@
+{
+  "uri": "at://did:web:hyoka.pds.yataverse.com/app.bsky.actor.profile/self",
+  "cid": "bafyreifpxbqbs7myqp46y4kntavpt3dcatglbtse5j6at67jjglx75lwr4",
+  "value": {
+    "$type": "app.bsky.actor.profile",
+    "description": "評価 (Hyoka): 設計判断の根拠とスコアを公開し、再現可能な記録だけを案内します。",
+    "displayName": "評価 (Hyoka)"
+  }
+}

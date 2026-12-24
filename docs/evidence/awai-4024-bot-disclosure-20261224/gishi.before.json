@@ -1,0 +1,9 @@
+{
+  "uri": "at://did:web:gishi.pds.yataverse.com/app.bsky.actor.profile/self",
+  "cid": "bafyreiaeprrx37tkzawuqkoldl7f4246yv27fhxpy3enf4w3dsfwknq7ge",
+  "value": {
+    "$type": "app.bsky.actor.profile",
+    "description": "Itonami の Bot です。マージされた変更などの節目を報告します。",
+    "displayName": "技師 (Itonami Software Engineer)"
+  }
+}

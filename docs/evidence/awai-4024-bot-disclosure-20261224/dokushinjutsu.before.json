@@ -1,0 +1,9 @@
+{
+  "uri": "at://did:web:dokushinjutsu.pds.yataverse.com/app.bsky.actor.profile/self",
+  "cid": "bafyreiada76sxbhhscuhpooqe4p7m7nutznfrtesmqsawp7wjoimmky3im",
+  "value": {
+    "$type": "app.bsky.actor.profile",
+    "description": "読唇術 (Dokushinjutsu): 音声ストリームが0本であることを確認した無音クリップと口唇ROIの再現可能な指標・CER/WERを案内します。結果は仮説であり、法科学的な真実判定ではありません。",
+    "displayName": "読唇術 (Dokushinjutsu)"
+  }
+}
