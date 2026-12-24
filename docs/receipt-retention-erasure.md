@@ -85,6 +85,8 @@ Hold のコピーに Object Lock（compliance も governance も）や B2 の le
 
 tx hash から chain 上の payer の address を引けるので、会計記録も間接的に個人を識別し得る。それでも会計記録は法令上の保存義務の対象として残し、35 条の消去の対象から外す、という整理を Legal が確認する（§7）。会計記録にも Object Lock はかけない。
 
+**支払いの記録（AWAI-4326）:** 上の会計記録とは別に、`ipld/receipts/payments/<requestId hex>` に支払いの途中の状態を書く。二重の請求を防ぐためのもので、payer の address、金額、nonce、状態、`PAYMENT-RESPONSE` を含み、署名は含まない。payer の address があるので個人データとして扱う。受領証と同じ `ipld/receipts` の下にあり、削除の鍵が届く。消去の請求では、同じ `requestId` のこの記録も一緒に消す。ただし状態が `settling` のものは、支払いの結果を確かめてから消す。
+
 ### 3(d) Object Lock に入れないもの
 
 - 受領証、Hold のコピー、会計記録、その他の個人データは、`operator-archive` の **compliance Object Lock の対象にしない。** compliance の lock は誰も外せず期限も縮められないので（[保持の設計](retention-design.md) §3.1、§16 で実測）、35 条の消去ができなくなる。

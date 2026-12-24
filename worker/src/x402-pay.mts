@@ -15,8 +15,11 @@
 //      settled, and only a settled payment is stored and receipted. PAYMENT-RESPONSE carries the
 //      settlement (also on a store failure after settlement, so the payer holds the transaction).
 //
-// Replay: the Worker keeps no state. The EIP-3009 nonce is consumed on chain when the
-// facilitator settles, so one signed authorization pays for at most one settlement.
+// Replay: the EIP-3009 nonce is consumed on chain when the facilitator settles, so one signed
+// authorization pays for at most one settlement.
+//
+// A store failure after settlement: a payment record per request id, written before settling, lets
+// the payer send the same write again without a second charge (x402Charge in index.mts, AWAI-4326).
 // The facilitator (X402_FACILITATOR_URL, the x402 v2 /verify and /settle API, e.g.
 // https://x402.nexus/v2) broadcasts the transfer and pays the gas; it never holds the payer's
 // USDC, and the Worker holds no key.

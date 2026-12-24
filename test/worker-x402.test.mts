@@ -200,12 +200,13 @@ test('a payment that does not settle stores nothing; a pending one hands back th
   }
 });
 
-test('a store failure after settlement still returns PAYMENT-RESPONSE', async () => {
-  const { deps } = world({ storeMode: 'put-fails' }); const bytes = Buffer.from('store fails'); const cid = rawCid(bytes);
+test('a store that takes no writes is found out before the payment is settled', async () => {
+  const { calls, deps } = world({ storeMode: 'put-fails' }); const bytes = Buffer.from('store fails'); const cid = rawCid(bytes);
   const req = requirementsFor(x402Config(XENV), bytes.length);
   const res = await handle(put(cid, bytes, { 'payment-signature': b64(payment(req)) }), XENV, deps);
-  assert.equal(res.status, 502);
-  assert.equal(unb64(res.headers.get('payment-response')).transaction, TX);
+  assert.equal(res.status, 502); assert.equal(await code(res), 'payment-record-write-failed-500');
+  assert.equal(res.headers.get('payment-response'), null);
+  assert.deepEqual(calls.map((c) => c.path), ['/v2/verify'], 'nobody is charged for a write that cannot be stored');
 });
 
 test('the same payer repeating a receipted request is not charged again', async () => {
@@ -277,7 +278,9 @@ test('a settle answered with 400 is not a settlement, and a payer mismatch after
   {
     const { s, deps } = world({ settleStatus: 400, settle: { success: true, transaction: TX } });
     const res = await handle(put(cid, bytes, { 'payment-signature': b64(payment(req)) }), XENV, deps);
-    assert.equal(res.status, 402);
+    // The answer contradicts itself, so the payer must not be asked to sign (and pay) again.
+    assert.equal(res.status, 502); assert.equal(await code(res), 'x402-settlement-outcome-unknown');
+    assert.equal(unb64(res.headers.get('payment-response')).transaction, TX);
     assert.equal(dataKeys(s).length, 0);
   }
   {
@@ -302,4 +305,102 @@ test('a store that throws after settlement still hands back the transaction', as
   const res = await handle(put(cid, bytes, { 'payment-signature': b64(payment(req)) }), XENV, deps);
   assert.equal(res.status, 502); assert.equal(await code(res), 'store-unreachable');
   assert.equal(unb64(res.headers.get('payment-response')).transaction, TX);
+});
+
+// --- Payment settled, write not finished (AWAI-4326) ---
+
+/** A world whose store refuses block writes while `down`, and whose /settle answers from `answers` in turn. */
+function flaky(answers) {
+  const w = world();
+  const inner = w.deps.fetchImpl;
+  const ctl = { down: false };
+  w.deps.fetchImpl = async (url, init = {}) => {
+    const u = new URL(url);
+    if (ctl.down && init.method === 'PUT' && !u.pathname.includes('/receipts/')) return new Response(null, { status: 503 });
+    if (u.pathname === '/v2/settle' && answers.length) {
+      w.calls.push({ path: u.pathname, body: JSON.parse(init.body) });
+      const a = answers.shift();
+      if (a === 'lost') throw new Error('connection reset');
+      return new Response(JSON.stringify(a), { status: 200 });
+    }
+    return inner(url, init);
+  };
+  return { ...w, ctl, settles: () => w.calls.filter((c) => c.path === '/v2/settle').length };
+}
+const NONCE_USED = { success: false, errorReason: 'invalid_exact_evm_payload_authorization_nonce_used', transaction: '' };
+const paidPut = (cid, bytes, p, headers = {}) => put(cid, bytes, { 'payment-signature': b64(p), ...headers });
+
+test('after a store failure the payer sends the write again and is not charged again', async () => {
+  for (const fresh of [false, true]) {
+    const w = flaky([]); const bytes = Buffer.from(`resume ${fresh}`); const cid = rawCid(bytes);
+    const req = requirementsFor(x402Config(XENV), bytes.length); const p = payment(req);
+    w.ctl.down = true;
+    const res = await handle(paidPut(cid, bytes, p), XENV, w.deps);
+    assert.equal(res.status, 502); assert.equal(unb64(res.headers.get('payment-response')).transaction, TX);
+    w.ctl.down = false;
+    const again = await handle(paidPut(cid, bytes, fresh ? payment(req) : p), XENV, w.deps);
+    assert.equal(again.status, 201, `retry with ${fresh ? 'a new' : 'the same'} payment`);
+    assert.equal(unb64(again.headers.get('payment-response')).transaction, TX, 'the first settlement is the one that pays');
+    assert.ok(w.s.objects.has(`ipld/${cid}`));
+    assert.equal(w.settles(), 1);
+  }
+});
+
+test('a settled payment serves its own payer and its own write only', async () => {
+  const w = flaky([]); const bytes = Buffer.from('mine'); const other = Buffer.from('MINE'); const rid = { 'yataverse-request-id': 'ab'.repeat(32) };
+  const req = requirementsFor(x402Config(XENV), bytes.length); const p = payment(req);
+  w.ctl.down = true;
+  assert.equal((await handle(paidPut(rawCid(bytes), bytes, p, rid), XENV, w.deps)).status, 502);
+  w.ctl.down = false;
+  const swapped = await handle(paidPut(rawCid(other), other, p, rid), XENV, w.deps);
+  assert.equal(swapped.status, 409); assert.equal(await code(swapped), 'request-id-conflict');
+  const stranger = payment(req); stranger.payload.authorization.from = '0x9999999999999999999999999999999999999999';
+  const inner = w.deps.fetchImpl;
+  w.deps.fetchImpl = (url, init) => new URL(url).pathname === '/v2/verify' ? Promise.resolve(new Response(JSON.stringify({ isValid: true }))) : inner(url, init);
+  assert.equal((await handle(paidPut(rawCid(bytes), bytes, stranger, rid), XENV, w.deps)).status, 409);
+  assert.equal(w.settles(), 1); assert.equal(dataKeys(w.s).length, 0);
+});
+
+test('a lost settlement answer blocks every other payment and is resolved by the same one', async () => {
+  const w = flaky(['lost']); const bytes = Buffer.from('answer lost'); const cid = rawCid(bytes);
+  const req = requirementsFor(x402Config(XENV), bytes.length); const p = payment(req);
+  assert.equal((await handle(paidPut(cid, bytes, p), XENV, w.deps)).status, 502);
+  const second = await handle(paidPut(cid, bytes, payment(req)), XENV, w.deps);
+  assert.equal(second.status, 409); assert.equal(await code(second), 'earlier-payment-outcome-unknown');
+  assert.equal(w.settles(), 1, 'the new authorization never reaches the facilitator');
+  const again = await handle(paidPut(cid, bytes, p), XENV, w.deps);
+  assert.equal(again.status, 201); assert.equal(w.settles(), 2);
+});
+
+test('an unknown outcome stays unknown when the facilitator says the nonce is used', async () => {
+  const w = flaky([{ success: false, errorReason: 'settlement_pending', transaction: TX }, NONCE_USED]);
+  const bytes = Buffer.from('still unknown'); const cid = rawCid(bytes);
+  const req = requirementsFor(x402Config(XENV), bytes.length); const p = payment(req);
+  assert.equal((await handle(paidPut(cid, bytes, p), XENV, w.deps)).status, 502);
+  const again = await handle(paidPut(cid, bytes, p), XENV, w.deps);
+  assert.equal(again.status, 409); assert.equal(await code(again), 'earlier-payment-outcome-unknown');
+  assert.equal(unb64(again.headers.get('payment-response')).transaction, TX, 'the payer keeps the transaction to reconcile with');
+  assert.equal((await handle(paidPut(cid, bytes, payment(req)), XENV, w.deps)).status, 409);
+  assert.equal(dataKeys(w.s).length, 0);
+});
+
+test('a payment that failed for certain leaves the write open for a new one', async () => {
+  const w = flaky([{ success: false, errorReason: 'insufficient_funds', transaction: '' }]); const bytes = Buffer.from('second try'); const cid = rawCid(bytes);
+  const req = requirementsFor(x402Config(XENV), bytes.length);
+  assert.equal((await handle(paidPut(cid, bytes, payment(req)), XENV, w.deps)).status, 402);
+  assert.equal((await handle(paidPut(cid, bytes, payment(req)), XENV, w.deps)).status, 201);
+});
+
+test('the record names what is needed to reconcile and never the signature, and a broken one stops the charge', async () => {
+  const w = flaky(['lost']); const bytes = Buffer.from('reconcile me'); const cid = rawCid(bytes);
+  const req = requirementsFor(x402Config(XENV), bytes.length); const p = payment(req);
+  await handle(paidPut(cid, bytes, p), XENV, w.deps);
+  const [key, raw] = [...w.s.objects].find(([k]) => k.includes('/payments/'));
+  const rec = JSON.parse(raw.toString());
+  assert.deepEqual([rec.state, rec.payer, rec.nonce, rec.amount], ['settling', PAYER.toLowerCase(), p.payload.authorization.nonce, req.amount]);
+  assert.ok(!raw.toString().includes(p.payload.signature));
+  w.s.objects.set(key, Buffer.from('{"state":'));
+  const res = await handle(paidPut(cid, bytes, p), XENV, w.deps);
+  assert.equal(res.status, 502); assert.equal(await code(res), 'payment-record-unreadable');
+  assert.equal(w.settles(), 1);
 });
