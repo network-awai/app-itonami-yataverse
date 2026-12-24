@@ -132,7 +132,7 @@ node scripts/app-store-sync.mts sync --mode validate-and-execute --publish-b2 --
 # Offline validation + Ontology SQL query check
 node scripts/app-store-sync.mts check
 
-# Emit continuous sync trigger specs (gad systemd user timer / Orca automation hook)
+# Emit continuous sync trigger specs (gad systemd user timer at /home/gad/.config/systemd/user/awai-app-store-sync.{service,timer} using /home/gad/.config/yataverse-app-store-sync.env)
 node scripts/app-store-sync.mts trigger-spec --format systemd
 node scripts/app-store-sync.mts trigger-spec --format orca
 ```
