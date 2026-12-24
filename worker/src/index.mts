@@ -173,6 +173,8 @@ export function writeLimits(env) {
 const receiptOps = (env, deps, store) => ({
   begin: (claim) => beginReceipt(claim, env, deps, store),
   finish: (begun, claim) => finishReceipt(begun, claim, env, deps, store, writeLimits(env)),
+  readPayment: (requestId) => store.getPaymentRecord(hex(requestId)),
+  putPayment: (requestId, record) => store.putPaymentRecord(hex(requestId), Buffer.from(JSON.stringify(record))),
 });
 
 function maxBytes(env) {
@@ -317,6 +319,10 @@ function b2(env, deps) {
     getReceipt: (rid) => call('GET', `receipts/by-request/${rid}`),
     putReceipt: (rid, bytes) => call('PUT', `receipts/by-request/${rid}`, { body: bytes, payloadHash: hex(sha256(bytes)),
       headers: { 'content-type': 'application/vnd.ipld.dag-cbor' } }),
+    // One record per paid write, written before the payment is settled (AWAI-4326, paymentRecord).
+    getPaymentRecord: (rid) => call('GET', `receipts/payments/${rid}`),
+    putPaymentRecord: (rid, bytes) => call('PUT', `receipts/payments/${rid}`, { body: bytes, payloadHash: hex(sha256(bytes)),
+      headers: { 'content-type': 'application/json' } }),
     // Requester index for erasure (item 876, agent path only): an empty object at
     // <B2_PREFIX>receipts/by-requester/<pepper version>/<requester HMAC>/<requestId hex>.
     putRequesterMarker: (pepperVersion, requesterHex, rid) => call('PUT', `receipts/by-requester/${pepperVersion}/${requesterHex}/${rid}`,
@@ -497,25 +503,77 @@ function x402Offer(x402, request, cap, description) {
  * After the body is checked: the payment must be for exactly this body, valid, and (unless the
  * same payer already holds a receipt for this request id) settled before anything is stored.
  * -> { response } | { claim, begun, paid } where `paid` is the PAYMENT-RESPONSE header or null.
+ *
+ * Settling and storing are not one transaction, so a payment record for the request id is written
+ * first (AWAI-4326): `settling` before the facilitator is asked, then `settled` or `failed`.
+ *   settled   the write failed after the payment: the same payer's retry stores and receipts it
+ *             without a new charge.
+ *   settling  nobody knows whether the money moved. Only the identical signed payment may go to the
+ *             facilitator again, because its nonce pays at most once on chain. Any other payment is
+ *             refused (409) until the first one is reconciled.
  */
 async function x402Charge(x402, payment, request, size, description, claimFor, ops, deps) {
   const offer = (code) => paymentRequired(x402, request, size, code, description);
   const req = requirementsFor(x402, size);
   const mismatch = paymentMismatch(payment, req, request);
   if (mismatch) return { response: offer(mismatch) };
-  const v = await verifyPayment(x402, payment, req, deps);
-  if (v.error) return { response: v.challenge ? offer(v.error[1]) : fail(...v.error) };
-  const claim = claimFor(sha256(payerDid(x402.network, v.payer)));
+  const { from, nonce, validBefore } = payment.payload.authorization;
+  const payer = String(from).toLowerCase();
+  const claim = claimFor(sha256(payerDid(x402.network, payer)));
+  const record = { v: 1, payer, network: x402.network, asset: req.asset, amount: req.amount, payTo: req.payTo,
+                   nonce: String(nonce ?? ''), validBefore: String(validBefore ?? ''), payment: paymentDigest(payment), write: writeDigest(claim) };
+  const read = await ops.readPayment(claim.requestId);
+  let earlier = null;
+  if (read.status === 200) {
+    try { earlier = JSON.parse(Buffer.from(await read.arrayBuffer()).toString('utf8')); } catch { /* refused below */ }
+    if (!earlier || !['settling', 'settled', 'failed'].includes(earlier.state)) return { response: fail(502, 'payment-record-unreadable') };
+  } else if (read.status !== 404) return { response: fail(502, `payment-record-read-failed-${read.status}`) };
+  const samePayment = earlier?.payment === record.payment && earlier?.write === record.write;
+  if (earlier?.state === 'settling' && !samePayment) return { response: fail(409, 'earlier-payment-outcome-unknown') };
+
+  // The identical signed payment proves who is asking; after settlement the facilitator can only
+  // answer that its nonce is used. Every other payment is verified first.
+  if (!samePayment || earlier.state === 'failed') {
+    const v = await verifyPayment(x402, payment, req, deps);
+    if (v.error) return { response: v.challenge ? offer(v.error[1]) : fail(...v.error) };
+  }
   const begun = await ops.begin(claim);
   if (begun.error) return { response: fail(...begun.error) };
   if (begun.prior) return { claim, begun, paid: null };          // already paid for and receipted
+  if (earlier?.state === 'settled') {
+    if (earlier.payer !== payer || earlier.write !== record.write) return { response: fail(409, 'request-id-conflict') };
+    return { claim, begun, paid: earlier.response ?? null };     // already paid for, not yet receipted
+  }
+
+  const save = async (state, extra = {}) => ops.putPayment(claim.requestId, { ...record, state, at: deps.now().getTime(), ...extra });
+  if (earlier?.state !== 'settling') {
+    const put = await save('settling');
+    if (put.status !== 200) return { response: fail(502, `payment-record-write-failed-${put.status}`) };  // nothing charged
+  }
   const s = await settlePayment(x402, payment, req, deps);
+  // On a repeat, "nonce used" may mean that the first attempt did pay, so it stays unknown.
+  const failed = s.challenge && s.error[1] !== 'payment-settlement-failed:unknown' && earlier?.state !== 'settling';
+  try {
+    if (!s.error) await save('settled', { response: s.header });
+    else if (failed) await save('failed');
+    else if (s.header) await save('settling', { response: s.header });
+  } catch { /* the record stays `settling`: a retry with the same payment can still resolve it */ }
   if (s.error) {
-    const res = s.challenge ? offer(s.error[1]) : fail(...s.error);
-    return { response: s.header ? withHeaders(res, { [PAYMENT_RESPONSE_HEADER]: s.header }) : res };
+    const known = s.header ?? earlier?.response ?? null;
+    const res = failed ? offer(s.error[1])
+      : !s.challenge ? fail(...s.error)
+        : earlier?.state === 'settling' ? fail(409, 'earlier-payment-outcome-unknown') : fail(502, 'x402-settlement-outcome-unknown');
+    return { response: known ? withHeaders(res, { [PAYMENT_RESPONSE_HEADER]: known }) : res };
   }
   return { claim, begun, paid: s.header };
 }
+
+/** What was signed, so that a retry is recognised only when it carries the very same payment. */
+const paymentDigest = (payment) => {
+  const a = payment.payload.authorization;
+  return hex(sha256(Buffer.from(JSON.stringify([payment.payload.signature, a.from, a.to, a.value, a.validAfter, a.validBefore, a.nonce].map(String)))));
+};
+const writeDigest = (claim) => hex(sha256(Buffer.from(JSON.stringify([claim.kind, hex(claim.subject), claim.size, hex(claim.contentDigest)]))));
 
 const paidHeaders = (paid) => (paid ? { [PAYMENT_RESPONSE_HEADER]: paid } : {});
 
