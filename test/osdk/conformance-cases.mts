@@ -253,9 +253,15 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
   const overlay = options.overlay[model.id] ?? {};
   const creates = Object.values(model.actionTypes).filter((action) => action.rules.length === 1 && action.rules[0].type === 'addObject');
   const modifies = Object.values(model.actionTypes).filter((action) => action.rules.length === 1 && action.rules[0].type === 'modifyObject');
+  // A synthetic modify sends one arbitrary value, which an action with
+  // ontology-defined submission criteria may rightly reject, so an action
+  // without them goes first. A guarded one is still used when it is the only one.
+  const guarded = (action: ActionTypeModel) => ((action.criteria ?? []) as Json[]).some(({ origin }) => origin === 'ontology');
+  modifies.sort((a, b) => Number(guarded(a)) - Number(guarded(b)));
   const deletes = Object.values(model.actionTypes).filter((action) => action.rules.length === 1 && action.rules[0].type === 'deleteObject');
   const create = creates.find((action) => overlay[action.apiName])
     ?? creates.find((action) => deletes.some((d) => d.rules[0].objectType === action.rules[0].objectType))
+    ?? creates.find((action) => modifies.some((modify) => !guarded(modify) && modify.rules[0].objectType === action.rules[0].objectType))
     ?? creates.find((action) => modifies.some((modify) => modify.rules[0].objectType === action.rules[0].objectType))
     ?? creates.find((action) => Object.keys(action.parameters).length > 1) // prefer one with a parameter besides its key
     ?? creates[0];

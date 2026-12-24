@@ -1,0 +1,3390 @@
+{
+  "id": "awai-7735hs-fleet",
+  "apiName": "awai-7735hs-fleet",
+  "rid": "ri.ontology.yataverse.ontology.awai-7735hs-fleet",
+  "displayName": "Awai 7735HS fleet",
+  "description": "Fleet PCs, signed EFI images, factory images, fleet operations and boot observations of the 7735HS line",
+  "source": {
+    "label": "github.com/network-awai/awai-os/android/desktop/pc-ab-device/osdk",
+    "path": "github.com/network-awai/awai-os/android/desktop/pc-ab-device/osdk/ontology.mts",
+    "sha256": "32f9cb925ce6e00a4c16821ea1fb919f3506fc34a9c6e8fc1c92c2eb0034de6c",
+    "makerVersion": "0.94.0",
+    "irSha256": "d5815ddea38c2a2d617276985d58bb4161ae2b8184b1224d455f3249cc964eae",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "BootObservation": {
+      "apiName": "BootObservation",
+      "displayName": "Boot Observation",
+      "pluralDisplayName": "Boot Observations",
+      "description": "What one boot of a unit or a VM showed: GBL markers, refusal, AVB, kernel handoff and the boot PCRs.",
+      "primaryKey": "observationId",
+      "titleProperty": "summary",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "avbColor": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "bootCompleted": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "TpmCommissioned"
+        },
+        "bootFailure": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "bootIndex": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "LastTransitionSeq"
+        },
+        "bootPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "bootSeconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "LastTransitionSeq"
+        },
+        "evidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "evidenceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "gblArtifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "gblStarts": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "LastTransitionSeq"
+        },
+        "imageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "kernelHandoff": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "TpmCommissioned"
+        },
+        "observationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "pcr13Sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "pcr4Sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "pcr7Sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "providersRegistered": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "TpmCommissioned"
+        },
+        "refusal": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "returnedToFirmware": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "TpmCommissioned"
+        },
+        "source": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "subject": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "targetFilesSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "tpmCommissioned": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "TpmCommissioned"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "vmRun": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        }
+      }
+    },
+    "EfiArtifact": {
+      "apiName": "EfiArtifact",
+      "displayName": "EFI Artifact",
+      "pluralDisplayName": "EFI Artifacts",
+      "description": "An EFI image built for the fleet (GBL, installer, key enrollment, ESP recovery) and its signing.",
+      "primaryKey": "artifactId",
+      "titleProperty": "displayName",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "approvalRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "buildRunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "displayName": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "notes": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "signedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "signedSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "signerKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "sourceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "unsignedBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "UnsignedBytes"
+        },
+        "unsignedSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        }
+      }
+    },
+    "FactoryImage": {
+      "apiName": "FactoryImage",
+      "displayName": "Factory Image",
+      "pluralDisplayName": "Factory Images",
+      "description": "A raw disk image the fleet installer writes, with the GBL on its ESP.",
+      "primaryKey": "imageId",
+      "titleProperty": "imageId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "composedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "gblArtifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "imageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "rawBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "UnsignedBytes"
+        },
+        "rawSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "release": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "sourceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "zstBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "UnsignedBytes"
+        },
+        "zstSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        }
+      }
+    },
+    "FleetInstallStep": {
+      "apiName": "FleetInstallStep",
+      "displayName": "Fleet Install Step",
+      "pluralDisplayName": "Fleet Install Steps",
+      "description": "A progress report the fleet installer sent to the fleet server (registered, approved-wipe, writing, done, ...).",
+      "primaryKey": "stepId",
+      "titleProperty": "step",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "at": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "sender": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "step": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        }
+      }
+    },
+    "FleetOperation": {
+      "apiName": "FleetOperation",
+      "displayName": "Fleet Operation",
+      "pluralDisplayName": "Fleet Operations",
+      "description": "One operation fleet-ops.mts runs. Its state moves only through apply-fleet-operation-transition.",
+      "primaryKey": "operationId",
+      "titleProperty": "kind",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "approvalRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "evidenceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "imageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "lastTransitionSeq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "LastTransitionSeq"
+        },
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "parametersJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "requestedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "resultSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        }
+      }
+    },
+    "FleetOperationTransition": {
+      "apiName": "FleetOperationTransition",
+      "displayName": "Fleet Operation Transition",
+      "pluralDisplayName": "Fleet Operation Transitions",
+      "primaryKey": "transitionId",
+      "titleProperty": "toState",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "actor": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "approvalRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "at": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "evidenceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "fromState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "gateAdmissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "gateReceiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "resultSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "LastTransitionSeq"
+        },
+        "toState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "transitionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        }
+      }
+    },
+    "FleetUnit": {
+      "apiName": "FleetUnit",
+      "displayName": "Fleet Unit",
+      "pluralDisplayName": "Fleet Units",
+      "description": "One PC of a fleet, keyed by the id the fleet server gave it (for example 7735hs-609cbf).",
+      "primaryKey": "unitId",
+      "titleProperty": "unitId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "adbEndpoint": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "bootOrder": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "diskEui": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "diskModel": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "escalatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "escalation": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "fleetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "installedImageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "lanAddress": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "networkCheckedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "networkState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "notes": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "pxeAddress": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "pxeState": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "secureBootKeys": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "smbiosUuid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "UpdatedAt"
+        },
+        "wiredMac": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "UnitId"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "gblArtifact",
+      "displayName": "gblArtifact",
+      "linkTypeId": "efi-artifact-boot-observations",
+      "sourceType": "BootObservation",
+      "targetType": "EfiArtifact",
+      "cardinality": "ONE",
+      "sourceKey": "gblArtifactId",
+      "targetKey": "artifactId",
+      "foreignKeyProperty": "gblArtifactId"
+    },
+    {
+      "apiName": "operation",
+      "displayName": "operation",
+      "linkTypeId": "fleet-operation-boot-observations",
+      "sourceType": "BootObservation",
+      "targetType": "FleetOperation",
+      "cardinality": "ONE",
+      "sourceKey": "operationId",
+      "targetKey": "operationId",
+      "foreignKeyProperty": "operationId"
+    },
+    {
+      "apiName": "unit",
+      "displayName": "unit",
+      "linkTypeId": "fleet-unit-boot-observations",
+      "sourceType": "BootObservation",
+      "targetType": "FleetUnit",
+      "cardinality": "ONE",
+      "sourceKey": "unitId",
+      "targetKey": "unitId",
+      "foreignKeyProperty": "unitId"
+    },
+    {
+      "apiName": "bootObservations",
+      "displayName": "bootObservations",
+      "linkTypeId": "efi-artifact-boot-observations",
+      "sourceType": "EfiArtifact",
+      "targetType": "BootObservation",
+      "cardinality": "MANY",
+      "sourceKey": "artifactId",
+      "targetKey": "gblArtifactId",
+      "foreignKeyProperty": "gblArtifactId"
+    },
+    {
+      "apiName": "factoryImages",
+      "displayName": "factoryImages",
+      "linkTypeId": "efi-artifact-factory-images",
+      "sourceType": "EfiArtifact",
+      "targetType": "FactoryImage",
+      "cardinality": "MANY",
+      "sourceKey": "artifactId",
+      "targetKey": "gblArtifactId",
+      "foreignKeyProperty": "gblArtifactId"
+    },
+    {
+      "apiName": "gblArtifact",
+      "displayName": "gblArtifact",
+      "linkTypeId": "efi-artifact-factory-images",
+      "sourceType": "FactoryImage",
+      "targetType": "EfiArtifact",
+      "cardinality": "ONE",
+      "sourceKey": "gblArtifactId",
+      "targetKey": "artifactId",
+      "foreignKeyProperty": "gblArtifactId"
+    },
+    {
+      "apiName": "installedUnits",
+      "displayName": "installedUnits",
+      "linkTypeId": "factory-image-units",
+      "sourceType": "FactoryImage",
+      "targetType": "FleetUnit",
+      "cardinality": "MANY",
+      "sourceKey": "imageId",
+      "targetKey": "installedImageId",
+      "foreignKeyProperty": "installedImageId"
+    },
+    {
+      "apiName": "unit",
+      "displayName": "unit",
+      "linkTypeId": "fleet-unit-install-steps",
+      "sourceType": "FleetInstallStep",
+      "targetType": "FleetUnit",
+      "cardinality": "ONE",
+      "sourceKey": "unitId",
+      "targetKey": "unitId",
+      "foreignKeyProperty": "unitId"
+    },
+    {
+      "apiName": "bootObservations",
+      "displayName": "bootObservations",
+      "linkTypeId": "fleet-operation-boot-observations",
+      "sourceType": "FleetOperation",
+      "targetType": "BootObservation",
+      "cardinality": "MANY",
+      "sourceKey": "operationId",
+      "targetKey": "operationId",
+      "foreignKeyProperty": "operationId"
+    },
+    {
+      "apiName": "transitions",
+      "displayName": "transitions",
+      "linkTypeId": "fleet-operation-transitions",
+      "sourceType": "FleetOperation",
+      "targetType": "FleetOperationTransition",
+      "cardinality": "MANY",
+      "sourceKey": "operationId",
+      "targetKey": "operationId",
+      "foreignKeyProperty": "operationId"
+    },
+    {
+      "apiName": "unit",
+      "displayName": "unit",
+      "linkTypeId": "fleet-unit-operations",
+      "sourceType": "FleetOperation",
+      "targetType": "FleetUnit",
+      "cardinality": "ONE",
+      "sourceKey": "unitId",
+      "targetKey": "unitId",
+      "foreignKeyProperty": "unitId"
+    },
+    {
+      "apiName": "operation",
+      "displayName": "operation",
+      "linkTypeId": "fleet-operation-transitions",
+      "sourceType": "FleetOperationTransition",
+      "targetType": "FleetOperation",
+      "cardinality": "ONE",
+      "sourceKey": "operationId",
+      "targetKey": "operationId",
+      "foreignKeyProperty": "operationId"
+    },
+    {
+      "apiName": "bootObservations",
+      "displayName": "bootObservations",
+      "linkTypeId": "fleet-unit-boot-observations",
+      "sourceType": "FleetUnit",
+      "targetType": "BootObservation",
+      "cardinality": "MANY",
+      "sourceKey": "unitId",
+      "targetKey": "unitId",
+      "foreignKeyProperty": "unitId"
+    },
+    {
+      "apiName": "installSteps",
+      "displayName": "installSteps",
+      "linkTypeId": "fleet-unit-install-steps",
+      "sourceType": "FleetUnit",
+      "targetType": "FleetInstallStep",
+      "cardinality": "MANY",
+      "sourceKey": "unitId",
+      "targetKey": "unitId",
+      "foreignKeyProperty": "unitId"
+    },
+    {
+      "apiName": "installedImage",
+      "displayName": "installedImage",
+      "linkTypeId": "factory-image-units",
+      "sourceType": "FleetUnit",
+      "targetType": "FactoryImage",
+      "cardinality": "ONE",
+      "sourceKey": "installedImageId",
+      "targetKey": "imageId",
+      "foreignKeyProperty": "installedImageId"
+    },
+    {
+      "apiName": "operations",
+      "displayName": "operations",
+      "linkTypeId": "fleet-unit-operations",
+      "sourceType": "FleetUnit",
+      "targetType": "FleetOperation",
+      "cardinality": "MANY",
+      "sourceKey": "unitId",
+      "targetKey": "unitId",
+      "foreignKeyProperty": "unitId"
+    }
+  ],
+  "actionTypes": {
+    "apply-fleet-operation-transition": {
+      "apiName": "apply-fleet-operation-transition",
+      "displayName": "Apply Fleet Operation Transition",
+      "description": "Guarded state change: records the FleetOperationTransition and moves the FleetOperation (state, updatedAt, lastTransitionSeq, resultSummary, evidenceSha256) only if its stored state equals fromState, the edge is allowed, seq is newer and admission carries a gate admission and an approval.",
+      "parameterOrdering": [
+        "operation",
+        "transitionId",
+        "operationId",
+        "seq",
+        "fromState",
+        "toState",
+        "at",
+        "actor",
+        "approvalRef",
+        "gateAdmissionId",
+        "gateReceiptId",
+        "resultSummary",
+        "evidenceSha256"
+      ],
+      "parameters": {
+        "actor": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "approvalRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "at": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "evidenceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "fromState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "gateAdmissionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "gateReceiptId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "operation": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "FleetOperation",
+            "objectTypeApiName": "FleetOperation"
+          },
+          "required": true,
+          "displayName": "Operation",
+          "description": "The operation being moved (its stored state and seq are checked)."
+        },
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "resultSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "seq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "LastTransitionSeq"
+        },
+        "toState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "transitionId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "FleetOperationTransition",
+          "propertyValues": {
+            "transitionId": {
+              "type": "parameterId",
+              "parameterId": "transitionId"
+            },
+            "operationId": {
+              "type": "parameterId",
+              "parameterId": "operationId"
+            },
+            "seq": {
+              "type": "parameterId",
+              "parameterId": "seq"
+            },
+            "fromState": {
+              "type": "parameterId",
+              "parameterId": "fromState"
+            },
+            "toState": {
+              "type": "parameterId",
+              "parameterId": "toState"
+            },
+            "at": {
+              "type": "parameterId",
+              "parameterId": "at"
+            },
+            "actor": {
+              "type": "parameterId",
+              "parameterId": "actor"
+            },
+            "approvalRef": {
+              "type": "parameterId",
+              "parameterId": "approvalRef"
+            },
+            "gateAdmissionId": {
+              "type": "parameterId",
+              "parameterId": "gateAdmissionId"
+            },
+            "gateReceiptId": {
+              "type": "parameterId",
+              "parameterId": "gateReceiptId"
+            },
+            "resultSummary": {
+              "type": "parameterId",
+              "parameterId": "resultSummary"
+            },
+            "evidenceSha256": {
+              "type": "parameterId",
+              "parameterId": "evidenceSha256"
+            }
+          }
+        },
+        {
+          "type": "modifyObject",
+          "objectType": "FleetOperation",
+          "objectParameter": "operation",
+          "propertyValues": {
+            "state": {
+              "type": "parameterId",
+              "parameterId": "toState"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "at"
+            },
+            "lastTransitionSeq": {
+              "type": "parameterId",
+              "parameterId": "seq"
+            },
+            "resultSummary": {
+              "type": "parameterId",
+              "parameterId": "resultSummary"
+            },
+            "evidenceSha256": {
+              "type": "parameterId",
+              "parameterId": "evidenceSha256"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "EQUALS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "operationId"
+              },
+              "right": {
+                "type": "objectParameterPropertyValue",
+                "objectParameterPropertyValue": {
+                  "parameterId": "operation",
+                  "propertyTypeId": "operationId"
+                }
+              }
+            }
+          },
+          "failureMessage": "operation-mismatch: operationId must name the operation object",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "EQUALS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "fromState"
+              },
+              "right": {
+                "type": "objectParameterPropertyValue",
+                "objectParameterPropertyValue": {
+                  "parameterId": "operation",
+                  "propertyTypeId": "state"
+                }
+              }
+            }
+          },
+          "failureMessage": "stale-from-state: fromState must equal the operation's current state",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "or",
+            "or": {
+              "conditions": [
+                {
+                  "type": "and",
+                  "and": {
+                    "conditions": [
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "EQUALS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "fromState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "string",
+                              "string": "planned"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "INTERSECTS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "toState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "stringList",
+                              "stringList": {
+                                "strings": [
+                                  "admitted",
+                                  "refused"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "and",
+                  "and": {
+                    "conditions": [
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "EQUALS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "fromState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "string",
+                              "string": "admitted"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "INTERSECTS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "toState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "stringList",
+                              "stringList": {
+                                "strings": [
+                                  "running",
+                                  "refused"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "and",
+                  "and": {
+                    "conditions": [
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "EQUALS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "fromState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "string",
+                              "string": "running"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "INTERSECTS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "toState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "stringList",
+                              "stringList": {
+                                "strings": [
+                                  "done",
+                                  "failed"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "and",
+                  "and": {
+                    "conditions": [
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "EQUALS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "fromState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "string",
+                              "string": "failed"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "INTERSECTS",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "toState"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "stringList",
+                              "stringList": {
+                                "strings": [
+                                  "planned"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "failureMessage": "illegal-transition: (fromState, toState) is not an allowed edge; done and refused are terminal",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "GREATER_THAN",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "seq"
+              },
+              "right": {
+                "type": "objectParameterPropertyValue",
+                "objectParameterPropertyValue": {
+                  "parameterId": "operation",
+                  "propertyTypeId": "lastTransitionSeq"
+                }
+              }
+            }
+          },
+          "failureMessage": "stale-seq: seq must be newer than the operation's lastTransitionSeq",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "or",
+            "or": {
+              "conditions": [
+                {
+                  "type": "not",
+                  "not": {
+                    "type": "comparison",
+                    "comparison": {
+                      "operator": "INTERSECTS",
+                      "left": {
+                        "type": "parameterId",
+                        "parameterId": "toState"
+                      },
+                      "right": {
+                        "type": "staticValue",
+                        "staticValue": {
+                          "type": "stringList",
+                          "stringList": {
+                            "strings": [
+                              "admitted"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "and",
+                  "and": {
+                    "conditions": [
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "MATCHES",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "gateAdmissionId"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "string",
+                              "string": ".+"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "comparison",
+                        "comparison": {
+                          "operator": "MATCHES",
+                          "left": {
+                            "type": "parameterId",
+                            "parameterId": "approvalRef"
+                          },
+                          "right": {
+                            "type": "staticValue",
+                            "staticValue": {
+                              "type": "string",
+                              "string": ".+"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "failureMessage": "gate-or-approval-missing: admitting an operation needs a gate admission and an approval reference",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "plan-fleet-operation": {
+      "apiName": "plan-fleet-operation",
+      "displayName": "Plan Fleet Operation",
+      "description": "Plan one operation of a known kind. It starts in state planned; fleet-ops.mts sets lastTransitionSeq 0.",
+      "parameterOrdering": [
+        "operationId",
+        "kind",
+        "unitId",
+        "artifactId",
+        "imageId",
+        "parametersJson",
+        "state",
+        "approvalRef",
+        "requestedBy",
+        "createdAt",
+        "updatedAt",
+        "lastTransitionSeq",
+        "resultSummary",
+        "evidenceSha256",
+        "issueKey"
+      ],
+      "parameters": {
+        "approvalRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "evidenceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "imageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "lastTransitionSeq": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "LastTransitionSeq"
+        },
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "parametersJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "requestedBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "resultSummary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "state": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "FleetOperation",
+          "propertyValues": {
+            "operationId": {
+              "type": "parameterId",
+              "parameterId": "operationId"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "unitId": {
+              "type": "parameterId",
+              "parameterId": "unitId"
+            },
+            "artifactId": {
+              "type": "parameterId",
+              "parameterId": "artifactId"
+            },
+            "imageId": {
+              "type": "parameterId",
+              "parameterId": "imageId"
+            },
+            "parametersJson": {
+              "type": "parameterId",
+              "parameterId": "parametersJson"
+            },
+            "state": {
+              "type": "parameterId",
+              "parameterId": "state"
+            },
+            "approvalRef": {
+              "type": "parameterId",
+              "parameterId": "approvalRef"
+            },
+            "requestedBy": {
+              "type": "parameterId",
+              "parameterId": "requestedBy"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            },
+            "lastTransitionSeq": {
+              "type": "parameterId",
+              "parameterId": "lastTransitionSeq"
+            },
+            "resultSummary": {
+              "type": "parameterId",
+              "parameterId": "resultSummary"
+            },
+            "evidenceSha256": {
+              "type": "parameterId",
+              "parameterId": "evidenceSha256"
+            },
+            "issueKey": {
+              "type": "parameterId",
+              "parameterId": "issueKey"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "INTERSECTS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "kind"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "stringList",
+                  "stringList": {
+                    "strings": [
+                      "arm-pxe-install",
+                      "arm-pxe-relocate",
+                      "disarm-pxe",
+                      "approve-wipe",
+                      "sync-install-steps",
+                      "vm-boot-test",
+                      "network-check",
+                      "gbl-build",
+                      "vm-sign",
+                      "vm-uefi-keys-test",
+                      "vm-live-iso-check",
+                      "vm-misc-recovery-test",
+                      "vm-installer-test",
+                      "build-derived-images",
+                      "compose-rc-factory",
+                      "compose-fleet-factory",
+                      "make-tf-disk",
+                      "build-uefi-keys-uki",
+                      "build-misc-recovery",
+                      "stage-brave-apk",
+                      "stage-setupwizard-apk",
+                      "ab-packaging-check",
+                      "ota-reference-build",
+                      "create-persistence-images",
+                      "collect-ota-readback",
+                      "apply-source-patches",
+                      "relocate-userdata"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "unknown-kind: not an operation fleet-ops.mts runs",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "EQUALS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "state"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": "planned"
+                }
+              }
+            }
+          },
+          "failureMessage": "initial-state: a new operation starts planned",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "record-boot-observation": {
+      "apiName": "record-boot-observation",
+      "displayName": "Record Boot Observation",
+      "description": "Record what one boot of a unit or a VM showed, from its console or serial log.",
+      "parameterOrdering": [
+        "observationId",
+        "summary",
+        "subject",
+        "unitId",
+        "vmRun",
+        "bootIndex",
+        "bootPath",
+        "gblArtifactId",
+        "imageId",
+        "tpmCommissioned",
+        "providersRegistered",
+        "refusal",
+        "avbColor",
+        "kernelHandoff",
+        "returnedToFirmware",
+        "gblStarts",
+        "bootCompleted",
+        "bootSeconds",
+        "bootFailure",
+        "targetFilesSha256",
+        "pcr4Sha256",
+        "pcr7Sha256",
+        "pcr13Sha256",
+        "source",
+        "evidenceRef",
+        "evidenceSha256",
+        "observedAt",
+        "operationId",
+        "issueKey"
+      ],
+      "parameters": {
+        "avbColor": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "bootCompleted": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "TpmCommissioned"
+        },
+        "bootFailure": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "bootIndex": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "LastTransitionSeq"
+        },
+        "bootPath": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "bootSeconds": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "LastTransitionSeq"
+        },
+        "evidenceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "evidenceSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "gblArtifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "gblStarts": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": false,
+          "displayName": "LastTransitionSeq"
+        },
+        "imageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "kernelHandoff": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "TpmCommissioned"
+        },
+        "observationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "pcr13Sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "pcr4Sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "pcr7Sha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "providersRegistered": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "TpmCommissioned"
+        },
+        "refusal": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "returnedToFirmware": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "TpmCommissioned"
+        },
+        "source": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "subject": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "summary": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "targetFilesSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "tpmCommissioned": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": false,
+          "displayName": "TpmCommissioned"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "vmRun": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "BootObservation",
+          "propertyValues": {
+            "observationId": {
+              "type": "parameterId",
+              "parameterId": "observationId"
+            },
+            "summary": {
+              "type": "parameterId",
+              "parameterId": "summary"
+            },
+            "subject": {
+              "type": "parameterId",
+              "parameterId": "subject"
+            },
+            "unitId": {
+              "type": "parameterId",
+              "parameterId": "unitId"
+            },
+            "vmRun": {
+              "type": "parameterId",
+              "parameterId": "vmRun"
+            },
+            "bootIndex": {
+              "type": "parameterId",
+              "parameterId": "bootIndex"
+            },
+            "bootPath": {
+              "type": "parameterId",
+              "parameterId": "bootPath"
+            },
+            "gblArtifactId": {
+              "type": "parameterId",
+              "parameterId": "gblArtifactId"
+            },
+            "imageId": {
+              "type": "parameterId",
+              "parameterId": "imageId"
+            },
+            "tpmCommissioned": {
+              "type": "parameterId",
+              "parameterId": "tpmCommissioned"
+            },
+            "providersRegistered": {
+              "type": "parameterId",
+              "parameterId": "providersRegistered"
+            },
+            "refusal": {
+              "type": "parameterId",
+              "parameterId": "refusal"
+            },
+            "avbColor": {
+              "type": "parameterId",
+              "parameterId": "avbColor"
+            },
+            "kernelHandoff": {
+              "type": "parameterId",
+              "parameterId": "kernelHandoff"
+            },
+            "returnedToFirmware": {
+              "type": "parameterId",
+              "parameterId": "returnedToFirmware"
+            },
+            "gblStarts": {
+              "type": "parameterId",
+              "parameterId": "gblStarts"
+            },
+            "bootCompleted": {
+              "type": "parameterId",
+              "parameterId": "bootCompleted"
+            },
+            "bootSeconds": {
+              "type": "parameterId",
+              "parameterId": "bootSeconds"
+            },
+            "bootFailure": {
+              "type": "parameterId",
+              "parameterId": "bootFailure"
+            },
+            "targetFilesSha256": {
+              "type": "parameterId",
+              "parameterId": "targetFilesSha256"
+            },
+            "pcr4Sha256": {
+              "type": "parameterId",
+              "parameterId": "pcr4Sha256"
+            },
+            "pcr7Sha256": {
+              "type": "parameterId",
+              "parameterId": "pcr7Sha256"
+            },
+            "pcr13Sha256": {
+              "type": "parameterId",
+              "parameterId": "pcr13Sha256"
+            },
+            "source": {
+              "type": "parameterId",
+              "parameterId": "source"
+            },
+            "evidenceRef": {
+              "type": "parameterId",
+              "parameterId": "evidenceRef"
+            },
+            "evidenceSha256": {
+              "type": "parameterId",
+              "parameterId": "evidenceSha256"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            },
+            "operationId": {
+              "type": "parameterId",
+              "parameterId": "operationId"
+            },
+            "issueKey": {
+              "type": "parameterId",
+              "parameterId": "issueKey"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "INTERSECTS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "subject"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "stringList",
+                  "stringList": {
+                    "strings": [
+                      "unit",
+                      "vm"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "subject: unit or vm",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "record-efi-artifact": {
+      "apiName": "record-efi-artifact",
+      "displayName": "Record EFI Artifact",
+      "description": "Record an EFI image built for the fleet, by its unsigned SHA-256.",
+      "parameterOrdering": [
+        "artifactId",
+        "displayName",
+        "kind",
+        "unsignedSha256",
+        "unsignedBytes",
+        "signedSha256",
+        "signerKey",
+        "approvalRef",
+        "signedAt",
+        "sourceRef",
+        "buildRunId",
+        "issueKey",
+        "notes"
+      ],
+      "parameters": {
+        "approvalRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "artifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "buildRunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "displayName": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "notes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "signedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "signedSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "signerKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "sourceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "unsignedBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "UnsignedBytes"
+        },
+        "unsignedSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "EfiArtifact",
+          "propertyValues": {
+            "artifactId": {
+              "type": "parameterId",
+              "parameterId": "artifactId"
+            },
+            "displayName": {
+              "type": "parameterId",
+              "parameterId": "displayName"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "unsignedSha256": {
+              "type": "parameterId",
+              "parameterId": "unsignedSha256"
+            },
+            "unsignedBytes": {
+              "type": "parameterId",
+              "parameterId": "unsignedBytes"
+            },
+            "signedSha256": {
+              "type": "parameterId",
+              "parameterId": "signedSha256"
+            },
+            "signerKey": {
+              "type": "parameterId",
+              "parameterId": "signerKey"
+            },
+            "approvalRef": {
+              "type": "parameterId",
+              "parameterId": "approvalRef"
+            },
+            "signedAt": {
+              "type": "parameterId",
+              "parameterId": "signedAt"
+            },
+            "sourceRef": {
+              "type": "parameterId",
+              "parameterId": "sourceRef"
+            },
+            "buildRunId": {
+              "type": "parameterId",
+              "parameterId": "buildRunId"
+            },
+            "issueKey": {
+              "type": "parameterId",
+              "parameterId": "issueKey"
+            },
+            "notes": {
+              "type": "parameterId",
+              "parameterId": "notes"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-efi-signing": {
+      "apiName": "record-efi-signing",
+      "displayName": "Record EFI Signing",
+      "description": "The signing ledger: the signed SHA-256, the db key used and where the owner approved it. Run after sign-efi.py.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "displayName",
+        "kind",
+        "unsignedSha256",
+        "unsignedBytes",
+        "signedSha256",
+        "signerKey",
+        "approvalRef",
+        "signedAt",
+        "sourceRef",
+        "buildRunId",
+        "issueKey",
+        "notes"
+      ],
+      "parameters": {
+        "approvalRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "approvalRef"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "buildRunId": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "buildRunId"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "displayName": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "displayName"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "issueKey"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "kind": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "kind"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "notes": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "notes"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "EfiArtifact",
+            "objectTypeApiName": "EfiArtifact"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "signedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "signedAt"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "signedSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "signedSha256"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "signerKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "signerKey"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "sourceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "sourceRef"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "unsignedBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "unsignedBytes"
+          },
+          "required": false,
+          "displayName": "UnsignedBytes"
+        },
+        "unsignedSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "unsignedSha256"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "EfiArtifact",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "displayName": {
+              "type": "parameterId",
+              "parameterId": "displayName"
+            },
+            "kind": {
+              "type": "parameterId",
+              "parameterId": "kind"
+            },
+            "unsignedSha256": {
+              "type": "parameterId",
+              "parameterId": "unsignedSha256"
+            },
+            "unsignedBytes": {
+              "type": "parameterId",
+              "parameterId": "unsignedBytes"
+            },
+            "signedSha256": {
+              "type": "parameterId",
+              "parameterId": "signedSha256"
+            },
+            "signerKey": {
+              "type": "parameterId",
+              "parameterId": "signerKey"
+            },
+            "approvalRef": {
+              "type": "parameterId",
+              "parameterId": "approvalRef"
+            },
+            "signedAt": {
+              "type": "parameterId",
+              "parameterId": "signedAt"
+            },
+            "sourceRef": {
+              "type": "parameterId",
+              "parameterId": "sourceRef"
+            },
+            "buildRunId": {
+              "type": "parameterId",
+              "parameterId": "buildRunId"
+            },
+            "issueKey": {
+              "type": "parameterId",
+              "parameterId": "issueKey"
+            },
+            "notes": {
+              "type": "parameterId",
+              "parameterId": "notes"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "MATCHES",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "signedSha256"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": "^[0-9a-f]{64}$"
+                }
+              }
+            }
+          },
+          "failureMessage": "signed-sha256: a lowercase hex SHA-256 is required",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "INTERSECTS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "signerKey"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "stringList",
+                  "stringList": {
+                    "strings": [
+                      "db-v1",
+                      "db-v2",
+                      "pk",
+                      "kek",
+                      "vm-only"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "signer-key: db-v1, db-v2, pk, kek or vm-only",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "MATCHES",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "approvalRef"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": ".+"
+                }
+              }
+            }
+          },
+          "failureMessage": "approval-missing: a signing needs the reference of the owner's approval",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "record-factory-image": {
+      "apiName": "record-factory-image",
+      "displayName": "Record Factory Image",
+      "description": "Record a composed factory image and the GBL on its ESP.",
+      "parameterOrdering": [
+        "imageId",
+        "release",
+        "rawSha256",
+        "rawBytes",
+        "zstSha256",
+        "zstBytes",
+        "gblArtifactId",
+        "composedAt",
+        "sourceRef",
+        "issueKey"
+      ],
+      "parameters": {
+        "composedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "gblArtifactId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "imageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "issueKey": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "rawBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "UnsignedBytes"
+        },
+        "rawSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "release": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "sourceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "zstBytes": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "UnsignedBytes"
+        },
+        "zstSha256": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "FactoryImage",
+          "propertyValues": {
+            "imageId": {
+              "type": "parameterId",
+              "parameterId": "imageId"
+            },
+            "release": {
+              "type": "parameterId",
+              "parameterId": "release"
+            },
+            "rawSha256": {
+              "type": "parameterId",
+              "parameterId": "rawSha256"
+            },
+            "rawBytes": {
+              "type": "parameterId",
+              "parameterId": "rawBytes"
+            },
+            "zstSha256": {
+              "type": "parameterId",
+              "parameterId": "zstSha256"
+            },
+            "zstBytes": {
+              "type": "parameterId",
+              "parameterId": "zstBytes"
+            },
+            "gblArtifactId": {
+              "type": "parameterId",
+              "parameterId": "gblArtifactId"
+            },
+            "composedAt": {
+              "type": "parameterId",
+              "parameterId": "composedAt"
+            },
+            "sourceRef": {
+              "type": "parameterId",
+              "parameterId": "sourceRef"
+            },
+            "issueKey": {
+              "type": "parameterId",
+              "parameterId": "issueKey"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "record-fleet-install-step": {
+      "apiName": "record-fleet-install-step",
+      "displayName": "Record Fleet Install Step",
+      "description": "Copy one fleet-server event (events.jsonl) for a unit.",
+      "parameterOrdering": [
+        "stepId",
+        "unitId",
+        "step",
+        "sender",
+        "at",
+        "operationId"
+      ],
+      "parameters": {
+        "at": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "operationId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "sender": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "step": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "stepId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "FleetInstallStep",
+          "propertyValues": {
+            "stepId": {
+              "type": "parameterId",
+              "parameterId": "stepId"
+            },
+            "unitId": {
+              "type": "parameterId",
+              "parameterId": "unitId"
+            },
+            "step": {
+              "type": "parameterId",
+              "parameterId": "step"
+            },
+            "sender": {
+              "type": "parameterId",
+              "parameterId": "sender"
+            },
+            "at": {
+              "type": "parameterId",
+              "parameterId": "at"
+            },
+            "operationId": {
+              "type": "parameterId",
+              "parameterId": "operationId"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "register-fleet-unit": {
+      "apiName": "register-fleet-unit",
+      "displayName": "Register Fleet Unit",
+      "description": "Record a fleet PC the fleet server registered, with its wired MAC, SMBIOS UUID and disk EUI.",
+      "parameterOrdering": [
+        "unitId",
+        "fleetId",
+        "wiredMac",
+        "smbiosUuid",
+        "diskEui",
+        "diskModel",
+        "lanAddress",
+        "pxeAddress",
+        "secureBootKeys",
+        "pxeState",
+        "installedImageId",
+        "bootOrder",
+        "notes",
+        "updatedAt",
+        "networkState",
+        "adbEndpoint",
+        "networkCheckedAt",
+        "escalation",
+        "escalatedAt"
+      ],
+      "parameters": {
+        "adbEndpoint": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "bootOrder": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "diskEui": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "diskModel": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "escalatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "escalation": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "fleetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "installedImageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "lanAddress": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "networkCheckedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "networkState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "notes": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "pxeAddress": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "pxeState": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "secureBootKeys": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "smbiosUuid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "unitId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "wiredMac": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "FleetUnit",
+          "propertyValues": {
+            "unitId": {
+              "type": "parameterId",
+              "parameterId": "unitId"
+            },
+            "fleetId": {
+              "type": "parameterId",
+              "parameterId": "fleetId"
+            },
+            "wiredMac": {
+              "type": "parameterId",
+              "parameterId": "wiredMac"
+            },
+            "smbiosUuid": {
+              "type": "parameterId",
+              "parameterId": "smbiosUuid"
+            },
+            "diskEui": {
+              "type": "parameterId",
+              "parameterId": "diskEui"
+            },
+            "diskModel": {
+              "type": "parameterId",
+              "parameterId": "diskModel"
+            },
+            "lanAddress": {
+              "type": "parameterId",
+              "parameterId": "lanAddress"
+            },
+            "pxeAddress": {
+              "type": "parameterId",
+              "parameterId": "pxeAddress"
+            },
+            "secureBootKeys": {
+              "type": "parameterId",
+              "parameterId": "secureBootKeys"
+            },
+            "pxeState": {
+              "type": "parameterId",
+              "parameterId": "pxeState"
+            },
+            "installedImageId": {
+              "type": "parameterId",
+              "parameterId": "installedImageId"
+            },
+            "bootOrder": {
+              "type": "parameterId",
+              "parameterId": "bootOrder"
+            },
+            "notes": {
+              "type": "parameterId",
+              "parameterId": "notes"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            },
+            "networkState": {
+              "type": "parameterId",
+              "parameterId": "networkState"
+            },
+            "adbEndpoint": {
+              "type": "parameterId",
+              "parameterId": "adbEndpoint"
+            },
+            "networkCheckedAt": {
+              "type": "parameterId",
+              "parameterId": "networkCheckedAt"
+            },
+            "escalation": {
+              "type": "parameterId",
+              "parameterId": "escalation"
+            },
+            "escalatedAt": {
+              "type": "parameterId",
+              "parameterId": "escalatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    },
+    "update-fleet-unit": {
+      "apiName": "update-fleet-unit",
+      "displayName": "Update Fleet Unit",
+      "description": "Record a change of a unit's keys, PXE line, installed image, boot order or address.",
+      "parameterOrdering": [
+        "objectToModifyParameter",
+        "fleetId",
+        "wiredMac",
+        "smbiosUuid",
+        "diskEui",
+        "diskModel",
+        "lanAddress",
+        "pxeAddress",
+        "secureBootKeys",
+        "pxeState",
+        "installedImageId",
+        "bootOrder",
+        "notes",
+        "updatedAt",
+        "networkState",
+        "adbEndpoint",
+        "networkCheckedAt",
+        "escalation",
+        "escalatedAt"
+      ],
+      "parameters": {
+        "adbEndpoint": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "adbEndpoint"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "bootOrder": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "bootOrder"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "diskEui": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "diskEui"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "diskModel": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "diskModel"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "escalatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "escalatedAt"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "escalation": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "escalation"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "fleetId": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "fleetId"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "installedImageId": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "installedImageId"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "lanAddress": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "lanAddress"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "networkCheckedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "networkCheckedAt"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "networkState": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "networkState"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "notes": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "notes"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "objectToModifyParameter": {
+          "dataType": {
+            "type": "object",
+            "objectApiName": "FleetUnit",
+            "objectTypeApiName": "FleetUnit"
+          },
+          "required": true,
+          "displayName": "Modify object"
+        },
+        "pxeAddress": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "pxeAddress"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "pxeState": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "pxeState"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "secureBootKeys": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "secureBootKeys"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "smbiosUuid": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "smbiosUuid"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        },
+        "updatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "updatedAt"
+          },
+          "required": false,
+          "displayName": "UpdatedAt"
+        },
+        "wiredMac": {
+          "dataType": {
+            "type": "string"
+          },
+          "defaultValue": {
+            "type": "objectParameterPropertyValue",
+            "parameterId": "objectToModifyParameter",
+            "propertyTypeId": "wiredMac"
+          },
+          "required": false,
+          "displayName": "UnitId"
+        }
+      },
+      "rules": [
+        {
+          "type": "modifyObject",
+          "objectType": "FleetUnit",
+          "objectParameter": "objectToModifyParameter",
+          "propertyValues": {
+            "fleetId": {
+              "type": "parameterId",
+              "parameterId": "fleetId"
+            },
+            "wiredMac": {
+              "type": "parameterId",
+              "parameterId": "wiredMac"
+            },
+            "smbiosUuid": {
+              "type": "parameterId",
+              "parameterId": "smbiosUuid"
+            },
+            "diskEui": {
+              "type": "parameterId",
+              "parameterId": "diskEui"
+            },
+            "diskModel": {
+              "type": "parameterId",
+              "parameterId": "diskModel"
+            },
+            "lanAddress": {
+              "type": "parameterId",
+              "parameterId": "lanAddress"
+            },
+            "pxeAddress": {
+              "type": "parameterId",
+              "parameterId": "pxeAddress"
+            },
+            "secureBootKeys": {
+              "type": "parameterId",
+              "parameterId": "secureBootKeys"
+            },
+            "pxeState": {
+              "type": "parameterId",
+              "parameterId": "pxeState"
+            },
+            "installedImageId": {
+              "type": "parameterId",
+              "parameterId": "installedImageId"
+            },
+            "bootOrder": {
+              "type": "parameterId",
+              "parameterId": "bootOrder"
+            },
+            "notes": {
+              "type": "parameterId",
+              "parameterId": "notes"
+            },
+            "updatedAt": {
+              "type": "parameterId",
+              "parameterId": "updatedAt"
+            },
+            "networkState": {
+              "type": "parameterId",
+              "parameterId": "networkState"
+            },
+            "adbEndpoint": {
+              "type": "parameterId",
+              "parameterId": "adbEndpoint"
+            },
+            "networkCheckedAt": {
+              "type": "parameterId",
+              "parameterId": "networkCheckedAt"
+            },
+            "escalation": {
+              "type": "parameterId",
+              "parameterId": "escalation"
+            },
+            "escalatedAt": {
+              "type": "parameterId",
+              "parameterId": "escalatedAt"
+            }
+          }
+        }
+      ],
+      "criteria": []
+    }
+  }
+}

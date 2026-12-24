@@ -1,0 +1,14 @@
+{
+  "id": "awai-7735hs-fleet",
+  "upstream": {
+    "repo": "network-awai/awai-os",
+    "commit": "be59c7fa96a6974cf7414e5ec0081a5b0985b995",
+    "path": "android/desktop/pc-ab-device/osdk/ontology.mts"
+  },
+  "sha256": "32f9cb925ce6e00a4c16821ea1fb919f3506fc34a9c6e8fc1c92c2eb0034de6c",
+  "files": {
+    "android/desktop/pc-ab-device/osdk/ontology.mts": "32f9cb925ce6e00a4c16821ea1fb919f3506fc34a9c6e8fc1c92c2eb0034de6c"
+  },
+  "acceptedAt": "2026-12-24T13:38:38.191Z",
+  "note": "Byte-for-byte copy of the maker entry and its relative-import closure. Do not edit here; re-run pnpm osdk:accept stage --update."
+}
