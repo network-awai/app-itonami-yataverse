@@ -1,56 +1,8 @@
 import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
 import test from 'node:test';
-import { handle } from '../worker/src/index.mts';
-import { signedText } from '../worker/src/reservation.mts';
-import { COMMIT_TTL_SECONDS, MAX_WALK, commitDigest, commitText } from '../worker/src/volume-commits.mts';
-import { ENV, NOW, fakeStore } from './worker-fixtures.mts';
+import { COMMIT_TTL_SECONDS, MAX_WALK, commitDigest } from '../worker/src/volume-commits.mts';
+import { A, ROOTS, commit, owner, world } from './volume-fixtures.mts';
 
-const sha = (b: string | Buffer) => crypto.createHash('sha256').update(b).digest('hex');
-const owner = () => {
-  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
-  const key = Buffer.from(publicKey.export({ format: 'jwk' }).x!, 'base64url').toString('hex');
-  return { key, privateKey, volume: sha(Buffer.from(key, 'hex')) };
-};
-const A = owner();
-const ROOTS = ['bafkreihset5nn4ixabqbtdkxur6suapswdub44y2ueirb3si33i6muhunu', 'bafkreiguv25njqmgq3nksfula2pkkflztdcltyrc4jzo3gv4yonfnfa4em', 'bafyreiguv25njqmgq3nksfula2pkkflztdcltyrc4jzo3gv4yonfnfa4em'];
-function commit(baseEpoch: number, base: string | null, root = ROOTS[0], who = A, over: Record<string, unknown> = {}) {
-  const c = { v: 1, volume: who.volume, epoch: baseEpoch + 1, baseEpoch, base, root, key: who.key, ...over } as any;
-  return { ...c, sig: crypto.sign(null, Buffer.from(commitText(c)), who.privateKey).toString('hex') };
-}
-
-/** One store and one reservation service. Each Worker instance made from them has no memory of its own. */
-function world({ storeMode = 'ok' } = {}) {
-  const store = fakeStore({ mode: storeMode }); const held = new Map<string, any>(); const clock = { ms: NOW().getTime() };
-  const w = { store, held, clock, down: false, onPut: null as null | ((key: string) => Promise<void> | void), instance };
-  const fetchImpl = async (url: string, init: any = {}) => {
-    const u = new URL(url);
-    if (u.host !== 'reserve.test') {
-      if (init.method === 'PUT') await w.onPut?.(u.pathname);
-      return store.fetchImpl(url, init);
-    }
-    if (w.down) throw new TypeError('connection refused');
-    const r = JSON.parse(init.body);
-    const pub = await crypto.webcrypto.subtle.importKey('jwk', ENV.RECEIPT_PUBLIC_KEYS.keys[0].publicKeyJwk, 'Ed25519', false, ['verify']);
-    assert.ok(await crypto.webcrypto.subtle.verify('Ed25519', pub, Buffer.from(r.sig, 'base64url'), Buffer.from(signedText(r))));
-    const now = Math.floor(clock.ms / 1000); const cur = held.get(r.key);
-    if (cur && r.replaces !== cur.attempt && now <= cur.expires)
-      return Response.json({ reserved: false, sameHolder: cur.holder === r.holder, attempt: cur.attempt, at: cur.at, expires: cur.expires }, { status: 409 });
-    held.set(r.key, { holder: r.holder, attempt: r.attempt, at: now, expires: r.expires });
-    return Response.json({ reserved: true, holder: r.holder, attempt: r.attempt, at: now, expires: r.expires });
-  };
-  function instance(env: Record<string, unknown> = {}) {
-    const e = { ...ENV, RESERVATION_URL: 'https://reserve.test/v1/reservations', VOLUME_COMMIT_ALLOWLIST: A.volume, ...env };
-    const deps = { now: () => new Date(clock.ms), fetchImpl, b2MaxAttempts: 1, sleep: async () => {} };
-    const call = async (path: string, init?: RequestInit) => {
-      const res = await handle(new Request(`https://yataverse.com/awai-drive/v1/volumes/${path}`, init), e, deps);
-      return { status: res.status, body: await res.json() as any };
-    };
-    return { post: (c: any, volume = c.volume) => call(`${volume}/commits`, { method: 'POST', body: typeof c === 'string' ? c : JSON.stringify(c) }),
-      get: (which: string | number, volume = A.volume) => call(`${volume}/commits/${which}`) };
-  }
-  return w;
-}
 const keys = (w: ReturnType<typeof world>) => [...w.store.objects.keys()].filter((k) => /volume-commits\/.*\/\d+$/.test(k)).length;
 const refused = (r: { status: number; body: any }, status: number, error: string) => assert.deepEqual([r.status, r.body.error], [status, error]);
 
@@ -137,7 +89,7 @@ test('a damaged or missing stored commit is an error, never an older head', asyn
   const at = (e: number) => `ipld/volume-commits/${A.volume}/${e}`; const two = w.store.objects.get(at(2))!;
   w.store.objects.set(at(2), Buffer.from('damaged')); refused(await w.instance().get('head'), 502, 'stored-commit-unreadable');
   w.store.objects.delete(at(2)); refused(await w.instance().get('head'), 502, 'hinted-commit-missing');
-  w.store.objects.set(at(2), Buffer.from(JSON.stringify(commit(1, 'c'.repeat(64))))); w.store.objects.set(at(1).replace(/1$/, 'hint'), Buffer.from('1'));
+  w.store.objects.set(at(2), Buffer.from(JSON.stringify({ commit: commit(1, 'c'.repeat(64)), used: 0 }))); w.store.objects.set(at(1).replace(/1$/, 'hint'), Buffer.from('1'));
   refused(await w.instance().get('head'), 502, 'stored-chain-broken');
   w.store.objects.set(at(2), two); assert.equal((await w.instance().get('head')).body.commit.epoch, 2);
   refused(await w.instance().get(9), 404, 'commit-not-found'); assert.equal((await w.instance().get(1)).body.digest, commitDigest(c1));
@@ -145,7 +97,7 @@ test('a damaged or missing stored commit is an error, never an older head', asyn
 
 test('a hint far behind is caught up in bounded steps', async () => {
   const w = world(); let base: string | null = null; const n = MAX_WALK + 10;
-  for (let e = 0; e < n; e++) { const c = commit(e, base); w.store.objects.set(`ipld/volume-commits/${A.volume}/${e + 1}`, Buffer.from(JSON.stringify(c))); base = commitDigest(c); }
+  for (let e = 0; e < n; e++) { const c = commit(e, base); w.store.objects.set(`ipld/volume-commits/${A.volume}/${e + 1}`, Buffer.from(JSON.stringify({ commit: c, used: 0 }))); base = commitDigest(c); }
   refused(await w.instance().get('head'), 503, 'commit-hint-behind');
   assert.equal((await w.instance().get('head')).body.commit.epoch, n);
 });
