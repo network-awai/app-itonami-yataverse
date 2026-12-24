@@ -60,6 +60,8 @@
     "X402_FACILITATOR_URL": "https://x402.nexus/v2",
     // Holds a request id before a payment record is written (worker/src/reservation.mts, AWAI-4325).
     "RESERVATION_URL": "https://x402.nexus/v1/reservations",
+    // Volume commits (docs/volume-commits.md, AWAI-4133) answer nothing until
+    // VOLUME_COMMIT_ALLOWLIST names a volume. It is left out here on purpose.
     "X402_PRICE_PER_MIB": "10000",
     "X402_PRICE_MIN": "1000",
     // Largest block accepted or served, in bytes (16 MiB).
