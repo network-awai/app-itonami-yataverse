@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { TOKEN, ENV, NOW, fakeStore, dataKeys } from './worker-fixtures.mts';
 import { handle } from '../worker/src/index.mts';
 import { x402Config, priceFor, requirementsFor, USDC, payerDid } from '../worker/src/x402-pay.mts';
+import { signedText } from '../worker/src/reservation.mts';
 import { rawCid } from '../src/cid.mts';
 import { encodeCarV1 } from '../src/car.mts';
 
@@ -14,7 +15,7 @@ const PAY_TO = '0x1111111111111111111111111111111111111111';
 const PAYER = '0xAbCdEf0123456789aBcDeF0123456789AbCdEf01';
 const FAC = 'https://facilitator.test/v2';
 const XENV = { ...ENV, X402_PAY_TO: PAY_TO, X402_NETWORK: 'eip155:84532', X402_FACILITATOR_URL: FAC,
-               X402_PRICE_PER_MIB: '1000', X402_PRICE_MIN: '100' };
+               RESERVATION_URL: 'https://reserve.test/v1/reservations', X402_PRICE_PER_MIB: '1000', X402_PRICE_MIN: '100' };
 const TX = '0x' + 'ab'.repeat(32);
 const RAW = 'application/vnd.ipld.raw';
 const CAR = 'application/vnd.ipld.car';
@@ -22,13 +23,34 @@ const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64');
 const unb64 = (s) => JSON.parse(Buffer.from(s, 'base64').toString('utf8'));
 const code = async (res) => (await res.json()).error;
 
+/** x402.nexus POST /v1/reservations (nexus.reservation): one holder per key, signature checked. */
+function reservations(clock) {
+  const held = new Map();
+  const answer = async (init) => {
+    const r = JSON.parse(init.body);
+    const pub = await crypto.webcrypto.subtle.importKey('jwk', ENV.RECEIPT_PUBLIC_KEYS.keys[0].publicKeyJwk, 'Ed25519', false, ['verify']);
+    assert.ok(await crypto.webcrypto.subtle.verify('Ed25519', pub, Buffer.from(r.sig, 'base64url'), Buffer.from(signedText(r))), 'signed by the receipt key');
+    const now = Math.floor(clock().getTime() / 1000);
+    assert.ok(r.expires >= now && r.expires <= now + 7200);
+    const cur = held.get(r.key);                       // no await from here to set(): atomic
+    if (cur && r.replaces !== cur.attempt && now <= cur.expires)
+      return new Response(JSON.stringify({ reserved: false, sameHolder: cur.holder === r.holder, attempt: cur.attempt, at: cur.at, expires: cur.expires }), { status: 409 });
+    held.set(r.key, { holder: r.holder, attempt: r.attempt, at: now, expires: r.expires });
+    return new Response(JSON.stringify({ reserved: true, holder: r.holder, attempt: r.attempt, at: now, expires: r.expires }), { status: 200 });
+  };
+  return { held, answer };
+}
+
 /** The fake store plus a facilitator whose answers the test chooses. */
 function world({ verify = { isValid: true, payer: PAYER }, settle = { success: true, transaction: TX, network: 'eip155:84532', payer: PAYER },
                  verifyStatus = 200, settleStatus = 200, storeMode = 'ok' } = {}) {
   const s = fakeStore({ mode: storeMode });
   const calls = [];
+  const clock = { now: NOW };
+  const res = reservations(() => clock.now());
   const fetchImpl = async (url, init = {}) => {
     const u = new URL(url);
+    if (u.host === 'reserve.test') return res.answer(init);
     if (u.host === 'facilitator.test') {
       const body = JSON.parse(init.body);
       calls.push({ path: u.pathname, body });
@@ -39,7 +61,7 @@ function world({ verify = { isValid: true, payer: PAYER }, settle = { success: t
     }
     return s.fetchImpl(url, init);
   };
-  return { s, calls, deps: { fetchImpl, now: NOW } };
+  return { s, calls, held: res.held, clock, deps: { fetchImpl, now: () => clock.now() } };
 }
 
 /** A PaymentPayload for `accepted`, as a client would build it after reading the 402. */
@@ -71,6 +93,7 @@ test('configuration: off without settings, fail-closed when partial or wrong', (
   assert.deepEqual(x402Config({ ...XENV, X402_PAY_TO: '0x12' }).error, [503, 'x402-bad-pay-to']);
   assert.deepEqual(x402Config({ ...XENV, X402_NETWORK: 'eip155:1' }).error, [503, 'x402-unsupported-network']);
   assert.deepEqual(x402Config({ ...XENV, X402_FACILITATOR_URL: 'http://facilitator.test/v2' }).error, [503, 'x402-bad-facilitator-url']);
+  assert.deepEqual(x402Config({ ...XENV, RESERVATION_URL: '' }).error, [503, 'x402-needs-a-reservation-url']);
   assert.deepEqual(x402Config({ ...XENV, X402_PRICE_PER_MIB: '0.5' }).error, [503, 'x402-bad-price']);
   assert.deepEqual(x402Config({ ...XENV, X402_PRICE_PER_MIB: '0', X402_PRICE_MIN: '0' }).error, [503, 'x402-bad-price']);
   const c = x402Config(XENV);
@@ -403,4 +426,71 @@ test('the record names what is needed to reconcile and never the signature, and 
   const res = await handle(paidPut(cid, bytes, p), XENV, w.deps);
   assert.equal(res.status, 502); assert.equal(await code(res), 'payment-record-unreadable');
   assert.equal(w.settles(), 1);
+});
+
+// --- Simultaneous requests with one request id (AWAI-4325) ---
+
+const statuses = (rs) => rs.map((r) => r.status).sort();
+
+test('of simultaneous payments for one request id exactly one is settled', async () => {
+  const w = flaky([]); const rid = { 'yataverse-request-id': 'cd'.repeat(32) };
+  const bodies = Array.from({ length: 8 }, (_, i) => Buffer.from(`racer ${i}`));
+  const rs = await Promise.all(bodies.map((b) => handle(paidPut(rawCid(b), b, payment(requirementsFor(x402Config(XENV), b.length)), rid), XENV, w.deps)));
+  assert.deepEqual(statuses(rs), [201, ...Array(7).fill(409)]);
+  assert.equal(w.settles(), 1, 'one charge');
+  assert.equal([...w.s.objects.keys()].filter((k) => /ipld\/bafkrei/.test(k)).length, 1, 'one block stored');
+  const rec = JSON.parse([...w.s.objects].find(([k]) => k.includes('/payments/'))[1].toString());
+  assert.equal(rec.state, 'settled', 'no loser touched the record');
+});
+
+test('the same payment sent twice at once is charged once and its record stays settled', async () => {
+  const w = flaky([]); const bytes = Buffer.from('double click'); const cid = rawCid(bytes);
+  const p = payment(requirementsFor(x402Config(XENV), bytes.length));
+  const rs = await Promise.all([1, 2, 3].map(() => handle(paidPut(cid, bytes, p), XENV, w.deps)));
+  assert.deepEqual(statuses(rs), [201, 409, 409]);
+  const late = rs.find((r) => r.status === 409);
+  assert.equal(await code(late), 'request-in-progress'); assert.equal(late.headers.get('retry-after'), '5');
+  assert.equal(w.settles(), 1);
+  const after = await handle(paidPut(cid, bytes, p), XENV, w.deps);
+  assert.equal(after.status, 201, 'later the original result comes back'); assert.equal(w.settles(), 1);
+});
+
+test('no reservation, no charge', async () => {
+  const w = flaky([]); const bytes = Buffer.from('nobody home'); const cid = rawCid(bytes); const inner = w.deps.fetchImpl;
+  w.deps.fetchImpl = async (url, init) => { if (new URL(url).host === 'reserve.test') throw new Error('down'); return inner(url, init); };
+  const res = await handle(paidPut(cid, bytes, payment(requirementsFor(x402Config(XENV), bytes.length))), XENV, w.deps);
+  assert.equal(res.status, 503); assert.equal(await code(res), 'reservation-unreachable');
+  assert.equal(w.settles(), 0); assert.equal(w.s.objects.size, 0);
+});
+
+test('a request that died after reserving can be taken over: by itself after two minutes, by another after expiry', async () => {
+  for (const [wait, mine, want] of [[60, true, 409], [121, true, 201], [121, false, 409], [7001, false, 201]]) {
+    const w = flaky([]); const bytes = Buffer.from(`crashed ${wait} ${mine}`); const cid = rawCid(bytes); const inner = w.deps.fetchImpl;
+    const req = requirementsFor(x402Config(XENV), bytes.length); const p = payment(req);
+    // The Worker dies when it is about to write the payment record.
+    w.deps.fetchImpl = async (url, init) => { if (init?.method === 'PUT' && url.includes('/payments/')) throw new Error('killed'); return inner(url, init); };
+    await handle(paidPut(cid, bytes, p), XENV, w.deps).catch(() => null);
+    assert.equal(w.settles(), 0); assert.equal(w.held.size, 1);
+    w.deps.fetchImpl = inner; w.clock.now = () => new Date(NOW().getTime() + wait * 1000);
+    const res = await handle(paidPut(cid, bytes, mine ? p : payment(req)), XENV, w.deps);
+    assert.equal(res.status, want, `${wait} s, ${mine ? 'same' : 'another'} payment`);
+    assert.equal(w.settles(), want === 201 ? 1 : 0);
+  }
+});
+
+test('unpaid writes with one request id and different content: one is stored; without the service they still work', async () => {
+  const auth = { authorization: `Bearer ${TOKEN}`, 'yataverse-request-id': 'ef'.repeat(32) };
+  const w = world(); const bodies = [Buffer.from('one'), Buffer.from('two')];
+  const rs = await Promise.all(bodies.map((b) => handle(put(rawCid(b), b, auth), XENV, w.deps)));
+  assert.deepEqual(statuses(rs), [201, 409]);
+  assert.equal(await code(rs.find((r) => r.status === 409)), 'request-id-conflict');
+  assert.equal([...w.s.objects.keys()].filter((k) => /ipld\/bafkrei/.test(k)).length, 1);
+  // Without an id of its own, the write does not ask: the id is the content.
+  assert.equal((await handle(put(rawCid(bodies[0]), bodies[0], { authorization: auth.authorization }), XENV, w.deps)).status, 201);
+  assert.equal(w.held.size, 1);
+  const down = world(); const inner = down.deps.fetchImpl; const lines = [];
+  down.deps.log = (l) => lines.push(l);
+  down.deps.fetchImpl = async (url, init) => { if (new URL(url).host === 'reserve.test') throw new Error('down'); return inner(url, init); };
+  assert.equal((await handle(put(rawCid(bodies[0]), bodies[0], auth), XENV, down.deps)).status, 201);
+  assert.ok(lines.some((l) => l.includes('reservation-skipped')));
 });

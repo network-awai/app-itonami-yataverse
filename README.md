@@ -428,8 +428,16 @@ When a write fails after the payment (AWAI-4326), send the same write again. The
 The record holds payer, amount, nonce, state and the last `PAYMENT-RESPONSE`, not the signature. If it
 cannot be written, nothing is charged. Refunds are decided by a person.
 
-Residual risk: two concurrent paid requests by the same payer for the same request id, each with its own
-signed authorization, can both settle, because the store has no confirmed atomic create (AWAI-4325).
+Two paid requests with one request id at the same moment (AWAI-4325): before the record is written, the
+request id is reserved at `RESERVATION_URL` (x402.nexus), whose store lets one writer win. The other gets
+`409 request-id-reserved`, or `409 request-in-progress` with `Retry-After` when it is the same payment
+sent twice; neither is charged. If the reservation cannot be made, the answer is 503 and nothing is
+charged. A request that ended after reserving can be continued by the same payment after 2 minutes and
+replaced by another once the authorization has expired (at most 2 hours). Unpaid writes that send their own
+`Yataverse-Request-Id` reserve it too, for 10 minutes; when the service does not answer they are written
+as before and the Worker logs `reservation-skipped`. When a receipt is gone after its retention, the
+payment record still refuses a second charge. Why this store: [the scored decision](docs/decisions/awai-4325-reservation-store.json).
+
 A receipt is keyed by request id, which defaults to the content
 digest, so a second payer writing content someone else already paid for gets `409 request-id-conflict`
 (before any charge) unless it sends its own `Yataverse-Request-Id`.

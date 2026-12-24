@@ -19,7 +19,7 @@ export const AGENT_ENV = (ledger, extra = {}) => ({
 });
 export const X402_ENV = {
   X402_PAY_TO: '0x000000000000000000000000000000000000dEaD', X402_NETWORK: 'eip155:8453',
-  X402_FACILITATOR_URL: 'https://facilitator.example', X402_PRICE_PER_MIB: '10000', X402_PRICE_MIN: '1000',
+  X402_FACILITATOR_URL: 'https://facilitator.example', RESERVATION_URL: 'https://reserve.example/v1/reservations', X402_PRICE_PER_MIB: '10000', X402_PRICE_MIN: '1000',
 };
 
 /** A throwaway Ethereum wallet: did:pkh and an EIP-191 signer. */
