@@ -244,7 +244,7 @@ test('AWAI-4671 wikipedia-hyakka registration: Track 2 entry, metadata-only fail
     assert.equal(bridge.evidenceStatus, 'schema-bridge');
     assert.ok(getDomainEntry(bridge.toDomain), bridge.apiName);
   }
-  assert.equal(domainCatalogSummary().domainCount, 14);
+  assert.equal(domainCatalogSummary().domainCount, 15);
   assert.ok(domainCatalogSummary().queryableNowDomains.includes('wikipedia-hyakka'));
   assert.ok(domainCatalogSummary().queryableNowDomains.includes('app-store-sync'));
   assert.ok(!domainCatalogSummary().metadataOnlyDomains.includes('wikipedia-hyakka'));
@@ -256,7 +256,7 @@ test('AWAI-4671 wikipedia-hyakka registration: Track 2 entry, metadata-only fail
   const deps = { fetchImpl: s.fetchImpl, now: NOW };
   const env = { ...ENV, ONTOLOGY_DEFAULT_BASIS_CID: createDefaultOntologySnapshot().basisCid };
   const catalogBody = await (await handle(new Request('https://yataverse.com/ontology/v1/catalog'), env, deps)).json();
-  assert.equal(catalogBody.summary.domainCount, 14);
+  assert.equal(catalogBody.summary.domainCount, 15);
   assert.equal(catalogBody.privatePacksExcluded, true);
   const listed = catalogBody.domains.find((d: { domainId: string }) => d.domainId === 'wikipedia-hyakka');
   assert.ok(listed, 'catalog lists wikipedia-hyakka');
