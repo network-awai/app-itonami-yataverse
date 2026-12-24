@@ -119,7 +119,7 @@ Rules for every write:
 - Each block is stored, read back and verified again before 201.
 - A browser write must come from an origin in IPFS_ALLOWED_ORIGINS; any other `Origin` header is 403 `origin-not-allowed`. Clients that send no `Origin` are unaffected.
 - Rate limits, per client IP and Cloudflare location: WRITE_REQUEST_LIMITER counts one unit per write request (60 per minute) and WRITE_MIB_LIMITER one unit per started MiB of body (64 per minute). Over either: 429 `write-rate-limited` or `write-bytes-limited` with `Retry-After: 60`. If the limiters are missing, writes fail closed with 503 `write-limits-not-configured`. The policy document also declares an edge rate rule of 10 requests per 10 seconds per IP.
-- `Yataverse-Request-Id: <64 hex>` names the request. Without it the content digest is the request id. A repeat of the same write gets the same receipt; a different write under the same id is 409 `request-id-conflict`; a malformed id is 400 `bad-request-id`.
+- `Yataverse-Request-Id: <64 hex>` names the request. Without it the content digest is the request id. A repeat of the same write gets the same receipt; a different write under the same id is 409 `request-id-conflict`; a malformed id is 400 `bad-request-id`. For a paid write, 409 `request-in-progress` (same payment, retry after `Retry-After`) and 409 `request-id-reserved` (another payment holds the id) charge nothing.
 
 Success, block:
 

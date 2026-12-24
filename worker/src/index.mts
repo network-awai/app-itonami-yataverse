@@ -73,6 +73,7 @@ import crypto from 'node:crypto';
 import { parseCid, verifyBlock, cidToBytes, SHA2_256 } from '../../src/cid.mts';
 import { KIND, rootsCommitment, blockSetDigest } from '../../src/receipt.mts';
 import { beginReceipt, finishReceipt, beginArchiveReceipt, finishArchiveReceipt, publishedKeys, requestIdOf, tokenDigest, wellKnown, sha256 } from './receipts.mts';
+import { SIGNER_DID } from '../../src/receipt.mts';
 import {
   verifyLease, verifyStatus, leaseEnvelopeFromDagCbor, leaseEnvelopeFromJson, statusEnvelopeFromJson, statusEnvelopeToDagCbor, RetentionError,
 } from '../../src/retention.mts';
@@ -93,6 +94,7 @@ import {
   x402Config, decodePayment, requirementsFor, paymentMismatch, paymentRequired, verifyPayment, settlePayment, payerDid,
   PAYMENT_RESPONSE_HEADER, PAYMENT_SIGNATURE_HEADER, PAYMENT_REQUIRED_HEADER,
 } from './x402-pay.mts';
+import { ABANDONED_AFTER_SECONDS, reservationUrl, reserve } from './reservation.mts';
 import { agentIdentityConfig, erasureServiceOpen, operatorAllowed, isAgentSiwe, isDenied, verifyAgentSiwe, ledgerFor, networkKeys, requesterHexes, requesterHmacs, ERASE_RESOURCE, DISCLOSE_RESOURCE, erasureAcceptance, erasureStatusText } from './agent-identity.mts';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, FOUNDRY_SNAPSHOT_LIMITS, DEFAULT_ONTOLOGY_BASIS_CID } from './ontology.mts';
@@ -171,7 +173,22 @@ export function writeLimits(env) {
 
 /** Receipt helpers bound to one request's env, deps and store. */
 const receiptOps = (env, deps, store) => ({
-  begin: (claim) => beginReceipt(claim, env, deps, store),
+  /** An unpaid write. Under a request id of the client's choosing, the id is reserved first; when
+   *  the id is the content digest, every write under it has the same content. A reservation service
+   *  that does not answer does not stop unpaid writes: no money moves, and the bytes are
+   *  content-addressed. */
+  begin: async (claim) => {
+    const begun = await beginReceipt(claim, env, deps, store);
+    const url = reservationUrl(env);
+    if (!begun.fresh || !url || hex(claim.requestId) === hex(claim.contentDigest)) return begun;
+    const r = await reserve(url, SIGNER_DID, begun.signer, deps,
+      { key: hex(claim.requestId), holder: hex(sha256(Buffer.from(`${writeDigest(claim)}:${hex(claim.requester)}`))), ttlSeconds: 600 });
+    if (r.held && !r.held.sameHolder) return { error: [409, 'request-id-conflict'] };
+    if (r.error) logLine(deps, { event: 'reservation-skipped', reason: r.error[1] });
+    return begun;
+  },
+  beginPaid: (claim) => beginReceipt(claim, env, deps, store),
+  reserve: (begun, ask) => reserve(reservationUrl(env), SIGNER_DID, begun.signer, deps, ask),
   finish: (begun, claim) => finishReceipt(begun, claim, env, deps, store, writeLimits(env)),
   readPayment: (requestId) => store.getPaymentRecord(hex(requestId)),
   putPayment: (requestId, record) => store.putPaymentRecord(hex(requestId), Buffer.from(JSON.stringify(record))),
@@ -452,7 +469,12 @@ function writeHeaders(cids, env) {
  * the writer (item 864, docs/log-privacy.md). The requester stays in the receipt record in B2.
  */
 function logWrite(deps, scheme, kind, bytes) {
-  const line = JSON.stringify({ event: 'yataverse-write', scheme, kind, bytes });
+  logLine(deps, { event: 'yataverse-write', scheme, kind, bytes });
+}
+
+/** Fixed shapes only: no value from the request. */
+function logLine(deps, fields) {
+  const line = JSON.stringify(fields);
   (deps.log ?? console.log)(line);
 }
 
@@ -511,6 +533,8 @@ function x402Offer(x402, request, cap, description) {
  *   settling  nobody knows whether the money moved. Only the identical signed payment may go to the
  *             facilitator again, because its nonce pays at most once on chain. Any other payment is
  *             refused (409) until the first one is reconciled.
+ * Two payments for one request id at the same moment: the id is reserved before the record is
+ * written, and only one of them gets it (reservation.mts, AWAI-4325).
  */
 async function x402Charge(x402, payment, request, size, description, claimFor, ops, deps) {
   const offer = (code) => paymentRequired(x402, request, size, code, description);
@@ -522,12 +546,18 @@ async function x402Charge(x402, payment, request, size, description, claimFor, o
   const claim = claimFor(sha256(payerDid(x402.network, payer)));
   const record = { v: 1, payer, network: x402.network, asset: req.asset, amount: req.amount, payTo: req.payTo,
                    nonce: String(nonce ?? ''), validBefore: String(validBefore ?? ''), payment: paymentDigest(payment), write: writeDigest(claim) };
-  const read = await ops.readPayment(claim.requestId);
-  let earlier = null;
-  if (read.status === 200) {
+  const readRecord = async () => {
+    const read = await ops.readPayment(claim.requestId);
+    if (read.status === 404) return { earlier: null };
+    if (read.status !== 200) return { error: [502, `payment-record-read-failed-${read.status}`] };
+    let earlier = null;
     try { earlier = JSON.parse(Buffer.from(await read.arrayBuffer()).toString('utf8')); } catch { /* refused below */ }
-    if (!earlier || !['settling', 'settled', 'failed'].includes(earlier.state)) return { response: fail(502, 'payment-record-unreadable') };
-  } else if (read.status !== 404) return { response: fail(502, `payment-record-read-failed-${read.status}`) };
+    if (!earlier || !['settling', 'settled', 'failed'].includes(earlier.state)) return { error: [502, 'payment-record-unreadable'] };
+    return { earlier };
+  };
+  const first = await readRecord();
+  if (first.error) return { response: fail(...first.error) };
+  const { earlier } = first;
   const samePayment = earlier?.payment === record.payment && earlier?.write === record.write;
   if (earlier?.state === 'settling' && !samePayment) return { response: fail(409, 'earlier-payment-outcome-unknown') };
 
@@ -537,7 +567,7 @@ async function x402Charge(x402, payment, request, size, description, claimFor, o
     const v = await verifyPayment(x402, payment, req, deps);
     if (v.error) return { response: v.challenge ? offer(v.error[1]) : fail(...v.error) };
   }
-  const begun = await ops.begin(claim);
+  const begun = await ops.beginPaid(claim);
   if (begun.error) return { response: fail(...begun.error) };
   if (begun.prior) return { claim, begun, paid: null };          // already paid for and receipted
   if (earlier?.state === 'settled') {
@@ -545,18 +575,40 @@ async function x402Charge(x402, payment, request, size, description, claimFor, o
     return { claim, begun, paid: earlier.response ?? null };     // already paid for, not yet receipted
   }
 
-  const save = async (state, extra = {}) => ops.putPayment(claim.requestId, { ...record, state, at: deps.now().getTime(), ...extra });
+  const nowMs = deps.now().getTime();
+  const inProgress = () => ({ response: fail(409, 'request-in-progress', { 'retry-after': '5' }) });
+  // `open`: the attempt that wrote this has ended without an answer, so the same payment may ask again.
+  if (earlier?.state === 'settling' && !earlier.open && nowMs - Number(earlier.at) < ABANDONED_AFTER_SECONDS * 1000) return inProgress();
+
+  // Only the holder of the request id may write the payment record and settle (AWAI-4325).
+  let attempt = earlier?.attempt ?? null;
+  if (earlier?.state !== 'settling') {
+    const r = await ops.reserve(begun, {
+      key: hex(claim.requestId), holder: hex(sha256(Buffer.from(`${record.payment}:${record.write}`))),
+      replaces: attempt, ttlSeconds: Number(validBefore) - nowMs / 1000 + ABANDONED_AFTER_SECONDS });
+    if (r.error) return { response: fail(...r.error) };           // nothing charged
+    if (r.held) return r.held.sameHolder ? inProgress() : { response: fail(409, 'request-id-reserved') };
+    attempt = r.ok.attempt;
+    // Another payment may have come and gone between the first look and the reservation.
+    const again = await readRecord();
+    if (again.error) return { response: fail(...again.error) };
+    if (again.earlier && again.earlier.state !== 'failed') return { response: fail(409, 'earlier-payment-outcome-unknown') };
+  }
+
+  const save = async (state, extra = {}) => ops.putPayment(claim.requestId, { ...record, attempt, state, at: deps.now().getTime(), ...extra });
   if (earlier?.state !== 'settling') {
     const put = await save('settling');
     if (put.status !== 200) return { response: fail(502, `payment-record-write-failed-${put.status}`) };  // nothing charged
   }
   const s = await settlePayment(x402, payment, req, deps);
-  // On a repeat, "nonce used" may mean that the first attempt did pay, so it stays unknown.
+  // On a repeat, "nonce used" may mean that the first attempt did pay, so it stays unknown. On a
+  // first attempt nobody else held the request id, so the payment was spent on something else.
   const failed = s.challenge && s.error[1] !== 'payment-settlement-failed:unknown' && earlier?.state !== 'settling';
   try {
     if (!s.error) await save('settled', { response: s.header });
     else if (failed) await save('failed');
-    else if (s.header) await save('settling', { response: s.header });
+    // Not on a repeat: another repeat may have written `settled` in the meantime.
+    else if (earlier?.state !== 'settling') await save('settling', { open: true, response: s.header });
   } catch { /* the record stays `settling`: a retry with the same payment can still resolve it */ }
   if (s.error) {
     const known = s.header ?? earlier?.response ?? null;

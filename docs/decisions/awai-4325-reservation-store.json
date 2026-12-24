@@ -1,0 +1,602 @@
+{
+  "schema": "awai.design-decision.v1",
+  "input": {
+    "decisionId": "awai-4325.request-id-reservation-store",
+    "scope": "codex:AWAI-4325",
+    "criteriaSetId": "design-default@2026-12-18.2",
+    "question": "Where is one request id reserved atomically before Yataverse stores or charges?",
+    "options": [
+      {
+        "id": "a-nexus-reservation",
+        "title": "x402.nexus POST /v1/reservations on its own R2 store, signed with the receipt key",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "b-r2-binding-in-yataverse",
+        "title": "An R2 bucket bound to the Yataverse Worker",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "c-b2-check-then-write",
+        "title": "Backblaze B2, read then write",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "d-nonce-from-request-id",
+        "title": "The payment nonce is derived from the request id and the chain refuses the second",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      }
+    ],
+    "scores": [
+      {
+        "optionId": "a-nexus-reservation",
+        "criterionId": "verified-goal-throughput",
+        "score": 9,
+        "evidence": [
+          "race test 2026-12-24 on the production R2 bucket nexus-x402-data: 40 rounds x 24 writers, exactly 1 winner per round for create and for replace, 0 read-back mismatches",
+          "https://developers.cloudflare.com/r2/reference/consistency/ (2026-11-10): conditional PutObject is atomic, at most one If-None-Match:* create succeeds"
+        ]
+      },
+      {
+        "optionId": "a-nexus-reservation",
+        "criterionId": "reversibility",
+        "score": 8,
+        "evidence": [
+          "one var and one route; removing X402_* turns it off; both Workers roll back by version"
+        ]
+      },
+      {
+        "optionId": "a-nexus-reservation",
+        "criterionId": "canonical-source-alignment",
+        "score": 9,
+        "evidence": [
+          "worker/wrangler.jsonc header and ADR-yataverse-write-persistence-maturity.md: no R2, KV, D1 or new Durable Objects in this Worker; r2Used=false",
+          "x402-pay.mts: every paid write already calls x402.nexus /v2/verify and /v2/settle"
+        ]
+      },
+      {
+        "optionId": "a-nexus-reservation",
+        "criterionId": "impact-containment",
+        "score": 7,
+        "evidence": [
+          "x402-pay.mts: every paid write already calls x402.nexus /v2/verify and /v2/settle",
+          "unpaid writes continue when the service does not answer"
+        ]
+      },
+      {
+        "optionId": "a-nexus-reservation",
+        "criterionId": "operational-simplicity",
+        "score": 6,
+        "evidence": [
+          "one new route, no new store, key or credential"
+        ]
+      },
+      {
+        "optionId": "a-nexus-reservation",
+        "criterionId": "cost-performance",
+        "score": 9,
+        "evidence": [
+          "https://developers.cloudflare.com/r2/pricing/: Class A operations inside the free tier at this volume; no new paid service"
+        ]
+      },
+      {
+        "optionId": "b-r2-binding-in-yataverse",
+        "criterionId": "verified-goal-throughput",
+        "score": 9,
+        "evidence": [
+          "race test 2026-12-24 on the production R2 bucket nexus-x402-data: 40 rounds x 24 writers, exactly 1 winner per round for create and for replace, 0 read-back mismatches",
+          "https://developers.cloudflare.com/r2/reference/consistency/ (2026-11-10): conditional PutObject is atomic, at most one If-None-Match:* create succeeds"
+        ]
+      },
+      {
+        "optionId": "b-r2-binding-in-yataverse",
+        "criterionId": "reversibility",
+        "score": 7,
+        "evidence": [
+          "a binding, removable by version"
+        ]
+      },
+      {
+        "optionId": "b-r2-binding-in-yataverse",
+        "criterionId": "canonical-source-alignment",
+        "score": 1,
+        "evidence": [
+          "worker/wrangler.jsonc header and ADR-yataverse-write-persistence-maturity.md: no R2, KV, D1 or new Durable Objects in this Worker; r2Used=false"
+        ]
+      },
+      {
+        "optionId": "b-r2-binding-in-yataverse",
+        "criterionId": "impact-containment",
+        "score": 7,
+        "evidence": [
+          "owned Worker only"
+        ]
+      },
+      {
+        "optionId": "b-r2-binding-in-yataverse",
+        "criterionId": "operational-simplicity",
+        "score": 7,
+        "evidence": [
+          "one more store"
+        ]
+      },
+      {
+        "optionId": "b-r2-binding-in-yataverse",
+        "criterionId": "cost-performance",
+        "score": 9,
+        "evidence": [
+          "https://developers.cloudflare.com/r2/pricing/: Class A operations inside the free tier at this volume; no new paid service"
+        ]
+      },
+      {
+        "optionId": "c-b2-check-then-write",
+        "criterionId": "verified-goal-throughput",
+        "score": 1,
+        "evidence": [
+          "worker/src/kiken-saito-latest.mts:12: Backblaze B2 answers 501 to conditional PutObject; the S3 PutObject page names no conditional header",
+          "test 'of simultaneous payments for one request id exactly one is settled' fails on it"
+        ]
+      },
+      {
+        "optionId": "c-b2-check-then-write",
+        "criterionId": "reversibility",
+        "score": 9,
+        "evidence": [
+          "no change of store"
+        ]
+      },
+      {
+        "optionId": "c-b2-check-then-write",
+        "criterionId": "canonical-source-alignment",
+        "score": 8,
+        "evidence": [
+          "worker/wrangler.jsonc header and ADR-yataverse-write-persistence-maturity.md: no R2, KV, D1 or new Durable Objects in this Worker; r2Used=false"
+        ]
+      },
+      {
+        "optionId": "c-b2-check-then-write",
+        "criterionId": "impact-containment",
+        "score": 6,
+        "evidence": [
+          "double charge stays possible"
+        ]
+      },
+      {
+        "optionId": "c-b2-check-then-write",
+        "criterionId": "operational-simplicity",
+        "score": 9,
+        "evidence": [
+          "nothing new"
+        ]
+      },
+      {
+        "optionId": "c-b2-check-then-write",
+        "criterionId": "cost-performance",
+        "score": 9,
+        "evidence": [
+          "https://developers.cloudflare.com/r2/pricing/: Class A operations inside the free tier at this volume; no new paid service"
+        ]
+      },
+      {
+        "optionId": "d-nonce-from-request-id",
+        "criterionId": "verified-goal-throughput",
+        "score": 4,
+        "evidence": [
+          "two payers for one id are both charged: a nonce is per payer"
+        ]
+      },
+      {
+        "optionId": "d-nonce-from-request-id",
+        "criterionId": "reversibility",
+        "score": 6,
+        "evidence": [
+          "changes what clients sign"
+        ]
+      },
+      {
+        "optionId": "d-nonce-from-request-id",
+        "criterionId": "canonical-source-alignment",
+        "score": 6,
+        "evidence": [
+          "x402-pay.mts: clients choose the EIP-3009 nonce; standard x402 clients draw it at random"
+        ]
+      },
+      {
+        "optionId": "d-nonce-from-request-id",
+        "criterionId": "impact-containment",
+        "score": 3,
+        "evidence": [
+          "x402-pay.mts: clients choose the EIP-3009 nonce; standard x402 clients draw it at random",
+          "existing clients are refused"
+        ]
+      },
+      {
+        "optionId": "d-nonce-from-request-id",
+        "criterionId": "operational-simplicity",
+        "score": 7,
+        "evidence": [
+          "no store"
+        ]
+      },
+      {
+        "optionId": "d-nonce-from-request-id",
+        "criterionId": "cost-performance",
+        "score": 9,
+        "evidence": [
+          "https://developers.cloudflare.com/r2/pricing/: Class A operations inside the free tier at this volume; no new paid service"
+        ]
+      }
+    ],
+    "hold": false,
+    "observedAt": "2026-12-24T15:46:48.841Z",
+    "secretsLogged": false,
+    "mutatesPort8788": false
+  },
+  "evaluatedAt": "2026-12-24T15:46:48.841Z",
+  "record": {
+    "schema": "design-decision.v1",
+    "scope": "codex:design-decision-scoring",
+    "version": "2026-12-18.1",
+    "decisionId": "awai-4325.request-id-reservation-store",
+    "question": "Where is one request id reserved atomically before Yataverse stores or charges?",
+    "handanScope": "codex:AWAI-4325",
+    "criteriaSet": {
+      "id": "design-default",
+      "version": "2026-12-18.2",
+      "source": "codex:design-decision-scoring; owner directive 2026-12-18 (Bot item 1314 follow-up: measure the unknown costs, add a cost criterion, re-decide)",
+      "criteria": [
+        {
+          "id": "verified-goal-throughput",
+          "weight": 4,
+          "meaning": "more independently verified Goal units per week",
+          "source": "JUN-1841 Handan TOC Throughput"
+        },
+        {
+          "id": "reversibility",
+          "weight": 3,
+          "meaning": "easier and verified rollback",
+          "source": "handan-deploy-policy.mts rollback / owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+        },
+        {
+          "id": "canonical-source-alignment",
+          "weight": 3,
+          "meaning": "keeps one canonical .mts / Ontology SDK source and generated projections",
+          "source": "JUN-1823 / JUN-1841 canonical .mts governance"
+        },
+        {
+          "id": "impact-containment",
+          "weight": 2,
+          "meaning": "smaller impact scope (owned repo before owned org before public)",
+          "source": "owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+        },
+        {
+          "id": "operational-simplicity",
+          "weight": 1,
+          "meaning": "fewer moving parts and dependencies to operate",
+          "source": "owner-gates-policy.mts evaluateRuntimeDependency (KOTOBA-262)"
+        },
+        {
+          "id": "cost-performance",
+          "weight": 3,
+          "meaning": "lower monthly cost for the same verified work; scored by cost-performance-policy.mts costPerformanceScores from measured / public-listed intervals, and missing (owner decides) while the cost interval is indeterminate",
+          "source": "owner directive 2026-12-18 (Bot item 1314 follow-up); docs/research/cost-performance-1314-addendum-2026-12-18.md"
+        }
+      ],
+      "rationale": "Weight 3 puts cost in the second tier with reversibility and canonical-source alignment and below verified-goal-throughput (4): cost per unit of verified work matters, but cheaper unverified work is no gain (JUN-1841). The weight was fixed before the re-decision was scored; at 4 or more it can flip the 2026-12-18 CI plane decision (see the addendum), and that is recorded rather than hidden.",
+      "validation": "pending: set under the owner directive by the implementing agent, which earns no reward from the CI plane outcome; an independent verifier must confirm the weight against comparable decisions before it counts as an adopted trial weight (JUN-1841); until then it is the canonical default with this note",
+      "supersedes": "design-default@2026-12-18.1"
+    },
+    "options": [
+      {
+        "id": "a-nexus-reservation",
+        "title": "x402.nexus POST /v1/reservations on its own R2 store, signed with the receipt key",
+        "gateClass": "a",
+        "gateRoute": "inside-existing-authority",
+        "requiresOwner": false,
+        "total": 134,
+        "breakdown": [
+          {
+            "criterionId": "verified-goal-throughput",
+            "weight": 4,
+            "score": 9,
+            "weighted": 36,
+            "evidence": [
+              "race test 2026-12-24 on the production R2 bucket nexus-x402-data: 40 rounds x 24 writers, exactly 1 winner per round for create and for replace, 0 read-back mismatches",
+              "https://developers.cloudflare.com/r2/reference/consistency/ (2026-11-10): conditional PutObject is atomic, at most one If-None-Match:* create succeeds"
+            ]
+          },
+          {
+            "criterionId": "reversibility",
+            "weight": 3,
+            "score": 8,
+            "weighted": 24,
+            "evidence": [
+              "one var and one route; removing X402_* turns it off; both Workers roll back by version"
+            ]
+          },
+          {
+            "criterionId": "canonical-source-alignment",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "worker/wrangler.jsonc header and ADR-yataverse-write-persistence-maturity.md: no R2, KV, D1 or new Durable Objects in this Worker; r2Used=false",
+              "x402-pay.mts: every paid write already calls x402.nexus /v2/verify and /v2/settle"
+            ]
+          },
+          {
+            "criterionId": "impact-containment",
+            "weight": 2,
+            "score": 7,
+            "weighted": 14,
+            "evidence": [
+              "x402-pay.mts: every paid write already calls x402.nexus /v2/verify and /v2/settle",
+              "unpaid writes continue when the service does not answer"
+            ]
+          },
+          {
+            "criterionId": "operational-simplicity",
+            "weight": 1,
+            "score": 6,
+            "weighted": 6,
+            "evidence": [
+              "one new route, no new store, key or credential"
+            ]
+          },
+          {
+            "criterionId": "cost-performance",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "https://developers.cloudflare.com/r2/pricing/: Class A operations inside the free tier at this volume; no new paid service"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "b-r2-binding-in-yataverse",
+        "title": "An R2 bucket bound to the Yataverse Worker",
+        "gateClass": "a",
+        "gateRoute": "inside-existing-authority",
+        "requiresOwner": false,
+        "total": 108,
+        "breakdown": [
+          {
+            "criterionId": "verified-goal-throughput",
+            "weight": 4,
+            "score": 9,
+            "weighted": 36,
+            "evidence": [
+              "race test 2026-12-24 on the production R2 bucket nexus-x402-data: 40 rounds x 24 writers, exactly 1 winner per round for create and for replace, 0 read-back mismatches",
+              "https://developers.cloudflare.com/r2/reference/consistency/ (2026-11-10): conditional PutObject is atomic, at most one If-None-Match:* create succeeds"
+            ]
+          },
+          {
+            "criterionId": "reversibility",
+            "weight": 3,
+            "score": 7,
+            "weighted": 21,
+            "evidence": [
+              "a binding, removable by version"
+            ]
+          },
+          {
+            "criterionId": "canonical-source-alignment",
+            "weight": 3,
+            "score": 1,
+            "weighted": 3,
+            "evidence": [
+              "worker/wrangler.jsonc header and ADR-yataverse-write-persistence-maturity.md: no R2, KV, D1 or new Durable Objects in this Worker; r2Used=false"
+            ]
+          },
+          {
+            "criterionId": "impact-containment",
+            "weight": 2,
+            "score": 7,
+            "weighted": 14,
+            "evidence": [
+              "owned Worker only"
+            ]
+          },
+          {
+            "criterionId": "operational-simplicity",
+            "weight": 1,
+            "score": 7,
+            "weighted": 7,
+            "evidence": [
+              "one more store"
+            ]
+          },
+          {
+            "criterionId": "cost-performance",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "https://developers.cloudflare.com/r2/pricing/: Class A operations inside the free tier at this volume; no new paid service"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "c-b2-check-then-write",
+        "title": "Backblaze B2, read then write",
+        "gateClass": "a",
+        "gateRoute": "inside-existing-authority",
+        "requiresOwner": false,
+        "total": 103,
+        "breakdown": [
+          {
+            "criterionId": "verified-goal-throughput",
+            "weight": 4,
+            "score": 1,
+            "weighted": 4,
+            "evidence": [
+              "worker/src/kiken-saito-latest.mts:12: Backblaze B2 answers 501 to conditional PutObject; the S3 PutObject page names no conditional header",
+              "test 'of simultaneous payments for one request id exactly one is settled' fails on it"
+            ]
+          },
+          {
+            "criterionId": "reversibility",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "no change of store"
+            ]
+          },
+          {
+            "criterionId": "canonical-source-alignment",
+            "weight": 3,
+            "score": 8,
+            "weighted": 24,
+            "evidence": [
+              "worker/wrangler.jsonc header and ADR-yataverse-write-persistence-maturity.md: no R2, KV, D1 or new Durable Objects in this Worker; r2Used=false"
+            ]
+          },
+          {
+            "criterionId": "impact-containment",
+            "weight": 2,
+            "score": 6,
+            "weighted": 12,
+            "evidence": [
+              "double charge stays possible"
+            ]
+          },
+          {
+            "criterionId": "operational-simplicity",
+            "weight": 1,
+            "score": 9,
+            "weighted": 9,
+            "evidence": [
+              "nothing new"
+            ]
+          },
+          {
+            "criterionId": "cost-performance",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "https://developers.cloudflare.com/r2/pricing/: Class A operations inside the free tier at this volume; no new paid service"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "d-nonce-from-request-id",
+        "title": "The payment nonce is derived from the request id and the chain refuses the second",
+        "gateClass": "a",
+        "gateRoute": "inside-existing-authority",
+        "requiresOwner": false,
+        "total": 92,
+        "breakdown": [
+          {
+            "criterionId": "verified-goal-throughput",
+            "weight": 4,
+            "score": 4,
+            "weighted": 16,
+            "evidence": [
+              "two payers for one id are both charged: a nonce is per payer"
+            ]
+          },
+          {
+            "criterionId": "reversibility",
+            "weight": 3,
+            "score": 6,
+            "weighted": 18,
+            "evidence": [
+              "changes what clients sign"
+            ]
+          },
+          {
+            "criterionId": "canonical-source-alignment",
+            "weight": 3,
+            "score": 6,
+            "weighted": 18,
+            "evidence": [
+              "x402-pay.mts: clients choose the EIP-3009 nonce; standard x402 clients draw it at random"
+            ]
+          },
+          {
+            "criterionId": "impact-containment",
+            "weight": 2,
+            "score": 3,
+            "weighted": 6,
+            "evidence": [
+              "x402-pay.mts: clients choose the EIP-3009 nonce; standard x402 clients draw it at random",
+              "existing clients are refused"
+            ]
+          },
+          {
+            "criterionId": "operational-simplicity",
+            "weight": 1,
+            "score": 7,
+            "weighted": 7,
+            "evidence": [
+              "no store"
+            ]
+          },
+          {
+            "criterionId": "cost-performance",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "https://developers.cloudflare.com/r2/pricing/: Class A operations inside the free tier at this volume; no new paid service"
+            ]
+          }
+        ]
+      }
+    ],
+    "ranking": [
+      "a-nexus-reservation",
+      "b-r2-binding-in-yataverse",
+      "c-b2-check-then-write",
+      "d-nonce-from-request-id"
+    ],
+    "winner": "a-nexus-reservation",
+    "outcome": "agent-executes",
+    "ownerReason": null,
+    "requiresOwner": false,
+    "autoExecute": true,
+    "ownerAsk": null,
+    "reasons": [
+      "winner 'a-nexus-reservation' total 134 is unique; its gate route is inside-existing-authority (requiresOwner: false)"
+    ],
+    "inputsDigest": "8524cbec58c8d6a195a8428f53cd364206427fed1b64966c1ecf7df3b75a7f61",
+    "evaluatedAt": "2026-12-24T15:46:48.841Z",
+    "authority": "assessment-only",
+    "proposalOnly": true,
+    "grantsAuthority": false
+  }
+}

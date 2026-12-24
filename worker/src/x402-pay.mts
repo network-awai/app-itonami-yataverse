@@ -30,7 +30,10 @@
 //   X402_FACILITATOR_URL  https base of the facilitator's v2 API; /verify and /settle are appended
 //   X402_PRICE_PER_MIB    price per MiB of body, in the asset's smallest unit (USDC: 1 = 0.000001)
 //   X402_PRICE_MIN        minimum price of one write, same unit
+//   RESERVATION_URL       who holds a request id (reservation.mts)
 //   X402_MAX_TIMEOUT_SECONDS  how long a quoted requirement stands (default 300)
+
+import { reservationUrl } from './reservation.mts';
 
 export const PAYMENT_REQUIRED_HEADER = 'payment-required';
 export const PAYMENT_SIGNATURE_HEADER = 'payment-signature';
@@ -72,6 +75,8 @@ export function x402Config(env) {
     return { error: [503, 'x402-bad-facilitator-url'] };
   if (!ATOMIC.test(perMib) || !ATOMIC.test(min)) return { error: [503, 'x402-bad-price'] };
   if (BigInt(perMib) === 0n && BigInt(min) === 0n) return { error: [503, 'x402-bad-price'] };
+  // Without it two payments for one request id could both be settled (reservation.mts, AWAI-4325).
+  if (!reservationUrl(env)) return { error: [503, 'x402-needs-a-reservation-url'] };
   const t = Number(env.X402_MAX_TIMEOUT_SECONDS ?? 300);
   if (!Number.isInteger(t) || t < 30 || t > 3600) return { error: [503, 'x402-bad-timeout'] };
   return { payTo, network, usdc, facilitator: base.href.replace(/\/+$/, ''), perMib: BigInt(perMib), min: BigInt(min), timeout: t };
