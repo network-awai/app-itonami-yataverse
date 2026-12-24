@@ -21,6 +21,7 @@ import {
   SEEDED_APP_STORE_SYNC_ENTITY_COUNT,
   SEEDED_APP_STORE_SYNC_OBSERVED_AT,
 } from '../app-store-sync/latest-snapshot.generated.mts';
+import { TOKKYO_SOURCE } from '../tokkyo/latest-manifest.generated.mts';
 
 export const DOMAIN_CATALOG_SCHEMA = 'yataverse.ontology.domain-catalog/v1' as const;
 export const DOMAIN_CATALOG_OBSERVED_AT = '2026-12-21T12:00:00.000Z' as const;
@@ -505,6 +506,38 @@ export const DOMAIN_CATALOG: readonly DomainCatalogEntry[] = Object.freeze([
     queryabilityReason: 'Verified snapshot synced from live itonami.cloud, store.itonami.app, and network-awai/awai-os (AWAI-3758 / AWAI-4412) served via /api/v1/app-store-sync and /ontology/v1/domains/app-store-sync/{objects,sql} with B2 latest pointer support, r2Used=false, and fail-closed unmeasured semantics.',
     basisCid: SEEDED_APP_STORE_SYNC_BASIS_CID,
     defaultSqlPreset: 'SELECT live_site_rev, repo_catalog_rev, live_site_expired, repo_pointer_expired, days_until_expiry, exact_match_count, classification_only_count, handover_pair_count FROM v_app_sync_drift',
+  },
+  {
+    domainId: 'tokkyo',
+    rid: 'ri.ontology.yataverse.domain.tokkyo',
+    displayName: 'Patents (itonami-hirameki)',
+    displayNameJa: '特許',
+    description: 'Patent filings, their citations, expiry statistics by technical field, patent offices and primary sources. Catalogue metadata only: the snapshot is not reviewed yet, so no rows are published here, and it holds no full text.',
+    sourceRepo: 'cloud-itonami/app-itonami-hirameki',
+    sourceRef: 'data/hirameki-snapshot-v2.manifest.json@' + TOKKYO_SOURCE.commit,
+    observedAt: TOKKYO_SOURCE.observedAt,
+    entityCount: TOKKYO_SOURCE.entityCount,
+    shardCount: null,
+    bytesStored: TOKKYO_SOURCE.archiveBytes,
+    license: 'Apache-2.0 (ontology and catalogue metadata; source records keep the terms of their patent office)',
+    commercialOk: true,
+    objectTypes: [
+      ot('tokkyo', 'TokkyoShutsugan', 'shutsuganId', 'daiMei', 'A patent filing (metadata only).'),
+      ot('tokkyo', 'TokkyoInyoHen', 'inyoHenId', 'kankeiKind', 'A citation from one filing to another.'),
+      ot('tokkyo', 'TokkyoKaihoTokei', 'tokeiId', 'bunyaMeisho', 'Expiry statistics for one technical field.'),
+      ot('tokkyo', 'TokkyoKankatsu', 'kankatsuCode', 'meisho', 'A patent jurisdiction and its office.'),
+      ot('tokkyo', 'TokkyoGensen', 'gensenId', 'meisho', 'A primary source and its licence terms.'),
+    ],
+    linkTypes: [
+      lt('tokkyo-gensen-shutsugan', 'tokkyo', 'TokkyoGensen', 'tokkyo', 'TokkyoShutsugan', 'has-filing', 'observed'),
+      lt('tokkyo-shutsugan-inyo-out', 'tokkyo', 'TokkyoInyoHen', 'tokkyo', 'TokkyoShutsugan', 'cites-from', 'observed'),
+      lt('tokkyo-kankatsu-gensen', 'tokkyo', 'TokkyoGensen', 'tokkyo', 'TokkyoKankatsu', 'belongs-to', 'observed'),
+    ],
+    storagePlane: 'metadata-receipt',
+    queryability: 'metadata-only',
+    queryabilityReason: 'The snapshot manifest says reviewStatus=' + TOKKYO_SOURCE.reviewStatus + ' and autoPublishAllowed=' + TOKKYO_SOURCE.autoPublishAllowed + ', so only its counts and content identifier are listed. Rows follow after a review.',
+    basisCid: TOKKYO_SOURCE.manifestCid,
+    defaultSqlPreset: 'SELECT shutsuganId, daiMei FROM TokkyoShutsugan ORDER BY shutsuganId LIMIT 20',
   },
 ] as const);
 
