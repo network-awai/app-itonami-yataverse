@@ -44,6 +44,13 @@ export async function signerFor(env, name = 'RECEIPT_SIGNING_KEY') {
   return cachedSigners.get(name).signer;
 }
 
+/** The receipt signer when its key is published and valid now, else null. */
+export async function receiptSigner(env, deps) {
+  const signer = await signerFor(env).catch((e) => { if (e instanceof ReceiptError) return null; throw e; });
+  const entry = signer && publishedKeys(env).keys?.find((k) => k.keyId === '0x' + hex(signer.keyId));
+  return entry && active(entry, deps.now().getTime()) ? signer : null;
+}
+
 /** The policy in force: {source, limits, store} and its revision (design §3.1). */
 export function currentPolicy(env, limits) {
   const policy = {

@@ -46,6 +46,9 @@ import { functionsQueryRoute } from '../../src/osdk/functions-query.mts';
 //                          Head sequence publish; the registry is the order authority.
 //   GET  /awai-drive/v1/e2ee-heads/<headNameHex>
 //                          Head read for a live registered device (CACAO).
+//   POST /awai-drive/v1/volumes/<volume>/commits, GET .../commits/head|<epoch>
+//                          The commit chain of one Awai volume (volume-commits.mts, AWAI-4133). A commit on
+//                          an old base epoch is refused. Off until VOLUME_COMMIT_ALLOWLIST names a volume.
 //   GET /health           liveness, no configuration values.
 //   GET|HEAD /llms.txt, /llms-full.txt
 //                          guidance for AI agents (llmstxt.org), text/plain, generated from
@@ -72,7 +75,7 @@ import { functionsQueryRoute } from '../../src/osdk/functions-query.mts';
 import crypto from 'node:crypto';
 import { parseCid, verifyBlock, cidToBytes, SHA2_256 } from '../../src/cid.mts';
 import { KIND, rootsCommitment, blockSetDigest } from '../../src/receipt.mts';
-import { beginReceipt, finishReceipt, beginArchiveReceipt, finishArchiveReceipt, publishedKeys, requestIdOf, tokenDigest, wellKnown, sha256 } from './receipts.mts';
+import { beginReceipt, finishReceipt, beginArchiveReceipt, finishArchiveReceipt, publishedKeys, receiptSigner, requestIdOf, tokenDigest, wellKnown, sha256 } from './receipts.mts';
 import { SIGNER_DID } from '../../src/receipt.mts';
 import {
   verifyLease, verifyStatus, leaseEnvelopeFromDagCbor, leaseEnvelopeFromJson, statusEnvelopeFromJson, statusEnvelopeToDagCbor, RetentionError,
@@ -96,6 +99,7 @@ import {
 } from './x402-pay.mts';
 import { ABANDONED_AFTER_SECONDS, reservationUrl, reserve } from './reservation.mts';
 import { RESERVATION_HEADER, skippedFor } from './skipped-reservations.mts';
+import { VOLUME_COMMIT_PATH, handleVolumeCommits } from './volume-commits.mts';
 import { agentIdentityConfig, erasureServiceOpen, operatorAllowed, isAgentSiwe, isDenied, verifyAgentSiwe, ledgerFor, networkKeys, requesterHexes, requesterHmacs, ERASE_RESOURCE, DISCLOSE_RESOURCE, erasureAcceptance, erasureStatusText } from './agent-identity.mts';
 import { readDenied, readDenyActive, readDenyList, DENY_HEADERS, READ_DENIED_HEADER } from './read-deny.mts';
 import { handleOntology, isOntologyRoute, loadSnapshotFromStore, FOUNDRY_SNAPSHOT_LIMITS, DEFAULT_ONTOLOGY_BASIS_CID } from './ontology.mts';
@@ -340,6 +344,10 @@ function b2(env, deps) {
     getE2eePack: (id) => call('GET', `e2ee-packs/${id}`),
     putE2eePack: (id, bytes) => call('PUT', `e2ee-packs/${id}`, { body: bytes, payloadHash: id,
       headers: { 'content-type': 'application/octet-stream' } }),
+    // Volume commits: <B2_PREFIX>volume-commits/<volume>/<epoch>, and `hint` beside them.
+    getVolumeObject: (key) => call('GET', `volume-commits/${key}`),
+    putVolumeObject: (key, bytes) => call('PUT', `volume-commits/${key}`, { body: bytes, payloadHash: hex(sha256(bytes)),
+      headers: { 'content-type': 'application/json' } }),
     // Receipt records: <B2_PREFIX>receipts/by-request/<requestId hex>.
     getReceipt: (rid) => call('GET', `receipts/by-request/${rid}`),
     putReceipt: (rid, bytes) => call('PUT', `receipts/by-request/${rid}`, { body: bytes, payloadHash: hex(sha256(bytes)),
@@ -1372,6 +1380,14 @@ async function handleCore(request, env, deps = {}) {
       return await handleE2eeRegistry(request, action, env, store, { ...shared, readCapped, now: deps.now });
     }
     catch (e) { return storeFailure(e); }
+  }
+  const volume = VOLUME_COMMIT_PATH.exec(url.pathname);
+  if (volume) {
+    try {
+      const at = reservationUrl(env); const signer = at && await receiptSigner(env, deps);
+      return await handleVolumeCommits(request, volume[1], volume[2], env, b2(env, deps), { now: deps.now, readCapped, admitWriteRequest,
+        reserve: at && signer ? (ask) => reserve(at, SIGNER_DID, signer, deps, ask) : null });
+    } catch (e) { return storeFailure(e); }
   }
   const pack = DRIVE_PACK_PATH.exec(url.pathname);
   if (pack || url.pathname.startsWith('/awai-drive/')) {
