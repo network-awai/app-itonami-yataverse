@@ -1,0 +1,465 @@
+{
+  "schema": "awai.design-decision.v1",
+  "input": {
+    "decisionId": "awai-4325.unpaid-writes-in-an-outage",
+    "scope": "codex:AWAI-4325",
+    "criteriaSetId": "design-default@2026-12-18.2",
+    "question": "What happens to an unpaid write with its own request id while x402.nexus does not answer?",
+    "options": [
+      {
+        "id": "a-accept-as-is",
+        "title": "Accept it without a reservation",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "b-refuse",
+        "title": "Refuse it",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "c-bounded-and-reconciled",
+        "title": "Accept it, limited in time and number, and register it as soon as the ledger answers",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      }
+    ],
+    "scores": [
+      {
+        "optionId": "a-accept-as-is",
+        "criterionId": "verified-goal-throughput",
+        "score": 4,
+        "evidence": [
+          "worker/src/index.mts before this change: two different writes under one id could both get 201; the issue asks for 409"
+        ]
+      },
+      {
+        "optionId": "a-accept-as-is",
+        "criterionId": "reversibility",
+        "score": 9,
+        "evidence": [
+          "nothing changes"
+        ]
+      },
+      {
+        "optionId": "a-accept-as-is",
+        "criterionId": "canonical-source-alignment",
+        "score": 4,
+        "evidence": [
+          "ids accepted in an outage never reach the ledger at x402.nexus, so it is not the one record"
+        ]
+      },
+      {
+        "optionId": "a-accept-as-is",
+        "criterionId": "impact-containment",
+        "score": 4,
+        "evidence": [
+          "no limit in time or number"
+        ]
+      },
+      {
+        "optionId": "a-accept-as-is",
+        "criterionId": "operational-simplicity",
+        "score": 9,
+        "evidence": [
+          "no new part"
+        ]
+      },
+      {
+        "optionId": "a-accept-as-is",
+        "criterionId": "cost-performance",
+        "score": 9,
+        "evidence": [
+          "no cost"
+        ]
+      },
+      {
+        "optionId": "b-refuse",
+        "criterionId": "verified-goal-throughput",
+        "score": 5,
+        "evidence": [
+          "x402.nexus lost its store on 2026-10-11 and answered errors for weeks (nexus-x402#67); every unpaid write with its own id would have been refused for that time"
+        ]
+      },
+      {
+        "optionId": "b-refuse",
+        "criterionId": "reversibility",
+        "score": 9,
+        "evidence": [
+          "one line; the earlier version can be deployed again"
+        ]
+      },
+      {
+        "optionId": "b-refuse",
+        "criterionId": "canonical-source-alignment",
+        "score": 8,
+        "evidence": [
+          "one ledger, no second place"
+        ]
+      },
+      {
+        "optionId": "b-refuse",
+        "criterionId": "impact-containment",
+        "score": 5,
+        "evidence": [
+          "an outage of one service becomes an outage of the other for these writes"
+        ]
+      },
+      {
+        "optionId": "b-refuse",
+        "criterionId": "operational-simplicity",
+        "score": 9,
+        "evidence": [
+          "no new part"
+        ]
+      },
+      {
+        "optionId": "b-refuse",
+        "criterionId": "cost-performance",
+        "score": 9,
+        "evidence": [
+          "no cost"
+        ]
+      },
+      {
+        "optionId": "c-bounded-and-reconciled",
+        "criterionId": "verified-goal-throughput",
+        "score": 9,
+        "evidence": [
+          "test/skipped-reservations.test.mts: writes go on for 30 minutes and 200 ids; different content under one id gets 409 at once; every id is handed over; a lost one gets 409 on its receipt"
+        ]
+      },
+      {
+        "optionId": "c-bounded-and-reconciled",
+        "criterionId": "reversibility",
+        "score": 7,
+        "evidence": [
+          "no migration, the earlier version can be deployed again; ids still held then would wait for the next version"
+        ]
+      },
+      {
+        "optionId": "c-bounded-and-reconciled",
+        "criterionId": "canonical-source-alignment",
+        "score": 7,
+        "evidence": [
+          "x402.nexus stays the ledger and gets every id; the interim place uses the existing AgentIdLedger class for a second purpose"
+        ]
+      },
+      {
+        "optionId": "c-bounded-and-reconciled",
+        "criterionId": "impact-containment",
+        "score": 8,
+        "evidence": [
+          "limited in time and number; paid writes and writes without an id of their own are untouched"
+        ]
+      },
+      {
+        "optionId": "c-bounded-and-reconciled",
+        "criterionId": "operational-simplicity",
+        "score": 4,
+        "evidence": [
+          "one more object with an alarm"
+        ]
+      },
+      {
+        "optionId": "c-bounded-and-reconciled",
+        "criterionId": "cost-performance",
+        "score": 8,
+        "evidence": [
+          "a Durable Object row and an alarm only during an outage"
+        ]
+      }
+    ],
+    "hold": false,
+    "observedAt": "2026-12-24T17:35:46.604Z",
+    "secretsLogged": false,
+    "mutatesPort8788": false
+  },
+  "evaluatedAt": "2026-12-24T17:35:46.604Z",
+  "record": {
+    "schema": "design-decision.v1",
+    "scope": "codex:design-decision-scoring",
+    "version": "2026-12-18.1",
+    "decisionId": "awai-4325.unpaid-writes-in-an-outage",
+    "question": "What happens to an unpaid write with its own request id while x402.nexus does not answer?",
+    "handanScope": "codex:AWAI-4325",
+    "criteriaSet": {
+      "id": "design-default",
+      "version": "2026-12-18.2",
+      "source": "codex:design-decision-scoring; owner directive 2026-12-18 (Bot item 1314 follow-up: measure the unknown costs, add a cost criterion, re-decide)",
+      "criteria": [
+        {
+          "id": "verified-goal-throughput",
+          "weight": 4,
+          "meaning": "more independently verified Goal units per week",
+          "source": "JUN-1841 Handan TOC Throughput"
+        },
+        {
+          "id": "reversibility",
+          "weight": 3,
+          "meaning": "easier and verified rollback",
+          "source": "handan-deploy-policy.mts rollback / owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+        },
+        {
+          "id": "canonical-source-alignment",
+          "weight": 3,
+          "meaning": "keeps one canonical .mts / Ontology SDK source and generated projections",
+          "source": "JUN-1823 / JUN-1841 canonical .mts governance"
+        },
+        {
+          "id": "impact-containment",
+          "weight": 2,
+          "meaning": "smaller impact scope (owned repo before owned org before public)",
+          "source": "owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+        },
+        {
+          "id": "operational-simplicity",
+          "weight": 1,
+          "meaning": "fewer moving parts and dependencies to operate",
+          "source": "owner-gates-policy.mts evaluateRuntimeDependency (KOTOBA-262)"
+        },
+        {
+          "id": "cost-performance",
+          "weight": 3,
+          "meaning": "lower monthly cost for the same verified work; scored by cost-performance-policy.mts costPerformanceScores from measured / public-listed intervals, and missing (owner decides) while the cost interval is indeterminate",
+          "source": "owner directive 2026-12-18 (Bot item 1314 follow-up); docs/research/cost-performance-1314-addendum-2026-12-18.md"
+        }
+      ],
+      "rationale": "Weight 3 puts cost in the second tier with reversibility and canonical-source alignment and below verified-goal-throughput (4): cost per unit of verified work matters, but cheaper unverified work is no gain (JUN-1841). The weight was fixed before the re-decision was scored; at 4 or more it can flip the 2026-12-18 CI plane decision (see the addendum), and that is recorded rather than hidden.",
+      "validation": "pending: set under the owner directive by the implementing agent, which earns no reward from the CI plane outcome; an independent verifier must confirm the weight against comparable decisions before it counts as an adopted trial weight (JUN-1841); until then it is the canonical default with this note",
+      "supersedes": "design-default@2026-12-18.1"
+    },
+    "options": [
+      {
+        "id": "a-accept-as-is",
+        "title": "Accept it without a reservation",
+        "gateClass": "a",
+        "gateRoute": "inside-existing-authority",
+        "requiresOwner": false,
+        "total": 99,
+        "breakdown": [
+          {
+            "criterionId": "verified-goal-throughput",
+            "weight": 4,
+            "score": 4,
+            "weighted": 16,
+            "evidence": [
+              "worker/src/index.mts before this change: two different writes under one id could both get 201; the issue asks for 409"
+            ]
+          },
+          {
+            "criterionId": "reversibility",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "nothing changes"
+            ]
+          },
+          {
+            "criterionId": "canonical-source-alignment",
+            "weight": 3,
+            "score": 4,
+            "weighted": 12,
+            "evidence": [
+              "ids accepted in an outage never reach the ledger at x402.nexus, so it is not the one record"
+            ]
+          },
+          {
+            "criterionId": "impact-containment",
+            "weight": 2,
+            "score": 4,
+            "weighted": 8,
+            "evidence": [
+              "no limit in time or number"
+            ]
+          },
+          {
+            "criterionId": "operational-simplicity",
+            "weight": 1,
+            "score": 9,
+            "weighted": 9,
+            "evidence": [
+              "no new part"
+            ]
+          },
+          {
+            "criterionId": "cost-performance",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "no cost"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "b-refuse",
+        "title": "Refuse it",
+        "gateClass": "a",
+        "gateRoute": "inside-existing-authority",
+        "requiresOwner": false,
+        "total": 117,
+        "breakdown": [
+          {
+            "criterionId": "verified-goal-throughput",
+            "weight": 4,
+            "score": 5,
+            "weighted": 20,
+            "evidence": [
+              "x402.nexus lost its store on 2026-10-11 and answered errors for weeks (nexus-x402#67); every unpaid write with its own id would have been refused for that time"
+            ]
+          },
+          {
+            "criterionId": "reversibility",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "one line; the earlier version can be deployed again"
+            ]
+          },
+          {
+            "criterionId": "canonical-source-alignment",
+            "weight": 3,
+            "score": 8,
+            "weighted": 24,
+            "evidence": [
+              "one ledger, no second place"
+            ]
+          },
+          {
+            "criterionId": "impact-containment",
+            "weight": 2,
+            "score": 5,
+            "weighted": 10,
+            "evidence": [
+              "an outage of one service becomes an outage of the other for these writes"
+            ]
+          },
+          {
+            "criterionId": "operational-simplicity",
+            "weight": 1,
+            "score": 9,
+            "weighted": 9,
+            "evidence": [
+              "no new part"
+            ]
+          },
+          {
+            "criterionId": "cost-performance",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "no cost"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "c-bounded-and-reconciled",
+        "title": "Accept it, limited in time and number, and register it as soon as the ledger answers",
+        "gateClass": "a",
+        "gateRoute": "inside-existing-authority",
+        "requiresOwner": false,
+        "total": 122,
+        "breakdown": [
+          {
+            "criterionId": "verified-goal-throughput",
+            "weight": 4,
+            "score": 9,
+            "weighted": 36,
+            "evidence": [
+              "test/skipped-reservations.test.mts: writes go on for 30 minutes and 200 ids; different content under one id gets 409 at once; every id is handed over; a lost one gets 409 on its receipt"
+            ]
+          },
+          {
+            "criterionId": "reversibility",
+            "weight": 3,
+            "score": 7,
+            "weighted": 21,
+            "evidence": [
+              "no migration, the earlier version can be deployed again; ids still held then would wait for the next version"
+            ]
+          },
+          {
+            "criterionId": "canonical-source-alignment",
+            "weight": 3,
+            "score": 7,
+            "weighted": 21,
+            "evidence": [
+              "x402.nexus stays the ledger and gets every id; the interim place uses the existing AgentIdLedger class for a second purpose"
+            ]
+          },
+          {
+            "criterionId": "impact-containment",
+            "weight": 2,
+            "score": 8,
+            "weighted": 16,
+            "evidence": [
+              "limited in time and number; paid writes and writes without an id of their own are untouched"
+            ]
+          },
+          {
+            "criterionId": "operational-simplicity",
+            "weight": 1,
+            "score": 4,
+            "weighted": 4,
+            "evidence": [
+              "one more object with an alarm"
+            ]
+          },
+          {
+            "criterionId": "cost-performance",
+            "weight": 3,
+            "score": 8,
+            "weighted": 24,
+            "evidence": [
+              "a Durable Object row and an alarm only during an outage"
+            ]
+          }
+        ]
+      }
+    ],
+    "ranking": [
+      "c-bounded-and-reconciled",
+      "b-refuse",
+      "a-accept-as-is"
+    ],
+    "winner": "c-bounded-and-reconciled",
+    "outcome": "agent-executes",
+    "ownerReason": null,
+    "requiresOwner": false,
+    "autoExecute": true,
+    "ownerAsk": null,
+    "reasons": [
+      "winner 'c-bounded-and-reconciled' total 122 is unique; its gate route is inside-existing-authority (requiresOwner: false)"
+    ],
+    "inputsDigest": "63ab0e09f565c23a581ada26dd7355417f1b7c93080987a057d27cd4b7291e55",
+    "evaluatedAt": "2026-12-24T17:35:46.604Z",
+    "authority": "assessment-only",
+    "proposalOnly": true,
+    "grantsAuthority": false
+  }
+}

@@ -434,8 +434,12 @@ request id is reserved at `RESERVATION_URL` (x402.nexus), whose store lets one w
 sent twice; neither is charged. If the reservation cannot be made, the answer is 503 and nothing is
 charged. A request that ended after reserving can be continued by the same payment after 2 minutes and
 replaced by another once the authorization has expired (at most 2 hours). Unpaid writes that send their own
-`Yataverse-Request-Id` reserve it too, for 10 minutes; when the service does not answer they are written
-as before and the Worker logs `reservation-skipped`. When a receipt is gone after its retention, the
+`Yataverse-Request-Id` reserve it too, for 10 minutes. While x402.nexus does not answer, this Worker holds
+such an id itself (`worker/src/skipped-reservations.mts`): at most 200 ids and 30 minutes, then 503. The answer
+carries `Yataverse-Reservation: pending`, different content under a held id gets 409, and every held id is
+handed to x402.nexus as soon as it answers. If it turns out to belong to another write, a repeat gets 409
+instead of the receipt; send the write again under a new id. A write without an id of its own is not affected.
+([the scored decision](docs/decisions/awai-4325-unpaid-writes-in-an-outage.json)). When a receipt is gone after its retention, the
 payment record still refuses a second charge. Why this store: [the scored decision](docs/decisions/awai-4325-reservation-store.json).
 
 A receipt is keyed by request id, which defaults to the content

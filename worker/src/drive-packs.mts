@@ -79,7 +79,8 @@ export async function handleDrivePack(request, id, env, store, { readCapped, adm
     if (!again || again.length !== bytes.length || sha256Hex(again) !== id) return reply(502, { error: 'readback-mismatch' });
     const receipt = await receipts.finish(begun, claim);
     if (receipt.error) return reply(receipt.error[0], { error: receipt.error[1] });
-    return reply(200, { sha256: id, bytes: bytes.length, receipt: receipt.json, receiptCid: receipt.cid });
+    return reply(200, { sha256: id, bytes: bytes.length, receipt: receipt.json, receiptCid: receipt.cid,
+      ...(begun.pending ? { reservation: 'pending' } : {}) });
   }
 
   if (request.method === 'GET' || request.method === 'HEAD') {

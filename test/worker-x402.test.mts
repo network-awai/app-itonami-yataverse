@@ -478,7 +478,7 @@ test('a request that died after reserving can be taken over: by itself after two
   }
 });
 
-test('unpaid writes with one request id and different content: one is stored; without the service they still work', async () => {
+test('unpaid writes with one request id and different content: one is stored', async () => {
   const auth = { authorization: `Bearer ${TOKEN}`, 'yataverse-request-id': 'ef'.repeat(32) };
   const w = world(); const bodies = [Buffer.from('one'), Buffer.from('two')];
   const rs = await Promise.all(bodies.map((b) => handle(put(rawCid(b), b, auth), XENV, w.deps)));
@@ -488,9 +488,4 @@ test('unpaid writes with one request id and different content: one is stored; wi
   // Without an id of its own, the write does not ask: the id is the content.
   assert.equal((await handle(put(rawCid(bodies[0]), bodies[0], { authorization: auth.authorization }), XENV, w.deps)).status, 201);
   assert.equal(w.held.size, 1);
-  const down = world(); const inner = down.deps.fetchImpl; const lines = [];
-  down.deps.log = (l) => lines.push(l);
-  down.deps.fetchImpl = async (url, init) => { if (new URL(url).host === 'reserve.test') throw new Error('down'); return inner(url, init); };
-  assert.equal((await handle(put(rawCid(bodies[0]), bodies[0], auth), XENV, down.deps)).status, 201);
-  assert.ok(lines.some((l) => l.includes('reservation-skipped')));
 });
