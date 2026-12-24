@@ -244,8 +244,9 @@ test('AWAI-4671 wikipedia-hyakka registration: Track 2 entry, metadata-only fail
     assert.equal(bridge.evidenceStatus, 'schema-bridge');
     assert.ok(getDomainEntry(bridge.toDomain), bridge.apiName);
   }
-  assert.equal(domainCatalogSummary().domainCount, 13);
+  assert.equal(domainCatalogSummary().domainCount, 14);
   assert.ok(domainCatalogSummary().queryableNowDomains.includes('wikipedia-hyakka'));
+  assert.ok(domainCatalogSummary().queryableNowDomains.includes('app-store-sync'));
   assert.ok(!domainCatalogSummary().metadataOnlyDomains.includes('wikipedia-hyakka'));
   // Worker surfaces: catalog listing, domain route and schema object page.
   const { handle } = await import('../worker/src/index.mts');
@@ -255,7 +256,7 @@ test('AWAI-4671 wikipedia-hyakka registration: Track 2 entry, metadata-only fail
   const deps = { fetchImpl: s.fetchImpl, now: NOW };
   const env = { ...ENV, ONTOLOGY_DEFAULT_BASIS_CID: createDefaultOntologySnapshot().basisCid };
   const catalogBody = await (await handle(new Request('https://yataverse.com/ontology/v1/catalog'), env, deps)).json();
-  assert.equal(catalogBody.summary.domainCount, 13);
+  assert.equal(catalogBody.summary.domainCount, 14);
   assert.equal(catalogBody.privatePacksExcluded, true);
   const listed = catalogBody.domains.find((d: { domainId: string }) => d.domainId === 'wikipedia-hyakka');
   assert.ok(listed, 'catalog lists wikipedia-hyakka');
@@ -272,6 +273,22 @@ test('AWAI-4671 wikipedia-hyakka registration: Track 2 entry, metadata-only fail
   assert.equal(schemaPage.card.provenance.basisCid, entry.basisCid);
   assert.ok(schemaPage.card.outboundLinks.some((l) => l.linkType === 'wikidata-entity-matches-corporate' && l.crossDomain));
   assert.ok(schemaPage.card.outboundLinks.some((l) => l.linkType === 'wikidata-entity-matches-medical' && l.crossDomain));
+});
+
+test('AWAI-3758 app-store-sync registration: live-snapshot domain, object types, and clean catalog contract', async () => {
+  const entry = getDomainEntry('app-store-sync');
+  assert.ok(entry, 'app-store-sync must be registered');
+  assert.equal(entry.rid, 'ri.ontology.yataverse.domain.app-store-sync');
+  assert.equal(entry.queryability, 'live-snapshot');
+  assert.equal(entry.storagePlane, 'seeded-snapshot');
+  assert.equal(entry.commercialOk, true);
+  assert.ok(entry.basisCid && entry.basisCid.startsWith('bafyrei'));
+  assert.deepEqual(entry.objectTypes.map((t) => t.apiName), ['CloudSiteApp', 'StoreCatalogApp', 'AppCorrespondence', 'AppSyncDrift']);
+  const driftPage = resolveWikiObject('app-store-sync', 'AppSyncDrift', 'current');
+  assert.equal(driftPage.ok, true);
+  if (!driftPage.ok) return;
+  assert.equal(driftPage.card.status, 'observed');
+  assert.equal(driftPage.card.queryability, 'live-snapshot');
 });
 
 test('AWAI-4650 sources: no dangerouslySetInnerHTML, no literal unicode escapes in wiki surfaces', async () => {

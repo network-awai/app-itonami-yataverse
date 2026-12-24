@@ -16,6 +16,11 @@ import {
   POSITION_MAP_CRITERIA_SET_ID,
 } from '../position-map/position-map.mts';
 import type { PositionMapDesignDecision } from '../position-map/position-map.mts';
+import {
+  SEEDED_APP_STORE_SYNC_BASIS_CID,
+  SEEDED_APP_STORE_SYNC_ENTITY_COUNT,
+  SEEDED_APP_STORE_SYNC_OBSERVED_AT,
+} from '../app-store-sync/latest-snapshot.generated.mts';
 
 export const DOMAIN_CATALOG_SCHEMA = 'yataverse.ontology.domain-catalog/v1' as const;
 export const DOMAIN_CATALOG_OBSERVED_AT = '2026-12-21T12:00:00.000Z' as const;
@@ -468,6 +473,38 @@ export const DOMAIN_CATALOG: readonly DomainCatalogEntry[] = Object.freeze([
     queryabilityReason: 'AWAI-4676 live routes serve the verified B2 pack (basisCid below, 54 entities, 82 edges, verified manifestCid) via /ontology/v1/domains/wikipedia-hyakka/objects, /objects/:type/:pk and bounded read-only /sql with fullTextBytesHeld=0. Full-corpus 3448+ ingestion and jawiki pagelinks/langlinks/page_props shards track in AWAI-4674/AWAI-4675 and plug into HYAKKA_SHARD_MANIFESTS.',
     basisCid: 'bafkreihpuqsvi5gnj76tlgdo5hlo5dntujdufg3mdtqhdcnikbphtyk6yi',
     defaultSqlPreset: "SELECT COUNT(*) AS n FROM entities",
+  },
+  {
+    domainId: 'app-store-sync',
+    rid: 'ri.ontology.yataverse.domain.app-store-sync',
+    displayName: 'App Store & Cloud Sites Sync (itonami.cloud × store.itonami.app)',
+    displayNameJa: 'アプリストア・公開サイト同期',
+    description: 'Single source of truth reconciling itonami.cloud (/sites/, marketplace.json, open-business.json read-only, public-bot-app-profiles) with store.itonami.app (site-manifest.json, pointer expiry) and network-awai/awai-os (pointer-envelope.json, pinned catalog-envelope.json, Catalog.java allowlist) via Ontology SQL tables cloud_site_apps, store_catalog_apps, app_correspondence, and view v_app_sync_drift (AWAI-3758 / AWAI-4412).',
+    sourceRepo: 'network-awai/app-itonami-yataverse',
+    sourceRef: 'ontology/app-store-sync/latest-snapshot.json',
+    observedAt: SEEDED_APP_STORE_SYNC_OBSERVED_AT,
+    entityCount: SEEDED_APP_STORE_SYNC_ENTITY_COUNT,
+    shardCount: null,
+    bytesStored: null,
+    license: 'Apache-2.0 (owned public catalog metadata; fullTextBytesHeld=0)',
+    commercialOk: true,
+    objectTypes: [
+      ot('app-store-sync', 'CloudSiteApp', 'site_key', 'repo', 'A site, marketplace entry, open-business blueprint (read-only), or public bot profile published on itonami.cloud.'),
+      ot('app-store-sync', 'StoreCatalogApp', 'package_id', 'display_name', 'An Android package from the awai-os signed store catalog, live store.itonami.app manifest, or Catalog.java allowlist.'),
+      ot('app-store-sync', 'AppCorrespondence', 'mapping_id', 'relation_type', 'A deterministic correspondence row linking store packages and itonami.cloud entries (exact-match, classification-only, handover-pair, store-only, cloud-only, allowlist-only).'),
+      ot('app-store-sync', 'AppSyncDrift', 'drift_id', 'sync_status', 'Drift and expiry summary comparing live store.itonami.app against awai-os pointer-envelope.json and correspondence counts.'),
+    ],
+    linkTypes: [
+      lt('correspondence-links-store-app', 'app-store-sync', 'AppCorrespondence', 'app-store-sync', 'StoreCatalogApp', 'links-store-app', 'observed'),
+      lt('correspondence-links-cloud-site', 'app-store-sync', 'AppCorrespondence', 'app-store-sync', 'CloudSiteApp', 'links-cloud-site', 'observed'),
+      lt('store-app-handover-target', 'app-store-sync', 'StoreCatalogApp', 'app-store-sync', 'StoreCatalogApp', 'hands-over-to', 'observed'),
+      lt('drift-summarizes-correspondence', 'app-store-sync', 'AppSyncDrift', 'app-store-sync', 'AppCorrespondence', 'summarizes', 'observed'),
+    ],
+    storagePlane: 'seeded-snapshot',
+    queryability: 'live-snapshot',
+    queryabilityReason: 'Verified snapshot synced from live itonami.cloud, store.itonami.app, and network-awai/awai-os (AWAI-3758 / AWAI-4412) served via /api/v1/app-store-sync and /ontology/v1/domains/app-store-sync/{objects,sql} with B2 latest pointer support, r2Used=false, and fail-closed unmeasured semantics.',
+    basisCid: SEEDED_APP_STORE_SYNC_BASIS_CID,
+    defaultSqlPreset: 'SELECT live_site_rev, repo_catalog_rev, live_site_expired, repo_pointer_expired, days_until_expiry, exact_match_count, classification_only_count, handover_pair_count FROM v_app_sync_drift',
   },
 ] as const);
 
