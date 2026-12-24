@@ -76,7 +76,10 @@ test('every apex domain module is persisted or pending with a reason', () => {
   assert.deepEqual(check(), []);
   const reg = JSON.parse(fs.readFileSync(REGISTRY, 'utf8')) as Registry;
   const names = Object.keys(reg.modules);
-  assert.equal(names.length, 21, 'all 21 apex domain modules are persisted');
+  assert.equal(names.length, 22, '22 apex domain modules are persisted');
+  // JUN-1870: keiji-tetsuzuki v3; JUN-1872: kokusai-cyber-sousa Wave 1
+  assert.equal(reg.modules['keiji-tetsuzuki'].counts.instances, 256);
+  assert.equal(reg.modules['kokusai-cyber-sousa'].counts.instances, 109);
   assert.deepEqual(reg.pending, {});
   assert.match(check([...names, 'brand-new-domain']).join('\n'), /brand-new-domain is neither in Yataverse Ontology SQL nor listed as pending/);
   assert.match(check(names.filter((n) => n !== 'torihiki')).join('\n'), /torihiki is in the registry but apex has no/);

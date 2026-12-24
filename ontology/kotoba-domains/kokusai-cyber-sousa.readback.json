@@ -1,0 +1,225 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-24T22:01:39.881Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.kokusai-cyber-sousa",
+  "basisCid": "bafyreidlyiyoxs6jjx26a2uwtps7cuxzsunilpigjwxkh6socyhz5iisge",
+  "receiptCid": "bafyreibxd56fqo7emk32adbcf5cffecmuwlieetlvwmfzqttmignv2waxu",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "1529477a8d82a30113d2f4e158bc35ada44338f1",
+    "path": "ontology/domains/kokusai-cyber-sousa.kotoba",
+    "sha256": "fae1215a1cb560b3622c3e36583fe5f6c98d5653ebc17cca5bd7546c5c6a5aca"
+  },
+  "classes": [
+    {
+      "objectType": "Shutten",
+      "columns": 9,
+      "moduleCount": 25,
+      "sqlCount": 25,
+      "moduleSha256": "7502204a0278af313ad688ad94b157b015d43897c819cd85ede34df7ed302947",
+      "sqlSha256": "7502204a0278af313ad688ad94b157b015d43897c819cd85ede34df7ed302947",
+      "match": true
+    },
+    {
+      "objectType": "KuniCoverage",
+      "columns": 13,
+      "moduleCount": 30,
+      "sqlCount": 30,
+      "moduleSha256": "a3dc88f2e111c8f21259137e13b0459a43f5a1e61aa4e9cb94bbdeea12c8c28c",
+      "sqlSha256": "a3dc88f2e111c8f21259137e13b0459a43f5a1e61aa4e9cb94bbdeea12c8c28c",
+      "match": true
+    },
+    {
+      "objectType": "SousaKikan",
+      "columns": 11,
+      "moduleCount": 26,
+      "sqlCount": 26,
+      "moduleSha256": "62c15bb440611ac1d2488bc10fca20af5aee077efeed0c623745c01541865b81",
+      "sqlSha256": "62c15bb440611ac1d2488bc10fca20af5aee077efeed0c623745c01541865b81",
+      "match": true
+    },
+    {
+      "objectType": "ShinkokuMadoguchi",
+      "columns": 11,
+      "moduleCount": 9,
+      "sqlCount": 9,
+      "moduleSha256": "f6c3e7113ec96894db7319374ae97e1d7a80f120a7e8fdfccc9b34c9f682549e",
+      "sqlSha256": "f6c3e7113ec96894db7319374ae97e1d7a80f120a7e8fdfccc9b34c9f682549e",
+      "match": true
+    },
+    {
+      "objectType": "KyojoChuoTokyoku",
+      "columns": 8,
+      "moduleCount": 4,
+      "sqlCount": 4,
+      "moduleSha256": "121b6abf73d470b0e0f03020ddb467576bd11b84cdb97c87052e9ce85dc396f2",
+      "sqlSha256": "121b6abf73d470b0e0f03020ddb467576bd11b84cdb97c87052e9ce85dc396f2",
+      "match": true
+    },
+    {
+      "objectType": "KokusaiNettowaku",
+      "columns": 7,
+      "moduleCount": 4,
+      "sqlCount": 4,
+      "moduleSha256": "aeadbd8907d9d13b4214cdd4d5c31c3f83960994c3278e260d131146e6457f88",
+      "sqlSha256": "aeadbd8907d9d13b4214cdd4d5c31c3f83960994c3278e260d131146e6457f88",
+      "match": true
+    },
+    {
+      "objectType": "Mikakunin",
+      "columns": 6,
+      "moduleCount": 11,
+      "sqlCount": 11,
+      "moduleSha256": "214bde4ec833f6231d209a7accc56175d1187cc9538bf65462068c1e5a052f9d",
+      "sqlSha256": "214bde4ec833f6231d209a7accc56175d1187cc9538bf65462068c1e5a052f9d",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "d5b271aa0fa38bf55b8c2f4fdef302d818f0a18525912a7c62cf1ce399022aef",
+      "sqlSha256": "d5b271aa0fa38bf55b8c2f4fdef302d818f0a18525912a7c62cf1ce399022aef",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 7,
+      "sqlCount": 7,
+      "moduleSha256": "476a7556bbc9ede7ccaa95a5df8adccc1a8bfa2b50349e206343adbec273e283",
+      "sqlSha256": "476a7556bbc9ede7ccaa95a5df8adccc1a8bfa2b50349e206343adbec273e283",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 65,
+      "sqlCount": 65,
+      "moduleSha256": "0e6e62cb7e433d16c6bfa934b169796b058e30a36074e38682e8e6dc102d3c6d",
+      "sqlSha256": "0e6e62cb7e433d16c6bfa934b169796b058e30a36074e38682e8e6dc102d3c6d",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 3,
+      "sqlCount": 3,
+      "moduleSha256": "6d8d65fa78555bf8efc3cd7fa34e0544196e756d29ecb6c6f0dc44bffed7985b",
+      "sqlSha256": "6d8d65fa78555bf8efc3cd7fa34e0544196e756d29ecb6c6f0dc44bffed7985b",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 7,
+      "expectedRows": 7,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "KokusaiNettowaku",
+          "instances": 4
+        },
+        {
+          "apiName": "KuniCoverage",
+          "instances": 30
+        },
+        {
+          "apiName": "KyojoChuoTokyoku",
+          "instances": 4
+        },
+        {
+          "apiName": "Mikakunin",
+          "instances": 11
+        },
+        {
+          "apiName": "ShinkokuMadoguchi",
+          "instances": 9
+        },
+        {
+          "apiName": "Shutten",
+          "instances": 25
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 3,
+      "expectedRows": 3,
+      "match": true,
+      "sample": [
+        {
+          "relationId": ":ks/kikan-joui",
+          "fromClass": ":ks/SousaKikan",
+          "toClass": ":ks/SousaKikan",
+          "foreignKeyColumn": "jouiKikanId"
+        },
+        {
+          "relationId": ":ks/madoguchi-kikan",
+          "fromClass": ":ks/ShinkokuMadoguchi",
+          "toClass": ":ks/SousaKikan",
+          "foreignKeyColumn": "kikanId"
+        },
+        {
+          "relationId": ":ks/tokyoku-kikan",
+          "fromClass": ":ks/KyojoChuoTokyoku",
+          "toClass": ":ks/SousaKikan",
+          "foreignKeyColumn": "kikanId"
+        }
+      ]
+    },
+    {
+      "name": "join:madoguchi-kikan",
+      "sql": "SELECT COUNT(*) AS n FROM ShinkokuMadoguchi f JOIN SousaKikan t ON t.kikanId = f.kikanId",
+      "rowCount": 1,
+      "n": 9,
+      "expectedN": 9,
+      "match": true,
+      "sample": [
+        {
+          "n": 9
+        }
+      ]
+    },
+    {
+      "name": "join:tokyoku-kikan",
+      "sql": "SELECT COUNT(*) AS n FROM KyojoChuoTokyoku f JOIN SousaKikan t ON t.kikanId = f.kikanId",
+      "rowCount": 1,
+      "n": 4,
+      "expectedN": 4,
+      "match": true,
+      "sample": [
+        {
+          "n": 4
+        }
+      ]
+    },
+    {
+      "name": "join:kikan-joui",
+      "sql": "SELECT COUNT(*) AS n FROM SousaKikan f JOIN SousaKikan t ON t.kikanId = f.jouiKikanId",
+      "rowCount": 1,
+      "n": 2,
+      "expectedN": 2,
+      "match": true,
+      "sample": [
+        {
+          "n": 2
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true
+  }
+}

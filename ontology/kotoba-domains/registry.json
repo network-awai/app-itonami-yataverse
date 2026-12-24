@@ -203,21 +203,39 @@
     },
     "keiji-tetsuzuki": {
       "repo": "network-awai/network-awai-apex",
-      "commit": "5d89fc1f398a9bb22b15da7d8c94b0499afb1497",
+      "commit": "1529477a8d82a30113d2f4e158bc35ada44338f1",
       "path": "ontology/domains/keiji-tetsuzuki.kotoba",
-      "sha256": "e33769708ba0580e818dd42c9f9eecb072a1455e5c0b63dbebe75a969896a602",
-      "basisCid": "bafyreice4iffnxkgt7ybpgovtld6n3gnzr2zmhz2x7jdjafisfamgjzl6m",
-      "receiptCid": "bafyreiagnymm3r5s7jbdyfwavekcr76hipwefrrumcwppror3wfytdmspy",
+      "sha256": "4a2db9026abf562d871f862d72a7cfa32d2ce2d214437f3d75760e8c3f950e3f",
+      "basisCid": "bafyreidb35huaxltuwgfceypefrs6jwsnabbda56c6qdvdqsnvze3ytcpq",
+      "receiptCid": "bafyreievhib3pyf2io4lvyh2vuooe4fv2uq4e6u5yp4tkjobvcotqoluxe",
       "counts": {
-        "instances": 183,
-        "KotobaKurasu": 14,
-        "KotobaZokusei": 125,
-        "KotobaKankei": 9,
-        "tables": 14,
+        "instances": 256,
+        "KotobaKurasu": 15,
+        "KotobaZokusei": 135,
+        "KotobaKankei": 10,
+        "tables": 15,
         "emptyTables": 0
       },
       "readback": "ontology/kotoba-domains/keiji-tetsuzuki.readback.json",
-      "readbackSha256": "570facedbe0a4a5bff91c51d6c1924915a91c045e83ffadf7e3bbd85f0495b18"
+      "readbackSha256": "84c6079abbcfde9bac5d67bcc1c678ef3dcde35906337d1c91b7d9e7c39bee73"
+    },
+    "kokusai-cyber-sousa": {
+      "repo": "network-awai/network-awai-apex",
+      "commit": "1529477a8d82a30113d2f4e158bc35ada44338f1",
+      "path": "ontology/domains/kokusai-cyber-sousa.kotoba",
+      "sha256": "fae1215a1cb560b3622c3e36583fe5f6c98d5653ebc17cca5bd7546c5c6a5aca",
+      "basisCid": "bafyreidlyiyoxs6jjx26a2uwtps7cuxzsunilpigjwxkh6socyhz5iisge",
+      "receiptCid": "bafyreibxd56fqo7emk32adbcf5cffecmuwlieetlvwmfzqttmignv2waxu",
+      "counts": {
+        "instances": 109,
+        "KotobaKurasu": 7,
+        "KotobaZokusei": 65,
+        "KotobaKankei": 3,
+        "tables": 7,
+        "emptyTables": 0
+      },
+      "readback": "ontology/kotoba-domains/kokusai-cyber-sousa.readback.json",
+      "readbackSha256": "a6f19b178711f41d1af0b28504148716c84b1139b83baa63c99bdf6e567d870d"
     },
     "koshoku": {
       "repo": "network-awai/network-awai-apex",
