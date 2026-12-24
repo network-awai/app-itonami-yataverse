@@ -131,9 +131,11 @@
     // bytes). Turned on 2026-11-21 (owner approval, JUN-1426): the one writer is the operator's
     // existing admin key (`yataverse admin whoami`). A did:key is a public key; the private half stays
     // in the operator's ~/.config/yataverse/admin.key. Add a writer by adding its did:key here.
+    // z6MkmfaK… is the key-value store of murakumo-ads-mcp (KV_STORE_SIGNER_DID, AWAI-495): it writes
+    // small blocks it has already encrypted. Remove it here to stop it.
     "CACAO_AUD": "https://yataverse.com",
     "CACAO_DOMAIN": "yataverse.com",
-    "CACAO_WRITER_DIDS": "did:key:z6MkqmDHTL42uLLfZBL4Stmt1QtxcCs8Fx11kD1zC5BAghDk,did:key:z6Mkj9ZavdNeKgaAmF1YybuPjkoobt6mSzguutc6F7vVohCL",
+    "CACAO_WRITER_DIDS": "did:key:z6MkqmDHTL42uLLfZBL4Stmt1QtxcCs8Fx11kD1zC5BAghDk,did:key:z6Mkj9ZavdNeKgaAmF1YybuPjkoobt6mSzguutc6F7vVohCL,did:key:z6MkmfaK8FG1z22ELxpGHyGS11W6yMKwANwC7WsmtydkaUSR",
     // Name plane (worker/src/names.mts, JUN-1414): comma-separated host suffixes, each starting
     // with "." (for example ".itonami.app"). A host one label under a suffix is served as a site
     // from its _dnslink TXT record. Empty: off. On since the owner approved the route above
