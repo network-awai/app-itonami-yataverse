@@ -29,6 +29,10 @@ export function runAuthCmd(argv, { exec = execFileSync } = {}) {
  * a CACAO with `cacaoKey` (the admin key, a `{privateKey, did}` from cacao.mts) that names `resource`,
  * the one thing this request writes. The returned function then carries `requesterDid`, which the
  * service records in the receipt. Nothing is cached: a nonce lives two minutes and names one write.
+ *
+ * A Biscuit is cached only for the exact credential it was exchanged for, and `authorize.invalidate()`
+ * drops it. The client calls that when the service answers 401, so a Biscuit that outlived the revocation
+ * of its secret is used at most once more: the next request has to pass Authn again (AWAI-4170).
  * `allowInsecureForTests` exists for the unit tests' local fake Authn only; the CLI and
  * MCP never set it and it cannot be set from the environment.
  */
@@ -55,11 +59,13 @@ export function makeAuthorizer(cfg, { fetchImpl = fetch, now = Date.now, exec = 
     authorizeCacao.requesterDid = cacaoKey.did;
     return authorizeCacao;
   }
-  return async function authorize() {
+  const authorize = async function authorize() {
     if (cfg.authCmd) return runAuthCmd(cfg.authCmd, { exec });
 
     if (cfg.saToken && cfg.tenantId) {
-      if (cache && now() < cache.until) return cache.value;
+      const key = JSON.stringify([cfg.saToken, cfg.tenantId, cfg.storage ?? null, cfg.permissions ?? null, String(cfg.authnUrl)]);
+      if (cache && cache.key === key && now() < cache.until) return cache.value;
+      cache = null;
       const u = new URL(cfg.authnUrl);
       if (!(u.protocol === 'https:' || (allowInsecureForTests && u.protocol === 'http:')) || !authnHosts.has(u.hostname))
         throw new AuthError('authn-host-not-allowed', u.hostname);
@@ -76,11 +82,13 @@ export function makeAuthorizer(cfg, { fetchImpl = fetch, now = Date.now, exec = 
       const value = j.authorization || (j.token ? `Biscuit ${j.token}` : null);
       if (!oneLine(value)) throw new AuthError('authn-bad-response');
       const ttl = Number.isFinite(j.expiresIn) ? j.expiresIn * 1000 : DEFAULT_TTL_MS;
-      cache = { value, until: now() + Math.max(0, ttl - REFRESH_SKEW_MS) };
+      cache = { key, value, until: now() + Math.max(0, ttl - REFRESH_SKEW_MS) };
       return value;
     }
 
     if (cfg.staticAuth) return cfg.staticAuth;
     throw new AuthError('no-authorization-configured');
   };
+  authorize.invalidate = () => { cache = null; };
+  return authorize;
 }

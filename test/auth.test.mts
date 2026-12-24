@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { startServer, baseCfg } from './helpers.mts';
 import { makeAuthorizer, runAuthCmd, AuthError } from '../src/auth.mts';
+import { makeClient } from '../src/client.mts';
 import { loadConfig, authSource } from '../src/config.mts';
 import { keyFromSeed, newSeed } from '../src/cacao.mts';
 
@@ -21,6 +22,36 @@ test('a service-account secret is exchanged for a Biscuit and cached until near 
     t += 13 * 60_000; assert.equal(await authorize(), 'Biscuit tok1');     // 13 min: still inside 15 min - 60 s
     t += 90_000; assert.equal(await authorize(), 'Biscuit tok2');          // past the skew: re-minted
     assert.equal(s.log.filter((x) => x.method === 'POST').length, 2);
+  } finally { await s.close(); }
+});
+
+test('a cached Biscuit is not reused after its secret is revoked (ZB6-018)', async () => {
+  const s = await startServer('ok');
+  try {
+    const cfg = { ...baseCfg(s.origin), tenantId: 't_abc', saToken: 'kb_sa_good' };
+    const authorize = makeAuthorizer(cfg, T);
+    const client = makeClient(cfg, { authorize, allowInsecureForTests: true });
+    assert.equal(await authorize(), 'Biscuit tok1');                       // cached, valid for 14 more minutes
+    s.revoke();
+    await assert.rejects(client.putBytes(Buffer.from('after revoke')), (e) => e.code === 'put-unauthorized');
+    assert.equal(s.blobs.size, 0);
+    // The refused Biscuit is gone: every later request has to pass Authn, which refuses the secret.
+    await assert.rejects(authorize(), (e) => e.code === 'authn-refused');
+    await assert.rejects(client.putBytes(Buffer.from('again')), (e) => e.code === 'authn-refused');
+    assert.equal(s.log.filter((x) => x.method === 'PUT').length, 1);
+  } finally { await s.close(); }
+});
+
+test('a cached Biscuit belongs to one secret: a replaced or removed secret does not inherit it', async () => {
+  const s = await startServer('ok');
+  try {
+    const cfg = { ...baseCfg(s.origin), tenantId: 't_abc', saToken: 'kb_sa_good' };
+    const authorize = makeAuthorizer(cfg, T);
+    assert.equal(await authorize(), 'Biscuit tok1');
+    cfg.saToken = 'kb_sa_rotated_away';
+    await assert.rejects(authorize(), (e) => e.code === 'authn-refused');
+    cfg.saToken = null;
+    await assert.rejects(authorize(), (e) => e.code === 'no-authorization-configured');
   } finally { await s.close(); }
 });
 

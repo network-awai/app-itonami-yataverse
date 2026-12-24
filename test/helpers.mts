@@ -2,7 +2,7 @@ import http from 'node:http';
 
 /** A fake gateway + Authn on 127.0.0.1. mode picks behaviour; `log` records requests. */
 export function startServer(mode = 'ok') {
-  const blobs = new Map(); const log = []; let biscuits = 0;
+  const blobs = new Map(); const log = []; let biscuits = 0; let revoked = false;
   const server = http.createServer((req, res) => {
     const chunks = []; req.on('data', (c) => chunks.push(c));
     req.on('end', () => {
@@ -13,7 +13,7 @@ export function startServer(mode = 'ok') {
       const port = server.address().port;
       if (req.method === 'POST' && req.url === '/v1/biscuit/token') {
         const j = (() => { try { return JSON.parse(body.toString()); } catch { return {}; } })();
-        if (req.headers.authorization !== 'Bearer kb_sa_good' || j.tenantId !== 't_abc') { res.writeHead(401); return res.end('{}'); }
+        if (revoked || req.headers.authorization !== 'Bearer kb_sa_good' || j.tenantId !== 't_abc') { res.writeHead(401); return res.end('{}'); }
         biscuits += 1;
         res.writeHead(201, { 'content-type': 'application/json' });
         return res.end(JSON.stringify({ authorization: `Biscuit tok${biscuits}`, expiresIn: 900 }));
@@ -21,7 +21,7 @@ export function startServer(mode = 'ok') {
       if (req.method === 'PUT') {
         if (mode === 'put-redirect') { res.writeHead(308, { location: `http://127.0.0.1:${port}/elsewhere` }); return res.end(); }
         if (req.headers['content-type'] !== 'application/vnd.ipld.raw') { res.writeHead(415); return res.end(); }
-        if (!/^Biscuit tok\d+$|^Bearer good$/.test(req.headers.authorization ?? '')) { res.writeHead(401); return res.end(); }
+        if (revoked || !/^Biscuit tok\d+$|^Bearer good$/.test(req.headers.authorization ?? '')) { res.writeHead(401); return res.end(); }
         blobs.set(requestPath.split('/').pop(), body); res.writeHead(201); return res.end();
       }
       if (req.method === 'GET') {
@@ -38,7 +38,7 @@ export function startServer(mode = 'ok') {
     });
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({
-    server, log, blobs, port: server.address().port, origin: `http://127.0.0.1:${server.address().port}`,
+    server, log, blobs, revoke: () => { revoked = true; }, port: server.address().port, origin: `http://127.0.0.1:${server.address().port}`,
     close: () => new Promise((r) => server.close(r)),
   })));
 }
