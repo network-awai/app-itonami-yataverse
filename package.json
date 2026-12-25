@@ -168,6 +168,6 @@
     "react-dom": "19.3.0",
     "snappyjs": "0.7.0",
     "typescript": "7.0.2",
-    "wrangler": "4.103.0"
+    "wrangler": "4.177.0"
   }
 }
