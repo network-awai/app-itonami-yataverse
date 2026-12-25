@@ -7,7 +7,7 @@ const drive = JSON.parse(await readFile(resolve(app, 'drive-wnfs-pin.json'), 'ut
 for (const [name, expected] of Object.entries(drive.files)) {
   if (hash(await readFile(resolve(app, name))) !== expected) throw Error('Drive WNFS source pin drift: ' + name);
 }
-for(const n of ['index.html','style.css','app.js','i18n.js','sync.js','sync-contract.js','wnfs-sync.js','wnfs-worker.js','share-controls.js','account-share.js','wnfs-account.js'])await copyFile(resolve(app,'src',n),resolve(out,n));
+for(const n of ['index.html','style.css','app.js','i18n.js','sync.js','sync-contract.js','wnfs-sync.js','wnfs-worker.js','share-controls.js','account-share.js','wnfs-account.js','provider.html','provider.js','provider-range.js'])await copyFile(resolve(app,'src',n),resolve(out,n));
 // The sources are .mts (JUN-1554) but contain no type syntax; the WebView loads them from
 // dist under their published .mjs names, so copy them and point the one relative import there.
 for (const name of ['drive-packs', 'bounded-response']) {
@@ -26,13 +26,15 @@ const receiptKeys = Object.hasOwn(trust, origin) ? trust[origin] : null;
 const descriptor=runtimeFor(origin, true);await writeFile(resolve(out,'sync-config.js'),`export const syncOrigin=${JSON.stringify(origin)};export const wnfsEnabled=${wnfsEnabled};export const receiptKeys=${JSON.stringify(receiptKeys)};`);
 const {clientRuntimeProblems,clientRuntimeConnectSrc}=await import('../vendor/awai-os/otehon/shell/vendor/kotoba-client-runtime.js');
 if(clientRuntimeProblems(descriptor,['yataverse.store'],'http://tauri.localhost').length)throw Error('invalid sync descriptor');
+// The node of this computer (AWAI-3131). One address of the machine itself; nothing leaves it.
+const {NODE}=await import('../src/provider-range.js');
 const tauriFile=resolve(app,'src-tauri/tauri.conf.json'),config=JSON.parse(await readFile(tauriFile));
-config.app.security.csp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; "+"worker-src 'self'; "+clientRuntimeConnectSrc(descriptor,['yataverse.store'],[],'http://tauri.localhost').replace("'none'",'')+" ipc: http://ipc.localhost; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'";
+config.app.security.csp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; "+"worker-src 'self'; "+clientRuntimeConnectSrc(descriptor,['yataverse.store'],[],'http://tauri.localhost').replace("'none'",'')+" ipc: http://ipc.localhost "+NODE+"; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'";
 await writeFile(tauriFile,JSON.stringify(config,null,2)+'\n');
 await writeFile(resolve(out,'descriptor.json'),JSON.stringify(descriptor,null,2));
 const {bundleOntology}=await import('./ontology-bundle.mts');
 await bundleOntology(app,out);
-const names=['organization.js','index.html','style.css','app.js','i18n.js','sync.js','sync-contract.js','drive-packs.mjs','bounded-response.mjs','sync-config.js','wnfs-sync.js','wnfs-worker.js','share-controls.js','account-share.js','wnfs-account.js','core.js','receipt.js','wnfs-core.js','host.js','noto-jp.woff2','runtime.js','descriptor.json'],files={};for(const n of names)files[n]=hash(await readFile(resolve(out,n)));
+const names=['organization.js','provider.html','provider.js','provider-range.js','index.html','style.css','app.js','i18n.js','sync.js','sync-contract.js','drive-packs.mjs','bounded-response.mjs','sync-config.js','wnfs-sync.js','wnfs-worker.js','share-controls.js','account-share.js','wnfs-account.js','core.js','receipt.js','wnfs-core.js','host.js','noto-jp.woff2','runtime.js','descriptor.json'],files={};for(const n of names)files[n]=hash(await readFile(resolve(out,n)));
 // AWAI-4649: build the exact same web/src/spa React + @osdk/react SPA used by
 // yataverse.com into app/dist as spa.js/spa.css + spa.html. The legacy Drive
 // entry (index.html + app.js) stays byte-for-byte so app/test contracts and

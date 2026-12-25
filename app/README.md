@@ -39,6 +39,17 @@ The rebuilt `generated/core.js` is not byte-identical to Drive's committed artif
 On 2026-11-18 it was checked to interoperate both ways: each core opens packs sealed by the other. A live
 round trip through yataverse.com also succeeded: seal, PUT, GET, then open, with identical bytes.
 
+## What this computer gives (AWAI-3131)
+
+`provider.html` is the screen on which a person sets the disk, the traffic of a month, the hours and whether a model may
+answer. The app signs that range with a key made in the WebView's own store, which can be used but not read out. The
+node on the same computer checks the signature and obeys it; the app has no other power over it.
+
+- Start the node (`ontology/scripts/supply-node.mts` in `network-awai/network-awai-apex`) with the `--owner` and `--listen 17431` that the screen shows.
+- The policy of the app lets it reach `http://127.0.0.1:17431` next to yataverse.com. That is this computer, so nothing leaves it.
+- Deleting the app's data deletes the key. Then the node has to be started with the new owner.
+- Checked with a real node in Chrome at 412 px and 1280 px in both languages. Not checked in the packaged macOS app. A phone has no node of its own, so there the screen says that none answers.
+
 ## Verification status
 
 | Target | Status (2026-11-18) |

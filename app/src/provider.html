@@ -1,0 +1,13 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title data-i18n="give.title">このコンピューターが出す範囲</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="awai-ui/awai-ui.css"></head><body><a class="skip" href="#give-now" data-i18n="give.now">いま</a><main id="give">
+<header><h1 data-i18n="give.title">このコンピューターが出す範囲</h1><p data-i18n="give.first">あなたが使っている間、新しい仕事は待ちます。預かった物の読み出しと証明は続けます。</p></header>
+<p><a href="index.html" data-i18n="give.back">ファイルへ戻る</a></p>
+<section><h2 data-i18n="give.now">いま</h2><dl id="give-now" aria-live="polite"></dl></section>
+<section id="give-connect" hidden><h2 data-i18n="give.connect">node とつなぐ</h2><p data-i18n="give.connect-body">node を動かすコンピューターでこの app を開き、次の持ち主とポートを指定して node を起動してください。</p><code id="give-owner"></code><p><button id="give-copy" type="button" class="tonal" data-i18n="give.copy">コピー</button></p></section>
+<form id="give-form" hidden><h2 data-i18n="give.range">出してよい範囲</h2>
+<label for="give-disk" data-i18n="give.disk">disk の上限（GB）</label><input id="give-disk" type="number" min="0" max="1000000" step="any" required inputmode="decimal">
+<label for="give-band" data-i18n="give.band">1 か月の通信の上限（GB）</label><input id="give-band" type="number" min="0" max="1000000" step="any" required inputmode="decimal">
+<label class="check"><input id="give-always" type="checkbox" checked><span data-i18n="give.always">いつでもよい</span></label>
+<div id="give-hours" hidden><div><label for="give-from" data-i18n="give.from">開始</label><input id="give-from" type="time" value="22:00" required></div><div><label for="give-to" data-i18n="give.to">終了</label><input id="give-to" type="time" value="07:00" required></div></div>
+<label class="check"><input id="give-infer" type="checkbox"><span data-i18n="give.infer">推論も引き受ける</span></label>
+<button type="submit" data-i18n="give.save">この範囲にする</button></form>
+<p id="give-said" role="status"></p></main><script type="module" src="provider.js"></script></body></html>
