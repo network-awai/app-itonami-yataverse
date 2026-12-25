@@ -1,0 +1,19 @@
+{
+  // store.itonami.app without a DNS change (AWAI-4412); see index.mts and README.md.
+  "name": "store-site",
+  "account_id": "4da88288dc30d9ee257f319d3c33ecf0",
+  "main": "index.mts",
+  "compatibility_date": "2026-11-01",
+  // yataverse.com is a Worker on the same account; ask it over its public address.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // The same site under a second address, to look at a new root before and beside the route.
+  "workers_dev": true,
+  "preview_urls": false,
+  "routes": [{ "pattern": "store.itonami.app/*", "zone_name": "itonami.app" }],
+  "vars": {
+    // The Store release r117, pointer sequence 8. Before: bafybeig2il3xsh5otravyl7pwsy6qy2cxo73gteij6hercxsepxsv4glpy (r109).
+    "SITE_ROOT": "bafybeifeqb65behwrfgbbkt5gky7pcp2ehnq4vevdp4drfs6wfatdpiuae",
+    "NAME_PLANE_MAX_FILE_BLOCKS": "40"
+  },
+  "observability": { "enabled": true }
+}
