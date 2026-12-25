@@ -37,10 +37,19 @@ test('redactForLog keeps short error codes readable and caps the length', () => 
 });
 
 test('errorLogFields keeps a plain error name and never a crafted one', () => {
-  assert.deepEqual(errorLogFields(new TypeError(`fetch ${CID}`)), ['TypeError', 'fetch <cid>']);
+  assert.deepEqual(errorLogFields(new TypeError(`fetch ${CID}`)), ['TypeError', `<message withheld: ${6 + CID.length} characters>`]);
   const e = new Error('boom'); e.name = `did:key:${'z'.repeat(50)}`;
   assert.equal(errorLogFields(e)[0], 'Error');
   assert.deepEqual(errorLogFields(undefined), ['Error', '']);
+});
+
+test('a message that is not known is withheld, whatever it quotes', () => {
+  const log = (m) => errorLogFields(new Error(m))[1];
+  assert.equal(log('policy-write-failed-503'), 'policy-write-failed-503');
+  assert.equal(log('Network connection lost.'), 'Network connection lost');
+  assert.equal(log(`Unexpected token 'd', "dear diary" is not valid JSON`), 'Unexpected token');
+  assert.equal(log('dear diary'), '<message withheld: 10 characters>');
+  assert.match(log(`a-${'f'.repeat(32)}`), /withheld/);
 });
 
 test('an exception escaping the handler is answered 500 and logged only in redacted form', async () => {

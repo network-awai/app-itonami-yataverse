@@ -25,8 +25,24 @@ export function redactForLog(text, max = 300) {
   return s.slice(0, max);
 }
 
-/** The one line logged for an error: its name and a redacted message. */
+// The messages that say something about the Worker and nothing about a request: the codes this code
+// throws (`policy-write-failed-503`) and the fixed beginnings of runtime messages. Any other message
+// can quote what a person sent (`Unexpected token 'd', "dear diary" is not valid JSON`), and no list
+// of patterns finds that, so only its length is logged (AWAI-2964).
+const CODE = /^[a-z][a-z0-9]{0,30}(?:-[a-z0-9]{1,30}){1,8}$/;
+const RUNTIME = ['Network connection lost', 'fetch failed', 'internal error', 'Too many subrequests',
+  'Unexpected token', 'Unexpected end of JSON input', 'Expected property name', 'Invalid URL',
+  'Cannot read properties of undefined', 'Cannot read properties of null', 'Cannot destructure property'];
+
+/** What may be logged of an error message. */
+export function messageForLog(message) {
+  const s = String(message ?? '');
+  if (s === '' || (CODE.test(s) && redactForLog(s) === s)) return s;
+  return RUNTIME.find((known) => s.startsWith(known)) ?? `<message withheld: ${s.length} characters>`;
+}
+
+/** The one line logged for an error: its name and what may be said of its message. */
 export function errorLogFields(e) {
   const name = /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(String(e?.name ?? '')) ? String(e.name) : 'Error';
-  return [name, redactForLog(e?.message)];
+  return [name, messageForLog(e?.message)];
 }
