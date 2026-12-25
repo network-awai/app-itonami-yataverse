@@ -6842,7 +6842,11 @@ test('official SDK edits, subscribes to and rebases Worker Ontology views', { ti
       assert.equal((await readers(item).fetchOne('b')).label, 'Recreated');
       assert.equal((await readers(item).fetchOne('b')).version, undefined);
       await use({ ...replacement, FOUNDRY_MAIN_WRITE_KEY: randomBytes(32).toString('base64url') });
-      await assert.rejects(readers(item).fetchOne('a'), { statusCode: 503, errorName: 'OntologyWritebackUnavailable' });
+      // One plain request: the official SDK repeats a 503 with growing random pauses (6 to 8 s here).
+      const unavailable = await fetcher(`https://yataverse.com/api/v2/ontologies/${identifier}/objects/Device/a`,
+        { headers: { authorization: `Bearer ${read}` } });
+      assert.equal(unavailable.status, 503);
+      assert.equal((await unavailable.json()).errorName, 'OntologyWritebackUnavailable');
       await use({ ...replacement, FOUNDRY_MAIN_WRITER_CLIENT_ID: '' });
       assert.equal((await readers(item).fetchOne('b')).label, 'Recreated');
     });
