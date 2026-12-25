@@ -6,3 +6,10 @@ dialog:modal{overscroll-behavior:contain}dialog::backdrop{overflow:hidden;oversc
 #private-fields select,#private-fields input{max-width:100%;min-height:44px;font:inherit}
 #private-fields select{width:100%;padding:8px}
 #private-create{display:block;margin-top:16px}
+#give h2{font-size:18px;font-weight:500;margin:32px 0 12px}
+#give dl{margin:0}#give dl div{display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid #ddd;padding:12px 0}
+#give dt{color:#484543}#give dd{margin:0;text-align:right;overflow-wrap:anywhere}
+#give label{display:block;margin-block:16px 6px}#give input:not([type=checkbox]){width:100%;max-width:320px;min-height:44px;padding:8px;font:inherit}
+#give .check{display:flex;align-items:center;gap:12px;min-height:44px}#give .check input{width:20px;height:20px;margin:0}
+#give-hours{display:flex;flex-wrap:wrap;gap:0 16px}#give-hours[hidden]{display:none}#give form button{margin-top:16px}
+#give code{display:block;padding:12px;background:#edf1f8;font-size:14px;overflow-wrap:anywhere}
