@@ -11,8 +11,8 @@
   "preview_urls": false,
   "routes": [{ "pattern": "store.itonami.app/*", "zone_name": "itonami.app" }],
   "vars": {
-    // The Store release r117, pointer sequence 8. Before: bafybeig2il3xsh5otravyl7pwsy6qy2cxo73gteij6hercxsepxsv4glpy (r109).
-    "SITE_ROOT": "bafybeifeqb65behwrfgbbkt5gky7pcp2ehnq4vevdp4drfs6wfatdpiuae",
+    // The Store release r118, pointer sequence 9. Before: bafybeifeqb65behwrfgbbkt5gky7pcp2ehnq4vevdp4drfs6wfatdpiuae (r117, pointer sequence 8).
+    "SITE_ROOT": "bafybeia5x5bu4jqgsrm2h3zqxleyfran7rtnmgouybu2xds6tsitpcv3au",
     "NAME_PLANE_MAX_FILE_BLOCKS": "40"
   },
   "observability": { "enabled": true }
