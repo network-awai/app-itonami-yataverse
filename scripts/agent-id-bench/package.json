@@ -5,6 +5,6 @@
   "description": "item 876: local workerd measurement of the agent identity ledger (not part of the package; install separately)",
   "devDependencies": {
     "apache-arrow": "21.1.0",
-    "miniflare": "5.20261217.1"
+    "miniflare": "4.20260730.0"
   }
 }
