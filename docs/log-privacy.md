@@ -32,7 +32,7 @@ invocation log の header の値を伏せる、という記述は公式文書に
 | IP | `CF-Connecting-IP` header → 同上 | 同上 |
 | 平文の DID | header（CACAO、service auth の JWT の `iss`）→ 同上。URL には載らない | 同上 |
 | DID・wallet の digest | `logWrite`（`worker/src/index.mts`）が `requester` の先頭 12 hex を出していた。`requester` は SHA-256(DID)、SHA-256(`did:pkh:eip155:8453:<address>`) なので、DID や address を知っている人は計算し直して照合できる | 出さない。`requester` は B2 の受領証にだけ残る |
-| URL・CID・DID・address を含む例外 | `storeFailure` が例外の message を 300 文字まで出していた。`handle()` から漏れた例外は Workers Logs が message ごと記録する | message は `worker/src/log-redact.mts` で伏せてから出す。`handleLogged` が漏れた例外を受けて 500 `internal-error` にし、伏せた形だけを出す |
+| URL・CID・DID・address を含む例外 | `storeFailure` が例外の message を 300 文字まで出していた。`handle()` から漏れた例外は Workers Logs が message ごと記録する | message は `worker/src/log-redact.mts` で伏せてから出す。2026-12-25 からは、決まった code と runtime の決まり文句だけを出し、ほかの message は文字数だけを出す（AWAI-2964。JSON の構文 error は本文を引用し、型の一覧では消せなかった）。`handleLogged` が漏れた例外を受けて 500 `internal-error` にし、伏せた形だけを出す |
 | query string | invocation log の URL。今の route は query から識別子を読まない（`format`、`dag-scope`、`entity-bytes` と Foundry API の引数だけ） | `redact_query_string: true`。将来の client や誤ったリンクに備える（Legal msg_ffbb112d89b4） |
 | path の CID・sha256 | invocation log の URL | `invocation_logs: false` で入らない |
 
@@ -47,3 +47,17 @@ invocation log を止めると、dashboard で request ごとの method、URL、
 - 2026-12-07 までに記録された invocation log は、Workers Logs の保持期間（公式文書で最大 7 日）が過ぎるまで残る。個別には消せない。
 - 設定は deploy で入る。`wrangler deploy --dry-run` で `redact_query_string` が受け付けられることを、deploy する人が先に確かめる（repo は wrangler を依存に持たない）。
 - `AWAI-297` の実データ集計ジョブのコードは、この repo に無い（2026-12-07）。実データを集計する既存のコードは `scripts/usage/s0.mts`（AWAI-3997）で、出力は種類ごとの件数と bytes だけ、例外は API の path と status と B2 の error code だけを出す。requester、DID、CID、IP は出さない。
+
+## 目印を使った検査（AWAI-2964）
+
+`test/operator-canary.test.mts` は、合成の平文、鍵、OAuth token の目印を使う。運営側が読めるもの（console と Worker の log、保存先の object 名と中身）から、目印を探す。
+
+| 場合 | 期待 |
+|---|---|
+| 封をした記録を、保存する 6 経路（block、CAR、Drive pack、E2EE pack、volume object、volume commit）で書く | 0 件 |
+| 目印を path、query、header、body に入れて全 route の組に送る。保存先が正常な場合と、受け取った内容を引用して失敗する場合 | 0 件 |
+| 負の対照: 封をしていない block を書く | 保存先で 1 件見つかる。log は 0 件 |
+
+検出器は、そのまま、hex、percent、UTF-16、base64（3 つのずれ）を見つける。
+
+**この検査が示さないこと**: Worker は、届いた bytes に封がしてあるかを判定しない。`/ipfs/` は公開の block の場所で、client が封をせずに送れば平文が残る。封をするのは client の仕事で、Worker の保証ではない。Cloudflare 側の記録（metrics、traces）は、この検査では読んでいない。設定は `test/log-privacy.test.mts` が確かめる。
