@@ -1,0 +1,2568 @@
+{
+  "ontology": {
+    "apiName": "world-twin-forecast",
+    "displayName": "World Twin Forecast & Negative Feedback",
+    "description": "Append-only world twin snapshot, frozen forecast, immutable outcome observation, and owner-gated negative-feedback proposal ontology (codex:AWAI-3961, Data != Authority, VALIDATE_ONLY)",
+    "rid": "ri.ontology.yataverse.ontology.world-twin-forecast",
+    "defaultBranchOntologyVersion": "6a905fb8-a1e8-83ea-8e43-bd465caa069e"
+  },
+  "objectTypes": {
+    "ForecastErrorFeedbackProposal": {
+      "objectType": {
+        "apiName": "ForecastErrorFeedbackProposal",
+        "displayName": "Forecast Error Feedback Proposal",
+        "pluralDisplayName": "Forecast Error Feedback Proposals",
+        "description": "Append-only negative-feedback proposal computed from Brier score and 5-band calibration bias. Always proposalOnly=true, grantsAuthority=false, executionEnabled=false, requiresOwner=true.",
+        "status": "ACTIVE",
+        "primaryKey": "proposalId",
+        "titleProperty": "proposalId",
+        "properties": {
+          "brierScore": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.ForecastErrorFeedbackProposal.property.brierScore",
+            "displayName": "BrierScore"
+          },
+          "calibrationBiasJson": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.ForecastErrorFeedbackProposal.property.calibrationBiasJson",
+            "displayName": "CalibrationBiasJson"
+          },
+          "executionEnabled": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.ForecastErrorFeedbackProposal.property.executionEnabled",
+            "displayName": "ExecutionEnabled"
+          },
+          "generatedAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.ForecastErrorFeedbackProposal.property.generatedAt",
+            "displayName": "GeneratedAt"
+          },
+          "grantsAuthority": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.ForecastErrorFeedbackProposal.property.grantsAuthority",
+            "displayName": "GrantsAuthority"
+          },
+          "inputsDigest": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.ForecastErrorFeedbackProposal.property.inputsDigest",
+            "displayName": "InputsDigest"
+          },
+          "meanError": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.ForecastErrorFeedbackProposal.property.meanError",
+            "displayName": "MeanError"
+          },
+          "missCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.ForecastErrorFeedbackProposal.property.missCount",
+            "displayName": "MissCount"
+          },
+          "openCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.ForecastErrorFeedbackProposal.property.openCount",
+            "displayName": "OpenCount"
+          },
+          "proposalId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.ForecastErrorFeedbackProposal.property.proposalId",
+            "displayName": "ProposalId"
+          },
+          "proposalOnly": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.ForecastErrorFeedbackProposal.property.proposalOnly",
+            "displayName": "ProposalOnly"
+          },
+          "recommendedAction": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.ForecastErrorFeedbackProposal.property.recommendedAction",
+            "displayName": "RecommendedAction"
+          },
+          "requiresOwner": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.ForecastErrorFeedbackProposal.property.requiresOwner",
+            "displayName": "RequiresOwner"
+          },
+          "schemaVersion": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.ForecastErrorFeedbackProposal.property.schemaVersion",
+            "displayName": "SchemaVersion"
+          },
+          "scope": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.ForecastErrorFeedbackProposal.property.scope",
+            "displayName": "Scope"
+          },
+          "scoredCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.ForecastErrorFeedbackProposal.property.scoredCount",
+            "displayName": "ScoredCount"
+          },
+          "snapshotDigest": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.ForecastErrorFeedbackProposal.property.snapshotDigest",
+            "displayName": "SnapshotDigest"
+          }
+        },
+        "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.ForecastErrorFeedbackProposal",
+        "icon": {
+          "type": "blueprint",
+          "name": "cube",
+          "color": "#2D72D2"
+        },
+        "aliases": [],
+        "datasources": [],
+        "visibility": "NORMAL"
+      },
+      "linkTypes": [],
+      "implementsInterfaces": [],
+      "implementsInterfaces2": {},
+      "sharedPropertyTypeMapping": {}
+    },
+    "TwinForecastRecord": {
+      "objectType": {
+        "apiName": "TwinForecastRecord",
+        "displayName": "Twin Forecast Record",
+        "pluralDisplayName": "Twin Forecast Records",
+        "description": "Append-only immutable frozen forecast bound to a snapshot, run, falsifiers array, premises and seed digest.",
+        "status": "ACTIVE",
+        "primaryKey": "forecastId",
+        "titleProperty": "forecastId",
+        "properties": {
+          "createdAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinForecastRecord.property.createdAt",
+            "displayName": "CreatedAt"
+          },
+          "falsifiersJson": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinForecastRecord.property.falsifiersJson",
+            "displayName": "FalsifiersJson"
+          },
+          "forecastId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinForecastRecord.property.forecastId",
+            "displayName": "ForecastId"
+          },
+          "frozen": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinForecastRecord.property.frozen",
+            "displayName": "Frozen"
+          },
+          "horizonDays": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinForecastRecord.property.horizonDays",
+            "displayName": "HorizonDays"
+          },
+          "lowerBound": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinForecastRecord.property.lowerBound",
+            "displayName": "LowerBound"
+          },
+          "modelKind": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinForecastRecord.property.modelKind",
+            "displayName": "ModelKind"
+          },
+          "predictedProbability": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinForecastRecord.property.predictedProbability",
+            "displayName": "PredictedProbability"
+          },
+          "predictedValue": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinForecastRecord.property.predictedValue",
+            "displayName": "PredictedValue"
+          },
+          "premisesJson": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinForecastRecord.property.premisesJson",
+            "displayName": "PremisesJson"
+          },
+          "question": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinForecastRecord.property.question",
+            "displayName": "Question"
+          },
+          "runId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinForecastRecord.property.runId",
+            "displayName": "RunId"
+          },
+          "schemaVersion": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinForecastRecord.property.schemaVersion",
+            "displayName": "SchemaVersion"
+          },
+          "seedDigest": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinForecastRecord.property.seedDigest",
+            "displayName": "SeedDigest"
+          },
+          "snapshotId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinForecastRecord.property.snapshotId",
+            "displayName": "SnapshotId"
+          },
+          "upperBound": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinForecastRecord.property.upperBound",
+            "displayName": "UpperBound"
+          }
+        },
+        "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinForecastRecord",
+        "icon": {
+          "type": "blueprint",
+          "name": "cube",
+          "color": "#2D72D2"
+        },
+        "aliases": [],
+        "datasources": [],
+        "visibility": "NORMAL"
+      },
+      "linkTypes": [
+        {
+          "forward": true,
+          "apiName": "outcomes",
+          "displayName": "Outcomes",
+          "status": "ACTIVE",
+          "objectTypeApiName": "TwinOutcomeObservation",
+          "cardinality": "MANY",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.world-twin-forecast.forecast-outcomes"
+        },
+        {
+          "forward": false,
+          "apiName": "snapshot",
+          "displayName": "Snapshot",
+          "status": "ACTIVE",
+          "objectTypeApiName": "WorldTwinSnapshot",
+          "cardinality": "ONE",
+          "foreignKeyPropertyApiName": "snapshotId",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.world-twin-forecast.snapshot-forecasts"
+        }
+      ],
+      "implementsInterfaces": [],
+      "implementsInterfaces2": {},
+      "sharedPropertyTypeMapping": {}
+    },
+    "TwinOutcomeObservation": {
+      "objectType": {
+        "apiName": "TwinOutcomeObservation",
+        "displayName": "Twin Outcome Observation",
+        "pluralDisplayName": "Twin Outcome Observations",
+        "description": "Append-only immutable outcome observation distinguishing person: human scoring from observer: automated verifiable feed observations. seedReplaced is always false.",
+        "status": "ACTIVE",
+        "primaryKey": "outcomeId",
+        "titleProperty": "outcomeId",
+        "properties": {
+          "forecastId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinOutcomeObservation.property.forecastId",
+            "displayName": "ForecastId"
+          },
+          "observedAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinOutcomeObservation.property.observedAt",
+            "displayName": "ObservedAt"
+          },
+          "outcomeId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinOutcomeObservation.property.outcomeId",
+            "displayName": "OutcomeId"
+          },
+          "realizedValue": {
+            "dataType": {
+              "type": "double"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinOutcomeObservation.property.realizedValue",
+            "displayName": "RealizedValue"
+          },
+          "result": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinOutcomeObservation.property.result",
+            "displayName": "Result"
+          },
+          "schemaVersion": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinOutcomeObservation.property.schemaVersion",
+            "displayName": "SchemaVersion"
+          },
+          "scoredBy": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinOutcomeObservation.property.scoredBy",
+            "displayName": "ScoredBy"
+          },
+          "seedReplaced": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinOutcomeObservation.property.seedReplaced",
+            "displayName": "SeedReplaced"
+          },
+          "sourceDigest": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinOutcomeObservation.property.sourceDigest",
+            "displayName": "SourceDigest"
+          },
+          "sourceRef": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinOutcomeObservation.property.sourceRef",
+            "displayName": "SourceRef"
+          }
+        },
+        "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.TwinOutcomeObservation",
+        "icon": {
+          "type": "blueprint",
+          "name": "cube",
+          "color": "#2D72D2"
+        },
+        "aliases": [],
+        "datasources": [],
+        "visibility": "NORMAL"
+      },
+      "linkTypes": [
+        {
+          "forward": false,
+          "apiName": "forecast",
+          "displayName": "Forecast",
+          "status": "ACTIVE",
+          "objectTypeApiName": "TwinForecastRecord",
+          "cardinality": "ONE",
+          "foreignKeyPropertyApiName": "forecastId",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.world-twin-forecast.forecast-outcomes"
+        }
+      ],
+      "implementsInterfaces": [],
+      "implementsInterfaces2": {},
+      "sharedPropertyTypeMapping": {}
+    },
+    "WorldTwinSnapshot": {
+      "objectType": {
+        "apiName": "WorldTwinSnapshot",
+        "displayName": "World Twin Snapshot",
+        "pluralDisplayName": "World Twin Snapshots",
+        "description": "Content-addressed world twin snapshot metadata (fullTextBytesHeld=0, piiExcluded=true, Backblaze B2 or local-fixture only).",
+        "status": "ACTIVE",
+        "primaryKey": "snapshotId",
+        "titleProperty": "snapshotId",
+        "properties": {
+          "domain": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.WorldTwinSnapshot.property.domain",
+            "displayName": "Domain"
+          },
+          "epistemicStatus": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.WorldTwinSnapshot.property.epistemicStatus",
+            "displayName": "EpistemicStatus"
+          },
+          "fullTextBytesHeld": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.WorldTwinSnapshot.property.fullTextBytesHeld",
+            "displayName": "FullTextBytesHeld"
+          },
+          "observedAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.WorldTwinSnapshot.property.observedAt",
+            "displayName": "ObservedAt"
+          },
+          "piiExcluded": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.WorldTwinSnapshot.property.piiExcluded",
+            "displayName": "PiiExcluded"
+          },
+          "provenanceCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.WorldTwinSnapshot.property.provenanceCid",
+            "displayName": "ProvenanceCid"
+          },
+          "rowCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.WorldTwinSnapshot.property.rowCount",
+            "displayName": "RowCount"
+          },
+          "schemaVersion": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.WorldTwinSnapshot.property.schemaVersion",
+            "displayName": "SchemaVersion"
+          },
+          "sha256Digest": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.WorldTwinSnapshot.property.sha256Digest",
+            "displayName": "Sha256Digest"
+          },
+          "snapshotId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.WorldTwinSnapshot.property.snapshotId",
+            "displayName": "SnapshotId"
+          },
+          "sourceId": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.WorldTwinSnapshot.property.sourceId",
+            "displayName": "SourceId"
+          },
+          "sourceUrl": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.WorldTwinSnapshot.property.sourceUrl",
+            "displayName": "SourceUrl"
+          },
+          "storageBackend": {
+            "dataType": {
+              "type": "string"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.WorldTwinSnapshot.property.storageBackend",
+            "displayName": "StorageBackend"
+          },
+          "validFrom": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.WorldTwinSnapshot.property.validFrom",
+            "displayName": "ValidFrom"
+          },
+          "validTo": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.WorldTwinSnapshot.property.validTo",
+            "displayName": "ValidTo"
+          }
+        },
+        "rid": "ri.ontology.yataverse.object-type.world-twin-forecast.WorldTwinSnapshot",
+        "icon": {
+          "type": "blueprint",
+          "name": "cube",
+          "color": "#2D72D2"
+        },
+        "aliases": [],
+        "datasources": [],
+        "visibility": "NORMAL"
+      },
+      "linkTypes": [
+        {
+          "forward": true,
+          "apiName": "forecasts",
+          "displayName": "Forecasts",
+          "status": "ACTIVE",
+          "objectTypeApiName": "TwinForecastRecord",
+          "cardinality": "MANY",
+          "linkTypeRid": "ri.ontology.yataverse.link-type.world-twin-forecast.snapshot-forecasts"
+        }
+      ],
+      "implementsInterfaces": [],
+      "implementsInterfaces2": {},
+      "sharedPropertyTypeMapping": {}
+    }
+  },
+  "actionTypes": {
+    "freeze-twin-forecast": {
+      "apiName": "freeze-twin-forecast",
+      "displayName": "Freeze Twin Forecast",
+      "description": "VALIDATE_ONLY append-only creation of a frozen forecast. Rejects duplicate forecastId, empty falsifiers, missing runId/snapshotId, and frozen=false overrides.",
+      "status": "ACTIVE",
+      "parameters": {
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "CreatedAt",
+          "typeClasses": []
+        },
+        "falsifiersJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "FalsifiersJson",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 4
+              }
+            }
+          }
+        },
+        "forecastId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ForecastId",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 1
+              }
+            }
+          }
+        },
+        "horizonDays": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": true,
+          "displayName": "HorizonDays",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "range",
+                "gte": {
+                  "type": "static",
+                  "value": 1
+                }
+              }
+            }
+          }
+        },
+        "lowerBound": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "LowerBound",
+          "typeClasses": []
+        },
+        "modelKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ModelKind",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "sd",
+                    "value": "sd"
+                  },
+                  {
+                    "displayName": "abm",
+                    "value": "abm"
+                  },
+                  {
+                    "displayName": "timeseries",
+                    "value": "timeseries"
+                  },
+                  {
+                    "displayName": "paper",
+                    "value": "paper"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "predictedProbability": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "PredictedProbability",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "range",
+                "gte": {
+                  "type": "static",
+                  "value": 0
+                },
+                "lte": {
+                  "type": "static",
+                  "value": 100
+                }
+              }
+            }
+          }
+        },
+        "predictedValue": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "PredictedValue",
+          "typeClasses": []
+        },
+        "premisesJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "PremisesJson",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 2
+              }
+            }
+          }
+        },
+        "question": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Question",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 1
+              }
+            }
+          }
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "RunId",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 1
+              }
+            }
+          }
+        },
+        "seedDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "SeedDigest",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 64,
+                "regex": "^(sha256:)?[0-9a-f]{64}$",
+                "configuredFailureMessage": "Invalid input"
+              }
+            }
+          }
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "SnapshotId",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 1
+              }
+            }
+          }
+        },
+        "upperBound": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "UpperBound",
+          "typeClasses": []
+        }
+      },
+      "rid": "ri.actions.yataverse.action-type.world-twin-forecast.freeze-twin-forecast",
+      "operations": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "TwinForecastRecord"
+        }
+      ]
+    },
+    "ingest-world-twin-snapshot": {
+      "apiName": "ingest-world-twin-snapshot",
+      "displayName": "Ingest World Twin Snapshot",
+      "description": "VALIDATE_ONLY snapshot registration enforcing fullTextBytesHeld=0, piiExcluded=true, valid sha256Digest, and public HTTPS non-SSRF URLs.",
+      "status": "ACTIVE",
+      "parameters": {
+        "domain": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Domain",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "geo",
+                    "value": "geo"
+                  },
+                  {
+                    "displayName": "registry",
+                    "value": "registry"
+                  },
+                  {
+                    "displayName": "maritime",
+                    "value": "maritime"
+                  },
+                  {
+                    "displayName": "aviation",
+                    "value": "aviation"
+                  },
+                  {
+                    "displayName": "weather",
+                    "value": "weather"
+                  },
+                  {
+                    "displayName": "market",
+                    "value": "market"
+                  },
+                  {
+                    "displayName": "knowledge",
+                    "value": "knowledge"
+                  },
+                  {
+                    "displayName": "world-dynamics",
+                    "value": "world-dynamics"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "epistemicStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "EpistemicStatus",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "observed",
+                    "value": "observed"
+                  },
+                  {
+                    "displayName": "hypothesis",
+                    "value": "hypothesis"
+                  },
+                  {
+                    "displayName": "confirmed",
+                    "value": "confirmed"
+                  },
+                  {
+                    "displayName": "unknown",
+                    "value": "unknown"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "fullTextBytesHeld": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": true,
+          "displayName": "FullTextBytesHeld",
+          "typeClasses": []
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "ObservedAt",
+          "typeClasses": []
+        },
+        "piiExcluded": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": true,
+          "displayName": "PiiExcluded",
+          "typeClasses": []
+        },
+        "provenanceCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ProvenanceCid",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 11,
+                "regex": "^(bafy|bafk|bafz|Qm)[a-zA-Z0-9]{7,}$",
+                "configuredFailureMessage": "Invalid input"
+              }
+            }
+          }
+        },
+        "rowCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": true,
+          "displayName": "RowCount",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "range",
+                "gte": {
+                  "type": "static",
+                  "value": 0
+                }
+              }
+            }
+          }
+        },
+        "sha256Digest": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Sha256Digest",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 64,
+                "regex": "^(sha256:)?[0-9a-f]{64}$",
+                "configuredFailureMessage": "Invalid input"
+              }
+            }
+          }
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "SnapshotId",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 1
+              }
+            }
+          }
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "SourceId",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 1
+              }
+            }
+          }
+        },
+        "sourceUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceUrl",
+          "typeClasses": []
+        },
+        "storageBackend": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "StorageBackend",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "backblaze-b2",
+                    "value": "backblaze-b2"
+                  },
+                  {
+                    "displayName": "local-fixture",
+                    "value": "local-fixture"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "validFrom": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "ValidFrom",
+          "typeClasses": []
+        },
+        "validTo": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ValidTo",
+          "typeClasses": []
+        }
+      },
+      "rid": "ri.actions.yataverse.action-type.world-twin-forecast.ingest-world-twin-snapshot",
+      "operations": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "WorldTwinSnapshot"
+        }
+      ]
+    },
+    "propose-negative-feedback": {
+      "apiName": "propose-negative-feedback",
+      "displayName": "Propose Negative Feedback",
+      "description": "VALIDATE_ONLY append-only negative feedback proposal. Fixes proposalOnly=true, grantsAuthority=false, executionEnabled=false, requiresOwner=true, and forbids zero-filling brierScore when scoredCount=0.",
+      "status": "ACTIVE",
+      "parameters": {
+        "brierScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "BrierScore",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "range",
+                "gte": {
+                  "type": "static",
+                  "value": 0
+                },
+                "lte": {
+                  "type": "static",
+                  "value": 1
+                }
+              }
+            }
+          }
+        },
+        "calibrationBiasJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "CalibrationBiasJson",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 2
+              }
+            }
+          }
+        },
+        "generatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "GeneratedAt",
+          "typeClasses": []
+        },
+        "inputsDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "InputsDigest",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 64,
+                "regex": "^(sha256:)?[0-9a-f]{64}$",
+                "configuredFailureMessage": "Invalid input"
+              }
+            }
+          }
+        },
+        "meanError": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "MeanError",
+          "typeClasses": []
+        },
+        "missCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": true,
+          "displayName": "MissCount",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "range",
+                "gte": {
+                  "type": "static",
+                  "value": 0
+                }
+              }
+            }
+          }
+        },
+        "openCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": true,
+          "displayName": "OpenCount",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "range",
+                "gte": {
+                  "type": "static",
+                  "value": 0
+                }
+              }
+            }
+          }
+        },
+        "proposalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ProposalId",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 1
+              }
+            }
+          }
+        },
+        "recommendedAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "RecommendedAction",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 1
+              }
+            }
+          }
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Scope",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 1
+              }
+            }
+          }
+        },
+        "scoredCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": true,
+          "displayName": "ScoredCount",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "range",
+                "gte": {
+                  "type": "static",
+                  "value": 0
+                }
+              }
+            }
+          }
+        },
+        "snapshotDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "SnapshotDigest",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 64,
+                "regex": "^(sha256:)?[0-9a-f]{64}$",
+                "configuredFailureMessage": "Invalid input"
+              }
+            }
+          }
+        }
+      },
+      "rid": "ri.actions.yataverse.action-type.world-twin-forecast.propose-negative-feedback",
+      "operations": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "ForecastErrorFeedbackProposal"
+        }
+      ]
+    },
+    "record-twin-outcome": {
+      "apiName": "record-twin-outcome",
+      "displayName": "Record Twin Outcome",
+      "description": "VALIDATE_ONLY append-only outcome observation. Rejects duplicate outcomeId, seedReplaced=true, invalid scorer prefixes, invalid results, and missing or unsafe sourceRef.",
+      "status": "ACTIVE",
+      "parameters": {
+        "forecastId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ForecastId",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 1
+              }
+            }
+          }
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "ObservedAt",
+          "typeClasses": []
+        },
+        "outcomeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "OutcomeId",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 1
+              }
+            }
+          }
+        },
+        "realizedValue": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RealizedValue",
+          "typeClasses": []
+        },
+        "result": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "Result",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "oneOf",
+                "options": [
+                  {
+                    "displayName": "hit",
+                    "value": "hit"
+                  },
+                  {
+                    "displayName": "miss",
+                    "value": "miss"
+                  },
+                  {
+                    "displayName": "cannot-tell",
+                    "value": "cannot-tell"
+                  }
+                ],
+                "otherValuesAllowed": false
+              }
+            }
+          }
+        },
+        "scoredBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "ScoredBy",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 8,
+                "regex": "^(person|observer):[^\\s]+$",
+                "configuredFailureMessage": "Invalid input"
+              }
+            }
+          }
+        },
+        "seedReplaced": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": true,
+          "displayName": "SeedReplaced",
+          "typeClasses": []
+        },
+        "sourceDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "SourceDigest",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 64,
+                "regex": "^(sha256:)?[0-9a-f]{64}$",
+                "configuredFailureMessage": "Invalid input"
+              }
+            }
+          }
+        },
+        "sourceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "displayName": "SourceRef",
+          "typeClasses": [],
+          "validation": {
+            "defaultValidation": {
+              "allowedValues": {
+                "type": "text",
+                "gte": 1
+              }
+            }
+          }
+        }
+      },
+      "rid": "ri.actions.yataverse.action-type.world-twin-forecast.record-twin-outcome",
+      "operations": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "TwinOutcomeObservation"
+        }
+      ]
+    }
+  },
+  "actionTypesFullMetadata": {
+    "freeze-twin-forecast": {
+      "actionType": {
+        "apiName": "freeze-twin-forecast",
+        "displayName": "Freeze Twin Forecast",
+        "description": "VALIDATE_ONLY append-only creation of a frozen forecast. Rejects duplicate forecastId, empty falsifiers, missing runId/snapshotId, and frozen=false overrides.",
+        "status": "ACTIVE",
+        "parameters": {
+          "createdAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "required": true,
+            "displayName": "CreatedAt",
+            "typeClasses": []
+          },
+          "falsifiersJson": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "FalsifiersJson",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 4
+                }
+              }
+            }
+          },
+          "forecastId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "ForecastId",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 1
+                }
+              }
+            }
+          },
+          "horizonDays": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": true,
+            "displayName": "HorizonDays",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "range",
+                  "gte": {
+                    "type": "static",
+                    "value": 1
+                  }
+                }
+              }
+            }
+          },
+          "lowerBound": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "LowerBound",
+            "typeClasses": []
+          },
+          "modelKind": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "ModelKind",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "sd",
+                      "value": "sd"
+                    },
+                    {
+                      "displayName": "abm",
+                      "value": "abm"
+                    },
+                    {
+                      "displayName": "timeseries",
+                      "value": "timeseries"
+                    },
+                    {
+                      "displayName": "paper",
+                      "value": "paper"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "predictedProbability": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "PredictedProbability",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "range",
+                  "gte": {
+                    "type": "static",
+                    "value": 0
+                  },
+                  "lte": {
+                    "type": "static",
+                    "value": 100
+                  }
+                }
+              }
+            }
+          },
+          "predictedValue": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "PredictedValue",
+            "typeClasses": []
+          },
+          "premisesJson": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "PremisesJson",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 2
+                }
+              }
+            }
+          },
+          "question": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "Question",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 1
+                }
+              }
+            }
+          },
+          "runId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "RunId",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 1
+                }
+              }
+            }
+          },
+          "seedDigest": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "SeedDigest",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 64,
+                  "regex": "^(sha256:)?[0-9a-f]{64}$",
+                  "configuredFailureMessage": "Invalid input"
+                }
+              }
+            }
+          },
+          "snapshotId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "SnapshotId",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 1
+                }
+              }
+            }
+          },
+          "upperBound": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "UpperBound",
+            "typeClasses": []
+          }
+        },
+        "rid": "ri.actions.yataverse.action-type.world-twin-forecast.freeze-twin-forecast",
+        "operations": [
+          {
+            "type": "createObject",
+            "objectTypeApiName": "TwinForecastRecord"
+          }
+        ]
+      },
+      "fullLogicRules": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "TwinForecastRecord",
+          "propertyArguments": {
+            "forecastId": {
+              "type": "parameterId",
+              "parameterId": "forecastId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "question": {
+              "type": "parameterId",
+              "parameterId": "question"
+            },
+            "modelKind": {
+              "type": "parameterId",
+              "parameterId": "modelKind"
+            },
+            "horizonDays": {
+              "type": "parameterId",
+              "parameterId": "horizonDays"
+            },
+            "predictedProbability": {
+              "type": "parameterId",
+              "parameterId": "predictedProbability"
+            },
+            "predictedValue": {
+              "type": "parameterId",
+              "parameterId": "predictedValue"
+            },
+            "lowerBound": {
+              "type": "parameterId",
+              "parameterId": "lowerBound"
+            },
+            "upperBound": {
+              "type": "parameterId",
+              "parameterId": "upperBound"
+            },
+            "falsifiersJson": {
+              "type": "parameterId",
+              "parameterId": "falsifiersJson"
+            },
+            "premisesJson": {
+              "type": "parameterId",
+              "parameterId": "premisesJson"
+            },
+            "seedDigest": {
+              "type": "parameterId",
+              "parameterId": "seedDigest"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            },
+            "frozen": {
+              "type": "staticValue",
+              "value": true
+            },
+            "schemaVersion": {
+              "type": "staticValue",
+              "value": "awai.world-twin.forecast.v1"
+            }
+          },
+          "structPropertyArguments": {}
+        }
+      ]
+    },
+    "ingest-world-twin-snapshot": {
+      "actionType": {
+        "apiName": "ingest-world-twin-snapshot",
+        "displayName": "Ingest World Twin Snapshot",
+        "description": "VALIDATE_ONLY snapshot registration enforcing fullTextBytesHeld=0, piiExcluded=true, valid sha256Digest, and public HTTPS non-SSRF URLs.",
+        "status": "ACTIVE",
+        "parameters": {
+          "domain": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "Domain",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "geo",
+                      "value": "geo"
+                    },
+                    {
+                      "displayName": "registry",
+                      "value": "registry"
+                    },
+                    {
+                      "displayName": "maritime",
+                      "value": "maritime"
+                    },
+                    {
+                      "displayName": "aviation",
+                      "value": "aviation"
+                    },
+                    {
+                      "displayName": "weather",
+                      "value": "weather"
+                    },
+                    {
+                      "displayName": "market",
+                      "value": "market"
+                    },
+                    {
+                      "displayName": "knowledge",
+                      "value": "knowledge"
+                    },
+                    {
+                      "displayName": "world-dynamics",
+                      "value": "world-dynamics"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "epistemicStatus": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "EpistemicStatus",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "observed",
+                      "value": "observed"
+                    },
+                    {
+                      "displayName": "hypothesis",
+                      "value": "hypothesis"
+                    },
+                    {
+                      "displayName": "confirmed",
+                      "value": "confirmed"
+                    },
+                    {
+                      "displayName": "unknown",
+                      "value": "unknown"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "fullTextBytesHeld": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": true,
+            "displayName": "FullTextBytesHeld",
+            "typeClasses": []
+          },
+          "observedAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "required": true,
+            "displayName": "ObservedAt",
+            "typeClasses": []
+          },
+          "piiExcluded": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": true,
+            "displayName": "PiiExcluded",
+            "typeClasses": []
+          },
+          "provenanceCid": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "ProvenanceCid",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 11,
+                  "regex": "^(bafy|bafk|bafz|Qm)[a-zA-Z0-9]{7,}$",
+                  "configuredFailureMessage": "Invalid input"
+                }
+              }
+            }
+          },
+          "rowCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": true,
+            "displayName": "RowCount",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "range",
+                  "gte": {
+                    "type": "static",
+                    "value": 0
+                  }
+                }
+              }
+            }
+          },
+          "sha256Digest": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "Sha256Digest",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 64,
+                  "regex": "^(sha256:)?[0-9a-f]{64}$",
+                  "configuredFailureMessage": "Invalid input"
+                }
+              }
+            }
+          },
+          "snapshotId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "SnapshotId",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 1
+                }
+              }
+            }
+          },
+          "sourceId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "SourceId",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 1
+                }
+              }
+            }
+          },
+          "sourceUrl": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": false,
+            "displayName": "SourceUrl",
+            "typeClasses": []
+          },
+          "storageBackend": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "StorageBackend",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "backblaze-b2",
+                      "value": "backblaze-b2"
+                    },
+                    {
+                      "displayName": "local-fixture",
+                      "value": "local-fixture"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "validFrom": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "required": true,
+            "displayName": "ValidFrom",
+            "typeClasses": []
+          },
+          "validTo": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "required": false,
+            "displayName": "ValidTo",
+            "typeClasses": []
+          }
+        },
+        "rid": "ri.actions.yataverse.action-type.world-twin-forecast.ingest-world-twin-snapshot",
+        "operations": [
+          {
+            "type": "createObject",
+            "objectTypeApiName": "WorldTwinSnapshot"
+          }
+        ]
+      },
+      "fullLogicRules": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "WorldTwinSnapshot",
+          "propertyArguments": {
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "domain": {
+              "type": "parameterId",
+              "parameterId": "domain"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            },
+            "sourceUrl": {
+              "type": "parameterId",
+              "parameterId": "sourceUrl"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            },
+            "validFrom": {
+              "type": "parameterId",
+              "parameterId": "validFrom"
+            },
+            "validTo": {
+              "type": "parameterId",
+              "parameterId": "validTo"
+            },
+            "epistemicStatus": {
+              "type": "parameterId",
+              "parameterId": "epistemicStatus"
+            },
+            "provenanceCid": {
+              "type": "parameterId",
+              "parameterId": "provenanceCid"
+            },
+            "sha256Digest": {
+              "type": "parameterId",
+              "parameterId": "sha256Digest"
+            },
+            "rowCount": {
+              "type": "parameterId",
+              "parameterId": "rowCount"
+            },
+            "fullTextBytesHeld": {
+              "type": "parameterId",
+              "parameterId": "fullTextBytesHeld"
+            },
+            "piiExcluded": {
+              "type": "parameterId",
+              "parameterId": "piiExcluded"
+            },
+            "storageBackend": {
+              "type": "parameterId",
+              "parameterId": "storageBackend"
+            },
+            "schemaVersion": {
+              "type": "staticValue",
+              "value": "awai.world-twin.snapshot.v1"
+            }
+          },
+          "structPropertyArguments": {}
+        }
+      ]
+    },
+    "propose-negative-feedback": {
+      "actionType": {
+        "apiName": "propose-negative-feedback",
+        "displayName": "Propose Negative Feedback",
+        "description": "VALIDATE_ONLY append-only negative feedback proposal. Fixes proposalOnly=true, grantsAuthority=false, executionEnabled=false, requiresOwner=true, and forbids zero-filling brierScore when scoredCount=0.",
+        "status": "ACTIVE",
+        "parameters": {
+          "brierScore": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "BrierScore",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "range",
+                  "gte": {
+                    "type": "static",
+                    "value": 0
+                  },
+                  "lte": {
+                    "type": "static",
+                    "value": 1
+                  }
+                }
+              }
+            }
+          },
+          "calibrationBiasJson": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "CalibrationBiasJson",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 2
+                }
+              }
+            }
+          },
+          "generatedAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "required": true,
+            "displayName": "GeneratedAt",
+            "typeClasses": []
+          },
+          "inputsDigest": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "InputsDigest",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 64,
+                  "regex": "^(sha256:)?[0-9a-f]{64}$",
+                  "configuredFailureMessage": "Invalid input"
+                }
+              }
+            }
+          },
+          "meanError": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "MeanError",
+            "typeClasses": []
+          },
+          "missCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": true,
+            "displayName": "MissCount",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "range",
+                  "gte": {
+                    "type": "static",
+                    "value": 0
+                  }
+                }
+              }
+            }
+          },
+          "openCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": true,
+            "displayName": "OpenCount",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "range",
+                  "gte": {
+                    "type": "static",
+                    "value": 0
+                  }
+                }
+              }
+            }
+          },
+          "proposalId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "ProposalId",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 1
+                }
+              }
+            }
+          },
+          "recommendedAction": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "RecommendedAction",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 1
+                }
+              }
+            }
+          },
+          "scope": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "Scope",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 1
+                }
+              }
+            }
+          },
+          "scoredCount": {
+            "dataType": {
+              "type": "integer"
+            },
+            "required": true,
+            "displayName": "ScoredCount",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "range",
+                  "gte": {
+                    "type": "static",
+                    "value": 0
+                  }
+                }
+              }
+            }
+          },
+          "snapshotDigest": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "SnapshotDigest",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 64,
+                  "regex": "^(sha256:)?[0-9a-f]{64}$",
+                  "configuredFailureMessage": "Invalid input"
+                }
+              }
+            }
+          }
+        },
+        "rid": "ri.actions.yataverse.action-type.world-twin-forecast.propose-negative-feedback",
+        "operations": [
+          {
+            "type": "createObject",
+            "objectTypeApiName": "ForecastErrorFeedbackProposal"
+          }
+        ]
+      },
+      "fullLogicRules": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "ForecastErrorFeedbackProposal",
+          "propertyArguments": {
+            "proposalId": {
+              "type": "parameterId",
+              "parameterId": "proposalId"
+            },
+            "scope": {
+              "type": "parameterId",
+              "parameterId": "scope"
+            },
+            "generatedAt": {
+              "type": "parameterId",
+              "parameterId": "generatedAt"
+            },
+            "snapshotDigest": {
+              "type": "parameterId",
+              "parameterId": "snapshotDigest"
+            },
+            "scoredCount": {
+              "type": "parameterId",
+              "parameterId": "scoredCount"
+            },
+            "missCount": {
+              "type": "parameterId",
+              "parameterId": "missCount"
+            },
+            "openCount": {
+              "type": "parameterId",
+              "parameterId": "openCount"
+            },
+            "brierScore": {
+              "type": "parameterId",
+              "parameterId": "brierScore"
+            },
+            "calibrationBiasJson": {
+              "type": "parameterId",
+              "parameterId": "calibrationBiasJson"
+            },
+            "meanError": {
+              "type": "parameterId",
+              "parameterId": "meanError"
+            },
+            "recommendedAction": {
+              "type": "parameterId",
+              "parameterId": "recommendedAction"
+            },
+            "inputsDigest": {
+              "type": "parameterId",
+              "parameterId": "inputsDigest"
+            },
+            "proposalOnly": {
+              "type": "staticValue",
+              "value": true
+            },
+            "grantsAuthority": {
+              "type": "staticValue",
+              "value": false
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "schemaVersion": {
+              "type": "staticValue",
+              "value": "awai.world-twin.feedback-proposal.v1"
+            }
+          },
+          "structPropertyArguments": {}
+        }
+      ]
+    },
+    "record-twin-outcome": {
+      "actionType": {
+        "apiName": "record-twin-outcome",
+        "displayName": "Record Twin Outcome",
+        "description": "VALIDATE_ONLY append-only outcome observation. Rejects duplicate outcomeId, seedReplaced=true, invalid scorer prefixes, invalid results, and missing or unsafe sourceRef.",
+        "status": "ACTIVE",
+        "parameters": {
+          "forecastId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "ForecastId",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 1
+                }
+              }
+            }
+          },
+          "observedAt": {
+            "dataType": {
+              "type": "timestamp"
+            },
+            "required": true,
+            "displayName": "ObservedAt",
+            "typeClasses": []
+          },
+          "outcomeId": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "OutcomeId",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 1
+                }
+              }
+            }
+          },
+          "realizedValue": {
+            "dataType": {
+              "type": "double"
+            },
+            "required": false,
+            "displayName": "RealizedValue",
+            "typeClasses": []
+          },
+          "result": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "Result",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "oneOf",
+                  "options": [
+                    {
+                      "displayName": "hit",
+                      "value": "hit"
+                    },
+                    {
+                      "displayName": "miss",
+                      "value": "miss"
+                    },
+                    {
+                      "displayName": "cannot-tell",
+                      "value": "cannot-tell"
+                    }
+                  ],
+                  "otherValuesAllowed": false
+                }
+              }
+            }
+          },
+          "scoredBy": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "ScoredBy",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 8,
+                  "regex": "^(person|observer):[^\\s]+$",
+                  "configuredFailureMessage": "Invalid input"
+                }
+              }
+            }
+          },
+          "seedReplaced": {
+            "dataType": {
+              "type": "boolean"
+            },
+            "required": true,
+            "displayName": "SeedReplaced",
+            "typeClasses": []
+          },
+          "sourceDigest": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "SourceDigest",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 64,
+                  "regex": "^(sha256:)?[0-9a-f]{64}$",
+                  "configuredFailureMessage": "Invalid input"
+                }
+              }
+            }
+          },
+          "sourceRef": {
+            "dataType": {
+              "type": "string"
+            },
+            "required": true,
+            "displayName": "SourceRef",
+            "typeClasses": [],
+            "validation": {
+              "defaultValidation": {
+                "allowedValues": {
+                  "type": "text",
+                  "gte": 1
+                }
+              }
+            }
+          }
+        },
+        "rid": "ri.actions.yataverse.action-type.world-twin-forecast.record-twin-outcome",
+        "operations": [
+          {
+            "type": "createObject",
+            "objectTypeApiName": "TwinOutcomeObservation"
+          }
+        ]
+      },
+      "fullLogicRules": [
+        {
+          "type": "createObject",
+          "objectTypeApiName": "TwinOutcomeObservation",
+          "propertyArguments": {
+            "outcomeId": {
+              "type": "parameterId",
+              "parameterId": "outcomeId"
+            },
+            "forecastId": {
+              "type": "parameterId",
+              "parameterId": "forecastId"
+            },
+            "scoredBy": {
+              "type": "parameterId",
+              "parameterId": "scoredBy"
+            },
+            "result": {
+              "type": "parameterId",
+              "parameterId": "result"
+            },
+            "realizedValue": {
+              "type": "parameterId",
+              "parameterId": "realizedValue"
+            },
+            "sourceRef": {
+              "type": "parameterId",
+              "parameterId": "sourceRef"
+            },
+            "sourceDigest": {
+              "type": "parameterId",
+              "parameterId": "sourceDigest"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            },
+            "seedReplaced": {
+              "type": "parameterId",
+              "parameterId": "seedReplaced"
+            },
+            "schemaVersion": {
+              "type": "staticValue",
+              "value": "awai.world-twin.outcome.v1"
+            }
+          },
+          "structPropertyArguments": {}
+        }
+      ]
+    }
+  },
+  "queryTypes": {},
+  "interfaceTypes": {},
+  "sharedPropertyTypes": {},
+  "valueTypes": {}
+}

@@ -62,6 +62,8 @@
     "osdk:all:yataverse-plane": "pnpm run osdk:compile yataverse-plane && pnpm run osdk:sdk:yataverse-plane",
     "osdk:sdk:arbitrage-trade": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/generate-arbitrage-trade-sdk.mts",
     "osdk:all:arbitrage-trade": "pnpm run osdk:compile arbitrage-trade && pnpm run osdk:sdk:arbitrage-trade",
+    "osdk:sdk:world-twin-forecast": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/generate-world-twin-forecast-sdk.mts",
+    "osdk:all:world-twin-forecast": "pnpm run osdk:compile world-twin-forecast && pnpm run osdk:sdk:world-twin-forecast",
     "web:build": "node web/scripts/build.mts",
     "web:typecheck": "tsc -p web/tsconfig.json --noEmit",
     "osdk:vendor": "node --import ./scripts/osdk/deps-fallback.mts scripts/osdk/vendor-ontology.mts",

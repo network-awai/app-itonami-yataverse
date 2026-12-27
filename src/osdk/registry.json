@@ -285,6 +285,27 @@
       }
     },
     {
+      "id": "world-twin-forecast",
+      "source": "ontology/world-twin-forecast",
+      "vendored": "ontology/world-twin-forecast",
+      "displayName": "World Twin Forecast & Negative Feedback",
+      "description": "Append-only world twin snapshot, frozen forecast, immutable outcome observation, and owner-gated negative-feedback proposal ontology (codex:AWAI-3961, Data != Authority, VALIDATE_ONLY)",
+      "resident": {
+        "objectTypes": [
+          "WorldTwinSnapshot",
+          "TwinForecastRecord",
+          "TwinOutcomeObservation",
+          "ForecastErrorFeedbackProposal"
+        ],
+        "actions": {
+          "ingest-world-twin-snapshot": "validate-only",
+          "freeze-twin-forecast": "validate-only",
+          "record-twin-outcome": "validate-only",
+          "propose-negative-feedback": "validate-only"
+        }
+      }
+    },
+    {
       "id": "antigravity-agent-task",
       "source": "antigravity/agent-task-osdk",
       "vendored": "ontology/vendor/antigravity-agent-task",
