@@ -462,6 +462,7 @@ export function ViewerApp() {
       <a href="/ontology/viewer?format=svg">Server SVG (?format=svg)</a>
       <a href="/ontology/graph">Canonical Graph JSON</a>
       <a href="/ontology/v1/tensor-layout">ATG tensor-layout JSON</a>
+      <a href="/ontology/kinyu-hojin-map">Financial &amp; Corporate World Map</a>
       <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.35rem', fontSize: '0.72rem', color: 'var(--yv-muted, #57534e)' }}>
         maxNodes
         <input
@@ -494,7 +495,7 @@ export function ViewerApp() {
           <button type="button" className="atg-btn-sumi" onClick={() => setSqlDrawerOpen((v) => !v)}>Toggle SQL Cell</button>
         </div>
         <p style={{ marginTop: '0.8rem', fontSize: '0.84rem' }}>
-          <a href="/ontology/map">Earth Map</a> · <a href="/ontology/viewer?format=html">Classic HTML viewer</a> · <a href="/ontology/graph">Graph JSON</a> · <a href="/ontology/workbench">Workbench</a>
+          <a href="/ontology/map">Earth Map</a> · <a href="/ontology/viewer?format=html">Classic HTML viewer</a> · <a href="/ontology/graph">Graph JSON</a> · <a href="/ontology/workbench">Workbench</a> · <a href="/ontology/kinyu-hojin-map">World Map</a>
         </p>
       </main>
     );

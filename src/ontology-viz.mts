@@ -935,6 +935,7 @@ export function renderOntologyHtml(snapshot, {
       <a href="${escapeXml(graphUrl)}">Graph JSON</a>
       <a href="${escapeXml(graphCborUrl)}">Graph DAG-CBOR</a>
       <a href="${escapeXml(apiBase)}/schema">Semantic Schema</a>
+      <a href="/ontology/kinyu-hojin-map">World Map</a>
     </nav>
     <form class="yv-inline-form" method="get" action="${escapeXml(viewerPath)}" data-operation="ontology.view">
       <label for="yv-cid-input" style="position:absolute;width:1px;height:1px;overflow:hidden;">Load Ontology CID</label>
@@ -1261,9 +1262,11 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
       <a href="/ontology/map">Earth Map</a>
       <a href="/ontology/viewer?preset=catalog-bridges">Observatory</a>
       <a href="/wiki">Wiki</a>
+      <a href="/ontology/keishicho">Keishicho Twin</a>
       <a href="/ontology/position-map">Position Map</a>
       <a href="/ontology/workbench">Workbench</a>
       <a href="/app">App</a>
+      <a href="/ontology/kinyu-hojin-map">World Map</a>
     </nav>
   </header>
   <main>
@@ -1315,8 +1318,10 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
           <a class="pri" href="/ontology/map">Enter Earth Map →</a>
           <a href="/ontology/viewer?preset=catalog-bridges">3D Tensor Space</a>
           <a href="/wiki">Object Wiki</a>
+          <a href="/ontology/keishicho">Keishicho Twin</a>
           <a href="/ontology/viewer?preset=mathematics">Client SQL Presets</a>
           <a href="/app">Unified App</a>
+          <a href="/ontology/kinyu-hojin-map">World Map</a>
         </div>
       </div>
     </section>
@@ -1333,6 +1338,7 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
           <a href="/ontology/map">Earth Map</a>
           <a href="/ontology/v1/geo/basemap-manifest">Basemap Manifest JSON</a>
           <a href="/ontology/position-map">Position Map</a>
+          <a href="/ontology/keishicho">Keishicho Twin</a>
           <a href="/ontology/graph" data-operation="ontology.graph">Canonical Graph JSON</a>
           <a href="/ontology/v1/schema">Semantic UI Schema</a>
           <a href="/ontology/v1/catalog">Catalog JSON</a>
@@ -1340,6 +1346,7 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
           <a href="/llms.txt">llms.txt</a>
           <a href="/ontology/viewer">ATG Tensor Observatory</a>
           <a href="/ontology/workbench">OSDK React Workbench</a>
+          <a href="/ontology/kinyu-hojin-map">World Map</a>
         </nav>
         <p><span class="atg-badge">${escapeXml(ATG_LAYOUT_DECLARATION)}</span> · seeded snapshot <code>${escapeXml(defaultSnapshot.id)}</code></p>
       </div>

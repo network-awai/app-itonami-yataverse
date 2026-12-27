@@ -1,0 +1,506 @@
+{
+  "scope": "codex:AWAI-4722",
+  "parentIssue": "AWAI-4721",
+  "generatedAt": "2026-12-27T13:53:04.631Z",
+  "fixtureLabel": "curated-official-stats-fixture",
+  "liveTelemetry": false,
+  "schemaDdlSha256": "sha256:6dddca5dfe59ef9a8fc18f4298482dd3a70f4e5db075100f9e115c674e68a43a",
+  "basisCid": "bafyreicuiki623t76eyxu7zaux2yuvslkoh5hkfogbqmk3ojhdq6l6bu2i",
+  "inputDigest": "sha256:bfeb0d5bf79a83544d1a0e74dfb6a55b12de6302eb1482c9642268dc0b1d17e0",
+  "b2Compatible": true,
+  "durableObjectsUsed": false,
+  "r2Used": false,
+  "piiExcluded": true,
+  "fullTextBytesHeld": 0,
+  "auditSummary": {
+    "claimCount": 45,
+    "disagreementCount": 7,
+    "findingCount": 7,
+    "allocationPlanCount": 1,
+    "unmeasuredIdentityCount": 1,
+    "byDetector": {
+      "cross-agency-divergence": 2,
+      "methodology-definition-shift": 2,
+      "arithmetic-identity-break": 2,
+      "revision-drift": 1
+    }
+  },
+  "unmeasuredIdentities": [
+    {
+      "identityId": "id-gbr-fiscal-balance-2024",
+      "entityCode": "GBR",
+      "indicatorCode": "fiscal_balance_gbp_bn",
+      "period": "2024",
+      "reason": "missing-or-null-claim",
+      "missingClaimIds": [
+        "clm-gbr-fiscal-bal-2024",
+        "clm-gbr-fiscal-exp-2024"
+      ]
+    }
+  ],
+  "sqlQuerySummaries": [
+    {
+      "queryId": "crossAgencyDivergence",
+      "rowCount": 2,
+      "scannedRows": 201,
+      "readOnly": true,
+      "columns": [
+        "entityCode",
+        "indicatorCode",
+        "period",
+        "leftAgency",
+        "rightAgency",
+        "leftValue",
+        "rightValue",
+        "deltaAbs",
+        "deltaRelPct",
+        "leftBasis",
+        "rightBasis",
+        "dataEqualsAuthority"
+      ],
+      "sampleRows": [
+        {
+          "entityCode": "JPN",
+          "indicatorCode": "gov_gross_debt_pct_gdp",
+          "period": "2024",
+          "leftAgency": "jp-mof",
+          "rightAgency": "world-bank-wdi",
+          "leftValue": 216.4,
+          "rightValue": 251.2,
+          "deltaAbs": 34.8,
+          "deltaRelPct": 14.8845,
+          "leftBasis": "central-gov-bonds-face-value",
+          "rightBasis": "imf-gfsm-gross-consolidation",
+          "dataEqualsAuthority": false
+        },
+        {
+          "entityCode": "DEU",
+          "indicatorCode": "gov_gross_debt_pct_gdp",
+          "period": "2024",
+          "leftAgency": "ecb-sdw",
+          "rightAgency": "world-bank-wdi",
+          "leftValue": 62.5,
+          "rightValue": 69.8,
+          "deltaAbs": 7.3,
+          "deltaRelPct": 11.0355,
+          "leftBasis": "maastricht-edp-face-value",
+          "rightBasis": "gfsm-market-value",
+          "dataEqualsAuthority": false
+        }
+      ]
+    },
+    {
+      "queryId": "methodologyShift",
+      "rowCount": 2,
+      "scannedRows": 227,
+      "readOnly": true,
+      "columns": [
+        "entityCode",
+        "indicatorCode",
+        "agency",
+        "prevPeriod",
+        "currPeriod",
+        "prevValue",
+        "currValue",
+        "signedDelta",
+        "prevMethodologyTag",
+        "currMethodologyTag",
+        "prevBaseYear",
+        "currBaseYear",
+        "prevSeasonalAdjustment",
+        "currSeasonalAdjustment",
+        "prevBasketVersion",
+        "currBasketVersion",
+        "dataEqualsAuthority"
+      ],
+      "sampleRows": [
+        {
+          "entityCode": "GBR",
+          "indicatorCode": "unemployment_rate_pct",
+          "agency": "uk-ons",
+          "prevPeriod": "2023",
+          "currPeriod": "2024",
+          "prevValue": 4.6,
+          "currValue": 3.7,
+          "signedDelta": -0.9,
+          "prevMethodologyTag": "ONS-LFS-2019-FRAME",
+          "currMethodologyTag": "ONS-TLFS-2024-REWEIGHT",
+          "prevBaseYear": 2019,
+          "currBaseYear": 2024,
+          "prevSeasonalAdjustment": "X-13",
+          "currSeasonalAdjustment": "X-13-COVID-ADJ",
+          "prevBasketVersion": "lfs-pre-transformed",
+          "currBasketVersion": "tlfs-admin-linked",
+          "dataEqualsAuthority": false
+        },
+        {
+          "entityCode": "JPN",
+          "indicatorCode": "real_wage_index",
+          "agency": "jp-mhlw",
+          "prevPeriod": "2023",
+          "currPeriod": "2024",
+          "prevValue": 98.4,
+          "currValue": 103.6,
+          "signedDelta": 5.2,
+          "prevMethodologyTag": "MHLW-2015-BASE",
+          "currMethodologyTag": "MHLW-2020-BASE-REV",
+          "prevBaseYear": 2015,
+          "currBaseYear": 2020,
+          "prevSeasonalAdjustment": "X-12-ARIMA",
+          "currSeasonalAdjustment": "X-13ARIMA-SEATS",
+          "prevBasketVersion": "2015-sample-5plus",
+          "currBasketVersion": "2020-reweighted-ex-imputed-rent",
+          "dataEqualsAuthority": false
+        }
+      ]
+    },
+    {
+      "queryId": "revisionDriftSummary",
+      "rowCount": 1,
+      "scannedRows": 151,
+      "readOnly": true,
+      "columns": [
+        "agency",
+        "entityCode",
+        "indicatorCode",
+        "revisedPeriods",
+        "meanDrift",
+        "downwardCount",
+        "upwardCount",
+        "dataEqualsAuthority"
+      ],
+      "sampleRows": [
+        {
+          "agency": "jp-cao",
+          "entityCode": "JPN",
+          "indicatorCode": "real_gdp_qoq_annualized_pct",
+          "revisedPeriods": 4,
+          "meanDrift": -0.725,
+          "downwardCount": 4,
+          "upwardCount": 0,
+          "dataEqualsAuthority": false
+        }
+      ]
+    },
+    {
+      "queryId": "disagreementSummaryByDetector",
+      "rowCount": 4,
+      "scannedRows": 7,
+      "readOnly": true,
+      "columns": [
+        "detectorKind",
+        "epistemicStatus",
+        "disagreementCount",
+        "avgDeltaAbs",
+        "maxDeltaRelPct",
+        "dataEqualsAuthority"
+      ],
+      "sampleRows": [
+        {
+          "detectorKind": "arithmetic-identity-break",
+          "epistemicStatus": "disagreement",
+          "disagreementCount": 2,
+          "avgDeltaAbs": 131.85,
+          "maxDeltaRelPct": 3.2285,
+          "dataEqualsAuthority": false
+        },
+        {
+          "detectorKind": "cross-agency-divergence",
+          "epistemicStatus": "disagreement",
+          "disagreementCount": 2,
+          "avgDeltaAbs": 21.05,
+          "maxDeltaRelPct": 14.8845,
+          "dataEqualsAuthority": false
+        },
+        {
+          "detectorKind": "methodology-definition-shift",
+          "epistemicStatus": "hypothesis",
+          "disagreementCount": 2,
+          "avgDeltaAbs": 3.05,
+          "maxDeltaRelPct": 19.5652,
+          "dataEqualsAuthority": false
+        },
+        {
+          "detectorKind": "revision-drift",
+          "epistemicStatus": "hypothesis",
+          "disagreementCount": 1,
+          "avgDeltaAbs": 0.725,
+          "maxDeltaRelPct": 92.0635,
+          "dataEqualsAuthority": false
+        }
+      ]
+    },
+    {
+      "queryId": "findingsGeoProjection",
+      "rowCount": 7,
+      "scannedRows": 14,
+      "readOnly": true,
+      "columns": [
+        "findingId",
+        "disagreementId",
+        "detectorKind",
+        "entityCode",
+        "indicatorCode",
+        "period",
+        "severityBand",
+        "epistemicStatus",
+        "primaryLat",
+        "primaryLon",
+        "primaryCountryIso3",
+        "geoRefCount",
+        "deltaAbs",
+        "deltaRelPct",
+        "dataEqualsAuthority"
+      ],
+      "sampleRows": [
+        {
+          "findingId": "fnd-dis-ident-id-deu-pop-balance-2024",
+          "disagreementId": "dis-ident-id-deu-pop-balance-2024",
+          "detectorKind": "arithmetic-identity-break",
+          "entityCode": "DEU",
+          "indicatorCode": "population_thousands",
+          "period": "2024",
+          "severityBand": "high",
+          "epistemicStatus": "disagreement",
+          "primaryLat": 52.52,
+          "primaryLon": 13.405,
+          "primaryCountryIso3": "DEU",
+          "geoRefCount": 1,
+          "deltaAbs": 256,
+          "deltaRelPct": 0.3024,
+          "dataEqualsAuthority": false
+        },
+        {
+          "findingId": "fnd-dis-xagency-deu-gov-gross-debt-pct-gdp-2024-ecb-sdw-world-bank-wdi",
+          "disagreementId": "dis-xagency-deu-gov-gross-debt-pct-gdp-2024-ecb-sdw-world-bank-wdi",
+          "detectorKind": "cross-agency-divergence",
+          "entityCode": "DEU",
+          "indicatorCode": "gov_gross_debt_pct_gdp",
+          "period": "2024",
+          "severityBand": "moderate",
+          "epistemicStatus": "disagreement",
+          "primaryLat": 52.52,
+          "primaryLon": 13.405,
+          "primaryCountryIso3": "DEU",
+          "geoRefCount": 1,
+          "deltaAbs": 7.3,
+          "deltaRelPct": 11.0355,
+          "dataEqualsAuthority": false
+        },
+        {
+          "findingId": "fnd-dis-shift-gbr-unemployment-rate-pct-uk-ons-2023-to-2024",
+          "disagreementId": "dis-shift-gbr-unemployment-rate-pct-uk-ons-2023-to-2024",
+          "detectorKind": "methodology-definition-shift",
+          "entityCode": "GBR",
+          "indicatorCode": "unemployment_rate_pct",
+          "period": "2023->2024",
+          "severityBand": "elevated",
+          "epistemicStatus": "hypothesis",
+          "primaryLat": 51.5072,
+          "primaryLon": -0.1276,
+          "primaryCountryIso3": "GBR",
+          "geoRefCount": 1,
+          "deltaAbs": 0.9,
+          "deltaRelPct": 19.5652,
+          "dataEqualsAuthority": false
+        },
+        {
+          "findingId": "fnd-dis-ident-id-jpn-cofog-2024",
+          "disagreementId": "dis-ident-id-jpn-cofog-2024",
+          "detectorKind": "arithmetic-identity-break",
+          "entityCode": "JPN",
+          "indicatorCode": "cofog_total_expenditure_jpy_tn",
+          "period": "2024",
+          "severityBand": "high",
+          "epistemicStatus": "disagreement",
+          "primaryLat": 35.6762,
+          "primaryLon": 139.6503,
+          "primaryCountryIso3": "JPN",
+          "geoRefCount": 1,
+          "deltaAbs": 7.7,
+          "deltaRelPct": 3.2285,
+          "dataEqualsAuthority": false
+        },
+        {
+          "findingId": "fnd-dis-revdrift-jpn-real-gdp-qoq-annualized-pct-jp-cao",
+          "disagreementId": "dis-revdrift-jpn-real-gdp-qoq-annualized-pct-jp-cao",
+          "detectorKind": "revision-drift",
+          "entityCode": "JPN",
+          "indicatorCode": "real_gdp_qoq_annualized_pct",
+          "period": "2023-Q3..2024-Q2",
+          "severityBand": "moderate",
+          "epistemicStatus": "hypothesis",
+          "primaryLat": 35.6762,
+          "primaryLon": 139.6503,
+          "primaryCountryIso3": "JPN",
+          "geoRefCount": 1,
+          "deltaAbs": 0.725,
+          "deltaRelPct": 92.0635,
+          "dataEqualsAuthority": false
+        }
+      ]
+    },
+    {
+      "queryId": "governanceInvariantAudit",
+      "rowCount": 4,
+      "scannedRows": 60,
+      "readOnly": true,
+      "columns": [
+        "tableName",
+        "totalRows",
+        "violationCount",
+        "dataEqualsAuthority"
+      ],
+      "sampleRows": [
+        {
+          "tableName": "KenshoSourceClaim",
+          "totalRows": 45,
+          "violationCount": 0,
+          "dataEqualsAuthority": false
+        },
+        {
+          "tableName": "KenshoDisagreement",
+          "totalRows": 7,
+          "violationCount": 0,
+          "dataEqualsAuthority": false
+        },
+        {
+          "tableName": "KenshoFinding",
+          "totalRows": 7,
+          "violationCount": 0,
+          "dataEqualsAuthority": false
+        },
+        {
+          "tableName": "KenshoAllocationPlan",
+          "totalRows": 1,
+          "violationCount": 0,
+          "dataEqualsAuthority": false
+        }
+      ]
+    }
+  ],
+  "pilot": {
+    "status": "executed",
+    "model": "qwen4-35b-a3b",
+    "endpoint": "https://api.murakumo.cloud/v1/chat/completions",
+    "readyUrl": "https://api.murakumo.cloud/ready?model=qwen4-35b-a3b",
+    "temperature": 0,
+    "reasoningEffort": "none",
+    "headroomReserve": 2,
+    "maxConcurrentSlots": 2,
+    "observedFree": 7,
+    "configuredCapacity": 8,
+    "holdReason": null,
+    "attemptedItems": 3,
+    "acceptedItems": 3,
+    "rejectedItems": 0,
+    "acceptRate": 1,
+    "meanLatencyMs": 8982.67,
+    "maxObservedConcurrency": 2,
+    "items": [
+      {
+        "findingId": "fnd-dis-ident-id-deu-pop-balance-2024",
+        "detectorKind": "arithmetic-identity-break",
+        "entityCode": "DEU",
+        "indicatorCode": "population_thousands",
+        "period": "2024",
+        "promptSha256": "sha256:434dca533a8e1e84deb510762df1482cbcd543861105d1d6004d063b0ab12ce2",
+        "inputDigest": "sha256:06c2b26de29cd4dba6be760807d2ee4969054e27b332c06cc1d73eebd561333e",
+        "outputSha256": "sha256:c6adfd71d5427edb931195e66d7dfc1ff507a8785f36b26a9b8f84b9fa675c8a",
+        "latencyMs": 10898,
+        "servedNode": "jacob",
+        "httpStatus": 200,
+        "validatorAccepted": true,
+        "validatorReason": null,
+        "proposal": {
+          "epistemicStatus": "hypothesis",
+          "benignExplanations": [
+            "Census re-benchmarking applied to closing stock without retrospective flow redistribution",
+            "Late municipal register deregistrations or reporting lag in net migration estimates",
+            "Rounding or aggregation differences across federal and state-level data sources"
+          ],
+          "structuralExplanations": [
+            "Systematic undercount in birth or death registrations relative to civil registry totals",
+            "Persistent net migration estimation bias from survey-based versus register-based methods",
+            "Asynchronous data collection timelines across federal statistical offices creating temporal mismatch"
+          ],
+          "falsificationCriteria": [
+            "Confirm Destatis published census/register adjustment line item equals the +256k residual within 50k",
+            "Check if residual correlates with known methodological changes in migration estimation between 2023 and 2024",
+            "Verify whether birth and death counts independently reconcile with civil registry administrative totals"
+          ]
+        },
+        "error": null
+      },
+      {
+        "findingId": "fnd-dis-revdrift-jpn-real-gdp-qoq-annualized-pct-jp-cao",
+        "detectorKind": "revision-drift",
+        "entityCode": "JPN",
+        "indicatorCode": "real_gdp_qoq_annualized_pct",
+        "period": "2023-Q3..2024-Q2",
+        "promptSha256": "sha256:330ec2117de7aafb98b063b5c8f8fed98459fa961bd99f4cdd862cb1011dfcc7",
+        "inputDigest": "sha256:4f316f7a27104dbcd608eb141a7669a19a3fd46e6a2620e47eab808f04f3d214",
+        "outputSha256": "sha256:90b16ea2b3d4bd04ed56d9ac56b883ea03c574df3d9691bee97c80e604ea05f8",
+        "latencyMs": 7584,
+        "servedNode": "dan",
+        "httpStatus": 200,
+        "validatorAccepted": true,
+        "validatorReason": null,
+        "proposal": {
+          "epistemicStatus": "hypothesis",
+          "benignExplanations": [
+            "Late-arriving corporate capex and inventory panels systematically correct preliminary proxy assumptions downward.",
+            "Routine seasonal-adjustment re-estimation concentrated in a short cyclical window may bias v1 upward.",
+            "Small sample size (4 quarters) may reflect a temporary macroeconomic turning point rather than persistent bias."
+          ],
+          "structuralExplanations": [
+            "Persistent downward revision drift may indicate systematic over-reliance on early survey proxies that consistently overstate activity.",
+            "Revised GDP estimates may incorporate more complete trade and consumption data that reveals weaker underlying demand than preliminary figures suggest.",
+            "Structural shifts in Japan's economy (e.g., declining domestic demand) may be captured only after full data arrival, creating consistent v1-to-v2 gaps."
+          ],
+          "falsificationCriteria": [
+            "Expand vintage comparison to >= 12 periods and test whether the downward revision sign ratio stays >= 0.75 with mean |drift| >= 0.3 pct.",
+            "Check whether late-arriving survey components (e.g., inventory or corporate capex surveys) systematically offset preliminary proxy assumptions.",
+            "Test whether revision drift correlates with specific data-release timing patterns rather than macroeconomic conditions alone."
+          ]
+        },
+        "error": null
+      },
+      {
+        "findingId": "fnd-dis-shift-gbr-unemployment-rate-pct-uk-ons-2023-to-2024",
+        "detectorKind": "methodology-definition-shift",
+        "entityCode": "GBR",
+        "indicatorCode": "unemployment_rate_pct",
+        "period": "2023->2024",
+        "promptSha256": "sha256:bb04d2f8ed9993293bb39ab00cc8cecdf4351edbf8a1e4df036b71cb410a23dd",
+        "inputDigest": "sha256:9a6427f8b8399b8559f03c5c56a209917f420a87962280a429bda65892ee854c",
+        "outputSha256": "sha256:7a8d1fd707eb2142160e458a47aed21d905e6eb8bf44ae4c8ceb0810f257ec81",
+        "latencyMs": 8466,
+        "servedNode": "dan",
+        "httpStatus": 200,
+        "validatorAccepted": true,
+        "validatorReason": null,
+        "proposal": {
+          "epistemicStatus": "hypothesis",
+          "benignExplanations": [
+            "Scheduled rebasing to 2024 base year and TLFS frame update may reflect genuine labour market improvement amplified by better coverage.",
+            "X-13-COVID-ADJ seasonal adjustment may more accurately remove pandemic-era distortions, yielding a truer trend.",
+            "Administrative data linkage (TLFS) may capture previously unobserved job transitions, improving precision without biasing levels."
+          ],
+          "structuralExplanations": [
+            "Simultaneous shift in base year, frame, seasonal adjustment, and basket version introduces non-additive level effects that confound the delta.",
+            "Re-weighting under TLFS-2024 may systematically under-represent certain demographic groups, mechanically lowering the measured rate.",
+            "X-13-COVID-ADJ may over-smooth cyclical downturns, creating an artificially favourable seasonal profile relative to the prior method."
+          ],
+          "falsificationCriteria": [
+            "Compare backcast 2024 rate under old methodology (LFS-2019-FRAME) with new TLFS estimate; if gap exceeds 0.5 pct, structural shift dominates.",
+            "Check whether the -0.9 pct delta holds across all TLFS sub-frames (age, region, sector) or is concentrated in newly linked administrative segments.",
+            "Test whether the seasonal adjustment change alone accounts for more than 0.3 pct of the observed delta by isolating X-13 vs X-13-COVID-ADJ outputs."
+          ]
+        },
+        "error": null
+      }
+    ]
+  },
+  "publicMetadataProbe": null
+}

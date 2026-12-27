@@ -228,6 +228,7 @@ export function ObjectWikiApp() {
             <a href="/ontology/viewer?preset=catalog-bridges">Observatory</a>
             <a href="/ontology/position-map">Position Map</a>
             <a href="/wiki" className="wiki-nav-active" aria-current="page">Wiki</a>
+            <a href="/ontology/keishicho">Keishicho Twin</a>
             <a href="/ontology/workbench">Workbench</a>
             <a href="/app">App</a>
           </nav>
