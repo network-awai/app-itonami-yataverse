@@ -9,6 +9,7 @@ import { WORKER_SNAPSHOT_LIMITS } from '../../../src/osdk/snapshot-limits.mts';
 import { createHttpRangeReader, openSnapshotV2SqlTables } from '../../../src/snapshot-v2/sql-table-adapter.mts';
 import { executeSnapshotV2Query, openSnapshotV2 } from '../../../src/snapshot-v2/index.mts';
 import { materializeCatalogDatasets, type CatalogDatasetRows } from './catalog-datasets.mts';
+import { buildGeoDatasetSnapshot } from './geo-snapshot.mts';
 
 export const CLIENT_SQL_LIMITS = Object.freeze({
   maxQueryBytes: 8 * 1024,
@@ -196,6 +197,26 @@ export async function runClientPushdownQueryOnCarV2Range(
   };
 }
 
+
+export function openGeoDatasetSnapshot(): {
+  kind: 'catalog-datasets';
+  basisCid: string;
+  bytesFetched: 0;
+  snapshot: ReturnType<typeof buildGeoDatasetSnapshot>;
+  tables: Map<string, unknown>;
+} {
+  const snapshot = buildGeoDatasetSnapshot() as ReturnType<typeof buildGeoDatasetSnapshot> & {
+    tables: Map<string, unknown>;
+    basisCid: string;
+  };
+  return {
+    kind: 'catalog-datasets',
+    basisCid: snapshot.basisCid,
+    bytesFetched: 0,
+    snapshot,
+    tables: snapshot.tables,
+  };
+}
 
 /** AWAI-4672: run one read-only SQL query against the merged snapshot +
  *  catalog-dataset tables inside the Web Worker. The caller merges dataset

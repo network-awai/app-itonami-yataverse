@@ -2,7 +2,7 @@
 // Ontology SQL off-thread, including the public catalog / value-chain /
 // position-map dataset tables materialized once per session (0 server SQL).
 import './buffer-entry.mjs';
-import { openSnapshotCar, runClientSqlOnSnapshot, runClientSqlOnCarV2Range, runClientSqlOnCatalogDatasets, assertPublicRangeUrl, assertClientReadOnlySql, CLIENT_SQL_LIMITS } from './client-sql-engine.mjs';
+import { openSnapshotCar, openGeoDatasetSnapshot, runClientSqlOnSnapshot, runClientSqlOnCarV2Range, runClientSqlOnCatalogDatasets, assertPublicRangeUrl, assertClientReadOnlySql, CLIENT_SQL_LIMITS } from './client-sql-engine.mjs';
 import { withCatalogDatasets, fetchCatalogDatasets, CATALOG_DATASET_TABLES } from './catalog-datasets.mjs';
 import { projectedColumnsForSql, byteSizeRangeForSql } from './projector.mjs';
 type Mounted = ReturnType<typeof openSnapshotCar>;
@@ -12,7 +12,7 @@ let catalogBytesFetched = 0;
 let catalogLoaded = false;
 function post(msg: unknown): void { (self as unknown as { postMessage: (m: unknown) => void }).postMessage(msg); }
 type WorkerMsg = { type?: string; carBytes?: Uint8Array; basisCid?: string; seq?: number; sql?: string; sourceKind?: string; rangeUrl?: string; rangeSize?: number; catalogFeed?: unknown; positionMapFeed?: unknown; hyakkaFeed?: unknown };
-const CATALOG_TABLE_RE = /\b(catalog_domains|catalog_object_types|catalog_bridges|value_chain_rows|position_map_subjects|position_map_deltas|hyakka_objects)\b/i;
+const CATALOG_TABLE_RE = /\b(catalog_domains|catalog_object_types|catalog_bridges|value_chain_rows|position_map_subjects|position_map_deltas|hyakka_objects|geo_airports|geo_routes|geo_domain_anchors)\b/i;
 async function ensureCatalogDatasets(feed?: { catalogFeed?: unknown; positionMapFeed?: unknown; hyakkaFeed?: unknown }): Promise<void> {
   if (!mounted || catalogLoaded) return;
   try {
@@ -28,6 +28,15 @@ async function ensureCatalogDatasets(feed?: { catalogFeed?: unknown; positionMap
 (self as unknown as { addEventListener: (t: string, f: (e: MessageEvent<WorkerMsg>) => void) => void }).addEventListener('message', async (event: MessageEvent<WorkerMsg>) => {
   const data = event.data;
   if (!data || typeof data !== 'object') return;
+  if (data.type === 'mount-geo') {
+    try {
+      const geo = openGeoDatasetSnapshot();
+      mounted = geo as unknown as typeof mounted;
+      catalogLoaded = true;
+      post({ type: 'mounted', basisCid: geo.basisCid, bytesFetched: 0, cacheHits: snapshotCacheHits, serverSqlCalls: 0, catalogTablesLoaded: true, catalogTables: ['geo_airports', 'geo_routes', 'geo_domain_anchors'] });
+    } catch (e) { post({ type: 'error', code: 'mount-geo-failed', detail: String((e as Error)?.message || e), serverSqlCalls: 0 }); }
+    return;
+  }
   if (data.type === 'mount-snapshot') {
     try {
       const opened = openSnapshotCar(data.carBytes as Uint8Array, data.basisCid);

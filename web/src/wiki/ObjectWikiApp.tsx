@@ -224,6 +224,7 @@ export function ObjectWikiApp() {
         <div className="wiki-topbar-left">
           <a className="wiki-brand" href="/">Yataverse</a>
           <nav aria-label="Wiki views">
+            <a href="/ontology/map">Earth Map</a>
             <a href="/ontology/viewer?preset=catalog-bridges">Observatory</a>
             <a href="/ontology/position-map">Position Map</a>
             <a href="/wiki" className="wiki-nav-active" aria-current="page">Wiki</a>

@@ -10,6 +10,7 @@ import { executeSql } from '../../../src/ontology-sql.mts';
 import { projectSqlRowsToAtgGraph, type SqlPreset } from '../../../ontology/atg-layout/sql-projection.mts';
 import { canonicalPositionMap, positionMapDelta } from '../../../ontology/position-map/position-map.mts';
 import { VALUE_CHAIN_DATA } from '../../../ontology/value-chain/value-chain-sql.mts';
+import { materializeGeoDatasets } from './geo-datasets.mts';
 
 export const CATALOG_DATASET_SCHEMA = 'yataverse.ontology.catalog-datasets/v1' as const;
 export const CATALOG_DATASET_TABLES = Object.freeze([
@@ -20,6 +21,9 @@ export const CATALOG_DATASET_TABLES = Object.freeze([
   'position_map_subjects',
   'position_map_deltas',
   'hyakka_objects',
+  'geo_airports',
+  'geo_routes',
+  'geo_domain_anchors',
 ] as const);
 export type CatalogDatasetTable = (typeof CATALOG_DATASET_TABLES)[number];
 export type CatalogDatasetRows = Record<CatalogDatasetTable, Array<Record<string, unknown>>>;
@@ -203,7 +207,19 @@ export function materializeCatalogDatasets(input: {
       wiki_href: text(h['href']) ?? ('/objects/wikipedia-hyakka/' + encodeURIComponent(objectType) + '/' + encodeURIComponent(id)),
     });
   }
-  return { catalog_domains, catalog_object_types, catalog_bridges, value_chain_rows, position_map_subjects, position_map_deltas, hyakka_objects };
+  const geo = materializeGeoDatasets();
+  return {
+    catalog_domains,
+    catalog_object_types,
+    catalog_bridges,
+    value_chain_rows,
+    position_map_subjects,
+    position_map_deltas,
+    hyakka_objects,
+    geo_airports: geo.geo_airports as unknown as Array<Record<string, unknown>>,
+    geo_routes: geo.geo_routes as unknown as Array<Record<string, unknown>>,
+    geo_domain_anchors: geo.geo_domain_anchors as unknown as Array<Record<string, unknown>>,
+  };
 }
 
 export function buildCatalogDatasetSnapshot(rows: CatalogDatasetRows) {

@@ -1,0 +1,617 @@
+/* AWAI-4717: Sumi & Washi Earth-Map-First View (Palantir Map / Object View / Vertex) */
+.yv-earth-root {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #ece7dc;
+  color: var(--yv-ink, #161614);
+  font-family: var(--yv-sans, system-ui, -apple-system, sans-serif);
+}
+
+.yv-earth-root[data-theme='paper'] {
+  background: radial-gradient(ellipse at 50% 45%, #f7f5f0 0%, #ede8dc 70%, #e4ded0 100%);
+}
+
+.yv-earth-root[data-theme='night'] {
+  background: radial-gradient(ellipse at 50% 45%, #0e1422 0%, #090c14 70%, #06080e 100%);
+}
+
+.yv-earth-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.yv-earth-canvas canvas {
+  display: block;
+}
+
+.yv-earth-standalone-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0 0.95rem;
+  background: var(--yv-bar-alpha, rgba(247, 245, 240, 0.95));
+  border-bottom: 1px solid var(--yv-rule, #d9d4c7);
+  z-index: 25;
+}
+
+.yv-earth-status-pill {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.95));
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  border-radius: 3px;
+  padding: 0.25rem 0.65rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.71rem;
+  color: var(--yv-muted, #57534e);
+  pointer-events: none;
+}
+
+.yv-earth-status-pill-error {
+  border-color: var(--yv-shu, #b93815);
+  color: var(--yv-shu, #b93815);
+  pointer-events: auto;
+}
+
+/* Bottom-left compact map dock */
+.yv-earth-dock {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.28rem 0.45rem;
+  background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.95));
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  border-radius: 3px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 4px 16px rgba(22, 22, 20, 0.08);
+}
+
+.yv-earth-dock-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--yv-rule, #d9d4c7);
+  margin: 0 0.22rem;
+  flex: none;
+}
+
+.yv-earth-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--yv-muted, #57534e);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.68rem;
+  font-weight: 500;
+  padding: 0.22rem 0.36rem;
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.yv-earth-btn:hover {
+  color: var(--yv-ink, #161614);
+}
+
+.yv-earth-btn-active {
+  color: var(--yv-shu, #b93815);
+  font-weight: 700;
+  background: var(--yv-shu-tint, rgba(185, 56, 21, 0.1));
+}
+
+.yv-earth-btn-vertex {
+  color: var(--yv-ink, #161614);
+  font-weight: 600;
+}
+
+.yv-earth-btn-vertex.yv-earth-btn-active {
+  background: var(--yv-shu, #b93815);
+  color: #f7f5f0;
+}
+
+.yv-earth-layers-wrap {
+  position: relative;
+}
+
+.yv-earth-layers-popover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
+  width: 288px;
+  max-height: min(440px, calc(100vh - 140px));
+  overflow-y: auto;
+  background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.98));
+  border: 1px solid var(--yv-rule-strong, #161614);
+  border-radius: 3px;
+  padding: 0.75rem 0.85rem;
+  z-index: 26;
+  font-size: 0.75rem;
+  box-shadow: 0 12px 28px rgba(22, 22, 20, 0.16);
+}
+
+.yv-earth-pop-sec {
+  padding-bottom: 0.55rem;
+  margin-bottom: 0.55rem;
+  border-bottom: 1px solid var(--yv-rule, #d9d4c7);
+}
+
+.yv-earth-pop-sec:last-child {
+  padding-bottom: 0;
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+
+.yv-earth-pop-title {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.64rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--yv-gutter, #8c8578);
+  margin: 0 0 0.42rem;
+}
+
+.yv-earth-pop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.34rem;
+}
+
+.yv-earth-pop-check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  color: var(--yv-ink, #161614);
+  cursor: pointer;
+}
+
+.yv-earth-pop-check-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+}
+
+.yv-earth-pin-ok {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.64rem;
+  color: var(--yv-ok, #15803d);
+  font-weight: 700;
+}
+
+.yv-earth-pop-note {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.64rem;
+  color: var(--yv-muted, #57534e);
+  line-height: 1.45;
+  margin: 0.3rem 0 0;
+}
+
+.yv-earth-conceptual-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+  margin-top: 0.3rem;
+}
+
+.yv-earth-conceptual-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.64rem;
+  color: var(--yv-ink, #161614);
+  background: var(--yv-plate, #efece4);
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  border-radius: 2px;
+  padding: 0.14rem 0.36rem;
+  text-decoration: none;
+}
+
+.yv-earth-conceptual-chip:hover {
+  border-color: var(--yv-shu, #b93815);
+  color: var(--yv-shu, #b93815);
+}
+
+/* Bottom-center compact Sumi telemetry capsule */
+.yv-earth-capsule-wrap {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 14px;
+  z-index: 16;
+  max-width: calc(100vw - 560px);
+}
+
+.yv-earth-capsule {
+  appearance: none;
+  border: 1px solid var(--yv-rule-strong, #161614);
+  background: var(--yv-capsule-bg, #161614);
+  color: var(--yv-capsule-ink, #f7f5f0);
+  border-radius: 3px;
+  padding: 0.36rem 0.68rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.68rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(22, 22, 20, 0.18);
+}
+
+.yv-earth-capsule:hover {
+  border-color: var(--yv-shu, #b93815);
+}
+
+.yv-earth-capsule-ok {
+  color: #86efac;
+  font-weight: 700;
+}
+
+/* Collapsible SQL Drawer (floats cleanly above bottom dock with >= 16px clearance) */
+.yv-earth-sql-drawer {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 64px;
+  width: min(920px, calc(100vw - 32px));
+  max-height: min(360px, calc(100vh - 150px));
+  overflow-y: auto;
+  z-index: 22;
+  background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.98));
+  border: 1px solid var(--yv-rule-strong, #161614);
+  border-radius: 3px;
+  padding: 0.78rem 0.95rem;
+  box-shadow: 0 14px 36px rgba(22, 22, 20, 0.18);
+}
+
+.yv-earth-sql-drawer textarea {
+  width: 100%;
+  min-height: 54px;
+  background: var(--yv-plate, #efece4);
+  color: var(--yv-ink, #161614);
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  border-radius: 2px;
+  padding: 0.45rem 0.6rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.76rem;
+  resize: vertical;
+}
+
+.yv-earth-sql-table-wrap {
+  margin-top: 0.5rem;
+  max-height: 148px;
+  overflow: auto;
+  border: 1px solid var(--yv-rule, #d9d4c7);
+}
+
+.yv-earth-sql-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.69rem;
+}
+
+.yv-earth-sql-table-wrap th,
+.yv-earth-sql-table-wrap td {
+  padding: 0.25rem 0.45rem;
+  border-bottom: 1px solid var(--yv-rule, #d9d4c7);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.yv-earth-sql-table-wrap th {
+  position: sticky;
+  top: 0;
+  background: var(--yv-plate, #efece4);
+  color: var(--yv-ink, #161614);
+  font-weight: 700;
+}
+
+/* Palantir Object View right-hand slide-in drawer */
+.yv-earth-object-drawer {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  width: min(340px, calc(100vw - 32px));
+  max-height: calc(100% - 88px);
+  overflow-y: auto;
+  z-index: 18;
+  background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.97));
+  border: 1px solid var(--yv-rule-strong, #161614);
+  border-radius: 3px;
+  padding: 0.85rem 1rem;
+  box-shadow: 0 12px 28px rgba(22, 22, 20, 0.14);
+  font-size: 0.8rem;
+}
+
+.yv-earth-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.28rem;
+}
+
+.yv-earth-type-badge {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--yv-shu, #b93815);
+  background: var(--yv-shu-tint, rgba(185, 56, 21, 0.1));
+  border: 1px solid var(--yv-shu, #b93815);
+  border-radius: 2px;
+  padding: 0.1rem 0.38rem;
+}
+
+.yv-earth-object-drawer h2 {
+  font-family: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+  font-weight: 400;
+  font-size: 1.18rem;
+  line-height: 1.25;
+  margin: 0.22rem 0 0.2rem;
+  color: var(--yv-ink, #161614);
+}
+
+.yv-earth-rid {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.66rem;
+  color: var(--yv-muted, #57534e);
+  overflow-wrap: anywhere;
+  margin: 0 0 0.5rem;
+}
+
+.yv-earth-infobox {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+  margin: 0.45rem 0 0.65rem;
+  border-top: 1px solid var(--yv-rule, #d9d4c7);
+}
+
+.yv-earth-infobox th,
+.yv-earth-infobox td {
+  padding: 0.28rem 0.35rem;
+  border-bottom: 1px solid var(--yv-rule, #d9d4c7);
+  vertical-align: top;
+  text-align: left;
+}
+
+.yv-earth-infobox th {
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.68rem;
+  color: var(--yv-gutter, #8c8578);
+  font-weight: 600;
+  padding-right: 0.65rem;
+}
+
+.yv-earth-infobox td {
+  color: var(--yv-ink, #161614);
+  overflow-wrap: anywhere;
+}
+
+.yv-earth-sec-title {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.64rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--yv-muted, #57534e);
+  margin: 0.65rem 0 0.32rem;
+}
+
+.yv-earth-link-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+
+.yv-earth-link-chip {
+  appearance: none;
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  background: var(--yv-surface, #fbfaf7);
+  color: var(--yv-ink, #161614);
+  border-radius: 2px;
+  padding: 0.16rem 0.42rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.67rem;
+  cursor: pointer;
+}
+
+.yv-earth-link-chip:hover {
+  border-color: var(--yv-shu, #b93815);
+  color: var(--yv-shu, #b93815);
+}
+
+.yv-earth-action-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.38rem;
+  margin-top: 0.72rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--yv-rule, #d9d4c7);
+}
+
+.yv-earth-action-btn {
+  appearance: none;
+  border: 1px solid var(--yv-rule-strong, #161614);
+  background: var(--yv-surface, #fbfaf7);
+  color: var(--yv-ink, #161614);
+  border-radius: 2px;
+  padding: 0.32rem 0.5rem;
+  font-size: 0.71rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.yv-earth-action-btn:hover {
+  border-color: var(--yv-shu, #b93815);
+  color: var(--yv-shu, #b93815);
+}
+
+.yv-earth-action-primary {
+  background: var(--yv-rule-strong, #161614);
+  color: var(--yv-paper, #f7f5f0);
+}
+
+.yv-earth-action-primary:hover {
+  background: var(--yv-shu, #b93815);
+  border-color: var(--yv-shu, #b93815);
+  color: #f7f5f0;
+}
+
+/* Palantir Vertex Graph & What-if Scenario top-left panel */
+.yv-earth-vertex-panel {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  width: min(404px, calc(100vw - 388px));
+  max-height: calc(100% - 88px);
+  overflow-y: auto;
+  z-index: 18;
+  background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.97));
+  border: 1px solid var(--yv-rule-strong, #161614);
+  border-radius: 3px;
+  padding: 0.85rem 0.95rem;
+  box-shadow: 0 12px 28px rgba(22, 22, 20, 0.14);
+  font-size: 0.76rem;
+}
+
+.yv-earth-vertex-panel h3 {
+  font-family: Georgia, serif;
+  font-weight: 400;
+  font-size: 1.05rem;
+  margin: 0.18rem 0 0.42rem;
+  color: var(--yv-ink, #161614);
+}
+
+.yv-earth-vertex-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  background: var(--yv-plate, #efece4);
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  border-radius: 2px;
+}
+
+.yv-earth-whatif-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+  margin: 0.58rem 0;
+}
+
+.yv-earth-whatif-btn {
+  appearance: none;
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  background: var(--yv-surface, #fbfaf7);
+  color: var(--yv-ink, #161614);
+  border-radius: 2px;
+  padding: 0.26rem 0.5rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.67rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.yv-earth-whatif-btn-on {
+  background: var(--yv-shu, #b93815);
+  border-color: var(--yv-shu, #b93815);
+  color: #f7f5f0;
+}
+
+.yv-earth-delta-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.4rem;
+  padding: 0.48rem 0;
+  border-top: 1px solid var(--yv-rule, #d9d4c7);
+  border-bottom: 1px solid var(--yv-rule, #d9d4c7);
+}
+
+.yv-earth-delta-cell span {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.59rem;
+  color: var(--yv-gutter, #8c8578);
+}
+
+.yv-earth-delta-cell b {
+  font-family: Georgia, serif;
+  font-weight: 400;
+  font-size: 1.05rem;
+  color: var(--yv-ink, #161614);
+}
+
+.yv-earth-delta-cell-hot b {
+  color: var(--yv-shu, #b93815);
+}
+
+.yv-earth-rules {
+  margin: 0.48rem 0 0;
+  padding-left: 1rem;
+  font-size: 0.7rem;
+  color: var(--yv-muted, #57534e);
+  line-height: 1.45;
+}
+
+.yv-earth-rules li {
+  margin-bottom: 0.2rem;
+}
+
+.yv-earth-svg-wrap {
+  position: absolute;
+  inset: 0;
+  padding: 1rem;
+  overflow: auto;
+}
+
+.yv-earth-svg-wrap svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  border: 1px solid var(--yv-rule, #d9d4c7);
+}
+
+@media (max-width: 1180px) {
+  .yv-earth-capsule-wrap {
+    left: auto;
+    right: 16px;
+    transform: none;
+    max-width: calc(100vw - 32px);
+  }
+}
+
+@media (max-width: 960px) {
+  .yv-earth-dock {
+    bottom: 54px;
+    flex-wrap: wrap;
+    max-width: calc(100vw - 32px);
+  }
+  .yv-earth-vertex-panel {
+    width: calc(100vw - 32px);
+  }
+  .yv-earth-sql-drawer {
+    bottom: 104px;
+  }
+}

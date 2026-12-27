@@ -2,6 +2,7 @@
 // synchronized Paper / Night Ink toggle, and portal target for route-specific controls.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { OsdkThemeProvider } from '@osdk/react-components/experimental/theme';
+import { EarthMapView } from '../earth-map/EarthMapView.js';
 import { ViewerApp } from '../viewer/ViewerApp.js';
 import { PositionMapViewerApp } from '../position-map/PositionMapViewer.js';
 import { YataverseWorkbenchApp } from '../components/YataverseWorkbenchApp.js';
@@ -16,7 +17,7 @@ export interface YataverseSpaAppProps {
 }
 
 function currentUrl(): string {
-  if (typeof window === 'undefined') return '/ontology/viewer';
+  if (typeof window === 'undefined') return '/ontology/map';
   return window.location.pathname + window.location.search + window.location.hash;
 }
 
@@ -67,7 +68,7 @@ export function YataverseSpaApp(props: YataverseSpaAppProps) {
             <div className="yv-spa-nav-left">
               <a className="yv-spa-brand" href="/">Yataverse</a>
               <nav className="yv-spa-tabs" aria-label="Primary">
-                {SPA_ROUTES.filter((r) => r.id === 'observatory' || r.id === 'position-map').map((route) => (
+                {SPA_ROUTES.filter((r) => r.id === 'earth-map' || r.id === 'observatory' || r.id === 'position-map').map((route) => (
                   <button
                     key={route.id}
                     type="button"
@@ -109,6 +110,7 @@ export function YataverseSpaApp(props: YataverseSpaAppProps) {
             </div>
           </header>
           <div className="yv-spa-body">
+            {routeId === 'earth-map' ? <EarthMapView adapter={adapter} onNavigateSpa={navigate} /> : null}
             {routeId === 'observatory' ? <ViewerApp /> : null}
             {routeId === 'position-map' ? <PositionMapViewerApp /> : null}
             {routeId === 'workbench' ? <YataverseWorkbenchApp runtimeMode="remote-yataverse" /> : null}

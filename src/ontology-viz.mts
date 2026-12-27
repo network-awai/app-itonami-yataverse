@@ -1257,8 +1257,9 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
 <body data-service="yataverse-bytes" data-default-basis-cid="${escapeXml(defaultSnapshot.basisCid)}" data-screen-id="yataverse.home" data-status="ready">
   <header class="masthead">
     <a class="wordmark" href="/">Yataverse</a>
-    <span class="mast-note">${escapeXml(String(domainCount))} public domains · client SQL</span>
+    <span class="mast-note">${escapeXml(String(domainCount))} public domains · self-hosted /ipfs map · client SQL</span>
     <nav class="navlinks" aria-label="Yataverse">
+      <a href="/ontology/map">Earth Map</a>
       <a href="/ontology/viewer?preset=catalog-bridges">Observatory</a>
       <a href="/wiki">Wiki</a>
       <a href="/ontology/keishicho">Keishicho Twin</a>
@@ -1314,7 +1315,8 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
           <button type="submit">Search</button>
         </form>
         <div class="cta-row">
-          <a class="pri" href="/ontology/viewer?preset=catalog-bridges">Enter 3D Tensor Space →</a>
+          <a class="pri" href="/ontology/map">Enter Earth Map →</a>
+          <a href="/ontology/viewer?preset=catalog-bridges">3D Tensor Space</a>
           <a href="/wiki">Object Wiki</a>
           <a href="/ontology/keishicho">Keishicho Twin</a>
           <a href="/ontology/viewer?preset=mathematics">Client SQL Presets</a>
@@ -1333,6 +1335,8 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
           <button type="submit">Visualize CID</button>
         </form>
         <nav aria-label="Developer links">
+          <a href="/ontology/map">Earth Map</a>
+          <a href="/ontology/v1/geo/basemap-manifest">Basemap Manifest JSON</a>
           <a href="/ontology/position-map">Position Map</a>
           <a href="/ontology/keishicho">Keishicho Twin</a>
           <a href="/ontology/graph" data-operation="ontology.graph">Canonical Graph JSON</a>

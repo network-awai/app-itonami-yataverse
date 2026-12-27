@@ -153,7 +153,7 @@ export function PositionMapViewerApp(props: PositionMapViewerProps) {
           <p>X: {projection.xAxis.label} ({projection.xAxis.lowLabel} → {projection.xAxis.highLabel}) · Y: {projection.yAxis.label} ({projection.yAxis.lowLabel} → {projection.yAxis.highLabel})</p>
           <p>Layout: {layout.method} — {layout.lossDeclaration}</p>
           <p>Canonical positioning map <code>{map.rid}</code> (compat slug <code>{map.mapId}</code>). Read-only assessment data (Data ≠ Authority).</p>
-          <nav aria-label="Ontology views"><a href="/ontology/viewer">Ontology Viewer</a> · <a href="/ontology/workbench">Workbench</a> · <a href="/ontology">Ontology home</a></nav>
+          <nav aria-label="Ontology views"><a href="/ontology/map">Earth Map</a> · <a href="/ontology/viewer">Ontology Viewer</a> · <a href="/ontology/workbench">Workbench</a> · <a href="/ontology">Ontology home</a></nav>
           <ul>
             {map.subjects.map((subject) => (
               <li key={subject.rid}><strong>{subject.label}</strong> ({subject.kind}) — <code>{subject.rid}</code>

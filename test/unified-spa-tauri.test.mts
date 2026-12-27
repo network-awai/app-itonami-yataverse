@@ -80,7 +80,9 @@ test('platform-adapter: consent-denied makes 0 network calls and files fail hone
 
 test('router: round-trips every SPA route in history mode preserving viewer query params', () => {
   const cases: [string, string, string][] = [
-    ['/app', 'history', '/ontology/viewer'],
+    ['/app', 'history', '/ontology/map'],
+    ['/ontology/map', 'history', '/ontology/map'],
+    ['/map', 'history', '/ontology/map'],
     ['/ontology/viewer?cid=bafyabc&mode=adelic-shells&maxNodes=32', 'history', '/ontology/viewer'],
     ['/ontology/position-map/ri.ontology.yataverse.position-map.oac-six-ways', 'history', '/ontology/position-map/ri.ontology.yataverse.position-map.oac-six-ways'],
     ['/ontology/workbench', 'history', '/ontology/workbench'],
@@ -112,7 +114,7 @@ test('router: hash mode (Tauri) defaults /app to Drive and round-trips deep link
 });
 
 test('router: unknown routes and invalid RIDs fail safe to the platform default', () => {
-  assert.equal(parseSpaRoute('/definitely-not-a-route', 'history').id, 'observatory');
+  assert.equal(parseSpaRoute('/definitely-not-a-route', 'history').id, 'earth-map');
   assert.equal(parseSpaRoute('/definitely-not-a-route', 'hash', true).id, 'drive');
   const badRid = parseSpaRoute('/ontology/position-map/bafyreiaeuorhqpwue6kob7vofskgcillcu5zjmhu4fhxgqwz6jwuvgmjsu', 'history');
   assert.equal(badRid.id, 'position-map');
