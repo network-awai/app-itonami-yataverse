@@ -72,6 +72,12 @@ import { handleCatalogWiki, isCatalogWikiRoute } from './catalog-wiki.mts';
 import { isKeishichoTwinRoute, handleKeishichoTwin } from './keishicho-twin.mts';
 import { isHyakkaLiveRoute, handleHyakkaLive } from './hyakka-live.mts';
 import { isAppStoreSyncRoute, handleAppStoreSync } from './app-store-sync.mts';
+import {
+  KINYU_HOJIN_MAP_DATA_PATH,
+  KINYU_HOJIN_MAP_JSON_ALIAS,
+  handleKinyuHojinMap,
+  isKinyuHojinMapRoute,
+} from './kinyu-hojin-map.mts';
 import { encodeCarV1, CAR_CONTENT_TYPE } from '../../src/car.mts';
 import { SPA_HTML, SPA_JS, SPA_CSS, SPA_VIEWER_HTML, SPA_POSITION_MAP_HTML, SPA_WORKBENCH_HTML } from '../../web/generated/spa-assets.generated.mts';
 import {
@@ -237,6 +243,7 @@ export function isOntologyRoute(pathname) {
     || pathname === '/ontology/v1/snapshot-car'
     || pathname === POSITION_MAP_PATH
     || pathname.startsWith(POSITION_MAP_PATH + '/')
+    || isKinyuHojinMapRoute(pathname)
     || pathname === '/ontology/workbench'
     || pathname === '/ontology/workbench/'
     || pathname === '/ontology/workbench/app.js'
@@ -914,6 +921,8 @@ function ontologyReadOnlyCorsMethods(pathname) {
     || pathname === '/ontology/v1/position-maps'
     || pathname === '/ontology/v1/position-map'
     || /^\/ontology\/v1\/position-maps\/.+$/.test(pathname)
+    || pathname === KINYU_HOJIN_MAP_DATA_PATH
+    || pathname === KINYU_HOJIN_MAP_JSON_ALIAS
     || /^\/ontology\/v1\/inspect\/[A-Za-z0-9]+$/.test(pathname)
   ) {
     return 'GET, HEAD';
@@ -1014,6 +1023,7 @@ async function handleOntologyInner(request, url, storeCtx) {
             sparql: '/ontology/sparql',
             schema: '/ontology/v1/schema',
             health: '/health',
+            kinyuHojinMap: '/ontology/kinyu-hojin-map',
           },
           schema,
         });
@@ -1244,6 +1254,12 @@ async function handleOntologyInner(request, url, storeCtx) {
     }
     return new Response(head ? null : SPA_POSITION_MAP_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': SPA_CSP, 'cache-control': 'public, max-age=300' } });
   }
+
+  // 4c. AWAI-4715: Financial, corporate & payment rails world map (/ontology/kinyu-hojin-map)
+  if (isKinyuHojinMapRoute(pathname)) {
+    const mapRes = await handleKinyuHojinMap(request, url, storeCtx);
+    if (mapRes) return mapRes;
+  }
   if (pathname.startsWith(POSITION_MAP_PATH + '/')) {
     const rest = pathname.slice(POSITION_MAP_PATH.length + 1);
     if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
@@ -1266,6 +1282,12 @@ async function handleOntologyInner(request, url, storeCtx) {
       return jsonRes(200, detail.body, { 'cache-control': 'public, max-age=300' });
     }
     return new Response(head ? null : SPA_POSITION_MAP_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': SPA_CSP, 'cache-control': 'public, max-age=300' } });
+  }
+
+  // 4c. AWAI-4715: Financial, corporate & payment rails world map (/ontology/kinyu-hojin-map)
+  if (isKinyuHojinMapRoute(pathname)) {
+    const mapRes = await handleKinyuHojinMap(request, url, storeCtx);
+    if (mapRes) return mapRes;
   }
 
   // 5. Versioned /ontology/v1/* Semantic UI operation routes

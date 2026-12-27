@@ -29,3 +29,6 @@ web/dist-keishicho/
 
 # Task evidence and generated output (preserve locally, never commit)
 .agent-output/
+
+# AWAI-4715 kinyu-hojin-map bundle dist
+web/dist-kinyu-hojin-map/
