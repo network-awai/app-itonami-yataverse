@@ -69,6 +69,7 @@ import { renderPositionMapSvgFallbackForMap } from '../../web/src/position-map/s
 import { buildAtgLayout, isAtgLayoutMode, ATG_LAYOUT_DECLARATION } from '../../ontology/atg-layout/atg-layout.mts';
 import { VIEWER_SQL_WORKER_JS } from '../../web/generated/viewer-assets.generated.mts';
 import { handleCatalogWiki, isCatalogWikiRoute } from './catalog-wiki.mts';
+import { isKeishichoTwinRoute, handleKeishichoTwin } from './keishicho-twin.mts';
 import { isHyakkaLiveRoute, handleHyakkaLive } from './hyakka-live.mts';
 import { isAppStoreSyncRoute, handleAppStoreSync } from './app-store-sync.mts';
 import { isPrivateTwinRoute, handlePrivateTwin } from './private-twin.mts';
@@ -225,6 +226,7 @@ class LoaderHttpError extends Error {
 export function isOntologyRoute(pathname) {
   return pathname === '/'
     || isCatalogWikiRoute(pathname)
+    || isKeishichoTwinRoute(pathname)
     || pathname === '/app'
     || pathname.startsWith('/app/')
     || pathname === '/ontology'
@@ -956,6 +958,12 @@ async function handleOntologyInner(request, url, storeCtx) {
     if (wikiRes) return wikiRes;
   }
 
+  // JUN-1879: Keishicho Sosa Twin interactive digital-twin view (/ontology/keishicho).
+  if (isKeishichoTwinRoute(pathname)) {
+    const twinRes = handleKeishichoTwin(request, url);
+    if (twinRes) return twinRes;
+  }
+
   if (pathname === FOUNDRY_ONTOLOGIES_PATH || pathname.startsWith(FOUNDRY_ONTOLOGIES_PATH + '/')) {
     try {
       return handleFoundryOntology(request, url, {
@@ -1007,6 +1015,7 @@ async function handleOntologyInner(request, url, storeCtx) {
           defaultBasisCid: defaultSnapshot.basisCid,
           routes: {
             viewer: '/ontology/viewer',
+            keishicho: '/ontology/keishicho',
             workbench: '/ontology/workbench',
             graph: '/ontology/graph',
             sql: '/ontology/sql',
