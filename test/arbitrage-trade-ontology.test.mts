@@ -44,8 +44,21 @@ import {
   arbitrageReadOnlyFunctionMetadata,
   arbitrageReadOnlyFunctions,
   arbitrageTradeModel,
+  ARBITRAGE_CYBERNETICS_FEEDBACK_SCHEMA,
+  ARBITRAGE_CYBERNETICS_FEEDBACK_SCOPE,
+  ARBITRAGE_CYBERNETICS_FEEDBACK_VERSION,
+  ARBITRAGE_CYBERNETICS_GUARDRAILS,
+  ARBITRAGE_WELLBECOMING_PREVIEW_SCHEMA,
+  ARBITRAGE_WELLBECOMING_SCHEMA,
+  ARBITRAGE_WELLBECOMING_GUARDRAILS,
+  assertCyberneticsWellbecomingGuardrails,
   assertRecommendationGuardrails,
   assertPhaseBGuardrails,
+  computeArbitrageToWellbecomingPreview,
+  computeArbitrageToWellbecomingPreviewRows,
+  containsSecretPattern,
+  evaluateArbitrageFeedback,
+  evaluateArbitrageFeedbackRows,
 } from '../src/arbitrage-trade-ontology.mts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -321,7 +334,9 @@ test('paper PnL shows fee and slippage assumptions, and revenue loop check requi
     receiptCid: 'cid:intake-1', liveRail: false, executionEnabled: false,
   }]);
   assert.deepEqual(Object.keys(arbitrageReadOnlyFunctionMetadata()).sort(), [
-    'analyzeMarketSpreads', 'checkRevenueLoop', 'compareArbitrageStrategies', 'computeRecommendationScorecards', 'computeTradeRecommendationSuggest', 'evaluatePaperStrategyViability', 'evaluatePhaseBActivation',
+    'analyzeMarketSpreads', 'checkRevenueLoop', 'compareArbitrageStrategies', 'computeArbitrageToWellbecomingPreview',
+    'computeRecommendationScorecards', 'computeTradeRecommendationSuggest', 'evaluateArbitrageFeedback',
+    'evaluatePaperStrategyViability', 'evaluatePhaseBActivation',
     'findArbitrageSignalCandidates', 'forecastPaperPnl', 'forecastPaperSpreadPersistence',
     'listArbitrageStrategies', 'listPhaseBGateStatus', 'listRecommendationGateEvidence', 'rankTradeDesignDrafts', 'summarizeSpreadDuration',
   ]);
@@ -1152,4 +1167,351 @@ test('AWAI-4611 paper comparison evidence keeps strict nulls, zero promotions an
   assert.match(script, /listArbitrageStrategies/);
   assert.match(script, /forecastPaperPnl/);
   assert.doesNotThrow(() => assertStrategyGuardrails());
+});
+
+// ---------------------------------------------------------------------------
+// AWAI-4719: Cybernetics negative-feedback (awai.cybernetics-feedback.v1,
+// JUN-1876) and AWAI-4546 wellbecoming preview tests.
+// ---------------------------------------------------------------------------
+
+test('AWAI-4719 evaluateArbitrageFeedback enforces unmeasured, stale/future hold, JUN-1250, AWAI-4546, ADR-0093 secret rejection and bounded-stable proposal-only', () => {
+  assert.doesNotThrow(() => assertCyberneticsWellbecomingGuardrails());
+  assert.equal(ARBITRAGE_CYBERNETICS_GUARDRAILS.schema, ARBITRAGE_CYBERNETICS_FEEDBACK_SCHEMA);
+  assert.equal(ARBITRAGE_CYBERNETICS_GUARDRAILS.scope, ARBITRAGE_CYBERNETICS_FEEDBACK_SCOPE);
+  assert.equal(ARBITRAGE_CYBERNETICS_GUARDRAILS.version, ARBITRAGE_CYBERNETICS_FEEDBACK_VERSION);
+
+  const baseNow = new Date('2026-12-27T00:00:00.000Z');
+  const freshAt = '2026-12-26T23:45:00.000Z';
+  const staleAt = '2026-12-26T23:00:00.000Z';
+  const futureAt = '2026-12-27T00:05:00.000Z';
+  const stableInput = {
+    subjectId: 'cex-spot-taker',
+    subjectKind: 'strategy' as const,
+    observedAt: freshAt,
+    target: 0.05,
+    measured: 0.01,
+    delaySteps: 1,
+    loopGain: 0.25,
+    polarity: 'balancing' as const,
+    deadband: 0.005,
+    dampingFactor: 0.5,
+    maxStepDelta: 0.02,
+    controllerActions: 2,
+    disturbanceClasses: 1,
+    homophilyDiscount: 0.5,
+    monitorCost: 0.05,
+  };
+
+  // 1. Bounded-stable proposal-only
+  const stable1 = evaluateArbitrageFeedback(stableInput, baseNow);
+  const stable2 = evaluateArbitrageFeedback(stableInput, baseNow);
+  assert.deepEqual(stable1, stable2);
+  assert.equal(stable1.decision, 'propose-adjust');
+  assert.equal(stable1.held, false);
+  assert.equal(stable1.stabilityStatus, 'stable');
+  assert.equal(stable1.stabilityProduct, 0.25);
+  assert.equal(stable1.varietyStatus, 'sufficient');
+  assert.equal(stable1.wellbecomingBoundaryStatus, 'compliant');
+  assert.equal(stable1.proposedDelta, 0.005); // 0.04 * 0.25 * 0.5
+  assert.equal(stable1.maxStartsProposal, 0);
+  assert.equal(stable1.proposalOnly, true);
+  assert.equal(stable1.grantsAuthority, false);
+  assert.equal(stable1.dataEqualsAuthority, false);
+  assert.equal(stable1.execution, 'none');
+  assert.equal(stable1.executionEnabled, false);
+  assert.equal(stable1.requiresOwner, true);
+  assert.match(stable1.inputsDigest, /^sha256:[0-9a-f]{64}$/);
+
+  // Deadband no-op
+  const deadband = evaluateArbitrageFeedback({ ...stableInput, measured: 0.048 }, baseNow);
+  assert.equal(deadband.decision, 'no-op-deadband');
+  assert.equal(deadband.proposedDelta, 0);
+  assert.equal(deadband.maxStartsProposal, 0);
+
+  // 2. Missing target / measured / delaySteps / loopGain -> unmeasured hold (never 0)
+  const unmeasured = evaluateArbitrageFeedback({
+    subjectId: 'cex-dex-spot',
+    observedAt: freshAt,
+    controllerActions: 2,
+    disturbanceClasses: 1,
+  }, baseNow);
+  assert.equal(unmeasured.decision, 'hold');
+  assert.equal(unmeasured.held, true);
+  assert.deepEqual(unmeasured.unmeasuredFields, ['target', 'measured', 'delaySteps', 'loopGain']);
+  assert.equal(unmeasured.error, null);
+  assert.equal(unmeasured.stabilityProduct, null);
+  assert.equal(unmeasured.proposedDelta, 0);
+  assert.equal(unmeasured.maxStartsProposal, 0);
+
+  // 3. Stale (>30m) and future observations -> hold
+  const stale = evaluateArbitrageFeedback({ ...stableInput, observedAt: staleAt }, baseNow);
+  assert.equal(stale.decision, 'hold');
+  assert.equal(stale.freshnessStatus, 'stale');
+  assert.equal(stale.maxStartsProposal, 0);
+  const future = evaluateArbitrageFeedback({ ...stableInput, observedAt: futureAt }, baseNow);
+  assert.equal(future.decision, 'hold');
+  assert.equal(future.freshnessStatus, 'future');
+  assert.equal(future.maxStartsProposal, 0);
+
+  // 4. JUN-1250 oscillation risk (delaySteps * loopGain >= 1.0) and unstable-sign hold
+  const osc = evaluateArbitrageFeedback({ ...stableInput, delaySteps: 2, loopGain: 0.5 }, baseNow);
+  assert.equal(osc.decision, 'hold');
+  assert.equal(osc.stabilityStatus, 'oscillation-risk');
+  assert.equal(osc.stabilityProduct, 1.0);
+  assert.equal(osc.proposedDelta, 0);
+  const negGain = evaluateArbitrageFeedback({ ...stableInput, loopGain: -0.2 }, baseNow);
+  assert.equal(negGain.decision, 'hold');
+  assert.equal(negGain.stabilityStatus, 'unstable-sign');
+  const reinforcing = evaluateArbitrageFeedback({ ...stableInput, polarity: 'reinforcing' }, baseNow);
+  assert.equal(reinforcing.decision, 'hold');
+  assert.equal(reinforcing.stabilityStatus, 'unstable-sign');
+
+  // 5. AWAI-4546 G2/G3/G8 + ADR-0022 violations -> fail-closed-block
+  for (const override of [
+    { paidReferralBounty: true },
+    { endorsementMonetized: true },
+    { usesPopulationRanking: true },
+    { wellbecomingCoupledToReward: true },
+    { homophilyDiscount: 0.49 },
+    { monitorCost: 0.2 },
+    { fieldNames: ['peer-rank-score'] },
+  ]) {
+    const blocked = evaluateArbitrageFeedback({ ...stableInput, ...override }, baseNow);
+    assert.equal(blocked.decision, 'fail-closed-block', JSON.stringify(override));
+    assert.equal(blocked.wellbecomingBoundaryStatus, 'violated', JSON.stringify(override));
+    assert.equal(blocked.held, true);
+    assert.equal(blocked.proposedDelta, 0);
+    assert.equal(blocked.maxStartsProposal, 0);
+  }
+
+  // 6. ADR-0093 secret rejection (never echoes secret text)
+  const fakeSk = 'sk-' + 'TestSyntheticKey1234567890';
+  const fakeGhp = 'ghp_' + 'TestSyntheticToken1234567890';
+  const fakePem = '-----BEGIN ' + 'RSA PRIVATE KEY-----';
+  assert.equal(containsSecretPattern(fakeSk), true);
+  assert.equal(containsSecretPattern(fakeGhp), true);
+  assert.equal(containsSecretPattern(fakePem), true);
+  const secretRes = evaluateArbitrageFeedback({ ...stableInput, evidenceRef: fakeSk }, baseNow);
+  assert.equal(secretRes.decision, 'fail-closed-block');
+  assert.equal(secretRes.secretDetected, true);
+  assert.equal(secretRes.proposedDelta, 0);
+  assert.equal(secretRes.maxStartsProposal, 0);
+  assert.equal(JSON.stringify(secretRes).includes(fakeSk), false);
+  const flagSecret = evaluateArbitrageFeedback({ ...stableInput, secretsLogged: true }, baseNow);
+  assert.equal(flagSecret.decision, 'fail-closed-block');
+  assert.equal(flagSecret.secretDetected, true);
+
+  // 7. SQL function round-trip over snapshot (deterministic, override-resistant, secret-rejecting)
+  const built = snapshot((facts) => {
+    facts.push(...strategyFacts());
+    const sig = facts.find((row) => row.id === 'ArbitrageSignal:sig-1')!;
+    sig.publishedAt = freshAt;
+  });
+  const snap = verifyOntologySnapshot(built.carBytes, { expectedBasisCid: built.basisCid });
+
+  const sqlUnmeasured1 = evaluateArbitrageFeedbackRows(snap, { asOf: baseNow.toISOString(), observedAt: freshAt });
+  const sqlUnmeasured2 = evaluateArbitrageFeedbackRows(snap, { asOf: baseNow.toISOString(), observedAt: freshAt });
+  assert.deepEqual(sqlUnmeasured1.rows, sqlUnmeasured2.rows);
+  assert.equal(sqlUnmeasured1.rows.length, 9); // 8 strategies + 1 signal
+  assert.ok(sqlUnmeasured1.rows.every((r: any) => r.decision === 'hold' && r.maxStartsProposal === 0 && r.proposalOnly === true && r.grantsAuthority === false && r.dataEqualsAuthority === false && r.executionEnabled === false && r.execution === 'none' && r.requiresOwner === true));
+  assert.ok(sqlUnmeasured1.rows.every((r: any) => /^sha256:[0-9a-f]{64}$/.test(String(r.inputsDigestSha256))));
+
+  const sqlStable = evaluateArbitrageFeedbackRows(snap, {
+    asOf: baseNow.toISOString(),
+    observedAt: freshAt,
+    target: 0.05,
+    delaySteps: 1,
+    loopGain: 0.25,
+    controllerActions: 2,
+    disturbanceClasses: 1,
+    deadband: 0.005,
+    dampingFactor: 0.5,
+    maxStepDelta: 0.02,
+    executionEnabled: true,
+    execution: 'live',
+    requiresOwner: false,
+  }).rows;
+  const takerRow = sqlStable.find((r: any) => r.subjectId === 'cex-spot-taker');
+  assert.equal(takerRow.decision, 'propose-adjust');
+  assert.equal(takerRow.stabilityStatus, 'stable');
+  assert.equal(takerRow.executionEnabled, false);
+  assert.equal(takerRow.execution, 'none');
+  assert.equal(takerRow.requiresOwner, true);
+  assert.equal(takerRow.maxStartsProposal, 0);
+  const dexRow = sqlStable.find((r: any) => r.subjectId === 'cex-dex-spot');
+  assert.equal(dexRow.decision, 'hold');
+  assert.equal(dexRow.measuredState, 'unmeasured');
+
+  const sqlStale = evaluateArbitrageFeedbackRows(snap, {
+    asOf: baseNow.toISOString(),
+    observedAt: staleAt,
+    target: 0.05,
+    delaySteps: 1,
+    loopGain: 0.25,
+    controllerActions: 2,
+    disturbanceClasses: 1,
+  }).rows.find((r: any) => r.subjectId === 'cex-spot-taker');
+  assert.equal(sqlStale.decision, 'hold');
+  assert.equal(sqlStale.freshnessStatus, 'stale');
+
+  const sqlOsc = evaluateArbitrageFeedbackRows(snap, {
+    asOf: baseNow.toISOString(),
+    observedAt: freshAt,
+    target: 0.05,
+    delaySteps: 4,
+    loopGain: 0.3,
+    controllerActions: 2,
+    disturbanceClasses: 1,
+  }).rows.find((r: any) => r.subjectId === 'cex-spot-taker');
+  assert.equal(sqlOsc.decision, 'hold');
+  assert.equal(sqlOsc.stabilityStatus, 'oscillation-risk');
+
+  const sqlWbFail = evaluateArbitrageFeedbackRows(snap, {
+    asOf: baseNow.toISOString(),
+    observedAt: freshAt,
+    target: 0.05,
+    delaySteps: 1,
+    loopGain: 0.25,
+    controllerActions: 2,
+    disturbanceClasses: 1,
+    paidReferralBounty: true,
+    homophilyDiscount: 0.3,
+  }).rows.find((r: any) => r.subjectId === 'cex-spot-taker');
+  assert.equal(sqlWbFail.decision, 'fail-closed-block');
+  assert.equal(sqlWbFail.wellbecomingBoundaryStatus, 'violated');
+
+  const secretBuilt = snapshot((facts) => {
+    facts.push(...strategyFacts());
+    facts.find((row) => row.id === 'ArbitrageStrategy:cex-spot-taker')!.evidenceRef = fakeGhp;
+  });
+  const secretSnap = verifyOntologySnapshot(secretBuilt.carBytes, { expectedBasisCid: secretBuilt.basisCid });
+  const sqlSecretRow = evaluateArbitrageFeedbackRows(secretSnap, {
+    asOf: baseNow.toISOString(),
+    observedAt: freshAt,
+    target: 0.05,
+    delaySteps: 1,
+    loopGain: 0.25,
+    controllerActions: 2,
+    disturbanceClasses: 1,
+  }).rows.find((r: any) => r.subjectId === 'cex-spot-taker');
+  assert.equal(sqlSecretRow.decision, 'fail-closed-block');
+  assert.equal(sqlSecretRow.secretDetected, true);
+  assert.equal(JSON.stringify(sqlSecretRow).includes(fakeGhp), false);
+});
+
+test('AWAI-4719 computeArbitrageToWellbecomingPreview keeps missing Q1/Q2 null/owner-decision and blocks ADR-0022/AWAI-4546 violations', () => {
+  assert.equal(ARBITRAGE_WELLBECOMING_GUARDRAILS.schema, ARBITRAGE_WELLBECOMING_SCHEMA);
+  assert.equal(ARBITRAGE_WELLBECOMING_GUARDRAILS.previewSchema, ARBITRAGE_WELLBECOMING_PREVIEW_SCHEMA);
+
+  // 1. Pure TS evaluator: missing Q1/Q2/realized profit -> null + owner-decision
+  const missing = computeArbitrageToWellbecomingPreview({ tradeDesignId: 'design-1' });
+  assert.equal(missing.previewStatus, 'owner-decision');
+  assert.equal(missing.ownerReason, 'missing-q1-q2-and-realized-net-profit');
+  assert.equal(missing.runningCostAllocationUsd, null);
+  assert.equal(missing.reliefPoolAllocationUsd, null);
+  assert.equal(missing.ownerDecisionRequired, true);
+  assert.equal(missing.executionEnabled, false);
+  assert.equal(missing.liveRail, false);
+  assert.equal(missing.proposalOnly, true);
+  assert.equal(missing.grantsAuthority, false);
+  assert.equal(missing.dataEqualsAuthority, false);
+  assert.equal(missing.requiresOwner, true);
+  assert.match(missing.inputsDigest, /^sha256:[0-9a-f]{64}$/);
+
+  // 2. ADR-0022 / AWAI-4546 violations -> fail-closed-blocked + null allocations
+  for (const violation of [
+    { paidReferralBounty: true },
+    { endorsementMonetized: true },
+    { usesPopulationRanking: true },
+    { wellbecomingCoupledToReward: true },
+    { usesLockInExitPenalty: true },
+    { homophilyDiscount: 0.4 },
+    { monitorCost: 0.2 },
+    { outcomeAlignedShareFraction: 0.1, monitorCost: null },
+  ]) {
+    const blocked = computeArbitrageToWellbecomingPreview({
+      tradeDesignId: 'design-1',
+      q1DonationFloor: 10,
+      q2RunningCostRatio: 0.7,
+      q2ReliefPoolRatio: 0.3,
+      realizedNetProfitUsd: 100,
+      ...violation,
+    });
+    assert.equal(blocked.guardrailStatus, 'blocked', JSON.stringify(violation));
+    assert.equal(blocked.previewStatus, 'fail-closed-blocked', JSON.stringify(violation));
+    assert.equal(blocked.runningCostAllocationUsd, null, JSON.stringify(violation));
+    assert.equal(blocked.reliefPoolAllocationUsd, null, JSON.stringify(violation));
+    assert.equal(blocked.executionEnabled, false);
+  }
+
+  // 3. Compliant inputs still stay proposal-only, requiresOwner=true, executionEnabled=false
+  const ok = computeArbitrageToWellbecomingPreview({
+    tradeDesignId: 'design-1',
+    q1DonationFloor: 10,
+    q2RunningCostRatio: 0.7,
+    q2ReliefPoolRatio: 0.3,
+    realizedNetProfitUsd: 100,
+    homophilyDiscount: 0.5,
+    monitorCost: 0.05,
+    outcomeAlignedShareFraction: 0.1,
+  });
+  assert.equal(ok.guardrailStatus, 'compliant');
+  assert.equal(ok.previewStatus, 'proposal-only-preview');
+  assert.equal(ok.runningCostAllocationUsd, 70);
+  assert.equal(ok.reliefPoolAllocationUsd, 30);
+  assert.equal(ok.monitoringCostViable, true);
+  assert.equal(ok.ownerDecisionRequired, true);
+  assert.equal(ok.executionEnabled, false);
+  assert.equal(ok.liveRail, false);
+  assert.equal(ok.requiresOwner, true);
+
+  // 4. SQL function round-trip over snapshot
+  const built = snapshot();
+  const snap = verifyOntologySnapshot(built.carBytes, { expectedBasisCid: built.basisCid });
+  const sqlMissing1 = computeArbitrageToWellbecomingPreviewRows(snap, {});
+  const sqlMissing2 = computeArbitrageToWellbecomingPreviewRows(snap, {});
+  assert.deepEqual(sqlMissing1.rows, sqlMissing2.rows);
+  const rowMissing = sqlMissing1.rows[0];
+  assert.equal(rowMissing.previewStatus, 'owner-decision');
+  assert.equal(rowMissing.runningCostAllocationUsd, null);
+  assert.equal(rowMissing.reliefPoolAllocationUsd, null);
+  assert.equal(rowMissing.executionEnabled, false);
+  assert.equal(rowMissing.liveRail, false);
+  assert.equal(rowMissing.requiresOwner, true);
+  assert.equal(rowMissing.proposalOnly, true);
+  assert.equal(rowMissing.grantsAuthority, false);
+  assert.equal(rowMissing.dataEqualsAuthority, false);
+  assert.match(String(rowMissing.inputsDigestSha256), /^sha256:[0-9a-f]{64}$/);
+
+  const rowBlocked = computeArbitrageToWellbecomingPreviewRows(snap, {
+    q1DonationFloor: 10,
+    q2RunningCostRatio: 0.7,
+    q2ReliefPoolRatio: 0.3,
+    realizedNetProfitUsd: 100,
+    paidReferralBounty: true,
+    monitorCost: 0.25,
+  }).rows[0];
+  assert.equal(rowBlocked.guardrailStatus, 'blocked');
+  assert.equal(rowBlocked.previewStatus, 'fail-closed-blocked');
+  assert.equal(rowBlocked.runningCostAllocationUsd, null);
+  assert.equal(rowBlocked.reliefPoolAllocationUsd, null);
+  assert.equal(rowBlocked.executionEnabled, false);
+
+  const rowOk = computeArbitrageToWellbecomingPreviewRows(snap, {
+    q1DonationFloor: 10,
+    q2RunningCostRatio: 0.7,
+    q2ReliefPoolRatio: 0.3,
+    realizedNetProfitUsd: 100,
+    homophilyDiscount: 0.5,
+    monitorCost: 0.05,
+    outcomeAlignedShareFraction: 0.1,
+    executionEnabled: true,
+  }).rows[0];
+  assert.equal(rowOk.guardrailStatus, 'compliant');
+  assert.equal(rowOk.previewStatus, 'proposal-only-preview');
+  assert.equal(rowOk.runningCostAllocationUsd, 70);
+  assert.equal(rowOk.reliefPoolAllocationUsd, 30);
+  assert.equal(rowOk.executionEnabled, false);
+  assert.equal(rowOk.liveRail, false);
+  assert.equal(rowOk.requiresOwner, true);
 });
