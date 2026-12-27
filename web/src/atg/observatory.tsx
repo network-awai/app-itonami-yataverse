@@ -14,12 +14,26 @@ import { boundingSphere, computeOrbitFitZoom, displayLabelTruncated, layoutLabel
 
 export const ATG_MODES = ATG_LAYOUT_MODES;
 
+let cachedWebGlAvailable: boolean | null = null;
+
 export function isWebGlAvailable(): boolean {
+  if (typeof document === 'undefined') return false;
+  if (cachedWebGlAvailable !== null) return cachedWebGlAvailable;
   try {
-    if (typeof document === 'undefined') return false;
     const canvas = document.createElement('canvas');
-    return !!(canvas.getContext('webgl2') ?? canvas.getContext('webgl'));
-  } catch { return false; }
+    const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
+    const ok = !!gl;
+    try {
+      (gl as { getExtension?: (name: string) => { loseContext?: () => void } | null } | null)
+        ?.getExtension?.('WEBGL_lose_context')
+        ?.loseContext?.();
+    } catch { /* best-effort context release */ }
+    cachedWebGlAvailable = ok;
+    return ok;
+  } catch {
+    cachedWebGlAvailable = false;
+    return false;
+  }
 }
 
 type DeckLayers = Record<string, new (props: Record<string, unknown>) => unknown>;

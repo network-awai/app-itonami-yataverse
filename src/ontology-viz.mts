@@ -1095,11 +1095,11 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
   const graph = buildOntologyGraph(defaultSnapshot, { maxNodes: 24 });
   const atgLayout = buildAtgLayout({ graph, mode: 'hilbert-3d' });
   const layoutBadge = 'data-atg-mode="' + escapeXml(atgLayout.mode) + '"';
-  const simplex = '<svg data-atg-mode="hilbert-3d" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 240" role="img" aria-label="Convex hull simplex of three non-separable sites" data-simplex="site-a-site-b-site-c">'
-    + '<rect width="380" height="240" fill="#f2efe7" rx="2"/>'
+  const simplex = '<svg data-atg-mode="hilbert-3d" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 248" role="img" aria-label="Convex hull simplex of three non-separable sites" data-simplex="site-a-site-b-site-c">'
+    + '<rect width="380" height="248" fill="#f2efe7" rx="2"/>'
     + '<g stroke="#cfc9bb" stroke-width="0.9" fill="none">'
     + '<line x1="28" y1="196" x2="352" y2="196"/>'
-    + '<line x1="56" y1="22" x2="56" y2="212"/>'
+    + '<line x1="56" y1="22" x2="56" y2="200"/>'
     + '<ellipse cx="196" cy="164" rx="126" ry="26" stroke-dasharray="2 3"/>'
     + '</g>'
     + '<polygon points="94,164 196,46 300,148" fill="rgba(185, 56, 21, 0.09)" stroke="#161614" stroke-width="1.35"/>'
@@ -1114,11 +1114,11 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
     + '<circle cx="94" cy="164" r="5.5" fill="#1d4ed8" stroke="#f7f5f0" stroke-width="1.4"/>'
     + '<circle cx="196" cy="46" r="6" fill="#b93815" stroke="#f7f5f0" stroke-width="1.4"/>'
     + '<circle cx="300" cy="148" r="5.5" fill="#15803d" stroke="#f7f5f0" stroke-width="1.4"/>'
-    + '<text x="26" y="148" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#161614">site a · physical</text>'
+    + '<text x="30" y="214" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#161614">site a · physical</text>'
     + '<text x="208" y="42" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#161614">site b · record</text>'
-    + '<text x="236" y="182" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#161614">site c · concept</text>'
+    + '<text x="244" y="214" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#161614">site c · concept</text>'
     + '<text x="156" y="128" font-family="Georgia, serif" font-style="italic" font-size="12" fill="#b93815">conv(a, b, c)</text>'
-    + '<text x="28" y="224" font-family="ui-monospace, Menlo, monospace" font-size="9.5" fill="#57534e">ATG-inspired projection · not a theorem proof</text>'
+    + '<text x="28" y="238" font-family="ui-monospace, Menlo, monospace" font-size="9.5" fill="#57534e">ATG-inspired projection · not a theorem proof</text>'
     + '</svg>';
   return `<!doctype html>
 <html lang="en">
@@ -1170,7 +1170,7 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
     }
     .nb-idx { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem; color: var(--gutter); padding-top: 0.35rem; user-select: none; }
     .tufte-grid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.92fr); gap: 2.2rem; align-items: start; }
-    @media (max-width: 860px) { .tufte-grid { grid-template-columns: 1fr; gap: 1.4rem; } }
+    @media (max-width: 860px) { .tufte-grid { grid-template-columns: 1fr; gap: 1.4rem; } .eq-strip { white-space: normal; } }
     .kicker { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--shu); font-weight: 700; margin: 0 0 0.5rem; }
     h1 {
       margin: 0 0 0.35rem; font-family: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', 'Times New Roman', serif;
@@ -1181,7 +1181,7 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
     .eq-strip {
       border-top: 1px solid #d6d1c4; border-bottom: 1px solid #d6d1c4;
       padding: 0.62rem 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.82rem; color: #1c1917; overflow-wrap: anywhere;
+      font-size: 0.76rem; color: #1c1917; white-space: nowrap; overflow-wrap: anywhere;
     }
     .plate { margin: 0; background: var(--plate); border: 1px solid var(--rule); border-radius: 2px; padding: 0.85rem 0.95rem 0.7rem; }
     .plate svg { width: 100%; height: auto; display: block; border: 1px solid #e1dcd0; }
