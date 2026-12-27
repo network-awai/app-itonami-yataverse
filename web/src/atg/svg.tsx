@@ -1,21 +1,23 @@
-// React-rendered dark ATG SVG fallback (no innerHTML). Centered framing,
-// greedy label suppression, hulls, drop-pins and Bezier wires.
+// AWAI-4700: Washi & Sumi / Night Ink ATG SVG fallback (no innerHTML).
+// Centered framing, greedy label suppression, jewel domain nodes, hulls, drop-pins, Bezier wires.
 import type { ReactElement } from 'react';
+import { jewelColorForSite, type YataverseTheme } from './theme.mjs';
 import type { AtgLayout } from './types.mjs';
 import { displayLabel, layoutLabelBoxes } from './view-fit.mjs';
 
-const KIND_HEX: Record<string, string> = {
-  connector: '#38bdf8', 'object-type': '#a78bfa', fact: '#34d399',
-  join: '#fbbf24', subject: '#a78bfa', 'rdf-subject': '#fbbf24', other: '#94a3b8',
-};
-function kindHex(kind: string, lifecycle?: string): string {
-  if (lifecycle === 'proposed') return '#fbbf24';
-  if (lifecycle === 'accepted') return '#38bdf8';
-  return KIND_HEX[kind] ?? '#94a3b8';
-}
-
-export function AtgSvgFallback(props: { layout: AtgLayout; interactive?: boolean }): ReactElement {
+export function AtgSvgFallback(props: { layout: AtgLayout; theme?: YataverseTheme; interactive?: boolean }): ReactElement {
   const { layout } = props;
+  const theme: YataverseTheme = props.theme ?? 'paper';
+  const isNight = theme === 'night';
+  const bg = isNight ? '#0b0d12' : '#f2efe7';
+  const border = isNight ? '#282e3d' : '#d9d4c7';
+  const ring = isNight ? '#3f3f46' : '#cfc9bb';
+  const axis = isNight ? '#52525b' : '#b0a99a';
+  const ink = isNight ? '#f3f4f6' : '#161614';
+  const muted = isNight ? '#9ca3af' : '#57534e';
+  const accent = isNight ? '#f97316' : '#b93815';
+  const strokeNode = isNight ? '#0b0d12' : '#f7f5f0';
+
   const W = 960; const H = 560; const pad = Math.round(W * 0.12);
   const pts = layout.sites.map((s) => s.point);
   let minX = 0; let maxX = 1; let minY = 0; let maxY = 1;
@@ -39,74 +41,73 @@ export function AtgSvgFallback(props: { layout: AtgLayout; interactive?: boolean
     if (!a || !b) return null;
     const x1 = sx(a.point.x); const y1 = sy(a.point.y); const x2 = sx(b.point.x); const y2 = sy(b.point.y);
     const mx = (x1 + x2) / 2; const my = (y1 + y2) / 2 - 14;
-    const stroke = e.kind.includes('join') || e.kind === 'delta' ? '#fbbf24' : '#64748b';
+    const stroke = e.kind.includes('join') || e.kind === 'delta' ? accent : muted;
     return (
       <path key={e.id} d={'M ' + x1 + ' ' + y1 + ' Q ' + mx + ' ' + my + ' ' + x2 + ' ' + y2}
-        fill="none" stroke={stroke} strokeWidth={e.kind === 'delta' ? 2 : 1.2} strokeOpacity={0.8}
+        fill="none" stroke={stroke} strokeWidth={e.kind === 'delta' ? 2 : 1.25} strokeOpacity={0.8}
         data-edge-id={e.id} data-from={e.from} data-to={e.to}>
-        <title>{e.label + ' \u00b7 length ' + e.length.toFixed(2)}</title>
+        <title>{e.label + ' · length ' + e.length.toFixed(2)}</title>
       </path>
     );
   });
   const hulls = layout.factors.filter((f) => f.hull2d.length >= 3).map((f) => {
     const d = f.hull2d.map((p, i) => (i === 0 ? 'M ' : 'L ') + sx(p.x).toFixed(1) + ' ' + sy(p.y).toFixed(1)).join(' ') + ' Z';
     return (
-      <path key={f.id} d={d} fill="#38bdf8" fillOpacity={0.12} stroke="#38bdf8" strokeOpacity={0.6} strokeWidth={1.2} data-factor-id={f.id}>
-        <title>{'tensor factor ' + f.kind + ' \u00b7 mean-width ' + f.meanWidth.toFixed(3) + ' (' + f.formula + ')'}</title>
+      <path key={f.id} d={d} fill={accent} fillOpacity={isNight ? 0.14 : 0.09} stroke={axis} strokeOpacity={0.65} strokeWidth={1.1} data-factor-id={f.id}>
+        <title>{'tensor factor ' + f.kind + ' · mean-width ' + f.meanWidth.toFixed(3) + ' (' + f.formula + ')'}</title>
       </path>
     );
   });
-  const legend = ['connector', 'object-type', 'fact', 'join'].map((kind, i) => (
-    <g key={kind} transform={'translate(' + (W - pad - 360 + i * 95) + ',' + (H - 22) + ')'}>
-      <circle r={5} fill={kindHex(kind)} />
-      <text x={9} y={4} fontSize={10} fill="#cbd5e1">{kind}</text>
+  const legendKinds: readonly [string, string][] = [
+    ['corporate', 'vermilion'],
+    ['geospatial', 'cobalt'],
+    ['medical', 'viridian'],
+    ['mathematics', 'plum'],
+  ];
+  const legend = legendKinds.map(([domain, _role], i) => (
+    <g key={domain} transform={'translate(' + (W - pad - 380 + i * 96) + ',' + (H - 22) + ')'}>
+      <circle r={4.5} fill={jewelColorForSite({ id: domain }, theme).hex} />
+      <text x={8} y={3.5} fontSize={10} fontFamily="ui-monospace, Menlo, monospace" fill={muted}>{domain}</text>
     </g>
   ));
   const sites = layout.sites.map((s) => {
     const cx = sx(s.point.x); const cy = sy(s.point.y);
     const floorY = Math.min(H - pad, Math.max(pad, sy(0)));
-    const color = kindHex(s.kind, s.lifecycle);
-    const r = 4 + Math.min(7, s.degree);
+    const color = jewelColorForSite(s, theme).hex;
+    const r = 4.5 + Math.min(6.5, s.degree);
     const showLabel = labelKept.has(s.id);
     const text = displayLabel(s.label, s.id);
     return (
       <g key={s.id} data-site-id={s.id} data-kind={s.kind} data-rid={s.rid ?? ''}>
-        <line x1={cx} y1={cy} x2={cx} y2={floorY} stroke={color} strokeOpacity={0.35} strokeWidth={1} strokeDasharray="3 3" />
-        <circle cx={cx} cy={floorY} r={2.2} fill={color} fillOpacity={0.8} />
-        <circle cx={cx} cy={cy} r={r + 6} fill={color} fillOpacity={0.18} />
-        <circle cx={cx} cy={cy} r={r} fill={color} stroke="#e0f2fe" strokeWidth={1.2}>
-          <title>{s.label + ' \u00b7 ' + s.kind + ' \u00b7 degree ' + s.degree + ' \u00b7 h\u221e ' + s.archimedeanHeight.toFixed(3)}</title>
+        <line x1={cx} y1={cy} x2={cx} y2={floorY} stroke={muted} strokeOpacity={0.4} strokeWidth={1} strokeDasharray="3 3" />
+        <circle cx={cx} cy={floorY} r={2.2} fill={color} fillOpacity={0.85} />
+        <circle cx={cx} cy={cy} r={r + 5} fill={color} fillOpacity={isNight ? 0.2 : 0.12} />
+        <circle cx={cx} cy={cy} r={r} fill={color} stroke={strokeNode} strokeWidth={1.3}>
+          <title>{s.label + ' · ' + s.kind + ' · degree ' + s.degree + ' · h∞ ' + s.archimedeanHeight.toFixed(3)}</title>
         </circle>
-        {showLabel ? <text x={cx + r + 4} y={cy - r} fontSize={11} fill="#e2e8f0">{text}</text> : null}
+        {showLabel ? <text x={cx + r + 4} y={cy - r} fontSize={10.5} fontFamily="ui-monospace, Menlo, monospace" fill={ink}>{text}</text> : null}
       </g>
     );
   });
   return (
-    <div data-testid="atg-svg-fallback">
+    <div data-testid="atg-svg-fallback" style={{ width: '100%', height: '100%' }}>
       <svg xmlns="http://www.w3.org/2000/svg" viewBox={'0 0 ' + W + ' ' + H} role="img"
-        aria-label={'ATG tensor observatory for ' + (layout.basisCid ?? layout.rid ?? 'ontology') + ' (SVG fallback)' }
+        aria-label={'ATG tensor observatory for ' + (layout.basisCid ?? layout.rid ?? 'ontology') + ' (SVG fallback)'}
         data-atg-mode={layout.mode} data-basis-cid={layout.basisCid ?? ''} data-rid={layout.rid ?? ''}>
-        <defs>
-          <radialGradient id="atg-bg" cx="50%" cy="38%" r="80%">
-            <stop offset="0%" stopColor="#0b1430" />
-            <stop offset="100%" stopColor="#040712" />
-          </radialGradient>
-        </defs>
-        <rect width={W} height={H} fill="url(#atg-bg)" stroke="#1e293b" />
+        <rect width={W} height={H} fill={bg} stroke={border} />
         {[0.3, 0.55, 0.8].map((f) => (
-          <circle key={f} cx={W / 2} cy={H / 2} r={Math.min(W, H) * f * 0.42} fill="none" stroke="#38bdf8" strokeOpacity={0.14} strokeDasharray="4 4" />
+          <circle key={f} cx={W / 2} cy={H / 2} r={Math.min(W, H) * f * 0.42} fill="none" stroke={ring} strokeOpacity={0.85} strokeDasharray="4 4" />
         ))}
-        <line x1={pad} y1={sy(0)} x2={W - pad} y2={sy(0)} stroke="#475569" strokeOpacity={0.5} />
+        <line x1={pad} y1={sy(0)} x2={W - pad} y2={sy(0)} stroke={axis} strokeOpacity={0.55} />
         {hulls}
         {wires}
         {sites}
         {legend}
-        <text x={pad} y={26} fontSize={13} fill="#e0f2fe" fontWeight={600}>{'Arithmetic Tensor Geometry observatory \u00b7 ' + layout.mode}</text>
-        <text x={pad} y={H - 14} fontSize={11} fill="#94a3b8">
-          {'sites ' + layout.stats.siteCount + ' \u00b7 factors ' + layout.stats.factorCount + ' \u00b7 total mean-width ' + layout.stats.totalMeanWidth.toFixed(2) + ' \u00b7 ' + layout.declaration}
+        <text x={pad} y={26} fontSize={13} fontFamily="Georgia, serif" fill={ink}>{'Arithmetic Tensor Geometry observatory · ' + layout.mode}</text>
+        <text x={pad} y={H - 12} fontSize={10.5} fontFamily="ui-monospace, Menlo, monospace" fill={muted}>
+          {'sites ' + layout.stats.siteCount + ' · factors ' + layout.stats.factorCount + ' · total mean-width ' + layout.stats.totalMeanWidth.toFixed(2)}
         </text>
       </svg>
     </div>
   );
 }
-

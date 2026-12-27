@@ -11,16 +11,16 @@ let snapshotCacheHits = 0;
 let catalogBytesFetched = 0;
 let catalogLoaded = false;
 function post(msg: unknown): void { (self as unknown as { postMessage: (m: unknown) => void }).postMessage(msg); }
-type WorkerMsg = { type?: string; carBytes?: Uint8Array; basisCid?: string; seq?: number; sql?: string; sourceKind?: string; rangeUrl?: string; rangeSize?: number; catalogFeed?: unknown; positionMapFeed?: unknown };
-const CATALOG_TABLE_RE = /\b(catalog_domains|catalog_object_types|catalog_bridges|value_chain_rows|position_map_subjects|position_map_deltas)\b/i;
-async function ensureCatalogDatasets(feed?: { catalogFeed?: unknown; positionMapFeed?: unknown }): Promise<void> {
+type WorkerMsg = { type?: string; carBytes?: Uint8Array; basisCid?: string; seq?: number; sql?: string; sourceKind?: string; rangeUrl?: string; rangeSize?: number; catalogFeed?: unknown; positionMapFeed?: unknown; hyakkaFeed?: unknown };
+const CATALOG_TABLE_RE = /\b(catalog_domains|catalog_object_types|catalog_bridges|value_chain_rows|position_map_subjects|position_map_deltas|hyakka_objects)\b/i;
+async function ensureCatalogDatasets(feed?: { catalogFeed?: unknown; positionMapFeed?: unknown; hyakkaFeed?: unknown }): Promise<void> {
   if (!mounted || catalogLoaded) return;
   try {
     const loaded = feed?.catalogFeed !== undefined || feed?.positionMapFeed !== undefined
-      ? { catalogFeed: feed?.catalogFeed, positionMapFeed: feed?.positionMapFeed, bytesFetched: 0 }
+      ? { catalogFeed: feed?.catalogFeed, positionMapFeed: feed?.positionMapFeed, hyakkaFeed: feed?.hyakkaFeed, bytesFetched: 0 }
       : await fetchCatalogDatasets();
     catalogBytesFetched += loaded.bytesFetched;
-    const merged = withCatalogDatasets(mounted.snapshot as never, { catalogFeed: loaded.catalogFeed, positionMapFeed: loaded.positionMapFeed }) as unknown as { tables: Map<string, unknown> };
+    const merged = withCatalogDatasets(mounted.snapshot as never, { catalogFeed: loaded.catalogFeed, positionMapFeed: loaded.positionMapFeed, hyakkaFeed: loaded.hyakkaFeed }) as unknown as { tables: Map<string, unknown> };
     (mounted.snapshot as unknown as { tables: Map<string, unknown> }).tables = merged.tables;
     catalogLoaded = true;
   } catch { /* snapshot tables still answer mathematics presets */ }

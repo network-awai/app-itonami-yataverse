@@ -17,14 +17,15 @@ export function DriveView(props: DriveViewProps) {
   };
   return (
     <main className="yv-spa-drive" data-testid="drive-view">
-      <h1>Drive & Private</h1>
+      <p className="yv-spa-drive-kicker">Device Custody · ADR-0093</p>
+      <h1>Drive &amp; Private</h1>
       <p className="yv-spa-muted">Platform: {adapter.label}. Encrypted Drive, WNFS sync and Private Ontology stay on the device keystore (ADR-0093).</p>
       {wnfsReady ? (
         <section aria-label="Encrypted drive" className="yv-spa-card">
           <h2>Encrypted Drive</h2>
           <p>Local encrypted packs, WNFS sync, restore and evict are delegated to the Tauri WNFS backend and the kotoba client runtime consent broker.</p>
           <div className="yv-spa-actions">
-            <button type="button" className="yv-spa-btn" onClick={() => void requestConsent()}>Request broker consent</button>
+            <button type="button" className="yv-spa-btn yv-spa-btn-primary" onClick={() => void requestConsent()}>Request broker consent</button>
             <button type="button" className="yv-spa-btn">Create folder</button>
             <button type="button" className="yv-spa-btn">Save note</button>
             <button type="button" className="yv-spa-btn">Import file</button>

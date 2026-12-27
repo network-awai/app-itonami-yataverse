@@ -2,19 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { DOMAIN_CATALOG, CROSS_DOMAIN_BRIDGES } from '../../../ontology/catalog/domain-catalog.mts';
 import type { DomainCatalogEntry } from '../../../ontology/catalog/domain-catalog.mts';
 import type { WikiObjectCard, WikiLink, WikiSearchHit } from '../../../ontology/wiki/object-wiki.mts';
+import { jewelColorForSite, readStoredTheme, writeStoredTheme, type YataverseTheme } from '../atg/theme.mjs';
 
 type CatalogResponse = { ok: boolean; domains?: DomainCatalogEntry[] };
 type CardResponse = { ok: boolean; card?: WikiObjectCard; error?: string; detail?: string };
 type SearchResponse = { ok: boolean; hits?: WikiSearchHit[]; total?: number; error?: string; detail?: string };
-
-function chipClassFor(domainId: string): string {
-  if (domainId === 'medical') return 'wiki-chip wiki-chip-medical';
-  if (domainId === 'legal' || domainId === 'government') return 'wiki-chip wiki-chip-legal';
-  if (domainId === 'corporate' || domainId === 'crypto-sanctions' || domainId === 'value-chain') return 'wiki-chip wiki-chip-amber';
-  if (domainId === 'geospatial' || domainId === 'aviation' || domainId === 'sekai') return 'wiki-chip wiki-chip-geo';
-  if (domainId === 'mathematics' || domainId === 'position-map' || domainId === 'partitioned-index') return 'wiki-chip wiki-chip-schema';
-  return 'wiki-chip';
-}
 
 function queryabilityLabel(q: string): string {
   if (q === 'live-indexed') return 'Live Index';
@@ -48,14 +40,22 @@ async function fetchJson<T>(url: string): Promise<T> {
 }
 
 export function ObjectWikiApp() {
+  const [theme, setTheme] = useState<YataverseTheme>(() => readStoredTheme());
   const [catalog, setCatalog] = useState<DomainCatalogEntry[]>([]);
   const [card, setCard] = useState<WikiObjectCard | null>(null);
   const [cardError, setCardError] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('q') ?? '';
+  });
   const [hits, setHits] = useState<WikiSearchHit[]>([]);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [domainFilter, setDomainFilter] = useState<string | null>(null);
   const searchTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    writeStoredTheme(theme);
+  }, [theme]);
 
   const navigate = (href: string) => {
     window.history.pushState(null, '', href);
@@ -81,6 +81,20 @@ export function ObjectWikiApp() {
     }
   };
 
+  const executeSearch = async (trimmed: string, filterDomain: string | null) => {
+    if (!trimmed) { setHits([]); setSearchError(null); return; }
+    try {
+      const params = new URLSearchParams({ q: trimmed, limit: '20' });
+      if (filterDomain) params.set('domain', filterDomain);
+      const body = await fetchJson<SearchResponse>('/ontology/v1/wiki/search?' + params.toString());
+      setHits(Array.isArray(body.hits) ? body.hits : []);
+      setSearchError(null);
+    } catch (e) {
+      setHits([]);
+      setSearchError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -92,12 +106,18 @@ export function ObjectWikiApp() {
       }
     })();
     const path = window.location.pathname;
+    const initialQ = new URLSearchParams(window.location.search).get('q')?.trim() ?? '';
     const parsed = parseWikiPath(path);
     if (!parsed) {
-      window.history.replaceState(null, '', defaultWikiPath());
+      if (initialQ) {
+        void executeSearch(initialQ, null);
+      } else {
+        window.history.replaceState(null, '', defaultWikiPath());
+      }
       void loadCardFromPath(defaultWikiPath());
     } else {
       void loadCardFromPath(path);
+      if (initialQ) void executeSearch(initialQ, null);
     }
     const onPop = () => { void loadCardFromPath(window.location.pathname); };
     window.addEventListener('popstate', onPop);
@@ -121,18 +141,7 @@ export function ObjectWikiApp() {
     const trimmed = value.trim();
     if (trimmed.length === 0) { setHits([]); setSearchError(null); return; }
     searchTimer.current = window.setTimeout(() => {
-      void (async () => {
-        try {
-          const params = new URLSearchParams({ q: trimmed, limit: '20' });
-          if (domainFilter) params.set('domain', domainFilter);
-          const body = await fetchJson<SearchResponse>('/ontology/v1/wiki/search?' + params.toString());
-          setHits(Array.isArray(body.hits) ? body.hits : []);
-          setSearchError(null);
-        } catch (e) {
-          setHits([]);
-          setSearchError(e instanceof Error ? e.message : String(e));
-        }
-      })();
+      void executeSearch(trimmed, domainFilter);
     }, 220);
   };
 
@@ -149,68 +158,102 @@ export function ObjectWikiApp() {
     return [...card.outboundLinks, ...card.inboundLinks];
   }, [card]);
 
+  const isNight = theme === 'night';
+
   const renderSvgGraph = (allLinks: WikiLink[]) => {
-    const width = 640; const height = 260; const cx = width / 2; const cy = height / 2;
+    const width = 640; const height = 250; const cx = width / 2; const cy = height / 2;
     const nodes = allLinks.slice(0, 8);
+    const bg = isNight ? '#0b0d12' : '#f2efe7';
+    const border = isNight ? '#282e3d' : '#d9d4c7';
+    const ink = isNight ? '#f3f4f6' : '#161614';
+    const nodeStroke = isNight ? '#0b0d12' : '#f7f5f0';
+    const accent = isNight ? '#f97316' : '#b93815';
+    const centerColor = card ? jewelColorForSite({ id: card.domainId }, theme).hex : '#b93815';
     return (
       <svg className="wiki-graph" viewBox={'0 0 ' + width + ' ' + height} role="img" aria-label="Cross-domain bridge graph">
-        <circle cx={cx} cy={cy} r={26} fill="#0ea5e9"><title>{card ? card.title : 'Wiki'}</title></circle>
-        <text x={cx} y={cy + 4} textAnchor="middle" fontSize="11" fill="#082f49">Wiki</text>
+        <rect width={width} height={height} fill={bg} stroke={border} rx="2" />
+        <ellipse cx={cx} cy={cy} rx={205} ry={88} fill="none" stroke={isNight ? '#282e3d' : '#cfc9bb'} strokeDasharray="3 4" />
         {nodes.map((link, i) => {
           const angle = (2 * Math.PI * i) / Math.max(1, nodes.length);
-          const x = cx + Math.cos(angle) * 190;
-          const y = cy + Math.sin(angle) * 84;
-          const fill = link.crossDomain ? '#fbbf24' : '#38bdf8';
+          const x = cx + Math.cos(angle) * 205;
+          const y = cy + Math.sin(angle) * 86;
+          const fill = jewelColorForSite({ id: link.targetDomain }, theme).hex;
           return (
             <g key={link.targetHref + '-' + i} className="wiki-graph-node" onClick={() => navigate(link.targetHref)}>
               <title>{link.targetTitle}</title>
-              <line x1={cx} y1={cy} x2={x} y2={y} stroke={link.crossDomain ? '#f59e0b' : '#334155'} strokeWidth="1.5" />
-              <circle cx={x} cy={y} r={16} fill={fill} />
-              <text x={x} y={y + 4} textAnchor="middle" fontSize="10" fill="#0f172a">{link.targetDomain}</text>
+              <line x1={cx} y1={cy} x2={x} y2={y} stroke={link.crossDomain ? accent : '#8c8578'} strokeWidth={link.crossDomain ? 1.5 : 1.1} strokeDasharray={link.crossDomain ? undefined : '3 3'} />
+              <circle cx={x} cy={y} r={9} fill={fill} stroke={nodeStroke} strokeWidth="1.4" />
+              <text x={x} y={y + (Math.sin(angle) >= 0 ? 22 : -14)} textAnchor="middle" fontSize="10" fontFamily="ui-monospace, Menlo, monospace" fill={ink}>{link.targetDomain}</text>
             </g>
           );
         })}
+        <circle cx={cx} cy={cy} r={16} fill={centerColor} stroke={nodeStroke} strokeWidth="2"><title>{card ? card.title : 'Wiki'}</title></circle>
+        <text x={cx} y={cy + 30} textAnchor="middle" fontSize="10.5" fontFamily="Georgia, serif" fill={ink}>{card ? card.objectType : 'Wiki'}</text>
       </svg>
     );
   };
 
   const renderLinkGroup = (title: string, links: WikiLink[]) => (
-    <section>
+    <section className="wiki-section">
       <h2>{title}</h2>
       {links.length === 0 ? <p className="wiki-muted">No links recorded for this object yet.</p> : (
-        <p>
-          {links.map((link) => (
-            <a key={link.targetHref + link.linkType} className={'wiki-link-chip' + (link.crossDomain ? ' wiki-link-chip-cross' : '')} href={link.targetHref} onClick={(e) => { e.preventDefault(); navigate(link.targetHref); }}>
-              {'[[' + link.targetTitle + ']]'} {link.crossDomain ? <span className="wiki-chip">{link.targetDomain}</span> : null}
-            </a>
-          ))}
-        </p>
+        <div className="wiki-link-list">
+          {links.map((link) => {
+            const dot = jewelColorForSite({ id: link.targetDomain }, theme).hex;
+            return (
+              <a
+                key={link.targetHref + link.linkType}
+                className={'wiki-link-chip' + (link.crossDomain ? ' wiki-link-chip-cross' : '')}
+                href={link.targetHref}
+                onClick={(e) => { e.preventDefault(); navigate(link.targetHref); }}
+              >
+                <i className="wiki-dot" style={{ background: dot }} aria-hidden="true" />
+                {'[[' + link.targetTitle + ']]'}
+                {link.crossDomain ? <span className="wiki-chip-inline">{link.targetDomain}</span> : null}
+              </a>
+            );
+          })}
+        </div>
       )}
     </section>
   );
 
   return (
-    <div className="wiki-page">
+    <div className="wiki-page" data-theme={theme}>
       <header className="wiki-topbar">
-        <span className="wiki-brand">Yataverse Wiki</span>
-        <nav aria-label="Wiki views">
-          <a href="/ontology/viewer">ATG 3D Orbit</a>
-          <a href="/ontology/position-map">Position Map</a>
-          <a href="/ontology/workbench">Workbench</a>
-          <a href="/">Home</a>
-        </nav>
-        <form className="wiki-search" onSubmit={(e) => e.preventDefault()}>
-          <label htmlFor="wiki-search-input">Search (press /)</label>
-          <input id="wiki-search-input" type="search" value={query} placeholder="Try msc, kotoba, corporate" onChange={(e) => runSearch(e.target.value)} />
-        </form>
+        <div className="wiki-topbar-left">
+          <a className="wiki-brand" href="/">Yataverse</a>
+          <nav aria-label="Wiki views">
+            <a href="/ontology/viewer?preset=catalog-bridges">Observatory</a>
+            <a href="/ontology/position-map">Position Map</a>
+            <a href="/wiki" className="wiki-nav-active" aria-current="page">Wiki</a>
+            <a href="/ontology/workbench">Workbench</a>
+            <a href="/app">App</a>
+          </nav>
+        </div>
+        <div className="wiki-topbar-right">
+          <form className="wiki-search" onSubmit={(e) => { e.preventDefault(); void executeSearch(query.trim(), domainFilter); }}>
+            <label htmlFor="wiki-search-input" className="wiki-sr-only">Search (press /)</label>
+            <input id="wiki-search-input" type="search" value={query} placeholder="Search catalog (press /)" onChange={(e) => runSearch(e.target.value)} />
+          </form>
+          <button
+            type="button"
+            className="wiki-theme-btn"
+            aria-label="Toggle Paper and Night Ink theme"
+            onClick={() => setTheme((prev) => (prev === 'paper' ? 'night' : 'paper'))}
+          >
+            {theme === 'paper' ? 'Paper' : 'Night'}
+          </button>
+        </div>
       </header>
 
       {hits.length > 0 || searchError ? (
-        <section style={{ maxWidth: 1440, margin: '0 auto', padding: '0 1rem' }} aria-label="Search results">
+        <section className="wiki-search-results" aria-label="Search results">
           {searchError ? <p className="wiki-error">{searchError}</p> : (
             <ul>
               {hits.map((hit) => (
                 <li key={hit.href}>
+                  <i className="wiki-dot" style={{ background: jewelColorForSite({ id: hit.domainId }, theme).hex }} aria-hidden="true" />
                   <a href={hit.href} onClick={(e) => { e.preventDefault(); navigate(hit.href); }}>{hit.title}</a>{' '}
                   <span className="wiki-muted">{hit.domainId} / {hit.objectType} / {hit.primaryKey} ({hit.kind})</span>
                 </li>
@@ -222,55 +265,75 @@ export function ObjectWikiApp() {
 
       <div className="wiki-layout">
         <aside className="wiki-sidebar" aria-label="Domain catalog">
-          <h2>Domain Catalog</h2>
-          <p>
-            <button type="button" className="wiki-chip" onClick={() => setDomainFilter(null)}>All domains</button>
+          <h2>Domain Catalog ({domains.length})</h2>
+          <div className="wiki-filter-row">
+            <button type="button" className={domainFilter === null ? 'wiki-chip wiki-chip-active' : 'wiki-chip'} onClick={() => setDomainFilter(null)}>All</button>
             {[...new Map(CROSS_DOMAIN_BRIDGES.slice(0, 3).map((b) => [b.fromDomain, b.fromDomain] as const)).values()].map((domainId) => (
-              <button key={domainId} type="button" className="wiki-chip" onClick={() => setDomainFilter(domainId)}>{domainId} + bridges</button>
+              <button key={domainId} type="button" className={domainFilter === domainId ? 'wiki-chip wiki-chip-active' : 'wiki-chip'} onClick={() => setDomainFilter(domainId)}>{domainId} + bridges</button>
             ))}
-          </p>
-          {filteredDomains.map((d) => (
-            <div key={d.domainId} className="wiki-domain" onClick={() => openDomainRoot(d)} role="button" tabIndex={0}>
-              <div><span className={chipClassFor(d.domainId)}>{d.domainId}</span><strong>{d.displayName}</strong></div>
-              <div className="wiki-muted">{d.entityCount === null ? 'entity count not published' : d.entityCount.toLocaleString() + ' entities'}{d.shardCount ? ' | ' + d.shardCount + ' shards' : ''}</div>
-              <div><span className="wiki-chip">{queryabilityLabel(d.queryability)}</span></div>
-            </div>
-          ))}
-          <p className="wiki-muted">Private and encrypted packs are excluded.</p>
+          </div>
+          {filteredDomains.map((d) => {
+            const dot = jewelColorForSite({ id: d.domainId }, theme).hex;
+            const active = card?.domainId === d.domainId;
+            return (
+              <div
+                key={d.domainId}
+                className={active ? 'wiki-domain wiki-domain-active' : 'wiki-domain'}
+                onClick={() => openDomainRoot(d)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDomainRoot(d); } }}
+              >
+                <div className="wiki-domain-head">
+                  <i className="wiki-dot" style={{ background: dot }} aria-hidden="true" />
+                  <strong>{d.displayName}</strong>
+                </div>
+                <div className="wiki-domain-meta">
+                  <span>{d.domainId}</span>
+                  <span>{d.entityCount === null ? 'schema' : d.entityCount.toLocaleString()}</span>
+                </div>
+                <div className="wiki-domain-q">{queryabilityLabel(d.queryability)}</div>
+              </div>
+            );
+          })}
+          <p className="wiki-muted" style={{ fontSize: '0.74rem', marginTop: '0.75rem' }}>Private and encrypted packs are excluded (privatePacksExcluded=true).</p>
         </aside>
 
         <main className="wiki-main">
           {cardError ? <p className="wiki-error" role="alert">{cardError}</p> : null}
-          {!card && !cardError ? <p>Loading Wiki object...</p> : null}
+          {!card && !cardError ? <p className="wiki-muted">Loading Wiki object…</p> : null}
           {card ? (
             <>
-              <p className="wiki-crumb">Yataverse Wiki &rsaquo; {card.domainId} &rsaquo; {card.objectType} &rsaquo; {card.title}</p>
+              <p className="wiki-crumb">
+                <i className="wiki-dot" style={{ background: jewelColorForSite({ id: card.domainId }, theme).hex }} aria-hidden="true" />
+                Yataverse Wiki › {card.domainId} › {card.objectType} › {card.title}
+              </p>
               <h1 className="wiki-title">{card.title}</h1>
-              <p>
-                <span className={'wiki-pill wiki-pill-' + card.status}>{card.status}</span>
-                <span className="wiki-chip">{queryabilityLabel(card.queryability)}</span>
+              <p className="wiki-status-row">
+                <span className={'wiki-status wiki-status-' + card.status}>{card.status}</span>
+                <span className="wiki-status">{queryabilityLabel(card.queryability)}</span>
               </p>
               <div className="wiki-identity">
-                <div>rid: {card.rid}</div>
-                <div>basisCid: {card.provenance.basisCid ?? 'not pinned for this domain'}</div>
+                <div><span>rid</span> <code>{card.rid}</code></div>
+                <div><span>basisCid</span> <code>{card.provenance.basisCid ?? 'not pinned for this domain'}</code></div>
               </div>
               <div className="wiki-article-grid">
                 <article>
-                  <p>{card.summary}</p>
+                  <p className="wiki-lead">{card.summary}</p>
                   <p className="wiki-muted">{card.queryabilityReason}</p>
                   <div className="wiki-actions">
-                    <a href={card.orbitHref}>Inspect in ATG 3D Orbit</a>
-                    <a href="/ontology/workbench">Open in Workbench</a>
-                    <a href="/ontology/graph">Open Client SQL Query</a>
+                    <a className="wiki-btn-sumi" href={card.orbitHref}>Inspect in 3D Space →</a>
+                    <a className="wiki-btn-hair" href="/ontology/workbench">Open in Workbench</a>
+                    <a className="wiki-btn-hair" href="/ontology/viewer?preset=catalog-bridges">Run Client SQL ▷</a>
                   </div>
-                  <h2>Client SQL</h2>
+                  <h2 className="wiki-h2-rule">Client SQL</h2>
                   <pre className="wiki-sql">{card.sqlQuery}</pre>
                   {renderLinkGroup('Outbound Links', card.outboundLinks)}
                   {renderLinkGroup('What Links Here', card.inboundLinks)}
-                  <section>
+                  <section className="wiki-section">
                     <h2>Cross-Domain Bridge Graph</h2>
                     {renderSvgGraph(neighborhood)}
-                    <p className="wiki-muted">Click a node to navigate without a full-page reload.</p>
+                    <p className="wiki-muted" style={{ fontSize: '0.78rem' }}>Click any node to traverse without a full-page reload.</p>
                   </section>
                 </article>
                 <aside className="wiki-infobox" aria-label="Infobox">
@@ -296,4 +359,3 @@ export function ObjectWikiApp() {
     </div>
   );
 }
-
