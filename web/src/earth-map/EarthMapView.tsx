@@ -1503,12 +1503,13 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           aria-pressed={spatialFilter === 'radius'}
           onClick={() => setSpatialFilter('radius')}
         >
-          1500 km
+          1500km
         </button>
         <span className="yv-earth-dock-sep" aria-hidden="true" />
         <button
           type="button"
           data-testid="vertex-toggle"
+          aria-label="Toggle Vertex What-if graph"
           className={vertexOpen ? 'yv-earth-btn yv-earth-btn-vertex yv-earth-btn-active' : 'yv-earth-btn yv-earth-btn-vertex'}
           aria-pressed={vertexOpen}
           onClick={() => {
@@ -1519,7 +1520,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             });
           }}
         >
-          Vertex · What-if
+          Vertex
         </button>
       </div>
 
@@ -1542,10 +1543,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           <span className="atg-capsule-sep">|</span>
           <span className="atg-capsule-cmd">SQL ⌘J</span>
           <span className="atg-capsule-sep">|</span>
-          <span>{totalVisibleObjects + ' objects · ' + totalVisibleArcs + ' arcs'}</span>
-          <span className="atg-capsule-sep">|</span>
-          <span className={countriesState.status === 'ready' ? 'yv-earth-capsule-ok' : undefined}>
-            {countriesState.status === 'ready' ? 'Basemap SHA-256 ✓' : 'Basemap …'}
+          <span>
+            {totalVisibleObjects + ' objects · ' + totalVisibleArcs + ' arcs · '}
+            <span className={countriesState.status === 'ready' ? 'yv-earth-capsule-ok' : undefined}>
+              {countriesState.status === 'ready' ? 'Basemap SHA-256 ✓' : 'Basemap …'}
+            </span>
           </span>
         </button>
       </div>
