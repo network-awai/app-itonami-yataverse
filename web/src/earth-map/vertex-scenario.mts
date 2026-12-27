@@ -261,7 +261,7 @@ export function evaluateVertexScenario(input: {
 
   const impactedRouteIdSet = new Set(impactedRoutes.map((r) => r.route_id));
   const peerRoutes = incidentRoutes.slice(0, 6);
-  const leftYs = [40, 68, 98, 128, 156, 178];
+  const leftYs = [28, 57, 86, 115, 144, 173];
   peerRoutes.forEach((route, idx) => {
     const peerIdent = route.origin_ident === hubIdent ? route.dest_ident : route.origin_ident;
     const peerIata = route.origin_ident === hubIdent ? route.dest_iata : route.origin_iata;

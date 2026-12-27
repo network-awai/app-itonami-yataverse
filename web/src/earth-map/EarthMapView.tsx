@@ -248,7 +248,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   const [coreModule, setCoreModule] = useState<DeckCoreMap | null>(null);
 
   const [mapViewState, setMapViewState] = useState({ longitude: 118, latitude: 24, zoom: 1.95, pitch: 0, bearing: 0 });
-  const [globeViewState, setGlobeViewState] = useState({ longitude: 132, latitude: 24, zoom: 1.35 });
+  const [globeViewState, setGlobeViewState] = useState({ longitude: 132, latitude: 24, zoom: 1.85 });
   const [canvasSize, setCanvasSize] = useState({ w: 1440, h: 858 });
 
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -436,7 +436,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       setShowRoutes(true);
       setShowDomainAnchors(true);
       setMapViewState({ longitude: 118, latitude: 24, zoom: 1.95, pitch: 0, bearing: 0 });
-      setGlobeViewState({ longitude: 132, latitude: 24, zoom: 1.35 });
+      setGlobeViewState({ longitude: 132, latitude: 24, zoom: 1.85 });
     }
   }, []);
 
@@ -575,8 +575,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         id: 'earth-globe-ocean',
         data: GLOBE_OCEAN_TILES,
         getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
-        getFillColor: isNight ? [14, 20, 34, 255] : [244, 241, 234, 255],
+        getFillColor: isNight ? [13, 21, 38, 255] : [224, 221, 210, 255],
         pickable: false,
+        updateTriggers: { getFillColor: [isNight] },
       }));
     }
 
@@ -603,8 +604,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         pickable: true,
         autoHighlight: true,
         highlightColor: isNight ? [54, 72, 108, 220] : [214, 204, 186, 220],
-        getFillColor: isNight ? [26, 33, 48, 255] : [234, 228, 216, 255],
-        getLineColor: isNight ? [64, 76, 102, 235] : [173, 165, 150, 235],
+        getFillColor: isNight ? [26, 34, 50, 255] : projection === '3d' ? [246, 243, 236, 255] : [234, 228, 216, 255],
+        getLineColor: isNight ? [68, 82, 110, 240] : projection === '3d' ? [150, 143, 130, 245] : [173, 165, 150, 235],
         lineWidthUnits: 'pixels',
         getLineWidth: 0.9,
         lineWidthMinPixels: 0.7,
@@ -629,7 +630,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             },
           });
         },
-        updateTriggers: { getFillColor: [isNight], getLineColor: [isNight] },
+        updateTriggers: { getFillColor: [isNight, projection], getLineColor: [isNight, projection] },
       }));
     }
 
@@ -1311,54 +1312,60 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         )}
 
       <div className="yv-earth-canvas" ref={hostRef}>
-        {webGlOk && DeckGLComponent && deckViews ? (
-          <DeckGLComponent
-            key={projection}
-            views={deckViews}
-            viewState={activeViewState}
-            onViewStateChange={(params: { viewState: Record<string, number> }) => {
-              const vs = params.viewState;
-              if (projection === '3d') {
-                setGlobeViewState({
-                  longitude: Number(vs.longitude ?? 132),
-                  latitude: Number(vs.latitude ?? 24),
-                  zoom: Number(vs.zoom ?? 1.35),
-                });
-              } else {
-                setMapViewState({
-                  longitude: Number(vs.longitude ?? 118),
-                  latitude: Number(vs.latitude ?? 24),
-                  zoom: Number(vs.zoom ?? 1.95),
-                  pitch: Number(vs.pitch ?? 0),
-                  bearing: Number(vs.bearing ?? 0),
-                });
-              }
-            }}
-            controller={true}
-            layers={deckLayers}
-            getTooltip={(info: { object?: Record<string, unknown>; layer?: { id?: string } }) => {
-              const obj = info.object;
-              if (!obj) return null;
-              if (info.layer?.id === 'earth-airports') {
-                const a = obj as unknown as GeoAirportRow;
-                return { text: (a.iata ? a.iata + ' · ' : '') + a.name + ' (' + a.route_degree + ' corridors)' };
-              }
-              if (info.layer?.id === 'earth-domain-anchors-core') {
-                const d = obj as unknown as GeoDomainAnchorRow;
-                return { text: d.display_name + ' — ' + d.anchor_label };
-              }
-              if (info.layer?.id === 'earth-routes-arcs') {
-                const r = obj as unknown as GeoRouteRow;
-                return { text: r.origin_iata + ' ↔ ' + r.dest_iata + ' · ' + r.distance_km.toFixed(0) + ' km · ' + r.carrier_count + ' carrier(s)' };
-              }
-              if (info.layer?.id === 'earth-ne-50m-countries') {
-                const props = (obj.properties ?? {}) as Record<string, unknown>;
-                return { text: String(props.NAME_EN ?? props.NAME ?? props.ADMIN ?? '') };
-              }
-              return null;
-            }}
-            onError={() => setWebGlFailed(true)}
-          />
+        {webGlOk ? (
+          DeckGLComponent && deckViews ? (
+            <DeckGLComponent
+              key={projection}
+              views={deckViews}
+              viewState={activeViewState}
+              onViewStateChange={(params: { viewState: Record<string, number> }) => {
+                const vs = params.viewState;
+                if (projection === '3d') {
+                  setGlobeViewState({
+                    longitude: Number(vs.longitude ?? 132),
+                    latitude: Number(vs.latitude ?? 24),
+                    zoom: Number(vs.zoom ?? 1.85),
+                  });
+                } else {
+                  setMapViewState({
+                    longitude: Number(vs.longitude ?? 118),
+                    latitude: Number(vs.latitude ?? 24),
+                    zoom: Number(vs.zoom ?? 1.95),
+                    pitch: Number(vs.pitch ?? 0),
+                    bearing: Number(vs.bearing ?? 0),
+                  });
+                }
+              }}
+              controller={true}
+              layers={deckLayers}
+              getTooltip={(info: { object?: Record<string, unknown>; layer?: { id?: string } }) => {
+                const obj = info.object;
+                if (!obj) return null;
+                if (info.layer?.id === 'earth-airports') {
+                  const a = obj as unknown as GeoAirportRow;
+                  return { text: (a.iata ? a.iata + ' · ' : '') + a.name + ' (' + a.route_degree + ' corridors)' };
+                }
+                if (info.layer?.id === 'earth-domain-anchors-core') {
+                  const d = obj as unknown as GeoDomainAnchorRow;
+                  return { text: d.display_name + ' — ' + d.anchor_label };
+                }
+                if (info.layer?.id === 'earth-routes-arcs') {
+                  const r = obj as unknown as GeoRouteRow;
+                  return { text: r.origin_iata + ' ↔ ' + r.dest_iata + ' · ' + r.distance_km.toFixed(0) + ' km · ' + r.carrier_count + ' carrier(s)' };
+                }
+                if (info.layer?.id === 'earth-ne-50m-countries') {
+                  const props = (obj.properties ?? {}) as Record<string, unknown>;
+                  return { text: String(props.NAME_EN ?? props.NAME ?? props.ADMIN ?? '') };
+                }
+                return null;
+              }}
+              onError={() => setWebGlFailed(true)}
+            />
+          ) : (
+            <div className="yv-earth-status-pill" data-testid="webgl-initializing">
+              Initializing WebGL canvas…
+            </div>
+          )
         ) : (
           <div className="yv-earth-svg-wrap" data-testid="earth-svg-fallback">
             <img
