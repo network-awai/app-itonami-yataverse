@@ -656,7 +656,7 @@ function buildArbitrageEvaluationSnapshot(ev4611: EvidenceFile) {
   return { built, snap };
 }
 
-export function buildArbitrageWorldTwinReport(options: { dataDir?: string } = {}) {
+function buildArbitrageWorldTwinBundle(options: { dataDir?: string } = {}) {
   const dataDir = path.resolve(options.dataDir ?? DEFAULT_DATA_DIR);
   const jsonlFiles = existsSync(dataDir)
     ? readdirSync(dataDir).filter((name) => /^price_observations-\d{4}-\d{2}-\d{2}\.jsonl$/.test(name)).sort()
@@ -770,7 +770,7 @@ export function buildArbitrageWorldTwinReport(options: { dataDir?: string } = {}
     throw new Error(`Determinism check failed: ${JSON.stringify(deterministicChecks)}`);
   }
 
-  return {
+  const report = {
     schema: 'awai.arbitrage.feedback-twin-evidence.v1',
     ticket: 'AWAI-4719',
     scope: FEEDBACK_SCOPE,
@@ -855,6 +855,31 @@ export function buildArbitrageWorldTwinReport(options: { dataDir?: string } = {}
       port8788Touched: false,
       gftdTouched: false,
     },
+  };
+  const worldTwinCarBytes = Uint8Array.from(wtBuilt.carBytes);
+  return {
+    report,
+    worldTwinCarBytes,
+    worldTwinBasisCid: wtBuilt.basisCid,
+    worldTwinCarSha256: sha256Hex(Buffer.from(worldTwinCarBytes)),
+    ingested,
+  };
+}
+
+export function buildArbitrageWorldTwinReport(options: { dataDir?: string } = {}) {
+  return buildArbitrageWorldTwinBundle(options).report;
+}
+
+export function materializeArbitrageWorldTwinCar(options: { dataDir?: string } = {}) {
+  const bundle = buildArbitrageWorldTwinBundle(options);
+  return {
+    snapshotId: bundle.report.worldTwinForecast.snapshotId,
+    basisCid: bundle.worldTwinBasisCid,
+    carSha256: bundle.worldTwinCarSha256,
+    byteLength: bundle.worldTwinCarBytes.length,
+    carBytes: bundle.worldTwinCarBytes,
+    ingested: bundle.ingested,
+    report: bundle.report,
   };
 }
 

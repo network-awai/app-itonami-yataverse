@@ -47,7 +47,15 @@ import {
   worldTwinReadOnlyFunctionMetadata,
   worldTwinReadOnlyFunctions,
 } from '../src/world-twin-forecast-ontology.mts';
-import { buildArbitrageWorldTwinReport } from '../scripts/ingest-arbitrage-world-twin-forecast.mts';
+import { buildArbitrageWorldTwinReport, materializeArbitrageWorldTwinCar } from '../scripts/ingest-arbitrage-world-twin-forecast.mts';
+import {
+  AWAI_4719_EXPECTED_BASIS_CID,
+  AWAI_4719_EXPECTED_CAR_BYTES,
+  AWAI_4719_EXPECTED_CAR_SHA256,
+  assertNoSecretLeak,
+  assertPortablePaths,
+  uploadWorldTwinCarToB2,
+} from '../scripts/reprobe-arbitrage-strategies-20261228.mts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const model = worldTwinForecastModel();
@@ -695,4 +703,142 @@ test('AWAI-4719 non-fixture real-observation arbitrage world-twin snapshot round
   assert.equal(existsSync(evidencePath), true);
   const committed = JSON.parse(readFileSync(evidencePath, 'utf8'));
   assert.deepEqual(committed, r1);
+});
+
+test('AWAI-4736 materializeArbitrageWorldTwinCar matches exact AWAI-4719 CAR and uploadWorldTwinCarToB2 verifies PUT+HEAD+GET and fails closed', async () => {
+  const mat = materializeArbitrageWorldTwinCar();
+  assert.equal(mat.basisCid, AWAI_4719_EXPECTED_BASIS_CID);
+  assert.equal(mat.carSha256, AWAI_4719_EXPECTED_CAR_SHA256);
+  assert.equal(mat.byteLength, AWAI_4719_EXPECTED_CAR_BYTES);
+  assert.equal(mat.carBytes.length, AWAI_4719_EXPECTED_CAR_BYTES);
+
+  const syntheticCfg = {
+    keyName: 'synthetic-key-name-for-test',
+    endpoint: 'https://s3.us-west-004.backblazeb2.com',
+    bucket: 'yataverse-blocks-test',
+    namePrefix: 'ipld/',
+    applicationKeyId: 'SYNTHETICKEYID0123456789',
+    applicationKey: 'SYNTHETICAPPKEY0123456789abcdef',
+  };
+  const fixedNow = () => new Date('2026-12-28T00:00:00.000Z');
+  const stored = new Map<string, Uint8Array>();
+  const methods: string[] = [];
+  const okFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : (input instanceof URL ? input.href : input.url);
+    const method = (init?.method ?? 'GET').toUpperCase();
+    methods.push(method);
+    if (method === 'PUT') {
+      stored.set(url, new Uint8Array(init?.body as Uint8Array));
+      return new Response(null, { status: 200, headers: { etag: '"deadbeef0123"' } });
+    }
+    const bytes = stored.get(url);
+    if (!bytes) return new Response(null, { status: 404 });
+    if (method === 'HEAD') {
+      return new Response(null, { status: 200, headers: { 'content-length': String(bytes.length), etag: '"deadbeef0123"' } });
+    }
+    return new Response(Buffer.from(bytes), { status: 200, headers: { 'content-length': String(bytes.length), etag: '"deadbeef0123"' } });
+  }) as typeof fetch;
+
+  const okReceipt = await uploadWorldTwinCarToB2({
+    carBytes: mat.carBytes,
+    expectedBasisCid: mat.basisCid,
+    expectedCarSha256: mat.carSha256,
+    gatewayConfig: syntheticCfg,
+    fetchFn: okFetch,
+    now: fixedNow,
+  });
+  assert.deepEqual(methods, ['PUT', 'HEAD', 'GET']);
+  assert.equal(okReceipt.ok, true);
+  assert.equal(okReceipt.storageBackend, 'b2');
+  assert.equal(okReceipt.worldTwinStorageBackend, 'backblaze-b2');
+  assert.equal(okReceipt.b2BackedOnly, true);
+  assert.equal(okReceipt.r2Used, false);
+  assert.equal(okReceipt.piiExcluded, true);
+  assert.equal(okReceipt.fullTextBytesHeld, 0);
+  assert.equal(okReceipt.putStatus, 200);
+  assert.equal(okReceipt.headStatus, 200);
+  assert.equal(okReceipt.getStatus, 200);
+  assert.equal(okReceipt.readbackMatchesExpected, true);
+  assert.equal(okReceipt.readbackCarVerified, true);
+  assert.equal(okReceipt.etag, 'deadbeef0123');
+  const receiptJson = JSON.stringify(okReceipt);
+  assert.doesNotThrow(() => assertNoSecretLeak(receiptJson, [syntheticCfg.applicationKeyId, syntheticCfg.applicationKey, syntheticCfg.keyName]));
+  assert.doesNotThrow(() => assertPortablePaths(receiptJson));
+
+  // Fail-closed: missing credentials
+  const missingRes = await uploadWorldTwinCarToB2({
+    carBytes: mat.carBytes,
+    expectedBasisCid: mat.basisCid,
+    expectedCarSha256: mat.carSha256,
+    gatewayConfig: null,
+    fetchFn: okFetch,
+    now: fixedNow,
+  });
+  assert.equal(missingRes.ok, false);
+  assert.equal(missingRes.storageBackend, 'local-fixture');
+
+  // Fail-closed: SSRF/loopback & *.gftd.* endpoints rejected before fetch
+  for (const badEndpoint of ['https://127.0.0.1', 'https://s3.gftd.example', 'https://example.invalid']) {
+    let called = false;
+    const res = await uploadWorldTwinCarToB2({
+      carBytes: mat.carBytes,
+      expectedBasisCid: mat.basisCid,
+      expectedCarSha256: mat.carSha256,
+      gatewayConfig: { ...syntheticCfg, endpoint: badEndpoint },
+      fetchFn: (async () => { called = true; return new Response(null, { status: 200 }); }) as typeof fetch,
+      now: fixedNow,
+    });
+    assert.equal(called, false, badEndpoint);
+    assert.equal(res.ok, false, badEndpoint);
+    assert.equal(res.storageBackend, 'local-fixture', badEndpoint);
+  }
+
+  // Fail-closed: PUT 403
+  const put403 = await uploadWorldTwinCarToB2({
+    carBytes: mat.carBytes,
+    expectedBasisCid: mat.basisCid,
+    expectedCarSha256: mat.carSha256,
+    gatewayConfig: syntheticCfg,
+    fetchFn: (async () => new Response(null, { status: 403 })) as typeof fetch,
+    now: fixedNow,
+  });
+  assert.equal(put403.ok, false);
+  assert.equal(put403.putStatus, 403);
+  assert.equal(put403.storageBackend, 'local-fixture');
+
+  // Fail-closed: HEAD content-length mismatch
+  const badHead = await uploadWorldTwinCarToB2({
+    carBytes: mat.carBytes,
+    expectedBasisCid: mat.basisCid,
+    expectedCarSha256: mat.carSha256,
+    gatewayConfig: syntheticCfg,
+    fetchFn: (async (_u: string | URL | Request, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'PUT') return new Response(null, { status: 200 });
+      return new Response(null, { status: 200, headers: { 'content-length': '12' } });
+    }) as typeof fetch,
+    now: fixedNow,
+  });
+  assert.equal(badHead.ok, false);
+  assert.equal(badHead.storageBackend, 'local-fixture');
+  assert.match(String(badHead.diagnostic), /content-length mismatch/);
+
+  // Fail-closed: GET readback corruption (sha256 mismatch)
+  const badGet = await uploadWorldTwinCarToB2({
+    carBytes: mat.carBytes,
+    expectedBasisCid: mat.basisCid,
+    expectedCarSha256: mat.carSha256,
+    gatewayConfig: syntheticCfg,
+    fetchFn: (async (_u: string | URL | Request, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      if (method === 'PUT') return new Response(null, { status: 200 });
+      if (method === 'HEAD') return new Response(null, { status: 200, headers: { 'content-length': String(mat.byteLength) } });
+      const corrupted = Buffer.from(mat.carBytes);
+      corrupted[corrupted.length - 1] ^= 0xff;
+      return new Response(corrupted, { status: 200 });
+    }) as typeof fetch,
+    now: fixedNow,
+  });
+  assert.equal(badGet.ok, false);
+  assert.equal(badGet.storageBackend, 'local-fixture');
+  assert.match(String(badGet.diagnostic), /readback mismatch/);
 });
