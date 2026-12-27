@@ -1,0 +1,131 @@
+{
+  "schema": "yataverse.git-mirror.inventory-dryrun/v1",
+  "issue": "AWAI-4741",
+  "parentIssue": "AWAI-3192",
+  "botItem": 1650,
+  "scope": "codex:AWAI-4741",
+  "mode": "read-only-inventory-plus-synthetic-local-e2e",
+  "sourceOfTruth": "github",
+  "b2BackedOnly": true,
+  "r2Used": false,
+  "piiExcluded": true,
+  "fullTextBytesHeld": 0,
+  "secretsLogged": false,
+  "binariesCommitted": false,
+  "inventory": {
+    "schema": "yataverse.git-mirror.inventory/v1",
+    "observedAt": "2026-12-27T21:48:29.970Z",
+    "orgs": [
+      {
+        "org": "network-awai",
+        "total": 165,
+        "active": 137,
+        "archived": 28,
+        "disabled": 0,
+        "privateCount": 86,
+        "publicCount": 79,
+        "forks": 1,
+        "eligible": 165,
+        "excluded": 0,
+        "excludedReasons": {},
+        "totalApproxSizeKiB": 7569351,
+        "latestPushedAt": "2026-12-27T21:46:20Z"
+      },
+      {
+        "org": "cloud-itonami",
+        "total": 1885,
+        "active": 1878,
+        "archived": 7,
+        "disabled": 0,
+        "privateCount": 109,
+        "publicCount": 1776,
+        "forks": 1,
+        "eligible": 1885,
+        "excluded": 0,
+        "excludedReasons": {},
+        "totalApproxSizeKiB": 4101777,
+        "latestPushedAt": "2026-12-27T21:46:15Z"
+      }
+    ],
+    "totals": {
+      "total": 2050,
+      "active": 2015,
+      "archived": 35,
+      "disabled": 0,
+      "privateCount": 195,
+      "publicCount": 1855,
+      "forks": 2,
+      "eligible": 2050,
+      "excluded": 0,
+      "totalApproxSizeKiB": 11671128
+    },
+    "inputsDigest": "496080df4ee25d1799b86dac87e9abe1daa00c6746e7751396eeafcfca75b438",
+    "receiptDigest": "f7fce6703e7cd397de741f041b6133146eecfbeeecf4cf1694999fb434c1210d"
+  },
+  "syntheticLocalE2eDemo": {
+    "gitVersion": "git version 2.50.1",
+    "nodeVersion": "v26.0.0",
+    "repo": "network-awai/awai-4741-scratch-demo",
+    "syntheticLocalDemo": true,
+    "binariesCommitted": false,
+    "full": {
+      "action": "full",
+      "manifestCid": "bafyreidacs75vbpmlzmeskjsqcpa2qc3k7uphpisfbtpkrdpfpl3dbgxsa",
+      "carCid": "bafkreicpqwtek46vkwgj636tkt72uzk5652mnvzbgqri5fnaah2zslhrbi",
+      "bundleBytes": 346,
+      "bytesWritten": 1522,
+      "inputsDigest": "66d638af245512fba8530d526efbf143c836dc43b8e3363dd30e956420bfe917",
+      "receiptDigest": "be0de794e80b1c34e431a2b42bb031de64813d653d3c0b22afc0a41846a998d1"
+    },
+    "incremental": {
+      "action": "incremental",
+      "manifestCid": "bafyreigfjjfs4h2kp3gasruxfcbhcl2g4nrxghqjv4cmvu5z3ejimhq33u",
+      "parentManifestCid": "bafyreidacs75vbpmlzmeskjsqcpa2qc3k7uphpisfbtpkrdpfpl3dbgxsa",
+      "carCid": "bafkreibqm3cnlikl6psa5pjbfr6kkm37ciufcdk3gkcziuuwxjosioc7ky",
+      "baseRefs": [
+        "7c849ac93be1b8196b70148b701c3855026e6563"
+      ],
+      "bundleBytes": 481,
+      "bytesWritten": 1766,
+      "inputsDigest": "9ae158006b2d3dc4ccf49d8d66a383e1aee3ab242871f99d129498343bf3e012",
+      "receiptDigest": "9bfdada4eb5c20a35b7217215f61228a40fb5c4506319c74fad30d2ab16146b7"
+    },
+    "skip": {
+      "action": "skip",
+      "bytesWritten": 0,
+      "manifestCid": "bafyreigfjjfs4h2kp3gasruxfcbhcl2g4nrxghqjv4cmvu5z3ejimhq33u",
+      "inputsDigest": "924249ca407e0bd259ac68211072d6109645f25a70339ebf7dd0792d2666a8fb",
+      "receiptDigest": "7914233899bf6fee298372b6bb4faa44b466d535f7e92f3dedea16d4de4f9baa"
+    },
+    "verify": {
+      "ok": true,
+      "chainLength": 2,
+      "restoreChecked": true,
+      "totalBundleBytes": 827,
+      "headSha": "194ca431965428754931304a4cb4e196e259a29e",
+      "refsDigest": "0c4f4fd54a6a1b53963a164a37a6ef8962dfb7653eb25139ce091a37cd638b86",
+      "receiptDigest": "14a814c261bd47bee84c746f1887fa29f244cced862fccad514df16beccbdc98"
+    },
+    "restore": {
+      "ok": true,
+      "fsckVerified": true,
+      "headSha": "194ca431965428754931304a4cb4e196e259a29e",
+      "defaultBranch": "main",
+      "refsDigest": "0c4f4fd54a6a1b53963a164a37a6ef8962dfb7653eb25139ce091a37cd638b86",
+      "receiptDigest": "390daac61b132d7cdbd9ad8eb0e066947de295873ce12b0e977315d2b4de8fd7"
+    },
+    "sqlCoverage": {
+      "basisCid": "bafyreiaak7nc2eflx3ak5akhp6oaojpjjg7i7b5s7bpelbzdklaqqnnnam",
+      "rowCount": 1,
+      "rows": [
+        {
+          "org": "network-awai",
+          "repoCount": 1,
+          "snapshotCount": 2,
+          "totalBundleBytes": 827
+        }
+      ],
+      "receiptDigest": "8f475b0423a0da40f6f720a4f4dd9f321c6c034abdafe03f6984359e04be7e95"
+    }
+  }
+}
