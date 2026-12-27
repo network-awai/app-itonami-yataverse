@@ -29,9 +29,9 @@ jyuyo-infra itself states 181 `KokkaCiRegistry` and 65 `SeisaiKankei` instances.
 
 The drift check fails when a sekai-related module has no relation recorded, when its epoch is not in `canonical.json`'s history, or when the recorded tables differ from the head epoch's readback (while the recorded epoch is the head).
 
-## The 24 persisted domain modules (apex `9403c02b`; keiji-tetsuzuki at `1529477a`; kokusai-cyber-sousa at `8c6846ac`; intellectual-lineage at `220622ea`; keishicho-sosa-twin at `d636c466`)
+## The 25 persisted domain modules (apex `9403c02b`; keiji-tetsuzuki at `1529477a`; kokusai-cyber-sousa at `8c6846ac`; intellectual-lineage at `220622ea`; keishicho-sosa-twin at `d636c466`; shiteki-jinmyaku-e2ee at `283e1193`)
 
-All 24 snapshots are on B2. Each car-put returned a verified signed storage receipt (`receiptCid` in the registry). keiji-tetsuzuki is v3 (network-awai/network-awai-apex#535, JUN-1870): `KanrenHorei` (38 rows) is new, `KihanKisoku` has 43 rows and `BetsukiYoshiki` 2, with 135 properties and 10 relations. kokusai-cyber-sousa is Wave 2 (`osdk.v2`, network-awai/network-awai-apex#648, JUN-1872): 462 instances (`Shutten` 187, `KuniCoverage` 30 with required `:ks.coverage/in-un-baseline`, `SousaKikan` 121, `ShinkokuMadoguchi` 58, `KyojoChuoTokyoku` 22, `KokusaiNettowaku` 4, `Mikakunin` 40), 66 properties and 3 relations. intellectual-lineage is v1 (network-awai/network-awai-apex#649, AWAI-4704): 656 instances (`ShisouKeifu` 14, `Shisouka` 109, `ShisouGainen` 123, `ShisouShutten` 114, `AwaiSeikabutsu` 51, `ShisoukaKankei` 100, `EikyoKankei` 145), 63 properties and 9 single-valued FK relations. keishicho-sosa-twin is Stage 1 (`osdk.v1`, network-awai/network-awai-apex#650, JUN-1879): 266 instances (`Keisatsusho` 102, `SoshikiBusho` 72, `TetsuzukiEdge` 43, `JikenBunya` 9, `Shutten` 33, `Mikakunin` 7), 53 properties, 4 relations, and 4 verified joins (`join:keisatsusho-homen` = 102).
+All 25 snapshots are on B2. Each car-put returned a verified signed storage receipt (`receiptCid` in the registry). keiji-tetsuzuki is v3 (network-awai/network-awai-apex#535, JUN-1870): `KanrenHorei` (38 rows) is new, `KihanKisoku` has 43 rows and `BetsukiYoshiki` 2, with 135 properties and 10 relations. kokusai-cyber-sousa is Wave 2 (`osdk.v2`, network-awai/network-awai-apex#648, JUN-1872): 462 instances (`Shutten` 187, `KuniCoverage` 30 with required `:ks.coverage/in-un-baseline`, `SousaKikan` 121, `ShinkokuMadoguchi` 58, `KyojoChuoTokyoku` 22, `KokusaiNettowaku` 4, `Mikakunin` 40), 66 properties and 3 relations. intellectual-lineage is v1 (network-awai/network-awai-apex#649, AWAI-4704): 656 instances (`ShisouKeifu` 14, `Shisouka` 109, `ShisouGainen` 123, `ShisouShutten` 114, `AwaiSeikabutsu` 51, `ShisoukaKankei` 100, `EikyoKankei` 145), 63 properties and 9 single-valued FK relations. keishicho-sosa-twin is Stage 1 (`osdk.v1`, network-awai/network-awai-apex#650, JUN-1879): 266 instances (`Keisatsusho` 102, `SoshikiBusho` 72, `TetsuzukiEdge` 43, `JikenBunya` 9, `Shutten` 33, `Mikakunin` 7), 53 properties, 4 relations, and 4 verified joins (`join:keisatsusho-homen` = 102). shiteki-jinmyaku-e2ee is v1 (`osdk.v1`, network-awai/network-awai-apex#655, JUN-1882, synthetic schema & contracts ONLY — zero real PII or keys): 38 instances (`MarkingDef` 5, `OspRule` 4, `PspRule` 6, `DangoDelegationContract` 3, `KeyCustodyProfile` 3, `StorageProfile` 2, `PrivateContact` 3, `BusinessCardRecord` 2, `PrivateMeetingNote` 2, `PrivateAffiliationLink` 4, `Mikakunin` 4), 90 properties and 5 single-valued FK relations.
 
 On 2026-12-25 `check --apex` still names 7 apex modules that are not persisted (awai-network-topology, awai-vm-cuttlefish-verification, global-payment-rails, network-protocol-gap-toc, network-protocol-priority, robotics-factory-warehouse, standard-vocabulary) and one that changed since it was persisted (handan-work).
 
@@ -57,23 +57,24 @@ On 2026-12-25 `check --apex` still names 7 apex modules that are not persisted (
 | murakumo-7735hs-toc | 10 (10) | 45 | 6 | 0 | 0 | - | `bafyreiew6hi7bddlah3b6c5zfjioxrckwyskleutawhrvvo3nk3zmtea7m` | all match |
 | network-protocol | 5 (5) | 46 | 4 | 0 | 0 | - | `bafyreiej4ke47vbhp342iyf3hm5hw3ki4jasauzqn3rcslioa6oyyf3w4q` | all match |
 | oac-contract-execution | 7 (7) | 72 | 6 | 0 | 6 | - | `bafyreibfn3q2u3kki4x4zxql522bstbok5xlm4vsswuvbx7gccnhxthv6y` | all match |
+| shiteki-jinmyaku-e2ee | 11 (0) | 90 | 5 | 38 | 5 | - | `bafyreig64rkizsiweo3pvkvdnkchb5sjkrtkt24igxtle7fkft5oq3mb4e` | all match |
 | spacex-starlink-mobile | 16 (16) | 197 | 14 | 0 | 0 | - | `bafyreihzgf7ksog7hvkmylzpfm2hbffzdmimgodzjwlsi5bmbxcxdtegqi` | all match |
 | torihiki | 16 (4) | 96 | 10 | 68 | 8 | - | `bafyreieo2ixced5x3jkylmfqvz2pl6uvg3kgkl6ho3ojyatxqzjilsscka` | all match |
 | travel-collector | 18 (15) | 143 | 13 | 84 | 11 | travel (9 tables) | `bafyreiefi2f2xptjnqhuek5lj7ppzhcwiaw2gr4f37xieyn2uobzzrc5em` | all match |
 | tsuka-kawase | 16 (13) | 126 | 11 | 197 | 8 | tsuka-kawase (2 tables) | `bafyreibets4gc2ksojbtwwlnhwv2kid7yr4vzaganww6wbfrwpvassh544` | all match |
 
-Totals: 278 classes (278 tables, 185 of them empty because the module states no instance), 2,221 properties, 164 relations and 2,648 instances.
+Totals: 289 classes (289 tables, 185 of them empty because the module states no instance), 2,311 properties, 169 relations and 2,686 instances.
 
 The live readback (`ontology/kotoba-domains/<name>.readback.json`) runs on `POST https://yataverse.com/ontology/sql`:
 
 - every class table vs the module: count and sha256 over all declared columns;
 - every metadata table (`KotobaModule`, `KotobaKurasu`, `KotobaZokusei`, `KotobaKankei`, `KotobaKansoku`) vs the facts that the module implies, by count and sha256 over all columns;
-- one join per relation whose foreign key is a single-valued column with a primary key on the other side, `SELECT COUNT(*) AS n FROM A f JOIN B t ON t.pk = f.fk`. The count must equal the count computed from the module (104 joins; keiji-tetsuzuki `Madoguchi JOIN Kikan` gives 14, as in #434; keishicho-sosa-twin `Keisatsusho JOIN SoshikiBusho` gives 102);
+- one join per relation whose foreign key is a single-valued column with a primary key on the other side, `SELECT COUNT(*) AS n FROM A f JOIN B t ON t.pk = f.fk`. The count must equal the count computed from the module (109 joins; keiji-tetsuzuki `Madoguchi JOIN Kikan` gives 14, as in #434; keishicho-sosa-twin `Keisatsusho JOIN SoshikiBusho` gives 102);
 - the schema-metadata queries and, for the sekai-related modules, the `KotobaKansoku` listing.
 
 ## No module silently falls out
 
-`ontology/kotoba-domains/registry.json` lists every apex domain module, either as persisted or as pending with a reason. A persisted entry has the pinned source (commit, path, sha256), the snapshot CID, the storage receipt CID, the counts, the sekai relation where there is one, and the readback file with its sha256. Today 24 are persisted, and `pending` is empty; the apex modules still missing are named above.
+`ontology/kotoba-domains/registry.json` lists every apex domain module, either as persisted or as pending with a reason. A persisted entry has the pinned source (commit, path, sha256), the snapshot CID, the storage receipt CID, the counts, the sekai relation where there is one, and the readback file with its sha256. Today 25 are persisted, and `pending` is empty; the apex modules still missing are named above.
 
 `node scripts/kotoba-domains.mts check` (Awai CI `kotoba-domains-drift`) fails on any of these:
 
@@ -103,8 +104,8 @@ Snapshots and state are kept in `~/.local/share/yataverse/kotoba-domains` (`YATA
 
 - A snapshot is pinned to one apex commit. If a module changes, `check --apex` fails until build, publish and readback run again; `readback` refuses a module whose sha256 or commit differs from the one it built.
 - Awai CI runs the offline check, without an apex checkout. A new or changed apex module is caught by `check --apex` and by the apex-side test, not by this repo's CI alone.
-- 185 of the 278 class tables are empty, because the module declares the class and states no instance. 9 modules have no instance at all (awai-auth, awai-vm-console, global-ontology-atlas, identity-auth-web3, koukuugaisha-unko, murakumo-7735hs-toc, network-protocol, oac-contract-execution, spacex-starlink-mobile), and kansei has 4. Nothing is filled in.
-- Relations without a single-valued foreign key (many-to-many, or no `:foreign-key`) get no join check. 104 of the 164 relations have one.
+- 185 of the 289 class tables are empty, because the module declares the class and states no instance. 9 modules have no instance at all (awai-auth, awai-vm-console, global-ontology-atlas, identity-auth-web3, koukuugaisha-unko, murakumo-7735hs-toc, network-protocol, oac-contract-execution, spacex-starlink-mobile), and kansei has 4. Nothing is filled in.
+- Relations without a single-valued foreign key (many-to-many, or no `:foreign-key`) get no join check. 109 of the 169 relations have one.
 - Class columns are typed string in the snapshot, whatever the declared range, because the builder compares the cardinality keyword (`:one`) with `one`, without the leading colon. The values are kept as written. Changing this would change every CID, including keiji-tetsuzuki's, so it is left as it is.
 - The sekai relation names the epoch head at build time. When a new sekai epoch is cut, the recorded epoch stays valid (it is kept in the history), and the table check only applies while it is the head.
 - List-valued properties are stored as comma-joined strings, and map values as JSON text.

@@ -78,6 +78,7 @@ import {
   handleKinyuHojinMap,
   isKinyuHojinMapRoute,
 } from './kinyu-hojin-map.mts';
+import { isPrivateTwinRoute, handlePrivateTwin } from './private-twin.mts';
 import { encodeCarV1, CAR_CONTENT_TYPE } from '../../src/car.mts';
 import { SPA_HTML, SPA_JS, SPA_CSS, SPA_VIEWER_HTML, SPA_POSITION_MAP_HTML, SPA_WORKBENCH_HTML } from '../../web/generated/spa-assets.generated.mts';
 import {
@@ -248,6 +249,7 @@ export function isOntologyRoute(pathname) {
     || pathname === '/ontology/workbench/'
     || pathname === '/ontology/workbench/app.js'
     || pathname === '/ontology/workbench/app.css'
+    || isPrivateTwinRoute(pathname)
     || pathname === '/ontology/graph'
     || pathname === '/ontology/sql'
     || pathname === '/ontology/sparql'
@@ -987,6 +989,12 @@ async function handleOntologyInner(request, url, storeCtx) {
     } catch (error) { return errorToResponse(error); }
   }
 
+  // JUN-1882: E2EE Private-Twin x Public-Twin Local JOIN view (/ontology/private-twin).
+  if (isPrivateTwinRoute(pathname)) {
+    const privateTwinRes = handlePrivateTwin(request, url);
+    if (privateTwinRes) return privateTwinRes;
+  }
+
   // 1. GET / -> Yataverse landing + immediate Ontology Viewer entry (or ?cid=<bafy...> viewer)
   if (pathname === '/') {
     if (request.method !== 'GET' && !head) {
@@ -1024,6 +1032,7 @@ async function handleOntologyInner(request, url, storeCtx) {
             schema: '/ontology/v1/schema',
             health: '/health',
             kinyuHojinMap: '/ontology/kinyu-hojin-map',
+            privateTwin: '/ontology/private-twin',
           },
           schema,
         });

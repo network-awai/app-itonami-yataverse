@@ -76,8 +76,8 @@ test('every apex domain module is persisted or pending with a reason', () => {
   assert.deepEqual(check(), []);
   const reg = JSON.parse(fs.readFileSync(REGISTRY, 'utf8')) as Registry;
   const names = Object.keys(reg.modules);
-  assert.equal(names.length, 24, '24 apex domain modules are persisted');
-  // JUN-1870: keiji-tetsuzuki v3; JUN-1872: kokusai-cyber-sousa Wave 2 (osdk.v2); AWAI-4704: intellectual-lineage v1; JUN-1879: keishicho-sosa-twin (osdk.v1)
+  assert.equal(names.length, 25, '25 apex domain modules are persisted');
+  // JUN-1870: keiji-tetsuzuki v3; JUN-1872: kokusai-cyber-sousa Wave 2 (osdk.v2); AWAI-4704: intellectual-lineage v1; JUN-1879: keishicho-sosa-twin (osdk.v1); JUN-1882: shiteki-jinmyaku-e2ee v1
   assert.equal(reg.modules['keiji-tetsuzuki'].counts.instances, 256);
   assert.equal(reg.modules['kokusai-cyber-sousa'].counts.instances, 462);
   assert.equal(reg.modules['kokusai-cyber-sousa'].counts.KotobaZokusei, 66);
@@ -102,6 +102,12 @@ test('every apex domain module is persisted or pending with a reason', () => {
     { Keisatsusho: 102, SoshikiBusho: 72, TetsuzukiEdge: 43, JikenBunya: 9, Shutten: 33, Mikakunin: 7 },
   );
   assert.equal((krb.queries as { name: string; n?: number }[]).find((q) => q.name === 'join:keisatsusho-homen')?.n, 102);
+  assert.equal(reg.modules['shiteki-jinmyaku-e2ee'].commit, '283e1193ea6de6e7c7731375cecfdf9b5b28d37b');
+  assert.equal(reg.modules['shiteki-jinmyaku-e2ee'].counts.instances, 38);
+  assert.equal(reg.modules['shiteki-jinmyaku-e2ee'].counts.KotobaKurasu, 11);
+  assert.equal(reg.modules['shiteki-jinmyaku-e2ee'].counts.KotobaZokusei, 90);
+  assert.equal(reg.modules['shiteki-jinmyaku-e2ee'].counts.KotobaKankei, 5);
+  assert.equal(reg.modules['shiteki-jinmyaku-e2ee'].counts.emptyTables, 0);
   assert.deepEqual(reg.pending, {});
   assert.match(check([...names, 'brand-new-domain']).join('\n'), /brand-new-domain is neither in Yataverse Ontology SQL nor listed as pending/);
   assert.match(check(names.filter((n) => n !== 'torihiki')).join('\n'), /torihiki is in the registry but apex has no/);
