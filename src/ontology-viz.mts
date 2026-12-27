@@ -1148,22 +1148,22 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
     .serif { font-family: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', 'Times New Roman', serif; }
     a { color: var(--ink); }
     .masthead {
-      max-width: 1120px; margin: 0 auto; padding: 0.95rem 1.5rem 0.85rem;
-      display: flex; align-items: baseline; gap: 1.2rem; flex-wrap: wrap;
+      max-width: 1120px; margin: 0 auto; padding: 0.9rem 1.5rem 0.8rem;
+      display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap;
       border-bottom: 1px solid var(--rule-strong);
     }
     .wordmark {
       font-family: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', 'Times New Roman', serif;
       font-size: 1.3rem; font-weight: 400; letter-spacing: 0.01em; color: var(--ink); text-decoration: none;
     }
-    .mast-note { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.72rem; color: var(--gutter); }
-    .navlinks { margin-left: auto; display: flex; gap: 1.25rem; flex-wrap: wrap; font-size: 0.84rem; }
+    .mast-note { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.71rem; color: var(--gutter); white-space: nowrap; }
+    .navlinks { margin-left: auto; display: flex; gap: 0.85rem; flex-wrap: nowrap; font-size: 0.8rem; white-space: nowrap; }
     .navlinks a { color: var(--muted); text-decoration: none; padding-bottom: 2px; border-bottom: 1px solid transparent; }
     .navlinks a:hover { color: var(--shu); border-bottom-color: var(--shu); }
-    main { max-width: 1120px; margin: 0 auto; padding: 0.4rem 1.5rem 2.2rem; }
+    main { max-width: 1120px; margin: 0 auto; padding: 0.25rem 1.5rem 1.8rem; }
     .nb-cell {
       display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 0.9rem;
-      padding: 1.65rem 0; border-bottom: 1px solid var(--rule);
+      padding: 1.35rem 0; border-bottom: 1px solid var(--rule);
     }
     .nb-cell:last-of-type { border-bottom: 1px solid var(--rule-strong); }
     @media (max-width: 680px) {
@@ -1257,7 +1257,7 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
 <body data-service="yataverse-bytes" data-default-basis-cid="${escapeXml(defaultSnapshot.basisCid)}" data-screen-id="yataverse.home" data-status="ready">
   <header class="masthead">
     <a class="wordmark" href="/">Yataverse</a>
-    <span class="mast-note">${escapeXml(String(domainCount))} public domains · self-hosted /ipfs map · client SQL</span>
+    <span class="mast-note">${escapeXml(String(domainCount))} domains · /ipfs map · client SQL</span>
     <nav class="navlinks" aria-label="Yataverse">
       <a href="/ontology/map">Earth Map</a>
       <a href="/ontology/viewer?preset=catalog-bridges">Observatory</a>
