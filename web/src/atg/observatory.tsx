@@ -318,9 +318,7 @@ export function AtgDeckCanvas(props: {
         box: { x: size.w / 2 + s.point.x * 0.45, y: size.h / 2 - s.point.y * 0.45, w: 118, h: 18 },
       }));
       const keptLabels = layoutLabelBoxes(labelBoxes);
-      const labeled = labeledAll.length <= 12
-        ? labeledAll
-        : labeledAll.filter((s) => s.id === selected?.id || keptLabels.has(s.id));
+      const labeled = labeledAll.filter((s) => s.id === selected?.id || keptLabels.has(s.id));
       built.push(new TextLayer({
         id: 'atg-labels',
         data: labeled,
