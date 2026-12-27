@@ -72,7 +72,9 @@ import { handleCatalogWiki, isCatalogWikiRoute } from './catalog-wiki.mts';
 import { isHyakkaLiveRoute, handleHyakkaLive } from './hyakka-live.mts';
 import { isAppStoreSyncRoute, handleAppStoreSync } from './app-store-sync.mts';
 import { encodeCarV1, CAR_CONTENT_TYPE } from '../../src/car.mts';
-import { SPA_HTML, SPA_JS, SPA_CSS, SPA_VIEWER_HTML, SPA_POSITION_MAP_HTML, SPA_WORKBENCH_HTML } from '../../web/generated/spa-assets.generated.mts';
+import { YATAVERSE_BASEMAP_MANIFEST } from '../../ontology/geo-basemap/basemap-manifest.mts';
+import { renderEarthMapSvgString } from '../../web/src/earth-map/svg-fallback.mts';
+import { SPA_HTML, SPA_MAP_HTML, SPA_JS, SPA_CSS, SPA_VIEWER_HTML, SPA_POSITION_MAP_HTML, SPA_WORKBENCH_HTML } from '../../web/generated/spa-assets.generated.mts';
 import {
   applyReadOnlyCorsHeaders,
   handleReadOnlyCorsPreflight,
@@ -80,6 +82,9 @@ import {
 } from '../../src/osdk/cors.mts';
 
 export const ONTOLOGY_PREFIX = '/ontology/v1/';
+export const EARTH_MAP_PATH = '/ontology/map';
+export const EARTH_MAP_ALIAS_PATH = '/map';
+export const GEO_BASEMAP_MANIFEST_PATH = '/ontology/v1/geo/basemap-manifest';
 export const POSITION_MAP_PATH = '/ontology/position-map';
 export const VIEWER_PATH = '/ontology/viewer';
 export const TENSOR_LAYOUT_PATH = '/ontology/v1/tensor-layout';
@@ -226,6 +231,12 @@ export function isOntologyRoute(pathname) {
     || isCatalogWikiRoute(pathname)
     || pathname === '/app'
     || pathname.startsWith('/app/')
+    || pathname === EARTH_MAP_PATH
+    || pathname === EARTH_MAP_PATH + '/'
+    || pathname === EARTH_MAP_PATH + '/app.js'
+    || pathname === EARTH_MAP_PATH + '/app.css'
+    || pathname === EARTH_MAP_ALIAS_PATH
+    || pathname === EARTH_MAP_ALIAS_PATH + '/'
     || pathname === '/ontology'
     || pathname === '/ontology/'
     || pathname === '/ontology/viewer'
@@ -909,6 +920,7 @@ function ontologyReadOnlyCorsMethods(pathname) {
     || pathname === '/ontology/v1/schema'
     || pathname === '/ontology/v1/tensor-layout'
     || pathname === '/ontology/v1/snapshot-car'
+    || pathname === GEO_BASEMAP_MANIFEST_PATH
     || pathname === '/ontology/v1/position-maps'
     || pathname === '/ontology/v1/position-map'
     || /^\/ontology\/v1\/position-maps\/.+$/.test(pathname)
@@ -998,6 +1010,8 @@ async function handleOntologyInner(request, url, storeCtx) {
           service: 'yataverse-bytes',
           defaultBasisCid: defaultSnapshot.basisCid,
           routes: {
+            map: '/ontology/map',
+            basemapManifest: '/ontology/v1/geo/basemap-manifest',
             viewer: '/ontology/viewer',
             workbench: '/ontology/workbench',
             graph: '/ontology/graph',
@@ -1224,6 +1238,45 @@ async function handleOntologyInner(request, url, storeCtx) {
     return handleDirectQuery(request, 'ontology.query_sparql', storeCtx);
   }
 
+  // AWAI-4717: GET /ontology/map and /map (Earth-Map-First SPA shell + ?format=svg fallback)
+  if (
+    pathname === EARTH_MAP_PATH
+    || pathname === EARTH_MAP_PATH + '/'
+    || pathname === EARTH_MAP_ALIAS_PATH
+    || pathname === EARTH_MAP_ALIAS_PATH + '/'
+  ) {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    if (url.searchParams.get('format') === 'svg') {
+      const svg = renderEarthMapSvgString({ theme: url.searchParams.get('theme') === 'night' ? 'night' : 'paper' });
+      return new Response(head ? null : svg, {
+        status: 200,
+        headers: {
+          'content-type': 'image/svg+xml; charset=utf-8',
+          'x-content-type-options': 'nosniff',
+          'content-security-policy': SVG_CSP,
+          'cache-control': 'public, max-age=300',
+        },
+      });
+    }
+    return new Response(head ? null : SPA_MAP_HTML, {
+      status: 200,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'x-content-type-options': 'nosniff',
+        'content-security-policy': SPA_CSP,
+        'cache-control': 'public, max-age=300',
+      },
+    });
+  }
+  if (pathname === EARTH_MAP_PATH + '/app.js') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    return new Response(head ? null : SPA_JS, { status: 200, headers: { 'content-type': 'application/javascript; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
+  }
+  if (pathname === EARTH_MAP_PATH + '/app.css') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    return new Response(head ? null : SPA_CSS, { status: 200, headers: { 'content-type': 'text/css; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=300' } });
+  }
+
   // 4b. GET /ontology/position-map viewer (+ app.js / app.css) and /ontology/v1/position-maps API (AWAI-4234)
   if (pathname === POSITION_MAP_PATH || pathname === POSITION_MAP_PATH + '/') {
     if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
@@ -1304,6 +1357,14 @@ async function handleOntologyInner(request, url, storeCtx) {
       const cacheControl = immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=300';
       return new Response(head ? null : JSON.stringify({ ok: true, operation: 'ontology.tensor_layout', basisCid: snapshot.basisCid, declaration: ATG_LAYOUT_DECLARATION, result: layout }), { status: 200, headers: { ...JSON_HEADERS, 'cache-control': cacheControl, etag: '"' + snapshot.basisCid + '.' + modeParam + '"' } });
     } catch (e) { return errorToResponse(e); }
+  }
+
+  if (path === 'geo/basemap-manifest') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    return new Response(head ? null : JSON.stringify(YATAVERSE_BASEMAP_MANIFEST), {
+      status: 200,
+      headers: { ...JSON_HEADERS, 'cache-control': 'public, max-age=300' },
+    });
   }
 
   if (path === 'position-maps') {

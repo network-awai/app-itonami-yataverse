@@ -4,7 +4,7 @@
 import { isPositionMapRid } from '../../../ontology/position-map/position-map.mts';
 import type { YataverseRoutingMode } from './platform-adapter.mts';
 
-export type YataverseSpaRouteId = 'observatory' | 'position-map' | 'workbench' | 'drive';
+export type YataverseSpaRouteId = 'earth-map' | 'observatory' | 'position-map' | 'workbench' | 'drive';
 
 export interface YataverseSpaRoute {
   readonly id: YataverseSpaRouteId;
@@ -14,13 +14,14 @@ export interface YataverseSpaRoute {
 }
 
 export const SPA_ROUTES: readonly { id: YataverseSpaRouteId; label: string; path: string }[] = Object.freeze([
+  { id: 'earth-map', label: 'Earth Map', path: '/ontology/map' },
   { id: 'observatory', label: 'Observatory', path: '/ontology/viewer' },
   { id: 'position-map', label: 'Position Map', path: '/ontology/position-map' },
   { id: 'workbench', label: 'Workbench', path: '/ontology/workbench' },
   { id: 'drive', label: 'Drive & Private', path: '/drive' },
 ]);
 
-export const SPA_DEFAULT_ROUTE_WEB: YataverseSpaRouteId = 'observatory';
+export const SPA_DEFAULT_ROUTE_WEB: YataverseSpaRouteId = 'earth-map';
 export const SPA_DEFAULT_ROUTE_TAURI: YataverseSpaRouteId = 'drive';
 
 function normalizePath(raw: string): string {
@@ -56,6 +57,7 @@ export function parseSpaRoute(input: string, mode: YataverseRoutingMode, isTauri
     const target = SPA_ROUTES.find((r) => r.id === fallback)!;
     return { id: fallback, path: target.path, search };
   }
+  if (path === '/ontology/map' || path === '/map') return { id: 'earth-map', path: '/ontology/map', search };
   if (path === '/ontology/viewer') return { id: 'observatory', path, search };
   if (path === '/ontology/workbench') return { id: 'workbench', path, search };
   if (path === '/drive') return { id: 'drive', path, search };
@@ -79,7 +81,7 @@ export function formatSpaRoute(route: string | YataverseSpaRoute, mode: Yatavers
 
 export function routeForTab(id: YataverseSpaRouteId): string {
   const found = SPA_ROUTES.find((r) => r.id === id);
-  return found ? found.path : '/ontology/viewer';
+  return found ? found.path : '/ontology/map';
 }
 
 export function parseHashOrPath(urlLike: string, mode: YataverseRoutingMode): YataverseSpaRoute {

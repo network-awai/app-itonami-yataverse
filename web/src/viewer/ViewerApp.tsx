@@ -457,6 +457,7 @@ export function ViewerApp() {
   const extraMenuItems = (
     <div className="atg-popover-links">
       <p className="atg-popover-label">Classic &amp; Export</p>
+      <a href="/ontology/map">Earth Map</a>
       <a href="/ontology/viewer?format=html">Classic HTML viewer (?format=html)</a>
       <a href="/ontology/viewer?format=svg">Server SVG (?format=svg)</a>
       <a href="/ontology/graph">Canonical Graph JSON</a>
@@ -493,7 +494,7 @@ export function ViewerApp() {
           <button type="button" className="atg-btn-sumi" onClick={() => setSqlDrawerOpen((v) => !v)}>Toggle SQL Cell</button>
         </div>
         <p style={{ marginTop: '0.8rem', fontSize: '0.84rem' }}>
-          <a href="/ontology/viewer?format=html">Classic HTML viewer</a> · <a href="/ontology/graph">Graph JSON</a> · <a href="/ontology/workbench">Workbench</a>
+          <a href="/ontology/map">Earth Map</a> · <a href="/ontology/viewer?format=html">Classic HTML viewer</a> · <a href="/ontology/graph">Graph JSON</a> · <a href="/ontology/workbench">Workbench</a>
         </p>
       </main>
     );

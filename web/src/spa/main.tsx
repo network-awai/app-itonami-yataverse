@@ -1,6 +1,7 @@
 import '@osdk/react-components/styles.css';
 import '../styles.css';
 import '../atg/styles.css';
+import '../earth-map/styles.css';
 import './styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
