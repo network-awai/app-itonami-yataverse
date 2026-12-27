@@ -1,0 +1,478 @@
+{
+  "schema": "awai.design-decision.v1",
+  "input": {
+    "decisionId": "awai-4741.git-mirror-sync-architecture",
+    "question": "Which architecture should continuously mirror network-awai and cloud-itonami GitHub repositories into Yataverse Backblaze B2 while keeping GitHub as single source of truth?",
+    "scope": "codex:AWAI-4741",
+    "criteriaSetId": "design-default@2026-12-18.2",
+    "options": [
+      {
+        "id": "a-pure-yataverse-b2-bundle-carv2",
+        "title": "Option A: Pure Yataverse B2 Git bundle + CARv2 manifest + Ontology SQL index",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "b-direct-bonsai-nekko-rclone",
+        "title": "Option B: Direct per-repo Bonsai/Nekko (kotoba-b2://) adapter (kbb + rclone)",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "c-hybrid-yataverse-b2-with-nekko-projection",
+        "title": "Option C: Hybrid — Yataverse B2 immutable Git bundle/CARv2 + Ontology SQL index as canonical automated mirror plane, plus deterministic optional Bonsai/Nekko metadata/sigref projection contract (zero kbb/rclone runtime dependency)",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      }
+    ],
+    "scores": [
+      {
+        "optionId": "a-pure-yataverse-b2-bundle-carv2",
+        "criterionId": "verified-goal-throughput",
+        "score": 8,
+        "evidence": [
+          "Reuses existing src/snapshot-v2/carv2.mts, src/cid.mts, src/dag-cbor.mts, and src/ontology-sql.mts with standard git bundle for all 2,050 repos (network-awai: 165, cloud-itonami: 1,885), but leaves no forward projection schema for AWAI-3194 Nekko RID/sigref mapping."
+        ]
+      },
+      {
+        "optionId": "a-pure-yataverse-b2-bundle-carv2",
+        "criterionId": "reversibility",
+        "score": 9,
+        "evidence": [
+          "GitHub remains single source of truth; local/B2 bundles are additive and immutable; dropping mirror state restores nothing destructive on GitHub."
+        ]
+      },
+      {
+        "optionId": "a-pure-yataverse-b2-bundle-carv2",
+        "criterionId": "canonical-source-alignment",
+        "score": 7,
+        "evidence": [
+          "Aligned with Yataverse CARv2/Ontology SQL conventions, yet omits the ADR 0044 R1 metadata mapping contract connecting manifests to kotoba-lang/kotoba lib/kotoba.nekko RID and sigref fields."
+        ]
+      },
+      {
+        "optionId": "a-pure-yataverse-b2-bundle-carv2",
+        "criterionId": "impact-containment",
+        "score": 9,
+        "evidence": [
+          "Slice 1 stays offline/local plus read-only GitHub metadata inventory; zero remote URL changes, zero live forge or Radicle seed connections (ADR 0044 O1-O5)."
+        ]
+      },
+      {
+        "optionId": "a-pure-yataverse-b2-bundle-carv2",
+        "criterionId": "operational-simplicity",
+        "score": 9,
+        "evidence": [
+          "Single Node/TypeScript runtime using standard git + existing Yataverse primitives; zero external kbb, rclone, or JVM runtime dependencies."
+        ]
+      },
+      {
+        "optionId": "a-pure-yataverse-b2-bundle-carv2",
+        "criterionId": "cost-performance",
+        "score": 9,
+        "evidence": [
+          "11,671,128 KiB (~11.95 GB decimal / 11.13 GiB) across 2,050 owned repos fits Backblaze B2 (zsh.006/GB-month list price) at ~zsh.07/month baseline plus zsh marginal compute on owned gad KVM."
+        ]
+      },
+      {
+        "optionId": "b-direct-bonsai-nekko-rclone",
+        "criterionId": "verified-goal-throughput",
+        "score": 4,
+        "evidence": [
+          "kotoba-lang/kotoba lib/kotoba.bonsai/src/bonsai/b2_git.cljk requires per-repo init with kbb + rclone and admits one owner identity with no cross-host CAS lock; lib/kotoba.nekko/src/nekko/sigref.cljk:7 notes ed25519.core is JVM-only today, slowing rollout across 2,050 repos."
+        ]
+      },
+      {
+        "optionId": "b-direct-bonsai-nekko-rclone",
+        "criterionId": "reversibility",
+        "score": 6,
+        "evidence": [
+          "GitHub stays primary if kept read-only, but b2_git.cljk stores local control files and promisor metadata per repo (kotoba-b2-base.json), increasing per-repo cleanup and state-drift surface."
+        ]
+      },
+      {
+        "optionId": "b-direct-bonsai-nekko-rclone",
+        "criterionId": "canonical-source-alignment",
+        "score": 6,
+        "evidence": [
+          "Uses canonical lib/kotoba.bonsai and lib/kotoba.nekko directly, but ADR 0044 notes murakumo deps.edn still references retired standalone repos and nekko.cob/AWAI-3194 is still evolving, and introduces rclone instead of Yataverse SigV4/CARv2."
+        ]
+      },
+      {
+        "optionId": "b-direct-bonsai-nekko-rclone",
+        "criterionId": "impact-containment",
+        "score": 7,
+        "evidence": [
+          "Scopes to one bucket per profile.json, yet embeds rclone remote invocation and local macOS Library/Application Support paths by default rather than pure isolated Yataverse CARv2 stores."
+        ]
+      },
+      {
+        "optionId": "b-direct-bonsai-nekko-rclone",
+        "criterionId": "operational-simplicity",
+        "score": 4,
+        "evidence": [
+          "Requires maintaining kbb (nbb), rclone (/opt/homebrew/bin/rclone), JVM for ed25519 sigref signing, and per-repo kotoba-b2 profile state alongside Yataverse."
+        ]
+      },
+      {
+        "optionId": "b-direct-bonsai-nekko-rclone",
+        "criterionId": "cost-performance",
+        "score": 6,
+        "evidence": [
+          "Same ~zsh.07/month baseline B2 storage class, but higher operator time, per-repo rclone API call overhead, and extra JVM/kbb memory footprint on gad/minis."
+        ]
+      },
+      {
+        "optionId": "c-hybrid-yataverse-b2-with-nekko-projection",
+        "criterionId": "verified-goal-throughput",
+        "score": 9,
+        "evidence": [
+          "Delivers immediate G1-compatible standard git bundle + CARv2 mirroring and Ontology SQL observability for all 2,050 repos today while carrying optionalNekkoProjection (kotoba-b2-metadata-contract/v1) so AWAI-3194 RID/sigref mapping attaches without re-architecting manifests."
+        ]
+      },
+      {
+        "optionId": "c-hybrid-yataverse-b2-with-nekko-projection",
+        "criterionId": "reversibility",
+        "score": 9,
+        "evidence": [
+          "GitHub stays single source of truth; manifests are immutable DAG-CBOR with parentManifestCid and automatic full-bundle fallback on force-push or maxChainDepth; optionalNekkoProjection defaults cleanly to unmapped/null with zero side effects."
+        ]
+      },
+      {
+        "optionId": "c-hybrid-yataverse-b2-with-nekko-projection",
+        "criterionId": "canonical-source-alignment",
+        "score": 9,
+        "evidence": [
+          "Combines Yataverse canonical CARv2/DAG-CBOR/Ontology SQL (src/snapshot-v2/carv2.mts, src/ontology-sql.mts) with ADR 0044 R1 metadata contract (kotoba-b2-metadata-contract/v1) referencing lib/kotoba.bonsai and lib/kotoba.nekko without duplicating their runtime or bypassing O1-O5."
+        ]
+      },
+      {
+        "optionId": "c-hybrid-yataverse-b2-with-nekko-projection",
+        "criterionId": "impact-containment",
+        "score": 9,
+        "evidence": [
+          "Slice 1 stays strictly offline/local plus read-only GitHub inventory, fail-closed org allowlist (network-awai, cloud-itonami; rejects hikari-baito-ludo, external orgs, GFTD, mithril), zero secrets (ADR-0093), and live B2 writes isolated to Slice 2."
+        ]
+      },
+      {
+        "optionId": "c-hybrid-yataverse-b2-with-nekko-projection",
+        "criterionId": "operational-simplicity",
+        "score": 8,
+        "evidence": [
+          "Zero kbb, rclone, or JVM runtime dependency in the sync daemon; only a small immutable optionalNekkoProjection schema field adds negligible complexity over Option A."
+        ]
+      },
+      {
+        "optionId": "c-hybrid-yataverse-b2-with-nekko-projection",
+        "criterionId": "cost-performance",
+        "score": 9,
+        "evidence": [
+          "11,671,128 KiB (~11.95 GB decimal / 11.13 GiB) across 2,050 repos costs ~zsh.07/month on Backblaze B2 (zsh.006/GB-month list price) with incremental chain deduplication, skip on unchanged refsDigest, and zsh marginal compute on owned gad KVM."
+        ]
+      }
+    ],
+    "hold": false,
+    "observedAt": "2026-12-27T21:48:29.970Z",
+    "secretsLogged": false,
+    "mutatesPort8788": false
+  },
+  "evaluatedAt": "2026-12-27T21:49:00.000Z",
+  "record": {
+    "schema": "design-decision.v1",
+    "scope": "codex:design-decision-scoring",
+    "version": "2026-12-18.1",
+    "decisionId": "awai-4741.git-mirror-sync-architecture",
+    "question": "Which architecture should continuously mirror network-awai and cloud-itonami GitHub repositories into Yataverse Backblaze B2 while keeping GitHub as single source of truth?",
+    "handanScope": "codex:AWAI-4741",
+    "criteriaSet": {
+      "id": "design-default",
+      "version": "2026-12-18.2",
+      "source": "codex:design-decision-scoring; owner directive 2026-12-18 (Bot item 1314 follow-up: measure the unknown costs, add a cost criterion, re-decide)",
+      "criteria": [
+        {
+          "id": "verified-goal-throughput",
+          "weight": 4,
+          "meaning": "more independently verified Goal units per week",
+          "source": "JUN-1841 Handan TOC Throughput"
+        },
+        {
+          "id": "reversibility",
+          "weight": 3,
+          "meaning": "easier and verified rollback",
+          "source": "handan-deploy-policy.mts rollback / owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+        },
+        {
+          "id": "canonical-source-alignment",
+          "weight": 3,
+          "meaning": "keeps one canonical .mts / Ontology SDK source and generated projections",
+          "source": "JUN-1823 / JUN-1841 canonical .mts governance"
+        },
+        {
+          "id": "impact-containment",
+          "weight": 2,
+          "meaning": "smaller impact scope (owned repo before owned org before public)",
+          "source": "owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+        },
+        {
+          "id": "operational-simplicity",
+          "weight": 1,
+          "meaning": "fewer moving parts and dependencies to operate",
+          "source": "owner-gates-policy.mts evaluateRuntimeDependency (KOTOBA-262)"
+        },
+        {
+          "id": "cost-performance",
+          "weight": 3,
+          "meaning": "lower monthly cost for the same verified work; scored by cost-performance-policy.mts costPerformanceScores from measured / public-listed intervals, and missing (owner decides) while the cost interval is indeterminate",
+          "source": "owner directive 2026-12-18 (Bot item 1314 follow-up); docs/research/cost-performance-1314-addendum-2026-12-18.md"
+        }
+      ],
+      "rationale": "Weight 3 puts cost in the second tier with reversibility and canonical-source alignment and below verified-goal-throughput (4): cost per unit of verified work matters, but cheaper unverified work is no gain (JUN-1841). The weight was fixed before the re-decision was scored; at 4 or more it can flip the 2026-12-18 CI plane decision (see the addendum), and that is recorded rather than hidden.",
+      "validation": "pending: set under the owner directive by the implementing agent, which earns no reward from the CI plane outcome; an independent verifier must confirm the weight against comparable decisions before it counts as an adopted trial weight (JUN-1841); until then it is the canonical default with this note",
+      "supersedes": "design-default@2026-12-18.1"
+    },
+    "options": [
+      {
+        "id": "a-pure-yataverse-b2-bundle-carv2",
+        "title": "Option A: Pure Yataverse B2 Git bundle + CARv2 manifest + Ontology SQL index",
+        "gateClass": "a",
+        "gateRoute": "inside-existing-authority",
+        "requiresOwner": false,
+        "total": 134,
+        "breakdown": [
+          {
+            "criterionId": "verified-goal-throughput",
+            "weight": 4,
+            "score": 8,
+            "weighted": 32,
+            "evidence": [
+              "Reuses existing src/snapshot-v2/carv2.mts, src/cid.mts, src/dag-cbor.mts, and src/ontology-sql.mts with standard git bundle for all 2,050 repos (network-awai: 165, cloud-itonami: 1,885), but leaves no forward projection schema for AWAI-3194 Nekko RID/sigref mapping."
+            ]
+          },
+          {
+            "criterionId": "reversibility",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "GitHub remains single source of truth; local/B2 bundles are additive and immutable; dropping mirror state restores nothing destructive on GitHub."
+            ]
+          },
+          {
+            "criterionId": "canonical-source-alignment",
+            "weight": 3,
+            "score": 7,
+            "weighted": 21,
+            "evidence": [
+              "Aligned with Yataverse CARv2/Ontology SQL conventions, yet omits the ADR 0044 R1 metadata mapping contract connecting manifests to kotoba-lang/kotoba lib/kotoba.nekko RID and sigref fields."
+            ]
+          },
+          {
+            "criterionId": "impact-containment",
+            "weight": 2,
+            "score": 9,
+            "weighted": 18,
+            "evidence": [
+              "Slice 1 stays offline/local plus read-only GitHub metadata inventory; zero remote URL changes, zero live forge or Radicle seed connections (ADR 0044 O1-O5)."
+            ]
+          },
+          {
+            "criterionId": "operational-simplicity",
+            "weight": 1,
+            "score": 9,
+            "weighted": 9,
+            "evidence": [
+              "Single Node/TypeScript runtime using standard git + existing Yataverse primitives; zero external kbb, rclone, or JVM runtime dependencies."
+            ]
+          },
+          {
+            "criterionId": "cost-performance",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "11,671,128 KiB (~11.95 GB decimal / 11.13 GiB) across 2,050 owned repos fits Backblaze B2 (zsh.006/GB-month list price) at ~zsh.07/month baseline plus zsh marginal compute on owned gad KVM."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "b-direct-bonsai-nekko-rclone",
+        "title": "Option B: Direct per-repo Bonsai/Nekko (kotoba-b2://) adapter (kbb + rclone)",
+        "gateClass": "a",
+        "gateRoute": "inside-existing-authority",
+        "requiresOwner": false,
+        "total": 88,
+        "breakdown": [
+          {
+            "criterionId": "verified-goal-throughput",
+            "weight": 4,
+            "score": 4,
+            "weighted": 16,
+            "evidence": [
+              "kotoba-lang/kotoba lib/kotoba.bonsai/src/bonsai/b2_git.cljk requires per-repo init with kbb + rclone and admits one owner identity with no cross-host CAS lock; lib/kotoba.nekko/src/nekko/sigref.cljk:7 notes ed25519.core is JVM-only today, slowing rollout across 2,050 repos."
+            ]
+          },
+          {
+            "criterionId": "reversibility",
+            "weight": 3,
+            "score": 6,
+            "weighted": 18,
+            "evidence": [
+              "GitHub stays primary if kept read-only, but b2_git.cljk stores local control files and promisor metadata per repo (kotoba-b2-base.json), increasing per-repo cleanup and state-drift surface."
+            ]
+          },
+          {
+            "criterionId": "canonical-source-alignment",
+            "weight": 3,
+            "score": 6,
+            "weighted": 18,
+            "evidence": [
+              "Uses canonical lib/kotoba.bonsai and lib/kotoba.nekko directly, but ADR 0044 notes murakumo deps.edn still references retired standalone repos and nekko.cob/AWAI-3194 is still evolving, and introduces rclone instead of Yataverse SigV4/CARv2."
+            ]
+          },
+          {
+            "criterionId": "impact-containment",
+            "weight": 2,
+            "score": 7,
+            "weighted": 14,
+            "evidence": [
+              "Scopes to one bucket per profile.json, yet embeds rclone remote invocation and local macOS Library/Application Support paths by default rather than pure isolated Yataverse CARv2 stores."
+            ]
+          },
+          {
+            "criterionId": "operational-simplicity",
+            "weight": 1,
+            "score": 4,
+            "weighted": 4,
+            "evidence": [
+              "Requires maintaining kbb (nbb), rclone (/opt/homebrew/bin/rclone), JVM for ed25519 sigref signing, and per-repo kotoba-b2 profile state alongside Yataverse."
+            ]
+          },
+          {
+            "criterionId": "cost-performance",
+            "weight": 3,
+            "score": 6,
+            "weighted": 18,
+            "evidence": [
+              "Same ~zsh.07/month baseline B2 storage class, but higher operator time, per-repo rclone API call overhead, and extra JVM/kbb memory footprint on gad/minis."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "c-hybrid-yataverse-b2-with-nekko-projection",
+        "title": "Option C: Hybrid — Yataverse B2 immutable Git bundle/CARv2 + Ontology SQL index as canonical automated mirror plane, plus deterministic optional Bonsai/Nekko metadata/sigref projection contract (zero kbb/rclone runtime dependency)",
+        "gateClass": "a",
+        "gateRoute": "inside-existing-authority",
+        "requiresOwner": false,
+        "total": 143,
+        "breakdown": [
+          {
+            "criterionId": "verified-goal-throughput",
+            "weight": 4,
+            "score": 9,
+            "weighted": 36,
+            "evidence": [
+              "Delivers immediate G1-compatible standard git bundle + CARv2 mirroring and Ontology SQL observability for all 2,050 repos today while carrying optionalNekkoProjection (kotoba-b2-metadata-contract/v1) so AWAI-3194 RID/sigref mapping attaches without re-architecting manifests."
+            ]
+          },
+          {
+            "criterionId": "reversibility",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "GitHub stays single source of truth; manifests are immutable DAG-CBOR with parentManifestCid and automatic full-bundle fallback on force-push or maxChainDepth; optionalNekkoProjection defaults cleanly to unmapped/null with zero side effects."
+            ]
+          },
+          {
+            "criterionId": "canonical-source-alignment",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "Combines Yataverse canonical CARv2/DAG-CBOR/Ontology SQL (src/snapshot-v2/carv2.mts, src/ontology-sql.mts) with ADR 0044 R1 metadata contract (kotoba-b2-metadata-contract/v1) referencing lib/kotoba.bonsai and lib/kotoba.nekko without duplicating their runtime or bypassing O1-O5."
+            ]
+          },
+          {
+            "criterionId": "impact-containment",
+            "weight": 2,
+            "score": 9,
+            "weighted": 18,
+            "evidence": [
+              "Slice 1 stays strictly offline/local plus read-only GitHub inventory, fail-closed org allowlist (network-awai, cloud-itonami; rejects hikari-baito-ludo, external orgs, GFTD, mithril), zero secrets (ADR-0093), and live B2 writes isolated to Slice 2."
+            ]
+          },
+          {
+            "criterionId": "operational-simplicity",
+            "weight": 1,
+            "score": 8,
+            "weighted": 8,
+            "evidence": [
+              "Zero kbb, rclone, or JVM runtime dependency in the sync daemon; only a small immutable optionalNekkoProjection schema field adds negligible complexity over Option A."
+            ]
+          },
+          {
+            "criterionId": "cost-performance",
+            "weight": 3,
+            "score": 9,
+            "weighted": 27,
+            "evidence": [
+              "11,671,128 KiB (~11.95 GB decimal / 11.13 GiB) across 2,050 repos costs ~zsh.07/month on Backblaze B2 (zsh.006/GB-month list price) with incremental chain deduplication, skip on unchanged refsDigest, and zsh marginal compute on owned gad KVM."
+            ]
+          }
+        ]
+      }
+    ],
+    "ranking": [
+      "c-hybrid-yataverse-b2-with-nekko-projection",
+      "a-pure-yataverse-b2-bundle-carv2",
+      "b-direct-bonsai-nekko-rclone"
+    ],
+    "winner": "c-hybrid-yataverse-b2-with-nekko-projection",
+    "outcome": "agent-executes",
+    "ownerReason": null,
+    "requiresOwner": false,
+    "autoExecute": true,
+    "ownerAsk": null,
+    "reasons": [
+      "winner 'c-hybrid-yataverse-b2-with-nekko-projection' total 143 is unique; its gate route is inside-existing-authority (requiresOwner: false)"
+    ],
+    "inputsDigest": "446f060667287c9d06e01703b71621643c1078b8dee22badadd0b15ed257d940",
+    "evaluatedAt": "2026-12-27T21:49:00.000Z",
+    "authority": "assessment-only",
+    "proposalOnly": true,
+    "grantsAuthority": false
+  },
+  "recomputeCheck": {
+    "ok": true,
+    "mismatches": [],
+    "winner": "c-hybrid-yataverse-b2-with-nekko-projection",
+    "inputsDigest": "446f060667287c9d06e01703b71621643c1078b8dee22badadd0b15ed257d940",
+    "inputsDigestValid": true
+  },
+  "requiresOwnerClassification": {
+    "requiresOwner": false,
+    "gateClass": "a",
+    "gateRoute": "inside-existing-authority",
+    "note": "Slice 1 is offline/local + read-only GitHub inventory (no live B2 upload, no Worker deploy, no DNS change, no gad timer install). Slice 2 live B2 write and gad scheduled sync are isolated in docs/git-mirror-sync.md."
+  }
+}
