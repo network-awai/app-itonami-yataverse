@@ -47,6 +47,7 @@ import {
   type YataverseRuntimeMode,
   type YataverseSqlEndpoint,
 } from '../osdk/yataverse-ontology-sql.js';
+import { useSpaShell } from '../spa/shell-context.js';
 
 export type WorkbenchTab = 'daicho' | 'sql' | 'actions' | 'metadata';
 
@@ -952,8 +953,12 @@ function MetadataPolicyPanel({
 }
 
 export function YataverseWorkbenchApp(props: YataverseWorkbenchAppProps) {
+  const shell = useSpaShell();
   const runtimeMode: YataverseRuntimeMode = props.runtimeMode ?? 'remote-yataverse';
-  const [themeMode, setThemeMode] = useState<'light' | 'dark'>('dark');
+  const [localThemeMode, setLocalThemeMode] = useState<'light' | 'dark'>('light');
+  const themeMode: 'light' | 'dark' = shell.inSpaShell
+    ? (shell.theme === 'night' ? 'dark' : 'light')
+    : localThemeMode;
   const [activeTab, setActiveTab] = useState<WorkbenchTab>(props.initialTab ?? 'daicho');
   const [selectedDanmenId, setSelectedDanmenId] = useState<string | undefined>(undefined);
   const [tokenInput, setTokenInput] = useState<string>(props.initialToken ?? '');
@@ -996,13 +1001,15 @@ export function YataverseWorkbenchApp(props: YataverseWorkbenchAppProps) {
                 >
                   {hasToken ? 'Token Set (Memory)' : 'Set Bearer Token'}
                 </button>
-                <button
-                  type="button"
-                  className="yv-btn yv-btn-secondary"
-                  onClick={() => setThemeMode((prev: 'light' | 'dark') => (prev === 'light' ? 'dark' : 'light'))}
-                >
-                  Theme: {themeMode}
-                </button>
+                {!shell.inSpaShell ? (
+                  <button
+                    type="button"
+                    className="yv-btn yv-btn-secondary"
+                    onClick={() => setLocalThemeMode((prev: 'light' | 'dark') => (prev === 'light' ? 'dark' : 'light'))}
+                  >
+                    Theme: {themeMode}
+                  </button>
+                ) : null}
               </div>
             </div>
 

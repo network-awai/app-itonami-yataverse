@@ -1,4 +1,5 @@
 import '@osdk/react-components/styles.css';
+import '../styles.css';
 import '../atg/styles.css';
 import './styles.css';
 import { StrictMode } from 'react';

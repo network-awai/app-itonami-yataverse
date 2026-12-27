@@ -885,39 +885,42 @@ export function renderOntologyHtml(snapshot, {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeXml(safeTitle)}</title>
   <style>
-    :root { --yv-bg: #f8fafc; --yv-surface: #ffffff; --yv-border: #cbd5e1; --yv-ink: #0f172a; --yv-muted: #475569; --yv-accent: #1d4ed8; }
+    :root { --yv-bg: #f7f5f0; --yv-surface: #fbfaf7; --yv-plate: #efece4; --yv-border: #d9d4c7; --yv-rule-strong: #161614; --yv-ink: #161614; --yv-muted: #57534e; --yv-accent: #b93815; }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--yv-bg); color: var(--yv-ink); line-height: 1.5; }
+    body { margin: 0; font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif; background: var(--yv-bg); color: var(--yv-ink); line-height: 1.55; }
     header, main { max-width: 1180px; margin: 0 auto; padding: 1rem 1.25rem; }
-    header { border-bottom: 1px solid var(--yv-border); background: var(--yv-surface); }
-    h1 { margin: 0 0 0.25rem 0; font-size: 1.4rem; }
-    h2 { margin: 0 0 0.75rem 0; font-size: 1.1rem; }
-    h3 { margin: 1rem 0 0.4rem 0; font-size: 0.98rem; }
-    .yv-meta { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.84rem; color: var(--yv-muted); word-break: break-all; }
+    header { border-bottom: 1px solid var(--yv-rule-strong); background: var(--yv-bg); }
+    h1, h2, h3 { font-family: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', 'Times New Roman', serif; font-weight: 400; letter-spacing: -0.015em; }
+    h1 { margin: 0 0 0.25rem 0; font-size: 1.5rem; }
+    h2 { margin: 0 0 0.75rem 0; font-size: 1.15rem; }
+    h3 { margin: 1rem 0 0.4rem 0; font-size: 1rem; }
+    .yv-meta { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; color: var(--yv-muted); word-break: break-all; }
     .yv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; margin: 1rem 0; }
-    .yv-card { background: var(--yv-surface); border: 1px solid var(--yv-border); border-radius: 8px; padding: 0.75rem 1rem; }
-    .yv-card strong { display: block; font-size: 1.35rem; }
+    .yv-card { background: var(--yv-surface); border: 1px solid var(--yv-border); border-radius: 3px; padding: 0.75rem 1rem; }
+    .yv-card strong { display: block; font-size: 1.35rem; font-family: Georgia, serif; font-weight: 400; }
     .yv-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 1rem; align-items: start; }
     @media (max-width: 860px) { .yv-split { grid-template-columns: 1fr; } }
-    section, aside { background: var(--yv-surface); border: 1px solid var(--yv-border); border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+    section, aside { background: var(--yv-surface); border: 1px solid var(--yv-border); border-radius: 3px; padding: 1rem; margin: 1rem 0; }
     .yv-split section, .yv-split aside { margin: 0; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
     th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--yv-border); vertical-align: top; }
-    th { background: #f1f5f9; }
-    textarea, input[type="text"] { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88rem; padding: 0.5rem; border: 1px solid var(--yv-border); border-radius: 6px; }
+    th { background: var(--yv-plate); font-weight: 600; }
+    textarea, input[type="text"] { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.86rem; padding: 0.5rem; border: 1px solid var(--yv-border); border-radius: 3px; background: #fffdf9; color: var(--yv-ink); }
     textarea { min-height: 5.5rem; }
     .yv-inline-form { display: flex; gap: 0.5rem; margin-top: 0.6rem; flex-wrap: wrap; }
     .yv-inline-form input[type="text"] { flex: 1 1 320px; }
-    button { padding: 0.45rem 0.9rem; border: 1px solid var(--yv-accent); background: var(--yv-accent); color: #ffffff; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    button { padding: 0.42rem 0.85rem; border: 1px solid var(--yv-rule-strong); background: var(--yv-rule-strong); color: var(--yv-bg); border-radius: 3px; cursor: pointer; font-weight: 600; }
+    button:hover { border-color: var(--yv-accent); background: var(--yv-accent); }
     .yv-tablist { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.75rem 0; border-bottom: 1px solid var(--yv-border); padding-bottom: 0.5rem; }
-    .yv-tablist button[role="tab"] { background: var(--yv-surface); color: var(--yv-ink); border-color: var(--yv-border); }
-    .yv-tablist button[role="tab"][aria-selected="true"] { background: var(--yv-accent); color: #ffffff; border-color: var(--yv-accent); }
-    pre { background: #0f172a; color: #e2e8f0; padding: 0.75rem; border-radius: 6px; overflow: auto; font-size: 0.8rem; max-height: 320px; }
+    .yv-tablist button[role="tab"] { background: transparent; color: var(--yv-muted); border: 1px solid var(--yv-border); }
+    .yv-tablist button[role="tab"][aria-selected="true"] { background: var(--yv-rule-strong); color: var(--yv-bg); border-color: var(--yv-rule-strong); }
+    pre { background: var(--yv-plate); color: var(--yv-ink); border: 1px solid var(--yv-border); padding: 0.75rem; border-radius: 3px; overflow: auto; font-size: 0.8rem; max-height: 320px; }
     .yv-graph { overflow-x: auto; }
     .yv-node { cursor: pointer; }
     .yv-node:hover rect, .yv-node[data-selected="true"] rect { stroke-width: 3; }
-    nav { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 0.5rem; font-size: 0.9rem; }
+    nav { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 0.5rem; font-size: 0.88rem; }
     nav a { color: var(--yv-accent); text-decoration: none; }
+    nav a:hover { text-decoration: underline; }
     .yv-console-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1rem; }
     .yv-result-table { margin-top: 0.6rem; overflow-x: auto; }
   </style>
@@ -1049,7 +1052,7 @@ export function renderOntologyHtml(snapshot, {
 </html>`;
 }
 
-/** Render the Yataverse root landing page (`GET /`) \u2014 AWAI-4672 Information is Physics monograph. */
+/** Render the Yataverse root landing page (`GET /`) — AWAI-4700 Sumi & Washi × Living Research Notebook. */
 export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
   const ops = schema?.operations ?? [];
   const homeScreenState = {
@@ -1063,135 +1066,279 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
   const partitioned = getDomainEntry('partitioned-index');
   const corporate = getDomainEntry('corporate');
   const domainCount = DOMAIN_CATALOG.length;
-  const indexedLabel = partitioned && partitioned.entityCount !== null
-    ? partitioned.entityCount.toLocaleString('en-US') + ' indexed entities \u00b7 ' + String(partitioned.shardCount ?? 0) + ' shards'
-    : 'indexed entities';
-  const corporateLabel = corporate && corporate.entityCount !== null
-    ? corporate.entityCount.toLocaleString('en-US') + ' corporate catalog'
-    : 'corporate catalog';
+  const indexedCount = partitioned && partitioned.entityCount !== null
+    ? partitioned.entityCount.toLocaleString('en-US')
+    : 'indexed';
+  const corporateCount = corporate && corporate.entityCount !== null
+    ? corporate.entityCount.toLocaleString('en-US')
+    : 'catalog';
+  const publishedDomains = [...DOMAIN_CATALOG]
+    .filter((d) => d.entityCount !== null && d.entityCount > 0)
+    .sort((a, b) => (b.entityCount ?? 0) - (a.entityCount ?? 0))
+    .slice(0, 6);
+  const domainDotColor = (domainId) => {
+    if (domainId === 'geospatial' || domainId === 'aviation' || domainId === 'sekai') return '#1d4ed8';
+    if (domainId === 'corporate' || domainId === 'government' || domainId === 'app-store-sync') return '#b93815';
+    if (domainId === 'medical') return '#15803d';
+    if (domainId === 'legal' || domainId === 'value-chain' || domainId === 'tokkyo') return '#b45309';
+    if (domainId === 'crypto-sanctions') return '#0f766e';
+    return '#6d28d9';
+  };
+  const domainChipsHtml = publishedDomains.map((d) => {
+    const first = d.objectTypes[0];
+    const href = first
+      ? '/objects/' + encodeURIComponent(d.domainId) + '/' + encodeURIComponent(first.apiName) + '/' + encodeURIComponent(first.apiName.toLowerCase() + '-root')
+      : '/wiki';
+    const dot = domainDotColor(d.domainId);
+    return '<a class="nb-dom" href="' + escapeXml(href) + '"><i style="background:' + dot + '"></i><span>' + escapeXml(d.domainId) + '</span><b>' + escapeXml((d.entityCount ?? 0).toLocaleString('en-US')) + '</b></a>';
+  }).join('');
   const graph = buildOntologyGraph(defaultSnapshot, { maxNodes: 24 });
   const atgLayout = buildAtgLayout({ graph, mode: 'hilbert-3d' });
   const layoutBadge = 'data-atg-mode="' + escapeXml(atgLayout.mode) + '"';
-  const simplex = '<svg data-atg-mode="hilbert-3d" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 360" role="img" aria-label="Convex hull simplex of three non-separable sites" data-simplex="site-a-site-b-site-c">'
-    + '<defs><radialGradient id="mono-bg" cx="50%" cy="38%" r="80%"><stop offset="0%" stop-color="#0b1224"/><stop offset="100%" stop-color="#07090f"/></radialGradient></defs>'
-    + '<rect width="520" height="360" fill="url(#mono-bg)" stroke="#233044" rx="10"/>'
-    + '<line x1="52" y1="302" x2="478" y2="302" stroke="#334155" stroke-width="1"/>'
-    + '<line x1="52" y1="302" x2="52" y2="42" stroke="#334155" stroke-width="1"/>'
-    + '<polygon points="118,238 352,92 438,264" fill="#38bdf8" fill-opacity="0.14" stroke="#7dd3fc" stroke-width="1.2"/>'
-    + '<line x1="118" y1="238" x2="118" y2="302" stroke="#38bdf8" stroke-opacity="0.55" stroke-dasharray="4 4"/>'
-    + '<line x1="352" y1="92" x2="352" y2="302" stroke="#38bdf8" stroke-opacity="0.55" stroke-dasharray="4 4"/>'
-    + '<line x1="438" y1="264" x2="438" y2="302" stroke="#38bdf8" stroke-opacity="0.55" stroke-dasharray="4 4"/>'
-    + '<circle cx="118" cy="302" r="2.6" fill="#38bdf8"/>'
-    + '<circle cx="352" cy="302" r="2.6" fill="#38bdf8"/>'
-    + '<circle cx="438" cy="302" r="2.6" fill="#38bdf8"/>'
-    + '<circle cx="118" cy="238" r="13" fill="#38bdf8" fill-opacity="0.2" stroke="#e0f2fe" stroke-width="1.4"/>'
-    + '<circle cx="352" cy="92" r="13" fill="#a78bfa" fill-opacity="0.2" stroke="#e0f2fe" stroke-width="1.4"/>'
-    + '<circle cx="438" cy="264" r="13" fill="#34d399" fill-opacity="0.2" stroke="#e0f2fe" stroke-width="1.4"/>'
-    + '<text x="126" y="222" font-family="ui-monospace, Menlo, monospace" font-size="13" fill="#e2e8f0">site a \u00b7 physical</text>'
-    + '<text x="330" y="76" font-family="ui-monospace, Menlo, monospace" font-size="13" fill="#e2e8f0">site b \u00b7 record</text>'
-    + '<text x="386" y="250" font-family="ui-monospace, Menlo, monospace" font-size="13" fill="#e2e8f0">site c \u00b7 concept</text>'
-    + '<text x="196" y="196" font-family="ui-monospace, Menlo, monospace" font-size="13" fill="#a5f3fc">conv(a, b, c)</text>'
-    + '<text x="52" y="338" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#94a3b8">ATG-inspired projection \u00b7 not a theorem proof</text>'
+  const simplex = '<svg data-atg-mode="hilbert-3d" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 240" role="img" aria-label="Convex hull simplex of three non-separable sites" data-simplex="site-a-site-b-site-c">'
+    + '<rect width="380" height="240" fill="#f2efe7" rx="2"/>'
+    + '<g stroke="#cfc9bb" stroke-width="0.9" fill="none">'
+    + '<line x1="28" y1="196" x2="352" y2="196"/>'
+    + '<line x1="56" y1="22" x2="56" y2="212"/>'
+    + '<ellipse cx="196" cy="164" rx="126" ry="26" stroke-dasharray="2 3"/>'
+    + '</g>'
+    + '<polygon points="94,164 196,46 300,148" fill="rgba(185, 56, 21, 0.09)" stroke="#161614" stroke-width="1.35"/>'
+    + '<g stroke="#8c8578" stroke-dasharray="2.5 3" stroke-width="0.95">'
+    + '<line x1="94" y1="164" x2="94" y2="196"/>'
+    + '<line x1="196" y1="46" x2="196" y2="196"/>'
+    + '<line x1="300" y1="148" x2="300" y2="196"/>'
+    + '</g>'
+    + '<circle cx="94" cy="196" r="2.2" fill="#1d4ed8"/>'
+    + '<circle cx="196" cy="196" r="2.2" fill="#b93815"/>'
+    + '<circle cx="300" cy="196" r="2.2" fill="#15803d"/>'
+    + '<circle cx="94" cy="164" r="5.5" fill="#1d4ed8" stroke="#f7f5f0" stroke-width="1.4"/>'
+    + '<circle cx="196" cy="46" r="6" fill="#b93815" stroke="#f7f5f0" stroke-width="1.4"/>'
+    + '<circle cx="300" cy="148" r="5.5" fill="#15803d" stroke="#f7f5f0" stroke-width="1.4"/>'
+    + '<text x="26" y="148" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#161614">site a · physical</text>'
+    + '<text x="208" y="42" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#161614">site b · record</text>'
+    + '<text x="236" y="182" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#161614">site c · concept</text>'
+    + '<text x="156" y="128" font-family="Georgia, serif" font-style="italic" font-size="12" fill="#b93815">conv(a, b, c)</text>'
+    + '<text x="28" y="224" font-family="ui-monospace, Menlo, monospace" font-size="9.5" fill="#57534e">ATG-inspired projection · not a theorem proof</text>'
     + '</svg>';
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Yataverse \u2014 Information is Physics</title>
+  <title>Yataverse — Information is Physics</title>
   <link rel="alternate" type="text/plain" href="/llms.txt" title="Guidance for AI agents">
   <style>
-    :root { --bg: #07090f; --border: rgba(148, 163, 184, 0.18); --ink: #e8edf5; --muted: #9aa7ba; --accent: #38bdf8; }
+    :root {
+      --paper: #f7f5f0;
+      --draft: #f2efe7;
+      --plate: #efece4;
+      --rule: #d9d4c7;
+      --rule-strong: #161614;
+      --ink: #161614;
+      --muted: #57534e;
+      --gutter: #8c8578;
+      --shu: #b93815;
+      --shu-hover: #9a2c0f;
+      --shu-tint: rgba(185, 56, 21, 0.08);
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #07090f; color: var(--ink); line-height: 1.6; }
-    .mono-nav { max-width: 1120px; margin: 0 auto; padding: 1.1rem 1.5rem; display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
-    .mono-wordmark { font-family: Georgia, 'Times New Roman', serif; font-size: 1.25rem; letter-spacing: 0.02em; color: var(--ink); text-decoration: none; }
-    .mono-navlinks { margin-left: auto; display: flex; gap: 1.1rem; flex-wrap: wrap; font-size: 0.88rem; }
-    .mono-navlinks a { color: var(--muted); text-decoration: none; }
-    .mono-navlinks a:hover { color: #e0f2fe; text-decoration: underline; }
-    main { max-width: 1120px; margin: 0 auto; padding: 2.2rem 1.5rem 1.4rem; }
-    .mono-hero { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 2.5rem; align-items: start; }
-    @media (max-width: 820px) { .mono-hero { grid-template-columns: 1fr; } }
-    h1 { margin: 0 0 0.4rem 0; font-family: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', serif; font-weight: 400; font-size: clamp(2rem, 4.6vw, 3.1rem); line-height: 1.18; letter-spacing: 0.01em; }
-    .mono-sub { font-family: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', serif; font-size: 1.15rem; color: var(--muted); margin: 0 0 1.1rem 0; }
-    .mono-lead { color: var(--muted); margin: 0 0 1.2rem 0; font-size: 1rem; max-width: 34rem; }
-    .mono-eq { border-left: 2px solid #38bdf8; padding: 0.35rem 0 0.35rem 0.9rem; margin: 0 0 1.4rem 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.95rem; color: #bae6fd; overflow-wrap: anywhere; }
-    .mono-search { display: flex; gap: 0.5rem; margin: 0 0 1.1rem 0; max-width: 28rem; }
-    .mono-search input { flex: 1; min-width: 0; font-size: 0.92rem; padding: 0.55rem 0.8rem; border: 1px solid var(--border); border-radius: 6px; background: rgba(15, 23, 42, 0.85); color: var(--ink); }
-    .mono-search button { padding: 0.55rem 1rem; border-radius: 6px; border: 1px solid var(--accent); background: rgba(56, 189, 248, 0.18); color: #e0f2fe; font-weight: 600; cursor: pointer; }
-    .mono-actions { display: flex; flex-direction: column; gap: 0.35rem; max-width: 28rem; }
-    .mono-actions a { color: #7dd3fc; text-decoration: none; font-size: 0.95rem; }
-    .mono-actions a:hover { text-decoration: underline; }
-    .mono-figure { min-width: 0; }
-    .mono-figure svg { width: 100%; height: auto; display: block; }
-    .mono-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; border-top: 1px solid var(--border); margin-top: 2.4rem; padding-top: 1.1rem; }
-    @media (max-width: 820px) { .mono-metrics { grid-template-columns: repeat(2, 1fr); } }
-    .mono-metric b { display: block; font-family: Georgia, serif; font-weight: 400; font-size: 1.25rem; color: var(--ink); }
-    .mono-metric span { color: var(--muted); font-size: 0.82rem; }
-    details.mono-drawer { border-top: 1px solid var(--border); margin-top: 1.8rem; padding-top: 0.8rem; }
-    details.mono-drawer summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
-    .mono-drawer form { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.8rem 0; }
-    .mono-drawer input[type="text"] { flex: 1 1 320px; font-family: ui-monospace, Menlo, monospace; font-size: 0.9rem; padding: 0.5rem; border: 1px solid var(--border); border-radius: 6px; background: rgba(15, 23, 42, 0.85); color: var(--ink); }
-    .mono-drawer button { padding: 0.5rem 1rem; border-radius: 999px; border: 1px solid var(--accent); background: rgba(56, 189, 248, 0.22); color: #e0f2fe; font-weight: 600; cursor: pointer; }
-    .mono-drawer nav { display: flex; gap: 0.9rem; flex-wrap: wrap; font-size: 0.9rem; }
-    a { color: #7dd3fc; }
-    code { color: #a5f3fc; }
+    html, body { margin: 0; padding: 0; background: var(--paper); color: var(--ink); font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif; line-height: 1.55; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .serif { font-family: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', 'Times New Roman', serif; }
+    a { color: var(--ink); }
+    .masthead {
+      max-width: 1120px; margin: 0 auto; padding: 0.95rem 1.5rem 0.85rem;
+      display: flex; align-items: baseline; gap: 1.2rem; flex-wrap: wrap;
+      border-bottom: 1px solid var(--rule-strong);
+    }
+    .wordmark {
+      font-family: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', 'Times New Roman', serif;
+      font-size: 1.3rem; font-weight: 400; letter-spacing: 0.01em; color: var(--ink); text-decoration: none;
+    }
+    .mast-note { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.72rem; color: var(--gutter); }
+    .navlinks { margin-left: auto; display: flex; gap: 1.25rem; flex-wrap: wrap; font-size: 0.84rem; }
+    .navlinks a { color: var(--muted); text-decoration: none; padding-bottom: 2px; border-bottom: 1px solid transparent; }
+    .navlinks a:hover { color: var(--shu); border-bottom-color: var(--shu); }
+    main { max-width: 1120px; margin: 0 auto; padding: 0.4rem 1.5rem 2.2rem; }
+    .nb-cell {
+      display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 0.9rem;
+      padding: 1.65rem 0; border-bottom: 1px solid var(--rule);
+    }
+    .nb-cell:last-of-type { border-bottom: 1px solid var(--rule-strong); }
+    @media (max-width: 680px) {
+      .nb-cell { grid-template-columns: 1fr; gap: 0.45rem; padding: 1.25rem 0; }
+    }
+    .nb-idx { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem; color: var(--gutter); padding-top: 0.35rem; user-select: none; }
+    .tufte-grid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.92fr); gap: 2.2rem; align-items: start; }
+    @media (max-width: 860px) { .tufte-grid { grid-template-columns: 1fr; gap: 1.4rem; } }
+    .kicker { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--shu); font-weight: 700; margin: 0 0 0.5rem; }
+    h1 {
+      margin: 0 0 0.35rem; font-family: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', 'Times New Roman', serif;
+      font-weight: 400; font-size: clamp(2.2rem, 4.8vw, 3.3rem); line-height: 1.07; letter-spacing: -0.02em; color: var(--ink);
+    }
+    .subhead { font-family: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', 'Times New Roman', serif; font-size: 1.18rem; color: var(--muted); margin: 0 0 1rem; font-weight: 400; }
+    .lead { font-size: 0.97rem; color: #3f3b36; margin: 0 0 1.25rem; line-height: 1.68; max-width: 35rem; }
+    .eq-strip {
+      border-top: 1px solid #d6d1c4; border-bottom: 1px solid #d6d1c4;
+      padding: 0.62rem 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem; color: #1c1917; overflow-wrap: anywhere;
+    }
+    .plate { margin: 0; background: var(--plate); border: 1px solid var(--rule); border-radius: 2px; padding: 0.85rem 0.95rem 0.7rem; }
+    .plate svg { width: 100%; height: auto; display: block; border: 1px solid #e1dcd0; }
+    .plate figcaption { margin-top: 0.55rem; font-size: 0.76rem; color: var(--muted); line-height: 1.48; }
+    .plate figcaption strong { color: var(--ink); }
+    .sql-cell {
+      background: var(--plate); border: 1px solid var(--rule); border-radius: 3px;
+      padding: 0.78rem 0.95rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem;
+    }
+    .sql-code {
+      flex: 1 1 360px; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem; color: var(--ink); overflow-wrap: anywhere;
+    }
+    .sql-code .kw { color: var(--shu); font-weight: 600; }
+    .sql-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+    .btn-sumi {
+      display: inline-block; background: var(--rule-strong); color: var(--paper); border: 1px solid var(--rule-strong);
+      border-radius: 2px; padding: 0.38rem 0.82rem; font-size: 0.78rem; font-weight: 600; text-decoration: none; white-space: nowrap;
+    }
+    .btn-sumi:hover { background: var(--shu); border-color: var(--shu); }
+    .btn-hair {
+      display: inline-block; background: var(--paper); color: var(--ink); border: 1px solid #c9c3b5;
+      border-radius: 2px; padding: 0.38rem 0.78rem; font-size: 0.78rem; font-weight: 600; text-decoration: none; white-space: nowrap;
+    }
+    .btn-hair:hover { border-color: var(--rule-strong); color: var(--shu); }
+    .metrics {
+      margin-top: 1.1rem; padding-top: 0.95rem; border-top: 1px solid var(--rule);
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem 1.25rem;
+    }
+    @media (max-width: 760px) { .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .metric b { display: block; font-family: Georgia, 'Times New Roman', serif; font-weight: 400; font-size: 1.3rem; color: var(--ink); line-height: 1.25; }
+    .metric span { display: block; font-size: 0.76rem; color: var(--muted); margin-top: 0.12rem; }
+    .nb-dom-row { display: flex; flex-wrap: wrap; gap: 0.45rem 0.95rem; margin-top: 0.95rem; padding-top: 0.75rem; border-top: 1px dashed var(--rule); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.74rem; }
+    .nb-dom { display: inline-flex; align-items: center; gap: 0.38rem; color: var(--muted); text-decoration: none; }
+    .nb-dom:hover { color: var(--shu); }
+    .nb-dom i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; }
+    .nb-dom b { color: var(--ink); font-weight: 600; }
+    .search-form {
+      display: flex; align-items: center; gap: 0.65rem; border-bottom: 1.5px solid var(--rule-strong);
+      padding: 0.42rem 0.1rem; max-width: 44rem; margin-bottom: 1rem;
+    }
+    .search-form input {
+      flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink);
+      font-size: 0.96rem; padding: 0.25rem 0; outline: none; font-family: inherit;
+    }
+    .search-form input::placeholder { color: var(--gutter); }
+    .search-form button {
+      background: var(--rule-strong); color: var(--paper); border: 1px solid var(--rule-strong);
+      border-radius: 2px; padding: 0.4rem 0.95rem; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+    }
+    .search-form button:hover { background: var(--shu); border-color: var(--shu); }
+    .cta-row { display: flex; gap: 1.4rem; flex-wrap: wrap; align-items: baseline; font-size: 0.86rem; font-weight: 600; }
+    .cta-row a { text-decoration: none; color: #292524; border-bottom: 1px solid transparent; padding-bottom: 1px; }
+    .cta-row a.pri { color: var(--shu); border-bottom: 1.5px solid var(--shu); }
+    .cta-row a:hover { color: var(--shu); border-bottom-color: var(--shu); }
+    details.colophon { margin-top: 1.35rem; padding-top: 0.65rem; font-size: 0.82rem; color: var(--muted); }
+    details.colophon summary { cursor: pointer; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem; color: var(--muted); list-style-position: inside; }
+    details.colophon summary:hover { color: var(--ink); }
+    .colophon-body { margin-top: 0.8rem; padding: 0.9rem 1rem; background: var(--plate); border: 1px solid var(--rule); border-radius: 3px; }
+    .colophon form { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.8rem; }
+    .colophon label { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem; color: var(--ink); }
+    .colophon input[type="text"] { flex: 1 1 320px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; padding: 0.42rem 0.6rem; border: 1px solid #c9c3b5; border-radius: 2px; background: var(--paper); color: var(--ink); }
+    .colophon button { padding: 0.42rem 0.85rem; border-radius: 2px; border: 1px solid var(--rule-strong); background: var(--rule-strong); color: var(--paper); font-size: 0.78rem; font-weight: 600; cursor: pointer; }
+    .colophon button:hover { background: var(--shu); border-color: var(--shu); }
+    .colophon nav { display: flex; gap: 0.65rem 1.1rem; flex-wrap: wrap; font-size: 0.8rem; }
+    .colophon nav a { color: var(--shu); text-decoration: none; }
+    .colophon nav a:hover { text-decoration: underline; }
+    .colophon p { margin: 0.7rem 0 0; font-size: 0.75rem; color: var(--muted); }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82em; color: var(--ink); }
   </style>
 </head>
 <body data-service="yataverse-bytes" data-default-basis-cid="${escapeXml(defaultSnapshot.basisCid)}" data-screen-id="yataverse.home" data-status="ready">
-  <nav class="mono-nav" aria-label="Yataverse">
-    <a class="mono-wordmark" href="/">Yataverse</a>
-    <span class="mono-navlinks">
+  <header class="masthead">
+    <a class="wordmark" href="/">Yataverse</a>
+    <span class="mast-note">${escapeXml(String(domainCount))} public domains · client SQL</span>
+    <nav class="navlinks" aria-label="Yataverse">
       <a href="/ontology/viewer?preset=catalog-bridges">Observatory</a>
       <a href="/wiki">Wiki</a>
+      <a href="/ontology/position-map">Position Map</a>
       <a href="/ontology/workbench">Workbench</a>
       <a href="/app">App</a>
-    </span>
-  </nav>
+    </nav>
+  </header>
   <main>
-    <div class="mono-hero">
+    <section class="nb-cell" aria-label="Thesis and Figure 1">
+      <div class="nb-idx">[01]</div>
+      <div class="tufte-grid">
+        <div>
+          <p class="kicker">Arithmetic Tensor Geometry · Open Digital Twin</p>
+          <h1>Information is Physics.</h1>
+          <p class="subhead">Its geometry is a tensor space.</p>
+          <p class="lead">Yataverse treats the physical world, its institutional records, and its mathematical concepts as realized information bound by a causal ledger and incidence boundaries. Every claim keeps its verifiable content address and provenance—a web that never forgets.</p>
+          <p class="eq-strip">cost(S) = w(conv(S)) &nbsp;·&nbsp; 2 sites: ‖xᵢ − xⱼ‖₂ &nbsp;·&nbsp; 3 sites: ½ perimeter</p>
+        </div>
+        <figure class="plate" ${layoutBadge} aria-label="Three non-separable site simplex">
+          ${simplex}
+          <figcaption><strong>Fig. 1.</strong> ATG-inspired deterministic geometric layout (Hilbert spectral plane × height proxy; not a theorem proof).</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="nb-cell" aria-label="Live catalog query cell">
+      <div class="nb-idx">[02]</div>
       <div>
-        <h1>Information is Physics.</h1>
-        <p class="mono-sub">Its geometry is a tensor space.</p>
-        <p class="mono-lead">Yataverse is an open, realtime ontologic digital twin: the physical world, its records, and its concepts held together as realized information with a causal ledger and incidence boundaries & \u2014 a web that never forgets, where every claim carries its provenance.</p>
-        <p class="mono-eq">cost(S) = w(conv(S)) &nbsp;\u00b7&nbsp; 2 sites: \u2016x\u1d62 \u2212 x\u2c7c\u2016\u2082 &nbsp;\u00b7&nbsp; 3 sites: \u00bd perimeter</p>
-        <form class="mono-search" method="get" action="/wiki" role="search">
+        <div class="sql-cell">
+          <div class="sql-code"><span class="kw">SELECT</span> domain_id, entity_count, queryability <span class="kw">FROM</span> catalog_domains <span class="kw">ORDER BY</span> entity_count <span class="kw">DESC</span></div>
+          <div class="sql-actions">
+            <a class="btn-sumi" href="/ontology/viewer?preset=catalog-bridges">Run in 3D ▷</a>
+            <a class="btn-hair" href="/wiki">Inspect Wiki ↗</a>
+          </div>
+        </div>
+        <div class="metrics" aria-label="Verified public catalog metrics">
+          <div class="metric"><b>${escapeXml(indexedCount)}</b><span>indexed entities · ${escapeXml(String(partitioned?.shardCount ?? 0))} shards · ${escapeXml(partitioned?.queryability ?? 'live-indexed')}</span></div>
+          <div class="metric"><b>${escapeXml(String(domainCount))} domains</b><span>public catalog &amp; bridges</span></div>
+          <div class="metric"><b>${escapeXml(corporateCount)}</b><span>corporate catalog</span></div>
+          <div class="metric"><b>0 server SQL</b><span>client Web Worker default</span></div>
+        </div>
+        <div class="nb-dom-row" aria-label="Published catalog domain counts">${domainChipsHtml}</div>
+      </div>
+    </section>
+
+    <section class="nb-cell" aria-label="Search and entry">
+      <div class="nb-idx">[03]</div>
+      <div>
+        <form class="search-form" method="get" action="/wiki" role="search">
           <input name="q" type="text" placeholder="Search entities, laws, medicine, corporations, math..." aria-label="Search the Object Wiki">
           <button type="submit">Search</button>
         </form>
-        <div class="mono-actions">
-          <a href="/ontology/viewer?preset=catalog-bridges">\u2192 3D ATG Space</a>
-          <a href="/wiki">\u2192 Object Wiki</a>
-          <a href="/ontology/viewer?preset=mathematics">\u2192 Client SQL</a>
-          <a href="/app">\u2192 Unified App</a>
+        <div class="cta-row">
+          <a class="pri" href="/ontology/viewer?preset=catalog-bridges">Enter 3D Tensor Space →</a>
+          <a href="/wiki">Object Wiki</a>
+          <a href="/ontology/viewer?preset=mathematics">Client SQL Presets</a>
+          <a href="/app">Unified App</a>
         </div>
       </div>
-      <figure class="mono-figure" ${layoutBadge} aria-label="Three non-separable site simplex">${simplex}</figure>
-    </div>
-    <div class="mono-metrics" aria-label="Verified public catalog metrics">
-      <div class="mono-metric"><b>${escapeXml(indexedLabel.split(' indexed')[0])}</b><span>indexed entities \u00b7 ${escapeXml(String(partitioned?.shardCount ?? 0))} shards \u00b7 ${escapeXml(partitioned?.queryability ?? 'live-indexed')}</span></div>
-      <div class="mono-metric"><b>${escapeXml(String(domainCount))} domains</b><span>public catalog &amp; bridges</span></div>
-      <div class="mono-metric"><b>${escapeXml(corporateLabel.split(' corporate')[0])}</b><span>corporate catalog</span></div>
-      <div class="mono-metric"><b>0 server SQL</b><span>client Web Worker default</span></div>
-    </div>
-    <details class="mono-drawer">
-      <summary>Developer &amp; CID drawer</summary>
-      <form method="get" action="/ontology/viewer" data-operation="ontology.view">
-        <label for="yv-home-cid">Ontology Snapshot CID</label>
-        <input id="yv-home-cid" name="cid" type="text" placeholder="bafyrei... (enter a stored DAG-CBOR ontology snapshot CID)">
-        <button type="submit">Visualize CID</button>
-      </form>
-      <nav aria-label="Developer links">
-        <a href="/ontology/position-map">Position Map</a>
-        <a href="/ontology/graph" data-operation="ontology.graph">Canonical Graph JSON</a>
-        <a href="/ontology/v1/schema">Semantic UI Schema</a>
-        <a href="/ontology/v1/catalog">Catalog JSON</a>
-        <a href="/health">Health</a>
-        <a href="/llms.txt">llms.txt</a>
-        <a href="/ontology/viewer">ATG Tensor Observatory</a>
-        <a href="/ontology/workbench">OSDK React Workbench</a>
-      </nav>
-      <p><span class="atg-badge">${escapeXml(ATG_LAYOUT_DECLARATION)}</span> \u00b7 seeded snapshot <code>${escapeXml(defaultSnapshot.id)}</code></p>
+    </section>
+
+    <details class="colophon">
+      <summary>Developer &amp; CID Colophon</summary>
+      <div class="colophon-body">
+        <form method="get" action="/ontology/viewer" data-operation="ontology.view">
+          <label for="yv-home-cid">Ontology Snapshot CID</label>
+          <input id="yv-home-cid" name="cid" type="text" placeholder="bafyrei... (enter a stored DAG-CBOR ontology snapshot CID)">
+          <button type="submit">Visualize CID</button>
+        </form>
+        <nav aria-label="Developer links">
+          <a href="/ontology/position-map">Position Map</a>
+          <a href="/ontology/graph" data-operation="ontology.graph">Canonical Graph JSON</a>
+          <a href="/ontology/v1/schema">Semantic UI Schema</a>
+          <a href="/ontology/v1/catalog">Catalog JSON</a>
+          <a href="/health">Health</a>
+          <a href="/llms.txt">llms.txt</a>
+          <a href="/ontology/viewer">ATG Tensor Observatory</a>
+          <a href="/ontology/workbench">OSDK React Workbench</a>
+        </nav>
+        <p><span class="atg-badge">${escapeXml(ATG_LAYOUT_DECLARATION)}</span> · seeded snapshot <code>${escapeXml(defaultSnapshot.id)}</code></p>
+      </div>
     </details>
   </main>
   <script type="application/json" id="yataverse-screen-state">${safeJsonScript(homeScreenState)}</script>
@@ -1200,7 +1347,7 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
 </html>`;
 }
 
-/** Dark server-rendered ATG tensor preview SVG (pure function, no DOM). */
+/** Washi drafting server-rendered ATG tensor preview SVG (pure function, no DOM). */
 export function renderAtgSvg(graph, layout) {
   const W = 960; const H = 480; const pad = Math.round(W * 0.12);
   const pts = layout.sites.map((s) => s.point);
@@ -1214,11 +1361,11 @@ export function renderAtgSvg(graph, layout) {
   const sx = (x) => pad + ((x - minX) / Math.max(1e-9, maxX - minX)) * (W - pad * 2);
   const sy = (y) => H - pad - ((y - minY) / Math.max(1e-9, maxY - minY)) * (H - pad * 2 - 24);
   const byId = new Map(layout.sites.map((s) => [s.id, s]));
-  const hex = (kind, lifecycle) => lifecycle === 'proposed' ? '#fbbf24' : lifecycle === 'accepted' ? '#38bdf8' : kind === 'connector' ? '#38bdf8' : kind === 'object-type' ? '#a78bfa' : kind === 'fact' ? '#34d399' : '#94a3b8';
+  const hex = (kind, lifecycle) => lifecycle === 'proposed' ? '#d97706' : lifecycle === 'accepted' ? '#1d4ed8' : kind === 'connector' ? '#b93815' : kind === 'object-type' ? '#6d28d9' : kind === 'fact' ? '#15803d' : '#0f766e';
   const shortLabel = (s) => {
     let t = String(s.label ?? s.id);
     for (const p of ['itonami.math.', 'Msc2020LevelGroup:', 'connector:', 'type:', 'fact:']) if (t.startsWith(p)) t = t.slice(p.length);
-    return t.length > 22 ? t.slice(0, 21) + '\u2026' : t;
+    return t.length > 22 ? t.slice(0, 21) + '…' : t;
   };
   const priority = (kind) => (kind === 'connector' ? 0 : kind === 'object-type' || kind === 'subject' ? 1 : 2);
   const labelOrder = [...layout.sites].sort((a, b) => (priority(a.kind) - priority(b.kind)) || (b.degree - a.degree) || (a.id < b.id ? -1 : 1));
@@ -1232,35 +1379,34 @@ export function renderAtgSvg(graph, layout) {
   }
   const parts = [];
   parts.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="ATG tensor preview for ${escapeXml(graph.basisCid)}" data-basis-cid="${escapeXml(graph.basisCid)}" data-atg-mode="${escapeXml(layout.mode)}">`);
-  parts.push(`<defs><radialGradient id="atg-home-bg" cx="50%" cy="38%" r="80%"><stop offset="0%" stop-color="#0b1430"/><stop offset="100%" stop-color="#040712"/></radialGradient></defs>`);
-  parts.push(`<rect width="${W}" height="${H}" fill="url(#atg-home-bg)" stroke="#1e293b" rx="8"/>`);
-  for (const f of [0.3, 0.55, 0.8]) parts.push(`<circle cx="${W / 2}" cy="${H / 2}" r="${(Math.min(W, H) * f * 0.42).toFixed(1)}" fill="none" stroke="#38bdf8" stroke-opacity="0.14" stroke-dasharray="4 4"/>`);
+  parts.push(`<rect width="${W}" height="${H}" fill="#f2efe7" stroke="#d9d4c7" rx="3"/>`);
+  for (const f of [0.3, 0.55, 0.8]) parts.push(`<circle cx="${W / 2}" cy="${H / 2}" r="${(Math.min(W, H) * f * 0.42).toFixed(1)}" fill="none" stroke="#cfc9bb" stroke-opacity="0.9" stroke-dasharray="4 4"/>`);
   for (const f of layout.factors) {
     if (f.hull2d.length < 3) continue;
     const d = f.hull2d.map((p, i) => (i === 0 ? 'M ' : 'L ') + sx(p.x).toFixed(1) + ' ' + sy(p.y).toFixed(1)).join(' ') + ' Z';
-    parts.push(`<path d="${d}" fill="#38bdf8" fill-opacity="0.13" stroke="#38bdf8" stroke-opacity="0.6" data-factor-id="${escapeXml(f.id)}"><title>tensor factor ${escapeXml(f.kind)} mean-width ${f.meanWidth.toFixed(3)} (${escapeXml(f.formula)})</title></path>`);
+    parts.push(`<path d="${d}" fill="#b93815" fill-opacity="0.09" stroke="#8c8578" stroke-opacity="0.7" data-factor-id="${escapeXml(f.id)}"><title>tensor factor ${escapeXml(f.kind)} mean-width ${f.meanWidth.toFixed(3)} (${escapeXml(f.formula)})</title></path>`);
   }
   for (const e of layout.edges) {
     const a = byId.get(e.from); const b = byId.get(e.to);
     if (!a || !b) continue;
     const x1 = sx(a.point.x); const y1 = sy(a.point.y); const x2 = sx(b.point.x); const y2 = sy(b.point.y);
     const mx = (x1 + x2) / 2; const my = (y1 + y2) / 2 - 14;
-    const stroke = e.kind === 'delta' || String(e.kind).includes('join') ? '#fbbf24' : '#7dd3fc';
-    parts.push(`<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${stroke}" stroke-width="1.4" stroke-opacity="0.8" data-edge-id="${escapeXml(e.id)}"><title>${escapeXml(e.label)}</title></path>`);
+    const stroke = e.kind === 'delta' || String(e.kind).includes('join') ? '#b93815' : '#57534e';
+    parts.push(`<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${stroke}" stroke-width="1.35" stroke-opacity="0.78" data-edge-id="${escapeXml(e.id)}"><title>${escapeXml(e.label)}</title></path>`);
   }
   const floorY = Math.max(pad, Math.min(H - pad, sy(0)));
   for (const s of layout.sites) {
     const cx = sx(s.point.x); const cy = sy(s.point.y); const color = hex(s.kind, s.lifecycle);
     const label = shortLabel(s);
-    const labelSvg = keptIds.has(s.id) ? `<text x="${(cx + 13).toFixed(1)}" y="${(cy - 9).toFixed(1)}" font-size="11" fill="#e2e8f0">${escapeXml(label)}</text>` : '';
-    parts.push(`<g data-node-id="${escapeXml(s.id)}" data-kind="${escapeXml(s.kind)}" data-layer="${escapeXml(s.layer)}"><line x1="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${floorY.toFixed(1)}" stroke="${color}" stroke-opacity="0.35" stroke-dasharray="3 3"/><circle cx="${cx.toFixed(1)}" cy="${floorY.toFixed(1)}" r="2.4" fill="${color}" fill-opacity="0.8"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(11 + Math.min(7, s.degree)).toFixed(1)}" fill="${color}" fill-opacity="0.18"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(5 + Math.min(5, s.degree)).toFixed(1)}" fill="${color}" stroke="#e0f2fe" stroke-width="1.2"><title>${escapeXml(s.label)} (${escapeXml(s.kind)}) h=${s.archimedeanHeight.toFixed(3)}</title></circle>${labelSvg}</g>`);
+    const labelSvg = keptIds.has(s.id) ? `<text x="${(cx + 13).toFixed(1)}" y="${(cy - 9).toFixed(1)}" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#161614">${escapeXml(label)}</text>` : '';
+    parts.push(`<g data-node-id="${escapeXml(s.id)}" data-kind="${escapeXml(s.kind)}" data-layer="${escapeXml(s.layer)}"><line x1="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${floorY.toFixed(1)}" stroke="#8c8578" stroke-opacity="0.45" stroke-dasharray="3 3"/><circle cx="${cx.toFixed(1)}" cy="${floorY.toFixed(1)}" r="2.2" fill="${color}" fill-opacity="0.85"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(10 + Math.min(6, s.degree)).toFixed(1)}" fill="${color}" fill-opacity="0.12"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(5 + Math.min(4, s.degree)).toFixed(1)}" fill="${color}" stroke="#f7f5f0" stroke-width="1.3"><title>${escapeXml(s.label)} (${escapeXml(s.kind)}) h=${s.archimedeanHeight.toFixed(3)}</title></circle>${labelSvg}</g>`);
   }
   const legendKinds = ['connector', 'object-type', 'fact'];
   legendKinds.forEach((kind, i) => {
     const lx = W - pad - 300 + i * 105;
-    parts.push(`<g transform="translate(${lx},${H - 18})"><circle r="5" fill="${hex(kind)}"/><text x="9" y="4" font-size="10" fill="#cbd5e1">${kind}</text></g>`);
+    parts.push(`<g transform="translate(${lx},${H - 18})"><circle r="4.5" fill="${hex(kind)}"/><text x="9" y="4" font-family="ui-monospace, Menlo, monospace" font-size="10" fill="#57534e">${kind}</text></g>`);
   });
-  parts.push(`<text x="${pad}" y="24" font-size="13" fill="#e0f2fe" font-weight="600">ATG tensor space \u00b7 ${escapeXml(layout.mode)} \u00b7 sites ${layout.stats.siteCount} \u00b7 total mean-width ${layout.stats.totalMeanWidth.toFixed(2)}</text>`);
+  parts.push(`<text x="${pad}" y="24" font-family="Georgia, serif" font-size="13" fill="#161614">ATG tensor space · ${escapeXml(layout.mode)} · sites ${layout.stats.siteCount} · total mean-width ${layout.stats.totalMeanWidth.toFixed(2)}</text>`);
   parts.push('</svg>');
   return parts.join('');
 }

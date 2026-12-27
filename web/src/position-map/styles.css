@@ -1,11 +1,49 @@
-:root { color-scheme: dark; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
-html, body { margin: 0; background: #040712 !important; color: #e2e8f0; }
-main[data-testid='position-map-viewer'] { color: #e2e8f0; }
-h1 { margin: 0.4rem 0; color: #e0f2fe; }
-h2, h3 { margin: 1rem 0 0.5rem; color: #a5f3fc; }
-nav a { color: #7dd3fc; }
-section { background: rgba(10, 16, 34, 0.72); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 10px; padding: 1rem; margin: 1rem 0; }
-select, input { background: rgba(15, 23, 42, 0.9) !important; color: #e2e8f0 !important; border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 6px; padding: 0.3rem 0.5rem; }
-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid rgba(148, 163, 184, 0.14); vertical-align: top; color: #e2e8f0; }
-code { overflow-wrap: anywhere; color: #a5f3fc; }
+/* AWAI-4700: Sumi & Washi default + Night Ink tokens for standalone position-map */
+:root,
+[data-theme='paper'] {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --pm-bg: #f7f5f0;
+  --pm-surface: #fbfaf7;
+  --pm-plate: #efece4;
+  --pm-rule: #d9d4c7;
+  --pm-ink: #161614;
+  --pm-muted: #57534e;
+  --pm-shu: #b93815;
+}
+
+[data-theme='night'] {
+  --pm-bg: #0b0d12;
+  --pm-surface: #12151c;
+  --pm-plate: #161a24;
+  --pm-rule: #282e3d;
+  --pm-ink: #f3f4f6;
+  --pm-muted: #9ca3af;
+  --pm-shu: #f97316;
+}
+
+html, body {
+  margin: 0;
+  background: var(--pm-bg);
+  color: var(--pm-ink);
+}
+
+main[data-testid='position-map-viewer'] {
+  color: var(--pm-ink);
+}
+
+h1, h2, h3 {
+  font-family: Georgia, 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+  font-weight: 400;
+  color: var(--pm-ink);
+}
+
+h1 { margin: 0.4rem 0; }
+h2, h3 { margin: 0.9rem 0 0.45rem; }
+nav a { color: var(--pm-shu); text-decoration: none; }
+nav a:hover { text-decoration: underline; }
+section { background: var(--pm-surface); border: 1px solid var(--pm-rule); border-radius: 3px; padding: 1rem; margin: 1rem 0; }
+select, input { background: var(--pm-surface); color: var(--pm-ink); border: 1px solid var(--pm-rule); border-radius: 3px; padding: 0.25rem 0.5rem; }
+table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+th, td { text-align: left; padding: 0.4rem 0.55rem; border-bottom: 1px solid var(--pm-rule); vertical-align: top; color: var(--pm-ink); }
+th { background: var(--pm-plate); font-weight: 600; }
+code { overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82em; color: var(--pm-ink); }

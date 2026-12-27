@@ -1,6 +1,8 @@
-// Shared ATG layout types for the React/deck.gl observatory (AWAI-4615).
+// Shared ATG layout types for the React/deck.gl observatory (AWAI-4615 + AWAI-4700).
 // Structural mirror of ontology/atg-layout/atg-layout.mts output; the pure
 // engine stays the single source of layout truth.
+import { jewelColorForSite, type YataverseTheme } from './theme.mjs';
+
 export type AtgPoint = { x: number; y: number; z: number };
 export type AtgSite = {
   id: string; label: string; kind: string; layer: string; degree: number;
@@ -26,23 +28,34 @@ export type AtgLayout = {
 };
 export type AtgKindColor = [number, number, number, number];
 export const ATG_KIND_COLORS: Record<string, AtgKindColor> = {
-  connector: [56, 189, 248, 235],
-  'object-type': [167, 139, 250, 235],
-  fact: [52, 211, 153, 235],
-  join: [251, 191, 36, 235],
-  subject: [167, 139, 250, 235],
-  'rdf-subject': [251, 191, 36, 235],
-  other: [148, 163, 184, 235],
+  connector: [185, 56, 21, 245],
+  'object-type': [109, 40, 217, 240],
+  fact: [21, 128, 61, 240],
+  join: [15, 118, 110, 240],
+  subject: [109, 40, 217, 240],
+  'rdf-subject': [15, 118, 110, 240],
+  other: [29, 78, 216, 240],
 };
-export function atgKindColor(kind: string, lifecycle?: string): AtgKindColor {
-  if (lifecycle === 'proposed') return [251, 191, 36, 240];
-  if (lifecycle === 'accepted') return [56, 189, 248, 240];
-  return ATG_KIND_COLORS[kind] ?? ATG_KIND_COLORS.other!;
+
+export function atgKindColor(kind: string, lifecycle?: string, theme: YataverseTheme = 'paper'): AtgKindColor {
+  return jewelColorForSite({ kind, lifecycle }, theme).rgb;
 }
-export function factorColor(factor: AtgFactor): AtgKindColor {
-  if (factor.kind === 'axis-set-hull') return [167, 139, 250, 70];
-  if (factor.kind === 'connector-cell') return [56, 189, 248, 70];
-  if (factor.kind === 'object-type-cell') return [167, 139, 250, 70];
-  if (factor.kind === 'join-site') return [251, 191, 36, 55];
-  return [52, 211, 153, 60];
+
+export function atgSiteColor(site: AtgSite, theme: YataverseTheme = 'paper'): AtgKindColor {
+  return jewelColorForSite(site, theme).rgb;
+}
+
+export function factorColor(factor: AtgFactor, theme: YataverseTheme = 'paper'): AtgKindColor {
+  if (theme === 'night') {
+    if (factor.kind === 'axis-set-hull') return [167, 139, 250, 44];
+    if (factor.kind === 'connector-cell') return [249, 115, 22, 42];
+    if (factor.kind === 'object-type-cell') return [167, 139, 250, 42];
+    if (factor.kind === 'join-site') return [251, 191, 36, 38];
+    return [96, 165, 250, 36];
+  }
+  if (factor.kind === 'axis-set-hull') return [109, 40, 217, 26];
+  if (factor.kind === 'connector-cell') return [185, 56, 21, 24];
+  if (factor.kind === 'object-type-cell') return [109, 40, 217, 24];
+  if (factor.kind === 'join-site') return [180, 83, 9, 22];
+  return [29, 78, 216, 22];
 }

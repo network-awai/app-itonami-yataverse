@@ -19,12 +19,14 @@ export const CATALOG_DATASET_TABLES = Object.freeze([
   'value_chain_rows',
   'position_map_subjects',
   'position_map_deltas',
+  'hyakka_objects',
 ] as const);
 export type CatalogDatasetTable = (typeof CATALOG_DATASET_TABLES)[number];
 export type CatalogDatasetRows = Record<CatalogDatasetTable, Array<Record<string, unknown>>>;
 
 const CATALOG_FEED_URL = '/ontology/v1/catalog';
 const POSITION_MAP_FEED_URL = '/ontology/v1/position-maps/ri.ontology.yataverse.position-map.oac-six-ways';
+const HYAKKA_OBJECTS_FEED_URL = '/ontology/v1/domains/wikipedia-hyakka/objects?limit=60';
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v);
@@ -50,6 +52,7 @@ export function catalogDomainsFromFeed(feed: unknown): CatalogDomainLike[] {
 export function materializeCatalogDatasets(input: {
   catalogFeed?: unknown;
   positionMapFeed?: unknown;
+  hyakkaFeed?: unknown;
   valueChainData?: readonly Record<string, unknown>[];
 }): CatalogDatasetRows {
   const domains = catalogDomainsFromFeed(input.catalogFeed);
@@ -179,14 +182,35 @@ export function materializeCatalogDatasets(input: {
       distance: typeof dv['distance'] === 'number' ? dv['distance'] : fallback?.distance ?? null,
     });
   }
-  return { catalog_domains, catalog_object_types, catalog_bridges, value_chain_rows, position_map_subjects, position_map_deltas };
+  const hyakkaRaw = isRecord(input.hyakkaFeed) && Array.isArray(input.hyakkaFeed['rows'])
+    ? (input.hyakkaFeed['rows'] as unknown[])
+    : isRecord(input.hyakkaFeed) && Array.isArray(input.hyakkaFeed['objects'])
+      ? (input.hyakkaFeed['objects'] as unknown[])
+      : [];
+  const hyakka_objects: Array<Record<string, unknown>> = [];
+  for (const h of hyakkaRaw) {
+    if (!isRecord(h)) continue;
+    const id = text(h['primaryKey']) ?? text(h['qid']) ?? text(h['eid']);
+    if (!id) continue;
+    const objectType = text(h['objectType']) ?? 'WikidataEntity';
+    hyakka_objects.push({
+      id,
+      label: text(h['title']) ?? text(h['label']) ?? id,
+      object_type: objectType,
+      site: text(h['site']) ?? 'wikidata',
+      qid: text(h['qid']) ?? id,
+      license_spdx: text(h['licenseSpdx']) ?? 'CC0-1.0',
+      wiki_href: text(h['href']) ?? ('/objects/wikipedia-hyakka/' + encodeURIComponent(objectType) + '/' + encodeURIComponent(id)),
+    });
+  }
+  return { catalog_domains, catalog_object_types, catalog_bridges, value_chain_rows, position_map_subjects, position_map_deltas, hyakka_objects };
 }
 
 export function buildCatalogDatasetSnapshot(rows: CatalogDatasetRows) {
   return buildOntologySnapshot({ id: 'yataverse-catalog-datasets', includeDefaults: false, datasets: rows });
 }
 
-export function withCatalogDatasets<T extends { tables: Map<string, unknown> }>(snapshot: T, feed: { catalogFeed?: unknown; positionMapFeed?: unknown; valueChainData?: readonly Record<string, unknown>[] }): T & { catalogDatasetDomainCount: number } {
+export function withCatalogDatasets<T extends { tables: Map<string, unknown> }>(snapshot: T, feed: { catalogFeed?: unknown; positionMapFeed?: unknown; hyakkaFeed?: unknown; valueChainData?: readonly Record<string, unknown>[] }): T & { catalogDatasetDomainCount: number } {
   const rows = materializeCatalogDatasets(feed);
   const datasetSnap = buildCatalogDatasetSnapshot(rows) as unknown as { tables: Map<string, unknown> };
   const tables = new Map(snapshot.tables as Map<string, unknown>);
@@ -197,7 +221,7 @@ export function withCatalogDatasets<T extends { tables: Map<string, unknown> }>(
   return { ...snapshot, tables, catalogDatasetDomainCount: rows.catalog_domains.length } as T & { catalogDatasetDomainCount: number };
 }
 
-export async function fetchCatalogDatasets(fetchImpl: typeof fetch = globalThis.fetch.bind(globalThis)): Promise<{ catalogFeed: unknown; positionMapFeed: unknown; bytesFetched: number }> {
+export async function fetchCatalogDatasets(fetchImpl: typeof fetch = globalThis.fetch.bind(globalThis)): Promise<{ catalogFeed: unknown; positionMapFeed: unknown; hyakkaFeed: unknown; bytesFetched: number }> {
   let bytesFetched = 0;
   const getJson = async (url: string): Promise<unknown> => {
     const res = await fetchImpl(url, { credentials: 'omit', headers: { accept: 'application/json' } });
@@ -206,8 +230,15 @@ export async function fetchCatalogDatasets(fetchImpl: typeof fetch = globalThis.
     bytesFetched += body.byteLength;
     return JSON.parse(new TextDecoder().decode(body));
   };
-  const [catalogFeed, positionMapFeed] = await Promise.all([getJson(CATALOG_FEED_URL), getJson(POSITION_MAP_FEED_URL)]);
-  return { catalogFeed, positionMapFeed, bytesFetched };
+  const getOptionalJson = async (url: string): Promise<unknown> => {
+    try { return await getJson(url); } catch { return null; }
+  };
+  const [catalogFeed, positionMapFeed, hyakkaFeed] = await Promise.all([
+    getJson(CATALOG_FEED_URL),
+    getJson(POSITION_MAP_FEED_URL),
+    getOptionalJson(HYAKKA_OBJECTS_FEED_URL),
+  ]);
+  return { catalogFeed, positionMapFeed, hyakkaFeed, bytesFetched };
 }
 
 export type CatalogSqlRunResult = {
