@@ -1,7 +1,8 @@
-// AWAI-4717: Yataverse Earth-Map-First View (Palantir Map / Object View / Vertex compatible).
-// Uses already-installed deck.gl 9.4.2 (MapView + _GlobeView), self-hosted Yataverse /ipfs
-// Natural Earth two-pin verified basemap, and client Web Worker SQL (0 server SQL calls,
-// 0 external runtime requests). Sumi & Washi default + Night Ink toggle.
+// AWAI-4717 + AWAI-4734: Yataverse Earth-Map-First View (Palantir Map / Object View / Vertex compatible).
+// Uses already-installed deck.gl 9.4.2 (_GlobeView 3D Globe default + MapView 2D toggle with
+// ?projection= / ?view= overrides), self-hosted Yataverse /ipfs Natural Earth two-pin verified
+// basemap, and client Web Worker SQL (0 server SQL calls, 0 external runtime requests).
+// Sumi & Washi default + Night Ink toggle.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ComponentType, ReactElement } from 'react';
@@ -28,11 +29,22 @@ import {
   type GeoBoundingBox,
 } from './geo-filters-browser.mts';
 import { renderEarthMapSvgString } from './svg-fallback.mts';
+import {
+  DEFAULT_EARTH_MAP_PROJECTION,
+  parseEarthMapProjection,
+  type EarthMapProjectionMode,
+} from './projection-mode.mts';
 import { evaluateVertexScenario, type VertexToggleId } from './vertex-scenario.mts';
 
 type MapPresetId = 'global-aviation-anchors' | 'japan-corridors' | 'domain-anchors' | 'all-airports';
-type ProjectionMode = '2d' | '3d';
 type SpatialFilterMode = 'all' | 'viewport' | 'radius';
+type GlobeViewState = {
+  longitude: number;
+  latitude: number;
+  zoom: number;
+  transitionDuration?: number;
+  transitionInterpolator?: unknown;
+};
 
 type SelectedEarthObject =
   | { kind: 'airport'; id: string; data: GeoAirportRow }
@@ -206,7 +218,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   }, [geoData.geo_airports]);
 
   const [preset, setPreset] = useState<MapPresetId>('global-aviation-anchors');
-  const [projection, setProjection] = useState<ProjectionMode>('2d');
+  const [projection, setProjection] = useState<EarthMapProjectionMode>(() =>
+    typeof window !== 'undefined'
+      ? parseEarthMapProjection(window.location.search, window.location.hash)
+      : DEFAULT_EARTH_MAP_PROJECTION,
+  );
   const [spatialFilter, setSpatialFilter] = useState<SpatialFilterMode>('all');
   const [layersOpen, setLayersOpen] = useState(false);
   const [showCountries, setShowCountries] = useState(true);
@@ -248,15 +264,29 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   const [coreModule, setCoreModule] = useState<DeckCoreMap | null>(null);
 
   const [mapViewState, setMapViewState] = useState({ longitude: 118, latitude: 24, zoom: 1.95, pitch: 0, bearing: 0 });
-  const [globeViewState, setGlobeViewState] = useState({ longitude: 132, latitude: 24, zoom: 1.85 });
+  const [globeViewState, setGlobeViewState] = useState<GlobeViewState>({ longitude: 132, latitude: 24, zoom: 1.85 });
   const [canvasSize, setCanvasSize] = useState({ w: 1440, h: 858 });
 
   const hostRef = useRef<HTMLDivElement | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const seqRef = useRef(0);
 
-  const activeViewState = projection === '3d' ? globeViewState : mapViewState;
+  const activeViewState = projection === 'globe' ? globeViewState : mapViewState;
   const webGlOk = !webGlFailed && (typeof document === 'undefined' || isWebGlAvailable());
+
+  // Keep projection synced with browser back/forward or hash changes (?projection= / ?view=).
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onNav = () => {
+      setProjection(parseEarthMapProjection(window.location.search, window.location.hash));
+    };
+    window.addEventListener('popstate', onNav);
+    window.addEventListener('hashchange', onNav);
+    return () => {
+      window.removeEventListener('popstate', onNav);
+      window.removeEventListener('hashchange', onNav);
+    };
+  }, []);
 
   // Observe container dimensions for viewport bbox calculation.
   useEffect(() => {
@@ -411,6 +441,17 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     };
   }, []);
 
+  const buildGlobeTransition = useCallback((): Pick<GlobeViewState, 'transitionDuration' | 'transitionInterpolator'> => {
+    const LinearInterpolator = coreModule?.LinearInterpolator as
+      | (new (opts?: string[] | Record<string, unknown>) => unknown)
+      | undefined;
+    if (!LinearInterpolator) return {};
+    return {
+      transitionDuration: 450,
+      transitionInterpolator: new LinearInterpolator(['longitude', 'latitude', 'zoom']),
+    };
+  }, [coreModule]);
+
   const focusPreset = useCallback((nextPreset: MapPresetId) => {
     setPreset(nextPreset);
     if (nextPreset === 'japan-corridors') {
@@ -418,27 +459,27 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       setShowRoutes(true);
       setShowDomainAnchors(false);
       setMapViewState({ longitude: 136.5, latitude: 35.6, zoom: 4.5, pitch: 0, bearing: 0 });
-      setGlobeViewState({ longitude: 136.5, latitude: 35.6, zoom: 3.1 });
+      setGlobeViewState({ longitude: 136.5, latitude: 35.6, zoom: 3.1, ...buildGlobeTransition() });
     } else if (nextPreset === 'domain-anchors') {
       setShowAirports(false);
       setShowRoutes(false);
       setShowDomainAnchors(true);
       setMapViewState({ longitude: 32, latitude: 30, zoom: 1.55, pitch: 0, bearing: 0 });
-      setGlobeViewState({ longitude: 45, latitude: 30, zoom: 1.25 });
+      setGlobeViewState({ longitude: 45, latitude: 30, zoom: 1.25, ...buildGlobeTransition() });
     } else if (nextPreset === 'all-airports') {
       setShowAirports(true);
       setShowRoutes(false);
       setShowDomainAnchors(true);
       setMapViewState({ longitude: 12, latitude: 20, zoom: 1.35, pitch: 0, bearing: 0 });
-      setGlobeViewState({ longitude: 20, latitude: 20, zoom: 1.15 });
+      setGlobeViewState({ longitude: 20, latitude: 20, zoom: 1.15, ...buildGlobeTransition() });
     } else {
       setShowAirports(true);
       setShowRoutes(true);
       setShowDomainAnchors(true);
       setMapViewState({ longitude: 118, latitude: 24, zoom: 1.95, pitch: 0, bearing: 0 });
-      setGlobeViewState({ longitude: 132, latitude: 24, zoom: 1.85 });
+      setGlobeViewState({ longitude: 132, latitude: 24, zoom: 1.85, ...buildGlobeTransition() });
     }
-  }, []);
+  }, [buildGlobeTransition]);
 
   const focusObjectByKey = useCallback((key: string) => {
     if (!key) return;
@@ -451,19 +492,50 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       if (!a) return;
       setSelected({ kind: 'airport', id: a.ident, data: a });
       setMapViewState((s) => ({ ...s, longitude: a.lon, latitude: a.lat, zoom: Math.max(s.zoom, 3.2) }));
-      setGlobeViewState((s) => ({ ...s, longitude: a.lon, latitude: a.lat }));
+      setGlobeViewState((s) => ({ longitude: a.lon, latitude: a.lat, zoom: Math.max(s.zoom, 1.85), ...buildGlobeTransition() }));
     } else if (kind === 'domain') {
       const d = geoData.geo_domain_anchors.find((x) => x.domain_id === id);
       if (!d) return;
       setSelected({ kind: 'domain', id: d.domain_id, data: d });
       setMapViewState((s) => ({ ...s, longitude: d.lon, latitude: d.lat, zoom: Math.max(s.zoom, 2.6) }));
-      setGlobeViewState((s) => ({ ...s, longitude: d.lon, latitude: d.lat }));
+      setGlobeViewState((s) => ({ longitude: d.lon, latitude: d.lat, zoom: Math.max(s.zoom, 1.85), ...buildGlobeTransition() }));
     } else if (kind === 'route') {
       const r = geoData.geo_routes.find((x) => x.route_id === id);
       if (!r) return;
       setSelected({ kind: 'route', id: r.route_id, data: r });
+      const dLon = normalizeLon(r.dest_lon - r.origin_lon);
+      const midLon = normalizeLon(r.origin_lon + dLon / 2);
+      const midLat = (r.origin_lat + r.dest_lat) / 2;
+      setMapViewState((s) => ({ ...s, longitude: midLon, latitude: midLat }));
+      setGlobeViewState((s) => ({ longitude: midLon, latitude: midLat, zoom: Math.max(s.zoom, 1.85), ...buildGlobeTransition() }));
+    } else if (kind === 'country') {
+      const countryAirports = geoData.geo_airports
+        .filter((a) => a.iso === id)
+        .sort((a, b) => b.route_degree - a.route_degree);
+      const hub = countryAirports[0];
+      if (!hub) return;
+      const feature = countriesState.status === 'ready'
+        ? countriesState.layer.geojson.features.find((f) => countryIsoFromProps(f.properties ?? {}) === id)
+        : undefined;
+      const props = feature?.properties ?? {};
+      setSelected({
+        kind: 'country',
+        id,
+        data: {
+          iso: id,
+          name: String(props.NAME_EN ?? props.NAME ?? props.ADMIN ?? hub.country_name),
+          continent: String(props.CONTINENT ?? '—'),
+          wikidataId: String(props.WIKIDATAID ?? '—'),
+          popEst: typeof props.POP_EST === 'number' ? props.POP_EST : null,
+          airportCount: airportCountByIso.get(id) ?? countryAirports.length,
+          lon: hub.lon,
+          lat: hub.lat,
+        },
+      });
+      setMapViewState((s) => ({ ...s, longitude: hub.lon, latitude: hub.lat, zoom: Math.max(s.zoom, 2.8) }));
+      setGlobeViewState((s) => ({ longitude: hub.lon, latitude: hub.lat, zoom: Math.max(s.zoom, 1.85), ...buildGlobeTransition() }));
     }
-  }, [airportsByIdent, geoData.geo_domain_anchors, geoData.geo_routes]);
+  }, [airportsByIdent, airportCountByIso, buildGlobeTransition, countriesState, geoData.geo_airports, geoData.geo_domain_anchors, geoData.geo_routes]);
 
   const radiusCenter = selectedCoords(selected) ?? { lat: 35.549678, lon: 139.786958 };
   const viewportBbox = useMemo(
@@ -570,7 +642,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     const built: unknown[] = [];
 
     // 1. Ocean sphere tiles in 3D Globe view so continents sit cleanly on a visible globe.
-    if (projection === '3d' && SolidPolygonLayer) {
+    if (projection === 'globe' && SolidPolygonLayer) {
       built.push(new SolidPolygonLayer({
         id: 'earth-globe-ocean',
         data: GLOBE_OCEAN_TILES,
@@ -604,8 +676,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         pickable: true,
         autoHighlight: true,
         highlightColor: isNight ? [54, 72, 108, 220] : [214, 204, 186, 220],
-        getFillColor: isNight ? [26, 34, 50, 255] : projection === '3d' ? [246, 243, 236, 255] : [234, 228, 216, 255],
-        getLineColor: isNight ? [68, 82, 110, 240] : projection === '3d' ? [150, 143, 130, 245] : [173, 165, 150, 235],
+        getFillColor: isNight ? [26, 34, 50, 255] : projection === 'globe' ? [246, 243, 236, 255] : [234, 228, 216, 255],
+        getLineColor: isNight ? [68, 82, 110, 240] : projection === 'globe' ? [150, 143, 130, 245] : [173, 165, 150, 235],
         lineWidthUnits: 'pixels',
         getLineWidth: 0.9,
         lineWidthMinPixels: 0.7,
@@ -674,7 +746,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         data: filteredRoutes,
         greatCircle: true,
         numSegments: 48,
-        getHeight: projection === '3d' ? 0.25 : 0.35,
+        getHeight: projection === 'globe' ? 0.25 : 0.35,
         getSourcePosition: (r: GeoRouteRow) => [r.origin_lon, r.origin_lat],
         getTargetPosition: (r: GeoRouteRow) => [r.dest_lon, r.dest_lat],
         getSourceColor: (r: GeoRouteRow) => {
@@ -731,7 +803,16 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         getLineColor: isNight ? [11, 14, 22, 230] : [247, 245, 240, 240],
         pickable: true,
         onClick: (info: { object?: GeoAirportRow }) => {
-          if (info.object) setSelected({ kind: 'airport', id: info.object.ident, data: info.object });
+          if (!info.object) return;
+          setSelected({ kind: 'airport', id: info.object.ident, data: info.object });
+          if (projection === 'globe') {
+            setGlobeViewState((s) => ({
+              longitude: info.object!.lon,
+              latitude: info.object!.lat,
+              zoom: s.zoom,
+              ...buildGlobeTransition(),
+            }));
+          }
         },
         updateTriggers: {
           getRadius: [selected?.id, impactedAirportSet],
@@ -775,7 +856,16 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         getLineColor: isNight ? [11, 14, 22, 240] : [247, 245, 240, 250],
         pickable: true,
         onClick: (info: { object?: GeoDomainAnchorRow }) => {
-          if (info.object) setSelected({ kind: 'domain', id: info.object.domain_id, data: info.object });
+          if (!info.object) return;
+          setSelected({ kind: 'domain', id: info.object.domain_id, data: info.object });
+          if (projection === 'globe') {
+            setGlobeViewState((s) => ({
+              longitude: info.object!.lon,
+              latitude: info.object!.lat,
+              zoom: s.zoom,
+              ...buildGlobeTransition(),
+            }));
+          }
         },
         updateTriggers: { getFillColor: [theme] },
       }));
@@ -807,7 +897,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         characterSet: 'auto',
         getPosition: (d: { lon: number; lat: number }) => [d.lon, d.lat],
         getText: (d: { text: string }) => d.text,
-        getSize: (d: { kind: string }) => (d.kind === 'selected' ? 12 : 10.5),
+        getSize: (d: { kind: string }) => (d.kind === 'selected' ? 13 : 10.5),
         getColor: (d: { kind: string }) => {
           if (d.kind === 'selected') return isNight ? [253, 186, 116, 255] : [185, 56, 21, 255];
           return isNight ? [236, 240, 246, 240] : [22, 22, 20, 235];
@@ -815,7 +905,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         getPixelOffset: [0, -14],
         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
         fontWeight: 600,
-        outlineWidth: 3,
+        outlineWidth: 3.5,
         outlineColor: isNight ? [11, 14, 22, 235] : [247, 245, 240, 235],
         pickable: false,
         updateTriggers: { getColor: [isNight] },
@@ -847,13 +937,14 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     selected,
     mapLabels,
     airportCountByIso,
+    buildGlobeTransition,
   ]);
 
   const deckViews = useMemo(() => {
     if (!coreModule) return undefined;
     const MapView = coreModule.MapView as (new (opts: Record<string, unknown>) => unknown) | undefined;
     const GlobeView = coreModule._GlobeView as (new (opts: Record<string, unknown>) => unknown) | undefined;
-    if (projection === '3d' && GlobeView) return [new GlobeView({ id: 'globe', resolution: 10 })];
+    if (projection === 'globe' && GlobeView) return [new GlobeView({ id: 'globe', resolution: 10 })];
     if (MapView) return [new MapView({ id: 'map', repeat: true })];
     return undefined;
   }, [coreModule, projection]);
@@ -1320,7 +1411,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               viewState={activeViewState}
               onViewStateChange={(params: { viewState: Record<string, number> }) => {
                 const vs = params.viewState;
-                if (projection === '3d') {
+                if (projection === 'globe') {
                   setGlobeViewState({
                     longitude: Number(vs.longitude ?? 132),
                     latitude: Number(vs.latitude ?? 24),
@@ -1391,21 +1482,21 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       <div className="yv-earth-dock" data-testid="earth-map-dock" role="toolbar" aria-label="Earth Map controls">
         <button
           type="button"
+          data-testid="map-proj-3d"
+          className={projection === 'globe' ? 'yv-earth-btn yv-earth-btn-active' : 'yv-earth-btn'}
+          aria-pressed={projection === 'globe'}
+          onClick={() => setProjection('globe')}
+        >
+          3D Globe
+        </button>
+        <button
+          type="button"
           data-testid="map-proj-2d"
           className={projection === '2d' ? 'yv-earth-btn yv-earth-btn-active' : 'yv-earth-btn'}
           aria-pressed={projection === '2d'}
           onClick={() => setProjection('2d')}
         >
           2D Map
-        </button>
-        <button
-          type="button"
-          data-testid="map-proj-3d"
-          className={projection === '3d' ? 'yv-earth-btn yv-earth-btn-active' : 'yv-earth-btn'}
-          aria-pressed={projection === '3d'}
-          onClick={() => setProjection('3d')}
-        >
-          3D Globe
         </button>
         <span className="yv-earth-dock-sep" aria-hidden="true" />
         <div className="yv-earth-layers-wrap">
