@@ -991,8 +991,8 @@ export function YataverseWorkbenchApp(props: YataverseWorkbenchAppProps) {
                   <code>{connection.baseUrl}</code>)
                 </p>
               </div>
-              <nav aria-label="Ontology views"><a href="/ontology/position-map">Conceptual Positioning Map</a></nav>
               <div className="yv-header-controls">
+                <nav aria-label="Ontology views"><a href="/ontology/position-map">Conceptual Positioning Map</a></nav>
                 <span className="yv-pill">{connection.runtimeMode}</span>
                 <button
                   type="button"
