@@ -274,7 +274,12 @@ function isEdgeCacheLike(candidate: unknown): candidate is EdgeSegmentCache {
  * 3. Explicit `storeCtx.deps?.edgeCache` (matches `snapshot-v2.mts` `deps.edgeCache` convention)
  * 4. Default `caches.default` via `createCloudflareEdgeSegmentCache()` (null in Node)
  */
-export function resolveOntologyEdgeCache(storeCtx): EdgeSegmentCache | null {
+export function resolveOntologyEdgeCache(storeCtx, limits = WORKER_SNAPSHOT_LIMITS): EdgeSegmentCache | null {
+  // Only cache immutable public v1 snapshots; never let Foundry objectPayload
+  // / authorized API loads populate or read the public v1 edge cache.
+  if (limits && typeof limits === 'object' && 'objectPayload' in limits && limits.objectPayload) {
+    return null;
+  }
   const disabled = storeCtx?.env?.ONTOLOGY_DISABLE_EDGE_CACHE;
   if (disabled === true || disabled === '1' || disabled === 'true') {
     return null;
@@ -484,7 +489,7 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
   snapshotCacheMisses += 1;
   recordLruOutcome(metaOut, 'miss');
 
-  const edgeCache = resolveOntologyEdgeCache(storeCtx);
+  const edgeCache = resolveOntologyEdgeCache(storeCtx, limits);
   const pendingEdgePuts: Array<{ cid: string; bytes: Uint8Array }> = [];
 
   const fetchOne = async (targetCid: string, isRoot: boolean, maximum: number, used = 0) => {

@@ -5,7 +5,10 @@ import assert from 'node:assert/strict';
 import { handle as workerHandle } from '../worker/src/index.mts';
 import {
   clearSnapshotCache,
+  FOUNDRY_SNAPSHOT_LIMITS,
+  loadSnapshotFromStore,
   ontologyBlockCacheUrl,
+  resolveOntologyEdgeCache,
   SNAPSHOT_CACHE_HEADER,
   ONTOLOGY_CACHE_HITS_HEADER,
   ONTOLOGY_CACHE_MISSES_HEADER,
@@ -550,4 +553,63 @@ test('AWAI-4703: absent caches.default, globalThis.caches.default, opt-out flags
   assert.equal(degraded.headers.get(ONTOLOGY_CACHE_HITS_HEADER), '0');
   assert.equal(degraded.headers.get(ONTOLOGY_CACHE_MISSES_HEADER), '5');
   assert.equal(b2GetCount(store), 25);
+});
+
+test('AWAI-4703: FOUNDRY_SNAPSHOT_LIMITS (objectPayload) bypasses public v1 edgeCache so authorized Foundry loads never warm or read caches.default', async () => {
+  clearSnapshotCache();
+  const snap = makeSnapshot('foundry-isolated', 888);
+  const store = fakeStore();
+  seedStore(store, snap);
+  const baseCache = new MemoryEdgeSegmentCache();
+  const spy = spyingEdgeCache(baseCache);
+  const env = { ...ENV, MAX_BLOCK_BYTES: '16777216' };
+
+  assert.equal(resolveOntologyEdgeCache({ edgeCache: spy }, FOUNDRY_SNAPSHOT_LIMITS), null);
+
+  let directReads = 0;
+  const loaded = await loadSnapshotFromStore(
+    snap.basisCid,
+    {
+      hasStore: true,
+      storeScope: 'foundry-isolation-test',
+      edgeCache: spy,
+      readPublicBlock: async (cid: string) => {
+        directReads += 1;
+        const bytes = snap.blocks.get(cid);
+        return bytes ? { bytes, source: 'store' } : { absent: true };
+      },
+      readDenied: () => null,
+      readDenyInvalid: false,
+      denyHeaders: { 'cache-control': 'no-store' },
+    },
+    FOUNDRY_SNAPSHOT_LIMITS,
+  );
+  assert.equal(loaded.basisCid, snap.basisCid);
+  assert.equal(directReads, 5);
+  assert.equal(spy.matchedUrls.length, 0);
+  assert.equal(spy.putUrls.length, 0);
+  assert.equal(baseCache.size, 0);
+
+  // Subsequent cold public read via /ontology/v1/inspect/<cid> hits B2 (5 misses, 0 hits) and warms edgeCache
+  clearSnapshotCache();
+  const coldPublic = await getPath(`/ontology/v1/inspect/${snap.basisCid}`, env, {
+    fetchImpl: store.fetchImpl,
+    now: NOW,
+    edgeCache: baseCache,
+  });
+  assert.equal(coldPublic.status, 200);
+  assert.equal(b2GetCount(store), 5);
+  assert.equal(baseCache.size, 5);
+
+  // Fresh isolate public read now hits edgeCache with 0 additional B2 GETs
+  clearSnapshotCache();
+  const warmPublic = await getPath(`/ontology/graph?cid=${snap.basisCid}`, env, {
+    fetchImpl: store.fetchImpl,
+    now: NOW,
+    edgeCache: baseCache,
+  });
+  assert.equal(warmPublic.status, 200);
+  assert.equal(b2GetCount(store), 5);
+  assert.equal(warmPublic.headers.get(ONTOLOGY_CACHE_HITS_HEADER), '5');
+  assert.equal(warmPublic.headers.get(ONTOLOGY_CACHE_MISSES_HEADER), '0');
 });
