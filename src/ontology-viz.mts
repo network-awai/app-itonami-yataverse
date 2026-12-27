@@ -1260,6 +1260,7 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
     <nav class="navlinks" aria-label="Yataverse">
       <a href="/ontology/viewer?preset=catalog-bridges">Observatory</a>
       <a href="/wiki">Wiki</a>
+      <a href="/ontology/keishicho">Keishicho Twin</a>
       <a href="/ontology/position-map">Position Map</a>
       <a href="/ontology/workbench">Workbench</a>
       <a href="/app">App</a>
@@ -1313,6 +1314,7 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
         <div class="cta-row">
           <a class="pri" href="/ontology/viewer?preset=catalog-bridges">Enter 3D Tensor Space →</a>
           <a href="/wiki">Object Wiki</a>
+          <a href="/ontology/keishicho">Keishicho Twin</a>
           <a href="/ontology/viewer?preset=mathematics">Client SQL Presets</a>
           <a href="/app">Unified App</a>
         </div>
@@ -1329,6 +1331,7 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
         </form>
         <nav aria-label="Developer links">
           <a href="/ontology/position-map">Position Map</a>
+          <a href="/ontology/keishicho">Keishicho Twin</a>
           <a href="/ontology/graph" data-operation="ontology.graph">Canonical Graph JSON</a>
           <a href="/ontology/v1/schema">Semantic UI Schema</a>
           <a href="/ontology/v1/catalog">Catalog JSON</a>

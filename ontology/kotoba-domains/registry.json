@@ -219,6 +219,24 @@
       "readback": "ontology/kotoba-domains/keiji-tetsuzuki.readback.json",
       "readbackSha256": "84c6079abbcfde9bac5d67bcc1c678ef3dcde35906337d1c91b7d9e7c39bee73"
     },
+    "keishicho-sosa-twin": {
+      "repo": "network-awai/network-awai-apex",
+      "commit": "d636c466e80700746df9304f278ad4eb93f56aa5",
+      "path": "ontology/domains/keishicho-sosa-twin.kotoba",
+      "sha256": "39ce625735c606b7525006a00245d33ab79626f4dd51963dc57bd463b90aceb2",
+      "basisCid": "bafyreiaynnbhwxjb455lhcvrtijb2njblux2m5akicht4gxt773qwwwmqy",
+      "receiptCid": "bafyreic4udy5qpx73wkphqewnn4sfrsmqjorigpw33om2hqepcmdiasnby",
+      "counts": {
+        "instances": 266,
+        "KotobaKurasu": 6,
+        "KotobaZokusei": 53,
+        "KotobaKankei": 4,
+        "tables": 6,
+        "emptyTables": 0
+      },
+      "readback": "ontology/kotoba-domains/keishicho-sosa-twin.readback.json",
+      "readbackSha256": "508de5e5fea159aecc7f57ec84e0758da8cef6785f09228c03e3ac71a8f0220d"
+    },
     "kokusai-cyber-sousa": {
       "repo": "network-awai/network-awai-apex",
       "commit": "8c6846ac01d0dfb4a15aed64a1913b9662961eae",

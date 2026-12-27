@@ -1,0 +1,235 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-27T12:17:24.882Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.keishicho-sosa-twin",
+  "basisCid": "bafyreiaynnbhwxjb455lhcvrtijb2njblux2m5akicht4gxt773qwwwmqy",
+  "receiptCid": "bafyreic4udy5qpx73wkphqewnn4sfrsmqjorigpw33om2hqepcmdiasnby",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "d636c466e80700746df9304f278ad4eb93f56aa5",
+    "path": "ontology/domains/keishicho-sosa-twin.kotoba",
+    "sha256": "39ce625735c606b7525006a00245d33ab79626f4dd51963dc57bd463b90aceb2"
+  },
+  "classes": [
+    {
+      "objectType": "Shutten",
+      "columns": 9,
+      "moduleCount": 33,
+      "sqlCount": 33,
+      "moduleSha256": "23b6a6fa11764934a7554e5f1f93b47a44d6600acd885b3fce6d12df125b18da",
+      "sqlSha256": "23b6a6fa11764934a7554e5f1f93b47a44d6600acd885b3fce6d12df125b18da",
+      "match": true
+    },
+    {
+      "objectType": "SoshikiBusho",
+      "columns": 11,
+      "moduleCount": 72,
+      "sqlCount": 72,
+      "moduleSha256": "a9697f5cb4347f26c0d9036985491bbff981325bb3807645b08d8bea729a06b1",
+      "sqlSha256": "a9697f5cb4347f26c0d9036985491bbff981325bb3807645b08d8bea729a06b1",
+      "match": true
+    },
+    {
+      "objectType": "Keisatsusho",
+      "columns": 10,
+      "moduleCount": 102,
+      "sqlCount": 102,
+      "moduleSha256": "e95434b70ffc73299054549b5084468c769f7ec6fd4394ae13b5e7b92c656c31",
+      "sqlSha256": "e95434b70ffc73299054549b5084468c769f7ec6fd4394ae13b5e7b92c656c31",
+      "match": true
+    },
+    {
+      "objectType": "JikenBunya",
+      "columns": 9,
+      "moduleCount": 9,
+      "sqlCount": 9,
+      "moduleSha256": "8804696442fdeaa6c1524b1403912e38c99a53fc4e3c101347bd9adf3925f606",
+      "sqlSha256": "8804696442fdeaa6c1524b1403912e38c99a53fc4e3c101347bd9adf3925f606",
+      "match": true
+    },
+    {
+      "objectType": "TetsuzukiEdge",
+      "columns": 8,
+      "moduleCount": 43,
+      "sqlCount": 43,
+      "moduleSha256": "2299c3434c8d5b5fffcec71cea6cf76ae49cf2cee3c04a61e449e2dad3352c75",
+      "sqlSha256": "2299c3434c8d5b5fffcec71cea6cf76ae49cf2cee3c04a61e449e2dad3352c75",
+      "match": true
+    },
+    {
+      "objectType": "Mikakunin",
+      "columns": 6,
+      "moduleCount": 7,
+      "sqlCount": 7,
+      "moduleSha256": "df483401e8e902b963ad1907fcfbdb9019176747cc605e2dffdf0bb1fe7972df",
+      "sqlSha256": "df483401e8e902b963ad1907fcfbdb9019176747cc605e2dffdf0bb1fe7972df",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "f5ed8f264d37d1cbd5dc0d8b9acc2ea61143a80bde45a816211cc623513f407e",
+      "sqlSha256": "f5ed8f264d37d1cbd5dc0d8b9acc2ea61143a80bde45a816211cc623513f407e",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 6,
+      "sqlCount": 6,
+      "moduleSha256": "23d20e130a006878e9e8db8e955bbf874806ee005e7e057487e9bbf30fe29c29",
+      "sqlSha256": "23d20e130a006878e9e8db8e955bbf874806ee005e7e057487e9bbf30fe29c29",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 53,
+      "sqlCount": 53,
+      "moduleSha256": "6587e6e70af4b2113b059e0f29c6f3bae3502e115c6421414ce011114adecfe8",
+      "sqlSha256": "6587e6e70af4b2113b059e0f29c6f3bae3502e115c6421414ce011114adecfe8",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 4,
+      "sqlCount": 4,
+      "moduleSha256": "d1e3bfcb8cbfd86be8c4def5c5a3fca9bc029f75e9bc88bf18756e5a28e92b25",
+      "sqlSha256": "d1e3bfcb8cbfd86be8c4def5c5a3fca9bc029f75e9bc88bf18756e5a28e92b25",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 6,
+      "expectedRows": 6,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "JikenBunya",
+          "instances": 9
+        },
+        {
+          "apiName": "Keisatsusho",
+          "instances": 102
+        },
+        {
+          "apiName": "Mikakunin",
+          "instances": 7
+        },
+        {
+          "apiName": "Shutten",
+          "instances": 33
+        },
+        {
+          "apiName": "SoshikiBusho",
+          "instances": 72
+        },
+        {
+          "apiName": "TetsuzukiEdge",
+          "instances": 43
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 4,
+      "expectedRows": 4,
+      "match": true,
+      "sample": [
+        {
+          "relationId": ":mpd/edge-from",
+          "fromClass": ":mpd/TetsuzukiEdge",
+          "toClass": ":mpd/SoshikiBusho",
+          "foreignKeyColumn": "fromId"
+        },
+        {
+          "relationId": ":mpd/edge-to",
+          "fromClass": ":mpd/TetsuzukiEdge",
+          "toClass": ":mpd/SoshikiBusho",
+          "foreignKeyColumn": "toId"
+        },
+        {
+          "relationId": ":mpd/keisatsusho-homen",
+          "fromClass": ":mpd/Keisatsusho",
+          "toClass": ":mpd/SoshikiBusho",
+          "foreignKeyColumn": "homenId"
+        },
+        {
+          "relationId": ":mpd/parent-busho",
+          "fromClass": ":mpd/SoshikiBusho",
+          "toClass": ":mpd/SoshikiBusho",
+          "foreignKeyColumn": "parentId"
+        }
+      ]
+    },
+    {
+      "name": "join:parent-busho",
+      "sql": "SELECT COUNT(*) AS n FROM SoshikiBusho f JOIN SoshikiBusho t ON t.bushoId = f.parentId",
+      "rowCount": 1,
+      "n": 68,
+      "expectedN": 68,
+      "match": true,
+      "sample": [
+        {
+          "n": 68
+        }
+      ]
+    },
+    {
+      "name": "join:keisatsusho-homen",
+      "sql": "SELECT COUNT(*) AS n FROM Keisatsusho f JOIN SoshikiBusho t ON t.bushoId = f.homenId",
+      "rowCount": 1,
+      "n": 102,
+      "expectedN": 102,
+      "match": true,
+      "sample": [
+        {
+          "n": 102
+        }
+      ]
+    },
+    {
+      "name": "join:edge-from",
+      "sql": "SELECT COUNT(*) AS n FROM TetsuzukiEdge f JOIN SoshikiBusho t ON t.bushoId = f.fromId",
+      "rowCount": 1,
+      "n": 43,
+      "expectedN": 43,
+      "match": true,
+      "sample": [
+        {
+          "n": 43
+        }
+      ]
+    },
+    {
+      "name": "join:edge-to",
+      "sql": "SELECT COUNT(*) AS n FROM TetsuzukiEdge f JOIN SoshikiBusho t ON t.bushoId = f.toId",
+      "rowCount": 1,
+      "n": 43,
+      "expectedN": 43,
+      "match": true,
+      "sample": [
+        {
+          "n": 43
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true
+  }
+}

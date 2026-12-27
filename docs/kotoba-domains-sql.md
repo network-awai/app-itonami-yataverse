@@ -29,9 +29,9 @@ jyuyo-infra itself states 181 `KokkaCiRegistry` and 65 `SeisaiKankei` instances.
 
 The drift check fails when a sekai-related module has no relation recorded, when its epoch is not in `canonical.json`'s history, or when the recorded tables differ from the head epoch's readback (while the recorded epoch is the head).
 
-## The 22 persisted domain modules (apex `9403c02b`; keiji-tetsuzuki at `1529477a`; kokusai-cyber-sousa at `8c6846ac`)
+## The 23 persisted domain modules (apex `9403c02b`; keiji-tetsuzuki at `1529477a`; kokusai-cyber-sousa at `8c6846ac`; keishicho-sosa-twin at `d636c466`)
 
-All 22 snapshots are on B2. Each car-put returned a verified signed storage receipt (`receiptCid` in the registry). keiji-tetsuzuki is v3 (network-awai/network-awai-apex#535, JUN-1870): `KanrenHorei` (38 rows) is new, `KihanKisoku` has 43 rows and `BetsukiYoshiki` 2, with 135 properties and 10 relations. kokusai-cyber-sousa is Wave 2 (`osdk.v2`, network-awai/network-awai-apex#648, JUN-1872): 462 instances (`Shutten` 187, `KuniCoverage` 30 with required `:ks.coverage/in-un-baseline`, `SousaKikan` 121, `ShinkokuMadoguchi` 58, `KyojoChuoTokyoku` 22, `KokusaiNettowaku` 4, `Mikakunin` 40), 66 properties and 3 relations.
+All 23 snapshots are on B2. Each car-put returned a verified signed storage receipt (`receiptCid` in the registry). keiji-tetsuzuki is v3 (network-awai/network-awai-apex#535, JUN-1870): `KanrenHorei` (38 rows) is new, `KihanKisoku` has 43 rows and `BetsukiYoshiki` 2, with 135 properties and 10 relations. kokusai-cyber-sousa is Wave 2 (`osdk.v2`, network-awai/network-awai-apex#648, JUN-1872): 462 instances (`Shutten` 187, `KuniCoverage` 30 with required `:ks.coverage/in-un-baseline`, `SousaKikan` 121, `ShinkokuMadoguchi` 58, `KyojoChuoTokyoku` 22, `KokusaiNettowaku` 4, `Mikakunin` 40), 66 properties and 3 relations. keishicho-sosa-twin is Stage 1 (`osdk.v1`, network-awai/network-awai-apex#650, JUN-1879): 266 instances (`Keisatsusho` 102, `SoshikiBusho` 72, `TetsuzukiEdge` 43, `JikenBunya` 9, `Shutten` 33, `Mikakunin` 7), 53 properties, 4 relations, and 4 verified joins (`join:keisatsusho-homen` = 102).
 
 On 2026-12-25 `check --apex` still names 7 apex modules that are not persisted (awai-network-topology, awai-vm-cuttlefish-verification, global-payment-rails, network-protocol-gap-toc, network-protocol-priority, robotics-factory-warehouse, standard-vocabulary) and one that changed since it was persisted (handan-work).
 
@@ -48,6 +48,7 @@ On 2026-12-25 `check --apex` still names 7 apex modules that are not persisted (
 | jyuyo-infra | 20 (9) | 156 | 0 | 365 | 0 | jyuyo-infra, seisai, ci-registry (8 tables) | `bafyreiec67kr2k7voxxykjrktxxz4dctxecosm2cgepin5nuromqp44keu` | all match |
 | kansei | 14 (13) | 104 | 8 | 4 | 8 | - | `bafyreic5mjfab3kofvddrspxlbt6jyh6oluvxtronbnlynk3vxdz2pnsci` | all match |
 | keiji-tetsuzuki | 15 (0) | 135 | 10 | 256 | 4 | - | `bafyreidb35huaxltuwgfceypefrs6jwsnabbda56c6qdvdqsnvze3ytcpq` | all match |
+| keishicho-sosa-twin | 6 (0) | 53 | 4 | 266 | 4 | - | `bafyreiaynnbhwxjb455lhcvrtijb2njblux2m5akicht4gxt773qwwwmqy` | all match |
 | kokusai-cyber-sousa | 7 (0) | 66 | 3 | 462 | 3 | - | `bafyreial4iwte5s7m27spkjfgn2wdwvlaplgzvcob62if63choiq2k6674` | all match |
 | koshoku | 5 (4) | 42 | 0 | 5 | 0 | koshoku (4 tables) | `bafyreife4dx4d6me67uiyvye22szuhsr22f5abariohsct45fpy7trrp64` | all match |
 | koukuugaisha-unko | 14 (14) | 93 | 8 | 0 | 8 | - | `bafyreihhwwqix4ipumzy7fappjte2jlsx4xbvoicbpne5fnuhsiyoiyiga` | all match |
@@ -60,18 +61,18 @@ On 2026-12-25 `check --apex` still names 7 apex modules that are not persisted (
 | travel-collector | 18 (15) | 143 | 13 | 84 | 11 | travel (9 tables) | `bafyreiefi2f2xptjnqhuek5lj7ppzhcwiaw2gr4f37xieyn2uobzzrc5em` | all match |
 | tsuka-kawase | 16 (13) | 126 | 11 | 197 | 8 | tsuka-kawase (2 tables) | `bafyreibets4gc2ksojbtwwlnhwv2kid7yr4vzaganww6wbfrwpvassh544` | all match |
 
-Totals: 265 classes (265 tables, 185 of them empty because the module states no instance), 2,105 properties, 151 relations and 1,726 instances.
+Totals: 271 classes (271 tables, 185 of them empty because the module states no instance), 2,158 properties, 155 relations and 1,992 instances.
 
 The live readback (`ontology/kotoba-domains/<name>.readback.json`) runs on `POST https://yataverse.com/ontology/sql`:
 
 - every class table vs the module: count and sha256 over all declared columns;
 - every metadata table (`KotobaModule`, `KotobaKurasu`, `KotobaZokusei`, `KotobaKankei`, `KotobaKansoku`) vs the facts that the module implies, by count and sha256 over all columns;
-- one join per relation whose foreign key is a single-valued column with a primary key on the other side, `SELECT COUNT(*) AS n FROM A f JOIN B t ON t.pk = f.fk`. The count must equal the count computed from the module (91 joins; keiji-tetsuzuki `Madoguchi JOIN Kikan` gives 14, as in #434);
+- one join per relation whose foreign key is a single-valued column with a primary key on the other side, `SELECT COUNT(*) AS n FROM A f JOIN B t ON t.pk = f.fk`. The count must equal the count computed from the module (95 joins; keiji-tetsuzuki `Madoguchi JOIN Kikan` gives 14, as in #434; keishicho-sosa-twin `Keisatsusho JOIN SoshikiBusho` gives 102);
 - the schema-metadata queries and, for the sekai-related modules, the `KotobaKansoku` listing.
 
 ## No module silently falls out
 
-`ontology/kotoba-domains/registry.json` lists every apex domain module, either as persisted or as pending with a reason. A persisted entry has the pinned source (commit, path, sha256), the snapshot CID, the storage receipt CID, the counts, the sekai relation where there is one, and the readback file with its sha256. Today 22 are persisted, and `pending` is empty; the apex modules still missing are named above.
+`ontology/kotoba-domains/registry.json` lists every apex domain module, either as persisted or as pending with a reason. A persisted entry has the pinned source (commit, path, sha256), the snapshot CID, the storage receipt CID, the counts, the sekai relation where there is one, and the readback file with its sha256. Today 23 are persisted, and `pending` is empty; the apex modules still missing are named above.
 
 `node scripts/kotoba-domains.mts check` (Awai CI `kotoba-domains-drift`) fails on any of these:
 
