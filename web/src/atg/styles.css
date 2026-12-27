@@ -281,7 +281,7 @@ html, body {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  bottom: 14px;
+  bottom: 60px;
   width: min(980px, calc(100vw - 32px));
   z-index: 22;
   background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.98));
