@@ -5,6 +5,7 @@
 // Zero Durable Objects, zero R2 (r2Used=false), zero secrets (ADR-0093), read-only
 // metadata only (fullTextBytesHeld=0, piiExcluded=true).
 import crypto from 'node:crypto';
+import { CODEC_DAG_PB, SHA2_256, parseCid } from '../../src/cid.mts';
 import { buildOntologySnapshot } from '../../src/ontology.mts';
 import { executeSql, SqlError } from '../../src/ontology-sql.mts';
 import {
@@ -297,6 +298,24 @@ export interface AppStoreSyncStorePointer {
   pointerSeqDelta: number | null;
 }
 
+export const STORE_SITE_ROOT_SOURCES = Object.freeze([
+  'live-verified',
+  'gad-built-verified',
+  'receipt-verified',
+] as const);
+export type StoreSiteRootSource = (typeof STORE_SITE_ROOT_SOURCES)[number];
+
+export interface AppStoreSyncSiteRoot {
+  cid: string;
+  pointerSequence: number;
+  catalogRevision: number;
+  sourceRevision: string;
+  manifestSha256: string;
+  appCount: number;
+  verifiedAt: string;
+  source: StoreSiteRootSource;
+}
+
 export interface AppStoreSyncSnapshot {
   schema: typeof APP_STORE_SYNC_SCHEMA;
   domainId: typeof APP_STORE_SYNC_DOMAIN_ID;
@@ -310,6 +329,7 @@ export interface AppStoreSyncSnapshot {
   piiExcluded: true;
   upstreamStatus: Record<string, UpstreamSourceStatus>;
   storePointer: AppStoreSyncStorePointer;
+  storeSiteRoot?: AppStoreSyncSiteRoot | null;
   summary: AppStoreSyncSummary;
   driftView: AppSyncDriftRow;
   correspondences: AppCorrespondenceRow[];
@@ -385,6 +405,7 @@ export interface AppStoreSyncBuildInputs {
   repoCatalogEnvelope?: ParsedCatalogEnvelope | null;
   repoCatalogSha256Verified?: boolean | null;
   allowlistEntries?: ParsedAllowlistEntry[] | null;
+  storeSiteRoot?: AppStoreSyncSiteRoot | null;
   upstreamStatus?: Record<string, UpstreamSourceStatus>;
 }
 
@@ -444,7 +465,18 @@ export function assertSafeUpstreamUrl(rawUrl: string): URL {
 }
 
 export type FetchTextResult =
-  | { ok: true; url: string; text: string; bytes: number; sha256: string }
+  | {
+      ok: true;
+      url: string;
+      text: string;
+      bytes: number;
+      sha256: string;
+      responseHeaders?: {
+        ipfsRoots: string | null;
+        storeSiteRoot: string | null;
+        storeSiteRootSource: string | null;
+      };
+    }
   | { ok: false; url: string; error: string };
 
 export async function fetchBoundedHttpsText(
@@ -534,6 +566,11 @@ export async function fetchBoundedHttpsText(
       text,
       bytes: total,
       sha256: sha256Hex(merged),
+      responseHeaders: {
+        ipfsRoots: res.headers.get('x-ipfs-roots'),
+        storeSiteRoot: res.headers.get('x-store-site-root'),
+        storeSiteRootSource: res.headers.get('x-store-site-root-source'),
+      },
     };
   }
   return { ok: false, url: currentUrl, error: 'redirect-limit-exceeded' };
@@ -1377,6 +1414,7 @@ export function buildAppStoreSyncSnapshot(
       catalogRevDelta,
       pointerSeqDelta,
     },
+    ...(inputs.storeSiteRoot !== undefined ? { storeSiteRoot: inputs.storeSiteRoot } : {}),
     summary: {
       cloudSitesFaceCount: sitesOnlyRows.length,
       cloudSitesUniqueRepoCount: uniqueRepos.size,
@@ -1552,6 +1590,59 @@ export function executeAppStoreSyncSql(
   };
 }
 
+const STORE_SITE_ROOT_KEYS = new Set([
+  'cid',
+  'pointerSequence',
+  'catalogRevision',
+  'sourceRevision',
+  'manifestSha256',
+  'appCount',
+  'verifiedAt',
+  'source',
+]);
+
+/** Validate optional verified `storeSiteRoot` metadata carried inside `awai.app-store-sync.v1`. */
+export function validateStoreSiteRoot(value: unknown): string[] {
+  const errs: string[] = [];
+  if (!isRecord(value)) return ['not-object'];
+  for (const key of Object.keys(value)) {
+    if (!STORE_SITE_ROOT_KEYS.has(key)) errs.push(`unknown-field:${key}`);
+  }
+  for (const key of STORE_SITE_ROOT_KEYS) {
+    if (!(key in value)) errs.push(`missing-field:${key}`);
+  }
+  if (typeof value.cid !== 'string') {
+    errs.push('invalid-cid');
+  } else {
+    const parsed = parseCid(value.cid);
+    if (!parsed || parsed.version !== 1 || parsed.codec !== CODEC_DAG_PB || parsed.hashCode !== SHA2_256) {
+      errs.push('cid-must-be-canonical-v1-dag-pb-sha256');
+    }
+  }
+  if (typeof value.pointerSequence !== 'number' || !Number.isSafeInteger(value.pointerSequence) || value.pointerSequence < 0) {
+    errs.push('invalid-pointerSequence');
+  }
+  if (typeof value.catalogRevision !== 'number' || !Number.isSafeInteger(value.catalogRevision) || value.catalogRevision < 0) {
+    errs.push('invalid-catalogRevision');
+  }
+  if (typeof value.appCount !== 'number' || !Number.isSafeInteger(value.appCount) || value.appCount < 1) {
+    errs.push('invalid-appCount');
+  }
+  if (typeof value.sourceRevision !== 'string' || !/^[0-9a-f]{7,64}$/i.test(value.sourceRevision)) {
+    errs.push('invalid-sourceRevision');
+  }
+  if (typeof value.manifestSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(value.manifestSha256)) {
+    errs.push('invalid-manifestSha256');
+  }
+  if (typeof value.verifiedAt !== 'string' || Number.isNaN(Date.parse(value.verifiedAt))) {
+    errs.push('invalid-verifiedAt');
+  }
+  if (!STORE_SITE_ROOT_SOURCES.includes(value.source as StoreSiteRootSource)) {
+    errs.push(`invalid-source:${String(value.source)}`);
+  }
+  return errs;
+}
+
 /** Strict structural + invariant validation for `awai.app-store-sync.v1`. */
 export function validateAppStoreSyncSnapshot(value: unknown): string[] {
   const errs: string[] = [];
@@ -1566,6 +1657,11 @@ export function validateAppStoreSyncSnapshot(value: unknown): string[] {
   if (value.piiExcluded !== true) errs.push('piiExcluded-must-be-true');
   if (value.proposalOnly !== true) errs.push('proposalOnly-must-be-true');
   if (value.grantsAuthority !== false) errs.push('grantsAuthority-must-be-false');
+  if (value.storeSiteRoot !== undefined && value.storeSiteRoot !== null) {
+    for (const rootErr of validateStoreSiteRoot(value.storeSiteRoot)) {
+      errs.push(`storeSiteRoot:${rootErr}`);
+    }
+  }
 
   const serialized = JSON.stringify(value);
   if (/(?:BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{20,})/.test(serialized)) {
@@ -1685,3 +1781,92 @@ export const appStoreSyncDesignDecision: PositionMapDesignDecision = (() => {
 })();
 
 export const APP_STORE_SYNC_POLICY_REF = POSITION_MAP_CRITERIA_POLICY;
+
+const STORE_SITE_AUTO_ROOT_OPTIONS = [
+  {
+    id: 'a-b2-sync-dynamic-root-with-pinned-floor',
+    title: 'Resolve store-site root from B2-backed app-store-sync with CID+manifest verification and pinned SITE_ROOT floor',
+    gate: { features: { physicalPresence: false, legalOrContract: false, realMoney: false, thirdPartyImpact: false } },
+  },
+  {
+    id: 'b-auto-pr-wrangler-redeploy',
+    title: 'Automatically open PRs editing wrangler.jsonc SITE_ROOT and redeploy store-site on each release',
+    gate: { features: { physicalPresence: false, legalOrContract: false, realMoney: false, thirdPartyImpact: false } },
+  },
+  {
+    id: 'c-cloudflare-dns-token-cutover',
+    title: 'Create a Cloudflare Zone:DNS:Edit token and update _dnslink.store.itonami.app TXT record',
+    gate: { features: { physicalPresence: false, legalOrContract: false, realMoney: false, thirdPartyImpact: false } },
+  },
+] as const;
+
+const STORE_SITE_AUTO_ROOT_SCORES = [
+  scoreRow('a-b2-sync-dynamic-root-with-pinned-floor', 'verified-goal-throughput', 9, 'gad 15-min timer publishes verified storeSiteRoot and store-site picks up r119+ automatically with zero manual PRs'),
+  scoreRow('a-b2-sync-dynamic-root-with-pinned-floor', 'reversibility', 9, 'PINNED_ONLY=1 kill switch, MIN_POINTER_SEQUENCE floor, and wrangler rollback to b8af7926-0ed4-4022-8bc4-f5c164623b7f'),
+  scoreRow('a-b2-sync-dynamic-root-with-pinned-floor', 'canonical-source-alignment', 10, 'reuses existing app-store-sync B2 snapshot, verifyBlock, and UnixFS resolver with zero DNS token'),
+  scoreRow('a-b2-sync-dynamic-root-with-pinned-floor', 'impact-containment', 9, 'read-only public lookup with 5s timeout, independent manifest check, fail-closed pinned fallback, r2Used=false'),
+  scoreRow('a-b2-sync-dynamic-root-with-pinned-floor', 'operational-simplicity', 9, 'no new secrets, no new Worker bindings, no DO migrations, no changes to yataverse-bytes'),
+  scoreRow('a-b2-sync-dynamic-root-with-pinned-floor', 'cost-performance', 10, '60s in-isolate plain-object cache plus filtered ~56 KiB sync payload avoids extra compute or paid services'),
+  scoreRow('b-auto-pr-wrangler-redeploy', 'verified-goal-throughput', 6, 'requires git write token, CI wait, and Worker redeploy on every release'),
+  scoreRow('b-auto-pr-wrangler-redeploy', 'reversibility', 8, 'git revert and wrangler rollback are straightforward'),
+  scoreRow('b-auto-pr-wrangler-redeploy', 'canonical-source-alignment', 6, 'duplicates state between B2 sync snapshot and wrangler.jsonc'),
+  scoreRow('b-auto-pr-wrangler-redeploy', 'impact-containment', 7, 'grants automated deploy authority to background runner'),
+  scoreRow('b-auto-pr-wrangler-redeploy', 'operational-simplicity', 5, 'extra PR merge and wrangler credential plumbing needed on gad'),
+  scoreRow('b-auto-pr-wrangler-redeploy', 'cost-performance', 8, 'minimal runtime cost'),
+  scoreRow('c-cloudflare-dns-token-cutover', 'verified-goal-throughput', 5, 'blocked because owner explicitly chose Option 1: no DNS API token'),
+  scoreRow('c-cloudflare-dns-token-cutover', 'reversibility', 7, 'DNS record rollback is bounded by TTL 300'),
+  scoreRow('c-cloudflare-dns-token-cutover', 'canonical-source-alignment', 5, 'conflicts with owner Option 1 directive avoiding Zone:DNS:Edit'),
+  scoreRow('c-cloudflare-dns-token-cutover', 'impact-containment', 3, 'introduces zone-level DNS mutation credential on remote host'),
+  scoreRow('c-cloudflare-dns-token-cutover', 'operational-simplicity', 4, 'requires token provisioning, rotation, and route deletion ordering'),
+  scoreRow('c-cloudflare-dns-token-cutover', 'cost-performance', 8, 'minimal runtime cost'),
+];
+
+export const STORE_SITE_AUTO_ROOT_DECISION_ID = 'yataverse.store-site.auto-root' as const;
+export const STORE_SITE_AUTO_ROOT_SCOPE = 'codex:AWAI-4412' as const;
+
+export const storeSiteAutoRootDesignDecision: PositionMapDesignDecision = (() => {
+  const draft: PositionMapDesignDecision = {
+    decisionId: STORE_SITE_AUTO_ROOT_DECISION_ID,
+    question: 'How should store-site automatically serve r119+ Store releases without a Cloudflare DNS token (AWAI-4412 / AWAI-3758)?',
+    scope: STORE_SITE_AUTO_ROOT_SCOPE,
+    criteriaSetId: POSITION_MAP_CRITERIA_SET_ID,
+    criteriaSetVersion: '2026-12-18.2',
+    criteria: canonicalDesignCriteria(),
+    options: STORE_SITE_AUTO_ROOT_OPTIONS.map((o) => ({ id: o.id, title: o.title, gate: o.gate })),
+    scores: STORE_SITE_AUTO_ROOT_SCORES,
+    totals: [],
+    ranking: [],
+    chosenOptionId: '',
+    gateClass: 'a',
+    gateRoute: 'inside-existing-authority',
+    requiresOwner: false,
+    outcome: 'agent-executes',
+    hold: false,
+    secretsLogged: false,
+    mutatesPort8788: false,
+    observedAt: '2026-12-27T11:00:00.000Z',
+    inputsDigest: '',
+    policyRef: {
+      repository: 'com-junkawasaki/west-manifest',
+      path: 'docs/process-cycle/ontology/design-decision-policy.mts',
+      revision: 'origin/main',
+      blobSha: POSITION_MAP_CRITERIA_POLICY_BLOB,
+      sha256: POSITION_MAP_CRITERIA_POLICY_SHA256,
+    },
+  };
+  const computed = recomputeDesignDecisionFor(draft, {
+    decisionId: STORE_SITE_AUTO_ROOT_DECISION_ID,
+    scope: STORE_SITE_AUTO_ROOT_SCOPE,
+  });
+  return {
+    ...draft,
+    totals: computed.totals,
+    ranking: computed.ranking,
+    chosenOptionId: computed.winner ?? '',
+    gateClass: computed.gateClass,
+    gateRoute: computed.gateRoute,
+    requiresOwner: computed.requiresOwner,
+    outcome: computed.requiresOwner ? 'owner-decides' : 'agent-executes',
+    inputsDigest: computed.inputsDigest,
+  };
+})();
