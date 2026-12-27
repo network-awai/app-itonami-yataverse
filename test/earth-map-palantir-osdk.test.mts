@@ -37,6 +37,10 @@ import { loadVerifiedBasemapLayer } from '../web/src/earth-map/basemap-loader.mt
 import { evaluateVertexScenario } from '../web/src/earth-map/vertex-scenario.mts';
 import { renderEarthMapSvgString } from '../web/src/earth-map/svg-fallback.mts';
 import {
+  DEFAULT_EARTH_MAP_PROJECTION,
+  parseEarthMapProjection,
+} from '../web/src/earth-map/projection-mode.mts';
+import {
   getUnanchoredConceptualDomains,
   materializeGeoDatasets,
 } from '../web/src/sql-worker/geo-datasets.mts';
@@ -348,11 +352,46 @@ test('Worker routes: /ontology/v1/geo/basemap-manifest, /ontology/map, /map, SVG
   assert.equal(homeJson.routes.viewer, '/ontology/viewer');
 });
 
+test('projection-mode: 3D Globe (_GlobeView) is default; ?projection= and ?view= overrides work cleanly', () => {
+  assert.equal(DEFAULT_EARTH_MAP_PROJECTION, 'globe');
+  assert.equal(parseEarthMapProjection(''), 'globe');
+  assert.equal(parseEarthMapProjection('?'), 'globe');
+  assert.equal(parseEarthMapProjection('?preset=japan-corridors'), 'globe');
+  assert.equal(parseEarthMapProjection('?projection=invalid'), 'globe');
+  assert.equal(parseEarthMapProjection('https://yataverse.com/app'), 'globe');
+
+  assert.equal(parseEarthMapProjection('?projection=2d'), '2d');
+  assert.equal(parseEarthMapProjection('?projection=2D'), '2d');
+  assert.equal(parseEarthMapProjection('?view=2d'), '2d');
+  assert.equal(parseEarthMapProjection('?view=map'), '2d');
+  assert.equal(parseEarthMapProjection('https://yataverse.com/ontology/map?projection=2d'), '2d');
+  assert.equal(parseEarthMapProjection('', '#/ontology/map?projection=2d'), '2d');
+
+  assert.equal(parseEarthMapProjection('?projection=globe'), 'globe');
+  assert.equal(parseEarthMapProjection('?projection=3d'), 'globe');
+  assert.equal(parseEarthMapProjection('?projection=3D'), 'globe');
+  assert.equal(parseEarthMapProjection('?view=globe'), 'globe');
+  assert.equal(parseEarthMapProjection('?view=3d'), 'globe');
+
+  assert.equal(parseEarthMapProjection('?projection=2d&view=globe'), '2d');
+  assert.equal(parseEarthMapProjection('?projection=globe&view=2d'), 'globe');
+  assert.equal(parseEarthMapProjection('?projection=unknown&view=2d'), '2d');
+
+  const viewSrc = fs.readFileSync(path.resolve('web/src/earth-map/EarthMapView.tsx'), 'utf8');
+  assert.ok(viewSrc.includes('parseEarthMapProjection'), 'EarthMapView must use parseEarthMapProjection');
+  assert.ok(viewSrc.includes('DEFAULT_EARTH_MAP_PROJECTION'), 'EarthMapView must use DEFAULT_EARTH_MAP_PROJECTION');
+  const idx3d = viewSrc.indexOf('data-testid="map-proj-3d"');
+  const idx2d = viewSrc.indexOf('data-testid="map-proj-2d"');
+  assert.ok(idx3d > 0 && idx2d > 0 && idx3d < idx2d, '3D Globe button must precede 2D Map button');
+  assert.ok(!viewSrc.includes("projection === '3d'"), 'No stale projection === \'3d\' checks may remain');
+});
+
 test('source hygiene: zero dangerouslySetInnerHTML, zero literal unicode escapes, zero node:* in browser modules', () => {
   const browserFiles = [
     'ontology/geo-basemap/basemap-manifest.mts',
     'web/src/earth-map/geo-filters-browser.mts',
     'web/src/earth-map/basemap-loader.mts',
+    'web/src/earth-map/projection-mode.mts',
     'web/src/earth-map/vertex-scenario.mts',
     'web/src/earth-map/svg-fallback.mts',
     'web/src/earth-map/EarthMapView.tsx',
