@@ -29,9 +29,9 @@ jyuyo-infra itself states 181 `KokkaCiRegistry` and 65 `SeisaiKankei` instances.
 
 The drift check fails when a sekai-related module has no relation recorded, when its epoch is not in `canonical.json`'s history, or when the recorded tables differ from the head epoch's readback (while the recorded epoch is the head).
 
-## The 22 persisted domain modules (apex `9403c02b`; keiji-tetsuzuki and kokusai-cyber-sousa at `1529477a`)
+## The 22 persisted domain modules (apex `9403c02b`; keiji-tetsuzuki at `1529477a`; kokusai-cyber-sousa at `8c6846ac`)
 
-All 22 snapshots are on B2. Each car-put returned a verified signed storage receipt (`receiptCid` in the registry). keiji-tetsuzuki is v3 (network-awai/network-awai-apex#535, JUN-1870): `KanrenHorei` (38 rows) is new, `KihanKisoku` has 43 rows and `BetsukiYoshiki` 2, with 135 properties and 10 relations. kokusai-cyber-sousa is Wave 1 (network-awai/network-awai-apex#536, JUN-1872).
+All 22 snapshots are on B2. Each car-put returned a verified signed storage receipt (`receiptCid` in the registry). keiji-tetsuzuki is v3 (network-awai/network-awai-apex#535, JUN-1870): `KanrenHorei` (38 rows) is new, `KihanKisoku` has 43 rows and `BetsukiYoshiki` 2, with 135 properties and 10 relations. kokusai-cyber-sousa is Wave 2 (`osdk.v2`, network-awai/network-awai-apex#648, JUN-1872): 462 instances (`Shutten` 187, `KuniCoverage` 30 with required `:ks.coverage/in-un-baseline`, `SousaKikan` 121, `ShinkokuMadoguchi` 58, `KyojoChuoTokyoku` 22, `KokusaiNettowaku` 4, `Mikakunin` 40), 66 properties and 3 relations.
 
 On 2026-12-25 `check --apex` still names 7 apex modules that are not persisted (awai-network-topology, awai-vm-cuttlefish-verification, global-payment-rails, network-protocol-gap-toc, network-protocol-priority, robotics-factory-warehouse, standard-vocabulary) and one that changed since it was persisted (handan-work).
 
@@ -48,7 +48,7 @@ On 2026-12-25 `check --apex` still names 7 apex modules that are not persisted (
 | jyuyo-infra | 20 (9) | 156 | 0 | 365 | 0 | jyuyo-infra, seisai, ci-registry (8 tables) | `bafyreiec67kr2k7voxxykjrktxxz4dctxecosm2cgepin5nuromqp44keu` | all match |
 | kansei | 14 (13) | 104 | 8 | 4 | 8 | - | `bafyreic5mjfab3kofvddrspxlbt6jyh6oluvxtronbnlynk3vxdz2pnsci` | all match |
 | keiji-tetsuzuki | 15 (0) | 135 | 10 | 256 | 4 | - | `bafyreidb35huaxltuwgfceypefrs6jwsnabbda56c6qdvdqsnvze3ytcpq` | all match |
-| kokusai-cyber-sousa | 7 (0) | 65 | 3 | 109 | 3 | - | `bafyreidlyiyoxs6jjx26a2uwtps7cuxzsunilpigjwxkh6socyhz5iisge` | all match |
+| kokusai-cyber-sousa | 7 (0) | 66 | 3 | 462 | 3 | - | `bafyreial4iwte5s7m27spkjfgn2wdwvlaplgzvcob62if63choiq2k6674` | all match |
 | koshoku | 5 (4) | 42 | 0 | 5 | 0 | koshoku (4 tables) | `bafyreife4dx4d6me67uiyvye22szuhsr22f5abariohsct45fpy7trrp64` | all match |
 | koukuugaisha-unko | 14 (14) | 93 | 8 | 0 | 8 | - | `bafyreihhwwqix4ipumzy7fappjte2jlsx4xbvoicbpne5fnuhsiyoiyiga` | all match |
 | kuko-kanri | 10 (9) | 55 | 2 | 16 | 1 | - | `bafyreigfs7pnrlr3vhaoml6534km7h4ncfytrciioiz5aayaw5iksqcf4q` | all match |
@@ -60,7 +60,7 @@ On 2026-12-25 `check --apex` still names 7 apex modules that are not persisted (
 | travel-collector | 18 (15) | 143 | 13 | 84 | 11 | travel (9 tables) | `bafyreiefi2f2xptjnqhuek5lj7ppzhcwiaw2gr4f37xieyn2uobzzrc5em` | all match |
 | tsuka-kawase | 16 (13) | 126 | 11 | 197 | 8 | tsuka-kawase (2 tables) | `bafyreibets4gc2ksojbtwwlnhwv2kid7yr4vzaganww6wbfrwpvassh544` | all match |
 
-Totals: 265 classes (265 tables, 185 of them empty because the module states no instance), 2,104 properties, 151 relations and 1,373 instances.
+Totals: 265 classes (265 tables, 185 of them empty because the module states no instance), 2,105 properties, 151 relations and 1,726 instances.
 
 The live readback (`ontology/kotoba-domains/<name>.readback.json`) runs on `POST https://yataverse.com/ontology/sql`:
 

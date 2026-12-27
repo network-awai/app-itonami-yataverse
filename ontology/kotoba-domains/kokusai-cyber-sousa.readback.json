@@ -1,61 +1,61 @@
 {
   "schema": "yataverse.kotoba-domains.readback/v1",
-  "at": "2026-12-24T22:01:39.881Z",
+  "at": "2026-12-27T11:46:12.030Z",
   "live": true,
   "url": "https://yataverse.com/ontology/sql",
   "module": "network-awai.apex.domain.kokusai-cyber-sousa",
-  "basisCid": "bafyreidlyiyoxs6jjx26a2uwtps7cuxzsunilpigjwxkh6socyhz5iisge",
-  "receiptCid": "bafyreibxd56fqo7emk32adbcf5cffecmuwlieetlvwmfzqttmignv2waxu",
+  "basisCid": "bafyreial4iwte5s7m27spkjfgn2wdwvlaplgzvcob62if63choiq2k6674",
+  "receiptCid": "bafyreiehbgrlm7xi4a2r2yliifgetmergph62kve4diavtmi347la42gjq",
   "source": {
     "repo": "network-awai/network-awai-apex",
-    "commit": "1529477a8d82a30113d2f4e158bc35ada44338f1",
+    "commit": "8c6846ac01d0dfb4a15aed64a1913b9662961eae",
     "path": "ontology/domains/kokusai-cyber-sousa.kotoba",
-    "sha256": "fae1215a1cb560b3622c3e36583fe5f6c98d5653ebc17cca5bd7546c5c6a5aca"
+    "sha256": "b38af0c04647c0d0b922d0a411ed157dfd51b466fef6227ae35367993d2f6927"
   },
   "classes": [
     {
       "objectType": "Shutten",
       "columns": 9,
-      "moduleCount": 25,
-      "sqlCount": 25,
-      "moduleSha256": "7502204a0278af313ad688ad94b157b015d43897c819cd85ede34df7ed302947",
-      "sqlSha256": "7502204a0278af313ad688ad94b157b015d43897c819cd85ede34df7ed302947",
+      "moduleCount": 187,
+      "sqlCount": 187,
+      "moduleSha256": "3d2ce722da1407ecd7240f82b504531289b629b9bd64f30f72d320e9ae4da0c7",
+      "sqlSha256": "3d2ce722da1407ecd7240f82b504531289b629b9bd64f30f72d320e9ae4da0c7",
       "match": true
     },
     {
       "objectType": "KuniCoverage",
-      "columns": 13,
+      "columns": 14,
       "moduleCount": 30,
       "sqlCount": 30,
-      "moduleSha256": "a3dc88f2e111c8f21259137e13b0459a43f5a1e61aa4e9cb94bbdeea12c8c28c",
-      "sqlSha256": "a3dc88f2e111c8f21259137e13b0459a43f5a1e61aa4e9cb94bbdeea12c8c28c",
+      "moduleSha256": "3fd841d7c554591195ebbf8f889278ce110c846a193dc73e404bbf5b04a087ee",
+      "sqlSha256": "3fd841d7c554591195ebbf8f889278ce110c846a193dc73e404bbf5b04a087ee",
       "match": true
     },
     {
       "objectType": "SousaKikan",
       "columns": 11,
-      "moduleCount": 26,
-      "sqlCount": 26,
-      "moduleSha256": "62c15bb440611ac1d2488bc10fca20af5aee077efeed0c623745c01541865b81",
-      "sqlSha256": "62c15bb440611ac1d2488bc10fca20af5aee077efeed0c623745c01541865b81",
+      "moduleCount": 121,
+      "sqlCount": 121,
+      "moduleSha256": "04ff2c7dc1eb34c3291058f2ba062d8e8768d93c177438cfad5c4b731e806018",
+      "sqlSha256": "04ff2c7dc1eb34c3291058f2ba062d8e8768d93c177438cfad5c4b731e806018",
       "match": true
     },
     {
       "objectType": "ShinkokuMadoguchi",
       "columns": 11,
-      "moduleCount": 9,
-      "sqlCount": 9,
-      "moduleSha256": "f6c3e7113ec96894db7319374ae97e1d7a80f120a7e8fdfccc9b34c9f682549e",
-      "sqlSha256": "f6c3e7113ec96894db7319374ae97e1d7a80f120a7e8fdfccc9b34c9f682549e",
+      "moduleCount": 58,
+      "sqlCount": 58,
+      "moduleSha256": "6eda93f88de2c59075f2dbbd0a73a43c8e7d227f7a294342bf5fcd6b6f15681c",
+      "sqlSha256": "6eda93f88de2c59075f2dbbd0a73a43c8e7d227f7a294342bf5fcd6b6f15681c",
       "match": true
     },
     {
       "objectType": "KyojoChuoTokyoku",
       "columns": 8,
-      "moduleCount": 4,
-      "sqlCount": 4,
-      "moduleSha256": "121b6abf73d470b0e0f03020ddb467576bd11b84cdb97c87052e9ce85dc396f2",
-      "sqlSha256": "121b6abf73d470b0e0f03020ddb467576bd11b84cdb97c87052e9ce85dc396f2",
+      "moduleCount": 22,
+      "sqlCount": 22,
+      "moduleSha256": "ba9629a451e7d38eca4a1d7398c1979f6f6a8feefccd150e3e3d94c9e1ef99a0",
+      "sqlSha256": "ba9629a451e7d38eca4a1d7398c1979f6f6a8feefccd150e3e3d94c9e1ef99a0",
       "match": true
     },
     {
@@ -63,17 +63,17 @@
       "columns": 7,
       "moduleCount": 4,
       "sqlCount": 4,
-      "moduleSha256": "aeadbd8907d9d13b4214cdd4d5c31c3f83960994c3278e260d131146e6457f88",
-      "sqlSha256": "aeadbd8907d9d13b4214cdd4d5c31c3f83960994c3278e260d131146e6457f88",
+      "moduleSha256": "8c3739d998a11cc63753bcbd890de0af6cc33aded8ab421bca629d2d04faa518",
+      "sqlSha256": "8c3739d998a11cc63753bcbd890de0af6cc33aded8ab421bca629d2d04faa518",
       "match": true
     },
     {
       "objectType": "Mikakunin",
       "columns": 6,
-      "moduleCount": 11,
-      "sqlCount": 11,
-      "moduleSha256": "214bde4ec833f6231d209a7accc56175d1187cc9538bf65462068c1e5a052f9d",
-      "sqlSha256": "214bde4ec833f6231d209a7accc56175d1187cc9538bf65462068c1e5a052f9d",
+      "moduleCount": 40,
+      "sqlCount": 40,
+      "moduleSha256": "6a9f97d5317ccd938a711859243a05ea69786c997b2b392c44268b8c856695f5",
+      "sqlSha256": "6a9f97d5317ccd938a711859243a05ea69786c997b2b392c44268b8c856695f5",
       "match": true
     },
     {
@@ -81,8 +81,8 @@
       "columns": 13,
       "moduleCount": 1,
       "sqlCount": 1,
-      "moduleSha256": "d5b271aa0fa38bf55b8c2f4fdef302d818f0a18525912a7c62cf1ce399022aef",
-      "sqlSha256": "d5b271aa0fa38bf55b8c2f4fdef302d818f0a18525912a7c62cf1ce399022aef",
+      "moduleSha256": "63561fc89bd91c0a1e008e5b1c7fb3112345b6c0c74e361b42f838182f3a6530",
+      "sqlSha256": "63561fc89bd91c0a1e008e5b1c7fb3112345b6c0c74e361b42f838182f3a6530",
       "match": true
     },
     {
@@ -90,17 +90,17 @@
       "columns": 6,
       "moduleCount": 7,
       "sqlCount": 7,
-      "moduleSha256": "476a7556bbc9ede7ccaa95a5df8adccc1a8bfa2b50349e206343adbec273e283",
-      "sqlSha256": "476a7556bbc9ede7ccaa95a5df8adccc1a8bfa2b50349e206343adbec273e283",
+      "moduleSha256": "9306c120d9acc84c6bb9eea092bdf5db2127c76cfec6025551e10577c4738f6c",
+      "sqlSha256": "9306c120d9acc84c6bb9eea092bdf5db2127c76cfec6025551e10577c4738f6c",
       "match": true
     },
     {
       "objectType": "KotobaZokusei",
       "columns": 8,
-      "moduleCount": 65,
-      "sqlCount": 65,
-      "moduleSha256": "0e6e62cb7e433d16c6bfa934b169796b058e30a36074e38682e8e6dc102d3c6d",
-      "sqlSha256": "0e6e62cb7e433d16c6bfa934b169796b058e30a36074e38682e8e6dc102d3c6d",
+      "moduleCount": 66,
+      "sqlCount": 66,
+      "moduleSha256": "f50f6ea63e533b1898a2ae123722a83420e983858cd39e643d11fa68c4276b73",
+      "sqlSha256": "f50f6ea63e533b1898a2ae123722a83420e983858cd39e643d11fa68c4276b73",
       "match": true
     },
     {
@@ -131,19 +131,19 @@
         },
         {
           "apiName": "KyojoChuoTokyoku",
-          "instances": 4
+          "instances": 22
         },
         {
           "apiName": "Mikakunin",
-          "instances": 11
+          "instances": 40
         },
         {
           "apiName": "ShinkokuMadoguchi",
-          "instances": 9
+          "instances": 58
         },
         {
           "apiName": "Shutten",
-          "instances": 25
+          "instances": 187
         }
       ]
     },
@@ -178,12 +178,12 @@
       "name": "join:madoguchi-kikan",
       "sql": "SELECT COUNT(*) AS n FROM ShinkokuMadoguchi f JOIN SousaKikan t ON t.kikanId = f.kikanId",
       "rowCount": 1,
-      "n": 9,
-      "expectedN": 9,
+      "n": 58,
+      "expectedN": 58,
       "match": true,
       "sample": [
         {
-          "n": 9
+          "n": 58
         }
       ]
     },
@@ -191,12 +191,12 @@
       "name": "join:tokyoku-kikan",
       "sql": "SELECT COUNT(*) AS n FROM KyojoChuoTokyoku f JOIN SousaKikan t ON t.kikanId = f.kikanId",
       "rowCount": 1,
-      "n": 4,
-      "expectedN": 4,
+      "n": 22,
+      "expectedN": 22,
       "match": true,
       "sample": [
         {
-          "n": 4
+          "n": 22
         }
       ]
     },
@@ -204,12 +204,12 @@
       "name": "join:kikan-joui",
       "sql": "SELECT COUNT(*) AS n FROM SousaKikan f JOIN SousaKikan t ON t.kikanId = f.jouiKikanId",
       "rowCount": 1,
-      "n": 2,
-      "expectedN": 2,
+      "n": 9,
+      "expectedN": 9,
       "match": true,
       "sample": [
         {
-          "n": 2
+          "n": 9
         }
       ]
     }
