@@ -322,6 +322,7 @@ export function AtgDeckCanvas(props: {
       built.push(new TextLayer({
         id: 'atg-labels',
         data: labeled,
+        characterSet: 'auto',
         getPosition: (s: AtgSite) => [s.point.x, s.point.y, s.point.z],
         getText: (s: AtgSite) => displayLabelTruncated(s.label, s.id, 18),
         getSize: 11.5,

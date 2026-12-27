@@ -76,11 +76,17 @@ test('every apex domain module is persisted or pending with a reason', () => {
   assert.deepEqual(check(), []);
   const reg = JSON.parse(fs.readFileSync(REGISTRY, 'utf8')) as Registry;
   const names = Object.keys(reg.modules);
-  assert.equal(names.length, 23, '23 apex domain modules are persisted');
-  // JUN-1870: keiji-tetsuzuki v3; JUN-1872: kokusai-cyber-sousa Wave 2 (osdk.v2); JUN-1879: keishicho-sosa-twin (osdk.v1)
+  assert.equal(names.length, 24, '24 apex domain modules are persisted');
+  // JUN-1870: keiji-tetsuzuki v3; JUN-1872: kokusai-cyber-sousa Wave 2 (osdk.v2); AWAI-4704: intellectual-lineage v1; JUN-1879: keishicho-sosa-twin (osdk.v1)
   assert.equal(reg.modules['keiji-tetsuzuki'].counts.instances, 256);
   assert.equal(reg.modules['kokusai-cyber-sousa'].counts.instances, 462);
   assert.equal(reg.modules['kokusai-cyber-sousa'].counts.KotobaZokusei, 66);
+  assert.equal(reg.modules['intellectual-lineage'].commit, '220622ea0d3fc542254be2e84fc36abe62fe145c');
+  assert.equal(reg.modules['intellectual-lineage'].counts.instances, 656);
+  assert.equal(reg.modules['intellectual-lineage'].counts.KotobaKurasu, 7);
+  assert.equal(reg.modules['intellectual-lineage'].counts.KotobaZokusei, 63);
+  assert.equal(reg.modules['intellectual-lineage'].counts.KotobaKankei, 9);
+  assert.equal(reg.modules['intellectual-lineage'].counts.emptyTables, 0);
   assert.equal(reg.modules['keishicho-sosa-twin'].counts.instances, 266);
   assert.equal(reg.modules['keishicho-sosa-twin'].counts.KotobaKurasu, 6);
   assert.equal(reg.modules['keishicho-sosa-twin'].counts.KotobaKankei, 4);
