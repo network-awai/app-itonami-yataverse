@@ -37,6 +37,7 @@ import {
   type AppStoreSyncSnapshot,
   type UpstreamSourceStatus,
 } from '../ontology/app-store-sync/app-store-sync.mts';
+import { resolveVerifiedStoreSiteRoot } from './store-site-auto-update.mts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_TMP_OUT = '/Volumes/Extreme SSD/261201-development/.tmp/app-store-sync';
@@ -56,7 +57,12 @@ function parseArgs(argv: string[]) {
     const arg = argv[i]!;
     if (arg.startsWith('--')) {
       const key = arg.slice(2);
-      if (key === 'write-repo-seed' || key === 'publish-b2') {
+      if (
+        key === 'write-repo-seed'
+        || key === 'publish-b2'
+        || key === 'auto-build-store-site'
+        || key === 'refresh-awai-os'
+      ) {
         flags[key] = true;
       } else {
         flags[key] = argv[i + 1] ?? '';
@@ -87,7 +93,7 @@ function recordStatus(
 export async function fetchLiveAppStoreSyncInputs(
   nowIso: string = new Date().toISOString(),
   fetchImpl: typeof fetch = fetch,
-): Promise<AppStoreSyncBuildInputs> {
+): Promise<AppStoreSyncBuildInputs & { storeSiteRootHeaderCid?: string | null }> {
   const upstreamStatus: Record<string, UpstreamSourceStatus> = {};
   const [
     sitesRes,
@@ -158,7 +164,12 @@ export async function fetchLiveAppStoreSyncInputs(
   }
 
   let storeSiteManifest = null;
+  let storeSiteRootHeaderCid: string | null = null;
   if (storeManifestRes.ok) {
+    storeSiteRootHeaderCid =
+      storeManifestRes.responseHeaders?.storeSiteRoot
+      ?? storeManifestRes.responseHeaders?.ipfsRoots
+      ?? null;
     try {
       storeSiteManifest = parseStoreSiteManifest(JSON.parse(storeManifestRes.text));
       recordStatus(upstreamStatus, 'storeSiteManifest', storeManifestRes);
@@ -245,6 +256,7 @@ export async function fetchLiveAppStoreSyncInputs(
     repoCatalogEnvelope,
     repoCatalogSha256Verified,
     allowlistEntries,
+    storeSiteRootHeaderCid,
     upstreamStatus,
   };
 }
@@ -354,7 +366,7 @@ function emitTriggerSpec(format: string): string {
         schema: 'awai.app-store-sync.trigger/v1',
         name: 'app-store-sync-refresh',
         schedule: '*/15 * * * *',
-        command: 'node scripts/app-store-sync.mts sync --mode validate-and-execute --publish-b2',
+        command: 'node scripts/app-store-sync.mts sync --mode validate-and-execute --publish-b2 --auto-build-store-site --refresh-awai-os --awai-os-dir /home/gad/workspaces/awai-os --store-site-receipt /home/gad/.local/state/awai-store-site/last-receipt.json',
         workingDirectory: 'network-awai/app-itonami-yataverse',
         secretEnvVars: ['YATAVERSE_WRITE_TOKEN'],
         upstreams: Object.values(APP_STORE_SYNC_UPSTREAM_URLS),
@@ -378,11 +390,10 @@ function emitTriggerSpec(format: string): string {
       'Type=oneshot',
       'WorkingDirectory=/home/gad/.local/share/app-store-sync/app-itonami-yataverse',
       'EnvironmentFile=/home/gad/.config/yataverse-app-store-sync.env',
-      'ExecStart=/opt/itonami-node-v22.23.3/bin/node --no-warnings scripts/app-store-sync.mts sync --mode validate-and-execute --publish-b2 --out /home/gad/.local/state/app-store-sync --endpoint https://yataverse.com',
+      'ExecStart=/opt/itonami-node-v22.23.3/bin/node --no-warnings scripts/app-store-sync.mts sync --mode validate-and-execute --publish-b2 --auto-build-store-site --refresh-awai-os --awai-os-dir /home/gad/workspaces/awai-os --store-site-receipt /home/gad/.local/state/awai-store-site/last-receipt.json --out /home/gad/.local/state/app-store-sync --endpoint https://yataverse.com',
       'TimeoutStartSec=5min',
       'Nice=10',
       'NoNewPrivileges=true',
-      'PrivateTmp=true',
       'StandardOutput=append:/home/gad/.local/state/itonami-vm/logs/awai-app-store-sync.log',
       'StandardError=append:/home/gad/.local/state/itonami-vm/logs/awai-app-store-sync.log',
       '',
@@ -410,8 +421,59 @@ async function cmdSync(flags: Record<string, string | boolean>) {
     throw new Error(`invalid --mode: ${mode}`);
   }
   const nowIso = new Date().toISOString();
+  const endpoint = typeof flags.endpoint === 'string' && flags.endpoint ? flags.endpoint : DEFAULT_ENDPOINT;
+  const outDir = typeof flags.out === 'string' && flags.out ? flags.out : DEFAULT_TMP_OUT;
   const inputs = await fetchLiveAppStoreSyncInputs(nowIso);
-  const snapshot = buildAppStoreSyncSnapshot(inputs, nowIso);
+  let snapshot = buildAppStoreSyncSnapshot(inputs, nowIso);
+  const initialValidationErrors = validateAppStoreSyncSnapshot(snapshot);
+  if (initialValidationErrors.length > 0) {
+    throw new Error(`snapshot validation failed: ${initialValidationErrors.join('; ')}`);
+  }
+
+  let correspondenceSnapshotPath: string | null = null;
+  if (mode === 'validate-and-execute') {
+    fs.mkdirSync(outDir, { recursive: true });
+    correspondenceSnapshotPath = path.join(outDir, 'app-store-sync-snapshot.json');
+    fs.writeFileSync(correspondenceSnapshotPath, `${JSON.stringify(snapshot, null, 2)}\n`);
+  }
+
+  const allowAutoBuildUpload =
+    mode === 'validate-and-execute'
+    && (Boolean(flags['auto-build-store-site']) || process.env.AWAI_AUTO_BUILD_STORE_SITE === '1');
+  const explicitRootCid =
+    typeof flags['store-site-root-cid'] === 'string' && flags['store-site-root-cid']
+      ? flags['store-site-root-cid'].trim()
+      : null;
+  const receiptPath =
+    typeof flags['store-site-receipt'] === 'string' && flags['store-site-receipt']
+      ? flags['store-site-receipt'].trim()
+      : null;
+  const awaiOsDir =
+    typeof flags['awai-os-dir'] === 'string' && flags['awai-os-dir']
+      ? flags['awai-os-dir'].trim()
+      : null;
+
+  const storeSiteRootResolution = await resolveVerifiedStoreSiteRoot({
+    endpoint,
+    explicitRootCid,
+    liveHeaderRootCid: inputs.storeSiteRootHeaderCid ?? null,
+    liveManifest: inputs.storeSiteManifest ?? null,
+    repoPointer: inputs.repoPointerEnvelope ?? null,
+    repoCatalogRevision: inputs.repoCatalogEnvelope?.revision ?? null,
+    receiptPath,
+    allowAutoBuildUpload,
+    awaiOsDir,
+    refreshGit: Boolean(flags['refresh-awai-os']),
+    writeToken: process.env.YATAVERSE_WRITE_TOKEN ?? null,
+    correspondenceSnapshotPath,
+    workDir: path.join(outDir, 'store-site-build'),
+    nowIso,
+  });
+
+  if (storeSiteRootResolution.siteRoot) {
+    snapshot = { ...snapshot, storeSiteRoot: storeSiteRootResolution.siteRoot };
+  }
+
   const validationErrors = validateAppStoreSyncSnapshot(snapshot);
   if (validationErrors.length > 0) {
     throw new Error(`snapshot validation failed: ${validationErrors.join('; ')}`);
@@ -437,13 +499,18 @@ async function cmdSync(flags: Record<string, string | boolean>) {
     snapshotJsonBytes: jsonBytes.byteLength,
     carBytes: carBytes.byteLength,
     storePointer: snapshot.storePointer,
+    storeSiteRoot: snapshot.storeSiteRoot ?? null,
+    storeSiteRootResolution: {
+      action: storeSiteRootResolution.action,
+      reason: storeSiteRootResolution.reason,
+      attempts: storeSiteRootResolution.attempts,
+    },
     summary: snapshot.summary,
     conformance,
     r2Used: false,
   };
 
   if (mode === 'validate-and-execute') {
-    const outDir = typeof flags.out === 'string' && flags.out ? flags.out : DEFAULT_TMP_OUT;
     fs.mkdirSync(outDir, { recursive: true });
     const jsonPath = path.join(outDir, 'app-store-sync-snapshot.json');
     const carPath = path.join(outDir, 'app-store-sync-snapshot.car');
@@ -463,7 +530,6 @@ async function cmdSync(flags: Record<string, string | boolean>) {
     }
 
     if (flags['publish-b2']) {
-      const endpoint = typeof flags.endpoint === 'string' && flags.endpoint ? flags.endpoint : DEFAULT_ENDPOINT;
       output.published = await publishToB2(endpoint, snapshot, jsonBytes, carBytes, ontSnap.basisCid, snapshotSha256);
     }
   }

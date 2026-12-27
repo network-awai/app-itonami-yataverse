@@ -136,3 +136,33 @@ node scripts/app-store-sync.mts check
 node scripts/app-store-sync.mts trigger-spec --format systemd
 node scripts/app-store-sync.mts trigger-spec --format orca
 ```
+
+## Zero-DNS-Token Automatic `store-site` Root Updates (`AWAI-4412` / `AWAI-3758`)
+
+`store.itonami.app` is served by `worker/store-site` without a Cloudflare DNS API token (`Zone:DNS:Edit`/`Read`). Design decision `yataverse.store-site.auto-root` selects `a-b2-sync-dynamic-root-with-pinned-floor` (`requiresOwner: false`):
+
+1. **`storeSiteRoot` inside `awai.app-store-sync.v1`**: Optional verified metadata validated by `validateStoreSiteRoot()` with exact keys `cid` (canonical CIDv1 `dag-pb` `sha2-256`), `pointerSequence`, `catalogRevision`, `sourceRevision`, `manifestSha256`, `appCount`, `verifiedAt`, and `source` (`live-verified | gad-built-verified | receipt-verified`).
+2. **Producer (`scripts/store-site-auto-update.mts` + `scripts/app-store-sync.mts`)**:
+   - Runs every 15 min on `gad` via `awai-app-store-sync.timer` with `--auto-build-store-site --refresh-awai-os --awai-os-dir /home/gad/workspaces/awai-os --store-site-receipt /home/gad/.local/state/awai-store-site/last-receipt.json`.
+   - When `repo` is ahead of live, checks explicit CID, live root, receipt CID, then builds `store/site/build.mjs`, verifies file SHA-256 digests, packs UnixFS CARs, uploads missing blocks to `POST /ipfs/` with `YATAVERSE_WRITE_TOKEN`, and independently verifies readback over `/ipfs/<cid>` before publishing `storeSiteRoot` into Backblaze B2 (`r2Used: false`).
+3. **Consumer (`worker/store-site/index.mts`)**:
+   - Reads `SYNC_API_URL` (`https://yataverse.com/api/v1/app-store-sync?source=b2&face=bot-profiles&relationType=exact-match`, 5s timeout, 60s plain-object isolate cache, 15s fallback backoff).
+   - Accepts dynamic `storeSiteRoot` only when `snapshotSource === "b2-latest"`, `pointerSequence >= MIN_POINTER_SEQUENCE` (floor `"9"`), `index.html` and `site-manifest.json` exist in the UnixFS directory, every fetched block passes `verifyBlock`, and manifest `schema`/`pointerSequence`/`catalogRevision`/`manifestSha256`/`appCount`/`sourceRevision` all match.
+   - Fails closed to immutable `env.SITE_ROOT` (`bafybeia5x5bu4jqgsrm2h3zqxleyfran7rtnmgouybu2xds6tsitpcv3au`, r118 / seq 9) on any error, downgrade attempt, or mismatch.
+   - Emits `x-store-site-root`, `x-store-site-root-source` (`b2-latest` or `pinned`), and `x-store-site-pointer-sequence`.
+
+### Verification & Rollback
+
+```sh
+# Verify live store-site headers and manifest
+curl -sD - https://store.itonami.app/site-manifest.json | head -n 30
+
+# Verify B2-backed app-store-sync publishes storeSiteRoot
+curl -sS 'https://yataverse.com/api/v1/app-store-sync?source=b2&face=bot-profiles&relationType=exact-match'
+
+# Instant pin kill switch (skips sync API completely): set "PINNED_ONLY": "1" in worker/store-site/wrangler.jsonc and deploy
+pnpm exec wrangler deploy --config worker/store-site/wrangler.jsonc
+
+# Rollback Worker to previous r118 pinned version (b8af7926-0ed4-4022-8bc4-f5c164623b7f)
+pnpm exec wrangler rollback --config worker/store-site/wrangler.jsonc
+```
