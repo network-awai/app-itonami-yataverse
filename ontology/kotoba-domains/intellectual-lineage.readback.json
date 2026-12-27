@@ -1,0 +1,321 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-27T12:03:46.310Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.intellectual-lineage",
+  "basisCid": "bafyreicxszjjc4vym3ngm2fwejjg3cu7vvr37fwamnmar6hjb3gtauuhaa",
+  "receiptCid": "bafyreig7aqupsm67y6i4htqbfvthqfqepkzvxa4u5oqidyldxi3zmbzvoe",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "220622ea0d3fc542254be2e84fc36abe62fe145c",
+    "path": "ontology/domains/intellectual-lineage.kotoba",
+    "sha256": "78a093b7e27fb0690d7c615871b87b2980b27dd819d38d29435e863bdf4583e3"
+  },
+  "classes": [
+    {
+      "objectType": "ShisouKeifu",
+      "columns": 6,
+      "moduleCount": 14,
+      "sqlCount": 14,
+      "moduleSha256": "1110747e5bcc79c82456272c7f1ab66db8062246939098d4dd6953a5b507a021",
+      "sqlSha256": "1110747e5bcc79c82456272c7f1ab66db8062246939098d4dd6953a5b507a021",
+      "match": true
+    },
+    {
+      "objectType": "Shisouka",
+      "columns": 11,
+      "moduleCount": 109,
+      "sqlCount": 109,
+      "moduleSha256": "230882bc708b51b6a081508cc58e28c78067776d742e8e00b939ba80af20350d",
+      "sqlSha256": "230882bc708b51b6a081508cc58e28c78067776d742e8e00b939ba80af20350d",
+      "match": true
+    },
+    {
+      "objectType": "ShisouGainen",
+      "columns": 9,
+      "moduleCount": 123,
+      "sqlCount": 123,
+      "moduleSha256": "bf256aa7a146807d14b4303eaee701b70ae1497118adcb812080c0b39b5e1168",
+      "sqlSha256": "bf256aa7a146807d14b4303eaee701b70ae1497118adcb812080c0b39b5e1168",
+      "match": true
+    },
+    {
+      "objectType": "ShisouShutten",
+      "columns": 8,
+      "moduleCount": 114,
+      "sqlCount": 114,
+      "moduleSha256": "334bb7582047131e91b2e5bd4d31b2496da1ca91d295b9216cc9487aeaab4509",
+      "sqlSha256": "334bb7582047131e91b2e5bd4d31b2496da1ca91d295b9216cc9487aeaab4509",
+      "match": true
+    },
+    {
+      "objectType": "AwaiSeikabutsu",
+      "columns": 8,
+      "moduleCount": 51,
+      "sqlCount": 51,
+      "moduleSha256": "2ce89522bc9023335fba49ca84caa44c9d4cf3c2211caef7a496685224b75315",
+      "sqlSha256": "2ce89522bc9023335fba49ca84caa44c9d4cf3c2211caef7a496685224b75315",
+      "match": true
+    },
+    {
+      "objectType": "ShisoukaKankei",
+      "columns": 8,
+      "moduleCount": 100,
+      "sqlCount": 100,
+      "moduleSha256": "b57ea4a1a18976308050de50996a01587dc7265090c213de6a24e6299dc81a54",
+      "sqlSha256": "b57ea4a1a18976308050de50996a01587dc7265090c213de6a24e6299dc81a54",
+      "match": true
+    },
+    {
+      "objectType": "EikyoKankei",
+      "columns": 13,
+      "moduleCount": 145,
+      "sqlCount": 145,
+      "moduleSha256": "a0357625febecc7cbdf2caacef1647d13acfd49e8d42f90257872f3478091431",
+      "sqlSha256": "a0357625febecc7cbdf2caacef1647d13acfd49e8d42f90257872f3478091431",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "32e418cfd205dd1a170bd98b7fb366288333e16b044723a62acc0f4261f39caf",
+      "sqlSha256": "32e418cfd205dd1a170bd98b7fb366288333e16b044723a62acc0f4261f39caf",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 7,
+      "sqlCount": 7,
+      "moduleSha256": "caf1cc6c5e1565300ccac482e89647d8af84aff262a378e0b08cb3a1259f9493",
+      "sqlSha256": "caf1cc6c5e1565300ccac482e89647d8af84aff262a378e0b08cb3a1259f9493",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 63,
+      "sqlCount": 63,
+      "moduleSha256": "ebc769031a0eaa389774937a75508c4310c40da984fa0fe18e2a630b07aed296",
+      "sqlSha256": "ebc769031a0eaa389774937a75508c4310c40da984fa0fe18e2a630b07aed296",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 9,
+      "sqlCount": 9,
+      "moduleSha256": "e312fbed3e7be5a2fd43d01762996b6eb7c944dda327a378bcf48a0fae7b61f6",
+      "sqlSha256": "e312fbed3e7be5a2fd43d01762996b6eb7c944dda327a378bcf48a0fae7b61f6",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 7,
+      "expectedRows": 7,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "AwaiSeikabutsu",
+          "instances": 51
+        },
+        {
+          "apiName": "EikyoKankei",
+          "instances": 145
+        },
+        {
+          "apiName": "ShisouGainen",
+          "instances": 123
+        },
+        {
+          "apiName": "ShisouKeifu",
+          "instances": 14
+        },
+        {
+          "apiName": "ShisouShutten",
+          "instances": 114
+        },
+        {
+          "apiName": "Shisouka",
+          "instances": 109
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 9,
+      "expectedRows": 9,
+      "match": true,
+      "sample": [
+        {
+          "relationId": ":il/eikyo-gainen",
+          "fromClass": ":il/EikyoKankei",
+          "toClass": ":il/ShisouGainen",
+          "foreignKeyColumn": "gainenId"
+        },
+        {
+          "relationId": ":il/eikyo-seikabutsu",
+          "fromClass": ":il/EikyoKankei",
+          "toClass": ":il/AwaiSeikabutsu",
+          "foreignKeyColumn": "seikabutsuId"
+        },
+        {
+          "relationId": ":il/eikyo-shisouka",
+          "fromClass": ":il/EikyoKankei",
+          "toClass": ":il/Shisouka",
+          "foreignKeyColumn": "shisoukaId"
+        },
+        {
+          "relationId": ":il/gainen-shisouka",
+          "fromClass": ":il/ShisouGainen",
+          "toClass": ":il/Shisouka",
+          "foreignKeyColumn": "shisoukaId"
+        },
+        {
+          "relationId": ":il/keifu-parent",
+          "fromClass": ":il/ShisouKeifu",
+          "toClass": ":il/ShisouKeifu",
+          "foreignKeyColumn": "parentKeifuId"
+        },
+        {
+          "relationId": ":il/shisouka-keifu",
+          "fromClass": ":il/Shisouka",
+          "toClass": ":il/ShisouKeifu",
+          "foreignKeyColumn": "primaryKeifuId"
+        }
+      ]
+    },
+    {
+      "name": "join:keifu-parent",
+      "sql": "SELECT COUNT(*) AS n FROM ShisouKeifu f JOIN ShisouKeifu t ON t.keifuId = f.parentKeifuId",
+      "rowCount": 1,
+      "n": 5,
+      "expectedN": 5,
+      "match": true,
+      "sample": [
+        {
+          "n": 5
+        }
+      ]
+    },
+    {
+      "name": "join:shisouka-keifu",
+      "sql": "SELECT COUNT(*) AS n FROM Shisouka f JOIN ShisouKeifu t ON t.keifuId = f.primaryKeifuId",
+      "rowCount": 1,
+      "n": 109,
+      "expectedN": 109,
+      "match": true,
+      "sample": [
+        {
+          "n": 109
+        }
+      ]
+    },
+    {
+      "name": "join:gainen-shisouka",
+      "sql": "SELECT COUNT(*) AS n FROM ShisouGainen f JOIN Shisouka t ON t.shisoukaId = f.shisoukaId",
+      "rowCount": 1,
+      "n": 123,
+      "expectedN": 123,
+      "match": true,
+      "sample": [
+        {
+          "n": 123
+        }
+      ]
+    },
+    {
+      "name": "join:shutten-shisouka",
+      "sql": "SELECT COUNT(*) AS n FROM ShisouShutten f JOIN Shisouka t ON t.shisoukaId = f.shisoukaId",
+      "rowCount": 1,
+      "n": 114,
+      "expectedN": 114,
+      "match": true,
+      "sample": [
+        {
+          "n": 114
+        }
+      ]
+    },
+    {
+      "name": "join:skankei-from-shisouka",
+      "sql": "SELECT COUNT(*) AS n FROM ShisoukaKankei f JOIN Shisouka t ON t.shisoukaId = f.fromShisoukaId",
+      "rowCount": 1,
+      "n": 100,
+      "expectedN": 100,
+      "match": true,
+      "sample": [
+        {
+          "n": 100
+        }
+      ]
+    },
+    {
+      "name": "join:skankei-to-shisouka",
+      "sql": "SELECT COUNT(*) AS n FROM ShisoukaKankei f JOIN Shisouka t ON t.shisoukaId = f.toShisoukaId",
+      "rowCount": 1,
+      "n": 100,
+      "expectedN": 100,
+      "match": true,
+      "sample": [
+        {
+          "n": 100
+        }
+      ]
+    },
+    {
+      "name": "join:eikyo-shisouka",
+      "sql": "SELECT COUNT(*) AS n FROM EikyoKankei f JOIN Shisouka t ON t.shisoukaId = f.shisoukaId",
+      "rowCount": 1,
+      "n": 145,
+      "expectedN": 145,
+      "match": true,
+      "sample": [
+        {
+          "n": 145
+        }
+      ]
+    },
+    {
+      "name": "join:eikyo-gainen",
+      "sql": "SELECT COUNT(*) AS n FROM EikyoKankei f JOIN ShisouGainen t ON t.gainenId = f.gainenId",
+      "rowCount": 1,
+      "n": 145,
+      "expectedN": 145,
+      "match": true,
+      "sample": [
+        {
+          "n": 145
+        }
+      ]
+    },
+    {
+      "name": "join:eikyo-seikabutsu",
+      "sql": "SELECT COUNT(*) AS n FROM EikyoKankei f JOIN AwaiSeikabutsu t ON t.seikabutsuId = f.seikabutsuId",
+      "rowCount": 1,
+      "n": 145,
+      "expectedN": 145,
+      "match": true,
+      "sample": [
+        {
+          "n": 145
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true
+  }
+}

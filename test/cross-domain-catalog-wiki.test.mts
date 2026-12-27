@@ -244,7 +244,8 @@ test('AWAI-4671 wikipedia-hyakka registration: Track 2 entry, metadata-only fail
     assert.equal(bridge.evidenceStatus, 'schema-bridge');
     assert.ok(getDomainEntry(bridge.toDomain), bridge.apiName);
   }
-  assert.equal(domainCatalogSummary().domainCount, 15);
+  assert.equal(domainCatalogSummary().domainCount, DOMAIN_CATALOG.length);
+  assert.equal(DOMAIN_CATALOG.length, 16);
   assert.ok(domainCatalogSummary().queryableNowDomains.includes('wikipedia-hyakka'));
   assert.ok(domainCatalogSummary().queryableNowDomains.includes('app-store-sync'));
   assert.ok(!domainCatalogSummary().metadataOnlyDomains.includes('wikipedia-hyakka'));
@@ -256,7 +257,7 @@ test('AWAI-4671 wikipedia-hyakka registration: Track 2 entry, metadata-only fail
   const deps = { fetchImpl: s.fetchImpl, now: NOW };
   const env = { ...ENV, ONTOLOGY_DEFAULT_BASIS_CID: createDefaultOntologySnapshot().basisCid };
   const catalogBody = await (await handle(new Request('https://yataverse.com/ontology/v1/catalog'), env, deps)).json();
-  assert.equal(catalogBody.summary.domainCount, 15);
+  assert.equal(catalogBody.summary.domainCount, DOMAIN_CATALOG.length);
   assert.equal(catalogBody.privatePacksExcluded, true);
   const listed = catalogBody.domains.find((d: { domainId: string }) => d.domainId === 'wikipedia-hyakka');
   assert.ok(listed, 'catalog lists wikipedia-hyakka');
@@ -289,6 +290,62 @@ test('AWAI-3758 app-store-sync registration: live-snapshot domain, object types,
   if (!driftPage.ok) return;
   assert.equal(driftPage.card.status, 'observed');
   assert.equal(driftPage.card.queryability, 'live-snapshot');
+});
+
+test('AWAI-4704 intellectual-lineage registration: live-snapshot domain, 7 classes, 9 links, Worker routes', async () => {
+  const reg = JSON.parse(await readFile(new URL('../ontology/kotoba-domains/registry.json', import.meta.url), 'utf8'));
+  const entry = getDomainEntry('intellectual-lineage');
+  assert.ok(entry, 'intellectual-lineage must be registered');
+  assert.equal(entry.rid, 'ri.ontology.yataverse.domain.intellectual-lineage');
+  assert.equal(entry.basisCid, reg.modules['intellectual-lineage'].basisCid);
+  assert.equal(entry.entityCount, 656);
+  assert.equal(entry.queryability, 'live-snapshot');
+  assert.equal(entry.storagePlane, 'b2-public-sharded');
+  assert.equal(entry.commercialOk, true);
+  assert.deepEqual(
+    entry.objectTypes.map((t) => t.apiName),
+    ['ShisouKeifu', 'Shisouka', 'ShisouGainen', 'ShisouShutten', 'AwaiSeikabutsu', 'ShisoukaKankei', 'EikyoKankei'],
+  );
+  assert.deepEqual(
+    entry.linkTypes.map((l) => l.apiName),
+    ['keifu-parent', 'shisouka-keifu', 'gainen-shisouka', 'shutten-shisouka', 'skankei-from-shisouka', 'skankei-to-shisouka', 'eikyo-shisouka', 'eikyo-gainen', 'eikyo-seikabutsu'],
+  );
+  const shisoukaRoot = resolveWikiObject('intellectual-lineage', 'Shisouka', 'shisouka-root');
+  assert.equal(shisoukaRoot.ok, true);
+  if (!shisoukaRoot.ok) return;
+  assert.equal(shisoukaRoot.card.provenance.basisCid, entry.basisCid);
+  assert.equal(shisoukaRoot.card.orbitHref, '/ontology/viewer?cid=' + entry.basisCid);
+  assert.ok(shisoukaRoot.card.outboundLinks.some((l) => l.targetType === 'ShisouKeifu'));
+
+  const { handle } = await import('../worker/src/index.mts');
+  const { fakeStore, ENV, NOW } = await import('./worker-fixtures.mts');
+  const { createDefaultOntologySnapshot } = await import('../src/ontology-viz.mts');
+  const s = fakeStore();
+  const deps = { fetchImpl: s.fetchImpl, now: NOW };
+  const env = { ...ENV, ONTOLOGY_DEFAULT_BASIS_CID: createDefaultOntologySnapshot().basisCid };
+
+  const catalogBody = await (await handle(new Request('https://yataverse.com/ontology/v1/catalog'), env, deps)).json();
+  assert.equal(catalogBody.domains.some((d: { domainId: string }) => d.domainId === 'intellectual-lineage'), true);
+
+  const domainRes = await handle(new Request('https://yataverse.com/ontology/v1/domains/intellectual-lineage'), env, deps);
+  assert.equal(domainRes.status, 200);
+  const domainBody = await domainRes.json();
+  assert.equal(domainBody.ok, true);
+  assert.equal(domainBody.domain.basisCid, entry.basisCid);
+
+  const searchRes = await handle(new Request('https://yataverse.com/ontology/v1/wiki/search?q=intellectual-lineage'), env, deps);
+  assert.equal(searchRes.status, 200);
+  const searchBody = await searchRes.json();
+  assert.ok(Array.isArray(searchBody.hits) && searchBody.hits.length >= 1);
+
+  const wikiHtmlRes = await handle(new Request('https://yataverse.com/wiki?format=html'), env, deps);
+  assert.equal(wikiHtmlRes.status, 200);
+  assert.match(await wikiHtmlRes.text(), /intellectual-lineage/);
+
+  const objHtmlRes = await handle(new Request('https://yataverse.com/objects/intellectual-lineage/Shisouka/shisouka-root?format=html'), env, deps);
+  assert.equal(objHtmlRes.status, 200);
+  const objHtml = await objHtmlRes.text();
+  assert.ok(objHtml.includes(entry.basisCid!));
 });
 
 test('AWAI-4650 sources: no dangerouslySetInnerHTML, no literal unicode escapes in wiki surfaces', async () => {
