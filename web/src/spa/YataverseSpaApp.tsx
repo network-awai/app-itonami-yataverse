@@ -79,6 +79,7 @@ export function YataverseSpaApp(props: YataverseSpaAppProps) {
                   </button>
                 ))}
                 <a className="yv-spa-tab" href="/wiki">Wiki</a>
+                <a className="yv-spa-tab" href="/ontology/kinyu-hojin-map">World Map</a>
                 {SPA_ROUTES.filter((r) => r.id === 'workbench' || r.id === 'drive').map((route) => (
                   <button
                     key={route.id}

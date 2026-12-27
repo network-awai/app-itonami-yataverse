@@ -136,6 +136,7 @@ export function PositionMapViewerApp(props: PositionMapViewerProps) {
       <button type="button" className={tab === 'axes' ? 'atg-pill atg-pill-active' : 'atg-pill'} aria-expanded={tab === 'axes'} onClick={() => toggleTab('axes')}>Axis Sets</button>
       <button type="button" className={tab === 'eval' ? 'atg-pill atg-pill-active' : 'atg-pill'} aria-expanded={tab === 'eval'} onClick={() => toggleTab('eval')}>Evaluation Matrix</button>
       <button type="button" className={tab === 'decisions' ? 'atg-pill atg-pill-active' : 'atg-pill'} aria-expanded={tab === 'decisions'} onClick={() => toggleTab('decisions')}>DesignDecisions</button>
+      <a className="atg-pill" href="/ontology/kinyu-hojin-map" style={{ textDecoration: 'none' }}>World Map ↗</a>
     </div>
   );
 

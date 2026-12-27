@@ -935,6 +935,7 @@ export function renderOntologyHtml(snapshot, {
       <a href="${escapeXml(graphUrl)}">Graph JSON</a>
       <a href="${escapeXml(graphCborUrl)}">Graph DAG-CBOR</a>
       <a href="${escapeXml(apiBase)}/schema">Semantic Schema</a>
+      <a href="/ontology/kinyu-hojin-map">World Map</a>
     </nav>
     <form class="yv-inline-form" method="get" action="${escapeXml(viewerPath)}" data-operation="ontology.view">
       <label for="yv-cid-input" style="position:absolute;width:1px;height:1px;overflow:hidden;">Load Ontology CID</label>
@@ -1263,6 +1264,7 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
       <a href="/ontology/position-map">Position Map</a>
       <a href="/ontology/workbench">Workbench</a>
       <a href="/app">App</a>
+      <a href="/ontology/kinyu-hojin-map">World Map</a>
     </nav>
   </header>
   <main>
@@ -1315,6 +1317,7 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
           <a href="/wiki">Object Wiki</a>
           <a href="/ontology/viewer?preset=mathematics">Client SQL Presets</a>
           <a href="/app">Unified App</a>
+          <a href="/ontology/kinyu-hojin-map">World Map</a>
         </div>
       </div>
     </section>
@@ -1336,6 +1339,7 @@ export function renderYataverseHomeHtml(defaultSnapshot, { schema } = {}) {
           <a href="/llms.txt">llms.txt</a>
           <a href="/ontology/viewer">ATG Tensor Observatory</a>
           <a href="/ontology/workbench">OSDK React Workbench</a>
+          <a href="/ontology/kinyu-hojin-map">World Map</a>
         </nav>
         <p><span class="atg-badge">${escapeXml(ATG_LAYOUT_DECLARATION)}</span> · seeded snapshot <code>${escapeXml(defaultSnapshot.id)}</code></p>
       </div>
