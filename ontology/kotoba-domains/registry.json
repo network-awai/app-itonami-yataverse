@@ -372,6 +372,24 @@
       "readback": "ontology/kotoba-domains/oac-contract-execution.readback.json",
       "readbackSha256": "33b545bd2790afc6e44c89f764d979e4c8a0f7c96b0941439ec21731e92703d1"
     },
+    "shiteki-jinmyaku-e2ee": {
+      "repo": "network-awai/network-awai-apex",
+      "commit": "283e1193ea6de6e7c7731375cecfdf9b5b28d37b",
+      "path": "ontology/domains/shiteki-jinmyaku-e2ee.kotoba",
+      "sha256": "69831874124ddfcf3f723d201c3b421b7c2a83a63b80126dc88207863c836a84",
+      "basisCid": "bafyreig64rkizsiweo3pvkvdnkchb5sjkrtkt24igxtle7fkft5oq3mb4e",
+      "receiptCid": "bafyreiaijo6ett6eggk6sjh67mawwgcjmcn72kpz7kofgh6fyjveoswq7q",
+      "counts": {
+        "instances": 38,
+        "KotobaKurasu": 11,
+        "KotobaZokusei": 90,
+        "KotobaKankei": 5,
+        "tables": 11,
+        "emptyTables": 0
+      },
+      "readback": "ontology/kotoba-domains/shiteki-jinmyaku-e2ee.readback.json",
+      "readbackSha256": "cb0bb96f35aa33efa42e84385093ce57a0b7f2a877b5313c8ab0290cbea335e5"
+    },
     "spacex-starlink-mobile": {
       "repo": "network-awai/network-awai-apex",
       "commit": "9403c02be5a5e0f3aa8f8e597d615a60ebfbb281",

@@ -1,0 +1,299 @@
+{
+  "schema": "yataverse.kotoba-domains.readback/v1",
+  "at": "2026-12-27T14:04:01.738Z",
+  "live": true,
+  "url": "https://yataverse.com/ontology/sql",
+  "module": "network-awai.apex.domain.shiteki-jinmyaku-e2ee",
+  "basisCid": "bafyreig64rkizsiweo3pvkvdnkchb5sjkrtkt24igxtle7fkft5oq3mb4e",
+  "receiptCid": "bafyreiaijo6ett6eggk6sjh67mawwgcjmcn72kpz7kofgh6fyjveoswq7q",
+  "source": {
+    "repo": "network-awai/network-awai-apex",
+    "commit": "283e1193ea6de6e7c7731375cecfdf9b5b28d37b",
+    "path": "ontology/domains/shiteki-jinmyaku-e2ee.kotoba",
+    "sha256": "69831874124ddfcf3f723d201c3b421b7c2a83a63b80126dc88207863c836a84"
+  },
+  "classes": [
+    {
+      "objectType": "MarkingDef",
+      "columns": 8,
+      "moduleCount": 5,
+      "sqlCount": 5,
+      "moduleSha256": "4bf5ce52d9152f39a29540eb82096fac76baf9c221e2ead56a6fc1dcb2a3c260",
+      "sqlSha256": "4bf5ce52d9152f39a29540eb82096fac76baf9c221e2ead56a6fc1dcb2a3c260",
+      "match": true
+    },
+    {
+      "objectType": "OspRule",
+      "columns": 8,
+      "moduleCount": 4,
+      "sqlCount": 4,
+      "moduleSha256": "4d8db939f6b7d8f90104b4e7d0e2d080b6355dd0212efa60fd7e15072aacc60c",
+      "sqlSha256": "4d8db939f6b7d8f90104b4e7d0e2d080b6355dd0212efa60fd7e15072aacc60c",
+      "match": true
+    },
+    {
+      "objectType": "PspRule",
+      "columns": 8,
+      "moduleCount": 6,
+      "sqlCount": 6,
+      "moduleSha256": "08edcfdcb7e09f8155c149d99b31c9372d9c7d279425f309563c86634e193994",
+      "sqlSha256": "08edcfdcb7e09f8155c149d99b31c9372d9c7d279425f309563c86634e193994",
+      "match": true
+    },
+    {
+      "objectType": "DangoDelegationContract",
+      "columns": 11,
+      "moduleCount": 3,
+      "sqlCount": 3,
+      "moduleSha256": "7ccb2bf1849c2ebaf1a88237c4846dd4b1055e105e2917d3611c3bf48a7a52a2",
+      "sqlSha256": "7ccb2bf1849c2ebaf1a88237c4846dd4b1055e105e2917d3611c3bf48a7a52a2",
+      "match": true
+    },
+    {
+      "objectType": "KeyCustodyProfile",
+      "columns": 9,
+      "moduleCount": 3,
+      "sqlCount": 3,
+      "moduleSha256": "b1315c43701d9e625960b36d4da10503f894b95fb6fadae634eda75a38ec8d1f",
+      "sqlSha256": "b1315c43701d9e625960b36d4da10503f894b95fb6fadae634eda75a38ec8d1f",
+      "match": true
+    },
+    {
+      "objectType": "StorageProfile",
+      "columns": 9,
+      "moduleCount": 2,
+      "sqlCount": 2,
+      "moduleSha256": "dbf492ae405b4da525d0b79128912aef2de010a376106c0f36349abc343afc09",
+      "sqlSha256": "dbf492ae405b4da525d0b79128912aef2de010a376106c0f36349abc343afc09",
+      "match": true
+    },
+    {
+      "objectType": "PrivateContact",
+      "columns": 9,
+      "moduleCount": 3,
+      "sqlCount": 3,
+      "moduleSha256": "81b91bee68921c1fc1cb688fd4afb4bf11b8a27dc4aa8bf390ffa080bf7b8c28",
+      "sqlSha256": "81b91bee68921c1fc1cb688fd4afb4bf11b8a27dc4aa8bf390ffa080bf7b8c28",
+      "match": true
+    },
+    {
+      "objectType": "BusinessCardRecord",
+      "columns": 9,
+      "moduleCount": 2,
+      "sqlCount": 2,
+      "moduleSha256": "871e86155ee848ff983a2b83205514186e1b3900a90fd7942fe3d3e62c105b3f",
+      "sqlSha256": "871e86155ee848ff983a2b83205514186e1b3900a90fd7942fe3d3e62c105b3f",
+      "match": true
+    },
+    {
+      "objectType": "PrivateMeetingNote",
+      "columns": 7,
+      "moduleCount": 2,
+      "sqlCount": 2,
+      "moduleSha256": "0e4e3128bca4d65d6fd9123b7e4a343560ac0bd21c490b968c4a7edd1361c624",
+      "sqlSha256": "0e4e3128bca4d65d6fd9123b7e4a343560ac0bd21c490b968c4a7edd1361c624",
+      "match": true
+    },
+    {
+      "objectType": "PrivateAffiliationLink",
+      "columns": 7,
+      "moduleCount": 4,
+      "sqlCount": 4,
+      "moduleSha256": "180f7e8b0598889878b6a64c360c0f56cf88f05af2fed86ebdc66ee43b231be4",
+      "sqlSha256": "180f7e8b0598889878b6a64c360c0f56cf88f05af2fed86ebdc66ee43b231be4",
+      "match": true
+    },
+    {
+      "objectType": "Mikakunin",
+      "columns": 5,
+      "moduleCount": 4,
+      "sqlCount": 4,
+      "moduleSha256": "a2c758f89f8ed10dd72cb01b59d9bce840cc3d5a35ee22b909cf71ec38a17142",
+      "sqlSha256": "a2c758f89f8ed10dd72cb01b59d9bce840cc3d5a35ee22b909cf71ec38a17142",
+      "match": true
+    },
+    {
+      "objectType": "KotobaModule",
+      "columns": 13,
+      "moduleCount": 1,
+      "sqlCount": 1,
+      "moduleSha256": "e57fa0e36005da61ccdb1b89eb556efe6e83b5092cf11c45a0984d35e4563a92",
+      "sqlSha256": "e57fa0e36005da61ccdb1b89eb556efe6e83b5092cf11c45a0984d35e4563a92",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKurasu",
+      "columns": 6,
+      "moduleCount": 11,
+      "sqlCount": 11,
+      "moduleSha256": "f2dc1bacf2eff5cdde1f4382c3b0a727605fdb4c482aea6f5f388d029784e3b6",
+      "sqlSha256": "f2dc1bacf2eff5cdde1f4382c3b0a727605fdb4c482aea6f5f388d029784e3b6",
+      "match": true
+    },
+    {
+      "objectType": "KotobaZokusei",
+      "columns": 8,
+      "moduleCount": 90,
+      "sqlCount": 90,
+      "moduleSha256": "d9a7dfedd01215ebfd93d150773345330cee9aaca15fa663c33226d16a354c00",
+      "sqlSha256": "d9a7dfedd01215ebfd93d150773345330cee9aaca15fa663c33226d16a354c00",
+      "match": true
+    },
+    {
+      "objectType": "KotobaKankei",
+      "columns": 6,
+      "moduleCount": 5,
+      "sqlCount": 5,
+      "moduleSha256": "bf51f92199fab01fe7c0fa8e539d7ef1f6fc12b53339cb7063e1f7b51af9155e",
+      "sqlSha256": "bf51f92199fab01fe7c0fa8e539d7ef1f6fc12b53339cb7063e1f7b51af9155e",
+      "match": true
+    }
+  ],
+  "queries": [
+    {
+      "name": "classes-with-instance-counts",
+      "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
+      "rowCount": 11,
+      "expectedRows": 11,
+      "match": true,
+      "sample": [
+        {
+          "apiName": "BusinessCardRecord",
+          "instances": 2
+        },
+        {
+          "apiName": "DangoDelegationContract",
+          "instances": 3
+        },
+        {
+          "apiName": "KeyCustodyProfile",
+          "instances": 3
+        },
+        {
+          "apiName": "MarkingDef",
+          "instances": 5
+        },
+        {
+          "apiName": "Mikakunin",
+          "instances": 4
+        },
+        {
+          "apiName": "OspRule",
+          "instances": 4
+        }
+      ]
+    },
+    {
+      "name": "relations",
+      "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
+      "rowCount": 5,
+      "expectedRows": 5,
+      "match": true,
+      "sample": [
+        {
+          "relationId": ":sj/card-contact",
+          "fromClass": ":sj/BusinessCardRecord",
+          "toClass": ":sj/PrivateContact",
+          "foreignKeyColumn": "contactId"
+        },
+        {
+          "relationId": ":sj/contact-dek-marking",
+          "fromClass": ":sj/PrivateContact",
+          "toClass": ":sj/MarkingDef",
+          "foreignKeyColumn": "dekMarkingId"
+        },
+        {
+          "relationId": ":sj/link-contact",
+          "fromClass": ":sj/PrivateAffiliationLink",
+          "toClass": ":sj/PrivateContact",
+          "foreignKeyColumn": "contactId"
+        },
+        {
+          "relationId": ":sj/note-contact",
+          "fromClass": ":sj/PrivateMeetingNote",
+          "toClass": ":sj/PrivateContact",
+          "foreignKeyColumn": "contactId"
+        },
+        {
+          "relationId": ":sj/storage-custody",
+          "fromClass": ":sj/StorageProfile",
+          "toClass": ":sj/KeyCustodyProfile",
+          "foreignKeyColumn": "defaultCustodyId"
+        }
+      ]
+    },
+    {
+      "name": "join:contact-dek-marking",
+      "sql": "SELECT COUNT(*) AS n FROM PrivateContact f JOIN MarkingDef t ON t.markingId = f.dekMarkingId",
+      "rowCount": 1,
+      "n": 3,
+      "expectedN": 3,
+      "match": true,
+      "sample": [
+        {
+          "n": 3
+        }
+      ]
+    },
+    {
+      "name": "join:card-contact",
+      "sql": "SELECT COUNT(*) AS n FROM BusinessCardRecord f JOIN PrivateContact t ON t.contactId = f.contactId",
+      "rowCount": 1,
+      "n": 2,
+      "expectedN": 2,
+      "match": true,
+      "sample": [
+        {
+          "n": 2
+        }
+      ]
+    },
+    {
+      "name": "join:note-contact",
+      "sql": "SELECT COUNT(*) AS n FROM PrivateMeetingNote f JOIN PrivateContact t ON t.contactId = f.contactId",
+      "rowCount": 1,
+      "n": 2,
+      "expectedN": 2,
+      "match": true,
+      "sample": [
+        {
+          "n": 2
+        }
+      ]
+    },
+    {
+      "name": "join:link-contact",
+      "sql": "SELECT COUNT(*) AS n FROM PrivateAffiliationLink f JOIN PrivateContact t ON t.contactId = f.contactId",
+      "rowCount": 1,
+      "n": 4,
+      "expectedN": 4,
+      "match": true,
+      "sample": [
+        {
+          "n": 4
+        }
+      ]
+    },
+    {
+      "name": "join:storage-custody",
+      "sql": "SELECT COUNT(*) AS n FROM StorageProfile f JOIN KeyCustodyProfile t ON t.custodyId = f.defaultCustodyId",
+      "rowCount": 1,
+      "n": 2,
+      "expectedN": 2,
+      "match": true,
+      "sample": [
+        {
+          "n": 2
+        }
+      ]
+    }
+  ],
+  "allMatch": true,
+  "guards": {
+    "storageBackend": "backblaze-b2",
+    "r2Used": false,
+    "canonicalModuleEdited": false,
+    "observationsInvented": false,
+    "piiExcluded": true
+  }
+}
