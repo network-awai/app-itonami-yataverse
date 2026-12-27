@@ -221,21 +221,21 @@
     },
     "kokusai-cyber-sousa": {
       "repo": "network-awai/network-awai-apex",
-      "commit": "1529477a8d82a30113d2f4e158bc35ada44338f1",
+      "commit": "8c6846ac01d0dfb4a15aed64a1913b9662961eae",
       "path": "ontology/domains/kokusai-cyber-sousa.kotoba",
-      "sha256": "fae1215a1cb560b3622c3e36583fe5f6c98d5653ebc17cca5bd7546c5c6a5aca",
-      "basisCid": "bafyreidlyiyoxs6jjx26a2uwtps7cuxzsunilpigjwxkh6socyhz5iisge",
-      "receiptCid": "bafyreibxd56fqo7emk32adbcf5cffecmuwlieetlvwmfzqttmignv2waxu",
+      "sha256": "b38af0c04647c0d0b922d0a411ed157dfd51b466fef6227ae35367993d2f6927",
+      "basisCid": "bafyreial4iwte5s7m27spkjfgn2wdwvlaplgzvcob62if63choiq2k6674",
+      "receiptCid": "bafyreiehbgrlm7xi4a2r2yliifgetmergph62kve4diavtmi347la42gjq",
       "counts": {
-        "instances": 109,
+        "instances": 462,
         "KotobaKurasu": 7,
-        "KotobaZokusei": 65,
+        "KotobaZokusei": 66,
         "KotobaKankei": 3,
         "tables": 7,
         "emptyTables": 0
       },
       "readback": "ontology/kotoba-domains/kokusai-cyber-sousa.readback.json",
-      "readbackSha256": "a6f19b178711f41d1af0b28504148716c84b1139b83baa63c99bdf6e567d870d"
+      "readbackSha256": "2cf2319eadeb43252d7e239269453040e7fba4b5a00f3aa1bec87c9bc3d1033f"
     },
     "koshoku": {
       "repo": "network-awai/network-awai-apex",
