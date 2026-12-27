@@ -172,7 +172,9 @@ export function computeDisplayPositions(
       });
       continue;
     }
-    const radiusScale = Math.max(3.1, 6.2 / Math.sqrt(safeZoom));
+    const radiusScale = group.length > 6
+      ? Math.max(1.8, 3.6 / Math.sqrt(safeZoom))
+      : Math.max(3.1, 6.2 / Math.sqrt(safeZoom));
     group.forEach((pt, idx) => {
       if (idx === 0 && pt.sanctionedBlocked) {
         out.set(pt.id, {
@@ -205,11 +207,13 @@ export function computeDisplayPositions(
 export interface LabelCandidate {
   readonly id: string;
   readonly text: string;
+  readonly shortText?: string;
   readonly x: number;
   readonly y: number;
   readonly layer: MapPointLayerId;
   readonly sanctionedBlocked: boolean;
   readonly selected: boolean;
+  readonly priority?: number;
 }
 
 export interface PlacedLabel {
@@ -223,14 +227,48 @@ export interface PlacedLabel {
   readonly boxH: number;
 }
 
+const FLAGSHIP_EXCHANGE_PRIORITY_2 = new Set([
+  'mic:XNYS',
+  'mic:XLON',
+  'mic:XJPX',
+  'mic:XASX',
+  'mic:BVMF',
+  'mic:XNSE',
+  'mic:XSES',
+  'mic:XHKG',
+]);
+
+export function labelPriorityForPoint(pt: KinyuHojinMapPoint): number {
+  if (pt.sanctionedBlocked) return 1;
+  if (pt.layer === 'mic-exchanges') {
+    if (pt.subkind === 'mic-venue-cluster') return 7;
+    if (FLAGSHIP_EXCHANGE_PRIORITY_2.has(pt.id)) return 2;
+    if (pt.subkind === 'exchange-venue' || pt.subkind === 'exchange-audit-rejected') return 3;
+    return 6;
+  }
+  if (pt.layer === 'central-banks') {
+    if (pt.subkind === 'central-bank-wikidata') return 7;
+    return 3;
+  }
+  if (pt.layer === 'listed-nonprofits') {
+    if (pt.subkind === 'listed-issuer' || pt.subkind === 'nonprofit-entity') return 7;
+    return 4;
+  }
+  if (pt.layer === 'payment-rails') return 6;
+  return 8;
+}
+
 function labelPriority(item: LabelCandidate): number {
   if (item.selected) return 0;
   if (item.sanctionedBlocked) return 1;
+  if (typeof item.priority === 'number' && Number.isFinite(item.priority)) {
+    return item.priority;
+  }
   switch (item.layer) {
     case 'mic-exchanges': return 2;
     case 'central-banks': return 3;
     case 'listed-nonprofits': return 4;
-    case 'sovereign-macro': return 5;
+    case 'sovereign-macro': return 8;
     case 'payment-rails': return 6;
   }
 }
@@ -240,12 +278,15 @@ export function selectNonOverlappingLabels(
   zoom = 1,
 ): PlacedLabel[] {
   const safeZoom = Math.max(0.5, Number.isFinite(zoom) ? zoom : 1);
-  const maxLabels = safeZoom >= 3 ? 64 : safeZoom >= 1.8 ? 40 : 24;
-  const charW = 5.4 / safeZoom;
-  const boxH = 12 / safeZoom;
-  const padX = 5 / safeZoom;
-  const offsetX = 8.5 / safeZoom;
-  const offsetY = 3 / safeZoom;
+  const scale = 1 / Math.sqrt(Math.max(0.85, safeZoom));
+  const maxLabels = safeZoom >= 3.2 ? 68 : safeZoom >= 1.8 ? 38 : 16;
+  const charW = 6.3 * scale;
+  const boxH = 15.5 * scale;
+  const padX = 6.5 * scale;
+  const offsetX = 8.5 * scale;
+  const marginX = (safeZoom < 1.6 ? 10 : 5) * scale;
+  const marginY = (safeZoom < 1.6 ? 7 : 3.5) * scale;
+  const minAnchorDist = safeZoom < 1.6 ? 44 * scale : safeZoom < 2.4 ? 22 * scale : 0;
 
   const sorted = [...items].sort((a, b) => {
     const pDiff = labelPriority(a) - labelPriority(b);
@@ -253,34 +294,75 @@ export function selectNonOverlappingLabels(
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
 
-  const placed: PlacedLabel[] = [];
+  const placed: Array<PlacedLabel & { readonly ax: number; readonly ay: number }> = [];
   for (const item of sorted) {
+    const prio = labelPriority(item);
+    if (safeZoom < 1.6 && prio >= 6 && !item.selected && !item.sanctionedBlocked) continue;
     if (placed.length >= maxLabels && !item.selected && !item.sanctionedBlocked) continue;
-    const text = item.text.length > 20 ? item.text.slice(0, 19) + '…' : item.text;
-    const w = Math.max(20 / safeZoom, text.length * charW + padX * 2);
-    const boxX = item.x + offsetX;
-    const boxY = item.y - boxH + offsetY;
-    const hits = placed.some(
-      (p) =>
-        boxX < p.boxX + p.boxW
-        && boxX + w > p.boxX
-        && boxY < p.boxY + p.boxH
-        && boxY + boxH > p.boxY,
-    );
-    if (!hits || item.selected) {
+
+    if (!item.selected && !item.sanctionedBlocked && minAnchorDist > 0) {
+      const tooClose = placed.some((p) => Math.hypot(item.x - p.ax, item.y - p.ay) < minAnchorDist);
+      if (tooClose) continue;
+    }
+
+    const baseText = safeZoom < 1.6 ? (item.shortText ?? item.text) : item.text;
+    const cap = safeZoom < 1.6 ? 14 : 22;
+    const text = baseText.length > cap ? baseText.slice(0, cap - 1) + '…' : baseText;
+    const w = Math.max(24 * scale, text.length * charW + padX * 2);
+
+    const anchors: Array<{ boxX: number; boxY: number }> = [
+      { boxX: item.x + offsetX, boxY: item.y - boxH / 2 },
+      { boxX: item.x - offsetX - w, boxY: item.y - boxH / 2 },
+      { boxX: item.x + offsetX * 0.6, boxY: item.y - boxH - 4 * scale },
+      { boxX: item.x + offsetX * 0.6, boxY: item.y + 4 * scale },
+    ];
+
+    let chosen: { boxX: number; boxY: number } | null = null;
+    for (const cand of anchors) {
+      if (
+        cand.boxX < 8
+        || cand.boxX + w > MAP_WIDTH - 8
+        || cand.boxY < 10
+        || cand.boxY + boxH > MAP_HEIGHT - 8
+      ) {
+        continue;
+      }
+      const hits = placed.some(
+        (p) =>
+          cand.boxX - marginX < p.boxX + p.boxW
+          && cand.boxX + w + marginX > p.boxX
+          && cand.boxY - marginY < p.boxY + p.boxH
+          && cand.boxY + boxH + marginY > p.boxY,
+      );
+      if (!hits) {
+        chosen = cand;
+        break;
+      }
+    }
+
+    if (!chosen && item.selected) {
+      chosen = {
+        boxX: Math.max(8, Math.min(MAP_WIDTH - 8 - w, item.x + offsetX)),
+        boxY: Math.max(10, Math.min(MAP_HEIGHT - 8 - boxH, item.y - boxH / 2)),
+      };
+    }
+
+    if (chosen) {
       placed.push({
         id: item.id,
         text,
-        x: boxX,
-        y: item.y + offsetY - 1.5 / safeZoom,
-        boxX,
-        boxY,
+        x: chosen.boxX + padX * 0.5,
+        y: chosen.boxY + boxH - 4.0 * scale,
+        boxX: chosen.boxX,
+        boxY: chosen.boxY,
         boxW: w,
         boxH,
+        ax: item.x,
+        ay: item.y,
       });
     }
   }
-  return placed;
+  return placed.map(({ ax: _ax, ay: _ay, ...rest }) => rest);
 }
 
 export interface MapFilterState {
@@ -828,6 +910,13 @@ export function renderKinyuHojinMapSvg(dataset: KinyuHojinMapDataset): string {
   for (const pt of dataset.points) {
     if (pt.layer !== 'sovereign-macro') continue;
     const pos = positions.get(pt.id) ?? projectNaturalEarth(pt.lon, pt.lat);
+    if (pt.subkind === 'country-macro') {
+      const r = Math.max(2.6, Math.min(6.4, 2.2 + Math.log10((pt.collectedRows ?? 1) + 1) * 2.1));
+      parts.push(
+        `<circle cx="${pos.x.toFixed(1)}" cy="${pos.y.toFixed(1)}" r="${r.toFixed(1)}" fill="rgba(180,83,9,0.12)" stroke="#b45309" stroke-opacity="0.55" stroke-width="0.65"><title>${escapeXml(pt.name)}</title></circle>`,
+      );
+      continue;
+    }
     const r = macroBubbleRadius(pt);
     parts.push(
       `<circle cx="${pos.x.toFixed(1)}" cy="${pos.y.toFixed(1)}" r="${r.toFixed(1)}" fill="rgba(180,83,9,0.14)" stroke="#b45309" stroke-width="1.1"><title>${escapeXml(pt.name)}</title></circle>`,
@@ -865,18 +954,22 @@ export function renderKinyuHojinMapSvg(dataset: KinyuHojinMapDataset): string {
         `<g stroke="#161614" stroke-width="1.5"><line x1="${(pos.x - 4).toFixed(1)}" y1="${(pos.y - 4).toFixed(1)}" x2="${(pos.x + 4).toFixed(1)}" y2="${(pos.y + 4).toFixed(1)}"/><line x1="${(pos.x + 4).toFixed(1)}" y1="${(pos.y - 4).toFixed(1)}" x2="${(pos.x - 4).toFixed(1)}" y2="${(pos.y + 4).toFixed(1)}"/></g>`,
       );
     } else if (pt.layer === 'mic-exchanges') {
-      const s = 4.6;
+      const isCluster = pt.subkind === 'mic-venue-cluster';
+      const s = isCluster ? 2.8 : 4.8;
       const fill = pt.disposition === 'rejected' ? '#b93815' : '#6d28d9';
       parts.push(
-        `<polygon points="${pos.x.toFixed(1)},${(pos.y - s).toFixed(1)} ${(pos.x + s).toFixed(1)},${pos.y.toFixed(1)} ${pos.x.toFixed(1)},${(pos.y + s).toFixed(1)} ${(pos.x - s).toFixed(1)},${pos.y.toFixed(1)}" fill="${fill}" stroke="#f7f5f0" stroke-width="0.9"><title>${escapeXml(pt.name)}</title></polygon>`,
+        `<polygon points="${pos.x.toFixed(1)},${(pos.y - s).toFixed(1)} ${(pos.x + s).toFixed(1)},${pos.y.toFixed(1)} ${pos.x.toFixed(1)},${(pos.y + s).toFixed(1)} ${(pos.x - s).toFixed(1)},${pos.y.toFixed(1)}" fill="${fill}" fill-opacity="${isCluster ? '0.72' : '1'}" stroke="#f7f5f0" stroke-width="${isCluster ? '0.55' : '0.9'}"><title>${escapeXml(pt.name)}</title></polygon>`,
       );
     } else if (pt.layer === 'central-banks') {
+      const isWd = pt.subkind === 'central-bank-wikidata';
+      const half = isWd ? 2.3 : 3.6;
       parts.push(
-        `<rect x="${(pos.x - 3.6).toFixed(1)}" y="${(pos.y - 3.6).toFixed(1)}" width="7.2" height="7.2" fill="#15803d" stroke="#f7f5f0" stroke-width="0.9"><title>${escapeXml(pt.name)}</title></rect>`,
+        `<rect x="${(pos.x - half).toFixed(1)}" y="${(pos.y - half).toFixed(1)}" width="${(half * 2).toFixed(1)}" height="${(half * 2).toFixed(1)}" fill="#15803d" fill-opacity="${isWd ? '0.76' : '1'}" stroke="#f7f5f0" stroke-width="${isWd ? '0.5' : '0.9'}"><title>${escapeXml(pt.name)}</title></rect>`,
       );
     } else if (pt.layer === 'listed-nonprofits') {
+      const isSampled = pt.subkind === 'listed-issuer' || pt.subkind === 'nonprofit-entity';
       parts.push(
-        `<circle cx="${pos.x.toFixed(1)}" cy="${pos.y.toFixed(1)}" r="4.2" fill="#1d4ed8" stroke="#f7f5f0" stroke-width="0.9"><title>${escapeXml(pt.name)}</title></circle>`,
+        `<circle cx="${pos.x.toFixed(1)}" cy="${pos.y.toFixed(1)}" r="${isSampled ? '2.5' : '4.2'}" fill="#1d4ed8" fill-opacity="${isSampled ? '0.8' : '1'}" stroke="#f7f5f0" stroke-width="${isSampled ? '0.5' : '0.9'}"><title>${escapeXml(pt.name)}</title></circle>`,
       );
     } else {
       const fill = pt.epistemicStatus === 'unverified' ? '#8c8578' : '#0f766e';
@@ -887,11 +980,13 @@ export function renderKinyuHojinMapSvg(dataset: KinyuHojinMapDataset): string {
     labelCandidates.push({
       id: pt.id,
       text: pt.name,
+      shortText: pt.shortLabel,
       x: pos.x,
       y: pos.y,
       layer: pt.layer,
       sanctionedBlocked: pt.sanctionedBlocked,
       selected: false,
+      priority: labelPriorityForPoint(pt),
     });
   }
 
@@ -904,7 +999,7 @@ export function renderKinyuHojinMapSvg(dataset: KinyuHojinMapDataset): string {
   const footerY = MAP_HEIGHT + 25;
   parts.push(`<rect x="0" y="${MAP_HEIGHT}" width="${MAP_WIDTH}" height="44" fill="#efece4" stroke="#d9d4c7" stroke-width="0.8"/>`);
   parts.push(
-    `<text x="18" y="${footerY}" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#161614">AWAI-4715 · ${escapeXml(dataset.kpis.mappedPointsTotal)} mapped · ${escapeXml(dataset.kpis.unmappedRecordsTotal)} unmapped groups · ${escapeXml(dataset.kpis.arcsTotal)} corridors · ${escapeXml(EPISTEMIC_META['sanctioned-blocked'].labelEn)}: Mir · Natural Earth 110m (CC0) · Data != Authority</text>`,
+    `<text x="18" y="${footerY}" font-family="ui-monospace, Menlo, monospace" font-size="10.5" fill="#161614">AWAI-4715 · ${escapeXml(dataset.kpis.mappedPointsTotal)} mapped · ${escapeXml(dataset.kpis.unmappedRecordsTotal)} unmapped groups · ${escapeXml(dataset.kpis.arcsTotal)} corridors · ${escapeXml(EPISTEMIC_META['sanctioned-blocked'].labelEn)}: Mir · AWAI-3464 Natural Earth 50m (CC0, Yataverse /ipfs/) · Data != Authority</text>`,
   );
   parts.push('</svg>');
   return parts.join('');

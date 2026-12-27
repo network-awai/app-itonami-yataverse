@@ -22,6 +22,7 @@ import {
   computeDisplayPositions,
   createDefaultFilterState,
   filterMapDataset,
+  labelPriorityForPoint,
   projectNaturalEarth,
   renderKinyuHojinMapSvg,
   runClientMapSql,
@@ -78,6 +79,47 @@ test('dataset schema, SHA-256 digest, storage guards, and zero forbidden tokens'
   assert.ok(WORLD_GEOMETRY.landPaths.length >= 150, 'Self-hosted AWAI-3464 Natural Earth 50m country rings expected');
   assert.equal(WORLD_GEOMETRY.baseMapBlockCid, 'bafkreieif7bmrdeglutkvsqaycc7cjlss2ueyx2fjd6f3srzd47el336tq');
   assert.equal(WORLD_GEOMETRY.license, 'Public-Domain-CC0');
+
+  // Track 1 (AWAI-4714 PR #546) & Track 2 (AWAI-4716 PR #547) merged overlay provenance
+  assert.deepEqual(d.trackOverlays, { awai4714: 'merged', awai4716: 'merged' });
+  const t1 = d.provenance.track1Wave2;
+  assert.ok(t1, 'track1Wave2 provenance required');
+  assert.equal(t1.commit, '42ecc67a0c83aee7ad147223c5f6cb1e4a2e4d59');
+  assert.equal(t1.ontologyCid, 'bafyreidv2xukvatf3as7yeyb4fekptsx5ztg5atvztzfmpwvg23d4y4oau');
+  assert.equal(t1.v1RootCid, 'bafyreiaap2cdmmpxfwdj76bzxql7pyy6tolz4hufxut5btcclyejrg5jre');
+  assert.equal(t1.countriesTotal, 221);
+  assert.equal(t1.countriesMapped, 218);
+  assert.equal(t1.countriesUnmapped, 3);
+  assert.equal(t1.paymentOrgsTotal, 120);
+  assert.equal(t1.paymentOrgsMapped, 120);
+  assert.equal(t1.paymentOrgsObservedPrimary, 85);
+  assert.equal(t1.paymentOrgsHypothesis, 17);
+  assert.equal(t1.paymentOrgsUnverified, 18);
+  assert.equal(t1.paymentOrgsSanctionedBlocked, 1);
+  assert.equal(t1.corridorsTotal, 17);
+  assert.equal(t1.corridorsMapped, 17);
+  assert.equal(t1.centralBanksTotal, 253);
+  assert.equal(t1.centralBanksMapped, 210);
+  assert.equal(t1.centralBanksUnmapped, 43);
+  assert.equal(t1.venuesTotalActive, 2322);
+  assert.equal(t1.venuesMapped, 2310);
+  assert.equal(t1.venuesUnmapped, 12);
+  assert.equal(t1.murakumoInsightsCount, 40);
+
+  const t2 = d.provenance.track2Wave3;
+  assert.ok(t2, 'track2Wave3 provenance required');
+  assert.equal(t2.commit, 'bc60cc472f347688f312d4fbf95e470aec26c449');
+  assert.equal(t2.ontologyCid, 'bafyreiag3ud2yct7hzdtihmlg22s6flp5xecitjqwxv3fe235bhhhfwx7y');
+  assert.equal(t2.snapshotV1RootCid, 'bafyreia3tgaqhs3kodemipk776oipwemmvpxllk7mjkuwy46ctro6j42da');
+  assert.equal(t2.issuersTotal, 1500);
+  assert.equal(t2.nonprofitsTotal, 500);
+  assert.equal(t2.exchangesTotal, 18);
+  assert.equal(t2.exchangesAdmitted, 5);
+  assert.equal(t2.exchangesRejected, 13);
+  assert.equal(t2.totalPointsMapped, 2018);
+  assert.equal(t2.unmappedCount, 0);
+  assert.equal(t2.geonamesWave3FullMatchRate, 0.9915);
+  assert.equal(t2.murakumoInsightsCount, 48);
 });
 
 test('zero fabricated or out-of-range coordinates; Mir sanctioned-blocked invariants hold', () => {
@@ -123,15 +165,26 @@ test('zero fabricated or out-of-range coordinates; Mir sanctioned-blocked invari
   assert.ok(d.unmapped.length >= 6);
   assert.equal(d.kpis.unmappedRecordsTotal, d.unmapped.length);
   assert.ok(d.kpis.unmappedEntityCountSum > 3_000_000);
+  assert.ok(d.kpis.mappedPointsByLayer['central-banks'] >= 210);
+  assert.equal(d.kpis.mappedPointsByLayer['sovereign-macro'], 224);
 });
 
 test('Murakumo qwen4-35b-a3b hypotheses carry valid promptSha256 and match receipt', () => {
   const d = KINYU_HOJIN_MAP_DATA;
-  assert.ok(d.hypotheses.length >= 8);
+  assert.ok(d.hypotheses.length >= 96);
   for (const h of d.hypotheses) {
     assert.equal(h.epistemicStatus, 'hypothesis');
     assert.equal(h.model, 'qwen4-35b-a3b');
     assert.match(h.promptSha256, /^[0-9a-f]{64}$/);
+  }
+  // Track 1 manual sample-12 audit caveats attached WITHOUT altering raw model text
+  for (const iso of ['MEX', 'IDN', 'CHN']) {
+    const h = d.hypotheses.find((x) => x.id === `t1-w2:sovereign-macro::country:${iso}`);
+    assert.ok(h, `missing Track 1 sovereign-macro hypothesis for ${iso}`);
+    assert.match(h.hypothesis, /GDP/i, `${iso} raw model text must be preserved verbatim`);
+    assert.ok(h.manualReviewNote, `${iso} hypothesis must carry manualReviewNote`);
+    assert.match(h.manualReviewNote, /DT\.DOD\.DECT\.GN\.ZS/);
+    assert.match(h.manualReviewNote, /GNI/);
   }
   const receiptPath = path.resolve(d.provenance.murakumoReceiptPath);
   assert.ok(fs.existsSync(receiptPath), 'Murakumo receipt must exist');
@@ -183,15 +236,17 @@ test('projection bounds, co-located dispersion, label collision culling, and arc
       return {
         id: pt.id,
         text: pt.name,
+        shortText: pt.shortLabel,
         x: p.x,
         y: p.y,
         layer: pt.layer,
         sanctionedBlocked: pt.sanctionedBlocked,
         selected: false,
+        priority: labelPriorityForPoint(pt),
       };
     });
   const placed = selectNonOverlappingLabels(candidates, 1);
-  assert.ok(placed.length >= 10);
+  assert.ok(placed.length >= 8 && placed.length <= 16, `expected 8..16 crisp default labels, got ${placed.length}`);
   for (let i = 0; i < placed.length; i += 1) {
     for (let j = i + 1; j < placed.length; j += 1) {
       const a = placed[i]!;
@@ -200,6 +255,23 @@ test('projection bounds, co-located dispersion, label collision culling, and arc
       assert.equal(overlap, false, `labels overlapped: ${a.id} vs ${b.id}`);
     }
   }
+  // Dense hubs (NY, London, Tokyo/Seoul) must each display at most 1 label at default 1x zoom
+  const hubs: Array<{ name: string; minX: number; maxX: number; minY: number; maxY: number }> = [
+    { name: 'NY', minX: 290, maxX: 360, minY: 155, maxY: 200 },
+    { name: 'London', minX: 535, maxX: 595, minY: 120, maxY: 165 },
+    { name: 'Tokyo/Seoul', minX: 910, maxX: 995, minY: 165, maxY: 215 },
+  ];
+  for (const hub of hubs) {
+    const inside = placed.filter((lbl) => {
+      const cx = lbl.boxX + lbl.boxW / 2;
+      const cy = lbl.boxY + lbl.boxH / 2;
+      return cx >= hub.minX && cx <= hub.maxX && cy >= hub.minY && cy <= hub.maxY;
+    });
+    assert.ok(inside.length <= 1, `${hub.name} hub crowded at 1x zoom: ${inside.map((x) => `${x.id}:${x.text}`).join(', ')}`);
+  }
+  // Zoomed view reveals strictly more labels than default 1x world zoom
+  const placedZoom3 = selectNonOverlappingLabels(candidates, 3);
+  assert.ok(placedZoom3.length > placed.length, `expected zoom=3 (${placedZoom3.length}) > zoom=1 (${placed.length})`);
 });
 
 test('filters, client SQL engine (0 server SQL calls + write refusal), and overlay validator', () => {
@@ -220,7 +292,7 @@ test('filters, client SQL engine (0 server SQL calls + write refusal), and overl
     activeLayers: new Set(['mic-exchanges']),
     dispositionFilter: 'rejected',
   });
-  assert.equal(rejectedExchanges.points.length, 6);
+  assert.equal(rejectedExchanges.points.length, 13);
 
   const sqlMir = runClientMapSql(d, "SELECT id, name, epistemic_status FROM map_points WHERE epistemic_status = 'sanctioned-blocked'");
   assert.equal(sqlMir.ok, true);
@@ -356,34 +428,32 @@ test('Worker HTTP routes, L0 edge cache, READ_DENY_CIDS fail-closed, / L-2 CSP, 
   assert.equal(hitRes.status, 200);
   assert.equal(hitRes.headers.get(KINYU_HOJIN_MAP_CACHE_HEADER), 'hit');
 
-  // READ_DENY_CIDS fail-closed BEFORE edge cache lookup
-  const deniedCid = KINYU_HOJIN_MAP_DATA.provenance.kinyuKessaiOntologyCid!;
+  // READ_DENY_CIDS fail-closed BEFORE edge cache lookup (including Track 1 & Track 2 B2 CIDs)
+  const deniedCids = [
+    KINYU_HOJIN_MAP_DATA.provenance.kinyuKessaiOntologyCid!,
+    KINYU_HOJIN_MAP_DATA.provenance.baseMapBlockCid,
+    KINYU_HOJIN_MAP_DATA.provenance.track1Wave2!.ontologyCid,
+    KINYU_HOJIN_MAP_DATA.provenance.track1Wave2!.v1RootCid,
+    KINYU_HOJIN_MAP_DATA.provenance.track2Wave3!.ontologyCid,
+    KINYU_HOJIN_MAP_DATA.provenance.track2Wave3!.snapshotV1RootCid,
+  ];
   let cacheTouched = false;
   const spyCache = {
     async match() { cacheTouched = true; return undefined; },
     async put() { cacheTouched = true; },
   };
-  const deniedRes = await handleKinyuHojinMap(
-    new Request(`https://yataverse.com${KINYU_HOJIN_MAP_DATA_PATH}`),
-    new URL(`https://yataverse.com${KINYU_HOJIN_MAP_DATA_PATH}`),
-    {
-      edgeCache: spyCache,
-      readDenied: (cid) => (cid === deniedCid ? [451, 'unavailable-for-legal-reasons'] : null),
-    },
-  );
-  assert.equal(deniedRes?.status, 451);
-  assert.equal(cacheTouched, false, 'READ_DENY_CIDS must fail closed before edge cache lookup');
-
-  const deniedBaseMapRes = await handleKinyuHojinMap(
-    new Request(`https://yataverse.com${KINYU_HOJIN_MAP_DATA_PATH}`),
-    new URL(`https://yataverse.com${KINYU_HOJIN_MAP_DATA_PATH}`),
-    {
-      edgeCache: spyCache,
-      readDenied: (cid) => (cid === KINYU_HOJIN_MAP_DATA.provenance.baseMapBlockCid ? [451, 'unavailable-for-legal-reasons'] : null),
-    },
-  );
-  assert.equal(deniedBaseMapRes?.status, 451);
-  assert.equal(cacheTouched, false, 'READ_DENY_CIDS must fail closed on baseMapBlockCid before edge cache lookup');
+  for (const deniedCid of deniedCids) {
+    const deniedRes = await handleKinyuHojinMap(
+      new Request(`https://yataverse.com${KINYU_HOJIN_MAP_DATA_PATH}`),
+      new URL(`https://yataverse.com${KINYU_HOJIN_MAP_DATA_PATH}`),
+      {
+        edgeCache: spyCache,
+        readDenied: (cid) => (cid === deniedCid ? [451, 'unavailable-for-legal-reasons'] : null),
+      },
+    );
+    assert.equal(deniedRes?.status, 451, `READ_DENY_CIDS failed to block ${deniedCid}`);
+    assert.equal(cacheTouched, false, `READ_DENY_CIDS must fail closed on ${deniedCid} before edge cache lookup`);
+  }
 
   // Home page preserves L-2 CSP (script-src 'none') and exposes /ontology/kinyu-hojin-map link
   const homeRes = await workerHandle(new Request('https://yataverse.com/'), env, deps);

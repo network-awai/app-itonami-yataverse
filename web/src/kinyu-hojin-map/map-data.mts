@@ -42,6 +42,7 @@ export type MapRegion = (typeof MAP_REGIONS)[number];
 export interface KinyuHojinMapPoint {
   readonly id: string;
   readonly name: string;
+  readonly shortLabel?: string;
   readonly nameJa?: string;
   readonly layer: MapPointLayerId;
   readonly subkind: string;
@@ -120,6 +121,58 @@ export interface MurakumoHypothesisRecord {
   readonly inputSha256?: string;
   readonly createdAtUtc: string;
   readonly sourceRef: string;
+  readonly riskLevel?: string;
+  readonly manualReviewNote?: string;
+}
+
+export interface Track1Wave2Provenance {
+  readonly commit: string;
+  readonly ontologyCid: string;
+  readonly v1RootCid: string;
+  readonly mapPointsSha256: string;
+  readonly sample12ReviewSha256: string;
+  readonly countriesTotal: number;
+  readonly countriesMapped: number;
+  readonly countriesUnmapped: number;
+  readonly paymentOrgsTotal: number;
+  readonly paymentOrgsMapped: number;
+  readonly paymentOrgsObservedPrimary: number;
+  readonly paymentOrgsHypothesis: number;
+  readonly paymentOrgsUnverified: number;
+  readonly paymentOrgsSanctionedBlocked: number;
+  readonly corridorsTotal: number;
+  readonly corridorsMapped: number;
+  readonly centralBanksTotal: number;
+  readonly centralBanksMapped: number;
+  readonly centralBanksUnmapped: number;
+  readonly venuesTotalActive: number;
+  readonly venuesMapped: number;
+  readonly venuesUnmapped: number;
+  readonly venuesTotalMicRows: number;
+  readonly venuesClusteredCountries: number;
+  readonly murakumoInsightsCount: number;
+  readonly murakumoManualAuditNote: string;
+}
+
+export interface Track2Wave3Provenance {
+  readonly commit: string;
+  readonly ontologyCid: string;
+  readonly snapshotV1RootCid: string;
+  readonly mapPointsSha256: string;
+  readonly review12Sha256: string;
+  readonly issuersTotal: number;
+  readonly issuersViewportSampled: number;
+  readonly nonprofitsTotal: number;
+  readonly nonprofitsViewportSampled: number;
+  readonly exchangesTotal: number;
+  readonly exchangesAdmitted: number;
+  readonly exchangesRejected: number;
+  readonly totalPointsMapped: number;
+  readonly unmappedCount: number;
+  readonly geonamesWave2FullMatchRate: number;
+  readonly geonamesWave3FullMatchRate: number;
+  readonly murakumoInsightsCount: number;
+  readonly auAcncWave3StatusSummary: string;
 }
 
 export interface ProvenanceSourceEntry {
@@ -185,6 +238,8 @@ export interface KinyuHojinMapProvenance {
   readonly wave13gaMeasuredAt: string | null;
   readonly murakumoReceiptPath: string;
   readonly murakumoPromptSha256: string | null;
+  readonly track1Wave2?: Track1Wave2Provenance;
+  readonly track2Wave3?: Track2Wave3Provenance;
   readonly sources: readonly ProvenanceSourceEntry[];
 }
 
