@@ -807,6 +807,35 @@ body {
   overflow-wrap: anywhere;
 }
 
+.kh-hyp-review-note {
+  margin: 0.42rem 0 0.2rem;
+  padding: 0.42rem 0.6rem;
+  border: 1px solid var(--kh-shu);
+  border-left: 3px solid var(--kh-shu);
+  background: var(--kh-shu-tint);
+  border-radius: 2px;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--kh-ink);
+}
+
+.kh-hyp-review-label {
+  display: block;
+  font-family: var(--kh-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--kh-shu);
+  font-weight: 700;
+  margin-bottom: 0.14rem;
+}
+
+.kh-hyp-scroll {
+  max-height: 620px;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
 .kh-chain-list {
   margin: 0.45rem 0;
   padding-left: 1.25rem;

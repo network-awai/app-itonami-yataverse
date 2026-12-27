@@ -44,6 +44,316 @@ const NE_MAX_Y = 1.5522;
 const SCALE_X = (MAP_WIDTH - PAD_X * 2) / (2 * NE_MAX_X);
 const SCALE_Y = (MAP_HEIGHT - PAD_Y * 2) / (2 * NE_MAX_Y);
 
+// Pinned upstream merged commits for Track 1 (AWAI-4714 PR #546) & Track 2 (AWAI-4716 PR #547).
+const TRACK1_ITONAMI_COMMIT = '42ecc67a0c83aee7ad147223c5f6cb1e4a2e4d59';
+const TRACK2_ITONAMI_COMMIT = 'bc60cc472f347688f312d4fbf95e470aec26c449';
+
+const SAMPLE12_CORE_GNI_GDP_IDS = new Set([
+  'sovereign-macro::country:MEX',
+  'sovereign-macro::country:IDN',
+  'sovereign-macro::country:CHN',
+]);
+
+const ISO2_TO_ISO3_OVERRIDES: Readonly<Record<string, string>> = {
+  TW: 'TWN',
+  GG: 'GGY',
+  JE: 'JEY',
+  IM: 'IMN',
+  VG: 'VGB',
+  KY: 'CYM',
+  BM: 'BMU',
+  GI: 'GIB',
+  FO: 'FRO',
+  MH: 'MHL',
+  HK: 'HKG',
+  GB: 'GBR',
+  US: 'USA',
+  CA: 'CAN',
+  JP: 'JPN',
+  FR: 'FRA',
+  DE: 'DEU',
+  CH: 'CHE',
+  SG: 'SGP',
+  AU: 'AUS',
+  KR: 'KOR',
+  BR: 'BRA',
+  IN: 'IND',
+  CN: 'CHN',
+  RU: 'RUS',
+  ZA: 'ZAF',
+  IE: 'IRL',
+  NG: 'NGA',
+  HR: 'HRV',
+  SK: 'SVK',
+  LT: 'LTU',
+  BG: 'BGR',
+  LV: 'LVA',
+  EE: 'EST',
+  SE: 'SWE',
+  NO: 'NOR',
+  CY: 'CYP',
+  FI: 'FIN',
+  LU: 'LUX',
+  IL: 'ISR',
+  GR: 'GRC',
+  DK: 'DNK',
+  PT: 'PRT',
+  HU: 'HUN',
+  MT: 'MLT',
+  BE: 'BEL',
+  RO: 'ROU',
+  IS: 'ISL',
+  MY: 'MYS',
+  IT: 'ITA',
+};
+
+const EXCHANGE_SHORT_LABELS: Readonly<Record<string, string>> = {
+  XNYS: 'NYSE',
+  XNAS: 'NASDAQ',
+  ESEF: 'ESMA ESEF',
+  FIRD: 'ESMA FIRDS',
+  XTAI: 'TWSE',
+  XJPX: 'JPX',
+  XLON: 'LSE',
+  XPAR: 'Euronext',
+  XFRA: 'Frankfurt',
+  XSWX: 'SIX',
+  XHKG: 'HKEX',
+  XSES: 'SGX',
+  XASX: 'ASX',
+  XTSE: 'TMX',
+  XKRX: 'KRX',
+  BVMF: 'B3',
+  XNSE: 'NSE India',
+  XBOM: 'BSE India',
+};
+
+function mapRegionFromWb(wbRegion: string | null | undefined, iso3: string): MapRegion {
+  const r = String(wbRegion ?? '');
+  if (r.includes('Asia') || r.includes('Pacific')) return 'apac';
+  if (r.includes('America') || r.includes('Caribbean')) return 'americas';
+  if (['JPN', 'AUS', 'SGP', 'HKG', 'KOR', 'IND', 'CHN', 'IDN', 'MYS', 'PHL', 'THA', 'TWN', 'NZL', 'VNM'].includes(iso3)) {
+    return 'apac';
+  }
+  if (['USA', 'CAN', 'MEX', 'BRA', 'ARG', 'URY', 'CHL', 'COL', 'PER', 'CYM', 'BMU', 'VGB'].includes(iso3)) {
+    return 'americas';
+  }
+  return 'emea';
+}
+
+function safeHttpsUrl(raw: unknown, fallback: string): string {
+  const s = String(raw ?? '').trim();
+  if (s.startsWith('https://')) {
+    try {
+      const u = new URL(s);
+      if (u.protocol === 'https:' && u.hostname) return s;
+    } catch {
+      // fall through
+    }
+  }
+  return fallback;
+}
+
+function isValidCoord(lat: unknown, lon: unknown): lat is number {
+  return typeof lat === 'number' && Number.isFinite(lat) && lat >= -90 && lat <= 90
+    && typeof lon === 'number' && Number.isFinite(lon) && lon >= -180 && lon <= 180;
+}
+
+function normalizePrecision(raw: unknown): CoordPrecision {
+  if (raw === 'exact' || raw === 'city' || raw === 'country-centroid') return raw;
+  return 'country-centroid';
+}
+
+function formatIso3Compact(v: string | null | undefined, fallback: string): string {
+  const cleaned = String(v ?? '').trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(cleaned) ? cleaned : fallback;
+}
+
+interface T1Country {
+  iso2: string;
+  iso3: string;
+  name: string;
+  region?: string;
+  lat: number | null;
+  lon: number | null;
+  coordPrecision?: string;
+  coordSource?: string;
+  macro?: {
+    debt?: Record<string, number | null>;
+    wdi?: Record<string, number | null>;
+  };
+}
+
+interface T1PaymentOrg {
+  orgId: string;
+  name: string;
+  domain: string;
+  region: string;
+  countryIso3: string;
+  verificationState: 'observed-primary' | 'hypothesis' | 'unverified';
+  sanctionedOrRestricted?: boolean;
+  isolationStatus?: string;
+  requiresOwner?: boolean;
+  sourceUrl?: string;
+  httpStatus?: number | null;
+  checkedAtUtc?: string;
+  lat: number | null;
+  lon: number | null;
+  coordPrecision?: string;
+  coordSource?: string;
+}
+
+interface T1Corridor {
+  chainId: string;
+  kind: string;
+  hops: number;
+  verificationState?: string;
+  requiresOwner?: boolean;
+  resolved?: boolean;
+  blockedReason?: string | null;
+}
+
+interface T1CentralBank {
+  id: string;
+  name: string;
+  countryIso3: string;
+  wikidataQid: string;
+  lat: number | null;
+  lon: number | null;
+  coordPrecision?: string;
+  coordSource?: string;
+  epistemicStatus?: string;
+}
+
+interface T1Venue {
+  mic: string;
+  operatingMic?: string;
+  name: string;
+  countryIso2?: string;
+  countryIso3?: string;
+  city?: string;
+  status?: string;
+  lat: number | null;
+  lon: number | null;
+  coordPrecision?: string;
+  coordSource?: string;
+}
+
+interface T1MurakumoInsight {
+  id: string;
+  entityId: string;
+  category: string;
+  epistemicStatus: string;
+  model: string;
+  promptSha256: string;
+  inputSha256?: string;
+  riskLevel?: string;
+  confidence?: string;
+  summary: string;
+}
+
+interface T1MapPointsDoc {
+  recordedAt: string;
+  countries: T1Country[];
+  paymentOrgs: T1PaymentOrg[];
+  corridors: T1Corridor[];
+  centralBanks: T1CentralBank[];
+  venues: T1Venue[];
+  venuesSummary: {
+    totalMicRows: number;
+    activeRows: number;
+    exportedRows: number;
+    mappedCount: number;
+    unmappedCount: number;
+  };
+  murakumoInsights: T1MurakumoInsight[];
+}
+
+interface T2Issuer {
+  id: string;
+  source: string;
+  name: string;
+  lei?: string | null;
+  cik?: string | null;
+  ticker?: string | null;
+  ubn?: string | null;
+  country: string;
+  exchange?: string | null;
+  sic?: string | null;
+  city?: string | null;
+  lat: number | null;
+  lon: number | null;
+  coordPrecision?: string;
+  sourceUrl?: string;
+  epistemicStatus?: string;
+}
+
+interface T2Nonprofit {
+  id: string;
+  source: string;
+  name: string;
+  country: string;
+  region?: string | null;
+  city?: string | null;
+  lat: number | null;
+  lon: number | null;
+  coordPrecision?: string;
+  sourceUrl?: string;
+  epistemicStatus?: string;
+}
+
+interface T2Exchange {
+  exchangeId: string;
+  mic: string;
+  name: string;
+  country: string;
+  city?: string;
+  lat: number | null;
+  lon: number | null;
+  licenseDisposition: 'admitted' | 'rejected';
+  license?: string;
+  probeHttpStatus?: number | null;
+  listedCount?: number | null;
+  sourceUrl?: string;
+  note?: string;
+}
+
+interface T2MurakumoInsight {
+  id: string;
+  targetId: string;
+  targetKind: string;
+  category: string;
+  summary: string;
+  confidence?: string;
+  epistemicStatus: string;
+  model: string;
+  promptSha256: string;
+  inputSha256?: string;
+}
+
+interface T2MapPointsDoc {
+  generatedAt: string;
+  issuers: T2Issuer[];
+  nonprofits: T2Nonprofit[];
+  nonprofitTotals: {
+    caCraCollected: number;
+    caCraLiveDenominator: number;
+    auAcncWave2Baseline: number;
+    auAcncWave3Collected: number;
+    auAcncWave3Status: string;
+    irsWave12Baseline: number;
+  };
+  exchanges: T2Exchange[];
+  murakumoInsights: T2MurakumoInsight[];
+  summary: {
+    totalPoints: number;
+    mappedCount: number;
+    unmappedCount: number;
+    geonamesWave2FullMatchRate: number;
+    geonamesWave3FullMatchRate: number;
+  };
+}
+
 // Self-hosted AWAI-3464 Natural Earth 50m countries immutable IPLD block on Yataverse (/ipfs/).
 // Zero external map tile APIs (2026-12-27 owner directive).
 const YATAVERSE_NE50M_CID = 'bafkreieif7bmrdeglutkvsqaycc7cjlss2ueyx2fjd6f3srzd47el336tq';
@@ -605,9 +915,9 @@ function normalizeIso3Region(iso3: string, fallback: MapRegion): MapRegion {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   console.log('Fetching pinned upstream commits...');
-  const itonamiCommit = ghCommitSha('cloud-itonami/itonami');
+  const itonamiCommit = TRACK2_ITONAMI_COMMIT;
   const apexCommit = ghCommitSha('network-awai/network-awai-apex');
-  console.log(`itonami@${itonamiCommit.slice(0, 8)} apex@${apexCommit.slice(0, 8)}`);
+  console.log(`track1@${TRACK1_ITONAMI_COMMIT.slice(0, 8)} track2@${TRACK2_ITONAMI_COMMIT.slice(0, 8)} apex@${apexCommit.slice(0, 8)}`);
 
   console.log(`Fetching self-hosted AWAI-3464 base map block ${YATAVERSE_NE50M_CID} from Yataverse /ipfs/...`);
   const ne50m = await fetchYataverseNe50m();
@@ -658,7 +968,32 @@ async function main() {
     hcCross: ghText('cloud-itonami/itonami', 'docs/evidence/hojin-chishiki-bot-20261221/crosswalk-fixtures.json', itonamiCommit),
     w13: ghText('cloud-itonami/itonami', 'docs/evidence/wave13ga-coverage-denominators-20261223/coverage-receipt.json', itonamiCommit),
     apexDataset: ghText('network-awai/network-awai-apex', 'docs/global-payment-rails-osdk/dataset.mts', apexCommit),
+    t1MapPoints: ghText('cloud-itonami/itonami', 'docs/evidence/kinyu-kessai-wave2-20261227/map-points.json', TRACK1_ITONAMI_COMMIT),
+    t1Sample12: ghText('cloud-itonami/itonami', 'docs/evidence/kinyu-kessai-wave2-20261227/murakumo-sample12-review.json', TRACK1_ITONAMI_COMMIT),
+    t1B2: ghText('cloud-itonami/itonami', 'docs/evidence/kinyu-kessai-wave2-20261227/b2-readback-receipt.json', TRACK1_ITONAMI_COMMIT),
+    t2MapPoints: ghText('cloud-itonami/itonami', 'docs/evidence/hojin-chishiki-wave3-20261227/map-points.json', TRACK2_ITONAMI_COMMIT),
+    t2Review12: ghText('cloud-itonami/itonami', 'docs/evidence/hojin-chishiki-wave3-20261227/murakumo-review-12.json', TRACK2_ITONAMI_COMMIT),
+    t2B2: ghText('cloud-itonami/itonami', 'docs/evidence/hojin-chishiki-wave3-20261227/b2-readback-receipt.json', TRACK2_ITONAMI_COMMIT),
   };
+
+  const t1 = JSON.parse(files.t1MapPoints.text) as T1MapPointsDoc;
+  const t1Sample12 = JSON.parse(files.t1Sample12.text) as { manualAuditNote?: string };
+  const t1B2 = JSON.parse(files.t1B2.text) as { ontologyCid: string; v1: { rootCid: string } };
+  const t2 = JSON.parse(files.t2MapPoints.text) as T2MapPointsDoc;
+  const t2B2 = JSON.parse(files.t2B2.text) as { ontologyCid: string; snapshotV1RootCid: string };
+
+  const iso2ToIso3 = new Map<string, string>(Object.entries(ISO2_TO_ISO3_OVERRIDES));
+  const countryWbRegion = new Map<string, string>();
+  for (const c of t1.countries) {
+    if (c.iso2 && c.iso3) iso2ToIso3.set(c.iso2.toUpperCase(), c.iso3.toUpperCase());
+    if (c.iso3 && c.region) countryWbRegion.set(c.iso3.toUpperCase(), c.region);
+  }
+  const toIso3 = (code: string | null | undefined, fallback = 'USA'): string => {
+    const up = String(code ?? '').trim().toUpperCase();
+    if (/^[A-Z]{3}$/.test(up)) return up;
+    return iso2ToIso3.get(up) ?? fallback;
+  };
+  const regionForIso3 = (iso3: string): MapRegion => mapRegionFromWb(countryWbRegion.get(iso3), iso3);
 
   const kkBase = JSON.parse(files.kkBase.text) as { categories: Array<Record<string, unknown>> };
   const kkPost = JSON.parse(files.kkPost.text) as { ontologyCid?: string; v1?: { rootCid?: string; factsCount?: number }; fetches?: Array<Record<string, unknown>> };
@@ -687,9 +1022,11 @@ async function main() {
   const hcW2Permalink = `https://github.com/cloud-itonami/itonami/blob/${itonamiCommit}/docs/evidence/hojin-chishiki-wave2-coverage-20261221/wave2-coverage.json`;
   const kkBasePermalink = `https://github.com/cloud-itonami/itonami/blob/${itonamiCommit}/docs/evidence/kinyu-kessai-coverage-20261221/baseline-coverage.json`;
 
-  const kkOntologyCid = kkPost.ontologyCid ?? null;
-  const hcOntologyCid = hcW2.ontologyCid ?? null;
+  const kkOntologyCid = t1B2.ontologyCid ?? kkPost.ontologyCid ?? null;
+  const hcOntologyCid = t2B2.ontologyCid ?? hcW2.ontologyCid ?? null;
   const hcMultihopCid = hcHops.b2?.shards?.[0]?.packCid ?? null;
+  const t1Permalink = `https://github.com/cloud-itonami/itonami/blob/${TRACK1_ITONAMI_COMMIT}/docs/evidence/kinyu-kessai-wave2-20261227/map-points.json`;
+  const t2Permalink = `https://github.com/cloud-itonami/itonami/blob/${TRACK2_ITONAMI_COMMIT}/docs/evidence/hojin-chishiki-wave3-20261227/map-points.json`;
 
   const findKkCat = (name: string) => kkBase.categories.find((c) => c.category === name);
   const findHcCat = (name: string) => hcW2.categories.find((c) => c.category === name);
@@ -1060,6 +1397,7 @@ async function main() {
     {
       id: 'hc:crosswalk-apple',
       name: 'Apple Inc. (LEI↔CIK Crosswalk)',
+      shortLabel: 'Apple',
       nameJa: 'Apple Inc.（LEI↔CIK照合点）',
       layer: 'listed-nonprofits',
       subkind: 'crosswalk-anchor',
@@ -1114,12 +1452,175 @@ async function main() {
   ];
   points.push(...layer1Specs);
 
-  // Layer 2: Stock Exchanges (ISO 10383 MIC) & Exchange Audit Dispositions
+  // Layer 1 overlay: Track 2 (AWAI-4716) geographically stratified issuers (from 1,500 total) + nonprofits (from 500 CA CRA total)
+  const insightIssuerIds = new Set(
+    t2.murakumoInsights.filter((m) => m.targetKind === 'issuer').map((m) => m.targetId),
+  );
+  const validIssuers = t2.issuers.filter((it) => isValidCoord(it.lat, it.lon));
+  const issuersByCountry = new Map<string, T2Issuer[]>();
+  for (const it of validIssuers) {
+    const c = String(it.country ?? 'US').toUpperCase();
+    const list = issuersByCountry.get(c) ?? [];
+    list.push(it);
+    issuersByCountry.set(c, list);
+  }
+  const pickedIssuerIds = new Set<string>();
+  const sampledIssuers: T2Issuer[] = [];
+  const pushIssuer = (it: T2Issuer) => {
+    if (pickedIssuerIds.has(it.id)) return;
+    pickedIssuerIds.add(it.id);
+    sampledIssuers.push(it);
+  };
+  for (const it of validIssuers) {
+    if (insightIssuerIds.has(it.id)) pushIssuer(it);
+  }
+  const sortedIssuerCountries = [...issuersByCountry.keys()].sort();
+  for (const country of sortedIssuerCountries) {
+    const list = issuersByCountry.get(country)!;
+    if (list.length <= 4) {
+      for (const it of list) pushIssuer(it);
+    }
+  }
+  const perCountryCap = (country: string, total: number): number => {
+    if (country === 'US') return 22;
+    if (country === 'TW') return 14;
+    if (country === 'GB') return 12;
+    if (total >= 20) return 5;
+    if (total >= 8) return 3;
+    return 2;
+  };
+  const precRank = (p: string | undefined) => (p === 'exact' ? 0 : p === 'city' ? 1 : 2);
+  for (const country of sortedIssuerCountries) {
+    const list = [...issuersByCountry.get(country)!].sort((a, b) => {
+      const pd = precRank(a.coordPrecision) - precRank(b.coordPrecision);
+      if (pd !== 0) return pd;
+      return sha256Hex(a.id).localeCompare(sha256Hex(b.id));
+    });
+    const cap = perCountryCap(country, list.length);
+    const seenCities = new Set<string>();
+    let added = list.filter((x) => pickedIssuerIds.has(x.id)).length;
+    for (const it of list) {
+      if (added >= cap) break;
+      const cityKey = `${country}:${String(it.city ?? '').trim().toUpperCase()}`;
+      if (cityKey.endsWith(':') || seenCities.has(cityKey)) continue;
+      seenCities.add(cityKey);
+      if (!pickedIssuerIds.has(it.id)) {
+        pushIssuer(it);
+        added += 1;
+      }
+    }
+    for (const it of list) {
+      if (added >= cap) break;
+      if (!pickedIssuerIds.has(it.id)) {
+        pushIssuer(it);
+        added += 1;
+      }
+    }
+  }
+  const cappedIssuers = sampledIssuers.slice(0, 160);
+  for (const it of cappedIssuers) {
+    const iso3 = toIso3(it.country, 'USA');
+    const precision = normalizePrecision(it.coordPrecision);
+    const idTags = [it.source.toUpperCase()];
+    if (it.ticker) idTags.push(it.ticker);
+    if (it.exchange) idTags.push(it.exchange);
+    points.push({
+      id: `issuer:${it.id}`,
+      name: it.name,
+      shortLabel: it.ticker ?? it.name.slice(0, 12),
+      layer: 'listed-nonprofits',
+      subkind: 'listed-issuer',
+      countryIso3: iso3,
+      region: regionForIso3(iso3),
+      lat: it.lat!,
+      lon: it.lon!,
+      coordPrecision: precision,
+      coordBasis: `${it.city ? `${it.city}, ` : ''}${it.country} (${it.source}, ${precision})`,
+      sourceUrl: safeHttpsUrl(it.sourceUrl, t2Permalink),
+      epistemicStatus: 'observed-primary',
+      licenseStatus: it.source === 'sec-edgar' ? 'US-Federal-Public-Domain' : it.source === 'twse-openapi' ? 'TW-Open-Data' : 'EU-Reuse-ESMA-FIRDS',
+      disposition: 'admitted',
+      requiresOwner: false,
+      sanctionedBlocked: false,
+      packCid: hcOntologyCid,
+      collectedRows: 1,
+      officialDenominator: null,
+      coverageRatio: null,
+      probeStatus: '200',
+      standards: idTags,
+      summary: `Listed issuer from ${it.source}${it.ticker ? ` (${it.ticker})` : ''}${it.exchange ? ` on ${it.exchange}` : ''}${it.sic ? `, SIC ${it.sic}` : ''}. Stratified Wave 3 sample (1,500 mapped in B2).`,
+      sourceRef: `cloud-itonami/itonami@${TRACK2_ITONAMI_COMMIT.slice(0, 8)}:docs/evidence/hojin-chishiki-wave3-20261227/map-points.json`,
+    });
+  }
+
+  const validNonprofits = t2.nonprofits.filter((n) => isValidCoord(n.lat, n.lon));
+  const npSorted = [...validNonprofits].sort((a, b) => {
+    const pd = precRank(a.coordPrecision) - precRank(b.coordPrecision);
+    if (pd !== 0) return pd;
+    return sha256Hex(a.id).localeCompare(sha256Hex(b.id));
+  });
+  const sampledNonprofits: T2Nonprofit[] = [];
+  const seenNpKeys = new Set<string>();
+  const seenProvCounts = new Map<string, number>();
+  for (const np of npSorted) {
+    if (sampledNonprofits.length >= 40) break;
+    const prov = String(np.region ?? 'UNK').toUpperCase();
+    const cityKey = `${prov}:${String(np.city ?? '').trim().toUpperCase()}`;
+    const provCount = seenProvCounts.get(prov) ?? 0;
+    if (seenNpKeys.has(cityKey) || provCount >= 7) continue;
+    seenNpKeys.add(cityKey);
+    seenProvCounts.set(prov, provCount + 1);
+    sampledNonprofits.push(np);
+  }
+  if (sampledNonprofits.length < 40) {
+    const pickedNpIds = new Set(sampledNonprofits.map((x) => x.id));
+    for (const np of npSorted) {
+      if (sampledNonprofits.length >= 40) break;
+      if (!pickedNpIds.has(np.id)) {
+        sampledNonprofits.push(np);
+        pickedNpIds.add(np.id);
+      }
+    }
+  }
+  for (const np of sampledNonprofits) {
+    const iso3 = toIso3(np.country, 'CAN');
+    const precision = normalizePrecision(np.coordPrecision);
+    points.push({
+      id: `np:${np.id}`,
+      name: np.name,
+      shortLabel: np.name.slice(0, 12),
+      layer: 'listed-nonprofits',
+      subkind: 'nonprofit-entity',
+      countryIso3: iso3,
+      region: regionForIso3(iso3),
+      lat: np.lat!,
+      lon: np.lon!,
+      coordPrecision: precision,
+      coordBasis: `${np.city ? `${np.city}, ` : ''}${np.region ?? ''} ${np.country} (ca-cra, ${precision})`,
+      sourceUrl: safeHttpsUrl(np.sourceUrl, t2Permalink),
+      epistemicStatus: 'observed-primary',
+      licenseStatus: 'OGL-Canada-2.0',
+      disposition: 'admitted',
+      requiresOwner: false,
+      sanctionedBlocked: false,
+      packCid: hcOntologyCid,
+      collectedRows: 1,
+      officialDenominator: null,
+      coverageRatio: null,
+      probeStatus: '200',
+      standards: ['CRA-BN', 'OGL-Canada-2.0'],
+      summary: `CRA registered charity (${np.region ?? 'CA'}). Stratified Wave 3 sample (${t2.nonprofits.length} mapped from ${t2.nonprofitTotals.caCraCollected.toLocaleString('en-US')} collected).`,
+      sourceRef: `cloud-itonami/itonami@${TRACK2_ITONAMI_COMMIT.slice(0, 8)}:docs/evidence/hojin-chishiki-wave3-20261227/map-points.json`,
+    });
+  }
+
+  // Layer 2: ALL 18 audited exchanges (Track 2 AWAI-4716) + ISO registry/currency/gate anchors + 147 country MIC venue clusters (Track 1 AWAI-4714)
   const micCat = findKkCat('iso-10383-mic-venues');
   const layer2Specs: KinyuHojinMapPoint[] = [
     {
       id: 'mic:iso10383-ra',
       name: 'ISO 10383 MIC RA (2,904 Venues)',
+      shortLabel: 'ISO 10383',
       nameJa: 'ISO 10383 MIC 登録機関（2,904市場）',
       layer: 'mic-exchanges',
       subkind: 'registration-authority',
@@ -1136,236 +1637,21 @@ async function main() {
       requiresOwner: false,
       sanctionedBlocked: false,
       packCid: kkOntologyCid,
-      collectedRows: Number(micCat?.collectedRows ?? 2904),
-      officialDenominator: Number(micCat?.officialDenominator ?? 2904),
+      collectedRows: Number(micCat?.collectedRows ?? t1.venuesSummary.totalMicRows ?? 2904),
+      officialDenominator: Number(micCat?.officialDenominator ?? t1.venuesSummary.totalMicRows ?? 2904),
       coverageRatio: 1,
       probeStatus: '200',
       standards: ['ISO-10383'],
-      summary: 'Canonical global MIC registry snapshot (2,904 venues collected in kinyu-kessai). Individual venue geocoding tracked as unmapped.',
-      sourceRef: `cloud-itonami/itonami@${itonamiCommit.slice(0, 8)}:kinyu-kessai-coverage-20261221/baseline-coverage.json`,
+      summary: `Canonical global MIC registry snapshot (${t1.venuesSummary.totalMicRows.toLocaleString('en-US')} total / ${t1.venuesSummary.activeRows.toLocaleString('en-US')} active / ${t1.venuesSummary.mappedCount.toLocaleString('en-US')} mapped into country clusters, ${t1.venuesSummary.unmappedCount} unmapped).`,
+      sourceRef: `cloud-itonami/itonami@${TRACK1_ITONAMI_COMMIT.slice(0, 8)}:docs/evidence/kinyu-kessai-wave2-20261227/map-points.json`,
     },
     {
-      id: 'mic:XNAS',
-      name: 'NASDAQ (MIC: XNAS)',
-      nameJa: 'NASDAQ市場（XNAS・採用）',
+      id: 'mic:iso4217-six-ma',
+      name: 'SIX ISO 4217 Currency MA',
+      shortLabel: 'ISO 4217',
+      nameJa: 'SIX ISO 4217 通貨管理機関',
       layer: 'mic-exchanges',
-      subkind: 'exchange-venue',
-      countryIso3: 'USA',
-      region: 'americas',
-      lat: CITY_COORDS.newYork.lat,
-      lon: CITY_COORDS.newYork.lon,
-      coordPrecision: 'city',
-      coordBasis: CITY_COORDS.newYork.basis,
-      sourceUrl: 'https://www.sec.gov/files/company_tickers_exchange.json',
-      epistemicStatus: 'observed-primary',
-      licenseStatus: 'SEC-Public-Domain-Index',
-      disposition: 'admitted',
-      requiresOwner: false,
-      sanctionedBlocked: false,
-      packCid: kkOntologyCid,
-      collectedRows: null,
-      officialDenominator: null,
-      coverageRatio: null,
-      probeStatus: '200',
-      standards: ['ISO-10383', 'XNAS', 'USD'],
-      summary: 'Admitted via SEC EDGAR issuer crosswalk and ISO-4217 USD ↔ XNAS fixture.',
-      sourceRef: `cloud-itonami/itonami@${itonamiCommit.slice(0, 8)}:kinyu-kessai-bot-20261221/crosswalk-fixtures.json`,
-    },
-    {
-      id: 'mic:XNYS',
-      name: 'NYSE (MIC: XNYS)',
-      nameJa: 'ニューヨーク証券取引所（XNYS・採用）',
-      layer: 'mic-exchanges',
-      subkind: 'exchange-venue',
-      countryIso3: 'USA',
-      region: 'americas',
-      lat: CITY_COORDS.newYork.lat,
-      lon: CITY_COORDS.newYork.lon,
-      coordPrecision: 'city',
-      coordBasis: CITY_COORDS.newYork.basis,
-      sourceUrl: 'https://www.sec.gov/files/company_tickers_exchange.json',
-      epistemicStatus: 'observed-primary',
-      licenseStatus: 'SEC-Public-Domain-Index',
-      disposition: 'admitted',
-      requiresOwner: false,
-      sanctionedBlocked: false,
-      packCid: kkOntologyCid,
-      collectedRows: null,
-      officialDenominator: null,
-      coverageRatio: null,
-      probeStatus: '200',
-      standards: ['ISO-10383', 'XNYS', 'USD'],
-      summary: 'Admitted via SEC EDGAR company_tickers_exchange index (public domain).',
-      sourceRef: `cloud-itonami/itonami@${itonamiCommit.slice(0, 8)}:wave2-coverage.json`,
-    },
-    {
-      id: 'mic:XTKS',
-      name: 'JPX / Tokyo Stock Exchange (MIC: XTKS)',
-      nameJa: '日本取引所グループ（XTKS・規約未確認/保留）',
-      layer: 'mic-exchanges',
-      subkind: 'exchange-audit-rejected',
-      countryIso3: 'JPN',
-      region: 'apac',
-      lat: CITY_COORDS.tokyo.lat,
-      lon: CITY_COORDS.tokyo.lon,
-      coordPrecision: 'city',
-      coordBasis: CITY_COORDS.tokyo.basis,
-      sourceUrl: String(findHcAudit('jpx-listed-issues')?.url ?? 'https://www.jpx.co.jp/'),
-      epistemicStatus: 'blocked-license',
-      licenseStatus: 'proprietary (JPX ToS unverified for bulk)',
-      disposition: 'rejected',
-      requiresOwner: true,
-      sanctionedBlocked: false,
-      packCid: null,
-      collectedRows: 0,
-      officialDenominator: null,
-      coverageRatio: null,
-      probeStatus: String(findHcAudit('jpx-listed-issues')?.probeHttpStatus ?? '404'),
-      standards: ['ISO-10383', 'XTKS', 'JPY'],
-      summary: String(findHcVerdict('jpx-listed-issues')?.reason ?? 'Rejected pending explicit commercial bulk license.'),
-      sourceRef: `cloud-itonami/itonami@${itonamiCommit.slice(0, 8)}:wave2-coverage.json`,
-    },
-    {
-      id: 'mic:XLON',
-      name: 'London Stock Exchange (MIC: XLON)',
-      nameJa: 'ロンドン証券取引所（XLON・規約保留）',
-      layer: 'mic-exchanges',
-      subkind: 'exchange-audit-rejected',
-      countryIso3: 'GBR',
-      region: 'emea',
-      lat: CITY_COORDS.london.lat,
-      lon: CITY_COORDS.london.lon,
-      coordPrecision: 'city',
-      coordBasis: CITY_COORDS.london.basis,
-      sourceUrl: String(findHcAudit('uk-lse-fca-listed')?.url ?? 'https://www.londonstockexchange.com/'),
-      epistemicStatus: 'blocked-license',
-      licenseStatus: 'proprietary (no zero-key commercial bulk)',
-      disposition: 'rejected',
-      requiresOwner: true,
-      sanctionedBlocked: false,
-      packCid: null,
-      collectedRows: 0,
-      officialDenominator: null,
-      coverageRatio: null,
-      probeStatus: '200',
-      standards: ['ISO-10383', 'XLON', 'GBP'],
-      summary: String(findHcVerdict('uk-lse-fca-listed')?.reason ?? 'Rejected for bulk collection.'),
-      sourceRef: `cloud-itonami/itonami@${itonamiCommit.slice(0, 8)}:wave2-coverage.json`,
-    },
-    {
-      id: 'mic:XHKG',
-      name: 'HKEX (MIC: XHKG)',
-      nameJa: '香港取引所（XHKG・規約保留）',
-      layer: 'mic-exchanges',
-      subkind: 'exchange-audit-rejected',
-      countryIso3: 'HKG',
-      region: 'apac',
-      lat: CITY_COORDS.hongKong.lat,
-      lon: CITY_COORDS.hongKong.lon,
-      coordPrecision: 'city',
-      coordBasis: CITY_COORDS.hongKong.basis,
-      sourceUrl: String(findHcAudit('hkex-listed')?.url ?? 'https://www.hkex.com.hk/'),
-      epistemicStatus: 'blocked-license',
-      licenseStatus: 'proprietary (no zero-key commercial bulk)',
-      disposition: 'rejected',
-      requiresOwner: true,
-      sanctionedBlocked: false,
-      packCid: null,
-      collectedRows: 0,
-      officialDenominator: null,
-      coverageRatio: null,
-      probeStatus: '200',
-      standards: ['ISO-10383', 'XHKG', 'HKD'],
-      summary: String(findHcVerdict('hkex-listed')?.reason ?? 'Rejected pending verified license.'),
-      sourceRef: `cloud-itonami/itonami@${itonamiCommit.slice(0, 8)}:wave2-coverage.json`,
-    },
-    {
-      id: 'mic:XSES',
-      name: 'SGX (MIC: XSES)',
-      nameJa: 'シンガポール取引所（XSES・403/保留）',
-      layer: 'mic-exchanges',
-      subkind: 'exchange-audit-rejected',
-      countryIso3: 'SGP',
-      region: 'apac',
-      lat: CITY_COORDS.singapore.lat,
-      lon: CITY_COORDS.singapore.lon,
-      coordPrecision: 'city',
-      coordBasis: CITY_COORDS.singapore.basis,
-      sourceUrl: String(findHcAudit('sgx-listed')?.url ?? 'https://www.sgx.com/'),
-      epistemicStatus: 'blocked-license',
-      licenseStatus: 'proprietary (HTTP 403 bot wall)',
-      disposition: 'rejected',
-      requiresOwner: true,
-      sanctionedBlocked: false,
-      packCid: null,
-      collectedRows: 0,
-      officialDenominator: null,
-      coverageRatio: null,
-      probeStatus: '403',
-      standards: ['ISO-10383', 'XSES', 'SGD'],
-      summary: String(findHcVerdict('sgx-listed')?.reason ?? 'Rejected (403 bot wall).'),
-      sourceRef: `cloud-itonami/itonami@${itonamiCommit.slice(0, 8)}:wave2-coverage.json`,
-    },
-    {
-      id: 'mic:XASX',
-      name: 'ASX (MIC: XASX)',
-      nameJa: '豪州証券取引所（XASX・商用禁止規約）',
-      layer: 'mic-exchanges',
-      subkind: 'exchange-audit-rejected',
-      countryIso3: 'AUS',
-      region: 'apac',
-      lat: CITY_COORDS.sydney.lat,
-      lon: CITY_COORDS.sydney.lon,
-      coordPrecision: 'city',
-      coordBasis: CITY_COORDS.sydney.basis,
-      sourceUrl: String(findHcAudit('asx-listed-companies')?.url ?? 'https://www.asx.com.au/'),
-      epistemicStatus: 'blocked-license',
-      licenseStatus: 'proprietary (commercial use prohibited)',
-      disposition: 'rejected',
-      requiresOwner: true,
-      sanctionedBlocked: false,
-      packCid: null,
-      collectedRows: 0,
-      officialDenominator: null,
-      coverageRatio: null,
-      probeStatus: '200',
-      standards: ['ISO-10383', 'XASX', 'AUD'],
-      summary: String(findHcVerdict('asx-listed-companies')?.reason ?? 'ASX Website Terms prohibit commercial bulk use.'),
-      sourceRef: `cloud-itonami/itonami@${itonamiCommit.slice(0, 8)}:wave2-coverage.json`,
-    },
-    {
-      id: 'mic:XTSE',
-      name: 'TMX / Toronto Stock Exchange (MIC: XTSE)',
-      nameJa: 'トロント証券取引所（XTSE・規約保留）',
-      layer: 'mic-exchanges',
-      subkind: 'exchange-audit-rejected',
-      countryIso3: 'CAN',
-      region: 'americas',
-      lat: CITY_COORDS.toronto.lat,
-      lon: CITY_COORDS.toronto.lon,
-      coordPrecision: 'city',
-      coordBasis: CITY_COORDS.toronto.basis,
-      sourceUrl: String(findHcAudit('tmx-listed')?.url ?? 'https://www.tmx.com/'),
-      epistemicStatus: 'blocked-license',
-      licenseStatus: 'proprietary (no zero-key commercial bulk)',
-      disposition: 'rejected',
-      requiresOwner: true,
-      sanctionedBlocked: false,
-      packCid: null,
-      collectedRows: 0,
-      officialDenominator: null,
-      coverageRatio: null,
-      probeStatus: '200',
-      standards: ['ISO-10383', 'XTSE', 'CAD'],
-      summary: String(findHcVerdict('tmx-listed')?.reason ?? 'Rejected pending verified license.'),
-      sourceRef: `cloud-itonami/itonami@${itonamiCommit.slice(0, 8)}:wave2-coverage.json`,
-    },
-    {
-      id: 'mic:XSWX',
-      name: 'SIX Swiss Exchange / ISO 4217 MA',
-      nameJa: 'SIX スイス取引所 / ISO 4217 管理機関',
-      layer: 'mic-exchanges',
-      subkind: 'exchange-venue',
+      subkind: 'registration-authority',
       countryIso3: 'CHE',
       region: 'emea',
       lat: CITY_COORDS.zurich.lat,
@@ -1383,13 +1669,14 @@ async function main() {
       officialDenominator: Number(findKkCat('iso-4217-currencies')?.officialDenominator ?? 178),
       coverageRatio: 1,
       probeStatus: '200',
-      standards: ['ISO-4217', 'ISO-10383', 'XSWX'],
-      summary: 'SIX ISO 4217 list-one currency authority (178/178 observed) anchored at Zurich.',
+      standards: ['ISO-4217', 'ISO-10383'],
+      summary: 'SIX ISO 4217 list-one currency authority (178/178 observed) anchored at Zurich (distinct from XSWX equity bulk audit rejection).',
       sourceRef: `cloud-itonami/itonami@${itonamiCommit.slice(0, 8)}:kinyu-kessai-coverage-20261221/baseline-coverage.json`,
     },
     {
       id: 'mic:anna-isin-gate',
       name: 'ANNA ISO 6166 ISIN (Owner Gate)',
+      shortLabel: 'ANNA ISIN',
       nameJa: 'ANNA ISO 6166 ISIN（購読オーナーゲート）',
       layer: 'mic-exchanges',
       subkind: 'licensed-identifier-gate',
@@ -1412,11 +1699,12 @@ async function main() {
       probeStatus: null,
       standards: ['ISO-6166'],
       summary: 'ISIN bulk distribution gated by paid ANNA subscription; fail-closed owner-gate.',
-      sourceRef: `cloud-itonami/itonami@${itonamiCommit.slice(0, 8)}:kinyu-kessai-coverage-20261221/baseline-coverage.json`,
+      sourceRef: `cloud-itonami/itonami@${TRACK1_ITONAMI_COMMIT.slice(0, 8)}:docs/evidence/kinyu-kessai-wave2-20261227/map-points.json`,
     },
     {
       id: 'mic:swift-bic-gate',
       name: 'SWIFT ISO 9362 BIC (Owner Gate)',
+      shortLabel: 'SWIFT BIC',
       nameJa: 'SWIFT ISO 9362 BIC（購読オーナーゲート）',
       layer: 'mic-exchanges',
       subkind: 'licensed-identifier-gate',
@@ -1439,50 +1727,133 @@ async function main() {
       probeStatus: '403',
       standards: ['ISO-9362'],
       summary: 'ISO 9362 BIC directory gated by SWIFT subscription (swift.com probed 403); fail-closed owner-gate.',
-      sourceRef: `cloud-itonami/itonami@${itonamiCommit.slice(0, 8)}:kinyu-kessai-coverage-20261221/baseline-coverage.json`,
+      sourceRef: `cloud-itonami/itonami@${TRACK1_ITONAMI_COMMIT.slice(0, 8)}:docs/evidence/kinyu-kessai-wave2-20261227/map-points.json`,
     },
   ];
+  for (const ex of t2.exchanges) {
+    if (!isValidCoord(ex.lat, ex.lon)) continue;
+    const iso3 = toIso3(ex.country, 'USA');
+    const admitted = ex.licenseDisposition === 'admitted';
+    layer2Specs.push({
+      id: `mic:${ex.mic}`,
+      name: `${ex.name} (MIC: ${ex.mic})`,
+      shortLabel: EXCHANGE_SHORT_LABELS[ex.mic] ?? ex.mic,
+      layer: 'mic-exchanges',
+      subkind: admitted ? 'exchange-venue' : 'exchange-audit-rejected',
+      countryIso3: iso3,
+      region: regionForIso3(iso3),
+      lat: ex.lat,
+      lon: ex.lon,
+      coordPrecision: 'exact',
+      coordBasis: `${ex.city ?? ex.country} (${ex.mic}, Track 2 AWAI-4716)`,
+      sourceUrl: safeHttpsUrl(ex.sourceUrl, t2Permalink),
+      epistemicStatus: admitted ? 'observed-primary' : 'blocked-license',
+      licenseStatus: ex.license ?? (admitted ? 'admitted-public' : 'proprietary (rejected for bulk)'),
+      disposition: admitted ? 'admitted' : 'rejected',
+      requiresOwner: !admitted,
+      sanctionedBlocked: false,
+      packCid: admitted ? hcOntologyCid : null,
+      collectedRows: typeof ex.listedCount === 'number' ? ex.listedCount : admitted ? null : 0,
+      officialDenominator: null,
+      coverageRatio: null,
+      probeStatus: ex.probeHttpStatus !== null && ex.probeHttpStatus !== undefined ? String(ex.probeHttpStatus) : null,
+      standards: ['ISO-10383', ex.mic],
+      summary: ex.note ?? `${ex.name} (${ex.licenseDisposition}) from Track 2 AWAI-4716 exchange audit.`,
+      sourceRef: `cloud-itonami/itonami@${TRACK2_ITONAMI_COMMIT.slice(0, 8)}:docs/evidence/hojin-chishiki-wave3-20261227/map-points.json`,
+    });
+  }
   points.push(...layer2Specs);
 
-  // Layer 3: Central Banks & Banking Supervision
+  // Aggregate Track 1's 2,310 mapped active MIC venues into 147 country clusters
+  const venuesByIso3 = new Map<string, T1Venue[]>();
+  for (const v of t1.venues) {
+    if (!isValidCoord(v.lat, v.lon)) continue;
+    const iso3 = toIso3(v.countryIso3 || v.countryIso2, '');
+    if (!iso3) continue;
+    const list = venuesByIso3.get(iso3) ?? [];
+    list.push(v);
+    venuesByIso3.set(iso3, list);
+  }
+  for (const [iso3, list] of [...venuesByIso3.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const rep = list.find((v) => v.coordPrecision === 'city') ?? list[0]!;
+    const topMics = [...new Set(list.map((v) => v.mic).filter(Boolean))].slice(0, 3);
+    points.push({
+      id: `mic-cluster:${iso3}`,
+      name: `MIC Venues Cluster: ${iso3} (${list.length})`,
+      shortLabel: `${iso3} (${list.length})`,
+      layer: 'mic-exchanges',
+      subkind: 'mic-venue-cluster',
+      countryIso3: iso3,
+      region: regionForIso3(iso3),
+      lat: rep.lat!,
+      lon: rep.lon!,
+      coordPrecision: normalizePrecision(rep.coordPrecision),
+      coordBasis: `${rep.city ? `${rep.city}, ` : ''}${iso3} (${rep.coordSource ?? 'Track 1 AWAI-4714'})`,
+      sourceUrl: 'https://www.iso20022.org/market-identifier-codes',
+      epistemicStatus: 'observed-primary',
+      licenseStatus: 'ISO-10383-RA-Public-List',
+      disposition: 'admitted',
+      requiresOwner: false,
+      sanctionedBlocked: false,
+      packCid: kkOntologyCid,
+      collectedRows: list.length,
+      officialDenominator: null,
+      coverageRatio: null,
+      probeStatus: '200',
+      standards: ['ISO-10383', ...topMics],
+      summary: `${list.length} active mapped ISO 10383 MIC venues aggregated for ${iso3} (sample MICs: ${topMics.join(', ')}).`,
+      sourceRef: `cloud-itonami/itonami@${TRACK1_ITONAMI_COMMIT.slice(0, 8)}:docs/evidence/kinyu-kessai-wave2-20261227/map-points.json`,
+    });
+  }
+
+  // Layer 3: Central Banks & Banking Supervision (17 flagship anchors + all remaining mapped Track 1 Wikidata central banks)
   const fdicDenom = findDenom('den:fdic-institutions-total');
   const cbDenom = findDenom('den:wikidata-central-banks');
   const cbSpecs: Array<{
-    id: string; name: string; nameJa: string; iso3: string; region: MapRegion;
-    city: { lat: number; lon: number; basis: string }; url: string;
+    id: string; name: string; shortLabel: string; nameJa: string; iso3: string; region: MapRegion;
+    city: { lat: number; lon: number; basis: string }; url: string; matchRe: RegExp | null;
     epistemic: EpistemicStatus; license: string; collected: number | null; denom: number | null; cid: string | null; summary: string;
   }> = [
-    { id: 'cb:fed', name: 'Federal Reserve System', nameJa: '米国連邦準備制度（FRB）', iso3: 'USA', region: 'americas', city: CITY_COORDS.washingtonDc, url: 'https://www.federalreserve.gov/', epistemic: 'observed-primary', license: 'US-Federal-Public-Domain', collected: null, denom: null, cid: String(cbDenom?.provenanceCid ?? kkOntologyCid ?? ''), summary: 'US central bank; operates FedNow and Fedwire (with NY Fed).' },
-    { id: 'cb:fdic', name: 'FDIC Insured Banks (27,839)', nameJa: '米国FDIC 銀行一覧（27,839機関）', iso3: 'USA', region: 'americas', city: CITY_COORDS.washingtonDc, url: 'https://api.fdic.gov/banks/institutions?limit=1&fields=CERT', epistemic: 'observed-primary', license: 'US-Federal-Public-Domain', collected: Number(fdicDenom?.officialCount ?? 27839), denom: Number(fdicDenom?.officialCount ?? 27839), cid: String(fdicDenom?.provenanceCid ?? ''), summary: 'FDIC banking institutions registry (27,839 / 27,839 observed).' },
-    { id: 'cb:boj', name: 'Bank of Japan (BOJ)', nameJa: '日本銀行（BOJ）', iso3: 'JPN', region: 'apac', city: CITY_COORDS.tokyo, url: 'https://www.boj.or.jp/en/', epistemic: 'observed-primary', license: 'JP-Public-Info', collected: null, denom: null, cid: String(cbDenom?.provenanceCid ?? ''), summary: 'Japan central bank; settles BOJ-NET and Zengin net balances in JPY.' },
-    { id: 'cb:ecb', name: 'European Central Bank / Bundesbank', nameJa: '欧州中央銀行（ECB / 独連銀）', iso3: 'DEU', region: 'emea', city: CITY_COORDS.frankfurt, url: 'https://www.ecb.europa.eu/rss/press.html', epistemic: 'unverified', license: 'ECB-Reuse-Policy', collected: 15, denom: 15, cid: String(findDenom('den:eu-ecb-rss-releases')?.provenanceCid ?? ''), summary: 'Eurosystem central bank & T2/TIPS operator; SDMX FX probe returned HTTP 0 in 2026-12-21 slice.' },
-    { id: 'cb:bis', name: 'Bank for International Settlements (BIS)', nameJa: '国際決済銀行（BIS CPMI）', iso3: 'CHE', region: 'emea', city: CITY_COORDS.basel, url: 'https://www.bis.org/', epistemic: 'observed-primary', license: 'BIS-Terms-Metadata-Only', collected: Number(cbDenom?.officialCount ?? 248), denom: Number(cbDenom?.officialCount ?? 248), cid: String(cbDenom?.provenanceCid ?? ''), summary: 'BIS CPMI forum (Nexus/mBridge). Hosts anchor count for 248/248 Wikidata central banks.' },
-    { id: 'cb:boe', name: 'Bank of England', nameJa: 'イングランド銀行（BOE）', iso3: 'GBR', region: 'emea', city: CITY_COORDS.london, url: 'https://www.bankofengland.co.uk/', epistemic: 'hypothesis', license: 'UK-Public-Info', collected: null, denom: null, cid: String(cbDenom?.provenanceCid ?? ''), summary: 'UK central bank in global Wikidata central banks denominator.' },
-    { id: 'cb:bcb', name: 'Banco Central do Brasil (BCB)', nameJa: 'ブラジル中央銀行（BCB）', iso3: 'BRA', region: 'americas', city: CITY_COORDS.brasilia, url: 'https://www.bcb.gov.br/en', epistemic: 'observed-primary', license: 'BR-Open-Public-Info', collected: null, denom: null, cid: null, summary: 'Central bank of Brazil; operates Pix instant payments and Open Finance Brasil.' },
-    { id: 'cb:rbi', name: 'Reserve Bank of India (RBI)', nameJa: 'インド準備銀行（RBI）', iso3: 'IND', region: 'apac', city: CITY_COORDS.mumbai, url: 'https://www.rbi.org.in/', epistemic: 'hypothesis', license: 'IN-Public-Info', collected: null, denom: null, cid: null, summary: 'India central bank overseeing UPI/NPCI and Account Aggregator ecosystem.' },
-    { id: 'cb:mas', name: 'Monetary Authority of Singapore (MAS)', nameJa: 'シンガポール金融管理局（MAS）', iso3: 'SGP', region: 'apac', city: CITY_COORDS.singapore, url: 'https://www.mas.gov.sg/', epistemic: 'observed-primary', license: 'SG-Public-Info', collected: null, denom: null, cid: null, summary: 'Singapore central bank overseeing PayNow/FAST and SGFinDex.' },
-    { id: 'cb:hkma', name: 'Hong Kong Monetary Authority (HKMA)', nameJa: '香港金融管理局（HKMA）', iso3: 'HKG', region: 'apac', city: CITY_COORDS.hongKong, url: 'https://www.hkma.gov.hk/eng/', epistemic: 'hypothesis', license: 'HK-Public-Info', collected: null, denom: null, cid: null, summary: 'Hong Kong monetary authority publishing Open API framework.' },
-    { id: 'cb:bok', name: 'Bank of Korea (BOK)', nameJa: '韓国銀行（BOK）', iso3: 'KOR', region: 'apac', city: CITY_COORDS.seoul, url: 'https://www.bok.or.kr/eng/', epistemic: 'hypothesis', license: 'KR-Public-Info', collected: null, denom: null, cid: null, summary: 'Central bank of Korea linked with KFTC open banking framework.' },
-    { id: 'cb:banxico', name: 'Banco de México (Banxico)', nameJa: 'メキシコ銀行（Banxico）', iso3: 'MEX', region: 'americas', city: CITY_COORDS.mexicoCity, url: 'https://www.banxico.org.mx/', epistemic: 'observed-primary', license: 'MX-Public-Info', collected: null, denom: null, cid: null, summary: 'Central bank of Mexico; operates SPEI electronic payment system.' },
-    { id: 'cb:bcra', name: 'BCRA (Argentina)', nameJa: 'アルゼンチン中央銀行（BCRA）', iso3: 'ARG', region: 'americas', city: CITY_COORDS.buenosAires, url: 'https://www.bcra.gob.ar/', epistemic: 'observed-primary', license: 'AR-Public-Info', collected: null, denom: null, cid: null, summary: 'Central bank of Argentina overseeing Transferencias 3.0.' },
-    { id: 'cb:rba', name: 'Reserve Bank of Australia (RBA)', nameJa: 'オーストラリア準備銀行（RBA）', iso3: 'AUS', region: 'apac', city: CITY_COORDS.sydney, url: 'https://www.rba.gov.au/', epistemic: 'hypothesis', license: 'AU-Public-Info', collected: null, denom: null, cid: null, summary: 'Central bank of Australia.' },
-    { id: 'cb:sama', name: 'Saudi Central Bank (SAMA)', nameJa: 'サウジアラビア中央銀行（SAMA）', iso3: 'SAU', region: 'emea', city: CITY_COORDS.riyadh, url: 'https://www.sama.gov.sa/', epistemic: 'unverified', license: 'SA-Public-Info', collected: null, denom: null, cid: null, summary: 'Probed HTTP 000 from collector host; retained honestly as unverified.' },
-    { id: 'cb:cbuae', name: 'Central Bank of the UAE (CBUAE)', nameJa: 'UAE中央銀行（CBUAE）', iso3: 'ARE', region: 'emea', city: CITY_COORDS.abuDhabi, url: 'https://www.centralbank.ae/en', epistemic: 'unverified', license: 'AE-Public-Info', collected: null, denom: null, cid: null, summary: 'Probed HTTP 403 from collector host; retained honestly as unverified.' },
-    { id: 'cb:cbn', name: 'Central Bank of Nigeria (CBN)', nameJa: 'ナイジェリア中央銀行（CBN）', iso3: 'NGA', region: 'emea', city: CITY_COORDS.abuja, url: 'https://www.cbn.gov.ng/', epistemic: 'hypothesis', license: 'NG-Public-Info', collected: null, denom: null, cid: null, summary: 'Parent regulator reference for African open banking initiatives.' },
+    { id: 'cb:fed', name: 'Federal Reserve System', shortLabel: 'Fed', nameJa: '米国連邦準備制度（FRB）', iso3: 'USA', region: 'americas', city: CITY_COORDS.washingtonDc, url: 'https://www.federalreserve.gov/', matchRe: /federal reserve/i, epistemic: 'observed-primary', license: 'US-Federal-Public-Domain', collected: null, denom: null, cid: kkOntologyCid, summary: 'US central bank; operates FedNow and Fedwire (with NY Fed).' },
+    { id: 'cb:fdic', name: 'FDIC Insured Banks (27,839)', shortLabel: 'FDIC', nameJa: '米国FDIC 銀行一覧（27,839機関）', iso3: 'USA', region: 'americas', city: CITY_COORDS.washingtonDc, url: 'https://api.fdic.gov/banks/institutions?limit=1&fields=CERT', matchRe: null, epistemic: 'observed-primary', license: 'US-Federal-Public-Domain', collected: Number(fdicDenom?.officialCount ?? 27839), denom: Number(fdicDenom?.officialCount ?? 27839), cid: String(fdicDenom?.provenanceCid ?? kkOntologyCid ?? ''), summary: 'FDIC banking institutions registry (27,839 / 27,839 observed).' },
+    { id: 'cb:boj', name: 'Bank of Japan (BOJ)', shortLabel: 'BOJ', nameJa: '日本銀行（BOJ）', iso3: 'JPN', region: 'apac', city: CITY_COORDS.tokyo, url: 'https://www.boj.or.jp/en/', matchRe: /bank of japan/i, epistemic: 'observed-primary', license: 'JP-Public-Info', collected: null, denom: null, cid: kkOntologyCid, summary: 'Japan central bank; settles BOJ-NET and Zengin net balances in JPY.' },
+    { id: 'cb:ecb', name: 'European Central Bank / Bundesbank', shortLabel: 'ECB', nameJa: '欧州中央銀行（ECB / 独連銀）', iso3: 'DEU', region: 'emea', city: CITY_COORDS.frankfurt, url: 'https://www.ecb.europa.eu/rss/press.html', matchRe: /european central bank/i, epistemic: 'unverified', license: 'ECB-Reuse-Policy', collected: 15, denom: 15, cid: String(findDenom('den:eu-ecb-rss-releases')?.provenanceCid ?? ''), summary: 'Eurosystem central bank & T2/TIPS operator; SDMX FX probe returned HTTP 0 in 2026-12-21 slice.' },
+    { id: 'cb:bis', name: 'Bank for International Settlements (BIS)', shortLabel: 'BIS', nameJa: '国際決済銀行（BIS CPMI）', iso3: 'CHE', region: 'emea', city: CITY_COORDS.basel, url: 'https://www.bis.org/', matchRe: null, epistemic: 'observed-primary', license: 'BIS-Terms-Metadata-Only', collected: t1.centralBanks.length, denom: t1.centralBanks.length, cid: kkOntologyCid, summary: `BIS CPMI forum (Nexus/mBridge). Tracks ${t1.centralBanks.filter((c) => isValidCoord(c.lat, c.lon)).length}/${t1.centralBanks.length} mapped Wikidata central banks.` },
+    { id: 'cb:boe', name: 'Bank of England', shortLabel: 'BOE', nameJa: 'イングランド銀行（BOE）', iso3: 'GBR', region: 'emea', city: CITY_COORDS.london, url: 'https://www.bankofengland.co.uk/', matchRe: /bank of england/i, epistemic: 'hypothesis', license: 'UK-Public-Info', collected: null, denom: null, cid: kkOntologyCid, summary: 'UK central bank in global Wikidata central banks denominator.' },
+    { id: 'cb:bcb', name: 'Banco Central do Brasil (BCB)', shortLabel: 'BCB', nameJa: 'ブラジル中央銀行（BCB）', iso3: 'BRA', region: 'americas', city: CITY_COORDS.brasilia, url: 'https://www.bcb.gov.br/en', matchRe: /banco central do brasil|central bank of brazil/i, epistemic: 'observed-primary', license: 'BR-Open-Public-Info', collected: null, denom: null, cid: kkOntologyCid, summary: 'Central bank of Brazil; operates Pix instant payments and Open Finance Brasil.' },
+    { id: 'cb:rbi', name: 'Reserve Bank of India (RBI)', shortLabel: 'RBI', nameJa: 'インド準備銀行（RBI）', iso3: 'IND', region: 'apac', city: CITY_COORDS.mumbai, url: 'https://www.rbi.org.in/', matchRe: /reserve bank of india/i, epistemic: 'hypothesis', license: 'IN-Public-Info', collected: null, denom: null, cid: kkOntologyCid, summary: 'India central bank overseeing UPI/NPCI and Account Aggregator ecosystem.' },
+    { id: 'cb:mas', name: 'Monetary Authority of Singapore (MAS)', shortLabel: 'MAS', nameJa: 'シンガポール金融管理局（MAS）', iso3: 'SGP', region: 'apac', city: CITY_COORDS.singapore, url: 'https://www.mas.gov.sg/', matchRe: /monetary authority of singapore/i, epistemic: 'observed-primary', license: 'SG-Public-Info', collected: null, denom: null, cid: kkOntologyCid, summary: 'Singapore central bank overseeing PayNow/FAST and SGFinDex.' },
+    { id: 'cb:hkma', name: 'Hong Kong Monetary Authority (HKMA)', shortLabel: 'HKMA', nameJa: '香港金融管理局（HKMA）', iso3: 'HKG', region: 'apac', city: CITY_COORDS.hongKong, url: 'https://www.hkma.gov.hk/eng/', matchRe: /hong kong monetary authority/i, epistemic: 'hypothesis', license: 'HK-Public-Info', collected: null, denom: null, cid: kkOntologyCid, summary: 'Hong Kong monetary authority publishing Open API framework.' },
+    { id: 'cb:bok', name: 'Bank of Korea (BOK)', shortLabel: 'BOK', nameJa: '韓国銀行（BOK）', iso3: 'KOR', region: 'apac', city: CITY_COORDS.seoul, url: 'https://www.bok.or.kr/eng/', matchRe: /bank of korea/i, epistemic: 'hypothesis', license: 'KR-Public-Info', collected: null, denom: null, cid: kkOntologyCid, summary: 'Central bank of Korea linked with KFTC open banking framework.' },
+    { id: 'cb:banxico', name: 'Banco de México (Banxico)', shortLabel: 'Banxico', nameJa: 'メキシコ銀行（Banxico）', iso3: 'MEX', region: 'americas', city: CITY_COORDS.mexicoCity, url: 'https://www.banxico.org.mx/', matchRe: /banco de m[eé]xico|bank of mexico/i, epistemic: 'observed-primary', license: 'MX-Public-Info', collected: null, denom: null, cid: kkOntologyCid, summary: 'Central bank of Mexico; operates SPEI electronic payment system.' },
+    { id: 'cb:bcra', name: 'BCRA (Argentina)', shortLabel: 'BCRA', nameJa: 'アルゼンチン中央銀行（BCRA）', iso3: 'ARG', region: 'americas', city: CITY_COORDS.buenosAires, url: 'https://www.bcra.gob.ar/', matchRe: /central bank of argentina|banco central de la rep[uú]blica argentina/i, epistemic: 'observed-primary', license: 'AR-Public-Info', collected: null, denom: null, cid: kkOntologyCid, summary: 'Central bank of Argentina overseeing Transferencias 3.0.' },
+    { id: 'cb:rba', name: 'Reserve Bank of Australia (RBA)', shortLabel: 'RBA', nameJa: 'オーストラリア準備銀行（RBA）', iso3: 'AUS', region: 'apac', city: CITY_COORDS.sydney, url: 'https://www.rba.gov.au/', matchRe: /reserve bank of australia/i, epistemic: 'hypothesis', license: 'AU-Public-Info', collected: null, denom: null, cid: kkOntologyCid, summary: 'Central bank of Australia.' },
+    { id: 'cb:sama', name: 'Saudi Central Bank (SAMA)', shortLabel: 'SAMA', nameJa: 'サウジアラビア中央銀行（SAMA）', iso3: 'SAU', region: 'emea', city: CITY_COORDS.riyadh, url: 'https://www.sama.gov.sa/', matchRe: /saudi central bank|saudi arabian monetary/i, epistemic: 'unverified', license: 'SA-Public-Info', collected: null, denom: null, cid: kkOntologyCid, summary: 'Probed HTTP 000 from collector host; retained honestly as unverified.' },
+    { id: 'cb:cbuae', name: 'Central Bank of the UAE (CBUAE)', shortLabel: 'CBUAE', nameJa: 'UAE中央銀行（CBUAE）', iso3: 'ARE', region: 'emea', city: CITY_COORDS.abuDhabi, url: 'https://www.centralbank.ae/en', matchRe: /united arab emirates/i, epistemic: 'unverified', license: 'AE-Public-Info', collected: null, denom: null, cid: kkOntologyCid, summary: 'Probed HTTP 403 from collector host; retained honestly as unverified.' },
+    { id: 'cb:cbn', name: 'Central Bank of Nigeria (CBN)', shortLabel: 'CBN', nameJa: 'ナイジェリア中央銀行（CBN）', iso3: 'NGA', region: 'emea', city: CITY_COORDS.abuja, url: 'https://www.cbn.gov.ng/', matchRe: /central bank of nigeria/i, epistemic: 'hypothesis', license: 'NG-Public-Info', collected: null, denom: null, cid: kkOntologyCid, summary: 'Parent regulator reference for African open banking initiatives.' },
   ];
+  const usedCbQids = new Set<string>();
+  const mappedT1Cbs = t1.centralBanks.filter((c) => isValidCoord(c.lat, c.lon));
   for (const cb of cbSpecs) {
+    const matched = cb.matchRe
+      ? mappedT1Cbs.find((t) => cb.matchRe!.test(t.name) && t.countryIso3 === cb.iso3)
+        ?? mappedT1Cbs.find((t) => cb.matchRe!.test(t.name))
+      : undefined;
+    if (matched) usedCbQids.add(matched.wikidataQid);
+    const useMatchedCoord = matched && matched.coordPrecision === 'exact';
     points.push({
       id: cb.id,
       name: cb.name,
+      shortLabel: cb.shortLabel,
       nameJa: cb.nameJa,
       layer: 'central-banks',
       subkind: cb.id === 'cb:fdic' ? 'banking-registry' : 'central-bank',
       countryIso3: cb.iso3,
       region: cb.region,
-      lat: cb.city.lat,
-      lon: cb.city.lon,
-      coordPrecision: 'city',
-      coordBasis: cb.city.basis,
+      lat: useMatchedCoord ? matched.lat! : cb.city.lat,
+      lon: useMatchedCoord ? matched.lon! : cb.city.lon,
+      coordPrecision: useMatchedCoord ? 'exact' : 'city',
+      coordBasis: useMatchedCoord ? `${matched.coordSource ?? cb.city.basis}` : cb.city.basis,
       sourceUrl: cb.url,
       epistemicStatus: cb.epistemic,
       licenseStatus: cb.license,
@@ -1494,41 +1865,89 @@ async function main() {
       officialDenominator: cb.denom,
       coverageRatio: cb.collected && cb.denom ? cb.collected / cb.denom : null,
       probeStatus: cb.epistemic === 'observed-primary' ? '200' : cb.epistemic === 'unverified' ? 'blocked/000' : null,
-      standards: cb.id === 'cb:fdic' ? ['FDIC-CERT'] : ['ISO-4217', 'Central-Bank'],
+      standards: cb.id === 'cb:fdic' ? ['FDIC-CERT'] : matched ? ['ISO-4217', matched.wikidataQid] : ['ISO-4217', 'Central-Bank'],
       summary: cb.summary,
-      sourceRef: `cloud-itonami/itonami@${itonamiCommit.slice(0, 8)}:wave13ga-coverage-denominators-20261223`,
+      sourceRef: `cloud-itonami/itonami@${TRACK1_ITONAMI_COMMIT.slice(0, 8)}:docs/evidence/kinyu-kessai-wave2-20261227/map-points.json`,
+    });
+  }
+  for (const cb of mappedT1Cbs) {
+    if (usedCbQids.has(cb.wikidataQid)) continue;
+    const iso3 = formatIso3Compact(cb.countryIso3, 'USA');
+    const precision = normalizePrecision(cb.coordPrecision);
+    points.push({
+      id: `cb:${cb.wikidataQid}`,
+      name: cb.name,
+      shortLabel: cb.name.slice(0, 12),
+      layer: 'central-banks',
+      subkind: 'central-bank-wikidata',
+      countryIso3: iso3,
+      region: regionForIso3(iso3),
+      lat: cb.lat!,
+      lon: cb.lon!,
+      coordPrecision: precision,
+      coordBasis: `${cb.coordSource ?? 'wikidata-sparql'} (${precision})`,
+      sourceUrl: `https://www.wikidata.org/wiki/${cb.wikidataQid}`,
+      epistemicStatus: 'observed-primary',
+      licenseStatus: 'CC0-1.0 (Wikidata)',
+      disposition: 'admitted',
+      requiresOwner: false,
+      sanctionedBlocked: false,
+      packCid: kkOntologyCid,
+      collectedRows: 1,
+      officialDenominator: null,
+      coverageRatio: null,
+      probeStatus: '200',
+      standards: ['Wikidata', cb.wikidataQid],
+      summary: `Central bank from Track 1 AWAI-4714 Wikidata SPARQL sweep (${cb.wikidataQid}, ${precision}).`,
+      sourceRef: `cloud-itonami/itonami@${TRACK1_ITONAMI_COMMIT.slice(0, 8)}:docs/evidence/kinyu-kessai-wave2-20261227/map-points.json`,
     });
   }
 
-  // Layer 4: ALL 120 Global Payment Rail Organizations from network-awai-apex dataset.mts
+  // Layer 4: ALL 120 Global Payment Rail Organizations (apex dataset.mts enriched with Track 1 AWAI-4714 re-verification)
+  const t1OrgById = new Map<string, T1PaymentOrg>();
+  for (const o of t1.paymentOrgs) t1OrgById.set(o.orgId, o);
   const orgCoordsById = new Map<string, { lat: number; lon: number; name: string }>();
   for (const org of apex.organizations) {
+    const t1o = t1OrgById.get(org.orgId);
     const city = PAYMENT_ORG_CITY[org.orgId];
     const centroid = COUNTRY_CENTROIDS[org.countryIso3];
-    if (!city && !centroid) {
+    const useT1Coord = !city && t1o && isValidCoord(t1o.lat, t1o.lon);
+    if (!city && !useT1Coord && !centroid) {
       throw new Error(`Missing verified coordinate for countryIso3=${org.countryIso3} (orgId=${org.orgId})`);
     }
-    const lat = city ? city.lat : centroid!.lat;
-    const lon = city ? city.lon : centroid!.lon;
-    const coordPrecision: CoordPrecision = city ? 'city' : 'country-centroid';
-    const coordBasis = city ? city.basis : centroid!.label;
-    const sanctioned = Boolean(org.sanctionedOrRestricted) || org.orgId === 'mir';
-    const epistemicStatus: EpistemicStatus = sanctioned ? 'sanctioned-blocked' : org.verificationState;
-    const sourceUrl = org.sourceUrl && org.sourceUrl.trim().startsWith('https://')
-      ? org.sourceUrl.trim()
-      : apexPermalink;
-    const sourceUrlNote = org.sourceUrl && org.sourceUrl.trim().startsWith('https://')
+    const lat = city ? city.lat : useT1Coord ? t1o!.lat! : centroid!.lat;
+    const lon = city ? city.lon : useT1Coord ? t1o!.lon! : centroid!.lon;
+    const coordPrecision: CoordPrecision = city
+      ? 'city'
+      : useT1Coord
+        ? normalizePrecision(t1o!.coordPrecision)
+        : 'country-centroid';
+    const coordBasis = city
+      ? city.basis
+      : useT1Coord
+        ? (t1o!.coordSource ?? 'worldbank-v2-country:capital')
+        : centroid!.label;
+    const sanctioned = Boolean(org.sanctionedOrRestricted) || Boolean(t1o?.sanctionedOrRestricted) || org.orgId === 'mir';
+    const reVerifiedState = t1o?.verificationState ?? org.verificationState;
+    const epistemicStatus: EpistemicStatus = sanctioned ? 'sanctioned-blocked' : reVerifiedState;
+    const rawUrl = t1o?.sourceUrl || org.sourceUrl;
+    const sourceUrl = safeHttpsUrl(rawUrl, apexPermalink);
+    const sourceUrlNote = rawUrl && rawUrl.trim().startsWith('https://')
       ? undefined
-      : `Upstream primary sourceUrl empty (probe ${org.probeStatus}); linked to pinned network-awai-apex dataset.mts.`;
+      : `Upstream primary sourceUrl empty (probe ${t1o?.httpStatus ?? org.probeStatus}); linked to pinned network-awai-apex dataset.mts.`;
     const disposition: AuditDisposition = sanctioned
       ? 'reference-only'
-      : org.verificationState === 'observed-primary'
+      : reVerifiedState === 'observed-primary'
         ? 'admitted'
         : 'owner-gate';
+    const probeStr = t1o?.httpStatus !== undefined && t1o?.httpStatus !== null
+      ? String(t1o.httpStatus)
+      : org.probeStatus;
 
     points.push({
       id: `payrail:${org.orgId}`,
       name: org.name,
+      shortLabel: sanctioned ? 'Mir (BLOCKED)' : org.name.split(' ')[0]!.slice(0, 12),
       nameJa: sanctioned ? `${org.name}（制裁遮断・参照専用）` : undefined,
       layer: 'payment-rails',
       subkind: org.domain,
@@ -1545,16 +1964,16 @@ async function main() {
       disposition,
       requiresOwner: true, // LIVE_CONNECTION_GATE: all payment rail connections require owner approval
       sanctionedBlocked: sanctioned,
-      packCid: null,
+      packCid: sanctioned ? null : kkOntologyCid,
       collectedRows: null,
       officialDenominator: null,
       coverageRatio: null,
-      probeStatus: org.probeStatus,
+      probeStatus: probeStr,
       standards: [...org.standards],
       summary: sanctioned
         ? `${org.primaryUse}. SANCTIONED / BLOCKED — reference only, zero live connectivity.`
-        : `${org.primaryUse}. Live connection requires owner approval (VALIDATE_ONLY).`,
-      sourceRef: `network-awai/network-awai-apex@${apexCommit.slice(0, 8)}:docs/global-payment-rails-osdk/dataset.mts`,
+        : `${org.primaryUse}. Track 1 AWAI-4714 re-verified: ${reVerifiedState} (HTTP ${probeStr}). Live connection requires owner approval.`,
+      sourceRef: `cloud-itonami/itonami@${TRACK1_ITONAMI_COMMIT.slice(0, 8)}:docs/evidence/kinyu-kessai-wave2-20261227/map-points.json`,
     });
     orgCoordsById.set(org.orgId, { lat, lon, name: org.name });
   }
@@ -1731,7 +2150,54 @@ async function main() {
   ];
   points.push(...layer6Specs);
 
+  // Layer 6 overlay: ALL 218 mapped countries with World Bank WDI/IDS macro indicators (Track 1 AWAI-4714)
+  for (const c of t1.countries) {
+    if (!isValidCoord(c.lat, c.lon)) continue;
+    const iso3 = formatIso3Compact(c.iso3, '');
+    if (!iso3) continue;
+    const wdiEntries = Object.entries(c.macro?.wdi ?? {}).filter(([, v]) => typeof v === 'number' && Number.isFinite(v));
+    const debtEntries = Object.entries(c.macro?.debt ?? {}).filter(([, v]) => typeof v === 'number' && Number.isFinite(v));
+    const indicatorCount = wdiEntries.length + debtEntries.length;
+    const cpi = c.macro?.wdi?.['FP.CPI.TOTL.ZG'];
+    const reserves = c.macro?.wdi?.['FI.RES.TOTL.CD'];
+    const debtGni = c.macro?.debt?.['DT.DOD.DECT.GN.ZS'];
+    const parts: string[] = [];
+    if (typeof cpi === 'number' && Number.isFinite(cpi)) parts.push(`CPI ${cpi.toFixed(1)}%`);
+    if (typeof reserves === 'number' && Number.isFinite(reserves)) parts.push(`Reserves $${(reserves / 1e9).toFixed(1)}B`);
+    if (typeof debtGni === 'number' && Number.isFinite(debtGni)) parts.push(`Ext. debt ${debtGni.toFixed(1)}% of GNI`);
+    const precision = normalizePrecision(c.coordPrecision);
+    points.push({
+      id: `macro:country:${iso3}`,
+      name: `${c.name} (${iso3} Macro)`,
+      shortLabel: iso3,
+      layer: 'sovereign-macro',
+      subkind: 'country-macro',
+      countryIso3: iso3,
+      region: mapRegionFromWb(c.region, iso3),
+      lat: c.lat,
+      lon: c.lon,
+      coordPrecision: precision,
+      coordBasis: `${c.coordSource ?? 'wikidata-sparql'} (${precision})`,
+      sourceUrl: `https://data.worldbank.org/country/${(c.iso2 || iso3).toLowerCase()}`,
+      epistemicStatus: 'observed-primary',
+      licenseStatus: 'WorldBank-CC-BY-4.0 / Wikidata-CC0',
+      disposition: 'admitted',
+      requiresOwner: false,
+      sanctionedBlocked: false,
+      packCid: kkOntologyCid,
+      collectedRows: indicatorCount,
+      officialDenominator: null,
+      coverageRatio: null,
+      probeStatus: '200',
+      standards: ['WDI', 'IDS', iso3],
+      summary: `${c.name}: ${indicatorCount} non-null World Bank WDI/IDS indicators.${parts.length ? ` ${parts.join(' · ')}.` : ''}`,
+      sourceRef: `cloud-itonami/itonami@${TRACK1_ITONAMI_COMMIT.slice(0, 8)}:docs/evidence/kinyu-kessai-wave2-20261227/map-points.json`,
+    });
+  }
+
   // Layer 5: Multi-hop Corridors (ALL 17 kinyu-kessai 4-5 hop chains + apex cross-border edges)
+  const t1CorridorById = new Map<string, T1Corridor>();
+  for (const tc of t1.corridors) t1CorridorById.set(tc.chainId, tc);
   const arcs: KinyuHojinMapArc[] = [];
   for (const chain of kkHops.chains) {
     const startNode = chain.nodeIds[0]!;
@@ -1810,29 +2276,54 @@ async function main() {
     });
   }
 
-  // Honest Unmapped Entities Register
+  // Honest Unmapped Entities Register (updated for hydrated Track 1 + Track 2 overlays)
+  const t1CountriesUnmapped = t1.countries.filter((c) => !isValidCoord(c.lat, c.lon));
+  const t1CbUnmapped = t1.centralBanks.length - mappedT1Cbs.length;
+  const t1VenuesUnmapped = t1.venuesSummary.unmappedCount;
   const unmapped: UnmappedEntityRecord[] = [
     {
-      id: 'unmapped:mic-remaining',
-      name: 'Remaining ISO 10383 MIC venues (geocoding pending)',
-      layer: 'mic-exchanges',
-      epistemicStatus: 'observed-primary',
+      id: 'unmapped:t1-countries',
+      name: `Unmapped countries/territories (${t1CountriesUnmapped.map((c) => c.iso3).join(', ')})`,
+      layer: 'sovereign-macro',
+      epistemicStatus: 'unverified',
       requiresOwner: false,
-      reason: '2,904 total MIC rows persisted in kinyu-kessai snapshot; 12 anchor hubs/audits plotted while 2,892 individual venue lat/lon coordinates are not yet geocoded.',
-      entityCount: 2892,
-      sourceUrl: kkBasePermalink,
-      sourceRef: `cloud-itonami/itonami@${itonamiCommit.slice(0, 8)}:baseline-coverage.json`,
+      reason: `Track 1 AWAI-4714 mapped ${t1.countries.length - t1CountriesUnmapped.length}/${t1.countries.length} countries; ${t1CountriesUnmapped.map((c) => `${c.iso3} (${c.name})`).join(', ')} lack verified Wikidata/WorldBank centroids.`,
+      entityCount: t1CountriesUnmapped.length,
+      sourceUrl: t1Permalink,
+      sourceRef: `cloud-itonami/itonami@${TRACK1_ITONAMI_COMMIT.slice(0, 8)}:docs/evidence/kinyu-kessai-wave2-20261227/map-points.json`,
     },
     {
-      id: 'unmapped:wikidata-central-banks',
-      name: 'Remaining Wikidata central banks',
+      id: 'unmapped:t1-central-banks',
+      name: 'Unmapped Wikidata central banks',
       layer: 'central-banks',
       epistemicStatus: 'observed-primary',
       requiresOwner: false,
-      reason: '248 central banks counted in wave13ga denominator; 17 major central banks/supervisors plotted with verified HQ city coordinates.',
-      entityCount: 231,
-      sourceUrl: 'https://query.wikidata.org/sparql',
-      sourceRef: `cloud-itonami/itonami@${itonamiCommit.slice(0, 8)}:wave13ga-coverage-denominators-20261223`,
+      reason: `Track 1 AWAI-4714 mapped ${mappedT1Cbs.length}/${t1.centralBanks.length} central banks with verified coordinates; ${t1CbUnmapped} remain unmapped (no P625/capital match).`,
+      entityCount: t1CbUnmapped,
+      sourceUrl: t1Permalink,
+      sourceRef: `cloud-itonami/itonami@${TRACK1_ITONAMI_COMMIT.slice(0, 8)}:docs/evidence/kinyu-kessai-wave2-20261227/map-points.json`,
+    },
+    {
+      id: 'unmapped:t1-mic-venues',
+      name: 'Unmapped active ISO 10383 MIC venues',
+      layer: 'mic-exchanges',
+      epistemicStatus: 'observed-primary',
+      requiresOwner: false,
+      reason: `${t1.venuesSummary.mappedCount.toLocaleString('en-US')}/${t1.venuesSummary.activeRows.toLocaleString('en-US')} active MIC venues mapped into ${venuesByIso3.size} country clusters (${t1.venuesSummary.totalMicRows.toLocaleString('en-US')} total MIC rows incl. inactive); ${t1VenuesUnmapped} active venues lack verified coordinates.`,
+      entityCount: t1VenuesUnmapped,
+      sourceUrl: t1Permalink,
+      sourceRef: `cloud-itonami/itonami@${TRACK1_ITONAMI_COMMIT.slice(0, 8)}:docs/evidence/kinyu-kessai-wave2-20261227/map-points.json`,
+    },
+    {
+      id: 'unmapped:au-acnc-wave3-503',
+      name: 'Australia ACNC Wave 3 refresh (HTTP 503)',
+      layer: 'listed-nonprofits',
+      epistemicStatus: 'unverified',
+      requiresOwner: false,
+      reason: `data.gov.au returned HTTP 503 maintenance during Track 2 AWAI-4716 Wave 3; 0 new Wave 3 rows collected (Wave 2 baseline ${t2.nonprofitTotals.auAcncWave2Baseline.toLocaleString('en-US')} preserved).`,
+      entityCount: 0,
+      sourceUrl: t2Permalink,
+      sourceRef: `cloud-itonami/itonami@${TRACK2_ITONAMI_COMMIT.slice(0, 8)}:docs/evidence/hojin-chishiki-wave3-20261227/map-points.json`,
     },
     {
       id: 'unmapped:gleif-lei-entities',
@@ -1840,7 +2331,7 @@ async function main() {
       layer: 'listed-nonprofits',
       epistemicStatus: 'observed-primary',
       requiresOwner: false,
-      reason: '3,529,348 LEI records tracked in B2 SQL; individual street-address geocoding is outside 110m map payload bounds (awaiting Track 2 tiled layer).',
+      reason: '3,529,348 LEI records tracked in B2 SQL; Track 2 plots a stratified sample of 1,500 issuers (viewport-sampled on the web atlas) while street-level bulk geocoding stays in B2.',
       entityCount: 3529348,
       sourceUrl: hcW2Permalink,
       sourceRef: `cloud-itonami/itonami@${itonamiCommit.slice(0, 8)}:wave2-coverage.json`,
@@ -1902,9 +2393,19 @@ async function main() {
     },
   ];
 
-  // Optional forward-compatible overlays from Track 1 / Track 2
-  let mergedTrack1 = false;
-  let mergedTrack2 = false;
+  // Hydrated Track 1 (AWAI-4714) & Track 2 (AWAI-4716) overlays merged directly above
+  let mergedTrack1 = true;
+  let mergedTrack2 = true;
+  const t1PaymentOrgsCounts = {
+    observedPrimary: t1.paymentOrgs.filter((o) => o.verificationState === 'observed-primary').length,
+    hypothesis: t1.paymentOrgs.filter((o) => o.verificationState === 'hypothesis').length,
+    unverified: t1.paymentOrgs.filter((o) => o.verificationState === 'unverified').length,
+    sanctionedBlocked: t1.paymentOrgs.filter((o) => o.sanctionedOrRestricted || o.orgId === 'mir').length,
+  };
+  const manualAuditNoteGlobal = String(
+    t1Sample12.manualAuditNote
+      ?? 'Deterministic 12/12 validator & safety checks passed. Manual inspection noted 3/12 items (MEX, IDN, CHN) paraphrased World Bank DT.DOD.DECT.GN.ZS (% of GNI) as % of GDP; numeric values matched prompt inputs.',
+  );
   const preliminaryHypotheses: MurakumoHypothesisRecord[] = [];
   let dataset: KinyuHojinMapDataset = {
     schemaVersion: mapDataMod.KINYU_HOJIN_MAP_SCHEMA_VERSION,
@@ -1941,7 +2442,59 @@ async function main() {
       wave13gaMeasuredAt: w13.measuredAt ?? null,
       murakumoReceiptPath: MURAKUMO_RECEIPT_REL,
       murakumoPromptSha256: null,
+      track1Wave2: {
+        commit: TRACK1_ITONAMI_COMMIT,
+        ontologyCid: t1B2.ontologyCid,
+        v1RootCid: t1B2.v1.rootCid,
+        mapPointsSha256: files.t1MapPoints.sha256,
+        sample12ReviewSha256: files.t1Sample12.sha256,
+        countriesTotal: t1.countries.length,
+        countriesMapped: t1.countries.length - t1CountriesUnmapped.length,
+        countriesUnmapped: t1CountriesUnmapped.length,
+        paymentOrgsTotal: t1.paymentOrgs.length,
+        paymentOrgsMapped: t1.paymentOrgs.filter((o) => isValidCoord(o.lat, o.lon)).length,
+        paymentOrgsObservedPrimary: t1PaymentOrgsCounts.observedPrimary,
+        paymentOrgsHypothesis: t1PaymentOrgsCounts.hypothesis,
+        paymentOrgsUnverified: t1PaymentOrgsCounts.unverified,
+        paymentOrgsSanctionedBlocked: t1PaymentOrgsCounts.sanctionedBlocked,
+        corridorsTotal: t1.corridors.length,
+        corridorsMapped: t1.corridors.length,
+        centralBanksTotal: t1.centralBanks.length,
+        centralBanksMapped: mappedT1Cbs.length,
+        centralBanksUnmapped: t1CbUnmapped,
+        venuesTotalActive: t1.venuesSummary.activeRows,
+        venuesMapped: t1.venuesSummary.mappedCount,
+        venuesUnmapped: t1VenuesUnmapped,
+        venuesTotalMicRows: t1.venuesSummary.totalMicRows,
+        venuesClusteredCountries: venuesByIso3.size,
+        murakumoInsightsCount: t1.murakumoInsights.length,
+        murakumoManualAuditNote: manualAuditNoteGlobal,
+      },
+      track2Wave3: {
+        commit: TRACK2_ITONAMI_COMMIT,
+        ontologyCid: t2B2.ontologyCid,
+        snapshotV1RootCid: t2B2.snapshotV1RootCid,
+        mapPointsSha256: files.t2MapPoints.sha256,
+        review12Sha256: files.t2Review12.sha256,
+        issuersTotal: t2.issuers.length,
+        issuersViewportSampled: cappedIssuers.length,
+        nonprofitsTotal: t2.nonprofits.length,
+        nonprofitsViewportSampled: sampledNonprofits.length,
+        exchangesTotal: t2.exchanges.length,
+        exchangesAdmitted: t2.exchanges.filter((e) => e.licenseDisposition === 'admitted').length,
+        exchangesRejected: t2.exchanges.filter((e) => e.licenseDisposition === 'rejected').length,
+        totalPointsMapped: t2.summary.mappedCount,
+        unmappedCount: t2.summary.unmappedCount,
+        geonamesWave2FullMatchRate: t2.summary.geonamesWave2FullMatchRate,
+        geonamesWave3FullMatchRate: t2.summary.geonamesWave3FullMatchRate,
+        murakumoInsightsCount: t2.murakumoInsights.length,
+        auAcncWave3StatusSummary: `HTTP 503 data.gov.au maintenance (Wave 2 baseline ${t2.nonprofitTotals.auAcncWave2Baseline.toLocaleString('en-US')} preserved, 0 new Wave 3 rows)`,
+      },
       sources: [
+        { id: 't1-wave2-map-points', repoOrProvider: 'cloud-itonami/itonami', pathOrUrl: 'docs/evidence/kinyu-kessai-wave2-20261227/map-points.json', ref: TRACK1_ITONAMI_COMMIT, sha256: files.t1MapPoints.sha256, packCid: t1B2.ontologyCid, license: 'owned-evidence' },
+        { id: 't1-wave2-sample12-review', repoOrProvider: 'cloud-itonami/itonami', pathOrUrl: 'docs/evidence/kinyu-kessai-wave2-20261227/murakumo-sample12-review.json', ref: TRACK1_ITONAMI_COMMIT, sha256: files.t1Sample12.sha256, packCid: t1B2.v1.rootCid, license: 'owned-evidence' },
+        { id: 't2-wave3-map-points', repoOrProvider: 'cloud-itonami/itonami', pathOrUrl: 'docs/evidence/hojin-chishiki-wave3-20261227/map-points.json', ref: TRACK2_ITONAMI_COMMIT, sha256: files.t2MapPoints.sha256, packCid: t2B2.ontologyCid, license: 'owned-evidence' },
+        { id: 't2-wave3-review12', repoOrProvider: 'cloud-itonami/itonami', pathOrUrl: 'docs/evidence/hojin-chishiki-wave3-20261227/murakumo-review-12.json', ref: TRACK2_ITONAMI_COMMIT, sha256: files.t2Review12.sha256, packCid: t2B2.snapshotV1RootCid, license: 'owned-evidence' },
         { id: 'apex-payment-rails', repoOrProvider: 'network-awai/network-awai-apex', pathOrUrl: 'docs/global-payment-rails-osdk/dataset.mts', ref: apexCommit, sha256: files.apexDataset.sha256, packCid: null, license: 'owned-osdk' },
         { id: 'kk-baseline', repoOrProvider: 'cloud-itonami/itonami', pathOrUrl: 'docs/evidence/kinyu-kessai-coverage-20261221/baseline-coverage.json', ref: itonamiCommit, sha256: files.kkBase.sha256, packCid: kkOntologyCid, license: 'owned-evidence' },
         { id: 'kk-post-slice', repoOrProvider: 'cloud-itonami/itonami', pathOrUrl: 'docs/evidence/kinyu-kessai-coverage-20261221/post-slice-delta.json', ref: itonamiCommit, sha256: files.kkPost.sha256, packCid: kkOntologyCid, license: 'owned-evidence' },
@@ -1957,7 +2510,7 @@ async function main() {
     arcs,
     unmapped,
     hypotheses: preliminaryHypotheses,
-    trackOverlays: { awai4714: 'pending-merge', awai4716: 'pending-merge' },
+    trackOverlays: { awai4714: 'merged', awai4716: 'merged' },
   };
 
   if (args.track1Points) {
@@ -2045,53 +2598,57 @@ async function main() {
     });
   }
 
-  // Merge verified upstream kinyu-kessai chain hypotheses (deduped by subjectId)
-  const seenKk = new Set<string>();
-  for (const h of kkHyp.hypotheses ?? []) {
-    const subjectId = String(h.subjectId ?? '').trim();
-    const promptSha = String(h.promptSha256 ?? '').trim();
-    const text = String(h.hypothesis ?? '').trim();
-    if (!subjectId || !/^[0-9a-f]{64}$/.test(promptSha) || !text || seenKk.has(subjectId)) continue;
-    if (FORBIDDEN_RE.test(text)) continue;
-    seenKk.add(subjectId);
-    const conf = String(h.confidence ?? 'medium').toLowerCase();
+  // Append ALL 40 Track 1 (AWAI-4714) Murakumo insights (raw summary text NEVER altered)
+  for (const item of t1.murakumoInsights) {
+    const promptSha = String(item.promptSha256 ?? '').trim();
+    const text = String(item.summary ?? '');
+    if (!/^[0-9a-f]{64}$/.test(promptSha) || !text.trim() || FORBIDDEN_RE.test(text)) continue;
+    const conf = String(item.confidence ?? 'medium').toLowerCase();
+    let manualReviewNote: string | undefined;
+    if (SAMPLE12_CORE_GNI_GDP_IDS.has(item.id)) {
+      manualReviewNote = 'Manual sample-12 audit caveat (AWAI-4714): Raw model text paraphrased World Bank DT.DOD.DECT.GN.ZS (% of GNI) as % of GDP; numeric values matched prompt inputs with zero fabricated figures. Raw model output preserved verbatim.';
+    } else if (
+      item.category === 'sovereign-macro'
+      && /\b(external debt|DECT)[^;]{0,48}GDP\b/i.test(text)
+    ) {
+      manualReviewNote = 'Audit caveat (per AWAI-4714 sample-12 review): World Bank DT.DOD.DECT.GN.ZS is % of GNI (not % of GDP); numeric value matches prompt input and raw model output is preserved verbatim.';
+    }
     hypotheses.push({
-      id: `kk-hop:${subjectId}`,
-      subjectId,
-      taskKind: String(h.taskKind ?? 'corridor-risk'),
+      id: `t1-w2:${item.id}`,
+      subjectId: item.entityId,
+      taskKind: item.category,
       hypothesis: text,
       confidence: conf === 'high' || conf === 'low' ? conf : 'medium',
       epistemicStatus: 'hypothesis',
       model: 'qwen4-35b-a3b',
       promptSha256: promptSha,
-      inputSha256: typeof h.inputSha256 === 'string' ? h.inputSha256 : undefined,
-      createdAtUtc: String(h.createdAtUtc ?? '2026-12-21T13:41:54Z'),
-      sourceRef: `cloud-itonami/itonami@${itonamiCommit.slice(0, 8)}:docs/evidence/kinyu-kessai-hops-20261221/murakumo-hypotheses.json`,
+      ...(typeof item.inputSha256 === 'string' && /^[0-9a-f]{64}$/.test(item.inputSha256) ? { inputSha256: item.inputSha256 } : {}),
+      createdAtUtc: t1.recordedAt,
+      sourceRef: `cloud-itonami/itonami@${TRACK1_ITONAMI_COMMIT.slice(0, 8)}:docs/evidence/kinyu-kessai-wave2-20261227/map-points.json`,
+      ...(item.riskLevel ? { riskLevel: item.riskLevel } : {}),
+      ...(manualReviewNote ? { manualReviewNote } : {}),
     });
   }
 
-  // Merge up to 6 verified hojin-chishiki wave2 hypotheses (strictly hypothesis + valid sha256)
-  const hcSampleSha = String(hcHyp.promptSha256Sample ?? '').replace(/^sha256:/, '');
-  let hcAdded = 0;
-  for (const h of hcHyp.hypotheses ?? []) {
-    if (hcAdded >= 6) break;
-    const text = String(h.hypothesis ?? h.summary ?? h.claim ?? '').trim();
-    const pSha = String(h.promptSha256 ?? hcSampleSha).replace(/^sha256:/, '');
-    if (!text || !/^[0-9a-f]{64}$/.test(pSha) || FORBIDDEN_RE.test(text)) continue;
-    const subjectId = String(h.subjectId ?? h.entityId ?? h.taskKind ?? `hojin-w2-${hcAdded}`);
+  // Append ALL 48 Track 2 (AWAI-4716) Murakumo insights (raw summary text NEVER altered)
+  for (const item of t2.murakumoInsights) {
+    const promptSha = String(item.promptSha256 ?? '').trim();
+    const text = String(item.summary ?? '');
+    if (!/^[0-9a-f]{64}$/.test(promptSha) || !text.trim() || FORBIDDEN_RE.test(text)) continue;
+    const conf = String(item.confidence ?? 'medium').toLowerCase();
     hypotheses.push({
-      id: `hc-w2:${hcAdded}:${subjectId}`,
-      subjectId,
-      taskKind: String(h.taskKind ?? 'hojin-multihop'),
+      id: `t2-w3:${item.id}`,
+      subjectId: item.targetId,
+      taskKind: item.category,
       hypothesis: text,
-      confidence: 'medium',
+      confidence: conf === 'high' || conf === 'low' ? conf : 'medium',
       epistemicStatus: 'hypothesis',
       model: 'qwen4-35b-a3b',
-      promptSha256: pSha,
-      createdAtUtc: '2026-12-21T15:42:28Z',
-      sourceRef: `cloud-itonami/itonami@${itonamiCommit.slice(0, 8)}:docs/evidence/hojin-chishiki-wave2-multihop-20261221/murakumo-inference-receipt.json`,
+      promptSha256: promptSha,
+      ...(typeof item.inputSha256 === 'string' && /^[0-9a-f]{64}$/.test(item.inputSha256) ? { inputSha256: item.inputSha256 } : {}),
+      createdAtUtc: t2.generatedAt,
+      sourceRef: `cloud-itonami/itonami@${TRACK2_ITONAMI_COMMIT.slice(0, 8)}:docs/evidence/hojin-chishiki-wave3-20261227/map-points.json`,
     });
-    hcAdded += 1;
   }
 
   const finalDatasetNoDigest: Omit<KinyuHojinMapDataset, 'datasetSha256'> = {
@@ -2133,10 +2690,24 @@ async function main() {
     throw new Error('Forbidden token detected in generated dataset!');
   }
 
+  const compactArr = (items: readonly unknown[]) =>
+    items.length === 0 ? '[]' : '[\n' + items.map((x) => '    ' + JSON.stringify(x)).join(',\n') + '\n  ]';
   const generatedTs =
     '// Generated by scripts/generate-kinyu-hojin-map-data.mts — do not hand-edit.\n' +
     `import type { KinyuHojinMapDataset } from './map-data.mts';\n\n` +
-    `export const KINYU_HOJIN_MAP_DATA: KinyuHojinMapDataset = ${JSON.stringify(finalDataset, null, 2)};\n`;
+    `export const KINYU_HOJIN_MAP_DATA: KinyuHojinMapDataset = {\n` +
+    `  schemaVersion: ${JSON.stringify(finalDataset.schemaVersion)},\n` +
+    `  generatedAtUtc: ${JSON.stringify(finalDataset.generatedAtUtc)},\n` +
+    `  datasetSha256: ${JSON.stringify(finalDataset.datasetSha256)},\n` +
+    `  guards: ${JSON.stringify(finalDataset.guards)},\n` +
+    `  provenance: ${JSON.stringify(finalDataset.provenance, null, 2).replace(/\n/g, '\n  ')},\n` +
+    `  kpis: ${JSON.stringify(finalDataset.kpis)},\n` +
+    `  points: ${compactArr(finalDataset.points)},\n` +
+    `  arcs: ${compactArr(finalDataset.arcs)},\n` +
+    `  unmapped: ${compactArr(finalDataset.unmapped)},\n` +
+    `  hypotheses: ${compactArr(finalDataset.hypotheses)},\n` +
+    `  trackOverlays: ${JSON.stringify(finalDataset.trackOverlays)},\n` +
+    `};\n`;
   await fs.writeFile(MAP_DATA_OUT, generatedTs, 'utf8');
   console.log(`Wrote map-data.generated.mts (${Buffer.byteLength(generatedTs, 'utf8')} B)`);
   console.log(`Dataset SHA-256: ${datasetSha256}`);

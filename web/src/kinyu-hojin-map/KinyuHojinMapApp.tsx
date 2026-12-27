@@ -31,6 +31,7 @@ import {
   buildGraticulePaths,
   computeDisplayPositions,
   filterMapDataset,
+  labelPriorityForPoint,
   macroBubbleRadius,
   octagonPath,
   projectNaturalEarth,
@@ -45,6 +46,7 @@ type Selection =
   | null;
 
 type InspectorTab = 'selected' | 'unmapped' | 'provenance';
+type HypFilter = 'contextual' | 'caveats' | 'track1' | 'track2' | 'all';
 
 interface Camera {
   cx: number;
@@ -110,6 +112,7 @@ export function KinyuHojinMapApp() {
     return mir ? { kind: 'point', item: mir } : null;
   });
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('selected');
+  const [hypFilter, setHypFilter] = useState<HypFilter>('contextual');
 
   // [02] Collapsible Client SQL Cell state
   const [sqlOpen, setSqlOpen] = useState(true);
@@ -177,17 +180,19 @@ export function KinyuHojinMapApp() {
   const placedLabels = useMemo(() => {
     const selectedId = selected?.kind === 'point' ? selected.item.id : null;
     const candidates = filtered.points
-      .filter((pt) => pt.layer !== 'sovereign-macro')
+      .filter((pt) => pt.layer !== 'sovereign-macro' || pt.id === selectedId)
       .map((pt) => {
         const pos = positions.get(pt.id) ?? projectNaturalEarth(pt.lon, pt.lat);
         return {
           id: pt.id,
           text: pt.name,
+          shortText: pt.shortLabel,
           x: pos.x,
           y: pos.y,
           layer: pt.layer,
           sanctionedBlocked: pt.sanctionedBlocked,
           selected: pt.id === selectedId,
+          priority: labelPriorityForPoint(pt),
         };
       });
     return selectNonOverlappingLabels(candidates, camera.zoom);
@@ -265,8 +270,12 @@ export function KinyuHojinMapApp() {
     return `${(camera.cx - w / 2).toFixed(1)} ${(camera.cy - h / 2).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`;
   }, [camera]);
 
-  const contextualHypotheses = useMemo((): MurakumoHypothesisRecord[] => {
+  const contextualHypotheses = useMemo((): readonly MurakumoHypothesisRecord[] => {
     const all = dataset.hypotheses;
+    if (hypFilter === 'all') return all;
+    if (hypFilter === 'caveats') return all.filter((h) => Boolean(h.manualReviewNote));
+    if (hypFilter === 'track1') return all.filter((h) => h.id.startsWith('t1-w2:'));
+    if (hypFilter === 'track2') return all.filter((h) => h.id.startsWith('t2-w3:'));
     if (!selected) return all.slice(0, 8);
     const hits: MurakumoHypothesisRecord[] = [];
     const seen = new Set<string>();
@@ -278,23 +287,38 @@ export function KinyuHojinMapApp() {
     };
     if (selected.kind === 'point') {
       const pt = selected.item;
+      const bareId = pt.id.includes(':') ? pt.id.slice(pt.id.indexOf(':') + 1) : pt.id;
+      const lowerName = pt.name.toLowerCase();
       for (const h of all) {
-        if (pt.sanctionedBlocked && h.subjectId === 'scheme:mir') add(h);
-        if (h.subjectId === pt.id || h.subjectId === pt.layer) add(h);
-        if (pt.sanctionedBlocked && h.subjectId === 'chain3-mir-blocked') add(h);
+        if (pt.sanctionedBlocked && (h.subjectId === 'scheme:mir' || h.subjectId === 'mir' || h.subjectId === 'chain3-mir-blocked')) add(h);
+        if (h.subjectId === pt.id || h.subjectId === bareId || h.subjectId === pt.layer) add(h);
+        if (h.subjectId === `country:${pt.countryIso3}`) add(h);
+        if (pt.layer === 'mic-exchanges' && h.id.startsWith('t2-w3:exchange-') && lowerName.includes(h.subjectId.split('-')[0]!.toLowerCase())) add(h);
       }
     } else {
       const arc = selected.item;
       for (const h of all) {
         if (h.subjectId === arc.chainId || h.subjectId === 'multihop-corridors') add(h);
-        if (arc.epistemicStatus === 'sanctioned-blocked' && h.subjectId === 'scheme:mir') add(h);
+        if (arc.epistemicStatus === 'sanctioned-blocked' && (h.subjectId === 'scheme:mir' || h.subjectId === 'mir')) add(h);
       }
     }
     for (const h of all) {
       if (h.subjectId === 'global-map-overview') add(h);
     }
     return hits.length > 0 ? hits : all.slice(0, 6);
-  }, [dataset.hypotheses, selected]);
+  }, [dataset.hypotheses, selected, hypFilter]);
+
+  const hypCounts = useMemo(() => {
+    let caveats = 0;
+    let track1 = 0;
+    let track2 = 0;
+    for (const h of dataset.hypotheses) {
+      if (h.manualReviewNote) caveats += 1;
+      if (h.id.startsWith('t1-w2:')) track1 += 1;
+      else if (h.id.startsWith('t2-w3:')) track2 += 1;
+    }
+    return { total: dataset.hypotheses.length, caveats, track1, track2 };
+  }, [dataset.hypotheses]);
 
   const selectedArcIdsForPoint = useMemo(() => {
     if (selected?.kind !== 'point') return new Set<string>();
@@ -335,6 +359,27 @@ export function KinyuHojinMapApp() {
   }, [dataset.points, selected]);
 
   const strokeScale = 1 / Math.sqrt(Math.max(0.85, camera.zoom));
+
+  const baseMapLayer = useMemo(
+    () => (
+      <>
+        <path d={graticule.framePath} fill="var(--kh-ocean)" stroke="var(--kh-coast)" strokeWidth={1 * strokeScale} />
+        {graticule.parallels.map((d, i) => (
+          <path key={`p-${i}`} d={d} fill="none" stroke="var(--kh-grat)" strokeWidth={0.6 * strokeScale} />
+        ))}
+        {graticule.meridians.map((d, i) => (
+          <path key={`m-${i}`} d={d} fill="none" stroke="var(--kh-grat)" strokeWidth={0.6 * strokeScale} />
+        ))}
+        {WORLD_GEOMETRY.landPaths.map((d: string, i: number) => (
+          <path key={`l-${i}`} d={d} fill="var(--kh-land)" stroke="var(--kh-coast)" strokeWidth={0.65 * strokeScale} />
+        ))}
+        {WORLD_GEOMETRY.borderPaths.map((d: string, i: number) => (
+          <path key={`b-${i}`} d={d} fill="none" stroke="var(--kh-border)" strokeWidth={0.45 * strokeScale} />
+        ))}
+      </>
+    ),
+    [graticule, strokeScale],
+  );
 
   const handleRowClick = (table: 'map_points' | 'map_arcs' | 'map_unmapped', row: Record<string, unknown>) => {
     const id = String(row.id ?? '');
@@ -398,6 +443,10 @@ export function KinyuHojinMapApp() {
               </div>
               <div className="kh-prov-strip">
                 <span className="kh-tag kh-tag-ok">externalMapApiUsed=false</span>
+                <span className="kh-tag kh-tag-ok">Track 1+2 {dataset.trackOverlays.awai4714 === 'merged' && dataset.trackOverlays.awai4716 === 'merged' ? 'merged' : 'partial'}</span>
+                {dataset.provenance.track2Wave3 ? (
+                  <span className="kh-tag kh-tag-ok">GeoNames {(dataset.provenance.track2Wave3.geonamesWave3FullMatchRate * 100).toFixed(2)}%</span>
+                ) : null}
                 <span className="kh-tag kh-tag-ok">b2BackedOnly=true</span>
                 <span className="kh-tag">r2Used=false</span>
                 <span className="kh-tag">0 DO</span>
@@ -409,19 +458,23 @@ export function KinyuHojinMapApp() {
 
             <div className="kh-kpi-grid" aria-label="Coverage metrics">
               <div className="kh-kpi">
-                <span className="kh-kpi-label">Wave13ga Measured Ratio</span>
+                <span className="kh-kpi-label">Wave13ga / GeoNames</span>
                 <strong className="kh-kpi-val">{fmtPct(dataset.provenance.wave13gaMeasuredRatio)}</strong>
                 <span className="kh-kpi-sub">
-                  {fmtNum(dataset.provenance.wave13gaMeasuredCollected)} / {fmtNum(dataset.provenance.wave13gaMeasuredOfficial)} rows
+                  {dataset.provenance.track2Wave3
+                    ? `GeoNames ${(dataset.provenance.track2Wave3.geonamesWave2FullMatchRate * 100).toFixed(2)}%→${(dataset.provenance.track2Wave3.geonamesWave3FullMatchRate * 100).toFixed(2)}%`
+                    : `${fmtNum(dataset.provenance.wave13gaMeasuredCollected)} / ${fmtNum(dataset.provenance.wave13gaMeasuredOfficial)} rows`}
                 </span>
               </div>
               <div className="kh-kpi">
-                <span className="kh-kpi-label">Mapped Points</span>
+                <span className="kh-kpi-label">Plotted / Hydrated Total</span>
                 <strong className="kh-kpi-val" data-testid="kh-kpi-mapped">
                   {filtered.deltas.pointsShown} / {dataset.kpis.mappedPointsTotal}
                 </strong>
                 <span className="kh-kpi-sub">
-                  city &amp; country-centroid coords (0 fabricated)
+                  {dataset.provenance.track1Wave2 && dataset.provenance.track2Wave3
+                    ? `T1: ${dataset.provenance.track1Wave2.countriesMapped}c · ${dataset.provenance.track1Wave2.centralBanksMapped}CB · ${fmtNum(dataset.provenance.track1Wave2.venuesMapped)} MIC | T2: ${fmtNum(dataset.provenance.track2Wave3.totalPointsMapped)} (${fmtNum(dataset.provenance.track2Wave3.issuersTotal)}i/${dataset.provenance.track2Wave3.nonprofitsTotal}np/${dataset.provenance.track2Wave3.exchangesTotal}ex)`
+                    : 'city & country-centroid coords (0 fabricated)'}
                 </span>
               </div>
               <button
@@ -440,7 +493,10 @@ export function KinyuHojinMapApp() {
                 <span className="kh-kpi-label">Payment Rails</span>
                 <strong className="kh-kpi-val">{dataset.kpis.paymentRailsCount} orgs</strong>
                 <span className="kh-kpi-sub">
-                  {dataset.kpis.paymentRailsUnverifiedCount} unverified · <span style={{ color: 'var(--kh-shu)', fontWeight: 700 }}>{dataset.kpis.paymentRailsSanctionedCount} Mir blocked</span>
+                  {dataset.provenance.track1Wave2
+                    ? `${dataset.provenance.track1Wave2.paymentOrgsObservedPrimary} obs · ${dataset.provenance.track1Wave2.paymentOrgsHypothesis} hyp · ${dataset.provenance.track1Wave2.paymentOrgsUnverified} unv · `
+                    : `${dataset.kpis.paymentRailsUnverifiedCount} unverified · `}
+                  <span style={{ color: 'var(--kh-shu)', fontWeight: 700 }}>{dataset.kpis.paymentRailsSanctionedCount} Mir blocked</span>
                 </span>
               </div>
               <div className="kh-kpi">
@@ -625,26 +681,17 @@ export function KinyuHojinMapApp() {
                   </pattern>
                 </defs>
 
-                <path d={graticule.framePath} fill="var(--kh-ocean)" stroke="var(--kh-coast)" strokeWidth={1 * strokeScale} />
-                {graticule.parallels.map((d, i) => (
-                  <path key={`p-${i}`} d={d} fill="none" stroke="var(--kh-grat)" strokeWidth={0.6 * strokeScale} />
-                ))}
-                {graticule.meridians.map((d, i) => (
-                  <path key={`m-${i}`} d={d} fill="none" stroke="var(--kh-grat)" strokeWidth={0.6 * strokeScale} />
-                ))}
-                {WORLD_GEOMETRY.landPaths.map((d: string, i: number) => (
-                  <path key={`l-${i}`} d={d} fill="var(--kh-land)" stroke="var(--kh-coast)" strokeWidth={0.65 * strokeScale} />
-                ))}
-                {WORLD_GEOMETRY.borderPaths.map((d: string, i: number) => (
-                  <path key={`b-${i}`} d={d} fill="none" stroke="var(--kh-border)" strokeWidth={0.45 * strokeScale} />
-                ))}
+                {baseMapLayer}
 
                 {/* Sovereign Debt & Macro proportional bubbles */}
                 {filtered.points
                   .filter((pt) => pt.layer === 'sovereign-macro')
                   .map((pt) => {
                     const pos = positions.get(pt.id) ?? projectNaturalEarth(pt.lon, pt.lat);
-                    const r = macroBubbleRadius(pt) * strokeScale;
+                    const isCountry = pt.subkind === 'country-macro';
+                    const r = isCountry
+                      ? Math.max(2.6, Math.min(6.4, 2.2 + Math.log10((pt.collectedRows ?? 1) + 1) * 2.1)) * strokeScale
+                      : macroBubbleRadius(pt) * strokeScale;
                     const isSel = selected?.kind === 'point' && selected.item.id === pt.id;
                     return (
                       <g
@@ -665,9 +712,10 @@ export function KinyuHojinMapApp() {
                           r={r}
                           fill="var(--kh-ochre-tint)"
                           stroke={isSel ? 'var(--kh-ink)' : 'var(--kh-ochre)'}
-                          strokeWidth={(isSel ? 2.1 : 1.15) * strokeScale}
+                          strokeOpacity={isSel ? 1 : isCountry ? 0.58 : 0.9}
+                          strokeWidth={(isSel ? 2.1 : isCountry ? 0.7 : 1.15) * strokeScale}
                         />
-                        <circle cx={pos.x} cy={pos.y} r={2.2 * strokeScale} fill="var(--kh-ochre)" />
+                        {!isCountry ? <circle cx={pos.x} cy={pos.y} r={2.2 * strokeScale} fill="var(--kh-ochre)" /> : null}
                       </g>
                     );
                   })}
@@ -756,21 +804,24 @@ export function KinyuHojinMapApp() {
                       );
                     }
                     if (pt.layer === 'mic-exchanges') {
-                      const s = (isSel ? 6.4 : 4.9) * strokeScale;
+                      const isCluster = pt.subkind === 'mic-venue-cluster';
+                      const s = (isSel ? 6.4 : isCluster ? 2.9 : 5.0) * strokeScale;
                       const fill = pt.disposition === 'rejected' ? 'var(--kh-shu)' : 'var(--kh-plum)';
                       return (
                         <g key={pt.id} {...commonProps}>
                           <polygon
                             points={`${pos.x},${pos.y - s} ${pos.x + s},${pos.y} ${pos.x},${pos.y + s} ${pos.x - s},${pos.y}`}
                             fill={fill}
+                            fillOpacity={isSel ? 1 : isCluster ? 0.74 : 1}
                             stroke={isSel ? 'var(--kh-ink)' : 'var(--kh-paper)'}
-                            strokeWidth={(isSel ? 1.8 : 0.9) * strokeScale}
+                            strokeWidth={(isSel ? 1.8 : isCluster ? 0.55 : 0.9) * strokeScale}
                           />
                         </g>
                       );
                     }
                     if (pt.layer === 'central-banks') {
-                      const half = (isSel ? 5 : 3.8) * strokeScale;
+                      const isWd = pt.subkind === 'central-bank-wikidata';
+                      const half = (isSel ? 5 : isWd ? 2.3 : 3.8) * strokeScale;
                       return (
                         <g key={pt.id} {...commonProps}>
                           <rect
@@ -779,22 +830,25 @@ export function KinyuHojinMapApp() {
                             width={half * 2}
                             height={half * 2}
                             fill="var(--kh-viridian)"
+                            fillOpacity={isSel ? 1 : isWd ? 0.78 : 1}
                             stroke={isSel ? 'var(--kh-ink)' : 'var(--kh-paper)'}
-                            strokeWidth={(isSel ? 1.8 : 0.9) * strokeScale}
+                            strokeWidth={(isSel ? 1.8 : isWd ? 0.5 : 0.9) * strokeScale}
                           />
                         </g>
                       );
                     }
                     if (pt.layer === 'listed-nonprofits') {
+                      const isSampled = pt.subkind === 'listed-issuer' || pt.subkind === 'nonprofit-entity';
                       return (
                         <g key={pt.id} {...commonProps}>
                           <circle
                             cx={pos.x}
                             cy={pos.y}
-                            r={(isSel ? 6.1 : 4.4) * strokeScale}
+                            r={(isSel ? 6.1 : isSampled ? 2.5 : 4.4) * strokeScale}
                             fill="var(--kh-cobalt)"
+                            fillOpacity={isSel ? 1 : isSampled ? 0.82 : 1}
                             stroke={isSel ? 'var(--kh-ink)' : 'var(--kh-paper)'}
-                            strokeWidth={(isSel ? 1.8 : 0.9) * strokeScale}
+                            strokeWidth={(isSel ? 1.8 : isSampled ? 0.5 : 0.9) * strokeScale}
                           />
                         </g>
                       );
@@ -1296,8 +1350,36 @@ export function KinyuHojinMapApp() {
                     <dt>baseMapBlockCid</dt><dd><code>{dataset.provenance.baseMapBlockCid}</code> (AWAI-3464, externalMapApiUsed=false)</dd>
                     <dt>baseMapGunzipSha</dt><dd><code>{dataset.provenance.baseMapGunzipSha256}</code></dd>
                     <dt>Natural Earth CC0</dt><dd><code>receipt:{dataset.provenance.baseMapReceiptRequestId.slice(0, 14)}…</code></dd>
-                    <dt>Track 1 (AWAI-4714)</dt><dd><code>{dataset.trackOverlays.awai4714}</code></dd>
-                    <dt>Track 2 (AWAI-4716)</dt><dd><code>{dataset.trackOverlays.awai4716}</code></dd>
+                    <dt>Track 1 (AWAI-4714)</dt>
+                    <dd>
+                      <code>{dataset.trackOverlays.awai4714}</code>
+                      {dataset.provenance.track1Wave2 ? (
+                        <div className="kh-muted" style={{ fontSize: '0.7rem' }}>
+                          <code>{dataset.provenance.track1Wave2.commit.slice(0, 10)}</code> · B2 <code>{dataset.provenance.track1Wave2.ontologyCid.slice(0, 16)}…</code> · v1 <code>{dataset.provenance.track1Wave2.v1RootCid.slice(0, 16)}…</code>
+                          <br />
+                          {dataset.provenance.track1Wave2.countriesMapped}/{dataset.provenance.track1Wave2.countriesTotal} countries · {dataset.provenance.track1Wave2.centralBanksMapped}/{dataset.provenance.track1Wave2.centralBanksTotal} CBs · {fmtNum(dataset.provenance.track1Wave2.venuesMapped)}/{fmtNum(dataset.provenance.track1Wave2.venuesTotalActive)} MICs · {dataset.provenance.track1Wave2.paymentOrgsObservedPrimary}/{dataset.provenance.track1Wave2.paymentOrgsHypothesis}/{dataset.provenance.track1Wave2.paymentOrgsUnverified} rails · {dataset.provenance.track1Wave2.murakumoInsightsCount} insights
+                        </div>
+                      ) : null}
+                    </dd>
+                    <dt>Track 2 (AWAI-4716)</dt>
+                    <dd>
+                      <code>{dataset.trackOverlays.awai4716}</code>
+                      {dataset.provenance.track2Wave3 ? (
+                        <div className="kh-muted" style={{ fontSize: '0.7rem' }}>
+                          <code>{dataset.provenance.track2Wave3.commit.slice(0, 10)}</code> · B2 <code>{dataset.provenance.track2Wave3.ontologyCid.slice(0, 16)}…</code> · v1 <code>{dataset.provenance.track2Wave3.snapshotV1RootCid.slice(0, 16)}…</code>
+                          <br />
+                          {fmtNum(dataset.provenance.track2Wave3.issuersTotal)} issuers ({dataset.provenance.track2Wave3.issuersViewportSampled} sampled) · {fmtNum(dataset.provenance.track2Wave3.nonprofitsTotal)} nonprofits ({dataset.provenance.track2Wave3.nonprofitsViewportSampled} sampled) · {dataset.provenance.track2Wave3.exchangesTotal} exchanges ({dataset.provenance.track2Wave3.exchangesAdmitted} admitted / {dataset.provenance.track2Wave3.exchangesRejected} rejected) · GeoNames {(dataset.provenance.track2Wave3.geonamesWave2FullMatchRate * 100).toFixed(2)}%→{(dataset.provenance.track2Wave3.geonamesWave3FullMatchRate * 100).toFixed(2)}% · {dataset.provenance.track2Wave3.murakumoInsightsCount} insights
+                          <br />
+                          {dataset.provenance.track2Wave3.auAcncWave3StatusSummary}
+                        </div>
+                      ) : null}
+                    </dd>
+                    {dataset.provenance.track1Wave2?.murakumoManualAuditNote ? (
+                      <>
+                        <dt>Sample-12 Audit</dt>
+                        <dd style={{ fontSize: '0.74rem' }}>{dataset.provenance.track1Wave2.murakumoManualAuditNote}</dd>
+                      </>
+                    ) : null}
                     <dt>Murakumo receipt</dt><dd><code>{dataset.provenance.murakumoReceiptPath}</code></dd>
                     <dt>Murakumo prompt</dt><dd><code>{dataset.provenance.murakumoPromptSha256 ?? '—'}</code></dd>
                   </dl>
@@ -1325,23 +1407,49 @@ export function KinyuHojinMapApp() {
               <p className="kh-muted" style={{ marginTop: '-0.25rem' }}>
                 Non-binding cartographic &amp; corridor inferences (<strong>{EPISTEMIC_META.hypothesis.labelJa}</strong> · <code>epistemicStatus: &quot;hypothesis&quot;</code> · Data != Authority).
               </p>
-              {contextualHypotheses.map((h) => (
-                <article key={h.id} className="kh-hyp-card">
-                  <div className="kh-hyp-head">
-                    <span className="kh-tag kh-tag-warn">HYPOTHESIS · qwen4-35b-a3b</span>
-                    <span className="kh-tag">{h.confidence}</span>
-                    <span className="kh-tag">{h.subjectId}</span>
-                  </div>
-                  {h.titleEn || h.titleJa ? (
-                    <h3 className="kh-hyp-title">{h.titleJa ? `${h.titleJa} — ` : ''}{h.titleEn ?? ''}</h3>
-                  ) : null}
-                  <p className="kh-hyp-text">{h.hypothesis}</p>
-                  {h.hypothesisJa ? <p className="kh-hyp-text kh-muted">{h.hypothesisJa}</p> : null}
-                  <div className="kh-hyp-meta">
-                    promptSha256: {h.promptSha256.slice(0, 16)}… · {h.taskKind} · {h.sourceRef}
-                  </div>
-                </article>
-              ))}
+              <div className="kh-control-row" style={{ marginBottom: '0.65rem' }} role="group" aria-label="Filter Murakumo hypotheses">
+                <button type="button" className="kh-pill" aria-pressed={hypFilter === 'contextual'} onClick={() => setHypFilter('contextual')}>
+                  Contextual
+                </button>
+                <button type="button" className="kh-pill" data-testid="kh-hyp-caveats" aria-pressed={hypFilter === 'caveats'} onClick={() => setHypFilter('caveats')}>
+                  Audit Caveats ({hypCounts.caveats})
+                </button>
+                <button type="button" className="kh-pill" aria-pressed={hypFilter === 'track1'} onClick={() => setHypFilter('track1')}>
+                  Track 1 ({hypCounts.track1})
+                </button>
+                <button type="button" className="kh-pill" aria-pressed={hypFilter === 'track2'} onClick={() => setHypFilter('track2')}>
+                  Track 2 ({hypCounts.track2})
+                </button>
+                <button type="button" className="kh-pill" aria-pressed={hypFilter === 'all'} onClick={() => setHypFilter('all')}>
+                  All ({hypCounts.total})
+                </button>
+              </div>
+              <div className="kh-hyp-scroll">
+                {contextualHypotheses.map((h) => (
+                  <article key={h.id} className="kh-hyp-card" data-hyp-id={h.id}>
+                    <div className="kh-hyp-head">
+                      <span className="kh-tag kh-tag-warn">HYPOTHESIS · qwen4-35b-a3b</span>
+                      <span className="kh-tag">{h.confidence}</span>
+                      {h.riskLevel ? <span className="kh-tag">risk:{h.riskLevel}</span> : null}
+                      <span className="kh-tag">{h.subjectId}</span>
+                    </div>
+                    {h.titleEn || h.titleJa ? (
+                      <h3 className="kh-hyp-title">{h.titleJa ? `${h.titleJa} — ` : ''}{h.titleEn ?? ''}</h3>
+                    ) : null}
+                    <p className="kh-hyp-text">{h.hypothesis}</p>
+                    {h.hypothesisJa ? <p className="kh-hyp-text kh-muted">{h.hypothesisJa}</p> : null}
+                    {h.manualReviewNote ? (
+                      <div className="kh-hyp-review-note" role="note">
+                        <span className="kh-hyp-review-label">Manual Audit Note (Raw Model Text Unmodified)</span>
+                        {h.manualReviewNote}
+                      </div>
+                    ) : null}
+                    <div className="kh-hyp-meta">
+                      promptSha256: {h.promptSha256.slice(0, 16)}… · {h.taskKind} · {h.sourceRef}
+                    </div>
+                  </article>
+                ))}
+              </div>
             </aside>
           </div>
         </section>
