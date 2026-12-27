@@ -154,6 +154,24 @@
       "readback": "ontology/kotoba-domains/identity-auth-web3.readback.json",
       "readbackSha256": "1e804074f79b299dcd535a5047f812075eb456f8f632fac36f5e2b6fec505827"
     },
+    "intellectual-lineage": {
+      "repo": "network-awai/network-awai-apex",
+      "commit": "220622ea0d3fc542254be2e84fc36abe62fe145c",
+      "path": "ontology/domains/intellectual-lineage.kotoba",
+      "sha256": "78a093b7e27fb0690d7c615871b87b2980b27dd819d38d29435e863bdf4583e3",
+      "basisCid": "bafyreicxszjjc4vym3ngm2fwejjg3cu7vvr37fwamnmar6hjb3gtauuhaa",
+      "receiptCid": "bafyreig7aqupsm67y6i4htqbfvthqfqepkzvxa4u5oqidyldxi3zmbzvoe",
+      "counts": {
+        "instances": 656,
+        "KotobaKurasu": 7,
+        "KotobaZokusei": 63,
+        "KotobaKankei": 9,
+        "tables": 7,
+        "emptyTables": 0
+      },
+      "readback": "ontology/kotoba-domains/intellectual-lineage.readback.json",
+      "readbackSha256": "c9e2e3503e612f54bb7b24b89ca7e7b167881c3a284f0288679d43d3072a26fb"
+    },
     "jyuyo-infra": {
       "repo": "network-awai/network-awai-apex",
       "commit": "9403c02be5a5e0f3aa8f8e597d615a60ebfbb281",
