@@ -325,3 +325,80 @@ export const ARBITRAGE_STRATEGY_CATALOG = Object.freeze([
     paperCostEvidenceRef: null,
   }),
 ] as const);
+
+// AWAI-4719: Cybernetics Negative-Feedback Governance (codex:JUN-1876 /
+// awai.cybernetics-feedback.v1) and AWAI-4546 wellbecoming network-effect
+// preview (awai.wellbecoming-network-effect.osdk.v1). Read-only, proposal-only
+// guardrails pinned from canonical policy definitions.
+export const ARBITRAGE_CYBERNETICS_FEEDBACK_SCHEMA = "awai.cybernetics-feedback.v1" as const;
+export const ARBITRAGE_CYBERNETICS_FEEDBACK_SCOPE = "codex:JUN-1876" as const;
+export const ARBITRAGE_CYBERNETICS_FEEDBACK_VERSION = "2026-12-27.1" as const;
+export const ARBITRAGE_CYBERNETICS_MAX_OBSERVATION_AGE_SECONDS = 1800 as const;
+export const ARBITRAGE_CYBERNETICS_MAX_OBSERVATION_AGE_MS = 30 * 60 * 1000;
+export const ARBITRAGE_CYBERNETICS_STABILITY_PRODUCT_LIMIT = 1.0 as const;
+export const ARBITRAGE_CYBERNETICS_MAX_STARTS_WHEN_HELD = 0 as const;
+export const ARBITRAGE_CYBERNETICS_VSM_LAYERS = Object.freeze([
+  "S1-3-operational",
+  "S4-policy-design",
+  "S5-owner-gate",
+] as const);
+export const ARBITRAGE_CYBERNETICS_DECISIONS = Object.freeze([
+  "propose-adjust",
+  "no-op-deadband",
+  "hold",
+  "revert-baseline",
+  "fail-closed-block",
+] as const);
+export const ARBITRAGE_CYBERNETICS_GUARDRAILS = Object.freeze({
+  schema: ARBITRAGE_CYBERNETICS_FEEDBACK_SCHEMA,
+  scope: ARBITRAGE_CYBERNETICS_FEEDBACK_SCOPE,
+  version: ARBITRAGE_CYBERNETICS_FEEDBACK_VERSION,
+  proposalOnly: true,
+  grantsAuthority: false,
+  dataEqualsAuthority: false,
+  executionEnabled: false,
+  execution: ARBITRAGE_EXECUTION,
+  requiresOwner: true,
+  maxStartsWhenHeld: ARBITRAGE_CYBERNETICS_MAX_STARTS_WHEN_HELD,
+  maxObservationAgeSeconds: ARBITRAGE_CYBERNETICS_MAX_OBSERVATION_AGE_SECONDS,
+  stabilityProductLimit: ARBITRAGE_CYBERNETICS_STABILITY_PRODUCT_LIMIT,
+  preserveFourTrees: true,
+  missingStaysUnmeasured: true,
+  staleOrFutureHolds: true,
+  secretPatternsRejected: true,
+} as const);
+
+export const ARBITRAGE_WELLBECOMING_SCHEMA = "awai.wellbecoming-network-effect.osdk.v1" as const;
+export const ARBITRAGE_WELLBECOMING_PREVIEW_SCHEMA = "awai-arb.wellbecoming-preview.v1" as const;
+export const ARBITRAGE_WELLBECOMING_HOMOPHILY_DISCOUNT_MIN = 0.5 as const;
+export const ARBITRAGE_WELLBECOMING_MONITORING_COST_MAX_EXCLUSIVE = 0.2 as const;
+export const ARBITRAGE_WELLBECOMING_FORBIDDEN_FIELD_TOKENS = Object.freeze([
+  "population-",
+  "cohort-",
+  "peer-",
+  "norm",
+  "percentile",
+  "rank",
+  "ranking",
+  "leaderboard",
+  "health-score",
+] as const);
+export const ARBITRAGE_WELLBECOMING_GUARDRAILS = Object.freeze({
+  schema: ARBITRAGE_WELLBECOMING_SCHEMA,
+  previewSchema: ARBITRAGE_WELLBECOMING_PREVIEW_SCHEMA,
+  proposalOnly: true,
+  grantsAuthority: false,
+  dataEqualsAuthority: false,
+  executionEnabled: false,
+  execution: ARBITRAGE_EXECUTION,
+  requiresOwner: true,
+  allocationPurposes: ARBITRAGE_ALLOCATION_PURPOSES,
+  noReferralFee: true,
+  noEndorsementMonetization: true,
+  noPopulationRanking: true,
+  noWellbecomingRewardCoupling: true,
+  homophilyDiscountMin: ARBITRAGE_WELLBECOMING_HOMOPHILY_DISCOUNT_MIN,
+  monitoringCostMaxExclusive: ARBITRAGE_WELLBECOMING_MONITORING_COST_MAX_EXCLUSIVE,
+  freeExitNoLockIn: true,
+  missingQ1Q2RoutesToOwner: true,
+} as const);

@@ -1,0 +1,80 @@
+{
+  "ok": true,
+  "schemaVersion": "awai-4715-kinyu-hojin-map-murakumo/v1",
+  "issue": "AWAI-4715",
+  "model": "qwen4-35b-a3b",
+  "epistemicStatus": "hypothesis",
+  "gatewayUsed": "https://api.murakumo.cloud/v1/chat/completions",
+  "promptSha256": "4959eb280a780eac232501942cfb5db5a61b2b0cec8a99f9b49fed89b33d657f",
+  "inputSha256": "812e6bac456321afb277aa43b1a0f5fd3aa50a3e18cdf310c97e0c919b948c0f",
+  "latencyMs": 30863,
+  "completionTokens": 1200,
+  "tokensPerSecond": 38.88,
+  "createdAtUtc": "2026-12-27T14:04:09.950Z",
+  "annotations": [
+    {
+      "subjectId": "global-map-overview",
+      "titleJa": "グローバルマップ概観",
+      "titleEn": "Global Map Overview",
+      "hypothesis": "The 170 mapped points across 6 layers and 33 arcs (31 resolved, 2 blocked) suggest a dense but unevenly distributed cartographic coverage, with payment-rails dominating at 120 points.",
+      "hypothesisJa": "6レイヤー・33弧（解決31、ブロック2）を含む170マッピングポイントは、決済レイヤーが120ポイントで圧倒的に偏り、全体として不均一な分布を示す。",
+      "confidence": "medium"
+    },
+    {
+      "subjectId": "listed-nonprofits",
+      "titleJa": "上場非営利法人",
+      "titleEn": "Listed Nonprofits",
+      "hypothesis": "With only 15 mapped points out of 170 total, listed nonprofits represent the smallest layer, suggesting either a narrow data source or a deliberate scoping decision.",
+      "hypothesisJa": "170ポイント中わずか15ポイントと最小レイヤーであり、データソースの狭さまたは意図的なスコープ判断を示唆する。",
+      "confidence": "low"
+    },
+    {
+      "subjectId": "mic-exchanges",
+      "titleJa": "MIC取引所",
+      "titleEn": "MIC Exchanges",
+      "hypothesis": "Only 4 exchanges were admitted (XNAS, XNYS, XSWX, ISO-10383-RA) while 6 were rejected, and 2,892 MIC points remain unmapped, indicating a highly selective admission policy.",
+      "hypothesisJa": "6取引所が拒否されXNAS・XNYS・XSWX・ISO-10383-RAのみが承認され、2,892ポイントが未マッピングのまま残る、極めて選択的な承認方針がうかがえる。",
+      "confidence": "medium"
+    },
+    {
+      "subjectId": "central-banks",
+      "titleJa": "中央銀行",
+      "titleEn": "Central Banks",
+      "hypothesis": "17 central-bank points are mapped, but 231 Wikidata central-bank entities remain unmapped, suggesting the current layer captures only a fraction of available central-bank data.",
+      "hypothesisJa": "17ポイントがマッピング済みだが、Wikidataから231の中央銀行エンティティが未マッピングであり、利用可能データの一部分のみを収容している。",
+      "confidence": "medium"
+    },
+    {
+      "subjectId": "payment-rails",
+      "titleJa": "決済レール",
+      "titleEn": "Payment Rails",
+      "hypothesis": "120 payment-rail points are mapped, but 24 remain unverified and 1 is sanctioned, meaning roughly 20% of the layer carries unresolved verification status.",
+      "hypothesisJa": "120ポイントのうち24件が未検証、1件が制裁対象であり、約20%が未解決の検証状態にある。",
+      "confidence": "medium"
+    },
+    {
+      "subjectId": "multihop-corridors",
+      "titleJa": "マルチホップ回廊",
+      "titleEn": "Multihop Corridors",
+      "hypothesis": "With 33 total arcs and 31 resolved, the corridor layer is nearly complete, though the 2 blocked arcs likely correspond to sanctioned or gated routes.",
+      "hypothesisJa": "33弧中31が解決済みで回廊レイヤーはほぼ完成だが、ブロックされた2弧は制裁またはゲートされた経路に該当する可能性が高い。",
+      "confidence": "medium"
+    },
+    {
+      "subjectId": "sovereign-macro",
+      "titleJa": "主権マクロ経済",
+      "titleEn": "Sovereign Macro",
+      "hypothesis": "Only 6 sovereign-macro points are mapped; MOF JGB baseline is at 100/100 but ECB EXR returned HTTP 0 and US Treasury yield curve returned HTTP 404, indicating fragile upstream data availability.",
+      "hypothesisJa": "主権マクロはわずか6ポイントにすぎず、ECB EXRがHTTP 0・米国債利回り曲線がHTTP 404を返しており、上流データの安定性は脆弱である。",
+      "confidence": "low"
+    },
+    {
+      "subjectId": "scheme:mir",
+      "titleJa": "Mir制裁参照",
+      "titleEn": "Mir Sanctioned Reference",
+      "hypothesis": "Mir is sanctioned-blocked reference only with requiresOwner=true and chain3-mir-blocked resolved=false, meaning it must never be treated as an active or routable node.",
+      "hypothesisJa": "Mirは制裁ブロック参照専用でありrequiresOwner=true・chain3-mir-blocked resolved=falseであり、有効ノードまたは経路可能なノードとして決して扱ってはならない。",
+      "confidence": "high"
+    }
+  ]
+}
