@@ -271,23 +271,83 @@ async function runOntology(model: OntologyModel, options: ConformanceOptions): P
     const source = rule.propertyValues[model.objectTypes[rule.objectType].primaryKey];
     return source?.type === 'parameterId' ? source.parameterId : undefined;
   };
-  // A parameter that an ontology criterion pins to a static string (EQUALS)
-  // or string list (INTERSECTS) gets the first value that criterion accepts,
-  // so the synthetic create satisfies ontology-defined submission criteria.
-  const criterionValue = (action: ActionTypeModel, name: string): string | undefined => {
+  // A parameter that an ontology criterion pins to a static value (EQUALS /
+  // INTERSECTS) or regex (MATCHES / text constraint) gets a deterministic
+  // sample value that satisfies it, so the synthetic create passes
+  // ontology-defined submission criteria without weakening any ontology.
+  const criterionValue = (action: ActionTypeModel, name: string): unknown => {
     for (const { condition, origin } of (action.criteria ?? []) as Json[]) {
       if (origin !== 'ontology' || condition?.type !== 'comparison') continue;
       const { operator, left, right } = condition.comparison;
       if (left?.type !== 'parameterId' || left.parameterId !== name || right?.type !== 'staticValue') continue;
-      if (operator === 'EQUALS' && right.staticValue.type === 'string') return right.staticValue.string;
-      if (operator === 'INTERSECTS' && right.staticValue.type === 'stringList') return right.staticValue.stringList.strings[0];
+      const sv = right.staticValue;
+      if (operator === 'EQUALS') {
+        if (sv.type === 'string') return sv.string;
+        if (sv.type === 'integer') return sv.integer;
+        if (sv.type === 'double') return sv.double;
+        if (sv.type === 'boolean') return sv.boolean;
+      }
+      if (operator === 'INTERSECTS' && sv.type === 'stringList') return sv.stringList.strings[0];
     }
     return undefined;
+  };
+  const matchRegexes = (action: ActionTypeModel, param: ActionTypeModel['parameters'][string], name: string): { patterns: string[]; minLength?: number; maxLength?: number } => {
+    const patterns: string[] = [];
+    let minLength: number | undefined;
+    let maxLength: number | undefined;
+    if (param.constraint?.type === 'text') {
+      if (param.constraint.regex !== undefined) patterns.push(param.constraint.regex);
+      minLength = param.constraint.minLength;
+      maxLength = param.constraint.maxLength;
+    }
+    for (const { condition, origin } of (action.criteria ?? []) as Json[]) {
+      if (origin !== 'ontology' || condition?.type !== 'comparison') continue;
+      const { operator, left, right } = condition.comparison;
+      if (operator === 'MATCHES' && left?.type === 'parameterId' && left.parameterId === name
+          && right?.type === 'staticValue' && right.staticValue?.type === 'string') {
+        patterns.push(right.staticValue.string);
+      }
+    }
+    return { patterns, minLength, maxLength };
+  };
+  const constrainedString = (action: ActionTypeModel, param: ActionTypeModel['parameters'][string], name: string): string | undefined => {
+    const { patterns, minLength, maxLength } = matchRegexes(action, param, name);
+    if (!patterns.length && minLength === undefined && maxLength === undefined) return undefined;
+    const candidates = [
+      `conformance-${name}`,
+      '["conformance"]',
+      'a'.repeat(64),
+      `sha256:${'a'.repeat(64)}`,
+      `bafkrei${'a'.repeat(53)}`,
+      'person:conformance',
+      'https://example.invalid/conformance',
+    ];
+    const regexes = patterns.map((pattern) => new RegExp(`^(?:${pattern})$`, 'u'));
+    return candidates.find((candidate) =>
+      (minLength === undefined || candidate.length >= minLength)
+      && (maxLength === undefined || candidate.length <= maxLength)
+      && regexes.every((regex) => regex.test(candidate)));
+  };
+  const clampRange = (param: ActionTypeModel['parameters'][string], value: unknown): unknown => {
+    if (typeof value !== 'number' || param.constraint?.type !== 'range') return value;
+    const { minimum, maximum } = param.constraint;
+    const lo = minimum && 'value' in minimum ? minimum.value : undefined;
+    const hi = maximum && 'value' in maximum ? maximum.value : undefined;
+    let next = value;
+    if (lo !== undefined && (minimum!.inclusive ? next < lo : next <= lo)) {
+      next = minimum!.inclusive ? lo : (param.dataType.type === 'integer' ? lo + 1 : lo + 0.5);
+    }
+    if (hi !== undefined && (maximum!.inclusive ? next > hi : next >= hi)) {
+      next = maximum!.inclusive ? hi : (param.dataType.type === 'integer' ? hi - 1 : hi - 0.5);
+    }
+    return next;
   };
   const paramsFor = (action: ActionTypeModel, pk: string) => {
     const params: Json = {};
     for (const [name, param] of Object.entries(action.parameters)) {
-      const value = param.allowedValues?.length ? param.allowedValues[0] : criterionValue(action, name) ?? sampleValue(param.dataType, name, existing);
+      let value = param.allowedValues?.length ? param.allowedValues[0] : criterionValue(action, name);
+      if (value === undefined && param.dataType.type === 'string') value = constrainedString(action, param, name);
+      if (value === undefined) value = clampRange(param, sampleValue(param.dataType, name, existing));
       if (value !== undefined) params[name] = value;
     }
     const key = pkParam(action);

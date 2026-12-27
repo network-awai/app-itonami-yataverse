@@ -1,0 +1,2139 @@
+{
+  "id": "world-twin-forecast",
+  "apiName": "world-twin-forecast",
+  "rid": "ri.ontology.yataverse.ontology.world-twin-forecast",
+  "displayName": "World Twin Forecast & Negative Feedback",
+  "description": "Append-only world twin snapshot, frozen forecast, immutable outcome observation, and owner-gated negative-feedback proposal ontology (codex:AWAI-3961, Data != Authority, VALIDATE_ONLY)",
+  "source": {
+    "label": "ontology/world-twin-forecast",
+    "path": "ontology/world-twin-forecast/ontology.mts",
+    "sha256": "8b21188197974e9f6a6d97f8ce815651c44477c6a6da9885dfe7bf3874435d91",
+    "makerVersion": "0.94.0",
+    "irSha256": "6459cd5305e8b947ccf8e28e8d5c28be659b4075ceb82363ff79493486a0de98",
+    "matchesFolderIr": null
+  },
+  "objectTypes": {
+    "ForecastErrorFeedbackProposal": {
+      "apiName": "ForecastErrorFeedbackProposal",
+      "displayName": "Forecast Error Feedback Proposal",
+      "pluralDisplayName": "Forecast Error Feedback Proposals",
+      "description": "Append-only negative-feedback proposal computed from Brier score and 5-band calibration bias. Always proposalOnly=true, grantsAuthority=false, executionEnabled=false, requiresOwner=true.",
+      "primaryKey": "proposalId",
+      "titleProperty": "proposalId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "brierScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "BrierScore"
+        },
+        "calibrationBiasJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "CalibrationBiasJson"
+        },
+        "executionEnabled": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ExecutionEnabled"
+        },
+        "generatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "GeneratedAt"
+        },
+        "grantsAuthority": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "GrantsAuthority"
+        },
+        "inputsDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "InputsDigest"
+        },
+        "meanError": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "MeanError"
+        },
+        "missCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "MissCount"
+        },
+        "openCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "OpenCount"
+        },
+        "proposalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProposalId"
+        },
+        "proposalOnly": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "ProposalOnly"
+        },
+        "recommendedAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RecommendedAction"
+        },
+        "requiresOwner": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "RequiresOwner"
+        },
+        "schemaVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SchemaVersion"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Scope"
+        },
+        "scoredCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "ScoredCount"
+        },
+        "snapshotDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SnapshotDigest"
+        }
+      }
+    },
+    "TwinForecastRecord": {
+      "apiName": "TwinForecastRecord",
+      "displayName": "Twin Forecast Record",
+      "pluralDisplayName": "Twin Forecast Records",
+      "description": "Append-only immutable frozen forecast bound to a snapshot, run, falsifiers array, premises and seed digest.",
+      "primaryKey": "forecastId",
+      "titleProperty": "forecastId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "CreatedAt"
+        },
+        "falsifiersJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "FalsifiersJson"
+        },
+        "forecastId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ForecastId"
+        },
+        "frozen": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "Frozen"
+        },
+        "horizonDays": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "HorizonDays"
+        },
+        "lowerBound": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "LowerBound"
+        },
+        "modelKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ModelKind"
+        },
+        "predictedProbability": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "PredictedProbability"
+        },
+        "predictedValue": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "PredictedValue"
+        },
+        "premisesJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "PremisesJson"
+        },
+        "question": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Question"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "RunId"
+        },
+        "schemaVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SchemaVersion"
+        },
+        "seedDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SeedDigest"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SnapshotId"
+        },
+        "upperBound": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "UpperBound"
+        }
+      }
+    },
+    "TwinOutcomeObservation": {
+      "apiName": "TwinOutcomeObservation",
+      "displayName": "Twin Outcome Observation",
+      "pluralDisplayName": "Twin Outcome Observations",
+      "description": "Append-only immutable outcome observation distinguishing person: human scoring from observer: automated verifiable feed observations. seedReplaced is always false.",
+      "primaryKey": "outcomeId",
+      "titleProperty": "outcomeId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "forecastId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ForecastId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        },
+        "outcomeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "OutcomeId"
+        },
+        "realizedValue": {
+          "dataType": {
+            "type": "double"
+          },
+          "displayName": "RealizedValue"
+        },
+        "result": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Result"
+        },
+        "schemaVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SchemaVersion"
+        },
+        "scoredBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ScoredBy"
+        },
+        "seedReplaced": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "SeedReplaced"
+        },
+        "sourceDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceDigest"
+        },
+        "sourceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceRef"
+        }
+      }
+    },
+    "WorldTwinSnapshot": {
+      "apiName": "WorldTwinSnapshot",
+      "displayName": "World Twin Snapshot",
+      "pluralDisplayName": "World Twin Snapshots",
+      "description": "Content-addressed world twin snapshot metadata (fullTextBytesHeld=0, piiExcluded=true, Backblaze B2 or local-fixture only).",
+      "primaryKey": "snapshotId",
+      "titleProperty": "snapshotId",
+      "status": "ACTIVE",
+      "visibility": "NORMAL",
+      "properties": {
+        "domain": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Domain"
+        },
+        "epistemicStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "EpistemicStatus"
+        },
+        "fullTextBytesHeld": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "FullTextBytesHeld"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ObservedAt"
+        },
+        "piiExcluded": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "displayName": "PiiExcluded"
+        },
+        "provenanceCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "ProvenanceCid"
+        },
+        "rowCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "displayName": "RowCount"
+        },
+        "schemaVersion": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SchemaVersion"
+        },
+        "sha256Digest": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "Sha256Digest"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SnapshotId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceId"
+        },
+        "sourceUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "SourceUrl"
+        },
+        "storageBackend": {
+          "dataType": {
+            "type": "string"
+          },
+          "displayName": "StorageBackend"
+        },
+        "validFrom": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ValidFrom"
+        },
+        "validTo": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "displayName": "ValidTo"
+        }
+      }
+    }
+  },
+  "links": [
+    {
+      "apiName": "outcomes",
+      "displayName": "Outcomes",
+      "linkTypeId": "forecast-outcomes",
+      "sourceType": "TwinForecastRecord",
+      "targetType": "TwinOutcomeObservation",
+      "cardinality": "MANY",
+      "sourceKey": "forecastId",
+      "targetKey": "forecastId",
+      "foreignKeyProperty": "forecastId"
+    },
+    {
+      "apiName": "snapshot",
+      "displayName": "Snapshot",
+      "linkTypeId": "snapshot-forecasts",
+      "sourceType": "TwinForecastRecord",
+      "targetType": "WorldTwinSnapshot",
+      "cardinality": "ONE",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    },
+    {
+      "apiName": "forecast",
+      "displayName": "Forecast",
+      "linkTypeId": "forecast-outcomes",
+      "sourceType": "TwinOutcomeObservation",
+      "targetType": "TwinForecastRecord",
+      "cardinality": "ONE",
+      "sourceKey": "forecastId",
+      "targetKey": "forecastId",
+      "foreignKeyProperty": "forecastId"
+    },
+    {
+      "apiName": "forecasts",
+      "displayName": "Forecasts",
+      "linkTypeId": "snapshot-forecasts",
+      "sourceType": "WorldTwinSnapshot",
+      "targetType": "TwinForecastRecord",
+      "cardinality": "MANY",
+      "sourceKey": "snapshotId",
+      "targetKey": "snapshotId",
+      "foreignKeyProperty": "snapshotId"
+    }
+  ],
+  "actionTypes": {
+    "freeze-twin-forecast": {
+      "apiName": "freeze-twin-forecast",
+      "displayName": "Freeze Twin Forecast",
+      "description": "VALIDATE_ONLY append-only creation of a frozen forecast. Rejects duplicate forecastId, empty falsifiers, missing runId/snapshotId, and frozen=false overrides.",
+      "parameterOrdering": [
+        "forecastId",
+        "snapshotId",
+        "runId",
+        "question",
+        "modelKind",
+        "horizonDays",
+        "predictedProbability",
+        "predictedValue",
+        "lowerBound",
+        "upperBound",
+        "falsifiersJson",
+        "premisesJson",
+        "seedDigest",
+        "createdAt"
+      ],
+      "parameters": {
+        "createdAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "CreatedAt"
+        },
+        "falsifiersJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 4
+          },
+          "required": true,
+          "displayName": "FalsifiersJson"
+        },
+        "forecastId": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 1
+          },
+          "required": true,
+          "displayName": "ForecastId"
+        },
+        "horizonDays": {
+          "dataType": {
+            "type": "integer"
+          },
+          "constraint": {
+            "type": "range",
+            "minimum": {
+              "inclusive": true,
+              "value": 1
+            }
+          },
+          "required": true,
+          "displayName": "HorizonDays"
+        },
+        "lowerBound": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "LowerBound"
+        },
+        "modelKind": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "sd",
+            "abm",
+            "timeseries",
+            "paper"
+          ],
+          "displayName": "ModelKind"
+        },
+        "predictedProbability": {
+          "dataType": {
+            "type": "double"
+          },
+          "constraint": {
+            "type": "range",
+            "minimum": {
+              "inclusive": true,
+              "value": 0
+            },
+            "maximum": {
+              "inclusive": true,
+              "value": 100
+            }
+          },
+          "required": false,
+          "displayName": "PredictedProbability"
+        },
+        "predictedValue": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "PredictedValue"
+        },
+        "premisesJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 2
+          },
+          "required": true,
+          "displayName": "PremisesJson"
+        },
+        "question": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 1
+          },
+          "required": true,
+          "displayName": "Question"
+        },
+        "runId": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 1
+          },
+          "required": true,
+          "displayName": "RunId"
+        },
+        "seedDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 64,
+            "regex": "^(sha256:)?[0-9a-f]{64}$",
+            "configuredFailureMessage": "Invalid input"
+          },
+          "required": true,
+          "displayName": "SeedDigest"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 1
+          },
+          "required": true,
+          "displayName": "SnapshotId"
+        },
+        "upperBound": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "UpperBound"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "TwinForecastRecord",
+          "propertyValues": {
+            "forecastId": {
+              "type": "parameterId",
+              "parameterId": "forecastId"
+            },
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "runId": {
+              "type": "parameterId",
+              "parameterId": "runId"
+            },
+            "question": {
+              "type": "parameterId",
+              "parameterId": "question"
+            },
+            "modelKind": {
+              "type": "parameterId",
+              "parameterId": "modelKind"
+            },
+            "horizonDays": {
+              "type": "parameterId",
+              "parameterId": "horizonDays"
+            },
+            "predictedProbability": {
+              "type": "parameterId",
+              "parameterId": "predictedProbability"
+            },
+            "predictedValue": {
+              "type": "parameterId",
+              "parameterId": "predictedValue"
+            },
+            "lowerBound": {
+              "type": "parameterId",
+              "parameterId": "lowerBound"
+            },
+            "upperBound": {
+              "type": "parameterId",
+              "parameterId": "upperBound"
+            },
+            "falsifiersJson": {
+              "type": "parameterId",
+              "parameterId": "falsifiersJson"
+            },
+            "premisesJson": {
+              "type": "parameterId",
+              "parameterId": "premisesJson"
+            },
+            "seedDigest": {
+              "type": "parameterId",
+              "parameterId": "seedDigest"
+            },
+            "createdAt": {
+              "type": "parameterId",
+              "parameterId": "createdAt"
+            },
+            "frozen": {
+              "type": "staticValue",
+              "value": true
+            },
+            "schemaVersion": {
+              "type": "staticValue",
+              "value": "awai.world-twin.forecast.v1"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "MATCHES",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "falsifiersJson"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": "\\s*\\[\\s*[^\\]\\s][\\s\\S]*\\]\\s*"
+                }
+              }
+            }
+          },
+          "failureMessage": "non-empty-falsifiers-required: falsifiersJson must be a non-empty JSON array",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "MATCHES",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "forecastId"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": ".*\\S.*"
+                }
+              }
+            }
+          },
+          "failureMessage": "forecast-id-required: forecastId must be non-empty",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "MATCHES",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "snapshotId"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": ".*\\S.*"
+                }
+              }
+            }
+          },
+          "failureMessage": "snapshot-id-required: snapshotId must be non-empty",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "MATCHES",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "runId"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": ".*\\S.*"
+                }
+              }
+            }
+          },
+          "failureMessage": "run-id-required: runId must be non-empty",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "MATCHES",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "question"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": ".*\\S.*"
+                }
+              }
+            }
+          },
+          "failureMessage": "question-required: question must be non-empty",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "ingest-world-twin-snapshot": {
+      "apiName": "ingest-world-twin-snapshot",
+      "displayName": "Ingest World Twin Snapshot",
+      "description": "VALIDATE_ONLY snapshot registration enforcing fullTextBytesHeld=0, piiExcluded=true, valid sha256Digest, and public HTTPS non-SSRF URLs.",
+      "parameterOrdering": [
+        "snapshotId",
+        "domain",
+        "sourceId",
+        "sourceUrl",
+        "observedAt",
+        "validFrom",
+        "validTo",
+        "epistemicStatus",
+        "provenanceCid",
+        "sha256Digest",
+        "rowCount",
+        "fullTextBytesHeld",
+        "piiExcluded",
+        "storageBackend"
+      ],
+      "parameters": {
+        "domain": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "geo",
+            "registry",
+            "maritime",
+            "aviation",
+            "weather",
+            "market",
+            "knowledge",
+            "world-dynamics"
+          ],
+          "displayName": "Domain"
+        },
+        "epistemicStatus": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "observed",
+            "hypothesis",
+            "confirmed",
+            "unknown"
+          ],
+          "displayName": "EpistemicStatus"
+        },
+        "fullTextBytesHeld": {
+          "dataType": {
+            "type": "integer"
+          },
+          "required": true,
+          "displayName": "FullTextBytesHeld"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "ObservedAt"
+        },
+        "piiExcluded": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": true,
+          "displayName": "PiiExcluded"
+        },
+        "provenanceCid": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 11,
+            "regex": "^(bafy|bafk|bafz|Qm)[a-zA-Z0-9]{7,}$",
+            "configuredFailureMessage": "Invalid input"
+          },
+          "required": true,
+          "displayName": "ProvenanceCid"
+        },
+        "rowCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "constraint": {
+            "type": "range",
+            "minimum": {
+              "inclusive": true,
+              "value": 0
+            }
+          },
+          "required": true,
+          "displayName": "RowCount"
+        },
+        "sha256Digest": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 64,
+            "regex": "^(sha256:)?[0-9a-f]{64}$",
+            "configuredFailureMessage": "Invalid input"
+          },
+          "required": true,
+          "displayName": "Sha256Digest"
+        },
+        "snapshotId": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 1
+          },
+          "required": true,
+          "displayName": "SnapshotId"
+        },
+        "sourceId": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 1
+          },
+          "required": true,
+          "displayName": "SourceId"
+        },
+        "sourceUrl": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": false,
+          "displayName": "SourceUrl"
+        },
+        "storageBackend": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "backblaze-b2",
+            "local-fixture"
+          ],
+          "displayName": "StorageBackend"
+        },
+        "validFrom": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "ValidFrom"
+        },
+        "validTo": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": false,
+          "displayName": "ValidTo"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "WorldTwinSnapshot",
+          "propertyValues": {
+            "snapshotId": {
+              "type": "parameterId",
+              "parameterId": "snapshotId"
+            },
+            "domain": {
+              "type": "parameterId",
+              "parameterId": "domain"
+            },
+            "sourceId": {
+              "type": "parameterId",
+              "parameterId": "sourceId"
+            },
+            "sourceUrl": {
+              "type": "parameterId",
+              "parameterId": "sourceUrl"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            },
+            "validFrom": {
+              "type": "parameterId",
+              "parameterId": "validFrom"
+            },
+            "validTo": {
+              "type": "parameterId",
+              "parameterId": "validTo"
+            },
+            "epistemicStatus": {
+              "type": "parameterId",
+              "parameterId": "epistemicStatus"
+            },
+            "provenanceCid": {
+              "type": "parameterId",
+              "parameterId": "provenanceCid"
+            },
+            "sha256Digest": {
+              "type": "parameterId",
+              "parameterId": "sha256Digest"
+            },
+            "rowCount": {
+              "type": "parameterId",
+              "parameterId": "rowCount"
+            },
+            "fullTextBytesHeld": {
+              "type": "parameterId",
+              "parameterId": "fullTextBytesHeld"
+            },
+            "piiExcluded": {
+              "type": "parameterId",
+              "parameterId": "piiExcluded"
+            },
+            "storageBackend": {
+              "type": "parameterId",
+              "parameterId": "storageBackend"
+            },
+            "schemaVersion": {
+              "type": "staticValue",
+              "value": "awai.world-twin.snapshot.v1"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "EQUALS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "fullTextBytesHeld"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "integer",
+                  "integer": 0
+                }
+              }
+            }
+          },
+          "failureMessage": "full-text-prohibited: fullTextBytesHeld must be 0",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "EQUALS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "piiExcluded"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "boolean",
+                  "boolean": true
+                }
+              }
+            }
+          },
+          "failureMessage": "pii-exclusion-required: piiExcluded must be true",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "MATCHES",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "snapshotId"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": ".*\\S.*"
+                }
+              }
+            }
+          },
+          "failureMessage": "snapshot-id-required: snapshotId must be non-empty",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "MATCHES",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "sourceId"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": ".*\\S.*"
+                }
+              }
+            }
+          },
+          "failureMessage": "source-id-required: sourceId must be non-empty",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "or",
+            "or": {
+              "conditions": [
+                {
+                  "type": "not",
+                  "not": {
+                    "condition": {
+                      "type": "comparison",
+                      "comparison": {
+                        "operator": "MATCHES",
+                        "left": {
+                          "type": "parameterId",
+                          "parameterId": "sourceUrl"
+                        },
+                        "right": {
+                          "type": "staticValue",
+                          "staticValue": {
+                            "type": "string",
+                            "string": ".*"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "comparison",
+                  "comparison": {
+                    "operator": "MATCHES",
+                    "left": {
+                      "type": "parameterId",
+                      "parameterId": "sourceUrl"
+                    },
+                    "right": {
+                      "type": "staticValue",
+                      "staticValue": {
+                        "type": "string",
+                        "string": "https://[^/\\s@]+(:[0-9]+)?(/[^\\s]*)?"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "failureMessage": "https-only-source-url: sourceUrl must use public https:// without userinfo",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "not",
+            "not": {
+              "condition": {
+                "type": "comparison",
+                "comparison": {
+                  "operator": "MATCHES",
+                  "left": {
+                    "type": "parameterId",
+                    "parameterId": "sourceUrl"
+                  },
+                  "right": {
+                    "type": "staticValue",
+                    "staticValue": {
+                      "type": "string",
+                      "string": "https://([Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt]|\\[|[^/:]*\\.([Ll][Oo][Cc][Aa][Ll]|[Ii][Nn][Tt][Ee][Rr][Nn][Aa][Ll]|[Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt]))(:|/|\\?|$).*"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "ssrf-host-blocked-source-url: sourceUrl must not target localhost, .local, .internal, or IPv6 literals",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "not",
+            "not": {
+              "condition": {
+                "type": "comparison",
+                "comparison": {
+                  "operator": "MATCHES",
+                  "left": {
+                    "type": "parameterId",
+                    "parameterId": "sourceUrl"
+                  },
+                  "right": {
+                    "type": "staticValue",
+                    "staticValue": {
+                      "type": "string",
+                      "string": "https://(0\\.|10\\.|127\\.|169\\.254\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\.).*"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "ssrf-ipv4-blocked-source-url: sourceUrl must not target private, loopback, metadata, or CGNAT IPv4 ranges",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "not",
+            "not": {
+              "condition": {
+                "type": "comparison",
+                "comparison": {
+                  "operator": "MATCHES",
+                  "left": {
+                    "type": "parameterId",
+                    "parameterId": "sourceUrl"
+                  },
+                  "right": {
+                    "type": "staticValue",
+                    "staticValue": {
+                      "type": "string",
+                      "string": "https://([^/]*\\.)?[Gg][Ff][Tt][Dd]\\..*"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "gftd-host-blocked-source-url: sourceUrl must not target *.gftd.* hosts",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "or",
+            "or": {
+              "conditions": [
+                {
+                  "type": "not",
+                  "not": {
+                    "condition": {
+                      "type": "comparison",
+                      "comparison": {
+                        "operator": "MATCHES",
+                        "left": {
+                          "type": "parameterId",
+                          "parameterId": "sourceId"
+                        },
+                        "right": {
+                          "type": "staticValue",
+                          "staticValue": {
+                            "type": "string",
+                            "string": ".*://.*"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "comparison",
+                  "comparison": {
+                    "operator": "MATCHES",
+                    "left": {
+                      "type": "parameterId",
+                      "parameterId": "sourceId"
+                    },
+                    "right": {
+                      "type": "staticValue",
+                      "staticValue": {
+                        "type": "string",
+                        "string": "https://[^/\\s@]+(:[0-9]+)?(/[^\\s]*)?"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "failureMessage": "https-only-source-id: sourceId must use public https:// without userinfo",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "not",
+            "not": {
+              "condition": {
+                "type": "comparison",
+                "comparison": {
+                  "operator": "MATCHES",
+                  "left": {
+                    "type": "parameterId",
+                    "parameterId": "sourceId"
+                  },
+                  "right": {
+                    "type": "staticValue",
+                    "staticValue": {
+                      "type": "string",
+                      "string": "https://([Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt]|\\[|[^/:]*\\.([Ll][Oo][Cc][Aa][Ll]|[Ii][Nn][Tt][Ee][Rr][Nn][Aa][Ll]|[Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt]))(:|/|\\?|$).*"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "ssrf-host-blocked-source-id: sourceId must not target localhost, .local, .internal, or IPv6 literals",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "not",
+            "not": {
+              "condition": {
+                "type": "comparison",
+                "comparison": {
+                  "operator": "MATCHES",
+                  "left": {
+                    "type": "parameterId",
+                    "parameterId": "sourceId"
+                  },
+                  "right": {
+                    "type": "staticValue",
+                    "staticValue": {
+                      "type": "string",
+                      "string": "https://(0\\.|10\\.|127\\.|169\\.254\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\.).*"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "ssrf-ipv4-blocked-source-id: sourceId must not target private, loopback, metadata, or CGNAT IPv4 ranges",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "not",
+            "not": {
+              "condition": {
+                "type": "comparison",
+                "comparison": {
+                  "operator": "MATCHES",
+                  "left": {
+                    "type": "parameterId",
+                    "parameterId": "sourceId"
+                  },
+                  "right": {
+                    "type": "staticValue",
+                    "staticValue": {
+                      "type": "string",
+                      "string": "https://([^/]*\\.)?[Gg][Ff][Tt][Dd]\\..*"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "gftd-host-blocked-source-id: sourceId must not target *.gftd.* hosts",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "propose-negative-feedback": {
+      "apiName": "propose-negative-feedback",
+      "displayName": "Propose Negative Feedback",
+      "description": "VALIDATE_ONLY append-only negative feedback proposal. Fixes proposalOnly=true, grantsAuthority=false, executionEnabled=false, requiresOwner=true, and forbids zero-filling brierScore when scoredCount=0.",
+      "parameterOrdering": [
+        "proposalId",
+        "scope",
+        "generatedAt",
+        "snapshotDigest",
+        "scoredCount",
+        "missCount",
+        "openCount",
+        "brierScore",
+        "calibrationBiasJson",
+        "meanError",
+        "recommendedAction",
+        "inputsDigest"
+      ],
+      "parameters": {
+        "brierScore": {
+          "dataType": {
+            "type": "double"
+          },
+          "constraint": {
+            "type": "range",
+            "minimum": {
+              "inclusive": true,
+              "value": 0
+            },
+            "maximum": {
+              "inclusive": true,
+              "value": 1
+            }
+          },
+          "required": false,
+          "displayName": "BrierScore"
+        },
+        "calibrationBiasJson": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 2
+          },
+          "required": true,
+          "displayName": "CalibrationBiasJson"
+        },
+        "generatedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "GeneratedAt"
+        },
+        "inputsDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 64,
+            "regex": "^(sha256:)?[0-9a-f]{64}$",
+            "configuredFailureMessage": "Invalid input"
+          },
+          "required": true,
+          "displayName": "InputsDigest"
+        },
+        "meanError": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "MeanError"
+        },
+        "missCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "constraint": {
+            "type": "range",
+            "minimum": {
+              "inclusive": true,
+              "value": 0
+            }
+          },
+          "required": true,
+          "displayName": "MissCount"
+        },
+        "openCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "constraint": {
+            "type": "range",
+            "minimum": {
+              "inclusive": true,
+              "value": 0
+            }
+          },
+          "required": true,
+          "displayName": "OpenCount"
+        },
+        "proposalId": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 1
+          },
+          "required": true,
+          "displayName": "ProposalId"
+        },
+        "recommendedAction": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 1
+          },
+          "required": true,
+          "displayName": "RecommendedAction"
+        },
+        "scope": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 1
+          },
+          "required": true,
+          "displayName": "Scope"
+        },
+        "scoredCount": {
+          "dataType": {
+            "type": "integer"
+          },
+          "constraint": {
+            "type": "range",
+            "minimum": {
+              "inclusive": true,
+              "value": 0
+            }
+          },
+          "required": true,
+          "displayName": "ScoredCount"
+        },
+        "snapshotDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 64,
+            "regex": "^(sha256:)?[0-9a-f]{64}$",
+            "configuredFailureMessage": "Invalid input"
+          },
+          "required": true,
+          "displayName": "SnapshotDigest"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "ForecastErrorFeedbackProposal",
+          "propertyValues": {
+            "proposalId": {
+              "type": "parameterId",
+              "parameterId": "proposalId"
+            },
+            "scope": {
+              "type": "parameterId",
+              "parameterId": "scope"
+            },
+            "generatedAt": {
+              "type": "parameterId",
+              "parameterId": "generatedAt"
+            },
+            "snapshotDigest": {
+              "type": "parameterId",
+              "parameterId": "snapshotDigest"
+            },
+            "scoredCount": {
+              "type": "parameterId",
+              "parameterId": "scoredCount"
+            },
+            "missCount": {
+              "type": "parameterId",
+              "parameterId": "missCount"
+            },
+            "openCount": {
+              "type": "parameterId",
+              "parameterId": "openCount"
+            },
+            "brierScore": {
+              "type": "parameterId",
+              "parameterId": "brierScore"
+            },
+            "calibrationBiasJson": {
+              "type": "parameterId",
+              "parameterId": "calibrationBiasJson"
+            },
+            "meanError": {
+              "type": "parameterId",
+              "parameterId": "meanError"
+            },
+            "recommendedAction": {
+              "type": "parameterId",
+              "parameterId": "recommendedAction"
+            },
+            "inputsDigest": {
+              "type": "parameterId",
+              "parameterId": "inputsDigest"
+            },
+            "proposalOnly": {
+              "type": "staticValue",
+              "value": true
+            },
+            "grantsAuthority": {
+              "type": "staticValue",
+              "value": false
+            },
+            "executionEnabled": {
+              "type": "staticValue",
+              "value": false
+            },
+            "requiresOwner": {
+              "type": "staticValue",
+              "value": true
+            },
+            "schemaVersion": {
+              "type": "staticValue",
+              "value": "awai.world-twin.feedback-proposal.v1"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "LESS_THAN_OR_EQUALS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "missCount"
+              },
+              "right": {
+                "type": "parameterId",
+                "parameterId": "scoredCount"
+              }
+            }
+          },
+          "failureMessage": "miss-count-exceeds-scored: missCount cannot exceed scoredCount",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "or",
+            "or": {
+              "conditions": [
+                {
+                  "type": "comparison",
+                  "comparison": {
+                    "operator": "GREATER_THAN",
+                    "left": {
+                      "type": "parameterId",
+                      "parameterId": "scoredCount"
+                    },
+                    "right": {
+                      "type": "staticValue",
+                      "staticValue": {
+                        "type": "integer",
+                        "integer": 0
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "not",
+                  "not": {
+                    "condition": {
+                      "type": "comparison",
+                      "comparison": {
+                        "operator": "GREATER_THAN_OR_EQUALS",
+                        "left": {
+                          "type": "parameterId",
+                          "parameterId": "brierScore"
+                        },
+                        "right": {
+                          "type": "staticValue",
+                          "staticValue": {
+                            "type": "double",
+                            "double": 0
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "failureMessage": "brier-null-when-unscored: brierScore must be null when scoredCount is 0 (no zero-filling)",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "MATCHES",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "proposalId"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": ".*\\S.*"
+                }
+              }
+            }
+          },
+          "failureMessage": "proposal-id-required: proposalId must be non-empty",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "MATCHES",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "scope"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": ".*\\S.*"
+                }
+              }
+            }
+          },
+          "failureMessage": "scope-required: scope must be non-empty",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "MATCHES",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "recommendedAction"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": ".*\\S.*"
+                }
+              }
+            }
+          },
+          "failureMessage": "recommended-action-required: recommendedAction must be non-empty",
+          "origin": "ontology"
+        }
+      ]
+    },
+    "record-twin-outcome": {
+      "apiName": "record-twin-outcome",
+      "displayName": "Record Twin Outcome",
+      "description": "VALIDATE_ONLY append-only outcome observation. Rejects duplicate outcomeId, seedReplaced=true, invalid scorer prefixes, invalid results, and missing or unsafe sourceRef.",
+      "parameterOrdering": [
+        "outcomeId",
+        "forecastId",
+        "scoredBy",
+        "result",
+        "realizedValue",
+        "sourceRef",
+        "sourceDigest",
+        "observedAt",
+        "seedReplaced"
+      ],
+      "parameters": {
+        "forecastId": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 1
+          },
+          "required": true,
+          "displayName": "ForecastId"
+        },
+        "observedAt": {
+          "dataType": {
+            "type": "timestamp"
+          },
+          "required": true,
+          "displayName": "ObservedAt"
+        },
+        "outcomeId": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 1
+          },
+          "required": true,
+          "displayName": "OutcomeId"
+        },
+        "realizedValue": {
+          "dataType": {
+            "type": "double"
+          },
+          "required": false,
+          "displayName": "RealizedValue"
+        },
+        "result": {
+          "dataType": {
+            "type": "string"
+          },
+          "required": true,
+          "allowedValues": [
+            "hit",
+            "miss",
+            "cannot-tell"
+          ],
+          "displayName": "Result"
+        },
+        "scoredBy": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 8,
+            "regex": "^(person|observer):[^\\s]+$",
+            "configuredFailureMessage": "Invalid input"
+          },
+          "required": true,
+          "displayName": "ScoredBy"
+        },
+        "seedReplaced": {
+          "dataType": {
+            "type": "boolean"
+          },
+          "required": true,
+          "displayName": "SeedReplaced"
+        },
+        "sourceDigest": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 64,
+            "regex": "^(sha256:)?[0-9a-f]{64}$",
+            "configuredFailureMessage": "Invalid input"
+          },
+          "required": true,
+          "displayName": "SourceDigest"
+        },
+        "sourceRef": {
+          "dataType": {
+            "type": "string"
+          },
+          "constraint": {
+            "type": "text",
+            "minLength": 1
+          },
+          "required": true,
+          "displayName": "SourceRef"
+        }
+      },
+      "rules": [
+        {
+          "type": "addObject",
+          "objectType": "TwinOutcomeObservation",
+          "propertyValues": {
+            "outcomeId": {
+              "type": "parameterId",
+              "parameterId": "outcomeId"
+            },
+            "forecastId": {
+              "type": "parameterId",
+              "parameterId": "forecastId"
+            },
+            "scoredBy": {
+              "type": "parameterId",
+              "parameterId": "scoredBy"
+            },
+            "result": {
+              "type": "parameterId",
+              "parameterId": "result"
+            },
+            "realizedValue": {
+              "type": "parameterId",
+              "parameterId": "realizedValue"
+            },
+            "sourceRef": {
+              "type": "parameterId",
+              "parameterId": "sourceRef"
+            },
+            "sourceDigest": {
+              "type": "parameterId",
+              "parameterId": "sourceDigest"
+            },
+            "observedAt": {
+              "type": "parameterId",
+              "parameterId": "observedAt"
+            },
+            "seedReplaced": {
+              "type": "parameterId",
+              "parameterId": "seedReplaced"
+            },
+            "schemaVersion": {
+              "type": "staticValue",
+              "value": "awai.world-twin.outcome.v1"
+            }
+          }
+        }
+      ],
+      "criteria": [
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "EQUALS",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "seedReplaced"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "boolean",
+                  "boolean": false
+                }
+              }
+            }
+          },
+          "failureMessage": "seed-immutable: seedReplaced must be false",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "MATCHES",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "outcomeId"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": ".*\\S.*"
+                }
+              }
+            }
+          },
+          "failureMessage": "outcome-id-required: outcomeId must be non-empty",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "MATCHES",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "forecastId"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": ".*\\S.*"
+                }
+              }
+            }
+          },
+          "failureMessage": "forecast-id-required: forecastId must be non-empty",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "comparison",
+            "comparison": {
+              "operator": "MATCHES",
+              "left": {
+                "type": "parameterId",
+                "parameterId": "sourceRef"
+              },
+              "right": {
+                "type": "staticValue",
+                "staticValue": {
+                  "type": "string",
+                  "string": ".*\\S.*"
+                }
+              }
+            }
+          },
+          "failureMessage": "source-ref-required: sourceRef must be non-empty",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "or",
+            "or": {
+              "conditions": [
+                {
+                  "type": "not",
+                  "not": {
+                    "condition": {
+                      "type": "comparison",
+                      "comparison": {
+                        "operator": "MATCHES",
+                        "left": {
+                          "type": "parameterId",
+                          "parameterId": "sourceRef"
+                        },
+                        "right": {
+                          "type": "staticValue",
+                          "staticValue": {
+                            "type": "string",
+                            "string": ".*://.*"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "comparison",
+                  "comparison": {
+                    "operator": "MATCHES",
+                    "left": {
+                      "type": "parameterId",
+                      "parameterId": "sourceRef"
+                    },
+                    "right": {
+                      "type": "staticValue",
+                      "staticValue": {
+                        "type": "string",
+                        "string": "https://[^/\\s@]+(:[0-9]+)?(/[^\\s]*)?"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "failureMessage": "https-only-source-ref: sourceRef must use public https:// without userinfo",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "not",
+            "not": {
+              "condition": {
+                "type": "comparison",
+                "comparison": {
+                  "operator": "MATCHES",
+                  "left": {
+                    "type": "parameterId",
+                    "parameterId": "sourceRef"
+                  },
+                  "right": {
+                    "type": "staticValue",
+                    "staticValue": {
+                      "type": "string",
+                      "string": "https://([Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt]|\\[|[^/:]*\\.([Ll][Oo][Cc][Aa][Ll]|[Ii][Nn][Tt][Ee][Rr][Nn][Aa][Ll]|[Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt]))(:|/|\\?|$).*"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "ssrf-host-blocked-source-ref: sourceRef must not target localhost, .local, .internal, or IPv6 literals",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "not",
+            "not": {
+              "condition": {
+                "type": "comparison",
+                "comparison": {
+                  "operator": "MATCHES",
+                  "left": {
+                    "type": "parameterId",
+                    "parameterId": "sourceRef"
+                  },
+                  "right": {
+                    "type": "staticValue",
+                    "staticValue": {
+                      "type": "string",
+                      "string": "https://(0\\.|10\\.|127\\.|169\\.254\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\.).*"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "ssrf-ipv4-blocked-source-ref: sourceRef must not target private, loopback, metadata, or CGNAT IPv4 ranges",
+          "origin": "ontology"
+        },
+        {
+          "condition": {
+            "type": "not",
+            "not": {
+              "condition": {
+                "type": "comparison",
+                "comparison": {
+                  "operator": "MATCHES",
+                  "left": {
+                    "type": "parameterId",
+                    "parameterId": "sourceRef"
+                  },
+                  "right": {
+                    "type": "staticValue",
+                    "staticValue": {
+                      "type": "string",
+                      "string": "https://([^/]*\\.)?[Gg][Ff][Tt][Dd]\\..*"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "failureMessage": "gftd-host-blocked-source-ref: sourceRef must not target *.gftd.* hosts",
+          "origin": "ontology"
+        }
+      ]
+    }
+  }
+}
