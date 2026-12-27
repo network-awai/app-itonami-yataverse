@@ -60,6 +60,17 @@ import {
   evaluateArbitrageFeedback,
   evaluateArbitrageFeedbackRows,
 } from '../src/arbitrage-trade-ontology.mts';
+import {
+  AWAI_4719_EXPECTED_BASIS_CID,
+  AWAI_4719_EXPECTED_CAR_BYTES,
+  AWAI_4719_EXPECTED_CAR_SHA256,
+  assertNoSecretLeak,
+  assertPortablePaths,
+  decodeAaveV3ReserveData,
+  evaluateReprobedStrategiesDeterministic,
+  parseHyperliquidFeeMd,
+  parseKrakenProFeeTable,
+} from '../scripts/reprobe-arbitrage-strategies-20261228.mts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const model = JSON.parse(readFileSync(new URL('../src/osdk/fixtures/arbitrage-trade.model.json', import.meta.url), 'utf8'));
@@ -1514,4 +1525,113 @@ test('AWAI-4719 computeArbitrageToWellbecomingPreview keeps missing Q1/Q2 null/o
   assert.equal(rowOk.executionEnabled, false);
   assert.equal(rowOk.liveRail, false);
   assert.equal(rowOk.requiresOwner, true);
+});
+
+// ---------------------------------------------------------------------------
+// AWAI-4736: Offline parser unit tests and deterministic replay verification
+// of docs/evidence/20261228-awai-4736-b2-and-reprobe.json.
+// ---------------------------------------------------------------------------
+
+test('AWAI-4736 fee and Aave v3 RPC decoders parse valid inputs and fail closed on malformed inputs', () => {
+  const krHtml = `
+    <div><script>ignored()</script>
+      <span>Tier 1 ($0+ spot or $0+ fut.) Maker Taker Spot 0.40% 0.80% Futures 0.02% 0.05%</span>
+      <span>Tier 2 ($2.5K+ spot or $5M+ fut.) Maker Taker Spot 0.30% 0.60% Futures 0.0175% 0.045%</span>
+    </div>`;
+  const kr = parseKrakenProFeeTable(krHtml);
+  assert.ok(kr);
+  assert.equal(kr.tiers.length, 2);
+  assert.equal(kr.tier1.spotMakerBps, 40);
+  assert.equal(kr.tier1.spotTakerBps, 80);
+  assert.equal(kr.tier1.futuresMakerBps, 2);
+  assert.equal(kr.tier1.futuresTakerBps, 5);
+  assert.equal(parseKrakenProFeeTable('<html>no table here</html>'), null);
+
+  const hlMd = `
+### Perps fee tiers
+| Tier | 14d weighted volume ($) | Taker | Maker |
+| 0 | | 0.045% | 0.015% |
+`;
+  const hl = parseHyperliquidFeeMd(hlMd);
+  assert.deepEqual(hl, { takerPct: 0.045, makerPct: 0.015, takerBps: 4.5, makerBps: 1.5 });
+  assert.equal(parseHyperliquidFeeMd('no fee table'), null);
+
+  const ray = (val: bigint) => val.toString(16).padStart(64, '0');
+  // 3.5% supply APR, 4.5% variable borrow APR in RAY (1e27).
+  const supplyRay = 35n * 10n ** 24n;
+  const borrowRay = 45n * 10n ** 24n;
+  const fakeHex = '0x' + ray(0n) + ray(0n) + ray(supplyRay) + ray(0n) + ray(borrowRay) + ray(0n);
+  const aave = decodeAaveV3ReserveData(fakeHex);
+  assert.ok(aave);
+  assert.equal(aave.supplyAprPct, 3.5);
+  assert.equal(aave.borrowAprPct, 4.5);
+  assert.ok(aave.supplyApyPct > 3.5 && aave.supplyApyPct < 3.6);
+  assert.ok(aave.borrowApyPct > 4.5 && aave.borrowApyPct < 4.7);
+  assert.equal(decodeAaveV3ReserveData('0x1234'), null);
+  assert.equal(decodeAaveV3ReserveData('not-hex'), null);
+});
+
+test('AWAI-4736 evidence replays deterministically offline with verified B2 receipt, zero secrets, portable paths, and intact guardrails', () => {
+  const evidenceUrl = new URL('../docs/evidence/20261228-awai-4736-b2-and-reprobe.json', import.meta.url);
+  const rawJson = readFileSync(evidenceUrl, 'utf8');
+  assert.equal(containsSecretPattern(rawJson), false);
+  assert.doesNotThrow(() => assertNoSecretLeak(rawJson));
+  assert.doesNotThrow(() => assertPortablePaths(rawJson));
+
+  const committed = JSON.parse(rawJson);
+  assert.equal(committed.ticket, 'AWAI-4736');
+  assert.equal(committed.schema, 'awai.arbitrage.b2-and-reprobe-evidence.v1');
+  assert.equal(committed.b2Persistence.basisCid, AWAI_4719_EXPECTED_BASIS_CID);
+  assert.equal(committed.b2Persistence.carSha256, AWAI_4719_EXPECTED_CAR_SHA256);
+  assert.equal(committed.b2Persistence.byteLength, AWAI_4719_EXPECTED_CAR_BYTES);
+  assert.equal(committed.b2Persistence.r2Used, false);
+  assert.equal(committed.b2Persistence.piiExcluded, true);
+  assert.equal(committed.b2Persistence.fullTextBytesHeld, 0);
+  if (committed.b2Persistence.ok) {
+    assert.equal(committed.b2Persistence.storageBackend, 'b2');
+    assert.equal(committed.b2Persistence.worldTwinStorageBackend, 'backblaze-b2');
+    assert.equal(committed.b2Persistence.b2BackedOnly, true);
+    assert.equal(committed.b2Persistence.putStatus, 200);
+    assert.equal(committed.b2Persistence.headStatus, 200);
+    assert.equal(committed.b2Persistence.getStatus, 200);
+    assert.equal(committed.b2Persistence.readbackSha256, AWAI_4719_EXPECTED_CAR_SHA256);
+    assert.equal(committed.b2Persistence.readbackCarVerified, true);
+  }
+
+  const eval1 = evaluateReprobedStrategiesDeterministic(committed.probes, committed.b2Persistence);
+  const eval2 = evaluateReprobedStrategiesDeterministic(committed.probes, committed.b2Persistence);
+  // SqlDecimal instances (e.g. paperCanonicalScore 10.0) serialize to strings in JSON.
+  const norm1 = JSON.parse(JSON.stringify(eval1));
+  const norm2 = JSON.parse(JSON.stringify(eval2));
+  assert.deepEqual(norm1, norm2);
+  assert.deepEqual(committed.evaluation, norm1);
+  for (const [fnName, ok] of Object.entries(eval1.deterministicTwice)) {
+    assert.equal(ok, true, fnName);
+  }
+  assert.deepEqual(eval1.beforeAfterSummary.strictPositiveNetEdge, []);
+  assert.equal(eval1.worldTwinForecast.validation.storeRowsAfterValidation, 0);
+  assert.equal(eval1.worldTwinForecast.accuracyAndBrier.scoredCount, 9);
+  assert.equal(eval1.worldTwinForecast.accuracyAndBrier.frozenCount, 13);
+
+  const g = committed.guardrails;
+  assert.equal(g.executionEnabled, false);
+  assert.equal(g.execution, 'none');
+  assert.equal(g.requiresOwner, true);
+  assert.equal(g.killSwitch, 'engaged');
+  assert.equal(g.activationRequests, 0);
+  assert.equal(g.proposalOnly, true);
+  assert.equal(g.grantsAuthority, false);
+  assert.equal(g.dataEqualsAuthority, false);
+  assert.equal(g.fullTextBytesHeld, 0);
+  assert.equal(g.piiExcluded, true);
+  assert.equal(g.r2Used, false);
+  assert.equal(g.liveTradesExecuted, false);
+  assert.equal(g.port8788Touched, false);
+  assert.equal(g.gftdTouched, false);
+
+  const doc = readFileSync(new URL('../docs/arbitrage-b2-and-reprobe-awai-4736.md', import.meta.url), 'utf8');
+  assert.match(doc, /AWAI-4736/);
+  assert.match(doc, new RegExp(AWAI_4719_EXPECTED_BASIS_CID));
+  assert.doesNotThrow(() => assertNoSecretLeak(doc));
+  assert.doesNotThrow(() => assertPortablePaths(doc));
 });
