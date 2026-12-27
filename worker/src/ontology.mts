@@ -26,7 +26,7 @@
 
 import { WORKER_SNAPSHOT_LIMITS } from '../../src/osdk/snapshot-limits.mts';
 import crypto from 'node:crypto';
-import { parseCid, CODEC_DAG_CBOR, SHA2_256 } from '../../src/cid.mts';
+import { parseCid, verifyBlock, CODEC_DAG_CBOR, SHA2_256 } from '../../src/cid.mts';
 import { verifyWritableBlock } from '../../src/block.mts';
 import { DagCborError } from '../../src/dag-cbor.mts';
 import { CarError } from '../../src/car.mts';
@@ -58,6 +58,10 @@ import {
   createDefaultOntologySnapshot,
 } from '../../src/ontology-viewer.mts';
 import { DENY_INVALID_ERROR } from './read-deny.mts';
+import {
+  createCloudflareEdgeSegmentCache,
+  type EdgeSegmentCache,
+} from './b2-range.mts';
 import { FOUNDRY_ONTOLOGIES_PATH, handleFoundryOntology } from './foundry-ontology.mts';
 import { POSITION_MAP_CATALOG, getPositionMapDetail, positionMapCatalogEntry } from '../../ontology/position-map/position-map.mts';
 import { renderPositionMapSvgFallback } from '../../web/generated/position-map-assets.generated.mts';
@@ -81,6 +85,10 @@ export const VIEWER_PATH = '/ontology/viewer';
 export const TENSOR_LAYOUT_PATH = '/ontology/v1/tensor-layout';
 export const MAX_OP_BODY_BYTES = 256 * 1024;
 export const SNAPSHOT_CACHE_HEADER = 'yataverse-snapshot-cache';
+export const ONTOLOGY_CACHE_HITS_HEADER = 'yataverse-ontology-cache-hits';
+export const ONTOLOGY_CACHE_MISSES_HEADER = 'yataverse-ontology-cache-misses';
+export const ONTOLOGY_BLOCK_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+const HEADER_ONTOLOGY_CACHE_CID = 'x-yataverse-cid';
 export const SNAPSHOT_CACHE_MAX_ENTRIES = 8;
 export const SNAPSHOT_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 const DAG_CBOR_CT = 'application/vnd.ipld.dag-cbor';
@@ -239,6 +247,204 @@ export function isOntologyRoute(pathname) {
     || pathname.startsWith(FOUNDRY_ONTOLOGIES_PATH + '/');
 }
 
+/**
+ * Canonical synthetic internal URL for an immutable CIDv1 sha2-256 ontology block.
+ * Strictly rejects CIDv0, non-sha2-256, malformed strings, or mutable names.
+ */
+export function ontologyBlockCacheUrl(cid: string): string {
+  const parsed = parseCid(cid);
+  if (!parsed || parsed.version !== 1 || parsed.hashCode !== SHA2_256) {
+    throw new LoaderHttpError(400, 'invalid-basis-cid');
+  }
+  return `https://ontology-cache.yataverse.internal/v1/block/${cid}`;
+}
+
+function isEdgeCacheLike(candidate: unknown): candidate is EdgeSegmentCache {
+  return Boolean(
+    candidate
+    && typeof (candidate as EdgeSegmentCache).match === 'function'
+    && typeof (candidate as EdgeSegmentCache).put === 'function',
+  );
+}
+
+/**
+ * Resolve optional L0 Edge Cache seam for immutable public ontology blocks:
+ * 1. Env opt-out (`ONTOLOGY_DISABLE_EDGE_CACHE=1|true`) -> null
+ * 2. Explicit `storeCtx.edgeCache` (null/false disables; `{ match, put }` injects cache/mock)
+ * 3. Explicit `storeCtx.deps?.edgeCache` (matches `snapshot-v2.mts` `deps.edgeCache` convention)
+ * 4. Default `caches.default` via `createCloudflareEdgeSegmentCache()` (null in Node)
+ */
+export function resolveOntologyEdgeCache(storeCtx, limits = WORKER_SNAPSHOT_LIMITS): EdgeSegmentCache | null {
+  // Only cache immutable public v1 snapshots; never let Foundry objectPayload
+  // / authorized API loads populate or read the public v1 edge cache.
+  if (limits && typeof limits === 'object' && 'objectPayload' in limits && limits.objectPayload) {
+    return null;
+  }
+  const disabled = storeCtx?.env?.ONTOLOGY_DISABLE_EDGE_CACHE;
+  if (disabled === true || disabled === '1' || disabled === 'true') {
+    return null;
+  }
+  if (storeCtx && 'edgeCache' in storeCtx) {
+    const candidate = storeCtx.edgeCache;
+    if (candidate === null || candidate === false) return null;
+    if (isEdgeCacheLike(candidate)) return candidate;
+  }
+  const deps = storeCtx?.deps;
+  if (deps && 'edgeCache' in deps) {
+    const candidate = deps.edgeCache;
+    if (candidate === null || candidate === false) return null;
+    if (isEdgeCacheLike(candidate)) return candidate;
+  }
+  try {
+    return createCloudflareEdgeSegmentCache();
+  } catch {
+    return null;
+  }
+}
+
+function createLoadMeta() {
+  return {
+    cache: null as 'hit' | 'miss' | null,
+    edgeCacheHits: 0,
+    edgeCacheMisses: 0,
+  };
+}
+
+function recordLruOutcome(metaOut, outcome: 'hit' | 'miss') {
+  if (!metaOut) return;
+  if (outcome === 'miss') {
+    metaOut.cache = 'miss';
+  } else if (metaOut.cache === null) {
+    metaOut.cache = 'hit';
+  }
+}
+
+function recordEdgeHit(metaOut) {
+  if (!metaOut) return;
+  metaOut.edgeCacheHits = (metaOut.edgeCacheHits ?? 0) + 1;
+}
+
+function recordEdgeMiss(metaOut) {
+  if (!metaOut) return;
+  metaOut.edgeCacheMisses = (metaOut.edgeCacheMisses ?? 0) + 1;
+}
+
+function cacheTelemetryHeaders(metaOut, { includeEdgeCounts = false } = {}) {
+  const headers: Record<string, string> = {};
+  if (metaOut?.cache) {
+    headers[SNAPSHOT_CACHE_HEADER] = metaOut.cache;
+  }
+  if (includeEdgeCounts || (metaOut && ((metaOut.edgeCacheHits ?? 0) > 0 || (metaOut.edgeCacheMisses ?? 0) > 0))) {
+    headers[ONTOLOGY_CACHE_HITS_HEADER] = String(metaOut?.edgeCacheHits ?? 0);
+    headers[ONTOLOGY_CACHE_MISSES_HEADER] = String(metaOut?.edgeCacheMisses ?? 0);
+  }
+  return headers;
+}
+
+async function readBoundedResponseBytes(res: Response, maxBytes: number): Promise<Uint8Array | null> {
+  const declaredRaw = res.headers.get('content-length');
+  if (declaredRaw !== null) {
+    const trimmed = declaredRaw.trim();
+    if (!/^\d{1,15}$/.test(trimmed)) {
+      await res.body?.cancel?.().catch(() => {});
+      return null;
+    }
+    const declared = Number(trimmed);
+    if (!Number.isSafeInteger(declared) || declared > maxBytes) {
+      await res.body?.cancel?.().catch(() => {});
+      return null;
+    }
+  }
+  if (!res.body) {
+    const buf = new Uint8Array(await res.arrayBuffer());
+    return buf.length <= maxBytes ? buf : null;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+      total += chunk.length;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(chunk);
+    }
+  } catch {
+    await reader.cancel().catch(() => {});
+    return null;
+  }
+  if (declaredRaw !== null && total !== Number(declaredRaw.trim())) {
+    return null;
+  }
+  if (chunks.length === 1) return chunks[0];
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.length;
+  }
+  return out;
+}
+
+async function readEdgeCachedBlock(
+  edgeCache: EdgeSegmentCache,
+  cid: string,
+  maxBytes: number,
+): Promise<Uint8Array | null> {
+  const keyUrl = ontologyBlockCacheUrl(cid);
+  let res: Response | undefined;
+  try {
+    res = await edgeCache.match(keyUrl);
+  } catch {
+    return null;
+  }
+  if (!res) return null;
+  if (res.status !== 200) {
+    await res.body?.cancel?.().catch(() => {});
+    return null;
+  }
+  const taggedCid = res.headers.get(HEADER_ONTOLOGY_CACHE_CID);
+  if (taggedCid !== null && taggedCid !== cid) {
+    await res.body?.cancel?.().catch(() => {});
+    return null;
+  }
+  const bytes = await readBoundedResponseBytes(res, maxBytes);
+  if (!bytes) return null;
+  // Fail-closed SHA-256 / CID check against corrupt or tampered edge cache entries.
+  // A mismatch falls back to B2 and self-heals on valid verified readback.
+  if (!verifyBlock(cid, bytes)) return null;
+  return bytes;
+}
+
+async function putEdgeCachedBlock(
+  edgeCache: EdgeSegmentCache,
+  cid: string,
+  bytes: Uint8Array,
+): Promise<void> {
+  const keyUrl = ontologyBlockCacheUrl(cid);
+  // Clone bytes into a detached Uint8Array copy so Response consumption never mutates caller buffers.
+  const response = new Response(new Uint8Array(bytes), {
+    status: 200,
+    headers: {
+      'content-type': DAG_CBOR_CT,
+      'content-length': String(bytes.length),
+      'cache-control': ONTOLOGY_BLOCK_CACHE_CONTROL,
+      etag: `"${cid}"`,
+      [HEADER_ONTOLOGY_CACHE_CID]: cid,
+    },
+  });
+  try {
+    await edgeCache.put(keyUrl, response);
+  } catch {
+    // Best-effort cache write: verified snapshot read still succeeds.
+  }
+}
+
 /** Fail-closed check for a list of CIDs against READ_DENY_CIDS. */
 function assertCidsAllowed(cids, storeCtx) {
   if (storeCtx.readDenyInvalid) {
@@ -277,13 +483,28 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
     checkSnapshotBudget(budget, cached.bytes, cached.quadCount, cached.packedRdf, cached.packedFacts);
     checkPackedFacts(budget, cached.packedFacts);
     checkOntologyFacts(cached.factCount, limits, budget);
-    if (metaOut) metaOut.cache = 'hit';
+    recordLruOutcome(metaOut, 'hit');
     return cached.snapshot;
   }
   snapshotCacheMisses += 1;
-  if (metaOut) metaOut.cache = 'miss';
+  recordLruOutcome(metaOut, 'miss');
+
+  const edgeCache = resolveOntologyEdgeCache(storeCtx, limits);
+  const pendingEdgePuts: Array<{ cid: string; bytes: Uint8Array }> = [];
 
   const fetchOne = async (targetCid: string, isRoot: boolean, maximum: number, used = 0) => {
+    // Enforce READ_DENY_CIDS strictly BEFORE any edge cache lookup or B2 fetch.
+    assertCidsAllowed([targetCid], storeCtx);
+    const remaining = maximum - used;
+    if (remaining < 0) throw new OntologyError('limit-exceeded', `maxBytes (${maximum})`);
+    if (edgeCache) {
+      const cachedBytes = await readEdgeCachedBlock(edgeCache, targetCid, remaining);
+      if (cachedBytes !== null) {
+        recordEdgeHit(metaOut);
+        return cachedBytes;
+      }
+      recordEdgeMiss(metaOut);
+    }
     const r = await storeCtx.readPublicBlock(targetCid);
     if (r.denied) throw new LoaderHttpError(r.error[0], r.error[1], storeCtx.denyHeaders);
     if (r.error) throw new LoaderHttpError(r.error[0], r.error[1]);
@@ -291,6 +512,7 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
       throw new LoaderHttpError(isRoot ? 404 : 502, isRoot ? 'ontology-snapshot-not-found' : `closure-incomplete:${targetCid}`);
     }
     if (used + r.bytes.length > maximum) throw new OntologyError('limit-exceeded', `maxBytes (${maximum})`);
+    if (edgeCache) pendingEdgePuts.push({ cid: targetCid, bytes: r.bytes });
     return r.bytes;
   };
   const verify = (targetCid: string, bytes: Uint8Array) => {
@@ -350,6 +572,12 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
     assertCidsAllowed([packedRdf.contentCid], storeCtx);
     deniedCheckCids.push(packedRdf.contentCid);
   }
+  if (edgeCache && pendingEdgePuts.length > 0) {
+    assertCidsAllowed(pendingEdgePuts.map((entry) => entry.cid), storeCtx);
+    await Promise.all(
+      pendingEdgePuts.map((entry) => putEdgeCachedBlock(edgeCache, entry.cid, entry.bytes)),
+    );
+  }
   cacheSet(cacheKey, {
     snapshot, packedRdf, packedFacts,
     projectionBytes: packedRdf ? projectionBytes : 0,
@@ -365,7 +593,7 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
  * table catalog. Every shard is loaded through the same public block path and
  * worker limits, so READ_DENY_CIDS and content verification remain fail-closed.
  */
-export async function materializeComposedSnapshot(snapshot, storeCtx) {
+export async function materializeComposedSnapshot(snapshot, storeCtx, metaOut = null) {
   const shardTable = snapshot.datasetTables?.[COMPOSITE_SHARD_TABLE];
   if (!shardTable || !Array.isArray(shardTable.rows) || shardTable.rows.length === 0) return snapshot;
   const composedTables = new Map();
@@ -374,7 +602,7 @@ export async function materializeComposedSnapshot(snapshot, storeCtx) {
     const tableName = String(ref?.tableName ?? '');
     if (!basisCid || !tableName) throw new LoaderHttpError(400, 'invalid-composite-shard');
     assertCidsAllowed([basisCid], storeCtx);
-    const shard = await loadSnapshotFromStore(basisCid, storeCtx, WORKER_SNAPSHOT_LIMITS);
+    const shard = await loadSnapshotFromStore(basisCid, storeCtx, WORKER_SNAPSHOT_LIMITS, metaOut);
     const table = shard.tables?.get(tableName.toLowerCase());
     if (!table) throw new LoaderHttpError(400, 'composite-shard-table-missing');
     const current = composedTables.get(tableName.toLowerCase());
@@ -637,13 +865,17 @@ async function handleDirectQuery(request, operation, storeCtx) {
     validateDirectQueryInput(operation, opInput, requestedCid);
     const seeded = createDefaultOntologySnapshot();
     const useSeeded = !opInput.carBase64 && requestedCid === seeded.basisCid;
+    const cacheMeta = createLoadMeta();
     let snapshot = null;
     if (!opInput.carBase64 && !requestedCid) {
-      snapshot = await materializeComposedSnapshot((await resolveSnapshotByQuery(null, storeCtx)).snapshot, storeCtx);
+      snapshot = await materializeComposedSnapshot(
+        (await resolveSnapshotByQuery(null, storeCtx, cacheMeta)).snapshot,
+        storeCtx,
+        cacheMeta,
+      );
     } else if (useSeeded) {
       snapshot = seeded;
     }
-    const cacheMeta = { cache: null };
     const context = snapshot
       ? workerOpContext(storeCtx, { snapshot }, cacheMeta)
       : workerOpContext(storeCtx, operation === 'ontology.query_sql' && !opInput.carBase64 && requestedCid
@@ -651,13 +883,13 @@ async function handleDirectQuery(request, operation, storeCtx) {
             loadSnapshot: async (cid) => {
               const loaded = await loadSnapshotFromStore(cid, storeCtx, WORKER_SNAPSHOT_LIMITS, cacheMeta);
               return loaded.datasetTables?.[COMPOSITE_SHARD_TABLE]
-                ? materializeComposedSnapshot(loaded, storeCtx)
+                ? materializeComposedSnapshot(loaded, storeCtx, cacheMeta)
                 : loaded;
             },
           }
         : {}, cacheMeta);
     const res = await invokeOntologyOperation(operation, opInput, context);
-    const extraHeaders = cacheMeta.cache ? { [SNAPSHOT_CACHE_HEADER]: cacheMeta.cache } : {};
+    const extraHeaders = cacheTelemetryHeaders(cacheMeta, { includeEdgeCounts: true });
     return jsonRes(200, res, extraHeaders);
   } catch (e) {
     return errorToResponse(e);
@@ -939,7 +1171,8 @@ async function handleOntologyInner(request, url, storeCtx) {
       return failRes(400, 'invalid-max-nodes', 'maxNodes must be an integer between 1 and 500');
     }
     try {
-      const { snapshot, immutable } = await resolveSnapshotByQuery(cidParam, storeCtx);
+      const cacheMeta = createLoadMeta();
+      const { snapshot, immutable } = await resolveSnapshotByQuery(cidParam, storeCtx, cacheMeta);
       const graph = buildOntologyGraph(snapshot, {
         maxNodes,
         includeRdfSubjects: url.searchParams.get('includeRdfSubjects') === 'true',
@@ -948,6 +1181,7 @@ async function handleOntologyInner(request, url, storeCtx) {
       const { cid: graphCid, bytes: cborBytes } = encodeOntologyGraphDagCbor(graph);
       assertCidsAllowed([graphCid], storeCtx);
       const cacheControl = immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=300';
+      const telemetryHeaders = cacheTelemetryHeaders(cacheMeta, { includeEdgeCounts: true });
       if (format === 'dag-cbor') {
         return new Response(head ? null : cborBytes, {
           status: 200,
@@ -958,6 +1192,7 @@ async function handleOntologyInner(request, url, storeCtx) {
             'cache-control': cacheControl,
             etag: `"${graphCid}"`,
             'yataverse-graph-cid': graphCid,
+            ...telemetryHeaders,
           },
         });
       }
@@ -975,6 +1210,7 @@ async function handleOntologyInner(request, url, storeCtx) {
           'cache-control': cacheControl,
           etag: `"${graphCid}"`,
           'yataverse-graph-cid': graphCid,
+          ...telemetryHeaders,
         },
       });
     } catch (e) { return errorToResponse(e); }
@@ -1142,9 +1378,9 @@ async function handleOntologyInner(request, url, storeCtx) {
     let body;
     try { body = JSON.parse(raw.toString('utf8')); } catch { return failRes(400, 'body-not-json'); }
     try {
-      const cacheMeta = { cache: null };
+      const cacheMeta = createLoadMeta();
       const res = await invokeOntologyOperation(operation, body, workerOpContext(storeCtx, {}, cacheMeta));
-      const extraHeaders = cacheMeta.cache ? { [SNAPSHOT_CACHE_HEADER]: cacheMeta.cache } : {};
+      const extraHeaders = cacheTelemetryHeaders(cacheMeta);
       return jsonRes(200, res, extraHeaders);
     } catch (e) { return errorToResponse(e); }
   }
