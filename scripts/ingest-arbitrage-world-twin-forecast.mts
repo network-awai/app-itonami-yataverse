@@ -61,6 +61,16 @@ function argVal(argv: readonly string[], flag: string, fallback: string): string
   return index >= 0 && argv[index + 1] ? argv[index + 1] : fallback;
 }
 
+function portableDisplayPath(absPath: string): string {
+  const home = path.resolve(os.homedir());
+  const resolved = path.resolve(absPath);
+  if (resolved === home) return '~';
+  if (resolved.startsWith(home + path.sep)) {
+    return '~/' + resolved.slice(home.length + 1).split(path.sep).join('/');
+  }
+  return resolved.split(path.sep).join('/');
+}
+
 type EvidenceFile = {
   rel: string;
   abs: string;
@@ -653,7 +663,7 @@ export function buildArbitrageWorldTwinReport(options: { dataDir?: string } = {}
     : [];
   const ingested = jsonlFiles.length > 0
     ? buildFromLocalJsonl(dataDir, jsonlFiles)
-    : buildFromRepoEvidence(dataDir);
+    : buildFromRepoEvidence(portableDisplayPath(dataDir));
 
   // Validate every world-twin record strictly in VALIDATE_ONLY mode (store stays empty).
   const wtModel = worldTwinForecastModel();

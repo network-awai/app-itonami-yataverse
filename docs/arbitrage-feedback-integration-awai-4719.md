@@ -75,7 +75,7 @@ Storage honesty: all snapshots use schema enum `storageBackend: "local-fixture"`
 
 ## 3. Determinism & Verification
 
-- Two independent CLI runs of `scripts/ingest-arbitrage-world-twin-forecast.mts` produced byte-identical `docs/evidence/20261227-awai-4719-arbitrage-feedback-twin.json` (SHA-256 `2382f0e8ef72141cc009e4c7970e3e68e49fc3ffead7b2c4a3f591d2e1039659`) and `deterministicTwice: true` across all 8 SQL evaluations.
+- Two independent CLI runs of `scripts/ingest-arbitrage-world-twin-forecast.mts` produced byte-identical `docs/evidence/20261227-awai-4719-arbitrage-feedback-twin.json` (SHA-256 `2be155dc2b4d9a702bd375a64795475a1f98ebce2dae9c4b3b18fcb93b51f6dc`) and `deterministicTwice: true` across all 8 SQL evaluations.
 - Focused tests: `test/arbitrage-trade-ontology.test.mts`, `test/world-twin-forecast-ontology.test.mts`, `test/osdk/registry.test.mts`.
 - OSDK compile checks: `pnpm run osdk:compile:check arbitrage-trade` and `pnpm run osdk:compile:check world-twin-forecast`.
 

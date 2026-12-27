@@ -16,7 +16,7 @@
     "isFixture": false,
     "originKind": "real-observed-repo-evidence",
     "ingestionMode": "immutable-repo-evidence-fallback",
-    "missingHostDataDir": "/Users/junkawasaki/github/workspaces/awai-arb/price-observation",
+    "missingHostDataDir": "~/github/workspaces/awai-arb/price-observation",
     "missingHostReason": "ENOENT: host path absent; network.awai.arb-observe LaunchAgent unloaded/retired (.retired-JUN-1525)",
     "storageBackendUsed": "local-fixture",
     "b2Uploaded": false,
