@@ -3,11 +3,13 @@
 // This module is design-only. It records observations and proposals and
 // exposes read-only Ontology SQL over them. It has no broker binding, signing
 // key, order route, settlement rail, or trade execution path.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { DatasetTable } from './foundry-dataset-tables.mts';
 import { datasetSqlTable } from './foundry-dataset-tables.mts';
-import { ontologySqlFunctionMetadata } from './ontology-sql.mts';
+import { executeOntologySqlFunction, ontologySqlFunctionMetadata } from './ontology-sql.mts';
+import type { OntologySnapshot } from './ontology.mts';
 import type { OntologyModel } from './osdk/model.mts';
 import type { SqlTable } from './osdk/sql-object-set-tables.mts';
 import {
@@ -51,9 +53,41 @@ import {
   ARBITRAGE_PAPER_OBSERVE_ONLY_TOTAL,
   ARBITRAGE_PAPER_REJECT_TOTAL,
   ARBITRAGE_PAPER_VIABILITY_SCHEMA,
+  ARBITRAGE_CYBERNETICS_FEEDBACK_SCHEMA,
+  ARBITRAGE_CYBERNETICS_FEEDBACK_SCOPE,
+  ARBITRAGE_CYBERNETICS_FEEDBACK_VERSION,
+  ARBITRAGE_CYBERNETICS_MAX_OBSERVATION_AGE_SECONDS,
+  ARBITRAGE_CYBERNETICS_MAX_OBSERVATION_AGE_MS,
+  ARBITRAGE_CYBERNETICS_STABILITY_PRODUCT_LIMIT,
+  ARBITRAGE_CYBERNETICS_MAX_STARTS_WHEN_HELD,
+  ARBITRAGE_CYBERNETICS_VSM_LAYERS,
+  ARBITRAGE_CYBERNETICS_DECISIONS,
+  ARBITRAGE_CYBERNETICS_GUARDRAILS,
+  ARBITRAGE_WELLBECOMING_SCHEMA,
+  ARBITRAGE_WELLBECOMING_PREVIEW_SCHEMA,
+  ARBITRAGE_WELLBECOMING_HOMOPHILY_DISCOUNT_MIN,
+  ARBITRAGE_WELLBECOMING_MONITORING_COST_MAX_EXCLUSIVE,
+  ARBITRAGE_WELLBECOMING_FORBIDDEN_FIELD_TOKENS,
+  ARBITRAGE_WELLBECOMING_GUARDRAILS,
 } from '../ontology/arbitrage-trade/policy.mts';
 
 export {
+  ARBITRAGE_CYBERNETICS_FEEDBACK_SCHEMA,
+  ARBITRAGE_CYBERNETICS_FEEDBACK_SCOPE,
+  ARBITRAGE_CYBERNETICS_FEEDBACK_VERSION,
+  ARBITRAGE_CYBERNETICS_MAX_OBSERVATION_AGE_SECONDS,
+  ARBITRAGE_CYBERNETICS_MAX_OBSERVATION_AGE_MS,
+  ARBITRAGE_CYBERNETICS_STABILITY_PRODUCT_LIMIT,
+  ARBITRAGE_CYBERNETICS_MAX_STARTS_WHEN_HELD,
+  ARBITRAGE_CYBERNETICS_VSM_LAYERS,
+  ARBITRAGE_CYBERNETICS_DECISIONS,
+  ARBITRAGE_CYBERNETICS_GUARDRAILS,
+  ARBITRAGE_WELLBECOMING_SCHEMA,
+  ARBITRAGE_WELLBECOMING_PREVIEW_SCHEMA,
+  ARBITRAGE_WELLBECOMING_HOMOPHILY_DISCOUNT_MIN,
+  ARBITRAGE_WELLBECOMING_MONITORING_COST_MAX_EXCLUSIVE,
+  ARBITRAGE_WELLBECOMING_FORBIDDEN_FIELD_TOKENS,
+  ARBITRAGE_WELLBECOMING_GUARDRAILS,
   ARBITRAGE_PAPER_CRITERIA,
   ARBITRAGE_PAPER_EXCLUDED_PHASE_B_CRITERIA,
   ARBITRAGE_PAPER_OBSERVE_ONLY_TOTAL,
@@ -535,6 +569,378 @@ const LIST_STRATEGIES_SQL = `SELECT s.strategyId, s.title, s.strategyClass, s.re
 FROM ArbitrageStrategy s
 ORDER BY s.strategyId ASC`;
 
+// AWAI-4719: Read-only awai.cybernetics-feedback.v1 (JUN-1876) and AWAI-4546
+// wellbecoming preview SQL functions. Both are strictly deterministic (no
+// CURRENT_TIMESTAMP), fail-closed, proposal-only, and never expose execution
+// or authority override parameters.
+const ARBITRAGE_SQL_SECRET_REGEX = '(sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_|AKIA[0-9A-Z]{16}|PRIVATE KEY|Bearer [A-Za-z0-9._-]{16,}|xox[baprs]-)';
+
+const EVALUATE_ARBITRAGE_FEEDBACK_SQL = `DECLARE
+  @asOf STRING = NULL,
+  @observedAt STRING = NULL,
+  @target DOUBLE = NULL,
+  @measured DOUBLE = NULL,
+  @delaySteps DOUBLE = NULL,
+  @loopGain DOUBLE = NULL,
+  @polarity STRING = 'balancing',
+  @deadband DOUBLE = 0.01,
+  @dampingFactor DOUBLE = 0.5,
+  @maxStepDelta DOUBLE = 1.0,
+  @controllerActions INTEGER = NULL,
+  @disturbanceClasses INTEGER = NULL,
+  @hold BOOLEAN = false,
+  @crtChanged BOOLEAN = false,
+  @paidReferralBounty BOOLEAN = false,
+  @endorsementMonetized BOOLEAN = false,
+  @usesPopulationRanking BOOLEAN = false,
+  @wellbecomingCoupledToReward BOOLEAN = false,
+  @storesRawWellbecomingOffDevice BOOLEAN = false,
+  @targetsVulnerabilityOrMinors BOOLEAN = false,
+  @homophilyDiscount DOUBLE = 0.5,
+  @monitorCost DOUBLE = NULL,
+  @secretsLogged BOOLEAN = false;
+WITH subjects AS (
+  SELECT
+    'strategy' AS subjectKind,
+    s.strategyId AS subjectId,
+    CAST(@observedAt AS STRING) AS observedAt,
+    COALESCE(
+      CAST(@measured AS DOUBLE),
+      CASE
+        WHEN s.dataAvailability = 'observed'
+          AND s.observedEpisodeCount IS NOT NULL
+          AND s.observedEpisodeCount > 0
+          AND s.clearHurdleCount IS NOT NULL
+        THEN CAST(s.clearHurdleCount AS DOUBLE) / CAST(s.observedEpisodeCount AS DOUBLE)
+        ELSE NULL
+      END
+    ) AS measuredValue,
+    s.evidenceRef AS evidenceRef,
+    CONCAT(COALESCE(s.strategyId, ''), ' ', COALESCE(s.evidenceRef, ''), ' ', COALESCE(s.knownFrictionModel, '')) AS contextText,
+    s.execution AS rowExecution,
+    s.executionEnabled AS rowExecutionEnabled,
+    s.requiresOwner AS rowRequiresOwner
+  FROM ArbitrageStrategy s
+  UNION ALL
+  SELECT
+    'signal' AS subjectKind,
+    sig.signalId AS subjectId,
+    COALESCE(CAST(sig.publishedAt AS STRING), CAST(@observedAt AS STRING)) AS observedAt,
+    COALESCE(
+      CAST(@measured AS DOUBLE),
+      CASE
+        WHEN sig.spreadBps IS NOT NULL
+          AND sig.feeAssumptionBps IS NOT NULL
+          AND sig.slippageAssumptionBps IS NOT NULL
+        THEN CAST(sig.spreadBps - sig.feeAssumptionBps - sig.slippageAssumptionBps AS DOUBLE)
+        ELSE NULL
+      END
+    ) AS measuredValue,
+    sig.evidenceRefs AS evidenceRef,
+    CONCAT(COALESCE(sig.signalId, ''), ' ', COALESCE(sig.evidenceRefs, '')) AS contextText,
+    sig.execution AS rowExecution,
+    sig.executionEnabled AS rowExecutionEnabled,
+    true AS rowRequiresOwner
+  FROM ArbitrageSignal sig
+),
+measured_flags AS (
+  SELECT
+    sub.subjectKind,
+    sub.subjectId,
+    sub.observedAt,
+    sub.measuredValue,
+    sub.rowExecution,
+    sub.rowExecutionEnabled,
+    sub.rowRequiresOwner,
+    CASE WHEN @target IS NOT NULL THEN 'measured' ELSE 'unmeasured' END AS targetState,
+    CASE WHEN sub.measuredValue IS NOT NULL THEN 'measured' ELSE 'unmeasured' END AS measuredState,
+    CASE WHEN @delaySteps IS NOT NULL THEN 'measured' ELSE 'unmeasured' END AS delayStepsState,
+    CASE WHEN @loopGain IS NOT NULL THEN 'measured' ELSE 'unmeasured' END AS loopGainState,
+    CASE
+      WHEN EXTRACT(EPOCH FROM TRY_CAST(@asOf AS TIMESTAMP)) IS NULL
+        OR EXTRACT(EPOCH FROM TRY_CAST(sub.observedAt AS TIMESTAMP)) IS NULL
+      THEN NULL
+      ELSE CAST(EXTRACT(EPOCH FROM TRY_CAST(@asOf AS TIMESTAMP)) - EXTRACT(EPOCH FROM TRY_CAST(sub.observedAt AS TIMESTAMP)) AS DOUBLE)
+    END AS ageSeconds,
+    CASE
+      WHEN @delaySteps IS NOT NULL AND @loopGain IS NOT NULL AND @delaySteps > 0.0 AND @loopGain > 0.0
+      THEN ROUND(CAST(@delaySteps * @loopGain AS DOUBLE), 4)
+      ELSE NULL
+    END AS stabilityProduct,
+    CASE
+      WHEN @polarity IN ('reinforcing', 'non-balancing') OR (@loopGain IS NOT NULL AND @loopGain <= 0.0)
+      THEN 'unstable-sign'
+      WHEN @delaySteps IS NULL OR @loopGain IS NULL OR @delaySteps <= 0.0 OR @polarity = 'unknown'
+      THEN 'unverified'
+      WHEN (@delaySteps * @loopGain) >= 1.0
+      THEN 'oscillation-risk'
+      ELSE 'stable'
+    END AS stabilityStatus,
+    CASE
+      WHEN @controllerActions IS NULL OR @disturbanceClasses IS NULL OR @controllerActions < 0 OR @disturbanceClasses < 0
+      THEN 'unverified'
+      WHEN @controllerActions < @disturbanceClasses
+      THEN 'insufficient-variety'
+      ELSE 'sufficient'
+    END AS varietyStatus,
+    CASE
+      WHEN @secretsLogged = true OR RLIKE(sub.contextText, '${ARBITRAGE_SQL_SECRET_REGEX}')
+      THEN true ELSE false
+    END AS secretDetected,
+    CASE
+      WHEN @paidReferralBounty = true
+        OR @endorsementMonetized = true
+        OR @usesPopulationRanking = true
+        OR @wellbecomingCoupledToReward = true
+        OR @storesRawWellbecomingOffDevice = true
+        OR @targetsVulnerabilityOrMinors = true
+        OR @homophilyDiscount IS NULL
+        OR @homophilyDiscount < 0.5
+        OR (@monitorCost IS NOT NULL AND (@monitorCost < 0.0 OR @monitorCost >= 0.2))
+      THEN 'violated'
+      ELSE 'compliant'
+    END AS wellbecomingBoundaryStatus,
+    CASE
+      WHEN @target IS NOT NULL AND sub.measuredValue IS NOT NULL
+      THEN ROUND(CAST(@target - sub.measuredValue AS DOUBLE), 4)
+      ELSE NULL
+    END AS errorValue
+  FROM subjects sub
+),
+evaluated AS (
+  SELECT
+    m.*,
+    CASE
+      WHEN m.ageSeconds IS NULL THEN 'unmeasured'
+      WHEN m.ageSeconds < 0.0 THEN 'future'
+      WHEN m.ageSeconds > ${ARBITRAGE_CYBERNETICS_MAX_OBSERVATION_AGE_SECONDS}.0 THEN 'stale'
+      ELSE 'fresh'
+    END AS freshnessStatus,
+    CASE
+      WHEN m.secretDetected = true
+        OR m.rowExecution <> 'none'
+        OR m.rowExecutionEnabled = true
+        OR m.rowRequiresOwner = false
+        OR m.wellbecomingBoundaryStatus = 'violated'
+        OR @deadband < 0.0
+        OR @dampingFactor <= 0.0
+        OR @dampingFactor > 1.0
+        OR @maxStepDelta <= 0.0
+      THEN 'fail-closed-block'
+      WHEN @hold = true
+        OR @crtChanged = true
+        OR m.targetState = 'unmeasured'
+        OR m.measuredState = 'unmeasured'
+        OR m.delayStepsState = 'unmeasured'
+        OR m.loopGainState = 'unmeasured'
+        OR m.ageSeconds IS NULL
+        OR m.ageSeconds < 0.0
+        OR m.ageSeconds > ${ARBITRAGE_CYBERNETICS_MAX_OBSERVATION_AGE_SECONDS}.0
+        OR m.stabilityStatus <> 'stable'
+        OR m.varietyStatus <> 'sufficient'
+      THEN 'hold'
+      WHEN ABS(m.errorValue) <= @deadband
+      THEN 'no-op-deadband'
+      ELSE 'propose-adjust'
+    END AS decision
+  FROM measured_flags m
+)
+SELECT
+  e.subjectKind,
+  e.subjectId,
+  e.observedAt,
+  e.ageSeconds,
+  e.freshnessStatus,
+  e.targetState,
+  e.measuredState,
+  e.delayStepsState,
+  e.loopGainState,
+  CAST(@target AS DOUBLE) AS targetValue,
+  e.measuredValue,
+  e.errorValue AS error,
+  e.stabilityStatus,
+  e.stabilityProduct,
+  e.varietyStatus,
+  e.secretDetected,
+  e.wellbecomingBoundaryStatus,
+  e.decision,
+  CASE WHEN e.decision IN ('hold', 'fail-closed-block') THEN true ELSE false END AS held,
+  CASE
+    WHEN e.decision = 'propose-adjust'
+    THEN ROUND(CAST(GREATEST(-@maxStepDelta, LEAST(@maxStepDelta, e.errorValue * @loopGain * @dampingFactor)) AS DOUBLE), 4)
+    ELSE CAST(0.0 AS DOUBLE)
+  END AS proposedDelta,
+  0 AS maxStartsProposal,
+  true AS preserveFourTrees,
+  '${ARBITRAGE_CYBERNETICS_FEEDBACK_SCHEMA}' AS schemaVersion,
+  '${ARBITRAGE_CYBERNETICS_FEEDBACK_SCOPE}' AS policyScope,
+  '${ARBITRAGE_CYBERNETICS_FEEDBACK_VERSION}' AS policyVersion,
+  'none' AS execution,
+  false AS executionEnabled,
+  true AS requiresOwner,
+  true AS proposalOnly,
+  false AS grantsAuthority,
+  false AS dataEqualsAuthority,
+  CONCAT(
+    '${ARBITRAGE_CYBERNETICS_FEEDBACK_SCHEMA}|',
+    e.subjectKind, '|', e.subjectId, '|',
+    COALESCE(CAST(@asOf AS STRING), 'unmeasured'), '|',
+    COALESCE(e.observedAt, 'unmeasured'), '|',
+    e.targetState, '|', e.measuredState, '|', e.delayStepsState, '|', e.loopGainState, '|',
+    e.stabilityStatus, '|', e.varietyStatus, '|', e.wellbecomingBoundaryStatus, '|',
+    CASE WHEN e.secretDetected = true THEN 'secret-blocked' ELSE 'secret-clear' END, '|',
+    e.decision
+  ) AS inputsDigest
+FROM evaluated e
+ORDER BY e.subjectKind ASC, e.subjectId ASC`;
+
+const COMPUTE_ARBITRAGE_TO_WELLBECOMING_PREVIEW_SQL = `DECLARE
+  @q1DonationFloor DOUBLE = NULL,
+  @q2RunningCostRatio DOUBLE = NULL,
+  @q2ReliefPoolRatio DOUBLE = NULL,
+  @realizedNetProfitUsd DOUBLE = NULL,
+  @paidReferralBounty BOOLEAN = false,
+  @endorsementMonetized BOOLEAN = false,
+  @usesPopulationRanking BOOLEAN = false,
+  @wellbecomingCoupledToReward BOOLEAN = false,
+  @usesLockInExitPenalty BOOLEAN = false,
+  @storesRawWellbecomingOffDevice BOOLEAN = false,
+  @targetsVulnerabilityOrMinors BOOLEAN = false,
+  @homophilyDiscount DOUBLE = 0.5,
+  @monitorCost DOUBLE = NULL,
+  @outcomeAlignedShareFraction DOUBLE = 0.0;
+WITH preview_base AS (
+  SELECT
+    d.tradeDesignId,
+    d.signalId,
+    d.asset,
+    d.venueId,
+    d.execution AS rowExecution,
+    d.executionEnabled AS rowExecutionEnabled,
+    d.requiresOwner AS rowRequiresOwner,
+    (SELECT COUNT(*) FROM DonationIntake) AS donationIntakeCount,
+    (SELECT COUNT(*) FROM RevenueAllocation) AS revenueAllocationCount,
+    CASE
+      WHEN d.quantity IS NULL OR d.limitPrice IS NULL OR s.spreadBps IS NULL
+        OR d.feeAssumptionBps IS NULL OR d.slippageAssumptionBps IS NULL
+      THEN NULL
+      ELSE ROUND(CAST((d.quantity * d.limitPrice) * ((s.spreadBps - d.feeAssumptionBps - d.slippageAssumptionBps) / 10000.0) AS DOUBLE), 6)
+    END AS paperNetEdgeUsd,
+    CASE WHEN @q1DonationFloor IS NOT NULL AND @q1DonationFloor >= 0.0 THEN true ELSE false END AS q1Present,
+    CASE
+      WHEN @q2RunningCostRatio IS NOT NULL AND @q2ReliefPoolRatio IS NOT NULL
+        AND @q2RunningCostRatio >= 0.0 AND @q2ReliefPoolRatio >= 0.0
+        AND ABS((@q2RunningCostRatio + @q2ReliefPoolRatio) - 1.0) <= 0.000001
+      THEN true ELSE false
+    END AS q2Valid,
+    CASE
+      WHEN @monitorCost IS NOT NULL AND @monitorCost >= 0.0 AND @monitorCost < ${ARBITRAGE_WELLBECOMING_MONITORING_COST_MAX_EXCLUSIVE}
+      THEN true ELSE false
+    END AS monitoringCostViable,
+    CASE
+      WHEN @paidReferralBounty = true
+        OR @endorsementMonetized = true
+        OR @usesPopulationRanking = true
+        OR @wellbecomingCoupledToReward = true
+        OR @usesLockInExitPenalty = true
+        OR @storesRawWellbecomingOffDevice = true
+        OR @targetsVulnerabilityOrMinors = true
+        OR @homophilyDiscount IS NULL
+        OR @homophilyDiscount < ${ARBITRAGE_WELLBECOMING_HOMOPHILY_DISCOUNT_MIN}
+        OR (@monitorCost IS NOT NULL AND (@monitorCost < 0.0 OR @monitorCost >= ${ARBITRAGE_WELLBECOMING_MONITORING_COST_MAX_EXCLUSIVE}))
+        OR (@outcomeAlignedShareFraction > 0.0 AND (@monitorCost IS NULL OR @monitorCost >= ${ARBITRAGE_WELLBECOMING_MONITORING_COST_MAX_EXCLUSIVE}))
+        OR d.execution <> 'none'
+        OR d.executionEnabled = true
+        OR d.requiresOwner = false
+        OR (@q2RunningCostRatio IS NOT NULL AND @q2ReliefPoolRatio IS NOT NULL
+          AND (ABS((@q2RunningCostRatio + @q2ReliefPoolRatio) - 1.0) > 0.000001 OR @q2RunningCostRatio < 0.0 OR @q2ReliefPoolRatio < 0.0))
+        OR (@q1DonationFloor IS NOT NULL AND @q1DonationFloor < 0.0)
+      THEN true ELSE false
+    END AS guardrailBlocked
+  FROM TradeDesign d
+  LEFT JOIN ArbitrageSignal s ON s.signalId = d.signalId
+),
+computed AS (
+  SELECT
+    b.*,
+    CASE WHEN b.guardrailBlocked = true THEN 'blocked' ELSE 'compliant' END AS guardrailStatus,
+    CASE
+      WHEN b.guardrailBlocked = false
+        AND b.q1Present = true
+        AND b.q2Valid = true
+        AND @realizedNetProfitUsd IS NOT NULL
+        AND @realizedNetProfitUsd > 0.0
+        AND @realizedNetProfitUsd >= @q1DonationFloor
+      THEN true ELSE false
+    END AS allocationsComputable
+  FROM preview_base b
+)
+SELECT
+  c.tradeDesignId,
+  c.signalId,
+  c.asset,
+  c.venueId,
+  c.paperNetEdgeUsd,
+  CAST(@realizedNetProfitUsd AS DOUBLE) AS realizedNetProfitUsd,
+  CAST(@q1DonationFloor AS DOUBLE) AS q1DonationFloor,
+  CAST(@q2RunningCostRatio AS DOUBLE) AS q2RunningCostRatio,
+  CAST(@q2ReliefPoolRatio AS DOUBLE) AS q2ReliefPoolRatio,
+  c.q1Present,
+  c.q2Valid,
+  c.donationIntakeCount,
+  c.revenueAllocationCount,
+  CAST(@homophilyDiscount AS DOUBLE) AS homophilyDiscount,
+  CAST(@monitorCost AS DOUBLE) AS monitorCost,
+  c.monitoringCostViable,
+  c.guardrailStatus,
+  CASE
+    WHEN c.allocationsComputable = true
+    THEN ROUND(CAST(@realizedNetProfitUsd * @q2RunningCostRatio AS DOUBLE), 6)
+    ELSE NULL
+  END AS runningCostAllocationUsd,
+  CASE
+    WHEN c.allocationsComputable = true
+    THEN ROUND(CAST(@realizedNetProfitUsd * @q2ReliefPoolRatio AS DOUBLE), 6)
+    ELSE NULL
+  END AS reliefPoolAllocationUsd,
+  CASE
+    WHEN c.guardrailBlocked = true THEN 'fail-closed-blocked'
+    WHEN c.q1Present = false OR c.q2Valid = false OR @realizedNetProfitUsd IS NULL OR @realizedNetProfitUsd <= 0.0 OR @realizedNetProfitUsd < @q1DonationFloor THEN 'owner-decision'
+    ELSE 'proposal-only-preview'
+  END AS previewStatus,
+  CASE
+    WHEN c.guardrailBlocked = true THEN 'guardrail-violation'
+    WHEN c.q1Present = false AND c.q2Valid = false AND @realizedNetProfitUsd IS NULL THEN 'missing-q1-q2-and-realized-net-profit'
+    WHEN c.q1Present = false THEN 'missing-q1-donation-floor'
+    WHEN c.q2Valid = false THEN 'missing-q2-allocation-ratio'
+    WHEN @realizedNetProfitUsd IS NULL OR @realizedNetProfitUsd <= 0.0 THEN 'missing-or-nonpositive-realized-net-profit'
+    WHEN @realizedNetProfitUsd < @q1DonationFloor THEN 'below-q1-donation-floor'
+    ELSE 'owner-approval-required'
+  END AS ownerReason,
+  true AS ownerDecisionRequired,
+  'runningCost,reliefPool' AS allowedPurposes,
+  'estimation-preview' AS previewLabel,
+  '${ARBITRAGE_WELLBECOMING_PREVIEW_SCHEMA}' AS schemaVersion,
+  '${ARBITRAGE_WELLBECOMING_SCHEMA}' AS wellbecomingPolicySchema,
+  'none' AS execution,
+  false AS executionEnabled,
+  false AS liveRail,
+  true AS requiresOwner,
+  true AS proposalOnly,
+  false AS grantsAuthority,
+  false AS dataEqualsAuthority,
+  CONCAT(
+    '${ARBITRAGE_WELLBECOMING_PREVIEW_SCHEMA}|',
+    c.tradeDesignId, '|',
+    COALESCE(CAST(@q1DonationFloor AS STRING), 'null'), '|',
+    COALESCE(CAST(@q2RunningCostRatio AS STRING), 'null'), '|',
+    COALESCE(CAST(@q2ReliefPoolRatio AS STRING), 'null'), '|',
+    COALESCE(CAST(@realizedNetProfitUsd AS STRING), 'null'), '|',
+    c.guardrailStatus
+  ) AS inputsDigest
+FROM computed c
+ORDER BY c.tradeDesignId ASC`;
+
 
 export function arbitrageReadOnlyFunctions() {
   return Object.freeze({
@@ -653,6 +1059,59 @@ export function arbitrageReadOnlyFunctions() {
       sql: PAPER_COMPARE_SQL,
       parameters: {}, output: { type: 'array', subType: { type: 'struct', fields: [] } }, typeReferences: {},
     },
+    evaluateArbitrageFeedback: {
+      apiName: 'evaluateArbitrageFeedback', version: '1.0.0',
+      description: 'Evaluate ArbitrageStrategy and ArbitrageSignal rows under awai.cybernetics-feedback.v1 (JUN-1876), JUN-1250 stability, AWAI-4546 G2/G3/G8 + ADR-0022 boundaries, and ADR-0093 secret checks. Read-only, deterministic, proposal-only, execution disabled.',
+      sql: EVALUATE_ARBITRAGE_FEEDBACK_SQL,
+      parameters: {
+        asOf: { kind: 'scalar', type: 'STRING', required: false, dataType: { type: 'string' } },
+        observedAt: { kind: 'scalar', type: 'STRING', required: false, dataType: { type: 'string' } },
+        target: { kind: 'scalar', type: 'DOUBLE', required: false, dataType: { type: 'double' } },
+        measured: { kind: 'scalar', type: 'DOUBLE', required: false, dataType: { type: 'double' } },
+        delaySteps: { kind: 'scalar', type: 'DOUBLE', required: false, dataType: { type: 'double' } },
+        loopGain: { kind: 'scalar', type: 'DOUBLE', required: false, dataType: { type: 'double' } },
+        polarity: { kind: 'scalar', type: 'STRING', required: false, dataType: { type: 'string' } },
+        deadband: { kind: 'scalar', type: 'DOUBLE', required: false, dataType: { type: 'double' } },
+        dampingFactor: { kind: 'scalar', type: 'DOUBLE', required: false, dataType: { type: 'double' } },
+        maxStepDelta: { kind: 'scalar', type: 'DOUBLE', required: false, dataType: { type: 'double' } },
+        controllerActions: { kind: 'scalar', type: 'INTEGER', required: false, dataType: { type: 'integer' } },
+        disturbanceClasses: { kind: 'scalar', type: 'INTEGER', required: false, dataType: { type: 'integer' } },
+        hold: { kind: 'scalar', type: 'BOOLEAN', required: false, dataType: { type: 'boolean' } },
+        crtChanged: { kind: 'scalar', type: 'BOOLEAN', required: false, dataType: { type: 'boolean' } },
+        paidReferralBounty: { kind: 'scalar', type: 'BOOLEAN', required: false, dataType: { type: 'boolean' } },
+        endorsementMonetized: { kind: 'scalar', type: 'BOOLEAN', required: false, dataType: { type: 'boolean' } },
+        usesPopulationRanking: { kind: 'scalar', type: 'BOOLEAN', required: false, dataType: { type: 'boolean' } },
+        wellbecomingCoupledToReward: { kind: 'scalar', type: 'BOOLEAN', required: false, dataType: { type: 'boolean' } },
+        storesRawWellbecomingOffDevice: { kind: 'scalar', type: 'BOOLEAN', required: false, dataType: { type: 'boolean' } },
+        targetsVulnerabilityOrMinors: { kind: 'scalar', type: 'BOOLEAN', required: false, dataType: { type: 'boolean' } },
+        homophilyDiscount: { kind: 'scalar', type: 'DOUBLE', required: false, dataType: { type: 'double' } },
+        monitorCost: { kind: 'scalar', type: 'DOUBLE', required: false, dataType: { type: 'double' } },
+        secretsLogged: { kind: 'scalar', type: 'BOOLEAN', required: false, dataType: { type: 'boolean' } },
+      },
+      output: { type: 'array', subType: { type: 'struct', fields: [] } }, typeReferences: {},
+    },
+    computeArbitrageToWellbecomingPreview: {
+      apiName: 'computeArbitrageToWellbecomingPreview', version: '1.0.0',
+      description: 'Preview ADR 0033 runningCost/reliefPool allocation from arbitrage net edge under AWAI-4546 and ADR-0022 guardrails. Missing Q1/Q2 or realized net profit keeps allocations null and routes to owner-decision; execution stays disabled.',
+      sql: COMPUTE_ARBITRAGE_TO_WELLBECOMING_PREVIEW_SQL,
+      parameters: {
+        q1DonationFloor: { kind: 'scalar', type: 'DOUBLE', required: false, dataType: { type: 'double' } },
+        q2RunningCostRatio: { kind: 'scalar', type: 'DOUBLE', required: false, dataType: { type: 'double' } },
+        q2ReliefPoolRatio: { kind: 'scalar', type: 'DOUBLE', required: false, dataType: { type: 'double' } },
+        realizedNetProfitUsd: { kind: 'scalar', type: 'DOUBLE', required: false, dataType: { type: 'double' } },
+        paidReferralBounty: { kind: 'scalar', type: 'BOOLEAN', required: false, dataType: { type: 'boolean' } },
+        endorsementMonetized: { kind: 'scalar', type: 'BOOLEAN', required: false, dataType: { type: 'boolean' } },
+        usesPopulationRanking: { kind: 'scalar', type: 'BOOLEAN', required: false, dataType: { type: 'boolean' } },
+        wellbecomingCoupledToReward: { kind: 'scalar', type: 'BOOLEAN', required: false, dataType: { type: 'boolean' } },
+        usesLockInExitPenalty: { kind: 'scalar', type: 'BOOLEAN', required: false, dataType: { type: 'boolean' } },
+        storesRawWellbecomingOffDevice: { kind: 'scalar', type: 'BOOLEAN', required: false, dataType: { type: 'boolean' } },
+        targetsVulnerabilityOrMinors: { kind: 'scalar', type: 'BOOLEAN', required: false, dataType: { type: 'boolean' } },
+        homophilyDiscount: { kind: 'scalar', type: 'DOUBLE', required: false, dataType: { type: 'double' } },
+        monitorCost: { kind: 'scalar', type: 'DOUBLE', required: false, dataType: { type: 'double' } },
+        outcomeAlignedShareFraction: { kind: 'scalar', type: 'DOUBLE', required: false, dataType: { type: 'double' } },
+      },
+      output: { type: 'array', subType: { type: 'struct', fields: [] } }, typeReferences: {},
+    },
   });
 }
 
@@ -732,6 +1191,7 @@ export function assertArbitrageGuardrails() {
   assertPhaseBGuardrails(model);
   assertRecommendationGuardrails(model);
   assertStrategyGuardrails(model);
+  assertCyberneticsWellbecomingGuardrails();
 }
 
 /** ADR 0057 Phase B static guards: execution stays disabled and owner gates stay non-overridable. */
@@ -800,6 +1260,619 @@ export function assertRecommendationGuardrails(model: OntologyModel = arbitrageT
     const rules = action.rules[0].propertyValues;
     if (rules.execution?.value !== 'none' || rules.executionEnabled?.value !== false || rules.requiresOwner?.value !== true) {
       throw new Error(`arbitrage-trade: ${name} must keep static no-execution guards`);
+    }
+  }
+}
+
+assertArbitrageGuardrails();
+
+// ---------------------------------------------------------------------------
+// AWAI-4719: Deterministic Cybernetics Feedback (awai.cybernetics-feedback.v1,
+// JUN-1876) and AWAI-4546 Wellbecoming Preview evaluators + SQL wrappers.
+// ---------------------------------------------------------------------------
+
+function stableJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return '[' + value.map(stableJson).join(',') + ']';
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return '{' + entries.map(([k, v]) => JSON.stringify(k) + ':' + stableJson(v)).join(',') + '}';
+}
+
+function sha256Prefixed(input: string): string {
+  return `sha256:${createHash('sha256').update(input).digest('hex')}`;
+}
+
+const SECRET_PATTERNS: readonly RegExp[] = Object.freeze([
+  /\bsk-[A-Za-z0-9]{16,}\b/,
+  /\bghp_[A-Za-z0-9]{20,}\b/,
+  /\bgithub_pat_[A-Za-z0-9_]{20,}\b/,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+  /\bBearer\s+[A-Za-z0-9._-]{16,}\b/,
+  /\bxox[baprs]-[A-Za-z0-9-]+/,
+  /\b(?:api_key|secret_key|private_key|password)\s*[:=]\s*\S+/i,
+]);
+
+export function containsSecretPattern(text: string): boolean {
+  if (!text) return false;
+  return SECRET_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+const round4 = (n: number): number => {
+  const r = Math.round(n * 10_000) / 10_000;
+  return r === 0 ? 0 : r;
+};
+const round6 = (n: number): number => {
+  const r = Math.round(n * 1_000_000) / 1_000_000;
+  return r === 0 ? 0 : r;
+};
+const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isNonNegInt = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
+const encodeNumForDigest = (v: unknown): unknown => {
+  if (v === undefined) return 'unmeasured:missing';
+  if (v === null) return 'unmeasured:null';
+  if (typeof v === 'number' && !Number.isFinite(v)) return `unmeasured:${String(v)}`;
+  return v;
+};
+const ISO_WITH_TZ_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+export type ArbitrageFeedbackVsmLayer = (typeof ARBITRAGE_CYBERNETICS_VSM_LAYERS)[number];
+export type ArbitrageFeedbackDecision = (typeof ARBITRAGE_CYBERNETICS_DECISIONS)[number];
+export type ArbitrageFeedbackInput = {
+  subjectId: string;
+  subjectKind?: 'strategy' | 'signal' | string;
+  observedAt?: string | null;
+  asOf?: string | null;
+  vsmLayer?: ArbitrageFeedbackVsmLayer;
+  actorLayer?: ArbitrageFeedbackVsmLayer;
+  target?: number | null;
+  measured?: number | null;
+  delaySteps?: number | null;
+  loopGain?: number | null;
+  polarity?: 'balancing' | 'reinforcing' | 'non-balancing' | 'unknown';
+  deadband?: number;
+  dampingFactor?: number;
+  maxStepDelta?: number;
+  hysteresisBand?: number;
+  priorActuating?: boolean;
+  controllerActions?: number | null;
+  disturbanceClasses?: number | null;
+  hold?: boolean;
+  crtChanged?: boolean;
+  clearsValidFourTreeRecords?: boolean;
+  secretsLogged?: boolean;
+  mutatesPort8788?: boolean;
+  ownedOrgScope?: boolean;
+  evidenceRef?: string | null;
+  contextText?: string | null;
+  paidReferralBounty?: boolean;
+  endorsementMonetized?: boolean;
+  usesPopulationRanking?: boolean;
+  wellbecomingCoupledToReward?: boolean;
+  storesRawWellbecomingOffDevice?: boolean;
+  targetsVulnerabilityOrMinors?: boolean;
+  homophilyDiscount?: number | null;
+  monitorCost?: number | null;
+  fieldNames?: readonly string[];
+};
+
+export type ArbitrageFeedbackResult = {
+  schema: typeof ARBITRAGE_CYBERNETICS_FEEDBACK_SCHEMA;
+  scope: typeof ARBITRAGE_CYBERNETICS_FEEDBACK_SCOPE;
+  version: typeof ARBITRAGE_CYBERNETICS_FEEDBACK_VERSION;
+  subjectId: string;
+  subjectKind: string;
+  vsmLayer: ArbitrageFeedbackVsmLayer;
+  actorLayer: ArbitrageFeedbackVsmLayer;
+  freshnessStatus: 'fresh' | 'stale' | 'future' | 'unmeasured';
+  ageSeconds: number | null;
+  measurements: {
+    target: 'measured' | 'unmeasured';
+    measured: 'measured' | 'unmeasured';
+    delaySteps: 'measured' | 'unmeasured';
+    loopGain: 'measured' | 'unmeasured';
+  };
+  unmeasuredFields: string[];
+  error: number | null;
+  stabilityStatus: 'stable' | 'unverified' | 'unstable-sign' | 'oscillation-risk';
+  stabilityProduct: number | null;
+  varietyStatus: 'sufficient' | 'insufficient-variety' | 'unverified';
+  wellbecomingBoundaryStatus: 'compliant' | 'violated';
+  secretDetected: boolean;
+  decision: ArbitrageFeedbackDecision;
+  held: boolean;
+  proposedDelta: number;
+  maxStartsProposal: 0;
+  preserveFourTrees: true;
+  proposalOnly: true;
+  grantsAuthority: false;
+  dataEqualsAuthority: false;
+  execution: 'none';
+  executionEnabled: false;
+  requiresOwner: true;
+  reasons: string[];
+  inputsDigest: string;
+};
+
+export function evaluateArbitrageFeedback(
+  input: ArbitrageFeedbackInput,
+  now?: Date,
+): ArbitrageFeedbackResult {
+  const vsmLayer: ArbitrageFeedbackVsmLayer = input.vsmLayer ?? 'S1-3-operational';
+  const actorLayer: ArbitrageFeedbackVsmLayer = input.actorLayer ?? 'S1-3-operational';
+  const subjectKind = input.subjectKind ?? 'strategy';
+  const polarity = input.polarity ?? 'balancing';
+  const deadband = input.deadband ?? 0.01;
+  const dampingFactor = input.dampingFactor ?? 0.5;
+  const maxStepDelta = input.maxStepDelta ?? 1.0;
+  const hysteresisBand = input.hysteresisBand ?? 0;
+  const priorActuating = input.priorActuating ?? false;
+
+  const hardBlocks: string[] = [];
+  const holdReasons: string[] = [];
+
+  const textToScan = `${input.evidenceRef ?? ''}\n${input.contextText ?? ''}`;
+  const secretDetected = input.secretsLogged === true || containsSecretPattern(textToScan);
+  if (secretDetected) hardBlocks.push('ADR-0093:secret-pattern-detected');
+  if (input.mutatesPort8788 === true) hardBlocks.push('port-8788:mutation-forbidden');
+  if (input.ownedOrgScope === false) hardBlocks.push('scope:non-owned-org-forbidden');
+  if (input.clearsValidFourTreeRecords === true) hardBlocks.push('gate:cannot-clear-valid-four-tree-records');
+  if (!isFiniteNum(deadband) || deadband < 0) hardBlocks.push('bounds:invalid-deadband');
+  if (!isFiniteNum(dampingFactor) || dampingFactor <= 0 || dampingFactor > 1) hardBlocks.push('bounds:invalid-damping-factor');
+  if (!isFiniteNum(maxStepDelta) || maxStepDelta <= 0) hardBlocks.push('bounds:invalid-max-step-delta');
+  if (!isFiniteNum(hysteresisBand) || hysteresisBand < 0) hardBlocks.push('bounds:invalid-hysteresis-band');
+
+  const wbViolations: string[] = [];
+  if (input.paidReferralBounty === true) wbViolations.push('ADR-0022:paid-referral-bounty');
+  if (input.endorsementMonetized === true) wbViolations.push('ADR-0022:endorsement-monetized');
+  if (input.usesPopulationRanking === true) wbViolations.push('AWAI-4546:population-ranking-forbidden');
+  if (input.wellbecomingCoupledToReward === true) wbViolations.push('AWAI-4546:wellbecoming-coupled-to-reward');
+  if (input.storesRawWellbecomingOffDevice === true) wbViolations.push('AWAI-4546:raw-wellbecoming-off-device');
+  if (input.targetsVulnerabilityOrMinors === true) wbViolations.push('AWAI-4546:targets-vulnerability-or-minors');
+  const homophily = input.homophilyDiscount === undefined ? ARBITRAGE_WELLBECOMING_HOMOPHILY_DISCOUNT_MIN : input.homophilyDiscount;
+  if (!isFiniteNum(homophily) || homophily < ARBITRAGE_WELLBECOMING_HOMOPHILY_DISCOUNT_MIN) {
+    wbViolations.push('AWAI-4546:homophily-discount-invalid-or-below-0.50');
+  }
+  if (input.monitorCost !== undefined && input.monitorCost !== null) {
+    if (!isFiniteNum(input.monitorCost) || input.monitorCost < 0 || input.monitorCost >= ARBITRAGE_WELLBECOMING_MONITORING_COST_MAX_EXCLUSIVE) {
+      wbViolations.push('AWAI-4546:monitoring-cost-invalid-or-not-below-0.20');
+    }
+  }
+  for (const fieldName of input.fieldNames ?? []) {
+    const lower = String(fieldName).toLowerCase();
+    for (const token of ARBITRAGE_WELLBECOMING_FORBIDDEN_FIELD_TOKENS) {
+      if (lower.includes(token)) {
+        wbViolations.push(`AWAI-4546:forbidden-field-token:${token}`);
+        break;
+      }
+    }
+  }
+  const wellbecomingBoundaryStatus: 'compliant' | 'violated' = wbViolations.length > 0 ? 'violated' : 'compliant';
+  if (wbViolations.length > 0) hardBlocks.push(...wbViolations);
+
+  if (!(ARBITRAGE_CYBERNETICS_VSM_LAYERS as readonly string[]).includes(vsmLayer)
+    || !(ARBITRAGE_CYBERNETICS_VSM_LAYERS as readonly string[]).includes(actorLayer)) {
+    hardBlocks.push('vsm:invalid-layer');
+  } else if (vsmLayer === 'S5-owner-gate') {
+    holdReasons.push('vsm:s5-owner-gate-isolated');
+  } else if (actorLayer === 'S1-3-operational' && vsmLayer === 'S4-policy-design') {
+    holdReasons.push('vsm:s1-3-cannot-modify-s4-policy');
+  }
+
+  const measurements = {
+    target: isFiniteNum(input.target) ? 'measured' : 'unmeasured',
+    measured: isFiniteNum(input.measured) ? 'measured' : 'unmeasured',
+    delaySteps: isFiniteNum(input.delaySteps) ? 'measured' : 'unmeasured',
+    loopGain: isFiniteNum(input.loopGain) ? 'measured' : 'unmeasured',
+  } as const;
+  const unmeasuredFields = (Object.keys(measurements) as Array<keyof typeof measurements>)
+    .filter((k) => measurements[k] === 'unmeasured');
+  if (unmeasuredFields.length > 0) holdReasons.push(`unmeasured:${unmeasuredFields.join(',')}`);
+
+  const error = isFiniteNum(input.target) && isFiniteNum(input.measured)
+    ? round4(input.target - input.measured)
+    : null;
+
+  let stabilityStatus: 'stable' | 'unverified' | 'unstable-sign' | 'oscillation-risk';
+  let stabilityProduct: number | null = null;
+  if (polarity === 'reinforcing' || polarity === 'non-balancing') {
+    stabilityStatus = 'unstable-sign';
+    holdReasons.push('JUN-1250:non-balancing-polarity');
+  } else if (isFiniteNum(input.loopGain) && input.loopGain <= 0) {
+    stabilityStatus = 'unstable-sign';
+    holdReasons.push('JUN-1250:non-positive-loop-gain');
+  } else if (!isFiniteNum(input.delaySteps) || !isFiniteNum(input.loopGain) || polarity === 'unknown' || input.delaySteps <= 0) {
+    stabilityStatus = 'unverified';
+    holdReasons.push('JUN-1250:unmeasured-stability-parameters');
+  } else {
+    stabilityProduct = round4(input.delaySteps * input.loopGain);
+    if (stabilityProduct >= ARBITRAGE_CYBERNETICS_STABILITY_PRODUCT_LIMIT) {
+      stabilityStatus = 'oscillation-risk';
+      holdReasons.push('JUN-1250:delay-gain-oscillation-risk');
+    } else {
+      stabilityStatus = 'stable';
+    }
+  }
+
+  let varietyStatus: 'sufficient' | 'insufficient-variety' | 'unverified';
+  if (!isNonNegInt(input.controllerActions) || !isNonNegInt(input.disturbanceClasses)) {
+    varietyStatus = 'unverified';
+    holdReasons.push('ashby:unmeasured-variety');
+  } else if (input.controllerActions < input.disturbanceClasses) {
+    varietyStatus = 'insufficient-variety';
+    holdReasons.push('ashby:insufficient-variety');
+  } else {
+    varietyStatus = 'sufficient';
+  }
+
+  const refNowMs = now instanceof Date && Number.isFinite(now.getTime())
+    ? now.getTime()
+    : (typeof input.asOf === 'string' && ISO_WITH_TZ_RE.test(input.asOf) ? Date.parse(input.asOf) : Number.NaN);
+  const obsMs = typeof input.observedAt === 'string' && ISO_WITH_TZ_RE.test(input.observedAt)
+    ? Date.parse(input.observedAt)
+    : Number.NaN;
+  let freshnessStatus: 'fresh' | 'stale' | 'future' | 'unmeasured' = 'unmeasured';
+  let ageSeconds: number | null = null;
+  if (!Number.isFinite(refNowMs) || !Number.isFinite(obsMs)) {
+    freshnessStatus = 'unmeasured';
+    holdReasons.push('freshness:unmeasured-or-invalid-timestamp');
+  } else {
+    ageSeconds = round4((refNowMs - obsMs) / 1000);
+    if (ageSeconds < 0) {
+      freshnessStatus = 'future';
+      holdReasons.push('freshness:observation-in-future');
+    } else if (ageSeconds > ARBITRAGE_CYBERNETICS_MAX_OBSERVATION_AGE_SECONDS) {
+      freshnessStatus = 'stale';
+      holdReasons.push('freshness:observation-stale');
+    } else {
+      freshnessStatus = 'fresh';
+    }
+  }
+
+  if (input.hold === true) holdReasons.push('gate:hold-active');
+  if (input.crtChanged === true) holdReasons.push('gate:crt-changed');
+
+  let decision: ArbitrageFeedbackDecision;
+  let proposedDelta = 0;
+  let reasons: string[];
+  if (hardBlocks.length > 0) {
+    decision = 'fail-closed-block';
+    reasons = [...hardBlocks, ...holdReasons];
+  } else if (holdReasons.length > 0) {
+    decision = 'hold';
+    reasons = [...holdReasons];
+  } else {
+    const activeThreshold = priorActuating ? deadband : deadband + hysteresisBand;
+    if (Math.abs(error!) <= activeThreshold) {
+      decision = 'no-op-deadband';
+      reasons = [priorActuating ? 'wiener:within-deadband' : 'wiener:within-deadband-plus-hysteresis'];
+    } else {
+      const damped = error! * input.loopGain! * dampingFactor;
+      proposedDelta = round4(Math.max(-maxStepDelta, Math.min(maxStepDelta, damped)));
+      decision = proposedDelta === 0 ? 'no-op-deadband' : 'propose-adjust';
+      reasons = ['wiener:bounded-negative-feedback-proposal'];
+    }
+  }
+
+  // Never include raw evidenceRef or contextText in digest so secrets are never hashed verbatim into logs.
+  const inputsDigest = sha256Prefixed(stableJson({
+    schema: ARBITRAGE_CYBERNETICS_FEEDBACK_SCHEMA,
+    scope: ARBITRAGE_CYBERNETICS_FEEDBACK_SCOPE,
+    version: ARBITRAGE_CYBERNETICS_FEEDBACK_VERSION,
+    subjectId: input.subjectId,
+    subjectKind,
+    vsmLayer,
+    actorLayer,
+    observedAt: input.observedAt ?? null,
+    asOf: Number.isFinite(refNowMs) ? new Date(refNowMs).toISOString() : null,
+    target: encodeNumForDigest(input.target),
+    measured: encodeNumForDigest(input.measured),
+    delaySteps: encodeNumForDigest(input.delaySteps),
+    loopGain: encodeNumForDigest(input.loopGain),
+    polarity,
+    deadband: encodeNumForDigest(deadband),
+    dampingFactor: encodeNumForDigest(dampingFactor),
+    maxStepDelta: encodeNumForDigest(maxStepDelta),
+    hysteresisBand: encodeNumForDigest(hysteresisBand),
+    priorActuating,
+    controllerActions: encodeNumForDigest(input.controllerActions),
+    disturbanceClasses: encodeNumForDigest(input.disturbanceClasses),
+    hold: input.hold === true,
+    crtChanged: input.crtChanged === true,
+    secretState: secretDetected ? 'secret-blocked' : 'secret-clear',
+    wellbecomingBoundaryStatus,
+    decision,
+    proposedDelta,
+  }));
+
+  return {
+    schema: ARBITRAGE_CYBERNETICS_FEEDBACK_SCHEMA,
+    scope: ARBITRAGE_CYBERNETICS_FEEDBACK_SCOPE,
+    version: ARBITRAGE_CYBERNETICS_FEEDBACK_VERSION,
+    subjectId: input.subjectId,
+    subjectKind,
+    vsmLayer,
+    actorLayer,
+    freshnessStatus,
+    ageSeconds,
+    measurements,
+    unmeasuredFields,
+    error,
+    stabilityStatus,
+    stabilityProduct,
+    varietyStatus,
+    wellbecomingBoundaryStatus,
+    secretDetected,
+    decision,
+    held: decision === 'hold' || decision === 'fail-closed-block',
+    proposedDelta,
+    maxStartsProposal: 0,
+    preserveFourTrees: true,
+    proposalOnly: true,
+    grantsAuthority: false,
+    dataEqualsAuthority: false,
+    execution: 'none',
+    executionEnabled: false,
+    requiresOwner: true,
+    reasons,
+    inputsDigest,
+  };
+}
+
+export type ArbitrageWellbecomingPreviewInput = {
+  tradeDesignId?: string;
+  q1DonationFloor?: number | null;
+  q2RunningCostRatio?: number | null;
+  q2ReliefPoolRatio?: number | null;
+  realizedNetProfitUsd?: number | null;
+  paidReferralBounty?: boolean;
+  endorsementMonetized?: boolean;
+  usesPopulationRanking?: boolean;
+  wellbecomingCoupledToReward?: boolean;
+  usesLockInExitPenalty?: boolean;
+  storesRawWellbecomingOffDevice?: boolean;
+  targetsVulnerabilityOrMinors?: boolean;
+  homophilyDiscount?: number | null;
+  monitorCost?: number | null;
+  outcomeAlignedShareFraction?: number | null;
+  fieldNames?: readonly string[];
+};
+
+export type ArbitrageWellbecomingPreviewResult = {
+  schema: typeof ARBITRAGE_WELLBECOMING_PREVIEW_SCHEMA;
+  wellbecomingPolicySchema: typeof ARBITRAGE_WELLBECOMING_SCHEMA;
+  tradeDesignId: string;
+  q1DonationFloor: number | null;
+  q2RunningCostRatio: number | null;
+  q2ReliefPoolRatio: number | null;
+  realizedNetProfitUsd: number | null;
+  q1Present: boolean;
+  q2Valid: boolean;
+  homophilyDiscount: number | null;
+  monitorCost: number | null;
+  monitoringCostViable: boolean;
+  guardrailStatus: 'compliant' | 'blocked';
+  violations: string[];
+  runningCostAllocationUsd: number | null;
+  reliefPoolAllocationUsd: number | null;
+  previewStatus: 'fail-closed-blocked' | 'owner-decision' | 'proposal-only-preview';
+  ownerReason: string;
+  ownerDecisionRequired: true;
+  allowedPurposes: typeof ARBITRAGE_ALLOCATION_PURPOSES;
+  previewLabel: 'estimation-preview';
+  proposalOnly: true;
+  grantsAuthority: false;
+  dataEqualsAuthority: false;
+  execution: 'none';
+  executionEnabled: false;
+  liveRail: false;
+  requiresOwner: true;
+  inputsDigest: string;
+};
+
+export function computeArbitrageToWellbecomingPreview(
+  input: ArbitrageWellbecomingPreviewInput = {},
+): ArbitrageWellbecomingPreviewResult {
+  const tradeDesignId = input.tradeDesignId ?? 'preview:unspecified';
+  const violations: string[] = [];
+
+  if (input.paidReferralBounty === true) violations.push('ADR-0022:paid-referral-bounty');
+  if (input.endorsementMonetized === true) violations.push('ADR-0022:endorsement-monetized');
+  if (input.usesPopulationRanking === true) violations.push('AWAI-4546:population-ranking-forbidden');
+  if (input.wellbecomingCoupledToReward === true) violations.push('AWAI-4546:wellbecoming-coupled-to-reward');
+  if (input.usesLockInExitPenalty === true) violations.push('AWAI-4546:lock-in-exit-penalty');
+  if (input.storesRawWellbecomingOffDevice === true) violations.push('AWAI-4546:raw-wellbecoming-off-device');
+  if (input.targetsVulnerabilityOrMinors === true) violations.push('AWAI-4546:targets-vulnerability-or-minors');
+  for (const fieldName of input.fieldNames ?? []) {
+    const lower = String(fieldName).toLowerCase();
+    for (const token of ARBITRAGE_WELLBECOMING_FORBIDDEN_FIELD_TOKENS) {
+      if (lower.includes(token)) {
+        violations.push(`AWAI-4546:forbidden-field-token:${token}`);
+        break;
+      }
+    }
+  }
+
+  const homophilyDiscount = input.homophilyDiscount === undefined ? ARBITRAGE_WELLBECOMING_HOMOPHILY_DISCOUNT_MIN : input.homophilyDiscount;
+  if (!isFiniteNum(homophilyDiscount) || homophilyDiscount < ARBITRAGE_WELLBECOMING_HOMOPHILY_DISCOUNT_MIN) {
+    violations.push('AWAI-4546:homophily-discount-invalid-or-below-0.50');
+  }
+
+  const monitorCost = input.monitorCost ?? null;
+  const share = input.outcomeAlignedShareFraction ?? 0;
+  const monitoringCostViable = isFiniteNum(monitorCost) && monitorCost >= 0 && monitorCost < ARBITRAGE_WELLBECOMING_MONITORING_COST_MAX_EXCLUSIVE;
+  if (monitorCost !== null && !monitoringCostViable) {
+    violations.push('AWAI-4546:monitoring-cost-invalid-or-not-below-0.20');
+  }
+  if (isFiniteNum(share) && share > 0 && !monitoringCostViable) {
+    violations.push('AWAI-4546:outcome-aligned-share-requires-monitor-cost-below-0.20');
+  }
+
+  const q1DonationFloor = isFiniteNum(input.q1DonationFloor) ? input.q1DonationFloor : null;
+  if (q1DonationFloor !== null && q1DonationFloor < 0) violations.push('Q1:negative-donation-floor');
+  const q1Present = q1DonationFloor !== null && q1DonationFloor >= 0;
+
+  const q2Running = isFiniteNum(input.q2RunningCostRatio) ? input.q2RunningCostRatio : null;
+  const q2Relief = isFiniteNum(input.q2ReliefPoolRatio) ? input.q2ReliefPoolRatio : null;
+  const q2SumOk = q2Running !== null && q2Relief !== null
+    && q2Running >= 0 && q2Relief >= 0
+    && Math.abs((q2Running + q2Relief) - 1.0) <= 0.000001;
+  if ((q2Running !== null || q2Relief !== null) && !q2SumOk) {
+    violations.push('Q2:ratios-must-be-nonnegative-and-sum-to-1');
+  }
+
+  const realizedNetProfitUsd = isFiniteNum(input.realizedNetProfitUsd) ? input.realizedNetProfitUsd : null;
+  const guardrailStatus: 'compliant' | 'blocked' = violations.length > 0 ? 'blocked' : 'compliant';
+
+  let runningCostAllocationUsd: number | null = null;
+  let reliefPoolAllocationUsd: number | null = null;
+  let previewStatus: 'fail-closed-blocked' | 'owner-decision' | 'proposal-only-preview';
+  let ownerReason: string;
+  if (guardrailStatus === 'blocked') {
+    previewStatus = 'fail-closed-blocked';
+    ownerReason = 'guardrail-violation';
+  } else if (!q1Present && !q2SumOk && realizedNetProfitUsd === null) {
+    previewStatus = 'owner-decision';
+    ownerReason = 'missing-q1-q2-and-realized-net-profit';
+  } else if (!q1Present) {
+    previewStatus = 'owner-decision';
+    ownerReason = 'missing-q1-donation-floor';
+  } else if (!q2SumOk) {
+    previewStatus = 'owner-decision';
+    ownerReason = 'missing-q2-allocation-ratio';
+  } else if (realizedNetProfitUsd === null || realizedNetProfitUsd <= 0) {
+    previewStatus = 'owner-decision';
+    ownerReason = 'missing-or-nonpositive-realized-net-profit';
+  } else if (realizedNetProfitUsd < q1DonationFloor!) {
+    previewStatus = 'owner-decision';
+    ownerReason = 'below-q1-donation-floor';
+  } else {
+    runningCostAllocationUsd = round6(realizedNetProfitUsd * q2Running!);
+    reliefPoolAllocationUsd = round6(realizedNetProfitUsd * q2Relief!);
+    previewStatus = 'proposal-only-preview';
+    ownerReason = 'owner-approval-required';
+  }
+
+  const inputsDigest = sha256Prefixed(stableJson({
+    schema: ARBITRAGE_WELLBECOMING_PREVIEW_SCHEMA,
+    wellbecomingPolicySchema: ARBITRAGE_WELLBECOMING_SCHEMA,
+    tradeDesignId,
+    q1DonationFloor: encodeNumForDigest(q1DonationFloor),
+    q2RunningCostRatio: encodeNumForDigest(q2Running),
+    q2ReliefPoolRatio: encodeNumForDigest(q2Relief),
+    realizedNetProfitUsd: encodeNumForDigest(realizedNetProfitUsd),
+    homophilyDiscount: encodeNumForDigest(homophilyDiscount),
+    monitorCost: encodeNumForDigest(monitorCost),
+    outcomeAlignedShareFraction: encodeNumForDigest(share),
+    guardrailStatus,
+    violations,
+    previewStatus,
+    runningCostAllocationUsd,
+    reliefPoolAllocationUsd,
+  }));
+
+  return {
+    schema: ARBITRAGE_WELLBECOMING_PREVIEW_SCHEMA,
+    wellbecomingPolicySchema: ARBITRAGE_WELLBECOMING_SCHEMA,
+    tradeDesignId,
+    q1DonationFloor,
+    q2RunningCostRatio: q2Running,
+    q2ReliefPoolRatio: q2Relief,
+    realizedNetProfitUsd,
+    q1Present,
+    q2Valid: q2SumOk,
+    homophilyDiscount: isFiniteNum(homophilyDiscount) ? homophilyDiscount : null,
+    monitorCost: isFiniteNum(monitorCost) ? monitorCost : null,
+    monitoringCostViable,
+    guardrailStatus,
+    violations,
+    runningCostAllocationUsd,
+    reliefPoolAllocationUsd,
+    previewStatus,
+    ownerReason,
+    ownerDecisionRequired: true,
+    allowedPurposes: ARBITRAGE_ALLOCATION_PURPOSES,
+    previewLabel: 'estimation-preview',
+    proposalOnly: true,
+    grantsAuthority: false,
+    dataEqualsAuthority: false,
+    execution: 'none',
+    executionEnabled: false,
+    liveRail: false,
+    requiresOwner: true,
+    inputsDigest,
+  };
+}
+
+/** Snapshot wrapper for evaluateArbitrageFeedback attaching canonical SHA-256 digest. */
+export function evaluateArbitrageFeedbackRows(
+  snapshot: OntologySnapshot,
+  params: Record<string, unknown> = {},
+) {
+  const result = executeOntologySqlFunction(snapshot, 'evaluateArbitrageFeedback', params);
+  return {
+    ...result,
+    rows: result.rows.map((row: Record<string, unknown>) => ({
+      ...row,
+      inputsDigestSha256: sha256Prefixed(String(row.inputsDigest ?? '')),
+    })),
+  };
+}
+
+/** Snapshot wrapper for computeArbitrageToWellbecomingPreview attaching canonical SHA-256 digest. */
+export function computeArbitrageToWellbecomingPreviewRows(
+  snapshot: OntologySnapshot,
+  params: Record<string, unknown> = {},
+) {
+  const result = executeOntologySqlFunction(snapshot, 'computeArbitrageToWellbecomingPreview', params);
+  return {
+    ...result,
+    rows: result.rows.map((row: Record<string, unknown>) => ({
+      ...row,
+      inputsDigestSha256: sha256Prefixed(String(row.inputsDigest ?? '')),
+    })),
+  };
+}
+
+/** AWAI-4719 static guards for cybernetics feedback & AWAI-4546 wellbecoming preview. */
+export function assertCyberneticsWellbecomingGuardrails() {
+  if (
+    ARBITRAGE_CYBERNETICS_GUARDRAILS.schema !== 'awai.cybernetics-feedback.v1'
+    || ARBITRAGE_CYBERNETICS_GUARDRAILS.proposalOnly !== true
+    || ARBITRAGE_CYBERNETICS_GUARDRAILS.grantsAuthority !== false
+    || ARBITRAGE_CYBERNETICS_GUARDRAILS.dataEqualsAuthority !== false
+    || ARBITRAGE_CYBERNETICS_GUARDRAILS.executionEnabled !== false
+    || ARBITRAGE_CYBERNETICS_GUARDRAILS.execution !== 'none'
+    || ARBITRAGE_CYBERNETICS_GUARDRAILS.requiresOwner !== true
+    || ARBITRAGE_CYBERNETICS_GUARDRAILS.maxStartsWhenHeld !== 0
+    || ARBITRAGE_CYBERNETICS_GUARDRAILS.maxObservationAgeSeconds !== 1800
+    || ARBITRAGE_CYBERNETICS_GUARDRAILS.stabilityProductLimit !== 1.0
+  ) {
+    throw new Error('arbitrage-trade: cybernetics feedback guardrails drifted');
+  }
+  if (
+    ARBITRAGE_WELLBECOMING_GUARDRAILS.schema !== 'awai.wellbecoming-network-effect.osdk.v1'
+    || ARBITRAGE_WELLBECOMING_GUARDRAILS.proposalOnly !== true
+    || ARBITRAGE_WELLBECOMING_GUARDRAILS.grantsAuthority !== false
+    || ARBITRAGE_WELLBECOMING_GUARDRAILS.dataEqualsAuthority !== false
+    || ARBITRAGE_WELLBECOMING_GUARDRAILS.executionEnabled !== false
+    || ARBITRAGE_WELLBECOMING_GUARDRAILS.execution !== 'none'
+    || ARBITRAGE_WELLBECOMING_GUARDRAILS.requiresOwner !== true
+    || ARBITRAGE_WELLBECOMING_GUARDRAILS.homophilyDiscountMin !== 0.5
+    || ARBITRAGE_WELLBECOMING_GUARDRAILS.monitoringCostMaxExclusive !== 0.2
+  ) {
+    throw new Error('arbitrage-trade: wellbecoming preview guardrails drifted');
+  }
+  const fns = arbitrageReadOnlyFunctions();
+  for (const name of ['evaluateArbitrageFeedback', 'computeArbitrageToWellbecomingPreview'] as const) {
+    const def = fns[name];
+    if (!def) throw new Error(`arbitrage-trade: ${name} SQL function is missing`);
+    for (const forbidden of ['execution', 'executionEnabled', 'requiresOwner', 'proposalOnly', 'grantsAuthority', 'dataEqualsAuthority', 'liveRail']) {
+      if (Object.hasOwn(def.parameters, forbidden)) {
+        throw new Error(`arbitrage-trade: ${name} exposes forbidden parameter ${forbidden}`);
+      }
     }
   }
 }

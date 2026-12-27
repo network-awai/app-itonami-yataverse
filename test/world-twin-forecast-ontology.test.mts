@@ -47,6 +47,7 @@ import {
   worldTwinReadOnlyFunctionMetadata,
   worldTwinReadOnlyFunctions,
 } from '../src/world-twin-forecast-ontology.mts';
+import { buildArbitrageWorldTwinReport } from '../scripts/ingest-arbitrage-world-twin-forecast.mts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const model = worldTwinForecastModel();
@@ -617,4 +618,81 @@ test('resident OSDK server serves all 4 actions as VALIDATE_ONLY and rejects dup
       actionName,
     );
   }
+});
+
+test('AWAI-4719 non-fixture real-observation arbitrage world-twin snapshot round-trip is deterministic and guarded', () => {
+  const r1 = buildArbitrageWorldTwinReport();
+  const r2 = buildArbitrageWorldTwinReport();
+  assert.deepEqual(r1, r2);
+
+  assert.equal(r1.provenance.isFixture, false);
+  assert.equal(r1.provenance.storageBackendUsed, 'local-fixture');
+  assert.equal(r1.provenance.b2Uploaded, false);
+  assert.equal(r1.provenance.b2ReceiptPresent, false);
+  assert.equal(r1.validation.mode, 'VALIDATE_ONLY');
+  assert.equal(r1.validation.storeRowsAfterValidation, 0);
+
+  for (const [fnName, ok] of Object.entries(r1.deterministicTwice)) {
+    assert.equal(ok, true, fnName);
+  }
+
+  const wt = r1.worldTwinForecast;
+  assert.match(wt.basisCid, /^bafy/);
+  assert.match(wt.carSha256, /^[0-9a-f]{64}$/);
+  assert.equal(wt.snapshots.length, 3);
+  assert.ok(wt.snapshots.every((s: any) => s.storageBackend === 'local-fixture' && s.fullTextBytesHeld === 0 && s.piiExcluded === true && s.greenCrossCompliant === true));
+  assert.equal(wt.forecastsWithOutcomes.length, 11);
+  const scoredOutcomes = wt.forecastsWithOutcomes.filter((r: any) => r.outcomeId !== null);
+  assert.equal(scoredOutcomes.length, 10);
+  assert.ok(scoredOutcomes.every((r: any) => r.scoredBy === 'observer:arbitrage-real-ingest' && r.seedReplaced === false));
+
+  const acc = wt.accuracyAndBrier;
+  assert.equal(acc.frozenCount, 11);
+  assert.equal(acc.scoredCount, 9);
+  assert.equal(acc.cannotTellCount, 1);
+  assert.equal(acc.openCount, 1);
+  assert.equal(acc.observerScoredCount, 9);
+  assert.equal(acc.personScoredCount, 0);
+  assert.equal(typeof acc.brierScore, 'number');
+  assert.ok(acc.brierScore >= 0 && acc.brierScore <= 1);
+  assert.equal(wt.calibrationBands.length, 5);
+  assert.equal(acc.dataEqualsAuthority, false);
+
+  const fb = wt.negativeFeedbackProposal;
+  assert.equal(fb.proposalOnly, true);
+  assert.equal(fb.grantsAuthority, false);
+  assert.equal(fb.executionEnabled, false);
+  assert.equal(fb.requiresOwner, true);
+  assert.equal(fb.dataEqualsAuthority, false);
+  assert.match(String(wt.validatedProposalActionParams.snapshotDigest), /^sha256:[0-9a-f]{64}$/);
+  assert.match(String(wt.validatedProposalActionParams.inputsDigest), /^sha256:[0-9a-f]{64}$/);
+
+  const strictRows = r1.arbitrageTradeIntegration.evaluateArbitrageFeedbackStrict.rows;
+  assert.equal(strictRows.length, 9);
+  assert.ok(strictRows.every((r: any) => r.decision === 'hold' && r.maxStartsProposal === 0 && r.executionEnabled === false && r.requiresOwner === true));
+
+  const probeRows = r1.arbitrageTradeIntegration.evaluateArbitrageFeedbackProbe.rows;
+  const takerProbe = probeRows.find((r: any) => r.subjectId === 'cex-spot-taker');
+  assert.equal(takerProbe.decision, 'propose-adjust');
+  assert.equal(takerProbe.maxStartsProposal, 0);
+  assert.equal(takerProbe.executionEnabled, false);
+
+  const wbRows = r1.arbitrageTradeIntegration.computeArbitrageToWellbecomingPreviewStrict.rows;
+  assert.equal(wbRows.length, 3);
+  assert.ok(wbRows.every((r: any) => r.previewStatus === 'owner-decision' && r.runningCostAllocationUsd === null && r.reliefPoolAllocationUsd === null && r.executionEnabled === false));
+
+  assert.equal(r1.guardrails.executionEnabled, false);
+  assert.equal(r1.guardrails.execution, 'none');
+  assert.equal(r1.guardrails.requiresOwner, true);
+  assert.equal(r1.guardrails.killSwitch, 'engaged');
+  assert.equal(r1.guardrails.activationRequests, 0);
+  assert.equal(r1.guardrails.proposalOnly, true);
+  assert.equal(r1.guardrails.grantsAuthority, false);
+  assert.equal(r1.guardrails.dataEqualsAuthority, false);
+
+  // Committed evidence artifact matches runtime output byte-for-byte.
+  const evidencePath = path.join(root, 'docs/evidence/20261227-awai-4719-arbitrage-feedback-twin.json');
+  assert.equal(existsSync(evidencePath), true);
+  const committed = JSON.parse(readFileSync(evidencePath, 'utf8'));
+  assert.deepEqual(committed, r1);
 });
