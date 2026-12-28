@@ -81,6 +81,11 @@ import {
 import { isPrivateTwinRoute, handlePrivateTwin } from './private-twin.mts';
 import { encodeCarV1, CAR_CONTENT_TYPE } from '../../src/car.mts';
 import { YATAVERSE_BASEMAP_MANIFEST } from '../../ontology/geo-basemap/basemap-manifest.mts';
+import {
+  evaluateCosmicScaleFrame,
+  isCosmicScaleId,
+  parseStrictCosmicTime,
+} from '../../ontology/cosmic-frame/cosmic-ephemeris.mts';
 import { renderEarthMapSvgString } from '../../web/src/earth-map/svg-fallback.mts';
 import { SPA_HTML, SPA_MAP_HTML, SPA_JS, SPA_CSS, SPA_VIEWER_HTML, SPA_POSITION_MAP_HTML, SPA_WORKBENCH_HTML } from '../../web/generated/spa-assets.generated.mts';
 import {
@@ -93,6 +98,7 @@ export const ONTOLOGY_PREFIX = '/ontology/v1/';
 export const EARTH_MAP_PATH = '/ontology/map';
 export const EARTH_MAP_ALIAS_PATH = '/map';
 export const GEO_BASEMAP_MANIFEST_PATH = '/ontology/v1/geo/basemap-manifest';
+export const COSMIC_FRAME_PATH = '/ontology/v1/cosmic/frame';
 export const POSITION_MAP_PATH = '/ontology/position-map';
 export const VIEWER_PATH = '/ontology/viewer';
 export const TENSOR_LAYOUT_PATH = '/ontology/v1/tensor-layout';
@@ -932,6 +938,7 @@ function ontologyReadOnlyCorsMethods(pathname) {
     || pathname === '/ontology/v1/tensor-layout'
     || pathname === '/ontology/v1/snapshot-car'
     || pathname === GEO_BASEMAP_MANIFEST_PATH
+    || pathname === COSMIC_FRAME_PATH
     || pathname === '/ontology/v1/position-maps'
     || pathname === '/ontology/v1/position-map'
     || /^\/ontology\/v1\/position-maps\/.+$/.test(pathname)
@@ -1037,6 +1044,7 @@ async function handleOntologyInner(request, url, storeCtx) {
           routes: {
             map: '/ontology/map',
             basemapManifest: '/ontology/v1/geo/basemap-manifest',
+            cosmicFrame: '/ontology/v1/cosmic/frame',
             viewer: '/ontology/viewer',
             keishicho: '/ontology/keishicho',
             workbench: '/ontology/workbench',
@@ -1404,6 +1412,38 @@ async function handleOntologyInner(request, url, storeCtx) {
     return new Response(head ? null : JSON.stringify(YATAVERSE_BASEMAP_MANIFEST), {
       status: 200,
       headers: { ...JSON_HEADERS, 'cache-control': 'public, max-age=300' },
+    });
+  }
+
+  // AWAI-4749: GET /ontology/v1/cosmic/frame?scale=<id>&t=<iso-or-ms>
+  // Evaluates STRICTLY the single requested cosmic scale (0 inactive-scale compute, 0 external hosts).
+  if (path === 'cosmic/frame') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    const rawScale = url.searchParams.get('scale');
+    const scale = rawScale === null || rawScale.trim() === '' ? 'earth' : rawScale.trim().toLowerCase();
+    if (!isCosmicScaleId(scale)) {
+      return failRes(400, 'invalid-cosmic-scale', 'scale must be earth, earth-moon, solar-system, milky-way, or cosmos');
+    }
+    const rawTime = url.searchParams.get('t');
+    let epochMs = Date.now();
+    if (rawTime !== null && rawTime.trim() !== '') {
+      const parsedTime = parseStrictCosmicTime(rawTime);
+      if (parsedTime === null) {
+        return failRes(400, 'invalid-cosmic-time', 't must be a valid ISO-8601 timestamp or finite epoch ms');
+      }
+      epochMs = parsedTime;
+    }
+    const ledgerObservedAt = new Date(Date.now()).toISOString();
+    const frameResult = evaluateCosmicScaleFrame(scale, epochMs, { ledgerObservedAt });
+    const body = JSON.stringify({
+      ok: true,
+      schema: 'yataverse.ontology.cosmic-frame/v1',
+      externalHosts: [],
+      ...frameResult,
+    });
+    return new Response(head ? null : body, {
+      status: 200,
+      headers: { ...JSON_HEADERS, 'cache-control': 'public, max-age=60' },
     });
   }
 

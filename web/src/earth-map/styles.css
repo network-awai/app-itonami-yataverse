@@ -70,12 +70,12 @@
 .yv-earth-dock {
   position: absolute;
   left: 16px;
-  bottom: 14px;
+  bottom: 12px;
   z-index: 16;
   display: flex;
   align-items: center;
   gap: 0.2rem;
-  padding: 0.28rem 0.45rem;
+  padding: 0.26rem 0.42rem;
   background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.95));
   border: 1px solid var(--yv-rule, #d9d4c7);
   border-radius: 3px;
@@ -133,9 +133,9 @@
 .yv-earth-layers-popover {
   position: absolute;
   left: 0;
-  bottom: calc(100% + 10px);
+  bottom: calc(100% + 52px);
   width: 288px;
-  max-height: min(440px, calc(100vh - 140px));
+  max-height: min(400px, calc(100vh - 188px));
   overflow-y: auto;
   background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.98));
   border: 1px solid var(--yv-rule-strong, #161614);
@@ -232,7 +232,7 @@
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  bottom: 14px;
+  bottom: 12px;
   z-index: 16;
   max-width: calc(100vw - 560px);
 }
@@ -263,14 +263,14 @@
   font-weight: 700;
 }
 
-/* Collapsible SQL Drawer (floats cleanly above bottom dock with >= 16px clearance) */
+/* Collapsible SQL Drawer (floats cleanly above timeline bar with >= 10px clearance) */
 .yv-earth-sql-drawer {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  bottom: 64px;
+  bottom: 100px;
   width: min(920px, calc(100vw - 32px));
-  max-height: min(360px, calc(100vh - 150px));
+  max-height: min(330px, calc(100vh - 190px));
   overflow-y: auto;
   z-index: 22;
   background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.98));
@@ -326,10 +326,10 @@
 /* Palantir Object View right-hand slide-in drawer */
 .yv-earth-object-drawer {
   position: absolute;
-  top: 14px;
+  top: 12px;
   right: 16px;
   width: min(340px, calc(100vw - 32px));
-  max-height: calc(100% - 88px);
+  max-height: calc(100% - 116px);
   overflow-y: auto;
   z-index: 18;
   background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.97));
@@ -480,13 +480,13 @@
   color: #f7f5f0;
 }
 
-/* Palantir Vertex Graph & What-if Scenario top-left panel */
+/* Palantir Vertex Graph & What-if Scenario top-left panel (clears scale bar + timeline bar) */
 .yv-earth-vertex-panel {
   position: absolute;
-  top: 14px;
+  top: 54px;
   left: 16px;
   width: min(404px, calc(100vw - 388px));
-  max-height: calc(100% - 88px);
+  max-height: calc(100% - 158px);
   overflow-y: auto;
   z-index: 18;
   background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.97));
@@ -593,7 +593,202 @@
   border: 1px solid var(--yv-rule, #d9d4c7);
 }
 
-@media (max-width: 1180px) {
+/* AWAI-4749: Cosmic-scale segmented switcher (L0 Earth → L4 Cosmos) */
+.yv-cosmic-scale-bar {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  z-index: 19;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.12rem;
+  padding: 0.22rem 0.26rem;
+  background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.96));
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  border-radius: 3px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 4px 14px rgba(22, 22, 20, 0.08);
+  white-space: nowrap;
+}
+
+.yv-cosmic-scale-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--yv-muted, #57534e);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.68rem;
+  font-weight: 500;
+  padding: 0.22rem 0.44rem;
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.yv-cosmic-scale-btn:hover {
+  color: var(--yv-ink, #161614);
+}
+
+.yv-cosmic-scale-btn-active {
+  background: var(--yv-rule-strong, #161614);
+  color: var(--yv-paper, #f7f5f0);
+  font-weight: 700;
+}
+
+/* L1–L4 OrbitView container & archival legend plate */
+.yv-cosmic-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.yv-cosmic-legend {
+  position: absolute;
+  top: 54px;
+  left: 16px;
+  z-index: 11;
+  max-width: 316px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  padding: 0.38rem 0.58rem;
+  background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.9));
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  border-radius: 3px;
+  pointer-events: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.64rem;
+  color: var(--yv-muted, #57534e);
+}
+
+.yv-cosmic-legend strong {
+  color: var(--yv-ink, #161614);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+/* Unified horizontal cosmic timeline bar (sits 10px above dock/capsule) */
+.yv-cosmic-timeline {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 54px;
+  width: min(1060px, calc(100vw - 32px));
+  min-height: 34px;
+  z-index: 17;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.24rem 0.55rem;
+  background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.96));
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  border-radius: 3px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 4px 16px rgba(22, 22, 20, 0.08);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.yv-tl-btn {
+  appearance: none;
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  background: var(--yv-surface, #fbfaf7);
+  color: var(--yv-ink, #161614);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 0.16rem 0.42rem;
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+}
+
+.yv-tl-btn:hover {
+  border-color: var(--yv-shu, #b93815);
+  color: var(--yv-shu, #b93815);
+}
+
+.yv-tl-btn-active {
+  background: var(--yv-shu, #b93815);
+  border-color: var(--yv-shu, #b93815);
+  color: #f7f5f0;
+}
+
+.yv-tl-speed {
+  background: var(--yv-surface, #fbfaf7);
+  color: var(--yv-ink, #161614);
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  border-radius: 2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.66rem;
+  padding: 0.14rem 0.28rem;
+  height: 24px;
+  flex: none;
+}
+
+.yv-tl-scrubber {
+  flex: 1 1 160px;
+  min-width: 110px;
+  accent-color: var(--yv-shu, #b93815);
+  cursor: pointer;
+}
+
+.yv-tl-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--yv-rule, #d9d4c7);
+  flex: none;
+}
+
+.yv-tl-time {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--yv-ink, #161614);
+  white-space: nowrap;
+  flex: none;
+}
+
+.yv-tl-ledger {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.64rem;
+  color: var(--yv-muted, #57534e);
+  white-space: nowrap;
+  flex: none;
+}
+
+.yv-tl-lod-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.63rem;
+  font-weight: 700;
+  color: var(--yv-ok, #15803d);
+  background: var(--yv-plate, #efece4);
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  border-radius: 2px;
+  padding: 0.12rem 0.42rem;
+  white-space: nowrap;
+  flex: none;
+}
+
+.yv-epistemic-badge {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--yv-muted, #57534e);
+  background: var(--yv-plate, #efece4);
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  border-radius: 2px;
+  padding: 0.08rem 0.34rem;
+}
+
+@media (max-width: 1260px) {
   .yv-earth-capsule-wrap {
     left: auto;
     right: 16px;
@@ -603,8 +798,17 @@
 }
 
 @media (max-width: 960px) {
+  .yv-cosmic-scale-bar {
+    max-width: calc(100vw - 32px);
+    overflow-x: auto;
+  }
+  .yv-cosmic-timeline {
+    bottom: 96px;
+    flex-wrap: wrap;
+    overflow-x: auto;
+  }
   .yv-earth-dock {
-    bottom: 54px;
+    bottom: 52px;
     flex-wrap: wrap;
     max-width: calc(100vw - 32px);
   }
@@ -612,6 +816,6 @@
     width: calc(100vw - 32px);
   }
   .yv-earth-sql-drawer {
-    bottom: 104px;
+    bottom: 152px;
   }
 }
