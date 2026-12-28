@@ -518,7 +518,7 @@ function getOrBuildTerminatorGeometry(
 
   const darkPoleLat = subsolarLatDeg >= 0 ? -89.5 : 89.5;
   const terminatorLine: Array<[number, number]> = [];
-  for (let lon = -180; lon <= 180; lon += 5) {
+  for (let lon = -180; lon <= 180; lon += 2) {
     terminatorLine.push([lon, terminatorLatAtLon(lon, subsolarLonDeg, subsolarLatDeg)]);
   }
 
@@ -528,18 +528,64 @@ function getOrBuildTerminatorGeometry(
   outerRing.push([-180, darkPoleLat]);
   outerRing.push(terminatorLine[0]!);
 
-  // Split into 12 longitudinal 30° strips so deck.gl _GlobeView avoids polar earcut inversion.
+  // Split into small spherical quads (10° lon × ≤12° lat) so deck.gl _GlobeView
+  // hugs the curved sphere with zero chord clipping or polar earcut artifacts.
   const patches: Array<{ polygon: ReadonlyArray<[number, number]> }> = [];
-  for (let lon0 = -180; lon0 < 180; lon0 += 30) {
-    const lon1 = lon0 + 30;
-    const strip: Array<[number, number]> = [];
-    for (let lon = lon0; lon <= lon1; lon += 5) {
-      strip.push([lon, terminatorLatAtLon(lon, subsolarLonDeg, subsolarLatDeg)]);
+  const lonStep = 10;
+  const maxLatStep = 12;
+  for (let lon0 = -180; lon0 < 180; lon0 += lonStep) {
+    const lon1 = lon0 + lonStep;
+    const termSample: Array<[number, number]> = [];
+    for (let lon = lon0; lon <= lon1; lon += 2) {
+      termSample.push([lon, terminatorLatAtLon(lon, subsolarLonDeg, subsolarLatDeg)]);
     }
-    strip.push([lon1, darkPoleLat]);
-    strip.push([lon0, darkPoleLat]);
-    strip.push(strip[0]!);
-    patches.push({ polygon: strip });
+    const latEdge = darkPoleLat > 0
+      ? Math.max(...termSample.map((p) => p[1]))
+      : Math.min(...termSample.map((p) => p[1]));
+    const firstBandEnd =
+      darkPoleLat > 0
+        ? Math.min(darkPoleLat, Math.ceil((latEdge + 0.01) / maxLatStep) * maxLatStep)
+        : Math.max(darkPoleLat, Math.floor((latEdge - 0.01) / maxLatStep) * maxLatStep);
+
+    // Terminator cap strip connecting [lon0..lon1] terminator curve cleanly to first latitude parallel
+    if (termSample.some((p) => Math.abs(firstBandEnd - p[1]) > 0.05)) {
+      if (darkPoleLat > 0) {
+        const cap: Array<[number, number]> = [...termSample, [lon1, firstBandEnd], [lon0, firstBandEnd], termSample[0]!];
+        patches.push({ polygon: cap });
+      } else {
+        const cap: Array<[number, number]> = [[lon0, firstBandEnd], [lon1, firstBandEnd], ...termSample.slice().reverse(), [lon0, firstBandEnd]];
+        patches.push({ polygon: cap });
+      }
+    }
+
+    // Remaining convex latitude-parallel quads to dark pole
+    if (darkPoleLat > 0) {
+      for (let lat0 = firstBandEnd; lat0 < darkPoleLat - 0.05; lat0 += maxLatStep) {
+        const lat1 = Math.min(darkPoleLat, lat0 + maxLatStep);
+        patches.push({
+          polygon: [
+            [lon0, lat0],
+            [lon1, lat0],
+            [lon1, lat1],
+            [lon0, lat1],
+            [lon0, lat0],
+          ],
+        });
+      }
+    } else {
+      for (let lat1 = firstBandEnd; lat1 > darkPoleLat + 0.05; lat1 -= maxLatStep) {
+        const lat0 = Math.max(darkPoleLat, lat1 - maxLatStep);
+        patches.push({
+          polygon: [
+            [lon0, lat0],
+            [lon1, lat0],
+            [lon1, lat1],
+            [lon0, lat1],
+            [lon0, lat0],
+          ],
+        });
+      }
+    }
   }
 
   const geom: TerminatorGeometryCache = {

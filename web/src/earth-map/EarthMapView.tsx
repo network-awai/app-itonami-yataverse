@@ -847,8 +847,10 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         built.push(new SolidPolygonLayer({
           id: 'earth-night-terminator-patches',
           data: earthData.nightHemispherePatches,
-          getPolygon: (d: { polygon: ReadonlyArray<[number, number]> }) => d.polygon,
-          getFillColor: isNight ? [4, 7, 16, 132] : [48, 54, 78, 56],
+          getPolygon: (d: { polygon: ReadonlyArray<[number, number]> }) =>
+            d.polygon.map(([lon, lat]) => [lon, lat, 22_000]),
+          getFillColor: isNight ? [4, 7, 16, 138] : [32, 42, 72, 62],
+          parameters: { depthWriteEnabled: false },
           pickable: false,
           updateTriggers: { getFillColor: [isNight] },
         }));
@@ -859,7 +861,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           getPolygon: (d: { polygon: ReadonlyArray<[number, number]> }) => d.polygon,
           filled: true,
           stroked: false,
-          getFillColor: isNight ? [4, 7, 16, 128] : [48, 54, 78, 54],
+          getFillColor: isNight ? [4, 7, 16, 128] : [32, 42, 72, 56],
           pickable: false,
           updateTriggers: { getFillColor: [isNight] },
         }));
@@ -867,10 +869,14 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       if (PathLayer) {
         built.push(new PathLayer({
           id: 'earth-terminator-line',
-          data: [{ path: earthData.terminatorLine }],
-          getPath: (d: { path: ReadonlyArray<[number, number]> }) => d.path,
-          getColor: isNight ? [148, 163, 184, 150] : [71, 85, 105, 125],
-          getWidth: 1.25,
+          data: [{
+            path: projection === 'globe'
+              ? earthData.terminatorLine.map(([lon, lat]) => [lon, lat, 28_000])
+              : earthData.terminatorLine,
+          }],
+          getPath: (d: { path: ReadonlyArray<number[]> }) => d.path,
+          getColor: isNight ? [148, 163, 184, 175] : [64, 76, 102, 135],
+          getWidth: 1.35,
           widthUnits: 'pixels',
           pickable: false,
         }));
@@ -895,7 +901,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         built.push(new ScatterplotLayer({
           id: 'earth-subpoints-halo',
           data: subpoints,
-          getPosition: (p: { lon: number; lat: number }) => [p.lon, p.lat],
+          getPosition: (p: { lon: number; lat: number }) =>
+            projection === 'globe' ? [p.lon, p.lat, 35_000] : [p.lon, p.lat],
           radiusUnits: 'pixels',
           getRadius: 14,
           getFillColor: (p: { halo: [number, number, number, number] }) => p.halo,
@@ -904,7 +911,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         built.push(new ScatterplotLayer({
           id: 'earth-subpoints',
           data: subpoints,
-          getPosition: (p: { lon: number; lat: number }) => [p.lon, p.lat],
+          getPosition: (p: { lon: number; lat: number }) =>
+            projection === 'globe' ? [p.lon, p.lat, 35_000] : [p.lon, p.lat],
           radiusUnits: 'pixels',
           getRadius: 6.5,
           getFillColor: (p: { color: [number, number, number, number] }) => p.color,

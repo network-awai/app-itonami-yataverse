@@ -160,7 +160,7 @@ test('terminator quantization cache: hits within 60s bucket and recomputes on ne
   assert.equal(f2.terminatorCacheHit, true);
   assert.equal(f1.terminatorBucket, f2.terminatorBucket);
   assert.equal(f1.nightHemispherePolygon, f2.nightHemispherePolygon);
-  assert.equal(f1.nightHemispherePatches.length, 12);
+  assert.ok(f1.nightHemispherePatches.length >= 36, 'Terminator must subdivide into fine spherical quads');
 
   assert.equal(f3.terminatorCacheHit, false);
   assert.notEqual(f3.terminatorBucket, f1.terminatorBucket);
