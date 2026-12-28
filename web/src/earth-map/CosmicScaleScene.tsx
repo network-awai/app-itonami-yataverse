@@ -1,0 +1,960 @@
+// AWAI-4749: Scale-gated 3D OrbitView celestial chart renderer for L1 Earth–Moon,
+// L2 Solar System, L3 Milky Way, and L4 Cosmos (Local Group / Laniakea).
+// Mounted STRICTLY when activeScale !== 'earth'. Reuses the parent's deck.gl 9.4.2
+// runtime so canvases === 1 across every scale. Sumi & Washi Paper + Night Ink themes.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ComponentType, ReactElement } from 'react';
+import type {
+  CosmicScaleFrameResult,
+  CosmicScaleId,
+  CosmosFrameData,
+  EarthMoonFrameData,
+  EpistemicStatus,
+  MilkyWayFrameData,
+  SolarSystemFrameData,
+} from '../../../ontology/cosmic-frame/cosmic-ephemeris.mts';
+import type { YataverseTheme } from '../atg/theme.mjs';
+import { computeOrbitFitZoom, layoutLabelBoxes } from '../atg/view-fit.mjs';
+
+export interface SelectedCosmicObject {
+  readonly id: string;
+  readonly name: string;
+  readonly objectType: string;
+  readonly rid: string;
+  readonly frameId: string;
+  readonly scale: CosmicScaleId;
+  readonly epistemicStatus: EpistemicStatus;
+  readonly coordinatesLabel: string;
+  readonly metrics: ReadonlyArray<readonly [string, string]>;
+  readonly note: string;
+  readonly provenance: string;
+  readonly childScale: CosmicScaleId | null;
+  readonly parentScale: CosmicScaleId | null;
+}
+
+type DeckLayersMap = Record<string, new (props: Record<string, unknown>) => unknown>;
+type DeckCoreMap = Record<string, unknown>;
+type Vec3 = [number, number, number];
+
+export interface CosmicScaleSceneProps {
+  readonly frameResult: CosmicScaleFrameResult;
+  readonly theme: YataverseTheme;
+  readonly webGlOk: boolean;
+  readonly DeckGLComponent: ComponentType<Record<string, unknown>> | null;
+  readonly layersModule: DeckLayersMap | null;
+  readonly coreModule: DeckCoreMap | null;
+  readonly selectedId: string | null;
+  readonly resetNonce: number;
+  readonly onSelectObject: (obj: SelectedCosmicObject) => void;
+  readonly onWebGlError: () => void;
+}
+
+const ECI_MOON_VISUAL_RADIUS = 112;
+const ECI_DIST_SCALE = ECI_MOON_VISUAL_RADIUS / 384_400;
+const GAL_SCALE = 7.2; // 16.5 kpc → 118.8 scene units
+
+function compressAuPoint(p: Readonly<Vec3>): Vec3 {
+  const r = Math.hypot(p[0], p[1], p[2]);
+  if (r <= 1e-9) return [0, 0, 0];
+  const rDisp = Math.pow(r, 0.56) * 18.5;
+  const s = rDisp / r;
+  return [p[0] * s, p[1] * s, p[2] * s];
+}
+
+function compressMpcPoint(p: Readonly<Vec3>): Vec3 {
+  const r = Math.hypot(p[0], p[1], p[2]);
+  if (r <= 1e-9) return [0, 0, 0];
+  const rDisp = Math.log10(1 + r * 20) * 34;
+  const s = rDisp / r;
+  return [p[0] * s, p[1] * s, p[2] * s];
+}
+
+function buildCircleRing(radius: number, z = 0, segments = 72): Vec3[] {
+  const pts: Vec3[] = [];
+  for (let i = 0; i <= segments; i += 1) {
+    const a = (i / segments) * Math.PI * 2;
+    pts.push([Math.cos(a) * radius, Math.sin(a) * radius, z]);
+  }
+  return pts;
+}
+
+function fmtNum(v: number, digits = 2): string {
+  return v.toLocaleString('en-US', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+}
+
+function fmtVec(v: Readonly<Vec3>, unit: string, digits = 2): string {
+  return `(${v[0].toFixed(digits)}, ${v[1].toFixed(digits)}, ${v[2].toFixed(digits)}) ${unit}`;
+}
+
+export function listCosmicSelectableObjects(
+  result: CosmicScaleFrameResult,
+): readonly SelectedCosmicObject[] {
+  const frameId = result.frame.frameId;
+  if (result.data.kind === 'earth-moon') {
+    const d = result.data;
+    return [
+      {
+        id: d.earth.id,
+        name: d.earth.name,
+        objectType: d.earth.objectType,
+        rid: d.earth.rid,
+        frameId,
+        scale: 'earth-moon',
+        epistemicStatus: d.earth.epistemicStatus,
+        coordinatesLabel: fmtVec(d.earth.positionKm, 'km', 0),
+        metrics: [
+          ['Radius', '6,371 km'],
+          ['Axial Tilt', `${d.earth.axialTiltDeg.toFixed(4)}°`],
+          ['GMST', `${d.earth.gmstDeg.toFixed(2)}°`],
+          ['Orbital Shells', 'LEO 400 / MEO 20,200 / GEO 35,786 km'],
+        ],
+        note: 'Geocentric origin of the GCRS-ECI reference frame.',
+        provenance: 'IAU nominal Earth parameters (observed-catalog)',
+        childScale: 'earth',
+        parentScale: 'solar-system',
+      },
+      {
+        id: d.moon.id,
+        name: d.moon.name,
+        objectType: d.moon.objectType,
+        rid: d.moon.rid,
+        frameId,
+        scale: 'earth-moon',
+        epistemicStatus: d.moon.epistemicStatus,
+        coordinatesLabel: fmtVec(d.moon.positionKm, 'km', 0),
+        metrics: [
+          ['Distance', `${fmtNum(d.moon.distanceKm, 0)} km`],
+          ['Phase', `${d.moon.phaseLabel} (${d.moon.illuminationPct.toFixed(1)}%)`],
+          ['Lunar Age', `${d.moon.lunarAgeDays.toFixed(2)} d`],
+          ['Inclination', `${d.moon.inclinationDeg.toFixed(3)}°`],
+          ['Tidal Index', `${d.moon.tidalAlignmentIndex.toFixed(3)} (1=spring)`],
+        ],
+        note: 'Simplified analytical ELP2000 lunar orbit (not JPL DE440 precision).',
+        provenance: 'ontology/cosmic-frame/cosmic-ephemeris.mts (analytical-kepler)',
+        childScale: null,
+        parentScale: 'solar-system',
+      },
+      ...d.orbitalShells.map((shell): SelectedCosmicObject => ({
+        id: shell.id,
+        name: shell.name,
+        objectType: 'OrbitalShell',
+        rid: `ri.ontology.yataverse.cosmic.earth-moon.shell-${shell.id}`,
+        frameId,
+        scale: 'earth-moon',
+        epistemicStatus: shell.epistemicStatus,
+        coordinatesLabel: `r = ${fmtNum(shell.radiusKm, 0)} km`,
+        metrics: [
+          ['Altitude', `${fmtNum(shell.altitudeKm, 0)} km`],
+          ['Radius', `${fmtNum(shell.radiusKm, 0)} km`],
+        ],
+        note: shell.description,
+        provenance: 'Standard orbital regime definitions (observed-catalog)',
+        childScale: null,
+        parentScale: 'solar-system',
+      })),
+    ];
+  }
+  if (result.data.kind === 'solar-system') {
+    const d = result.data;
+    return [
+      {
+        id: d.sun.id,
+        name: d.sun.name,
+        objectType: d.sun.objectType,
+        rid: d.sun.rid,
+        frameId,
+        scale: 'solar-system',
+        epistemicStatus: d.sun.epistemicStatus,
+        coordinatesLabel: '(0.000, 0.000, 0.000) AU',
+        metrics: [
+          ['Radius', '696,340 km'],
+          ['Earth Season', d.earthSeasonLabel],
+        ],
+        note: 'Heliocentric origin of the SSB-ECLIPTIC-J2000 approximate frame.',
+        provenance: 'IAU nominal solar constants (observed-catalog)',
+        childScale: null,
+        parentScale: 'milky-way',
+      },
+      ...d.planets.map((p): SelectedCosmicObject => ({
+        id: p.id,
+        name: p.name,
+        objectType: p.objectType,
+        rid: p.rid,
+        frameId,
+        scale: 'solar-system',
+        epistemicStatus: p.epistemicStatus,
+        coordinatesLabel: fmtVec(p.positionAu, 'AU', 3),
+        metrics: [
+          ['Helio. Dist.', `${p.distanceAu.toFixed(3)} AU`],
+          ['Semi-major a', `${p.semiMajorAxisAu.toFixed(4)} AU`],
+          ['Eccentricity', p.eccentricity.toFixed(5)],
+          ['Inclination', `${p.inclinationDeg.toFixed(3)}°`],
+          ['Orbital Period', `${fmtNum(p.orbitalPeriodDays, 1)} d`],
+          ['Helio. Lon.', `${p.heliocentricLonDeg.toFixed(2)}°`],
+        ],
+        note: 'Computed from Standish / JPL Table 1 J2000 Keplerian elements + century rates (5-iter Newton solver).',
+        provenance: 'ontology/cosmic-frame/cosmic-ephemeris.mts (analytical-kepler)',
+        childScale: p.childScale,
+        parentScale: p.parentScale,
+      })),
+    ];
+  }
+  if (result.data.kind === 'milky-way') {
+    const d = result.data;
+    return d.landmarks.map((lm): SelectedCosmicObject => ({
+      id: lm.id,
+      name: lm.name,
+      objectType: lm.objectType,
+      rid: lm.rid,
+      frameId,
+      scale: 'milky-way',
+      epistemicStatus: lm.epistemicStatus,
+      coordinatesLabel: fmtVec(lm.positionKpc, 'kpc', 3),
+      metrics: [
+        ['Galactocentric r', `${lm.distanceFromCenterKpc.toFixed(3)} kpc`],
+        ['Solar Orbit Period', '225 Myr (~230 km/s)'],
+        ['Time Offset', `${d.deltaMyr >= 0 ? '+' : ''}${d.deltaMyr.toFixed(1)} Myr`],
+        ['Galactic Years', `${d.galacticYearsElapsed >= 0 ? '+' : ''}${d.galacticYearsElapsed.toFixed(3)}`],
+      ],
+      note: lm.note,
+      provenance: 'GRAVITY 2019 r0=8.178 kpc + schematic spiral arms',
+      childScale: lm.childScale,
+      parentScale: lm.parentScale,
+    }));
+  }
+  if (result.data.kind === 'cosmos') {
+    const d = result.data;
+    return d.nodes.map((node): SelectedCosmicObject => ({
+      id: node.id,
+      name: node.name,
+      objectType: node.objectType,
+      rid: node.rid,
+      frameId,
+      scale: 'cosmos',
+      epistemicStatus: node.epistemicStatus,
+      coordinatesLabel: fmtVec(node.projectedPositionMpc, 'Mpc', 2),
+      metrics: [
+        ['Catalog Dist.', `${node.distanceMpc.toFixed(3)} Mpc`],
+        ['Projected Dist.', `${node.projectedDistanceMpc.toFixed(3)} Mpc`],
+        ['Galactic (l, b)', `${node.galacticLonDeg.toFixed(1)}°, ${node.galacticLatDeg.toFixed(1)}°`],
+        ['Cosmic Age', `${d.cosmicAgeGyr.toFixed(3)} Gyr`],
+        ['Hubble H0', `${d.hubbleConstantKmSMpc} km/s/Mpc`],
+      ],
+      note: node.note,
+      provenance: 'Planck 2018 & Local Group / Laniakea catalog',
+      childScale: node.childScale,
+      parentScale: node.parentScale,
+    }));
+  }
+  return [];
+}
+
+function buildLegendInfo(result: CosmicScaleFrameResult): {
+  title: string;
+  subtitle: string;
+  detail: string;
+} {
+  if (result.data.kind === 'earth-moon') {
+    return {
+      title: 'L1 Earth–Moon · GCRS-ECI',
+      subtitle: 'km · analytical-kepler (ELP2000 simplified)',
+      detail: `Moon ${fmtNum(result.data.moon.distanceKm, 0)} km · ${result.data.moon.phaseLabel} (${result.data.moon.illuminationPct.toFixed(0)}%)`,
+    };
+  }
+  if (result.data.kind === 'solar-system') {
+    return {
+      title: 'L2 Solar System · SSB-ECLIPTIC-J2000',
+      subtitle: 'AU (r^0.56 radial display) · analytical-kepler',
+      detail: `8 planets · Earth Season: ${result.data.earthSeasonLabel}`,
+    };
+  }
+  if (result.data.kind === 'milky-way') {
+    return {
+      title: 'L3 Milky Way · GALACTOCENTRIC-KPC',
+      subtitle: 'kpc / Myr · model-derived schematic spiral',
+      detail: `Sun r0=8.178 kpc · T=225 Myr · v≈230 km/s`,
+    };
+  }
+  if (result.data.kind === 'cosmos') {
+    return {
+      title: 'L4 Cosmos · LOCAL-GROUP-MPC',
+      subtitle: 'Mpc (log10 radial display) · model-derived',
+      detail: `Age ${result.data.cosmicAgeGyr.toFixed(3)} Gyr · CMB ${result.data.cmbDipole.speedKmS} km/s`,
+    };
+  }
+  return { title: '', subtitle: '', detail: '' };
+}
+
+function renderFallbackSvg(
+  result: CosmicScaleFrameResult,
+  isNight: boolean,
+): ReactElement {
+  const bg = isNight ? '#0b0e16' : '#f4f1ea';
+  const ink = isNight ? '#e5e7eb' : '#161614';
+  const rule = isNight ? '#334155' : '#b8b09f';
+  const accent = isNight ? '#f97316' : '#b93815';
+  const info = buildLegendInfo(result);
+  return (
+    <svg
+      viewBox="0 0 960 560"
+      role="img"
+      aria-label={info.title}
+      style={{ width: '100%', height: '100%', display: 'block', background: bg }}
+    >
+      <circle cx={480} cy={280} r={200} fill="none" stroke={rule} strokeWidth={1} strokeDasharray="4 4" />
+      <circle cx={480} cy={280} r={120} fill="none" stroke={rule} strokeWidth={1} />
+      <circle cx={480} cy={280} r={52} fill="none" stroke={rule} strokeWidth={1} />
+      <circle cx={480} cy={280} r={8} fill={accent} />
+      <text x={480} y={258} textAnchor="middle" fill={ink} fontFamily="ui-monospace, Menlo, monospace" fontSize={14}>
+        {info.title}
+      </text>
+      <text x={480} y={518} textAnchor="middle" fill={ink} fontFamily="ui-monospace, Menlo, monospace" fontSize={12}>
+        {info.detail}
+      </text>
+    </svg>
+  );
+}
+
+function projectForCollision(pos: Readonly<Vec3>, w: number, h: number): { x: number; y: number } {
+  // Approximate isometric projection matching OrbitView default angle (rotationX=58, rotationOrbit=-22).
+  const rad = (-22 * Math.PI) / 180;
+  const rx = pos[0] * Math.cos(rad) - pos[1] * Math.sin(rad);
+  const ry = (pos[0] * Math.sin(rad) + pos[1] * Math.cos(rad)) * 0.55 - pos[2] * 0.8;
+  return { x: w / 2 + rx * 2.2, y: h / 2 - ry * 2.2 };
+}
+
+export function CosmicScaleScene(props: CosmicScaleSceneProps): ReactElement {
+  const { frameResult, theme, webGlOk, DeckGLComponent, layersModule, coreModule } = props;
+  const isNight = theme === 'night';
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const [size, setSize] = useState({ w: 1440, h: 858 });
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (rect && rect.width > 0 && rect.height > 0) {
+        setSize({ w: Math.round(rect.width), h: Math.round(rect.height) });
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const selectableById = useMemo(() => {
+    const list = listCosmicSelectableObjects(frameResult);
+    return new Map(list.map((o) => [o.id, o] as const));
+  }, [frameResult]);
+
+  const initialRotation = useMemo(() => {
+    switch (frameResult.scale) {
+      case 'earth-moon':
+        return { rotationX: 60, rotationOrbit: -24, fitRadius: 132, fill: 0.62 };
+      case 'solar-system':
+        return { rotationX: 54, rotationOrbit: -18, fitRadius: 136, fill: 0.64 };
+      case 'milky-way':
+        return { rotationX: 58, rotationOrbit: -14, fitRadius: 128, fill: 0.64 };
+      case 'cosmos':
+        return { rotationX: 56, rotationOrbit: -22, fitRadius: 134, fill: 0.62 };
+      default:
+        return { rotationX: 56, rotationOrbit: -20, fitRadius: 132, fill: 0.62 };
+    }
+  }, [frameResult.scale]);
+
+  const fitZoom = computeOrbitFitZoom(size.w, size.h, initialRotation.fitRadius, initialRotation.fill);
+  const clearColor: [number, number, number, number] = isNight
+    ? [0.043, 0.055, 0.086, 1]
+    : [0.957, 0.945, 0.918, 1];
+
+  const deckLayers = useMemo(() => {
+    if (!DeckGLComponent || !layersModule) return [];
+    const L = layersModule;
+    const PathLayer = L.PathLayer;
+    const LineLayer = L.LineLayer;
+    const ScatterplotLayer = L.ScatterplotLayer;
+    const TextLayer = L.TextLayer;
+    const built: unknown[] = [];
+
+    const gridColor: [number, number, number, number] = isNight ? [68, 82, 108, 105] : [168, 160, 144, 130];
+    const axisColor: [number, number, number, number] = isNight ? [90, 104, 132, 120] : [140, 133, 120, 145];
+    const textColor: [number, number, number, number] = isNight ? [236, 240, 246, 245] : [22, 22, 20, 240];
+    const textOutline: [number, number, number, number] = isNight ? [11, 14, 22, 235] : [244, 241, 234, 240];
+    const accentRgb: [number, number, number] = isNight ? [249, 115, 22] : [185, 56, 21];
+
+    const addLabels = (
+      items: Array<{
+        id: string;
+        text: string;
+        pos: Vec3;
+        kind: string;
+        degree: number;
+        color?: [number, number, number, number];
+        offset?: [number, number];
+        sizePx?: number;
+      }>,
+    ) => {
+      if (!TextLayer || items.length === 0) return;
+      const boxes = items.map((it) => {
+        const pt = projectForCollision(it.pos, size.w, size.h);
+        const w = Math.max(48, it.text.length * 6.8 + 10);
+        return {
+          id: it.id,
+          kind: it.kind,
+          degree: it.degree,
+          box: { x: pt.x - w / 2, y: pt.y - 20, w, h: 18 },
+        };
+      });
+      const keptIds = layoutLabelBoxes(boxes);
+      const kept = items.filter((it) => it.id === props.selectedId || keptIds.has(it.id));
+      built.push(new TextLayer({
+        id: `cosmic-labels-${frameResult.scale}`,
+        data: kept,
+        characterSet: 'auto',
+        getPosition: (d: { pos: Vec3 }) => d.pos,
+        getText: (d: { text: string }) => d.text,
+        getSize: (d: { sizePx?: number }) => d.sizePx ?? 11.5,
+        sizeUnits: 'pixels',
+        getColor: (d: { id: string; color?: [number, number, number, number] }) =>
+          d.id === props.selectedId ? [accentRgb[0], accentRgb[1], accentRgb[2], 255] : (d.color ?? textColor),
+        getPixelOffset: (d: { offset?: [number, number] }) => d.offset ?? [0, -16],
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+        fontWeight: 600,
+        outlineWidth: 3.5,
+        outlineColor: textOutline,
+        pickable: false,
+        updateTriggers: { getColor: [isNight, props.selectedId] },
+      }));
+    };
+
+    const pickById = (id: string | undefined) => {
+      if (!id) return;
+      const obj = selectableById.get(id);
+      if (obj) props.onSelectObject(obj);
+    };
+
+    // ---- L1: Earth–Moon System ----
+    if (frameResult.data.kind === 'earth-moon') {
+      const d: EarthMoonFrameData = frameResult.data;
+      const shellVisual = [
+        { shell: d.orbitalShells[0]!, r: 16, color: isNight ? [56, 189, 248, 160] : [2, 132, 199, 150] },
+        { shell: d.orbitalShells[1]!, r: 26, color: isNight ? [129, 140, 248, 140] : [79, 70, 229, 135] },
+        { shell: d.orbitalShells[2]!, r: 36, color: isNight ? [251, 191, 36, 165] : [180, 83, 9, 155] },
+      ];
+      if (PathLayer) {
+        // Equatorial crosshairs + lunar orbit + orbital shells
+        built.push(new PathLayer({
+          id: 'l1-reference-rings',
+          data: [
+            { path: buildCircleRing(60, 0, 72) },
+            { path: buildCircleRing(ECI_MOON_VISUAL_RADIUS, 0, 72) },
+            { path: [[-126, 0, 0], [126, 0, 0]] as Vec3[] },
+            { path: [[0, -126, 0], [0, 126, 0]] as Vec3[] },
+          ],
+          getPath: (it: { path: Vec3[] }) => it.path,
+          getColor: gridColor,
+          getWidth: 1,
+          widthUnits: 'pixels',
+          pickable: false,
+        }));
+        built.push(new PathLayer({
+          id: 'l1-orbital-shells',
+          data: shellVisual.map((s) => ({ id: s.shell.id, path: buildCircleRing(s.r, 0, 64), color: s.color })),
+          getPath: (it: { path: Vec3[] }) => it.path,
+          getColor: (it: { color: [number, number, number, number] }) => it.color,
+          getWidth: 1.4,
+          widthUnits: 'pixels',
+          pickable: true,
+          onClick: (info: { object?: { id: string } }) => pickById(info.object?.id),
+        }));
+        built.push(new PathLayer({
+          id: 'l1-lunar-orbit',
+          data: [{
+            path: d.lunarOrbitPathKm.map((p) => [p[0] * ECI_DIST_SCALE, p[1] * ECI_DIST_SCALE, p[2] * ECI_DIST_SCALE] as Vec3),
+          }],
+          getPath: (it: { path: Vec3[] }) => it.path,
+          getColor: isNight ? [203, 213, 225, 220] : [71, 85, 105, 210],
+          getWidth: 1.9,
+          widthUnits: 'pixels',
+          pickable: false,
+        }));
+      }
+      const sunVec: Vec3 = [
+        d.sunDirectionEci[0] * 124,
+        d.sunDirectionEci[1] * 124,
+        d.sunDirectionEci[2] * 124,
+      ];
+      const tiltRad = (d.earth.axialTiltDeg * Math.PI) / 180;
+      const axisEnd: Vec3 = [Math.sin(tiltRad) * 24, 0, Math.cos(tiltRad) * 24];
+      const moonPos: Vec3 = [
+        d.moon.positionKm[0] * ECI_DIST_SCALE,
+        d.moon.positionKm[1] * ECI_DIST_SCALE,
+        d.moon.positionKm[2] * ECI_DIST_SCALE,
+      ];
+      if (LineLayer) {
+        built.push(new LineLayer({
+          id: 'l1-axial-and-sun-ray',
+          data: [
+            { from: [-axisEnd[0], -axisEnd[1], -axisEnd[2]] as Vec3, to: axisEnd, color: isNight ? [248, 113, 113, 230] : [185, 56, 21, 220], width: 2 },
+            { from: [0, 0, 0] as Vec3, to: sunVec, color: isNight ? [251, 191, 36, 175] : [217, 119, 6, 175], width: 1.6 },
+            { from: [0, 0, 0] as Vec3, to: moonPos, color: isNight ? [148, 163, 184, 130] : [100, 116, 139, 120], width: 1.1 },
+          ],
+          getSourcePosition: (it: { from: Vec3 }) => it.from,
+          getTargetPosition: (it: { to: Vec3 }) => it.to,
+          getColor: (it: { color: [number, number, number, number] }) => it.color,
+          getWidth: (it: { width: number }) => it.width,
+          widthUnits: 'pixels',
+          pickable: false,
+        }));
+      }
+      if (ScatterplotLayer) {
+        built.push(new ScatterplotLayer({
+          id: 'l1-bodies-halo',
+          data: [
+            { id: 'earth', pos: [0, 0, 0] as Vec3, r: 21, color: isNight ? [59, 130, 246, 52] : [29, 78, 216, 36] },
+            { id: 'moon', pos: moonPos, r: 15, color: isNight ? [226, 232, 240, 56] : [71, 85, 105, 36] },
+          ],
+          getPosition: (it: { pos: Vec3 }) => it.pos,
+          getRadius: (it: { r: number }) => it.r,
+          radiusUnits: 'pixels',
+          getFillColor: (it: { color: [number, number, number, number] }) => it.color,
+          billboard: true,
+          pickable: false,
+        }));
+        built.push(new ScatterplotLayer({
+          id: 'l1-bodies',
+          data: [
+            { id: 'earth', pos: [0, 0, 0] as Vec3, r: 11, color: isNight ? [96, 165, 250, 255] : [29, 78, 216, 255] },
+            { id: 'moon', pos: moonPos, r: 6.5, color: isNight ? [226, 232, 240, 255] : [100, 116, 139, 255] },
+            { id: 'sun-dir', pos: sunVec, r: 5.5, color: isNight ? [251, 191, 36, 240] : [217, 119, 6, 245] },
+          ],
+          getPosition: (it: { pos: Vec3 }) => it.pos,
+          getRadius: (it: { r: number }) => it.r,
+          radiusUnits: 'pixels',
+          getFillColor: (it: { color: [number, number, number, number] }) => it.color,
+          stroked: true,
+          lineWidthUnits: 'pixels',
+          getLineWidth: (it: { id: string }) => (it.id === props.selectedId ? 2.6 : 1.4),
+          getLineColor: (it: { id: string }) => (it.id === props.selectedId ? [accentRgb[0], accentRgb[1], accentRgb[2], 255] : textOutline),
+          billboard: true,
+          pickable: true,
+          onClick: (info: { object?: { id: string } }) => pickById(info.object?.id),
+        }));
+      }
+      addLabels([
+        { id: 'earth', text: 'Earth (23.4°)', pos: [0, 0, 0], kind: 'connector', degree: 10, offset: [0, -19] },
+        { id: 'moon', text: `Moon · ${d.moon.phaseLabel}`, pos: moonPos, kind: 'connector', degree: 9, offset: [0, -16] },
+        { id: 'geo', text: 'GEO 35,786 km', pos: [36, 0, 0], kind: 'object-type', degree: 5, offset: [12, 8], sizePx: 9.8 },
+        { id: 'sun-dir', text: '→ ☉ Sun', pos: sunVec, kind: 'object-type', degree: 6, color: isNight ? [253, 224, 71, 245] : [180, 83, 9, 245], offset: [0, -12], sizePx: 10.5 },
+      ]);
+    }
+
+    // ---- L2: Solar System ----
+    if (frameResult.data.kind === 'solar-system') {
+      const d: SolarSystemFrameData = frameResult.data;
+      if (PathLayer) {
+        built.push(new PathLayer({
+          id: 'l2-ecliptic-axes',
+          data: [
+            { path: [[-134, 0, 0], [134, 0, 0]] as Vec3[] },
+            { path: [[0, -134, 0], [0, 134, 0]] as Vec3[] },
+          ],
+          getPath: (it: { path: Vec3[] }) => it.path,
+          getColor: axisColor,
+          getWidth: 1,
+          widthUnits: 'pixels',
+          pickable: false,
+        }));
+        built.push(new PathLayer({
+          id: 'l2-planet-orbits',
+          data: d.planets.map((p) => ({
+            id: p.id,
+            path: p.orbitRingAu.map(compressAuPoint),
+            isEarth: p.id === 'earth',
+            isSelected: p.id === props.selectedId,
+            color: p.colorRgb,
+          })),
+          getPath: (it: { path: Vec3[] }) => it.path,
+          getColor: (it: { isEarth: boolean; isSelected: boolean; color: [number, number, number] }) => {
+            if (it.isSelected) return [accentRgb[0], accentRgb[1], accentRgb[2], 245];
+            if (it.isEarth) return isNight ? [96, 165, 250, 215] : [29, 78, 216, 210];
+            return isNight ? [it.color[0], it.color[1], it.color[2], 120] : [132, 124, 110, 165];
+          },
+          getWidth: (it: { isEarth: boolean; isSelected: boolean }) => (it.isSelected ? 2.4 : it.isEarth ? 1.8 : 1.1),
+          widthUnits: 'pixels',
+          pickable: true,
+          onClick: (info: { object?: { id: string } }) => pickById(info.object?.id),
+        }));
+
+        // Subtle Saturn ring accent
+        const saturn = d.planets.find((p) => p.id === 'saturn');
+        if (saturn) {
+          const sp = compressAuPoint(saturn.positionAu);
+          const sRing: Vec3[] = [];
+          for (let k = 0; k <= 36; k += 1) {
+            const a = (k / 36) * Math.PI * 2;
+            sRing.push([sp[0] + Math.cos(a) * 6.4, sp[1] + Math.sin(a) * 4.4, sp[2] + Math.sin(a) * 2.1]);
+          }
+          built.push(new PathLayer({
+            id: 'l2-saturn-ring',
+            data: [{ path: sRing }],
+            getPath: (it: { path: Vec3[] }) => it.path,
+            getColor: isNight ? [234, 198, 126, 200] : [161, 130, 64, 210],
+            getWidth: 1.8,
+            widthUnits: 'pixels',
+            pickable: false,
+          }));
+        }
+      }
+      if (ScatterplotLayer) {
+        const sunAura = { id: 'sun', pos: [0, 0, 0] as Vec3 };
+        built.push(new ScatterplotLayer({
+          id: 'l2-sun-halo',
+          data: [sunAura],
+          getPosition: (it: { pos: Vec3 }) => it.pos,
+          getRadius: 22,
+          radiusUnits: 'pixels',
+          getFillColor: isNight ? [251, 191, 36, 56] : [217, 119, 6, 40],
+          billboard: true,
+          pickable: false,
+        }));
+        const bodies = [
+          { id: 'sun', pos: [0, 0, 0] as Vec3, r: 9.5, color: isNight ? [253, 224, 71, 255] : [217, 119, 6, 255] },
+          ...d.planets.map((p) => {
+            const r = p.id === 'jupiter' ? 7.8 : p.id === 'saturn' ? 6.8 : p.id === 'uranus' || p.id === 'neptune' ? 5.6 : p.id === 'earth' ? 5.4 : 4.2;
+            return {
+              id: p.id,
+              pos: compressAuPoint(p.positionAu),
+              r,
+              color: [p.colorRgb[0], p.colorRgb[1], p.colorRgb[2], 255] as [number, number, number, number],
+            };
+          }),
+        ];
+        built.push(new ScatterplotLayer({
+          id: 'l2-bodies',
+          data: bodies,
+          getPosition: (it: { pos: Vec3 }) => it.pos,
+          getRadius: (it: { id: string; r: number }) => (it.id === props.selectedId ? it.r + 2.5 : it.r),
+          radiusUnits: 'pixels',
+          getFillColor: (it: { color: [number, number, number, number] }) => it.color,
+          stroked: true,
+          lineWidthUnits: 'pixels',
+          getLineWidth: (it: { id: string }) => (it.id === props.selectedId ? 2.6 : 1.3),
+          getLineColor: (it: { id: string }) => (it.id === props.selectedId ? [accentRgb[0], accentRgb[1], accentRgb[2], 255] : textOutline),
+          billboard: true,
+          pickable: true,
+          onClick: (info: { object?: { id: string } }) => pickById(info.object?.id),
+        }));
+      }
+      addLabels([
+        { id: 'sun', text: '☉ Sun', pos: [0, 0, 0], kind: 'connector', degree: 20, offset: [0, -16], sizePx: 11.5 },
+        ...d.planets.map((p) => ({
+          id: p.id,
+          text: p.name,
+          pos: compressAuPoint(p.positionAu),
+          kind: p.id === 'earth' || p.id === 'jupiter' || p.id === 'saturn' || p.id === 'neptune' ? 'connector' : 'object-type',
+          degree: p.id === 'earth' ? 15 : p.id === 'saturn' ? 14 : 8,
+          offset: [0, -14] as [number, number],
+          sizePx: p.id === 'earth' ? 11.5 : 10.5,
+        })),
+      ]);
+    }
+
+    // ---- L3: Milky Way Galaxy ----
+    if (frameResult.data.kind === 'milky-way') {
+      const d: MilkyWayFrameData = frameResult.data;
+      if (PathLayer) {
+        built.push(new PathLayer({
+          id: 'l3-gal-rings',
+          data: [5, 8.178, 12, 16].map((kpc) => ({ path: buildCircleRing(kpc * GAL_SCALE, 0, 72) })),
+          getPath: (it: { path: Vec3[] }) => it.path,
+          getColor: gridColor,
+          getWidth: 1,
+          widthUnits: 'pixels',
+          pickable: false,
+        }));
+        // Soft translucent spiral arm bands
+        built.push(new PathLayer({
+          id: 'l3-spiral-bands',
+          data: d.spiralArms.map((arm) => ({
+            id: arm.id,
+            isSpur: arm.id === 'orion-spur',
+            path: arm.pointsKpc.map((p) => [p[0] * GAL_SCALE, p[1] * GAL_SCALE, p[2] * GAL_SCALE] as Vec3),
+          })),
+          getPath: (it: { path: Vec3[] }) => it.path,
+          getColor: (it: { isSpur: boolean }) =>
+            it.isSpur
+              ? (isNight ? [251, 191, 36, 52] : [185, 56, 21, 32])
+              : (isNight ? [96, 165, 250, 38] : [71, 85, 105, 32]),
+          getWidth: (it: { isSpur: boolean }) => (it.isSpur ? 10 : 18),
+          widthUnits: 'pixels',
+          capRounded: true,
+          jointRounded: true,
+          pickable: false,
+        }));
+        // Crisp spiral arm hairline spines
+        built.push(new PathLayer({
+          id: 'l3-spiral-spines',
+          data: d.spiralArms.map((arm) => ({
+            id: arm.id,
+            isSpur: arm.id === 'orion-spur',
+            path: arm.pointsKpc.map((p) => [p[0] * GAL_SCALE, p[1] * GAL_SCALE, p[2] * GAL_SCALE] as Vec3),
+          })),
+          getPath: (it: { path: Vec3[] }) => it.path,
+          getColor: (it: { isSpur: boolean }) =>
+            it.isSpur
+              ? (isNight ? [251, 191, 36, 170] : [185, 56, 21, 155])
+              : (isNight ? [125, 165, 232, 125] : [71, 85, 105, 130]),
+          getWidth: (it: { isSpur: boolean }) => (it.isSpur ? 1.8 : 1.15),
+          widthUnits: 'pixels',
+          pickable: false,
+        }));
+        // Solar System 225 Myr galactic orbit ring
+        built.push(new PathLayer({
+          id: 'l3-solar-orbit',
+          data: [{ path: d.solarOrbitRingKpc.map((p) => [p[0] * GAL_SCALE, p[1] * GAL_SCALE, 0] as Vec3) }],
+          getPath: (it: { path: Vec3[] }) => it.path,
+          getColor: isNight ? [249, 115, 22, 220] : [185, 56, 21, 215],
+          getWidth: 2,
+          widthUnits: 'pixels',
+          pickable: false,
+        }));
+      }
+      if (ScatterplotLayer) {
+        const markers = d.landmarks.map((lm) => {
+          const pos: Vec3 = [lm.positionKpc[0] * GAL_SCALE, lm.positionKpc[1] * GAL_SCALE, lm.positionKpc[2] * GAL_SCALE];
+          const color: [number, number, number, number] =
+            lm.id === 'sgr-a'
+              ? (isNight ? [253, 224, 71, 255] : [22, 22, 20, 255])
+              : lm.id === 'solar-system'
+                ? (isNight ? [249, 115, 22, 255] : [185, 56, 21, 255])
+                : lm.objectType === 'Nebula'
+                  ? (isNight ? [52, 211, 153, 240] : [15, 118, 110, 240])
+                  : (isNight ? [147, 197, 253, 235] : [29, 78, 216, 235]);
+          const r = lm.id === 'sgr-a' ? 9 : lm.id === 'solar-system' ? 7.2 : lm.objectType === 'Nebula' ? 5.2 : 3.8;
+          return { id: lm.id, pos, r, color };
+        });
+        built.push(new ScatterplotLayer({
+          id: 'l3-core-halo',
+          data: markers.filter((m) => m.id === 'sgr-a' || m.id === 'solar-system'),
+          getPosition: (it: { pos: Vec3 }) => it.pos,
+          getRadius: (it: { id: string }) => (it.id === 'sgr-a' ? 24 : 16),
+          radiusUnits: 'pixels',
+          getFillColor: (it: { id: string }) =>
+            it.id === 'sgr-a'
+              ? (isNight ? [251, 191, 36, 48] : [217, 119, 6, 36])
+              : (isNight ? [249, 115, 22, 58] : [185, 56, 21, 38]),
+          billboard: true,
+          pickable: false,
+        }));
+        built.push(new ScatterplotLayer({
+          id: 'l3-landmarks',
+          data: markers,
+          getPosition: (it: { pos: Vec3 }) => it.pos,
+          getRadius: (it: { id: string; r: number }) => (it.id === props.selectedId ? it.r + 2.5 : it.r),
+          radiusUnits: 'pixels',
+          getFillColor: (it: { color: [number, number, number, number] }) => it.color,
+          stroked: true,
+          lineWidthUnits: 'pixels',
+          getLineWidth: (it: { id: string }) => (it.id === props.selectedId ? 2.6 : 1.3),
+          getLineColor: (it: { id: string }) => (it.id === props.selectedId ? [accentRgb[0], accentRgb[1], accentRgb[2], 255] : textOutline),
+          billboard: true,
+          pickable: true,
+          onClick: (info: { object?: { id: string } }) => pickById(info.object?.id),
+        }));
+      }
+      addLabels([
+        ...d.landmarks.map((lm) => ({
+          id: lm.id,
+          text: lm.id === 'solar-system' ? '☉ Solar System' : lm.name,
+          pos: [lm.positionKpc[0] * GAL_SCALE, lm.positionKpc[1] * GAL_SCALE, lm.positionKpc[2] * GAL_SCALE] as Vec3,
+          kind: lm.id === 'sgr-a' || lm.id === 'solar-system' ? 'connector' : lm.objectType === 'Nebula' ? 'object-type' : 'detail',
+          degree: lm.id === 'sgr-a' ? 20 : lm.id === 'solar-system' ? 18 : lm.objectType === 'Nebula' ? 9 : 4,
+          offset: (lm.id === 'solar-system' ? [0, -17] : [0, -13]) as [number, number],
+          sizePx: lm.id === 'sgr-a' || lm.id === 'solar-system' ? 11.5 : 10,
+        })),
+      ]);
+    }
+
+    // ---- L4: Cosmos / Local Group / Laniakea ----
+    if (frameResult.data.kind === 'cosmos') {
+      const d: CosmosFrameData = frameResult.data;
+      const ringMpc = [
+        { r: 1, label: '1 Mpc' },
+        { r: 10, label: '10 Mpc' },
+        { r: 65, label: '65 Mpc' },
+        { r: 200, label: '200 Mpc' },
+      ];
+      if (PathLayer) {
+        built.push(new PathLayer({
+          id: 'l4-distance-rings',
+          data: ringMpc.map((it) => ({ path: buildCircleRing(Math.log10(1 + it.r * 20) * 34, 0, 72) })),
+          getPath: (it: { path: Vec3[] }) => it.path,
+          getColor: gridColor,
+          getWidth: 1,
+          widthUnits: 'pixels',
+          pickable: false,
+        }));
+      }
+      const cmbTip: Vec3 = [
+        d.cmbDipole.directionUnit[0] * 76,
+        d.cmbDipole.directionUnit[1] * 76,
+        d.cmbDipole.directionUnit[2] * 76,
+      ];
+      if (LineLayer) {
+        built.push(new LineLayer({
+          id: 'l4-spokes-and-cmb',
+          data: [
+            ...d.nodes
+              .filter((n) => n.id !== 'milky-way')
+              .map((n) => ({
+                from: [0, 0, 0] as Vec3,
+                to: compressMpcPoint(n.projectedPositionMpc),
+                color: isNight ? [90, 108, 138, 80] : [140, 133, 120, 95],
+                width: 1,
+              })),
+            {
+              from: [0, 0, 0] as Vec3,
+              to: cmbTip,
+              color: isNight ? [251, 146, 60, 240] : [185, 56, 21, 240],
+              width: 2.6,
+            },
+          ],
+          getSourcePosition: (it: { from: Vec3 }) => it.from,
+          getTargetPosition: (it: { to: Vec3 }) => it.to,
+          getColor: (it: { color: [number, number, number, number] }) => it.color,
+          getWidth: (it: { width: number }) => it.width,
+          widthUnits: 'pixels',
+          pickable: false,
+        }));
+      }
+      if (ScatterplotLayer) {
+        built.push(new ScatterplotLayer({
+          id: 'l4-nodes-halo',
+          data: d.nodes.filter((n) => n.objectType === 'Supercluster' || n.objectType === 'GalaxyCluster' || n.id === 'milky-way'),
+          getPosition: (n: { projectedPositionMpc: Vec3 }) => compressMpcPoint(n.projectedPositionMpc),
+          getRadius: (n: { objectType: string }) => (n.objectType === 'Supercluster' ? 20 : 16),
+          radiusUnits: 'pixels',
+          getFillColor: (n: { id: string; objectType: string }) =>
+            n.id === 'milky-way'
+              ? (isNight ? [96, 165, 250, 56] : [29, 78, 216, 38])
+              : n.objectType === 'Supercluster'
+                ? (isNight ? [249, 115, 22, 46] : [185, 56, 21, 34])
+                : (isNight ? [167, 139, 250, 48] : [109, 40, 217, 36]),
+          billboard: true,
+          pickable: false,
+        }));
+        built.push(new ScatterplotLayer({
+          id: 'l4-nodes',
+          data: d.nodes,
+          getPosition: (n: { projectedPositionMpc: Vec3 }) => compressMpcPoint(n.projectedPositionMpc),
+          getRadius: (n: { id: string; objectType: string }) => {
+            const base = n.id === 'milky-way' ? 8.2 : n.objectType === 'Supercluster' ? 7.8 : n.objectType === 'GalaxyCluster' ? 6.8 : n.objectType === 'GalaxyGroup' ? 5.2 : 4.6;
+            return n.id === props.selectedId ? base + 2.5 : base;
+          },
+          radiusUnits: 'pixels',
+          getFillColor: (n: { id: string; objectType: string }) => {
+            if (n.id === 'milky-way') return isNight ? [96, 165, 250, 255] : [29, 78, 216, 255];
+            if (n.objectType === 'Supercluster') return isNight ? [249, 115, 22, 245] : [185, 56, 21, 240];
+            if (n.objectType === 'GalaxyCluster') return isNight ? [167, 139, 250, 245] : [109, 40, 217, 240];
+            if (n.objectType === 'GalaxyGroup') return isNight ? [52, 211, 153, 240] : [15, 118, 110, 240];
+            return isNight ? [226, 232, 240, 240] : [71, 85, 105, 240];
+          },
+          stroked: true,
+          lineWidthUnits: 'pixels',
+          getLineWidth: (n: { id: string }) => (n.id === props.selectedId ? 2.6 : 1.3),
+          getLineColor: (n: { id: string }) => (n.id === props.selectedId ? [accentRgb[0], accentRgb[1], accentRgb[2], 255] : textOutline),
+          billboard: true,
+          pickable: true,
+          onClick: (info: { object?: { id: string } }) => pickById(info.object?.id),
+        }));
+      }
+      addLabels([
+        ...d.nodes.map((n) => ({
+          id: n.id,
+          text: n.id === 'milky-way' ? 'Milky Way (0 Mpc)' : `${n.name} (${n.distanceMpc < 1 ? n.distanceMpc.toFixed(2) : n.distanceMpc.toFixed(1)} Mpc)`,
+          pos: compressMpcPoint(n.projectedPositionMpc),
+          kind: n.id === 'milky-way' || n.objectType === 'Supercluster' || n.objectType === 'GalaxyCluster' ? 'connector' : 'object-type',
+          degree: n.id === 'milky-way' ? 20 : n.id === 'andromeda-m31' ? 16 : n.objectType === 'Supercluster' ? 15 : n.objectType === 'GalaxyCluster' ? 14 : 6,
+          offset: [0, -14] as [number, number],
+          sizePx: n.id === 'milky-way' ? 11.5 : 10,
+        })),
+        {
+          id: 'cmb-dipole',
+          text: `→ CMB Dipole ${d.cmbDipole.speedKmS.toFixed(0)} km/s`,
+          pos: cmbTip,
+          kind: 'connector',
+          degree: 17,
+          color: isNight ? [253, 186, 116, 250] : [185, 56, 21, 250],
+          offset: [0, -12],
+          sizePx: 10.5,
+        },
+      ]);
+    }
+
+    return built;
+  }, [DeckGLComponent, layersModule, frameResult, isNight, props.selectedId, props.onSelectObject, selectableById, size.w, size.h]);
+
+  const orbitView = useMemo(() => {
+    const OrbitView = coreModule?.OrbitView as (new (opts: Record<string, unknown>) => unknown) | undefined;
+    return OrbitView ? [new OrbitView({ id: `cosmic-${frameResult.scale}` })] : undefined;
+  }, [coreModule, frameResult.scale]);
+
+  const legend = buildLegendInfo(frameResult);
+
+  return (
+    <div
+      className="yv-cosmic-scene"
+      ref={hostRef}
+      data-testid="cosmic-scale-scene"
+      data-cosmic-scale={frameResult.scale}
+    >
+      {webGlOk ? (
+        DeckGLComponent && orbitView ? (
+          <DeckGLComponent
+            key={`${frameResult.scale}-${props.resetNonce}`}
+            views={orbitView}
+            initialViewState={{
+              target: [0, 0, 0],
+              zoom: fitZoom,
+              minZoom: -4,
+              maxZoom: 6,
+              rotationX: initialRotation.rotationX,
+              rotationOrbit: initialRotation.rotationOrbit,
+            }}
+            controller={true}
+            layers={deckLayers}
+            width="100%"
+            height="100%"
+            parameters={{ clearColor }}
+            getCursor={({ isHovering }: { isHovering: boolean }) => (isHovering ? 'pointer' : 'grab')}
+            getTooltip={(info: { object?: { id?: string } }) => {
+              const id = info.object?.id;
+              if (!id) return null;
+              const obj = selectableById.get(id);
+              return obj ? { text: `${obj.name} · ${obj.epistemicStatus}` } : null;
+            }}
+            onError={props.onWebGlError}
+          />
+        ) : (
+          <div className="yv-earth-status-pill" data-testid="webgl-initializing">
+            Initializing celestial WebGL canvas…
+          </div>
+        )
+      ) : (
+        <div className="yv-earth-svg-wrap" data-testid="cosmic-svg-fallback">
+          {renderFallbackSvg(frameResult, isNight)}
+        </div>
+      )}
+
+      <div className="yv-cosmic-legend" data-testid="cosmic-frame-legend">
+        <strong>{legend.title}</strong>
+        <span>{legend.subtitle}</span>
+        <span>{legend.detail}</span>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,129 @@
+// AWAI-4749: Unified Sumi & Washi temporal control bar for L0 Earth → L4 Cosmos.
+// Single crisp horizontal row showing Play/Pause, speed selector, time scrubber,
+// Now button, t_phys / t_ledger readouts, and explicit scale-gated LOD receipt pill.
+import type { ReactElement } from 'react';
+import {
+  COSMIC_REFERENCE_FRAMES,
+  type ComputeBudgetReceipt,
+  type CosmicScaleId,
+} from '../../../ontology/cosmic-frame/cosmic-ephemeris.mts';
+
+export interface TimelineSpeedOption {
+  readonly label: string;
+  readonly rateSecPerSec: number;
+}
+
+export const TIMELINE_SPEED_OPTIONS: readonly TimelineSpeedOption[] = Object.freeze([
+  { label: '1×', rateSecPerSec: 1 },
+  { label: '1h/s', rateSecPerSec: 3_600 },
+  { label: '1d/s', rateSecPerSec: 86_400 },
+  { label: '30d/s', rateSecPerSec: 2_592_000 },
+  { label: '1y/s', rateSecPerSec: 31_557_600 },
+  { label: '1Myr/s', rateSecPerSec: 3.15576e13 },
+  { label: '100Myr/s', rateSecPerSec: 3.15576e15 },
+]);
+
+export interface TimelineBarProps {
+  readonly activeScale: CosmicScaleId;
+  readonly epochMs: number;
+  readonly anchorEpochMs: number;
+  readonly formattedTime: string;
+  readonly ledgerObservedAt: string;
+  readonly playing: boolean;
+  readonly playbackRateSecPerSec: number;
+  readonly computeBudgetReceipt: ComputeBudgetReceipt;
+  readonly onTogglePlay: () => void;
+  readonly onChangeRate: (rateSecPerSec: number) => void;
+  readonly onScrubEpochMs: (epochMs: number) => void;
+  readonly onResetNow: () => void;
+}
+
+export function TimelineBar(props: TimelineBarProps): ReactElement {
+  const frame = COSMIC_REFERENCE_FRAMES[props.activeScale];
+  const halfSpan = frame.sliderHalfSpanMs;
+  const rawSlider = halfSpan > 0 ? Math.round(((props.epochMs - props.anchorEpochMs) / halfSpan) * 1000) : 0;
+  const sliderValue = Math.max(-1000, Math.min(1000, Number.isFinite(rawSlider) ? rawSlider : 0));
+  const ledgerDate = props.ledgerObservedAt.slice(0, 10);
+
+  const lodTitle =
+    'Computed: '
+    + props.computeBudgetReceipt.computedModules.join(', ')
+    + ' | Skipped: '
+    + props.computeBudgetReceipt.skippedModules.join(', ');
+
+  return (
+    <section
+      className="yv-cosmic-timeline"
+      data-testid="cosmic-timeline-bar"
+      aria-label="Cosmic timeline controls"
+    >
+      <button
+        type="button"
+        className={props.playing ? 'yv-tl-btn yv-tl-btn-active' : 'yv-tl-btn'}
+        data-testid="timeline-play-toggle"
+        aria-label={props.playing ? 'Pause timeline' : 'Play timeline'}
+        aria-pressed={props.playing}
+        onClick={props.onTogglePlay}
+      >
+        {props.playing ? '⏸' : '▶'}
+      </button>
+
+      <select
+        className="yv-tl-speed"
+        data-testid="timeline-speed-select"
+        aria-label="Playback speed"
+        value={String(props.playbackRateSecPerSec)}
+        onChange={(e) => {
+          const parsed = Number(e.target.value);
+          if (Number.isFinite(parsed) && parsed > 0) props.onChangeRate(parsed);
+        }}
+      >
+        {TIMELINE_SPEED_OPTIONS.map((opt) => (
+          <option key={opt.label} value={String(opt.rateSecPerSec)}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
+
+      <input
+        type="range"
+        className="yv-tl-scrubber"
+        data-testid="timeline-scrubber"
+        aria-label="Scrub physical time"
+        min={-1000}
+        max={1000}
+        step={1}
+        value={sliderValue}
+        onChange={(e) => {
+          const v = Number(e.target.value);
+          if (Number.isFinite(v)) {
+            props.onScrubEpochMs(props.anchorEpochMs + (v / 1000) * halfSpan);
+          }
+        }}
+      />
+
+      <button
+        type="button"
+        className="yv-tl-btn"
+        data-testid="timeline-now-btn"
+        onClick={props.onResetNow}
+      >
+        Now
+      </button>
+
+      <span className="yv-tl-sep" aria-hidden="true" />
+
+      <span className="yv-tl-time" data-testid="timeline-phys-readout" title={'Physical time t_phys (' + frame.frameId + ')'}>
+        {props.formattedTime}
+      </span>
+
+      <span className="yv-tl-ledger" data-testid="timeline-ledger-readout" title={'Ledger snapshot: ' + props.ledgerObservedAt}>
+        {'t_ledger ' + ledgerDate}
+      </span>
+
+      <span className="yv-tl-lod-pill" data-testid="lod-budget-pill" title={lodTitle}>
+        {'LOD: L' + frame.level + ' only · ' + props.computeBudgetReceipt.skippedScalesCount + ' scales skipped'}
+      </span>
+    </section>
+  );
+}
