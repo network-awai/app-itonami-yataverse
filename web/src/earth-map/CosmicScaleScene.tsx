@@ -353,15 +353,15 @@ export function CosmicScaleScene(props: CosmicScaleSceneProps): ReactElement {
   const initialRotation = useMemo(() => {
     switch (frameResult.scale) {
       case 'earth-moon':
-        return { rotationX: 60, rotationOrbit: -24, fitRadius: 132, fill: 0.62 };
+        return { rotationX: 60, rotationOrbit: -24, fitRadius: 132, fill: 0.72 };
       case 'solar-system':
-        return { rotationX: 54, rotationOrbit: -18, fitRadius: 136, fill: 0.64 };
+        return { rotationX: 54, rotationOrbit: -18, fitRadius: 136, fill: 0.72 };
       case 'milky-way':
-        return { rotationX: 58, rotationOrbit: -14, fitRadius: 128, fill: 0.64 };
+        return { rotationX: 58, rotationOrbit: -14, fitRadius: 128, fill: 0.74 };
       case 'cosmos':
-        return { rotationX: 56, rotationOrbit: -22, fitRadius: 134, fill: 0.62 };
+        return { rotationX: 56, rotationOrbit: -22, fitRadius: 134, fill: 0.74 };
       default:
-        return { rotationX: 56, rotationOrbit: -20, fitRadius: 132, fill: 0.62 };
+        return { rotationX: 56, rotationOrbit: -20, fitRadius: 132, fill: 0.72 };
     }
   }, [frameResult.scale]);
 
@@ -395,21 +395,26 @@ export function CosmicScaleScene(props: CosmicScaleSceneProps): ReactElement {
         color?: [number, number, number, number];
         offset?: [number, number];
         sizePx?: number;
+        textAnchor?: 'start' | 'middle' | 'end';
       }>,
+      skipCollision = false,
     ) => {
       if (!TextLayer || items.length === 0) return;
-      const boxes = items.map((it) => {
-        const pt = projectForCollision(it.pos, size.w, size.h);
-        const w = Math.max(48, it.text.length * 6.8 + 10);
-        return {
-          id: it.id,
-          kind: it.kind,
-          degree: it.degree,
-          box: { x: pt.x - w / 2, y: pt.y - 20, w, h: 18 },
-        };
-      });
-      const keptIds = layoutLabelBoxes(boxes);
-      const kept = items.filter((it) => it.id === props.selectedId || keptIds.has(it.id));
+      let kept = items;
+      if (!skipCollision) {
+        const boxes = items.map((it) => {
+          const pt = projectForCollision(it.pos, size.w, size.h);
+          const w = Math.max(48, it.text.length * 6.8 + 10);
+          return {
+            id: it.id,
+            kind: it.kind,
+            degree: it.degree,
+            box: { x: pt.x - w / 2, y: pt.y - 20, w, h: 18 },
+          };
+        });
+        const keptIds = layoutLabelBoxes(boxes);
+        kept = items.filter((it) => it.id === props.selectedId || keptIds.has(it.id));
+      }
       built.push(new TextLayer({
         id: `cosmic-labels-${frameResult.scale}`,
         data: kept,
@@ -418,6 +423,7 @@ export function CosmicScaleScene(props: CosmicScaleSceneProps): ReactElement {
         getText: (d: { text: string }) => d.text,
         getSize: (d: { sizePx?: number }) => d.sizePx ?? 11.5,
         sizeUnits: 'pixels',
+        getTextAnchor: (d: { textAnchor?: 'start' | 'middle' | 'end' }) => d.textAnchor ?? 'middle',
         getColor: (d: { id: string; color?: [number, number, number, number] }) =>
           d.id === props.selectedId ? [accentRgb[0], accentRgb[1], accentRgb[2], 255] : (d.color ?? textColor),
         getPixelOffset: (d: { offset?: [number, number] }) => d.offset ?? [0, -16],
@@ -545,11 +551,11 @@ export function CosmicScaleScene(props: CosmicScaleSceneProps): ReactElement {
         }));
       }
       addLabels([
-        { id: 'earth', text: 'Earth (23.4°)', pos: [0, 0, 0], kind: 'connector', degree: 10, offset: [0, -19] },
-        { id: 'moon', text: `Moon · ${d.moon.phaseLabel}`, pos: moonPos, kind: 'connector', degree: 9, offset: [0, -16] },
-        { id: 'geo', text: 'GEO 35,786 km', pos: [36, 0, 0], kind: 'object-type', degree: 5, offset: [12, 8], sizePx: 9.8 },
-        { id: 'sun-dir', text: '→ ☉ Sun', pos: sunVec, kind: 'object-type', degree: 6, color: isNight ? [253, 224, 71, 245] : [180, 83, 9, 245], offset: [0, -12], sizePx: 10.5 },
-      ]);
+        { id: 'earth', text: 'Earth (23.4°)', pos: [0, 0, 0], kind: 'connector', degree: 10, offset: [0, -30] },
+        { id: 'moon', text: `Moon · ${d.moon.phaseLabel}`, pos: moonPos, kind: 'connector', degree: 9, offset: [0, -18] },
+        { id: 'geo', text: 'GEO 35,786 km', pos: [36, 0, 0], kind: 'object-type', degree: 5, offset: [14, 10], sizePx: 9.8, textAnchor: 'start' },
+        { id: 'sun-dir', text: '☉ Sun direction', pos: sunVec, kind: 'object-type', degree: 6, color: isNight ? [253, 224, 71, 245] : [180, 83, 9, 245], offset: [0, 18], sizePx: 10.5 },
+      ], true);
     }
 
     // ---- L2: Solar System ----
@@ -596,7 +602,7 @@ export function CosmicScaleScene(props: CosmicScaleSceneProps): ReactElement {
           const sRing: Vec3[] = [];
           for (let k = 0; k <= 36; k += 1) {
             const a = (k / 36) * Math.PI * 2;
-            sRing.push([sp[0] + Math.cos(a) * 6.4, sp[1] + Math.sin(a) * 4.4, sp[2] + Math.sin(a) * 2.1]);
+            sRing.push([sp[0] + Math.cos(a) * 7.8, sp[1] + Math.sin(a) * 5.2, sp[2] + Math.sin(a) * 2.4]);
           }
           built.push(new PathLayer({
             id: 'l2-saturn-ring',
@@ -649,18 +655,28 @@ export function CosmicScaleScene(props: CosmicScaleSceneProps): ReactElement {
           onClick: (info: { object?: { id: string } }) => pickById(info.object?.id),
         }));
       }
+      const l2Offsets: Record<string, [number, number]> = {
+        mercury: [-22, 16],
+        venus: [-28, -10],
+        earth: [0, -16],
+        mars: [26, 12],
+        jupiter: [0, -16],
+        saturn: [0, -18],
+        uranus: [0, -15],
+        neptune: [0, -15],
+      };
       addLabels([
-        { id: 'sun', text: '☉ Sun', pos: [0, 0, 0], kind: 'connector', degree: 20, offset: [0, -16], sizePx: 11.5 },
+        { id: 'sun', text: '☉ Sun', pos: [0, 0, 0], kind: 'connector', degree: 20, offset: [18, 18], sizePx: 10.5, textAnchor: 'start' },
         ...d.planets.map((p) => ({
           id: p.id,
           text: p.name,
           pos: compressAuPoint(p.positionAu),
           kind: p.id === 'earth' || p.id === 'jupiter' || p.id === 'saturn' || p.id === 'neptune' ? 'connector' : 'object-type',
           degree: p.id === 'earth' ? 15 : p.id === 'saturn' ? 14 : 8,
-          offset: [0, -14] as [number, number],
-          sizePx: p.id === 'earth' ? 11.5 : 10.5,
+          offset: l2Offsets[p.id] ?? ([0, -14] as [number, number]),
+          sizePx: p.id === 'earth' || p.id === 'saturn' ? 11 : 9.6,
         })),
-      ]);
+      ], true);
     }
 
     // ---- L3: Milky Way Galaxy ----
@@ -718,7 +734,7 @@ export function CosmicScaleScene(props: CosmicScaleSceneProps): ReactElement {
           data: [{ path: d.solarOrbitRingKpc.map((p) => [p[0] * GAL_SCALE, p[1] * GAL_SCALE, 0] as Vec3) }],
           getPath: (it: { path: Vec3[] }) => it.path,
           getColor: isNight ? [249, 115, 22, 220] : [185, 56, 21, 215],
-          getWidth: 2,
+          getWidth: 1.5,
           widthUnits: 'pixels',
           pickable: false,
         }));
@@ -767,16 +783,49 @@ export function CosmicScaleScene(props: CosmicScaleSceneProps): ReactElement {
         }));
       }
       addLabels([
-        ...d.landmarks.map((lm) => ({
-          id: lm.id,
-          text: lm.id === 'solar-system' ? '☉ Solar System' : lm.name,
-          pos: [lm.positionKpc[0] * GAL_SCALE, lm.positionKpc[1] * GAL_SCALE, lm.positionKpc[2] * GAL_SCALE] as Vec3,
-          kind: lm.id === 'sgr-a' || lm.id === 'solar-system' ? 'connector' : lm.objectType === 'Nebula' ? 'object-type' : 'detail',
-          degree: lm.id === 'sgr-a' ? 20 : lm.id === 'solar-system' ? 18 : lm.objectType === 'Nebula' ? 9 : 4,
-          offset: (lm.id === 'solar-system' ? [0, -17] : [0, -13]) as [number, number],
-          sizePx: lm.id === 'sgr-a' || lm.id === 'solar-system' ? 11.5 : 10,
-        })),
-      ]);
+        { id: 'sgr-a', text: 'Sgr A*', pos: [0, 0, 0], kind: 'connector', degree: 20, offset: [0, -20], sizePx: 11.5 },
+        {
+          id: 'solar-system',
+          text: '☉ Solar System',
+          pos: [d.solarPositionKpc[0] * GAL_SCALE, d.solarPositionKpc[1] * GAL_SCALE, d.solarPositionKpc[2] * GAL_SCALE],
+          kind: 'connector',
+          degree: 18,
+          offset: [0, -20],
+          sizePx: 11.2,
+        },
+        ...d.landmarks
+          .filter((lm) => lm.id === 'orion-nebula' || lm.id === 'crab-nebula')
+          .map((lm) => ({
+            id: lm.id,
+            text: lm.id === 'orion-nebula' ? 'M42 Orion' : 'M1 Crab',
+            pos: [lm.positionKpc[0] * GAL_SCALE, lm.positionKpc[1] * GAL_SCALE, lm.positionKpc[2] * GAL_SCALE] as Vec3,
+            kind: 'object-type',
+            degree: 9,
+            offset: (lm.id === 'orion-nebula' ? [-14, 15] : [-12, 16]) as [number, number],
+            sizePx: 9.5,
+            textAnchor: 'end' as const,
+          })),
+        {
+          id: 'arm-perseus',
+          text: 'Perseus Arm',
+          pos: [-72, -56, 0],
+          kind: 'detail',
+          degree: 2,
+          color: isNight ? [148, 163, 184, 185] : [100, 116, 139, 195],
+          offset: [0, 0],
+          sizePx: 9.5,
+        },
+        {
+          id: 'arm-scutum',
+          text: 'Scutum–Centaurus',
+          pos: [66, 56, 0],
+          kind: 'detail',
+          degree: 2,
+          color: isNight ? [148, 163, 184, 185] : [100, 116, 139, 195],
+          offset: [0, 0],
+          sizePx: 9.5,
+        },
+      ], true);
     }
 
     // ---- L4: Cosmos / Local Group / Laniakea ----
@@ -872,27 +921,49 @@ export function CosmicScaleScene(props: CosmicScaleSceneProps): ReactElement {
           onClick: (info: { object?: { id: string } }) => pickById(info.object?.id),
         }));
       }
-      addLabels([
-        ...d.nodes.map((n) => ({
-          id: n.id,
-          text: n.id === 'milky-way' ? 'Milky Way (0 Mpc)' : `${n.name} (${n.distanceMpc < 1 ? n.distanceMpc.toFixed(2) : n.distanceMpc.toFixed(1)} Mpc)`,
-          pos: compressMpcPoint(n.projectedPositionMpc),
-          kind: n.id === 'milky-way' || n.objectType === 'Supercluster' || n.objectType === 'GalaxyCluster' ? 'connector' : 'object-type',
-          degree: n.id === 'milky-way' ? 20 : n.id === 'andromeda-m31' ? 16 : n.objectType === 'Supercluster' ? 15 : n.objectType === 'GalaxyCluster' ? 14 : 6,
-          offset: [0, -14] as [number, number],
-          sizePx: n.id === 'milky-way' ? 11.5 : 10,
-        })),
-        {
-          id: 'cmb-dipole',
-          text: `→ CMB Dipole ${d.cmbDipole.speedKmS.toFixed(0)} km/s`,
-          pos: cmbTip,
-          kind: 'connector',
-          degree: 17,
-          color: isNight ? [253, 186, 116, 250] : [185, 56, 21, 250],
-          offset: [0, -12],
-          sizePx: 10.5,
-        },
-      ]);
+      const l4Labels: Array<{
+        id: string;
+        text: string;
+        pos: Vec3;
+        kind: string;
+        degree: number;
+        color?: [number, number, number, number];
+        offset?: [number, number];
+        sizePx?: number;
+        textAnchor?: 'start' | 'middle' | 'end';
+      }> = [];
+      for (const n of d.nodes) {
+        if (n.id === 'lmc' || n.id === 'smc' || n.id === 'triangulum-m33') continue;
+        const pos = compressMpcPoint(n.projectedPositionMpc);
+        const distTxt = n.distanceMpc < 1 ? n.distanceMpc.toFixed(2) : n.distanceMpc.toFixed(1);
+        if (n.id === 'milky-way') {
+          l4Labels.push({ id: n.id, text: 'Milky Way (0 Mpc)', pos, kind: 'connector', degree: 20, offset: [16, -2], sizePx: 11, textAnchor: 'start' });
+        } else if (n.id === 'andromeda-m31') {
+          l4Labels.push({ id: n.id, text: `Andromeda M31 (${distTxt} Mpc)`, pos, kind: 'connector', degree: 16, offset: [-14, 2], sizePx: 9.8, textAnchor: 'end' });
+        } else if (n.id === 'virgo-cluster') {
+          l4Labels.push({ id: n.id, text: `Virgo Cluster (${distTxt} Mpc)`, pos, kind: 'connector', degree: 14, offset: [0, -18], sizePx: 10.5 });
+        } else if (n.id === 'm81-group') {
+          l4Labels.push({ id: n.id, text: `M81 Group (${distTxt} Mpc)`, pos, kind: 'object-type', degree: 8, offset: [0, -14], sizePx: 9.8 });
+        } else if (n.id === 'centaurus-a') {
+          l4Labels.push({ id: n.id, text: `Centaurus A (${distTxt} Mpc)`, pos, kind: 'object-type', degree: 8, offset: [14, 4], sizePx: 9.8, textAnchor: 'start' });
+        } else if (n.id === 'shapley-supercluster') {
+          l4Labels.push({ id: n.id, text: `Shapley Supercluster (${distTxt} Mpc)`, pos, kind: 'connector', degree: 15, offset: [16, 4], sizePx: 10.2, textAnchor: 'start' });
+        } else if (n.id === 'great-attractor') {
+          l4Labels.push({ id: n.id, text: `Great Attractor (${distTxt} Mpc)`, pos, kind: 'connector', degree: 15, offset: [0, 18], sizePx: 10.2 });
+        }
+      }
+      l4Labels.push({
+        id: 'cmb-dipole',
+        text: `CMB Dipole ${d.cmbDipole.speedKmS.toFixed(0)} km/s`,
+        pos: cmbTip,
+        kind: 'connector',
+        degree: 17,
+        color: isNight ? [253, 186, 116, 250] : [185, 56, 21, 250],
+        offset: [-14, 16],
+        sizePx: 10.2,
+        textAnchor: 'end',
+      });
+      addLabels(l4Labels, true);
     }
 
     return built;
