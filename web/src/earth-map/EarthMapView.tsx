@@ -850,7 +850,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           getPolygon: (d: { polygon: ReadonlyArray<[number, number]> }) =>
             d.polygon.map(([lon, lat]) => [lon, lat, 22_000]),
           getFillColor: isNight ? [4, 7, 16, 138] : [32, 42, 72, 62],
-          parameters: { depthWrite: false },
+          parameters: { depthWriteEnabled: false },
           pickable: false,
           updateTriggers: { getFillColor: [isNight] },
         }));

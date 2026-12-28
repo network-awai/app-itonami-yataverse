@@ -535,31 +535,25 @@ function getOrBuildTerminatorGeometry(
   const maxLatStep = 12;
   for (let lon0 = -180; lon0 < 180; lon0 += lonStep) {
     const lon1 = lon0 + lonStep;
-    const t0 = terminatorLatAtLon(lon0, subsolarLonDeg, subsolarLatDeg);
-    const t1 = terminatorLatAtLon(lon1, subsolarLonDeg, subsolarLatDeg);
-    const latEdge = darkPoleLat > 0 ? Math.max(t0, t1) : Math.min(t0, t1);
+    const termSample: Array<[number, number]> = [];
+    for (let lon = lon0; lon <= lon1; lon += 2) {
+      termSample.push([lon, terminatorLatAtLon(lon, subsolarLonDeg, subsolarLatDeg)]);
+    }
+    const latEdge = darkPoleLat > 0
+      ? Math.max(...termSample.map((p) => p[1]))
+      : Math.min(...termSample.map((p) => p[1]));
     const firstBandEnd =
       darkPoleLat > 0
         ? Math.min(darkPoleLat, Math.ceil((latEdge + 0.01) / maxLatStep) * maxLatStep)
         : Math.max(darkPoleLat, Math.floor((latEdge - 0.01) / maxLatStep) * maxLatStep);
 
     // Terminator cap strip connecting [lon0..lon1] terminator curve cleanly to first latitude parallel
-    if (Math.abs(firstBandEnd - t0) > 0.05 || Math.abs(firstBandEnd - t1) > 0.05) {
+    if (termSample.some((p) => Math.abs(firstBandEnd - p[1]) > 0.05)) {
       if (darkPoleLat > 0) {
-        const cap: Array<[number, number]> = [];
-        for (let lon = lon0; lon <= lon1; lon += 2) {
-          cap.push([lon, terminatorLatAtLon(lon, subsolarLonDeg, subsolarLatDeg)]);
-        }
-        cap.push([lon1, firstBandEnd]);
-        cap.push([lon0, firstBandEnd]);
-        cap.push(cap[0]!);
+        const cap: Array<[number, number]> = [...termSample, [lon1, firstBandEnd], [lon0, firstBandEnd], termSample[0]!];
         patches.push({ polygon: cap });
       } else {
-        const cap: Array<[number, number]> = [[lon0, firstBandEnd], [lon1, firstBandEnd]];
-        for (let lon = lon1; lon >= lon0; lon -= 2) {
-          cap.push([lon, terminatorLatAtLon(lon, subsolarLonDeg, subsolarLatDeg)]);
-        }
-        cap.push(cap[0]!);
+        const cap: Array<[number, number]> = [[lon0, firstBandEnd], [lon1, firstBandEnd], ...termSample.slice().reverse(), [lon0, firstBandEnd]];
         patches.push({ polygon: cap });
       }
     }
