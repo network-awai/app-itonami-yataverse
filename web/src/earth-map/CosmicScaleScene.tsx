@@ -659,7 +659,7 @@ export function CosmicScaleScene(props: CosmicScaleSceneProps): ReactElement {
         mercury: [-22, 16],
         venus: [-28, -10],
         earth: [0, -16],
-        mars: [26, 12],
+        mars: [-14, -14],
         jupiter: [0, -16],
         saturn: [0, -18],
         uranus: [0, -15],
@@ -675,6 +675,7 @@ export function CosmicScaleScene(props: CosmicScaleSceneProps): ReactElement {
           degree: p.id === 'earth' ? 15 : p.id === 'saturn' ? 14 : 8,
           offset: l2Offsets[p.id] ?? ([0, -14] as [number, number]),
           sizePx: p.id === 'earth' || p.id === 'saturn' ? 11 : 9.6,
+          textAnchor: (p.id === 'mars' ? 'end' : 'middle') as 'start' | 'middle' | 'end',
         })),
       ], true);
     }
@@ -801,14 +802,14 @@ export function CosmicScaleScene(props: CosmicScaleSceneProps): ReactElement {
             pos: [lm.positionKpc[0] * GAL_SCALE, lm.positionKpc[1] * GAL_SCALE, lm.positionKpc[2] * GAL_SCALE] as Vec3,
             kind: 'object-type',
             degree: 9,
-            offset: (lm.id === 'orion-nebula' ? [-14, 15] : [-12, 16]) as [number, number],
+            offset: (lm.id === 'orion-nebula' ? [14, 18] : [-14, 16]) as [number, number],
             sizePx: 9.5,
-            textAnchor: 'end' as const,
+            textAnchor: (lm.id === 'orion-nebula' ? 'start' : 'end') as 'start' | 'end',
           })),
         {
           id: 'arm-perseus',
           text: 'Perseus Arm',
-          pos: [-72, -56, 0],
+          pos: [-96, -72, 0],
           kind: 'detail',
           degree: 2,
           color: isNight ? [148, 163, 184, 185] : [100, 116, 139, 195],
@@ -818,7 +819,7 @@ export function CosmicScaleScene(props: CosmicScaleSceneProps): ReactElement {
         {
           id: 'arm-scutum',
           text: 'Scutum–Centaurus',
-          pos: [66, 56, 0],
+          pos: [94, 72, 0],
           kind: 'detail',
           degree: 2,
           color: isNight ? [148, 163, 184, 185] : [100, 116, 139, 195],
