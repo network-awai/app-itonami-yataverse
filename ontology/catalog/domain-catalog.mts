@@ -614,6 +614,46 @@ export const DOMAIN_CATALOG: readonly DomainCatalogEntry[] = Object.freeze([
     basisCid: REALTIME_SNAPSHOT_MANIFEST.pinnedFallback.cid,
     defaultSqlPreset: 'SELECT id, title, magnitude, nearestHubId, nearestHubDistanceKm FROM SeismicEvent ORDER BY magnitude DESC LIMIT 20',
   },
+  {
+    domainId: 'jinbutsu-chishiki',
+    rid: 'ri.ontology.yataverse.domain.jinbutsu-chishiki',
+    displayName: 'Contemporary Public Figures (jinbutsu-chishiki)',
+    displayNameJa: '現代人物・組織知識',
+    description: 'Contemporary public figures ontology spanning 8 domains (JinbutsuBunya), 67 public figures (Jinbutsu), 58 organizations (Soshiki), 82 affiliations (ShozokuKankei), 89 attributed factoids (EikyoFactoid, incl. 33 AWAI-4704 crosswalk edges to 27 unique Shisouka IDs), 68 primary sources (JinbutsuShutten), and 10 academic research foundations (KenkyuKonkyo) — 382 domain instances total. Proposal-only (Data != Authority), piiExcluded=true, fullTextBytesHeld=0, and zero influence percentages, rankings, or psychometric scores (ADR-0022, AWAI-4546, AWAI-4760).',
+    sourceRepo: 'network-awai/network-awai-apex',
+    sourceRef: 'ontology/domains/jinbutsu-chishiki.kotoba@3279204aa45ccff5ba672923d0c0f205a99c349b',
+    observedAt: '2026-12-29T06:46:36.300Z',
+    entityCount: 382,
+    shardCount: null,
+    bytesStored: 1398364,
+    license: 'Apache-2.0 (ontology and public bibliographic/factoid metadata; fullTextBytesHeld=0)',
+    commercialOk: true,
+    objectTypes: [
+      ot('jinbutsu-chishiki', 'JinbutsuBunya', 'bunyaId', 'nameEn', 'Domain or category for contemporary public figures with optional parent hierarchy (8 rows).'),
+      ot('jinbutsu-chishiki', 'Jinbutsu', 'jinbutsuId', 'nameEn', 'Contemporary public figure profile with primary role, evidence status, non-inference limit, and optional AWAI-4704 Shisouka crosswalk (67 rows).'),
+      ot('jinbutsu-chishiki', 'Soshiki', 'soshikiId', 'nameEn', 'Organization entity record across startup, bigtech, vc-fund, university, research-lab, foundation, and media categories (58 rows).'),
+      ot('jinbutsu-chishiki', 'ShozokuKankei', 'shozokuId', 'roleKind', 'Attributed affiliation, founding, or investment factoid connecting Jinbutsu to Soshiki (82 rows).'),
+      ot('jinbutsu-chishiki', 'EikyoFactoid', 'factoidId', 'relationKind', 'Attributed influence or relation factoid linking figures, works/concepts, and AWAI-4704 Shisouka crosswalks with zero percentages or scores (89 rows).'),
+      ot('jinbutsu-chishiki', 'JinbutsuShutten', 'shuttenId', 'title', 'Verified primary source record for a public figure (68 rows).'),
+      ot('jinbutsu-chishiki', 'KenkyuKonkyo', 'kenkyuId', 'title', 'Verified academic research foundation grounding prosopography, VC networks, social contagion, and privacy boundaries (10 rows).'),
+    ],
+    linkTypes: [
+      lt('bunya-parent', 'jinbutsu-chishiki', 'JinbutsuBunya', 'jinbutsu-chishiki', 'JinbutsuBunya', 'parent-domain', 'observed'),
+      lt('jinbutsu-bunya', 'jinbutsu-chishiki', 'Jinbutsu', 'jinbutsu-chishiki', 'JinbutsuBunya', 'primary-domain', 'observed'),
+      lt('shozoku-jinbutsu', 'jinbutsu-chishiki', 'ShozokuKankei', 'jinbutsu-chishiki', 'Jinbutsu', 'affiliation-figure', 'observed'),
+      lt('shozoku-soshiki', 'jinbutsu-chishiki', 'ShozokuKankei', 'jinbutsu-chishiki', 'Soshiki', 'affiliation-organization', 'observed'),
+      lt('factoid-from-jinbutsu', 'jinbutsu-chishiki', 'EikyoFactoid', 'jinbutsu-chishiki', 'Jinbutsu', 'from-figure', 'observed'),
+      lt('factoid-to-jinbutsu', 'jinbutsu-chishiki', 'EikyoFactoid', 'jinbutsu-chishiki', 'Jinbutsu', 'to-figure', 'observed'),
+      lt('shutten-jinbutsu', 'jinbutsu-chishiki', 'JinbutsuShutten', 'jinbutsu-chishiki', 'Jinbutsu', 'primary-source-of', 'observed'),
+      lt('jinbutsu-crosswalks-shisouka', 'jinbutsu-chishiki', 'Jinbutsu', 'intellectual-lineage', 'Shisouka', 'crosswalks-to', 'observed'),
+      lt('factoid-crosswalks-shisouka', 'jinbutsu-chishiki', 'EikyoFactoid', 'intellectual-lineage', 'Shisouka', 'crosswalks-to', 'observed'),
+    ],
+    storagePlane: 'b2-public-sharded',
+    queryability: 'live-snapshot',
+    queryabilityReason: 'Persisted on Backblaze B2 (r2Used=false, fullTextBytesHeld=0, piiExcluded=true, verified signed receiptCid bafyreiefjdu3zopp6r2qpkv46nvkfs4aecboilme5qzxt3wq2lxbfy5ojm) as yataverse.ontology.snapshot/v1 from network-awai/network-awai-apex@3279204aa45ccff5ba672923d0c0f205a99c349b; all 11 tables (382 instances across 7 classes plus 4 metadata tables) and 7 FK JOINs verified live on POST https://yataverse.com/ontology/sql and viewable via /ontology/viewer?cid=bafyreihggblwxa7cbtq4mgvrogr5ov6xygrb4j6eqm6opcplwrodyucyl4.',
+    basisCid: 'bafyreihggblwxa7cbtq4mgvrogr5ov6xygrb4j6eqm6opcplwrodyucyl4',
+    defaultSqlPreset: 'SELECT jinbutsuId, nameEn, nameJa, primaryRole, primaryBunyaId, lineageShisoukaId, evidenceStatus FROM Jinbutsu ORDER BY jinbutsuId LIMIT 25',
+  },
 ] as const);
 
 export const CROSS_DOMAIN_BRIDGES: readonly CrossDomainBridge[] = Object.freeze([
@@ -632,6 +672,8 @@ export const CROSS_DOMAIN_BRIDGES: readonly CrossDomainBridge[] = Object.freeze(
   { apiName: 'realtime-earth-near-hub', fromDomain: 'realtime-telemetry', fromType: 'EarthEvent', toDomain: 'geospatial', toType: 'GeoFeature', relationKind: 'near-hub', evidenceStatus: 'observed', sourceRef: 'ontology/realtime/realtime-telemetry-ontology.mts' },
   { apiName: 'realtime-orbits-over', fromDomain: 'realtime-telemetry', fromType: 'OrbitalStation', toDomain: 'aviation', toType: 'Airport', relationKind: 'orbits-over', evidenceStatus: 'observed', sourceRef: 'ontology/realtime/realtime-telemetry-ontology.mts' },
   { apiName: 'realtime-near-corporate-hub', fromDomain: 'realtime-telemetry', fromType: 'SeismicEvent', toDomain: 'corporate', toType: 'CorporateEntity', relationKind: 'near-corporate-hub', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/realtime/realtime-telemetry-ontology.mts' },
+  { apiName: 'jinbutsu-crosswalks-shisouka', fromDomain: 'jinbutsu-chishiki', fromType: 'Jinbutsu', toDomain: 'intellectual-lineage', toType: 'Shisouka', relationKind: 'crosswalks-to', evidenceStatus: 'observed', sourceRef: 'ontology/kotoba-domains/jinbutsu-chishiki.readback.json' },
+  { apiName: 'factoid-crosswalks-shisouka', fromDomain: 'jinbutsu-chishiki', fromType: 'EikyoFactoid', toDomain: 'intellectual-lineage', toType: 'Shisouka', relationKind: 'crosswalks-to', evidenceStatus: 'observed', sourceRef: 'ontology/kotoba-domains/jinbutsu-chishiki.readback.json' },
 ] as const);
 
 const DOMAIN_SLUG_RE = /^[a-z][a-z0-9-]{0,63}$/;

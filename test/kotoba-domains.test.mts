@@ -76,8 +76,8 @@ test('every apex domain module is persisted or pending with a reason', () => {
   assert.deepEqual(check(), []);
   const reg = JSON.parse(fs.readFileSync(REGISTRY, 'utf8')) as Registry;
   const names = Object.keys(reg.modules);
-  assert.equal(names.length, 25, '25 apex domain modules are persisted');
-  // JUN-1870: keiji-tetsuzuki v3; JUN-1872: kokusai-cyber-sousa Wave 2 (osdk.v2); AWAI-4704: intellectual-lineage v1; JUN-1879: keishicho-sosa-twin (osdk.v1); JUN-1882: shiteki-jinmyaku-e2ee v1
+  assert.equal(names.length, 26, '26 apex domain modules are persisted');
+  // JUN-1870: keiji-tetsuzuki v3; JUN-1872: kokusai-cyber-sousa Wave 2 (osdk.v2); AWAI-4704: intellectual-lineage v1; JUN-1879: keishicho-sosa-twin (osdk.v1); JUN-1882: shiteki-jinmyaku-e2ee v1; AWAI-4760: jinbutsu-chishiki v1
   assert.equal(reg.modules['keiji-tetsuzuki'].counts.instances, 256);
   assert.equal(reg.modules['kokusai-cyber-sousa'].counts.instances, 462);
   assert.equal(reg.modules['kokusai-cyber-sousa'].counts.KotobaZokusei, 66);
@@ -108,6 +108,34 @@ test('every apex domain module is persisted or pending with a reason', () => {
   assert.equal(reg.modules['shiteki-jinmyaku-e2ee'].counts.KotobaZokusei, 90);
   assert.equal(reg.modules['shiteki-jinmyaku-e2ee'].counts.KotobaKankei, 5);
   assert.equal(reg.modules['shiteki-jinmyaku-e2ee'].counts.emptyTables, 0);
+  assert.equal(reg.modules['jinbutsu-chishiki'].commit, '3279204aa45ccff5ba672923d0c0f205a99c349b');
+  assert.equal(reg.modules['jinbutsu-chishiki'].sha256, '0301b4c95d1f226370fea52f89da128ad6c127410762afc04388b1f6d9024564');
+  assert.equal(reg.modules['jinbutsu-chishiki'].counts.instances, 382);
+  assert.equal(reg.modules['jinbutsu-chishiki'].counts.KotobaKurasu, 7);
+  assert.equal(reg.modules['jinbutsu-chishiki'].counts.KotobaZokusei, 65);
+  assert.equal(reg.modules['jinbutsu-chishiki'].counts.KotobaKankei, 7);
+  assert.equal(reg.modules['jinbutsu-chishiki'].counts.tables, 7);
+  assert.equal(reg.modules['jinbutsu-chishiki'].counts.emptyTables, 0);
+  const jrb = JSON.parse(fs.readFileSync(path.join(ROOT, reg.modules['jinbutsu-chishiki'].readback), 'utf8'));
+  assert.equal(jrb.live, true);
+  assert.equal(jrb.allMatch, true);
+  assert.equal(jrb.guards.r2Used, false);
+  assert.equal(jrb.guards.piiExcluded, true);
+  const jcounts = Object.fromEntries((jrb.classes as { objectType: string; sqlCount: number }[]).map((c) => [c.objectType, c.sqlCount]));
+  assert.deepEqual(
+    { JinbutsuBunya: jcounts.JinbutsuBunya, Jinbutsu: jcounts.Jinbutsu, Soshiki: jcounts.Soshiki, ShozokuKankei: jcounts.ShozokuKankei, EikyoFactoid: jcounts.EikyoFactoid, JinbutsuShutten: jcounts.JinbutsuShutten, KenkyuKonkyo: jcounts.KenkyuKonkyo },
+    { JinbutsuBunya: 8, Jinbutsu: 67, Soshiki: 58, ShozokuKankei: 82, EikyoFactoid: 89, JinbutsuShutten: 68, KenkyuKonkyo: 10 },
+  );
+  const jjoins = Object.fromEntries((jrb.queries as { name: string; n?: number }[]).filter((q) => q.name.startsWith('join:')).map((q) => [q.name, q.n]));
+  assert.deepEqual(jjoins, {
+    'join:bunya-parent': 3,
+    'join:jinbutsu-bunya': 67,
+    'join:shozoku-jinbutsu': 82,
+    'join:shozoku-soshiki': 82,
+    'join:factoid-from-jinbutsu': 89,
+    'join:factoid-to-jinbutsu': 41,
+    'join:shutten-jinbutsu': 68,
+  });
   assert.deepEqual(reg.pending, {});
   assert.match(check([...names, 'brand-new-domain']).join('\n'), /brand-new-domain is neither in Yataverse Ontology SQL nor listed as pending/);
   assert.match(check(names.filter((n) => n !== 'torihiki')).join('\n'), /torihiki is in the registry but apex has no/);
