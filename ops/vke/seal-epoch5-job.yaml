@@ -18,8 +18,10 @@ spec:
         app: leak-seal
     spec:
       restartPolicy: Never
+      # Same RWO note as analyze-epoch5-job.yaml: stay on the PVC's node.
       nodeSelector:
         vke.vultr.com/node-pool: vpn
+        kubernetes.io/hostname: vpn-feb215db6e81
       tolerations:
       - key: mithril.fund/ci
         operator: Equal

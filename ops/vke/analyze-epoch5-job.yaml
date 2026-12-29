@@ -18,8 +18,12 @@ spec:
         app: leak-analyze
     spec:
       restartPolicy: Never
+      # Same node as the reseal job: leak-staging is RWO, so a pod on any
+      # other node fails to attach (FailedAttachVolume). Both jobs read the
+      # same PVC read-only on Collection 1/ and run in parallel on this node.
       nodeSelector:
         vke.vultr.com/node-pool: vpn
+        kubernetes.io/hostname: vpn-feb215db6e81
       tolerations:
       - key: mithril.fund/ci
         operator: Equal
