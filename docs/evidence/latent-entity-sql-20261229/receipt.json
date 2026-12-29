@@ -1,0 +1,809 @@
+{
+  "schemaVersion": "awai.senzai.latent-entity.v1",
+  "scope": "codex:AWAI-4758",
+  "parentIssue": "AWAI-4756",
+  "taskIssue": "AWAI-4758",
+  "botItem": 1663,
+  "generatedAt": "2026-12-29T00:00:00.000Z",
+  "fixture": {
+    "label": "synthetic-japan-4-indicator-contract-fixture",
+    "dataOrigin": "synthetic-contract-check",
+    "isFixture": true,
+    "liveTelemetry": false,
+    "scaleLevel": "L0-earth-surface"
+  },
+  "schemaDdlSha256": "sha256:02397cd3311a057ac82566dc96bfe28c68787d8efb62d35872895e577fb4143f",
+  "basisCid": "bafyreicxla2xha6q5jqdwsk3aitwka6f3a5bi2zc2hi4t4gcepp3uxrcuu",
+  "carSha256": "sha256:1b38e22e94c736f796877db89c3ec0db8fc4061afff0aa814362d00c9aaf93f4",
+  "queriesOutputSha256": "sha256:3054a9fed96cd58e8484656e57044c66088531c35866f707b07b24c754f1ee1e",
+  "guardrails": {
+    "schemaVersion": "awai.senzai.latent-entity.v1",
+    "scaleLevel": "L0-earth-surface",
+    "proposalOnly": true,
+    "grantsAuthority": false,
+    "dataEqualsAuthority": false,
+    "executionEnabled": false,
+    "epistemicStatus": "hypothesis",
+    "observedPromotion": "forbidden",
+    "verdictProhibited": true,
+    "singlePrimaryKeyForced": false,
+    "piiExcluded": true,
+    "fullTextBytesHeld": 0,
+    "b2Compatible": true,
+    "durableObjectsUsed": false,
+    "r2Used": false
+  },
+  "counts": {
+    "proxySeries": 15,
+    "hypotheses": 6,
+    "loadings": 12,
+    "entityLinks": 6,
+    "lineageAssertions": 5,
+    "unmeasuredProxySeries": 3,
+    "splitAssertions": 2,
+    "mergeAssertions": 2,
+    "queryCount": 5
+  },
+  "queries": [
+    {
+      "queryId": "latent-proxy-panel-rollup",
+      "rowCount": 12,
+      "scannedRows": 15,
+      "readOnly": true,
+      "columns": [
+        "areaCode",
+        "countryIso3",
+        "indicatorKind",
+        "unit",
+        "dataOrigin",
+        "observationCount",
+        "measuredCount",
+        "unmeasuredCount",
+        "meanValue",
+        "minValue",
+        "maxValue",
+        "earliestValidFrom",
+        "latestValidTo",
+        "dataEqualsAuthority"
+      ],
+      "outputSha256": "sha256:14fb4ca6f991efa0fd41edf9d14ebef3957a4fcab7698b7f625b321a1d71adb2",
+      "sampleRows": [
+        {
+          "areaCode": "JP-13",
+          "countryIso3": "JPN",
+          "indicatorKind": "disease-incidence",
+          "unit": "cases-per-100k-synthetic",
+          "dataOrigin": "synthetic-contract-check",
+          "observationCount": 1,
+          "measuredCount": 1,
+          "unmeasuredCount": 0,
+          "meanValue": 48.5,
+          "minValue": 48.5,
+          "maxValue": 48.5,
+          "earliestValidFrom": "2026-01-01T00:00:00.000Z",
+          "latestValidTo": "2026-03-31T23:59:59.000Z",
+          "dataEqualsAuthority": false
+        },
+        {
+          "areaCode": "JP-13",
+          "countryIso3": "JPN",
+          "indicatorKind": "municipal-waste",
+          "unit": "tons-synthetic",
+          "dataOrigin": "synthetic-contract-check",
+          "observationCount": 1,
+          "measuredCount": 1,
+          "unmeasuredCount": 0,
+          "meanValue": 41200,
+          "minValue": 41200,
+          "maxValue": 41200,
+          "earliestValidFrom": "2026-01-01T00:00:00.000Z",
+          "latestValidTo": "2026-03-31T23:59:59.000Z",
+          "dataEqualsAuthority": false
+        },
+        {
+          "areaCode": "JP-13",
+          "countryIso3": "JPN",
+          "indicatorKind": "regional-population-delta",
+          "unit": "persons-synthetic",
+          "dataOrigin": "synthetic-contract-check",
+          "observationCount": 1,
+          "measuredCount": 1,
+          "unmeasuredCount": 0,
+          "meanValue": 3200,
+          "minValue": 3200,
+          "maxValue": 3200,
+          "earliestValidFrom": "2026-01-01T00:00:00.000Z",
+          "latestValidTo": "2026-03-31T23:59:59.000Z",
+          "dataEqualsAuthority": false
+        }
+      ]
+    },
+    {
+      "queryId": "latent-hypotheses-with-loadings",
+      "rowCount": 12,
+      "scannedRows": 34,
+      "readOnly": true,
+      "columns": [
+        "latentId",
+        "label",
+        "scaleLevel",
+        "extractionMethod",
+        "relationKind",
+        "confidence",
+        "falsifiersJson",
+        "falsifierCount",
+        "epistemicStatus",
+        "observedPromotion",
+        "verdictProhibited",
+        "proposalOnly",
+        "grantsAuthority",
+        "dataEqualsAuthority",
+        "executionEnabled",
+        "piiExcluded",
+        "fullTextBytesHeld",
+        "loadingId",
+        "seriesId",
+        "indicatorKind",
+        "lagPeriods",
+        "weight",
+        "explainedVarianceShare",
+        "areaCode",
+        "proxyValue",
+        "unit",
+        "dataOrigin",
+        "validFrom",
+        "validTo"
+      ],
+      "outputSha256": "sha256:ddd2de724ccb59b2eb5a050c86d2f4b06b84b7887cfd763865306542c2dc26a2",
+      "sampleRows": [
+        {
+          "latentId": "lat-jp-q1-alpha",
+          "label": "Synthetic Urban Throughput Factor (Q1)",
+          "scaleLevel": "L0-earth-surface",
+          "extractionMethod": "dynamic-factor",
+          "relationKind": "correlation",
+          "confidence": 0.72,
+          "falsifiersJson": "[\"Reject if cross-window residual correlation falls below 0.25 under synthetic rerun.\",\"Reject if municipal waste and vehicle production decouple when population delta is held fixed.\"]",
+          "falsifierCount": 2,
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "verdictProhibited": true,
+          "proposalOnly": true,
+          "grantsAuthority": false,
+          "dataEqualsAuthority": false,
+          "executionEnabled": false,
+          "piiExcluded": true,
+          "fullTextBytesHeld": 0,
+          "loadingId": "lod-01",
+          "seriesId": "ser-jp13-veh-q1",
+          "indicatorKind": "vehicle-production",
+          "lagPeriods": 0,
+          "weight": 0.78,
+          "explainedVarianceShare": 0.34,
+          "areaCode": "JP-13",
+          "proxyValue": 11200,
+          "unit": "units-synthetic",
+          "dataOrigin": "synthetic-contract-check",
+          "validFrom": "2026-01-01T00:00:00.000Z",
+          "validTo": "2026-03-31T23:59:59.000Z"
+        },
+        {
+          "latentId": "lat-jp-q1-alpha",
+          "label": "Synthetic Urban Throughput Factor (Q1)",
+          "scaleLevel": "L0-earth-surface",
+          "extractionMethod": "dynamic-factor",
+          "relationKind": "correlation",
+          "confidence": 0.72,
+          "falsifiersJson": "[\"Reject if cross-window residual correlation falls below 0.25 under synthetic rerun.\",\"Reject if municipal waste and vehicle production decouple when population delta is held fixed.\"]",
+          "falsifierCount": 2,
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "verdictProhibited": true,
+          "proposalOnly": true,
+          "grantsAuthority": false,
+          "dataEqualsAuthority": false,
+          "executionEnabled": false,
+          "piiExcluded": true,
+          "fullTextBytesHeld": 0,
+          "loadingId": "lod-02",
+          "seriesId": "ser-jp13-wst-q1",
+          "indicatorKind": "municipal-waste",
+          "lagPeriods": 1,
+          "weight": 0.61,
+          "explainedVarianceShare": 0.22,
+          "areaCode": "JP-13",
+          "proxyValue": 41200,
+          "unit": "tons-synthetic",
+          "dataOrigin": "synthetic-contract-check",
+          "validFrom": "2026-01-01T00:00:00.000Z",
+          "validTo": "2026-03-31T23:59:59.000Z"
+        },
+        {
+          "latentId": "lat-jp-q1-alpha",
+          "label": "Synthetic Urban Throughput Factor (Q1)",
+          "scaleLevel": "L0-earth-surface",
+          "extractionMethod": "dynamic-factor",
+          "relationKind": "correlation",
+          "confidence": 0.72,
+          "falsifiersJson": "[\"Reject if cross-window residual correlation falls below 0.25 under synthetic rerun.\",\"Reject if municipal waste and vehicle production decouple when population delta is held fixed.\"]",
+          "falsifierCount": 2,
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "verdictProhibited": true,
+          "proposalOnly": true,
+          "grantsAuthority": false,
+          "dataEqualsAuthority": false,
+          "executionEnabled": false,
+          "piiExcluded": true,
+          "fullTextBytesHeld": 0,
+          "loadingId": "lod-03",
+          "seriesId": "ser-jp13-pop-q1",
+          "indicatorKind": "regional-population-delta",
+          "lagPeriods": 0,
+          "weight": 0.44,
+          "explainedVarianceShare": 0.14,
+          "areaCode": "JP-13",
+          "proxyValue": 3200,
+          "unit": "persons-synthetic",
+          "dataOrigin": "synthetic-contract-check",
+          "validFrom": "2026-01-01T00:00:00.000Z",
+          "validTo": "2026-03-31T23:59:59.000Z"
+        }
+      ]
+    },
+    {
+      "queryId": "latent-entity-links",
+      "rowCount": 6,
+      "scannedRows": 12,
+      "readOnly": true,
+      "columns": [
+        "linkId",
+        "latentId",
+        "latentLabel",
+        "scaleLevel",
+        "targetDomain",
+        "targetEntityId",
+        "relationKind",
+        "epistemicStatus",
+        "observedPromotion",
+        "promptSha256",
+        "evidenceDigest",
+        "linkSource",
+        "hypothesisSource",
+        "falsifierCount",
+        "dataEqualsAuthority"
+      ],
+      "outputSha256": "sha256:cacd8dc81b0b636d077fe3c3b7675ee48570dad20ceac496e8fdc876929ca188",
+      "sampleRows": [
+        {
+          "linkId": "lnk-01",
+          "latentId": "lat-jp-q1-alpha",
+          "latentLabel": "Synthetic Urban Throughput Factor (Q1)",
+          "scaleLevel": "L0-earth-surface",
+          "targetDomain": "chikyu-kukan",
+          "targetEntityId": "syn-area:jp-13-metro",
+          "relationKind": "similarity",
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "promptSha256": "sha256:4acd226ab30297895f59f6aaa1f92588d32d8c65a2d5532c4f17714a10fe110a",
+          "evidenceDigest": "sha256:2cd9dc38a602f852edbb0dac24c0ee3508e8206a6552e6b7f30c67e4fae95b48",
+          "linkSource": "latent-entity.LatentToEntityLink",
+          "hypothesisSource": "latent-entity.LatentEntityHypothesis",
+          "falsifierCount": 2,
+          "dataEqualsAuthority": false
+        },
+        {
+          "linkId": "lnk-04",
+          "latentId": "lat-jp-q2-alpha-b",
+          "latentLabel": "Synthetic Industrial Corridor Factor (Q2-B)",
+          "scaleLevel": "L0-earth-surface",
+          "targetDomain": "hojin-chishiki",
+          "targetEntityId": "syn-corp:aichi-tier1-cluster",
+          "relationKind": "exchange",
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "promptSha256": "sha256:9a3ede15ade7c0ef8489c11864d7b3e5d49b980dbf90f5dfa03c6740519f36b1",
+          "evidenceDigest": "sha256:5683a5876e024e6c81669e1524836485a21551f24bab556d84849316e4ecce8f",
+          "linkSource": "latent-entity.LatentToEntityLink",
+          "hypothesisSource": "latent-entity.LatentEntityHypothesis",
+          "falsifierCount": 1,
+          "dataEqualsAuthority": false
+        },
+        {
+          "linkId": "lnk-03",
+          "latentId": "lat-jp-q2-alpha-b",
+          "latentLabel": "Synthetic Industrial Corridor Factor (Q2-B)",
+          "scaleLevel": "L0-earth-surface",
+          "targetDomain": "industrial-isic",
+          "targetEntityId": "syn-isic:2910-motor-vehicles",
+          "relationKind": "exchange",
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "promptSha256": null,
+          "evidenceDigest": "sha256:4443c6a04828f751a48960bd162bf746d9e90b15d6c6d3920e4efe52e9562f2f",
+          "linkSource": "latent-entity.LatentToEntityLink",
+          "hypothesisSource": "latent-entity.LatentEntityHypothesis",
+          "falsifierCount": 1,
+          "dataEqualsAuthority": false
+        }
+      ]
+    },
+    {
+      "queryId": "latent-lineage-transitions",
+      "rowCount": 5,
+      "scannedRows": 37,
+      "readOnly": true,
+      "columns": [
+        "lineageId",
+        "fromLatentId",
+        "fromLabel",
+        "toLatentId",
+        "toLabel",
+        "transitionKind",
+        "windowFrom",
+        "windowTo",
+        "coassignmentScore",
+        "singlePrimaryKeyForced",
+        "fromBranchCount",
+        "toBranchCount",
+        "fromScaleLevel",
+        "toScaleLevel",
+        "dataEqualsAuthority"
+      ],
+      "outputSha256": "sha256:5fba81072026165af956220505c8655547964522ccf4dee0dc910aa213e515b8",
+      "sampleRows": [
+        {
+          "lineageId": "lin-split-a",
+          "fromLatentId": "lat-jp-q1-alpha",
+          "fromLabel": "Synthetic Urban Throughput Factor (Q1)",
+          "toLatentId": "lat-jp-q2-alpha-a",
+          "toLabel": "Synthetic Metropolitan Service Load (Q2-A)",
+          "transitionKind": "split",
+          "windowFrom": "2026-01-01T00:00:00.000Z",
+          "windowTo": "2026-06-30T23:59:59.000Z",
+          "coassignmentScore": 0.67,
+          "singlePrimaryKeyForced": false,
+          "fromBranchCount": 2,
+          "toBranchCount": 1,
+          "fromScaleLevel": "L0-earth-surface",
+          "toScaleLevel": "L0-earth-surface",
+          "dataEqualsAuthority": false
+        },
+        {
+          "lineageId": "lin-split-b",
+          "fromLatentId": "lat-jp-q1-alpha",
+          "fromLabel": "Synthetic Urban Throughput Factor (Q1)",
+          "toLatentId": "lat-jp-q2-alpha-b",
+          "toLabel": "Synthetic Industrial Corridor Factor (Q2-B)",
+          "transitionKind": "split",
+          "windowFrom": "2026-01-01T00:00:00.000Z",
+          "windowTo": "2026-06-30T23:59:59.000Z",
+          "coassignmentScore": 0.61,
+          "singlePrimaryKeyForced": false,
+          "fromBranchCount": 2,
+          "toBranchCount": 1,
+          "fromScaleLevel": "L0-earth-surface",
+          "toScaleLevel": "L0-earth-surface",
+          "dataEqualsAuthority": false
+        },
+        {
+          "lineageId": "lin-merge-a",
+          "fromLatentId": "lat-jp-q2-alpha-a",
+          "fromLabel": "Synthetic Metropolitan Service Load (Q2-A)",
+          "toLatentId": "lat-jp-q3-merged",
+          "toLabel": "Synthetic Re-Merged Supply-Urban Factor (Q3)",
+          "transitionKind": "merge",
+          "windowFrom": "2026-04-01T00:00:00.000Z",
+          "windowTo": "2026-09-30T23:59:59.000Z",
+          "coassignmentScore": 0.71,
+          "singlePrimaryKeyForced": false,
+          "fromBranchCount": 1,
+          "toBranchCount": 2,
+          "fromScaleLevel": "L0-earth-surface",
+          "toScaleLevel": "L0-earth-surface",
+          "dataEqualsAuthority": false
+        }
+      ]
+    },
+    {
+      "queryId": "latent-l0-geo-projection",
+      "rowCount": 6,
+      "scannedRows": 34,
+      "readOnly": true,
+      "columns": [
+        "latentId",
+        "label",
+        "domainSummary",
+        "scaleLevel",
+        "primaryLat",
+        "primaryLon",
+        "primaryAreaCode",
+        "primaryGeoLabel",
+        "geoRefsJson",
+        "geoRefCount",
+        "validFrom",
+        "validTo",
+        "extractionMethod",
+        "relationKind",
+        "confidence",
+        "falsifierCount",
+        "loadingCount",
+        "maxAbsWeight",
+        "entityLinkCount",
+        "epistemicStatus",
+        "observedPromotion",
+        "verdictProhibited",
+        "proposalOnly",
+        "grantsAuthority",
+        "dataEqualsAuthority",
+        "executionEnabled",
+        "piiExcluded",
+        "fullTextBytesHeld"
+      ],
+      "outputSha256": "sha256:d507dffd152c217e2a6c254c91606aa1dc6979d0aa1172006c7db33bc7a6bf21",
+      "sampleRows": [
+        {
+          "latentId": "lat-jp-q1-alpha",
+          "label": "Synthetic Urban Throughput Factor (Q1)",
+          "domainSummary": "Synthetic co-movement across Tokyo proxy series in Q1.",
+          "scaleLevel": "L0-earth-surface",
+          "primaryLat": 35.6762,
+          "primaryLon": 139.6503,
+          "primaryAreaCode": "JP-13",
+          "primaryGeoLabel": "Tokyo (Synthetic)",
+          "geoRefsJson": "[{\"areaCode\":\"JP-13\",\"label\":\"Tokyo (Synthetic)\",\"lat\":35.6762,\"lon\":139.6503}]",
+          "geoRefCount": 1,
+          "validFrom": "2026-01-01T00:00:00.000Z",
+          "validTo": "2026-03-31T23:59:59.000Z",
+          "extractionMethod": "dynamic-factor",
+          "relationKind": "correlation",
+          "confidence": 0.72,
+          "falsifierCount": 2,
+          "loadingCount": 4,
+          "maxAbsWeight": 0.78,
+          "entityLinkCount": 2,
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "verdictProhibited": true,
+          "proposalOnly": true,
+          "grantsAuthority": false,
+          "dataEqualsAuthority": false,
+          "executionEnabled": false,
+          "piiExcluded": true,
+          "fullTextBytesHeld": 0
+        },
+        {
+          "latentId": "lat-jp-q2-alpha-a",
+          "label": "Synthetic Metropolitan Service Load (Q2-A)",
+          "domainSummary": "Split branch A focusing on Tokyo metropolitan output proxy in Q2.",
+          "scaleLevel": "L0-earth-surface",
+          "primaryLat": 35.6762,
+          "primaryLon": 139.6503,
+          "primaryAreaCode": "JP-13",
+          "primaryGeoLabel": "Tokyo (Synthetic)",
+          "geoRefsJson": "[{\"areaCode\":\"JP-13\",\"label\":\"Tokyo (Synthetic)\",\"lat\":35.6762,\"lon\":139.6503}]",
+          "geoRefCount": 1,
+          "validFrom": "2026-04-01T00:00:00.000Z",
+          "validTo": "2026-06-30T23:59:59.000Z",
+          "extractionMethod": "residual-svd",
+          "relationKind": "similarity",
+          "confidence": 0.64,
+          "falsifierCount": 1,
+          "loadingCount": 1,
+          "maxAbsWeight": 0.69,
+          "entityLinkCount": 0,
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "verdictProhibited": true,
+          "proposalOnly": true,
+          "grantsAuthority": false,
+          "dataEqualsAuthority": false,
+          "executionEnabled": false,
+          "piiExcluded": true,
+          "fullTextBytesHeld": 0
+        },
+        {
+          "latentId": "lat-jp-q2-alpha-b",
+          "label": "Synthetic Industrial Corridor Factor (Q2-B)",
+          "domainSummary": "Split branch B capturing Aichi vehicle and waste co-variation in Q2.",
+          "scaleLevel": "L0-earth-surface",
+          "primaryLat": 35.1815,
+          "primaryLon": 136.9066,
+          "primaryAreaCode": "JP-23",
+          "primaryGeoLabel": "Aichi (Synthetic)",
+          "geoRefsJson": "[{\"areaCode\":\"JP-23\",\"label\":\"Aichi (Synthetic)\",\"lat\":35.1815,\"lon\":136.9066},{\"areaCode\":\"JP-13\",\"label\":\"Tokyo (Synthetic)\",\"lat\":35.6762,\"lon\":139.6503}]",
+          "geoRefCount": 2,
+          "validFrom": "2026-04-01T00:00:00.000Z",
+          "validTo": "2026-06-30T23:59:59.000Z",
+          "extractionMethod": "ripo-markov",
+          "relationKind": "exchange",
+          "confidence": 0.68,
+          "falsifierCount": 1,
+          "loadingCount": 3,
+          "maxAbsWeight": 0.85,
+          "entityLinkCount": 2,
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "verdictProhibited": true,
+          "proposalOnly": true,
+          "grantsAuthority": false,
+          "dataEqualsAuthority": false,
+          "executionEnabled": false,
+          "piiExcluded": true,
+          "fullTextBytesHeld": 0
+        }
+      ]
+    }
+  ],
+  "checks": {
+    "deterministicTwice": true,
+    "emptyAllowedSourcesAllZero": true,
+    "writeRefusedVerified": true
+  },
+  "designDecision": {
+    "decisionId": "yataverse.senzai.latent-entity-sql",
+    "question": "Which architecture should stand up Senzai Track 1 latent-entity Ontology SQL schema, L0 projection, saved queries, and negative controls in app-itonami-yataverse?",
+    "scope": "codex:AWAI-4758",
+    "criteriaSetId": "design-default@2026-12-18.2",
+    "criteriaSetVersion": "2026-12-18.2",
+    "criteria": [
+      {
+        "id": "verified-goal-throughput",
+        "weight": 4,
+        "meaning": "more independently verified Goal units per week",
+        "source": "JUN-1841 Handan TOC Throughput"
+      },
+      {
+        "id": "reversibility",
+        "weight": 3,
+        "meaning": "easier and verified rollback",
+        "source": "handan-deploy-policy.mts rollback / owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+      },
+      {
+        "id": "canonical-source-alignment",
+        "weight": 3,
+        "meaning": "keeps one canonical .mts / Ontology SDK source and generated projections",
+        "source": "JUN-1823 / JUN-1841 canonical .mts governance"
+      },
+      {
+        "id": "impact-containment",
+        "weight": 2,
+        "meaning": "smaller impact scope (owned repo before owned org before public)",
+        "source": "owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+      },
+      {
+        "id": "operational-simplicity",
+        "weight": 1,
+        "meaning": "fewer moving parts and dependencies to operate",
+        "source": "owner-gates-policy.mts evaluateRuntimeDependency (KOTOBA-262)"
+      },
+      {
+        "id": "cost-performance",
+        "weight": 3,
+        "meaning": "lower monthly cost for the same verified work; scored by cost-performance-policy.mts costPerformanceScores from measured / public-listed intervals, and missing (owner decides) while the cost interval is indeterminate",
+        "source": "owner directive 2026-12-18 (Bot item 1314 follow-up); docs/research/cost-performance-1314-addendum-2026-12-18.md"
+      }
+    ],
+    "options": [
+      {
+        "id": "a-ripo-kensho-world-twin-additive-slices",
+        "title": "Additive Yataverse Ontology SQL latent-entity schema, L0 scale-gated projection, deterministic synthetic fixture, and negative-control suite reusing Kensho/World-Twin patterns",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "c-llm-only-murakumo-latent-inference",
+        "title": "LLM-only Murakumo latent inference without deterministic Ontology SQL schema or RIPO negative controls",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "b-monolithic-new-repo-and-python-ml",
+        "title": "Monolithic new repository with unverified Python ML runtime dependencies (KOTOBA-262 conflict)",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      }
+    ],
+    "scores": [
+      {
+        "optionId": "a-ripo-kensho-world-twin-additive-slices",
+        "criterionId": "verified-goal-throughput",
+        "score": 9,
+        "evidence": [
+          "Delivers 5 ObjectTypes, 5 Palantir-dialect saved queries, deterministic fixture, CLI, and negative controls in one additive PR"
+        ]
+      },
+      {
+        "optionId": "a-ripo-kensho-world-twin-additive-slices",
+        "criterionId": "reversibility",
+        "score": 10,
+        "evidence": [
+          "New files only with zero edits to existing code; single revert removes the entire slice cleanly"
+        ]
+      },
+      {
+        "optionId": "a-ripo-kensho-world-twin-additive-slices",
+        "criterionId": "canonical-source-alignment",
+        "score": 9,
+        "evidence": [
+          "Mirrors canonical Kensho (AWAI-4722) and L0 cosmic-scale (AWAI-4749) Ontology SQL / DAG-CBOR patterns"
+        ]
+      },
+      {
+        "optionId": "a-ripo-kensho-world-twin-additive-slices",
+        "criterionId": "impact-containment",
+        "score": 9,
+        "evidence": [
+          "Enforces fail-closed visibility, hypothesis-only epistemic boundary, L0-only gate, zero PII, and zero Durable Objects/R2"
+        ]
+      },
+      {
+        "optionId": "a-ripo-kensho-world-twin-additive-slices",
+        "criterionId": "operational-simplicity",
+        "score": 8,
+        "evidence": [
+          "Pure erasable .mts running directly on Node 22/24/26 with zero new dependencies"
+        ]
+      },
+      {
+        "optionId": "a-ripo-kensho-world-twin-additive-slices",
+        "criterionId": "cost-performance",
+        "score": 10,
+        "evidence": [
+          "Zero marginal runtime cost; read-only B2-compatible snapshot projection with deterministic SHA-256 receipts"
+        ]
+      },
+      {
+        "optionId": "c-llm-only-murakumo-latent-inference",
+        "criterionId": "verified-goal-throughput",
+        "score": 4,
+        "evidence": [
+          "Unverifiable numeric claims and no RIPO negative controls lower verified goal throughput"
+        ]
+      },
+      {
+        "optionId": "c-llm-only-murakumo-latent-inference",
+        "criterionId": "reversibility",
+        "score": 9,
+        "evidence": [
+          "Easy to discard outputs later without migration burden"
+        ]
+      },
+      {
+        "optionId": "c-llm-only-murakumo-latent-inference",
+        "criterionId": "canonical-source-alignment",
+        "score": 6,
+        "evidence": [
+          "Partially reuses local Murakumo but omits canonical Ontology SQL contracts"
+        ]
+      },
+      {
+        "optionId": "c-llm-only-murakumo-latent-inference",
+        "criterionId": "impact-containment",
+        "score": 8,
+        "evidence": [
+          "Still reversible and read-only, though risk of hallucinated promotion to observed exists without validators"
+        ]
+      },
+      {
+        "optionId": "c-llm-only-murakumo-latent-inference",
+        "criterionId": "operational-simplicity",
+        "score": 9,
+        "evidence": [
+          "Minimal initial code surface before validation requirements emerge"
+        ]
+      },
+      {
+        "optionId": "c-llm-only-murakumo-latent-inference",
+        "criterionId": "cost-performance",
+        "score": 9,
+        "evidence": [
+          "Uses $0 marginal local Murakumo capacity"
+        ]
+      },
+      {
+        "optionId": "b-monolithic-new-repo-and-python-ml",
+        "criterionId": "verified-goal-throughput",
+        "score": 5,
+        "evidence": [
+          "Slow bootstrap across new repo tooling delays verified Wave 1 outcomes"
+        ]
+      },
+      {
+        "optionId": "b-monolithic-new-repo-and-python-ml",
+        "criterionId": "reversibility",
+        "score": 7,
+        "evidence": [
+          "Separate repository can be archived, but introduces cross-repo coordination overhead"
+        ]
+      },
+      {
+        "optionId": "b-monolithic-new-repo-and-python-ml",
+        "criterionId": "canonical-source-alignment",
+        "score": 4,
+        "evidence": [
+          "Diverges from canonical Yataverse Ontology SQL and introduces unverified Python ML dependencies (KOTOBA-262)"
+        ]
+      },
+      {
+        "optionId": "b-monolithic-new-repo-and-python-ml",
+        "criterionId": "impact-containment",
+        "score": 8,
+        "evidence": [
+          "Isolated repo limits blast radius on existing services"
+        ]
+      },
+      {
+        "optionId": "b-monolithic-new-repo-and-python-ml",
+        "criterionId": "operational-simplicity",
+        "score": 3,
+        "evidence": [
+          "Heavy operational overhead for Python environments and new CI pipelines"
+        ]
+      },
+      {
+        "optionId": "b-monolithic-new-repo-and-python-ml",
+        "criterionId": "cost-performance",
+        "score": 6,
+        "evidence": [
+          "Higher maintenance and compute overhead compared to pure Node .mts"
+        ]
+      }
+    ],
+    "totals": [
+      {
+        "optionId": "a-ripo-kensho-world-twin-additive-slices",
+        "total": 149
+      },
+      {
+        "optionId": "c-llm-only-murakumo-latent-inference",
+        "total": 113
+      },
+      {
+        "optionId": "b-monolithic-new-repo-and-python-ml",
+        "total": 90
+      }
+    ],
+    "ranking": [
+      "a-ripo-kensho-world-twin-additive-slices",
+      "c-llm-only-murakumo-latent-inference",
+      "b-monolithic-new-repo-and-python-ml"
+    ],
+    "chosenOptionId": "a-ripo-kensho-world-twin-additive-slices",
+    "gateClass": "a",
+    "gateRoute": "inside-existing-authority",
+    "requiresOwner": false,
+    "outcome": "agent-executes",
+    "hold": false,
+    "secretsLogged": false,
+    "mutatesPort8788": false,
+    "observedAt": "2026-12-29T00:00:00.000Z",
+    "inputsDigest": "00e61a71f2ed8217e6d41433eb5e6e48ba72af016db91c5783bfff5c14431bde",
+    "policyRef": {
+      "repository": "com-junkawasaki/west-manifest",
+      "path": "docs/process-cycle/ontology/design-decision-policy.mts",
+      "revision": "origin/main",
+      "blobSha": "c601d0f481657cb0a22f1ea9d09aaf7aac0a0346",
+      "sha256": "0d00ed08d569be9bf879fbac414775a026a7881a03403312a1668d7d64a13612"
+    }
+  },
+  "receiptSha256": "sha256:fcfccaf1a21ab638c59cff3b64fb05b8817ff968d604e31476ee5aba0e9a1af4"
+}
