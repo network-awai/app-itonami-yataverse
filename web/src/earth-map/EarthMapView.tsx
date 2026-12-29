@@ -1510,25 +1510,36 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             continue;
           }
           placedF.push({ lon: f.lon, lat: f.lat });
-          forecastLabels.push(f);
+          let offset: [number, number] = [0, -20];
+          let textAnchor: 'start' | 'middle' | 'end' = 'middle';
+          if (f.region_label.startsWith('Beijing')) {
+            offset = [-14, -2];
+            textAnchor = 'end';
+          } else if (f.region_label.startsWith('Tokyo /')) {
+            offset = [4, -22];
+            textAnchor = 'middle';
+          }
+          forecastLabels.push({ row: f, offset, textAnchor });
         }
         built.push(new TextLayer({
           id: 'earth-forecast-labels',
           data: forecastLabels,
           characterSet: 'auto',
-          getPosition: (f: EvaluatedForecastRow) => [f.lon, f.lat],
-          getText: (f: EvaluatedForecastRow) => {
+          getPosition: (d: { row: EvaluatedForecastRow }) => [d.row.lon, d.row.lat],
+          getText: (d: { row: EvaluatedForecastRow }) => {
+            const f = d.row;
             const p = f.predicted_probability !== null ? `${Math.round(f.predicted_probability)}%` : '—';
             const tag = f.epistemic_state === 'observed-outcome' ? `● ${f.outcome_result ?? 'obs'}` : `◎ hyp ${p}`;
             const region = f.region_label.split(' / ')[0]!.replace(' Hub', '');
             return `${region} · ${tag}`;
           },
           getSize: 10.2,
-          getColor: (f: EvaluatedForecastRow) =>
-            f.epistemic_state === 'forecast-hypothesis'
+          getColor: (d: { row: EvaluatedForecastRow }) =>
+            d.row.epistemic_state === 'forecast-hypothesis'
               ? (isNight ? [253, 186, 116, 250] : [185, 56, 21, 250])
               : (isNight ? [226, 232, 240, 240] : [22, 22, 20, 240]),
-          getPixelOffset: [0, -20],
+          getPixelOffset: (d: { offset: [number, number] }) => d.offset,
+          getTextAnchor: (d: { textAnchor: 'start' | 'middle' | 'end' }) => d.textAnchor,
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
           fontWeight: 600,
           outlineWidth: 3.5,
