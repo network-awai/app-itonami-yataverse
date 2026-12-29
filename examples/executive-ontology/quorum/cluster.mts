@@ -1,4 +1,6 @@
-// One honest proposer per ballot. Crash/omission model, no Byzantine claims.
+// The default preserves the original crash trial. dkg4 adds a single-slot
+// lock and a scripted equivocator. No Byzantine liveness claim.
+import {participant,distribute,roster} from './dkg.mts'
 import {fork} from 'node:child_process'
 import {once} from 'node:events'
 import {fileURLToPath} from 'node:url'
@@ -12,7 +14,7 @@ import {graph,digest} from '../protocol.mts'
 import {decide,policy} from './runtime.mts'
 
 const root=(phase:string)=>graph.get(phase)!.root
-const ids=['north','east','west'].map(n=>F.Identifier.derive(n))
+const originalIds=['north','east','west'].map(n=>F.Identifier.derive(n))
 const address='127.0.0.1'
 const wire=(value:unknown)=>JSON.stringify(value,(_,v)=>v instanceof Uint8Array?{binary:asHex(v)}:v)+'\n'
 const decode=(line:string)=>JSON.parse(line,(_,v)=>v && typeof v.binary==='string'?Uint8Array.from(Buffer.from(v.binary,'hex')):v)
@@ -21,7 +23,9 @@ const bytes=(x:unknown)=>Buffer.from(JSON.stringify(x))
 
 async function replica(index:number,path:string){
   const [init]=await once(process,'message')
-  const {pub,secret,session,contract,token}=init
+  const {session,contract,token,size}=init
+  const ids=size?roster(size,session):originalIds
+  const {public:pub,secret,transcript}=size?await participant(index,size,session):{public:init.pub,secret:init.secret}
   F.validateSecret(secret,pub)
   assert.equal(secret.identifier,ids[index])
   const db=new DatabaseSync(path+'/'+index+'.sqlite')
@@ -54,7 +58,7 @@ async function replica(index:number,path:string){
     calls++
     const phase=decide(s.phase,action,role,epoch,parent,root(s.phase))
     if(phase==='denied')return {error:'policy'}
-    const message={domain:'executive/v1',chain:31337,contract,session,policy,fixture:digest,
+    const message={domain:'executive/v1',chain:31337,contract,session,policy,fixture:digest,...(size?{committee:size,threshold:size-1,transcript}:{}),
       slot:s.slot,action,role,epoch,parent,after:root(phase)}
     if(req.op==='learn'){
       if(!F.verify(req.sig,bytes(message),pub.commitments[0]))return {error:'signature'}
@@ -63,7 +67,10 @@ async function replica(index:number,path:string){
       return {phase,root:root(phase)}
     }
     assert.equal(req.op,'accept')
-    if(s.accepted?.n===req.n && !bytes(s.accepted.value).equals(bytes(message)))return {error:'equivocation'}
+    // Slot locks never expire in the 4-node research mode. Index 0
+    // deliberately ignores its lock to exercise conflicting votes.
+    if(s.accepted && (s.accepted.n===req.n || (size===4 && index!==0))
+        && !bytes(s.accepted.value).equals(bytes(message)))return {error:'equivocation'}
     s.accepted={n:req.n,value:message}
     save()
     const round=F.commit(secret)
@@ -101,16 +108,26 @@ async function main(path:string,contract:string){
   assert(/^0x[0-9a-f]{40}$/.test(contract))
   mkdirSync(path)
   const session=randomUUID()
-  const deal=F.trustedDealer({min:2,max:3},ids)
-  const pub=deal.public
+  const mode=process.argv[4]
+  assert([undefined,'dkg3','dkg4'].includes(mode))
+  const size=mode==='dkg4'?4:mode==='dkg3'?3:0
+  const ids=size?roster(size,session):originalIds
+  const threshold=ids.length-1
   const token=randomUUID()
   const peers=ids.map((id,i)=>{
     const p=fork(fileURLToPath(import.meta.url),['node',String(i),path],{serialization:'advanced'})
-    p.send({pub,secret:deal.secretShares[id],session,contract,token})
+
     return p
   })
   try{
-    const ports=await Promise.all(peers.map(async p=>(await once(p,'message'))[0]))
+    const setup=size?await distribute(peers,session,contract,token):null
+    const deal=size?null:F.trustedDealer({min:2,max:3},ids)
+    const pub=setup?.pub??deal!.public
+    const ports=await Promise.all(peers.map(async(p,i)=>{
+      const ready=once(p,'message',{signal:AbortSignal.timeout(30000)})
+      p.send(deal?{pub,secret:deal.secretShares[ids[i]],session,contract,token}:'start')
+      return (await ready)[0]
+    }))
     const trace:any[]=[]
     async function link(i:number,cmd:'cut'|'heal'){
       const reply=once(peers[i],'message')
@@ -129,26 +146,36 @@ async function main(path:string,contract:string){
         socket.on('end',()=>{try{resolve(decode(body))}catch(e){reject(e)}})
       })
     }
-    const cohort=[0,1,2]
+    const cohort=ids.map((_,i)=>i)
     const fan=(group:number[],req:any)=>Promise.all(group.map(i=>rpc(i,req)))
     let slot=1
     const plans:any[]=[]
-    async function ballot(n:number,proposal:any,interrupt=false){
+    async function ballot(n:number,proposal:any,interrupt=false,fault?:string){
       const answers=await fan(cohort,{op:'prepare',slot,n})
       const live=cohort.filter(i=>!answers[i].error)
       trace.push(['prepare',slot,n,answers.map(x=>x.error??'ok')])
-      if(live.length<2)return 'held'
-      const group=live.slice(0,2)
+      if(live.length<threshold)return 'held'
+      const group=live.slice(0,threshold)
       const prior=group.map(i=>answers[i].accepted).filter(Boolean).sort((a,b)=>b.n-a.n)[0]
-      const value=prior?.value??proposal
+      const value=fault==='conflict'?proposal:prior?.value??proposal
       const votes=await fan(group,{op:'accept',slot,n,value})
       trace.push(['accept',slot,n,group,value.action,votes.map(v=>v.error??'ok')])
       if(votes.some(v=>v.error))return 'denied'
       const message=votes[0].value
-      assert.deepEqual(message,votes[1].value)
+      for(const v of votes)assert.deepEqual(message,v.value)
       if(interrupt)return 'interrupted'
       const list=votes.map(v=>v.commitment)
       const parts=await fan(group,{op:'sign',slot,n,value:message,list})
+      if(fault==='invalid-share'){
+        // Transport fault after signer 0 responds. Discard this whole round.
+        const bad=Uint8Array.from(parts[0])
+        bad[0]^=1
+        let rejected=false
+        try{rejected=!F.verifyShare(pub,list,bytes(message),ids[group[0]],bad)}catch{rejected=true}
+        assert(rejected)
+        trace.push(['bad-share-rejected',slot,n,group[0]])
+        return 'aborted'
+      }
       const shares=Object.fromEntries(group.map((i,j)=>{
         assert(F.verifyShare(pub,list,bytes(message),ids[i],parts[j]))
         return [ids[i],parts[j]]
@@ -168,15 +195,27 @@ async function main(path:string,contract:string){
     const a={action:'A',role:'editor',epoch:'1',parent:root('open')}
     const b={...a,action:'B'}
     assert.equal(await ballot(1,{...a,role:'author'}),'denied')
-    await link(2,'cut')
-    assert.equal(await ballot(2,a,true),'interrupted')
-    await link(0,'cut')
-    assert.equal(await ballot(3,b),'held')
-    await link(1,'cut')
-    assert.equal(await ballot(4,b),'held')
-    await link(1,'heal')
-    await link(2,'heal')
-    assert.equal(await ballot(5,b),'A') // intersection carries A despite B proposal
+    if(size===4){
+      await link(3,'cut')
+      assert.equal(await ballot(2,a,false,'invalid-share'),'aborted')
+      assert.equal(await ballot(3,b,false,'conflict'),'denied')
+      assert.deepEqual(trace.at(-1)[5],['ok','equivocation','equivocation'])
+      assert.equal(await ballot(4,a),'denied') // highest report is the faulty B
+      await link(0,'cut')
+      assert.equal(await ballot(5,b),'held')
+      await link(3,'heal')
+      assert.equal(await ballot(6,b),'A')
+    }else{
+      await link(2,'cut')
+      assert.equal(await ballot(2,a,true),'interrupted')
+      await link(0,'cut')
+      assert.equal(await ballot(3,b),'held')
+      await link(1,'cut')
+      assert.equal(await ballot(4,b),'held')
+      await link(1,'heal')
+      await link(2,'heal')
+      assert.equal(await ballot(5,b),'A') // intersection carries A despite B proposal
+    }
     const {message,signature}=plans[0]
     await link(0,'heal')
     assert.equal((await rpc(0,{op:'status'})).phase,'open')
@@ -189,7 +228,7 @@ async function main(path:string,contract:string){
     assert.equal(await ballot(1,{...b,parent:root('AR')}),'denied')
     const final=await fan(cohort,{op:'status'})
     assert(final.every(s=>s.phase==='AR'&&s.slot===3))
-    console.log(JSON.stringify({version:process.version,publicKey:asHex(pub.commitments[0]),trace,plans,final}))
+    console.log(JSON.stringify({version:process.version,...(setup?{dkg:{size,threshold,transcript:setup.transcript}}:{}),publicKey:asHex(pub.commitments[0]),trace,plans,final}))
   }finally{for(const p of peers)p.kill()}
 }
 if(process.argv[2]==='node')await replica(Number(process.argv[3]),process.argv[4])

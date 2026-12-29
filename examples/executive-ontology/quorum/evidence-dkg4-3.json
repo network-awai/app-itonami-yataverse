@@ -1,0 +1,492 @@
+{
+  "at": "2026-12-29T09:24:27.692Z",
+  "chain": 31337,
+  "contract": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+  "policy": "0x6550b0cf652f208b96ea0e67edc23163056fcf1496c83a8abf4c2bce82161708",
+  "schema": "0x02aa5d92dcf3576d6c05445f885dbc94bf6721646bbd7be34fcfe881f865a4f8",
+  "cluster": {
+    "version": "v24.24.0",
+    "dkg": {
+      "size": 4,
+      "threshold": 3,
+      "transcript": "0x1ba2fb60478bda72a1be2fad1dedb4d6bb1264c50044f1cd3b9e8b74b3ab2d85"
+    },
+    "publicKey": "1d78aaf74a4dd85aa0c6292c33c1343bb53e0ab606934b4f172a5a32c584ea2f",
+    "trace": [
+      [
+        "prepare",
+        1,
+        1,
+        [
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ]
+      ],
+      [
+        "accept",
+        1,
+        1,
+        [
+          0,
+          1,
+          2
+        ],
+        "A",
+        [
+          "policy",
+          "policy",
+          "policy"
+        ]
+      ],
+      [
+        "cut",
+        3
+      ],
+      [
+        "prepare",
+        1,
+        2,
+        [
+          "ok",
+          "ok",
+          "ok",
+          "offline"
+        ]
+      ],
+      [
+        "accept",
+        1,
+        2,
+        [
+          0,
+          1,
+          2
+        ],
+        "A",
+        [
+          "ok",
+          "ok",
+          "ok"
+        ]
+      ],
+      [
+        "bad-share-rejected",
+        1,
+        2,
+        0
+      ],
+      [
+        "prepare",
+        1,
+        3,
+        [
+          "ok",
+          "ok",
+          "ok",
+          "offline"
+        ]
+      ],
+      [
+        "accept",
+        1,
+        3,
+        [
+          0,
+          1,
+          2
+        ],
+        "B",
+        [
+          "ok",
+          "equivocation",
+          "equivocation"
+        ]
+      ],
+      [
+        "prepare",
+        1,
+        4,
+        [
+          "ok",
+          "ok",
+          "ok",
+          "offline"
+        ]
+      ],
+      [
+        "accept",
+        1,
+        4,
+        [
+          0,
+          1,
+          2
+        ],
+        "B",
+        [
+          "ok",
+          "equivocation",
+          "equivocation"
+        ]
+      ],
+      [
+        "cut",
+        0
+      ],
+      [
+        "prepare",
+        1,
+        5,
+        [
+          "offline",
+          "ok",
+          "ok",
+          "offline"
+        ]
+      ],
+      [
+        "heal",
+        3
+      ],
+      [
+        "prepare",
+        1,
+        6,
+        [
+          "offline",
+          "ok",
+          "ok",
+          "ok"
+        ]
+      ],
+      [
+        "accept",
+        1,
+        6,
+        [
+          1,
+          2,
+          3
+        ],
+        "A",
+        [
+          "ok",
+          "ok",
+          "ok"
+        ]
+      ],
+      [
+        "learn",
+        1,
+        [
+          1,
+          2,
+          3
+        ],
+        "A"
+      ],
+      [
+        "heal",
+        0
+      ],
+      [
+        "catch-up",
+        0,
+        "A"
+      ],
+      [
+        "prepare",
+        2,
+        1,
+        [
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ]
+      ],
+      [
+        "accept",
+        2,
+        1,
+        [
+          0,
+          1,
+          2
+        ],
+        "B",
+        [
+          "policy",
+          "policy",
+          "policy"
+        ]
+      ],
+      [
+        "prepare",
+        2,
+        2,
+        [
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ]
+      ],
+      [
+        "accept",
+        2,
+        2,
+        [
+          0,
+          1,
+          2
+        ],
+        "R",
+        [
+          "ok",
+          "ok",
+          "ok"
+        ]
+      ],
+      [
+        "learn",
+        2,
+        [
+          0,
+          1,
+          2,
+          3
+        ],
+        "R"
+      ],
+      [
+        "prepare",
+        3,
+        1,
+        [
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ]
+      ],
+      [
+        "accept",
+        3,
+        1,
+        [
+          0,
+          1,
+          2
+        ],
+        "B",
+        [
+          "policy",
+          "policy",
+          "policy"
+        ]
+      ]
+    ],
+    "plans": [
+      {
+        "message": {
+          "domain": "executive/v1",
+          "chain": 31337,
+          "contract": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+          "session": "6069548f-8c15-404f-a244-f6bb1f2ec022",
+          "policy": "0x6550b0cf652f208b96ea0e67edc23163056fcf1496c83a8abf4c2bce82161708",
+          "fixture": "b5bcd44b7a6733424339d0af611fce6198f7a041bb62e9693788b8257bae6508",
+          "committee": 4,
+          "threshold": 3,
+          "transcript": "0x1ba2fb60478bda72a1be2fad1dedb4d6bb1264c50044f1cd3b9e8b74b3ab2d85",
+          "slot": 1,
+          "action": "A",
+          "role": "editor",
+          "epoch": "1",
+          "parent": "bafyreihyi3ndxnp3c5ig5j643vsw252dhnpynqhril7m276wvcjgtx2acu",
+          "after": "bafyreicq5y5aqqfktj5wl72rd2rurodmq6orkgwmf33pk6p3yugzts53xu"
+        },
+        "signers": [
+          1,
+          2,
+          3
+        ],
+        "signature": "edf36a1da043a3c13c16e4800dd9e7a61845d3ac52b3553dc6004d7845c571440a93bfbbac343f5009b88d3cd9ceb1b92ccd40991cb0d200f2ac788dc615fb06"
+      },
+      {
+        "message": {
+          "domain": "executive/v1",
+          "chain": 31337,
+          "contract": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+          "session": "6069548f-8c15-404f-a244-f6bb1f2ec022",
+          "policy": "0x6550b0cf652f208b96ea0e67edc23163056fcf1496c83a8abf4c2bce82161708",
+          "fixture": "b5bcd44b7a6733424339d0af611fce6198f7a041bb62e9693788b8257bae6508",
+          "committee": 4,
+          "threshold": 3,
+          "transcript": "0x1ba2fb60478bda72a1be2fad1dedb4d6bb1264c50044f1cd3b9e8b74b3ab2d85",
+          "slot": 2,
+          "action": "R",
+          "role": "author",
+          "epoch": "1",
+          "parent": "bafyreicq5y5aqqfktj5wl72rd2rurodmq6orkgwmf33pk6p3yugzts53xu",
+          "after": "bafyreianpzdg7xv3mkdvux5kk5msp3clbafbecmj46whva3xs6hgr4hux4"
+        },
+        "signers": [
+          0,
+          1,
+          2
+        ],
+        "signature": "52dba02624f4fadb49a1747681d4c84ebb70496ebb10dfdb2c766db1b24aa7a9fa3727b099b844c9c190cb2a79bb40f18640000b3d977c7f7cb307dd07cc8c06"
+      }
+    ],
+    "final": [
+      {
+        "phase": "AR",
+        "slot": 3,
+        "promise": 1,
+        "accepted": null,
+        "calls": 10
+      },
+      {
+        "phase": "AR",
+        "slot": 3,
+        "promise": 1,
+        "accepted": null,
+        "calls": 11
+      },
+      {
+        "phase": "AR",
+        "slot": 3,
+        "promise": 1,
+        "accepted": null,
+        "calls": 10
+      },
+      {
+        "phase": "AR",
+        "slot": 3,
+        "promise": 1,
+        "accepted": null,
+        "calls": 3
+      }
+    ]
+  },
+  "records": [
+    {
+      "op": "0xe73aefcf1b843a4f67aa1d2f17cb4e592ebef45b49769aa69cdfb5dc87a94a9f",
+      "entry": "0x899b6032211ad6efe8d1ec56c1419dfbf71ebf8be223631836a70f9cbbe12dd7",
+      "state": "0x45ec90177d4a613a826059abb5dd3067db043f700dd95a7b4d351b6fe584e8bf"
+    },
+    {
+      "op": "0x5eaf754f9a29e83da0cc4438bb063677aabda8a95377d855140362d3a7813507",
+      "entry": "0x54a25987e911cadc57878565fe78e98efd50ed3f57d7c6e5854351db4dc3cb40",
+      "state": "0xbb4e8ce1b59d5799383ff9bd854d4835aa9066a65daf1fd77de77d2b098526b4"
+    }
+  ],
+  "txs": [
+    {
+      "tx": "0x15212155a3ee98e3fa92bd154a1221ea2234a5d6fd5d4f81237c90eafc12936a",
+      "block": "0x1",
+      "blockHash": "0x2bbb9b700d3dbd570f6ec06623be2cff769674e751247407e3d3dc265241fd70",
+      "logs": [
+        {
+          "address": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+          "topics": [
+            "0x8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e0",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ],
+          "data": "0x",
+          "blockHash": "0x2bbb9b700d3dbd570f6ec06623be2cff769674e751247407e3d3dc265241fd70",
+          "blockNumber": "0x1",
+          "blockTimestamp": "0x6b337c3d",
+          "transactionHash": "0x15212155a3ee98e3fa92bd154a1221ea2234a5d6fd5d4f81237c90eafc12936a",
+          "transactionIndex": "0x0",
+          "logIndex": "0x0",
+          "removed": false
+        }
+      ]
+    },
+    {
+      "tx": "0x79553007901a1399987043ac6b7a39b15f92f2bf60de46eb001b243f75a09b05",
+      "block": "0x2",
+      "blockHash": "0xa06104eaf78b5739d1906e0b90f53a602c71c0378dceb3c3e423c05469082ae2",
+      "logs": [
+        {
+          "address": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+          "topics": [
+            "0x1d99ba1ee7c0f3500500c61c508a7a844d185837c6ad69491c27af5916bbc6b6",
+            "0x6550b0cf652f208b96ea0e67edc23163056fcf1496c83a8abf4c2bce82161708",
+            "0x02aa5d92dcf3576d6c05445f885dbc94bf6721646bbd7be34fcfe881f865a4f8",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ],
+          "data": "0x000000000000000000000000000000000000000000000000000000006b337c4b",
+          "blockHash": "0xa06104eaf78b5739d1906e0b90f53a602c71c0378dceb3c3e423c05469082ae2",
+          "blockNumber": "0x2",
+          "blockTimestamp": "0x6b337c4b",
+          "transactionHash": "0x79553007901a1399987043ac6b7a39b15f92f2bf60de46eb001b243f75a09b05",
+          "transactionIndex": "0x0",
+          "logIndex": "0x0",
+          "removed": false
+        }
+      ]
+    },
+    {
+      "tx": "0x19304f990dc0832a6120bd65b55174af8ddb5fffadc01882b49b6194ddc4df57",
+      "block": "0x3",
+      "blockHash": "0x84042d25dd205196802538d7c4ff6cd93bfa10bad86f540438c164e981f4dfe5",
+      "logs": [
+        {
+          "address": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+          "topics": [
+            "0xb2c5237462f78712f4328a71079f205cbbd241e8ec78e0b265025e68fa683a20",
+            "0xe73aefcf1b843a4f67aa1d2f17cb4e592ebef45b49769aa69cdfb5dc87a94a9f",
+            "0x6550b0cf652f208b96ea0e67edc23163056fcf1496c83a8abf4c2bce82161708",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ],
+          "data": "0x899b6032211ad6efe8d1ec56c1419dfbf71ebf8be223631836a70f9cbbe12dd745ec90177d4a613a826059abb5dd3067db043f700dd95a7b4d351b6fe584e8bf0000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000006b337c4b",
+          "blockHash": "0x84042d25dd205196802538d7c4ff6cd93bfa10bad86f540438c164e981f4dfe5",
+          "blockNumber": "0x3",
+          "blockTimestamp": "0x6b337c4b",
+          "transactionHash": "0x19304f990dc0832a6120bd65b55174af8ddb5fffadc01882b49b6194ddc4df57",
+          "transactionIndex": "0x0",
+          "logIndex": "0x0",
+          "removed": false
+        }
+      ]
+    },
+    {
+      "tx": "0xa016c4e339d6331be53244aa5e308cadbd4bfe4e43855cc13204e7a71c2117d3",
+      "block": "0x4",
+      "blockHash": "0xc649b298c1f9a4c67bab7647cef4e17d239073efb1ceefc58bde2067f4c8c210",
+      "logs": [
+        {
+          "address": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+          "topics": [
+            "0xb2c5237462f78712f4328a71079f205cbbd241e8ec78e0b265025e68fa683a20",
+            "0x5eaf754f9a29e83da0cc4438bb063677aabda8a95377d855140362d3a7813507",
+            "0x6550b0cf652f208b96ea0e67edc23163056fcf1496c83a8abf4c2bce82161708",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ],
+          "data": "0x54a25987e911cadc57878565fe78e98efd50ed3f57d7c6e5854351db4dc3cb40bb4e8ce1b59d5799383ff9bd854d4835aa9066a65daf1fd77de77d2b098526b40000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000006b337c4b",
+          "blockHash": "0xc649b298c1f9a4c67bab7647cef4e17d239073efb1ceefc58bde2067f4c8c210",
+          "blockNumber": "0x4",
+          "blockTimestamp": "0x6b337c4b",
+          "transactionHash": "0xa016c4e339d6331be53244aa5e308cadbd4bfe4e43855cc13204e7a71c2117d3",
+          "transactionIndex": "0x0",
+          "logIndex": "0x0",
+          "removed": false
+        }
+      ]
+    }
+  ],
+  "readbacks": [
+    "6550b0cf652f208b96ea0e67edc23163056fcf1496c83a8abf4c2bce82161708000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266899b6032211ad6efe8d1ec56c1419dfbf71ebf8be223631836a70f9cbbe12dd745ec90177d4a613a826059abb5dd3067db043f700dd95a7b4d351b6fe584e8bf0000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000006b337c4b000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb922660000000000000000000000000000000000000000000000000000000000000001",
+    "6550b0cf652f208b96ea0e67edc23163056fcf1496c83a8abf4c2bce82161708000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb9226654a25987e911cadc57878565fe78e98efd50ed3f57d7c6e5854351db4dc3cb40bb4e8ce1b59d5799383ff9bd854d4835aa9066a65daf1fd77de77d2b098526b40000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000006b337c4b000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb922660000000000000000000000000000000000000000000000000000000000000001"
+  ],
+  "replayErrors": [
+    "0x8577d26ce73aefcf1b843a4f67aa1d2f17cb4e592ebef45b49769aa69cdfb5dc87a94a9f",
+    "0x8577d26c5eaf754f9a29e83da0cc4438bb063677aabda8a95377d855140362d3a7813507"
+  ]
+}

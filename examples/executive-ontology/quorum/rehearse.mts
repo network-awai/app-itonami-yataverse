@@ -77,7 +77,7 @@ try{
   assert.equal(await rpc('eth_getCode',[contract,'latest']),'0x'+evm.deployedBytecode.object)
   const file=resolve(work,'result.json')
   if(driver)execFileSync(process.execPath,[driver,contract,file],{stdio:'inherit',timeout:120000})
-  else writeFileSync(file,execFileSync(process.execPath,['cluster.mts',resolve(work,'db'),contract],{timeout:60000}))
+  else writeFileSync(file,execFileSync(process.execPath,['cluster.mts',resolve(work,'db'),contract,...(process.env.TRIAL_MODE?[process.env.TRIAL_MODE]:[])],{timeout:60000}))
   const cluster=JSON.parse(readFileSync(file,'utf8'))
   const records=validate(cluster,contract)
   const schema=hash(graph.get('open')!.schema)

@@ -16,6 +16,12 @@ export function validate(run:any, contract:string){
     assert.equal(m.chain,31337)
     assert.equal(m.domain,'executive/v1')
     assert.equal(m.session,session)
+    if(run.dkg || m.committee!==undefined){
+      assert([3,4].includes(m.committee))
+      assert.equal(m.threshold,m.committee-1)
+      assert.match(m.transcript,/^0x[0-9a-f]{64}$/)
+      assert.deepEqual(run.dkg,{size:m.committee,threshold:m.threshold,transcript:m.transcript})
+    }
     assert.equal(m.contract,contract)
     assert.equal(m.slot,i+1)
     assert.equal(m.policy,policy)
@@ -34,7 +40,7 @@ export function validate(run:any, contract:string){
       state:hash(m.after)
     }
   })
-  assert.deepEqual(run.final.map(x=>x.phase),['AR','AR','AR'])
+  assert.deepEqual(run.final.map(x=>x.phase),Array(run.dkg?.size===4?4:3).fill('AR'))
   return records
 }
 
