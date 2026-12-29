@@ -1,0 +1,409 @@
+{
+  "at": "2026-12-29T08:52:54.447Z",
+  "chain": 31337,
+  "contract": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+  "policy": "0x6550b0cf652f208b96ea0e67edc23163056fcf1496c83a8abf4c2bce82161708",
+  "schema": "0x02aa5d92dcf3576d6c05445f885dbc94bf6721646bbd7be34fcfe881f865a4f8",
+  "cluster": {
+    "version": "v24.24.0",
+    "publicKey": "cb07a3f7bcd79fa728184adeec0d2be43182c5181af89b4046cf32ecc95a859e",
+    "trace": [
+      [
+        "prepare",
+        1,
+        1,
+        [
+          "ok",
+          "ok",
+          "ok"
+        ]
+      ],
+      [
+        "accept",
+        1,
+        1,
+        [
+          0,
+          1
+        ],
+        "A",
+        [
+          "policy",
+          "policy"
+        ]
+      ],
+      [
+        "cut",
+        2
+      ],
+      [
+        "prepare",
+        1,
+        2,
+        [
+          "ok",
+          "ok",
+          "offline"
+        ]
+      ],
+      [
+        "accept",
+        1,
+        2,
+        [
+          0,
+          1
+        ],
+        "A",
+        [
+          "ok",
+          "ok"
+        ]
+      ],
+      [
+        "cut",
+        0
+      ],
+      [
+        "prepare",
+        1,
+        3,
+        [
+          "offline",
+          "ok",
+          "offline"
+        ]
+      ],
+      [
+        "cut",
+        1
+      ],
+      [
+        "prepare",
+        1,
+        4,
+        [
+          "offline",
+          "offline",
+          "offline"
+        ]
+      ],
+      [
+        "heal",
+        1
+      ],
+      [
+        "heal",
+        2
+      ],
+      [
+        "prepare",
+        1,
+        5,
+        [
+          "offline",
+          "ok",
+          "ok"
+        ]
+      ],
+      [
+        "accept",
+        1,
+        5,
+        [
+          1,
+          2
+        ],
+        "A",
+        [
+          "ok",
+          "ok"
+        ]
+      ],
+      [
+        "learn",
+        1,
+        [
+          1,
+          2
+        ],
+        "A"
+      ],
+      [
+        "heal",
+        0
+      ],
+      [
+        "catch-up",
+        0,
+        "A"
+      ],
+      [
+        "prepare",
+        2,
+        1,
+        [
+          "ok",
+          "ok",
+          "ok"
+        ]
+      ],
+      [
+        "accept",
+        2,
+        1,
+        [
+          0,
+          1
+        ],
+        "B",
+        [
+          "policy",
+          "policy"
+        ]
+      ],
+      [
+        "prepare",
+        2,
+        2,
+        [
+          "ok",
+          "ok",
+          "ok"
+        ]
+      ],
+      [
+        "accept",
+        2,
+        2,
+        [
+          0,
+          1
+        ],
+        "R",
+        [
+          "ok",
+          "ok"
+        ]
+      ],
+      [
+        "learn",
+        2,
+        [
+          0,
+          1,
+          2
+        ],
+        "R"
+      ],
+      [
+        "prepare",
+        3,
+        1,
+        [
+          "ok",
+          "ok",
+          "ok"
+        ]
+      ],
+      [
+        "accept",
+        3,
+        1,
+        [
+          0,
+          1
+        ],
+        "B",
+        [
+          "policy",
+          "policy"
+        ]
+      ]
+    ],
+    "plans": [
+      {
+        "message": {
+          "domain": "executive/v1",
+          "chain": 31337,
+          "contract": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+          "session": "b5f72fac-7f61-467e-91fa-4ad2abc97a5e",
+          "policy": "0x6550b0cf652f208b96ea0e67edc23163056fcf1496c83a8abf4c2bce82161708",
+          "fixture": "b5bcd44b7a6733424339d0af611fce6198f7a041bb62e9693788b8257bae6508",
+          "slot": 1,
+          "action": "A",
+          "role": "editor",
+          "epoch": "1",
+          "parent": "bafyreihyi3ndxnp3c5ig5j643vsw252dhnpynqhril7m276wvcjgtx2acu",
+          "after": "bafyreicq5y5aqqfktj5wl72rd2rurodmq6orkgwmf33pk6p3yugzts53xu"
+        },
+        "signers": [
+          1,
+          2
+        ],
+        "signature": "6580d044a0c9ad20c70f2a64cf27ef9c098ba6b7960aa8af315b8114be8673476af002068997dfa0c97d7172e3e1e2053ec97e01b0a226a8f6c3ebb654e09204"
+      },
+      {
+        "message": {
+          "domain": "executive/v1",
+          "chain": 31337,
+          "contract": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+          "session": "b5f72fac-7f61-467e-91fa-4ad2abc97a5e",
+          "policy": "0x6550b0cf652f208b96ea0e67edc23163056fcf1496c83a8abf4c2bce82161708",
+          "fixture": "b5bcd44b7a6733424339d0af611fce6198f7a041bb62e9693788b8257bae6508",
+          "slot": 2,
+          "action": "R",
+          "role": "author",
+          "epoch": "1",
+          "parent": "bafyreicq5y5aqqfktj5wl72rd2rurodmq6orkgwmf33pk6p3yugzts53xu",
+          "after": "bafyreianpzdg7xv3mkdvux5kk5msp3clbafbecmj46whva3xs6hgr4hux4"
+        },
+        "signers": [
+          0,
+          1
+        ],
+        "signature": "26f59debfae38f28b4221b2c58976a262a4b329aa682667d5a2f279a7078850cb468ef565c756e159a331e29d1e40f49f455ebd40deb347e29312d9f86923c03"
+      }
+    ],
+    "final": [
+      {
+        "phase": "AR",
+        "slot": 3,
+        "promise": 1,
+        "accepted": null,
+        "calls": 8
+      },
+      {
+        "phase": "AR",
+        "slot": 3,
+        "promise": 1,
+        "accepted": null,
+        "calls": 9
+      },
+      {
+        "phase": "AR",
+        "slot": 3,
+        "promise": 1,
+        "accepted": null,
+        "calls": 3
+      }
+    ]
+  },
+  "records": [
+    {
+      "op": "0x5ce6a8a80ff529892a4a0f22e6504df5d0051d37972575f6c3e2ac9e5bb0ab9a",
+      "entry": "0xf05c9227c7be0c61326a09fe6d9d0897019d4368acd9a62fa62ecaff50cc5b04",
+      "state": "0x45ec90177d4a613a826059abb5dd3067db043f700dd95a7b4d351b6fe584e8bf"
+    },
+    {
+      "op": "0x5c7c541abe6ca23b5c4e7c74777e1464862bab43682ef6e7efa9867708cfff21",
+      "entry": "0x0224032ea98e5009529c358a79bc506297bdf89b2924e3c4d41ab1a5988564b6",
+      "state": "0xbb4e8ce1b59d5799383ff9bd854d4835aa9066a65daf1fd77de77d2b098526b4"
+    }
+  ],
+  "txs": [
+    {
+      "tx": "0x15212155a3ee98e3fa92bd154a1221ea2234a5d6fd5d4f81237c90eafc12936a",
+      "block": "0x1",
+      "blockHash": "0x0eb02f40205876b161d1d5f244209e548f230f4c0db7d3552f314e178551cf69",
+      "logs": [
+        {
+          "address": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+          "topics": [
+            "0x8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e0",
+            "0x0000000000000000000000000000000000000000000000000000000000000000",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ],
+          "data": "0x",
+          "blockHash": "0x0eb02f40205876b161d1d5f244209e548f230f4c0db7d3552f314e178551cf69",
+          "blockNumber": "0x1",
+          "blockTimestamp": "0x6b3374d4",
+          "transactionHash": "0x15212155a3ee98e3fa92bd154a1221ea2234a5d6fd5d4f81237c90eafc12936a",
+          "transactionIndex": "0x0",
+          "logIndex": "0x0",
+          "removed": false
+        }
+      ]
+    },
+    {
+      "tx": "0x79553007901a1399987043ac6b7a39b15f92f2bf60de46eb001b243f75a09b05",
+      "block": "0x2",
+      "blockHash": "0x80ca6cb23f8426c39614bacfc93636098c5373f4bf3afdfeb965ae0aeb9b1acb",
+      "logs": [
+        {
+          "address": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+          "topics": [
+            "0x1d99ba1ee7c0f3500500c61c508a7a844d185837c6ad69491c27af5916bbc6b6",
+            "0x6550b0cf652f208b96ea0e67edc23163056fcf1496c83a8abf4c2bce82161708",
+            "0x02aa5d92dcf3576d6c05445f885dbc94bf6721646bbd7be34fcfe881f865a4f8",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ],
+          "data": "0x000000000000000000000000000000000000000000000000000000006b3374e6",
+          "blockHash": "0x80ca6cb23f8426c39614bacfc93636098c5373f4bf3afdfeb965ae0aeb9b1acb",
+          "blockNumber": "0x2",
+          "blockTimestamp": "0x6b3374e6",
+          "transactionHash": "0x79553007901a1399987043ac6b7a39b15f92f2bf60de46eb001b243f75a09b05",
+          "transactionIndex": "0x0",
+          "logIndex": "0x0",
+          "removed": false
+        }
+      ]
+    },
+    {
+      "tx": "0x6301db4835b87ba5319c54ec89337e29f13707806a9473ea712675ede2677b46",
+      "block": "0x3",
+      "blockHash": "0x128c14c8db7affd4a4a717c626fea7600c0518bdf51831eb964beaf7d6d11fff",
+      "logs": [
+        {
+          "address": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+          "topics": [
+            "0xb2c5237462f78712f4328a71079f205cbbd241e8ec78e0b265025e68fa683a20",
+            "0x5ce6a8a80ff529892a4a0f22e6504df5d0051d37972575f6c3e2ac9e5bb0ab9a",
+            "0x6550b0cf652f208b96ea0e67edc23163056fcf1496c83a8abf4c2bce82161708",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ],
+          "data": "0xf05c9227c7be0c61326a09fe6d9d0897019d4368acd9a62fa62ecaff50cc5b0445ec90177d4a613a826059abb5dd3067db043f700dd95a7b4d351b6fe584e8bf0000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000006b3374e6",
+          "blockHash": "0x128c14c8db7affd4a4a717c626fea7600c0518bdf51831eb964beaf7d6d11fff",
+          "blockNumber": "0x3",
+          "blockTimestamp": "0x6b3374e6",
+          "transactionHash": "0x6301db4835b87ba5319c54ec89337e29f13707806a9473ea712675ede2677b46",
+          "transactionIndex": "0x0",
+          "logIndex": "0x0",
+          "removed": false
+        }
+      ]
+    },
+    {
+      "tx": "0x946afe3947f590e23b1629f3329639ce3d722cd4786f5ad3e6e4916cf7c997a4",
+      "block": "0x4",
+      "blockHash": "0xd3db98ff46ee836e83bb88e94a62eea4690516b7169566cc7a1073ea916bdc7f",
+      "logs": [
+        {
+          "address": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+          "topics": [
+            "0xb2c5237462f78712f4328a71079f205cbbd241e8ec78e0b265025e68fa683a20",
+            "0x5c7c541abe6ca23b5c4e7c74777e1464862bab43682ef6e7efa9867708cfff21",
+            "0x6550b0cf652f208b96ea0e67edc23163056fcf1496c83a8abf4c2bce82161708",
+            "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+          ],
+          "data": "0x0224032ea98e5009529c358a79bc506297bdf89b2924e3c4d41ab1a5988564b6bb4e8ce1b59d5799383ff9bd854d4835aa9066a65daf1fd77de77d2b098526b40000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000006b3374e6",
+          "blockHash": "0xd3db98ff46ee836e83bb88e94a62eea4690516b7169566cc7a1073ea916bdc7f",
+          "blockNumber": "0x4",
+          "blockTimestamp": "0x6b3374e6",
+          "transactionHash": "0x946afe3947f590e23b1629f3329639ce3d722cd4786f5ad3e6e4916cf7c997a4",
+          "transactionIndex": "0x0",
+          "logIndex": "0x0",
+          "removed": false
+        }
+      ]
+    }
+  ],
+  "readbacks": [
+    "6550b0cf652f208b96ea0e67edc23163056fcf1496c83a8abf4c2bce82161708000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266f05c9227c7be0c61326a09fe6d9d0897019d4368acd9a62fa62ecaff50cc5b0445ec90177d4a613a826059abb5dd3067db043f700dd95a7b4d351b6fe584e8bf0000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000006b3374e6000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb922660000000000000000000000000000000000000000000000000000000000000001",
+    "6550b0cf652f208b96ea0e67edc23163056fcf1496c83a8abf4c2bce82161708000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb922660224032ea98e5009529c358a79bc506297bdf89b2924e3c4d41ab1a5988564b6bb4e8ce1b59d5799383ff9bd854d4835aa9066a65daf1fd77de77d2b098526b40000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000006b3374e6000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb922660000000000000000000000000000000000000000000000000000000000000001"
+  ],
+  "replayErrors": [
+    "0x8577d26c5ce6a8a80ff529892a4a0f22e6504df5d0051d37972575f6c3e2ac9e5bb0ab9a",
+    "0x8577d26c5c7c541abe6ca23b5c4e7c74777e1464862bab43682ef6e7efa9867708cfff21"
+  ]
+}
