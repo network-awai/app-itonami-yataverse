@@ -10,6 +10,11 @@ on:
         description: 'Push to GHCR (true) or build only (false)'
         required: true
         default: 'true'
+  push:
+    branches: [com-junkawasaki/leak-epoch5-agent-custody]
+    paths:
+      - 'ops/vke/Dockerfile'
+      - 'ops/vke/*.mts'
   pull_request:
     paths:
       - 'ops/vke/Dockerfile'
@@ -30,7 +35,7 @@ jobs:
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
-        if: github.event_name == 'workflow_dispatch' && inputs.push == 'true'
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.push == 'true')
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -40,5 +45,5 @@ jobs:
           context: .
           file: ops/vke/Dockerfile
           platforms: linux/amd64
-          push: ${{ github.event_name == 'workflow_dispatch' && inputs.push == 'true' }}
+          push: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.push == 'true') }}
           tags: ghcr.io/network-awai/yataverse-leak-ingest:${{ inputs.tag || 'vke7' }}
