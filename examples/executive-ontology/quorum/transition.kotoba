@@ -1,0 +1,16 @@
+(ns executive.publication (:export [main]))
+;; 0 means refusal. Positive codes identify the next CAR in graph.tsv.
+(defn- arg [i :string] :string
+  (typed-cap-call :cli/args :string :string i))
+(defn main [] :i64
+  (let [phase (arg "0") action (arg "1") role (arg "2") epoch (arg "3")
+        expected (arg "4") current (arg "5")]
+    (cond
+      (not (= epoch "1")) 0
+      (not (= expected current)) 0
+      (and (= role "editor") (= phase "open") (= action "A")) 1
+      (and (= role "editor") (= phase "open") (= action "B")) 2
+      (and (= role "author") (= action "R") (= phase "open")) 3
+      (and (= role "author") (= action "R") (= phase "A")) 4
+      (and (= role "author") (= action "R") (= phase "B")) 5
+      :else 0)))

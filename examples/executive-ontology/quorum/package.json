@@ -1,0 +1,6 @@
+{
+  "name":"executive-quorum-experiment",
+  "private":true,
+  "type":"module",
+  "dependencies":{"@noble/curves":"2.5.2","solc":"0.8.26"}
+}
