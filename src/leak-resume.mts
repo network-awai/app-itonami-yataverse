@@ -231,7 +231,10 @@ export async function streamTarGzMembers(
             break;
           }
           if (!parsed.isFile) {
-            // Non-file entry: consume its bytes to advance.
+            // Directory/special entry: zero-size ones consume nothing, so
+            // skip them outright (a size-0 `current` would stall take<=0
+            // forever). Non-empty ones are consumed via the skip path below.
+            if (parsed.size === 0) continue;
             current = { name: '', size: parsed.size, skip: 0, parts: [], kept: 0, keep: false, index: -1 };
             continue;
           }

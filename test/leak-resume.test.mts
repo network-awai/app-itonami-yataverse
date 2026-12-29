@@ -91,6 +91,44 @@ test('streamTarGzMembers caps per-member bytes and skips finished members', asyn
   }
 });
 
+test('directory entries do not stall the stream (Collection-1 shape)', async () => {
+  const header = (name: string, size: number, type: string): Buffer => {
+    const h = Buffer.alloc(512);
+    h.write(name, 0, 100, 'utf8');
+    h.write(size.toString(8).padStart(11, '0') + '\0', 124, 12, 'utf8');
+    h.write('ustar\0', 257, 6, 'utf8');
+    h[156] = type.charCodeAt(0);
+    for (let i = 148; i < 156; i++) h[i] = 32;
+    let sum = 0;
+    for (const b of h) sum += b;
+    h.write(sum.toString(8).padStart(6, '0') + '\0 ', 148, 8, 'utf8');
+    return h;
+  };
+  const data = Buffer.from('alice@example.com:x');
+  const tar = Buffer.concat([
+    header('./Collection  #1/dir/', 0, '5'),
+    header('./Collection  #1/dir/a.txt', data.length, '0'),
+    data,
+    Buffer.alloc((512 - (data.length % 512)) % 512),
+    Buffer.alloc(1024),
+  ]);
+  const { dir, file } = (() => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'leak-resume-dir-'));
+    const f = path.join(d, 'with-dir.tar.gz');
+    fs.writeFileSync(f, gzipSync(tar), { mode: 0o600 });
+    return { dir: d, file: f };
+  })();
+  try {
+    const kept: string[] = [];
+    const res = await streamTarGzMembers(file, { onMember: (m) => void kept.push(m.memberPath) });
+    assert.equal(res.membersSeen, 1);
+    assert.deepEqual(kept, ['./Collection  #1/dir/a.txt']);
+    assert.equal(res.truncated, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('unsafe tar paths do not break the stream', async () => {
   const { dir, file } = writeTempTarGz([
     { name: '../evil.txt', data: Buffer.from('x') },
