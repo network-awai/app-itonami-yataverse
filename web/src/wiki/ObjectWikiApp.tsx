@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { DOMAIN_CATALOG, CROSS_DOMAIN_BRIDGES } from '../../../ontology/catalog/domain-catalog.mts';
 import type { DomainCatalogEntry } from '../../../ontology/catalog/domain-catalog.mts';
 import { REALTIME_WIKI_FEATURED_ANCHORS } from '../../../ontology/realtime/realtime-telemetry-ontology.mts';
+import { TOKYO_STATION_WIKI_FEATURED_ANCHORS } from '../../../ontology/sub-earth/tokyo-station-ontology.mts';
 import type { WikiObjectCard, WikiLink, WikiSearchHit } from '../../../ontology/wiki/object-wiki.mts';
 import { jewelColorForSite, readStoredTheme, writeStoredTheme, type YataverseTheme } from '../atg/theme.mjs';
 
@@ -147,6 +148,25 @@ export function ObjectWikiApp() {
           } else {
             void loadCardFromPath('/objects/realtime-telemetry/OrbitalStation/iss-25544');
           }
+        } else if (initialDomain === 'tokyo-station-twin') {
+          const initialRid = params.get('rid')?.trim() ?? '';
+          const ridMatch = initialRid
+            ? TOKYO_STATION_WIKI_FEATURED_ANCHORS.find((a) => a.semanticRid === initialRid)
+            : undefined;
+          const normalizedType = initialTypeRaw.replace(/^:(?:geo|kensetsu|supply|unspsc|legal|gyosei)\//, '') || '';
+          if (ridMatch) {
+            const targetPath = '/objects/tokyo-station-twin/' + encodeURIComponent(ridMatch.objectType) + '/' + encodeURIComponent(ridMatch.primaryKey);
+            window.history.replaceState(null, '', targetPath);
+            void loadCardFromPath(targetPath);
+          } else if (normalizedType && initialId) {
+            const targetPath = '/objects/tokyo-station-twin/' + encodeURIComponent(normalizedType) + '/' + encodeURIComponent(initialId);
+            const fallbackPath = '/objects/tokyo-station-twin/ConstructionSite/yaesu-2-mid-redev';
+            void loadCardFromPath(targetPath, fallbackPath, initialId);
+          } else {
+            const defaultTokyoPath = '/objects/tokyo-station-twin/ConstructionSite/yaesu-2-mid-redev';
+            window.history.replaceState(null, '', defaultTokyoPath);
+            void loadCardFromPath(defaultTokyoPath);
+          }
         } else if (domainEntry) {
           const first = domainEntry.objectTypes[0]!;
           const targetPath = '/objects/' + encodeURIComponent(domainEntry.domainId) + '/' + encodeURIComponent(first.apiName) + '/' + encodeURIComponent(first.apiName.toLowerCase() + '-root');
@@ -197,6 +217,10 @@ export function ObjectWikiApp() {
   const filteredDomains = domainFilter ? domains.filter((d) => d.domainId === domainFilter) : domains;
 
   const openDomainRoot = (d: DomainCatalogEntry) => {
+    if (d.domainId === 'tokyo-station-twin') {
+      navigate('/objects/tokyo-station-twin/ConstructionSite/yaesu-2-mid-redev');
+      return;
+    }
     const first = d.objectTypes[0]!;
     navigate('/objects/' + encodeURIComponent(d.domainId) + '/' + encodeURIComponent(first.apiName) + '/' + encodeURIComponent(first.apiName.toLowerCase() + '-root'));
   };
@@ -390,12 +414,49 @@ export function ObjectWikiApp() {
                   })}
                 </div>
               ) : null}
+              {card.domainId === 'tokyo-station-twin' ? (
+                <div className="wiki-filter-row" data-testid="wiki-tokyo-station-anchors" style={{ margin: '0.5rem 0 0.8rem', flexWrap: 'wrap' }}>
+                  {TOKYO_STATION_WIKI_FEATURED_ANCHORS.map((anchor) => {
+                    const href = '/objects/tokyo-station-twin/' + encodeURIComponent(anchor.objectType) + '/' + encodeURIComponent(anchor.primaryKey);
+                    const active = card.objectType === anchor.objectType && card.primaryKey === anchor.primaryKey;
+                    const shortLabel = anchor.status === 'hypothesis'
+                      ? `${anchor.objectType}: ${anchor.primaryKey} [hyp]`
+                      : `${anchor.objectType}: ${anchor.primaryKey}`;
+                    return (
+                      <button
+                        key={anchor.objectType + ':' + anchor.primaryKey}
+                        type="button"
+                        className={active ? 'wiki-chip wiki-chip-active' : 'wiki-chip'}
+                        onClick={() => navigate(href)}
+                      >
+                        {shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
               <div className="wiki-article-grid">
                 <article>
                   <p className="wiki-lead">{card.summary}</p>
                   <p className="wiki-muted">{card.queryabilityReason}</p>
                   <div className="wiki-actions">
-                    <a className="wiki-btn-sumi" href={card.orbitHref}>Inspect in 3D Space →</a>
+                    <a
+                      className="wiki-btn-sumi"
+                      href={(() => {
+                        if (card.domainId === 'tokyo-station-twin') {
+                          const anchor = TOKYO_STATION_WIKI_FEATURED_ANCHORS.find(
+                            (a) => a.objectType === card.objectType && a.primaryKey === card.primaryKey,
+                          );
+                          if (anchor) {
+                            return '/ontology/map?scale=L-3&focus=' + encodeURIComponent(anchor.semanticRid);
+                          }
+                          return '/ontology/map?scale=L-2';
+                        }
+                        return card.orbitHref;
+                      })()}
+                    >
+                      Inspect in 3D Space →
+                    </a>
                     <a className="wiki-btn-hair" href="/ontology/workbench">Open in Workbench</a>
                     <a className="wiki-btn-hair" href="/ontology/viewer?preset=catalog-bridges">Run Client SQL ▷</a>
                   </div>

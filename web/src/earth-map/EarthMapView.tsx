@@ -10,10 +10,15 @@ import {
   COSMIC_REFERENCE_FRAMES,
   COSMIC_SCALES,
   evaluateCosmicScaleFrame,
-  parseCosmicScaleParam,
   parseCosmicTimeParam,
   type CosmicScaleId,
 } from '../../../ontology/cosmic-frame/cosmic-ephemeris.mts';
+import {
+  SUB_EARTH_GRAPH_DOMAINS,
+  traverseTokyoStationOntology,
+  type SubEarthGraphDomain,
+  type SubEarthSemanticGraphPayload,
+} from '../../../ontology/sub-earth/tokyo-station-ontology.mts';
 import { isWebGlAvailable } from '../atg/observatory.js';
 import { jewelColorForSite } from '../atg/theme.mjs';
 import { useSpaShell } from '../spa/shell-context.js';
@@ -72,13 +77,37 @@ import {
   type SeismicEventObject,
 } from '../../../ontology/realtime/realtime-telemetry-ontology.mts';
 import {
+  SUB_EARTH_SCALE_FRAMES,
+  UNIFIED_SCALES,
   computeEntryGlobeZoom,
   computeEntryOrbitZoomOffset,
+  computeEntrySubEarthZoom,
   estimateViewSpanKmFromGlobeZoom,
   estimateViewSpanKmFromOrbitZoom,
+  estimateViewSpanKmFromSubEarthZoom,
+  isSubEarthViewScale,
   parseAutoZoomParam,
+  parseSubEarthFocusParam,
+  parseUnifiedScaleParam,
   resolveContinuousZoomScale,
+  type SubEarthViewScaleId,
+  type UnifiedScaleId,
 } from './continuous-scale-zoom.mts';
+import {
+  loadSubEarthGeometryForScale,
+  loadTokyoSemanticGraphOnDemand,
+  type L2PlateauBuilding,
+  type L3StreetObject,
+  type LoadSubEarthGeometryResult,
+} from './sub-earth-loader.mts';
+import {
+  SubEarthTokyoScene,
+} from './SubEarthTokyoScene.js';
+import {
+  evaluateSubEarthVertexWhatIf,
+  parseSubEarthVertexParam,
+  type SubEarthVertexScenarioId,
+} from './sub-earth-vertex-whatif.mts';
 import {
   computeOrbitalGroundTrack,
   loadRealtimeTelemetryForScale,
@@ -201,6 +230,37 @@ const PRIORITY_HUB_IDENTS = new Set([
   'EGLL', 'EDDF', 'LFPG', 'LSGG', 'KJFK', 'KIAD', 'KSFO',
 ]);
 
+const TOKYO_QUICK_FOCUS_ITEMS = [
+  { value: 'ri.ontology.yataverse.sub-earth.bldg-tokyo-station-marunouchi', label: '東京駅丸の内駅舎 (Building)' },
+  { value: 'ri.ontology.yataverse.sub-earth.site-yaesu-2-mid', label: '八重洲二丁目中地区再開発工事帯 (Site)' },
+  { value: 'ri.ontology.yataverse.sub-earth.site-sotobori-paving', label: '外堀通り無電柱化・舗装補修工事帯 (Site)' },
+  { value: 'ri.ontology.yataverse.sub-earth.equip-yaesu-crane-01', label: 'タワークレーン #1 [hypothesis]' },
+  { value: 'ri.ontology.yataverse.sub-earth.sign-sotobori-lane-closure', label: '工事中車線減少標識 (Sign)' },
+  { value: 'ri.ontology.yataverse.sub-earth.statute-rta-art77', label: '道路交通法 第77条 (Statute)' },
+  { value: 'ri.ontology.yataverse.sub-earth.tender-sotobori-2026', label: '外堀通り無電柱化調達案件 (Tender)' },
+] as const;
+
+const SUB_EARTH_DOMAIN_LABELS: Readonly<Record<SubEarthGraphDomain, string>> = Object.freeze({
+  'space-3d': '① 空間 3D',
+  construction: '② 工事・許認可',
+  procurement: '③ 公共調達 Tender',
+  'commodity-unspsc': '④ UNSPSC v26 物品・重機',
+  corporate: '⑤ 製造業者・法人番号企業',
+  'legal-statute': '⑥ 道路交通法・建築基準法等',
+});
+
+const SUB_EARTH_DOMAIN_COLORS: Readonly<Record<SubEarthGraphDomain, string>> = Object.freeze({
+  'space-3d': '#334155',
+  construction: '#b93815',
+  procurement: '#1d4ed8',
+  'commodity-unspsc': '#b45309',
+  corporate: '#0f766e',
+  'legal-statute': '#6d28d9',
+});
+
+const EMPTY_SUB_EARTH_BUILDINGS: readonly L2PlateauBuilding[] = [];
+const EMPTY_SUB_EARTH_STREETS: readonly L3StreetObject[] = [];
+
 const QUICK_FOCUS_ITEMS = [
   { value: 'airport:RJTT', label: 'HND · Tokyo Haneda (RJTT)' },
   { value: 'airport:RJAA', label: 'NRT · Tokyo Narita (RJAA)' },
@@ -299,9 +359,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   const isNight = theme === 'night';
   const apiBaseUrl = props.adapter?.apiBaseUrl ?? '';
 
-  const [activeScale, setActiveScale] = useState<CosmicScaleId>(() =>
+  const [activeScale, setActiveScale] = useState<UnifiedScaleId>(() =>
     typeof window !== 'undefined'
-      ? parseCosmicScaleParam(window.location.search, window.location.hash)
+      ? parseUnifiedScaleParam(window.location.search, window.location.hash)
       : 'earth',
   );
   const [temporalLayer, setTemporalLayer] = useState<TemporalLayerId>(() =>
@@ -324,9 +384,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   const [playing, setPlaying] = useState(false);
   const [playbackRateSecPerSec, setPlaybackRateSecPerSec] = useState<number>(() => {
     const initScale = typeof window !== 'undefined'
-      ? parseCosmicScaleParam(window.location.search, window.location.hash)
+      ? parseUnifiedScaleParam(window.location.search, window.location.hash)
       : 'earth';
-    return COSMIC_REFERENCE_FRAMES[initScale].defaultPlaybackRateSecPerSec;
+    return isSubEarthViewScale(initScale)
+      ? COSMIC_REFERENCE_FRAMES.earth.defaultPlaybackRateSecPerSec
+      : COSMIC_REFERENCE_FRAMES[initScale].defaultPlaybackRateSecPerSec;
   });
   const [showDayNight, setShowDayNight] = useState(true);
   const [showCorridorPhase, setShowCorridorPhase] = useState(true);
@@ -371,7 +433,44 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   });
 
   const isEarthScale = activeScale === 'earth';
+  const isSubEarthScale = isSubEarthViewScale(activeScale);
+  const macroActiveScale: CosmicScaleId = isSubEarthScale ? 'earth' : activeScale;
   const ledgerObservedAt = useMemo(() => new Date(anchorEpochMs).toISOString(), [anchorEpochMs]);
+
+  // Sub-Earth Phase 4B strict lazy state (ZERO fetches on L0..L4; L-4 graph loaded strictly on demand).
+  const [subEarthEntryZoom, setSubEarthEntryZoom] = useState<number | null>(null);
+  const [subEarthGeoState, setSubEarthGeoState] = useState<{
+    status: 'idle' | 'loading' | 'ready' | 'error';
+    data: LoadSubEarthGeometryResult | null;
+    error: string | null;
+  }>({ status: 'idle', data: null, error: null });
+  const [subEarthGraphState, setSubEarthGraphState] = useState<{
+    status: 'idle' | 'loading' | 'ready' | 'error';
+    graph: SubEarthSemanticGraphPayload | null;
+    tileCid: string | null;
+    tileUrl: string | null;
+    error: string | null;
+  }>({ status: 'idle', graph: null, tileCid: null, tileUrl: null, error: null });
+  const [focusedSubEarthRid, setFocusedSubEarthRid] = useState<string | null>(() =>
+    typeof window !== 'undefined'
+      ? parseSubEarthFocusParam(window.location.search, window.location.hash)
+      : null,
+  );
+  const [subEarthSelectedMeta, setSubEarthSelectedMeta] = useState<{
+    label: string;
+    kind: string;
+    building?: L2PlateauBuilding;
+    streetObj?: L3StreetObject;
+  } | null>(null);
+  const [subEarthVertexScenario, setSubEarthVertexScenario] = useState<SubEarthVertexScenarioId | null>(() =>
+    typeof window !== 'undefined'
+      ? parseSubEarthVertexParam(window.location.search, window.location.hash)
+      : null,
+  );
+  const [subEarthSqlRowCount, setSubEarthSqlRowCount] = useState<number>(0);
+  const fetchedSubEarthTileUrlsRef = useRef<Set<string>>(new Set());
+  const semanticGraphFetchedRef = useRef<boolean>(false);
+  const subEarthGraphPromiseRef = useRef<Promise<SubEarthSemanticGraphPayload | null> | null>(null);
 
   // Strict scale-gated L0 data materialization: ZERO airport/route/temporal work when viewing L1–L4.
   const geoData = useMemo(() => (isEarthScale ? materializeGeoDatasets() : null), [isEarthScale]);
@@ -429,12 +528,12 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
 
   // Evaluate STRICTLY the single active cosmic scale (4 inactive scales skipped!).
   const cosmicFrame = useMemo(
-    () => evaluateCosmicScaleFrame(activeScale, evalEpochMs, { ledgerObservedAt }),
-    [activeScale, evalEpochMs, ledgerObservedAt],
+    () => evaluateCosmicScaleFrame(macroActiveScale, evalEpochMs, { ledgerObservedAt }),
+    [macroActiveScale, evalEpochMs, ledgerObservedAt],
   );
   const cosmicSelectables = useMemo(
-    () => (isEarthScale ? [] : listCosmicSelectableObjects(cosmicFrame)),
-    [isEarthScale, cosmicFrame],
+    () => (isEarthScale || isSubEarthScale ? [] : listCosmicSelectableObjects(cosmicFrame)),
+    [isEarthScale, isSubEarthScale, cosmicFrame],
   );
 
   const [preset, setPreset] = useState<MapPresetId>('global-aviation-anchors');
@@ -462,14 +561,15 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   const [vertexOpen, setVertexOpen] = useState<boolean>(() =>
     typeof window !== 'undefined'
       ? parseVertexScenarioParam(window.location.search, window.location.hash) !== null
+        || parseSubEarthVertexParam(window.location.search, window.location.hash) !== null
       : false,
   );
   const [vertexTab, setVertexTab] = useState<'aviation' | 'cosmic'>(() => {
     if (typeof window === 'undefined') return 'aviation';
     const v = parseVertexScenarioParam(window.location.search, window.location.hash);
     const l = parseTemporalLayerParam(window.location.search, window.location.hash);
-    const s = parseCosmicScaleParam(window.location.search, window.location.hash);
-    return v !== null || l === 'realtime' || l === 'domains' || s !== 'earth' ? 'cosmic' : 'aviation';
+    const s = parseUnifiedScaleParam(window.location.search, window.location.hash);
+    return v !== null || l === 'realtime' || l === 'domains' || (s !== 'earth' && !isSubEarthViewScale(s)) ? 'cosmic' : 'aviation';
   });
   const [vertexToggles, setVertexToggles] = useState<VertexToggleId[]>([]);
   const [sqlOpen, setSqlOpen] = useState(false);
@@ -483,7 +583,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   });
 
   const [countriesState, setCountriesState] = useState<BasemapLoadState>(() => ({
-    status: (typeof window !== 'undefined' ? parseCosmicScaleParam(window.location.search, window.location.hash) : 'earth') === 'earth'
+    status: (typeof window !== 'undefined' ? parseUnifiedScaleParam(window.location.search, window.location.hash) : 'earth') === 'earth'
       ? 'loading'
       : 'idle',
     layer: null,
@@ -527,13 +627,23 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     if (typeof window === 'undefined') return;
     const onNav = () => {
       setProjection(parseEarthMapProjection(window.location.search, window.location.hash));
-      const nextScale = parseCosmicScaleParam(window.location.search, window.location.hash);
+      const nextScale = parseUnifiedScaleParam(window.location.search, window.location.hash);
       setActiveScale(nextScale);
       const nextLayer = parseTemporalLayerParam(window.location.search, window.location.hash);
       setTemporalLayer(nextLayer);
-      setPlaybackRateSecPerSec(COSMIC_REFERENCE_FRAMES[nextScale].defaultPlaybackRateSecPerSec);
+      setPlaybackRateSecPerSec(
+        isSubEarthViewScale(nextScale)
+          ? COSMIC_REFERENCE_FRAMES.earth.defaultPlaybackRateSecPerSec
+          : COSMIC_REFERENCE_FRAMES[nextScale].defaultPlaybackRateSecPerSec,
+      );
       const nextTime = parseCosmicTimeParam(window.location.search, anchorEpochMs, window.location.hash);
       setEpochMs(nextTime);
+      setFocusedSubEarthRid(parseSubEarthFocusParam(window.location.search, window.location.hash));
+      const nextSubVtx = parseSubEarthVertexParam(window.location.search, window.location.hash);
+      if (nextSubVtx) {
+        setSubEarthVertexScenario(nextSubVtx);
+        setVertexOpen(true);
+      }
     };
     window.addEventListener('popstate', onNav);
     window.addEventListener('hashchange', onNav);
@@ -562,32 +672,49 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   }, [playing, playbackRateSecPerSec]);
 
   const switchScale = useCallback((
-    nextScale: CosmicScaleId,
+    nextScale: UnifiedScaleId,
     opts?: { viaZoom?: boolean; direction?: 'in' | 'out'; reason?: string },
   ) => {
     lastScaleSwitchAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const nextIsSubEarth = isSubEarthViewScale(nextScale);
     if (opts?.viaZoom && opts.direction) {
       if (nextScale === 'earth') {
         const entryZoom = computeEntryGlobeZoom(opts.direction);
         setGlobeViewState((s) => ({ ...s, zoom: entryZoom }));
         setCosmicEntryZoomOffset(0);
+        setSubEarthEntryZoom(null);
+      } else if (nextIsSubEarth) {
+        setSubEarthEntryZoom(computeEntrySubEarthZoom(nextScale, opts.direction));
+        setCosmicEntryZoomOffset(0);
       } else {
         setCosmicEntryZoomOffset(computeEntryOrbitZoomOffset(nextScale, opts.direction));
+        setSubEarthEntryZoom(null);
       }
-      const nextMeta = COSMIC_REFERENCE_FRAMES[nextScale];
-      setZoomTransitionLabel('Zoom → ' + nextMeta.label);
+      const label = nextIsSubEarth
+        ? SUB_EARTH_SCALE_FRAMES[nextScale].label
+        : COSMIC_REFERENCE_FRAMES[nextScale].label;
+      setZoomTransitionLabel('Zoom → ' + label);
       if (transitionTimerRef.current !== null) window.clearTimeout(transitionTimerRef.current);
       transitionTimerRef.current = window.setTimeout(() => setZoomTransitionLabel(null), 2400);
     } else {
       setCosmicEntryZoomOffset(0);
+      setSubEarthEntryZoom(null);
     }
     setActiveScale(nextScale);
-    setPlaybackRateSecPerSec(COSMIC_REFERENCE_FRAMES[nextScale].defaultPlaybackRateSecPerSec);
+    setPlaybackRateSecPerSec(
+      nextIsSubEarth
+        ? COSMIC_REFERENCE_FRAMES.earth.defaultPlaybackRateSecPerSec
+        : COSMIC_REFERENCE_FRAMES[nextScale].defaultPlaybackRateSecPerSec,
+    );
     setSelected(null);
     setSelectedCosmic(null);
+    if (!nextIsSubEarth) {
+      setFocusedSubEarthRid(null);
+      setSubEarthSelectedMeta(null);
+    }
     if (nextScale === 'milky-way' || nextScale === 'cosmos') {
       setVertexOpen(false);
-    } else if (nextScale !== 'earth') {
+    } else if (!nextIsSubEarth && nextScale !== 'earth') {
       setVertexTab('cosmic');
     }
     setLayersOpen(false);
@@ -595,6 +722,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       try {
         const url = new URL(window.location.href);
         if (nextScale === 'earth') url.searchParams.delete('scale');
+        else if (nextIsSubEarth) url.searchParams.set('scale', SUB_EARTH_SCALE_FRAMES[nextScale].token);
         else url.searchParams.set('scale', nextScale);
         window.history.replaceState(null, '', url.pathname + url.search + url.hash);
       } catch { /* ignore history errors */ }
@@ -845,6 +973,35 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     return () => { cancelled = true; };
   }, [activeScale, temporalLayer, domainFilter, apiBaseUrl]);
 
+  // STRICTLY lazy-load Sub-Earth Tokyo Station geometry tiles ONLY when on L-1/L-2/L-3.
+  // L0..L4 perform ZERO Sub-Earth fetches.
+  useEffect(() => {
+    if (!isSubEarthScale) return;
+    let cancelled = false;
+    setSubEarthGeoState((prev) => ({ status: 'loading', data: prev.data, error: null }));
+    void loadSubEarthGeometryForScale({
+      scale: activeScale,
+      baseUrl: apiBaseUrl,
+      includeL2MassingOnStreet: true,
+    })
+      .then((res) => {
+        for (const u of res.fetchedTileUrls) fetchedSubEarthTileUrlsRef.current.add(u);
+        if (!cancelled) {
+          setSubEarthGeoState({ status: 'ready', data: res, error: null });
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setSubEarthGeoState((prev) => ({
+            status: 'error',
+            data: prev.data,
+            error: err instanceof Error ? err.message : String(err),
+          }));
+        }
+      });
+    return () => { cancelled = true; };
+  }, [isSubEarthScale, activeScale, apiBaseUrl]);
+
   // Spawn self-hosted client SQL Web Worker with mount-geo (0 network calls, 0 server SQL).
   const ensureSqlWorker = useCallback((): Worker | null => {
     if (typeof Worker === 'undefined') return null;
@@ -892,9 +1049,10 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       realtimeSnapshot: realtimeState.data?.snapshot ?? null,
       domainEntities: domainShardsState.data?.entities ?? [],
       domainLinks: domainShardsState.data?.links ?? [],
+      semanticGraph: subEarthGraphState.graph ?? null,
     });
     return w;
-  }, [realtimeState.data?.snapshot, domainShardsState.data?.entities, domainShardsState.data?.links]);
+  }, [realtimeState.data?.snapshot, domainShardsState.data?.entities, domainShardsState.data?.links, subEarthGraphState.graph]);
 
   useEffect(() => {
     if (!workerRef.current) return;
@@ -905,6 +1063,14 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       domainLinks: domainShardsState.data?.links ?? [],
     });
   }, [realtimeState.data?.snapshot, domainShardsState.data?.entities, domainShardsState.data?.links]);
+
+  useEffect(() => {
+    if (!workerRef.current || !subEarthGraphState.graph) return;
+    workerRef.current.postMessage({
+      type: 'update-sub-earth-datasets',
+      semanticGraph: subEarthGraphState.graph,
+    });
+  }, [subEarthGraphState.graph]);
 
   const runClientSqlAsync = useCallback((sql: string): Promise<Record<string, unknown>> => {
     const w = ensureSqlWorker();
@@ -923,6 +1089,73 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   const runClientSql = useCallback((sql: string) => {
     void runClientSqlAsync(sql);
   }, [runClientSqlAsync]);
+
+  // Stage 2 on-demand L-4 semantic graph loader (ONLY called on click, ?focus=<rid>, or Sub-Earth Vertex open).
+  const ensureTokyoSemanticGraph = useCallback(async (): Promise<SubEarthSemanticGraphPayload | null> => {
+    if (subEarthGraphState.graph) return subEarthGraphState.graph;
+    if (subEarthGraphPromiseRef.current) return subEarthGraphPromiseRef.current;
+    setSubEarthGraphState((prev) => ({ ...prev, status: 'loading', error: null }));
+    const p = loadTokyoSemanticGraphOnDemand({ baseUrl: apiBaseUrl })
+      .then((res) => {
+        semanticGraphFetchedRef.current = true;
+        setSubEarthGraphState({
+          status: 'ready',
+          graph: res.graph,
+          tileCid: res.tile.cid,
+          tileUrl: res.tileUrl,
+          error: null,
+        });
+        const w = ensureSqlWorker();
+        if (w) {
+          w.postMessage({ type: 'update-sub-earth-datasets', semanticGraph: res.graph });
+        }
+        return res.graph;
+      })
+      .catch((err) => {
+        subEarthGraphPromiseRef.current = null;
+        setSubEarthGraphState((prev) => ({
+          ...prev,
+          status: 'error',
+          error: err instanceof Error ? err.message : String(err),
+        }));
+        return null;
+      });
+    subEarthGraphPromiseRef.current = p;
+    return p;
+  }, [apiBaseUrl, subEarthGraphState.graph, ensureSqlWorker]);
+
+  // Run Client SQL neighborhood query whenever L-4 graph is ready and a Sub-Earth object is focused.
+  useEffect(() => {
+    if (!isSubEarthScale) return;
+    if (!focusedSubEarthRid && !(vertexOpen && subEarthVertexScenario)) return;
+    let cancelled = false;
+    void ensureTokyoSemanticGraph().then((graph) => {
+      if (cancelled || !graph) return;
+      const w = ensureSqlWorker();
+      if (!w) return;
+      w.postMessage({ type: 'update-sub-earth-datasets', semanticGraph: graph });
+      const sql = focusedSubEarthRid
+        ? `SELECT rid, domain, kotoba_type, label_ja, epistemic_status FROM sub_earth_objects ORDER BY domain ASC LIMIT 100`
+        : `SELECT rid, domain, label_ja, law_id, article_ref FROM sub_earth_objects WHERE domain = 'legal-statute' ORDER BY rid ASC LIMIT 20`;
+      void runClientSqlAsync(sql).then((msg) => {
+        if (!cancelled && typeof msg.rowCount === 'number') {
+          setSubEarthSqlRowCount(msg.rowCount);
+        }
+      });
+    });
+    return () => { cancelled = true; };
+  }, [isSubEarthScale, focusedSubEarthRid, vertexOpen, subEarthVertexScenario, ensureTokyoSemanticGraph, ensureSqlWorker, runClientSqlAsync]);
+
+  const handleSelectSubEarthObject = useCallback((
+    rid: string,
+    meta?: { label: string; kind: string; building?: L2PlateauBuilding; streetObj?: L3StreetObject },
+  ) => {
+    setSelected(null);
+    setSelectedCosmic(null);
+    setFocusedSubEarthRid(rid);
+    setSubEarthSelectedMeta(meta ?? null);
+    void ensureTokyoSemanticGraph();
+  }, [ensureTokyoSemanticGraph]);
 
   useEffect(() => {
     if (sqlOpen && sqlState.rows.length === 0 && !sqlState.busy && !sqlState.error) {
@@ -1102,6 +1335,41 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     return 'SWPC ' + kpTxt + ' (' + sw.gScale + ') · ' + windTxt + ' · ' + xrayTxt + stnTxt;
   }, [activeScale, activeRealtimeData, realtimeState.status]);
 
+  const subEarthActiveBuildings = isSubEarthScale ? (subEarthGeoState.data?.l2?.payload.buildings ?? EMPTY_SUB_EARTH_BUILDINGS) : EMPTY_SUB_EARTH_BUILDINGS;
+  const subEarthActiveStreetObjects = isSubEarthScale ? (subEarthGeoState.data?.l3?.payload.objects ?? EMPTY_SUB_EARTH_STREETS) : EMPTY_SUB_EARTH_STREETS;
+
+  const subEarthVertexResult = useMemo(() => {
+    if (!isSubEarthScale || !vertexOpen) return null;
+    return evaluateSubEarthVertexWhatIf({
+      scenarioId: subEarthVertexScenario ?? 'roadwork-art77',
+      graph: subEarthGraphState.graph,
+      buildings: subEarthActiveBuildings,
+      streetObjects: subEarthActiveStreetObjects,
+    });
+  }, [isSubEarthScale, vertexOpen, subEarthVertexScenario, subEarthGraphState.graph, subEarthActiveBuildings, subEarthActiveStreetObjects]);
+
+  const subEarthTraversal = useMemo(() => {
+    if (!isSubEarthScale || !focusedSubEarthRid || !subEarthGraphState.graph) return null;
+    const direct = traverseTokyoStationOntology(subEarthGraphState.graph, focusedSubEarthRid, 7);
+    if (direct) return direct;
+    // Fallback to matching semanticNodeRid / building / road anchor if an L-3 item wasn't directly listed as an L-4 node.
+    const streetMatch = subEarthActiveStreetObjects.find((o) => o.rid === focusedSubEarthRid);
+    if (streetMatch?.semanticNodeRid) {
+      return traverseTokyoStationOntology(subEarthGraphState.graph, streetMatch.semanticNodeRid, 7);
+    }
+    if (streetMatch?.siteRid) {
+      return traverseTokyoStationOntology(subEarthGraphState.graph, streetMatch.siteRid, 7);
+    }
+    if (streetMatch?.roadRid) {
+      return traverseTokyoStationOntology(subEarthGraphState.graph, streetMatch.roadRid, 7);
+    }
+    const bldgMatch = subEarthActiveBuildings.find((b) => b.rid === focusedSubEarthRid);
+    if (bldgMatch?.streetFrontageRoadRid) {
+      return traverseTokyoStationOntology(subEarthGraphState.graph, bldgMatch.streetFrontageRoadRid, 7);
+    }
+    return null;
+  }, [isSubEarthScale, focusedSubEarthRid, subEarthGraphState.graph, subEarthActiveStreetObjects, subEarthActiveBuildings]);
+
   const activeCosmicScenarioId: CosmicVertexScenarioId = cosmicVertexScenario
     ?? (temporalLayer === 'domains'
       ? 'corridor-reroute'
@@ -1110,7 +1378,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         : 'seismic-hub-stress');
 
   const cosmicVertexResult = useMemo(() => {
-    if (activeScale === 'milky-way' || activeScale === 'cosmos') return null;
+    if (isSubEarthScale || activeScale === 'milky-way' || activeScale === 'cosmos') return null;
     return evaluateCosmicVertexWhatIf({
       scenarioId: activeCosmicScenarioId,
       seismicEvents: activeRealtimeData?.seismicEvents ?? [],
@@ -1122,6 +1390,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       selectedEntityId: selected?.kind === 'domain-entity' ? selected.id : null,
     });
   }, [
+    isSubEarthScale,
     activeScale,
     activeCosmicScenarioId,
     activeRealtimeData,
@@ -1211,9 +1480,30 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       domainShardsSha256Verified: activeDomainShardsData?.allTwoPinVerified ?? false,
       domainEntityCount: activeDomainShardsData?.entityCount ?? 0,
       domainLinkCount: activeDomainShardsData?.linkCount ?? 0,
+      subEarthTilesFetched: fetchedSubEarthTileUrlsRef.current.size,
+      subEarthTileUrls: [...fetchedSubEarthTileUrlsRef.current],
+      verifiedSubEarthTileIds: isSubEarthScale ? (subEarthGeoState.data?.verifiedTileIds ?? []) : [],
+      subEarthSha256Verified: isSubEarthScale && subEarthGeoState.status === 'ready' && Boolean(subEarthGeoState.data?.allTwoPinVerified),
+      subEarthStatus: isSubEarthScale ? subEarthGeoState.status : 'idle',
+      semanticGraphFetched: semanticGraphFetchedRef.current,
+      semanticGraphStatus: subEarthGraphState.status,
+      semanticGraphSha256Verified: subEarthGraphState.status === 'ready',
+      semanticGraphCid: subEarthGraphState.tileCid,
+      activeSubEarthFeatureCount: isSubEarthScale ? (subEarthGeoState.data?.activeFeatureCount ?? 0) : 0,
+      piiGateBadgeStatus: isSubEarthScale ? (subEarthGeoState.data?.piiGateBadgeStatus ?? null) : null,
+      subEarthSqlRowCount,
+      focusedSubEarthRid,
+      subEarthTraversalDomains: subEarthTraversal?.domainsReached ?? [],
+      subEarthVertexScenarioId: isSubEarthScale && vertexOpen ? (subEarthVertexScenario ?? 'roadwork-art77') : null,
       vertexOpen,
-      vertexScenarioId: vertexOpen && vertexTab === 'cosmic' ? activeCosmicScenarioId : null,
-      vertexProposalOnly: cosmicVertexResult?.proposalOnly ?? true,
+      vertexScenarioId: isSubEarthScale && vertexOpen
+        ? (subEarthVertexScenario ?? 'roadwork-art77')
+        : vertexOpen && vertexTab === 'cosmic'
+          ? activeCosmicScenarioId
+          : null,
+      vertexProposalOnly: isSubEarthScale
+        ? (subEarthVertexResult?.proposalOnly ?? true)
+        : (cosmicVertexResult?.proposalOnly ?? true),
       serverSqlCalls: 0,
       externalHosts: [],
       activeTemporalCount,
@@ -1236,9 +1526,15 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         return res;
       },
       setAutoZoom: (enabled: boolean) => setAutoZoom(Boolean(enabled)),
-      setScale: (s: CosmicScaleId) => switchScale(s),
+      setScale: (s: UnifiedScaleId) => switchScale(s),
       setTemporalLayer: (l: TemporalLayerId) => switchTemporalLayer(l),
       setDomainFilter: (f: L0DomainFilterId) => setDomainFilter(f),
+      focusSubEarthRid: (rid: string) => handleSelectSubEarthObject(rid),
+      openSubEarthVertex: (scn: SubEarthVertexScenarioId) => {
+        setSubEarthVertexScenario(scn);
+        setVertexOpen(true);
+        void ensureTokyoSemanticGraph();
+      },
       openVertexScenario: (scn: CosmicVertexScenarioId) => {
         setCosmicVertexScenario(scn);
         setVertexTab('cosmic');
@@ -1253,12 +1549,20 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     autoZoom,
     zoomTransitionLabel,
     isEarthScale,
+    isSubEarthScale,
     countriesState.status,
     cosmicCatalogState,
     realtimeState.status,
     domainShardsState.status,
     activeRealtimeData,
     activeDomainShardsData,
+    subEarthGeoState,
+    subEarthGraphState,
+    subEarthSqlRowCount,
+    focusedSubEarthRid,
+    subEarthTraversal,
+    subEarthVertexScenario,
+    subEarthVertexResult,
     lineageState,
     forecastState,
     geotimeTracks,
@@ -1272,6 +1576,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     cosmicVertexResult,
     switchScale,
     switchTemporalLayer,
+    handleSelectSubEarthObject,
+    ensureTokyoSemanticGraph,
     runClientSqlAsync,
   ]);
 
@@ -2607,7 +2913,28 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     return undefined;
   }, [coreModule, projection]);
 
-  const headerControls = isEarthScale ? (
+  const headerControls = isSubEarthScale ? (
+    <>
+      <select
+        aria-label="Focus Tokyo Station object"
+        data-testid="sub-earth-focus-select"
+        defaultValue=""
+        onChange={(e) => {
+          if (e.target.value) handleSelectSubEarthObject(e.target.value);
+          e.target.value = '';
+        }}
+      >
+        <option value="">Inspect Tokyo Station object…</option>
+        {TOKYO_QUICK_FOCUS_ITEMS.map((item) => (
+          <option key={item.value} value={item.value}>{item.label}</option>
+        ))}
+      </select>
+      <span className="atg-plane-status" data-testid="execution-plane-badge">
+        <i className="atg-plane-dot" aria-hidden="true" />
+        CLIENT SQL · 0 server calls
+      </span>
+    </>
+  ) : isEarthScale ? (
     <>
       <select
         aria-label="Earth Map preset"
@@ -2731,7 +3058,162 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     return { outbound: localAirports, inbound: localDomains };
   }, [isEarthScale, selected, routesByAirport, airportsList, domainAnchorsList, activeRealtimeData, activeDomainShardsData]);
 
-  const objectView = selectedCosmic ? (
+  const subEarthObjectView = isSubEarthScale && focusedSubEarthRid ? (
+    <aside className="yv-earth-object-drawer yv-sub-earth-drawer" data-testid="earth-object-view" aria-label="Sub-Earth 7-Hop Object View">
+      <div className="yv-earth-drawer-head">
+        <span className="yv-earth-type-badge">
+          {subEarthTraversal?.root.kotobaType ?? subEarthSelectedMeta?.kind ?? 'SubEarthObject'}
+        </span>
+        <button
+          type="button"
+          className="atg-icon-close"
+          aria-label="Close Object View"
+          onClick={() => {
+            setFocusedSubEarthRid(null);
+            setSubEarthSelectedMeta(null);
+          }}
+        >
+          ×
+        </button>
+      </div>
+      <h2>
+        {subEarthTraversal?.root.labelJa
+          ?? subEarthSelectedMeta?.building?.nameJa
+          ?? subEarthSelectedMeta?.streetObj?.labelJa
+          ?? subEarthSelectedMeta?.label
+          ?? focusedSubEarthRid.split('.').pop()}
+      </h2>
+      <p className="yv-earth-rid">{focusedSubEarthRid}</p>
+      <div className="yv-sub-earth-badges" style={{ marginBottom: '0.42rem' }}>
+        <span
+          className={
+            (subEarthTraversal?.root.epistemicStatus ?? subEarthSelectedMeta?.streetObj?.epistemicStatus) === 'hypothesis'
+              ? 'yv-epistemic-badge yv-epistemic-hypothesis'
+              : 'yv-epistemic-badge yv-epistemic-observed'
+          }
+          data-testid="sub-earth-epistemic-badge"
+        >
+          {(subEarthTraversal?.root.epistemicStatus ?? subEarthSelectedMeta?.streetObj?.epistemicStatus) === 'hypothesis'
+            ? 'hypothesis · observedPromotionForbidden'
+            : 'observed'}
+        </span>
+        <span className="yv-sub-earth-ok">
+          {subEarthGraphState.status === 'ready' ? '2-pin SHA-256 ✓' : subEarthGraphState.status === 'error' ? 'L-4 ERR' : 'L-4 loading…'}
+        </span>
+        <span className="yv-epistemic-badge">
+          {subEarthGeoState.data?.piiGateBadgeStatus ?? 'redacted-verified'}
+        </span>
+      </div>
+
+      {subEarthTraversal?.root.epistemicStatus === 'hypothesis' && subEarthTraversal.root.falsifiers ? (
+        <ul className="yv-falsifier-list">
+          {subEarthTraversal.root.falsifiers.map((f) => (
+            <li key={f}>{'Falsifier: ' + f}</li>
+          ))}
+        </ul>
+      ) : null}
+
+      <table className="yv-earth-infobox">
+        <tbody>
+          {subEarthTraversal?.root.labelEn ? (
+            <tr><th>English</th><td>{subEarthTraversal.root.labelEn}</td></tr>
+          ) : null}
+          {subEarthTraversal?.root.unspscCode ? (
+            <tr><th>UNSPSC v26</th><td>{subEarthTraversal.root.unspscCode}</td></tr>
+          ) : null}
+          {subEarthTraversal?.root.corporateNumber ? (
+            <tr><th>法人番号 (NTA)</th><td>{subEarthTraversal.root.corporateNumber}</td></tr>
+          ) : null}
+          {subEarthTraversal?.root.lawId ? (
+            <tr><th>e-Gov LawId</th><td>{`${subEarthTraversal.root.lawId} (${subEarthTraversal.root.articleRef ?? ''})`}</td></tr>
+          ) : null}
+          {subEarthSelectedMeta?.building ? (
+            <>
+              <tr><th>PLATEAU GML</th><td>{subEarthSelectedMeta.building.plateauGmlId}</td></tr>
+              <tr><th>Height / Floors</th><td>{`${subEarthSelectedMeta.building.heightMeters}m · ${subEarthSelectedMeta.building.floorsAboveGround}F (${subEarthSelectedMeta.building.zoningCode})`}</td></tr>
+            </>
+          ) : null}
+          <tr>
+            <th>Client SQL</th>
+            <td>{`${subEarthSqlRowCount} rows · 0 server SQL calls`}</td>
+          </tr>
+          <tr>
+            <th>Summary</th>
+            <td>{subEarthTraversal?.root.summary ?? 'On-demand L-4 semantic graph loading…'}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      {subEarthTraversal ? (
+        <div data-testid="sub-earth-6domain-hops">
+          <p className="yv-earth-sec-title">
+            {`6-Domain Cross-Domain Hop Tree (${subEarthTraversal.visitedNodes.length} nodes · ${subEarthTraversal.domainsReached.length}/6 domains)`}
+          </p>
+          {SUB_EARTH_GRAPH_DOMAINS.map((domainKey) => {
+            const items = subEarthTraversal.visitedNodes.filter((v) => v.node.domain === domainKey);
+            if (items.length === 0) return null;
+            return (
+              <div key={domainKey} className="yv-hop-domain-group" data-testid={'hop-domain-' + domainKey}>
+                <div className="yv-hop-domain-title">
+                  <span style={{ color: SUB_EARTH_DOMAIN_COLORS[domainKey] }}>
+                    {SUB_EARTH_DOMAIN_LABELS[domainKey]}
+                  </span>
+                  <span className="yv-sub-earth-mono">{items.length}</span>
+                </div>
+                <div className="yv-earth-link-chips">
+                  {items.slice(0, 6).map(({ hop, node }) => (
+                    <button
+                      key={node.rid}
+                      type="button"
+                      className="yv-earth-link-chip"
+                      title={`${node.summary} (${node.kotobaType})`}
+                      onClick={() => handleSelectSubEarthObject(node.rid, { label: node.labelJa, kind: node.kotobaType })}
+                    >
+                      <span className={node.epistemicStatus === 'hypothesis' ? 'yv-hop-badge yv-hop-badge-hyp' : 'yv-hop-badge'}>
+                        {'H' + hop}
+                      </span>
+                      {node.labelJa.length > 22 ? node.labelJa.slice(0, 21) + '…' : node.labelJa}
+                      {node.corporateNumber ? ' [' + node.corporateNumber.slice(0, 4) + '…]' : ''}
+                      {node.unspscCode && !node.labelJa.includes(node.unspscCode) ? ' [' + node.unspscCode + ']' : ''}
+                      {node.lawId && node.articleRef ? ' (' + node.articleRef + ')' : ''}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : subEarthGraphState.status === 'error' ? (
+        <p className="yv-earth-pop-note" style={{ color: '#b93815' }}>{subEarthGraphState.error}</p>
+      ) : null}
+
+      <div className="yv-earth-action-grid">
+        <button
+          type="button"
+          className="yv-earth-action-btn yv-earth-action-primary"
+          data-testid="object-open-vertex"
+          onClick={() => {
+            setSubEarthVertexScenario('roadwork-art77');
+            setVertexOpen(true);
+            void ensureTokyoSemanticGraph();
+          }}
+        >
+          道路交通法 77条 What-if
+        </button>
+        <a
+          className="yv-earth-action-btn"
+          data-testid="object-open-wiki"
+          href={subEarthTraversal?.wikiUrl
+            ? subEarthTraversal.wikiUrl
+            : '/wiki?domain=tokyo-station-twin&rid=' + encodeURIComponent(focusedSubEarthRid)}
+        >
+          {'Open in Object Wiki →'}
+        </a>
+      </div>
+    </aside>
+  ) : null;
+
+  const objectView = isSubEarthScale ? subEarthObjectView : selectedCosmic ? (
     <aside className="yv-earth-object-drawer" data-testid="earth-object-view" aria-label="Object View">
       <div className="yv-earth-drawer-head">
         <span className="yv-earth-type-badge">{selectedCosmic.objectType}</span>
@@ -3050,7 +3532,101 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     </aside>
   ) : null;
 
-  const vertexPanel = vertexOpen && (activeScale === 'earth' || activeScale === 'earth-moon' || activeScale === 'solar-system') ? (
+  const subEarthVertexPanel = isSubEarthScale && vertexOpen && subEarthVertexResult ? (
+    <aside
+      className={activeScale === 'tokyo-street'
+        ? 'yv-earth-vertex-panel yv-sub-earth-vertex-panel yv-sub-earth-vertex-panel-street'
+        : 'yv-earth-vertex-panel yv-sub-earth-vertex-panel'}
+      data-testid="earth-vertex-panel"
+      aria-label="Tokyo Station Compliance Vertex What-if"
+    >
+      <div className="yv-earth-drawer-head">
+        <span className="yv-earth-type-badge">Vertex · Tokyo Compliance</span>
+        <button type="button" className="atg-icon-close" aria-label="Close Vertex panel" onClick={() => setVertexOpen(false)}>×</button>
+      </div>
+      <div className="yv-proposal-badge" data-testid="vertex-proposal-badge">
+        proposalOnly · deterministic simulation (Data != Authority)
+      </div>
+      <h3>{subEarthVertexResult.title}</h3>
+      <p className="yv-earth-pop-note" style={{ marginTop: 0, marginBottom: '0.45rem' }}>{subEarthVertexResult.subtitle}</p>
+      <div className="yv-earth-whatif-row">
+        {([
+          ['roadwork-art77', '道路交通法 77条'],
+          ['supplier-halt', 'UNSPSC 供給停止'],
+          ['permit-audit', '建築・建設業法 監査'],
+        ] as const).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            data-testid={'vertex-sub-earth-' + id}
+            className={subEarthVertexResult.scenarioId === id ? 'yv-earth-whatif-btn yv-earth-whatif-btn-on' : 'yv-earth-whatif-btn'}
+            aria-pressed={subEarthVertexResult.scenarioId === id}
+            onClick={() => {
+              setSubEarthVertexScenario(id);
+              void ensureTokyoSemanticGraph();
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="yv-earth-delta-strip">
+        <div className="yv-earth-delta-cell yv-earth-delta-cell-hot">
+          <span>{subEarthVertexResult.metrics.primaryLabel}</span>
+          <b>{subEarthVertexResult.metrics.primaryCount}</b>
+        </div>
+        <div className="yv-earth-delta-cell yv-earth-delta-cell-hot">
+          <span>{subEarthVertexResult.metrics.secondaryLabel}</span>
+          <b>{subEarthVertexResult.metrics.secondaryCount}</b>
+        </div>
+        <div className="yv-earth-delta-cell yv-earth-delta-cell-hot">
+          <span>適用法令</span>
+          <b>{subEarthVertexResult.metrics.statuteCount}</b>
+        </div>
+        <div className="yv-earth-delta-cell">
+          <span>関係法人</span>
+          <b>{subEarthVertexResult.metrics.corporateCount}</b>
+        </div>
+      </div>
+      {subEarthVertexResult.governingStatutes.length > 0 ? (
+        <>
+          <p className="yv-earth-sec-title">Governing Statutes (e-Gov Verified)</p>
+          <ul className="yv-stressed-list">
+            {subEarthVertexResult.governingStatutes.slice(0, 5).map((s) => (
+              <li key={s.rid}>
+                <span>{s.labelJa}</span>
+                <span className="yv-stressed-score">{s.lawId ?? s.articleRef ?? ''}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {subEarthVertexResult.affectedCorporates.length > 0 ? (
+        <>
+          <p className="yv-earth-sec-title">Contractors / Manufacturers (NTA Corporate Number)</p>
+          <div className="yv-earth-link-chips">
+            {subEarthVertexResult.affectedCorporates.map((c) => (
+              <button
+                key={c.rid}
+                type="button"
+                className="yv-earth-link-chip"
+                onClick={() => handleSelectSubEarthObject(c.rid, { label: c.labelJa, kind: c.kotobaType })}
+              >
+                {c.labelJa + (c.corporateNumber ? ' · ' + c.corporateNumber : '')}
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
+      <ul className="yv-earth-rules">
+        {subEarthVertexResult.explanationRules.map((rule) => (
+          <li key={rule}>{rule}</li>
+        ))}
+      </ul>
+    </aside>
+  ) : null;
+
+  const vertexPanel = isSubEarthScale ? subEarthVertexPanel : vertexOpen && (activeScale === 'earth' || activeScale === 'earth-moon' || activeScale === 'solar-system') ? (
     <aside
       className={isEarthScale ? 'yv-earth-vertex-panel' : 'yv-earth-vertex-panel yv-earth-vertex-panel-cosmic'}
       data-testid="earth-vertex-panel"
@@ -3402,9 +3978,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         )}
 
       <div className="yv-cosmic-top-row">
-        <nav className="yv-cosmic-scale-bar" data-testid="cosmic-scale-bar" aria-label="Cosmic scale switcher">
-          {COSMIC_SCALES.map((scaleId) => {
-            const meta = COSMIC_REFERENCE_FRAMES[scaleId];
+        <nav className="yv-cosmic-scale-bar" data-testid="cosmic-scale-bar" aria-label="Unified spatial scale switcher">
+          {UNIFIED_SCALES.map((scaleId) => {
+            const meta = isSubEarthViewScale(scaleId)
+              ? SUB_EARTH_SCALE_FRAMES[scaleId]
+              : COSMIC_REFERENCE_FRAMES[scaleId];
             const isCurrent = activeScale === scaleId;
             return (
               <button
@@ -3746,6 +4324,38 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               />
             </div>
           )
+        ) : isSubEarthScale ? (
+          <SubEarthTokyoScene
+            activeScale={activeScale}
+            theme={theme}
+            webGlOk={webGlOk}
+            DeckGLComponent={DeckGLComponent}
+            layersModule={layersModule}
+            coreModule={coreModule}
+            l1Data={subEarthGeoState.data?.l1?.payload ?? null}
+            l2Data={subEarthGeoState.data?.l2?.payload ?? null}
+            l3Data={subEarthGeoState.data?.l3?.payload ?? null}
+            status={subEarthGeoState.status}
+            error={subEarthGeoState.error}
+            verifiedTileIds={subEarthGeoState.data?.verifiedTileIds ?? []}
+            piiGateBadgeStatus={subEarthGeoState.data?.piiGateBadgeStatus ?? null}
+            selectedRid={focusedSubEarthRid}
+            vertexOpen={vertexOpen}
+            vertexHighlight={subEarthVertexResult}
+            resetNonce={cosmicResetNonce}
+            entryZoom={subEarthEntryZoom}
+            onSubEarthZoomChange={(z) => {
+              const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
+              if (!autoZoom || nowPerf - lastScaleSwitchAtRef.current <= 450) return;
+              const spanKm = estimateViewSpanKmFromSubEarthZoom(z);
+              const resolution = resolveContinuousZoomScale({ currentScale: activeScale, viewSpanKm: spanKm });
+              if (resolution.changed && resolution.direction !== 'hold') {
+                switchScale(resolution.nextScale, { viaZoom: true, direction: resolution.direction, reason: resolution.reason });
+              }
+            }}
+            onSelectObject={handleSelectSubEarthObject}
+            onWebGlError={() => setWebGlFailed(true)}
+          />
         ) : (
           <CosmicScaleScene
             frameResult={cosmicFrame}
@@ -3761,7 +4371,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             onOrbitZoomChange={(z, fitZ) => {
               const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
               if (!autoZoom || nowPerf - lastScaleSwitchAtRef.current <= 450) return;
-              const spanKm = estimateViewSpanKmFromOrbitZoom(activeScale, z, fitZ);
+              const spanKm = estimateViewSpanKmFromOrbitZoom(macroActiveScale === 'earth' ? 'earth-moon' : macroActiveScale, z, fitZ);
               const resolution = resolveContinuousZoomScale({ currentScale: activeScale, viewSpanKm: spanKm });
               if (resolution.changed && resolution.direction !== 'hold') {
                 switchScale(resolution.nextScale, { viaZoom: true, direction: resolution.direction, reason: resolution.reason });
@@ -3980,6 +4590,67 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               Vertex
             </button>
           </>
+        ) : isSubEarthScale ? (
+          <>
+            <button
+              type="button"
+              className="yv-earth-btn"
+              onClick={() => setCosmicResetNonce((n) => n + 1)}
+            >
+              Reset View
+            </button>
+            <span className="yv-earth-dock-sep" aria-hidden="true" />
+            {SUB_EARTH_SCALE_FRAMES[activeScale].childScale ? (
+              <button
+                type="button"
+                className="yv-earth-btn"
+                onClick={() => switchScale(SUB_EARTH_SCALE_FRAMES[activeScale].childScale!)}
+              >
+                {'Zoom In · ' + SUB_EARTH_SCALE_FRAMES[SUB_EARTH_SCALE_FRAMES[activeScale].childScale!].shortLabel}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="yv-earth-btn"
+              onClick={() => switchScale(SUB_EARTH_SCALE_FRAMES[activeScale].parentScale)}
+            >
+              {'Zoom Out · ' + (isSubEarthViewScale(SUB_EARTH_SCALE_FRAMES[activeScale].parentScale)
+                ? SUB_EARTH_SCALE_FRAMES[SUB_EARTH_SCALE_FRAMES[activeScale].parentScale as SubEarthViewScaleId].shortLabel
+                : 'Earth')}
+            </button>
+            <span className="yv-earth-dock-sep" aria-hidden="true" />
+            <button
+              type="button"
+              data-testid="vertex-toggle"
+              aria-label="Toggle Tokyo Station Compliance Vertex What-if"
+              className={vertexOpen ? 'yv-earth-btn yv-earth-btn-vertex yv-earth-btn-active' : 'yv-earth-btn yv-earth-btn-vertex'}
+              aria-pressed={vertexOpen}
+              onClick={() => {
+                setVertexOpen((prev) => {
+                  const next = !prev;
+                  if (next) {
+                    setSubEarthVertexScenario((cur) => cur ?? 'roadwork-art77');
+                    void ensureTokyoSemanticGraph();
+                    setSqlOpen(false);
+                  }
+                  return next;
+                });
+              }}
+            >
+              Vertex
+            </button>
+            <span className="yv-earth-dock-sep" aria-hidden="true" />
+            <button
+              type="button"
+              className="yv-earth-btn yv-earth-btn-vertex"
+              onClick={() => {
+                setProjection('globe');
+                switchScale('earth');
+              }}
+            >
+              L0 Earth 3D
+            </button>
+          </>
         ) : (
           <>
             <button
@@ -4056,11 +4727,18 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             });
           }}
         >
-          <span>{isEarthScale ? 'Earth Map' : activeFrameMeta.label}</span>
+          <span>{isEarthScale ? 'Earth Map' : isSubEarthScale ? SUB_EARTH_SCALE_FRAMES[activeScale].label : activeFrameMeta.label}</span>
           <span className="atg-capsule-sep">|</span>
           <span className="atg-capsule-cmd">SQL ⌘J</span>
           <span className="atg-capsule-sep">|</span>
-          {isEarthScale ? (
+          {isSubEarthScale ? (
+            <span>
+              {(subEarthGeoState.data?.activeFeatureCount ?? 0) + ' feat · '}
+              <span className={subEarthGeoState.status === 'ready' ? 'yv-earth-capsule-ok' : undefined}>
+                {subEarthGeoState.status === 'ready' ? '2-pin SHA-256 ✓ · 0 external hosts' : 'Verifying…'}
+              </span>
+            </span>
+          ) : isEarthScale ? (
             <span>
               {temporalLayer === 'lineage' && lineageState
                 ? `${lineageState.activeThinkers.length} / ${lineageState.totalThinkers} thinkers · `

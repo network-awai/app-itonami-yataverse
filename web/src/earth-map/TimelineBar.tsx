@@ -5,8 +5,12 @@ import type { ReactElement } from 'react';
 import {
   COSMIC_REFERENCE_FRAMES,
   type ComputeBudgetReceipt,
-  type CosmicScaleId,
 } from '../../../ontology/cosmic-frame/cosmic-ephemeris.mts';
+import {
+  SUB_EARTH_SCALE_FRAMES,
+  isSubEarthViewScale,
+  type UnifiedScaleId,
+} from './continuous-scale-zoom.mts';
 
 export interface TimelineSpeedOption {
   readonly label: string;
@@ -24,7 +28,7 @@ export const TIMELINE_SPEED_OPTIONS: readonly TimelineSpeedOption[] = Object.fre
 ]);
 
 export interface TimelineBarProps {
-  readonly activeScale: CosmicScaleId;
+  readonly activeScale: UnifiedScaleId;
   readonly epochMs: number;
   readonly anchorEpochMs: number;
   readonly formattedTime: string;
@@ -41,7 +45,11 @@ export interface TimelineBarProps {
 }
 
 export function TimelineBar(props: TimelineBarProps): ReactElement {
-  const frame = COSMIC_REFERENCE_FRAMES[props.activeScale];
+  const isSubEarth = isSubEarthViewScale(props.activeScale);
+  const frame = isSubEarth
+    ? COSMIC_REFERENCE_FRAMES.earth
+    : COSMIC_REFERENCE_FRAMES[props.activeScale];
+  const subEarthMeta = isSubEarth ? SUB_EARTH_SCALE_FRAMES[props.activeScale] : null;
   const hasExplicitBounds =
     typeof props.sliderMinMs === 'number'
     && typeof props.sliderMaxMs === 'number'
@@ -57,11 +65,12 @@ export function TimelineBar(props: TimelineBarProps): ReactElement {
   const sliderValue = Math.max(-1000, Math.min(1000, Number.isFinite(rawSlider) ? rawSlider : 0));
   const ledgerDate = props.ledgerObservedAt.slice(0, 10);
 
-  const lodTitle =
-    'Computed: '
-    + props.computeBudgetReceipt.computedModules.join(', ')
-    + ' | Skipped: '
-    + props.computeBudgetReceipt.skippedModules.join(', ');
+  const lodTitle = subEarthMeta
+    ? 'Active: ' + subEarthMeta.label + ' (' + subEarthMeta.frameId + ') · 7 scales skipped'
+    : 'Computed: '
+      + props.computeBudgetReceipt.computedModules.join(', ')
+      + ' | Skipped: '
+      + props.computeBudgetReceipt.skippedModules.join(', ');
 
   return (
     <section
@@ -138,7 +147,9 @@ export function TimelineBar(props: TimelineBarProps): ReactElement {
       </span>
 
       <span className="yv-tl-lod-pill" data-testid="lod-budget-pill" title={lodTitle}>
-        {'LOD: L' + frame.level + ' only · ' + props.computeBudgetReceipt.skippedScalesCount + ' scales skipped'}
+        {subEarthMeta
+          ? 'LOD: ' + subEarthMeta.token + ' only · 7 scales skipped'
+          : 'LOD: L' + frame.level + ' only · ' + props.computeBudgetReceipt.skippedScalesCount + ' scales skipped'}
       </span>
     </section>
   );
