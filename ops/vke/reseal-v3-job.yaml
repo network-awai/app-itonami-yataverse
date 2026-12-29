@@ -33,7 +33,7 @@ spec:
         fsGroup: 1000
       initContainers:
       - name: init-config
-        image: ghcr.io/network-awai/yataverse-leak-ingest:vke7
+        image: ghcr.io/network-awai/yataverse-leak-ingest:vke6
         imagePullPolicy: Always
         command:
         - sh
@@ -85,9 +85,12 @@ spec:
           mountPath: /work
       containers:
       - name: reseal
-        image: ghcr.io/network-awai/yataverse-leak-ingest:vke7
+        # vke6 + pinned epoch5 scripts fetched at start: GHCR push is denied
+        # for GITHUB_TOKEN (read_package), so no vke7 exists yet. Repo is
+        # public; REF pins the exact reviewed tree (public code only).
+        image: ghcr.io/network-awai/yataverse-leak-ingest:vke6
         imagePullPolicy: Always
-        command: ["sh", "-c", "LEAK_STAGING_DIR=/work YATAVERSE_CONFIG_DIR=/work/config/yataverse RESEAL_PUBKEY_FILE=recipient-public-v3.hex RESEAL_OUT_DIR=sealed-v3 node /app/reseal-pin.mts"]
+        command: ["sh", "-c", "set -eu; REF=94a32b084c447ceda516ad8b9586fb677ad880b4; BASE=https://raw.githubusercontent.com/network-awai/app-itonami-yataverse/$REF; curl -fsSL $BASE/ops/vke/reseal-pin.mts -o /app/reseal-pin.mts; LEAK_STAGING_DIR=/work YATAVERSE_CONFIG_DIR=/work/config/yataverse RESEAL_PUBKEY_FILE=recipient-public-v3.hex RESEAL_OUT_DIR=sealed-v3 node /app/reseal-pin.mts"]
         volumeMounts:
         - name: work
           mountPath: /work

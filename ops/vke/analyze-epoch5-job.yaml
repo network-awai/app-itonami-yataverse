@@ -33,9 +33,10 @@ spec:
         fsGroup: 1000
       containers:
       - name: analyze
-        image: ghcr.io/network-awai/yataverse-leak-ingest:vke7
+        # Same vke6 + pinned-fetch pattern as reseal-v3-job.yaml.
+        image: ghcr.io/network-awai/yataverse-leak-ingest:vke6
         imagePullPolicy: Always
-        command: ["sh", "-c", "node /app/scripts/leak-resume-run.mts --dir '/work/Collection 1' --progress /work/processed/epoch5-progress.json --out /work/processed/epoch5-analyses.json --email-index-out /work/processed/epoch5-email-index.json --max-attempts 3"]
+        command: ["sh", "-c", "set -eu; REF=94a32b084c447ceda516ad8b9586fb677ad880b4; BASE=https://raw.githubusercontent.com/network-awai/app-itonami-yataverse/$REF; curl -fsSL $BASE/src/leak-resume.mts -o /app/src/leak-resume.mts; curl -fsSL $BASE/src/leak-email-lookup.mts -o /app/src/leak-email-lookup.mts; curl -fsSL $BASE/scripts/leak-resume-run.mts -o /app/scripts/leak-resume-run.mts; node /app/scripts/leak-resume-run.mts --dir '/work/Collection 1' --progress /work/processed/epoch5-progress.json --out /work/processed/epoch5-analyses.json --email-index-out /work/processed/epoch5-email-index.json --max-attempts 3"]
         env:
         - name: MURAKUMO_URL
           value: "https://api.murakumo.cloud/v1/chat/completions"

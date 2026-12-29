@@ -39,7 +39,9 @@ bounded Secret is deleted after every run.
    fingerprints only.
 3. `kubectl apply -f ops/vke/reseal-v3-job.yaml` — plaintext → sealed-v3 on
    B2 (resumable via `sealed-v3/seal-state.json`). Runs in parallel with (4):
-   both are read-only on `Collection 1/`.
+   both are read-only on `Collection 1/`. Jobs run the vke6 image plus the
+   epoch5 scripts fetched at start from the public repo at a pinned commit
+   SHA (GHCR push is denied for `GITHUB_TOKEN`, so no vke7 exists yet).
 4. `kubectl apply -f ops/vke/analyze-epoch5-job.yaml` — full-member
    `qwen4-35b-a3b` via the public rail, progress in
    `/work/processed/epoch5-progress.json`, outputs `epoch5-analyses.json` +
