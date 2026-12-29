@@ -1167,7 +1167,7 @@ export function CosmicScaleScene(props: CosmicScaleSceneProps): ReactElement {
           pos: [d.solarPositionKpc[0] * GAL_SCALE, d.solarPositionKpc[1] * GAL_SCALE, d.solarPositionKpc[2] * GAL_SCALE],
           kind: 'connector',
           degree: 18,
-          offset: [0, -22],
+          offset: [0, -32],
           sizePx: 11.2,
         },
         ...d.landmarks

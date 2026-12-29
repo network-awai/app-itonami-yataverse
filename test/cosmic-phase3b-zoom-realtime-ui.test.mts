@@ -22,7 +22,9 @@ import {
   clearRealtimeTelemetryLoaderCache,
   computeOrbitalGroundTrack,
   loadRealtimeTelemetryForScale,
+  pickClearRealtimeLabelPlacement,
   resolveSameOriginRealtimeSnapshotUrl,
+  truncateLabelWordBoundary,
 } from '../web/src/earth-map/realtime-telemetry-loader.mts';
 import {
   clearL0DomainShardsLoaderCache,
@@ -401,6 +403,61 @@ test('Cosmic/Realtime Vertex What-if: deterministic proposalOnly scenarios & das
   const dashed = buildDashedGreatCircleSegments(139.78, 35.55, -73.78, 40.64, 150_000);
   assert.ok(dashed.length >= 6);
   assert.ok(dashed.every((seg) => seg.length === 2));
+});
+
+test('realtime label helpers: word-boundary truncation, obstacle & cascade-arc avoidance, cluster suppression', () => {
+  assert.equal(truncateLabelWordBoundary('Short label', 18), 'Short label');
+  assert.equal(truncateLabelWordBoundary('Prescribed Burn Region West', 18), 'Prescribed Burn…');
+  assert.equal(truncateLabelWordBoundary('Tropical Cyclone Amber', 18), 'Tropical Cyclone…');
+  assert.ok(!truncateLabelWordBoundary('Prescribed Burn R123', 18).endsWith(' R…'));
+
+  // Avoids active cascade vector pointing NW (top + left penalized -> picks bottom or right)
+  const avoidNw = pickClearRealtimeLabelPlacement({
+    lon: -90.18,
+    lat: 12.89,
+    clearRadiusPx: 15,
+    obstacles: [{ lon: -90.18, lat: 12.89 }],
+    placedLabels: [],
+    avoidVector: { dLon: -8.9, dLat: 6.5 },
+  });
+  assert.ok(avoidNw !== null);
+  assert.deepEqual(avoidNw.offset, [0, 25]);
+  assert.equal(avoidNw.baseline, 'top');
+
+  // Avoids dense northern obstacles by preferring bottom
+  const dodgeNorth = pickClearRealtimeLabelPlacement({
+    lon: -95,
+    lat: 32,
+    clearRadiusPx: 8,
+    obstacles: [
+      { lon: -95, lat: 32 },
+      { lon: -94, lat: 36 },
+      { lon: -96, lat: 37 },
+      { lon: -92, lat: 35 },
+      { lon: -88, lat: 33 },
+      { lon: -102, lat: 33 },
+    ],
+    placedLabels: [],
+  });
+  assert.ok(dodgeNorth !== null);
+  assert.equal(dodgeNorth.baseline, 'top');
+
+  // Suppresses EONET label when even the clearest direction exceeds maxClusterObstacles
+  const crowded = [];
+  for (let dLon = -12; dLon <= 12; dLon += 4) {
+    for (let dLat = -8; dLat <= 8; dLat += 4) {
+      crowded.push({ lon: dLon, lat: dLat });
+    }
+  }
+  const suppressed = pickClearRealtimeLabelPlacement({
+    lon: 0,
+    lat: 0,
+    clearRadiusPx: 8,
+    obstacles: crowded,
+    placedLabels: [],
+    maxClusterObstacles: 2,
+  });
+  assert.equal(suppressed, null);
 });
 
 test('source hygiene: zero node:*, zero dangerouslySetInnerHTML, zero literal unicode escapes, zero external hosts in Phase 3B browser modules', () => {

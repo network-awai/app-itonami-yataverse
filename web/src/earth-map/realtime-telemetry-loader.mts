@@ -234,6 +234,146 @@ export async function loadRealtimeTelemetryForScale(
   return result;
 }
 
+export type RealtimeLabelAnchor = 'start' | 'middle' | 'end';
+export type RealtimeLabelBaseline = 'top' | 'center' | 'bottom';
+
+export interface RealtimeLabelPlacement {
+  readonly offset: [number, number];
+  readonly textAnchor: RealtimeLabelAnchor;
+  readonly baseline: RealtimeLabelBaseline;
+}
+
+export interface PickClearRealtimeLabelPlacementInput {
+  readonly lon: number;
+  readonly lat: number;
+  readonly clearRadiusPx: number;
+  readonly obstacles: ReadonlyArray<{ readonly lon: number; readonly lat: number }>;
+  readonly placedLabels: ReadonlyArray<{ readonly lon: number; readonly lat: number }>;
+  readonly avoidVector?: { readonly dLon: number; readonly dLat: number } | null;
+  readonly maxClusterObstacles?: number;
+}
+
+/**
+ * Truncate a label cleanly at a word boundary and append "…" when shortened,
+ * preventing dangling single-letter stubs (e.g., "Prescribed Burn R…").
+ */
+export function truncateLabelWordBoundary(text: string, maxLen = 18): string {
+  const clean = text.trim().replace(/\s+/g, ' ');
+  if (clean.length <= maxLen) return clean;
+  const hardLimit = Math.max(1, maxLen - 1);
+  const slice = clean.slice(0, hardLimit);
+  const lastSpace = slice.lastIndexOf(' ');
+  const cut = lastSpace >= Math.floor(hardLimit * 0.45) ? slice.slice(0, lastSpace) : slice;
+  return cut.replace(/[\s,;:–-]+$/, '') + '…';
+}
+
+function wrapLonDelta(a: number, b: number): number {
+  let d = a - b;
+  while (d > 180) d -= 360;
+  while (d < -180) d += 360;
+  return d;
+}
+
+/**
+ * Deterministically pick the clearest of 4 cardinal label slots around a globe marker
+ * so labels dodge rings/halos, neighboring marker clusters, placed labels, and active
+ * cascade arcs. Returns null when maxClusterObstacles is specified and exceeded.
+ */
+export function pickClearRealtimeLabelPlacement(
+  input: PickClearRealtimeLabelPlacementInput,
+): RealtimeLabelPlacement | null {
+  const pad = Math.max(6, Math.round(input.clearRadiusPx)) + 10;
+  const candidates: Array<{
+    readonly placement: RealtimeLabelPlacement;
+    readonly probeLon: number;
+    readonly probeLat: number;
+    readonly dirLon: number;
+    readonly dirLat: number;
+  }> = [
+    {
+      placement: { offset: [0, -pad], textAnchor: 'middle', baseline: 'bottom' },
+      probeLon: input.lon,
+      probeLat: Math.min(85, input.lat + 6),
+      dirLon: 0,
+      dirLat: 1,
+    },
+    {
+      placement: { offset: [0, pad], textAnchor: 'middle', baseline: 'top' },
+      probeLon: input.lon,
+      probeLat: Math.max(-85, input.lat - 6),
+      dirLon: 0,
+      dirLat: -1,
+    },
+    {
+      placement: { offset: [pad, 0], textAnchor: 'start', baseline: 'center' },
+      probeLon: input.lon + 10,
+      probeLat: input.lat,
+      dirLon: 1,
+      dirLat: 0,
+    },
+    {
+      placement: { offset: [-pad, 0], textAnchor: 'end', baseline: 'center' },
+      probeLon: input.lon - 10,
+      probeLat: input.lat,
+      dirLon: -1,
+      dirLat: 0,
+    },
+  ];
+
+  const avoidVec = input.avoidVector ?? null;
+  const avoidLen = avoidVec ? Math.hypot(avoidVec.dLon, avoidVec.dLat) : 0;
+
+  let bestScore = Infinity;
+  let bestObstacles = Infinity;
+  let bestPlacement: RealtimeLabelPlacement | null = null;
+
+  for (const cand of candidates) {
+    let obstacleHits = 0;
+    for (const obs of input.obstacles) {
+      if (Math.abs(wrapLonDelta(obs.lon, input.lon)) < 0.15 && Math.abs(obs.lat - input.lat) < 0.15) {
+        continue;
+      }
+      if (
+        Math.abs(wrapLonDelta(obs.lon, cand.probeLon)) < 12
+        && Math.abs(obs.lat - cand.probeLat) < 6
+      ) {
+        obstacleHits += 1;
+      }
+    }
+
+    let placedHits = 0;
+    for (const pl of input.placedLabels) {
+      if (
+        Math.abs(wrapLonDelta(pl.lon, cand.probeLon)) < 14
+        && Math.abs(pl.lat - cand.probeLat) < 7
+      ) {
+        placedHits += 1;
+      }
+    }
+
+    let avoidPenalty = 0;
+    if (avoidVec && avoidLen > 0.01) {
+      const dot = (avoidVec.dLon / avoidLen) * cand.dirLon + (avoidVec.dLat / avoidLen) * cand.dirLat;
+      if (dot > 0.25) avoidPenalty = dot * 12;
+    }
+
+    const score = obstacleHits * 3 + placedHits * 40 + avoidPenalty;
+    if (score < bestScore) {
+      bestScore = score;
+      bestObstacles = obstacleHits;
+      bestPlacement = cand.placement;
+    }
+  }
+
+  if (
+    input.maxClusterObstacles !== undefined
+    && bestObstacles > input.maxClusterObstacles
+  ) {
+    return null;
+  }
+  return bestPlacement;
+}
+
 export function computeOrbitalGroundTrack(
   station: OrbitalStationObject,
   atEpochMs: number,

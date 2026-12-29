@@ -82,7 +82,11 @@ import {
 import {
   computeOrbitalGroundTrack,
   loadRealtimeTelemetryForScale,
+  pickClearRealtimeLabelPlacement,
+  truncateLabelWordBoundary,
   type LoadedRealtimeTelemetry,
+  type RealtimeLabelAnchor,
+  type RealtimeLabelBaseline,
 } from './realtime-telemetry-loader.mts';
 import {
   loadL0DomainShards,
@@ -2188,6 +2192,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       }
 
       if (TextLayer) {
+        const allRealtimeObstacles: Array<{ lon: number; lat: number }> = [
+          ...quakes.map((q) => ({ lon: q.lon, lat: q.lat })),
+          ...eonets.map((ev) => ({ lon: ev.lon, lat: ev.lat })),
+          ...featuredStations.map((st) => ({ lon: st.lon, lat: st.lat })),
+        ];
         const placedRt: Array<{ lon: number; lat: number }> = [];
         const rtLabels: Array<{
           id: string;
@@ -2196,6 +2205,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           alt: number;
           text: string;
           color: [number, number, number, number];
+          offset: [number, number];
+          textAnchor: RealtimeLabelAnchor;
+          baseline: RealtimeLabelBaseline;
         }> = [];
         const tryRtLabel = (
           id: string,
@@ -2204,13 +2216,36 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           alt: number,
           text: string,
           color: [number, number, number, number],
+          clearRadiusPx: number,
           minDeg = 14,
+          avoidVector: { dLon: number; dLat: number } | null = null,
+          maxClusterObstacles?: number,
         ) => {
           if (placedRt.some((p) => Math.abs(p.lon - lon) < minDeg && Math.abs(p.lat - lat) < minDeg * 0.55)) {
             return;
           }
+          const placement = pickClearRealtimeLabelPlacement({
+            lon,
+            lat,
+            clearRadiusPx,
+            obstacles: allRealtimeObstacles,
+            placedLabels: placedRt,
+            avoidVector,
+            maxClusterObstacles,
+          });
+          if (!placement) return;
           placedRt.push({ lon, lat });
-          rtLabels.push({ id, lon, lat, alt, text, color });
+          rtLabels.push({
+            id,
+            lon,
+            lat,
+            alt,
+            text,
+            color,
+            offset: placement.offset,
+            textAnchor: placement.textAnchor,
+            baseline: placement.baseline,
+          });
         };
 
         for (const st of stations.filter((s) => s.noradCatId === 25544 || s.noradCatId === 48274)) {
@@ -2222,11 +2257,25 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             60_000,
             shortName + ' · ' + Math.round(st.altitudeKm) + 'km',
             isNight ? [147, 197, 253, 250] : [30, 58, 138, 250],
+            15,
             12,
           );
         }
+        const activeSeismicVertex = vertexOpen && vertexTab === 'cosmic' && cosmicVertexResult?.scenarioId === 'seismic-hub-stress'
+          ? cosmicVertexResult
+          : null;
         for (const q of quakes.slice(0, 6)) {
           const placeShort = q.place.includes(' of ') ? q.place.split(' of ').pop()!.split(',')[0]! : q.place.slice(0, 16);
+          const ringR = Math.ceil(Math.max(6, Math.min(20, (q.magnitude - 1.5) * 3.8)));
+          const isVertexEpicenter = Boolean(
+            activeSeismicVertex
+            && Math.abs(q.lon - activeSeismicVertex.epicenter.lon) < 0.2
+            && Math.abs(q.lat - activeSeismicVertex.epicenter.lat) < 0.2,
+          );
+          const firstArc = isVertexEpicenter ? activeSeismicVertex?.cascadeArcs[0] ?? null : null;
+          const avoidVector = firstArc
+            ? { dLon: firstArc.toLon - q.lon, dLat: firstArc.toLat - q.lat }
+            : null;
           tryRtLabel(
             q.id,
             q.lon,
@@ -2234,11 +2283,13 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             10_000,
             'M' + q.magnitude.toFixed(1) + ' · ' + placeShort,
             isNight ? [253, 186, 116, 250] : [185, 56, 21, 250],
+            ringR,
             16,
+            avoidVector,
           );
         }
         for (const ev of eonets.slice(0, 4)) {
-          const evShort = ev.title.length > 18 ? ev.title.slice(0, 17) + '…' : ev.title;
+          const evShort = truncateLabelWordBoundary(ev.title, 18);
           tryRtLabel(
             ev.id,
             ev.lon,
@@ -2246,7 +2297,10 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             10_000,
             evShort,
             isNight ? [253, 224, 71, 240] : [146, 64, 14, 245],
+            8,
             20,
+            null,
+            2,
           );
         }
         if (rtLabels.length > 0) {
@@ -2259,13 +2313,17 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             getText: (d: { text: string }) => d.text,
             getSize: 9.8,
             getColor: (d: { color: [number, number, number, number] }) => d.color,
-            getPixelOffset: [0, -16],
+            getPixelOffset: (d: { offset: [number, number] }) => d.offset,
+            getTextAnchor: (d: { textAnchor: RealtimeLabelAnchor }) => d.textAnchor,
+            getAlignmentBaseline: (d: { baseline: RealtimeLabelBaseline }) => d.baseline,
+            background: true,
+            getBackgroundColor: isNight ? [11, 14, 22, 205] : [247, 245, 240, 224],
+            backgroundPadding: [4, 1.5, 4, 1.5],
             fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
             fontWeight: 700,
-            outlineWidth: 3.5,
-            outlineColor: isNight ? [11, 14, 22, 240] : [247, 245, 240, 245],
             parameters: { depthCompare: 'always', depthWriteEnabled: false },
             pickable: false,
+            updateTriggers: { getColor: [isNight], getBackgroundColor: [isNight] },
           }));
         }
       }
@@ -2314,6 +2372,17 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         }));
       }
       if (TextLayer && activeDomainShardsData.entities.length > 0) {
+        const domainLabelOffsets: Record<string, {
+          offset: [number, number];
+          textAnchor: RealtimeLabelAnchor;
+          baseline: RealtimeLabelBaseline;
+        }> = {
+          'port-rotterdam': { offset: [-14, -22], textAnchor: 'end', baseline: 'bottom' },
+          'chk-suez': { offset: [-10, 10], textAnchor: 'end', baseline: 'top' },
+          'chk-hormuz': { offset: [10, -12], textAnchor: 'start', baseline: 'bottom' },
+          'chk-malacca': { offset: [0, 12], textAnchor: 'middle', baseline: 'top' },
+          'payrail:bojnet': { offset: [10, 10], textAnchor: 'start', baseline: 'top' },
+        };
         const placedDom: Array<{ lon: number; lat: number }> = [];
         const domLabels = [];
         for (const e of activeDomainShardsData.entities) {
@@ -2322,12 +2391,26 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             continue;
           }
           placedDom.push({ lon: e.lon, lat: e.lat });
+          const placement = domainLabelOffsets[e.id] ?? {
+            offset: [0, -14] as [number, number],
+            textAnchor: 'middle' as RealtimeLabelAnchor,
+            baseline: 'bottom' as RealtimeLabelBaseline,
+          };
+          const shortName = e.name
+            .replace('BOJ-NET Bank of Japan', 'BOJ-NET')
+            .replace('Fedwire Funds Service', 'Fedwire')
+            .replace('Port of ', '')
+            .replace('Strait of ', '')
+            .split(' (')[0]!;
           domLabels.push({
             id: e.id,
             lon: e.lon,
             lat: e.lat,
-            text: e.name.replace('Port of ', '').replace('Strait of ', '').split(' (')[0]!,
+            text: shortName,
             color: dColor(e.domainKey, 250),
+            offset: placement.offset,
+            textAnchor: placement.textAnchor,
+            baseline: placement.baseline,
           });
         }
         if (domLabels.length > 0) {
@@ -2339,13 +2422,17 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             getText: (d: { text: string }) => d.text,
             getSize: 9.8,
             getColor: (d: { color: [number, number, number, number] }) => d.color,
-            getPixelOffset: [0, -14],
+            getPixelOffset: (d: { offset: [number, number] }) => d.offset,
+            getTextAnchor: (d: { textAnchor: RealtimeLabelAnchor }) => d.textAnchor,
+            getAlignmentBaseline: (d: { baseline: RealtimeLabelBaseline }) => d.baseline,
+            background: true,
+            getBackgroundColor: isNight ? [11, 14, 22, 208] : [247, 245, 240, 226],
+            backgroundPadding: [4, 1.5, 4, 1.5],
             fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
             fontWeight: 700,
-            outlineWidth: 3.5,
-            outlineColor: isNight ? [11, 14, 22, 240] : [247, 245, 240, 245],
             parameters: { depthCompare: 'always', depthWriteEnabled: false },
             pickable: false,
+            updateTriggers: { getColor: [isNight], getBackgroundColor: [isNight] },
           }));
         }
       }
