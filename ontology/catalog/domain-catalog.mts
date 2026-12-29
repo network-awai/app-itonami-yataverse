@@ -23,6 +23,7 @@ import {
 } from '../app-store-sync/latest-snapshot.generated.mts';
 import { TOKKYO_SOURCE } from '../tokkyo/latest-manifest.generated.mts';
 import { REALTIME_SNAPSHOT_MANIFEST } from '../realtime/realtime-telemetry-ontology.mts';
+import { TOKYO_STATION_SUB_EARTH_MANIFEST } from '../sub-earth/tokyo-station-manifest.mts';
 
 export const DOMAIN_CATALOG_SCHEMA = 'yataverse.ontology.domain-catalog/v1' as const;
 export const DOMAIN_CATALOG_OBSERVED_AT = '2026-12-21T12:00:00.000Z' as const;
@@ -654,6 +655,43 @@ export const DOMAIN_CATALOG: readonly DomainCatalogEntry[] = Object.freeze([
     basisCid: 'bafyreihggblwxa7cbtq4mgvrogr5ov6xygrb4j6eqm6opcplwrodyucyl4',
     defaultSqlPreset: 'SELECT jinbutsuId, nameEn, nameJa, primaryRole, primaryBunyaId, lineageShisoukaId, evidenceStatus FROM Jinbutsu ORDER BY jinbutsuId LIMIT 25',
   },
+  {
+    domainId: 'tokyo-station-twin',
+    rid: 'ri.ontology.yataverse.domain.tokyo-station-twin',
+    displayName: 'Tokyo Station 3D Street & Urban Ontology',
+    displayNameJa: '東京駅・丸の内 3D 街路・工事・調達・法令ツイン',
+    description: 'Two-stage Sub-Earth digital twin for Tokyo Station / Marunouchi / Yaesu (L-1 City corridors, L-2 PLATEAU 3D buildings, L-3 PII-redacted street objects, L-4 7-hop semantic graph connecting construction, procurement, UNSPSC v26, 12 NTA-verified public corporations, and 5 e-Gov LawIds incl. Road Traffic Act Art. 77). Strict observed vs hypothesis epistemic separation and zero external runtime APIs (AWAI-4800).',
+    sourceRepo: 'network-awai/app-itonami-yataverse',
+    sourceRef: 'ontology/sub-earth/tokyo-station-manifest.mts',
+    observedAt: TOKYO_STATION_SUB_EARTH_MANIFEST.observedAt,
+    entityCount: TOKYO_STATION_SUB_EARTH_MANIFEST.tiles.reduce((acc, t) => acc + t.featureCount, 0),
+    shardCount: TOKYO_STATION_SUB_EARTH_MANIFEST.tiles.length,
+    bytesStored: TOKYO_STATION_SUB_EARTH_MANIFEST.tiles.reduce((acc, t) => acc + t.compressedBytes, 0),
+    license: 'Public Official Metadata / CC BY 4.0 PLATEAU / e-Gov Law / NTA Corporate Number (commercialOk, piiExcluded=true)',
+    commercialOk: true,
+    objectTypes: [
+      { ...ot('tokyo-station-twin', 'Building', 'buildingId', 'nameJa', 'PLATEAU LOD2 3D building footprint (:geo/Building) in Tokyo Station / Marunouchi / Otemachi / Yaesu.'), kotobaType: ':geo/Building' },
+      { ...ot('tokyo-station-twin', 'RoadSegment', 'segmentId', 'nameJa', 'Named arterial road segment (:geo/RoadSegment) such as Gyoko-dori, Marunouchi Naka-dori, and Sotobori-dori.'), kotobaType: ':geo/RoadSegment' },
+      { ...ot('tokyo-station-twin', 'TrafficSign', 'signId', 'labelJa', 'Regulatory or roadwork traffic sign (:geo/TrafficSign) grounded in Road Traffic Act Art. 4.'), kotobaType: ':geo/TrafficSign' },
+      { ...ot('tokyo-station-twin', 'ConstructionSite', 'siteId', 'labelJa', 'Active public/redevelopment construction site (:kensetsu/ConstructionSite) with permit references and time bounds.'), kotobaType: ':kensetsu/ConstructionSite' },
+      { ...ot('tokyo-station-twin', 'HeavyEquipment', 'equipmentId', 'labelJa', 'Street-view CV detected heavy equipment hypothesis (:supply/HeavyEquipment); never auto-promoted to observed.'), kotobaType: ':supply/HeavyEquipment' },
+      { ...ot('tokyo-station-twin', 'CommodityUnspsc', 'unspscCode', 'labelJa', '4-tier UNSPSC v26 construction/equipment commodity class (:unspsc/Commodity).'), kotobaType: ':unspsc/Commodity' },
+      { ...ot('tokyo-station-twin', 'StatuteArticle', 'articleId', 'labelJa', 'Official e-Gov Japanese statute article (:legal/StatuteArticle) incl. Road Traffic Act Art. 77, Road Act Art. 32, Building Standards Act Art. 6/48.'), kotobaType: ':legal/StatuteArticle' },
+      { ...ot('tokyo-station-twin', 'Tender', 'tenderId', 'labelJa', 'Public procurement tender reference (:gyosei/Tender) linking agencies, contractors, and materials.'), kotobaType: ':gyosei/Tender' },
+    ],
+    linkTypes: [
+      { ...lt('tokyo-bldg-in-geospatial', 'tokyo-station-twin', 'Building', 'geospatial', 'GeoFeature', 'located-in', 'observed'), kotobaLinkType: ':geo/located-in' },
+      { ...lt('tokyo-bldg-operated-by-corp', 'tokyo-station-twin', 'Building', 'corporate', 'CorporateEntity', 'operated-by', 'observed'), kotobaLinkType: ':corp/operated-by' },
+      { ...lt('tokyo-tender-in-gyosei', 'tokyo-station-twin', 'Tender', 'government', 'Tender', 'classified-in', 'schema-bridge'), kotobaLinkType: ':gyosei/classified-in' },
+      { ...lt('tokyo-statute-in-legal', 'tokyo-station-twin', 'StatuteArticle', 'legal', 'Statute', 'article-of', 'schema-bridge'), kotobaLinkType: ':legal/article-of' },
+      { ...lt('tokyo-commodity-cites-tokkyo', 'tokyo-station-twin', 'CommodityUnspsc', 'tokkyo', 'TokkyoShutsugan', 'related-patent', 'schema-bridge'), kotobaLinkType: ':tokkyo/related-patent' },
+    ],
+    storagePlane: 'b2-public-sharded',
+    queryability: 'live-indexed',
+    queryabilityReason: '4 immutable 2-pin /ipfs/<cid> tiles (<30 KiB gz each) served via GET /ontology/v1/sub-earth/tiles-manifest (strict L0..L4 -> 0 tiles) and on-demand 7-hop traversal via GET /ontology/v1/sub-earth/object/:rid (b2BackedOnly=true, r2Used=false, zero DO migrations, zero external runtime hosts).',
+    basisCid: TOKYO_STATION_SUB_EARTH_MANIFEST.tiles.find((t) => t.id === 'tokyo-l4-semantic-graph')!.cid,
+    defaultSqlPreset: 'SELECT rid, labelJa, kotobaType, domain, epistemicStatus FROM SubEarthNode ORDER BY domain, rid LIMIT 25',
+  },
 ] as const);
 
 export const CROSS_DOMAIN_BRIDGES: readonly CrossDomainBridge[] = Object.freeze([
@@ -674,6 +712,11 @@ export const CROSS_DOMAIN_BRIDGES: readonly CrossDomainBridge[] = Object.freeze(
   { apiName: 'realtime-near-corporate-hub', fromDomain: 'realtime-telemetry', fromType: 'SeismicEvent', toDomain: 'corporate', toType: 'CorporateEntity', relationKind: 'near-corporate-hub', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/realtime/realtime-telemetry-ontology.mts' },
   { apiName: 'jinbutsu-crosswalks-shisouka', fromDomain: 'jinbutsu-chishiki', fromType: 'Jinbutsu', toDomain: 'intellectual-lineage', toType: 'Shisouka', relationKind: 'crosswalks-to', evidenceStatus: 'observed', sourceRef: 'ontology/kotoba-domains/jinbutsu-chishiki.readback.json' },
   { apiName: 'factoid-crosswalks-shisouka', fromDomain: 'jinbutsu-chishiki', fromType: 'EikyoFactoid', toDomain: 'intellectual-lineage', toType: 'Shisouka', relationKind: 'crosswalks-to', evidenceStatus: 'observed', sourceRef: 'ontology/kotoba-domains/jinbutsu-chishiki.readback.json' },
+  { apiName: 'tokyo-bldg-in-geospatial', fromDomain: 'tokyo-station-twin', fromType: 'Building', toDomain: 'geospatial', toType: 'GeoFeature', relationKind: 'located-in', evidenceStatus: 'observed', sourceRef: 'ontology/sub-earth/tokyo-station-ontology.mts' },
+  { apiName: 'tokyo-bldg-operated-by-corp', fromDomain: 'tokyo-station-twin', fromType: 'Building', toDomain: 'corporate', toType: 'CorporateEntity', relationKind: 'operated-by', evidenceStatus: 'observed', sourceRef: 'ontology/sub-earth/tokyo-station-ontology.mts' },
+  { apiName: 'tokyo-tender-in-gyosei', fromDomain: 'tokyo-station-twin', fromType: 'Tender', toDomain: 'government', toType: 'Tender', relationKind: 'classified-in', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/tokyo-station-ontology.mts' },
+  { apiName: 'tokyo-statute-in-legal', fromDomain: 'tokyo-station-twin', fromType: 'StatuteArticle', toDomain: 'legal', toType: 'Statute', relationKind: 'article-of', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/tokyo-station-ontology.mts' },
+  { apiName: 'tokyo-commodity-cites-tokkyo', fromDomain: 'tokyo-station-twin', fromType: 'CommodityUnspsc', toDomain: 'tokkyo', toType: 'TokkyoShutsugan', relationKind: 'related-patent', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/tokyo-station-ontology.mts' },
 ] as const);
 
 const DOMAIN_SLUG_RE = /^[a-z][a-z0-9-]{0,63}$/;

@@ -442,8 +442,8 @@ test('Worker routes: /ontology/v1/realtime/manifest & /snapshot (live, 503 fallb
   assert.ok(fallbackSnap.objectCount === 1 && gz.byteLength > 0);
 });
 
-test('catalog & wiki integration: 18 domains including realtime-telemetry with cross-domain bridges', async () => {
-  assert.equal(DOMAIN_CATALOG.length, 18);
+test('catalog & wiki integration: 19 domains including realtime-telemetry with cross-domain bridges', async () => {
+  assert.equal(DOMAIN_CATALOG.length, 19);
   const entry = getDomainEntry('realtime-telemetry');
   assert.ok(entry);
   assert.equal(entry.queryability, 'live-indexed');
@@ -485,7 +485,7 @@ test('catalog & wiki integration: 18 domains including realtime-telemetry with c
   const catRes = await handle(new Request('https://yataverse.com/ontology/v1/catalog'), env, deps);
   assert.equal(catRes.status, 200);
   const cat = await catRes.json() as { summary: { domainCount: number }; domains: Array<{ domainId: string }> };
-  assert.equal(cat.summary.domainCount, 18);
+  assert.equal(cat.summary.domainCount, 19);
   assert.ok(cat.domains.some((d) => d.domainId === 'realtime-telemetry'));
 
   const wikiSearchRes = await handle(new Request('https://yataverse.com/ontology/v1/wiki/search?q=realtime'), env, deps);

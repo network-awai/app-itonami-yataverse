@@ -101,6 +101,13 @@ import {
   handleRealtimeTelemetry,
   isRealtimeTelemetryRoute,
 } from './realtime-telemetry.mts';
+import {
+  SUB_EARTH_OBJECT_PATH,
+  SUB_EARTH_OBJECT_PREFIX,
+  SUB_EARTH_TILES_MANIFEST_PATH,
+  handleSubEarth,
+  isSubEarthRoute,
+} from './sub-earth.mts';
 import { renderEarthMapSvgString } from '../../web/src/earth-map/svg-fallback.mts';
 import { SPA_HTML, SPA_MAP_HTML, SPA_JS, SPA_CSS, SPA_VIEWER_HTML, SPA_POSITION_MAP_HTML, SPA_WORKBENCH_HTML } from '../../web/generated/spa-assets.generated.mts';
 import {
@@ -958,6 +965,9 @@ function ontologyReadOnlyCorsMethods(pathname) {
     || pathname === GEO_DOMAIN_SHARDS_MANIFEST_PATH
     || pathname === REALTIME_MANIFEST_PATH
     || pathname === REALTIME_SNAPSHOT_PATH
+    || pathname === SUB_EARTH_TILES_MANIFEST_PATH
+    || pathname === SUB_EARTH_OBJECT_PATH
+    || pathname.startsWith(SUB_EARTH_OBJECT_PREFIX)
     || pathname === COSMIC_FRAME_PATH
     || pathname === '/ontology/v1/position-maps'
     || pathname === '/ontology/v1/position-map'
@@ -1034,6 +1044,12 @@ async function handleOntologyInner(request, url, storeCtx) {
     if (realtimeRes) return realtimeRes;
   }
 
+  // AWAI-4800: Sub-Earth Tokyo Station / Marunouchi tiles & 7-hop graph (/ontology/v1/sub-earth/*).
+  if (isSubEarthRoute(pathname)) {
+    const subEarthRes = await handleSubEarth(request, url, storeCtx);
+    if (subEarthRes) return subEarthRes;
+  }
+
   // JUN-1882: E2EE Private-Twin x Public-Twin Local JOIN view (/ontology/private-twin).
   if (isPrivateTwinRoute(pathname)) {
     const privateTwinRes = handlePrivateTwin(request, url);
@@ -1073,6 +1089,8 @@ async function handleOntologyInner(request, url, storeCtx) {
             geoDomainShardsManifest: '/ontology/v1/geo/domain-shards-manifest',
             realtimeManifest: '/ontology/v1/realtime/manifest',
             realtimeSnapshot: '/ontology/v1/realtime/snapshot',
+            subEarthTilesManifest: SUB_EARTH_TILES_MANIFEST_PATH,
+            subEarthObject: SUB_EARTH_OBJECT_PATH,
             cosmicFrame: '/ontology/v1/cosmic/frame',
             cosmicCatalogManifest: '/ontology/v1/cosmic/catalog-manifest',
             viewer: '/ontology/viewer',
