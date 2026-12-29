@@ -1,0 +1,802 @@
+{
+  "schemaVersion": "awai.keshiki.imagery.v1",
+  "scope": "codex:AWAI-4769",
+  "parentIssue": "AWAI-4766",
+  "taskIssue": "AWAI-4769",
+  "botItem": 1667,
+  "generatedAt": "2026-12-29T00:00:00.000Z",
+  "fixture": {
+    "label": "synthetic-tokyo-bay-haneda-l0-contract-fixture",
+    "dataOrigin": "synthetic-contract-check",
+    "isFixture": true,
+    "liveTelemetry": false,
+    "scaleLevel": "L0-earth-surface"
+  },
+  "schemaDdlSha256": "sha256:ff4f37b070af1f46a50b2b7fe828a933a9bbc7daf537f1e889035e801a35b487",
+  "basisCid": "bafyreidyyj6jhj35ztzsfhbid3xmzahe7memsrnj4zagejgnjy5zqc6xgi",
+  "carSha256": "sha256:330882fb9e561a97cc8abd4e7e225c6afab0fcbb7706073754e368c2ab63458b",
+  "queriesOutputSha256": "sha256:6fcdb0d19d9660fabb163608877c3ad8f82f613fa8f68f2650389944ce52c82d",
+  "guardrails": {
+    "schemaVersion": "awai.keshiki.imagery.v1",
+    "scaleLevel": "L0-earth-surface",
+    "proposalOnly": true,
+    "grantsAuthority": false,
+    "dataEqualsAuthority": false,
+    "executionEnabled": false,
+    "epistemicStatus": "hypothesis",
+    "observedPromotion": "forbidden",
+    "verdictProhibited": true,
+    "piiExcluded": true,
+    "fullTextBytesHeld": 0,
+    "b2Compatible": true,
+    "b2BackedOnly": true,
+    "durableObjectsUsed": false,
+    "r2Used": false
+  },
+  "counts": {
+    "sourceAudits": 6,
+    "scenes": 4,
+    "detectedObjects": 7,
+    "changeDeltas": 2,
+    "reconstructions": 1,
+    "entityLinks": 5,
+    "unmeasuredCloudCoverScenes": 2,
+    "unmeasuredConfidenceObjects": 1,
+    "unmeasuredSpectralDeltas": 1,
+    "queryCount": 5
+  },
+  "queries": [
+    {
+      "queryId": "keshiki-source-audit-summary",
+      "rowCount": 6,
+      "scannedRows": 6,
+      "readOnly": true,
+      "columns": [
+        "modality",
+        "status",
+        "commercialOk",
+        "sourceCount",
+        "apiKeyRequiredCount",
+        "maxFullTextBytesHeld",
+        "latestCheckedAt",
+        "dataEqualsAuthority"
+      ],
+      "outputSha256": "sha256:bffb6cbde16562845236259bb738788feca4378ef69ebeb63d604c50ee53f46a",
+      "sampleRows": [
+        {
+          "modality": "satellite-optical",
+          "status": "admitted",
+          "commercialOk": true,
+          "sourceCount": 1,
+          "apiKeyRequiredCount": 0,
+          "maxFullTextBytesHeld": 0,
+          "latestCheckedAt": "2026-12-29T00:00:00.000Z",
+          "dataEqualsAuthority": false
+        },
+        {
+          "modality": "satellite-optical",
+          "status": "blocked-license-unverified",
+          "commercialOk": false,
+          "sourceCount": 1,
+          "apiKeyRequiredCount": 0,
+          "maxFullTextBytesHeld": 0,
+          "latestCheckedAt": "2026-12-29T00:00:00.000Z",
+          "dataEqualsAuthority": false
+        },
+        {
+          "modality": "satellite-sar",
+          "status": "admitted",
+          "commercialOk": true,
+          "sourceCount": 1,
+          "apiKeyRequiredCount": 0,
+          "maxFullTextBytesHeld": 0,
+          "latestCheckedAt": "2026-12-29T00:00:00.000Z",
+          "dataEqualsAuthority": false
+        }
+      ]
+    },
+    {
+      "queryId": "keshiki-scene-objects",
+      "rowCount": 7,
+      "scannedRows": 11,
+      "readOnly": true,
+      "columns": [
+        "objectId",
+        "sceneId",
+        "modality",
+        "sourceId",
+        "dataOrigin",
+        "scaleLevel",
+        "capturedAt",
+        "cloudCoverPct",
+        "gsdMeters",
+        "piiGateStatus",
+        "objectClass",
+        "lat",
+        "lon",
+        "bboxJson",
+        "confidence",
+        "detectorId",
+        "falsifiersJson",
+        "falsifierCount",
+        "epistemicStatus",
+        "observedPromotion",
+        "verdictProhibited",
+        "proposalOnly",
+        "grantsAuthority",
+        "dataEqualsAuthority",
+        "executionEnabled",
+        "piiExcluded",
+        "fullTextBytesHeld"
+      ],
+      "outputSha256": "sha256:0ab8227994cdda21c4c826d4d940a1c3905c7bb80c3ce2351cf4642f58232f85",
+      "sampleRows": [
+        {
+          "objectId": "obj-keihin-tank-01",
+          "sceneId": "scn-tokyobay-s2-t1",
+          "modality": "satellite-optical",
+          "sourceId": "sentinel-2-l2a-stac",
+          "dataOrigin": "synthetic-contract-check",
+          "scaleLevel": "L0-earth-surface",
+          "capturedAt": "2026-11-15T01:30:00.000Z",
+          "cloudCoverPct": 8.4,
+          "gsdMeters": 10,
+          "piiGateStatus": "not-applicable-orbital",
+          "objectClass": "storage-tank",
+          "lat": 35.535,
+          "lon": 139.742,
+          "bboxJson": "[139.74,35.534,139.744,35.536]",
+          "confidence": 0.76,
+          "detectorId": "det-opt-cylinder-v1-syn",
+          "falsifiersJson": "[\"Reject if circular shadow disappears across repeat oblique acquisitions.\"]",
+          "falsifierCount": 1,
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "verdictProhibited": true,
+          "proposalOnly": true,
+          "grantsAuthority": false,
+          "dataEqualsAuthority": false,
+          "executionEnabled": false,
+          "piiExcluded": true,
+          "fullTextBytesHeld": 0
+        },
+        {
+          "objectId": "obj-haneda-aircraft-01",
+          "sceneId": "scn-tokyobay-s2-t2",
+          "modality": "satellite-optical",
+          "sourceId": "sentinel-2-l2a-stac",
+          "dataOrigin": "synthetic-contract-check",
+          "scaleLevel": "L0-earth-surface",
+          "capturedAt": "2026-12-15T01:30:00.000Z",
+          "cloudCoverPct": 4.2,
+          "gsdMeters": 10,
+          "piiGateStatus": "not-applicable-orbital",
+          "objectClass": "aircraft",
+          "lat": 35.552,
+          "lon": 139.781,
+          "bboxJson": "[139.78,35.551,139.782,35.553]",
+          "confidence": 0.88,
+          "detectorId": "det-opt-apron-v1-syn",
+          "falsifiersJson": "[\"Reject if wingspan aspect ratio contradicts parked airframe templates.\"]",
+          "falsifierCount": 1,
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "verdictProhibited": true,
+          "proposalOnly": true,
+          "grantsAuthority": false,
+          "dataEqualsAuthority": false,
+          "executionEnabled": false,
+          "piiExcluded": true,
+          "fullTextBytesHeld": 0
+        },
+        {
+          "objectId": "obj-oi-crane-01",
+          "sceneId": "scn-tokyobay-s2-t2",
+          "modality": "satellite-optical",
+          "sourceId": "sentinel-2-l2a-stac",
+          "dataOrigin": "synthetic-contract-check",
+          "scaleLevel": "L0-earth-surface",
+          "capturedAt": "2026-12-15T01:30:00.000Z",
+          "cloudCoverPct": 4.2,
+          "gsdMeters": 10,
+          "piiGateStatus": "not-applicable-orbital",
+          "objectClass": "port-crane",
+          "lat": 35.614,
+          "lon": 139.779,
+          "bboxJson": "[139.778,35.613,139.78,35.615]",
+          "confidence": 0.91,
+          "detectorId": "det-opt-gantry-v1-syn",
+          "falsifiersJson": "[\"Reject if elevated shadow azimuth fails to align with solar geometry at capturedAt.\"]",
+          "falsifierCount": 1,
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "verdictProhibited": true,
+          "proposalOnly": true,
+          "grantsAuthority": false,
+          "dataEqualsAuthority": false,
+          "executionEnabled": false,
+          "piiExcluded": true,
+          "fullTextBytesHeld": 0
+        }
+      ]
+    },
+    {
+      "queryId": "keshiki-change-deltas",
+      "rowCount": 2,
+      "scannedRows": 11,
+      "readOnly": true,
+      "columns": [
+        "deltaId",
+        "changeKind",
+        "beforeSceneId",
+        "beforeModality",
+        "beforeSourceId",
+        "beforeCapturedAt",
+        "beforeCloudCoverPct",
+        "beforePiiGateStatus",
+        "afterSceneId",
+        "afterModality",
+        "afterSourceId",
+        "afterCapturedAt",
+        "afterCloudCoverPct",
+        "afterPiiGateStatus",
+        "validFrom",
+        "validTo",
+        "magnitudeScore",
+        "spectralDeltaNdvi",
+        "spectralDeltaNdbi",
+        "spectralDeltaNdwi",
+        "falsifiersJson",
+        "falsifierCount",
+        "epistemicStatus",
+        "observedPromotion",
+        "verdictProhibited",
+        "dataEqualsAuthority"
+      ],
+      "outputSha256": "sha256:15fe110ecec59f4a22a2f55afdb20eba9133244f89007a1aeb5cda5117bc487d",
+      "sampleRows": [
+        {
+          "deltaId": "chg-haneda-solar-exp-01",
+          "changeKind": "solar-expansion",
+          "beforeSceneId": "scn-tokyobay-s2-t1",
+          "beforeModality": "satellite-optical",
+          "beforeSourceId": "sentinel-2-l2a-stac",
+          "beforeCapturedAt": "2026-11-15T01:30:00.000Z",
+          "beforeCloudCoverPct": 8.4,
+          "beforePiiGateStatus": "not-applicable-orbital",
+          "afterSceneId": "scn-tokyobay-s2-t2",
+          "afterModality": "satellite-optical",
+          "afterSourceId": "sentinel-2-l2a-stac",
+          "afterCapturedAt": "2026-12-15T01:30:00.000Z",
+          "afterCloudCoverPct": 4.2,
+          "afterPiiGateStatus": "not-applicable-orbital",
+          "validFrom": "2026-11-15T01:30:00.000Z",
+          "validTo": "2026-12-15T01:30:00.000Z",
+          "magnitudeScore": 0.64,
+          "spectralDeltaNdvi": -0.09,
+          "spectralDeltaNdbi": 0.14,
+          "spectralDeltaNdwi": -0.03,
+          "falsifiersJson": "[\"Reject if NDBI increase is explained by seasonal dry-grass senescence or wet roof glare.\"]",
+          "falsifierCount": 1,
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "verdictProhibited": true,
+          "dataEqualsAuthority": false
+        },
+        {
+          "deltaId": "chg-oi-vessel-arrival-01",
+          "changeKind": "vessel-arrival",
+          "beforeSceneId": "scn-tokyobay-s2-t1",
+          "beforeModality": "satellite-optical",
+          "beforeSourceId": "sentinel-2-l2a-stac",
+          "beforeCapturedAt": "2026-11-15T01:30:00.000Z",
+          "beforeCloudCoverPct": 8.4,
+          "beforePiiGateStatus": "not-applicable-orbital",
+          "afterSceneId": "scn-tokyobay-s1-sar-t2",
+          "afterModality": "satellite-sar",
+          "afterSourceId": "sentinel-1-grd-stac",
+          "afterCapturedAt": "2026-12-16T08:45:00.000Z",
+          "afterCloudCoverPct": null,
+          "afterPiiGateStatus": "not-applicable-orbital",
+          "validFrom": "2026-11-15T01:30:00.000Z",
+          "validTo": "2026-12-16T08:45:00.000Z",
+          "magnitudeScore": 0.82,
+          "spectralDeltaNdvi": null,
+          "spectralDeltaNdbi": null,
+          "spectralDeltaNdwi": null,
+          "falsifiersJson": "[\"Reject if SAR bright target persists under identical incidence angle with no optical hull match.\"]",
+          "falsifierCount": 1,
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "verdictProhibited": true,
+          "dataEqualsAuthority": false
+        }
+      ]
+    },
+    {
+      "queryId": "keshiki-chikyu-crosswalk",
+      "rowCount": 5,
+      "scannedRows": 12,
+      "readOnly": true,
+      "columns": [
+        "linkId",
+        "objectId",
+        "sceneId",
+        "objectClass",
+        "scaleLevel",
+        "targetDomain",
+        "targetEntityId",
+        "relationKind",
+        "epistemicStatus",
+        "observedPromotion",
+        "verdictProhibited",
+        "falsifierCount",
+        "promptSha256",
+        "evidenceDigest",
+        "linkSource",
+        "objectSource",
+        "dataEqualsAuthority"
+      ],
+      "outputSha256": "sha256:6b91d70c4f9486b62ceb4eea302b6100148aca487bf55228ade146cdf8b1dd86",
+      "sampleRows": [
+        {
+          "linkId": "lnk-haneda-aircraft-rwy-01",
+          "objectId": "obj-haneda-aircraft-01",
+          "sceneId": "scn-tokyobay-s2-t2",
+          "objectClass": "aircraft",
+          "scaleLevel": "L0-earth-surface",
+          "targetDomain": "chikyu-kukan",
+          "targetEntityId": "ourairports:RJTT-RWY-05-23-SYN",
+          "relationKind": "runway-match",
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "verdictProhibited": true,
+          "falsifierCount": 1,
+          "promptSha256": "sha256:f6ab584efc0af753ada597d0605f29425bb3c0bf67d3ece9c83ddb98fdaf2f94",
+          "evidenceDigest": "sha256:2f17532f2d660108c269d07cdc21dcda0c06b9a1e2320ac4ee0f4c43252cb3f9",
+          "linkSource": "keshiki.ImageryToEntityLink",
+          "objectSource": "keshiki.DetectedObjectHypothesis",
+          "dataEqualsAuthority": false
+        },
+        {
+          "linkId": "lnk-oi-crane-berth-01",
+          "objectId": "obj-oi-crane-01",
+          "sceneId": "scn-tokyobay-s2-t2",
+          "objectClass": "port-crane",
+          "scaleLevel": "L0-earth-surface",
+          "targetDomain": "chikyu-kukan",
+          "targetEntityId": "nga-world-port-index:JP-TYO-CRANE-SYN",
+          "relationKind": "port-berth-match",
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "verdictProhibited": true,
+          "falsifierCount": 1,
+          "promptSha256": "sha256:496a35a2e1e492fb7fbb1456a658994be7434a17a368dee9be61f7eb4f51bdd8",
+          "evidenceDigest": "sha256:48a0a6edf0d962f7d13194029989271c5e98c45edeb501e2b1147c4aa481a1b5",
+          "linkSource": "keshiki.ImageryToEntityLink",
+          "objectSource": "keshiki.DetectedObjectHypothesis",
+          "dataEqualsAuthority": false
+        },
+        {
+          "linkId": "lnk-oi-vessel-berth-01",
+          "objectId": "obj-oi-vessel-01",
+          "sceneId": "scn-tokyobay-s1-sar-t2",
+          "objectClass": "vessel",
+          "scaleLevel": "L0-earth-surface",
+          "targetDomain": "chikyu-kukan",
+          "targetEntityId": "nga-world-port-index:JP-TYO-OI-BERTH-SYN",
+          "relationKind": "port-berth-match",
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "verdictProhibited": true,
+          "falsifierCount": 1,
+          "promptSha256": "sha256:0f6ed3d39be3380e8e81fae4716094268a9a398c90b4feee5d63eb5dc704231b",
+          "evidenceDigest": "sha256:30ddfa12f29127cb2bf0ecfda87f5f747951ddb6f25dd441eb41820362519a0d",
+          "linkSource": "keshiki.ImageryToEntityLink",
+          "objectSource": "keshiki.DetectedObjectHypothesis",
+          "dataEqualsAuthority": false
+        }
+      ]
+    },
+    {
+      "queryId": "keshiki-l0-globe-overlay",
+      "rowCount": 7,
+      "scannedRows": 28,
+      "readOnly": true,
+      "columns": [
+        "objectId",
+        "sceneId",
+        "objectClass",
+        "scaleLevel",
+        "lat",
+        "lon",
+        "bboxJson",
+        "confidence",
+        "detectorId",
+        "modality",
+        "sourceId",
+        "dataOrigin",
+        "capturedAt",
+        "cloudCoverPct",
+        "gsdMeters",
+        "piiGateStatus",
+        "falsifierCount",
+        "entityLinkCount",
+        "sceneDeltaCount",
+        "epistemicStatus",
+        "observedPromotion",
+        "verdictProhibited",
+        "proposalOnly",
+        "grantsAuthority",
+        "dataEqualsAuthority",
+        "executionEnabled",
+        "piiExcluded",
+        "fullTextBytesHeld"
+      ],
+      "outputSha256": "sha256:615e366c674ae48f9f722f7987535d4251ca74e38ca48a6bec21402a73128208",
+      "sampleRows": [
+        {
+          "objectId": "obj-keihin-tank-01",
+          "sceneId": "scn-tokyobay-s2-t1",
+          "objectClass": "storage-tank",
+          "scaleLevel": "L0-earth-surface",
+          "lat": 35.535,
+          "lon": 139.742,
+          "bboxJson": "[139.74,35.534,139.744,35.536]",
+          "confidence": 0.76,
+          "detectorId": "det-opt-cylinder-v1-syn",
+          "modality": "satellite-optical",
+          "sourceId": "sentinel-2-l2a-stac",
+          "dataOrigin": "synthetic-contract-check",
+          "capturedAt": "2026-11-15T01:30:00.000Z",
+          "cloudCoverPct": 8.4,
+          "gsdMeters": 10,
+          "piiGateStatus": "not-applicable-orbital",
+          "falsifierCount": 1,
+          "entityLinkCount": 1,
+          "sceneDeltaCount": 2,
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "verdictProhibited": true,
+          "proposalOnly": true,
+          "grantsAuthority": false,
+          "dataEqualsAuthority": false,
+          "executionEnabled": false,
+          "piiExcluded": true,
+          "fullTextBytesHeld": 0
+        },
+        {
+          "objectId": "obj-haneda-aircraft-01",
+          "sceneId": "scn-tokyobay-s2-t2",
+          "objectClass": "aircraft",
+          "scaleLevel": "L0-earth-surface",
+          "lat": 35.552,
+          "lon": 139.781,
+          "bboxJson": "[139.78,35.551,139.782,35.553]",
+          "confidence": 0.88,
+          "detectorId": "det-opt-apron-v1-syn",
+          "modality": "satellite-optical",
+          "sourceId": "sentinel-2-l2a-stac",
+          "dataOrigin": "synthetic-contract-check",
+          "capturedAt": "2026-12-15T01:30:00.000Z",
+          "cloudCoverPct": 4.2,
+          "gsdMeters": 10,
+          "piiGateStatus": "not-applicable-orbital",
+          "falsifierCount": 1,
+          "entityLinkCount": 1,
+          "sceneDeltaCount": 1,
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "verdictProhibited": true,
+          "proposalOnly": true,
+          "grantsAuthority": false,
+          "dataEqualsAuthority": false,
+          "executionEnabled": false,
+          "piiExcluded": true,
+          "fullTextBytesHeld": 0
+        },
+        {
+          "objectId": "obj-oi-crane-01",
+          "sceneId": "scn-tokyobay-s2-t2",
+          "objectClass": "port-crane",
+          "scaleLevel": "L0-earth-surface",
+          "lat": 35.614,
+          "lon": 139.779,
+          "bboxJson": "[139.778,35.613,139.78,35.615]",
+          "confidence": 0.91,
+          "detectorId": "det-opt-gantry-v1-syn",
+          "modality": "satellite-optical",
+          "sourceId": "sentinel-2-l2a-stac",
+          "dataOrigin": "synthetic-contract-check",
+          "capturedAt": "2026-12-15T01:30:00.000Z",
+          "cloudCoverPct": 4.2,
+          "gsdMeters": 10,
+          "piiGateStatus": "not-applicable-orbital",
+          "falsifierCount": 1,
+          "entityLinkCount": 1,
+          "sceneDeltaCount": 1,
+          "epistemicStatus": "hypothesis",
+          "observedPromotion": "forbidden",
+          "verdictProhibited": true,
+          "proposalOnly": true,
+          "grantsAuthority": false,
+          "dataEqualsAuthority": false,
+          "executionEnabled": false,
+          "piiExcluded": true,
+          "fullTextBytesHeld": 0
+        }
+      ]
+    }
+  ],
+  "checks": {
+    "deterministicTwice": true,
+    "emptyAllowedSourcesAllZero": true,
+    "writeRefusedVerified": true
+  },
+  "designDecision": {
+    "decisionId": "yataverse.keshiki.ontology-sql",
+    "question": "Which architecture should stand up Keshiki Track 1 imagery Ontology SQL schema, L0 GlobeView overlay, saved queries, and negative controls in app-itonami-yataverse?",
+    "scope": "codex:AWAI-4769",
+    "criteriaSetId": "design-default@2026-12-18.2",
+    "criteriaSetVersion": "2026-12-18.2",
+    "criteria": [
+      {
+        "id": "verified-goal-throughput",
+        "weight": 4,
+        "meaning": "more independently verified Goal units per week",
+        "source": "JUN-1841 Handan TOC Throughput"
+      },
+      {
+        "id": "reversibility",
+        "weight": 3,
+        "meaning": "easier and verified rollback",
+        "source": "handan-deploy-policy.mts rollback / owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+      },
+      {
+        "id": "canonical-source-alignment",
+        "weight": 3,
+        "meaning": "keeps one canonical .mts / Ontology SDK source and generated projections",
+        "source": "JUN-1823 / JUN-1841 canonical .mts governance"
+      },
+      {
+        "id": "impact-containment",
+        "weight": 2,
+        "meaning": "smaller impact scope (owned repo before owned org before public)",
+        "source": "owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+      },
+      {
+        "id": "operational-simplicity",
+        "weight": 1,
+        "meaning": "fewer moving parts and dependencies to operate",
+        "source": "owner-gates-policy.mts evaluateRuntimeDependency (KOTOBA-262)"
+      },
+      {
+        "id": "cost-performance",
+        "weight": 3,
+        "meaning": "lower monthly cost for the same verified work; scored by cost-performance-policy.mts costPerformanceScores from measured / public-listed intervals, and missing (owner decides) while the cost interval is indeterminate",
+        "source": "owner directive 2026-12-18 (Bot item 1314 follow-up); docs/research/cost-performance-1314-addendum-2026-12-18.md"
+      }
+    ],
+    "options": [
+      {
+        "id": "a-independent-dapp-keshiki-gad-murakumo-l0-additive",
+        "title": "Independent dapp:keshiki using gad/Murakumo and additive Yataverse Ontology SQL L0 GlobeView overlay (new files only in Wave 1)",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "b-extend-chikyu-kukan-directly",
+        "title": "Extend existing dapp:chikyu-kukan directly, tightly coupling structured records with imagery/raster processing",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "c-revive-legacy-maps-runpod-k8s-risingwave",
+        "title": "Revive legacy app-itonami-maps RunPod + Kubernetes + RisingWave stack (conflicts with ADR-0011 and zero-DO policy)",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      }
+    ],
+    "scores": [
+      {
+        "optionId": "a-independent-dapp-keshiki-gad-murakumo-l0-additive",
+        "criterionId": "verified-goal-throughput",
+        "score": 9,
+        "evidence": [
+          "Delivers 6 imagery ObjectTypes, 5 Palantir-dialect saved queries, Tokyo Bay/Haneda fixture, CLI, and negative controls in one additive PR"
+        ]
+      },
+      {
+        "optionId": "a-independent-dapp-keshiki-gad-murakumo-l0-additive",
+        "criterionId": "reversibility",
+        "score": 10,
+        "evidence": [
+          "New files only with zero edits to existing code; single revert removes the entire slice cleanly"
+        ]
+      },
+      {
+        "optionId": "a-independent-dapp-keshiki-gad-murakumo-l0-additive",
+        "criterionId": "canonical-source-alignment",
+        "score": 9,
+        "evidence": [
+          "Mirrors canonical Kensho (AWAI-4722), Senzai (AWAI-4758), and L0 cosmic-scale (AWAI-4749) Ontology SQL / DAG-CBOR patterns"
+        ]
+      },
+      {
+        "optionId": "a-independent-dapp-keshiki-gad-murakumo-l0-additive",
+        "criterionId": "impact-containment",
+        "score": 9,
+        "evidence": [
+          "Enforces fail-closed visibility, hypothesis-only epistemic boundary, strict street-view PII gate, L0-only LOD, and zero Durable Objects/R2"
+        ]
+      },
+      {
+        "optionId": "a-independent-dapp-keshiki-gad-murakumo-l0-additive",
+        "criterionId": "operational-simplicity",
+        "score": 7,
+        "evidence": [
+          "Pure erasable .mts running directly on Node 22/24/26 with zero new dependencies while keeping 6-dot runtime decoupled"
+        ]
+      },
+      {
+        "optionId": "a-independent-dapp-keshiki-gad-murakumo-l0-additive",
+        "criterionId": "cost-performance",
+        "score": 10,
+        "evidence": [
+          "Zero marginal runtime cost; read-only B2-compatible snapshot projection using owned gad/Murakumo capacity"
+        ]
+      },
+      {
+        "optionId": "b-extend-chikyu-kukan-directly",
+        "criterionId": "verified-goal-throughput",
+        "score": 7,
+        "evidence": [
+          "Faster short-term wiring into chikyu-kukan but couples raster/imagery evolution to core structured geography"
+        ]
+      },
+      {
+        "optionId": "b-extend-chikyu-kukan-directly",
+        "criterionId": "reversibility",
+        "score": 6,
+        "evidence": [
+          "Harder rollback because changes modify existing chikyu-kukan schemas and queries in place"
+        ]
+      },
+      {
+        "optionId": "b-extend-chikyu-kukan-directly",
+        "criterionId": "canonical-source-alignment",
+        "score": 7,
+        "evidence": [
+          "Partially reuses Yataverse Ontology SQL while blurring domain boundaries between structured POI and imagery hypotheses"
+        ]
+      },
+      {
+        "optionId": "b-extend-chikyu-kukan-directly",
+        "criterionId": "impact-containment",
+        "score": 6,
+        "evidence": [
+          "Larger blast radius across existing chikyu-kukan consumers and GlobeView layers"
+        ]
+      },
+      {
+        "optionId": "b-extend-chikyu-kukan-directly",
+        "criterionId": "operational-simplicity",
+        "score": 6,
+        "evidence": [
+          "Lower initial module count but higher ongoing coupling between imagery pipelines and static geospatial catalogs"
+        ]
+      },
+      {
+        "optionId": "b-extend-chikyu-kukan-directly",
+        "criterionId": "cost-performance",
+        "score": 8,
+        "evidence": [
+          "Uses owned infrastructure, though unnecessary churn increases maintenance and CI cost"
+        ]
+      },
+      {
+        "optionId": "c-revive-legacy-maps-runpod-k8s-risingwave",
+        "criterionId": "verified-goal-throughput",
+        "score": 5,
+        "evidence": [
+          "Heavy infrastructure bootstrap delays verified Wave 1 imagery ontology outcomes"
+        ]
+      },
+      {
+        "optionId": "c-revive-legacy-maps-runpod-k8s-risingwave",
+        "criterionId": "reversibility",
+        "score": 5,
+        "evidence": [
+          "Stateful RunPod/K8s/RisingWave components complicate clean rollback"
+        ]
+      },
+      {
+        "optionId": "c-revive-legacy-maps-runpod-k8s-risingwave",
+        "criterionId": "canonical-source-alignment",
+        "score": 4,
+        "evidence": [
+          "Conflicts with ADR-0011 Awai VM-first, zero-DO, and canonical pure .mts Ontology SQL architecture"
+        ]
+      },
+      {
+        "optionId": "c-revive-legacy-maps-runpod-k8s-risingwave",
+        "criterionId": "impact-containment",
+        "score": 5,
+        "evidence": [
+          "Expands operational and security surface across external GPU clusters and streaming brokers"
+        ]
+      },
+      {
+        "optionId": "c-revive-legacy-maps-runpod-k8s-risingwave",
+        "criterionId": "operational-simplicity",
+        "score": 3,
+        "evidence": [
+          "High operational complexity maintaining Kubernetes, RisingWave, and RunPod deployments"
+        ]
+      },
+      {
+        "optionId": "c-revive-legacy-maps-runpod-k8s-risingwave",
+        "criterionId": "cost-performance",
+        "score": 4,
+        "evidence": [
+          "Recurring paid GPU/cloud cluster cost compared to $0 marginal local/B2 snapshot design"
+        ]
+      }
+    ],
+    "totals": [
+      {
+        "optionId": "a-independent-dapp-keshiki-gad-murakumo-l0-additive",
+        "total": 148
+      },
+      {
+        "optionId": "b-extend-chikyu-kukan-directly",
+        "total": 109
+      },
+      {
+        "optionId": "c-revive-legacy-maps-runpod-k8s-risingwave",
+        "total": 72
+      }
+    ],
+    "ranking": [
+      "a-independent-dapp-keshiki-gad-murakumo-l0-additive",
+      "b-extend-chikyu-kukan-directly",
+      "c-revive-legacy-maps-runpod-k8s-risingwave"
+    ],
+    "chosenOptionId": "a-independent-dapp-keshiki-gad-murakumo-l0-additive",
+    "gateClass": "a",
+    "gateRoute": "inside-existing-authority",
+    "requiresOwner": false,
+    "outcome": "agent-executes",
+    "hold": false,
+    "secretsLogged": false,
+    "mutatesPort8788": false,
+    "observedAt": "2026-12-29T00:00:00.000Z",
+    "inputsDigest": "c5799103dbd8498d7edbb9f36650586b9c3d223251965ac0a00aaa8b11c2190f",
+    "policyRef": {
+      "repository": "com-junkawasaki/west-manifest",
+      "path": "docs/process-cycle/ontology/design-decision-policy.mts",
+      "revision": "origin/main",
+      "blobSha": "c601d0f481657cb0a22f1ea9d09aaf7aac0a0346",
+      "sha256": "0d00ed08d569be9bf879fbac414775a026a7881a03403312a1668d7d64a13612"
+    }
+  },
+  "receiptSha256": "sha256:059491e5290a8a7751bfd39b80df9e1c8c2aa60344a9a37e2878c2d15bd4f587"
+}
