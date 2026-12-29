@@ -245,7 +245,7 @@ test('AWAI-4671 wikipedia-hyakka registration: Track 2 entry, metadata-only fail
     assert.ok(getDomainEntry(bridge.toDomain), bridge.apiName);
   }
   assert.equal(domainCatalogSummary().domainCount, DOMAIN_CATALOG.length);
-  assert.equal(DOMAIN_CATALOG.length, 17);
+  assert.equal(DOMAIN_CATALOG.length, 18);
   assert.ok(domainCatalogSummary().queryableNowDomains.includes('wikipedia-hyakka'));
   assert.ok(domainCatalogSummary().queryableNowDomains.includes('app-store-sync'));
   assert.ok(!domainCatalogSummary().metadataOnlyDomains.includes('wikipedia-hyakka'));
@@ -343,6 +343,70 @@ test('AWAI-4704 intellectual-lineage registration: live-snapshot domain, 7 class
   assert.match(await wikiHtmlRes.text(), /intellectual-lineage/);
 
   const objHtmlRes = await handle(new Request('https://yataverse.com/objects/intellectual-lineage/Shisouka/shisouka-root?format=html'), env, deps);
+  assert.equal(objHtmlRes.status, 200);
+  const objHtml = await objHtmlRes.text();
+  assert.ok(objHtml.includes(entry.basisCid!));
+});
+
+test('AWAI-4760 jinbutsu-chishiki registration: live-snapshot domain, 7 classes, 7 intra-domain + 2 crosswalk links, Worker routes', async () => {
+  const reg = JSON.parse(await readFile(new URL('../ontology/kotoba-domains/registry.json', import.meta.url), 'utf8'));
+  const entry = getDomainEntry('jinbutsu-chishiki');
+  assert.ok(entry, 'jinbutsu-chishiki must be registered');
+  assert.equal(entry.rid, 'ri.ontology.yataverse.domain.jinbutsu-chishiki');
+  assert.equal(entry.basisCid, reg.modules['jinbutsu-chishiki'].basisCid);
+  assert.equal(entry.entityCount, 382);
+  assert.equal(entry.queryability, 'live-snapshot');
+  assert.equal(entry.storagePlane, 'b2-public-sharded');
+  assert.equal(entry.commercialOk, true);
+  assert.deepEqual(
+    entry.objectTypes.map((t) => t.apiName),
+    ['JinbutsuBunya', 'Jinbutsu', 'Soshiki', 'ShozokuKankei', 'EikyoFactoid', 'JinbutsuShutten', 'KenkyuKonkyo'],
+  );
+  assert.deepEqual(
+    entry.linkTypes.map((l) => l.apiName),
+    ['bunya-parent', 'jinbutsu-bunya', 'shozoku-jinbutsu', 'shozoku-soshiki', 'factoid-from-jinbutsu', 'factoid-to-jinbutsu', 'shutten-jinbutsu', 'jinbutsu-crosswalks-shisouka', 'factoid-crosswalks-shisouka'],
+  );
+  const bridges = CROSS_DOMAIN_BRIDGES.filter((b) => b.fromDomain === 'jinbutsu-chishiki');
+  assert.deepEqual(bridges.map((b) => b.apiName), ['jinbutsu-crosswalks-shisouka', 'factoid-crosswalks-shisouka']);
+  for (const b of bridges) {
+    assert.equal(b.toDomain, 'intellectual-lineage');
+    assert.equal(b.toType, 'Shisouka');
+    assert.equal(b.evidenceStatus, 'observed');
+  }
+  const jinbutsuRoot = resolveWikiObject('jinbutsu-chishiki', 'Jinbutsu', 'jinbutsu-root');
+  assert.equal(jinbutsuRoot.ok, true);
+  if (!jinbutsuRoot.ok) return;
+  assert.equal(jinbutsuRoot.card.provenance.basisCid, entry.basisCid);
+  assert.equal(jinbutsuRoot.card.orbitHref, '/ontology/viewer?cid=' + entry.basisCid);
+  assert.ok(jinbutsuRoot.card.outboundLinks.some((l) => l.targetType === 'JinbutsuBunya'));
+  assert.ok(jinbutsuRoot.card.outboundLinks.some((l) => l.targetDomain === 'intellectual-lineage' && l.targetType === 'Shisouka' && l.crossDomain));
+
+  const { handle } = await import('../worker/src/index.mts');
+  const { fakeStore, ENV, NOW } = await import('./worker-fixtures.mts');
+  const { createDefaultOntologySnapshot } = await import('../src/ontology-viz.mts');
+  const s = fakeStore();
+  const deps = { fetchImpl: s.fetchImpl, now: NOW };
+  const env = { ...ENV, ONTOLOGY_DEFAULT_BASIS_CID: createDefaultOntologySnapshot().basisCid };
+
+  const catalogBody = await (await handle(new Request('https://yataverse.com/ontology/v1/catalog'), env, deps)).json();
+  assert.equal(catalogBody.domains.some((d: { domainId: string }) => d.domainId === 'jinbutsu-chishiki'), true);
+
+  const domainRes = await handle(new Request('https://yataverse.com/ontology/v1/domains/jinbutsu-chishiki'), env, deps);
+  assert.equal(domainRes.status, 200);
+  const domainBody = await domainRes.json();
+  assert.equal(domainBody.ok, true);
+  assert.equal(domainBody.domain.basisCid, entry.basisCid);
+
+  const searchRes = await handle(new Request('https://yataverse.com/ontology/v1/wiki/search?q=jinbutsu-chishiki'), env, deps);
+  assert.equal(searchRes.status, 200);
+  const searchBody = await searchRes.json();
+  assert.ok(Array.isArray(searchBody.hits) && searchBody.hits.length >= 1);
+
+  const wikiHtmlRes = await handle(new Request('https://yataverse.com/wiki?format=html'), env, deps);
+  assert.equal(wikiHtmlRes.status, 200);
+  assert.match(await wikiHtmlRes.text(), /jinbutsu-chishiki/);
+
+  const objHtmlRes = await handle(new Request('https://yataverse.com/objects/jinbutsu-chishiki/Jinbutsu/jinbutsu-root?format=html'), env, deps);
   assert.equal(objHtmlRes.status, 200);
   const objHtml = await objHtmlRes.text();
   assert.ok(objHtml.includes(entry.basisCid!));
