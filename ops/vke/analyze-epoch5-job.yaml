@@ -1,0 +1,60 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: leak-analyze-epoch5
+  namespace: yataverse-leak
+  labels:
+    app: leak-analyze
+    work: full-member-murakumo-analysis
+spec:
+  backoffLimit: 1
+  completions: 1
+  parallelism: 1
+  activeDeadlineSeconds: 43200
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: leak-analyze
+    spec:
+      restartPolicy: Never
+      # Same node as the reseal job: leak-staging is RWO, so a pod on any
+      # other node fails to attach (FailedAttachVolume). Both jobs read the
+      # same PVC read-only on Collection 1/ and run in parallel on this node.
+      nodeSelector:
+        vke.vultr.com/node-pool: vpn
+        kubernetes.io/hostname: vpn-feb215db6e81
+      tolerations:
+      - key: mithril.fund/ci
+        operator: Equal
+        value: dedicated
+        effect: NoSchedule
+      imagePullSecrets:
+      - name: ghcr-cred
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+      - name: analyze
+        # Same vke6 + pinned-fetch pattern as reseal-v3-job.yaml.
+        image: ghcr.io/network-awai/yataverse-leak-ingest:vke6
+        imagePullPolicy: Always
+        command: ["sh", "-c", "set -eu; REF=bb03dd7111d889a50ac34e6fa7bf670d6b638341; BASE=https://raw.githubusercontent.com/network-awai/app-itonami-yataverse/$REF; curl -fsSL $BASE/src/leak-resume.mts -o /app/src/leak-resume.mts; curl -fsSL $BASE/src/leak-email-lookup.mts -o /app/src/leak-email-lookup.mts; curl -fsSL $BASE/scripts/leak-resume-run.mts -o /app/scripts/leak-resume-run.mts; node /app/scripts/leak-resume-run.mts --dir '/work/Collection 1' --progress /work/processed/epoch5-progress.json --out /work/processed/epoch5-analyses.json --email-index-out /work/processed/epoch5-email-index.json --max-attempts 3"]
+        env:
+        - name: MURAKUMO_URL
+          value: "https://api.murakumo.cloud/v1/chat/completions"
+        - name: MURAKUMO_MODEL
+          value: "qwen4-35b-a3b"
+        volumeMounts:
+        - name: work
+          mountPath: /work
+        resources:
+          # Network-bound (public Murakumo rail): tiny request fits beside
+          # the CPU-heavy reseal pod on the 2vCPU vpn node.
+          requests: {cpu: "100m", memory: "512Mi", ephemeral-storage: "2Gi"}
+          limits: {cpu: "1", memory: "4Gi", ephemeral-storage: "6Gi"}
+      volumes:
+      - name: work
+        persistentVolumeClaim:
+          claimName: leak-staging

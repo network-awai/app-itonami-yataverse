@@ -9,6 +9,9 @@ web
 docs
 test
 scripts
+!scripts/torrent-peer-sync.mts
+!scripts/leak-resume-run.mts
+!scripts/leak-epoch5-seal.mts
 bin
 examples
 ontology

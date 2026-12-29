@@ -8,6 +8,8 @@ COPY container/package.json ./package.json
 RUN npm install --omit=dev --ignore-scripts --no-audit --no-fund
 COPY src/ ./src/
 COPY scripts/torrent-peer-sync.mts ./scripts/torrent-peer-sync.mts
+COPY scripts/leak-resume-run.mts ./scripts/leak-resume-run.mts
+COPY scripts/leak-epoch5-seal.mts ./scripts/leak-epoch5-seal.mts
 COPY ops/vke/download.py /app/download.py
 COPY ops/vke/seal-pin.mts /app/seal-pin.mts
 COPY ops/vke/convert-pin.mts /app/convert-pin.mts

@@ -1,0 +1,103 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: leak-reseal-003
+  namespace: yataverse-leak
+  labels:
+    app: leak-reseal
+    work: reseal-to-epoch5-recipient
+spec:
+  backoffLimit: 1
+  completions: 1
+  parallelism: 1
+  activeDeadlineSeconds: 43200
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: leak-reseal
+    spec:
+      restartPolicy: Never
+      nodeSelector:
+        vke.vultr.com/node-pool: vpn
+      tolerations:
+      - key: mithril.fund/ci
+        operator: Equal
+        value: dedicated
+        effect: NoSchedule
+      imagePullSecrets:
+      - name: ghcr-cred
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      initContainers:
+      - name: init-config
+        image: ghcr.io/network-awai/yataverse-leak-ingest:vke6
+        imagePullPolicy: Always
+        command:
+        - sh
+        - -c
+        - |
+          set -eu
+          mkdir -p /work/config/yataverse
+          python3 - <<'PY'
+          import json, os
+          gw = {
+              'endpoint': os.environ.get('B2_ENDPOINT', 'https://s3.us-west-004.backblazeb2.com'),
+              'bucket': os.environ.get('B2_BUCKET', 'yataverse-blocks'),
+              'namePrefix': os.environ.get('B2_PREFIX', 'ipld/'),
+              'applicationKeyId': os.environ['B2_KEY_ID'],
+              'applicationKey': os.environ['B2_APP_KEY'],
+          }
+          open('/work/config/yataverse/gateway-key.json', 'w').write(json.dumps(gw))
+          PY
+          chmod 600 /work/config/yataverse/gateway-key.json
+          test -f /work/recipient-public-v3.hex
+        env:
+        - name: B2_ENDPOINT
+          valueFrom:
+            secretKeyRef:
+              name: leak-ingest-secrets
+              key: b2-endpoint
+        - name: B2_BUCKET
+          valueFrom:
+            secretKeyRef:
+              name: leak-ingest-secrets
+              key: b2-bucket
+        - name: B2_PREFIX
+          valueFrom:
+            secretKeyRef:
+              name: leak-ingest-secrets
+              key: b2-prefix
+        - name: B2_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: leak-ingest-secrets
+              key: b2-key-id
+        - name: B2_APP_KEY
+          valueFrom:
+            secretKeyRef:
+              name: leak-ingest-secrets
+              key: b2-app-key
+        volumeMounts:
+        - name: work
+          mountPath: /work
+      containers:
+      - name: reseal
+        # vke6 + pinned epoch5 scripts fetched at start: GHCR push is denied
+        # for GITHUB_TOKEN (read_package), so no vke7 exists yet. Repo is
+        # public; REF pins the exact reviewed tree (public code only).
+        image: ghcr.io/network-awai/yataverse-leak-ingest:vke6
+        imagePullPolicy: Always
+        command: ["sh", "-c", "set -eu; REF=bb03dd7111d889a50ac34e6fa7bf670d6b638341; BASE=https://raw.githubusercontent.com/network-awai/app-itonami-yataverse/$REF; curl -fsSL $BASE/ops/vke/reseal-pin.mts -o /app/reseal-pin.mts; LEAK_STAGING_DIR=/work YATAVERSE_CONFIG_DIR=/work/config/yataverse RESEAL_PUBKEY_FILE=recipient-public-v3.hex RESEAL_OUT_DIR=sealed-v3 node /app/reseal-pin.mts"]
+        volumeMounts:
+        - name: work
+          mountPath: /work
+        resources:
+          requests: {cpu: "500m", memory: "1Gi", ephemeral-storage: "2Gi"}
+          limits: {cpu: "2", memory: "3Gi", ephemeral-storage: "4Gi"}
+      volumes:
+      - name: work
+        persistentVolumeClaim:
+          claimName: leak-staging

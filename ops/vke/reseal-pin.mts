@@ -1,7 +1,13 @@
-// Re-seal job variant: seal PVC plaintext to recipient-public-v2.hex.
-// Reads the v2 public key and writes to sealed-v2/ so the earlier partial
-// state in sealed/ stays intact as evidence. B2 credentials come from the
-// init-rendered gateway-key.json. Plaintext stays on the PVC only.
+// Re-seal job variant: seal PVC plaintext to a recipient public key.
+//
+// Env overrides (epoch5 agent-provisioned custody; defaults preserve the v2
+// evidence run exactly):
+//   RESEAL_PUBKEY_FILE  public-key hex on staging (default recipient-public-v2.hex)
+//   RESEAL_OUT_DIR      output dir on staging (default sealed-v2/)
+// Reads the public key and writes sealed chunks + manifest so earlier sealed
+// states stay intact as evidence. B2 credentials come from the init-rendered
+// gateway-key.json. Plaintext stays on the PVC only. Resumable via
+// seal-state.json in the output dir (per-file skip of finished files).
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -9,10 +15,10 @@ import crypto from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { parseTorrent, sealChunkWrapped, encodeTorrentManifest, putBlockToB2Direct } from './src/torrent-peer-sync.mts';
 const ROOT = process.env.LEAK_STAGING_DIR ?? '/work';
-const OUT = path.join(ROOT, 'sealed-v2');
+const OUT = path.join(ROOT, process.env.RESEAL_OUT_DIR ?? 'sealed-v2');
 await fsp.mkdir(OUT, { recursive: true });
 const meta = parseTorrent(new Uint8Array(await fsp.readFile(path.join(ROOT, 'collection1.torrent'))));
-const pubHex = (await fsp.readFile(path.join(ROOT, 'recipient-public-v2.hex'), 'utf8')).trim();
+const pubHex = (await fsp.readFile(path.join(ROOT, process.env.RESEAL_PUBKEY_FILE ?? 'recipient-public-v2.hex'), 'utf8')).trim();
 if (!/^[0-9a-f]{64}$/i.test(pubHex)) throw new Error('bad recipient public key');
 const pub = new Uint8Array(Buffer.from(pubHex, 'hex'));
 process.env.YATAVERSE_CONFIG_DIR = process.env.YATAVERSE_CONFIG_DIR ?? path.join(ROOT, 'config', 'yataverse');
