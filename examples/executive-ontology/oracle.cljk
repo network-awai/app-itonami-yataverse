@@ -1,0 +1,36 @@
+;; One-shot JVM reference measurement only. No service calls or deployment.
+(require '[kotoba.ontology-runtime :as o])
+(def transitions {"open" ["A" "B" "R"] "A" ["AR"] "B" ["BR"]})
+(def schema
+  (o/load-ir
+    {"ontology" "publication" "version" "1.0.0"
+     "objectTypes" [{"apiName" "Draft" "primaryKey" "id"
+                     "properties" {"id" {"type" "string" "nullable" false}
+                                   "phase" {"type" "string"}}}]
+     "actionTypes"
+     [{"apiName" "advance"
+       "parameters" {"draft" {"type" "object" :object-type "Draft" "required" true}
+                     "target" {"type" "string" "required" true}}
+       "submissionCriteria" [{"type" "transition" "parameterId" "draft" "property" "phase"
+                              "targetParameterId" "target" "allowedTransitions" transitions}]
+       "rules" [{"type" "modifyObject" "parameterId" "draft"
+                 "properties" {"phase" {"parameterId" "target"}}}]}]}))
+(def cap {:allow-actions #{"advance"}})
+(defn walk [snap state]
+  (let [{:keys [root-cid car-bytes]} (o/export-car-snapshot snap)
+        restored (o/load-from-car-snapshot schema car-bytes)]
+    (assert (= (:commit-cid snap) (:commit-cid restored)))
+    (assert (= state (get (o/get-object restored "Draft" "7") "phase")))
+    (println (str state "\t" (:schema-cid schema) "\t" root-cid "\t"
+                  (.encodeToString (java.util.Base64/getEncoder) car-bytes)))
+    (doseq [target ["A" "B" "R" "AR" "BR"]]
+      (let [args {:draft "7" :target target}
+            valid (some #{target} (transitions state))
+            check (o/validate-action restored "advance" args cap)]
+        (assert (not= :valid (:result (o/apply-action restored "advance" args nil))))
+        (assert (= (boolean valid) (= :valid (:result check))) (str check))
+        (when valid
+          (let [result (o/apply-action restored "advance" args cap)]
+            (assert (= :valid (:result result)))
+            (walk (:snapshot result) target)))))))
+(walk (o/put-objects (o/empty-snapshot schema) "Draft" [{:id "7" :phase "open"}]) "open")
