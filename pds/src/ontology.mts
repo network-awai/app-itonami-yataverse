@@ -199,6 +199,14 @@ export const KEY_CUSTODY = Object.freeze([
     publicKeyMultibase: 'zDnaeeQTUMvdvFyWTiTMmQjPVCjUZ1Yz8KbzJRtvhgc3ujUFj',
     publicKeyFingerprint: 'cbb8251c5d7731639adc0b7b82d8dfc42086c13523d928f06c0f2f56ca67c148',
     purpose: 'repo signing key and request key of the Itonami bot account did:web:hyoka.pds.yataverse.com', environment: 'production', createdAt: '2026-12-21T11:09:22Z' }),
+  Object.freeze({ keyRef: 'itonami-bot-chikyukukan', keystore: 'secure-enclave', host: '21mbp', algorithm: 'ES256 (P-256)',
+    publicKeyMultibase: 'zDnaem7qz9K8WBYeYWa56EaXvjaVSTxre8TrW29hhsNonqz7Y',
+    publicKeyFingerprint: '00658e8c9e496f5eb81b1041346d9acf7f6f3b3f8c29e032aa969d880ec44333',
+    purpose: 'repo signing key and request key of the Itonami bot account did:web:chikyukukan.pds.yataverse.com', environment: 'production', createdAt: '2026-12-29T07:12:32.784Z' }),
+  Object.freeze({ keyRef: 'itonami-bot-angoshisan', keystore: 'secure-enclave', host: '21mbp', algorithm: 'ES256 (P-256)',
+    publicKeyMultibase: 'zDnaejZZRBjD4YLJBzHoTY8CxXeoVyHECQQCCLfrpvn7rHnN3',
+    publicKeyFingerprint: '19f378fb51a0a5a21e7ef972266d30c9f1e1b3446254110db909b751b6f0d626',
+    purpose: 'repo signing key and request key of the Itonami bot account did:web:angoshisan.pds.yataverse.com', environment: 'production', createdAt: '2026-12-29T07:12:32.992Z' }),
 ]);
 
 // ---- PdsBotAccount (codex:itonami-aozora-activity-report, owner item 1211) -------------------
@@ -242,10 +250,17 @@ export const PDS_BOT_ACCOUNTS: readonly Readonly<PdsBotAccount>[] = Object.freez
   botAccount('honne', '本音 (Honne)', 'itonami-bot-honne'),
   botAccount('dokushinjutsu', '読唇術 (Dokushinjutsu)', 'itonami-bot-dokushinjutsu'),
   botAccount('hyoka', '評価 (Hyoka)', 'itonami-bot-hyoka'),
+  botAccount('chikyukukan', '地球空間 (Chikyu-Kukan)', 'itonami-bot-chikyukukan'),
+  botAccount('angoshisan', '暗号資産 (Angoshisan)', 'itonami-bot-angoshisan'),
 ]);
 
 /** Hosted-repo entries (PDS_REPOS) for the bot accounts. */
 export const botRepoEntries = () => PDS_BOT_ACCOUNTS.map((b) => ({ did: b.did, handle: b.handle, signingKey: b.publicKeyMultibase }));
+/** Canonical hosted-repo entries (PDS_REPOS) for the service account plus all bot accounts. */
+export const expectedLiveRepos = () => {
+  const prod = KEY_CUSTODY.find((k) => k.keyRef === 'yataverse-pds-prod')!;
+  return [{ did: DEFAULT_PDS_TARGET.serviceDid, handle: PDS_HOSTNAME, signingKey: prod.publicKeyMultibase }, ...botRepoEntries()];
+};
 /** Worker custom domains: the PDS host and one per bot. */
 export const pdsRoutePatterns = () => [PDS_HOSTNAME, ...PDS_BOT_ACCOUNTS.map((b) => b.handle)];
 

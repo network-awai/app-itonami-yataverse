@@ -23,5 +23,15 @@
     "did": "did:web:hyoka.pds.yataverse.com",
     "handle": "hyoka.pds.yataverse.com",
     "signingKey": "zDnaeeQTUMvdvFyWTiTMmQjPVCjUZ1Yz8KbzJRtvhgc3ujUFj"
+  },
+  {
+    "did": "did:web:chikyukukan.pds.yataverse.com",
+    "handle": "chikyukukan.pds.yataverse.com",
+    "signingKey": "zDnaem7qz9K8WBYeYWa56EaXvjaVSTxre8TrW29hhsNonqz7Y"
+  },
+  {
+    "did": "did:web:angoshisan.pds.yataverse.com",
+    "handle": "angoshisan.pds.yataverse.com",
+    "signingKey": "zDnaejZZRBjD4YLJBzHoTY8CxXeoVyHECQQCCLfrpvn7rHnN3"
   }
 ]

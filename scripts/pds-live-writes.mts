@@ -22,7 +22,7 @@
 // It prints the rollback commands before it deploys. disable redeploys pds/wrangler.jsonc as is
 // (writes off, no relay binding); the relay can stay or be deleted.
 import { execFileSync, spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { stripJsonc } from './pds-deploy.mts';
 import { DEFAULT_PDS_TARGET, KEY_CUSTODY, PDS_BOT_ACCOUNTS, PDS_ORIGIN, applySetPdsLiveWrites } from '../pds/src/ontology.mts';
@@ -53,6 +53,12 @@ export function checkRepos(reposJson: string, bytesCfg, relayCfg?): string[] {
   // flag that subrequest skips the PDS Worker and every import is refused (issuer-not-hosted-by-pds).
   if (!(bytesCfg?.compatibility_flags ?? []).includes('global_fetch_strictly_public')) problems.push('bytes plane lacks compatibility flag global_fetch_strictly_public (same-zone PDS checks would fail)');
   return problems;
+}
+
+/** Live hosted DIDs that would be dropped by deploying `proposedRepos`. */
+export function droppedLiveDids(liveRepos: { did: string }[], proposedRepos: { did: string }[]): string[] {
+  const next = new Set(proposedRepos.map((r) => r.did));
+  return liveRepos.map((r) => r.did).filter((did) => !next.has(did));
 }
 
 /** The live version before this deploy: `wrangler deployments list --json` is oldest first. */
@@ -96,14 +102,35 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log(JSON.stringify({ command: cmd, validation: action.validation, edits: action.edits ?? null, repos: JSON.parse(reposJson), problems }, null, 2));
     if (problems.length) process.exit(1);
     if (cmd === 'plan') process.exit(0);
+    if (!process.env.CLOUDFLARE_ACCOUNT_ID) {
+      console.error('CLOUDFLARE_ACCOUNT_ID is required (cloud-kotoba account id for yataverse.com).');
+      process.exit(1);
+    }
+    const liveList = await fetch(`${PDS_ORIGIN}/xrpc/com.atproto.sync.listRepos`, { redirect: 'error' })
+      .then((r) => (r.ok ? r.json() : null) as Promise<{ repos?: { did: string }[] } | null>)
+      .catch(() => null);
+    if (!liveList || !Array.isArray(liveList.repos)) {
+      console.error('could not read live listRepos to verify anti-drop guard; aborting');
+      process.exit(1);
+    }
+    const dropped = droppedLiveDids(liveList.repos, JSON.parse(reposJson));
+    if (dropped.length && !args.includes('--allow-drop-repo')) {
+      console.error(`refusing to drop live repo(s): ${dropped.join(', ')} (pass --allow-drop-repo if intentional)`);
+      process.exit(1);
+    }
     execFileSync(process.execPath, ['scripts/pds-deploy.mts', 'gate'], { cwd: ROOT, stdio: 'inherit' });
     const before = execFileSync('npx', ['wrangler', 'deployments', 'list', '--name', 'yataverse-pds', '--json'], { cwd: ROOT, encoding: 'utf8' });
     const prev = currentVersionId(before);
     console.error(`Rollback: npx wrangler rollback ${prev} --name yataverse-pds  (or: node scripts/pds-live-writes.mts disable)`);
     const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
     run('pds-relay/', ['deploy', '--var', `SOURCE_COMMIT:${commit}`]);
-    writeFileSync(new URL('pds/.wrangler.live.json', ROOT), JSON.stringify({ ...liveConfig(read('pds/wrangler.jsonc'), decision, reposJson), main: 'src/index.mts' }, null, 2));
-    run('pds/', ['deploy', '-c', '.wrangler.live.json', '--var', `SOURCE_COMMIT:${commit}`]);
+    const liveCfgPath = new URL('pds/.wrangler.live.json', ROOT);
+    writeFileSync(liveCfgPath, JSON.stringify({ ...liveConfig(read('pds/wrangler.jsonc'), decision, reposJson), main: 'src/index.mts' }, null, 2));
+    try {
+      run('pds/', ['deploy', '-c', '.wrangler.live.json', '--var', `SOURCE_COMMIT:${commit}`]);
+    } finally {
+      rmSync(liveCfgPath, { force: true });
+    }
     // A deploy takes a few seconds to reach every colo: retry the probe for up to a minute.
     let checks = await probe();
     for (let i = 0; i < 12 && !checks.every((c) => c.ok); i++) {
@@ -112,8 +139,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
     console.log(JSON.stringify({ probe: checks }, null, 2));
     if (!checks.every((c) => c.ok)) { console.error('probe failed: run `node scripts/pds-live-writes.mts disable`'); process.exit(1); }
-    if (args.includes('--no-broker')) process.exit(0);
     const dids = JSON.parse(reposJson).map((r) => r.did).join(',');
+    if (args.includes('--no-broker')) {
+      console.error(`Reminder (--no-broker): ensure the running 21mbp prod broker --dids includes: ${dids}`);
+      process.exit(0);
+    }
     spawn(process.execPath, ['scripts/pds-signing-broker.mts', 'run', '--pds', PDS_ORIGIN, '--key-ref', PROD_KEY.keyRef, '--dids', dids, '--approve', 'prompt'], { cwd: ROOT, stdio: 'inherit' });
   } else if (cmd === 'disable') {
     run('pds/', ['deploy']);

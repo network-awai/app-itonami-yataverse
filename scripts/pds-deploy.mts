@@ -2,6 +2,7 @@
 //
 //   node scripts/pds-deploy.mts gate              pre-deploy checks; exit 1 on any failure
 //   node scripts/pds-deploy.mts probe [origin]    live HTTPS probes after a deploy; exit 1 on failure
+//   node scripts/pds-deploy.mts drift [origin]    live vs ontology drift check (writes, brokers, repos, handles)
 //
 // gate: HEAD is origin/main and the tracked tree is clean; pds/wrangler.jsonc declares exactly
 // the one approved custom domain, no Durable Objects, migrations, R2, KV or D1, and live writes
@@ -11,7 +12,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { PDS_BOT_ACCOUNTS, pdsRoutePatterns } from '../pds/src/ontology.mts';
+import { PDS_BOT_ACCOUNTS, expectedLiveRepos, pdsRoutePatterns } from '../pds/src/ontology.mts';
 
 const PDS = 'https://pds.yataverse.com';
 const APEX_DID_DOC = 'https://yataverse.com/.well-known/did.json';
@@ -40,6 +41,10 @@ export function configChecks(cfg): Check[] {
     // pds.yataverse.com and one custom domain per PdsBotAccount (west-manifest rule 30), nothing else.
     { name: 'approved-custom-domains', ok: JSON.stringify(routes.map((r) => r?.pattern)) === JSON.stringify(pdsRoutePatterns()) && routes.every((r) => r?.custom_domain === true) },
     { name: 'account-key-auth-is-bot-accounts', ok: String(cfg.vars?.PDS_ACCOUNT_KEY_AUTH_DIDS ?? '') === PDS_BOT_ACCOUNTS.map((b) => b.did).join(',') },
+    { name: 'repos-match-ontology-and-proposed', ok: (() => {
+      try { return JSON.stringify(JSON.parse(String(cfg.vars?.PDS_REPOS ?? 'null'))) === JSON.stringify(expectedLiveRepos()); }
+      catch { return false; }
+    })() },
     { name: 'workers-dev-off', ok: cfg.workers_dev === false },
     { name: 'no-durable-objects', ok: !cfg.durable_objects && !cfg.migrations },
     { name: 'no-r2-kv-d1', ok: !cfg.r2_buckets && !cfg.kv_namespaces && !cfg.d1_databases },
@@ -60,8 +65,14 @@ function gate(): Check[] {
   checks.push({ name: 'tracked-tree-clean', ok: git('status', '--porcelain', '--untracked-files=no') === '' });
   const cfg = JSON.parse(stripJsonc(readFileSync(new URL('../pds/wrangler.jsonc', import.meta.url), 'utf8')));
   checks.push(...configChecks(cfg));
+  const proposed = JSON.parse(readFileSync(new URL('../pds/live-repos.proposed.json', import.meta.url), 'utf8'));
+  checks.push({ name: 'proposed-repos-match-ontology', ok: JSON.stringify(proposed) === JSON.stringify(expectedLiveRepos()) });
+  const relayCfg = JSON.parse(stripJsonc(readFileSync(new URL('../pds-relay/wrangler.jsonc', import.meta.url), 'utf8')));
+  const signerKeys = new Set(String(relayCfg.vars?.SIGNER_KEYS ?? '').split(',').map((s) => s.trim()).filter(Boolean));
+  const missingSignerKeys = expectedLiveRepos().filter((r) => !signerKeys.has(r.signingKey)).map((r) => r.did);
+  checks.push({ name: 'relay-pins-all-signer-keys', ok: missingSignerKeys.length === 0, ...(missingSignerKeys.length ? { detail: missingSignerKeys.join(',') } : {}) });
   let testsOk = true;
-  try { execFileSync(process.execPath, ['--test', 'test/pds.test.mts', 'test/pds-writes.test.mts'], { stdio: 'pipe' }); } catch { testsOk = false; }
+  try { execFileSync(process.execPath, ['--test', 'test/pds.test.mts', 'test/pds-writes.test.mts', 'test/pds-bot.test.mts'], { stdio: 'pipe' }); } catch { testsOk = false; }
   checks.push({ name: 'pds-tests-pass', ok: testsOk });
   return checks;
 }
@@ -125,10 +136,53 @@ export async function probe(origin = PDS): Promise<Check[]> {
   return checks;
 }
 
+export type LiveDriftInput = {
+  health: { writes?: string; relay?: boolean; brokers?: number; commit?: string | null };
+  liveRepos: { did: string; head?: string; active?: boolean }[];
+  expectedRepos: { did: string; handle: string; signingKey: string }[];
+  resolvedHandles?: Record<string, string | null>;
+};
+
+export function evaluateLiveDrift(input: LiveDriftInput): Check[] {
+  const liveDids = new Set(input.liveRepos.map((r) => r.did));
+  const expectedDids = new Set(input.expectedRepos.map((r) => r.did));
+  const missingRepos = input.expectedRepos.filter((r) => !liveDids.has(r.did)).map((r) => r.did);
+  const unexpectedRepos = input.liveRepos.filter((r) => !expectedDids.has(r.did)).map((r) => r.did);
+  const checks: Check[] = [
+    { name: 'writes-on', ok: input.health.writes === 'on', detail: String(input.health.writes ?? 'missing') },
+    { name: 'relay-bound', ok: input.health.relay === true, detail: String(input.health.relay ?? false) },
+    { name: 'brokers-online', ok: Number(input.health.brokers ?? 0) >= 1, detail: String(input.health.brokers ?? 0) },
+    { name: 'no-missing-repos', ok: missingRepos.length === 0, ...(missingRepos.length ? { detail: missingRepos.join(',') } : {}) },
+    { name: 'no-unexpected-repos', ok: unexpectedRepos.length === 0, ...(unexpectedRepos.length ? { detail: unexpectedRepos.join(',') } : {}) },
+  ];
+  if (input.resolvedHandles) {
+    const badHandles = input.expectedRepos.filter((r) => input.resolvedHandles![r.handle] !== r.did).map((r) => r.handle);
+    checks.push({ name: 'all-handles-resolve', ok: badHandles.length === 0, ...(badHandles.length ? { detail: badHandles.join(',') } : {}) });
+  }
+  return checks;
+}
+
+export async function drift(origin = PDS): Promise<Check[]> {
+  const expectedRepos = expectedLiveRepos();
+  const health = await (await fetch(`${origin}/xrpc/_health`, { redirect: 'error' })).json() as LiveDriftInput['health'];
+  const lr = await (await fetch(`${origin}/xrpc/com.atproto.sync.listRepos`, { redirect: 'error' })).json() as { repos?: LiveDriftInput['liveRepos'] };
+  const resolvedHandles: Record<string, string | null> = {};
+  for (const r of expectedRepos) {
+    try {
+      const res = await fetch(`${origin}/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(r.handle)}`, { redirect: 'error' });
+      const b = await res.json().catch(() => null) as { did?: string } | null;
+      resolvedHandles[r.handle] = res.ok && b?.did ? b.did : null;
+    } catch {
+      resolvedHandles[r.handle] = null;
+    }
+  }
+  return evaluateLiveDrift({ health, liveRepos: lr.repos ?? [], expectedRepos, resolvedHandles });
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [cmd, arg] = process.argv.slice(2);
-  const checks = cmd === 'gate' ? gate() : cmd === 'probe' ? await probe(arg) : null;
-  if (!checks) { console.error('usage: node scripts/pds-deploy.mts gate | probe [origin]'); process.exit(2); }
+  const checks = cmd === 'gate' ? gate() : cmd === 'probe' ? await probe(arg) : cmd === 'drift' ? await drift(arg) : null;
+  if (!checks) { console.error('usage: node scripts/pds-deploy.mts gate | probe [origin] | drift [origin]'); process.exit(2); }
   const ok = checks.every((c) => c.ok);
   console.log(JSON.stringify({ command: cmd, ok, at: new Date().toISOString(), checks }, null, 2));
   process.exit(ok ? 0 : 1);
