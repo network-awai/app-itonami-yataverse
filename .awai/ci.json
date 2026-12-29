@@ -39,6 +39,27 @@
           "run": "node --test test/kotoba-domains.test.mts"
         }
       ]
+    },
+    {
+      "id": "yataverse-perf-and-gj",
+      "tier": "pr",
+      "install": [
+        "pnpm install --frozen-lockfile"
+      ],
+      "steps": [
+        {
+          "id": "perf-yataverse-sql",
+          "run": "node scripts/perf-yataverse-sql.mts --check"
+        },
+        {
+          "id": "gj-yataverse-b2-range",
+          "run": "node scripts/gj-yataverse-b2-range.mts --check"
+        },
+        {
+          "id": "perf-and-gj-tests",
+          "run": "node --test test/perf-yataverse-sql.test.mts test/gj-yataverse-b2-range.test.mts"
+        }
+      ]
     }
   ]
 }
