@@ -1,0 +1,147 @@
+{
+  "schema": "awai.kensho.handan-sync-evidence.v1",
+  "hostAlias": "gad",
+  "nodeVersion": "v22.23.3",
+  "syncedAt": "2026-12-29T06:34:20.094Z",
+  "scopes": [
+    {
+      "scope": "codex:AWAI-4722",
+      "runId": "awai-4722-track-a-sync-20261229",
+      "ref": "pr:537",
+      "observedAt": "2026-12-29T06:34:17.094Z",
+      "status": "verified",
+      "crtHead": "5e043543672084a1050824a73a3273de524bbf23d7bb7f225c63f9ff837a51b7",
+      "crtVersion": 1,
+      "crtCounts": {
+        "blocked": 0,
+        "failed": 0,
+        "skipped": 0,
+        "verified": 1,
+        "done": 0,
+        "artifact": 0,
+        "decision": 0,
+        "planned": 0,
+        "in-progress": 0
+      },
+      "treesHead": "6adae02e51a38c2c9fbc09f6110e116ef84e3e827244e311d0f2a18575fdf2c5",
+      "treesVersion": 1,
+      "treesBoundCrtHead": "5e043543672084a1050824a73a3273de524bbf23d7bb7f225c63f9ff837a51b7",
+      "treesCrtChanged": false,
+      "treesPreserved": {
+        "ecPresent": true,
+        "frtCount": 1,
+        "nbrCount": 1,
+        "prtCount": 1,
+        "ttCount": 1
+      },
+      "routesRunId": "work-cycle:awai-4722-track-a-sync-20261229",
+      "routesCrtHead": "5e043543672084a1050824a73a3273de524bbf23d7bb7f225c63f9ff837a51b7",
+      "routesCrtChanged": false,
+      "isolationVerified": true,
+      "routesMultiPathMode": "hold-all",
+      "routesProposalOnly": true,
+      "routesGrantsAuthority": false,
+      "proposalOnly": true,
+      "grantsAuthority": false,
+      "dataEqualsAuthority": false,
+      "receipts": {
+        "work": {
+          "auditId": "toc:work:awai-4722-track-a-sync-20261229",
+          "digest": "d21e1b9b270b377f8fe96d9dec72dd5cea7ef181e944e7b9524bd8f5f7d622c0"
+        },
+        "trees": {
+          "auditId": "toc:trees:awai-4722-track-a-sync-20261229",
+          "digest": "1e13e17a30b2d3e4f67d3e7813552ad68990f567d51bf6f13d746248d90d7797"
+        },
+        "routes": {
+          "auditId": "toc:routes:work-cycle:awai-4722-track-a-sync-20261229",
+          "digest": "15eb6afb2d17b2f91a0c81980757e9cf50ca7fd88d9deb6556e0c95a014b149d"
+        }
+      },
+      "feedbackSummary": {
+        "decision": "hold",
+        "controlAction": "hold",
+        "holdReasons": [
+          "freshness:stale",
+          "replan-required",
+          "owner-gate",
+          "ledger-hold",
+          "signal-unmeasured",
+          "stability:unverified"
+        ],
+        "preservesFourTreesOnHold": true,
+        "routesIsolationVerified": true,
+        "maxStartsProposal": 0
+      }
+    },
+    {
+      "scope": "codex:AWAI-4761",
+      "runId": "awai-4761-p2-t2-globe-20261229",
+      "ref": "branch:kensho-p2-t2-globe",
+      "observedAt": "2026-12-29T06:34:18.594Z",
+      "status": "verified",
+      "crtHead": "8b061223a7a0fc5ce8a75e4f125d8e2b881f6404fa13f18847e651aa0c08b84f",
+      "crtVersion": 1,
+      "crtCounts": {
+        "blocked": 0,
+        "failed": 0,
+        "skipped": 0,
+        "verified": 1,
+        "done": 0,
+        "artifact": 0,
+        "decision": 0,
+        "planned": 0,
+        "in-progress": 0
+      },
+      "treesHead": "d854dce97b6b6d4671076f88134806e2fa7707bffd084840276f66d7ae7d674e",
+      "treesVersion": 1,
+      "treesBoundCrtHead": "8b061223a7a0fc5ce8a75e4f125d8e2b881f6404fa13f18847e651aa0c08b84f",
+      "treesCrtChanged": false,
+      "treesPreserved": {
+        "ecPresent": true,
+        "frtCount": 2,
+        "nbrCount": 2,
+        "prtCount": 1,
+        "ttCount": 1
+      },
+      "routesRunId": "work-cycle:awai-4761-p2-t2-globe-20261229",
+      "routesCrtHead": "8b061223a7a0fc5ce8a75e4f125d8e2b881f6404fa13f18847e651aa0c08b84f",
+      "routesCrtChanged": false,
+      "isolationVerified": true,
+      "routesMultiPathMode": "hold-all",
+      "routesProposalOnly": true,
+      "routesGrantsAuthority": false,
+      "proposalOnly": true,
+      "grantsAuthority": false,
+      "dataEqualsAuthority": false,
+      "receipts": {
+        "work": {
+          "auditId": "toc:work:awai-4761-p2-t2-globe-20261229",
+          "digest": "5c180b9b75533f44c471e9f6a17f855d2a3b22a45f5fa207909134a45452ba9e"
+        },
+        "trees": {
+          "auditId": "toc:trees:awai-4761-p2-t2-globe-20261229",
+          "digest": "d73e62c14954395ea8027ec9dc266aa7f513290a0704cf04aadf15ff6ea3a3bc"
+        },
+        "routes": {
+          "auditId": "toc:routes:work-cycle:awai-4761-p2-t2-globe-20261229",
+          "digest": "2d2da5c26bcf26140fff14ce1b18b224d71542e453efaf2c4f5c7e49b72058e7"
+        }
+      },
+      "feedbackSummary": {
+        "decision": "hold",
+        "controlAction": "hold",
+        "holdReasons": [
+          "freshness:stale",
+          "replan-required",
+          "ledger-hold",
+          "signal-unmeasured",
+          "stability:unverified"
+        ],
+        "preservesFourTreesOnHold": true,
+        "routesIsolationVerified": true,
+        "maxStartsProposal": 0
+      }
+    }
+  ]
+}
