@@ -1,0 +1,421 @@
+{
+  "exportSchema": "awai.senzai.l0-globe-export.v1",
+  "manifestSchema": "awai.senzai.l0-globe-carv2-manifest.v1",
+  "projectionSchema": "awai.senzai.l0-globe-projection.v1",
+  "overlaySchema": "awai.senzai.l0-globe-overlay.v1",
+  "scope": "codex:AWAI-4821",
+  "parentIssue": "AWAI-4756",
+  "taskIssue": "AWAI-4821",
+  "botItem": 1718,
+  "generatedAt": "2026-12-29T00:00:00.000Z",
+  "scaleLevel": "L0-earth-surface",
+  "frameId": "ITRF-WGS84",
+  "fixture": {
+    "label": "synthetic-japan-4-indicator-contract-fixture",
+    "dataOrigin": "synthetic-contract-check",
+    "isFixture": true,
+    "liveTelemetry": false
+  },
+  "pr574ConflictFence": {
+    "prNumber": 574,
+    "existingFilesModified": 0,
+    "additiveOnly": true
+  },
+  "schemaDdlSha256": "sha256:02397cd3311a057ac82566dc96bfe28c68787d8efb62d35872895e577fb4143f",
+  "projectionDigest": "sha256:691b5e077a352fb388e60a93c52fd552ec7930f913a240386fa2a84222f5a51d",
+  "overlayBundleSha256": "sha256:9e1e0e1cd9def2c8336913cbe62defb6d173f5206cf44e371aa77b8f5eb74557",
+  "overlayRawBytes": 31145,
+  "overlayGzipBytes": 5371,
+  "overlayGzipSha256": "sha256:8f8346956b211746e47d73b83f0acab17bb66f37b243da8add0c30185e75ca5b",
+  "overlayCid": "bafkreiepqndjk2zbc5doi7ltxa7qvsvrpo3g6n5sipnivximgamf45oklm",
+  "manifestCborBytes": 1039,
+  "manifestCborSha256": "sha256:fe8a5bff9215cb012be9125256c42f061bc2bc7c92772cffbd6f58c06521ada1",
+  "manifestCid": "bafyreih6rjn77eqvzmasx2iskjlmilygdpbly7eso4wp7plpldagkinnue",
+  "carv2Bytes": 6706,
+  "carv2Sha256": "sha256:9996a88f18d7031cbc2289c3c56dfc22e7e3f57967028ce1935e1e222d9f95f7",
+  "carv2DataOffset": 51,
+  "carv2DataSize": 6545,
+  "carv2IndexOffset": 6596,
+  "carv2IndexSize": 110,
+  "carv2IndexedBlockCount": 2,
+  "counts": {
+    "nodes": 6,
+    "arcs": 5,
+    "loadings": 12,
+    "entityLinks": 6,
+    "splitArcs": 2,
+    "mergeArcs": 2,
+    "persistArcs": 1,
+    "unmeasuredConfidenceNodes": 1,
+    "globeLayers": 3,
+    "fallback2dLayers": 3,
+    "whatIfDiffCount": 5
+  },
+  "lazyLodScaleMatrix": [
+    {
+      "activeScale": "L0-earth-surface",
+      "active": true,
+      "getBundleCalls": 1,
+      "layerCount": 3,
+      "computedNodes": 6,
+      "computedArcs": 5
+    },
+    {
+      "activeScale": "L1-earth-moon",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedNodes": 0,
+      "computedArcs": 0
+    },
+    {
+      "activeScale": "L2-solar-system",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedNodes": 0,
+      "computedArcs": 0
+    },
+    {
+      "activeScale": "L3-milky-way",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedNodes": 0,
+      "computedArcs": 0
+    },
+    {
+      "activeScale": "L4-cosmos",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedNodes": 0,
+      "computedArcs": 0
+    },
+    {
+      "activeScale": "L1",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedNodes": 0,
+      "computedArcs": 0
+    },
+    {
+      "activeScale": "L2",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedNodes": 0,
+      "computedArcs": 0
+    },
+    {
+      "activeScale": "L3",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedNodes": 0,
+      "computedArcs": 0
+    },
+    {
+      "activeScale": "L4",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedNodes": 0,
+      "computedArcs": 0
+    }
+  ],
+  "checks": {
+    "projectionValid": true,
+    "carv2RoundtripVerified": true,
+    "doubleRunByteIdentical": true,
+    "whatIfBundleImmutable": true,
+    "l1ToL4ZeroCompute": true,
+    "gzipUnder30KiB": true
+  },
+  "guardrails": {
+    "schemaVersion": "awai.senzai.latent-entity.v1",
+    "scaleLevel": "L0-earth-surface",
+    "proposalOnly": true,
+    "grantsAuthority": false,
+    "dataEqualsAuthority": false,
+    "executionEnabled": false,
+    "epistemicStatus": "hypothesis",
+    "observedPromotion": "forbidden",
+    "verdictProhibited": true,
+    "singlePrimaryKeyForced": false,
+    "piiExcluded": true,
+    "fullTextBytesHeld": 0,
+    "b2Compatible": true,
+    "durableObjectsUsed": false,
+    "r2Used": false,
+    "externalApisUsed": false,
+    "externalHosts": []
+  },
+  "designDecision": {
+    "decisionId": "yataverse.senzai.l0-globe-overlay",
+    "question": "How should Senzai Wave 2C deliver L0 3D GlobeView latent-entity overlay and B2/CARv2 export while PR #574 is open?",
+    "scope": "codex:AWAI-4821",
+    "criteriaSetId": "design-default@2026-12-18.2",
+    "criteriaSetVersion": "2026-12-18.2",
+    "criteria": [
+      {
+        "id": "verified-goal-throughput",
+        "weight": 4,
+        "meaning": "more independently verified Goal units per week",
+        "source": "JUN-1841 Handan TOC Throughput"
+      },
+      {
+        "id": "reversibility",
+        "weight": 3,
+        "meaning": "easier and verified rollback",
+        "source": "handan-deploy-policy.mts rollback / owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+      },
+      {
+        "id": "canonical-source-alignment",
+        "weight": 3,
+        "meaning": "keeps one canonical .mts / Ontology SDK source and generated projections",
+        "source": "JUN-1823 / JUN-1841 canonical .mts governance"
+      },
+      {
+        "id": "impact-containment",
+        "weight": 2,
+        "meaning": "smaller impact scope (owned repo before owned org before public)",
+        "source": "owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+      },
+      {
+        "id": "operational-simplicity",
+        "weight": 1,
+        "meaning": "fewer moving parts and dependencies to operate",
+        "source": "owner-gates-policy.mts evaluateRuntimeDependency (KOTOBA-262)"
+      },
+      {
+        "id": "cost-performance",
+        "weight": 3,
+        "meaning": "lower monthly cost for the same verified work; scored by cost-performance-policy.mts costPerformanceScores from measured / public-listed intervals, and missing (owner decides) while the cost interval is indeterminate",
+        "source": "owner directive 2026-12-18 (Bot item 1314 follow-up); docs/research/cost-performance-1314-addendum-2026-12-18.md"
+      }
+    ],
+    "options": [
+      {
+        "id": "a-additive-l0-gated-overlay-and-carv2",
+        "title": "Additive L0-gated projection, browser-safe deck.gl overlay adapter, and deterministic DAG-CBOR/CARv2 shard export (new files only, PR #574 conflict-free)",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "b-edit-earthmapview-during-open-pr574",
+        "title": "Direct edits to EarthMapView.tsx, l0-domain-shards-loader.mts, and domain-catalog.mts while PR #574 is open",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "c-server-do-rendering-with-external-hosts",
+        "title": "Server-side Durable Object rendering fetching external tile/map hosts",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      }
+    ],
+    "scores": [
+      {
+        "optionId": "a-additive-l0-gated-overlay-and-carv2",
+        "criterionId": "verified-goal-throughput",
+        "score": 9,
+        "evidence": [
+          "Ships L0 projection, browser-safe deck.gl/Object View/What-if overlay, CARv2 exporter, tests, and evidence in one PR"
+        ]
+      },
+      {
+        "optionId": "a-additive-l0-gated-overlay-and-carv2",
+        "criterionId": "reversibility",
+        "score": 10,
+        "evidence": [
+          "New files only with zero existing file edits; single revert removes Wave 2C cleanly"
+        ]
+      },
+      {
+        "optionId": "a-additive-l0-gated-overlay-and-carv2",
+        "criterionId": "canonical-source-alignment",
+        "score": 9,
+        "evidence": [
+          "Reuses Wave 1 latent-entity-schema.mts, AWAI-4700 Ink & Washi tokens, and snapshot-v2/carv2.mts"
+        ]
+      },
+      {
+        "optionId": "a-additive-l0-gated-overlay-and-carv2",
+        "criterionId": "impact-containment",
+        "score": 10,
+        "evidence": [
+          "Avoids all merge conflicts with open PR #574 and enforces strict L0 lazy LOD + zero external hosts"
+        ]
+      },
+      {
+        "optionId": "a-additive-l0-gated-overlay-and-carv2",
+        "criterionId": "operational-simplicity",
+        "score": 9,
+        "evidence": [
+          "Pure erasable .mts running directly on Node 22/24/26 with zero new dependencies"
+        ]
+      },
+      {
+        "optionId": "a-additive-l0-gated-overlay-and-carv2",
+        "criterionId": "cost-performance",
+        "score": 10,
+        "evidence": [
+          "B2-compatible CARv2 shard export with zero Durable Objects, r2Used=false, and $0 marginal runtime"
+        ]
+      },
+      {
+        "optionId": "b-edit-earthmapview-during-open-pr574",
+        "criterionId": "verified-goal-throughput",
+        "score": 5,
+        "evidence": [
+          "Merge conflicts with open PR #574 slow delivery and risk churn"
+        ]
+      },
+      {
+        "optionId": "b-edit-earthmapview-during-open-pr574",
+        "criterionId": "reversibility",
+        "score": 6,
+        "evidence": [
+          "Tightly couples Wave 2C to active JUN-1893 edits on EarthMapView and generated files"
+        ]
+      },
+      {
+        "optionId": "b-edit-earthmapview-during-open-pr574",
+        "criterionId": "canonical-source-alignment",
+        "score": 7,
+        "evidence": [
+          "Registers directly in EarthMapView sooner, though PR #574 is still unmerged"
+        ]
+      },
+      {
+        "optionId": "b-edit-earthmapview-during-open-pr574",
+        "criterionId": "impact-containment",
+        "score": 3,
+        "evidence": [
+          "Direct collision with open PR #574 conflict fence"
+        ]
+      },
+      {
+        "optionId": "b-edit-earthmapview-during-open-pr574",
+        "criterionId": "operational-simplicity",
+        "score": 5,
+        "evidence": [
+          "Requires rebasing across 4700-line EarthMapView.tsx and generated bundles"
+        ]
+      },
+      {
+        "optionId": "b-edit-earthmapview-during-open-pr574",
+        "criterionId": "cost-performance",
+        "score": 9,
+        "evidence": [
+          "Still client-side with zero marginal runtime cost"
+        ]
+      },
+      {
+        "optionId": "c-server-do-rendering-with-external-hosts",
+        "criterionId": "verified-goal-throughput",
+        "score": 3,
+        "evidence": [
+          "Breaks standing architecture and blocks on infrastructure provisioning"
+        ]
+      },
+      {
+        "optionId": "c-server-do-rendering-with-external-hosts",
+        "criterionId": "reversibility",
+        "score": 5,
+        "evidence": [
+          "Introduces stateful Durable Objects violating zero-DO B2 storage policy"
+        ]
+      },
+      {
+        "optionId": "c-server-do-rendering-with-external-hosts",
+        "criterionId": "canonical-source-alignment",
+        "score": 2,
+        "evidence": [
+          "Violates ADR/standing rules banning Durable Objects, R2, and external map hosts"
+        ]
+      },
+      {
+        "optionId": "c-server-do-rendering-with-external-hosts",
+        "criterionId": "impact-containment",
+        "score": 2,
+        "evidence": [
+          "Expands network egress and secret surface unnecessarily"
+        ]
+      },
+      {
+        "optionId": "c-server-do-rendering-with-external-hosts",
+        "criterionId": "operational-simplicity",
+        "score": 3,
+        "evidence": [
+          "Adds server deployment and external host monitoring burden"
+        ]
+      },
+      {
+        "optionId": "c-server-do-rendering-with-external-hosts",
+        "criterionId": "cost-performance",
+        "score": 3,
+        "evidence": [
+          "Adds recurring runtime and egress cost"
+        ]
+      }
+    ],
+    "totals": [
+      {
+        "optionId": "a-additive-l0-gated-overlay-and-carv2",
+        "total": 152
+      },
+      {
+        "optionId": "b-edit-earthmapview-during-open-pr574",
+        "total": 97
+      },
+      {
+        "optionId": "c-server-do-rendering-with-external-hosts",
+        "total": 49
+      }
+    ],
+    "ranking": [
+      "a-additive-l0-gated-overlay-and-carv2",
+      "b-edit-earthmapview-during-open-pr574",
+      "c-server-do-rendering-with-external-hosts"
+    ],
+    "chosenOptionId": "a-additive-l0-gated-overlay-and-carv2",
+    "gateClass": "a",
+    "gateRoute": "inside-existing-authority",
+    "requiresOwner": false,
+    "outcome": "agent-executes",
+    "hold": false,
+    "secretsLogged": false,
+    "mutatesPort8788": false,
+    "observedAt": "2026-12-29T00:00:00.000Z",
+    "inputsDigest": "54111b5e6f480af707f0ecaae22daaa25e3d46be036918fce3097c932cfd2db0",
+    "policyRef": {
+      "repository": "com-junkawasaki/west-manifest",
+      "path": "docs/process-cycle/ontology/design-decision-policy.mts",
+      "revision": "origin/main",
+      "blobSha": "c601d0f481657cb0a22f1ea9d09aaf7aac0a0346",
+      "sha256": "0d00ed08d569be9bf879fbac414775a026a7881a03403312a1668d7d64a13612"
+    }
+  },
+  "receiptSha256": "sha256:197df956d1980941dae81712db1b3b8732bf276576b3b7db8e6e521c84f64e7e"
+}
