@@ -284,6 +284,10 @@ test('scale-gated L0 domain shards loader: 2-pin SHA-256 verified, tamper reject
   assert.equal(parseDomainFilterParam('?scale=L0&layer=domains&domain=kinyu-kessai'), 'kinyu-kessai');
   assert.equal(parseDomainFilterParam('?domain=chikyu-kukan'), 'chikyu-kukan');
   assert.equal(parseDomainFilterParam('?domain=hojin-chishiki'), 'hojin-chishiki');
+  assert.equal(parseDomainFilterParam('?domain=kokusai-cyber-sousa'), 'kokusai-cyber-sousa');
+  assert.equal(parseDomainFilterParam('?domain=cyber-mla'), 'kokusai-cyber-sousa');
+  assert.equal(parseDomainFilterParam('?domain=keishicho-sosa-twin'), 'keishicho-sosa-twin');
+  assert.equal(parseDomainFilterParam('?domain=keishicho'), 'keishicho-sosa-twin');
   assert.equal(parseDomainFilterParam(''), 'all');
 
   const built = computeDeterministicL0DomainShards();
@@ -309,7 +313,7 @@ test('scale-gated L0 domain shards loader: 2-pin SHA-256 verified, tamper reject
   assert.equal(skippedL3.fetched, false);
   assert.equal(seen.length, 0);
 
-  // On L0 Domains -> manifest + all 3 /ipfs shards with 2-pin SHA-256
+  // On L0 Domains -> manifest + all 5 /ipfs shards with 2-pin SHA-256
   const loaded = await loadL0DomainShards({
     scale: 'earth',
     temporalLayer: 'domains',
@@ -320,10 +324,10 @@ test('scale-gated L0 domain shards loader: 2-pin SHA-256 verified, tamper reject
   });
   assert.equal(loaded.fetched, true);
   assert.equal(loaded.allTwoPinVerified, true);
-  assert.equal(loaded.verifiedShardIds.length, 3);
-  assert.equal(loaded.entityCount, 156);
-  assert.equal(loaded.linkCount, 118);
-  assert.equal(seen.length, 4);
+  assert.equal(loaded.verifiedShardIds.length, 5);
+  assert.equal(loaded.entityCount, 199);
+  assert.equal(loaded.linkCount, 158);
+  assert.equal(seen.length, 6);
 
   // Tampered SHA-256 fails closed
   await assert.rejects(
@@ -351,8 +355,8 @@ test('scale-gated L0 domain shards loader: 2-pin SHA-256 verified, tamper reject
     ['SELECT id, norad_cat_id, altitude_km FROM realtime_stations ORDER BY norad_cat_id ASC', 2],
     ['SELECT id, kp_index, g_scale FROM realtime_space_weather', 1],
     ['SELECT id, link_type FROM realtime_links', 5],
-    ['SELECT id, domain_key FROM domain_shard_entities', 156],
-    ['SELECT id, domain_key, distance_km FROM domain_shard_links ORDER BY distance_km DESC', 118],
+    ['SELECT id, domain_key, coordinate_precision FROM domain_shard_entities', 199],
+    ['SELECT id, domain_key, distance_km FROM domain_shard_links ORDER BY distance_km DESC', 158],
   ];
   for (const [sql, minRows] of sqlChecks) {
     const res = runClientSqlOnCatalogDatasets({ tables: opened.tables, basisCid: opened.basisCid }, sql);

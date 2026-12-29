@@ -1,34 +1,34 @@
 {
   "schema": "yataverse.kotoba-domains.readback/v1",
-  "at": "2026-12-27T12:17:24.882Z",
+  "at": "2026-12-29T11:12:18.140Z",
   "live": true,
   "url": "https://yataverse.com/ontology/sql",
   "module": "network-awai.apex.domain.keishicho-sosa-twin",
-  "basisCid": "bafyreiaynnbhwxjb455lhcvrtijb2njblux2m5akicht4gxt773qwwwmqy",
-  "receiptCid": "bafyreic4udy5qpx73wkphqewnn4sfrsmqjorigpw33om2hqepcmdiasnby",
+  "basisCid": "bafyreibrn52gn7da456fc7sqzjkjeznjxwr5xb7wumyysr2perdnr3pldi",
+  "receiptCid": "bafyreifci2klienxyuf7kj3sicxutotnj7uauwa4zbo5khhcbdfx5fz4ba",
   "source": {
     "repo": "network-awai/network-awai-apex",
-    "commit": "d636c466e80700746df9304f278ad4eb93f56aa5",
+    "commit": "1c7e9d1e48b8aedf3793ca9299e25663f4513f01",
     "path": "ontology/domains/keishicho-sosa-twin.kotoba",
-    "sha256": "39ce625735c606b7525006a00245d33ab79626f4dd51963dc57bd463b90aceb2"
+    "sha256": "07a92d519de4b79ee909acbae9f4dd90834b8fec876650be469250a6e3e90a41"
   },
   "classes": [
     {
       "objectType": "Shutten",
       "columns": 9,
-      "moduleCount": 33,
-      "sqlCount": 33,
-      "moduleSha256": "23b6a6fa11764934a7554e5f1f93b47a44d6600acd885b3fce6d12df125b18da",
-      "sqlSha256": "23b6a6fa11764934a7554e5f1f93b47a44d6600acd885b3fce6d12df125b18da",
+      "moduleCount": 46,
+      "sqlCount": 46,
+      "moduleSha256": "4608b63a56c80fd1c3879199b74d640f805f66559df88e11fca86e806c34ae41",
+      "sqlSha256": "4608b63a56c80fd1c3879199b74d640f805f66559df88e11fca86e806c34ae41",
       "match": true
     },
     {
       "objectType": "SoshikiBusho",
       "columns": 11,
-      "moduleCount": 72,
-      "sqlCount": 72,
-      "moduleSha256": "a9697f5cb4347f26c0d9036985491bbff981325bb3807645b08d8bea729a06b1",
-      "sqlSha256": "a9697f5cb4347f26c0d9036985491bbff981325bb3807645b08d8bea729a06b1",
+      "moduleCount": 78,
+      "sqlCount": 78,
+      "moduleSha256": "f3c3b80f7790e145ad0ff446924c56aa2f0cff1d2073dac71769b39c96e90347",
+      "sqlSha256": "f3c3b80f7790e145ad0ff446924c56aa2f0cff1d2073dac71769b39c96e90347",
       "match": true
     },
     {
@@ -61,10 +61,46 @@
     {
       "objectType": "Mikakunin",
       "columns": 6,
-      "moduleCount": 7,
-      "sqlCount": 7,
-      "moduleSha256": "df483401e8e902b963ad1907fcfbdb9019176747cc605e2dffdf0bb1fe7972df",
-      "sqlSha256": "df483401e8e902b963ad1907fcfbdb9019176747cc605e2dffdf0bb1fe7972df",
+      "moduleCount": 11,
+      "sqlCount": 11,
+      "moduleSha256": "a14144ad405ad078b04f1a2253b1151a8e2290f5f4c30369ee8628426304aa18",
+      "sqlSha256": "a14144ad405ad078b04f1a2253b1151a8e2290f5f4c30369ee8628426304aa18",
+      "match": true
+    },
+    {
+      "objectType": "YakuwariShoku",
+      "columns": 11,
+      "moduleCount": 21,
+      "sqlCount": 21,
+      "moduleSha256": "c402980fae26849c58977d4e91edf772e49cc94636563b73d0b36255374d4e20",
+      "sqlSha256": "c402980fae26849c58977d4e91edf772e49cc94636563b73d0b36255374d4e20",
+      "match": true
+    },
+    {
+      "objectType": "KengenLink",
+      "columns": 11,
+      "moduleCount": 44,
+      "sqlCount": 44,
+      "moduleSha256": "f2a350443e07eb5575f580cc89cf5e293c302bba40e1bc48c6ef68a53da6c4b7",
+      "sqlSha256": "f2a350443e07eb5575f580cc89cf5e293c302bba40e1bc48c6ef68a53da6c4b7",
+      "match": true
+    },
+    {
+      "objectType": "MadoguchiDenwa",
+      "columns": 9,
+      "moduleCount": 22,
+      "sqlCount": 22,
+      "moduleSha256": "7d316322715458704d681d24d469b1956e5b11e371b7056f38a985748ca4111b",
+      "sqlSha256": "7d316322715458704d681d24d469b1956e5b11e371b7056f38a985748ca4111b",
+      "match": true
+    },
+    {
+      "objectType": "ReorgSnapshot",
+      "columns": 15,
+      "moduleCount": 4,
+      "sqlCount": 4,
+      "moduleSha256": "798e527304b2d3cc23e48f7a03da2700faa6284de7e87f123314d4946533473e",
+      "sqlSha256": "798e527304b2d3cc23e48f7a03da2700faa6284de7e87f123314d4946533473e",
       "match": true
     },
     {
@@ -72,35 +108,35 @@
       "columns": 13,
       "moduleCount": 1,
       "sqlCount": 1,
-      "moduleSha256": "f5ed8f264d37d1cbd5dc0d8b9acc2ea61143a80bde45a816211cc623513f407e",
-      "sqlSha256": "f5ed8f264d37d1cbd5dc0d8b9acc2ea61143a80bde45a816211cc623513f407e",
+      "moduleSha256": "1d36097bcfc849ebc7d1f886606ade39668aa14da3df1956e44f7a22d0b7a5f0",
+      "sqlSha256": "1d36097bcfc849ebc7d1f886606ade39668aa14da3df1956e44f7a22d0b7a5f0",
       "match": true
     },
     {
       "objectType": "KotobaKurasu",
       "columns": 6,
-      "moduleCount": 6,
-      "sqlCount": 6,
-      "moduleSha256": "23d20e130a006878e9e8db8e955bbf874806ee005e7e057487e9bbf30fe29c29",
-      "sqlSha256": "23d20e130a006878e9e8db8e955bbf874806ee005e7e057487e9bbf30fe29c29",
+      "moduleCount": 10,
+      "sqlCount": 10,
+      "moduleSha256": "2de5daf15645dc9507a8b4081f9f188699df6e2c68ef2f763735ddadba614418",
+      "sqlSha256": "2de5daf15645dc9507a8b4081f9f188699df6e2c68ef2f763735ddadba614418",
       "match": true
     },
     {
       "objectType": "KotobaZokusei",
       "columns": 8,
-      "moduleCount": 53,
-      "sqlCount": 53,
-      "moduleSha256": "6587e6e70af4b2113b059e0f29c6f3bae3502e115c6421414ce011114adecfe8",
-      "sqlSha256": "6587e6e70af4b2113b059e0f29c6f3bae3502e115c6421414ce011114adecfe8",
+      "moduleCount": 99,
+      "sqlCount": 99,
+      "moduleSha256": "b7879d9fb3c14f5d18a1cec7f71148c1b76f0112ff3c396e09bc9f00489f2f75",
+      "sqlSha256": "b7879d9fb3c14f5d18a1cec7f71148c1b76f0112ff3c396e09bc9f00489f2f75",
       "match": true
     },
     {
       "objectType": "KotobaKankei",
       "columns": 6,
-      "moduleCount": 4,
-      "sqlCount": 4,
-      "moduleSha256": "d1e3bfcb8cbfd86be8c4def5c5a3fca9bc029f75e9bc88bf18756e5a28e92b25",
-      "sqlSha256": "d1e3bfcb8cbfd86be8c4def5c5a3fca9bc029f75e9bc88bf18756e5a28e92b25",
+      "moduleCount": 8,
+      "sqlCount": 8,
+      "moduleSha256": "92730b277fa9da1bc4a0b923ca42ccdb5316462decb2fc35262f8b8139aa4998",
+      "sqlSha256": "92730b277fa9da1bc4a0b923ca42ccdb5316462decb2fc35262f8b8139aa4998",
       "match": true
     }
   ],
@@ -108,8 +144,8 @@
     {
       "name": "classes-with-instance-counts",
       "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
-      "rowCount": 6,
-      "expectedRows": 6,
+      "rowCount": 10,
+      "expectedRows": 10,
       "match": true,
       "sample": [
         {
@@ -121,30 +157,36 @@
           "instances": 102
         },
         {
+          "apiName": "KengenLink",
+          "instances": 44
+        },
+        {
+          "apiName": "MadoguchiDenwa",
+          "instances": 22
+        },
+        {
           "apiName": "Mikakunin",
-          "instances": 7
+          "instances": 11
         },
         {
-          "apiName": "Shutten",
-          "instances": 33
-        },
-        {
-          "apiName": "SoshikiBusho",
-          "instances": 72
-        },
-        {
-          "apiName": "TetsuzukiEdge",
-          "instances": 43
+          "apiName": "ReorgSnapshot",
+          "instances": 4
         }
       ]
     },
     {
       "name": "relations",
       "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
-      "rowCount": 4,
-      "expectedRows": 4,
+      "rowCount": 8,
+      "expectedRows": 8,
       "match": true,
       "sample": [
+        {
+          "relationId": ":mpd/denwa-busho",
+          "fromClass": ":mpd/MadoguchiDenwa",
+          "toClass": ":mpd/SoshikiBusho",
+          "foreignKeyColumn": "bushoId"
+        },
         {
           "relationId": ":mpd/edge-from",
           "fromClass": ":mpd/TetsuzukiEdge",
@@ -164,10 +206,16 @@
           "foreignKeyColumn": "homenId"
         },
         {
-          "relationId": ":mpd/parent-busho",
-          "fromClass": ":mpd/SoshikiBusho",
-          "toClass": ":mpd/SoshikiBusho",
-          "foreignKeyColumn": "parentId"
+          "relationId": ":mpd/kengen-from",
+          "fromClass": ":mpd/KengenLink",
+          "toClass": ":mpd/YakuwariShoku",
+          "foreignKeyColumn": "fromId"
+        },
+        {
+          "relationId": ":mpd/kengen-to",
+          "fromClass": ":mpd/KengenLink",
+          "toClass": ":mpd/YakuwariShoku",
+          "foreignKeyColumn": "toId"
         }
       ]
     },
@@ -220,6 +268,58 @@
       "sample": [
         {
           "n": 43
+        }
+      ]
+    },
+    {
+      "name": "join:shoku-busho",
+      "sql": "SELECT COUNT(*) AS n FROM YakuwariShoku f JOIN SoshikiBusho t ON t.bushoId = f.bushoId",
+      "rowCount": 1,
+      "n": 21,
+      "expectedN": 21,
+      "match": true,
+      "sample": [
+        {
+          "n": 21
+        }
+      ]
+    },
+    {
+      "name": "join:kengen-from",
+      "sql": "SELECT COUNT(*) AS n FROM KengenLink f JOIN YakuwariShoku t ON t.shokuId = f.fromId",
+      "rowCount": 1,
+      "n": 44,
+      "expectedN": 44,
+      "match": true,
+      "sample": [
+        {
+          "n": 44
+        }
+      ]
+    },
+    {
+      "name": "join:kengen-to",
+      "sql": "SELECT COUNT(*) AS n FROM KengenLink f JOIN YakuwariShoku t ON t.shokuId = f.toId",
+      "rowCount": 1,
+      "n": 44,
+      "expectedN": 44,
+      "match": true,
+      "sample": [
+        {
+          "n": 44
+        }
+      ]
+    },
+    {
+      "name": "join:denwa-busho",
+      "sql": "SELECT COUNT(*) AS n FROM MadoguchiDenwa f JOIN SoshikiBusho t ON t.bushoId = f.bushoId",
+      "rowCount": 1,
+      "n": 22,
+      "expectedN": 22,
+      "match": true,
+      "sample": [
+        {
+          "n": 22
         }
       ]
     }

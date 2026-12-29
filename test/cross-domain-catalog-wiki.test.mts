@@ -245,7 +245,7 @@ test('AWAI-4671 wikipedia-hyakka registration: Track 2 entry, metadata-only fail
     assert.ok(getDomainEntry(bridge.toDomain), bridge.apiName);
   }
   assert.equal(domainCatalogSummary().domainCount, DOMAIN_CATALOG.length);
-  assert.equal(DOMAIN_CATALOG.length, 19);
+  assert.equal(DOMAIN_CATALOG.length, 23);
   assert.ok(domainCatalogSummary().queryableNowDomains.includes('wikipedia-hyakka'));
   assert.ok(domainCatalogSummary().queryableNowDomains.includes('app-store-sync'));
   assert.ok(!domainCatalogSummary().metadataOnlyDomains.includes('wikipedia-hyakka'));
@@ -410,6 +410,40 @@ test('AWAI-4760 jinbutsu-chishiki registration: live-snapshot domain, 7 classes,
   assert.equal(objHtmlRes.status, 200);
   const objHtml = await objHtmlRes.text();
   assert.ok(objHtml.includes(entry.basisCid!));
+});
+
+test('JUN-1893 catalog registration: keiji-tetsuzuki, kokusai-cyber-sousa, keishicho-sosa-twin (v2), shiteki-jinmyaku-e2ee match registry.json', async () => {
+  const reg = JSON.parse(await readFile(new URL('../ontology/kotoba-domains/registry.json', import.meta.url), 'utf8'));
+  const expected: ReadonlyArray<readonly [string, number, number]> = [
+    ['keiji-tetsuzuki', 256, 15],
+    ['kokusai-cyber-sousa', 462, 7],
+    ['keishicho-sosa-twin', 380, 10],
+    ['shiteki-jinmyaku-e2ee', 38, 11],
+  ];
+  const { handle } = await import('../worker/src/index.mts');
+  const { fakeStore, ENV, NOW } = await import('./worker-fixtures.mts');
+  const { createDefaultOntologySnapshot } = await import('../src/ontology-viz.mts');
+  const s = fakeStore();
+  const deps = { fetchImpl: s.fetchImpl, now: NOW };
+  const env = { ...ENV, ONTOLOGY_DEFAULT_BASIS_CID: createDefaultOntologySnapshot().basisCid };
+
+  for (const [domainId, entityCount, typeCount] of expected) {
+    const entry = getDomainEntry(domainId);
+    assert.ok(entry, domainId + ' must be registered');
+    assert.equal(entry.basisCid, reg.modules[domainId].basisCid, domainId + ' basisCid');
+    assert.equal(entry.entityCount, entityCount, domainId + ' entityCount');
+    assert.equal(entry.objectTypes.length, typeCount, domainId + ' objectTypes.length');
+    assert.equal(entry.queryability, 'live-snapshot', domainId + ' queryability');
+    assert.equal(entry.storagePlane, 'b2-public-sharded', domainId + ' storagePlane');
+
+    const res = await handle(new Request('https://yataverse.com/ontology/v1/domains/' + domainId), env, deps);
+    assert.equal(res.status, 200, domainId + ' HTTP 200');
+    const body = await res.json();
+    assert.equal(body.domain.basisCid, reg.modules[domainId].basisCid, domainId + ' API basisCid');
+  }
+  assert.ok(CROSS_DOMAIN_BRIDGES.some((b) => b.apiName === 'keishicho-relates-keiji-tetsuzuki' && b.evidenceStatus === 'observed'));
+  assert.ok(CROSS_DOMAIN_BRIDGES.some((b) => b.apiName === 'kokusai-mla-relates-keiji' && b.evidenceStatus === 'observed'));
+  assert.ok(CROSS_DOMAIN_BRIDGES.some((b) => b.apiName === 'shiteki-local-join-keishicho' && b.evidenceStatus === 'schema-bridge'));
 });
 
 test('AWAI-4650 sources: no dangerouslySetInnerHTML, no literal unicode escapes in wiki surfaces', async () => {

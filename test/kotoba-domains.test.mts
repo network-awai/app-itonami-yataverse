@@ -77,7 +77,7 @@ test('every apex domain module is persisted or pending with a reason', () => {
   const reg = JSON.parse(fs.readFileSync(REGISTRY, 'utf8')) as Registry;
   const names = Object.keys(reg.modules);
   assert.equal(names.length, 26, '26 apex domain modules are persisted');
-  // JUN-1870: keiji-tetsuzuki v3; JUN-1872: kokusai-cyber-sousa Wave 2 (osdk.v2); AWAI-4704: intellectual-lineage v1; JUN-1879: keishicho-sosa-twin (osdk.v1); JUN-1882: shiteki-jinmyaku-e2ee v1; AWAI-4760: jinbutsu-chishiki v1
+  // JUN-1870: keiji-tetsuzuki v3; JUN-1872: kokusai-cyber-sousa Wave 2 (osdk.v2); AWAI-4704: intellectual-lineage v1; JUN-1880/JUN-1893: keishicho-sosa-twin (osdk.v2); JUN-1882: shiteki-jinmyaku-e2ee v1; AWAI-4760: jinbutsu-chishiki v1
   assert.equal(reg.modules['keiji-tetsuzuki'].counts.instances, 256);
   assert.equal(reg.modules['kokusai-cyber-sousa'].counts.instances, 462);
   assert.equal(reg.modules['kokusai-cyber-sousa'].counts.KotobaZokusei, 66);
@@ -87,10 +87,12 @@ test('every apex domain module is persisted or pending with a reason', () => {
   assert.equal(reg.modules['intellectual-lineage'].counts.KotobaZokusei, 63);
   assert.equal(reg.modules['intellectual-lineage'].counts.KotobaKankei, 9);
   assert.equal(reg.modules['intellectual-lineage'].counts.emptyTables, 0);
-  assert.equal(reg.modules['keishicho-sosa-twin'].counts.instances, 266);
-  assert.equal(reg.modules['keishicho-sosa-twin'].counts.KotobaKurasu, 6);
-  assert.equal(reg.modules['keishicho-sosa-twin'].counts.KotobaKankei, 4);
-  assert.equal(reg.modules['keishicho-sosa-twin'].counts.tables, 6);
+  assert.equal(reg.modules['keishicho-sosa-twin'].commit, '1c7e9d1e48b8aedf3793ca9299e25663f4513f01');
+  assert.equal(reg.modules['keishicho-sosa-twin'].counts.instances, 380);
+  assert.equal(reg.modules['keishicho-sosa-twin'].counts.KotobaKurasu, 10);
+  assert.equal(reg.modules['keishicho-sosa-twin'].counts.KotobaZokusei, 99);
+  assert.equal(reg.modules['keishicho-sosa-twin'].counts.KotobaKankei, 8);
+  assert.equal(reg.modules['keishicho-sosa-twin'].counts.tables, 10);
   assert.equal(reg.modules['keishicho-sosa-twin'].counts.emptyTables, 0);
   const krb = JSON.parse(fs.readFileSync(path.join(ROOT, reg.modules['keishicho-sosa-twin'].readback), 'utf8'));
   assert.equal(krb.live, true);
@@ -98,10 +100,42 @@ test('every apex domain module is persisted or pending with a reason', () => {
   assert.equal(krb.guards.r2Used, false);
   const kcounts = Object.fromEntries((krb.classes as { objectType: string; sqlCount: number }[]).map((c) => [c.objectType, c.sqlCount]));
   assert.deepEqual(
-    { Keisatsusho: kcounts.Keisatsusho, SoshikiBusho: kcounts.SoshikiBusho, TetsuzukiEdge: kcounts.TetsuzukiEdge, JikenBunya: kcounts.JikenBunya, Shutten: kcounts.Shutten, Mikakunin: kcounts.Mikakunin },
-    { Keisatsusho: 102, SoshikiBusho: 72, TetsuzukiEdge: 43, JikenBunya: 9, Shutten: 33, Mikakunin: 7 },
+    {
+      Keisatsusho: kcounts.Keisatsusho,
+      SoshikiBusho: kcounts.SoshikiBusho,
+      TetsuzukiEdge: kcounts.TetsuzukiEdge,
+      JikenBunya: kcounts.JikenBunya,
+      Shutten: kcounts.Shutten,
+      Mikakunin: kcounts.Mikakunin,
+      YakuwariShoku: kcounts.YakuwariShoku,
+      KengenLink: kcounts.KengenLink,
+      MadoguchiDenwa: kcounts.MadoguchiDenwa,
+      ReorgSnapshot: kcounts.ReorgSnapshot,
+    },
+    {
+      Keisatsusho: 102,
+      SoshikiBusho: 78,
+      TetsuzukiEdge: 43,
+      JikenBunya: 9,
+      Shutten: 46,
+      Mikakunin: 11,
+      YakuwariShoku: 21,
+      KengenLink: 44,
+      MadoguchiDenwa: 22,
+      ReorgSnapshot: 4,
+    },
   );
-  assert.equal((krb.queries as { name: string; n?: number }[]).find((q) => q.name === 'join:keisatsusho-homen')?.n, 102);
+  const kjoins = Object.fromEntries((krb.queries as { name: string; n?: number }[]).filter((q) => q.name.startsWith('join:')).map((q) => [q.name, q.n]));
+  assert.deepEqual(kjoins, {
+    'join:parent-busho': 68,
+    'join:keisatsusho-homen': 102,
+    'join:edge-from': 43,
+    'join:edge-to': 43,
+    'join:shoku-busho': 21,
+    'join:kengen-from': 44,
+    'join:kengen-to': 44,
+    'join:denwa-busho': 22,
+  });
   assert.equal(reg.modules['shiteki-jinmyaku-e2ee'].commit, '283e1193ea6de6e7c7731375cecfdf9b5b28d37b');
   assert.equal(reg.modules['shiteki-jinmyaku-e2ee'].counts.instances, 38);
   assert.equal(reg.modules['shiteki-jinmyaku-e2ee'].counts.KotobaKurasu, 11);

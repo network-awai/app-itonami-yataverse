@@ -8,11 +8,13 @@ export const L0_DOMAIN_SHARDS_MANIFEST_SCHEMA = 'yataverse.l0-domain-shards-mani
 export type L0DomainShardId =
   | 'l0-chikyu-kukan-geo'
   | 'l0-kinyu-kessai-corridors'
-  | 'l0-hojin-chishiki-entities';
+  | 'l0-hojin-chishiki-entities'
+  | 'l0-kokusai-cyber-sousa-jurisdictions'
+  | 'l0-keishicho-sosa-twin-anchors';
 
 export interface L0DomainShardEntry {
   readonly id: L0DomainShardId;
-  readonly domain: 'geospatial' | 'kinyu-kessai' | 'corporate';
+  readonly domain: 'geospatial' | 'kinyu-kessai' | 'corporate' | 'kokusai-cyber-sousa' | 'keishicho-sosa-twin';
   readonly aliases: readonly string[];
   readonly cid: string;
   readonly url: string;
@@ -52,7 +54,7 @@ export interface L0DomainShardsManifest {
 const RAW_CID_RE = /^bafkrei[a-z2-7]{52}$/;
 const IPFS_PATH_RE = /^\/ipfs\/bafkrei[a-z2-7]{52}$/;
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
-const VALID_DOMAINS = new Set(['geospatial', 'kinyu-kessai', 'corporate']);
+const VALID_DOMAINS = new Set(['geospatial', 'kinyu-kessai', 'corporate', 'kokusai-cyber-sousa', 'keishicho-sosa-twin']);
 const MAX_SHARD_GZIP_BYTES = 30 * 1024;
 
 export const L0_DOMAIN_SHARDS_MANIFEST: L0DomainShardsManifest = Object.freeze({
@@ -138,6 +140,54 @@ export const L0_DOMAIN_SHARDS_MANIFEST: L0DomainShardsManifest = Object.freeze({
       b2BackedOnly: true,
       sourceProvenance: 'network-awai/app-itonami-yataverse web/src/kinyu-hojin-map/map-data.generated.mts (hojin-chishiki observed-primary subset)',
       receiptCid: 'bafyreidyznzwmlwqfglfevbaqvjwbjkcvz52dtdfk62ehdeus3nh5qqm64',
+    }),
+    Object.freeze({
+      id: 'l0-kokusai-cyber-sousa-jurisdictions',
+      domain: 'kokusai-cyber-sousa',
+      aliases: Object.freeze(['kokusai-cyber-sousa', 'cyber-mla'] as const),
+      cid: 'bafkreifq3k5q52b3fp2eb2u3playxjaxeclhmavs6z3hak6vpnjqvze56u',
+      url: '/ipfs/bafkreifq3k5q52b3fp2eb2u3playxjaxeclhmavs6z3hak6vpnjqvze56u',
+      encoding: 'gzip',
+      mediaType: 'application/json',
+      compressedBytes: 3274,
+      compressedSha256: 'b0dabb0ee83b2bf440ea9b7ac18ba41720967602b2f676702bd57b530ae49df5',
+      rawBytes: 23777,
+      rawSha256: '428b9dffb9d2b159eadce36552897a6658d052a20aef81de1d1ee16be5daf59e',
+      entityCount: 30,
+      linkCount: 20,
+      provenanceKind: 'catalog-snapshot',
+      license: 'Apache-2.0 (public institutional coverage metadata; approximate country centroids)',
+      commercialOk: true,
+      licenseVerified: true,
+      piiExcluded: true,
+      r2Used: false,
+      b2BackedOnly: true,
+      sourceProvenance: 'network-awai/network-awai-apex@8c6846ac ontology/domains/kokusai-cyber-sousa.kotoba (30 KuniCoverage centroids; zero street addresses)',
+      receiptCid: 'bafyreifjt4tnnmh6dtgj2hzspi64pwgbovyz5virlwlilyys6cuda26ooy',
+    }),
+    Object.freeze({
+      id: 'l0-keishicho-sosa-twin-anchors',
+      domain: 'keishicho-sosa-twin',
+      aliases: Object.freeze(['keishicho-sosa-twin', 'keishicho', 'mpd-twin'] as const),
+      cid: 'bafkreidosi5pfyqn6t6hhd5dn2q2tq3peufxexkiq2oqhosqeysacrg2n4',
+      url: '/ipfs/bafkreidosi5pfyqn6t6hhd5dn2q2tq3peufxexkiq2oqhosqeysacrg2n4',
+      encoding: 'gzip',
+      mediaType: 'application/json',
+      compressedBytes: 2268,
+      compressedSha256: '6e923af2e20df4fc738fa36ea1a9c36f250b725d48869d03ba5026240144da6f',
+      rawBytes: 14485,
+      rawSha256: 'd21ec311f63d8bb73379500f7ba3ba86eabdab7c06294cd15f8c2e963219c006',
+      entityCount: 13,
+      linkCount: 20,
+      provenanceKind: 'catalog-snapshot',
+      license: 'Apache-2.0 (official public institutional directory metadata; regional summary centroids)',
+      commercialOk: true,
+      licenseVerified: true,
+      piiExcluded: true,
+      r2Used: false,
+      b2BackedOnly: true,
+      sourceProvenance: 'network-awai/network-awai-apex@1c7e9d1e ontology/domains/keishicho-sosa-twin.kotoba (MPD HQ + 10 Homen + 2 prosecutors; 102 stations)',
+      receiptCid: 'bafyreiet5fgv5psk5atsdm3heav7o4h7bjakehjazqspwbgacj256s7nhe',
     }),
   ] as const),
 });

@@ -141,6 +141,7 @@ export function materializePhase3SqlTables(input: Phase3SqlInput = {}): Phase3Sq
     currency: e.currency,
     lat: e.lat,
     lon: e.lon,
+    coordinate_precision: e.coordinatePrecision,
     license: e.license,
     wiki_href: e.wikiHref,
   }));

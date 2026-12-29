@@ -203,8 +203,8 @@ html, body {
 
 .kt-kpi-strip {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 0.65rem;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 0.5rem;
 }
 .kt-kpi {
   background: var(--yv-surface);
@@ -679,6 +679,84 @@ html, body {
 .kt-muted { color: var(--yv-muted); font-size: 0.8rem; }
 .kt-mono { font-family: var(--yv-mono); }
 
+/* Power Dynamics & Reorg Timeline (osdk.v2, JUN-1880 / JUN-1893) */
+.kt-reorg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+  margin-top: 0.85rem;
+}
+.kt-reorg-card {
+  border: 1px solid var(--yv-rule);
+  border-left: 3px solid var(--yv-cobalt);
+  background: var(--yv-surface);
+  border-radius: 2px;
+  padding: 0.8rem 0.9rem;
+}
+.kt-reorg-card h3 {
+  font-family: var(--yv-serif);
+  font-weight: 400;
+  font-size: 1.02rem;
+  margin: 0.25rem 0 0.35rem;
+}
+.kt-reorg-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.5rem;
+  align-items: center;
+  font-family: var(--yv-mono);
+  font-size: 0.68rem;
+  color: var(--yv-muted);
+}
+.kt-epistemic-box {
+  margin-top: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 2px;
+  border: 1px solid var(--yv-rule);
+  font-size: 0.76rem;
+}
+.kt-epistemic-box.kt-obs {
+  background: var(--yv-plate);
+  border-left: 2px solid var(--yv-ok);
+}
+.kt-epistemic-box.kt-hyp {
+  background: var(--yv-shu-tint);
+  border-left: 2px solid var(--yv-ochre);
+}
+.kt-epistemic-box ul { margin: 0.25rem 0 0; padding-left: 1.05rem; }
+.kt-bottleneck-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin-top: 0.85rem;
+}
+.kt-bottleneck-card {
+  border: 1px solid var(--yv-rule);
+  background: var(--yv-surface);
+  border-radius: 2px;
+  padding: 0.75rem 0.85rem;
+}
+.kt-bottleneck-card h3 {
+  font-family: var(--yv-serif);
+  font-weight: 400;
+  font-size: 0.98rem;
+  margin: 0 0 0.3rem;
+}
+.kt-steps-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.28rem;
+  margin: 0.4rem 0;
+  font-size: 0.73rem;
+}
+.kt-step-pill {
+  border: 1px solid var(--yv-rule);
+  background: var(--yv-plate);
+  border-radius: 2px;
+  padding: 0.14rem 0.4rem;
+}
+
 .kt-footer {
   margin-top: 2rem;
   padding-top: 0.85rem;
@@ -698,7 +776,9 @@ html, body {
   .kt-explorer-grid,
   .kt-vertex-grid,
   .kt-map-grid,
-  .kt-quiver-grid {
+  .kt-quiver-grid,
+  .kt-reorg-grid,
+  .kt-bottleneck-grid {
     grid-template-columns: 1fr;
   }
   .kt-infobox { position: static; max-height: none; }

@@ -67,6 +67,30 @@ const TABLE_SPECS = [
     pk: 'mikakuninId',
     columns: ['mikakuninId', 'koumoku', 'riyu', 'kanrenIds', 'shuttenIds', 'jotai'],
   },
+  {
+    objectType: 'YakuwariShoku',
+    prop: 'yakuwariShoku',
+    pk: 'shokuId',
+    columns: ['shokuId', 'meisho', 'meishoEn', 'bushoId', 'appointedById', 'consentOrApprovalId', 'statutoryBasis', 'termSummary', 'powerCategory', 'shuttenIds', 'jotai'],
+  },
+  {
+    objectType: 'KengenLink',
+    prop: 'kengenLink',
+    pk: 'kengenId',
+    columns: ['kengenId', 'fromId', 'toId', 'powerKind', 'strength', 'statutoryBasis', 'reversibility', 'feedbackDelayTier', 'setsumei', 'shuttenIds', 'jotai'],
+  },
+  {
+    objectType: 'MadoguchiDenwa',
+    prop: 'madoguchiDenwa',
+    pk: 'denwaId',
+    columns: ['denwaId', 'bushoId', 'meisho', 'phone', 'hoursSummary', 'purpose', 'url', 'shuttenIds', 'jotai'],
+  },
+  {
+    objectType: 'ReorgSnapshot',
+    prop: 'reorgSnapshot',
+    pk: 'reorgId',
+    columns: ['reorgId', 'meisho', 'legalInstrument', 'effectiveDate', 'beforeSummary', 'afterSummary', 'bureauCountDelta', 'unitCountDelta', 'hopDelta', 'concentrationShift', 'observedEffects', 'hypothesisEffects', 'affectedBushoIds', 'shuttenIds', 'jotai'],
+  },
 ] as const;
 
 function main() {
@@ -128,7 +152,7 @@ function main() {
   }
 
   const provenance = {
-    schemaVersion: 'awai.network.keishicho-sosa-twin.osdk.v1',
+    schemaVersion: 'awai.network.keishicho-sosa-twin.osdk.v2',
     module: 'keishicho-sosa-twin',
     repo: entry.repo,
     commit: entry.commit,
@@ -155,6 +179,10 @@ function main() {
       JikenBunya: checksumsOut.JikenBunya.count,
       Shutten: checksumsOut.Shutten.count,
       Mikakunin: checksumsOut.Mikakunin.count,
+      YakuwariShoku: checksumsOut.YakuwariShoku.count,
+      KengenLink: checksumsOut.KengenLink.count,
+      MadoguchiDenwa: checksumsOut.MadoguchiDenwa.count,
+      ReorgSnapshot: checksumsOut.ReorgSnapshot.count,
       instances: entry.counts.instances,
     },
     tableChecksums: checksumsOut,
@@ -234,6 +262,64 @@ export interface KeishichoMikakuninRow {
   readonly jotai: string;
 }
 
+export interface KeishichoYakuwariShokuRow {
+  readonly shokuId: string;
+  readonly meisho: string;
+  readonly meishoEn: string;
+  readonly bushoId: string;
+  readonly appointedById: string;
+  readonly consentOrApprovalId: string | null;
+  readonly statutoryBasis: string;
+  readonly termSummary: string;
+  readonly powerCategory: string;
+  readonly shuttenIds: string;
+  readonly jotai: string;
+}
+
+export interface KeishichoKengenLinkRow {
+  readonly kengenId: string;
+  readonly fromId: string;
+  readonly toId: string;
+  readonly powerKind: string;
+  readonly strength: string;
+  readonly statutoryBasis: string;
+  readonly reversibility: string;
+  readonly feedbackDelayTier: string;
+  readonly setsumei: string | null;
+  readonly shuttenIds: string;
+  readonly jotai: string;
+}
+
+export interface KeishichoMadoguchiDenwaRow {
+  readonly denwaId: string;
+  readonly bushoId: string;
+  readonly meisho: string;
+  readonly phone: string;
+  readonly hoursSummary: string;
+  readonly purpose: string;
+  readonly url: string;
+  readonly shuttenIds: string;
+  readonly jotai: string;
+}
+
+export interface KeishichoReorgSnapshotRow {
+  readonly reorgId: string;
+  readonly meisho: string;
+  readonly legalInstrument: string;
+  readonly effectiveDate: string;
+  readonly beforeSummary: string;
+  readonly afterSummary: string;
+  readonly bureauCountDelta: string | number;
+  readonly unitCountDelta: string | number;
+  readonly hopDelta: string | number;
+  readonly concentrationShift: string;
+  readonly observedEffects: string;
+  readonly hypothesisEffects: string;
+  readonly affectedBushoIds: string;
+  readonly shuttenIds: string;
+  readonly jotai: string;
+}
+
 export interface KeishichoTwinDataset {
   readonly keisatsusho: readonly KeishichoStationRow[];
   readonly soshikiBusho: readonly KeishichoBushoRow[];
@@ -241,6 +327,10 @@ export interface KeishichoTwinDataset {
   readonly jikenBunya: readonly KeishichoBunyaRow[];
   readonly shutten: readonly KeishichoShuttenRow[];
   readonly mikakunin: readonly KeishichoMikakuninRow[];
+  readonly yakuwariShoku: readonly KeishichoYakuwariShokuRow[];
+  readonly kengenLink: readonly KeishichoKengenLinkRow[];
+  readonly madoguchiDenwa: readonly KeishichoMadoguchiDenwaRow[];
+  readonly reorgSnapshot: readonly KeishichoReorgSnapshotRow[];
 }
 
 export const KEISHICHO_TWIN_PROVENANCE = ${JSON.stringify(provenance, null, 2)} as const;

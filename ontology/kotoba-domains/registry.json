@@ -257,21 +257,21 @@
     },
     "keishicho-sosa-twin": {
       "repo": "network-awai/network-awai-apex",
-      "commit": "d636c466e80700746df9304f278ad4eb93f56aa5",
+      "commit": "1c7e9d1e48b8aedf3793ca9299e25663f4513f01",
       "path": "ontology/domains/keishicho-sosa-twin.kotoba",
-      "sha256": "39ce625735c606b7525006a00245d33ab79626f4dd51963dc57bd463b90aceb2",
-      "basisCid": "bafyreiaynnbhwxjb455lhcvrtijb2njblux2m5akicht4gxt773qwwwmqy",
-      "receiptCid": "bafyreic4udy5qpx73wkphqewnn4sfrsmqjorigpw33om2hqepcmdiasnby",
+      "sha256": "07a92d519de4b79ee909acbae9f4dd90834b8fec876650be469250a6e3e90a41",
+      "basisCid": "bafyreibrn52gn7da456fc7sqzjkjeznjxwr5xb7wumyysr2perdnr3pldi",
+      "receiptCid": "bafyreifci2klienxyuf7kj3sicxutotnj7uauwa4zbo5khhcbdfx5fz4ba",
       "counts": {
-        "instances": 266,
-        "KotobaKurasu": 6,
-        "KotobaZokusei": 53,
-        "KotobaKankei": 4,
-        "tables": 6,
+        "instances": 380,
+        "KotobaKurasu": 10,
+        "KotobaZokusei": 99,
+        "KotobaKankei": 8,
+        "tables": 10,
         "emptyTables": 0
       },
       "readback": "ontology/kotoba-domains/keishicho-sosa-twin.readback.json",
-      "readbackSha256": "508de5e5fea159aecc7f57ec84e0758da8cef6785f09228c03e3ac71a8f0220d"
+      "readbackSha256": "a8856f48ece8385b101107a1fddba0d294ce450f8ba4143f74ca595efdfd1616"
     },
     "kokusai-cyber-sousa": {
       "repo": "network-awai/network-awai-apex",

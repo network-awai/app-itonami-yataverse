@@ -16,6 +16,12 @@ import { makeClient } from '../src/client.mts';
 import { loadConfig } from '../src/config.mts';
 import { haversineKm } from '../ontology/realtime/realtime-telemetry-ontology.mts';
 import {
+  KOKUSAI_CYBER_SOUSA_L0_DESCRIPTORS,
+  KOKUSAI_NETWORK_LINKS,
+  KEISHICHO_SOSA_TWIN_L0_DESCRIPTORS,
+  KEISHICHO_L0_LINKS,
+} from '../ontology/geo-domains/investigation-l0-globe-projection.mts';
+import {
   KINYU_HOJIN_MAP_DATA,
   type KinyuHojinMapPoint,
 } from '../web/src/kinyu-hojin-map/map-data.mts';
@@ -23,11 +29,13 @@ import {
 export type L0DomainShardId =
   | 'l0-chikyu-kukan-geo'
   | 'l0-kinyu-kessai-corridors'
-  | 'l0-hojin-chishiki-entities';
+  | 'l0-hojin-chishiki-entities'
+  | 'l0-kokusai-cyber-sousa-jurisdictions'
+  | 'l0-keishicho-sosa-twin-anchors';
 
 export interface BuiltL0DomainShard {
   readonly id: L0DomainShardId;
-  readonly domain: 'geospatial' | 'kinyu-kessai' | 'corporate';
+  readonly domain: 'geospatial' | 'kinyu-kessai' | 'corporate' | 'kokusai-cyber-sousa' | 'keishicho-sosa-twin';
   readonly aliases: readonly string[];
   readonly license: string;
   readonly commercialOk: true;
@@ -555,10 +563,147 @@ function buildHojinChishikiShard(): { payload: Record<string, unknown>; entityCo
   };
 }
 
+// ── Shard 4: l0-kokusai-cyber-sousa-jurisdictions (approximate country centroids ONLY) ──
+
+function buildKokusaiCyberSousaShard(): { payload: Record<string, unknown>; entityCount: number; linkCount: number } {
+  const byCode = new Map(KOKUSAI_CYBER_SOUSA_L0_DESCRIPTORS.map((d) => [d.kokkaId, d] as const));
+  const entities = KOKUSAI_CYBER_SOUSA_L0_DESCRIPTORS.map((k) => ({
+    id: k.id,
+    name: k.nameEn + ' (' + k.kokkaId + ')',
+    nameJa: k.nameJa,
+    entityType: 'jurisdiction-' + k.coverageStatus,
+    code: k.kokkaId,
+    region: k.region,
+    jurisdiction: k.kokkaId,
+    currency: '',
+    lat: round(k.lat, 4),
+    lon: round(k.lon, 4),
+    coordinatePrecision: k.coordinatePrecision,
+    wave: k.wave,
+    inUnBaseline: k.inUnBaseline,
+    agencyCount: k.agencyCount,
+    portalCount: k.portalCount,
+    centralAuthCount: k.centralAuthCount,
+    license: 'Apache-2.0 (public institutional coverage metadata; approximate country centroids)',
+    provenanceKind: 'catalog-snapshot',
+    sourceRef: k.sourceRef,
+  }));
+  const links = KOKUSAI_NETWORK_LINKS.flatMap((lnk) => {
+    const a = byCode.get(lnk.fromKokkaId);
+    const b = byCode.get(lnk.toKokkaId);
+    if (!a || !b) return [];
+    return [{
+      id: lnk.id,
+      fromId: a.id,
+      toId: b.id,
+      fromLabel: a.nameEn + ' (' + a.kokkaId + ')',
+      toLabel: b.nameEn + ' (' + b.kokkaId + ')',
+      fromLat: round(a.lat, 4),
+      fromLon: round(a.lon, 4),
+      toLat: round(b.lat, 4),
+      toLon: round(b.lon, 4),
+      linkType: lnk.linkType,
+      networkId: lnk.networkId,
+      distanceKm: haversineKm(a.lat, a.lon, b.lat, b.lon),
+      provenanceKind: 'catalog-snapshot',
+    }];
+  });
+  return {
+    entityCount: entities.length,
+    linkCount: links.length,
+    payload: {
+      schema: 'yataverse.l0-domain-shard/v1',
+      shardId: 'l0-kokusai-cyber-sousa-jurisdictions',
+      domain: 'kokusai-cyber-sousa',
+      aliases: ['kokusai-cyber-sousa', 'cyber-mla'],
+      provenanceKind: 'catalog-snapshot',
+      license: 'Apache-2.0 (public institutional coverage metadata; approximate country centroids)',
+      commercialOk: true,
+      licenseVerified: true,
+      piiExcluded: true,
+      r2Used: false,
+      b2BackedOnly: true,
+      privatePersonRequestsMlaDirectly: false,
+      mikakuninCount: 40,
+      entityCount: entities.length,
+      linkCount: links.length,
+      entities,
+      links,
+    },
+  };
+}
+
+// ── Shard 5: l0-keishicho-sosa-twin-anchors (MPD HQ + 10 Homen centroids + 2 prosecutor anchors) ──
+
+function buildKeishichoSosaTwinShard(): { payload: Record<string, unknown>; entityCount: number; linkCount: number } {
+  const byId = new Map(KEISHICHO_SOSA_TWIN_L0_DESCRIPTORS.map((d) => [d.id, d] as const));
+  const entities = KEISHICHO_SOSA_TWIN_L0_DESCRIPTORS.map((a) => ({
+    id: a.id,
+    name: a.nameJa,
+    nameEn: a.nameEn,
+    entityType: a.anchorKind,
+    code: a.nodeId,
+    region: 'JP-TOKYO',
+    jurisdiction: 'JP',
+    currency: '',
+    lat: round(a.lat, 4),
+    lon: round(a.lon, 4),
+    coordinatePrecision: a.coordinatePrecision,
+    stationCount: a.stationCount,
+    areaSummary: a.areaSummary,
+    license: 'Apache-2.0 (official public institutional directory metadata; regional summary centroids)',
+    provenanceKind: 'catalog-snapshot',
+    sourceRef: a.sourceRef,
+  }));
+  const links = KEISHICHO_L0_LINKS.flatMap((lnk) => {
+    const a = byId.get(lnk.fromId);
+    const b = byId.get(lnk.toId);
+    if (!a || !b) return [];
+    return [{
+      id: lnk.id,
+      fromId: a.id,
+      toId: b.id,
+      fromLabel: a.nameJa,
+      toLabel: b.nameJa,
+      fromLat: round(a.lat, 4),
+      fromLon: round(a.lon, 4),
+      toLat: round(b.lat, 4),
+      toLon: round(b.lon, 4),
+      linkType: lnk.linkType,
+      distanceKm: haversineKm(a.lat, a.lon, b.lat, b.lon),
+      provenanceKind: 'catalog-snapshot',
+    }];
+  });
+  return {
+    entityCount: entities.length,
+    linkCount: links.length,
+    payload: {
+      schema: 'yataverse.l0-domain-shard/v1',
+      shardId: 'l0-keishicho-sosa-twin-anchors',
+      domain: 'keishicho-sosa-twin',
+      aliases: ['keishicho-sosa-twin', 'keishicho', 'mpd-twin'],
+      provenanceKind: 'catalog-snapshot',
+      license: 'Apache-2.0 (official public institutional directory metadata; regional summary centroids)',
+      commercialOk: true,
+      licenseVerified: true,
+      piiExcluded: true,
+      r2Used: false,
+      b2BackedOnly: true,
+      privatePersonRequestsMlaDirectly: false,
+      mikakuninCount: 11,
+      stationTotal: 102,
+      entityCount: entities.length,
+      linkCount: links.length,
+      entities,
+      links,
+    },
+  };
+}
+
 export function computeDeterministicL0DomainShards(): BuiltL0DomainShard[] {
   const specs: Array<{
     id: L0DomainShardId;
-    domain: 'geospatial' | 'kinyu-kessai' | 'corporate';
+    domain: 'geospatial' | 'kinyu-kessai' | 'corporate' | 'kokusai-cyber-sousa' | 'keishicho-sosa-twin';
     aliases: readonly string[];
     license: string;
     sourceProvenance: string;
@@ -587,6 +732,22 @@ export function computeDeterministicL0DomainShards(): BuiltL0DomainShard[] {
       license: 'Public Official Registries (PD / CC0 / OGL / CC-BY)',
       sourceProvenance: 'network-awai/app-itonami-yataverse web/src/kinyu-hojin-map/map-data.generated.mts (hojin-chishiki observed-primary subset)',
       built: buildHojinChishikiShard(),
+    },
+    {
+      id: 'l0-kokusai-cyber-sousa-jurisdictions',
+      domain: 'kokusai-cyber-sousa',
+      aliases: Object.freeze(['kokusai-cyber-sousa', 'cyber-mla']),
+      license: 'Apache-2.0 (public institutional coverage metadata; approximate country centroids)',
+      sourceProvenance: 'network-awai/network-awai-apex@8c6846ac ontology/domains/kokusai-cyber-sousa.kotoba (30 KuniCoverage centroids; zero street addresses)',
+      built: buildKokusaiCyberSousaShard(),
+    },
+    {
+      id: 'l0-keishicho-sosa-twin-anchors',
+      domain: 'keishicho-sosa-twin',
+      aliases: Object.freeze(['keishicho-sosa-twin', 'keishicho', 'mpd-twin']),
+      license: 'Apache-2.0 (official public institutional directory metadata; regional summary centroids)',
+      sourceProvenance: 'network-awai/network-awai-apex@1c7e9d1e ontology/domains/keishicho-sosa-twin.kotoba (MPD HQ + 10 Homen + 2 prosecutors; 102 stations)',
+      built: buildKeishichoSosaTwinShard(),
     },
   ];
 

@@ -194,6 +194,8 @@ const PRIORITY_DOMAIN_LABEL_IDS = new Set([
   'port-singapore', 'port-rotterdam',
   'payrail:fedwire', 'payrail:bojnet', 'payrail:pix',
   'hc:gleif-lei', 'hc:sec-edgar', 'hc:nta-houjin-bangou',
+  'ks-kuni-JP', 'ks-kuni-US', 'ks-kuni-GB', 'ks-kuni-DE', 'ks-kuni-SG', 'ks-kuni-AU',
+  'mpd-l0-hq',
 ]);
 
 type DeckLayersMap = Record<string, new (props: Record<string, unknown>) => unknown>;
@@ -2640,6 +2642,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       const dColor = (key: string, alpha: number): [number, number, number, number] => {
         if (key === 'kinyu-kessai') return isNight ? [251, 146, 60, alpha] : [185, 56, 21, alpha];
         if (key === 'hojin-chishiki') return isNight ? [129, 140, 248, alpha] : [67, 56, 202, alpha];
+        if (key === 'kokusai-cyber-sousa') return isNight ? [45, 212, 191, alpha] : [15, 118, 110, alpha];
+        if (key === 'keishicho-sosa-twin') return isNight ? [251, 191, 36, alpha] : [180, 83, 9, alpha];
         return isNight ? [148, 163, 184, alpha] : [51, 65, 85, alpha];
       };
       if (ArcLayer && activeDomainShardsData.links.length > 0) {
@@ -3440,6 +3444,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               <tr><th>Entity Type</th><td>{selected.data.entityType}</td></tr>
               <tr><th>Region / Code</th><td>{selected.data.region + (selected.data.jurisdiction ? ' · ' + selected.data.jurisdiction : '') + (selected.data.currency ? ' · ' + selected.data.currency : '')}</td></tr>
               <tr><th>WGS-84</th><td>{selected.data.lat.toFixed(4) + ', ' + selected.data.lon.toFixed(4)}</td></tr>
+              <tr><th>Coord Precision</th><td>{selected.data.coordinatePrecision}</td></tr>
               <tr><th>License</th><td>{selected.data.license}</td></tr>
               <tr><th>Source Ref</th><td>{selected.data.sourceRef}</td></tr>
             </>
@@ -4103,6 +4108,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                 ['chikyu-kukan', 'Chikyu-Kukan'],
                 ['kinyu-kessai', 'Kinyu-Kessai'],
                 ['hojin-chishiki', 'Hojin-Chishiki'],
+                ['kokusai-cyber-sousa', 'Kokusai-Cyber'],
+                ['keishicho-sosa-twin', 'Keishicho-MPD'],
               ] as const).map(([id, label]) => (
                 <button
                   key={id}
@@ -4220,6 +4227,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           <span style={{ color: isNight ? '#cbd5e1' : '#334155', fontWeight: 700 }}>● Chikyu-Kukan</span>
           <span style={{ color: isNight ? '#fb923c' : '#b93815', fontWeight: 700 }}>● Kinyu-Kessai</span>
           <span style={{ color: isNight ? '#a5b4fc' : '#4338ca', fontWeight: 700 }}>● Hojin-Chishiki</span>
+          <span style={{ color: isNight ? '#2dd4bf' : '#0f766e', fontWeight: 700 }}>● Kokusai-Cyber</span>
+          <span style={{ color: isNight ? '#fbbf24' : '#b45309', fontWeight: 700 }}>● Keishicho-MPD</span>
           <span style={{ color: 'var(--yv-ok, #15803d)', fontWeight: 700 }}>
             {activeDomainShardsData?.allTwoPinVerified ? '2-pin SHA-256 ✓' : 'verifying…'}
           </span>
@@ -4314,7 +4323,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                   }
                   if (info.layer?.id === 'earth-domain-shard-entities') {
                     const e = obj as unknown as L0DomainShardEntity;
-                    return { text: `${e.name} · ${e.domainKey} (${e.entityType})` };
+                    return { text: `${e.name} · ${e.domainKey} (${e.entityType}, ${e.coordinatePrecision})` };
                   }
                   return null;
                 }}
