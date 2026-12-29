@@ -70,6 +70,13 @@ test('bencode roundtrip, magnet v1 parsing, and v2 rejection', () => {
   assert.throws(() => parseMagnet('magnet:?xt=urn:btmh:abc'), /magnet-unsupported/);
 });
 
+test('magnet sync fails closed without metadata exchange (no BEP9)', async () => {
+  await assert.rejects(
+    () => syncTorrentToYataverse({ magnetOrPath: `magnet:?xt=urn:btih:${'ab'.repeat(20)}` }),
+    /torrent-metadata-unavailable/,
+  );
+});
+
 test('torrent parsing verifies piece hashes and rejects count drift', () => {
   const a = Buffer.alloc(70 * 1024, 7);
   const b = Buffer.from('second file');

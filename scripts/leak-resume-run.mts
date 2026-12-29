@@ -1,0 +1,133 @@
+#!/usr/bin/env node
+// Resumable per-member leak analysis runner (VKE /work or Mac samples dir).
+//
+//   node scripts/leak-resume-run.mts --dir DIR --progress FILE --out FILE
+//     [--max-members N] [--max-attempts N] [--sample-chars N]
+//     [--max-member-bytes N] [--email-index-out FILE] [--json]
+//
+// Streams every .tar.gz/.tgz member in DIR (sorted), analyzes bounded text
+// samples 1-by-1 with Murakumo qwen4-35b-a3b ONLY (any other MURAKUMO_MODEL
+// refuses to run), checkpoints a resumable progress file after each member,
+// and writes analyses JSON. Re-running resumes from the progress file with
+// exact coverage counts; failed members are retried 1-by-1.
+//
+// Privacy: prompts carry bounded samples only. This runner takes NO watchlist
+// input by design -- watchlist probing happens on the owner Mac via
+// scripts/leak-email-lookup.mts. stdout carries counts and locators only.
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  coverageCounts,
+  createProgress,
+  loadProgress,
+  runResumableAnalysis,
+  saveProgress,
+  streamTarGzMembers,
+  analyzeMemberWithRetry,
+  LEAK_RESUME_MODEL,
+  type MurakumoAnalysis,
+} from '../src/leak-resume.mts';
+import { buildEmailLookupIndex } from '../src/leak-email-lookup.mts';
+
+const strFlag = (argv: string[], key: string): string | undefined => {
+  const i = argv.indexOf(`--${key}`);
+  if (i < 0) return undefined;
+  const eq = argv[i]!.indexOf('=');
+  if (eq >= 0) return argv[i]!.slice(eq + 1);
+  return argv[i + 1]?.startsWith('--') ? undefined : argv[i + 1];
+};
+const hasFlag = (argv: string[], key: string): boolean => argv.includes(`--${key}`);
+
+async function main(): Promise<void> {
+  const argv = process.argv.slice(2);
+  const dir = strFlag(argv, 'dir');
+  const progressFile = strFlag(argv, 'progress');
+  const outFile = strFlag(argv, 'out');
+  if (!dir || !progressFile || !outFile) {
+    throw new Error('usage: leak-resume-run.mts --dir DIR --progress FILE --out FILE [--max-members N] [--email-index-out FILE] [--json]');
+  }
+  const model = process.env.MURAKUMO_MODEL ?? LEAK_RESUME_MODEL;
+  if (model !== LEAK_RESUME_MODEL) {
+    throw new Error(`leak-resume-model-refused: MURAKUMO_MODEL=${model} (only ${LEAK_RESUME_MODEL})`);
+  }
+  const murakumoUrl = process.env.MURAKUMO_URL ?? 'http://murakumo:8094/v1/chat/completions';
+  const sampleChars = Number(strFlag(argv, 'sample-chars') ?? process.env.LEAK_SAMPLE_CHARS ?? 6000);
+  const maxAttempts = Number(strFlag(argv, 'max-attempts') ?? 3);
+  const maxMemberBytes = Number(strFlag(argv, 'max-member-bytes') ?? 1024 * 1024);
+  const maxMembersRaw = strFlag(argv, 'max-members');
+  const maxMembers = maxMembersRaw === undefined ? null : Number(maxMembersRaw);
+  const emailIndexOut = strFlag(argv, 'email-index-out');
+  const asJson = hasFlag(argv, 'json');
+
+  const files = fs.readdirSync(path.resolve(dir)).filter((f) => /\.(tar\.gz|tgz)$/i.test(f)).sort();
+  if (!files.length) throw new Error(`leak-resume-no-archives: ${dir}`);
+  let progress = loadProgress(progressFile);
+  if (!progress) {
+    progress = createProgress(
+      files.map((f) => {
+        const full = path.join(path.resolve(dir), f);
+        return { archivePath: full, archiveId: f, fileSizeBytes: fs.statSync(full).size };
+      }),
+      { sampleChars, maxAttempts },
+    );
+    saveProgress(progressFile, progress);
+  }
+  const chat = async (prompt: string, system: string): Promise<string> => {
+    const res = await fetch(murakumoUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: LEAK_RESUME_MODEL,
+        messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }],
+      }),
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!res.ok) throw new Error(`murakumo-http-${res.status}`);
+    const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+    return json.choices?.[0]?.message?.content ?? '';
+  };
+  const analyses: MurakumoAnalysis[] = [];
+  const memberTexts: Array<{ memberPath: string; archiveId: string; memberSha256: string; text: string; byteSize: number }> = [];
+  const coverage = await runResumableAnalysis({
+    progress,
+    progressFile,
+    analysesOut: analyses,
+    listMembers: async (archive, isDone, onMember) =>
+      streamTarGzMembers(archive.archivePath, {
+        maxMemberBytes,
+        isDone,
+        onMember: async (m) => {
+          if (emailIndexOut) {
+            const { createHash } = await import('node:crypto');
+            memberTexts.push({
+              memberPath: `${archive.archiveId}::${m.memberPath}`,
+              archiveId: archive.archiveId,
+              memberSha256: createHash('sha256').update(m.bytes).digest('hex'),
+              text: new TextDecoder('utf-8', { fatal: false }).decode(m.bytes.subarray(0, sampleChars * 4)),
+              byteSize: m.sizeBytes,
+            });
+          }
+          await onMember(m);
+        },
+      }),
+    analyze: (input) =>
+      analyzeMemberWithRetry({ ...input, chat, sampleChars, maxAttempts }),
+    maxMembers,
+  });
+  fs.mkdirSync(path.dirname(path.resolve(outFile)), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.resolve(outFile), JSON.stringify(analyses, null, 2) + '\n', { mode: 0o600 });
+  let emailIndexCount: number | undefined;
+  if (emailIndexOut) {
+    const index = buildEmailLookupIndex(memberTexts);
+    fs.writeFileSync(path.resolve(emailIndexOut), JSON.stringify(index) + '\n', { mode: 0o600 });
+    emailIndexCount = index.length;
+  }
+  const counts = { ...coverageCounts(progress, analyses.length), ...(emailIndexCount !== undefined ? { emailIndexEntries: emailIndexCount } : {}) };
+  const result = { ok: true, model: LEAK_RESUME_MODEL, outFile, progressFile, coverage: counts };
+  process.stdout.write(asJson ? JSON.stringify(result, null, 2) + '\n' : `leak-resume archives=${counts.archivesComplete}/${counts.archivesTotal} members=${counts.membersDone} failed=${counts.membersFailed} analyses=${counts.analyses} bytes=${counts.bytesAnalyzed}/${counts.bytesTotal}\n`);
+}
+
+main().catch((e) => {
+  process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`);
+  process.exitCode = 1;
+});
