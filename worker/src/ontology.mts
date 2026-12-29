@@ -86,6 +86,11 @@ import {
   isCosmicScaleId,
   parseStrictCosmicTime,
 } from '../../ontology/cosmic-frame/cosmic-ephemeris.mts';
+import {
+  COSMIC_CATALOG_MANIFEST,
+  normalizeCatalogScaleToken,
+  selectCatalogsForActiveScale,
+} from '../../ontology/cosmic-frame/cosmic-catalog-manifest.mts';
 import { renderEarthMapSvgString } from '../../web/src/earth-map/svg-fallback.mts';
 import { SPA_HTML, SPA_MAP_HTML, SPA_JS, SPA_CSS, SPA_VIEWER_HTML, SPA_POSITION_MAP_HTML, SPA_WORKBENCH_HTML } from '../../web/generated/spa-assets.generated.mts';
 import {
@@ -99,6 +104,7 @@ export const EARTH_MAP_PATH = '/ontology/map';
 export const EARTH_MAP_ALIAS_PATH = '/map';
 export const GEO_BASEMAP_MANIFEST_PATH = '/ontology/v1/geo/basemap-manifest';
 export const COSMIC_FRAME_PATH = '/ontology/v1/cosmic/frame';
+export const COSMIC_CATALOG_MANIFEST_PATH = '/ontology/v1/cosmic/catalog-manifest';
 export const POSITION_MAP_PATH = '/ontology/position-map';
 export const VIEWER_PATH = '/ontology/viewer';
 export const TENSOR_LAYOUT_PATH = '/ontology/v1/tensor-layout';
@@ -1045,6 +1051,7 @@ async function handleOntologyInner(request, url, storeCtx) {
             map: '/ontology/map',
             basemapManifest: '/ontology/v1/geo/basemap-manifest',
             cosmicFrame: '/ontology/v1/cosmic/frame',
+            cosmicCatalogManifest: '/ontology/v1/cosmic/catalog-manifest',
             viewer: '/ontology/viewer',
             keishicho: '/ontology/keishicho',
             workbench: '/ontology/workbench',
@@ -1410,6 +1417,32 @@ async function handleOntologyInner(request, url, storeCtx) {
   if (path === 'geo/basemap-manifest') {
     if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
     return new Response(head ? null : JSON.stringify(YATAVERSE_BASEMAP_MANIFEST), {
+      status: 200,
+      headers: { ...JSON_HEADERS, 'cache-control': 'public, max-age=300' },
+    });
+  }
+
+  // AWAI-4751: GET /ontology/v1/cosmic/catalog-manifest?scale=L0|L1|L2|L3|L4
+  if (path === 'cosmic/catalog-manifest') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    const rawScale = url.searchParams.get('scale');
+    let activeScale: string | null = null;
+    let selectedCatalogs = COSMIC_CATALOG_MANIFEST.catalogs;
+    if (rawScale !== null && rawScale.trim() !== '') {
+      const normalized = normalizeCatalogScaleToken(rawScale);
+      if (!normalized) {
+        return failRes(400, 'invalid-cosmic-scale', 'scale must be L0..L4 or earth, earth-moon, solar-system, milky-way, cosmos');
+      }
+      activeScale = normalized;
+      selectedCatalogs = selectCatalogsForActiveScale(COSMIC_CATALOG_MANIFEST, normalized);
+    }
+    const body = JSON.stringify({
+      ok: true,
+      ...COSMIC_CATALOG_MANIFEST,
+      activeScale,
+      selectedCatalogs,
+    });
+    return new Response(head ? null : body, {
       status: 200,
       headers: { ...JSON_HEADERS, 'cache-control': 'public, max-age=300' },
     });

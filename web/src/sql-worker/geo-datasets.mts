@@ -123,6 +123,21 @@ export const EARTH_MAP_SQL_PRESETS: readonly EarthMapSqlPreset[] = Object.freeze
     label: 'Domain Anchors',
     sql: 'SELECT domain_id, anchor_label, anchor_kind, iso, entity_count, queryability, lat, lon FROM geo_domain_anchors ORDER BY domain_id ASC LIMIT 20',
   },
+  {
+    id: 'lineage-1687',
+    label: 'Lineage @ 1687',
+    sql: 'SELECT shisouka_id, name_en, birth_year, death_year, primary_keifu_id, region_label FROM temporal_lineage_thinkers WHERE birth_year <= 1687 ORDER BY birth_year ASC LIMIT 30',
+  },
+  {
+    id: 'world-twin-forecasts',
+    label: 'World-Twin Forecasts',
+    sql: 'SELECT forecast_id, domain, predicted_probability, outcome_result, brier_contribution, jun1876_status FROM temporal_world_twin_forecasts ORDER BY forecast_id ASC LIMIT 25',
+  },
+  {
+    id: 'geotime-tracks',
+    label: 'GeoTime Tracks',
+    sql: 'SELECT track_id, label, corridor_kind, distance_km, cycle_hours, provenance_kind FROM temporal_geotime_tracks ORDER BY distance_km DESC LIMIT 20',
+  },
 ]);
 
 type RawAirport = {

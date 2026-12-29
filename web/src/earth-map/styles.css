@@ -480,13 +480,13 @@
   color: #f7f5f0;
 }
 
-/* Palantir Vertex Graph & What-if Scenario top-left panel (clears scale bar + timeline bar) */
+/* Palantir Vertex Graph & What-if Scenario top-left panel (clears scale bar + temporal bar + timeline bar) */
 .yv-earth-vertex-panel {
   position: absolute;
-  top: 54px;
+  top: 94px;
   left: 16px;
   width: min(404px, calc(100vw - 388px));
-  max-height: calc(100% - 158px);
+  max-height: calc(100% - 196px);
   overflow-y: auto;
   z-index: 18;
   background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.97));
@@ -786,6 +786,132 @@
   border: 1px solid var(--yv-rule, #d9d4c7);
   border-radius: 2px;
   padding: 0.08rem 0.34rem;
+}
+
+/* AWAI-4751: L0 Temporal Layer selector bar & catalog provenance chips */
+.yv-temporal-layer-bar {
+  position: absolute;
+  top: 52px;
+  left: 16px;
+  z-index: 18;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.18rem;
+  max-width: calc(100vw - 384px);
+  overflow-x: auto;
+  padding: 0.22rem 0.34rem;
+  background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.95));
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  border-radius: 3px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 4px 14px rgba(22, 22, 20, 0.08);
+  white-space: nowrap;
+}
+
+.yv-temporal-layer-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--yv-muted, #57534e);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.65rem;
+  font-weight: 500;
+  padding: 0.18rem 0.4rem;
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.yv-temporal-layer-btn:hover {
+  color: var(--yv-ink, #161614);
+}
+
+.yv-temporal-layer-btn-active {
+  background: var(--yv-shu, #b93815);
+  color: #f7f5f0;
+  font-weight: 700;
+}
+
+.yv-temporal-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--yv-rule, #d9d4c7);
+  margin: 0 0.16rem;
+  flex: none;
+}
+
+.yv-temporal-epoch-chip {
+  appearance: none;
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  background: var(--yv-surface, #fbfaf7);
+  color: var(--yv-ink, #161614);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.62rem;
+  font-weight: 600;
+  padding: 0.12rem 0.34rem;
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.yv-temporal-epoch-chip:hover {
+  border-color: var(--yv-shu, #b93815);
+  color: var(--yv-shu, #b93815);
+}
+
+.yv-temporal-count {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.63rem;
+  font-weight: 600;
+  color: var(--yv-ink, #161614);
+  padding: 0 0.22rem;
+  white-space: nowrap;
+}
+
+.yv-temporal-legend-pill {
+  position: absolute;
+  top: 90px;
+  left: 16px;
+  z-index: 11;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.24rem 0.52rem;
+  background: var(--yv-paper-alpha, rgba(247, 245, 240, 0.92));
+  border: 1px solid var(--yv-rule, #d9d4c7);
+  border-radius: 3px;
+  pointer-events: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.62rem;
+  color: var(--yv-ink, #161614);
+  white-space: nowrap;
+}
+
+.yv-catalog-verified-badge {
+  display: inline-block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.61rem;
+  font-weight: 700;
+  color: var(--yv-ok, #15803d);
+  background: var(--yv-plate, #efece4);
+  border: 1px solid var(--yv-ok, #15803d);
+  border-radius: 2px;
+  padding: 0.06rem 0.32rem;
+}
+
+.yv-epistemic-hypothesis {
+  color: var(--yv-shu, #b93815);
+  border: 1px solid var(--yv-shu, #b93815);
+  background: var(--yv-shu-tint, rgba(185, 56, 21, 0.1));
+}
+
+.yv-epistemic-observed {
+  color: var(--yv-ink, #161614);
+  border: 1px solid var(--yv-rule-strong, #161614);
+  background: var(--yv-plate, #efece4);
 }
 
 @media (max-width: 1260px) {
