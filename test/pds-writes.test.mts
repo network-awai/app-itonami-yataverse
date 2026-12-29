@@ -266,3 +266,31 @@ test('deploy probe accepts the intended writes-on 401 as well as writes-off 403'
     globalThis.fetch = originalFetch;
   }
 });
+
+test('anti-drop guard and live drift evaluator detect dropped repos, writes off, offline broker, and unresolved handles', async () => {
+  const { droppedLiveDids } = await import('../scripts/pds-live-writes.mts');
+  const { evaluateLiveDrift } = await import('../scripts/pds-deploy.mts');
+  const live = [{ did: 'did:web:pds.yataverse.com' }, { did: 'did:web:gishi.pds.yataverse.com' }];
+  assert.deepEqual(droppedLiveDids(live, [...live, { did: 'did:web:chikyukukan.pds.yataverse.com' }]), []);
+  assert.deepEqual(droppedLiveDids(live, [{ did: 'did:web:pds.yataverse.com' }]), ['did:web:gishi.pds.yataverse.com']);
+  const expected = [
+    { did: 'did:web:pds.yataverse.com', handle: 'pds.yataverse.com', signingKey: 'z1' },
+    { did: 'did:web:chikyukukan.pds.yataverse.com', handle: 'chikyukukan.pds.yataverse.com', signingKey: 'z2' },
+  ];
+  const okChecks = evaluateLiveDrift({
+    health: { writes: 'on', relay: true, brokers: 1 },
+    liveRepos: expected.map((r) => ({ did: r.did })),
+    expectedRepos: expected,
+    resolvedHandles: { 'pds.yataverse.com': 'did:web:pds.yataverse.com', 'chikyukukan.pds.yataverse.com': 'did:web:chikyukukan.pds.yataverse.com' },
+  });
+  assert.ok(okChecks.every((c) => c.ok), JSON.stringify(okChecks));
+  const badChecks = evaluateLiveDrift({
+    health: { writes: 'off', relay: false, brokers: 0 },
+    liveRepos: [{ did: 'did:web:pds.yataverse.com' }],
+    expectedRepos: expected,
+    resolvedHandles: { 'pds.yataverse.com': 'did:web:pds.yataverse.com', 'chikyukukan.pds.yataverse.com': null },
+  });
+  for (const name of ['writes-on', 'relay-bound', 'brokers-online', 'no-missing-repos', 'all-handles-resolve']) {
+    assert.equal(badChecks.find((c) => c.name === name)?.ok, false, name);
+  }
+});

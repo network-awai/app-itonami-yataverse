@@ -3,12 +3,20 @@
   // Owner decision item 1164: a separate subdomain, not the yataverse.com apex; the owner approved
   // adding this one custom domain. No other host or route is added here.
   //
-  // Public reads and OAuth metadata only. Live writes are off (pds/src/ontology.mts,
-  // YataversePdsTarget.liveWritesEnabled=false, requiresOwner). No secrets, no credentials, no
-  // sessions (ADR-0093). No R2, KV, D1 or Durable Objects, so a version rollback is always possible.
+  // Live production (pds.yataverse.com) runs with PDS_LIVE_WRITES="on" (item-1177), RELAY bound,
+  // and PDS_REPOS from pds/live-repos.proposed.json. This checked-in top-level config keeps
+  // PDS_LIVE_WRITES="off" and omits RELAY solely as the fail-safe rollback config for
+  // `node scripts/pds-live-writes.mts disable` (west-manifest rule 29 flagOffRollbackVerified),
+  // while keeping PDS_REPOS synchronized with pds/live-repos.proposed.json so hosted repos and
+  // bot did.json/handle routes are never dropped even if writes are turned off.
+  // No secrets, no credentials, no sessions (ADR-0093). No R2, KV, D1 or Durable Objects, so a
+  // version rollback is always possible.
   //
-  // Deploy (Cloudflare account cloud-kotoba, the account of the yataverse.com zone), from merged main:
-  //   cd pds && CLOUDFLARE_ACCOUNT_ID=<cloud-kotoba id> npx wrangler deploy --var SOURCE_COMMIT:<main commit>
+  // WARNING: Do NOT run bare `npx wrangler deploy` in pds/ for normal production updates — that
+  // turns live writes off and detaches RELAY! Deploy production from merged main with:
+  //   CLOUDFLARE_ACCOUNT_ID=4da88288dc30d9ee257f319d3c33ecf0 node scripts/pds-live-writes.mts enable --owner-decision item-1177 --no-broker
+  // Check live vs repo drift: node scripts/pds-deploy.mts drift
+  // Turn writes off (failsafe): CLOUDFLARE_ACCOUNT_ID=<cloud-kotoba id> node scripts/pds-live-writes.mts disable
   // Rollback: npx wrangler rollback <previous version id> --name yataverse-pds
   // Remove entirely: npx wrangler delete --name yataverse-pds (drops the custom domain with it).
   "name": "yataverse-pds",
@@ -26,7 +34,9 @@
     { "pattern": "gishi.pds.yataverse.com", "custom_domain": true },
     { "pattern": "honne.pds.yataverse.com", "custom_domain": true },
     { "pattern": "dokushinjutsu.pds.yataverse.com", "custom_domain": true },
-    { "pattern": "hyoka.pds.yataverse.com", "custom_domain": true }
+    { "pattern": "hyoka.pds.yataverse.com", "custom_domain": true },
+    { "pattern": "chikyukukan.pds.yataverse.com", "custom_domain": true },
+    { "pattern": "angoshisan.pds.yataverse.com", "custom_domain": true }
   ],
   // Blocks come from the bytes plane Worker (Backblaze B2, CID-checked again here).
   "services": [
@@ -37,11 +47,12 @@
     // CORS: the Aozora origins only (web, Tauri Android without useHttpsScheme, Tauri with
     // https scheme, Tauri macOS/iOS). Never answered with credentials.
     "PDS_ALLOWED_ORIGINS": "https://aozora.app, http://tauri.localhost, https://tauri.localhost, tauri://localhost",
-    // Hosted repositories: JSON [{did, handle, head}] with head = commit CID. Empty: none yet.
-    "PDS_REPOS": "[]",
+    // Hosted repositories: synced with pds/live-repos.proposed.json and expectedLiveRepos() so
+    // even the failsafe writes-off config keeps every hosted DID/handle resolvable.
+    "PDS_REPOS": "[{\"did\":\"did:web:pds.yataverse.com\",\"handle\":\"pds.yataverse.com\",\"signingKey\":\"zDnaeS45epmK2xjARWDXiCNzmv9L41qVmKbxtbH77BgVjVbtr\"},{\"did\":\"did:web:gishi.pds.yataverse.com\",\"handle\":\"gishi.pds.yataverse.com\",\"signingKey\":\"zDnaegNi5mhKAbe3RMSAoKwFTZzktz3bow26RXTSJBtgsSMTf\"},{\"did\":\"did:web:honne.pds.yataverse.com\",\"handle\":\"honne.pds.yataverse.com\",\"signingKey\":\"zDnaeWEdJMHAoMm6oxJUPGNYAMZAw2m77A4H126GvDtx2YXwC\"},{\"did\":\"did:web:dokushinjutsu.pds.yataverse.com\",\"handle\":\"dokushinjutsu.pds.yataverse.com\",\"signingKey\":\"zDnaeZ8mRkCpF7Wsw5opfCgAQxXzEkGMsZrQpxDrRrW7ud9k9\"},{\"did\":\"did:web:hyoka.pds.yataverse.com\",\"handle\":\"hyoka.pds.yataverse.com\",\"signingKey\":\"zDnaeeQTUMvdvFyWTiTMmQjPVCjUZ1Yz8KbzJRtvhgc3ujUFj\"},{\"did\":\"did:web:chikyukukan.pds.yataverse.com\",\"handle\":\"chikyukukan.pds.yataverse.com\",\"signingKey\":\"zDnaem7qz9K8WBYeYWa56EaXvjaVSTxre8TrW29hhsNonqz7Y\"},{\"did\":\"did:web:angoshisan.pds.yataverse.com\",\"handle\":\"angoshisan.pds.yataverse.com\",\"signingKey\":\"zDnaejZZRBjD4YLJBzHoTY8CxXeoVyHECQQCCLfrpvn7rHnN3\"}]",
     // Bot accounts that sign their own write requests with their account key (account-auth.mts,
     // PdsBotAccount). Only takes effect for accounts that are also in PDS_REPOS.
-    "PDS_ACCOUNT_KEY_AUTH_DIDS": "did:web:gishi.pds.yataverse.com,did:web:honne.pds.yataverse.com,did:web:dokushinjutsu.pds.yataverse.com,did:web:hyoka.pds.yataverse.com",
+    "PDS_ACCOUNT_KEY_AUTH_DIDS": "did:web:gishi.pds.yataverse.com,did:web:honne.pds.yataverse.com,did:web:dokushinjutsu.pds.yataverse.com,did:web:hyoka.pds.yataverse.com,did:web:chikyukukan.pds.yataverse.com,did:web:angoshisan.pds.yataverse.com",
     // Live writes (YataversePdsTarget.liveWritesEnabled). "off" by default; "on" also needs
     // PDS_LIVE_WRITES_OWNER_DECISION, and is an owner decision (requiresOwner: true).
     "PDS_LIVE_WRITES": "off",

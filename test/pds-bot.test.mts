@@ -11,7 +11,7 @@ import { b64url, multikeyToP256, p256Multikey, toLowS, verifyP256 } from '../pds
 import { decodeDagCbor } from '../src/dag-cbor.mts';
 import { parseCar } from '../src/car.mts';
 import { accountKeyJwtInput, disclosureErrors, linkFacets, postRecord, profileRecord } from '../scripts/pds-bot-post.mts';
-import { PDS_BOT_ACCOUNTS, KEY_CUSTODY, pdsRoutePatterns, botRepoEntries } from '../pds/src/ontology.mts';
+import { PDS_BOT_ACCOUNTS, KEY_CUSTODY, expectedLiveRepos, pdsRoutePatterns, botRepoEntries } from '../pds/src/ontology.mts';
 import { configChecks, stripJsonc } from '../scripts/pds-deploy.mts';
 import { readFileSync } from 'node:fs';
 
@@ -131,8 +131,11 @@ test('PdsBotAccount drives repos, routes, relay pins and key auth in the checked
   const pds = read('pds/wrangler.jsonc'), relay = read('pds-relay/wrangler.jsonc');
   const proposed = JSON.parse(readFileSync(new URL('../pds/live-repos.proposed.json', import.meta.url), 'utf8'));
   for (const e of botRepoEntries()) assert.deepEqual(proposed.find((r) => r.did === e.did), e);
+  assert.deepEqual(proposed, expectedLiveRepos());
+  assert.deepEqual(JSON.parse(pds.vars.PDS_REPOS), expectedLiveRepos());
   assert.deepEqual(pds.routes.map((r) => r.pattern), pdsRoutePatterns());
   assert.ok(configChecks(pds).every((c) => c.ok), JSON.stringify(configChecks(pds).filter((c) => !c.ok)));
+  assert.equal(configChecks({ ...pds, vars: { ...pds.vars, PDS_REPOS: '[]' } }).find((c) => c.name === 'repos-match-ontology-and-proposed')?.ok, false);
   for (const b of PDS_BOT_ACCOUNTS) {
     assert.match(b.botLabel, /^[a-z]{3,24}$/);
     assert.ok(String(relay.vars.SIGNER_KEYS).includes(b.publicKeyMultibase));
@@ -140,7 +143,7 @@ test('PdsBotAccount drives repos, routes, relay pins and key auth in the checked
     assert.equal(k.keystore, 'secure-enclave');
     assert.equal(k.host, '21mbp');
   }
-  for (const label of ['gishi', 'honne', 'dokushinjutsu', 'hyoka']) {
+  for (const label of ['gishi', 'honne', 'dokushinjutsu', 'hyoka', 'chikyukukan', 'angoshisan']) {
     const b = PDS_BOT_ACCOUNTS.find((x) => x.botLabel === label);
     assert.ok(b, `${label} bot account is registered`);
     assert.equal(b!.handle, `${label}.pds.yataverse.com`);

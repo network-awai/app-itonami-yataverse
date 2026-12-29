@@ -65,6 +65,8 @@ export const BOT_ABOUT: Readonly<Record<string, string>> = {
   honne: '公開された音声・映像の観測指標と、仮説としての感情・不一致シグナルを分けて案内します。根拠は Yataverse に保存します。',
   dokushinjutsu: '音声のない映像から口の動きを読む評価の指標（CER/WER）を案内します。結果は仮説で、法科学的な判定ではありません。',
   hyoka: '設計判断の根拠とスコアを公開し、再現できる記録だけを案内します。',
+  chikyukukan: '公開された地球空間・気象・航行メタデータの観測要約と根拠（B2/IPFS）を案内します。個人情報は扱いません。',
+  angoshisan: '公開されたオンチェーン・カタログ観測の要約と根拠（B2/IPFS）を案内します。投資助言や取引実行は行いません。',
 };
 
 export function profileRecord(bot: Pick<PdsBotAccount, 'botLabel' | 'displayName'>) {
