@@ -414,3 +414,24 @@ test('CLI defaults to validate-only, blocks live B2 writes, and runs local E2E',
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('restore never starts background Git maintenance, which would repack while fsck reads the packs', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'git-mirror-maintenance-'));
+  const trace = path.join(tmp, 'trace.log');
+  const before = process.env.GIT_TRACE;
+  try {
+    const repoPath = initScratchRepo(tmp, 'src', 'hello\n');
+    const storeDir = path.join(tmp, 'store');
+    const repoFullName = 'network-awai/scratch-mirror';
+    syncLocalRepo({ repoPath, repoFullName, storeDir, execute: true, recordedAt: '2026-12-28T00:00:00.000Z' });
+    process.env.GIT_TRACE = trace;
+    restoreMirrorRepo({ storeDir, targetDir: path.join(tmp, 'restore.git'), repoFullName, execute: true });
+    const log = fs.readFileSync(trace, 'utf8');
+    assert.match(log, /fetch/);
+    assert.doesNotMatch(log, /maintenance run|gc --auto/);
+  } finally {
+    if (before === undefined) delete process.env.GIT_TRACE;
+    else process.env.GIT_TRACE = before;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
