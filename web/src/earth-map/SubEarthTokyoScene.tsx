@@ -59,10 +59,10 @@ interface SubEarthViewState {
 }
 
 const PLATE_BOUNDS = {
-  minLon: 139.744,
-  minLat: 35.664,
-  maxLon: 139.788,
-  maxLat: 35.699,
+  minLon: 139.72,
+  minLat: 35.64,
+  maxLon: 139.82,
+  maxLat: 35.72,
 };
 
 const DRAFTING_PLATE_POLY: ReadonlyArray<[number, number]> = [
@@ -99,15 +99,15 @@ const ARCHITECTURAL_GRID_PATHS: ReadonlyArray<{ path: [number, number][] }> = ((
 })();
 
 const PRIORITY_L2_BUILDING_SLUGS = new Set([
-  'tokyo-station-marunouchi',
-  'marubiru',
-  'shin-marubiru',
-  'jp-tower-kitte',
-  'grantokyo-north',
-  'midtown-yaesu',
-  'yaesu-2-mid-redev-tower',
-  'torch-tower-block',
-  'otemachi-fin-city-north',
+  'bldg-tokyo-station-marunouchi',
+  'bldg-marubiru',
+  'bldg-shin-marubiru',
+  'bldg-jp-tower-kitte',
+  'bldg-grantokyo-north',
+  'bldg-midtown-yaesu',
+  'bldg-yaesu-2-mid-redev-tower',
+  'bldg-torch-tower-block',
+  'bldg-otemachi-fin-city-north',
 ]);
 
 const SHORT_BUILDING_LABELS: Readonly<Record<string, string>> = Object.freeze({
@@ -540,6 +540,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     // Reserve screen areas for chrome, Vertex panel, and Object View drawer.
     const avoidLeft = vertexOpen ? 440 : 0;
     const avoidRight = selectedRid ? size.w - 404 : size.w - 16;
+    const legendBottomY = activeScale === 'tokyo-street' ? 162 : 124;
     const result: Array<{ id: string; text: string; position: [number, number, number]; kind: string }> = [];
 
     for (const c of rawCandidates) {
@@ -550,6 +551,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
       const estH = 22;
       const box = { x1: sx - estW / 2, y1: sy - estH / 2, x2: sx + estW / 2, y2: sy + estH / 2 };
       if (box.x1 < 18 || box.x2 > size.w - 18 || box.y1 < 64 || box.y2 > size.h - 104) continue;
+      if (!vertexOpen && box.x1 < 350 && box.y1 < legendBottomY) continue;
       if (avoidLeft > 0 && box.x1 < avoidLeft && box.y1 < size.h - 104) continue;
       if (selectedRid && box.x2 > avoidRight) continue;
       const collides = placedBoxes.some(
@@ -714,20 +716,27 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         data: l2Data.buildings,
         getPolygon: (d: L2PlateauBuilding) => d.footprint,
         extruded: true,
-        wireframe: !isTranslucent,
+        wireframe: false,
         filled: true,
         stroked: true,
+        opacity: isTranslucent ? 0.26 : 1,
+        material: {
+          ambient: 0.56,
+          diffuse: 0.65,
+          shininess: 18,
+          specularColor: [248, 244, 236],
+        },
         getElevation: (d: L2PlateauBuilding) => d.heightMeters,
         elevationScale: 1,
         getFillColor: (d: L2PlateauBuilding) =>
           buildingColor(d, isNight, highlightedBuildings.has(d.rid), d.rid === selectedRid, isTranslucent),
         getLineColor: (d: L2PlateauBuilding) => {
           if (highlightedBuildings.has(d.rid) || d.rid === selectedRid) return [185, 56, 21, 255];
-          if (d.hasActiveConstruction) return [145, 36, 12, 220];
-          return isNight ? [148, 163, 184, 140] : [92, 86, 76, 155];
+          if (d.hasActiveConstruction) return [145, 36, 12, 235];
+          return isNight ? [148, 163, 184, 155] : [87, 83, 78, 175];
         },
         lineWidthUnits: 'pixels',
-        getLineWidth: isTranslucent ? 0.8 : 1.1,
+        getLineWidth: isTranslucent ? 0.8 : 1.15,
         pickable: true,
         autoHighlight: true,
         highlightColor: [225, 84, 34, 210],
@@ -788,7 +797,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           filled: true,
           stroked: true,
           extruded: true,
-          getElevation: 2.5,
+          getElevation: 3.5,
           getFillColor: (d: L3StreetObject) =>
             highlightedSites.has(d.rid) || d.rid === selectedRid ? [185, 56, 21, 130] : [185, 56, 21, 78],
           getLineColor: [185, 56, 21, 250],
@@ -812,7 +821,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
             const dlat = isNs ? 0.00058 : 0.00014;
             return [[d.lon - dl, d.lat - dlat, 1.5], [d.lon + dl, d.lat + dlat, 1.5]];
           },
-          getWidth: 10,
+          getWidth: 14,
           widthUnits: 'pixels',
           capRounded: true,
           getColor: (d: L3StreetObject) =>
@@ -855,7 +864,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           radius: 5.5,
           extruded: true,
           getPosition: (d: L3StreetObject) => [d.lon, d.lat],
-          getElevation: (d: L3StreetObject) => (d.rid.includes('crane') ? 42 : d.rid.includes('lift') ? 16 : 9),
+          getElevation: (d: L3StreetObject) => (d.rid.includes('crane') ? 48 : d.rid.includes('lift') ? 18 : 12),
           getFillColor: [217, 119, 6, 235],
           getLineColor: [185, 56, 21, 255],
           stroked: true,
@@ -1050,7 +1059,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         >
           <strong>
             {activeScale === 'tokyo-city'
-              ? 'L-1 Tokyo Station Corridors ·丸の内・大手町・八重洲'
+              ? 'L-1 Tokyo Station Corridors · 丸の内・大手町・八重洲'
               : activeScale === 'tokyo-district'
                 ? 'L-2 PLATEAU 3D Buildings (32 bldgs)'
                 : 'L-3 Street 3D Objects (46 obj · 5 poses)'}

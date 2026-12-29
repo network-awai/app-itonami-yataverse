@@ -1146,7 +1146,23 @@
 }
 
 .yv-sub-earth-drawer {
-  width: min(378px, calc(100vw - 32px));
+  width: min(392px, calc(100vw - 32px));
+  padding: 0.72rem 0.85rem;
+}
+
+.yv-sub-earth-drawer .yv-earth-infobox {
+  margin: 0.32rem 0 0.44rem;
+}
+
+.yv-sub-earth-drawer .yv-earth-infobox th,
+.yv-sub-earth-drawer .yv-earth-infobox td {
+  padding: 0.2rem 0.3rem;
+  font-size: 0.69rem;
+}
+
+.yv-sub-earth-drawer .yv-earth-action-grid {
+  margin-top: 0.5rem;
+  padding-top: 0.42rem;
 }
 
 .yv-sub-earth-vertex-panel {
@@ -1161,8 +1177,8 @@
 }
 
 .yv-hop-domain-group {
-  margin-top: 0.44rem;
-  padding-top: 0.38rem;
+  margin-top: 0.28rem;
+  padding-top: 0.26rem;
   border-top: 1px dashed var(--yv-rule, #d9d4c7);
 }
 
@@ -1171,10 +1187,10 @@
   align-items: center;
   justify-content: space-between;
   font-family: system-ui, -apple-system, 'Hiragino Sans', 'Yu Gothic', ui-monospace, Menlo, sans-serif;
-  font-size: 0.67rem;
+  font-size: 0.64rem;
   font-weight: 700;
   color: var(--yv-ink, #161614);
-  margin: 0 0 0.26rem;
+  margin: 0 0 0.18rem;
 }
 
 .yv-hop-badge {

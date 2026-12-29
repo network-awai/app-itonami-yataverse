@@ -50,10 +50,10 @@ export const SUB_EARTH_SCALE_FRAMES: Readonly<Record<SubEarthViewScaleId, Unifie
     frameId: 'WGS84-TOKYO-STREET',
     parentScale: 'tokyo-district',
     childScale: null,
-    defaultZoom: 17.4,
-    defaultPitch: 64,
-    defaultBearing: -25,
-    defaultCenter: Object.freeze({ lon: 139.7664, lat: 35.6806 }),
+    defaultZoom: 16.25,
+    defaultPitch: 58,
+    defaultBearing: -24,
+    defaultCenter: Object.freeze({ lon: 139.7668, lat: 35.6805 }),
   }),
   'tokyo-district': Object.freeze({
     scale: 'tokyo-district',
@@ -64,10 +64,10 @@ export const SUB_EARTH_SCALE_FRAMES: Readonly<Record<SubEarthViewScaleId, Unifie
     frameId: 'PLATEAU-LOD2-TOKYO',
     parentScale: 'tokyo-city',
     childScale: 'tokyo-street',
-    defaultZoom: 15.8,
-    defaultPitch: 54,
-    defaultBearing: -20,
-    defaultCenter: Object.freeze({ lon: 139.7666, lat: 35.6812 }),
+    defaultZoom: 15.1,
+    defaultPitch: 49,
+    defaultBearing: -18,
+    defaultCenter: Object.freeze({ lon: 139.7660, lat: 35.6814 }),
   }),
   'tokyo-city': Object.freeze({
     scale: 'tokyo-city',
@@ -78,8 +78,8 @@ export const SUB_EARTH_SCALE_FRAMES: Readonly<Record<SubEarthViewScaleId, Unifie
     frameId: 'WGS84-TOKYO-CITY',
     parentScale: 'earth',
     childScale: 'tokyo-district',
-    defaultZoom: 13.8,
-    defaultPitch: 32,
+    defaultZoom: 14.35,
+    defaultPitch: 34,
     defaultBearing: -12,
     defaultCenter: Object.freeze({ lon: 139.7662, lat: 35.6812 }),
   }),
@@ -363,7 +363,7 @@ export function estimateViewSpanKmFromGlobeZoom(zoom: number, viewportMinPx = 85
 
 export function estimateViewSpanKmFromSubEarthZoom(zoom: number): number {
   if (typeof zoom !== 'number' || !Number.isFinite(zoom)) return NaN;
-  return 12 * Math.pow(10, -0.58 * (zoom - 13.8));
+  return Math.pow(10, 0.9 - 1.15 * (zoom - 14.35));
 }
 
 export function estimateViewSpanKmFromOrbitZoom(
@@ -393,9 +393,9 @@ export function computeEntryGlobeZoom(direction: 'in' | 'out'): number {
 }
 
 export function computeEntrySubEarthZoom(scale: SubEarthViewScaleId, direction: 'in' | 'out'): number {
-  if (scale === 'tokyo-city') return direction === 'in' ? 13.2 : 14.2;
-  if (scale === 'tokyo-district') return direction === 'in' ? 15.6 : 16.2;
-  return 17.4;
+  if (scale === 'tokyo-city') return direction === 'in' ? 13.8 : 14.4;
+  if (scale === 'tokyo-district') return direction === 'in' ? 15.05 : 15.45;
+  return 16.25;
 }
 
 export function computeEntryOrbitZoomOffset(
