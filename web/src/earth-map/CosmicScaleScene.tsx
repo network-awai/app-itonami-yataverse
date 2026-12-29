@@ -72,9 +72,9 @@ const GAL_SCALE = 7.2; // 16.5 kpc → 118.8 scene units
 const LY_TO_KPC = 1 / 3261.56;
 const PLANET_R35_DISPLAY = Math.pow(35, 0.56) * 18.5;
 
-const FEATURED_L2_LABELS = new Set(['pluto', 'ceres', 'eris', 'halley', 'vesta']);
-const FEATURED_L3_MESSIER_LABELS = new Set(['m13', 'm8', 'm22', 'm45']);
-const FEATURED_L4_LABELS = new Set(['fornax-cluster', 'coma-cluster', 'perseus-pisces', 'bootes-void', 'm104']);
+const FEATURED_L2_LABELS = new Set(['pluto', 'eris', 'halley']);
+const FEATURED_L3_MESSIER_LABELS = new Set(['m13']);
+const FEATURED_L4_LABELS = new Set(['fornax-cluster', 'coma-cluster', 'bootes-void']);
 
 function compressAuPoint(p: Readonly<Vec3>): Vec3 {
   const r = Math.hypot(p[0], p[1], p[2]);
