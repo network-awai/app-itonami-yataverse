@@ -50,8 +50,10 @@ spec:
         - name: work
           mountPath: /work
         resources:
-          requests: {cpu: "500m", memory: "1Gi", ephemeral-storage: "2Gi"}
-          limits: {cpu: "2", memory: "4Gi", ephemeral-storage: "6Gi"}
+          # Network-bound (public Murakumo rail): tiny request fits beside
+          # the CPU-heavy reseal pod on the 2vCPU vpn node.
+          requests: {cpu: "100m", memory: "512Mi", ephemeral-storage: "2Gi"}
+          limits: {cpu: "1", memory: "4Gi", ephemeral-storage: "6Gi"}
       volumes:
       - name: work
         persistentVolumeClaim:
