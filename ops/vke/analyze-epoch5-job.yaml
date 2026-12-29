@@ -1,0 +1,53 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: leak-analyze-epoch5
+  namespace: yataverse-leak
+  labels:
+    app: leak-analyze
+    work: full-member-murakumo-analysis
+spec:
+  backoffLimit: 1
+  completions: 1
+  parallelism: 1
+  activeDeadlineSeconds: 43200
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: leak-analyze
+    spec:
+      restartPolicy: Never
+      nodeSelector:
+        vke.vultr.com/node-pool: vpn
+      tolerations:
+      - key: mithril.fund/ci
+        operator: Equal
+        value: dedicated
+        effect: NoSchedule
+      imagePullSecrets:
+      - name: ghcr-cred
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+      - name: analyze
+        image: ghcr.io/network-awai/yataverse-leak-ingest:vke7
+        imagePullPolicy: Always
+        command: ["sh", "-c", "node /app/scripts/leak-resume-run.mts --dir '/work/Collection 1' --progress /work/processed/epoch5-progress.json --out /work/processed/epoch5-analyses.json --email-index-out /work/processed/epoch5-email-index.json --max-attempts 3"]
+        env:
+        - name: MURAKUMO_URL
+          value: "https://api.murakumo.cloud/v1/chat/completions"
+        - name: MURAKUMO_MODEL
+          value: "qwen4-35b-a3b"
+        volumeMounts:
+        - name: work
+          mountPath: /work
+        resources:
+          requests: {cpu: "500m", memory: "1Gi", ephemeral-storage: "2Gi"}
+          limits: {cpu: "2", memory: "4Gi", ephemeral-storage: "6Gi"}
+      volumes:
+      - name: work
+        persistentVolumeClaim:
+          claimName: leak-staging
