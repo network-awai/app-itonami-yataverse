@@ -25,8 +25,12 @@ import {
   type Env,
 } from '../worker/store-site/index.mts';
 import {
+  buildAndUploadStoreSiteFromAwaiOs,
+  buildStoreSiteCorrespondencePayload,
+  extractCandidateCidFromReceipt,
   resolveVerifiedStoreSiteRoot,
   verifyStoreSiteRootOnYataverse,
+  writeVerifiedStoreSiteReceipt,
 } from '../scripts/store-site-auto-update.mts';
 
 const R118_ROOT_CID = 'bafybeia5x5bu4jqgsrm2h3zqxleyfran7rtnmgouybu2xds6tsitpcv3au';
@@ -537,6 +541,270 @@ fs.writeFileSync(path.join(outDir, 'site-manifest.json'), manifest);
     assert.equal(builtRes.action, 'built-and-uploaded');
     assert.equal(builtRes.siteRoot?.cid, builtPack.root);
     assert.equal(builtRes.siteRoot?.source, 'gad-built-verified');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('AWAI-4412 correspondence projection normalizes AppStoreSyncSnapshot and receipt writer updates atomically (0600)', async () => {
+  const payload = buildStoreSiteCorrespondencePayload({
+    cloudSiteApps: [
+      {
+        site_key: 'app/shirohan',
+        org: 'app',
+        repo: 'shirohan',
+        status: 'provisioning',
+        repository_url: 'https://itonami.cloud/app/shirohan/',
+        app_url: 'https://itonami.cloud/sites/app/shirohan/',
+        classification_family: 'isic',
+        classification_code: '1313',
+        source_face: 'itonami.cloud/sites',
+        observed_at: '2026-12-29T10:00:00.000Z',
+      },
+      {
+        site_key: 'cloud-itonami/shirohan',
+        org: 'cloud-itonami',
+        repo: 'shirohan',
+        status: 'live',
+        repository_url: 'https://itonami.cloud/cloud-itonami/shirohan/',
+        app_url: 'https://cloud-itonami.itonami.cloud/shirohan/',
+        classification_family: 'isic',
+        classification_code: '1313',
+        source_face: 'itonami.cloud/sites',
+        observed_at: '2026-12-29T10:00:00.000Z',
+      },
+      {
+        site_key: 'cloud-itonami/cloud-itonami-isic-1313',
+        org: 'cloud-itonami',
+        repo: 'cloud-itonami-isic-1313',
+        status: 'marketplace-indexed',
+        repository_url: 'https://github.com/cloud-itonami/cloud-itonami-isic-1313',
+        app_url: 'https://cloud-itonami.github.io/cloud-itonami-isic-1313/',
+        classification_family: 'isic',
+        classification_code: '1313',
+        source_face: 'itonami.cloud/marketplace.json',
+        observed_at: '2026-12-29T10:00:00.000Z',
+      },
+      {
+        site_key: 'cloud-itonami/cloud-itonami-isic-7810',
+        org: 'cloud-itonami',
+        repo: 'cloud-itonami-isic-7810',
+        status: 'live',
+        repository_url: 'https://itonami.cloud/cloud-itonami/cloud-itonami-isic-7810/',
+        app_url: 'https://cloud-itonami.itonami.cloud/cloud-itonami-isic-7810/',
+        classification_family: 'isic',
+        classification_code: '7810',
+        source_face: 'itonami.cloud/sites',
+        observed_at: '2026-12-29T10:00:00.000Z',
+      },
+      {
+        site_key: 'cloud-itonami/cloud-itonami-isco-2641',
+        org: 'cloud-itonami',
+        repo: 'cloud-itonami-isco-2641',
+        status: 'marketplace-indexed',
+        repository_url: 'https://github.com/cloud-itonami/cloud-itonami-isco-2641',
+        app_url: 'https://cloud-itonami.github.io/cloud-itonami-isco-2641/',
+        classification_family: 'isco',
+        classification_code: '2641',
+        source_face: 'itonami.cloud/marketplace.json',
+        observed_at: '2026-12-29T10:00:00.000Z',
+      },
+    ],
+    correspondences: [
+      {
+        mapping_id: 'class:shirohan',
+        package_id: 'network.itonami.shirohan',
+        site_key: 'cloud-itonami/cloud-itonami-isic-1313',
+        classification_code: '1313',
+        relation_type: 'classification-only',
+        confidence: 0.8,
+        evidence_ref: 'class',
+        updated_at: '2026-12-29T10:00:00.000Z',
+      },
+      {
+        mapping_id: 'exact:shirohan-cloud',
+        package_id: 'network.itonami.shirohan',
+        site_key: 'cloud-itonami/shirohan',
+        classification_code: '1313',
+        relation_type: 'exact-match',
+        confidence: 1,
+        evidence_ref: 'exact-cloud',
+        updated_at: '2026-12-29T10:00:00.000Z',
+      },
+      {
+        mapping_id: 'exact:shirohan-app',
+        package_id: 'network.itonami.shirohan',
+        site_key: 'app/shirohan',
+        classification_code: '1313',
+        relation_type: 'exact-match',
+        confidence: 1,
+        evidence_ref: 'exact-app',
+        updated_at: '2026-12-29T10:00:00.000Z',
+      },
+      {
+        mapping_id: 'class:hiring',
+        package_id: 'network.itonami.hiring',
+        site_key: 'cloud-itonami/cloud-itonami-isic-7810',
+        classification_code: '7810',
+        relation_type: 'classification-only',
+        confidence: 0.8,
+        evidence_ref: 'class-hiring',
+        updated_at: '2026-12-29T10:00:00.000Z',
+      },
+      {
+        mapping_id: 'class:isco2641',
+        package_id: 'network.itonami.isco2641',
+        site_key: 'cloud-itonami/cloud-itonami-isco-2641',
+        classification_code: '2641',
+        relation_type: 'classification-only',
+        confidence: 0.8,
+        evidence_ref: 'github-io-skip',
+        updated_at: '2026-12-29T10:00:00.000Z',
+      },
+      {
+        mapping_id: 'allow:soudan',
+        package_id: 'network.itonami.soudan',
+        site_key: null,
+        classification_code: null,
+        relation_type: 'allowlist-only',
+        confidence: 0.5,
+        evidence_ref: 'allowlist',
+        updated_at: '2026-12-29T10:00:00.000Z',
+      },
+      {
+        mapping_id: 'store:deai',
+        package_id: 'network.itonami.deai',
+        site_key: null,
+        classification_code: null,
+        relation_type: 'store-only',
+        confidence: 1,
+        evidence_ref: 'store',
+        updated_at: '2026-12-29T10:00:00.000Z',
+      },
+      {
+        mapping_id: 'cloud:os',
+        package_id: null,
+        site_key: 'cloud-itonami/os',
+        classification_code: null,
+        relation_type: 'cloud-only',
+        confidence: 1,
+        evidence_ref: 'cloud',
+        updated_at: '2026-12-29T10:00:00.000Z',
+      },
+    ],
+  });
+  assert.equal(payload.schema, APP_STORE_SYNC_SCHEMA);
+  assert.deepEqual(payload.entries, [
+    {
+      appId: 'network.itonami.hiring',
+      url: 'https://itonami.cloud/cloud-itonami/cloud-itonami-isic-7810/',
+      relationType: 'classification-only',
+      source: 'app-store-sync-snapshot',
+    },
+    {
+      appId: 'network.itonami.shirohan',
+      url: 'https://itonami.cloud/app/shirohan/',
+      relationType: 'exact-match',
+      source: 'app-store-sync-snapshot',
+    },
+  ]);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'store-site-norm-receipt-test-'));
+  try {
+    // 1. Raw AppStoreSyncSnapshot passed to buildAndUploadStoreSiteFromAwaiOs is normalized to entries and temp file cleaned up.
+    const rawSnapshotPath = path.join(tmpDir, 'app-store-sync-snapshot.json');
+    fs.writeFileSync(rawSnapshotPath, JSON.stringify(SEEDED_APP_STORE_SYNC_SNAPSHOT));
+    const observedCorrPath = path.join(tmpDir, 'observed-corr.json');
+    const fakeAwaiOs = path.join(tmpDir, 'awai-os');
+    const workDir = path.join(tmpDir, 'work');
+    fs.mkdirSync(path.join(fakeAwaiOs, 'store/site'), { recursive: true });
+    fs.writeFileSync(
+      path.join(fakeAwaiOs, 'store/site/build.mjs'),
+      `import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+const outDir = process.argv[process.argv.indexOf('--out') + 1];
+const corrIdx = process.argv.indexOf('--correspondence-json');
+const nowIdx = process.argv.indexOf('--now');
+const corrData = corrIdx >= 0 ? JSON.parse(fs.readFileSync(process.argv[corrIdx + 1], 'utf8')) : null;
+fs.writeFileSync(${JSON.stringify(observedCorrPath)}, JSON.stringify({ corrData, nowArg: nowIdx >= 0 ? process.argv[nowIdx + 1] : null }));
+fs.mkdirSync(outDir, { recursive: true });
+const html = Buffer.from('<h1>norm-r119</h1>', 'utf8');
+const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+const manifest = JSON.stringify({
+  schema: 'awai.store-site.v1',
+  pointerSequence: 10,
+  catalogRevision: 119,
+  sourceRevision: '${SHA_REV_119}',
+  signer: '2507930b6c21b3c1cd0655527227dba75772096eff85e887bfcce2fb25b49b29',
+  development: true,
+  apps: [{ id: 'network.itonami.shirohan', versionCode: 2, sha256: '${'aa'.repeat(32)}', url: 'https://raw.githubusercontent.com/network-awai/awai-os/x/a.apk' }],
+  files: { 'index.html': sha(html) }
+}, null, 2) + '\\n';
+fs.writeFileSync(path.join(outDir, 'index.html'), html);
+fs.writeFileSync(path.join(outDir, 'site-manifest.json'), manifest);
+`,
+    );
+    const builtPack = packFiles({
+      'index.html': '<h1>norm-r119</h1>',
+      'site-manifest.json': JSON.stringify({
+        schema: 'awai.store-site.v1',
+        pointerSequence: 10,
+        catalogRevision: 119,
+        sourceRevision: SHA_REV_119,
+        signer: '2507930b6c21b3c1cd0655527227dba75772096eff85e887bfcce2fb25b49b29',
+        development: true,
+        apps: [{ id: 'network.itonami.shirohan', versionCode: 2, sha256: 'aa'.repeat(32), url: 'https://raw.githubusercontent.com/network-awai/awai-os/x/a.apk' }],
+        files: { 'index.html': sha256Hex('<h1>norm-r119</h1>') },
+      }, null, 2) + '\n',
+    });
+    const w = makeWorld({ packs: [builtPack] });
+    const buildRes = await buildAndUploadStoreSiteFromAwaiOs({
+      awaiOsDir: fakeAwaiOs,
+      endpoint: READ_ORIGIN,
+      expected: { pointerSequence: 10, catalogRevision: 119, sourceRevision: SHA_REV_119 },
+      correspondenceSnapshotPath: rawSnapshotPath,
+      buildNowEpochSeconds: 1798165785,
+      workDir,
+      nowIso: '2026-12-29T11:00:00.000Z',
+      fetchImpl: w.fetchImpl,
+    });
+    assert.equal(buildRes.ok, true);
+    const observed = JSON.parse(fs.readFileSync(observedCorrPath, 'utf8'));
+    assert.equal(observed.nowArg, '1798165785');
+    assert.equal(observed.corrData.schema, APP_STORE_SYNC_SCHEMA);
+    assert.ok(Array.isArray(observed.corrData.entries));
+    assert.ok(observed.corrData.entries.some((e: { appId: string; url: string; relationType: string }) =>
+      e.appId === 'network.itonami.shirohan'
+      && e.url === 'https://itonami.cloud/app/shirohan/'
+      && e.relationType === 'exact-match'));
+    assert.ok(fs.readdirSync(workDir).every((f) => !f.startsWith('correspondence-')));
+
+    // 2. Receipt writer atomically overwrites stale receipt with 0600 permissions and extractable rootCid.
+    const receiptPath = path.join(tmpDir, 'last-receipt.json');
+    fs.writeFileSync(receiptPath, JSON.stringify({ schema: 'awai.store-sync-receipt.v1', dryRun: true, repo: { catalogRevision: 115, pointerSequence: 6 } }));
+    const siteRoot = makeSiteRoot(PINNED, { source: 'live-verified', verifiedAt: '2026-12-29T11:00:00.000Z' });
+    const receipt = writeVerifiedStoreSiteReceipt({
+      receiptPath,
+      siteRoot,
+      action: 'live-matches-repo',
+      reason: 'ok',
+      syncStatus: 'in-sync',
+      nowIso: '2026-12-29T11:00:00.000Z',
+    });
+    assert.equal(receipt.schema, 'awai.store-sync-receipt.v1');
+    assert.equal(receipt.dryRun, false);
+    assert.equal(receipt.catalogRevision, 118);
+    assert.equal(receipt.pointerSequence, 9);
+    assert.equal(receipt.publish.rootCid, PINNED.root);
+    assert.equal(receipt.publish.r2Used, false);
+    assert.match(receipt.receiptSha256, /^[0-9a-f]{64}$/);
+    const written = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
+    assert.equal(written.receiptSha256, receipt.receiptSha256);
+    assert.equal(extractCandidateCidFromReceipt(receiptPath), PINNED.root);
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(receiptPath).mode & 0o777, 0o600);
+    }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

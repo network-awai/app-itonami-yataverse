@@ -16,13 +16,33 @@ import { CAR_CONTENT_TYPE } from '../src/car.mts';
 import { CODEC_DAG_PB, SHA2_256, parseCid, verifyBlock } from '../src/cid.mts';
 import { packFiles, readFile as readUnixfsFile, resolvePath, siteCars } from '../src/unixfs.mts';
 import {
+  APP_STORE_SYNC_SCHEMA,
   parseStoreSiteManifest,
   validateStoreSiteRoot,
   type AppStoreSyncSiteRoot,
+  type AppStoreSyncSnapshot,
+  type AppStoreSyncStorePointer,
+  type AppSyncStatus,
   type ParsedPointerEnvelope,
   type ParsedStoreSiteManifest,
   type StoreSiteRootSource,
 } from '../ontology/app-store-sync/app-store-sync.mts';
+
+export const STORE_SITE_RECEIPT_SCHEMA = 'awai.store-sync-receipt.v1' as const;
+export const ITONAMI_CLOUD_APP_URL_RE =
+  /^https:\/\/itonami\.cloud\/(?:app|cloud-itonami|kotoba-lang)\/[a-z0-9][a-z0-9._-]*\/$/;
+
+export type StoreSiteCorrespondenceEntry = {
+  appId: string;
+  url: string;
+  relationType: 'exact-match' | 'classification-only';
+  source: string;
+};
+
+export type StoreSiteCorrespondencePayload = {
+  schema: typeof APP_STORE_SYNC_SCHEMA;
+  entries: StoreSiteCorrespondenceEntry[];
+};
 
 const DEFAULT_ENDPOINT = 'https://yataverse.com';
 const DEFAULT_WORK_DIR = '/Volumes/Extreme SSD/261201-development/.tmp/store-site-auto-update';
@@ -214,6 +234,180 @@ export function extractCandidateCidFromReceipt(receiptPath: string): string | nu
   }
 }
 
+/**
+ * Project an `awai.app-store-sync.v1` snapshot into the `{ schema, entries }` contract
+ * accepted by `network-awai/awai-os/store/site/correspondence.mts`.
+ */
+export function buildStoreSiteCorrespondencePayload(
+  snapshot: Pick<AppStoreSyncSnapshot, 'correspondences' | 'cloudSiteApps'>,
+): StoreSiteCorrespondencePayload {
+  const cloudBySiteKey = new Map<string, { org?: string; repository_url?: string | null; app_url?: string | null }>();
+  for (const row of snapshot.cloudSiteApps) {
+    if (row && typeof row.site_key === 'string' && row.site_key) {
+      cloudBySiteKey.set(row.site_key, row);
+    }
+  }
+
+  type Candidate = StoreSiteCorrespondenceEntry & { siteKey: string };
+  const chosen = new Map<string, Candidate>();
+  const isBetter = (next: Candidate, prev: Candidate): boolean => {
+    const nextExact = next.relationType === 'exact-match';
+    const prevExact = prev.relationType === 'exact-match';
+    if (nextExact !== prevExact) return nextExact;
+    const nextAppOrg = next.siteKey.startsWith('app/');
+    const prevAppOrg = prev.siteKey.startsWith('app/');
+    if (nextAppOrg !== prevAppOrg) return nextAppOrg;
+    return next.siteKey.localeCompare(prev.siteKey) < 0;
+  };
+
+  for (const corr of snapshot.correspondences) {
+    if (!corr || (corr.relation_type !== 'exact-match' && corr.relation_type !== 'classification-only')) {
+      continue;
+    }
+    const appId = typeof corr.package_id === 'string' ? corr.package_id.trim() : '';
+    const siteKey = typeof corr.site_key === 'string' ? corr.site_key.trim() : '';
+    if (!appId || !siteKey) continue;
+
+    const cloud = cloudBySiteKey.get(siteKey);
+    if (!cloud) continue;
+    const candidateUrls = [cloud.repository_url, cloud.app_url];
+    const url = candidateUrls.find(
+      (u): u is string => typeof u === 'string' && ITONAMI_CLOUD_APP_URL_RE.test(u),
+    );
+    if (!url) continue;
+
+    const next: Candidate = {
+      appId,
+      url,
+      relationType: corr.relation_type,
+      source: 'app-store-sync-snapshot',
+      siteKey,
+    };
+    const prev = chosen.get(appId);
+    if (!prev || isBetter(next, prev)) {
+      chosen.set(appId, next);
+    }
+  }
+
+  const entries: StoreSiteCorrespondenceEntry[] = [...chosen.values()]
+    .sort((a, b) => a.appId.localeCompare(b.appId))
+    .map(({ appId, url, relationType, source }) => ({ appId, url, relationType, source }));
+
+  return {
+    schema: APP_STORE_SYNC_SCHEMA,
+    entries,
+  };
+}
+
+/**
+ * Ensure `--correspondence-json` points at a file in `{ schema, entries }` shape expected by
+ * `awai-os/store/site/build.mjs`, normalizing full `AppStoreSyncSnapshot` JSON files into a
+ * temporary file inside `workRoot`.
+ */
+export function prepareCorrespondenceJsonPath(
+  sourcePath: string,
+  workRoot: string,
+): { path: string; cleanup: boolean } {
+  const resolved = path.resolve(sourcePath);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(resolved, 'utf8'));
+  } catch {
+    return { path: resolved, cleanup: false };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { path: resolved, cleanup: false };
+  }
+  const obj = parsed as Record<string, unknown>;
+  if (Array.isArray(obj.entries) || Array.isArray(obj.rows) || Array.isArray(obj.mappings)) {
+    return { path: resolved, cleanup: false };
+  }
+  if (
+    obj.schema === APP_STORE_SYNC_SCHEMA
+    && Array.isArray(obj.correspondences)
+    && Array.isArray(obj.cloudSiteApps)
+  ) {
+    fs.mkdirSync(workRoot, { recursive: true });
+    const payload = buildStoreSiteCorrespondencePayload({
+      correspondences: obj.correspondences as AppStoreSyncSnapshot['correspondences'],
+      cloudSiteApps: obj.cloudSiteApps as AppStoreSyncSnapshot['cloudSiteApps'],
+    });
+    const tmpPath = path.join(workRoot, `correspondence-${process.pid}-${Date.now()}.json`);
+    fs.writeFileSync(tmpPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+    return { path: tmpPath, cleanup: true };
+  }
+  return { path: resolved, cleanup: false };
+}
+
+/**
+ * Atomically write a verified `awai.store-sync-receipt.v1` receipt (`0600`) so `last-receipt.json`
+ * stays current with the live or freshly built B2-backed `storeSiteRoot`.
+ */
+export function writeVerifiedStoreSiteReceipt(opts: {
+  receiptPath: string;
+  siteRoot: AppStoreSyncSiteRoot;
+  action: StoreSiteRootResolution['action'];
+  reason: string;
+  syncStatus?: AppSyncStatus;
+  storePointer?: AppStoreSyncStorePointer | null;
+  nowIso?: string;
+}) {
+  const errs = validateStoreSiteRoot(opts.siteRoot);
+  if (errs.length > 0) {
+    throw new Error(`cannot-write-invalid-store-site-receipt:${errs.join(',')}`);
+  }
+  const evaluatedAt = opts.nowIso ?? opts.siteRoot.verifiedAt;
+  const body = {
+    schema: STORE_SITE_RECEIPT_SCHEMA,
+    evaluatedAt,
+    dryRun: false,
+    syncStatus: opts.syncStatus ?? 'in-sync',
+    pointerSequence: opts.siteRoot.pointerSequence,
+    catalogRevision: opts.siteRoot.catalogRevision,
+    sourceRevision: opts.siteRoot.sourceRevision,
+    repo: {
+      pointerSequence: opts.storePointer?.repoPointerSeq ?? opts.siteRoot.pointerSequence,
+      catalogRevision: opts.storePointer?.repoCatalogRev ?? opts.siteRoot.catalogRevision,
+      sourceRevision: opts.storePointer?.repoSourceRevision ?? opts.siteRoot.sourceRevision,
+      pointerIssuedAt: opts.storePointer?.repoPointerIssuedAt ?? null,
+      pointerExpiresAt: opts.storePointer?.repoPointerExpiresAt ?? null,
+      appsCount: opts.siteRoot.appCount,
+      development: opts.storePointer?.liveSiteDevelopment ?? true,
+    },
+    live: {
+      pointerSequence: opts.storePointer?.liveSitePointerSeq ?? opts.siteRoot.pointerSequence,
+      catalogRevision: opts.storePointer?.liveSiteRev ?? opts.siteRoot.catalogRevision,
+      sourceRevision: opts.storePointer?.liveSiteSourceRevision ?? opts.siteRoot.sourceRevision,
+      appsCount: opts.siteRoot.appCount,
+    },
+    storeSiteRoot: opts.siteRoot,
+    publish: {
+      executed: true,
+      ok: true,
+      mode: 'b2-auto-root',
+      action: opts.action,
+      reason: opts.reason,
+      rootCid: opts.siteRoot.cid,
+      manifestSha256: opts.siteRoot.manifestSha256,
+      appCount: opts.siteRoot.appCount,
+      source: opts.siteRoot.source,
+      storageBackend: 'backblaze-b2',
+      r2Used: false,
+    },
+    requiresOwner: false,
+    ownerAction: null,
+  };
+  const receiptSha256 = sha256Hex(Buffer.from(JSON.stringify(body), 'utf8'));
+  const receipt = { ...body, receiptSha256 };
+  const resolved = path.resolve(opts.receiptPath);
+  fs.mkdirSync(path.dirname(resolved), { recursive: true, mode: 0o700 });
+  const tmpPath = `${resolved}.tmp-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(tmpPath, `${JSON.stringify(receipt, null, 2)}\n`, { mode: 0o600 });
+  fs.chmodSync(tmpPath, 0o600);
+  fs.renameSync(tmpPath, resolved);
+  return receipt;
+}
+
 function collectFilesRecursive(rootDir: string, prefix = ''): Map<string, Buffer> {
   const out = new Map<string, Buffer>();
   const entries = fs.readdirSync(rootDir, { withFileTypes: true }).sort((a: fs.Dirent, b: fs.Dirent) => a.name.localeCompare(b.name));
@@ -240,6 +434,7 @@ export async function buildAndUploadStoreSiteFromAwaiOs(opts: {
   writeToken?: string | null;
   expected: ExpectedStoreRelease;
   correspondenceSnapshotPath?: string | null;
+  buildNowEpochSeconds?: number | null;
   workDir?: string;
   refreshGit?: boolean;
   nowIso?: string;
@@ -280,10 +475,19 @@ export async function buildAndUploadStoreSiteFromAwaiOs(opts: {
   const buildDir = path.join(workRoot, `build-${process.pid}-${Date.now()}`);
   fs.rmSync(buildDir, { recursive: true, force: true });
 
+  let preparedCorrespondence: { path: string; cleanup: boolean } | null = null;
   try {
     const args = ['store/site/build.mjs', '--out', buildDir];
+    if (
+      typeof opts.buildNowEpochSeconds === 'number'
+      && Number.isSafeInteger(opts.buildNowEpochSeconds)
+      && opts.buildNowEpochSeconds > 0
+    ) {
+      args.push('--now', String(opts.buildNowEpochSeconds));
+    }
     if (opts.correspondenceSnapshotPath && fs.existsSync(opts.correspondenceSnapshotPath)) {
-      args.push('--correspondence-json', path.resolve(opts.correspondenceSnapshotPath));
+      preparedCorrespondence = prepareCorrespondenceJsonPath(opts.correspondenceSnapshotPath, workRoot);
+      args.push('--correspondence-json', preparedCorrespondence.path);
     }
     execFileSync(process.execPath, args, {
       cwd: opts.awaiOsDir,
@@ -378,6 +582,9 @@ export async function buildAndUploadStoreSiteFromAwaiOs(opts: {
     return { ok: false, reason: err instanceof Error ? err.message : String(err) };
   } finally {
     fs.rmSync(buildDir, { recursive: true, force: true });
+    if (preparedCorrespondence?.cleanup) {
+      fs.rmSync(preparedCorrespondence.path, { force: true });
+    }
   }
 }
 
@@ -583,6 +790,18 @@ async function main() {
   if (cmd === 'build-upload') {
     const awaiOsDir = typeof flags['awai-os-dir'] === 'string' ? flags['awai-os-dir'] : '';
     if (!awaiOsDir) throw new Error('--awai-os-dir is required for build-upload');
+    let buildNowEpochSeconds: number | null = null;
+    if (typeof flags.now === 'string' && flags.now.trim()) {
+      const parsedNow = Number(flags.now.trim());
+      if (!Number.isSafeInteger(parsedNow) || parsedNow <= 0) {
+        throw new Error('--now must be a positive safe integer epoch seconds value');
+      }
+      buildNowEpochSeconds = parsedNow;
+    }
+    const receiptOut =
+      typeof flags['receipt-out'] === 'string' && flags['receipt-out'].trim()
+        ? flags['receipt-out'].trim()
+        : null;
     const res = await buildAndUploadStoreSiteFromAwaiOs({
       awaiOsDir,
       endpoint,
@@ -592,9 +811,19 @@ async function main() {
         typeof flags['correspondence-json'] === 'string' && flags['correspondence-json']
           ? flags['correspondence-json']
           : null,
+      buildNowEpochSeconds,
       workDir: typeof flags['work-dir'] === 'string' && flags['work-dir'] ? flags['work-dir'] : DEFAULT_WORK_DIR,
       refreshGit: Boolean(flags['refresh-git']),
     });
+    if (res.ok && receiptOut) {
+      writeVerifiedStoreSiteReceipt({
+        receiptPath: receiptOut,
+        siteRoot: res.siteRoot,
+        action: 'built-and-uploaded',
+        reason: 'ok',
+        nowIso: res.siteRoot.verifiedAt,
+      });
+    }
     process.stdout.write(`${JSON.stringify(res, null, 2)}\n`);
     if (!res.ok) process.exitCode = 1;
     return;
