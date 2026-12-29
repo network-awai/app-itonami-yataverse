@@ -95,7 +95,8 @@ export function disclosureErrors(record: { description?: unknown } | undefined):
 function startBroker(pds: string, bot: PdsBotAccount): Promise<{ stop: () => void }> {
   return new Promise((resolve, reject) => {
     const p = spawn(process.execPath, [fileURLToPath(new URL('./pds-signing-broker.mts', import.meta.url)), 'run', '--pds', pds, '--key-ref', bot.keyRef, '--dids', bot.did, '--approve', 'prompt'], { stdio: ['ignore', 'ignore', 'pipe'] });
-    const t = setTimeout(() => { p.kill(); reject(new Error('bot broker did not become ready in 30 s')); }, 30_000);
+    // On a busy host, starting Node and unlocking the key can take more than a minute.
+    const t = setTimeout(() => { p.kill(); reject(new Error('bot broker did not become ready in 180 s')); }, 180_000);
     createInterface({ input: p.stderr }).on('line', (l) => {
       let e; try { e = JSON.parse(l); } catch { return; }
       if (e.event === 'ready') { clearTimeout(t); resolve({ stop: () => p.kill() }); }
