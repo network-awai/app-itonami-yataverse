@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
+import { gzipSync as fflateGzipSync } from 'fflate';
 import { loadKey } from '../src/admin.mts';
 import { makeAuthorizer } from '../src/auth.mts';
 import { rawCid } from '../src/cid.mts';
@@ -71,8 +72,8 @@ export function deterministicGzipAndCid(rawBytes: Uint8Array): {
   cid: string;
   url: string;
 } {
-  const buf = Buffer.from(zlib.gzipSync(rawBytes, { level: 9 }));
-  // Normalize RFC 1952 header MTIME=0 and OS=3 (Unix), matching `gzip -n -9`.
+  const buf = Buffer.from(fflateGzipSync(rawBytes, { level: 9, mtime: 0 }));
+  // Normalize RFC 1952 header MTIME=0 and OS=3 (Unix) for cross-OS determinism.
   if (buf.length >= 10) {
     buf[4] = 0;
     buf[5] = 0;
