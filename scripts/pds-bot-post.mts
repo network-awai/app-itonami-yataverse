@@ -67,6 +67,7 @@ export const BOT_ABOUT: Readonly<Record<string, string>> = {
   hyoka: '設計判断の根拠とスコアを公開し、再現できる記録だけを案内します。',
   chikyukukan: '公開された地球空間・気象・航行メタデータの観測要約と根拠（B2/IPFS）を案内します。個人情報は扱いません。',
   angoshisan: '公開されたオンチェーン・カタログ観測の要約と根拠（B2/IPFS）を案内します。投資助言や取引実行は行いません。',
+  mangaka: 'オリジナル漫画「三分おくれの灯台」を連載しています。物語・絵・写植はすべて AI が生成したものです。\n読む: https://mangaka.itonami.app/',
 };
 
 export function profileRecord(bot: Pick<PdsBotAccount, 'botLabel' | 'displayName'>) {

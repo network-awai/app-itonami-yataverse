@@ -207,6 +207,10 @@ export const KEY_CUSTODY = Object.freeze([
     publicKeyMultibase: 'zDnaejZZRBjD4YLJBzHoTY8CxXeoVyHECQQCCLfrpvn7rHnN3',
     publicKeyFingerprint: '19f378fb51a0a5a21e7ef972266d30c9f1e1b3446254110db909b751b6f0d626',
     purpose: 'repo signing key and request key of the Itonami bot account did:web:angoshisan.pds.yataverse.com', environment: 'production', createdAt: '2026-12-29T07:12:32.992Z' }),
+  Object.freeze({ keyRef: 'itonami-bot-mangaka', keystore: 'secure-enclave', host: '21mbp', algorithm: 'ES256 (P-256)',
+    publicKeyMultibase: 'zDnaeugjCP6rdvLtp2cBJj1D2k9qRKvgH6MozPnmx1E3DZBgd',
+    publicKeyFingerprint: '52b355d6d73fa1c92969496912633d993839eb5274fea46add8246d46a7fa02b',
+    purpose: 'repo signing key and request key of the Itonami bot account did:web:mangaka.pds.yataverse.com', environment: 'production', createdAt: '2026-12-29T08:59:31.043Z' }),
 ]);
 
 // ---- PdsBotAccount (codex:itonami-aozora-activity-report, owner item 1211) -------------------
@@ -252,6 +256,7 @@ export const PDS_BOT_ACCOUNTS: readonly Readonly<PdsBotAccount>[] = Object.freez
   botAccount('hyoka', '評価 (Hyoka)', 'itonami-bot-hyoka'),
   botAccount('chikyukukan', '地球空間 (Chikyu-Kukan)', 'itonami-bot-chikyukukan'),
   botAccount('angoshisan', '暗号資産 (Angoshisan)', 'itonami-bot-angoshisan'),
+  botAccount('mangaka', '漫画家 (Mangaka)', 'itonami-bot-mangaka'),
 ]);
 
 /** Hosted-repo entries (PDS_REPOS) for the bot accounts. */
