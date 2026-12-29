@@ -12,7 +12,7 @@ let catalogBytesFetched = 0;
 let catalogLoaded = false;
 function post(msg: unknown): void { (self as unknown as { postMessage: (m: unknown) => void }).postMessage(msg); }
 type WorkerMsg = { type?: string; carBytes?: Uint8Array; basisCid?: string; seq?: number; sql?: string; sourceKind?: string; rangeUrl?: string; rangeSize?: number; catalogFeed?: unknown; positionMapFeed?: unknown; hyakkaFeed?: unknown };
-const CATALOG_TABLE_RE = /\b(catalog_domains|catalog_object_types|catalog_bridges|value_chain_rows|position_map_subjects|position_map_deltas|hyakka_objects|geo_airports|geo_routes|geo_domain_anchors)\b/i;
+const CATALOG_TABLE_RE = /\b(catalog_domains|catalog_object_types|catalog_bridges|value_chain_rows|position_map_subjects|position_map_deltas|hyakka_objects|geo_airports|geo_routes|geo_domain_anchors|temporal_lineage_thinkers|temporal_lineage_links|temporal_world_twin_forecasts|temporal_geotime_tracks)\b/i;
 async function ensureCatalogDatasets(feed?: { catalogFeed?: unknown; positionMapFeed?: unknown; hyakkaFeed?: unknown }): Promise<void> {
   if (!mounted || catalogLoaded) return;
   try {
@@ -33,7 +33,7 @@ async function ensureCatalogDatasets(feed?: { catalogFeed?: unknown; positionMap
       const geo = openGeoDatasetSnapshot();
       mounted = geo as unknown as typeof mounted;
       catalogLoaded = true;
-      post({ type: 'mounted', basisCid: geo.basisCid, bytesFetched: 0, cacheHits: snapshotCacheHits, serverSqlCalls: 0, catalogTablesLoaded: true, catalogTables: ['geo_airports', 'geo_routes', 'geo_domain_anchors'] });
+      post({ type: 'mounted', basisCid: geo.basisCid, bytesFetched: 0, cacheHits: snapshotCacheHits, serverSqlCalls: 0, catalogTablesLoaded: true, catalogTables: ['geo_airports', 'geo_routes', 'geo_domain_anchors', 'temporal_lineage_thinkers', 'temporal_lineage_links', 'temporal_world_twin_forecasts', 'temporal_geotime_tracks'] });
     } catch (e) { post({ type: 'error', code: 'mount-geo-failed', detail: String((e as Error)?.message || e), serverSqlCalls: 0 }); }
     return;
   }

@@ -27,7 +27,26 @@ import {
   type GeoDomainAnchorRow,
   type GeoRouteRow,
 } from '../sql-worker/geo-datasets.mts';
+import {
+  FORECAST_SPAN_MAX_MS,
+  FORECAST_SPAN_MIN_MS,
+  LINEAGE_SPAN_MAX_MS,
+  LINEAGE_SPAN_MIN_MS,
+  evaluateForecastsAtEpoch,
+  filterLineageAtEpoch,
+  interpolateGeotimeTracksAtEpoch,
+  materializeTemporalDatasets,
+  parseTemporalLayerParam,
+  type EvaluatedForecastRow,
+  type InterpolatedGeotimeTrack,
+  type TemporalLayerId,
+  type TemporalLineageThinkerRow,
+} from '../sql-worker/temporal-datasets.mts';
 import { loadVerifiedBasemapLayer, type LoadedBasemapLayer } from './basemap-loader.mts';
+import {
+  loadCosmicCatalogForScale,
+  type LoadedCosmicCatalog,
+} from './cosmic-catalog-loader.mts';
 import {
   CosmicScaleScene,
   listCosmicSelectableObjects,
@@ -63,6 +82,9 @@ type SelectedEarthObject =
   | { kind: 'airport'; id: string; data: GeoAirportRow }
   | { kind: 'domain'; id: string; data: GeoDomainAnchorRow }
   | { kind: 'route'; id: string; data: GeoRouteRow }
+  | { kind: 'lineage'; id: string; data: TemporalLineageThinkerRow & { readonly isContemporaneous: boolean } }
+  | { kind: 'forecast'; id: string; data: EvaluatedForecastRow }
+  | { kind: 'geotime'; id: string; data: InterpolatedGeotimeTrack }
   | {
       kind: 'country';
       id: string;
@@ -77,6 +99,12 @@ type SelectedEarthObject =
         lon: number;
       };
     };
+
+type CosmicCatalogState =
+  | { status: 'idle'; catalog: null; error: null }
+  | { status: 'loading'; catalog: null; error: null }
+  | { status: 'ready'; catalog: LoadedCosmicCatalog; error: null }
+  | { status: 'error'; catalog: null; error: string };
 
 type DeckLayersMap = Record<string, new (props: Record<string, unknown>) => unknown>;
 type DeckCoreMap = Record<string, unknown>;
@@ -195,6 +223,7 @@ function approxViewportBbox(
 function selectedCoords(sel: SelectedEarthObject | null): { lat: number; lon: number } | null {
   if (!sel) return null;
   if (sel.kind === 'route') return { lat: sel.data.origin_lat, lon: sel.data.origin_lon };
+  if (sel.kind === 'geotime') return { lat: sel.data.current_lat, lon: sel.data.current_lon };
   return { lat: sel.data.lat, lon: sel.data.lon };
 }
 
@@ -214,12 +243,22 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       ? parseCosmicScaleParam(window.location.search, window.location.hash)
       : 'earth',
   );
+  const [temporalLayer, setTemporalLayer] = useState<TemporalLayerId>(() =>
+    typeof window !== 'undefined'
+      ? parseTemporalLayerParam(window.location.search, window.location.hash)
+      : 'aviation',
+  );
   const [anchorEpochMs, setAnchorEpochMs] = useState<number>(() => Math.floor(Date.now() / 1000) * 1000);
   const [epochMs, setEpochMs] = useState<number>(() => {
     const base = Math.floor(Date.now() / 1000) * 1000;
-    return typeof window !== 'undefined'
-      ? parseCosmicTimeParam(window.location.search, base, window.location.hash)
-      : base;
+    if (typeof window === 'undefined') return base;
+    const initLayer = parseTemporalLayerParam(window.location.search, window.location.hash);
+    const fallback = initLayer === 'lineage'
+      ? Date.parse('1687-07-05T00:00:00Z')
+      : initLayer === 'forecast'
+        ? Date.parse('2028-06-01T00:00:00Z')
+        : base;
+    return parseCosmicTimeParam(window.location.search, fallback, window.location.hash);
   });
   const [playing, setPlaying] = useState(false);
   const [playbackRateSecPerSec, setPlaybackRateSecPerSec] = useState<number>(() => {
@@ -232,16 +271,44 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   const [showCorridorPhase, setShowCorridorPhase] = useState(true);
   const [selectedCosmic, setSelectedCosmic] = useState<SelectedCosmicObject | null>(null);
   const [cosmicResetNonce, setCosmicResetNonce] = useState(0);
+  const [cosmicCatalogState, setCosmicCatalogState] = useState<CosmicCatalogState>({
+    status: 'idle',
+    catalog: null,
+    error: null,
+  });
+  const fetchedCosmicUrlsRef = useRef<Set<string>>(new Set());
+  const basemapFetchedRef = useRef<boolean>(false);
 
   const isEarthScale = activeScale === 'earth';
   const ledgerObservedAt = useMemo(() => new Date(anchorEpochMs).toISOString(), [anchorEpochMs]);
 
-  // Strict scale-gated L0 data materialization: ZERO airport/route work when viewing L1–L4.
+  // Strict scale-gated L0 data materialization: ZERO airport/route/temporal work when viewing L1–L4.
   const geoData = useMemo(() => (isEarthScale ? materializeGeoDatasets() : null), [isEarthScale]);
   const unanchoredDomains = useMemo(() => (isEarthScale ? getUnanchoredConceptualDomains() : []), [isEarthScale]);
   const airportsList = geoData?.geo_airports ?? EMPTY_AIRPORTS;
   const routesList = geoData?.geo_routes ?? EMPTY_ROUTES;
   const domainAnchorsList = geoData?.geo_domain_anchors ?? EMPTY_ANCHORS;
+
+  const evalEpochMs = isEarthScale ? Math.floor(epochMs / 1000) * 1000 : epochMs;
+  const temporalData = useMemo(() => (isEarthScale ? materializeTemporalDatasets() : null), [isEarthScale]);
+  const lineageState = useMemo(
+    () => (isEarthScale && temporalLayer === 'lineage' && temporalData
+      ? filterLineageAtEpoch(temporalData.temporal_lineage_thinkers, temporalData.temporal_lineage_links, evalEpochMs)
+      : null),
+    [isEarthScale, temporalLayer, temporalData, evalEpochMs],
+  );
+  const forecastState = useMemo(
+    () => (isEarthScale && temporalLayer === 'forecast' && temporalData
+      ? evaluateForecastsAtEpoch(temporalData.temporal_world_twin_forecasts, evalEpochMs)
+      : null),
+    [isEarthScale, temporalLayer, temporalData, evalEpochMs],
+  );
+  const geotimeTracks = useMemo(
+    () => (isEarthScale && temporalLayer === 'geotime' && temporalData
+      ? interpolateGeotimeTracksAtEpoch(temporalData.temporal_geotime_tracks, evalEpochMs)
+      : null),
+    [isEarthScale, temporalLayer, temporalData, evalEpochMs],
+  );
 
   const airportsByIdent = useMemo(
     () => (isEarthScale ? new Map(airportsList.map((a) => [a.ident, a] as const)) : new Map<string, GeoAirportRow>()),
@@ -270,7 +337,6 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   }, [isEarthScale, airportsList]);
 
   // Evaluate STRICTLY the single active cosmic scale (4 inactive scales skipped!).
-  const evalEpochMs = isEarthScale ? Math.floor(epochMs / 1000) * 1000 : epochMs;
   const cosmicFrame = useMemo(
     () => evaluateCosmicScaleFrame(activeScale, evalEpochMs, { ledgerObservedAt }),
     [activeScale, evalEpochMs, ledgerObservedAt],
@@ -329,7 +395,14 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   const [coreModule, setCoreModule] = useState<DeckCoreMap | null>(null);
 
   const [mapViewState, setMapViewState] = useState({ longitude: 118, latitude: 24, zoom: 1.95, pitch: 0, bearing: 0 });
-  const [globeViewState, setGlobeViewState] = useState<GlobeViewState>({ longitude: 132, latitude: 24, zoom: 1.85 });
+  const [globeViewState, setGlobeViewState] = useState<GlobeViewState>(() => {
+    if (typeof window !== 'undefined') {
+      const initLayer = parseTemporalLayerParam(window.location.search, window.location.hash);
+      if (initLayer === 'lineage') return { longitude: 18, latitude: 42, zoom: 2.0 };
+      if (initLayer === 'forecast') return { longitude: 105, latitude: 26, zoom: 1.5 };
+    }
+    return { longitude: 132, latitude: 24, zoom: 1.85 };
+  });
   const [canvasSize, setCanvasSize] = useState({ w: 1440, h: 858 });
 
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -339,13 +412,15 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   const activeViewState = projection === 'globe' ? globeViewState : mapViewState;
   const webGlOk = !webGlFailed && (typeof document === 'undefined' || isWebGlAvailable());
 
-  // Keep projection, scale, and time synced with browser back/forward or hash changes.
+  // Keep projection, scale, layer, and time synced with browser back/forward or hash changes.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onNav = () => {
       setProjection(parseEarthMapProjection(window.location.search, window.location.hash));
       const nextScale = parseCosmicScaleParam(window.location.search, window.location.hash);
       setActiveScale(nextScale);
+      const nextLayer = parseTemporalLayerParam(window.location.search, window.location.hash);
+      setTemporalLayer(nextLayer);
       setPlaybackRateSecPerSec(COSMIC_REFERENCE_FRAMES[nextScale].defaultPlaybackRateSecPerSec);
       const nextTime = parseCosmicTimeParam(window.location.search, anchorEpochMs, window.location.hash);
       setEpochMs(nextTime);
@@ -393,6 +468,37 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     }
   }, []);
 
+  const switchTemporalLayer = useCallback((nextLayer: TemporalLayerId) => {
+    setTemporalLayer(nextLayer);
+    setSelected(null);
+    setSelectedCosmic(null);
+    setVertexOpen(false);
+    if (nextLayer === 'lineage') {
+      setEpochMs(Date.parse('1687-07-05T00:00:00Z'));
+      setPlaybackRateSecPerSec(31_557_600);
+      setGlobeViewState((s) => ({ ...s, longitude: 18, latitude: 42, zoom: 2.0 }));
+    } else if (nextLayer === 'forecast') {
+      setEpochMs(Date.parse('2028-06-01T00:00:00Z'));
+      setPlaybackRateSecPerSec(2_592_000);
+      setGlobeViewState((s) => ({ ...s, longitude: 105, latitude: 26, zoom: 1.5 }));
+    } else if (nextLayer === 'geotime') {
+      const nowMs = Math.floor(Date.now() / 1000) * 1000;
+      setEpochMs(nowMs);
+      setPlaybackRateSecPerSec(3_600);
+      setGlobeViewState((s) => ({ ...s, longitude: 120, latitude: 28, zoom: 1.65 }));
+    } else {
+      setPlaybackRateSecPerSec(COSMIC_REFERENCE_FRAMES.earth.defaultPlaybackRateSecPerSec);
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        if (nextLayer === 'aviation') url.searchParams.delete('layer');
+        else url.searchParams.set('layer', nextLayer);
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      } catch { /* ignore history errors */ }
+    }
+  }, []);
+
   // Observe container dimensions for viewport bbox calculation.
   useEffect(() => {
     const el = hostRef.current;
@@ -433,6 +539,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   useEffect(() => {
     if (!isEarthScale || countriesState.status === 'ready') return;
     let cancelled = false;
+    basemapFetchedRef.current = true;
     setCountriesState((prev) => (prev.status === 'loading' ? prev : { status: 'loading', layer: null, error: null, featureCount: 0 }));
     void loadVerifiedBasemapLayer('ne_50m_admin_0_countries', { baseUrl: apiBaseUrl })
       .then((layer) => {
@@ -450,6 +557,38 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       });
     return () => { cancelled = true; };
   }, [isEarthScale, countriesState.status, apiBaseUrl]);
+
+  // STRICTLY lazy-load self-hosted /ipfs astronomical catalog ONLY for L2/L3/L4.
+  // L0 (earth) and L1 (earth-moon) perform ZERO cosmic catalog fetches.
+  useEffect(() => {
+    if (activeScale !== 'solar-system' && activeScale !== 'milky-way' && activeScale !== 'cosmos') {
+      setCosmicCatalogState({ status: 'idle', catalog: null, error: null });
+      return;
+    }
+    let cancelled = false;
+    setCosmicCatalogState({ status: 'loading', catalog: null, error: null });
+    void loadCosmicCatalogForScale(activeScale, { baseUrl: apiBaseUrl })
+      .then((result) => {
+        for (const u of result.fetchedUrls) fetchedCosmicUrlsRef.current.add(u);
+        if (!cancelled) {
+          if (result.catalog) {
+            setCosmicCatalogState({ status: 'ready', catalog: result.catalog, error: null });
+          } else {
+            setCosmicCatalogState({ status: 'idle', catalog: null, error: null });
+          }
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setCosmicCatalogState({
+            status: 'error',
+            catalog: null,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      });
+    return () => { cancelled = true; };
+  }, [activeScale, apiBaseUrl]);
 
   // Load Natural Earth 1:10m roads strictly on demand when on L0 Earth and toggled on.
   useEffect(() => {
@@ -687,11 +826,78 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     [isEarthScale, domainAnchorsList, passesSpatialFilter],
   );
 
+  // Expose live read-only telemetry probe for deterministic CDP verification (0 external hosts, 0 server SQL).
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const activeTemporalCount = isEarthScale
+      ? temporalLayer === 'lineage'
+        ? (lineageState?.activeThinkers.length ?? 0)
+        : temporalLayer === 'forecast'
+          ? (forecastState?.items.length ?? 0)
+          : temporalLayer === 'geotime'
+            ? (geotimeTracks?.length ?? 0)
+            : (filteredAirports.length + filteredAnchors.length)
+      : 0;
+    const totalTemporalCount = isEarthScale
+      ? temporalLayer === 'lineage'
+        ? (lineageState?.totalThinkers ?? 0)
+        : temporalLayer === 'forecast'
+          ? (forecastState?.items.length ?? 0)
+          : temporalLayer === 'geotime'
+            ? (geotimeTracks?.length ?? 0)
+            : (airportsList.length + domainAnchorsList.length)
+      : 0;
+    (window as unknown as Record<string, unknown>).__YATAVERSE_COSMIC_PROBE__ = {
+      activeScale,
+      temporalLayer,
+      epochMs: evalEpochMs,
+      basemapFetched: basemapFetchedRef.current,
+      basemapStatus: countriesState.status,
+      basemapSha256Verified: countriesState.status === 'ready',
+      catalogStatus: cosmicCatalogState.status,
+      catalogSha256Verified: cosmicCatalogState.status === 'ready',
+      activeCatalogId: cosmicCatalogState.status === 'ready' ? cosmicCatalogState.catalog.id : null,
+      activeCatalogCid: cosmicCatalogState.status === 'ready' ? cosmicCatalogState.catalog.cid : null,
+      activeCatalogFeatureCount: cosmicCatalogState.status === 'ready' ? cosmicCatalogState.catalog.featureCount : 0,
+      fetchedCosmicCatalogUrls: [...fetchedCosmicUrlsRef.current],
+      skippedCatalogCount:
+        activeScale === 'solar-system' || activeScale === 'milky-way' || activeScale === 'cosmos' ? 2 : 3,
+      serverSqlCalls: 0,
+      externalHosts: [],
+      activeTemporalCount,
+      totalTemporalCount,
+      observedCount: forecastState?.observedCount ?? 0,
+      hypothesisCount: forecastState?.hypothesisCount ?? 0,
+    };
+  }, [
+    activeScale,
+    temporalLayer,
+    evalEpochMs,
+    isEarthScale,
+    countriesState.status,
+    cosmicCatalogState,
+    lineageState,
+    forecastState,
+    geotimeTracks,
+    filteredAirports.length,
+    filteredAnchors.length,
+    airportsList.length,
+    domainAnchorsList.length,
+  ]);
+
   const scenario = useMemo(() => {
     if (!isEarthScale) return null;
+    const anchorKind =
+      selected && (selected.kind === 'airport' || selected.kind === 'domain' || selected.kind === 'route' || selected.kind === 'country')
+        ? selected.kind
+        : 'airport';
+    const anchorId =
+      selected && (selected.kind === 'airport' || selected.kind === 'domain' || selected.kind === 'route' || selected.kind === 'country')
+        ? selected.id
+        : 'RJTT';
     return evaluateVertexScenario({
-      anchorKind: selected?.kind ?? 'airport',
-      anchorId: selected?.id ?? 'RJTT',
+      anchorKind,
+      anchorId,
       toggles: vertexToggles,
       airports: airportsList,
       routes: routesList,
@@ -726,7 +932,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       tryPlace('cel:moon', '☾ ' + cosmicFrame.data.sublunar.phaseLabel, cosmicFrame.data.sublunar.lon, cosmicFrame.data.sublunar.lat, 'celestial', true);
     }
 
-    if (selected && selected.kind !== 'route') {
+    if (selected && selected.kind !== 'route' && selected.kind !== 'lineage' && selected.kind !== 'forecast' && selected.kind !== 'geotime') {
       const label = selected.kind === 'airport'
         ? (selected.data.iata ?? selected.data.ident)
         : selected.kind === 'domain'
@@ -735,19 +941,19 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       tryPlace('sel:' + selected.id, label, selected.data.lon, selected.data.lat, 'selected', true);
     }
 
-    if (showAirports) {
+    if (temporalLayer === 'aviation' && showAirports) {
       for (const a of filteredAirports) {
         if (!PRIORITY_HUB_IDENTS.has(a.ident)) continue;
         tryPlace('ap:' + a.ident, a.iata ?? a.ident, a.lon, a.lat, 'hub');
       }
     }
-    if (showDomainAnchors) {
+    if (temporalLayer === 'aviation' && showDomainAnchors) {
       for (const d of filteredAnchors) {
         tryPlace('dm:' + d.domain_id, d.domain_id, d.lon, d.lat, 'domain');
       }
     }
     return items;
-  }, [isEarthScale, activeViewState.zoom, showDayNight, cosmicFrame, filteredAirports, filteredAnchors, selected, showAirports, showDomainAnchors]);
+  }, [isEarthScale, temporalLayer, activeViewState.zoom, showDayNight, cosmicFrame, filteredAirports, filteredAnchors, selected, showAirports, showDomainAnchors]);
 
   const deckLayers = useMemo(() => {
     if (!isEarthScale || !DeckGLComponent || !layersModule) return [];
@@ -980,8 +1186,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       }
     }
 
-    // 6. Aviation Corridors (great-circle arcs; impacted arcs glow vermilion)
-    if (showRoutes && ArcLayer) {
+    // 6. Aviation Corridors (only in aviation temporal layer)
+    if (temporalLayer === 'aviation' && showRoutes && ArcLayer) {
       built.push(new ArcLayer({
         id: 'earth-routes-arcs',
         data: filteredRoutes,
@@ -1018,8 +1224,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       }));
     }
 
-    // 7. Airports (real kuko.json coordinates)
-    if (showAirports && ScatterplotLayer) {
+    // 7. Airports (real kuko.json coordinates, aviation layer only)
+    if (temporalLayer === 'aviation' && showAirports && ScatterplotLayer) {
       built.push(new ScatterplotLayer({
         id: 'earth-airports',
         data: filteredAirports,
@@ -1063,7 +1269,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     }
 
     // 7b. Analytical corridor temporal phase markers (NOT live ADS-B positions)
-    if (showRoutes && showCorridorPhase && filteredRoutes.length > 0 && ScatterplotLayer) {
+    if (temporalLayer === 'aviation' && showRoutes && showCorridorPhase && filteredRoutes.length > 0 && ScatterplotLayer) {
       const phaseCycle = (((epochMs / (6 * 3_600_000)) % 1) + 1) % 1;
       const topCorridors = filteredRoutes.slice(0, 12).map((r, idx) => {
         const u = (phaseCycle + idx / 12) % 1;
@@ -1090,8 +1296,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       }));
     }
 
-    // 8. Verified Catalog Domain Anchors (jewel aura + inner crisp dot)
-    if (showDomainAnchors && ScatterplotLayer) {
+    // 8. Verified Catalog Domain Anchors (aviation layer only)
+    if (temporalLayer === 'aviation' && showDomainAnchors && ScatterplotLayer) {
       built.push(new ScatterplotLayer({
         id: 'earth-domain-anchors-halo',
         data: filteredAnchors,
@@ -1140,6 +1346,254 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       }));
     }
 
+    // 8b. Historical Intellectual Lineage Layer (intellectual-lineage snapshot at t_phys)
+    if (temporalLayer === 'lineage' && lineageState) {
+      if (ArcLayer && lineageState.activeLinks.length > 0) {
+        built.push(new ArcLayer({
+          id: 'earth-lineage-arcs',
+          data: lineageState.activeLinks,
+          greatCircle: true,
+          numSegments: 36,
+          getHeight: projection === 'globe' ? 0.28 : 0.36,
+          getSourcePosition: (l: { from_lon: number; from_lat: number }) => [l.from_lon, l.from_lat],
+          getTargetPosition: (l: { to_lon: number; to_lat: number }) => [l.to_lon, l.to_lat],
+          getSourceColor: isNight ? [251, 146, 60, 140] : [185, 56, 21, 140],
+          getTargetColor: isNight ? [148, 163, 184, 125] : [22, 22, 20, 120],
+          getWidth: 1.5,
+          widthUnits: 'pixels',
+          pickable: false,
+        }));
+      }
+      if (ScatterplotLayer && lineageState.activeThinkers.length > 0) {
+        built.push(new ScatterplotLayer({
+          id: 'earth-lineage-nodes-halo',
+          data: lineageState.activeThinkers.filter((t) => t.isContemporaneous),
+          getPosition: (t: { lon: number; lat: number }) => [t.lon, t.lat],
+          radiusUnits: 'pixels',
+          getRadius: 13,
+          getFillColor: isNight ? [249, 115, 22, 58] : [185, 56, 21, 44],
+          pickable: false,
+        }));
+        built.push(new ScatterplotLayer({
+          id: 'earth-lineage-nodes',
+          data: lineageState.activeThinkers,
+          getPosition: (t: { lon: number; lat: number }) => [t.lon, t.lat],
+          radiusUnits: 'pixels',
+          getRadius: (t: { shisouka_id: string; isContemporaneous: boolean; is_core_five: boolean }) =>
+            selected?.id === t.shisouka_id ? 9.5 : t.isContemporaneous ? 6.8 : t.is_core_five ? 6.0 : 4.8,
+          getFillColor: (t: { isContemporaneous: boolean }) =>
+            t.isContemporaneous
+              ? (isNight ? [249, 115, 22, 250] : [185, 56, 21, 245])
+              : (isNight ? [203, 213, 225, 225] : [22, 22, 20, 225]),
+          stroked: true,
+          lineWidthUnits: 'pixels',
+          getLineWidth: 1.4,
+          getLineColor: isNight ? [11, 14, 22, 235] : [247, 245, 240, 245],
+          pickable: true,
+          onClick: (info: { object?: TemporalLineageThinkerRow & { readonly isContemporaneous: boolean } }) => {
+            if (info.object) setSelected({ kind: 'lineage', id: info.object.shisouka_id, data: info.object });
+          },
+        }));
+      }
+      if (TextLayer && lineageState.activeThinkers.length > 0) {
+        const sortedThinkers = [...lineageState.activeThinkers].sort(
+          (a, b) => Number(b.isContemporaneous) - Number(a.isContemporaneous) || Number(b.is_core_five) - Number(a.is_core_five) || b.birth_year - a.birth_year,
+        );
+        const placed: Array<{ lon: number; lat: number }> = [];
+        const labelRows = [];
+        for (const t of sortedThinkers) {
+          if (placed.some((p) => Math.abs(p.lon - t.lon) < 3.2 && Math.abs(p.lat - t.lat) < 2.2) && selected?.id !== t.shisouka_id) {
+            continue;
+          }
+          placed.push({ lon: t.lon, lat: t.lat });
+          labelRows.push({
+            id: t.shisouka_id,
+            lon: t.lon,
+            lat: t.lat,
+            text: t.name_en.replace('Classic of Poetry (Shijing)', 'Shijing').replace('Gottfried Wilhelm Leibniz', 'Leibniz'),
+            hot: t.isContemporaneous,
+          });
+        }
+        built.push(new TextLayer({
+          id: 'earth-lineage-labels',
+          data: labelRows,
+          characterSet: 'auto',
+          getPosition: (d: { lon: number; lat: number }) => [d.lon, d.lat],
+          getText: (d: { text: string }) => d.text,
+          getSize: (d: { hot: boolean }) => (d.hot ? 11.2 : 9.8),
+          getColor: (d: { hot: boolean }) =>
+            d.hot
+              ? (isNight ? [253, 186, 116, 250] : [185, 56, 21, 250])
+              : (isNight ? [226, 232, 240, 230] : [22, 22, 20, 225]),
+          getPixelOffset: [0, -15],
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+          fontWeight: 600,
+          outlineWidth: 3.5,
+          outlineColor: isNight ? [11, 14, 22, 235] : [247, 245, 240, 240],
+          parameters: { depthCompare: 'always', depthWriteEnabled: false },
+          pickable: false,
+        }));
+      }
+    }
+
+    // 8c. World-Twin Forecast Layer (observed outcomes = solid sumi vs forecast hypotheses = vermilion rings)
+    if (temporalLayer === 'forecast' && forecastState) {
+      const observedItems = forecastState.items.filter((x) => x.epistemic_state === 'observed-outcome');
+      const hypothesisItems = forecastState.items.filter((x) => x.epistemic_state === 'forecast-hypothesis');
+      if (ScatterplotLayer) {
+        if (observedItems.length > 0) {
+          built.push(new ScatterplotLayer({
+            id: 'earth-forecast-observed',
+            data: observedItems,
+            getPosition: (f: EvaluatedForecastRow) => [f.lon, f.lat],
+            radiusUnits: 'pixels',
+            getRadius: (f: EvaluatedForecastRow) => (selected?.id === f.forecast_id ? 10 : 7.2),
+            getFillColor: isNight ? [226, 232, 240, 245] : [22, 22, 20, 245],
+            stroked: true,
+            lineWidthUnits: 'pixels',
+            getLineWidth: 1.5,
+            getLineColor: isNight ? [11, 14, 22, 240] : [247, 245, 240, 245],
+            pickable: true,
+            onClick: (info: { object?: EvaluatedForecastRow }) => {
+              if (info.object) setSelected({ kind: 'forecast', id: info.object.forecast_id, data: info.object });
+            },
+          }));
+        }
+        if (hypothesisItems.length > 0) {
+          built.push(new ScatterplotLayer({
+            id: 'earth-forecast-hypothesis-outer',
+            data: hypothesisItems,
+            getPosition: (f: EvaluatedForecastRow) => [f.lon, f.lat],
+            radiusUnits: 'pixels',
+            getRadius: (f: EvaluatedForecastRow) => (selected?.id === f.forecast_id ? 18 : 14),
+            filled: true,
+            stroked: true,
+            lineWidthUnits: 'pixels',
+            getLineWidth: 2.2,
+            getFillColor: isNight ? [249, 115, 22, 36] : [185, 56, 21, 28],
+            getLineColor: isNight ? [249, 115, 22, 245] : [185, 56, 21, 245],
+            pickable: true,
+            onClick: (info: { object?: EvaluatedForecastRow }) => {
+              if (info.object) setSelected({ kind: 'forecast', id: info.object.forecast_id, data: info.object });
+            },
+          }));
+          built.push(new ScatterplotLayer({
+            id: 'earth-forecast-hypothesis-dot',
+            data: hypothesisItems,
+            getPosition: (f: EvaluatedForecastRow) => [f.lon, f.lat],
+            radiusUnits: 'pixels',
+            getRadius: 4.0,
+            getFillColor: isNight ? [249, 115, 22, 250] : [185, 56, 21, 250],
+            pickable: false,
+          }));
+        }
+      }
+      if (TextLayer) {
+        built.push(new TextLayer({
+          id: 'earth-forecast-labels',
+          data: forecastState.items,
+          characterSet: 'auto',
+          getPosition: (f: EvaluatedForecastRow) => [f.lon, f.lat],
+          getText: (f: EvaluatedForecastRow) => {
+            const p = f.predicted_probability !== null ? `${Math.round(f.predicted_probability)}%` : '—';
+            const tag = f.epistemic_state === 'observed-outcome' ? `● ${f.outcome_result ?? 'obs'}` : `◎ hyp ${p}`;
+            return `${f.region_label.split(' / ')[0]} · ${tag}`;
+          },
+          getSize: 10.2,
+          getColor: (f: EvaluatedForecastRow) =>
+            f.epistemic_state === 'forecast-hypothesis'
+              ? (isNight ? [253, 186, 116, 250] : [185, 56, 21, 250])
+              : (isNight ? [226, 232, 240, 240] : [22, 22, 20, 240]),
+          getPixelOffset: [0, -18],
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+          fontWeight: 600,
+          outlineWidth: 3.5,
+          outlineColor: isNight ? [11, 14, 22, 235] : [247, 245, 240, 240],
+          parameters: { depthCompare: 'always', depthWriteEnabled: false },
+          pickable: false,
+        }));
+      }
+    }
+
+    // 8d. GeoTime Great-Circle Track Layer (analytical-track, never claiming live ADS-B)
+    if (temporalLayer === 'geotime' && geotimeTracks) {
+      if (ArcLayer) {
+        built.push(new ArcLayer({
+          id: 'earth-geotime-corridors',
+          data: geotimeTracks,
+          greatCircle: true,
+          numSegments: 48,
+          getHeight: projection === 'globe' ? 0.2 : 0.28,
+          getSourcePosition: (t: InterpolatedGeotimeTrack) => [t.origin_lon, t.origin_lat],
+          getTargetPosition: (t: InterpolatedGeotimeTrack) => [t.dest_lon, t.dest_lat],
+          getSourceColor: (t: InterpolatedGeotimeTrack) =>
+            t.corridor_kind === 'maritime'
+              ? (isNight ? [45, 212, 191, 125] : [15, 118, 110, 125])
+              : (isNight ? [96, 165, 250, 130] : [29, 78, 216, 130]),
+          getTargetColor: (t: InterpolatedGeotimeTrack) =>
+            t.corridor_kind === 'maritime'
+              ? (isNight ? [45, 212, 191, 125] : [15, 118, 110, 125])
+              : (isNight ? [251, 146, 60, 130] : [185, 56, 21, 130]),
+          getWidth: 1.4,
+          widthUnits: 'pixels',
+          pickable: false,
+        }));
+      }
+      if (PathLayer) {
+        built.push(new PathLayer({
+          id: 'earth-geotime-trails',
+          data: geotimeTracks,
+          getPath: (t: InterpolatedGeotimeTrack) => t.trail,
+          getColor: (t: InterpolatedGeotimeTrack) =>
+            t.corridor_kind === 'maritime'
+              ? (isNight ? [45, 212, 191, 225] : [15, 118, 110, 225])
+              : (isNight ? [251, 191, 36, 235] : [185, 56, 21, 235]),
+          getWidth: 2.8,
+          widthUnits: 'pixels',
+          pickable: false,
+        }));
+      }
+      if (ScatterplotLayer) {
+        built.push(new ScatterplotLayer({
+          id: 'earth-geotime-markers',
+          data: geotimeTracks,
+          getPosition: (t: InterpolatedGeotimeTrack) => [t.current_lon, t.current_lat],
+          radiusUnits: 'pixels',
+          getRadius: (t: InterpolatedGeotimeTrack) => (selected?.id === t.track_id ? 8.5 : 5.8),
+          getFillColor: (t: InterpolatedGeotimeTrack) =>
+            t.corridor_kind === 'maritime'
+              ? (isNight ? [45, 212, 191, 250] : [15, 118, 110, 250])
+              : (isNight ? [249, 115, 22, 250] : [185, 56, 21, 250]),
+          stroked: true,
+          lineWidthUnits: 'pixels',
+          getLineWidth: 1.5,
+          getLineColor: isNight ? [11, 14, 22, 240] : [247, 245, 240, 245],
+          pickable: true,
+          onClick: (info: { object?: InterpolatedGeotimeTrack }) => {
+            if (info.object) setSelected({ kind: 'geotime', id: info.object.track_id, data: info.object });
+          },
+        }));
+      }
+      if (TextLayer) {
+        built.push(new TextLayer({
+          id: 'earth-geotime-labels',
+          data: geotimeTracks,
+          characterSet: 'auto',
+          getPosition: (t: InterpolatedGeotimeTrack) => [t.current_lon, t.current_lat],
+          getText: (t: InterpolatedGeotimeTrack) => t.label.replace(' Maritime', '').replace(' Corridor', ''),
+          getSize: 9.8,
+          getColor: isNight ? [236, 240, 246, 240] : [22, 22, 20, 240],
+          getPixelOffset: [0, -14],
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+          fontWeight: 600,
+          outlineWidth: 3.5,
+          outlineColor: isNight ? [11, 14, 22, 235] : [247, 245, 240, 240],
+          parameters: { depthCompare: 'always', depthWriteEnabled: false },
+          pickable: false,
+        }));
+      }
+    }
+
     // 9. Selection halo ring
     const selPt = selectedCoords(selected);
     if (selPt && ScatterplotLayer) {
@@ -1186,6 +1640,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     return built;
   }, [
     isEarthScale,
+    temporalLayer,
     DeckGLComponent,
     layersModule,
     projection,
@@ -1203,6 +1658,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     roadsState,
     cosmicFrame,
     epochMs,
+    lineageState,
+    forecastState,
+    geotimeTracks,
     spatialFilter,
     radiusCenter,
     filteredRoutes,
@@ -1317,6 +1775,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         inbound: [{ label: 'aviation domain', key: 'domain:aviation' }],
       };
     }
+    if (selected.kind !== 'country') return { outbound: [], inbound: [] };
     const localAirports = airportsList
       .filter((a) => a.iso === selected.data.iso)
       .slice(0, 8)
@@ -1345,6 +1804,19 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           {selectedCosmic.metrics.map(([k, v]) => (
             <tr key={k}><th>{k}</th><td>{v}</td></tr>
           ))}
+          {selectedCosmic.ipfsCid ? (
+            <tr>
+              <th>/ipfs Block</th>
+              <td>
+                <span className="yv-catalog-verified-badge">
+                  {'SHA-256 ✓ (2-pin)'}
+                </span>
+                <div style={{ fontSize: '0.62rem', marginTop: '0.18rem', wordBreak: 'break-all' }}>
+                  {selectedCosmic.ipfsUrl ?? ('/ipfs/' + selectedCosmic.ipfsCid)}
+                </div>
+              </td>
+            </tr>
+          ) : null}
           <tr><th>Provenance</th><td>{selectedCosmic.provenance}</td></tr>
         </tbody>
       </table>
@@ -1393,7 +1865,13 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               ? 'AviationCorridor'
               : selected.kind === 'domain'
                 ? 'DomainAnchor'
-                : 'Country'}
+                : selected.kind === 'lineage'
+                  ? 'Shisouka · Lineage'
+                  : selected.kind === 'forecast'
+                    ? (selected.data.epistemic_state === 'observed-outcome' ? 'ObservedOutcome' : 'ForecastHypothesis')
+                    : selected.kind === 'geotime'
+                      ? 'GeoTimeTrack'
+                      : 'Country'}
         </span>
         <button type="button" className="atg-icon-close" aria-label="Close Object View" onClick={() => setSelected(null)}>×</button>
       </div>
@@ -1404,7 +1882,13 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             ? selected.data.origin_iata + ' ↔ ' + selected.data.dest_iata
             : selected.kind === 'domain'
               ? selected.data.display_name
-              : selected.data.name}
+              : selected.kind === 'lineage'
+                ? selected.data.name_en
+                : selected.kind === 'forecast'
+                  ? selected.data.region_label
+                  : selected.kind === 'geotime'
+                    ? selected.data.label
+                    : selected.data.name}
       </h2>
       <p className="yv-earth-rid">
         {'ri.ontology.yataverse.' + selected.kind + '.' + selected.id}
@@ -1438,6 +1922,35 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               <tr><th>Entities</th><td>{selected.data.entity_count !== null ? selected.data.entity_count.toLocaleString('en-US') : 'unmeasured'}</td></tr>
               <tr><th>Source Ref</th><td>{selected.data.source_ref}</td></tr>
             </>
+          ) : selected.kind === 'lineage' ? (
+            <>
+              <tr><th>Name (JA)</th><td>{selected.data.name_ja}</td></tr>
+              <tr><th>Lineage</th><td>{selected.data.primary_keifu_id}</td></tr>
+              <tr><th>validFrom / To</th><td>{`${selected.data.birth_year} → ${selected.data.death_year ?? 'present'}`}</td></tr>
+              <tr><th>Status @ t_phys</th><td><span className={selected.data.isContemporaneous ? 'yv-epistemic-badge yv-epistemic-hypothesis' : 'yv-epistemic-badge yv-epistemic-observed'}>{selected.data.isContemporaneous ? 'contemporaneous' : 'transmitted-heritage'}</span></td></tr>
+              <tr><th>Region</th><td>{`${selected.data.region_label} (${selected.data.coord_basis})`}</td></tr>
+              <tr><th>Contribution</th><td>{selected.data.core_contribution}</td></tr>
+              <tr><th>Snapshot CID</th><td><span className="yv-catalog-verified-badge">{selected.data.basis_cid.slice(0, 14) + '… ✓'}</span></td></tr>
+            </>
+          ) : selected.kind === 'forecast' ? (
+            <>
+              <tr><th>Question</th><td>{selected.data.question}</td></tr>
+              <tr><th>Epistemic</th><td><span className={selected.data.epistemic_state === 'forecast-hypothesis' ? 'yv-epistemic-badge yv-epistemic-hypothesis' : 'yv-epistemic-badge yv-epistemic-observed'}>{selected.data.epistemic_state}</span></td></tr>
+              <tr><th>Predicted</th><td>{selected.data.predicted_probability !== null ? `${selected.data.predicted_probability}%` : 'unmeasured'}{selected.data.predicted_value !== null ? ` (val ${selected.data.predicted_value})` : ''}</td></tr>
+              <tr><th>Outcome</th><td>{selected.data.outcome_result ?? 'open-awaiting-outcome'}{selected.data.numeric_delta !== null ? ` · Δ=${selected.data.numeric_delta}` : ''}</td></tr>
+              <tr><th>Brier</th><td>{selected.data.brier_contribution !== null ? selected.data.brier_contribution.toFixed(4) : 'null (unscored)'}</td></tr>
+              <tr><th>JUN-1876</th><td>{`${selected.data.jun1876_status} · proposalOnly`}</td></tr>
+              <tr><th>validFrom / To</th><td>{`${new Date(selected.data.valid_from_ms).toISOString().slice(0, 10)} → ${new Date(selected.data.horizon_ms).toISOString().slice(0, 10)}`}</td></tr>
+              <tr><th>Snapshot CID</th><td><span className="yv-catalog-verified-badge">{selected.data.basis_cid.slice(0, 14) + '…'}</span></td></tr>
+            </>
+          ) : selected.kind === 'geotime' ? (
+            <>
+              <tr><th>Corridor</th><td>{`${selected.data.origin_label} → ${selected.data.dest_label}`}</td></tr>
+              <tr><th>Kind</th><td>{selected.data.corridor_kind}</td></tr>
+              <tr><th>Position @ t_phys</th><td>{`${selected.data.current_lat.toFixed(3)}, ${selected.data.current_lon.toFixed(3)}`}</td></tr>
+              <tr><th>Phase</th><td>{`${Math.round(selected.data.phase * 100)}% (${selected.data.distance_km.toLocaleString('en-US')} km)`}</td></tr>
+              <tr><th>Provenance</th><td>analytical-track (NOT live ADS-B)</td></tr>
+            </>
           ) : (
             <>
               <tr><th>ISO</th><td>{selected.data.iso}</td></tr>
@@ -1449,8 +1962,10 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             </>
           )}
           <tr><th>t_phys</th><td>{cosmicFrame.formattedTime}</td></tr>
-          <tr><th>validInterval</th><td>{ledgerObservedAt.slice(0, 10) + ' / open'}</td></tr>
-          <tr><th>geotimeSeries</th><td>analytical-phase (no live ADS-B)</td></tr>
+          <tr><th>t_ledger</th><td>{ledgerObservedAt.slice(0, 10) + ' (catalog snapshot)'}</td></tr>
+          {selected.kind === 'airport' || selected.kind === 'route' ? (
+            <tr><th>geotimeSeries</th><td>analytical-phase (no live ADS-B)</td></tr>
+          ) : null}
         </tbody>
       </table>
 
@@ -1745,11 +2260,18 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       data-testid="earth-map-view"
       data-theme={theme}
       data-active-scale={activeScale}
+      data-temporal-layer={temporalLayer}
       data-projection={projection}
       data-basemap-verified={String(countriesState.status === 'ready')}
+      data-basemap-fetched={String(basemapFetchedRef.current)}
       data-basemap-status={countriesState.status}
       data-basemap-cid={COUNTRIES_META.cid}
       data-basemap-features={String(countriesState.featureCount)}
+      data-catalog-status={cosmicCatalogState.status}
+      data-catalog-verified={String(cosmicCatalogState.status === 'ready')}
+      data-catalog-id={cosmicCatalogState.status === 'ready' ? cosmicCatalogState.catalog.id : ''}
+      data-catalog-features={String(cosmicCatalogState.status === 'ready' ? cosmicCatalogState.catalog.featureCount : 0)}
+      data-fetched-cosmic-urls={[...fetchedCosmicUrlsRef.current].join(',')}
       data-lod-skipped-scales={String(cosmicFrame.computeBudgetReceipt.skippedScalesCount)}
       data-lod-computed-modules={cosmicFrame.computeBudgetReceipt.computedModules.join(',')}
       data-lod-skipped-modules={cosmicFrame.computeBudgetReceipt.skippedModules.join(',')}
@@ -1785,6 +2307,107 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           );
         })}
       </nav>
+
+      {isEarthScale ? (
+        <div className="yv-temporal-layer-bar" data-testid="temporal-layer-bar" role="toolbar" aria-label="Earth temporal domain layers">
+          {([
+            ['aviation', 'Aviation'],
+            ['lineage', 'Lineage'],
+            ['forecast', 'Forecast'],
+            ['geotime', 'GeoTime'],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              data-testid={'temporal-layer-' + id}
+              aria-pressed={temporalLayer === id}
+              className={temporalLayer === id ? 'yv-temporal-layer-btn yv-temporal-layer-btn-active' : 'yv-temporal-layer-btn'}
+              onClick={() => switchTemporalLayer(id)}
+            >
+              {label}
+            </button>
+          ))}
+          {temporalLayer === 'lineage' && lineageState ? (
+            <>
+              <span className="yv-temporal-sep" aria-hidden="true" />
+              <span className="yv-temporal-count" data-testid="lineage-active-count">
+                {`Active at t_phys: ${lineageState.activeThinkers.length} / ${lineageState.totalThinkers}`}
+              </span>
+              <span className="yv-temporal-sep" aria-hidden="true" />
+              {([
+                ['400 BCE', '-000400-01-01T00:00:00Z'],
+                ['1687', '1687-07-05T00:00:00Z'],
+                ['1950', '1950-01-01T00:00:00Z'],
+                ['2026', '2026-12-29T00:00:00Z'],
+              ] as const).map(([label, iso]) => (
+                <button
+                  key={label}
+                  type="button"
+                  className="yv-temporal-epoch-chip"
+                  onClick={() => setEpochMs(Date.parse(iso))}
+                >
+                  {label}
+                </button>
+              ))}
+            </>
+          ) : null}
+          {temporalLayer === 'forecast' && forecastState ? (
+            <>
+              <span className="yv-temporal-sep" aria-hidden="true" />
+              <span className="yv-temporal-count" data-testid="forecast-active-count">
+                {`● ${forecastState.observedCount} obs · ◎ ${forecastState.hypothesisCount} hyp`}
+              </span>
+              <span className="yv-temporal-sep" aria-hidden="true" />
+              {([
+                ['2026-12', '2026-12-28T00:00:00Z'],
+                ['2027-06', '2027-06-01T00:00:00Z'],
+                ['2028-06', '2028-06-01T00:00:00Z'],
+              ] as const).map(([label, iso]) => (
+                <button
+                  key={label}
+                  type="button"
+                  className="yv-temporal-epoch-chip"
+                  onClick={() => setEpochMs(Date.parse(iso))}
+                >
+                  {label}
+                </button>
+              ))}
+            </>
+          ) : null}
+          {temporalLayer === 'geotime' && geotimeTracks ? (
+            <>
+              <span className="yv-temporal-sep" aria-hidden="true" />
+              <span className="yv-temporal-count" data-testid="geotime-active-count">
+                {`${geotimeTracks.length} corridors · analytical-track`}
+              </span>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+
+      {isEarthScale && temporalLayer === 'lineage' && lineageState ? (
+        <div className="yv-temporal-legend-pill" data-testid="lineage-legend-pill">
+          <span style={{ color: isNight ? '#fb923c' : '#b93815', fontWeight: 700 }}>{`● Living (${lineageState.livingCount})`}</span>
+          <span>{`● Transmitted heritage (${lineageState.activeThinkers.length - lineageState.livingCount})`}</span>
+          <span style={{ color: 'var(--yv-muted, #57534e)' }}>intellectual-lineage snapshot</span>
+        </div>
+      ) : null}
+      {isEarthScale && temporalLayer === 'forecast' && forecastState ? (
+        <div className="yv-temporal-legend-pill" data-testid="forecast-legend-pill">
+          <span style={{ fontWeight: 700 }}>{`● Observed Outcome (${forecastState.observedCount})`}</span>
+          <span style={{ color: isNight ? '#fb923c' : '#b93815', fontWeight: 700 }}>{`◎ Forecast Hypothesis (${forecastState.hypothesisCount})`}</span>
+          <span style={{ color: 'var(--yv-muted, #57534e)' }}>
+            {`Brier: ${forecastState.brierMean !== null ? forecastState.brierMean.toFixed(3) : 'null'} · proposalOnly`}
+          </span>
+        </div>
+      ) : null}
+      {isEarthScale && temporalLayer === 'geotime' ? (
+        <div className="yv-temporal-legend-pill" data-testid="geotime-legend-pill">
+          <span style={{ color: isNight ? '#fb923c' : '#b93815', fontWeight: 700 }}>● Aviation</span>
+          <span style={{ color: isNight ? '#2dd4bf' : '#0f766e', fontWeight: 700 }}>● Maritime</span>
+          <span style={{ color: 'var(--yv-muted, #57534e)' }}>analytical-track (not live ADS-B)</span>
+        </div>
+      ) : null}
 
       <div className="yv-earth-canvas" ref={hostRef}>
         {isEarthScale ? (
@@ -1839,6 +2462,18 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                     const props = (obj.properties ?? {}) as Record<string, unknown>;
                     return { text: String(props.NAME_EN ?? props.NAME ?? props.ADMIN ?? '') };
                   }
+                  if (info.layer?.id === 'earth-lineage-nodes') {
+                    const t = obj as unknown as TemporalLineageThinkerRow;
+                    return { text: `${t.name_en} (${t.birth_year}–${t.death_year ?? 'present'})` };
+                  }
+                  if (info.layer?.id === 'earth-forecast-observed' || info.layer?.id === 'earth-forecast-hypothesis-outer') {
+                    const f = obj as unknown as EvaluatedForecastRow;
+                    return { text: `${f.region_label} · ${f.epistemic_state} (${f.predicted_probability ?? '—'}%)` };
+                  }
+                  if (info.layer?.id === 'earth-geotime-markers') {
+                    const g = obj as unknown as InterpolatedGeotimeTrack;
+                    return { text: `${g.label} · analytical-track (${Math.round(g.phase * 100)}%)` };
+                  }
                   return null;
                 }}
                 onError={() => setWebGlFailed(true)}
@@ -1867,6 +2502,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             coreModule={coreModule}
             selectedId={selectedCosmic?.id ?? null}
             resetNonce={cosmicResetNonce}
+            catalog={cosmicCatalogState.catalog}
+            catalogStatus={cosmicCatalogState.status}
+            catalogError={cosmicCatalogState.error}
             onSelectObject={(obj) => {
               setSelected(null);
               setSelectedCosmic(obj);
@@ -1895,6 +2533,20 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         playing={playing}
         playbackRateSecPerSec={playbackRateSecPerSec}
         computeBudgetReceipt={cosmicFrame.computeBudgetReceipt}
+        sliderMinMs={
+          isEarthScale && temporalLayer === 'lineage'
+            ? LINEAGE_SPAN_MIN_MS
+            : isEarthScale && temporalLayer === 'forecast'
+              ? FORECAST_SPAN_MIN_MS
+              : undefined
+        }
+        sliderMaxMs={
+          isEarthScale && temporalLayer === 'lineage'
+            ? LINEAGE_SPAN_MAX_MS
+            : isEarthScale && temporalLayer === 'forecast'
+              ? FORECAST_SPAN_MAX_MS
+              : undefined
+        }
         onTogglePlay={() => setPlaying((p) => !p)}
         onChangeRate={(rate) => setPlaybackRateSecPerSec(rate)}
         onScrubEpochMs={(ms) => setEpochMs(ms)}

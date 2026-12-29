@@ -32,6 +32,8 @@ export interface TimelineBarProps {
   readonly playing: boolean;
   readonly playbackRateSecPerSec: number;
   readonly computeBudgetReceipt: ComputeBudgetReceipt;
+  readonly sliderMinMs?: number;
+  readonly sliderMaxMs?: number;
   readonly onTogglePlay: () => void;
   readonly onChangeRate: (rateSecPerSec: number) => void;
   readonly onScrubEpochMs: (epochMs: number) => void;
@@ -40,8 +42,18 @@ export interface TimelineBarProps {
 
 export function TimelineBar(props: TimelineBarProps): ReactElement {
   const frame = COSMIC_REFERENCE_FRAMES[props.activeScale];
-  const halfSpan = frame.sliderHalfSpanMs;
-  const rawSlider = halfSpan > 0 ? Math.round(((props.epochMs - props.anchorEpochMs) / halfSpan) * 1000) : 0;
+  const hasExplicitBounds =
+    typeof props.sliderMinMs === 'number'
+    && typeof props.sliderMaxMs === 'number'
+    && props.sliderMaxMs > props.sliderMinMs;
+  const minMs = hasExplicitBounds ? props.sliderMinMs! : props.anchorEpochMs - frame.sliderHalfSpanMs;
+  const maxMs = hasExplicitBounds ? props.sliderMaxMs! : props.anchorEpochMs + frame.sliderHalfSpanMs;
+  const spanMs = Math.max(1, maxMs - minMs);
+  const rawSlider = hasExplicitBounds
+    ? Math.round(((props.epochMs - minMs) / spanMs) * 2000 - 1000)
+    : frame.sliderHalfSpanMs > 0
+      ? Math.round(((props.epochMs - props.anchorEpochMs) / frame.sliderHalfSpanMs) * 1000)
+      : 0;
   const sliderValue = Math.max(-1000, Math.min(1000, Number.isFinite(rawSlider) ? rawSlider : 0));
   const ledgerDate = props.ledgerObservedAt.slice(0, 10);
 
@@ -97,7 +109,11 @@ export function TimelineBar(props: TimelineBarProps): ReactElement {
         onChange={(e) => {
           const v = Number(e.target.value);
           if (Number.isFinite(v)) {
-            props.onScrubEpochMs(props.anchorEpochMs + (v / 1000) * halfSpan);
+            if (hasExplicitBounds) {
+              props.onScrubEpochMs(minMs + ((v + 1000) / 2000) * spanMs);
+            } else {
+              props.onScrubEpochMs(props.anchorEpochMs + (v / 1000) * frame.sliderHalfSpanMs);
+            }
           }
         }}
       />

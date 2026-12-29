@@ -203,7 +203,12 @@ export function computeGmstDegrees(jd: number): number {
 
 function formatIsoMinute(epochMs: number): string {
   const d = new Date(epochMs);
-  const yyyy = String(d.getUTCFullYear()).padStart(4, '0');
+  const year = d.getUTCFullYear();
+  if (year <= 0) {
+    const bceYear = 1 - year;
+    return `${bceYear} BCE`;
+  }
+  const yyyy = String(year).padStart(4, '0');
   const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
   const dd = String(d.getUTCDate()).padStart(2, '0');
   const hh = String(d.getUTCHours()).padStart(2, '0');
@@ -300,7 +305,7 @@ export function parseStrictCosmicTime(raw: string): number | null {
     const num = Number(trimmed);
     return Number.isFinite(num) ? num : null;
   }
-  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+  if (/^[+-]?\d{4,6}-\d{2}-\d{2}/.test(trimmed)) {
     const parsed = Date.parse(trimmed);
     return Number.isFinite(parsed) ? parsed : null;
   }
