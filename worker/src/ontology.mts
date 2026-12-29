@@ -91,6 +91,16 @@ import {
   normalizeCatalogScaleToken,
   selectCatalogsForActiveScale,
 } from '../../ontology/cosmic-frame/cosmic-catalog-manifest.mts';
+import {
+  L0_DOMAIN_SHARDS_MANIFEST,
+  selectL0DomainShardsByDomain,
+} from '../../ontology/geo-domains/l0-domain-shards-manifest.mts';
+import {
+  REALTIME_MANIFEST_PATH,
+  REALTIME_SNAPSHOT_PATH,
+  handleRealtimeTelemetry,
+  isRealtimeTelemetryRoute,
+} from './realtime-telemetry.mts';
 import { renderEarthMapSvgString } from '../../web/src/earth-map/svg-fallback.mts';
 import { SPA_HTML, SPA_MAP_HTML, SPA_JS, SPA_CSS, SPA_VIEWER_HTML, SPA_POSITION_MAP_HTML, SPA_WORKBENCH_HTML } from '../../web/generated/spa-assets.generated.mts';
 import {
@@ -103,6 +113,7 @@ export const ONTOLOGY_PREFIX = '/ontology/v1/';
 export const EARTH_MAP_PATH = '/ontology/map';
 export const EARTH_MAP_ALIAS_PATH = '/map';
 export const GEO_BASEMAP_MANIFEST_PATH = '/ontology/v1/geo/basemap-manifest';
+export const GEO_DOMAIN_SHARDS_MANIFEST_PATH = '/ontology/v1/geo/domain-shards-manifest';
 export const COSMIC_FRAME_PATH = '/ontology/v1/cosmic/frame';
 export const COSMIC_CATALOG_MANIFEST_PATH = '/ontology/v1/cosmic/catalog-manifest';
 export const POSITION_MAP_PATH = '/ontology/position-map';
@@ -944,6 +955,9 @@ function ontologyReadOnlyCorsMethods(pathname) {
     || pathname === '/ontology/v1/tensor-layout'
     || pathname === '/ontology/v1/snapshot-car'
     || pathname === GEO_BASEMAP_MANIFEST_PATH
+    || pathname === GEO_DOMAIN_SHARDS_MANIFEST_PATH
+    || pathname === REALTIME_MANIFEST_PATH
+    || pathname === REALTIME_SNAPSHOT_PATH
     || pathname === COSMIC_FRAME_PATH
     || pathname === '/ontology/v1/position-maps'
     || pathname === '/ontology/v1/position-map'
@@ -1014,6 +1028,12 @@ async function handleOntologyInner(request, url, storeCtx) {
     } catch (error) { return errorToResponse(error); }
   }
 
+  // AWAI-4754: live real-time public-domain telemetry (/ontology/v1/realtime/*).
+  if (isRealtimeTelemetryRoute(pathname)) {
+    const realtimeRes = await handleRealtimeTelemetry(request, url, storeCtx);
+    if (realtimeRes) return realtimeRes;
+  }
+
   // JUN-1882: E2EE Private-Twin x Public-Twin Local JOIN view (/ontology/private-twin).
   if (isPrivateTwinRoute(pathname)) {
     const privateTwinRes = handlePrivateTwin(request, url);
@@ -1050,6 +1070,9 @@ async function handleOntologyInner(request, url, storeCtx) {
           routes: {
             map: '/ontology/map',
             basemapManifest: '/ontology/v1/geo/basemap-manifest',
+            geoDomainShardsManifest: '/ontology/v1/geo/domain-shards-manifest',
+            realtimeManifest: '/ontology/v1/realtime/manifest',
+            realtimeSnapshot: '/ontology/v1/realtime/snapshot',
             cosmicFrame: '/ontology/v1/cosmic/frame',
             cosmicCatalogManifest: '/ontology/v1/cosmic/catalog-manifest',
             viewer: '/ontology/viewer',
@@ -1417,6 +1440,37 @@ async function handleOntologyInner(request, url, storeCtx) {
   if (path === 'geo/basemap-manifest') {
     if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
     return new Response(head ? null : JSON.stringify(YATAVERSE_BASEMAP_MANIFEST), {
+      status: 200,
+      headers: { ...JSON_HEADERS, 'cache-control': 'public, max-age=300' },
+    });
+  }
+
+  // AWAI-4754: GET /ontology/v1/geo/domain-shards-manifest?domain=...
+  if (path === 'geo/domain-shards-manifest') {
+    if (request.method !== 'GET' && !head) return failRes(405, 'method-not-allowed', null, { allow: 'GET, HEAD' });
+    try {
+      assertCidsAllowed(L0_DOMAIN_SHARDS_MANIFEST.shards.map((s) => s.cid), storeCtx);
+    } catch (e) {
+      return errorToResponse(e);
+    }
+    const rawDomain = url.searchParams.get('domain');
+    let selectedDomain: string | null = null;
+    let selectedShards = L0_DOMAIN_SHARDS_MANIFEST.shards;
+    if (rawDomain !== null && rawDomain.trim() !== '') {
+      const matched = selectL0DomainShardsByDomain(L0_DOMAIN_SHARDS_MANIFEST, rawDomain);
+      if (!matched) {
+        return failRes(400, 'invalid-domain-shard', 'domain must match geospatial (chikyu-kukan), kinyu-kessai (financial-corridors), or corporate (hojin-chishiki)');
+      }
+      selectedDomain = rawDomain.trim().toLowerCase();
+      selectedShards = matched;
+    }
+    const body = JSON.stringify({
+      ok: true,
+      ...L0_DOMAIN_SHARDS_MANIFEST,
+      activeDomain: selectedDomain,
+      selectedShards,
+    });
+    return new Response(head ? null : body, {
       status: 200,
       headers: { ...JSON_HEADERS, 'cache-control': 'public, max-age=300' },
     });

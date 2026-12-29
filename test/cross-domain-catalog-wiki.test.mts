@@ -245,7 +245,7 @@ test('AWAI-4671 wikipedia-hyakka registration: Track 2 entry, metadata-only fail
     assert.ok(getDomainEntry(bridge.toDomain), bridge.apiName);
   }
   assert.equal(domainCatalogSummary().domainCount, DOMAIN_CATALOG.length);
-  assert.equal(DOMAIN_CATALOG.length, 16);
+  assert.equal(DOMAIN_CATALOG.length, 17);
   assert.ok(domainCatalogSummary().queryableNowDomains.includes('wikipedia-hyakka'));
   assert.ok(domainCatalogSummary().queryableNowDomains.includes('app-store-sync'));
   assert.ok(!domainCatalogSummary().metadataOnlyDomains.includes('wikipedia-hyakka'));

@@ -9,6 +9,7 @@ import { VALUE_CHAIN_DATA, VALUE_CHAIN_SCHEMA } from '../value-chain/value-chain
 import { DOMAIN_CATALOG, CROSS_DOMAIN_BRIDGES, getDomainEntry, isValidDomainSlug } from '../catalog/domain-catalog.mts';
 import type { DomainCatalogEntry } from '../catalog/domain-catalog.mts';
 import { SEEDED_APP_STORE_SYNC_SNAPSHOT } from '../app-store-sync/latest-snapshot.generated.mts';
+import { REALTIME_WIKI_FEATURED_ANCHORS } from '../realtime/realtime-telemetry-ontology.mts';
 
 export const OBJECT_WIKI_SCHEMA = 'yataverse.ontology.object-wiki/v1' as const;
 export const WIKI_SEARCH_MAX_QUERY_CHARS = 120;
@@ -181,6 +182,15 @@ const SEEDED_OBJECTS: SeededObject[] = [
         { name: 'classification_code', value: c.classification_code ?? '' },
       ],
     })),
+  ...REALTIME_WIKI_FEATURED_ANCHORS.map((a): SeededObject => ({
+    domainId: 'realtime-telemetry',
+    objectType: a.objectType,
+    primaryKey: a.primaryKey,
+    title: a.title,
+    summary: a.summary,
+    status: 'observed',
+    properties: a.properties.map((p) => ({ name: p.name, value: p.value })),
+  })),
 ];
 
 function findSeeded(domain: string, objectType: string, pk: string): SeededObject | undefined {
@@ -241,6 +251,13 @@ function outboundFor(domain: string, objectType: string, pk: string): WikiLink[]
       links.push(wikiLink('correspondence-links-store-app', 'links-store-app', 'app-store-sync', 'StoreCatalogApp', corr.package_id, corr.package_id, 'observed'));
     }
   }
+  if (domain === 'realtime-telemetry' && objectType === 'SpaceWeatherObservation' && pk === 'noaa-swpc-latest') {
+    links.push(wikiLink('realtime-space-weather-affects-scale', 'affects-scale', 'realtime-telemetry', 'OrbitalStation', 'iss-25544', 'ISS (ZARYA) — NORAD 25544', 'observed'));
+    links.push(wikiLink('realtime-space-weather-affects-scale', 'affects-scale', 'realtime-telemetry', 'OrbitalStation', 'css-48274', 'CSS (TIANHE) — NORAD 48274', 'observed'));
+  }
+  if (domain === 'realtime-telemetry' && objectType === 'OrbitalStation') {
+    links.push(wikiLink('realtime-space-weather-affects-scale', 'monitored-by', 'realtime-telemetry', 'SpaceWeatherObservation', 'noaa-swpc-latest', 'NOAA SWPC Space Weather Observation (Latest)', 'observed'));
+  }
   const seen = new Set<string>();
   return links.filter((l) => {
     const key = l.linkType + '|' + l.targetHref;
@@ -274,6 +291,15 @@ function inboundFor(domain: string, objectType: string, pk: string): WikiLink[] 
       return [wikiLink('correspondence-links-store-app', corr.relation_type, 'app-store-sync', 'StoreCatalogApp', corr.package_id, corr.package_id, 'observed')];
     }
   }
+  if (domain === 'realtime-telemetry' && objectType === 'SpaceWeatherObservation' && pk === 'noaa-swpc-latest') {
+    return [
+      wikiLink('realtime-space-weather-affects-scale', 'monitored-by', 'realtime-telemetry', 'OrbitalStation', 'iss-25544', 'ISS (ZARYA) — NORAD 25544', 'observed'),
+      wikiLink('realtime-space-weather-affects-scale', 'monitored-by', 'realtime-telemetry', 'OrbitalStation', 'css-48274', 'CSS (TIANHE) — NORAD 48274', 'observed'),
+    ];
+  }
+  if (domain === 'realtime-telemetry' && objectType === 'OrbitalStation') {
+    return [wikiLink('realtime-space-weather-affects-scale', 'affects-scale', 'realtime-telemetry', 'SpaceWeatherObservation', 'noaa-swpc-latest', 'NOAA SWPC Space Weather Observation (Latest)', 'observed')];
+  }
   return [];
 }
 
@@ -281,32 +307,36 @@ const SEGMENT_RE = /^[A-Za-z0-9][A-Za-z0-9._:+-]{0,127}$/;
 
 export function resolveWikiObject(domain: string, objectType: string, pk: string): WikiResolveResult {
   if (!isValidDomainSlug(domain)) return { ok: false, status: 400, error: 'invalid-domain', detail: 'domain segment must be a lowercase slug' };
-  if (!SEGMENT_RE.test(objectType) || !SEGMENT_RE.test(pk)) return { ok: false, status: 400, error: 'invalid-object-segment', detail: 'objectType and primary key segments are invalid' };
+  const realtimeTypeMatch = domain === 'realtime-telemetry'
+    ? /^:realtime\/(SeismicEvent|EarthEvent|SpaceWeatherObservation|OrbitalStation)$/.exec(objectType)
+    : null;
+  const normalizedObjectType = realtimeTypeMatch ? realtimeTypeMatch[1]! : objectType;
+  if (!SEGMENT_RE.test(normalizedObjectType) || !SEGMENT_RE.test(pk)) return { ok: false, status: 400, error: 'invalid-object-segment', detail: 'objectType and primary key segments are invalid' };
   const entry = getDomainEntry(domain);
   if (!entry) return { ok: false, status: 404, error: 'unknown-domain', detail: 'unknown domain: ' + domain };
-  const typeDef = entry.objectTypes.find((t) => t.apiName === objectType);
-  const seeded = findSeeded(domain, objectType, pk);
-  const isSchemaRoot = pk === objectType.toLowerCase() + '-root';
-  if (!typeDef && !seeded) return { ok: false, status: 404, error: 'unknown-object-type', detail: 'unknown objectType for domain ' + domain + ': ' + objectType };
+  const typeDef = entry.objectTypes.find((t) => t.apiName === normalizedObjectType);
+  const seeded = findSeeded(domain, normalizedObjectType, pk);
+  const isSchemaRoot = pk === normalizedObjectType.toLowerCase() + '-root';
+  if (!typeDef && !seeded) return { ok: false, status: 404, error: 'unknown-object-type', detail: 'unknown objectType for domain ' + domain + ': ' + normalizedObjectType };
   if (!seeded && !isSchemaRoot) {
-    return { ok: false, status: 404, error: 'unknown-object', detail: 'no verified public row for ' + domain + '/' + objectType + '/' + pk + ' (metadata-only domains expose schema pages, not fabricated rows)' };
+    return { ok: false, status: 404, error: 'unknown-object', detail: 'no verified public row for ' + domain + '/' + normalizedObjectType + '/' + pk + ' (metadata-only domains expose schema pages, not fabricated rows)' };
   }
-  const title = seeded ? seeded.title : entry.displayName + ' ' + objectType + ' (schema)';
+  const title = seeded ? seeded.title : entry.displayName + ' ' + normalizedObjectType + ' (schema)';
   const summary = seeded ? seeded.summary : (typeDef ? typeDef.description + ' Schema page for the ' + entry.displayName + ' domain. ' + entry.queryabilityReason : entry.description);
   const status: WikiObjectCard['status'] = seeded ? seeded.status : 'schema-bridge';
   const properties = seeded ? seeded.properties : [
-    { name: 'objectType', value: objectType },
+    { name: 'objectType', value: normalizedObjectType },
     { name: 'primaryKey', value: typeDef ? typeDef.primaryKey : pk },
     { name: 'displayProperty', value: typeDef ? typeDef.displayProperty : 'displayName' },
     { name: 'domainId', value: domain },
   ];
   const pkField = typeDef ? typeDef.primaryKey : 'id';
-  const sqlQuery = "SELECT * FROM " + objectType + " WHERE " + pkField + " = '" + pk.replace(/'/g, "''") + "' LIMIT 20";
+  const sqlQuery = "SELECT * FROM " + normalizedObjectType + " WHERE " + pkField + " = '" + pk.replace(/'/g, "''") + "' LIMIT 20";
   const card: WikiObjectCard = {
     schema: OBJECT_WIKI_SCHEMA,
-    rid: objectRid(domain, objectType, pk),
+    rid: objectRid(domain, normalizedObjectType, pk),
     domainId: domain,
-    objectType,
+    objectType: normalizedObjectType,
     primaryKey: pk,
     title,
     summary,
@@ -320,10 +350,10 @@ export function resolveWikiObject(domain: string, objectType: string, pk: string
       observedAt: entry.observedAt,
       executionPlane: entry.storagePlane,
     },
-    outboundLinks: outboundFor(domain, objectType, pk),
-    inboundLinks: inboundFor(domain, objectType, pk),
+    outboundLinks: outboundFor(domain, normalizedObjectType, pk),
+    inboundLinks: inboundFor(domain, normalizedObjectType, pk),
     searchAroundLinks: [
-      { linkType: 'search-around', href: '/api/v2/ontologies/' + encodeURIComponent(entry.rid) + '/searchAround?objectType=' + encodeURIComponent(objectType) + '&pk=' + encodeURIComponent(pk) },
+      { linkType: 'search-around', href: '/api/v2/ontologies/' + encodeURIComponent(entry.rid) + '/searchAround?objectType=' + encodeURIComponent(normalizedObjectType) + '&pk=' + encodeURIComponent(pk) },
     ],
     sqlQuery,
     orbitHref: entry.basisCid ? '/ontology/viewer?cid=' + encodeURIComponent(entry.basisCid) : '/ontology/viewer',

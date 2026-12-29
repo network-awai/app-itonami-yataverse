@@ -22,6 +22,7 @@ import {
   SEEDED_APP_STORE_SYNC_OBSERVED_AT,
 } from '../app-store-sync/latest-snapshot.generated.mts';
 import { TOKKYO_SOURCE } from '../tokkyo/latest-manifest.generated.mts';
+import { REALTIME_SNAPSHOT_MANIFEST } from '../realtime/realtime-telemetry-ontology.mts';
 
 export const DOMAIN_CATALOG_SCHEMA = 'yataverse.ontology.domain-catalog/v1' as const;
 export const DOMAIN_CATALOG_OBSERVED_AT = '2026-12-21T12:00:00.000Z' as const;
@@ -38,6 +39,7 @@ export type DomainObjectType = {
   primaryKey: string;
   displayProperty: string;
   description: string;
+  kotobaType?: string;
 };
 
 export type DomainLinkType = {
@@ -50,6 +52,7 @@ export type DomainLinkType = {
   relationKind: string;
   crossDomain: boolean;
   evidenceStatus: 'observed' | 'hypothesis' | 'schema-bridge';
+  kotobaLinkType?: string;
 };
 
 export type DomainCatalogEntry = {
@@ -579,6 +582,38 @@ export const DOMAIN_CATALOG: readonly DomainCatalogEntry[] = Object.freeze([
     basisCid: 'bafyreicxszjjc4vym3ngm2fwejjg3cu7vvr37fwamnmar6hjb3gtauuhaa',
     defaultSqlPreset: 'SELECT shisoukaId, nameEn, nameJa, primaryKeifuId, isCoreFive, repoMentionCount, evidenceStatus FROM Shisouka ORDER BY repoMentionCount DESC, shisoukaId LIMIT 25',
   },
+  {
+    domainId: 'realtime-telemetry',
+    rid: 'ri.ontology.yataverse.domain.realtime-telemetry',
+    displayName: 'Real-Time Earth & Space Telemetry',
+    displayNameJa: 'リアルタイム地球・宇宙観測',
+    description: 'Live US Government public-domain telemetry collected edge-side into typed :realtime/* ontology objects and links (USGS earthquakes, NASA EONET natural events, NOAA SWPC space weather, CelesTrak orbital stations) with immutable 2-pin /ipfs fallback and zero external browser hosts (AWAI-4754).',
+    sourceRepo: 'network-awai/app-itonami-yataverse',
+    sourceRef: 'ontology/realtime/realtime-telemetry-ontology.mts',
+    observedAt: REALTIME_SNAPSHOT_MANIFEST.pinnedFallback.observedAt,
+    entityCount: REALTIME_SNAPSHOT_MANIFEST.pinnedFallback.objectCount,
+    shardCount: 1,
+    bytesStored: REALTIME_SNAPSHOT_MANIFEST.pinnedFallback.compressedBytes,
+    license: 'Public Domain (US Government — USGS, NASA EONET, NOAA SWPC, NASA/USSPACECOM via CelesTrak)',
+    commercialOk: true,
+    objectTypes: [
+      { ...ot('realtime-telemetry', 'SeismicEvent', 'id', 'title', 'Live M2.5+ earthquake (:realtime/SeismicEvent) from US Geological Survey 24h GeoJSON feed.'), kotobaType: ':realtime/SeismicEvent' },
+      { ...ot('realtime-telemetry', 'EarthEvent', 'id', 'title', 'Open natural hazard event (:realtime/EarthEvent) from NASA EONET v3 API.'), kotobaType: ':realtime/EarthEvent' },
+      { ...ot('realtime-telemetry', 'SpaceWeatherObservation', 'id', 'gScale', 'Planetary Kp, G-scale, solar wind speed/density, and GOES X-ray flux (:realtime/SpaceWeatherObservation) from NOAA SWPC.'), kotobaType: ':realtime/SpaceWeatherObservation' },
+      { ...ot('realtime-telemetry', 'OrbitalStation', 'id', 'name', 'Orbital station GP elements and propagated sub-satellite position (:realtime/OrbitalStation) via CelesTrak.'), kotobaType: ':realtime/OrbitalStation' },
+    ],
+    linkTypes: [
+      { ...lt('realtime-near-hub', 'realtime-telemetry', 'SeismicEvent', 'geospatial', 'GeoFeature', 'near-hub', 'observed'), kotobaLinkType: ':realtime/near-hub' },
+      { ...lt('realtime-earth-near-hub', 'realtime-telemetry', 'EarthEvent', 'geospatial', 'GeoFeature', 'near-hub', 'observed'), kotobaLinkType: ':realtime/near-hub' },
+      { ...lt('realtime-space-weather-affects-scale', 'realtime-telemetry', 'SpaceWeatherObservation', 'realtime-telemetry', 'OrbitalStation', 'affects-scale', 'observed'), kotobaLinkType: ':realtime/affects-scale' },
+      { ...lt('realtime-orbits-over', 'realtime-telemetry', 'OrbitalStation', 'aviation', 'Airport', 'orbits-over', 'observed'), kotobaLinkType: ':realtime/orbits-over' },
+    ],
+    storagePlane: 'b2-public-sharded',
+    queryability: 'live-indexed',
+    queryabilityReason: 'Live edge-collected via GET /ontology/v1/realtime/snapshot (180s stateless caches.default TTL, optional ?scale=L0|L1|L2 and ?mode=pinned) backed by verified immutable 2-pin /ipfs fallback block (b2BackedOnly=true, r2Used=false, externalBrowserHostsRequired=[]).',
+    basisCid: REALTIME_SNAPSHOT_MANIFEST.pinnedFallback.cid,
+    defaultSqlPreset: 'SELECT id, title, magnitude, nearestHubId, nearestHubDistanceKm FROM SeismicEvent ORDER BY magnitude DESC LIMIT 20',
+  },
 ] as const);
 
 export const CROSS_DOMAIN_BRIDGES: readonly CrossDomainBridge[] = Object.freeze([
@@ -593,6 +628,10 @@ export const CROSS_DOMAIN_BRIDGES: readonly CrossDomainBridge[] = Object.freeze(
   { apiName: 'wikidata-entity-matches-corporate', fromDomain: 'wikipedia-hyakka', fromType: 'WikidataEntity', toDomain: 'corporate', toType: 'CorporateEntity', relationKind: 'matches-entity', evidenceStatus: 'schema-bridge', sourceRef: 'docs/evidence/hyakka-chishiki-coverage-20261221/baseline-coverage.json' },
   { apiName: 'wikidata-entity-matches-medical', fromDomain: 'wikipedia-hyakka', fromType: 'WikidataEntity', toDomain: 'medical', toType: 'MedicalConcept', relationKind: 'matches-entity', evidenceStatus: 'schema-bridge', sourceRef: 'docs/evidence/hyakka-chishiki-coverage-20261221/baseline-coverage.json' },
   { apiName: 'wikidata-entity-matches-geospatial', fromDomain: 'wikipedia-hyakka', fromType: 'WikidataEntity', toDomain: 'geospatial', toType: 'GeoFeature', relationKind: 'matches-entity', evidenceStatus: 'schema-bridge', sourceRef: 'docs/evidence/hyakka-chishiki-coverage-20261221/baseline-coverage.json' },
+  { apiName: 'realtime-near-hub', fromDomain: 'realtime-telemetry', fromType: 'SeismicEvent', toDomain: 'geospatial', toType: 'GeoFeature', relationKind: 'near-hub', evidenceStatus: 'observed', sourceRef: 'ontology/realtime/realtime-telemetry-ontology.mts' },
+  { apiName: 'realtime-earth-near-hub', fromDomain: 'realtime-telemetry', fromType: 'EarthEvent', toDomain: 'geospatial', toType: 'GeoFeature', relationKind: 'near-hub', evidenceStatus: 'observed', sourceRef: 'ontology/realtime/realtime-telemetry-ontology.mts' },
+  { apiName: 'realtime-orbits-over', fromDomain: 'realtime-telemetry', fromType: 'OrbitalStation', toDomain: 'aviation', toType: 'Airport', relationKind: 'orbits-over', evidenceStatus: 'observed', sourceRef: 'ontology/realtime/realtime-telemetry-ontology.mts' },
+  { apiName: 'realtime-near-corporate-hub', fromDomain: 'realtime-telemetry', fromType: 'SeismicEvent', toDomain: 'corporate', toType: 'CorporateEntity', relationKind: 'near-corporate-hub', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/realtime/realtime-telemetry-ontology.mts' },
 ] as const);
 
 const DOMAIN_SLUG_RE = /^[a-z][a-z0-9-]{0,63}$/;
