@@ -20,11 +20,15 @@ import {
   MailHozonAdapterError,
   OTEGAMI_BUNDLE_SCHEMA,
   assertNoSecretArgv,
+  assertNoSecretLeakage,
   createReadOnlyR2S3Bucket,
   createWranglerReadOnlyR2Bucket,
   executeMailHozonSync,
   planMailHozonSync,
   probeCredentialReadiness,
+  resolveB2CredentialHandle,
+  resolvePageKeyHandle,
+  validateCredentialHandle,
 } from '../src/mail-hozon-adapter.mts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -860,4 +864,240 @@ test('probeCredentialReadiness reports metadata matrix with zero secret leakage'
   assert.equal(matrix.readiness.r2WranglerExplicitGetReady, true);
   assert.equal(matrix.readiness.r2S3ReadOnlyPrefixListReady, false);
   assert.equal(matrix.missingForAutomatedR2PrefixListing.requiresOwner, true);
+  assert.equal(matrix.keySeparation.mailDedicatedPageKeyPresent, false);
+  assert.equal(matrix.keySeparation.sharedWithLeakSnapshotPageKey, true);
+
+  fs.writeFileSync(path.join(cfgDir, 'mail-snapshot-page-key.hex'), `${crypto.randomBytes(32).toString('hex')}\n`, { mode: 0o600 });
+  const matrixSep = await probeCredentialReadiness({
+    configDir: cfgDir,
+    kagitabaBin: 'kagitaba',
+    execFn: mockExec,
+    fetchFn: mockFetch,
+    env: {},
+  });
+  assert.equal(matrixSep.keySeparation.mailDedicatedPageKeyPresent, true);
+  assert.equal(matrixSep.keySeparation.sharedWithLeakSnapshotPageKey, false);
+});
+
+test('hardening: default B2 0600/symlink check, handle parsing, encoding-aware leak guard, XML entity order, validationDigest binding, and live-b2 readback', async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mail-b2-hardening-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+
+  // 1. Default resolveB2CredentialHandle refuses 0644 and symlink gateway-key.json.
+  const cfgDir = path.join(tmpDir, 'cfg');
+  fs.mkdirSync(cfgDir, { mode: 0o700 });
+  const gwJson = JSON.stringify({
+    applicationKeyId: '004d9f6c0ba12580000000099',
+    applicationKey: 'K004SyntheticAppKeyValueForTest1234567890',
+    bucket: 'yataverse-blocks',
+    namePrefix: 'ipld/',
+    endpoint: 'https://s3.us-west-004.backblazeb2.com',
+  });
+  const realTarget = path.join(tmpDir, 'real-gw.json');
+  fs.writeFileSync(realTarget, gwJson, { mode: 0o600 });
+  const gwPath = path.join(cfgDir, 'gateway-key.json');
+  fs.writeFileSync(gwPath, gwJson, { mode: 0o644 });
+  assert.throws(
+    () => resolveB2CredentialHandle(undefined, { env: { YATAVERSE_CONFIG_DIR: cfgDir } }),
+    (e: unknown) => e instanceof MailHozonAdapterError && e.code === 'mail-sync-credential-file-permissions',
+  );
+  fs.unlinkSync(gwPath);
+  fs.symlinkSync(realTarget, gwPath);
+  assert.throws(
+    () => resolveB2CredentialHandle(undefined, { env: { YATAVERSE_CONFIG_DIR: cfgDir } }),
+    (e: unknown) => e instanceof MailHozonAdapterError && e.code === 'mail-sync-credential-file-invalid',
+  );
+  fs.unlinkSync(gwPath);
+  fs.writeFileSync(gwPath, gwJson, { mode: 0o600 });
+
+  // 2. validateCredentialHandle rejects malformed %ZZ percent encoding & leading - in kagitaba://.
+  assert.throws(
+    () => validateCredentialHandle('file:///tmp/%ZZbad'),
+    (e: unknown) => e instanceof MailHozonAdapterError && e.code === 'mail-sync-invalid-credential-handle',
+  );
+  assert.throws(
+    () => validateCredentialHandle('kagitaba://fleet/-evil-title#field'),
+    (e: unknown) => e instanceof MailHozonAdapterError && e.code === 'mail-sync-invalid-credential-handle',
+  );
+  assert.throws(
+    () => validateCredentialHandle('kagitaba://fleet/title#-evil-field'),
+    (e: unknown) => e instanceof MailHozonAdapterError && e.code === 'mail-sync-invalid-credential-handle',
+  );
+
+  // 3. Expanded assertNoSecretArgv allows handle flags and refuses secret flags.
+  assert.doesNotThrow(() => assertNoSecretArgv([
+    '--b2-cred-handle', 'file:///x', '--b2-verifier-handle', 'file:///y',
+    '--page-key-handle', 'file:///z', '--r2-cred-handle', 'file:///r',
+    '--synthetic-ephemeral-key',
+  ]));
+  for (const arg of ['--b2-key', '--b2-secret=abc', '--r2-secret', '--api-token', '--x25519-priv', '--page-key-hex=00']) {
+    assert.throws(
+      () => assertNoSecretArgv([arg]),
+      (e: unknown) => e instanceof MailHozonAdapterError && e.code === 'mail-sync-secret-argv-refused',
+    );
+  }
+
+  // 4. Encoding-aware & pattern-based assertNoSecretLeakage + runtime secret tracking.
+  const secretMarker = 'S3cr3t+Marker/Value=9988';
+  for (const encoded of [
+    secretMarker,
+    Buffer.from(secretMarker, 'utf8').toString('base64'),
+    Buffer.from(secretMarker, 'utf8').toString('base64url'),
+    Buffer.from(secretMarker, 'utf8').toString('hex'),
+    encodeURIComponent(secretMarker),
+  ]) {
+    assert.throws(
+      () => assertNoSecretLeakage({ msg: encoded }, [secretMarker]),
+      (e: unknown) => e instanceof MailHozonAdapterError && e.code === 'mail-sync-secret-leak-refused',
+    );
+  }
+  assert.throws(
+    () => assertNoSecretLeakage({ msg: 'K004AbCdEfGhIjKlMnOpQrStUvWxYz0123' }),
+    (e: unknown) => e instanceof MailHozonAdapterError && e.code === 'mail-sync-secret-leak-refused',
+  );
+  assert.throws(
+    () => assertNoSecretLeakage({ msg: 'MC4CAQAwBQYDK2VwBCIEIabcdefghijklmnopqrstuv' }),
+    (e: unknown) => e instanceof MailHozonAdapterError && e.code === 'mail-sync-secret-leak-refused',
+  );
+  const pageKeyHex = crypto.randomBytes(32).toString('hex');
+  const pageKeyFile = path.join(cfgDir, 'snapshot-page-key.hex');
+  fs.writeFileSync(pageKeyFile, `${pageKeyHex}\n`, { mode: 0o600 });
+  resolvePageKeyHandle(`file://${pageKeyFile}`);
+  assert.throws(
+    () => assertNoSecretLeakage({ leaked: Buffer.from(pageKeyHex, 'hex').toString('base64url') }),
+    (e: unknown) => e instanceof MailHozonAdapterError && e.code === 'mail-sync-secret-leak-refused',
+  );
+
+  // 5. XML entity decoding must NOT double-decode &amp;lt; into <.
+  const xmlBucket = createReadOnlyR2S3Bucket({
+    endpoint: 'https://4da88288dc30d9ee257f319d3c33ecf0.r2.cloudflarestorage.com',
+    bucket: 'itonami-mail-relay',
+    accessKeyId: 'AKIA_XML_TEST',
+    secretAccessKey: 'SECRET_XML_TEST_1234',
+    fetchFn: (async () => new Response(
+      '<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>index/a/b&amp;lt;c</Key></Contents></ListBucketResult>',
+      { status: 200 },
+    )) as unknown as typeof fetch,
+  });
+  assert.deepEqual(await xmlBucket.listKeys('index/'), ['index/a/b&lt;c']);
+
+  // 6. validationDigest binds envelope.recipients and parsedChunks.
+  const recipientA = x25519Keypair();
+  const recipientB = x25519Keypair();
+  const fixDir = path.join(tmpDir, 'fix');
+  const fix = makeSyntheticIngestFixture(fixDir, recipientA.publicKeyRaw);
+  const plan1 = await planMailHozonSync({ ingestDir: fixDir, targetMode: 'memory', snapshotEpoch: 1n });
+  const mutatedRecip = structuredClone(fix.otegamiBundle);
+  mutatedRecip.envelope.raw['envelope/recipients'][0]['recipient/pub'] = b64url(recipientB.publicKeyRaw);
+  const plan2 = await planMailHozonSync({ otegamiBundlesJson: [mutatedRecip], targetMode: 'memory', snapshotEpoch: 1n });
+  assert.notEqual(plan1.validationDigest, plan2.validationDigest);
+
+  // 7. live-b2 mode: pre-PUT forbidden marker scan, full RO GET SHA-256 readback, SQL, 0600 receipt, and tamper refusal.
+  const verifierPath = path.join(cfgDir, 'archive-verifier-key.json');
+  fs.writeFileSync(verifierPath, JSON.stringify({
+    applicationKeyId: '004d9f6c0ba12580000000088',
+    applicationKey: 'K004SyntheticVerifierKeyValue1234567890',
+    bucket: 'yataverse-blocks',
+    namePrefix: 'ipld/',
+    endpoint: 'https://s3.us-west-004.backblazeb2.com',
+  }), { mode: 0o600 });
+
+  const b2Objects = new Map<string, Uint8Array>();
+  let putCount = 0;
+  let tamperNextFullGet = false;
+  const liveFetch = (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const method = (init?.method ?? 'GET').toUpperCase();
+    const pathname = decodeURIComponent(new URL(url).pathname);
+    const key = pathname.slice('/yataverse-blocks/'.length);
+    if (method === 'PUT') {
+      putCount += 1;
+      const body = init?.body as Uint8Array;
+      b2Objects.set(key, Uint8Array.from(body));
+      return new Response(null, { status: 200 });
+    }
+    const bytes = b2Objects.get(key);
+    if (!bytes) return new Response('missing', { status: 404 });
+    if (method === 'HEAD') return new Response(null, { status: 200, headers: { 'content-length': String(bytes.length) } });
+    const range = new Headers(init?.headers as HeadersInit | undefined).get('range');
+    if (range) {
+      const m = /^bytes=(\d+)-(\d+)$/.exec(range);
+      if (m) {
+        const s = Number(m[1]);
+        const e = Math.min(bytes.length - 1, Number(m[2]));
+        const slice = bytes.subarray(s, e + 1);
+        return new Response(slice.slice() as BodyInit, { status: 206, headers: { 'content-length': String(slice.length) } });
+      }
+    }
+    if (tamperNextFullGet) {
+      const bad = bytes.slice();
+      bad[bad.length - 1] ^= 0xff;
+      return new Response(bad as BodyInit, { status: 200 });
+    }
+    return new Response(bytes.slice() as BodyInit, { status: 200 });
+  }) as unknown as typeof fetch;
+
+  const livePlan = await planMailHozonSync({
+    ingestDir: fixDir,
+    targetMode: 'live-b2',
+    b2CredHandle: `file://${gwPath}`,
+    snapshotEpoch: 1n,
+  });
+
+  // Pre-PUT scan aborts BEFORE calling PUT if forbidden marker appears in archive bytes (e.g. 'CAR' or 'yataverse' synthetic marker).
+  await assert.rejects(
+    () => executeMailHozonSync({
+      ingestDir: fixDir,
+      targetMode: 'live-b2',
+      egressPermitted: true,
+      expectedValidationDigest: livePlan.validationDigest,
+      b2CredHandle: `file://${gwPath}`,
+      b2VerifierHandle: `file://${verifierPath}`,
+      pageKeyHandle: `file://${pageKeyFile}`,
+      fetchFn: liveFetch,
+      snapshotEpoch: 1n,
+      forbiddenPlaintextMarkers: ['yataverse.ontology.snapshot/v2'],
+    }),
+    (e: unknown) => e instanceof MailHozonAdapterError && e.code === 'mail-sync-plaintext-leak-in-pack',
+  );
+  assert.equal(putCount, 0);
+
+  const outReceiptPath = path.join(tmpDir, 'live-receipt.json');
+  const liveReceipt = await executeMailHozonSync({
+    ingestDir: fixDir,
+    targetMode: 'live-b2',
+    egressPermitted: true,
+    expectedValidationDigest: livePlan.validationDigest,
+    b2CredHandle: `file://${gwPath}`,
+    b2VerifierHandle: `file://${verifierPath}`,
+    pageKeyHandle: `file://${pageKeyFile}`,
+    fetchFn: liveFetch,
+    outReceiptPath,
+    snapshotEpoch: 1n,
+  });
+  assert.equal(putCount, 1);
+  assert.equal(liveReceipt.readbackSha256Verified, true);
+  assert.equal(liveReceipt.pagesDecryptedOnOpen, 0);
+  assert.equal(Number(liveReceipt.verificationSql?.rows[0]?.messageCount), 1);
+  assert.equal(Number(liveReceipt.hozonVerificationSql?.rows[0]?.hozonCount), 3);
+  if (process.platform !== 'win32') {
+    assert.equal(fs.lstatSync(outReceiptPath).mode & 0o777, 0o600);
+  }
+
+  // Tampered full readback fails closed.
+  tamperNextFullGet = true;
+  await assert.rejects(
+    () => executeMailHozonSync({
+      ingestDir: fixDir,
+      targetMode: 'live-b2',
+      egressPermitted: true,
+      expectedValidationDigest: livePlan.validationDigest,
+      b2CredHandle: `file://${gwPath}`,
+      b2VerifierHandle: `file://${verifierPath}`,
+      pageKeyHandle: `file://${pageKeyFile}`,
+      fetchFn: liveFetch,
+      snapshotEpoch: 1n,
+    }),
+    (e: unknown) => e instanceof MailHozonAdapterError && e.code === 'mail-sync-b2-readback-sha256-mismatch',
+  );
 });
