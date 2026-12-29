@@ -7,6 +7,7 @@ import koroRaw from '../../../ontology/koku-sekai/koro-jp.json' with { type: 'js
 import kuniRaw from '../../../ontology/koku-sekai/kuni.json' with { type: 'json' };
 import { DOMAIN_CATALOG, type DomainCatalogEntry } from '../../../ontology/catalog/domain-catalog.mts';
 import { haversineDistanceMeters } from '../earth-map/geo-filters-browser.mts';
+import { SUB_EARTH_SQL_PRESETS } from './sub-earth-datasets.mts';
 
 export const GEO_DATASET_TABLES = Object.freeze([
   'geo_airports',
@@ -158,6 +159,7 @@ export const EARTH_MAP_SQL_PRESETS: readonly EarthMapSqlPreset[] = Object.freeze
     label: 'Domain Corridors',
     sql: 'SELECT id, domain_key, from_label, to_label, link_type, currency_pair, distance_km FROM domain_shard_links ORDER BY distance_km DESC LIMIT 30',
   },
+  ...SUB_EARTH_SQL_PRESETS,
 ]);
 
 type RawAirport = {

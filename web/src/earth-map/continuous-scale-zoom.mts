@@ -1,15 +1,100 @@
-// AWAI-4755: Hysteresis-guarded continuous zoom auto-scale transitions (L0 <-> L1 <-> L2 <-> L3 <-> L4).
+// AWAI-4755 + AWAI-4801: Hysteresis-guarded continuous zoom auto-scale transitions
+// across L-3 Street <-> L-2 3D Buildings <-> L-1 City <-> L0 Earth <-> L1 Moon <-> L2 Solar <-> L3 Galaxy <-> L4 Cosmos.
 // Pure module: zero node:* imports, zero DOM globals, zero external hosts.
 // Node 22/24/26 strip-types compatible (no enum, no namespace, no parameter properties).
 import {
   COSMIC_SCALES,
+  parseCosmicScaleParam,
   type CosmicScaleId,
 } from '../../../ontology/cosmic-frame/cosmic-ephemeris.mts';
 
 export const DEFAULT_HYSTERESIS_LOG10 = 0.18 as const;
 
+export const SUB_EARTH_VIEW_SCALES = Object.freeze([
+  'tokyo-street',
+  'tokyo-district',
+  'tokyo-city',
+] as const);
+export type SubEarthViewScaleId = (typeof SUB_EARTH_VIEW_SCALES)[number];
+
+export const UNIFIED_SCALES = Object.freeze([
+  'tokyo-street',
+  'tokyo-district',
+  'tokyo-city',
+  ...COSMIC_SCALES,
+] as const);
+export type UnifiedScaleId = (typeof UNIFIED_SCALES)[number];
+
+export interface UnifiedScaleMeta {
+  readonly scale: SubEarthViewScaleId;
+  readonly level: -3 | -2 | -1;
+  readonly token: 'L-3' | 'L-2' | 'L-1';
+  readonly label: string;
+  readonly shortLabel: string;
+  readonly frameId: string;
+  readonly parentScale: UnifiedScaleId;
+  readonly childScale: SubEarthViewScaleId | null;
+  readonly defaultZoom: number;
+  readonly defaultPitch: number;
+  readonly defaultBearing: number;
+  readonly defaultCenter: { readonly lon: number; readonly lat: number };
+}
+
+export const SUB_EARTH_SCALE_FRAMES: Readonly<Record<SubEarthViewScaleId, UnifiedScaleMeta>> = Object.freeze({
+  'tokyo-street': Object.freeze({
+    scale: 'tokyo-street',
+    level: -3,
+    token: 'L-3',
+    label: 'L-3 Street',
+    shortLabel: 'Street',
+    frameId: 'WGS84-TOKYO-STREET',
+    parentScale: 'tokyo-district',
+    childScale: null,
+    defaultZoom: 17.4,
+    defaultPitch: 64,
+    defaultBearing: -25,
+    defaultCenter: Object.freeze({ lon: 139.7664, lat: 35.6806 }),
+  }),
+  'tokyo-district': Object.freeze({
+    scale: 'tokyo-district',
+    level: -2,
+    token: 'L-2',
+    label: 'L-2 3D Bldgs',
+    shortLabel: '3D Bldgs',
+    frameId: 'PLATEAU-LOD2-TOKYO',
+    parentScale: 'tokyo-city',
+    childScale: 'tokyo-street',
+    defaultZoom: 15.8,
+    defaultPitch: 54,
+    defaultBearing: -20,
+    defaultCenter: Object.freeze({ lon: 139.7666, lat: 35.6812 }),
+  }),
+  'tokyo-city': Object.freeze({
+    scale: 'tokyo-city',
+    level: -1,
+    token: 'L-1',
+    label: 'L-1 City',
+    shortLabel: 'City',
+    frameId: 'WGS84-TOKYO-CITY',
+    parentScale: 'earth',
+    childScale: 'tokyo-district',
+    defaultZoom: 13.8,
+    defaultPitch: 32,
+    defaultBearing: -12,
+    defaultCenter: Object.freeze({ lon: 139.7662, lat: 35.6812 }),
+  }),
+});
+
+export function isSubEarthViewScale(scale: UnifiedScaleId): scale is SubEarthViewScaleId {
+  return scale === 'tokyo-street' || scale === 'tokyo-district' || scale === 'tokyo-city';
+}
+
+export function subEarthViewScaleToToken(scale: SubEarthViewScaleId): 'L-1' | 'L-2' | 'L-3' {
+  return SUB_EARTH_SCALE_FRAMES[scale].token;
+}
+
 export interface ContinuousScaleThreshold {
-  readonly scale: CosmicScaleId;
+  readonly scale: UnifiedScaleId;
   readonly minLog10Km: number;
   readonly maxLog10Km: number;
   readonly nominalLog10Km: number;
@@ -17,6 +102,7 @@ export interface ContinuousScaleThreshold {
   readonly entryFromOuterLog10Km: number;
 }
 
+// Preserved 5-scale Phase 3 table (kept verbatim for backwards compatibility).
 export const DEFAULT_CONTINUOUS_SCALE_THRESHOLDS: readonly ContinuousScaleThreshold[] = Object.freeze([
   Object.freeze({
     scale: 'earth',
@@ -24,6 +110,74 @@ export const DEFAULT_CONTINUOUS_SCALE_THRESHOLDS: readonly ContinuousScaleThresh
     maxLog10Km: 4.6,
     nominalLog10Km: 4.1,
     entryFromInnerLog10Km: 4.1,
+    entryFromOuterLog10Km: 4.2,
+  }),
+  Object.freeze({
+    scale: 'earth-moon',
+    minLog10Km: 4.6,
+    maxLog10Km: 6.8,
+    nominalLog10Km: 5.85,
+    entryFromInnerLog10Km: 5.2,
+    entryFromOuterLog10Km: 6.2,
+  }),
+  Object.freeze({
+    scale: 'solar-system',
+    minLog10Km: 6.8,
+    maxLog10Km: 12.6,
+    nominalLog10Km: 9.8,
+    entryFromInnerLog10Km: 7.8,
+    entryFromOuterLog10Km: 11.4,
+  }),
+  Object.freeze({
+    scale: 'milky-way',
+    minLog10Km: 12.6,
+    maxLog10Km: 18.6,
+    nominalLog10Km: 17.8,
+    entryFromInnerLog10Km: 13.8,
+    entryFromOuterLog10Km: 17.9,
+  }),
+  Object.freeze({
+    scale: 'cosmos',
+    minLog10Km: 18.6,
+    maxLog10Km: Infinity,
+    nominalLog10Km: 21.8,
+    entryFromInnerLog10Km: 19.6,
+    entryFromOuterLog10Km: 21.8,
+  }),
+] as const);
+
+// Unified 8-level continuous zoom thresholds (L-3..L4) with hysteresis deadband.
+export const UNIFIED_CONTINUOUS_SCALE_THRESHOLDS: readonly ContinuousScaleThreshold[] = Object.freeze([
+  Object.freeze({
+    scale: 'tokyo-street',
+    minLog10Km: -Infinity,
+    maxLog10Km: -0.82,
+    nominalLog10Km: -1.05,
+    entryFromInnerLog10Km: -1.05,
+    entryFromOuterLog10Km: -0.95,
+  }),
+  Object.freeze({
+    scale: 'tokyo-district',
+    minLog10Km: -0.82,
+    maxLog10Km: 0.3,
+    nominalLog10Km: -0.08,
+    entryFromInnerLog10Km: -0.45,
+    entryFromOuterLog10Km: 0.08,
+  }),
+  Object.freeze({
+    scale: 'tokyo-city',
+    minLog10Km: 0.3,
+    maxLog10Km: 2.3,
+    nominalLog10Km: 1.08,
+    entryFromInnerLog10Km: 0.65,
+    entryFromOuterLog10Km: 1.65,
+  }),
+  Object.freeze({
+    scale: 'earth',
+    minLog10Km: 2.3,
+    maxLog10Km: 4.6,
+    nominalLog10Km: 4.1,
+    entryFromInnerLog10Km: 3.1,
     entryFromOuterLog10Km: 4.2,
   }),
   Object.freeze({
@@ -70,7 +224,7 @@ export type ContinuousZoomReason =
   | 'crossed-inward-threshold';
 
 export interface ContinuousZoomResolution {
-  readonly nextScale: CosmicScaleId;
+  readonly nextScale: UnifiedScaleId;
   readonly changed: boolean;
   readonly direction: ContinuousZoomDirection;
   readonly reason: ContinuousZoomReason;
@@ -80,7 +234,7 @@ export interface ContinuousZoomResolution {
 }
 
 export interface ResolveContinuousZoomInput {
-  readonly currentScale: CosmicScaleId;
+  readonly currentScale: UnifiedScaleId;
   readonly viewSpanKm: number;
   readonly hysteresisLog10?: number;
   readonly thresholds?: readonly ContinuousScaleThreshold[];
@@ -91,7 +245,7 @@ export function resolveContinuousZoomScale(input: ResolveContinuousZoomInput): C
     currentScale,
     viewSpanKm,
     hysteresisLog10 = DEFAULT_HYSTERESIS_LOG10,
-    thresholds = DEFAULT_CONTINUOUS_SCALE_THRESHOLDS,
+    thresholds = UNIFIED_CONTINUOUS_SCALE_THRESHOLDS,
   } = input;
 
   if (
@@ -128,8 +282,11 @@ export function resolveContinuousZoomScale(input: ResolveContinuousZoomInput): C
 
   let idx = thresholds.findIndex((t) => t.scale === currentScale);
   if (idx < 0) {
-    idx = COSMIC_SCALES.indexOf(currentScale);
-    if (idx < 0 || idx >= thresholds.length) idx = 0;
+    idx = UNIFIED_SCALES.indexOf(currentScale);
+    if (idx < 0 || idx >= thresholds.length) {
+      idx = thresholds.findIndex((t) => t.scale === 'earth');
+      if (idx < 0) idx = 0;
+    }
   }
 
   const current = thresholds[idx]!;
@@ -204,6 +361,11 @@ export function estimateViewSpanKmFromGlobeZoom(zoom: number, viewportMinPx = 85
   return (52_000 * (858 / safeEdge)) / Math.pow(2, zoom);
 }
 
+export function estimateViewSpanKmFromSubEarthZoom(zoom: number): number {
+  if (typeof zoom !== 'number' || !Number.isFinite(zoom)) return NaN;
+  return 12 * Math.pow(10, -0.58 * (zoom - 13.8));
+}
+
 export function estimateViewSpanKmFromOrbitZoom(
   scale: Exclude<CosmicScaleId, 'earth'>,
   zoom: number,
@@ -226,8 +388,14 @@ export function estimateViewSpanKmFromOrbitZoom(
 
 export function computeEntryGlobeZoom(direction: 'in' | 'out'): number {
   // Stepping inward into L0 lands safely below the L0->L1 upper threshold (4.6 + 0.18 = 4.78)
-  // and even below 4.6 - 0.18 = 4.42 so the camera never bounces back to L1.
+  // and even below 4.6 - 0.18 = 4.42; stepping outward from L-1 lands safely above 2.3 + 0.18.
   return direction === 'in' ? 0.95 : 1.85;
+}
+
+export function computeEntrySubEarthZoom(scale: SubEarthViewScaleId, direction: 'in' | 'out'): number {
+  if (scale === 'tokyo-city') return direction === 'in' ? 13.2 : 14.2;
+  if (scale === 'tokyo-district') return direction === 'in' ? 15.6 : 16.2;
+  return 17.4;
 }
 
 export function computeEntryOrbitZoomOffset(
@@ -253,6 +421,53 @@ function extractQueryString(input: string): string {
     return hIdx >= 0 ? trimmed.slice(0, hIdx) : trimmed;
   }
   return '';
+}
+
+function normalizeSubEarthScaleViewToken(raw: string | null | undefined): SubEarthViewScaleId | null {
+  if (typeof raw !== 'string') return null;
+  const tok = raw.trim().toLowerCase();
+  if (tok === 'l-1' || tok === 'tokyo-city' || tok === 'city' || tok === 'corridors') return 'tokyo-city';
+  if (tok === 'l-2' || tok === 'tokyo-district' || tok === 'buildings' || tok === 'plateau') return 'tokyo-district';
+  if (tok === 'l-3' || tok === 'tokyo-street' || tok === 'street' || tok === 'street-objects') return 'tokyo-street';
+  return null;
+}
+
+export function parseUnifiedScaleParam(searchOrUrl = '', hash = ''): UnifiedScaleId {
+  const direct = normalizeSubEarthScaleViewToken(searchOrUrl);
+  if (direct) return direct;
+  const qs = extractQueryString(searchOrUrl);
+  if (qs) {
+    const fromQuery = normalizeSubEarthScaleViewToken(new URLSearchParams(qs).get('scale'));
+    if (fromQuery) return fromQuery;
+  }
+  if (hash) {
+    const qIdx = hash.indexOf('?');
+    if (qIdx >= 0) {
+      const fromHash = normalizeSubEarthScaleViewToken(new URLSearchParams(hash.slice(qIdx + 1)).get('scale'));
+      if (fromHash) return fromHash;
+    }
+  }
+  return parseCosmicScaleParam(searchOrUrl, hash);
+}
+
+const SUB_EARTH_FOCUS_RID_RE = /^ri\.ontology\.yataverse\.sub-earth\.[a-z0-9][a-z0-9-]{0,95}$/;
+
+export function parseSubEarthFocusParam(searchOrUrl = '', hash = ''): string | null {
+  const check = (raw: string | null): string | null => {
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    return SUB_EARTH_FOCUS_RID_RE.test(trimmed) ? trimmed : null;
+  };
+  const fromSearch = check(new URLSearchParams(extractQueryString(searchOrUrl)).get('focus'));
+  if (fromSearch) return fromSearch;
+  if (hash) {
+    const qIdx = hash.indexOf('?');
+    if (qIdx >= 0) {
+      const fromHash = check(new URLSearchParams(hash.slice(qIdx + 1)).get('focus'));
+      if (fromHash) return fromHash;
+    }
+  }
+  return null;
 }
 
 function parseAutoZoomToken(raw: string | null | undefined): boolean | null {
