@@ -3146,22 +3146,32 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
 
       {subEarthTraversal ? (
         <div data-testid="sub-earth-6domain-hops">
-          <p className="yv-earth-sec-title">
+          <p className="yv-earth-sec-title" style={{ marginTop: '0.4rem' }}>
             {`6-Domain Cross-Domain Hop Tree (${subEarthTraversal.visitedNodes.length} nodes · ${subEarthTraversal.domainsReached.length}/6 domains)`}
           </p>
           {SUB_EARTH_GRAPH_DOMAINS.map((domainKey) => {
             const items = subEarthTraversal.visitedNodes.filter((v) => v.node.domain === domainKey);
             if (items.length === 0) return null;
+            const ordered = domainKey === 'legal-statute'
+              ? [...items].sort((a, b) => {
+                  const score = (rid: string) => (rid.endsWith('statute-rta-art77') ? 0 : rid.endsWith('statute-road-act-art32') ? 1 : 2);
+                  return score(a.node.rid) - score(b.node.rid);
+                })
+              : domainKey === 'construction'
+                ? [...items].sort((a, b) => (a.node.epistemicStatus === 'hypothesis' ? 0 : 1) - (b.node.epistemicStatus === 'hypothesis' ? 0 : 1))
+                : items;
+            const visible = ordered.slice(0, 2);
+            const moreCount = Math.max(0, ordered.length - visible.length);
             return (
               <div key={domainKey} className="yv-hop-domain-group" data-testid={'hop-domain-' + domainKey}>
                 <div className="yv-hop-domain-title">
                   <span style={{ color: SUB_EARTH_DOMAIN_COLORS[domainKey] }}>
                     {SUB_EARTH_DOMAIN_LABELS[domainKey]}
                   </span>
-                  <span className="yv-sub-earth-mono">{items.length}</span>
+                  <span className="yv-sub-earth-mono">{moreCount > 0 ? `${items.length} (+${moreCount})` : items.length}</span>
                 </div>
                 <div className="yv-earth-link-chips">
-                  {items.slice(0, 6).map(({ hop, node }) => (
+                  {visible.map(({ hop, node }) => (
                     <button
                       key={node.rid}
                       type="button"
@@ -3172,7 +3182,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                       <span className={node.epistemicStatus === 'hypothesis' ? 'yv-hop-badge yv-hop-badge-hyp' : 'yv-hop-badge'}>
                         {'H' + hop}
                       </span>
-                      {node.labelJa.length > 22 ? node.labelJa.slice(0, 21) + '…' : node.labelJa}
+                      {node.labelJa.length > 20 ? node.labelJa.slice(0, 19) + '…' : node.labelJa}
                       {node.corporateNumber ? ' [' + node.corporateNumber.slice(0, 4) + '…]' : ''}
                       {node.unspscCode && !node.labelJa.includes(node.unspscCode) ? ' [' + node.unspscCode + ']' : ''}
                       {node.lawId && node.articleRef ? ' (' + node.articleRef + ')' : ''}

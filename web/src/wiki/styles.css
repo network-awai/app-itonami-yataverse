@@ -306,7 +306,7 @@ html, body { margin: 0; padding: 0; background: #f7f5f0; color: #161614; font-fa
 
 .wiki-article-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) 360px;
   gap: 1.75rem;
   align-items: start;
 }

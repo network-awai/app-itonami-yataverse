@@ -173,8 +173,8 @@ test('unified continuous zoom (L-3..L4): hysteresis deadband, L0->L-1->L-2->L-3,
   }
 
   // Monotonic Sub-Earth zoom mapper & safe entry zooms
-  assert.ok(estimateViewSpanKmFromSubEarthZoom(17.4) < estimateViewSpanKmFromSubEarthZoom(15.8));
-  assert.ok(estimateViewSpanKmFromSubEarthZoom(15.8) < estimateViewSpanKmFromSubEarthZoom(13.8));
+  assert.ok(estimateViewSpanKmFromSubEarthZoom(16.25) < estimateViewSpanKmFromSubEarthZoom(15.1));
+  assert.ok(estimateViewSpanKmFromSubEarthZoom(15.1) < estimateViewSpanKmFromSubEarthZoom(14.35));
   assert.ok(Number.isNaN(estimateViewSpanKmFromSubEarthZoom(NaN)));
   const entryL1 = computeEntrySubEarthZoom('tokyo-city', 'in');
   assert.equal(
@@ -184,6 +184,11 @@ test('unified continuous zoom (L-3..L4): hysteresis deadband, L0->L-1->L-2->L-3,
   const entryL2 = computeEntrySubEarthZoom('tokyo-district', 'in');
   assert.equal(
     resolveContinuousZoomScale({ currentScale: 'tokyo-district', viewSpanKm: estimateViewSpanKmFromSubEarthZoom(entryL2) }).changed,
+    false,
+  );
+  const entryL3 = computeEntrySubEarthZoom('tokyo-street', 'in');
+  assert.equal(
+    resolveContinuousZoomScale({ currentScale: 'tokyo-street', viewSpanKm: estimateViewSpanKmFromSubEarthZoom(entryL3) }).changed,
     false,
   );
 });
@@ -357,7 +362,7 @@ test('Sub-Earth Vertex What-if evaluator: all 3 scenarios are deterministic, pro
   assert.equal(rw.grantsAuthority, false);
   assert.equal(rw.dataEqualsAuthority, false);
   assert.equal(rw.deterministic, true);
-  assert.ok(rw.governingStatutes.some((s) => s.rid.endsWith('statute-rta-art77')));
+  assert.ok(rw.governingStatutes[0]?.rid.endsWith('statute-rta-art77'), 'Road Traffic Act Art. 77 must be listed first');
   assert.ok(rw.governingStatutes.some((s) => s.rid.endsWith('statute-road-act-art32')));
   assert.ok(rw.affectedTenders.length >= 1);
   assert.ok(rw.affectedCorporates.length >= 3);
