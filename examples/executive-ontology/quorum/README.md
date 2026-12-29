@@ -1,6 +1,6 @@
 # Publication quorum experiment · AWAI-4781
 
-Three isolated runs of one schedule on 2026-12-29. This is a closed research
+The original three isolated runs of one schedule on 2026-12-29. This is a closed research
 harness with synthetic identities. Keep it on a private loopback. Never use it
 with real keys, documents, validators, payments or external RPC endpoints.
 
@@ -99,7 +99,34 @@ No live Awai L1, Inga validator set or EVM finality was tested.
   group signature JSON tuple as entryDigest and SHA-256 of the UTF-8 root
   CID as stateRoot. Status 4 is a fixture value. The recorder verifies the
   signatures off-chain. The contract trusts its authorized recorder.
-- Threat model excludes dishonest coordinators and corrupted signers. No
+- The original threat model excludes dishonest coordinators and corrupted signers. No
   Byzantine safety, independent key custody, DKG, leader election, restart
   recovery, atomic cross-system delivery, latency or throughput claim. The
   three processes share a host. Only the recorder runs on another host.
+
+## Dealerless runs · AWAI-4798 · 2026-12-29
+
+Append dkg3 or dkg4 to the cluster command above, or set TRIAL_MODE=dkg4
+on the rehearsal command without a driver. The archived runs used Node 24
+in a single isolated worker with a driver forwarding the contract address
+and mode and returning public results. Each trial uses fresh keys, state and
+a fresh local chain. Run node check.mts for all seven files, including eight
+additional signatures and checks against edited DKG transcript digests.
+
+- evidence-dkg3.json repeats the original crash schedule with 2 of 3.
+  A pair of quorums can intersect only at one dishonest participant.
+- evidence-dkg4{,-2,-3}.json repeat a 3 of 4 schedule. Every two quorums
+  share at least two members. Honest participants lock one value per slot
+  in SQLite. The launcher corrupts a returned share and abandons that round.
+  Node 0 accepts a conflicting B. Nodes 1 and 2 reject it twice, including
+  when the coordinator follows the highest ballot. Two live cannot sign.
+  Replacing 0 with 3 restores progress and 0 catches up. Permanent split
+  locks can stall indefinitely. No general Byzantine liveness claim.
+- DKG uses @noble/curves round1/2/3. Each child generates its contribution
+  and a temporary RSA-3072 key. The trusted IPC launcher routes RSA-OAEP
+  SHA-256 ciphertexts, checks identical public packages, and sees no plaintext
+  shares through this API. Each signed message includes the threshold, size
+  and digest of the session, roster and first broadcasts. This digest is
+  not a proof of DKG. The launcher authenticates roster slots and provides
+  consistent broadcast. No independent custody, malicious dealer exclusion,
+  hostile transport, physical partition or public chain was tested.

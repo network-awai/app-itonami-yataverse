@@ -19,7 +19,8 @@ for(const [phase,{root}] of graph)for(const action of ['A','B','R']) {
   checks+=4
 }
 const keys=new Set(),sessions=new Set()
-for(const file of ['evidence.json','evidence-2.json','evidence-3.json']){
+for(const file of ['evidence.json','evidence-2.json','evidence-3.json',
+  'evidence-dkg3.json','evidence-dkg4.json','evidence-dkg4-2.json','evidence-dkg4-3.json']){
   execFileSync(process.execPath,['verify.mts',file],{stdio:'inherit'})
   const e=JSON.parse(readFileSync(file,'utf8'))
   const {cluster:c}=e
@@ -43,11 +44,26 @@ for(const file of ['evidence.json','evidence-2.json','evidence-3.json']){
     altered.plans[i].message.epoch='2'
     assert.throws(()=>validate(altered,e.contract))
   }
-  assert.deepEqual(c.trace.filter(t=>t[0]==='learn'),[['learn',1,[1,2],'A'],['learn',2,[0,1,2],'R']])
-  assert.deepEqual(c.trace.filter(t=>t[0]==='prepare'&&t[3].filter(x=>x==='ok').length<2).map(t=>t[2]),[3,4])
+  if(file.includes('dkg')){
+    assert.equal(c.dkg.size,file.includes('dkg4')?4:3)
+    const altered=structuredClone(c)
+    altered.dkg.transcript=hash('other')
+    for(const p of altered.plans)p.message.transcript=altered.dkg.transcript
+    assert.throws(()=>validate(altered,e.contract))
+  }
+  if(c.dkg?.size===4){
+    assert.deepEqual(c.trace.filter(t=>t[0]==='learn'),[['learn',1,[1,2,3],'A'],['learn',2,[0,1,2,3],'R']])
+    assert.deepEqual(c.trace.filter(t=>t[0]==='bad-share-rejected'),[['bad-share-rejected',1,2,0]])
+    for(const n of [3,4])assert.deepEqual(c.trace.find(t=>t[0]==='accept'&&t[2]===n),
+      ['accept',1,n,[0,1,2],'B',['ok','equivocation','equivocation']])
+    assert.deepEqual(c.trace.find(t=>t[0]==='prepare'&&t[2]===5),['prepare',1,5,['offline','ok','ok','offline']])
+  }else{
+    assert.deepEqual(c.trace.filter(t=>t[0]==='learn'),[['learn',1,[1,2],'A'],['learn',2,[0,1,2],'R']])
+    assert.deepEqual(c.trace.filter(t=>t[0]==='prepare'&&t[3].filter(x=>x==='ok').length<2).map(t=>t[2]),[3,4])
+  }
   assert(c.trace.some(t=>t[0]==='catch-up'&&t[1]===0&&t[2]==='A'))
   console.log(file,hash(readFileSync(file)),c.final.map(s=>s.calls))
 }
-assert.equal(keys.size,3)
-assert.equal(sessions.size,3)
+assert.equal(keys.size,7)
+assert.equal(sessions.size,7)
 console.log(checks,'Kotoba checks passed')
