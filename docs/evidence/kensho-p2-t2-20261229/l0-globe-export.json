@@ -1,0 +1,941 @@
+{
+  "exportSchema": "awai.kensho.l0-globe-export.v1",
+  "scope": "codex:AWAI-4761",
+  "parentIssue": "AWAI-4721",
+  "closedDeferredSync": "codex:AWAI-4722",
+  "fixtureLabel": "curated-official-stats-fixture",
+  "liveTelemetry": false,
+  "evaluatedAt": "2026-12-27T00:00:00.000Z",
+  "snapshotBasisCid": "bafyreicuiki623t76eyxu7zaux2yuvslkoh5hkfogbqmk3ojhdq6l6bu2i",
+  "inputDigest": "sha256:bfeb0d5bf79a83544d1a0e74dfb6a55b12de6302eb1482c9642268dc0b1d17e0",
+  "catalogRegistration": {
+    "domainId": "kensho",
+    "rid": "ri.ontology.yataverse.domain.kensho",
+    "ddlSha256": "sha256:6dddca5dfe59ef9a8fc18f4298482dd3a70f4e5db075100f9e115c674e68a43a",
+    "descriptorDigest": "sha256:4951967c7e8044b43a4c2f3fe1ebb41d6696aa78b56c77e2e70f9b4628767031",
+    "verifiedTableCount": 4,
+    "existingDomainCatalogCount": 16,
+    "projectedMergedDomainCount": 17,
+    "crossDomainBridgeCount": 2,
+    "selfCheckOk": true,
+    "domainCatalogCompatible": true
+  },
+  "lazyLodScaleMatrix": [
+    {
+      "scale": "earth",
+      "scaleLevel": 0,
+      "status": "projected",
+      "computed": true,
+      "getBundleCalls": 1,
+      "itemsProcessed": 8,
+      "pointCount": 7,
+      "arcCount": 1,
+      "projectionDigest": "sha256:9c6023e2cd2f66081fef024b55bb37f0977f75b15ecd5096b4ffb66d79f08062"
+    },
+    {
+      "scale": "earth-moon",
+      "scaleLevel": 1,
+      "status": "skipped-inactive-scale",
+      "computed": false,
+      "getBundleCalls": 0,
+      "itemsProcessed": 0,
+      "pointCount": 0,
+      "arcCount": 0,
+      "projectionDigest": null
+    },
+    {
+      "scale": "solar-system",
+      "scaleLevel": 2,
+      "status": "skipped-inactive-scale",
+      "computed": false,
+      "getBundleCalls": 0,
+      "itemsProcessed": 0,
+      "pointCount": 0,
+      "arcCount": 0,
+      "projectionDigest": null
+    },
+    {
+      "scale": "milky-way",
+      "scaleLevel": 3,
+      "status": "skipped-inactive-scale",
+      "computed": false,
+      "getBundleCalls": 0,
+      "itemsProcessed": 0,
+      "pointCount": 0,
+      "arcCount": 0,
+      "projectionDigest": null
+    },
+    {
+      "scale": "cosmos",
+      "scaleLevel": 4,
+      "status": "skipped-inactive-scale",
+      "computed": false,
+      "getBundleCalls": 0,
+      "itemsProcessed": 0,
+      "pointCount": 0,
+      "arcCount": 0,
+      "projectionDigest": null
+    }
+  ],
+  "projection": {
+    "schemaVersion": "awai.kensho.l0-globe-projection.v1",
+    "kenshoSchemaVersion": "awai.kensho.ontology.v1",
+    "status": "projected",
+    "computed": true,
+    "scale": "earth",
+    "scaleLevel": 0,
+    "frameId": "ITRF-WGS84",
+    "projectionMode": "globe",
+    "deckView": "_GlobeView",
+    "points": [
+      {
+        "id": "pt-fnd-dis-ident-id-deu-pop-balance-2024",
+        "objectType": "KenshoFinding",
+        "rid": "ri.ontology.yataverse.kensho.finding.fnd-dis-ident-id-deu-pop-balance-2024",
+        "findingId": "fnd-dis-ident-id-deu-pop-balance-2024",
+        "disagreementId": "dis-ident-id-deu-pop-balance-2024",
+        "detectorKind": "arithmetic-identity-break",
+        "entityCode": "DEU",
+        "indicatorCode": "population_thousands",
+        "period": "2024",
+        "title": "[arithmetic-identity-break] DEU population_thousands (2024)",
+        "description": "DEU 2023->2024 Population Stock-Flow Balance: reported=84670 vs computed=84414 (residual=+256 thousands, rel=0.3024%).",
+        "severityBand": "high",
+        "position": [
+          13.405,
+          52.52
+        ],
+        "lat": 52.52,
+        "lon": 13.405,
+        "countryIso3": "DEU",
+        "geoLabel": "Berlin",
+        "ecefUnit": [
+          0.591907,
+          0.141067,
+          0.793566
+        ],
+        "geoRefs": [
+          {
+            "lat": 52.52,
+            "lon": 13.405,
+            "countryIso3": "DEU",
+            "label": "Berlin"
+          }
+        ],
+        "epistemicStatus": "disagreement",
+        "sourceRefs": [
+          {
+            "url": "https://www.destatis.de/EN/Themes/Society-Environment/Population/_node.html",
+            "sha256": "sha256:75819cd1687ec3becffb8cc34cb39a510a49eeb70daf9ea64e5e120b4ad3b308",
+            "publisher": "Destatis Germany (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://www.destatis.de/EN/Themes/Society-Environment/Population/_node.html",
+            "sha256": "sha256:7600b6fe6916394e4a20c46acc4a09b599cfc8f53a3cc71a4e5b9417fe7512ee",
+            "publisher": "Destatis Germany (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://www.destatis.de/EN/Themes/Society-Environment/Population/Births/_node.html",
+            "sha256": "sha256:769a69c26daee8a11320600dac4b889198b50aaeafe1d3bf3cbc2b9daf3f9669",
+            "publisher": "Destatis Germany (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://www.destatis.de/EN/Themes/Society-Environment/Population/Migration/_node.html",
+            "sha256": "sha256:f12fda1dbf720b4e356bd2220ebaf717a3eebe1395945503e445212084cab100",
+            "publisher": "Destatis Germany (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://www.destatis.de/EN/Themes/Society-Environment/Population/Deaths/_node.html",
+            "sha256": "sha256:ce5a6333d0f1b21d96e8f7f7e76c944cb181ef294c436158c63caa2c33d66401",
+            "publisher": "Destatis Germany (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          }
+        ],
+        "falsificationCriteria": [
+          "Confirm Destatis published census/register adjustment line item equals the +256k residual within 50k."
+        ],
+        "competingBenignExplanations": [
+          "Census re-benchmarking adjustment applied to closing stock without retrospective flow redistribution.",
+          "Late municipal register deregistrations or reporting lag in net migration estimates."
+        ],
+        "claimIds": [
+          "clm-deu-pop-close-2024"
+        ],
+        "deltaAbs": 256,
+        "deltaRelPct": 0.3024,
+        "visualHint": {
+          "layer": "ScatterplotLayer",
+          "radiusPixels": 12,
+          "styleToken": "disagreement-marker",
+          "clusterIndex": 0,
+          "clusterSize": 2
+        },
+        "proposalOnly": true,
+        "grantsAuthority": false,
+        "dataEqualsAuthority": false,
+        "piiExcluded": true,
+        "r2Used": false,
+        "fullTextBytesHeld": 0
+      },
+      {
+        "id": "pt-fnd-dis-ident-id-jpn-cofog-2024",
+        "objectType": "KenshoFinding",
+        "rid": "ri.ontology.yataverse.kensho.finding.fnd-dis-ident-id-jpn-cofog-2024",
+        "findingId": "fnd-dis-ident-id-jpn-cofog-2024",
+        "disagreementId": "dis-ident-id-jpn-cofog-2024",
+        "detectorKind": "arithmetic-identity-break",
+        "entityCode": "JPN",
+        "indicatorCode": "cofog_total_expenditure_jpy_tn",
+        "period": "2024",
+        "title": "[arithmetic-identity-break] JPN cofog_total_expenditure_jpy_tn (2024)",
+        "description": "JPN 2024 COFOG Total vs 5 Major Functional Divisions: reported=238.5 vs computed=230.8 (residual=+7.7 jpy-tn, rel=3.2285%).",
+        "severityBand": "high",
+        "position": [
+          139.6503,
+          35.6762
+        ],
+        "lat": 35.6762,
+        "lon": 139.6503,
+        "countryIso3": "JPN",
+        "geoLabel": "Tokyo",
+        "ecefUnit": [
+          -0.619079,
+          0.525941,
+          0.583204
+        ],
+        "geoRefs": [
+          {
+            "lat": 35.6762,
+            "lon": 139.6503,
+            "countryIso3": "JPN",
+            "label": "Tokyo"
+          }
+        ],
+        "epistemicStatus": "disagreement",
+        "sourceRefs": [
+          {
+            "url": "https://www.esri.cao.go.jp/en/sna/menu.html",
+            "sha256": "sha256:0c4953db1de06c813318c43d724b1cf106c1f369a1341a79ee65cc62837a2e15",
+            "publisher": "Cabinet Office Japan SNA (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://www.esri.cao.go.jp/en/sna/menu.html",
+            "sha256": "sha256:f99963d68a9220dd1ff9435237823e81a51da72fa72b16ca4006fe15d036d064",
+            "publisher": "Cabinet Office Japan SNA (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://www.esri.cao.go.jp/en/sna/menu.html",
+            "sha256": "sha256:74aec6ddfcf2acb74b7788eba906315ec500d99713cfa5721ae82baef455cbe6",
+            "publisher": "Cabinet Office Japan SNA (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://www.esri.cao.go.jp/en/sna/menu.html",
+            "sha256": "sha256:075b2119da7cee57d2582ffd86151a9479ba4cde4953b3ad893f2bd4371b8ec3",
+            "publisher": "Cabinet Office Japan SNA (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://www.esri.cao.go.jp/en/sna/menu.html",
+            "sha256": "sha256:6501d11c3c954c46fa7fd33f9b47aebb74c912b4dba6332d04e1bcc3be3791f9",
+            "publisher": "Cabinet Office Japan SNA (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://www.esri.cao.go.jp/en/sna/menu.html",
+            "sha256": "sha256:48be70209902f23c797f40a3eafd42c7b91ff5357e8e00e00b1095e20ffbf9b6",
+            "publisher": "Cabinet Office Japan SNA (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          }
+        ],
+        "falsificationCriteria": [
+          "Sum all 10 published COFOG divisions and verify residual falls within 1.0 JPY tn (1.0%)."
+        ],
+        "competingBenignExplanations": [
+          "Unenumerated COFOG divisions (defense, public order, environment, housing, recreation) account for the difference.",
+          "Statistical discrepancy or rounding across consolidated central and local accounts."
+        ],
+        "claimIds": [
+          "clm-jpn-cofog-total-2024"
+        ],
+        "deltaAbs": 7.7,
+        "deltaRelPct": 3.2285,
+        "visualHint": {
+          "layer": "ScatterplotLayer",
+          "radiusPixels": 12,
+          "styleToken": "disagreement-marker",
+          "clusterIndex": 0,
+          "clusterSize": 4
+        },
+        "proposalOnly": true,
+        "grantsAuthority": false,
+        "dataEqualsAuthority": false,
+        "piiExcluded": true,
+        "r2Used": false,
+        "fullTextBytesHeld": 0
+      },
+      {
+        "id": "pt-fnd-dis-revdrift-jpn-real-gdp-qoq-annualized-pct-jp-cao",
+        "objectType": "KenshoFinding",
+        "rid": "ri.ontology.yataverse.kensho.finding.fnd-dis-revdrift-jpn-real-gdp-qoq-annualized-pct-jp-cao",
+        "findingId": "fnd-dis-revdrift-jpn-real-gdp-qoq-annualized-pct-jp-cao",
+        "disagreementId": "dis-revdrift-jpn-real-gdp-qoq-annualized-pct-jp-cao",
+        "detectorKind": "revision-drift",
+        "entityCode": "JPN",
+        "indicatorCode": "real_gdp_qoq_annualized_pct",
+        "period": "2023-Q3..2024-Q2",
+        "title": "[revision-drift] JPN real_gdp_qoq_annualized_pct (2023-Q3..2024-Q2)",
+        "description": "JPN real_gdp_qoq_annualized_pct (jp-cao, 2023-Q3..2024-Q2): 4/4 downward revisions (mean drift=-0.725 pct, mean v1=1.15 -> v2=0.425).",
+        "severityBand": "moderate",
+        "position": [
+          139.6503,
+          35.6762
+        ],
+        "lat": 35.6762,
+        "lon": 139.6503,
+        "countryIso3": "JPN",
+        "geoLabel": "Tokyo",
+        "ecefUnit": [
+          -0.619079,
+          0.525941,
+          0.583204
+        ],
+        "geoRefs": [
+          {
+            "lat": 35.6762,
+            "lon": 139.6503,
+            "countryIso3": "JPN",
+            "label": "Tokyo"
+          }
+        ],
+        "epistemicStatus": "hypothesis",
+        "sourceRefs": [
+          {
+            "url": "https://www.esri.cao.go.jp/en/sna/sokuhou/sokuhou_top.html",
+            "sha256": "sha256:d8652578c9976dec9a18868eacb2dd1ae6857da27e480751dda9ede1d8aef21c",
+            "publisher": "Cabinet Office Japan QE1 (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://www.esri.cao.go.jp/en/sna/sokuhou/sokuhou_top.html",
+            "sha256": "sha256:3d13fbef71a82ad19f06fe2aa6d32a49ab1f08350007e50de81a1d0543985263",
+            "publisher": "Cabinet Office Japan QE2 (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://www.esri.cao.go.jp/en/sna/sokuhou/sokuhou_top.html",
+            "sha256": "sha256:f78a0e259f864b887e490faef4003d2867b6d83dcec2f05bf02f59d422b046c0",
+            "publisher": "Cabinet Office Japan QE1 (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://www.esri.cao.go.jp/en/sna/sokuhou/sokuhou_top.html",
+            "sha256": "sha256:23c1f8fae032c22ba1498f96f003650527bc641b58b890bcb4946bd07e765041",
+            "publisher": "Cabinet Office Japan QE2 (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://www.esri.cao.go.jp/en/sna/sokuhou/sokuhou_top.html",
+            "sha256": "sha256:b95328c27a1bdc3bc7af206004ec06ec75f09167361318a9e7c66ecee58b025b",
+            "publisher": "Cabinet Office Japan QE1 (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://www.esri.cao.go.jp/en/sna/sokuhou/sokuhou_top.html",
+            "sha256": "sha256:cc4158ce84ee252e5c034c62d4b6ffc159a689e51e1142cb3b1b1892d0ac2246",
+            "publisher": "Cabinet Office Japan QE2 (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://www.esri.cao.go.jp/en/sna/sokuhou/sokuhou_top.html",
+            "sha256": "sha256:12e6be317c724cf8295b37a068f195b138c33be2fa062423565c13d011db213e",
+            "publisher": "Cabinet Office Japan QE1 (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://www.esri.cao.go.jp/en/sna/sokuhou/sokuhou_top.html",
+            "sha256": "sha256:8964ddbc45027b5c221ae93d602923b64fbcce74a6981507dc0f42838d3b18e8",
+            "publisher": "Cabinet Office Japan QE2 (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          }
+        ],
+        "falsificationCriteria": [
+          "Expand vintage comparison to >= 12 periods and test whether the downward revision sign ratio stays >= 0.75 with mean |drift| >= 0.3 pct.",
+          "Check whether late-arriving survey components (e.g., inventory or corporate capex surveys) systematically offset preliminary proxy assumptions."
+        ],
+        "competingBenignExplanations": [
+          "Preliminary release relies on partial early survey returns before corporate capex or inventory panels report.",
+          "Routine seasonal-adjustment re-estimation or annual benchmark updates concentrating in a short cyclical window.",
+          "Small sample size (4 quarters) may reflect a temporary macroeconomic turning point rather than persistent bias."
+        ],
+        "claimIds": [
+          "clm-jpn-gdp-cao-2023-Q3-v1",
+          "clm-jpn-gdp-cao-2024-Q2-v2"
+        ],
+        "deltaAbs": 0.725,
+        "deltaRelPct": 92.0635,
+        "visualHint": {
+          "layer": "ScatterplotLayer",
+          "radiusPixels": 7,
+          "styleToken": "hypothesis-ring",
+          "clusterIndex": 1,
+          "clusterSize": 4
+        },
+        "proposalOnly": true,
+        "grantsAuthority": false,
+        "dataEqualsAuthority": false,
+        "piiExcluded": true,
+        "r2Used": false,
+        "fullTextBytesHeld": 0
+      },
+      {
+        "id": "pt-fnd-dis-shift-gbr-unemployment-rate-pct-uk-ons-2023-to-2024",
+        "objectType": "KenshoFinding",
+        "rid": "ri.ontology.yataverse.kensho.finding.fnd-dis-shift-gbr-unemployment-rate-pct-uk-ons-2023-to-2024",
+        "findingId": "fnd-dis-shift-gbr-unemployment-rate-pct-uk-ons-2023-to-2024",
+        "disagreementId": "dis-shift-gbr-unemployment-rate-pct-uk-ons-2023-to-2024",
+        "detectorKind": "methodology-definition-shift",
+        "entityCode": "GBR",
+        "indicatorCode": "unemployment_rate_pct",
+        "period": "2023->2024",
+        "title": "[methodology-definition-shift] GBR unemployment_rate_pct (2023->2024)",
+        "description": "GBR unemployment_rate_pct (uk-ons, 2023->2024): apparent improvement (4.6 -> 3.7, delta=-0.9 pct) coincides with methodologyTag (ONS-LFS-2019-FRAME -> ONS-TLFS-2024-REWEIGHT); baseYear (2019 -> 2024); seasonalAdjustment (X-13 -> X-13-COVID-ADJ); basketVersion (lfs-pre-transformed -> tlfs-admin-linked).",
+        "severityBand": "elevated",
+        "position": [
+          -0.1276,
+          51.5072
+        ],
+        "lat": 51.5072,
+        "lon": -0.1276,
+        "countryIso3": "GBR",
+        "geoLabel": "London",
+        "ecefUnit": [
+          0.622415,
+          -0.001386,
+          0.782686
+        ],
+        "geoRefs": [
+          {
+            "lat": 51.5072,
+            "lon": -0.1276,
+            "countryIso3": "GBR",
+            "label": "London"
+          }
+        ],
+        "epistemicStatus": "hypothesis",
+        "sourceRefs": [
+          {
+            "url": "https://www.ons.gov.uk/employmentandlabourmarket/peoplenotinwork/unemployment",
+            "sha256": "sha256:402eaa3a9bfe2ba33f2a3bd76656a07db7d431093bfb2f388f6613a9b37f6667",
+            "publisher": "Office for National Statistics UK (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://www.ons.gov.uk/employmentandlabourmarket/peoplenotinwork/unemployment",
+            "sha256": "sha256:171103191120e60fd0ff04cb59977a2a9de9e52afc77f4c89f0b715ee49a3b4a",
+            "publisher": "Office for National Statistics UK (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          }
+        ],
+        "falsificationCriteria": [
+          "Backcast GBR unemployment_rate_pct for 2024 under ONS-LFS-2019-FRAME and verify whether the directional move (-0.9 pct) remains >= 0.3 pct.",
+          "Inspect published overlap-period bridge series across methodologyTag, baseYear, seasonalAdjustment, basketVersion."
+        ],
+        "competingBenignExplanations": [
+          "Scheduled periodic rebasing or basket update required by international statistical standards (SNA / ILO / COICOP).",
+          "Genuine underlying macroeconomic improvement occurring in the same period as a routine methodological modernization.",
+          "Administrative data linkage or sample expansion improving measurement coverage rather than distorting the level."
+        ],
+        "claimIds": [
+          "clm-gbr-unemp-ons-2023",
+          "clm-gbr-unemp-ons-2024"
+        ],
+        "deltaAbs": 0.9,
+        "deltaRelPct": 19.5652,
+        "visualHint": {
+          "layer": "ScatterplotLayer",
+          "radiusPixels": 9.5,
+          "styleToken": "hypothesis-ring",
+          "clusterIndex": 0,
+          "clusterSize": 1
+        },
+        "proposalOnly": true,
+        "grantsAuthority": false,
+        "dataEqualsAuthority": false,
+        "piiExcluded": true,
+        "r2Used": false,
+        "fullTextBytesHeld": 0
+      },
+      {
+        "id": "pt-fnd-dis-shift-jpn-real-wage-index-jp-mhlw-2023-to-2024",
+        "objectType": "KenshoFinding",
+        "rid": "ri.ontology.yataverse.kensho.finding.fnd-dis-shift-jpn-real-wage-index-jp-mhlw-2023-to-2024",
+        "findingId": "fnd-dis-shift-jpn-real-wage-index-jp-mhlw-2023-to-2024",
+        "disagreementId": "dis-shift-jpn-real-wage-index-jp-mhlw-2023-to-2024",
+        "detectorKind": "methodology-definition-shift",
+        "entityCode": "JPN",
+        "indicatorCode": "real_wage_index",
+        "period": "2023->2024",
+        "title": "[methodology-definition-shift] JPN real_wage_index (2023->2024)",
+        "description": "JPN real_wage_index (jp-mhlw, 2023->2024): apparent improvement (98.4 -> 103.6, delta=+5.2 index) coincides with methodologyTag (MHLW-2015-BASE -> MHLW-2020-BASE-REV); baseYear (2015 -> 2020); seasonalAdjustment (X-12-ARIMA -> X-13ARIMA-SEATS); basketVersion (2015-sample-5plus -> 2020-reweighted-ex-imputed-rent).",
+        "severityBand": "elevated",
+        "position": [
+          139.6503,
+          35.6762
+        ],
+        "lat": 35.6762,
+        "lon": 139.6503,
+        "countryIso3": "JPN",
+        "geoLabel": "Tokyo",
+        "ecefUnit": [
+          -0.619079,
+          0.525941,
+          0.583204
+        ],
+        "geoRefs": [
+          {
+            "lat": 35.6762,
+            "lon": 139.6503,
+            "countryIso3": "JPN",
+            "label": "Tokyo"
+          }
+        ],
+        "epistemicStatus": "hypothesis",
+        "sourceRefs": [
+          {
+            "url": "https://www.mhlw.go.jp/english/database/db-l/monthly-labour.html",
+            "sha256": "sha256:169dc353e0e3e3e30e32638065ef5a5914b3bc2dafa3f68d7fc230761cb0e06a",
+            "publisher": "Ministry of Health, Labour and Welfare Japan (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://www.mhlw.go.jp/english/database/db-l/monthly-labour.html",
+            "sha256": "sha256:b2d09216e82f88fbcf48f42e912b01ec68bbc939bafb64084fb1150fce2d3c38",
+            "publisher": "Ministry of Health, Labour and Welfare Japan (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          }
+        ],
+        "falsificationCriteria": [
+          "Backcast JPN real_wage_index for 2024 under MHLW-2015-BASE and verify whether the directional move (+5.2 index) remains >= 1.5 index.",
+          "Inspect published overlap-period bridge series across methodologyTag, baseYear, seasonalAdjustment, basketVersion."
+        ],
+        "competingBenignExplanations": [
+          "Scheduled periodic rebasing or basket update required by international statistical standards (SNA / ILO / COICOP).",
+          "Genuine underlying macroeconomic improvement occurring in the same period as a routine methodological modernization.",
+          "Administrative data linkage or sample expansion improving measurement coverage rather than distorting the level."
+        ],
+        "claimIds": [
+          "clm-jpn-rwage-mhlw-2023",
+          "clm-jpn-rwage-mhlw-2024"
+        ],
+        "deltaAbs": 5.2,
+        "deltaRelPct": 5.2846,
+        "visualHint": {
+          "layer": "ScatterplotLayer",
+          "radiusPixels": 9.5,
+          "styleToken": "hypothesis-ring",
+          "clusterIndex": 2,
+          "clusterSize": 4
+        },
+        "proposalOnly": true,
+        "grantsAuthority": false,
+        "dataEqualsAuthority": false,
+        "piiExcluded": true,
+        "r2Used": false,
+        "fullTextBytesHeld": 0
+      },
+      {
+        "id": "pt-fnd-dis-xagency-deu-gov-gross-debt-pct-gdp-2024-ecb-sdw-world-bank-wdi",
+        "objectType": "KenshoFinding",
+        "rid": "ri.ontology.yataverse.kensho.finding.fnd-dis-xagency-deu-gov-gross-debt-pct-gdp-2024-ecb-sdw-world-bank-wdi",
+        "findingId": "fnd-dis-xagency-deu-gov-gross-debt-pct-gdp-2024-ecb-sdw-world-bank-wdi",
+        "disagreementId": "dis-xagency-deu-gov-gross-debt-pct-gdp-2024-ecb-sdw-world-bank-wdi",
+        "detectorKind": "cross-agency-divergence",
+        "entityCode": "DEU",
+        "indicatorCode": "gov_gross_debt_pct_gdp",
+        "period": "2024",
+        "title": "[cross-agency-divergence] DEU gov_gross_debt_pct_gdp (2024)",
+        "description": "DEU gov_gross_debt_pct_gdp (2024): ecb-sdw=62.5 vs world-bank-wdi=69.8 (gap=7.3 pct-gdp, rel=11.0355%).",
+        "severityBand": "moderate",
+        "position": [
+          13.405,
+          52.52
+        ],
+        "lat": 52.52,
+        "lon": 13.405,
+        "countryIso3": "DEU",
+        "geoLabel": "Berlin",
+        "ecefUnit": [
+          0.591907,
+          0.141067,
+          0.793566
+        ],
+        "geoRefs": [
+          {
+            "lat": 52.52,
+            "lon": 13.405,
+            "countryIso3": "DEU",
+            "label": "Berlin"
+          }
+        ],
+        "epistemicStatus": "disagreement",
+        "sourceRefs": [
+          {
+            "url": "https://data.ecb.europa.eu/data/datasets/GFS",
+            "sha256": "sha256:fb5335a5d2fe7585278b85babd4d0c66727cd01927abf082ea15514896d17fcb",
+            "publisher": "European Central Bank Data Portal (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://data.worldbank.org/indicator/GC.DOD.TOTL.GD.ZS?locations=DE",
+            "sha256": "sha256:6378332abdc7d99642301a0e94f3d1b10f18cc36355f896bce6b5fb0867b032d",
+            "publisher": "World Bank Open Data (WDI fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          }
+        ],
+        "falsificationCriteria": [
+          "Re-extract DEU gov_gross_debt_pct_gdp (2024) on a harmonized accounting basis and verify whether |delta| drops to <= 3 pct-gdp.",
+          "Confirm both agencies (ecb-sdw, world-bank-wdi) cover identical institutional sector boundaries."
+        ],
+        "competingBenignExplanations": [
+          "Accounting basis or perimeter differs (maastricht-edp-face-value vs gfsm-market-value).",
+          "Fiscal-year vs calendar-year timing lag or preliminary release cutoff mismatch between agencies.",
+          "Valuation convention (face value vs market value) or FX conversion date differences."
+        ],
+        "claimIds": [
+          "clm-deu-debt-ecb-2024",
+          "clm-deu-debt-wb-2024"
+        ],
+        "deltaAbs": 7.3,
+        "deltaRelPct": 11.0355,
+        "visualHint": {
+          "layer": "ScatterplotLayer",
+          "radiusPixels": 7,
+          "styleToken": "disagreement-marker",
+          "clusterIndex": 1,
+          "clusterSize": 2
+        },
+        "proposalOnly": true,
+        "grantsAuthority": false,
+        "dataEqualsAuthority": false,
+        "piiExcluded": true,
+        "r2Used": false,
+        "fullTextBytesHeld": 0
+      },
+      {
+        "id": "pt-fnd-dis-xagency-jpn-gov-gross-debt-pct-gdp-2024-jp-mof-world-bank-wdi",
+        "objectType": "KenshoFinding",
+        "rid": "ri.ontology.yataverse.kensho.finding.fnd-dis-xagency-jpn-gov-gross-debt-pct-gdp-2024-jp-mof-world-bank-wdi",
+        "findingId": "fnd-dis-xagency-jpn-gov-gross-debt-pct-gdp-2024-jp-mof-world-bank-wdi",
+        "disagreementId": "dis-xagency-jpn-gov-gross-debt-pct-gdp-2024-jp-mof-world-bank-wdi",
+        "detectorKind": "cross-agency-divergence",
+        "entityCode": "JPN",
+        "indicatorCode": "gov_gross_debt_pct_gdp",
+        "period": "2024",
+        "title": "[cross-agency-divergence] JPN gov_gross_debt_pct_gdp (2024)",
+        "description": "JPN gov_gross_debt_pct_gdp (2024): jp-mof=216.4 vs world-bank-wdi=251.2 (gap=34.8 pct-gdp, rel=14.8845%).",
+        "severityBand": "high",
+        "position": [
+          139.6503,
+          35.6762
+        ],
+        "lat": 35.6762,
+        "lon": 139.6503,
+        "countryIso3": "JPN",
+        "geoLabel": "Tokyo",
+        "ecefUnit": [
+          -0.619079,
+          0.525941,
+          0.583204
+        ],
+        "geoRefs": [
+          {
+            "lat": 35.6762,
+            "lon": 139.6503,
+            "countryIso3": "JPN",
+            "label": "Tokyo"
+          }
+        ],
+        "epistemicStatus": "disagreement",
+        "sourceRefs": [
+          {
+            "url": "https://www.mof.go.jp/english/policy/jgbs/reference/balance/index.html",
+            "sha256": "sha256:306cfd6ce10ae3161dbfc0fd42bc949c4b2eae5590786c34381050dd224e9274",
+            "publisher": "Ministry of Finance Japan (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://data.worldbank.org/indicator/GC.DOD.TOTL.GD.ZS?locations=JP",
+            "sha256": "sha256:ccd821cc3574c44c65dd3863a72f5c08bf32bd4a8c5111b1478c05b329f771a5",
+            "publisher": "World Bank Open Data (WDI fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          }
+        ],
+        "falsificationCriteria": [
+          "Re-extract JPN gov_gross_debt_pct_gdp (2024) on a harmonized accounting basis and verify whether |delta| drops to <= 3 pct-gdp.",
+          "Confirm both agencies (jp-mof, world-bank-wdi) cover identical institutional sector boundaries."
+        ],
+        "competingBenignExplanations": [
+          "Accounting basis or perimeter differs (central-gov-bonds-face-value vs imf-gfsm-gross-consolidation).",
+          "Fiscal-year vs calendar-year timing lag or preliminary release cutoff mismatch between agencies.",
+          "Valuation convention (face value vs market value) or FX conversion date differences."
+        ],
+        "claimIds": [
+          "clm-jpn-debt-mof-2024",
+          "clm-jpn-debt-wb-2024"
+        ],
+        "deltaAbs": 34.8,
+        "deltaRelPct": 14.8845,
+        "visualHint": {
+          "layer": "ScatterplotLayer",
+          "radiusPixels": 12,
+          "styleToken": "disagreement-marker",
+          "clusterIndex": 3,
+          "clusterSize": 4
+        },
+        "proposalOnly": true,
+        "grantsAuthority": false,
+        "dataEqualsAuthority": false,
+        "piiExcluded": true,
+        "r2Used": false,
+        "fullTextBytesHeld": 0
+      }
+    ],
+    "arcs": [
+      {
+        "id": "arc-cmp-fnd-dis-xagency-deu-gov-gross-debt-pct-gdp-2024-ecb-sdw-world-bank-wdi__fnd-dis-xagency-jpn-gov-gross-debt-pct-gdp-2024-jp-mof-world-bank-wdi",
+        "arcKind": "shared-indicator-comparison",
+        "indicatorCode": "gov_gross_debt_pct_gdp",
+        "detectorKind": "cross-agency-divergence",
+        "period": "2024",
+        "sourceFindingId": "fnd-dis-xagency-deu-gov-gross-debt-pct-gdp-2024-ecb-sdw-world-bank-wdi",
+        "targetFindingId": "fnd-dis-xagency-jpn-gov-gross-debt-pct-gdp-2024-jp-mof-world-bank-wdi",
+        "sourceEntityCode": "DEU",
+        "targetEntityCode": "JPN",
+        "sourcePosition": [
+          13.405,
+          52.52
+        ],
+        "targetPosition": [
+          139.6503,
+          35.6762
+        ],
+        "distanceKm": 8915.5,
+        "greatCircle": true,
+        "geoRefs": [
+          {
+            "lat": 52.52,
+            "lon": 13.405,
+            "countryIso3": "DEU",
+            "label": "Berlin"
+          },
+          {
+            "lat": 35.6762,
+            "lon": 139.6503,
+            "countryIso3": "JPN",
+            "label": "Tokyo"
+          }
+        ],
+        "epistemicStatus": "disagreement",
+        "sourceRefs": [
+          {
+            "url": "https://data.ecb.europa.eu/data/datasets/GFS",
+            "sha256": "sha256:fb5335a5d2fe7585278b85babd4d0c66727cd01927abf082ea15514896d17fcb",
+            "publisher": "European Central Bank Data Portal (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://data.worldbank.org/indicator/GC.DOD.TOTL.GD.ZS?locations=DE",
+            "sha256": "sha256:6378332abdc7d99642301a0e94f3d1b10f18cc36355f896bce6b5fb0867b032d",
+            "publisher": "World Bank Open Data (WDI fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://data.worldbank.org/indicator/GC.DOD.TOTL.GD.ZS?locations=JP",
+            "sha256": "sha256:ccd821cc3574c44c65dd3863a72f5c08bf32bd4a8c5111b1478c05b329f771a5",
+            "publisher": "World Bank Open Data (WDI fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          },
+          {
+            "url": "https://www.mof.go.jp/english/policy/jgbs/reference/balance/index.html",
+            "sha256": "sha256:306cfd6ce10ae3161dbfc0fd42bc949c4b2eae5590786c34381050dd224e9274",
+            "publisher": "Ministry of Finance Japan (fixture)",
+            "retrievedAt": "2026-12-20T00:00:00.000Z",
+            "licenseId": "curated-fixture-metadata-only",
+            "commercialOk": false,
+            "licenseVerified": false
+          }
+        ],
+        "falsificationCriteria": [
+          "Re-extract DEU gov_gross_debt_pct_gdp (2024) on a harmonized accounting basis and verify whether |delta| drops to <= 3 pct-gdp.",
+          "Confirm both agencies (ecb-sdw, world-bank-wdi) cover identical institutional sector boundaries.",
+          "Re-extract JPN gov_gross_debt_pct_gdp (2024) on a harmonized accounting basis and verify whether |delta| drops to <= 3 pct-gdp.",
+          "Confirm both agencies (jp-mof, world-bank-wdi) cover identical institutional sector boundaries."
+        ],
+        "visualHint": {
+          "layer": "ArcLayer",
+          "heightScale": 0.446
+        },
+        "proposalOnly": true,
+        "grantsAuthority": false,
+        "dataEqualsAuthority": false,
+        "piiExcluded": true,
+        "r2Used": false,
+        "fullTextBytesHeld": 0
+      }
+    ],
+    "unanchoredFindingIds": [],
+    "initialViewState": {
+      "longitude": 91.9319,
+      "latitude": 42.7503,
+      "zoom": 1.5,
+      "resolution": 10
+    },
+    "summary": {
+      "pointCount": 7,
+      "arcCount": 1,
+      "unanchoredCount": 0,
+      "countryCount": 3,
+      "detectorKinds": [
+        "arithmetic-identity-break",
+        "cross-agency-divergence",
+        "methodology-definition-shift",
+        "revision-drift"
+      ]
+    },
+    "computeBudgetReceipt": {
+      "activeScale": "earth",
+      "targetScale": "earth",
+      "computed": true,
+      "computedModules": [
+        "kensho-l0-validate",
+        "kensho-l0-points",
+        "kensho-l0-arcs",
+        "kensho-l0-digest"
+      ],
+      "skippedModules": [],
+      "itemsProcessed": 8,
+      "computeDurationMs": 1.769
+    },
+    "guardrails": {
+      "proposalOnly": true,
+      "grantsAuthority": false,
+      "dataEqualsAuthority": false,
+      "piiExcluded": true,
+      "r2Used": false,
+      "durableObjectsUsed": false,
+      "fullTextBytesHeld": 0,
+      "externalApisUsed": false,
+      "externalHosts": []
+    },
+    "projectionDigest": "sha256:9c6023e2cd2f66081fef024b55bb37f0977f75b15ecd5096b4ffb66d79f08062"
+  },
+  "projectionValid": true,
+  "guardrails": {
+    "proposalOnly": true,
+    "grantsAuthority": false,
+    "dataEqualsAuthority": false,
+    "piiExcluded": true,
+    "r2Used": false,
+    "durableObjectsUsed": false,
+    "fullTextBytesHeld": 0,
+    "externalApisUsed": false,
+    "nonAccusatoryPolicyPassed": true
+  }
+}
