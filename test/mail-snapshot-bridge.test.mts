@@ -11,6 +11,7 @@ import {
   openPrivateSnapshotServerView,
 } from '../src/snapshot-v2/index.mts';
 import {
+  HOZON_MANIFEST_SCHEMA,
   MAIL_MESSAGE_INDEX_CLEAR_FIELDS,
   MAIL_MESSAGE_INDEX_SQL_COLUMNS,
   MAIL_SNAPSHOT_BRIDGE_SCHEMA,
@@ -19,7 +20,10 @@ import {
   createMailRelayR2SourceReader,
   createMemoryB2PrivatePackStore,
   ingestSealedMailToPrivateSnapshotV2,
+  isPrivateOrLoopbackHost,
   openB2MailPrivateSnapshot,
+  validateB2TargetEndpoint,
+  validateHozonAttachmentArtifact,
   type B2PrivatePackWriter,
   type ReadOnlyMailObjectBucket,
   type SealedMailEnvelopeJson,
@@ -864,5 +868,177 @@ test('lazy touched-page decryption, Ontology SQL queries, row-group pruning, wro
   await assert.rejects(
     () => tamperedHandle.executeSql('SELECT * FROM mail_message_index'),
     (e: unknown) => e instanceof SnapshotV2Error && e.code === ':block/cid-mismatch',
+  );
+});
+
+test('security hardening: SSRF bypasses, pack CID pinning, envelope/id prefix collision, and binary Hozon magic bytes', async () => {
+  // 1. Hardened SSRF & strict B2 host/bucket/prefix validation.
+  assert.equal(isPrivateOrLoopbackHost('fcloud.example.com'), false, 'DNS names starting with fc must not false-positive as ULA');
+  assert.equal(isPrivateOrLoopbackHost('fdns.example.com'), false, 'DNS names starting with fd must not false-positive as ULA');
+  for (const host of ['[::ffff:127.0.0.1]', '[::ffff:169.254.169.254]', '[::]', '100.82.98.110', 'localhost.', 'foo.localhost', 'metadata.google.internal']) {
+    assert.equal(isPrivateOrLoopbackHost(host), true, `expected ${host} to be classified private/loopback`);
+  }
+  const creds = { keyId: 'k', secret: 's', region: 'us-west-004' };
+  for (const ep of [
+    'https://[::ffff:127.0.0.1]',
+    'https://[::ffff:169.254.169.254]',
+    'https://[::]',
+    'https://100.82.98.110',
+    'https://localhost.',
+    'https://foo.localhost',
+    'https://metadata.google.internal',
+  ]) {
+    assert.throws(() => createDirectB2PrivatePackWriter({ ...creds, endpoint: ep }), assertBridgeErr('mail-target-private-host'));
+  }
+  assert.throws(() => validateB2TargetEndpoint('https://evil.example'), assertBridgeErr('mail-target-invalid-b2-host'));
+  assert.throws(() => createDirectB2PrivatePackWriter({ ...creds, endpoint: 'https://evil.example' }), assertBridgeErr('mail-target-invalid-b2-host'));
+  assert.throws(() => createDirectB2PrivatePackWriter({ ...creds, endpoint: 'https://s3.us-west-004.backblazeb2.com', bucket: 'INVALID!' }), assertBridgeErr('mail-target-invalid-bucket'));
+  assert.throws(() => createDirectB2PrivatePackWriter({ ...creds, endpoint: 'https://s3.us-west-004.backblazeb2.com', prefix: '../etc/' }), assertBridgeErr('mail-target-invalid-prefix'));
+  assert.throws(() => createDirectB2PrivatePackWriter({ ...creds, endpoint: 'https://s3.us-west-004.backblazeb2.com', prefix: '/leading/' }), assertBridgeErr('mail-target-invalid-prefix'));
+
+  // 2. envelope/id exact segment binding (prefix collision abc vs abcdef rejected).
+  const recipient = x25519Keypair();
+  const pageKey = crypto.randomBytes(32);
+  const r2 = new MemoryReadOnlyR2();
+  const seeded = seedSealedMessage(r2, {
+    inboxId: 'inbox_seg',
+    receivedAt: '2026-12-29T09:00:00.000Z',
+    subject: 'SEG_SUBJ',
+    body: 'SEG_BODY',
+    recipientPubRaw: recipient.publicKeyRaw,
+  });
+  const env = structuredClone(seeded.envelopeObj) as unknown as SealedMailEnvelopeJson;
+  const collideEnv = {
+    ...env,
+    raw: { ...env.raw, 'envelope/id': `mail:inbox_seg:2026-12-29T09:00:00.000Z:${seeded.messageId}def:raw` },
+  };
+  const collisionStore = createMemoryB2PrivatePackStore();
+  await assert.rejects(
+    () => ingestSealedMailToPrivateSnapshotV2({
+      source: {
+        listMessages: async () => [{ inboxId: 'inbox_seg', messageId: seeded.messageId }],
+        readMessage: async () => ({
+          inboxId: 'inbox_seg',
+          messageId: seeded.messageId,
+          index: seeded.indexText,
+          envelope: JSON.stringify(collideEnv),
+          rawChunks: seeded.rawChunks,
+          parsedChunks: seeded.parsedChunks,
+        }),
+      },
+      pageKeyBytes32: pageKey,
+      b2PackWriter: collisionStore.writer,
+    }),
+    assertBridgeErr('mail-envelope-id-mismatch'),
+  );
+
+  // 3. Binary magic-byte refusal in Hozon chunks (PNG, JPEG, GIF87a, GIF89a, RTF, UTF-8 BOM).
+  const magicSamples = [
+    new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(24).fill(0)]),
+    new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array(24).fill(0)]),
+    new Uint8Array([...Buffer.from('GIF87a'), ...new Array(24).fill(0)]),
+    new Uint8Array([...Buffer.from('GIF89a'), ...new Array(24).fill(0)]),
+    new Uint8Array([...Buffer.from('{\\rtf1\\ansi'), ...new Array(24).fill(0)]),
+    new Uint8Array([0xef, 0xbb, 0xbf, ...Buffer.from('plaintext'), ...new Array(24).fill(0)]),
+  ];
+  for (const sample of magicSamples) {
+    const cid = rawCid(sample);
+    const digest = sha256Hex(sample);
+    assert.throws(
+      () => validateHozonAttachmentArtifact({
+        manifest: {
+          schema: HOZON_MANIFEST_SCHEMA,
+          attachmentId: 'att_magic',
+          source: 'gmail-attachment',
+          account: 'personal',
+          mimeType: 'application/octet-stream',
+          sizeBytes: sample.length - 16,
+          sealedRef: `hozon://personal/0123456789abcdef/att_magic#cid:${cid}`,
+          sourceMessageDigest: 'a'.repeat(64),
+          ciphertextDigest: digest,
+          cid,
+          envelopeId: 'hozon:personal:0123456789abcdef:att_magic',
+        },
+        envelope: {
+          'envelope/id': 'hozon:personal:0123456789abcdef:att_magic',
+          'envelope/version': 1,
+          'envelope/alg': 'aes-256-gcm',
+          'envelope/kdf': 'hkdf-sha256',
+          'envelope/kem': 'x25519',
+          'envelope/chunk-bytes': 1024,
+          'envelope/chunks': 1,
+          'envelope/nonce-epoch': 0,
+          'envelope/recipients': [{
+            'recipient/id': 'did:key:z6MkTest',
+            'recipient/kind': 'did',
+            'recipient/pub': b64url(recipient.publicKeyRaw),
+            'recipient/ephemeral-pub': b64url(recipient.publicKeyRaw),
+            'recipient/iv': b64url(new Uint8Array(12)),
+            'recipient/wrapped': b64url(new Uint8Array(48)),
+          }],
+        },
+        sealedChunks: [sample],
+      }),
+      assertBridgeErr('mail-plaintext-payload-refused'),
+    );
+  }
+
+  // 4. openB2MailPrivateSnapshot rejects non-B2/private endpoints & pack CID substitution/swap.
+  const storeA = createMemoryB2PrivatePackStore();
+  const packA = await ingestSealedMailToPrivateSnapshotV2({
+    source: createMailRelayR2SourceReader(r2),
+    pageKeyBytes32: pageKey,
+    b2PackWriter: storeA.writer,
+    snapshotEpoch: 1n,
+  });
+  let packB = packA;
+  for (let i = 0; i < 12; i++) {
+    const r2B = new MemoryReadOnlyR2();
+    seedSealedMessage(r2B, {
+      inboxId: 'inbox_seg',
+      receivedAt: `2026-12-29T09:01:${String(i).padStart(2, '0')}.000Z`,
+      subject: 'SEG_SUBJ',
+      body: 'SEG_BODY',
+      recipientPubRaw: recipient.publicKeyRaw,
+    });
+    const cand = await ingestSealedMailToPrivateSnapshotV2({
+      source: createMailRelayR2SourceReader(r2B),
+      pageKeyBytes32: pageKey,
+      b2PackWriter: storeA.writer,
+      snapshotEpoch: 1n,
+    });
+    if (cand.packCid !== packA.packCid && cand.archiveBytes === packA.archiveBytes) {
+      packB = cand;
+      break;
+    }
+  }
+  assert.notEqual(packB.packCid, packA.packCid, 'expected distinct equal-length packB for substitution test');
+  assert.equal(packB.archiveBytes, packA.archiveBytes);
+  await assert.rejects(
+    () => openB2MailPrivateSnapshot(
+      { packCid: packA.packCid },
+      { pageKeyBytes32: pageKey, b2: { ...storeA.b2, endpoint: 'https://evil.example' }, fetchFn: storeA.fetchFn },
+    ),
+    assertBridgeErr('mail-target-invalid-b2-host'),
+  );
+  const keyA = `ipld/snapshot-v2-private-packs/${packA.packCid}`;
+  const keyB = `ipld/snapshot-v2-private-packs/${packB.packCid}`;
+  const bytesA = storeA.objects.get(keyA)!;
+  const bytesB = storeA.objects.get(keyB)!;
+  storeA.objects.set(keyA, bytesB);
+  await assert.rejects(
+    () => openB2MailPrivateSnapshot({ packCid: packA.packCid }, { pageKeyBytes32: pageKey, b2: storeA.b2, fetchFn: storeA.fetchFn }),
+    (e: unknown) => (e instanceof MailSnapshotBridgeError && e.code === 'mail-pack-cid-mismatch') || (e instanceof Error && e.message.includes('b2-pack-cid-mismatch')),
+  );
+  // Restore packA, open, then swap packB mid-session -> mail-pack-cid-mismatch / b2-pack-cid-mismatch.
+  storeA.objects.set(keyA, bytesA);
+  const opened = await openB2MailPrivateSnapshot(
+    { packCid: packA.packCid, packBytes: bytesA.length },
+    { pageKeyBytes32: pageKey, b2: storeA.b2, fetchFn: storeA.fetchFn },
+  );
+  storeA.objects.set(keyA, bytesB);
+  await assert.rejects(
+    () => opened.executeSql('SELECT COUNT(*) AS n FROM mail_message_index'),
+    assertBridgeErr('mail-pack-cid-mismatch'),
   );
 });

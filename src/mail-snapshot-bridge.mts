@@ -23,7 +23,9 @@
 import crypto from 'node:crypto';
 import { CODEC_RAW, cidForDigest, parseCid, rawCid } from './cid.mts';
 import { regionFromEndpoint, sha256Hex, signV4 } from './sigv4.mts';
-import { openB2PrivateSnapshot, type B2DecryptAdapterOptions, type B2PrivateSnapshotHandle } from './b2-decrypt-adapter.mts';
+import { isPrivateOrLoopbackHost, openB2PrivateSnapshot, type B2DecryptAdapterOptions, type B2PrivateSnapshotHandle } from './b2-decrypt-adapter.mts';
+
+export { isPrivateOrLoopbackHost };
 import { loadB2GatewayOpts, type B2DirectOpts } from './torrent-peer-sync.mts';
 import { executeSql } from './ontology-sql.mts';
 import type { SqlArrowType } from './ontology-sql-types.mts';
@@ -1100,7 +1102,10 @@ function validatePartEnvelope(
 ): SealedMailPartEnvelope {
   const part = validateGenericPartEnvelope(rawPart, label, bounds, 'mail-invalid-envelope');
   const envId = part['envelope/id'];
-  if (!envId.startsWith(`mail:${expectedInboxId}:`) || !envId.includes(`:${expectedMessageId}`)) {
+  const hasExactMsgSegment =
+    envId.endsWith(`:${expectedMessageId}:${label}`) ||
+    envId.endsWith(`:${expectedMessageId}`);
+  if (!envId.startsWith(`mail:${expectedInboxId}:`) || !hasExactMsgSegment) {
     fail('mail-envelope-id-mismatch', `${label} envelope/id does not bind to ${expectedInboxId}/${expectedMessageId}`);
   }
   return part;
@@ -1200,8 +1205,26 @@ export function assertChunkNotPlaintext(chunk: Uint8Array, label: string): void 
   }
 }
 
+function hasPrefixBytes(chunk: Uint8Array, sig: readonly number[]): boolean {
+  if (chunk.length < sig.length) return false;
+  for (let i = 0; i < sig.length; i++) {
+    if (chunk[i] !== sig[i]) return false;
+  }
+  return true;
+}
+
 function assertHozonChunkNotPlaintext(chunk: Uint8Array, label: string): void {
   assertChunkNotPlaintext(chunk, label);
+  if (
+    hasPrefixBytes(chunk, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) || // PNG
+    hasPrefixBytes(chunk, [0xff, 0xd8, 0xff]) || // JPEG
+    hasPrefixBytes(chunk, [0x47, 0x49, 0x46, 0x38, 0x37, 0x61]) || // GIF87a
+    hasPrefixBytes(chunk, [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]) || // GIF89a
+    hasPrefixBytes(chunk, [0x7b, 0x5c, 0x72, 0x74, 0x66]) || // {\rtf
+    hasPrefixBytes(chunk, [0xef, 0xbb, 0xbf]) // UTF-8 BOM
+  ) {
+    fail('mail-plaintext-payload-refused', `${label} looks like plaintext binary/document format`);
+  }
   const prefix = latin1Decoder.decode(chunk.subarray(0, Math.min(chunk.length, 256)));
   if (prefix.startsWith('%PDF-') || prefix.startsWith('PK\u0003\u0004')) {
     fail('mail-plaintext-payload-refused', `${label} looks like plaintext binary document`);
@@ -1587,22 +1610,10 @@ export function assertB2PinReceipt(
   if (receipt.sha256 !== expectedSha256) fail('mail-pin-receipt-mismatch', 'pinReceipt sha256 mismatch');
 }
 
-function isPrivateOrLoopbackHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (host === 'localhost' || host === '::1' || host === '0.0.0.0') return true;
-  if (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:')) return true;
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (!m) return false;
-  const a = Number(m[1]);
-  const b = Number(m[2]);
-  if (a === 10 || a === 127 || a === 0) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  return false;
-}
+const B2_S3_HOST_RE = /^s3\.[a-z0-9-]+\.backblazeb2\.com$/;
+const SAFE_B2_BUCKET_RE = /^[a-z0-9][a-z0-9-]{1,62}$/;
 
-function validateB2TargetEndpoint(endpoint: string): URL {
+export function validateB2TargetEndpoint(endpoint: string): URL {
   let url: URL;
   try {
     url = new URL(endpoint);
@@ -1625,6 +1636,9 @@ function validateB2TargetEndpoint(endpoint: string): URL {
   if (isPrivateOrLoopbackHost(host)) {
     fail('mail-target-private-host', `private/loopback/metadata host '${host}' refused`);
   }
+  if (!B2_S3_HOST_RE.test(host)) {
+    fail('mail-target-invalid-b2-host', `B2 endpoint host '${host}' must match s3.<region>.backblazeb2.com`);
+  }
   return url;
 }
 
@@ -1636,6 +1650,15 @@ export function createDirectB2PrivatePackWriter(
   validateB2TargetEndpoint(endpoint);
   const bucket = String(loaded.bucket ?? 'yataverse-blocks');
   const prefix = String(loaded.prefix ?? 'ipld/');
+  if (!SAFE_B2_BUCKET_RE.test(bucket)) {
+    fail('mail-target-invalid-bucket', `invalid B2 bucket '${bucket}'`);
+  }
+  if (
+    prefix !== '' &&
+    (prefix.startsWith('/') || prefix.includes('..') || prefix.includes('@') || prefix.includes('?') || prefix.includes('#') || /[\u0000-\u001f\u007f]/.test(prefix))
+  ) {
+    fail('mail-target-invalid-prefix', 'unsafe B2 object prefix');
+  }
   const keyId = String(loaded.keyId ?? '');
   const secret = String(loaded.secret ?? '');
   const region = loaded.region ?? regionFromEndpoint(endpoint) ?? undefined;
@@ -2539,7 +2562,13 @@ export async function openB2MailPrivateSnapshot(
   locator: { readonly packCid: string; readonly packBytes?: number },
   options: B2DecryptAdapterOptions,
 ): Promise<B2MailPrivateSnapshotHandle> {
+  if (!options.signedUrlFn && options.b2?.endpoint) {
+    validateB2TargetEndpoint(options.b2.endpoint);
+  }
   const b2Handle = await openB2PrivateSnapshot(locator, options);
+  if (b2Handle.manifestCid !== locator.packCid) {
+    fail('mail-pack-cid-mismatch', `expected ${locator.packCid}, got ${b2Handle.manifestCid}`);
+  }
 
   const pointLookup = async (eid: bigint): Promise<MailMessageIndexRow | null> => {
     const hit = await b2Handle.reader.pointLookup(eid);
@@ -2770,6 +2799,9 @@ export async function openB2MailPrivateSnapshot(
         ...(opts.maxScanRows !== undefined ? { maxScanRows: opts.maxScanRows } : {}),
       },
     );
+    if (sqlHandle.basisCid !== b2Handle.manifestCid) {
+      fail('mail-pack-cid-mismatch', `expected ${b2Handle.manifestCid}, got ${sqlHandle.basisCid}`);
+    }
 
     const fetchedColSet = new Set(underlyingCols);
     const sourceTable = sqlHandle.tables.get(MAIL_MESSAGE_INDEX_TABLE_NAME);

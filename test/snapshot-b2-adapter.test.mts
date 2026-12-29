@@ -13,6 +13,7 @@ import {
   unwrapSnapshotKeyWithRunner,
 } from '../src/snapshot-keys.mts';
 import {
+  B2DecryptAdapterError,
   fetchAndOpenWrappedChunkFromB2,
   headB2PackBytes,
   openB2PrivateSnapshot,
@@ -195,4 +196,82 @@ test('B2 transport chunk fetch decrypts wrapped chunks and rejects wrong keys', 
   await assert.rejects(fetchAndOpenWrappedChunkFromB2(sealed.blockCid, {
     recipientPrivateKeyBytes32: other.privateKeyBytes32, b2, fetchFn,
   }));
+});
+
+test('B2 decrypt adapter enforces pack CID pinning and endpoint/SSRF/bucket/prefix guards', async () => {
+  const pageKey = crypto.randomBytes(32);
+  const schemaCid = new CidLink(encodeRawBlock(encodeUtf8('pin-test-schema')).cid, ':cid/ontology');
+  const srcCid = new CidLink(encodeRawBlock(encodeUtf8('pin-src')).cid, ':cid/source-form');
+  const mkEntity = (name: string): EntityRecord => ({
+    eid: 1n,
+    entityClass: ':leak/ExpandedMember',
+    name,
+    domain: 'leak',
+    relPath: `leak/${name}`,
+    byteSize: 10n,
+    lineCount: 1n,
+    symbolCount: 0n,
+    exportCount: 0n,
+    commentRatio: ExactF64.fromNumber(0),
+    isPureForm: false,
+    hasExports: false,
+    sourceCid: srcCid,
+    txEpoch: 1n,
+  });
+  // Pick two distinct packs with identical CARv2 byte length so mid-session substitution bypasses size checks.
+  let packA = await sealPrivateSnapshotV2({ keyBytes32: pageKey, snapshotEpoch: 1n, oacSchemaCid: schemaCid, entities: [mkEntity('c.txt')], edges: [] });
+  let packB = await sealPrivateSnapshotV2({ keyBytes32: pageKey, snapshotEpoch: 1n, oacSchemaCid: schemaCid, entities: [mkEntity('d.txt')], edges: [] });
+  for (let i = 0; i < 8 && packA.carv2.archiveBytes.length !== packB.carv2.archiveBytes.length; i++) {
+    packB = await sealPrivateSnapshotV2({ keyBytes32: pageKey, snapshotEpoch: 1n, oacSchemaCid: schemaCid, entities: [mkEntity(`p${i}.tx`)], edges: [] });
+  }
+  assert.notEqual(packA.manifestCid, packB.manifestCid);
+  assert.equal(packA.carv2.archiveBytes.length, packB.carv2.archiveBytes.length);
+
+  const b2 = {
+    endpoint: 'https://s3.us-west-004.backblazeb2.com',
+    bucket: 'yataverse-blocks',
+    prefix: 'ipld/',
+    keyId: 'test-key-id',
+    secret: 'test-secret',
+    region: 'us-west-004',
+  };
+
+  // Serve packB bytes under packA's object key -> b2-pack-cid-mismatch.
+  const subObjects = new Map<string, Uint8Array>();
+  subObjects.set(`ipld/snapshot-v2-private-packs/${packA.manifestCid}`, packB.carv2.archiveBytes);
+  await assert.rejects(
+    () => openB2PrivateSnapshot({ packCid: packA.manifestCid }, { pageKeyBytes32: pageKey, b2, fetchFn: fakeB2Fetch(subObjects) }),
+    (e: unknown) => e instanceof B2DecryptAdapterError && e.code === 'b2-pack-cid-mismatch',
+  );
+
+  // Mid-session swap between open and executeSql -> b2-pack-cid-mismatch.
+  const liveObjects = new Map<string, Uint8Array>();
+  liveObjects.set(`ipld/snapshot-v2-private-packs/${packA.manifestCid}`, packA.carv2.archiveBytes);
+  const handle = await openB2PrivateSnapshot(
+    { packCid: packA.manifestCid, packBytes: packA.carv2.archiveBytes.length },
+    { pageKeyBytes32: pageKey, b2, fetchFn: fakeB2Fetch(liveObjects) },
+  );
+  liveObjects.set(`ipld/snapshot-v2-private-packs/${packA.manifestCid}`, packB.carv2.archiveBytes);
+  await assert.rejects(
+    () => handle.executeSql('SELECT COUNT(*) AS n FROM expanded_member'),
+    (e: unknown) => e instanceof B2DecryptAdapterError && e.code === 'b2-pack-cid-mismatch',
+  );
+
+  // Endpoint / SSRF / bucket / prefix guards.
+  for (const bad of [
+    { ...b2, endpoint: 'http://s3.us-west-004.backblazeb2.com' },
+    { ...b2, endpoint: 'https://user:pass@s3.us-west-004.backblazeb2.com' },
+    { ...b2, endpoint: 'https://acct.r2.cloudflarestorage.com' },
+    { ...b2, endpoint: 'https://s3.gftd.example' },
+    { ...b2, endpoint: 'https://[::ffff:127.0.0.1]' },
+    { ...b2, endpoint: 'https://100.82.98.110' },
+    { ...b2, endpoint: 'https://evil.example' },
+    { ...b2, bucket: 'BAD_BUCKET!' },
+    { ...b2, prefix: '../escape/' },
+  ]) {
+    await assert.rejects(
+      () => headB2PackBytes({ packCid: packA.manifestCid }, { pageKeyBytes32: pageKey, b2: bad, fetchFn: fakeB2Fetch(liveObjects) }),
+      (e: unknown) => e instanceof B2DecryptAdapterError && (e.code === 'b2-endpoint-forbidden' || e.code === 'b2-endpoint-invalid'),
+    );
+  }
 });

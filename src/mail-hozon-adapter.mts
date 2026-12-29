@@ -28,7 +28,7 @@ import path from 'node:path';
 import { rawCid } from './cid.mts';
 import { regionFromEndpoint, sha256Hex, signV4 } from './sigv4.mts';
 import { loadSnapshotPageKey, snapshotKeyStatus } from './snapshot-keys.mts';
-import { loadB2GatewayOpts, type B2DirectOpts } from './torrent-peer-sync.mts';
+import { type B2DirectOpts } from './torrent-peer-sync.mts';
 import { CarV2Reader } from './snapshot-v2/index.mts';
 import {
   ALLOWED_CUSTODY_VALUES,
@@ -42,6 +42,7 @@ import {
   createMailRelayR2SourceReader,
   createMemoryB2PrivatePackStore,
   ingestSealedMailToPrivateSnapshotV2,
+  isPrivateOrLoopbackHost,
   openB2MailPrivateSnapshot,
   validateHozonAttachmentArtifact,
   validateSealedMailSourceRecord,
@@ -79,10 +80,14 @@ const ACCOUNT_ID_RE = /^[0-9a-f]{32}$/;
 const ENV_VAR_RE = /^[A-Z_][A-Z0-9_]*$/;
 const HANDLE_COMPARTMENT_RE = /^[A-Za-z0-9._-]{1,64}$/;
 const R2_KEY_RE = /^(?:index|mail)\/[A-Za-z0-9._/-]{1,512}$/;
+const B2_S3_HOST_RE = /^s3\.[a-z0-9-]+\.backblazeb2\.com$/;
+const R2_S3_HOST_RE = /^[0-9a-f]{32}\.r2\.cloudflarestorage\.com$/;
 const MAX_R2_LIST_PAGES = 20;
+const MAX_FULL_READBACK_BYTES = 32 * 1024 * 1024;
+const MAX_RUNTIME_SECRET_MARKERS = 128;
 
 const FORBIDDEN_SECRET_ARG_RE =
-  /^--(secret|key|app-key|application-key|page-key|private-key|priv|access-key|secret-key|token|password|bearer|auth)(=|$)/i;
+  /^--(?:secret|key|app-key|application-key|page-key|page-key-hex|private-key|priv|access-key|secret-key|token|password|bearer|auth|(?:b2|r2|api|x25519|app|application|page|private|access|secret)-?(?:key|secret|token|hex|priv|password))(=|$)/i;
 
 const FORBIDDEN_BUNDLE_FIELDS: ReadonlySet<string> = new Set([
   'subject',
@@ -122,7 +127,37 @@ const SECRET_OUTPUT_PATTERNS: readonly RegExp[] = [
   /\bkb_sa_[A-Za-z0-9_-]{8,}/,
   /\bAWS4-HMAC-SHA256\b/,
   /\bSignature=[0-9a-f]{64}\b/i,
+  /\bK00[0-9][A-Za-z0-9+/=_-]{24,}\b/,
+  /(?:MC4CAQAwBQYDK2VwBCIEI|MC4CAQAwBQYDK2VxBCIEI)[A-Za-z0-9+/_-]{16,}/,
 ];
+
+const runtimeSecretMarkers = new Set<string>();
+
+function registerRuntimeSecretMarker(value: string | undefined, minLen = 8): void {
+  if (!value || value.length < minLen) return;
+  if (runtimeSecretMarkers.size >= MAX_RUNTIME_SECRET_MARKERS) {
+    const first = runtimeSecretMarkers.values().next().value;
+    if (first !== undefined) runtimeSecretMarkers.delete(first);
+  }
+  runtimeSecretMarkers.add(value);
+}
+
+export function expandSecretEncodings(marker: string): string[] {
+  if (!marker || marker.length < 8) return [];
+  const out = new Set<string>();
+  out.add(marker);
+  out.add(Buffer.from(marker, 'utf8').toString('base64'));
+  out.add(Buffer.from(marker, 'utf8').toString('base64url'));
+  out.add(Buffer.from(marker, 'utf8').toString('hex'));
+  const enc = encodeURIComponent(marker);
+  if (enc !== marker) out.add(enc);
+  if (SHA256_HEX_RE.test(marker)) {
+    const raw = Buffer.from(marker, 'hex');
+    out.add(raw.toString('base64'));
+    out.add(raw.toString('base64url'));
+  }
+  return [...out];
+}
 
 const FORBIDDEN_PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -196,21 +231,6 @@ function decodeBase64UrlBytes(value: unknown, label: string): Uint8Array {
   return new Uint8Array(buf);
 }
 
-function isPrivateOrLoopbackHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (host === 'localhost' || host === '::1' || host === '0.0.0.0') return true;
-  if (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:')) return true;
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (!m) return false;
-  const a = Number(m[1]);
-  const b = Number(m[2]);
-  if (a === 10 || a === 127 || a === 0) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  return false;
-}
-
 function validateHttpsPublicEndpoint(endpoint: string, kind: 'b2' | 'r2'): URL {
   let url: URL;
   try {
@@ -234,8 +254,11 @@ function validateHttpsPublicEndpoint(endpoint: string, kind: 'b2' | 'r2'): URL {
   if (kind === 'b2' && (host.includes('r2.cloudflarestorage.com') || host.includes('.r2.'))) {
     fail('mail-target-r2-forbidden', 'R2 endpoint cannot be used as B2 target');
   }
-  if (kind === 'r2' && !host.endsWith('.r2.cloudflarestorage.com')) {
-    fail('mail-sync-invalid-r2-endpoint', 'R2 endpoint host must end with .r2.cloudflarestorage.com');
+  if (kind === 'b2' && !B2_S3_HOST_RE.test(host)) {
+    fail('mail-sync-invalid-b2-endpoint', 'B2 endpoint host must match s3.<region>.backblazeb2.com');
+  }
+  if (kind === 'r2' && !R2_S3_HOST_RE.test(host)) {
+    fail('mail-sync-invalid-r2-endpoint', 'R2 endpoint host must match <accountId>.r2.cloudflarestorage.com');
   }
   return url;
 }
@@ -285,7 +308,12 @@ export function validateCredentialHandle(handle: string): ParsedCredentialHandle
   if (trimmed.startsWith('file://')) {
     const rawPath = trimmed.slice('file://'.length);
     if (!rawPath) fail('mail-sync-invalid-credential-handle', 'file:// handle missing path');
-    const decoded = decodeURIComponent(rawPath);
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(rawPath);
+    } catch {
+      fail('mail-sync-invalid-credential-handle', 'file:// handle contains invalid percent-encoding');
+    }
     if (decoded.split(/[\\/]/).includes('..')) {
       fail('mail-sync-invalid-credential-handle', 'file:// handle must not contain traversal segments');
     }
@@ -302,11 +330,21 @@ export function validateCredentialHandle(handle: string): ParsedCredentialHandle
     if (slashIdx <= 0 || hashIdx <= slashIdx + 1 || hashIdx === rest.length - 1) {
       fail('mail-sync-invalid-credential-handle', 'kagitaba:// handle must match kagitaba://<compartment>/<title>#<field>');
     }
-    const compartment = decodeURIComponent(rest.slice(0, slashIdx));
-    const title = decodeURIComponent(rest.slice(slashIdx + 1, hashIdx));
-    const field = decodeURIComponent(rest.slice(hashIdx + 1));
+    let compartment: string;
+    let title: string;
+    let field: string;
+    try {
+      compartment = decodeURIComponent(rest.slice(0, slashIdx));
+      title = decodeURIComponent(rest.slice(slashIdx + 1, hashIdx));
+      field = decodeURIComponent(rest.slice(hashIdx + 1));
+    } catch {
+      fail('mail-sync-invalid-credential-handle', 'kagitaba:// handle contains invalid percent-encoding');
+    }
     if (!HANDLE_COMPARTMENT_RE.test(compartment) || !title.trim() || !field.trim()) {
       fail('mail-sync-invalid-credential-handle', 'kagitaba:// handle has invalid compartment, title, or field');
+    }
+    if (title.startsWith('-') || field.startsWith('-')) {
+      fail('mail-sync-invalid-credential-handle', 'kagitaba:// title and field must not start with -');
     }
     return { kind: 'kagitaba', handle: trimmed, compartment, title, field };
   }
@@ -328,13 +366,26 @@ export function validateCredentialHandle(handle: string): ParsedCredentialHandle
 }
 
 function readMode0600Text(filePath: string): string {
-  if (!fs.existsSync(filePath)) fail('mail-sync-credential-file-missing', path.basename(filePath));
-  const st = fs.lstatSync(filePath);
-  if (!st.isFile()) fail('mail-sync-credential-file-invalid', `${path.basename(filePath)} must be a regular file`);
-  if (process.platform !== 'win32' && (st.mode & 0o077) !== 0) {
-    fail('mail-sync-credential-file-permissions', `${path.basename(filePath)} must be mode 0600`);
+  const noFollow = fs.constants.O_NOFOLLOW ?? 0;
+  let fd: number;
+  try {
+    fd = fs.openSync(filePath, fs.constants.O_RDONLY | noFollow);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === 'ENOENT') fail('mail-sync-credential-file-missing', path.basename(filePath));
+    if (code === 'ELOOP') fail('mail-sync-credential-file-invalid', `${path.basename(filePath)} must not be a symlink`);
+    fail('mail-sync-credential-file-invalid', path.basename(filePath));
   }
-  return fs.readFileSync(filePath, 'utf8').trim();
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile()) fail('mail-sync-credential-file-invalid', `${path.basename(filePath)} must be a regular file`);
+    if (process.platform !== 'win32' && (st.mode & 0o077) !== 0) {
+      fail('mail-sync-credential-file-permissions', `${path.basename(filePath)} must be mode 0600`);
+    }
+    return fs.readFileSync(fd, 'utf8').trim();
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 function readHandleMaterial(
@@ -383,38 +434,35 @@ export function resolveB2CredentialHandle(
   handle?: string,
   opts: { readonly env?: NodeJS.ProcessEnv; readonly kagitabaBin?: string } = {},
 ): Required<Pick<B2DirectOpts, 'endpoint' | 'bucket' | 'prefix' | 'keyId' | 'secret' | 'region'>> {
-  const loaded = handle
-    ? (() => {
-        const text = readHandleMaterial(handle, opts);
-        let raw: unknown;
-        try {
-          raw = JSON.parse(text);
-        } catch {
-          fail('mail-sync-b2-credential-malformed', 'expected JSON B2 credential object');
-        }
-        if (!isPlainObject(raw)) fail('mail-sync-b2-credential-malformed', 'expected JSON object');
-        const endpoint = String(raw.endpoint ?? 'https://s3.us-west-004.backblazeb2.com');
-        return {
-          endpoint,
-          bucket: String(raw.bucket ?? 'yataverse-blocks'),
-          prefix: String(raw.namePrefix ?? raw.prefix ?? 'ipld/'),
-          keyId: String(raw.applicationKeyId ?? raw.keyId ?? ''),
-          secret: String(raw.applicationKey ?? raw.secret ?? ''),
-          region: typeof raw.region === 'string' && raw.region ? raw.region : (regionFromEndpoint(endpoint) ?? undefined),
-        };
-      })()
-    : loadB2GatewayOpts(opts.env ?? process.env);
-
-  const endpoint = String(loaded.endpoint ?? 'https://s3.us-west-004.backblazeb2.com');
+  const text = handle
+    ? readHandleMaterial(handle, opts)
+    : readMode0600Text(path.join(defaultConfigDir(opts.env ?? process.env), 'gateway-key.json'));
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    fail('mail-sync-b2-credential-malformed', 'expected JSON B2 credential object');
+  }
+  if (!isPlainObject(raw)) fail('mail-sync-b2-credential-malformed', 'expected JSON object');
+  const endpoint = String(raw.endpoint ?? 'https://s3.us-west-004.backblazeb2.com');
   validateHttpsPublicEndpoint(endpoint, 'b2');
-  const bucket = String(loaded.bucket ?? 'yataverse-blocks');
-  const prefix = String(loaded.prefix ?? 'ipld/');
-  const keyId = String(loaded.keyId ?? '');
-  const secret = String(loaded.secret ?? '');
-  const region = loaded.region ?? regionFromEndpoint(endpoint) ?? '';
+  const bucket = String(raw.bucket ?? 'yataverse-blocks');
+  if (!SAFE_BUCKET_RE.test(bucket)) fail('mail-sync-invalid-b2-bucket', `invalid bucket '${bucket}'`);
+  const prefix = String(raw.namePrefix ?? raw.prefix ?? 'ipld/');
+  if (
+    prefix !== '' &&
+    (prefix.startsWith('/') || prefix.includes('..') || prefix.includes('@') || prefix.includes('?') || prefix.includes('#') || /[\u0000-\u001f\u007f]/.test(prefix))
+  ) {
+    fail('mail-sync-invalid-b2-prefix', 'unsafe B2 prefix');
+  }
+  const keyId = String(raw.applicationKeyId ?? raw.keyId ?? '');
+  const secret = String(raw.applicationKey ?? raw.secret ?? '');
+  const region = typeof raw.region === 'string' && raw.region ? raw.region : (regionFromEndpoint(endpoint) ?? '');
   if (!keyId || !secret || !region) {
     fail('mail-sync-b2-credentials-incomplete', 'B2 keyId, secret, and region are required');
   }
+  registerRuntimeSecretMarker(secret, 8);
+  registerRuntimeSecretMarker(keyId, 12);
   return { endpoint, bucket, prefix, keyId, secret, region };
 }
 
@@ -422,11 +470,16 @@ export function resolvePageKeyHandle(
   handle?: string,
   opts: { readonly env?: NodeJS.ProcessEnv; readonly kagitabaBin?: string } = {},
 ): Uint8Array {
-  if (!handle) return loadSnapshotPageKey(opts.env ?? process.env);
+  if (!handle) {
+    const key = loadSnapshotPageKey(opts.env ?? process.env);
+    registerRuntimeSecretMarker(Buffer.from(key).toString('hex'), 8);
+    return key;
+  }
   const raw = readHandleMaterial(handle, opts);
   if (!SHA256_HEX_RE.test(raw)) {
     fail('mail-sync-page-key-malformed', 'snapshot page key must be 64 lowercase hex chars');
   }
+  registerRuntimeSecretMarker(raw, 8);
   return new Uint8Array(Buffer.from(raw, 'hex'));
 }
 
@@ -443,8 +496,9 @@ export function resolveR2CredentialHandle(
   opts: { readonly env?: NodeJS.ProcessEnv; readonly kagitabaBin?: string; readonly bucket?: string; readonly accountId?: string } = {},
 ): R2ReadOnlyCredentials {
   const env = opts.env ?? process.env;
-  const effectiveHandle = handle ?? `file://${path.join(defaultConfigDir(env), DEFAULT_R2_CRED_FILE)}`;
-  const text = readHandleMaterial(effectiveHandle, opts);
+  const text = handle
+    ? readHandleMaterial(handle, opts)
+    : readMode0600Text(path.join(defaultConfigDir(env), DEFAULT_R2_CRED_FILE));
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -462,6 +516,8 @@ export function resolveR2CredentialHandle(
   if (!accessKeyId || !secretAccessKey) {
     fail('mail-sync-r2-credentials-incomplete', 'R2 accessKeyId and secretAccessKey are required');
   }
+  registerRuntimeSecretMarker(secretAccessKey, 8);
+  registerRuntimeSecretMarker(accessKeyId, 12);
   return { endpoint, accountId, bucket, accessKeyId, secretAccessKey };
 }
 
@@ -475,8 +531,21 @@ export function assertNoSecretLeakage(value: unknown, forbiddenMarkers?: readonl
   }
   if (forbiddenMarkers) {
     for (const marker of forbiddenMarkers) {
-      if (marker && serialized.includes(marker)) {
+      if (!marker) continue;
+      if (serialized.includes(marker)) {
         fail('mail-sync-secret-leak-refused', 'output contained a caller-supplied forbidden marker');
+      }
+      for (const variant of expandSecretEncodings(marker)) {
+        if (serialized.includes(variant)) {
+          fail('mail-sync-secret-leak-refused', 'output contained an encoded forbidden marker');
+        }
+      }
+    }
+  }
+  for (const marker of runtimeSecretMarkers) {
+    for (const variant of expandSecretEncodings(marker)) {
+      if (serialized.includes(variant)) {
+        fail('mail-sync-secret-leak-refused', 'output contained a runtime credential value');
       }
     }
   }
@@ -546,6 +615,11 @@ export interface CredentialReadinessMatrix {
     readonly recipientX25519PresentInKagitaba: boolean;
     readonly r2WranglerExplicitGetReady: boolean;
     readonly r2S3ReadOnlyPrefixListReady: boolean;
+  };
+  readonly keySeparation: {
+    readonly mailDedicatedPageKeyPresent: boolean;
+    readonly sharedWithLeakSnapshotPageKey: boolean;
+    readonly note: string;
   };
   readonly missingForAutomatedR2PrefixListing: {
     readonly required: boolean;
@@ -759,12 +833,24 @@ export async function probeCredentialReadiness(
   let r2WranglerProbe: WranglerR2ProbeResult | null = null;
   if (opts.probeR2Wrangler) {
     try {
-      const out = exec('npx', ['--no-install', 'wrangler', 'r2', 'bucket', 'info', r2Bucket], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-        timeout: 20_000,
-        env: { ...env, CLOUDFLARE_ACCOUNT_ID: r2AccountId },
-      }) as string;
+      const wranglerEnv = { ...env, CLOUDFLARE_ACCOUNT_ID: r2AccountId, WRANGLER_HIDE_BANNER: 'true' };
+      let out: string;
+      try {
+        out = exec('npx', ['--no-install', 'wrangler', 'r2', 'bucket', 'info', r2Bucket], {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          timeout: 60_000,
+          env: wranglerEnv,
+        }) as string;
+      } catch (err) {
+        if (opts.execFn) throw err;
+        out = exec('wrangler', ['r2', 'bucket', 'info', r2Bucket], {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          timeout: 60_000,
+          env: wranglerEnv,
+        }) as string;
+      }
       const locMatch = /^location:\s*(.+)$/im.exec(out);
       const countMatch = /^object_count:\s*(\d+)$/im.exec(out);
       const sizeMatch = /^bucket_size:\s*(.+)$/im.exec(out);
@@ -805,6 +891,15 @@ export async function probeCredentialReadiness(
     (r2File?.exists && r2File.mode0600) || (accessKeyIdEnvPresent && secretAccessKeyEnvPresent),
   );
 
+  const mailDedicatedPageKeyPresent = inspectConfigFileMetadata(cfgDir, 'mail-snapshot-page-key.hex').mode0600;
+  const keySeparation = {
+    mailDedicatedPageKeyPresent,
+    sharedWithLeakSnapshotPageKey: !mailDedicatedPageKeyPresent && snapStatus.snapshotPageKeyPresent,
+    note: mailDedicatedPageKeyPresent
+      ? 'Dedicated mail-snapshot-page-key.hex (mode 0600) present.'
+      : 'Using shared snapshot-page-key.hex (also used by AWAI-4533 Collection-1 packs); provision a dedicated mail-snapshot-page-key.hex for domain key separation.',
+  };
+
   const matrix: CredentialReadinessMatrix = {
     ok: true,
     schema: 'yataverse.mail-b2-credential-readiness/v1',
@@ -830,6 +925,7 @@ export async function probeCredentialReadiness(
       r2WranglerExplicitGetReady: Boolean(r2WranglerProbe?.available),
       r2S3ReadOnlyPrefixListReady,
     },
+    keySeparation,
     missingForAutomatedR2PrefixListing: {
       required: !r2S3ReadOnlyPrefixListReady,
       requiresOwner: !r2S3ReadOnlyPrefixListReady,
@@ -1110,11 +1206,11 @@ export function loadIngestDir(
 
 function decodeXmlEntities(value: string): string {
   return value
-    .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'");
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&');
 }
 
 function encodeS3Path(key: string): string {
@@ -1572,6 +1668,40 @@ function buildPlanFromInputs(
       hasSealedChunks: h.sealedChunks.length > 0,
     }));
 
+  const mailDigestInputs = [...gathered.mailValidated]
+    .sort((a, b) => (a.inboxId !== b.inboxId ? (a.inboxId < b.inboxId ? -1 : 1) : (a.messageId < b.messageId ? -1 : a.messageId > b.messageId ? 1 : 0)))
+    .map((m) => ({
+      inboxId: m.inboxId,
+      messageId: m.messageId,
+      ciphertextCid: m.index.ciphertextCid,
+      ciphertextDigest: m.index.ciphertextDigest,
+      byteSize: m.index.byteSize,
+      envelopeSchema: m.envelope.schema,
+      custody: m.index.custody,
+      envelopeDigest: sha256Hex(Buffer.from(canonicalJson(m.envelope), 'utf8')),
+      parsedCiphertextDigest: m.parsedChunks.length > 0 ? sha256Hex(Buffer.concat(m.parsedChunks)) : null,
+    }));
+
+  const hozonDigestInputs = [...gathered.hozonValidated]
+    .sort((a, b) => (
+      a.account !== b.account
+        ? (a.account < b.account ? -1 : 1)
+        : a.sourceMessageDigest !== b.sourceMessageDigest
+          ? (a.sourceMessageDigest < b.sourceMessageDigest ? -1 : 1)
+          : (a.attachmentId < b.attachmentId ? -1 : a.attachmentId > b.attachmentId ? 1 : 0)
+    ))
+    .map((h) => ({
+      account: h.account,
+      attachmentId: h.attachmentId,
+      source: h.source,
+      sourceMessageDigest: h.sourceMessageDigest,
+      ciphertextCid: h.ciphertextCid,
+      ciphertextDigest: h.ciphertextDigest,
+      sizeBytes: h.sizeBytes,
+      hasSealedChunks: h.sealedChunks.length > 0,
+      envelopeDigest: h.envelope ? sha256Hex(Buffer.from(canonicalJson(h.envelope), 'utf8')) : null,
+    }));
+
   const b2TargetMetadata = buildB2TargetMetadata(opts, targetMode);
   const digestMaterial = {
     schema: MAIL_HOZON_SYNC_PLAN_SCHEMA,
@@ -1581,8 +1711,8 @@ function buildPlanFromInputs(
     commercialOk: false,
     fullTextBytesHeld: 0,
     b2TargetMetadata,
-    mailCiphertextRefs,
-    hozonRefs,
+    mailCiphertextRefs: mailDigestInputs,
+    hozonRefs: hozonDigestInputs,
   };
   const validationDigest = sha256Hex(Buffer.from(canonicalJson(digestMaterial), 'utf8'));
 
@@ -1719,16 +1849,35 @@ export async function executeMailHozonSync(opts: MailHozonSyncOptions): Promise<
   if (pageKeyBytes32.length !== 32) {
     fail('mail-invalid-page-key', 'pageKeyBytes32 must be exactly 32 bytes');
   }
+  const pageKeyHex = Buffer.from(pageKeyBytes32).toString('hex');
+  const pageKeyB64Url = Buffer.from(pageKeyBytes32).toString('base64url');
+  registerRuntimeSecretMarker(pageKeyHex, 8);
 
   const snapshotEpoch = opts.snapshotEpoch ?? 1n;
   const archivedAt = opts.archivedAt ?? new Date().toISOString();
   let capturedArchive: Uint8Array | null = null;
   let memoryStore: ReturnType<typeof createMemoryB2PrivatePackStore> | null = null;
+  let b2Opts: Required<Pick<B2DirectOpts, 'endpoint' | 'bucket' | 'prefix' | 'keyId' | 'secret' | 'region'>> | null = null;
   let writer: B2PrivatePackWriter;
+  const effectiveForbiddenMarkers = [
+    ...(opts.forbiddenPlaintextMarkers ?? []),
+    pageKeyHex,
+    pageKeyB64Url,
+  ];
 
   if (targetMode === 'live-b2') {
-    const b2Opts = resolveB2CredentialHandle(opts.b2CredHandle, { env: opts.env, kagitabaBin: opts.kagitabaBin });
-    writer = createDirectB2PrivatePackWriter({ ...b2Opts, fetchFn: opts.fetchFn });
+    b2Opts = resolveB2CredentialHandle(opts.b2CredHandle, { env: opts.env, kagitabaBin: opts.kagitabaBin });
+    effectiveForbiddenMarkers.push(b2Opts.secret);
+    const directWriter = createDirectB2PrivatePackWriter({ ...b2Opts, fetchFn: opts.fetchFn });
+    writer = {
+      backend: 'b2',
+      b2BackedOnly: true,
+      r2Used: false,
+      async putPrivatePack(packCid: string, archiveBytes: Uint8Array, digestHex: string): Promise<B2PrivatePackPinReceipt> {
+        scanBytesForForbiddenMarkers(archiveBytes, effectiveForbiddenMarkers);
+        return directWriter.putPrivatePack(packCid, archiveBytes, digestHex);
+      },
+    };
   } else {
     memoryStore = createMemoryB2PrivatePackStore();
     writer = {
@@ -1736,7 +1885,7 @@ export async function executeMailHozonSync(opts: MailHozonSyncOptions): Promise<
       b2BackedOnly: true,
       r2Used: false,
       async putPrivatePack(packCid: string, archiveBytes: Uint8Array, digestHex: string): Promise<B2PrivatePackPinReceipt> {
-        scanBytesForForbiddenMarkers(archiveBytes, opts.forbiddenPlaintextMarkers);
+        scanBytesForForbiddenMarkers(archiveBytes, effectiveForbiddenMarkers);
         capturedArchive = archiveBytes.slice();
         return memoryStore!.writer.putPrivatePack(packCid, archiveBytes, digestHex);
       },
@@ -1775,7 +1924,64 @@ export async function executeMailHozonSync(opts: MailHozonSyncOptions): Promise<
   let verificationSql: MailHozonSyncReceipt['verificationSql'] = null;
   let hozonVerificationSql: MailHozonSyncReceipt['hozonVerificationSql'] = null;
 
-  if (verifyBytes) {
+  if (targetMode === 'live-b2') {
+    const verifierB2 = resolveB2CredentialHandle(opts.b2VerifierHandle ?? opts.b2CredHandle, {
+      env: opts.env,
+      kagitabaBin: opts.kagitabaBin,
+    });
+    const handle = await openB2MailPrivateSnapshot(
+      { packCid: ingestResult.packCid },
+      { pageKeyBytes32, b2: verifierB2, fetchFn: opts.fetchFn },
+    );
+    pagesDecryptedOnOpen = handle.stats().pagesDecrypted;
+    if (ingestResult.messageCount > 0) {
+      const q = opts.sql ?? `SELECT COUNT(*) AS messageCount FROM ${MAIL_MESSAGE_INDEX_TABLE_NAME}`;
+      const res = await handle.executeSql(q);
+      verificationSql = {
+        query: q,
+        columns: res.columns,
+        rows: serializeSqlRows(res.rows),
+        rowCount: res.rowCount,
+      };
+    }
+    if (ingestResult.hozonCount > 0) {
+      const hq = `SELECT COUNT(*) AS hozonCount FROM ${HOZON_ATTACHMENT_INDEX_TABLE_NAME}`;
+      const hres = await handle.executeSql(hq);
+      hozonVerificationSql = {
+        query: hq,
+        columns: hres.columns,
+        rows: serializeSqlRows(hres.rows),
+        rowCount: hres.rowCount,
+      };
+    }
+    if (ingestResult.archiveBytes <= MAX_FULL_READBACK_BYTES) {
+      const fullUrl = `${verifierB2.endpoint.replace(/\/$/, '')}/${verifierB2.bucket}/${verifierB2.prefix}${PRIVATE_PACK_KEY_PREFIX}${ingestResult.packCid}`;
+      const getHeaders = signV4({
+        method: 'GET',
+        url: fullUrl,
+        headers: {},
+        payloadHash: EMPTY_SHA256,
+        keyId: verifierB2.keyId,
+        secret: verifierB2.secret,
+        region: verifierB2.region,
+      }) as Record<string, string>;
+      const liveFetchFn = opts.fetchFn ?? fetch;
+      const fullRes = await liveFetchFn(fullUrl, {
+        method: 'GET',
+        headers: getHeaders,
+        signal: AbortSignal.timeout(30_000),
+        redirect: 'manual',
+      });
+      if (!fullRes.ok) fail('mail-sync-b2-readback-failed', `HTTP ${fullRes.status}`);
+      const fullBytes = new Uint8Array(await fullRes.arrayBuffer());
+      if (fullBytes.length !== ingestResult.archiveBytes || sha256Hex(fullBytes) !== ingestResult.archiveSha256) {
+        fail('mail-sync-b2-readback-sha256-mismatch', ingestResult.packCid);
+      }
+      readbackSha256Verified = true;
+    } else {
+      readbackSha256Verified = false;
+    }
+  } else if (verifyBytes) {
     const localFetch = makeBytesRangeFetch(ingestResult.packCid, verifyBytes);
     const handle = await openB2MailPrivateSnapshot(
       { packCid: ingestResult.packCid, packBytes: verifyBytes.length },
@@ -1834,12 +2040,14 @@ export async function executeMailHozonSync(opts: MailHozonSyncOptions): Promise<
     hozonVerificationSql,
     completedAt: archivedAt,
   };
-  assertNoSecretLeakage(receipt, opts.forbiddenPlaintextMarkers);
+  assertNoSecretLeakage(receipt, effectiveForbiddenMarkers);
 
   if (opts.outReceiptPath) {
     const receiptPath = path.resolve(opts.outReceiptPath);
-    fs.mkdirSync(path.dirname(receiptPath), { recursive: true });
-    fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`, 'utf8');
+    fs.mkdirSync(path.dirname(receiptPath), { recursive: true, mode: 0o700 });
+    const tmpReceipt = `${receiptPath}.tmp-${process.pid}-${Date.now()}`;
+    fs.writeFileSync(tmpReceipt, `${JSON.stringify(receipt, null, 2)}\n`, { mode: 0o600 });
+    fs.renameSync(tmpReceipt, receiptPath);
   }
 
   return receipt;
