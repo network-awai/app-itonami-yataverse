@@ -54,6 +54,10 @@ export const MAIL_MESSAGE_INDEX_ENTITY_CLASS = ':mail/MailMessageIndex' as const
 export const MAIL_MESSAGE_INDEX_TABLE_NAME = 'mail_message_index' as const;
 export const MAIL_SEALED_BUNDLE_SCHEMA = 'yataverse.mail-sealed-bundle/v1' as const;
 export const MAIL_BRIDGE_OAC_SCHEMA_ID = 'yataverse.oac.mail-message-index/v1' as const;
+export const HOZON_MANIFEST_SCHEMA = 'itonami.hozon.attachment-manifest.v1' as const;
+export const HOZON_ATTACHMENT_INDEX_ENTITY_CLASS = ':hozon/HozonAttachmentIndex' as const;
+export const HOZON_ATTACHMENT_INDEX_TABLE_NAME = 'hozon_attachment_index' as const;
+export const HOZON_SEALED_ARTIFACT_SCHEMA = 'yataverse.hozon-sealed-artifact/v1' as const;
 export const PRIVATE_PACK_KEY_PREFIX = 'snapshot-v2-private-packs/' as const;
 
 export const DEFAULT_MAX_MESSAGE_BYTES = 25 * 1024 * 1024;
@@ -71,7 +75,72 @@ export const ALLOWED_ENVELOPE_SCHEMAS = Object.freeze([
   'awai-email-inbound.v1',
   'mail-relay.seal',
   'mail-relay.store.v1',
+  'kotoba/envelope/v1',
 ] as const);
+
+export const ALLOWED_HOZON_SOURCES = Object.freeze(['gmail-attachment', 'drive-file'] as const);
+export type HozonAttachmentSource = (typeof ALLOWED_HOZON_SOURCES)[number];
+
+export const HOZON_ATTACHMENT_INDEX_CLEAR_FIELDS = Object.freeze([
+  'attachmentId',
+  'source',
+  'account',
+  'mimeType',
+  'sizeBytes',
+  'sealedRef',
+  'sourceMessageDigest',
+  'ciphertextCid',
+  'ciphertextDigest',
+  'envelopeId',
+  'chunkCount',
+  'hasSealedChunks',
+  'modifiedAt',
+  'archivedAt',
+] as const);
+
+export const HOZON_ATTACHMENT_INDEX_SQL_COLUMNS = Object.freeze([
+  'eid',
+  ...HOZON_ATTACHMENT_INDEX_CLEAR_FIELDS,
+  'sealedArtifactCid',
+  'fullTextBytesHeld',
+  'b2BackedOnly',
+  'r2Used',
+] as const);
+
+export const FORBIDDEN_HOZON_MANIFEST_FIELDS: ReadonlySet<string> = new Set([
+  'filename',
+  'file_name',
+  'name',
+  'subject',
+  'body',
+  'text',
+  'html',
+  'data',
+  'database64url',
+  'data_base64url',
+  'content',
+  'raw',
+  'rawbytes',
+  'raw_bytes',
+  'plaintext',
+  'plaintextdigest',
+  'plaintext_digest',
+  'plaintext-digest',
+  'from',
+  'to',
+  'cc',
+  'bcc',
+  'email',
+  'persona',
+  'privatekey',
+  'private_key',
+  'private-key',
+  'contentkey',
+  'content_key',
+  'content-key',
+  'secret',
+  'token',
+]);
 
 export const ALLOWED_CUSTODY_VALUES = Object.freeze(['self', 'server'] as const);
 
@@ -190,6 +259,9 @@ const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 const B64URL_RE = /^[A-Za-z0-9_-]+$/;
 const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
 const INDEX_KEY_RE = /^index\/([^/]+)\/([^/]+)$/;
+const HOZON_ATTACHMENT_ID_RE = /^[A-Za-z0-9._:-]{1,160}$/;
+const HOZON_MIME_TYPE_RE = /^[a-z0-9][a-z0-9.+-]{0,63}\/[a-z0-9][a-z0-9.+-]{0,127}$/i;
+const HOZON_SEALED_REF_RE = /^hozon:\/\/\S{1,504}$/;
 
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 const latin1Decoder = new TextDecoder('latin1');
@@ -334,8 +406,87 @@ export interface ValidatedSealedMailRecord {
   readonly parsedChunks: readonly Uint8Array[];
 }
 
+export interface HozonAttachmentManifestInput {
+  readonly schema: typeof HOZON_MANIFEST_SCHEMA;
+  readonly attachmentId: string;
+  readonly source: HozonAttachmentSource;
+  readonly account: string;
+  readonly sha256?: string;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+  readonly sealedRef: string;
+  readonly sourceMessageDigest: string;
+  readonly ciphertextDigest: string | null;
+  readonly cid: string | null;
+  readonly envelopeId: string | null;
+  readonly modifiedAt?: string;
+}
+
+export interface HozonSealedArtifactInput {
+  readonly manifest: HozonAttachmentManifestInput;
+  readonly envelope?: string | Record<string, unknown>;
+  readonly sealedChunks?: readonly Uint8Array[];
+}
+
+export interface ValidatedHozonArtifact {
+  readonly attachmentId: string;
+  readonly source: HozonAttachmentSource;
+  readonly account: string;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+  readonly sealedRef: string;
+  readonly sourceMessageDigest: string;
+  readonly ciphertextDigest: string | null;
+  readonly ciphertextCid: string | null;
+  readonly envelopeId: string | null;
+  readonly modifiedAt: string | null;
+  readonly envelope: SealedMailPartEnvelope | null;
+  readonly sealedChunks: readonly Uint8Array[];
+}
+
+export interface HozonAttachmentIndexRow {
+  readonly eid: bigint;
+  readonly attachmentId: string;
+  readonly source: HozonAttachmentSource;
+  readonly account: string;
+  readonly mimeType: string;
+  readonly sizeBytes: bigint;
+  readonly sealedRef: string;
+  readonly sourceMessageDigest: string;
+  readonly ciphertextCid: string | null;
+  readonly ciphertextDigest: string | null;
+  readonly envelopeId: string | null;
+  readonly chunkCount: bigint;
+  readonly hasSealedChunks: boolean;
+  readonly modifiedAt: string | null;
+  readonly archivedAt: string;
+  readonly sealedArtifactCid: string;
+  readonly fullTextBytesHeld: 0n;
+  readonly b2BackedOnly: true;
+  readonly r2Used: false;
+}
+
+export interface SealedHozonArtifactPayload {
+  readonly artifactCid: string;
+  readonly attachmentId: string;
+  readonly source: HozonAttachmentSource;
+  readonly account: string;
+  readonly mimeType: string;
+  readonly sizeBytes: bigint;
+  readonly sealedRef: string;
+  readonly sourceMessageDigest: string;
+  readonly ciphertextCid: string | null;
+  readonly ciphertextDigest: string | null;
+  readonly envelopeId: string | null;
+  readonly modifiedAt: string | null;
+  readonly archivedAt: string;
+  readonly envelope: SealedMailPartEnvelope | null;
+  readonly sealedChunks: readonly Uint8Array[];
+}
+
 export interface IngestSealedMailOptions extends MailValidationBounds {
-  readonly source: SealedMailSourceReader;
+  readonly source?: SealedMailSourceReader;
+  readonly hozonArtifacts?: readonly HozonSealedArtifactInput[];
   readonly pageKeyBytes32: Uint8Array;
   readonly b2PackWriter: B2PrivatePackWriter;
   readonly snapshotEpoch?: bigint;
@@ -352,12 +503,15 @@ export interface IngestSealedMailResult {
   readonly archiveBytes: number;
   readonly archiveSha256: string;
   readonly messageCount: number;
+  readonly hozonCount: number;
   readonly encryptedPageCount: number;
   readonly pinReceipt: B2PrivatePackPinReceipt;
   readonly b2BackedOnly: true;
   readonly r2Used: false;
   readonly zeroPlaintextExposed: true;
+  readonly fullTextBytesHeld: 0;
   readonly rows: readonly MailMessageIndexRow[];
+  readonly hozonRows: readonly HozonAttachmentIndexRow[];
 }
 
 export interface SealedMailBundlePayload {
@@ -406,7 +560,9 @@ export interface B2MailPrivateSnapshotHandle {
   readonly manifestCid: string;
   readonly b2Handle: B2PrivateSnapshotHandle;
   pointLookup(eid: bigint): Promise<MailMessageIndexRow | null>;
+  pointLookupHozon(eid: bigint): Promise<HozonAttachmentIndexRow | null>;
   readSealedBundle(eidOrCid: bigint | string): Promise<SealedMailBundlePayload | null>;
+  readHozonArtifact(eidOrCid: bigint | string): Promise<SealedHozonArtifactPayload | null>;
   executeSql(sql: string, opts?: MailSnapshotSqlOptions): Promise<MailSnapshotSqlResult>;
   stats(): PrivateReadStats;
   resetStats(): void;
@@ -500,6 +656,10 @@ function isAllowedCustody(value: unknown): value is MailCustody {
 
 function isAllowedAuthResult(value: unknown): value is MailAuthResult {
   return typeof value === 'string' && (ALLOWED_AUTH_RESULTS as readonly string[]).includes(value);
+}
+
+function isAllowedHozonSource(value: unknown): value is HozonAttachmentSource {
+  return typeof value === 'string' && (ALLOWED_HOZON_SOURCES as readonly string[]).includes(value);
 }
 
 // ── Strict Bounded EDN Parser ────────────────────────────────────────────────
@@ -852,62 +1012,58 @@ export function parseSourceMailIndex(
   };
 }
 
-function validatePartEnvelope(
+function validateGenericPartEnvelope(
   rawPart: unknown,
-  label: 'raw' | 'parsed',
-  expectedInboxId: string,
-  expectedMessageId: string,
+  label: string,
   bounds: Required<MailValidationBounds>,
+  errorCode = 'mail-invalid-envelope',
 ): SealedMailPartEnvelope {
   if (!isPlainObject(rawPart)) {
-    fail('mail-invalid-envelope', `${label} envelope descriptor must be an object`);
+    fail(errorCode, `${label} envelope descriptor must be an object`);
   }
   const envId = rawPart['envelope/id'];
   if (typeof envId !== 'string' || envId.length === 0 || envId.length > 512 || /[\u0000-\u001f\u007f]/.test(envId)) {
-    fail('mail-invalid-envelope', `${label} envelope/id must be a bounded printable string`);
-  }
-  if (!envId.startsWith(`mail:${expectedInboxId}:`) || !envId.includes(`:${expectedMessageId}`)) {
-    fail('mail-envelope-id-mismatch', `${label} envelope/id does not bind to ${expectedInboxId}/${expectedMessageId}`);
+    fail(errorCode, `${label} envelope/id must be a bounded printable string`);
   }
   if (rawPart['envelope/version'] !== 1) {
-    fail('mail-invalid-envelope', `${label} envelope/version must be 1`);
+    fail(errorCode, `${label} envelope/version must be 1`);
   }
   if (rawPart['envelope/alg'] !== 'aes-256-gcm') {
-    fail('mail-invalid-envelope', `${label} envelope/alg must be 'aes-256-gcm'`);
+    fail(errorCode, `${label} envelope/alg must be 'aes-256-gcm'`);
   }
   if (rawPart['envelope/kdf'] !== 'hkdf-sha256') {
-    fail('mail-invalid-envelope', `${label} envelope/kdf must be 'hkdf-sha256'`);
+    fail(errorCode, `${label} envelope/kdf must be 'hkdf-sha256'`);
   }
   if (rawPart['envelope/kem'] !== 'x25519') {
-    fail('mail-invalid-envelope', `${label} envelope/kem must be 'x25519'`);
+    fail(errorCode, `${label} envelope/kem must be 'x25519'`);
   }
   const chunkBytes = rawPart['envelope/chunk-bytes'];
   if (typeof chunkBytes !== 'number' || !Number.isSafeInteger(chunkBytes) || chunkBytes < 1 || chunkBytes > bounds.maxChunkBytes) {
-    fail('mail-invalid-envelope', `${label} envelope/chunk-bytes out of range [1, ${bounds.maxChunkBytes}]`);
+    fail(errorCode, `${label} envelope/chunk-bytes out of range [1, ${bounds.maxChunkBytes}]`);
   }
   const chunks = rawPart['envelope/chunks'];
   if (typeof chunks !== 'number' || !Number.isSafeInteger(chunks) || chunks < 1 || chunks > bounds.maxChunksPerPart) {
-    fail('mail-invalid-envelope', `${label} envelope/chunks out of range [1, ${bounds.maxChunksPerPart}]`);
+    fail(errorCode, `${label} envelope/chunks out of range [1, ${bounds.maxChunksPerPart}]`);
   }
   const nonceEpoch = rawPart['envelope/nonce-epoch'];
   if (typeof nonceEpoch !== 'number' || !Number.isSafeInteger(nonceEpoch) || nonceEpoch < 0) {
-    fail('mail-invalid-envelope', `${label} envelope/nonce-epoch must be a non-negative safe integer`);
+    fail(errorCode, `${label} envelope/nonce-epoch must be a non-negative safe integer`);
   }
   const recipientsRaw = rawPart['envelope/recipients'];
   if (!Array.isArray(recipientsRaw) || recipientsRaw.length === 0 || recipientsRaw.length > MAX_RECIPIENTS) {
-    fail('mail-invalid-envelope', `${label} envelope/recipients must be a non-empty array (<= ${MAX_RECIPIENTS})`);
+    fail(errorCode, `${label} envelope/recipients must be a non-empty array (<= ${MAX_RECIPIENTS})`);
   }
   const recipients: SealedMailEnvelopeRecipient[] = [];
   for (let i = 0; i < recipientsRaw.length; i++) {
     const r = recipientsRaw[i];
-    if (!isPlainObject(r)) fail('mail-invalid-envelope', `${label} recipient[${i}] must be an object`);
+    if (!isPlainObject(r)) fail(errorCode, `${label} recipient[${i}] must be an object`);
     const rid = r['recipient/id'];
     const rkind = r['recipient/kind'];
     if (typeof rid !== 'string' || rid.trim() === '' || rid.length > 512) {
-      fail('mail-invalid-envelope', `${label} recipient[${i}] recipient/id invalid`);
+      fail(errorCode, `${label} recipient[${i}] recipient/id invalid`);
     }
     if (typeof rkind !== 'string' || rkind.trim() === '' || rkind.length > 64) {
-      fail('mail-invalid-envelope', `${label} recipient[${i}] recipient/kind invalid`);
+      fail(errorCode, `${label} recipient[${i}] recipient/kind invalid`);
     }
     decodeBase64UrlStrict(r['recipient/pub'], 32, `${label}.recipients[${i}].pub`);
     decodeBase64UrlStrict(r['recipient/ephemeral-pub'], 32, `${label}.recipients[${i}].ephemeral-pub`);
@@ -933,6 +1089,21 @@ function validatePartEnvelope(
     'envelope/nonce-epoch': nonceEpoch,
     'envelope/recipients': recipients,
   };
+}
+
+function validatePartEnvelope(
+  rawPart: unknown,
+  label: 'raw' | 'parsed',
+  expectedInboxId: string,
+  expectedMessageId: string,
+  bounds: Required<MailValidationBounds>,
+): SealedMailPartEnvelope {
+  const part = validateGenericPartEnvelope(rawPart, label, bounds, 'mail-invalid-envelope');
+  const envId = part['envelope/id'];
+  if (!envId.startsWith(`mail:${expectedInboxId}:`) || !envId.includes(`:${expectedMessageId}`)) {
+    fail('mail-envelope-id-mismatch', `${label} envelope/id does not bind to ${expectedInboxId}/${expectedMessageId}`);
+  }
+  return part;
 }
 
 export function validateSealedMailEnvelope(
@@ -1027,6 +1198,206 @@ export function assertChunkNotPlaintext(chunk: Uint8Array, label: string): void 
   if (trimmed.startsWith('{') && CLEAR_JSON_MAIL_KEY_RE.test(trimmed)) {
     fail('mail-plaintext-payload-refused', `${label} looks like clear JSON mail payload`);
   }
+}
+
+function assertHozonChunkNotPlaintext(chunk: Uint8Array, label: string): void {
+  assertChunkNotPlaintext(chunk, label);
+  const prefix = latin1Decoder.decode(chunk.subarray(0, Math.min(chunk.length, 256)));
+  if (prefix.startsWith('%PDF-') || prefix.startsWith('PK\u0003\u0004')) {
+    fail('mail-plaintext-payload-refused', `${label} looks like plaintext binary document`);
+  }
+  const trimmed = prefix.trimStart().toLowerCase();
+  if (trimmed.startsWith('<!doctype html') || trimmed.startsWith('<html') || trimmed.startsWith('<?xml')) {
+    fail('mail-plaintext-payload-refused', `${label} looks like plaintext HTML/XML document`);
+  }
+}
+
+function validateHozonPartEnvelopeInput(
+  input: string | Record<string, unknown>,
+  expectedEnvelopeId: string,
+  bounds: Required<MailValidationBounds>,
+): SealedMailPartEnvelope {
+  let rawObj: unknown;
+  if (typeof input === 'string') {
+    if (input.trim() === '') fail('hozon-invalid-envelope', 'Hozon envelope.json is empty');
+    if (Buffer.byteLength(input, 'utf8') > MAX_ENVELOPE_BYTES) {
+      fail('hozon-invalid-envelope', `Hozon envelope.json exceeds ${MAX_ENVELOPE_BYTES} bytes`);
+    }
+    try {
+      rawObj = JSON.parse(input);
+    } catch {
+      fail('hozon-invalid-envelope', 'Hozon envelope.json is not valid JSON');
+    }
+  } else {
+    rawObj = input;
+  }
+  if (!isPlainObject(rawObj)) {
+    fail('hozon-invalid-envelope', 'Hozon envelope must be a JSON object');
+  }
+  scanObjectForForbiddenKeys(rawObj, FORBIDDEN_ENVELOPE_FIELDS, 'mail-forbidden-envelope-field');
+  const part = validateGenericPartEnvelope(rawObj, 'hozon', bounds, 'hozon-invalid-envelope');
+  if (part['envelope/id'] !== expectedEnvelopeId) {
+    fail('hozon-envelope-id-mismatch', `envelope/id '${part['envelope/id']}' does not match manifest envelopeId`);
+  }
+  return part;
+}
+
+export function validateHozonAttachmentArtifact(
+  input: HozonSealedArtifactInput,
+  bounds?: MailValidationBounds,
+): ValidatedHozonArtifact {
+  const resolved = resolveBounds(bounds);
+  if (!input || !isPlainObject(input.manifest)) {
+    fail('hozon-invalid-manifest', 'Hozon manifest must be an object');
+  }
+  const m = input.manifest as unknown as Record<string, unknown>;
+  scanObjectForForbiddenKeys(m, FORBIDDEN_HOZON_MANIFEST_FIELDS, 'hozon-plaintext-field-in-manifest');
+
+  if (m.schema !== HOZON_MANIFEST_SCHEMA) {
+    fail('hozon-invalid-manifest-schema', `expected '${HOZON_MANIFEST_SCHEMA}', got '${String(m.schema)}'`);
+  }
+  if (!isAllowedHozonSource(m.source)) {
+    fail('hozon-invalid-source', `source must be 'gmail-attachment' or 'drive-file', got '${String(m.source)}'`);
+  }
+  const account = assertSafeLocatorSegment(m.account, 'hozon.account');
+  const attachmentId = m.attachmentId;
+  if (typeof attachmentId !== 'string' || !HOZON_ATTACHMENT_ID_RE.test(attachmentId) || attachmentId.includes('..') || attachmentId.includes('@')) {
+    fail('hozon-invalid-attachment-id', `attachmentId invalid: '${String(attachmentId)}'`);
+  }
+  const mimeType = m.mimeType;
+  if (typeof mimeType !== 'string' || !HOZON_MIME_TYPE_RE.test(mimeType)) {
+    fail('hozon-invalid-mime-type', `mimeType must be a bare type/subtype without parameters, got '${String(mimeType)}'`);
+  }
+  const sizeBytes = m.sizeBytes;
+  if (typeof sizeBytes !== 'number' || !Number.isSafeInteger(sizeBytes) || sizeBytes < 0 || sizeBytes > resolved.maxMessageBytes) {
+    fail('hozon-invalid-size', `sizeBytes must be an integer in [0, ${resolved.maxMessageBytes}]`);
+  }
+  const sealedRef = m.sealedRef;
+  if (
+    typeof sealedRef !== 'string' ||
+    sealedRef.length > 512 ||
+    !HOZON_SEALED_REF_RE.test(sealedRef) ||
+    /[\u0000-\u001f\u007f]/.test(sealedRef) ||
+    sealedRef.includes('..') ||
+    sealedRef.includes('@')
+  ) {
+    fail('hozon-invalid-sealed-ref', 'sealedRef must be a bounded hozon:// URI without control chars, "..", or "@"');
+  }
+  const sourceMessageDigest = m.sourceMessageDigest;
+  if (typeof sourceMessageDigest !== 'string' || !SHA256_HEX_RE.test(sourceMessageDigest)) {
+    fail('hozon-invalid-source-digest', 'sourceMessageDigest must be 64-char lowercase hex SHA-256');
+  }
+  let modifiedAt: string | null = null;
+  if (m.modifiedAt !== undefined && m.modifiedAt !== null) {
+    modifiedAt = assertValidIsoUtc(m.modifiedAt, 'hozon-invalid-timestamp', 'modifiedAt');
+  }
+
+  const hasCipherDigest = m.ciphertextDigest !== undefined && m.ciphertextDigest !== null;
+  const hasCid = m.cid !== undefined && m.cid !== null;
+  const hasEnvelopeId = m.envelopeId !== undefined && m.envelopeId !== null;
+  const hasInputEnvelope = input.envelope !== undefined;
+  const hasInputChunks = input.sealedChunks !== undefined && input.sealedChunks.length > 0;
+
+  // Input manifest.sha256 (plaintext digest if present) is intentionally dropped and never persisted in clear index rows.
+  if (!hasCipherDigest && !hasCid && !hasEnvelopeId && !hasInputEnvelope && !hasInputChunks) {
+    if (!sealedRef.startsWith('hozon://meta/') && !sealedRef.startsWith('hozon://drive-meta/')) {
+      fail('hozon-missing-ciphertext-ref', 'metadata-only Hozon manifest must use hozon://meta/ or hozon://drive-meta/ sealedRef');
+    }
+    return {
+      attachmentId,
+      source: m.source,
+      account,
+      mimeType,
+      sizeBytes,
+      sealedRef,
+      sourceMessageDigest,
+      ciphertextDigest: null,
+      ciphertextCid: null,
+      envelopeId: null,
+      modifiedAt,
+      envelope: null,
+      sealedChunks: [],
+    };
+  }
+
+  if (!hasCipherDigest || typeof m.ciphertextDigest !== 'string' || !SHA256_HEX_RE.test(m.ciphertextDigest)) {
+    fail('hozon-missing-ciphertext-ref', 'sealed Hozon manifest requires 64-char lowercase hex ciphertextDigest');
+  }
+  if (!hasCid || typeof m.cid !== 'string') {
+    fail('hozon-missing-ciphertext-ref', 'sealed Hozon manifest requires canonical CIDv1 raw cid');
+  }
+  const parsedCid = parseCid(m.cid);
+  if (!parsedCid || parsedCid.version !== 1 || parsedCid.codec !== CODEC_RAW) {
+    fail('hozon-invalid-ciphertext-ref', `cid '${m.cid}' is not a canonical CIDv1 raw/sha2-256`);
+  }
+  const derivedCid = cidForDigest(hexToBytes32(m.ciphertextDigest), CODEC_RAW);
+  if (derivedCid !== m.cid) {
+    fail('hozon-ciphertext-ref-inconsistent', 'ciphertextDigest does not match cid');
+  }
+  if (
+    !hasEnvelopeId ||
+    typeof m.envelopeId !== 'string' ||
+    !m.envelopeId.startsWith('hozon:') ||
+    m.envelopeId.length > 512 ||
+    /[\u0000-\u001f\u007f]/.test(m.envelopeId) ||
+    m.envelopeId.includes('@')
+  ) {
+    fail('hozon-invalid-envelope-id', 'sealed Hozon manifest requires bounded hozon: envelopeId without "@"');
+  }
+
+  let validatedEnv: SealedMailPartEnvelope | null = null;
+  let validatedChunks: Uint8Array[] = [];
+
+  if (hasInputEnvelope || hasInputChunks) {
+    if (!hasInputEnvelope || !input.sealedChunks || !Array.isArray(input.sealedChunks) || input.sealedChunks.length === 0) {
+      fail('hozon-incomplete-sealed-artifact', 'both envelope and non-empty sealedChunks are required when either is provided');
+    }
+    validatedEnv = validateHozonPartEnvelopeInput(input.envelope as string | Record<string, unknown>, m.envelopeId, resolved);
+    if (input.sealedChunks.length !== validatedEnv['envelope/chunks']) {
+      fail('hozon-chunk-count-mismatch', `sealedChunks count mismatch (expected ${validatedEnv['envelope/chunks']})`);
+    }
+    let totalCipherBytes = 0;
+    for (let i = 0; i < input.sealedChunks.length; i++) {
+      const chunk = input.sealedChunks[i];
+      if (!(chunk instanceof Uint8Array)) fail('hozon-invalid-chunk', `sealedChunks[${i}] must be Uint8Array`);
+      if (chunk.length < GCM_TAG_BYTES) {
+        fail('hozon-chunk-too-small-for-aead', `sealedChunks[${i}] length ${chunk.length} < ${GCM_TAG_BYTES}`);
+      }
+      if (chunk.length > validatedEnv['envelope/chunk-bytes'] + GCM_TAG_BYTES) {
+        fail('hozon-chunk-exceeds-bound', `sealedChunks[${i}] exceeds chunk-bytes + GCM tag`);
+      }
+      assertHozonChunkNotPlaintext(chunk, `sealedChunks[${i}]`);
+      totalCipherBytes += chunk.length;
+    }
+    const expectedCipherBytes = sizeBytes + input.sealedChunks.length * GCM_TAG_BYTES;
+    if (totalCipherBytes !== expectedCipherBytes) {
+      fail('hozon-ciphertext-size-mismatch', `ciphertext bytes ${totalCipherBytes} != expected ${expectedCipherBytes}`);
+    }
+    const concat = concatUint8(input.sealedChunks);
+    if (sha256Hex(concat) !== m.ciphertextDigest) {
+      fail('hozon-ciphertext-digest-mismatch', 'sealedChunks SHA-256 does not match manifest ciphertextDigest');
+    }
+    if (rawCid(concat) !== m.cid) {
+      fail('hozon-ciphertext-cid-mismatch', 'sealedChunks CIDv1 does not match manifest cid');
+    }
+    validatedChunks = input.sealedChunks.map((c) => c.slice());
+  }
+
+  return {
+    attachmentId,
+    source: m.source,
+    account,
+    mimeType,
+    sizeBytes,
+    sealedRef,
+    sourceMessageDigest,
+    ciphertextDigest: m.ciphertextDigest,
+    ciphertextCid: m.cid,
+    envelopeId: m.envelopeId,
+    modifiedAt,
+    envelope: validatedEnv,
+    sealedChunks: validatedChunks,
+  };
 }
 
 export function validateSealedMailSourceRecord(
@@ -1455,8 +1826,8 @@ function decodeRelPathMeta(raw: string): EncodedRelPathMeta {
   } catch {
     fail('mail-corrupt-index-row', 'relPath metadata is not valid JSON');
   }
-  if (!isPlainObject(obj) || obj.v !== 1) {
-    fail('mail-corrupt-index-row', 'relPath metadata version mismatch');
+  if (!isPlainObject(obj) || obj.v !== 1 || obj.kind === 'hozon') {
+    fail('mail-corrupt-index-row', 'relPath metadata version or kind mismatch');
   }
   if (typeof obj.cid !== 'string' || !parseCid(obj.cid)) {
     fail('mail-corrupt-index-row', 'relPath ciphertextCid invalid');
@@ -1469,6 +1840,75 @@ function decodeRelPathMeta(raw: string): EncodedRelPathMeta {
   const dkim = obj.dkim === null ? null : (isAllowedAuthResult(obj.dkim) ? obj.dkim : fail('mail-corrupt-index-row', 'relPath dkim invalid'));
   const dmarc = obj.dmarc === null ? null : (isAllowedAuthResult(obj.dmarc) ? obj.dmarc : fail('mail-corrupt-index-row', 'relPath dmarc invalid'));
   return { v: 1, cid: obj.cid, rx, ax, es: obj.es, cu: obj.cu, spf, dkim, dmarc };
+}
+
+interface EncodedHozonRelPathMeta {
+  readonly v: 1;
+  readonly kind: 'hozon';
+  readonly src: HozonAttachmentSource;
+  readonly mt: string;
+  readonly sr: string;
+  readonly smd: string;
+  readonly cid: string | null;
+  readonly cd: string | null;
+  readonly eid: string | null;
+  readonly hsc: boolean;
+  readonly ma: string | null;
+  readonly ax: string;
+}
+
+function encodeHozonRelPathMeta(meta: EncodedHozonRelPathMeta): string {
+  return JSON.stringify(meta);
+}
+
+function decodeHozonRelPathMeta(raw: string): EncodedHozonRelPathMeta {
+  let obj: unknown;
+  try {
+    obj = JSON.parse(raw);
+  } catch {
+    fail('hozon-corrupt-index-row', 'Hozon relPath metadata is not valid JSON');
+  }
+  if (!isPlainObject(obj) || obj.v !== 1 || obj.kind !== 'hozon') {
+    fail('hozon-corrupt-index-row', 'Hozon relPath metadata version or kind mismatch');
+  }
+  if (!isAllowedHozonSource(obj.src)) fail('hozon-corrupt-index-row', 'Hozon source invalid');
+  if (typeof obj.mt !== 'string' || !HOZON_MIME_TYPE_RE.test(obj.mt)) {
+    fail('hozon-corrupt-index-row', 'Hozon mimeType invalid');
+  }
+  if (typeof obj.sr !== 'string' || !HOZON_SEALED_REF_RE.test(obj.sr)) {
+    fail('hozon-corrupt-index-row', 'Hozon sealedRef invalid');
+  }
+  if (typeof obj.smd !== 'string' || !SHA256_HEX_RE.test(obj.smd)) {
+    fail('hozon-corrupt-index-row', 'Hozon sourceMessageDigest invalid');
+  }
+  if (obj.cid !== null && (typeof obj.cid !== 'string' || !parseCid(obj.cid))) {
+    fail('hozon-corrupt-index-row', 'Hozon ciphertextCid invalid');
+  }
+  if (obj.cd !== null && (typeof obj.cd !== 'string' || !SHA256_HEX_RE.test(obj.cd))) {
+    fail('hozon-corrupt-index-row', 'Hozon ciphertextDigest invalid');
+  }
+  if (obj.eid !== null && (typeof obj.eid !== 'string' || !obj.eid.startsWith('hozon:'))) {
+    fail('hozon-corrupt-index-row', 'Hozon envelopeId invalid');
+  }
+  if (typeof obj.hsc !== 'boolean') {
+    fail('hozon-corrupt-index-row', 'Hozon hasSealedChunks invalid');
+  }
+  const ma = obj.ma === null ? null : assertValidIsoUtc(obj.ma, 'hozon-corrupt-index-row', 'modifiedAt');
+  const ax = assertValidIsoUtc(obj.ax, 'hozon-corrupt-index-row', 'archivedAt');
+  return {
+    v: 1,
+    kind: 'hozon',
+    src: obj.src,
+    mt: obj.mt,
+    sr: obj.sr,
+    smd: obj.smd,
+    cid: obj.cid,
+    cd: obj.cd,
+    eid: obj.eid,
+    hsc: obj.hsc,
+    ma,
+    ax,
+  };
 }
 
 // ── Ingest: Sealed Mail -> Private snapshot-v2 Pack on B2 ────────────────────
@@ -1490,15 +1930,25 @@ export async function ingestSealedMailToPrivateSnapshotV2(
     : new Date().toISOString();
 
   const bounds = resolveBounds(options);
-  const locators = await options.source.listMessages({ inboxId: options.inboxId, limit: options.limit });
   const validated: ValidatedSealedMailRecord[] = [];
-  for (const loc of locators) {
-    const rec = await options.source.readMessage(loc);
-    if (!rec) continue;
-    validated.push(validateSealedMailSourceRecord(rec, bounds));
+  if (options.source) {
+    const locators = await options.source.listMessages({ inboxId: options.inboxId, limit: options.limit });
+    for (const loc of locators) {
+      const rec = await options.source.readMessage(loc);
+      if (!rec) continue;
+      validated.push(validateSealedMailSourceRecord(rec, bounds));
+    }
   }
-  if (validated.length === 0) {
-    fail('mail-no-sealed-messages', 'source returned zero sealed messages to ingest');
+
+  const validatedHozon: ValidatedHozonArtifact[] = [];
+  if (options.hozonArtifacts) {
+    for (const artifact of options.hozonArtifacts) {
+      validatedHozon.push(validateHozonAttachmentArtifact(artifact, bounds));
+    }
+  }
+
+  if (validated.length === 0 && validatedHozon.length === 0) {
+    fail('mail-no-sealed-messages', 'source returned zero sealed messages and zero Hozon artifacts to ingest');
   }
 
   validated.sort((a, b) => {
@@ -1507,8 +1957,17 @@ export async function ingestSealedMailToPrivateSnapshotV2(
     return a.messageId < b.messageId ? -1 : a.messageId > b.messageId ? 1 : 0;
   });
 
+  validatedHozon.sort((a, b) => {
+    if (a.account !== b.account) return a.account < b.account ? -1 : 1;
+    if (a.sourceMessageDigest !== b.sourceMessageDigest) {
+      return a.sourceMessageDigest < b.sourceMessageDigest ? -1 : 1;
+    }
+    return a.attachmentId < b.attachmentId ? -1 : a.attachmentId > b.attachmentId ? 1 : 0;
+  });
+
   const entities: EntityRecord[] = [];
   const rows: MailMessageIndexRow[] = [];
+  const hozonRows: HozonAttachmentIndexRow[] = [];
   const pendingPrivateBlocks: Array<{ plaintextCid: string; bytes: Uint8Array }> = [];
 
   for (let i = 0; i < validated.length; i++) {
@@ -1600,6 +2059,98 @@ export async function ingestSealedMailToPrivateSnapshotV2(
       parsedChunkCount: BigInt(rec.parsedChunks.length),
       archivedAt,
       sealedBundleCid,
+      b2BackedOnly: true,
+      r2Used: false,
+    });
+  }
+
+  for (let i = 0; i < validatedHozon.length; i++) {
+    const art = validatedHozon[i];
+    const eid = BigInt(rows.length + i + 1);
+    const hasSealedChunks = art.sealedChunks.length > 0;
+    const chunkCids: string[] = [];
+    for (const chunk of art.sealedChunks) {
+      const { cid, raw } = encodeRawBlock(chunk);
+      chunkCids.push(cid);
+      pendingPrivateBlocks.push({ plaintextCid: cid, bytes: raw });
+    }
+
+    const artifactObj = {
+      schema: HOZON_SEALED_ARTIFACT_SCHEMA,
+      attachmentId: art.attachmentId,
+      source: art.source,
+      account: art.account,
+      mimeType: art.mimeType,
+      sizeBytes: BigInt(art.sizeBytes),
+      sealedRef: art.sealedRef,
+      sourceMessageDigest: art.sourceMessageDigest,
+      ciphertextCid: art.ciphertextCid,
+      ciphertextDigest: art.ciphertextDigest,
+      envelopeId: art.envelopeId,
+      modifiedAt: art.modifiedAt,
+      archivedAt,
+      envelopeJson: art.envelope ? JSON.stringify(art.envelope) : null,
+      chunkCids,
+    };
+    const { cid: sealedArtifactCid, raw: artifactBytes } = encodeDagCborBlock(artifactObj);
+    pendingPrivateBlocks.push({ plaintextCid: sealedArtifactCid, bytes: artifactBytes });
+
+    const relPath = encodeHozonRelPathMeta({
+      v: 1,
+      kind: 'hozon',
+      src: art.source,
+      mt: art.mimeType,
+      sr: art.sealedRef,
+      smd: art.sourceMessageDigest,
+      cid: art.ciphertextCid,
+      cd: art.ciphertextDigest,
+      eid: art.envelopeId,
+      hsc: hasSealedChunks,
+      ma: art.modifiedAt,
+      ax: archivedAt,
+    });
+
+    entities.push({
+      eid,
+      entityClass: HOZON_ATTACHMENT_INDEX_ENTITY_CLASS,
+      name: art.attachmentId,
+      domain: art.account,
+      relPath,
+      byteSize: BigInt(art.sizeBytes),
+      lineCount: BigInt(art.sealedChunks.length),
+      symbolCount: 0n,
+      exportCount: BigInt(art.modifiedAt ? Date.parse(art.modifiedAt) : Date.parse(archivedAt)),
+      commentRatio: ExactF64.fromNumber(0),
+      isPureForm: hasSealedChunks,
+      hasExports: hasSealedChunks,
+      sourceCid: new CidLink(sealedArtifactCid, ':cid/value'),
+      txEpoch: snapshotEpoch,
+      entityKey: `hozon:${art.account}/${art.sourceMessageDigest.slice(0, 16)}/${art.attachmentId}`,
+      countryIso2: null,
+      externalId: art.ciphertextCid,
+      parentKey: art.sourceMessageDigest,
+      cofogCode: `${art.source}|${hasSealedChunks ? 'sealed' : 'meta-only'}`,
+      numericValue: BigInt(Date.parse(archivedAt)),
+    });
+
+    hozonRows.push({
+      eid,
+      attachmentId: art.attachmentId,
+      source: art.source,
+      account: art.account,
+      mimeType: art.mimeType,
+      sizeBytes: BigInt(art.sizeBytes),
+      sealedRef: art.sealedRef,
+      sourceMessageDigest: art.sourceMessageDigest,
+      ciphertextCid: art.ciphertextCid,
+      ciphertextDigest: art.ciphertextDigest,
+      envelopeId: art.envelopeId,
+      chunkCount: BigInt(art.sealedChunks.length),
+      hasSealedChunks,
+      modifiedAt: art.modifiedAt,
+      archivedAt,
+      sealedArtifactCid,
+      fullTextBytesHeld: 0n,
       b2BackedOnly: true,
       r2Used: false,
     });
@@ -1712,12 +2263,15 @@ export async function ingestSealedMailToPrivateSnapshotV2(
     archiveBytes: carv2.archiveBytes.length,
     archiveSha256,
     messageCount: rows.length,
+    hozonCount: hozonRows.length,
     encryptedPageCount: allDirectory.length,
     pinReceipt,
     b2BackedOnly: true,
     r2Used: false,
     zeroPlaintextExposed: true,
+    fullTextBytesHeld: 0,
     rows,
+    hozonRows,
   };
 }
 
@@ -1761,6 +2315,43 @@ const MAIL_COL_TO_SNAPSHOT_COLS: Readonly<Record<string, readonly string[]>> = O
   dmarc: ['rel_path'],
   b2backedonly: [],
   r2used: [],
+  // hozon_attachment_index column mappings (reuses the same underlying columns; zero pruning change)
+  attachmentid: ['name'],
+  account: ['domain'],
+  sizebytes: ['byte_size'],
+  chunkcount: ['line_count'],
+  fulltextbytesheld: ['symbol_count'],
+  sealedartifactcid: ['source_cid'],
+  sourcemessagedigest: ['parent_key'],
+  source: ['rel_path'],
+  mimetype: ['rel_path'],
+  sealedref: ['rel_path'],
+  ciphertextdigest: ['rel_path'],
+  envelopeid: ['rel_path'],
+  hassealedchunks: ['rel_path'],
+  modifiedat: ['rel_path'],
+});
+
+const HOZON_SQL_COLUMN_TYPES: Readonly<Record<string, SqlArrowType>> = Object.freeze({
+  eid: 'Int64',
+  attachmentId: 'Utf8',
+  source: 'Utf8',
+  account: 'Utf8',
+  mimeType: 'Utf8',
+  sizeBytes: 'Int64',
+  sealedRef: 'Utf8',
+  sourceMessageDigest: 'Utf8',
+  ciphertextCid: 'Utf8',
+  ciphertextDigest: 'Utf8',
+  envelopeId: 'Utf8',
+  chunkCount: 'Int64',
+  hasSealedChunks: 'Bool',
+  modifiedAt: 'Utf8',
+  archivedAt: 'Utf8',
+  sealedArtifactCid: 'Utf8',
+  fullTextBytesHeld: 'Int64',
+  b2BackedOnly: 'Bool',
+  r2Used: 'Bool',
 });
 
 const ALL_UNDERLYING_MAIL_COLS = Object.freeze([
@@ -1890,6 +2481,60 @@ function buildMailIndexSqlTable(
   };
 }
 
+function buildHozonIndexSqlTable(
+  sourceRows: readonly Record<string, unknown>[],
+  fetchedCols: ReadonlySet<string>,
+): SqlTable {
+  const columnMap = new Map<string, string>();
+  const columnTypes = new Map<string, SqlArrowType>();
+  for (const col of HOZON_ATTACHMENT_INDEX_SQL_COLUMNS) {
+    columnMap.set(col.toLowerCase(), col);
+    columnTypes.set(col, HOZON_SQL_COLUMN_TYPES[col]);
+  }
+  const hasRelPath = fetchedCols.has('rel_path');
+  const rows: Record<string, unknown>[] = [];
+  const pkIndex = new Map<string, Record<string, unknown>>();
+
+  for (const r of sourceRows) {
+    const meta = hasRelPath && typeof r.rel_path === 'string' ? decodeHozonRelPathMeta(r.rel_path) : null;
+    const row: Record<string, unknown> = {
+      eid: r.eid,
+      attachmentId: r.name ?? null,
+      source: meta?.src ?? null,
+      account: r.domain ?? null,
+      mimeType: meta?.mt ?? null,
+      sizeBytes: r.byte_size ?? null,
+      sealedRef: meta?.sr ?? null,
+      sourceMessageDigest: r.parent_key ?? meta?.smd ?? null,
+      ciphertextCid: r.external_id ?? meta?.cid ?? null,
+      ciphertextDigest: meta?.cd ?? null,
+      envelopeId: meta?.eid ?? null,
+      chunkCount: r.line_count ?? null,
+      hasSealedChunks: meta ? meta.hsc : null,
+      modifiedAt: meta ? meta.ma : null,
+      archivedAt: meta?.ax ?? null,
+      sealedArtifactCid: r.source_cid ?? null,
+      fullTextBytesHeld: 0n,
+      b2BackedOnly: true,
+      r2Used: false,
+    };
+    rows.push(row);
+    pkIndex.set(String(row.eid), row);
+  }
+
+  return {
+    name: HOZON_ATTACHMENT_INDEX_TABLE_NAME,
+    rows,
+    columnMap,
+    columnTypes,
+    tableKind: 'ontology',
+    ontologyKind: 'objectType',
+    pkColumn: 'eid',
+    pkIndex,
+    palantirDeclaredCols: new Set(HOZON_ATTACHMENT_INDEX_SQL_COLUMNS),
+  };
+}
+
 export async function openB2MailPrivateSnapshot(
   locator: { readonly packCid: string; readonly packBytes?: number },
   options: B2DecryptAdapterOptions,
@@ -1921,6 +2566,119 @@ export async function openB2MailPrivateSnapshot(
       sealedBundleCid: hit.entity.sourceCid.cid,
       b2BackedOnly: true,
       r2Used: false,
+    };
+  };
+
+  const pointLookupHozon = async (eid: bigint): Promise<HozonAttachmentIndexRow | null> => {
+    const hit = await b2Handle.reader.pointLookup(eid);
+    if (!hit) return null;
+    if (hit.entity.entityClass !== HOZON_ATTACHMENT_INDEX_ENTITY_CLASS) {
+      fail('hozon-corrupt-index-row', `unexpected entityClass '${hit.entity.entityClass}' for eid=${eid.toString()}`);
+    }
+    const meta = decodeHozonRelPathMeta(hit.entity.relPath);
+    return {
+      eid: hit.entity.eid,
+      attachmentId: hit.entity.name,
+      source: meta.src,
+      account: hit.entity.domain,
+      mimeType: meta.mt,
+      sizeBytes: hit.entity.byteSize,
+      sealedRef: meta.sr,
+      sourceMessageDigest: meta.smd,
+      ciphertextCid: meta.cid,
+      ciphertextDigest: meta.cd,
+      envelopeId: meta.eid,
+      chunkCount: hit.entity.lineCount,
+      hasSealedChunks: meta.hsc,
+      modifiedAt: meta.ma,
+      archivedAt: meta.ax,
+      sealedArtifactCid: hit.entity.sourceCid.cid,
+      fullTextBytesHeld: 0n,
+      b2BackedOnly: true,
+      r2Used: false,
+    };
+  };
+
+  const readHozonArtifact = async (eidOrCid: bigint | string): Promise<SealedHozonArtifactPayload | null> => {
+    let artifactCid: string;
+    if (typeof eidOrCid === 'bigint') {
+      const row = await pointLookupHozon(eidOrCid);
+      if (!row) return null;
+      artifactCid = row.sealedArtifactCid;
+    } else {
+      const parsed = parseCid(eidOrCid);
+      if (!parsed || parsed.version !== 1) fail('hozon-invalid-artifact-cid', eidOrCid);
+      artifactCid = eidOrCid;
+    }
+
+    const artifactBytes = await b2Handle.blockStore.get(artifactCid);
+    if (!artifactBytes) return null;
+    const raw = decodeCanonicalDagCbor<Record<string, unknown>>(artifactBytes);
+    if (!raw || raw.schema !== HOZON_SEALED_ARTIFACT_SCHEMA) {
+      fail('hozon-corrupt-artifact', `unexpected artifact schema '${String(raw?.schema)}'`);
+    }
+    const attachmentId = String(raw.attachmentId ?? '');
+    const account = assertSafeLocatorSegment(raw.account, 'hozon.account');
+    if (!isAllowedHozonSource(raw.source)) fail('hozon-corrupt-artifact', 'source invalid');
+    const mimeType = String(raw.mimeType ?? '');
+    if (!HOZON_MIME_TYPE_RE.test(mimeType)) fail('hozon-corrupt-artifact', 'mimeType invalid');
+    const sealedRef = String(raw.sealedRef ?? '');
+    if (!HOZON_SEALED_REF_RE.test(sealedRef)) fail('hozon-corrupt-artifact', 'sealedRef invalid');
+    const sourceMessageDigest = String(raw.sourceMessageDigest ?? '');
+    if (!SHA256_HEX_RE.test(sourceMessageDigest)) fail('hozon-corrupt-artifact', 'sourceMessageDigest invalid');
+    const ciphertextCid = raw.ciphertextCid === null ? null : String(raw.ciphertextCid ?? '');
+    const ciphertextDigest = raw.ciphertextDigest === null ? null : String(raw.ciphertextDigest ?? '');
+    const envelopeId = raw.envelopeId === null ? null : String(raw.envelopeId ?? '');
+    const modifiedAt = raw.modifiedAt === null ? null : assertValidIsoUtc(raw.modifiedAt, 'hozon-corrupt-artifact', 'modifiedAt');
+    const archivedAt = assertValidIsoUtc(raw.archivedAt, 'hozon-corrupt-artifact', 'archivedAt');
+
+    const chunkCids = raw.chunkCids;
+    if (!Array.isArray(chunkCids)) fail('hozon-corrupt-artifact', 'chunkCids must be an array');
+    const sealedChunks: Uint8Array[] = [];
+    for (let i = 0; i < chunkCids.length; i++) {
+      const cid = String(chunkCids[i]);
+      const chunk = await b2Handle.blockStore.get(cid);
+      if (!chunk) fail('hozon-missing-artifact-chunk', cid);
+      sealedChunks.push(chunk);
+    }
+
+    let envelope: SealedMailPartEnvelope | null = null;
+    if (raw.envelopeJson !== null && raw.envelopeJson !== undefined) {
+      if (!envelopeId) fail('hozon-corrupt-artifact', 'envelopeJson present without envelopeId');
+      envelope = validateHozonPartEnvelopeInput(String(raw.envelopeJson), envelopeId, resolveBounds());
+      if (sealedChunks.length !== envelope['envelope/chunks']) {
+        fail('hozon-corrupt-artifact', 'artifact chunkCids count mismatch');
+      }
+    } else if (sealedChunks.length > 0) {
+      fail('hozon-corrupt-artifact', 'sealedChunks present without envelopeJson');
+    }
+
+    if (sealedChunks.length > 0) {
+      const concat = concatUint8(sealedChunks);
+      if (ciphertextCid && rawCid(concat) !== ciphertextCid) {
+        fail('hozon-ciphertext-cid-mismatch', 'artifact ciphertext CID mismatch');
+      }
+      if (ciphertextDigest && sha256Hex(concat) !== ciphertextDigest) {
+        fail('hozon-ciphertext-digest-mismatch', 'artifact ciphertext SHA-256 mismatch');
+      }
+    }
+
+    return {
+      artifactCid,
+      attachmentId,
+      source: raw.source,
+      account,
+      mimeType,
+      sizeBytes: raw.sizeBytes as bigint,
+      sealedRef,
+      sourceMessageDigest,
+      ciphertextCid,
+      ciphertextDigest,
+      envelopeId,
+      modifiedAt,
+      archivedAt,
+      envelope,
+      sealedChunks,
     };
   };
 
@@ -2013,9 +2771,15 @@ export async function openB2MailPrivateSnapshot(
       },
     );
 
+    const fetchedColSet = new Set(underlyingCols);
     const sourceTable = sqlHandle.tables.get(MAIL_MESSAGE_INDEX_TABLE_NAME);
-    const mailTable = buildMailIndexSqlTable(sourceTable?.rows ?? [], new Set(underlyingCols));
-    const tables = new Map<string, SqlTable>([[MAIL_MESSAGE_INDEX_TABLE_NAME, mailTable]]);
+    const mailTable = buildMailIndexSqlTable(sourceTable?.rows ?? [], fetchedColSet);
+    const hozonSourceTable = sqlHandle.tables.get(HOZON_ATTACHMENT_INDEX_TABLE_NAME);
+    const hozonTable = buildHozonIndexSqlTable(hozonSourceTable?.rows ?? [], fetchedColSet);
+    const tables = new Map<string, SqlTable>([
+      [MAIL_MESSAGE_INDEX_TABLE_NAME, mailTable],
+      [HOZON_ATTACHMENT_INDEX_TABLE_NAME, hozonTable],
+    ]);
     const parameters = opts.parameters ?? opts.params;
     const resultRowLimit = opts.resultRowLimit ?? opts.limit;
 
@@ -2046,7 +2810,9 @@ export async function openB2MailPrivateSnapshot(
     manifestCid: b2Handle.manifestCid,
     b2Handle,
     pointLookup,
+    pointLookupHozon,
     readSealedBundle,
+    readHozonArtifact,
     executeSql: runSql,
     stats: () => b2Handle.reader.readStats(),
     resetStats: () => b2Handle.reader.resetReadStats(),
