@@ -1,18 +1,23 @@
-// JUN-1879: Keishicho Sosa Twin interactive digital twin (/ontology/keishicho).
-// All 5 Palantir digital-twin patterns rendered in Sumi & Washi academic monograph style:
-//   1. Object Explorer / Object View (102 MPD stations + 72 SoshikiBusho)
+// JUN-1879 / JUN-1880 / JUN-1893: Keishicho Sosa Twin interactive digital twin (/ontology/keishicho).
+// All 6 sections rendered in Sumi & Washi academic monograph style (osdk.v2):
+//   1. Object Explorer / Object View (102 stations, 78 busho, 21 statutory roles [zero personal names], 22 official phones)
 //   2. Vertex (43 TetsuzukiEdge directed SVG graph + What-if routing)
-//   3. Map (Schematic 10-Homen jurisdiction overview; zero fabricated lat/lng)
-//   4. Quiver (Analysis SVG charts + Shutten 33/33 observed + Mikakunin 7 gaps)
-//   5. Living Research Notebook SQL Cells ([01][02][03]) — live B2 /ontology/sql or Client Web Worker
+//   3. Map (Schematic 10-Homen jurisdiction overview + link to L0 3D _GlobeView)
+//   4. Quiver (Analysis SVG charts + Shutten 46/46 observed + Mikakunin 11 gaps)
+//   5. Living Research Notebook SQL Cells ([01]-[05]) — live B2 /ontology/sql or Client Web Worker
+//   6. Power Dynamics & Reorg Timeline (21 roles x 44 KengenLink + 4 ReorgSnapshot observed vs hypothesis)
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   KEISHICHO_TWIN_DATA,
   KEISHICHO_TWIN_PROVENANCE,
   type KeishichoBushoRow,
   type KeishichoEdgeRow,
+  type KeishichoKengenLinkRow,
+  type KeishichoMadoguchiDenwaRow,
+  type KeishichoReorgSnapshotRow,
   type KeishichoStationRow,
   type KeishichoTwinDataset,
+  type KeishichoYakuwariShokuRow,
 } from '../../../ontology/keishicho-sosa-twin/dataset.generated.mts';
 import { readStoredTheme, writeStoredTheme, type YataverseTheme } from '../atg/theme.mts';
 import {
@@ -20,21 +25,29 @@ import {
   HOMEN_ORDER,
   HOMEN_SCHEMATIC_TILES,
   KEISHICHO_NOTEBOOK_CELLS,
+  KENGEN_STRENGTHS,
+  POWER_CATEGORIES,
   asBool,
   assertReadOnlySelectSql,
   computeKeishichoStats,
+  computeKengenGraphLayout,
+  computeReorgSummary,
   computeVertexGraphLayout,
   edgeKindColor,
+  evaluatePowerDynamics,
   filterBusho,
+  filterPhones,
+  filterRoles,
   filterStations,
   findShuttenMap,
+  kengenStrengthColor,
   normalizeSqlRows,
   simulateMpdRouting,
   splitCsvList,
 } from './twin-logic.mts';
 
-type TwinTab = 'explorer' | 'vertex' | 'map' | 'quiver' | 'notebook';
-type ExplorerKind = 'stations' | 'busho';
+type TwinTab = 'explorer' | 'vertex' | 'map' | 'quiver' | 'notebook' | 'power';
+type ExplorerKind = 'stations' | 'busho' | 'roles' | 'phones';
 type SqlEngineMode = 'live-b2' | 'client-worker';
 
 interface CellState {
@@ -96,6 +109,14 @@ export function KeishichoTwinApp() {
   const [bushoQuery, setBushoQuery] = useState('');
   const [selectedStationId, setSelectedStationId] = useState<string>('akasaka');
   const [selectedBushoId, setSelectedBushoId] = useState<string>('mpd-kokusai-hanzai-ka');
+  const [powerCategoryFilter, setPowerCategoryFilter] = useState('');
+  const [roleQuery, setRoleQuery] = useState('');
+  const [selectedRoleId, setSelectedRoleId] = useState<string>('mpd-superintendent-general');
+  const [phoneQuery, setPhoneQuery] = useState('');
+  const [selectedPhoneId, setSelectedPhoneId] = useState<string>('mpd-hq-main');
+  const [includeHypothesisKengen, setIncludeHypothesisKengen] = useState<boolean>(true);
+  const [selectedKengenRoleId, setSelectedKengenRoleId] = useState<string | null>('mpd-superintendent-general');
+  const [selectedKengenLink, setSelectedKengenLink] = useState<KeishichoKengenLinkRow | null>(null);
 
   // Vertex & What-if state
   const [simDomainId, setSimDomainId] = useState('cyber-crypto-unauthorized-access');
@@ -136,16 +157,36 @@ export function KeishichoTwinApp() {
     const t0 = performance.now();
     void (async () => {
       try {
-        const [stationsRes, bushoRes, edgesRes, bunyaRes, shuttenRes, mikakuninRes] = await Promise.all([
+        const [
+          stationsRes,
+          bushoRes,
+          edgesRes,
+          bunyaRes,
+          shuttenRes,
+          mikakuninRes,
+          rolesRes,
+          kengenRes,
+          phonesRes,
+          reorgRes,
+        ] = await Promise.all([
           runLiveB2Sql('SELECT stationId, meisho, homenId, shozaichiKu, address, phone, url, shuttenIds, jotai, meishoKana FROM Keisatsusho ORDER BY stationId'),
           runLiveB2Sql('SELECT bushoId, meisho, meishoEn, tier, agencyGroup, yakuwari, acceptsPublicFiling, url, shuttenIds, jotai, parentId FROM SoshikiBusho ORDER BY bushoId'),
           runLiveB2Sql('SELECT edgeId, fromId, toId, edgeKind, setsumei, legalBasis, shuttenIds, jotai FROM TetsuzukiEdge ORDER BY edgeId'),
           runLiveB2Sql('SELECT bunyaId, meisho, meishoEn, setsumei, leadBushoIds, prosecutorIds, legalBasis, shuttenIds, jotai FROM JikenBunya ORDER BY bunyaId'),
           runLiveB2Sql('SELECT shuttenId, shiryoMei, hakkoKikan, url, shubetsu, kansokuBi, jotai, joubun, kijunBan FROM Shutten ORDER BY shuttenId'),
           runLiveB2Sql('SELECT mikakuninId, koumoku, riyu, kanrenIds, shuttenIds, jotai FROM Mikakunin ORDER BY mikakuninId'),
+          runLiveB2Sql('SELECT shokuId, meisho, meishoEn, bushoId, appointedById, consentOrApprovalId, statutoryBasis, termSummary, powerCategory, shuttenIds, jotai FROM YakuwariShoku ORDER BY shokuId'),
+          runLiveB2Sql('SELECT kengenId, fromId, toId, powerKind, strength, statutoryBasis, reversibility, feedbackDelayTier, setsumei, shuttenIds, jotai FROM KengenLink ORDER BY kengenId'),
+          runLiveB2Sql('SELECT denwaId, bushoId, meisho, phone, hoursSummary, purpose, url, shuttenIds, jotai FROM MadoguchiDenwa ORDER BY denwaId'),
+          runLiveB2Sql('SELECT reorgId, meisho, legalInstrument, effectiveDate, beforeSummary, afterSummary, bureauCountDelta, unitCountDelta, hopDelta, concentrationShift, observedEffects, hypothesisEffects, affectedBushoIds, shuttenIds, jotai FROM ReorgSnapshot ORDER BY effectiveDate, reorgId'),
         ]);
         if (cancelled) return;
-        if (stationsRes.rows.length === 102 && bushoRes.rows.length === 72 && edgesRes.rows.length === 43) {
+        if (
+          stationsRes.rows.length === 102
+          && bushoRes.rows.length === 78
+          && rolesRes.rows.length === 21
+          && kengenRes.rows.length === 44
+        ) {
           setData({
             keisatsusho: stationsRes.rows as unknown as KeishichoStationRow[],
             soshikiBusho: bushoRes.rows as unknown as KeishichoBushoRow[],
@@ -153,6 +194,10 @@ export function KeishichoTwinApp() {
             jikenBunya: bunyaRes.rows as unknown as KeishichoTwinDataset['jikenBunya'],
             shutten: shuttenRes.rows as unknown as KeishichoTwinDataset['shutten'],
             mikakunin: mikakuninRes.rows as unknown as KeishichoTwinDataset['mikakunin'],
+            yakuwariShoku: rolesRes.rows as unknown as KeishichoYakuwariShokuRow[],
+            kengenLink: kengenRes.rows as unknown as KeishichoKengenLinkRow[],
+            madoguchiDenwa: phonesRes.rows as unknown as KeishichoMadoguchiDenwaRow[],
+            reorgSnapshot: reorgRes.rows as unknown as KeishichoReorgSnapshotRow[],
           });
           setDataSource('live');
           setLiveLoadMs(Math.round(performance.now() - t0));
@@ -179,6 +224,15 @@ export function KeishichoTwinApp() {
     () => filterBusho(data.soshikiBusho, { tier: tierFilter, agencyGroup: agencyFilter, publicFilingOnly, query: bushoQuery }),
     [data.soshikiBusho, tierFilter, agencyFilter, publicFilingOnly, bushoQuery],
   );
+  const filteredRoles = useMemo(
+    () => filterRoles(data.yakuwariShoku, { powerCategory: powerCategoryFilter, query: roleQuery }),
+    [data.yakuwariShoku, powerCategoryFilter, roleQuery],
+  );
+  const filteredPhones = useMemo(
+    () => filterPhones(data.madoguchiDenwa, { query: phoneQuery }),
+    [data.madoguchiDenwa, phoneQuery],
+  );
+  const roleMap = useMemo(() => new Map(data.yakuwariShoku.map((r) => [r.shokuId, r])), [data.yakuwariShoku]);
 
   const selectedStation = useMemo(
     () => data.keisatsusho.find((s) => s.stationId === selectedStationId) ?? filteredStations[0] ?? data.keisatsusho[0] ?? null,
@@ -187,6 +241,26 @@ export function KeishichoTwinApp() {
   const selectedBusho = useMemo(
     () => bushoMap.get(selectedBushoId) ?? filteredBusho[0] ?? data.soshikiBusho[0] ?? null,
     [bushoMap, selectedBushoId, filteredBusho, data.soshikiBusho],
+  );
+  const selectedRole = useMemo(
+    () => roleMap.get(selectedRoleId) ?? filteredRoles[0] ?? data.yakuwariShoku[0] ?? null,
+    [roleMap, selectedRoleId, filteredRoles, data.yakuwariShoku],
+  );
+  const selectedPhone = useMemo(
+    () => data.madoguchiDenwa.find((p) => p.denwaId === selectedPhoneId) ?? filteredPhones[0] ?? data.madoguchiDenwa[0] ?? null,
+    [data.madoguchiDenwa, selectedPhoneId, filteredPhones],
+  );
+  const powerDynamics = useMemo(
+    () => evaluatePowerDynamics(data, { includeHypothesisEdges: includeHypothesisKengen, focusRoleId: selectedKengenRoleId ?? undefined }),
+    [data, includeHypothesisKengen, selectedKengenRoleId],
+  );
+  const kengenLayout = useMemo(
+    () => computeKengenGraphLayout(data, includeHypothesisKengen),
+    [data, includeHypothesisKengen],
+  );
+  const reorgSummary = useMemo(
+    () => computeReorgSummary(data.reorgSnapshot),
+    [data.reorgSnapshot],
   );
 
   const sim = useMemo(
@@ -348,6 +422,8 @@ export function KeishichoTwinApp() {
             <a href="/ontology/viewer?preset=catalog-bridges">Observatory</a>
             <a href="/wiki">Wiki</a>
             <a href="/ontology/keishicho" className="kt-nav-active" aria-current="page">Keishicho Twin</a>
+            <a href="/ontology/private-twin">Private Twin</a>
+            <a href="/ontology/map?layer=domains&domain=keishicho-sosa-twin">L0 Globe</a>
             <a href="/ontology/position-map">Position Map</a>
             <a href="/ontology/workbench">Workbench</a>
           </nav>
@@ -371,21 +447,24 @@ export function KeishichoTwinApp() {
 
       <main className="kt-main">
         <section className="kt-hero">
-          <p className="kt-kicker">codex:JUN-1879 · parent JUN-1843 · keishicho-sosa-twin osdk.v1</p>
+          <p className="kt-kicker">codex:JUN-1880 / JUN-1893 · parent JUN-1843 · keishicho-sosa-twin osdk.v2</p>
           <h1>警視庁・捜査機関デジタルツイン</h1>
           <p className="kt-sub">
-            東京都公安委員会・警察庁・警視庁（10方面本部・102公式警察署）・検察庁・検察審査会の公開制度構造を、所有 Backblaze B2 Ontology SQL 上で検証可能に永続化したリサーチ用デジタルツイン。
+            東京都公安委員会・警察庁・警視庁（10方面本部・102公式警察署）・検察庁・検察審査会の公開制度構造と法定権限ダイナミクス（21法定役職・個人名ゼロ／44 KengenLink／22公式電話窓口／4組織改編スナップショット）を、所有 Backblaze B2 Ontology SQL 上で検証可能に永続化したリサーチ用デジタルツイン。
           </p>
           <div className="kt-reform-bar">
-            <strong>2025-2026 組織改編反映済み:</strong> 令7条例111（警視庁 旧組織犯罪対策部を廃止・刑事部へ統合; 警察庁側には存続）／令8公委規則8（2026-10-01施行、旧41条 捜査共助課→40条の2 国際犯罪対策課へ統合・機動捜査隊を第一/第二の2隊体制化）。公開文書目録の更新ラグは <code>Mikakunin</code> に正直に記録。
+            <strong>2025-2026 組織改編反映済み (4件):</strong> 令7条例111（組織犯罪対策部→刑事部統合）／令7訓令甲31（匿名・流動型犯罪グループ対策本部新設）／令8公委規則2（人身安全対策課整理）／令8公委規則8（2026-10-01施行、旧41条 捜査共助課→40条の2 国際犯罪対策課統合・機動捜査隊2隊体制）。公開文書目録の更新ラグは <code>Mikakunin</code>（{stats.mikakunin}件）に正直に記録。
           </div>
           <div className="kt-kpi-strip" aria-label="Verified twin counts">
-            <div className="kt-kpi"><b>{stats.stations}</b><span>Keisatsusho (公式署)</span></div>
-            <div className="kt-kpi"><b>{stats.busho}</b><span>SoshikiBusho (部署)</span></div>
-            <div className="kt-kpi"><b>{stats.edges}</b><span>TetsuzukiEdge (手続辺)</span></div>
-            <div className="kt-kpi"><b>{stats.bunya}</b><span>JikenBunya (事件分野)</span></div>
-            <div className="kt-kpi"><b>{stats.shuttenObservedCount}/{stats.shutten}</b><span>Shutten observed</span></div>
-            <div className="kt-kpi"><b>{stats.mikakunin}</b><span>Mikakunin (未確認)</span></div>
+            <div className="kt-kpi"><b>{stats.stations}</b><span>Keisatsusho</span></div>
+            <div className="kt-kpi"><b>{stats.busho}</b><span>SoshikiBusho</span></div>
+            <div className="kt-kpi"><b>{stats.edges}</b><span>TetsuzukiEdge</span></div>
+            <div className="kt-kpi"><b>{stats.roles}</b><span>YakuwariShoku</span></div>
+            <div className="kt-kpi"><b>{stats.kengenLinks}</b><span>KengenLink</span></div>
+            <div className="kt-kpi"><b>{stats.publicPhones}</b><span>MadoguchiDenwa</span></div>
+            <div className="kt-kpi"><b>{stats.reorgSnapshots}</b><span>ReorgSnapshot</span></div>
+            <div className="kt-kpi"><b>{stats.shuttenObservedCount}/{stats.shutten}</b><span>Shutten obs</span></div>
+            <div className="kt-kpi"><b>{stats.mikakunin}</b><span>Mikakunin</span></div>
           </div>
           <div className="kt-provenance">
             <span>basisCid: <code>{BASIS_CID}</code></span>
@@ -406,6 +485,7 @@ export function KeishichoTwinApp() {
             ['map', '03', '10-Homen Map'],
             ['quiver', '04', 'Quiver Charts'],
             ['notebook', '05', 'SQL Notebook'],
+            ['power', '06', 'Power & Reorg (v2)'],
           ] as const).map(([id, num, label]) => (
             <button
               key={id}
@@ -438,6 +518,20 @@ export function KeishichoTwinApp() {
               >
                 組織部署 ({stats.busho})
               </button>
+              <button
+                type="button"
+                className={explorerKind === 'roles' ? 'kt-btn kt-btn-active' : 'kt-btn'}
+                onClick={() => setExplorerKind('roles')}
+              >
+                法定役職 ({stats.roles})
+              </button>
+              <button
+                type="button"
+                className={explorerKind === 'phones' ? 'kt-btn kt-btn-active' : 'kt-btn'}
+                onClick={() => setExplorerKind('phones')}
+              >
+                公式電話 ({stats.publicPhones})
+              </button>
               {explorerKind === 'stations' ? (
                 <>
                   <select aria-label="Filter by homen" value={homenFilter} onChange={(e) => setHomenFilter(e.target.value)}>
@@ -461,7 +555,7 @@ export function KeishichoTwinApp() {
                   />
                   <span className="kt-chip">{filteredStations.length} / {stats.stations}</span>
                 </>
-              ) : (
+              ) : explorerKind === 'busho' ? (
                 <>
                   <select aria-label="Filter by tier" value={tierFilter} onChange={(e) => setTierFilter(e.target.value)}>
                     <option value="">全階層 ({stats.busho})</option>
@@ -487,6 +581,35 @@ export function KeishichoTwinApp() {
                     placeholder="部署名・英語名・所掌（例: 国際犯罪 / cyber）"
                   />
                   <span className="kt-chip">{filteredBusho.length} / {stats.busho}</span>
+                </>
+              ) : explorerKind === 'roles' ? (
+                <>
+                  <select aria-label="Filter by power category" value={powerCategoryFilter} onChange={(e) => setPowerCategoryFilter(e.target.value)}>
+                    <option value="">全権限区分 ({stats.roles})</option>
+                    {POWER_CATEGORIES.map((pc) => (
+                      <option key={pc} value={pc}>{pc}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="search"
+                    aria-label="Search statutory roles"
+                    value={roleQuery}
+                    onChange={(e) => setRoleQuery(e.target.value)}
+                    placeholder="役職名・根拠法令・bushoId（個人名ゼロ）"
+                  />
+                  <span className="kt-chip kt-chip-ok">role slot only · zero personal names</span>
+                  <span className="kt-chip">{filteredRoles.length} / {stats.roles}</span>
+                </>
+              ) : (
+                <>
+                  <input
+                    type="search"
+                    aria-label="Search official phone directory"
+                    value={phoneQuery}
+                    onChange={(e) => setPhoneQuery(e.target.value)}
+                    placeholder="窓口名・電話番号・用途（例: #9110 / 相談）"
+                  />
+                  <span className="kt-chip">{filteredPhones.length} / {stats.publicPhones}</span>
                 </>
               )}
             </div>
@@ -515,7 +638,7 @@ export function KeishichoTwinApp() {
                       ))}
                     </tbody>
                   </table>
-                ) : (
+                ) : explorerKind === 'busho' ? (
                   <table className="kt-table">
                     <thead>
                       <tr><th>bushoId</th><th>組織名称</th><th>tier</th><th>agency</th><th>直接受付</th></tr>
@@ -536,11 +659,102 @@ export function KeishichoTwinApp() {
                       ))}
                     </tbody>
                   </table>
+                ) : explorerKind === 'roles' ? (
+                  <table className="kt-table">
+                    <thead>
+                      <tr><th>shokuId</th><th>法定役職（個人名なし）</th><th>所属</th><th>区分</th><th>状態</th></tr>
+                    </thead>
+                    <tbody>
+                      {filteredRoles.map((r) => (
+                        <tr
+                          key={r.shokuId}
+                          className={'kt-row-clickable' + (selectedRole?.shokuId === r.shokuId ? ' kt-row-selected' : '')}
+                          onClick={() => setSelectedRoleId(r.shokuId)}
+                        >
+                          <td className="kt-mono">{r.shokuId}</td>
+                          <td><strong>{r.meisho}</strong><br /><span className="kt-muted">{r.meishoEn}</span></td>
+                          <td className="kt-mono">{r.bushoId}</td>
+                          <td className="kt-mono">{r.powerCategory}</td>
+                          <td><span className="kt-chip kt-chip-ok">{r.jotai}</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <table className="kt-table">
+                    <thead>
+                      <tr><th>denwaId</th><th>公式窓口名</th><th>番号</th><th>所属部署</th><th>受付時間</th></tr>
+                    </thead>
+                    <tbody>
+                      {filteredPhones.map((ph) => (
+                        <tr
+                          key={ph.denwaId}
+                          className={'kt-row-clickable' + (selectedPhone?.denwaId === ph.denwaId ? ' kt-row-selected' : '')}
+                          onClick={() => setSelectedPhoneId(ph.denwaId)}
+                        >
+                          <td className="kt-mono">{ph.denwaId}</td>
+                          <td><strong>{ph.meisho}</strong></td>
+                          <td className="kt-mono">{ph.phone}</td>
+                          <td className="kt-mono">{ph.bushoId}</td>
+                          <td className="kt-muted">{ph.hoursSummary}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 )}
               </div>
 
               <aside className="kt-infobox" aria-label="Object View Inspector">
-                {explorerKind === 'stations' && selectedStation ? (
+                {explorerKind === 'roles' && selectedRole ? (
+                  <>
+                    <h2>{selectedRole.meisho}</h2>
+                    <p className="kt-muted">{selectedRole.meishoEn} · <span className="kt-chip kt-chip-ok">statutory slot only</span></p>
+                    <table>
+                      <tbody>
+                        <tr><th>shokuId</th><td className="kt-mono">{selectedRole.shokuId}</td></tr>
+                        <tr><th>所属部署</th><td className="kt-mono">{selectedRole.bushoId}</td></tr>
+                        <tr><th>区分</th><td className="kt-mono">{selectedRole.powerCategory}</td></tr>
+                        <tr><th>任免・選任</th><td className="kt-mono">{selectedRole.appointedById}</td></tr>
+                        <tr><th>同意・承認</th><td className="kt-mono">{selectedRole.consentOrApprovalId ?? 'NULL'}</td></tr>
+                        <tr><th>任期・要件</th><td>{selectedRole.termSummary}</td></tr>
+                        <tr><th>根拠法令</th><td>{selectedRole.statutoryBasis}</td></tr>
+                      </tbody>
+                    </table>
+                    <h3>接続 KengenLink</h3>
+                    <ul>
+                      {data.kengenLink
+                        .filter((k) => k.fromId === selectedRole.shokuId || k.toId === selectedRole.shokuId)
+                        .map((k) => (
+                          <li key={k.kengenId}>
+                            <span className="kt-mono">{k.strength}</span> · {k.powerKind}: {k.fromId} → {k.toId}
+                          </li>
+                        ))}
+                    </ul>
+                    <button
+                      type="button"
+                      className="kt-btn kt-btn-primary"
+                      style={{ marginTop: '0.6rem' }}
+                      onClick={() => { setSelectedKengenRoleId(selectedRole.shokuId); setTab('power'); }}
+                    >
+                      Inspect in Power &amp; Reorg →
+                    </button>
+                  </>
+                ) : explorerKind === 'phones' && selectedPhone ? (
+                  <>
+                    <h2>{selectedPhone.meisho}</h2>
+                    <p className="kt-mono">{selectedPhone.phone}</p>
+                    <table>
+                      <tbody>
+                        <tr><th>denwaId</th><td className="kt-mono">{selectedPhone.denwaId}</td></tr>
+                        <tr><th>所属部署</th><td className="kt-mono">{selectedPhone.bushoId}</td></tr>
+                        <tr><th>受付時間</th><td>{selectedPhone.hoursSummary}</td></tr>
+                        <tr><th>用途</th><td>{selectedPhone.purpose}</td></tr>
+                        <tr><th>jotai</th><td><span className="kt-chip kt-chip-ok">{selectedPhone.jotai}</span></td></tr>
+                        <tr><th>公式URL</th><td><a href={selectedPhone.url} target="_blank" rel="noreferrer">{selectedPhone.url}</a></td></tr>
+                      </tbody>
+                    </table>
+                  </>
+                ) : explorerKind === 'stations' && selectedStation ? (
                   <>
                     <h2>{selectedStation.meisho}</h2>
                     <p className="kt-muted">{selectedStation.meishoKana ?? ''} · <code>{selectedStation.stationId}</code></p>
@@ -878,7 +1092,10 @@ export function KeishichoTwinApp() {
                   onClick={() => { setExplorerKind('stations'); setHomenFilter(selectedHomenId); setWardFilter(''); setTab('explorer'); }}
                 >
                   Open {selectedHomenId} in Explorer →
-                </button>
+                </button>{' '}
+                <a className="kt-btn" href="/ontology/map?layer=domains&domain=keishicho-sosa-twin">
+                  Open in L0 3D Globe →
+                </a>
                 <div className="kt-table-wrap" style={{ maxHeight: 460 }}>
                   <table className="kt-table">
                     <thead><tr><th>署名</th><th>区市町村</th><th>電話</th></tr></thead>
@@ -947,7 +1164,7 @@ export function KeishichoTwinApp() {
 
               <article className="kt-chart-card">
                 <h2>Verification Status: Shutten ({stats.shuttenObservedCount}/{stats.shutten}) &amp; Mikakunin ({stats.mikakunin})</h2>
-                <p className="kt-chart-cap">Zero observed Mikakunin; all 33 primary HTTPS sources observed</p>
+                <p className="kt-chart-cap">Zero observed Mikakunin; all {stats.shutten} primary HTTPS sources observed</p>
                 {renderBarChart(
                   [
                     { label: 'shutten:observed', value: stats.shuttenObservedCount, color: theme === 'night' ? '#34d399' : '#15803d' },
@@ -958,6 +1175,19 @@ export function KeishichoTwinApp() {
                     })),
                   ],
                   'Shutten and Mikakunin verification status chart',
+                )}
+              </article>
+
+              <article className="kt-chart-card">
+                <h2>KengenLink Strength Breakdown ({stats.kengenLinks})</h2>
+                <p className="kt-chart-cap">{stats.observedKengenCount} observed statutory edges + {stats.hypothesisKengenCount} hypothesis interpretations</p>
+                {renderBarChart(
+                  stats.kengenByStrength.map((k) => ({
+                    label: k.key,
+                    value: k.count,
+                    color: kengenStrengthColor(k.key, theme),
+                  })),
+                  'KengenLink strength breakdown chart',
                 )}
               </article>
             </div>
@@ -1090,12 +1320,222 @@ export function KeishichoTwinApp() {
           </section>
         ) : null}
 
+        {/* 6. POWER DYNAMICS & REORG TIMELINE (osdk.v2, JUN-1880 / JUN-1893) */}
+        {tab === 'power' ? (
+          <section aria-label="Power Dynamics and Reorganization Timeline">
+            <div className="kt-controls">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={includeHypothesisKengen}
+                  onChange={(e) => setIncludeHypothesisKengen(e.target.checked)}
+                />
+                Include hypothesis KengenLink edges ({stats.hypothesisKengenCount})
+              </label>
+              <span className="kt-chip kt-chip-ok">
+                active: {powerDynamics.activeKengenLinkCount} / {stats.kengenLinks} (excluded hyp: {powerDynamics.excludedHypothesisLinkCount})
+              </span>
+              <span className="kt-chip kt-chip-ok">21 statutory roles · zero personal names</span>
+              <span className="kt-chip kt-chip-shu">privatePersonRequestsMlaDirectly: false</span>
+            </div>
+
+            <div className="kt-edge-filters" aria-label="Kengen strength legend">
+              {KENGEN_STRENGTHS.map((s) => (
+                <span key={s} className="kt-chip">
+                  <i style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: kengenStrengthColor(s, theme) }} />
+                  {s} ({data.kengenLink.filter((k) => k.strength === s).length})
+                </span>
+              ))}
+            </div>
+
+            <div className="kt-svg-plate">
+              <svg viewBox={'0 0 ' + kengenLayout.width + ' ' + kengenLayout.height} role="img" aria-label="Keishicho YakuwariShoku and KengenLink power dynamics graph">
+                <defs>
+                  {KENGEN_STRENGTHS.map((s) => (
+                    <marker
+                      key={s}
+                      id={'kt-karrow-' + s}
+                      viewBox="0 0 10 10"
+                      refX="9"
+                      refY="5"
+                      markerWidth="6"
+                      markerHeight="6"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M 0 0 L 10 5 L 0 10 z" fill={kengenStrengthColor(s, theme)} />
+                    </marker>
+                  ))}
+                </defs>
+                {kengenLayout.lanes.map((lane) => (
+                  <g key={lane.id}>
+                    <line x1={12} y1={lane.y - 48} x2={kengenLayout.width - 12} y2={lane.y - 48} stroke={theme === 'night' ? '#282e3d' : '#d9d4c7'} strokeDasharray="3 4" />
+                    <text x={16} y={lane.y + 4} fontFamily="ui-monospace, Menlo, monospace" fontSize="10.2" fill={theme === 'night' ? '#9ca3af' : '#57534e'}>
+                      {lane.label}
+                    </text>
+                  </g>
+                ))}
+                {kengenLayout.edges.map((ve) => {
+                  const isSel = selectedKengenLink?.kengenId === ve.link.kengenId;
+                  const isIncident = selectedKengenRoleId !== null && (ve.link.fromId === selectedKengenRoleId || ve.link.toId === selectedKengenRoleId);
+                  const color = kengenStrengthColor(ve.link.strength, theme);
+                  const d = 'M ' + ve.x1 + ' ' + ve.y1 + ' Q ' + ve.cx + ' ' + ve.cy + ' ' + ve.x2 + ' ' + ve.y2;
+                  return (
+                    <path
+                      key={ve.link.kengenId}
+                      d={d}
+                      fill="none"
+                      stroke={color}
+                      strokeDasharray={ve.link.jotai === 'hypothesis' ? '4 3' : undefined}
+                      strokeWidth={isSel ? 3.2 : isIncident ? 2.4 : ve.link.strength === 'hard-veto' ? 1.9 : 1.1}
+                      strokeOpacity={isSel ? 1 : isIncident ? 0.95 : 0.34}
+                      markerEnd={'url(#kt-karrow-' + ve.link.strength + ')'}
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => { setSelectedKengenLink(ve.link); setSelectedKengenRoleId(null); }}
+                    >
+                      <title>{ve.link.kengenId} ({ve.link.strength}/{ve.link.powerKind}): {ve.link.fromId} -&gt; {ve.link.toId}</title>
+                    </path>
+                  );
+                })}
+                {kengenLayout.nodes.map((vn) => {
+                  const isSel = selectedKengenRoleId === vn.id;
+                  const bg = isSel ? (theme === 'night' ? '#3b2416' : '#fce8e2') : (theme === 'night' ? '#161a24' : '#fbfaf7');
+                  const stroke = isSel ? (theme === 'night' ? '#f97316' : '#b93815') : (theme === 'night' ? '#282e3d' : '#c9c3b5');
+                  const ink = theme === 'night' ? '#f3f4f6' : '#161614';
+                  return (
+                    <g key={vn.id} style={{ cursor: 'pointer' }} onClick={() => { setSelectedKengenRoleId(vn.id); setSelectedKengenLink(null); }}>
+                      <title>{vn.role.meisho} ({vn.id})</title>
+                      <rect x={vn.x} y={vn.y} width={vn.w} height={vn.h} rx="3" fill={bg} stroke={stroke} strokeWidth={isSel ? 2.2 : 1.1} />
+                      <text x={vn.x + vn.w / 2} y={vn.y + 17} textAnchor="middle" fontFamily="system-ui, sans-serif" fontSize="9.8" fontWeight={isSel ? 700 : 500} fill={ink}>
+                        {vn.label}
+                      </text>
+                      <text x={vn.x + vn.w / 2} y={vn.y + 32} textAnchor="middle" fontFamily="ui-monospace, Menlo, monospace" fontSize="7.8" fill={theme === 'night' ? '#9ca3af' : '#57534e'}>
+                        {vn.role.powerCategory}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            </div>
+
+            <div className="kt-panel" style={{ marginTop: '0.85rem' }}>
+              {selectedKengenLink ? (
+                <>
+                  <h2>{selectedKengenLink.kengenId} <span className="kt-chip">{selectedKengenLink.strength}</span> <span className={selectedKengenLink.jotai === 'hypothesis' ? 'kt-chip kt-chip-warn' : 'kt-chip kt-chip-ok'}>{selectedKengenLink.jotai}</span></h2>
+                  <p className="kt-muted">{selectedKengenLink.fromId} → {selectedKengenLink.toId} · {selectedKengenLink.powerKind} · {selectedKengenLink.reversibility} · delay={selectedKengenLink.feedbackDelayTier}</p>
+                  <p style={{ fontSize: '0.84rem', margin: '0.35rem 0' }}>{selectedKengenLink.setsumei ?? ''}</p>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.28rem' }}>
+                    {splitCsvList(selectedKengenLink.statutoryBasis).map((lb) => <span key={lb} className="kt-chip">{lb}</span>)}
+                  </div>
+                </>
+              ) : powerDynamics.focusedRole ? (
+                <>
+                  <h2>{powerDynamics.focusedRole.meisho} <span className="kt-chip">{powerDynamics.focusedRole.powerCategory}</span></h2>
+                  <p className="kt-muted">
+                    centrality={powerDynamics.focusedRole.normalizedCentrality} · in={powerDynamics.focusedRole.kengenInDegree} / out={powerDynamics.focusedRole.kengenOutDegree} · hard-veto out={powerDynamics.focusedRole.hardVetoOutCount}
+                  </p>
+                  <p className="kt-muted">statutory basis: {roleMap.get(powerDynamics.focusedRole.shokuId)?.statutoryBasis ?? ''}</p>
+                </>
+              ) : (
+                <p className="kt-muted">ノードまたはエッジをクリックして権限根拠・可逆性・遅延階層を表示。</p>
+              )}
+            </div>
+
+            <div className="kt-quiver-grid" style={{ marginTop: '0.95rem' }}>
+              <article className="kt-chart-card">
+                <h2>Top Role Centrality ({powerDynamics.roleMetrics.length} Statutory Slots)</h2>
+                <p className="kt-chart-cap">raw = kengenIn + kengenOut + weightedOut(hard-veto=4, binding=3, gate=2) + bushoEdges</p>
+                {renderBarChart(
+                  powerDynamics.roleMetrics.slice(0, 10).map((r) => ({
+                    label: r.shokuId.slice(0, 20),
+                    value: r.rawWeightedScore,
+                    color: r.hardVetoOutCount > 0 ? (theme === 'night' ? '#f97316' : '#b93815') : (theme === 'night' ? '#60a5fa' : '#1d4ed8'),
+                    sub: r.hardVetoOutCount > 0 ? `(hv:${r.hardVetoOutCount})` : undefined,
+                  })),
+                  'Top role centrality bar chart',
+                )}
+              </article>
+
+              <div className="kt-panel">
+                <h2>Hard-Veto Roles ({powerDynamics.topHardVetoRoles.length})</h2>
+                <div className="kt-table-wrap" style={{ maxHeight: 300 }}>
+                  <table className="kt-table">
+                    <thead><tr><th>shokuId</th><th>区分</th><th>hard-veto out</th><th>centrality</th></tr></thead>
+                    <tbody>
+                      {powerDynamics.topHardVetoRoles.map((r) => (
+                        <tr
+                          key={r.shokuId}
+                          className="kt-row-clickable"
+                          onClick={() => { setSelectedKengenRoleId(r.shokuId); setSelectedKengenLink(null); }}
+                        >
+                          <td className="kt-mono">{r.shokuId}</td>
+                          <td className="kt-mono">{r.powerCategory}</td>
+                          <td className="kt-mono">{r.hardVetoOutCount}</td>
+                          <td className="kt-mono">{r.normalizedCentrality.toFixed(4)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <h2 style={{ fontFamily: 'var(--yv-serif)', fontWeight: 400, marginTop: '1.25rem' }}>Serial Bottleneck Chains (4 Observed Statutory Chains)</h2>
+            <div className="kt-bottleneck-grid">
+              {powerDynamics.serialBottleneckChains.map((c) => (
+                <article key={c.chainId} className="kt-bottleneck-card">
+                  <h3>{c.title}</h3>
+                  <div className="kt-reorg-meta">
+                    <span className="kt-chip">{c.hopCount} hops</span>
+                    <span className="kt-chip kt-chip-warn">{c.feedbackDelayTier}</span>
+                    <span className="kt-chip kt-chip-shu">MLA direct: false</span>
+                  </div>
+                  <div className="kt-steps-row">
+                    {c.steps.map((step, i) => (
+                      <span key={step} className="kt-step-pill">{i > 0 ? '→ ' : ''}{step}</span>
+                    ))}
+                  </div>
+                  <p className="kt-muted" style={{ margin: '0.3rem 0 0' }}>{c.note}</p>
+                </article>
+              ))}
+            </div>
+
+            <h2 style={{ fontFamily: 'var(--yv-serif)', fontWeight: 400, marginTop: '1.35rem' }}>
+              2025-2026 Reorganization Timeline ({reorgSummary.count} Snapshots · net bureau {reorgSummary.totalBureauCountDelta} / unit {reorgSummary.totalUnitCountDelta} / hop {reorgSummary.totalHopDelta})
+            </h2>
+            <div className="kt-reorg-grid">
+              {reorgSummary.items.map((item) => (
+                <article key={item.reorgId} className="kt-reorg-card">
+                  <div className="kt-reorg-meta">
+                    <span className="kt-chip kt-chip-ok">{item.effectiveDate}</span>
+                    <span className="kt-chip">{item.legalInstrument}</span>
+                    <span className="kt-chip">{item.concentrationShift}</span>
+                    <span>bureau {item.bureauCountDelta} · unit {item.unitCountDelta} · hop {item.hopDelta}</span>
+                  </div>
+                  <h3>{item.meisho}</h3>
+                  <p style={{ fontSize: '0.8rem', margin: '0.25rem 0' }}><strong>Before:</strong> {item.beforeSummary}</p>
+                  <p style={{ fontSize: '0.8rem', margin: '0.25rem 0' }}><strong>After:</strong> {item.afterSummary}</p>
+                  <div className="kt-epistemic-box kt-obs">
+                    <strong>Observed statutory effects</strong>
+                    <ul>{item.observedEffects.map((ef) => <li key={ef}>{ef}</li>)}</ul>
+                  </div>
+                  <div className="kt-epistemic-box kt-hyp">
+                    <strong>Hypothesis interpretations (unproven)</strong>
+                    <ul>{item.hypothesisEffects.map((ef) => <li key={ef}>{ef}</li>)}</ul>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
         <footer className="kt-footer">
           <span>proposalOnly=true · nonLegalAdvice=true · filesOrContactsAnyOffice=false · piiExcluded=true · caseDataHeld=false · r2Used=false</span>
           <span>
             <a href="/ontology/keishicho?format=html">Static HTML</a> ·{' '}
             <a href="/ontology/keishicho?format=json">JSON Summary</a> ·{' '}
-            <a href={'https://github.com/network-awai/network-awai-apex/pull/650'} target="_blank" rel="noreferrer">apex#650</a>
+            <a href="/ontology/private-twin">Private Twin</a> ·{' '}
+            <a href="/ontology/map?layer=domains&domain=keishicho-sosa-twin">L0 3D Globe</a> ·{' '}
+            <a href={'https://github.com/network-awai/network-awai-apex/commit/' + KEISHICHO_TWIN_PROVENANCE.commit} target="_blank" rel="noreferrer">apex@{KEISHICHO_TWIN_PROVENANCE.commit.slice(0, 8)}</a>
           </span>
         </footer>
       </main>

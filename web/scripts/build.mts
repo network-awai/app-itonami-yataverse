@@ -378,12 +378,12 @@ const keishichoHtml = `<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Keishicho Sosa Twin (JUN-1879) - Yataverse Ontology SQL</title>
+  <title>Keishicho Sosa Twin osdk.v2 (JUN-1880 / JUN-1893) - Yataverse Ontology SQL</title>
   <link rel="stylesheet" href="/ontology/keishicho/app.css">
 </head>
 <body>
   <div id="yataverse-keishicho-root"></div>
-  <noscript><p>Keishicho Sosa Twin (102 MPD stations, 72 SoshikiBusho, 43 TetsuzukiEdge). <a href="/ontology/keishicho?format=html">Static monograph (HTML)</a> \u00b7 <a href="/ontology/keishicho?format=json">JSON summary</a></p></noscript>
+  <noscript><p>Keishicho Sosa Twin osdk.v2 (102 MPD stations, 78 SoshikiBusho, 43 TetsuzukiEdge, 21 YakuwariShoku, 44 KengenLink, 22 MadoguchiDenwa, 4 ReorgSnapshot, 46 Shutten, 11 Mikakunin). <a href="/ontology/keishicho?format=html">Static monograph (HTML)</a> \u00b7 <a href="/ontology/keishicho?format=json">JSON summary</a></p></noscript>
   <script type="module" src="/ontology/keishicho/app.js"></script>
 </body>
 </html>

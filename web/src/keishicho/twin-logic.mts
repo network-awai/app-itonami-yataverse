@@ -5,10 +5,14 @@ import type {
   KeishichoBunyaRow,
   KeishichoBushoRow,
   KeishichoEdgeRow,
+  KeishichoKengenLinkRow,
+  KeishichoMadoguchiDenwaRow,
   KeishichoMikakuninRow,
+  KeishichoReorgSnapshotRow,
   KeishichoShuttenRow,
   KeishichoStationRow,
   KeishichoTwinDataset,
+  KeishichoYakuwariShokuRow,
 } from '../../../ontology/keishicho-sosa-twin/dataset.generated.mts';
 import { JEWEL_PALETTE_NIGHT, JEWEL_PALETTE_PAPER, type YataverseTheme } from '../atg/theme.mts';
 
@@ -132,6 +136,46 @@ export function assertReadOnlySelectSql(raw: string): string {
   return trimmed;
 }
 
+export const POWER_CATEGORIES = Object.freeze([
+  'executive-oversight',
+  'command',
+  'prosecutorial',
+  'judicial-warrant',
+  'citizen-review',
+  'budget-legislative',
+  'station-command',
+] as const);
+export type PowerCategory = (typeof POWER_CATEGORIES)[number];
+
+export const KENGEN_STRENGTHS = Object.freeze([
+  'hard-veto',
+  'binding',
+  'procedural-gate',
+  'soft-oversight',
+  'advisory',
+] as const);
+export type KengenStrength = (typeof KENGEN_STRENGTHS)[number];
+
+const STRENGTH_WEIGHT: Readonly<Record<string, number>> = Object.freeze({
+  'hard-veto': 4,
+  binding: 3,
+  'procedural-gate': 2,
+  'soft-oversight': 1,
+  advisory: 1,
+});
+
+export function kengenStrengthColor(strength: string, theme: YataverseTheme = 'paper'): string {
+  const p = theme === 'night' ? JEWEL_PALETTE_NIGHT : JEWEL_PALETTE_PAPER;
+  switch (strength) {
+    case 'hard-veto': return p.vermilion.hex;
+    case 'binding': return p.cobalt.hex;
+    case 'procedural-gate': return p.amber.hex;
+    case 'soft-oversight': return p.teal.hex;
+    case 'advisory': return theme === 'night' ? '#9ca3af' : '#57534e';
+    default: return theme === 'night' ? '#9ca3af' : '#57534e';
+  }
+}
+
 export interface KeishichoStats {
   readonly stations: number;
   readonly busho: number;
@@ -139,11 +183,21 @@ export interface KeishichoStats {
   readonly bunya: number;
   readonly shutten: number;
   readonly mikakunin: number;
+  readonly roles: number;
+  readonly kengenLinks: number;
+  readonly publicPhones: number;
+  readonly reorgSnapshots: number;
+  readonly observedKengenCount: number;
+  readonly hypothesisKengenCount: number;
   readonly stationsByHomen: Readonly<Record<string, number>>;
   readonly bushoByTier: readonly { key: string; count: number }[];
   readonly bushoByAgencyGroup: readonly { key: string; count: number }[];
   readonly edgesByKind: readonly { key: string; count: number }[];
+  readonly rolesByPowerCategory: readonly { key: string; count: number }[];
+  readonly kengenByStrength: readonly { key: string; count: number }[];
+  readonly kengenByPowerKind: readonly { key: string; count: number }[];
   readonly shuttenByKind: readonly { key: string; count: number }[];
+  readonly shuttenByJotai: readonly { key: string; count: number }[];
   readonly shuttenObservedCount: number;
   readonly mikakuninByJotai: readonly { key: string; count: number }[];
   readonly wardsWithCounts: readonly { ward: string; count: number }[];
@@ -186,6 +240,12 @@ export function computeKeishichoStats(data: KeishichoTwinDataset): KeishichoStat
     bunya: data.jikenBunya.length,
     shutten: data.shutten.length,
     mikakunin: data.mikakunin.length,
+    roles: data.yakuwariShoku.length,
+    kengenLinks: data.kengenLink.length,
+    publicPhones: data.madoguchiDenwa.length,
+    reorgSnapshots: data.reorgSnapshot.length,
+    observedKengenCount: data.kengenLink.filter((k) => k.jotai === 'observed').length,
+    hypothesisKengenCount: data.kengenLink.filter((k) => k.jotai === 'hypothesis').length,
     stationsByHomen,
     bushoByTier: countSorted(
       data.soshikiBusho.map((b) => b.tier),
@@ -193,14 +253,46 @@ export function computeKeishichoStats(data: KeishichoTwinDataset): KeishichoStat
     ),
     bushoByAgencyGroup: countSorted(
       data.soshikiBusho.map((b) => b.agencyGroup),
-      ['mpd', 'npa', 'prosecutor', 'psc', 'shinsakai'],
+      ['mpd', 'npa', 'prosecutor', 'psc', 'shinsakai', 'cabinet', 'moj', 'mofa', 'tokyo-gov', 'court'],
     ),
     edgesByKind: countSorted(data.tetsuzukiEdge.map((e) => e.edgeKind), EDGE_KINDS),
+    rolesByPowerCategory: countSorted(data.yakuwariShoku.map((r) => r.powerCategory), POWER_CATEGORIES),
+    kengenByStrength: countSorted(data.kengenLink.map((k) => k.strength), KENGEN_STRENGTHS),
+    kengenByPowerKind: countSorted(data.kengenLink.map((k) => k.powerKind)),
     shuttenByKind: countSorted(data.shutten.map((s) => s.shubetsu)),
+    shuttenByJotai: countSorted(data.shutten.map((s) => s.jotai), ['observed', 'unreachable', 'outdated', 'unknown']),
     shuttenObservedCount: data.shutten.filter((s) => s.jotai === 'observed').length,
     mikakuninByJotai: countSorted(data.mikakunin.map((m) => m.jotai), ['refuted', 'hypothesis', 'unknown']),
     wardsWithCounts,
   };
+}
+
+export function filterRoles(
+  roles: readonly KeishichoYakuwariShokuRow[],
+  filter: { powerCategory?: string; query?: string },
+): KeishichoYakuwariShokuRow[] {
+  const cat = filter.powerCategory?.trim() || '';
+  const q = filter.query?.trim().toLowerCase() || '';
+  return roles.filter((r) => {
+    if (cat && r.powerCategory !== cat) return false;
+    if (q) {
+      const hay = `${r.shokuId} ${r.meisho} ${r.meishoEn} ${r.bushoId} ${r.powerCategory} ${r.statutoryBasis} ${r.termSummary}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+export function filterPhones(
+  phones: readonly KeishichoMadoguchiDenwaRow[],
+  filter: { query?: string },
+): KeishichoMadoguchiDenwaRow[] {
+  const q = filter.query?.trim().toLowerCase() || '';
+  return phones.filter((p) => {
+    if (!q) return true;
+    const hay = `${p.denwaId} ${p.bushoId} ${p.meisho} ${p.phone} ${p.purpose} ${p.hoursSummary}`.toLowerCase();
+    return hay.includes(q);
+  });
 }
 
 export function filterStations(
@@ -675,11 +767,386 @@ export const KEISHICHO_NOTEBOOK_CELLS: readonly NotebookSqlCell[] = Object.freez
   {
     id: 'mikakunin-transitions',
     indexLabel: '[03]',
-    title: '未確認・制度移行ラグ（令7条例111 / 令8公委規則8 / 再編計画案）',
-    caption: 'Mikakunin 全7件を状態別に取得する。observed に偽装せず、公開目録の更新ラグと未確定案を明示する。',
+    title: '未確認・制度移行ラグ（令7条例111 / 令8公委規則8 / 再編計画案 / 非公開項目）',
+    caption: 'Mikakunin 全11件を状態別に取得する。observed に偽装せず、公開目録の更新ラグと未確定案を明示する。',
     sql: 'SELECT mikakuninId, jotai, koumoku, kanrenIds FROM Mikakunin ORDER BY jotai ASC, mikakuninId ASC',
   },
+  {
+    id: 'power-kengen-join',
+    indexLabel: '[04]',
+    title: '法定役職 × 権限・依存エッジ JOIN（21役職 × 44エッジ・個人名ゼロ）',
+    caption: 'KengenLink と発着 YakuwariShoku を二重結合し、hard-veto / binding / mla-serial-relay 等の法定根拠を確認する。',
+    sql: 'SELECT k.kengenId, f.meisho AS fromRole, t.meisho AS toRole, k.powerKind, k.strength, k.reversibility, k.feedbackDelayTier, k.jotai FROM KengenLink k JOIN YakuwariShoku f ON f.shokuId = k.fromId JOIN YakuwariShoku t ON t.shokuId = k.toId ORDER BY k.strength ASC, k.kengenId ASC',
+  },
+  {
+    id: 'reorg-and-phones-join',
+    indexLabel: '[05]',
+    title: '2025-2026 組織改編スナップショット（4件）＆ 公式電話窓口 JOIN（22件）',
+    caption: 'ReorgSnapshot の部数・課数・ホップ変化、または MadoguchiDenwa × SoshikiBusho を読み取り専用で確認する。',
+    sql: 'SELECT d.denwaId, b.meisho AS bushoName, d.meisho AS deskName, d.phone, d.hoursSummary, d.jotai FROM MadoguchiDenwa d JOIN SoshikiBusho b ON b.bushoId = d.bushoId ORDER BY d.denwaId ASC',
+  },
 ]);
+
+export interface RolePowerMetric {
+  readonly shokuId: string;
+  readonly meisho: string;
+  readonly bushoId: string;
+  readonly powerCategory: string;
+  readonly kengenInDegree: number;
+  readonly kengenOutDegree: number;
+  readonly hardVetoOutCount: number;
+  readonly hardVetoInCount: number;
+  readonly bindingOutCount: number;
+  readonly proceduralGateOutCount: number;
+  readonly bushoEdgeInDegree: number;
+  readonly bushoEdgeOutDegree: number;
+  readonly rawWeightedScore: number;
+  readonly normalizedCentrality: number;
+}
+
+export interface SerialBottleneckChain {
+  readonly chainId: string;
+  readonly title: string;
+  readonly steps: readonly string[];
+  readonly hopCount: number;
+  readonly feedbackDelayTier: 'immediate' | 'days-weeks' | 'months' | 'multi-year';
+  readonly statutoryBasis: readonly string[];
+  readonly kengenLinkIds: readonly string[];
+  readonly privatePersonRequestsMlaDirectly: false;
+  readonly note: string;
+}
+
+export interface PowerDynamicsSummary {
+  readonly includeHypothesisEdges: boolean;
+  readonly activeKengenLinkCount: number;
+  readonly excludedHypothesisLinkCount: number;
+  readonly roleMetrics: readonly RolePowerMetric[];
+  readonly topHardVetoRoles: readonly RolePowerMetric[];
+  readonly focusedRole: RolePowerMetric | null;
+  readonly serialBottleneckChains: readonly SerialBottleneckChain[];
+  readonly privatePersonRequestsMlaDirectly: false;
+  readonly proposalOnly: true;
+  readonly piiExcluded: true;
+}
+
+const round4 = (n: number): number => Math.round(n * 10000) / 10000;
+
+export function evaluatePowerDynamics(
+  data: KeishichoTwinDataset,
+  opts: { includeHypothesisEdges?: boolean; focusRoleId?: string } = {},
+): PowerDynamicsSummary {
+  const includeHypothesisEdges = opts.includeHypothesisEdges !== false;
+  const activeLinks = includeHypothesisEdges
+    ? data.kengenLink
+    : data.kengenLink.filter((l) => l.jotai !== 'hypothesis');
+  const excludedHypothesisLinkCount = data.kengenLink.length - activeLinks.length;
+  const activeIds = new Set(activeLinks.map((l) => l.kengenId));
+  const keepLinks = (ids: readonly string[]) => ids.filter((id) => activeIds.has(id));
+
+  const bushoIn = new Map<string, number>();
+  const bushoOut = new Map<string, number>();
+  for (const e of data.tetsuzukiEdge) {
+    bushoOut.set(e.fromId, (bushoOut.get(e.fromId) ?? 0) + 1);
+    bushoIn.set(e.toId, (bushoIn.get(e.toId) ?? 0) + 1);
+  }
+
+  const rawRoles = data.yakuwariShoku.map((role) => {
+    const inEdges = activeLinks.filter((l) => l.toId === role.shokuId);
+    const outEdges = activeLinks.filter((l) => l.fromId === role.shokuId);
+    const hardVetoOutCount = outEdges.filter((l) => l.strength === 'hard-veto').length;
+    const hardVetoInCount = inEdges.filter((l) => l.strength === 'hard-veto').length;
+    const bindingOutCount = outEdges.filter((l) => l.strength === 'binding').length;
+    const proceduralGateOutCount = outEdges.filter((l) => l.strength === 'procedural-gate').length;
+    const weightedOut = outEdges.reduce((sum, l) => sum + (STRENGTH_WEIGHT[l.strength] ?? 1), 0);
+    const bushoEdgeInDegree = bushoIn.get(role.bushoId) ?? 0;
+    const bushoEdgeOutDegree = bushoOut.get(role.bushoId) ?? 0;
+    const rawWeightedScore = inEdges.length + outEdges.length + weightedOut + bushoEdgeInDegree + bushoEdgeOutDegree;
+    return {
+      shokuId: role.shokuId,
+      meisho: role.meisho,
+      bushoId: role.bushoId,
+      powerCategory: role.powerCategory,
+      kengenInDegree: inEdges.length,
+      kengenOutDegree: outEdges.length,
+      hardVetoOutCount,
+      hardVetoInCount,
+      bindingOutCount,
+      proceduralGateOutCount,
+      bushoEdgeInDegree,
+      bushoEdgeOutDegree,
+      rawWeightedScore,
+    };
+  });
+
+  const maxRaw = Math.max(0, ...rawRoles.map((r) => r.rawWeightedScore));
+  const roleMetrics: RolePowerMetric[] = rawRoles
+    .map((r) => ({ ...r, normalizedCentrality: maxRaw > 0 ? round4(r.rawWeightedScore / maxRaw) : 0 }))
+    .sort((a, b) =>
+      b.normalizedCentrality - a.normalizedCentrality
+      || b.hardVetoOutCount - a.hardVetoOutCount
+      || a.shokuId.localeCompare(b.shokuId),
+    );
+
+  const topHardVetoRoles = roleMetrics
+    .filter((r) => r.hardVetoOutCount > 0)
+    .sort((a, b) =>
+      b.hardVetoOutCount - a.hardVetoOutCount
+      || b.normalizedCentrality - a.normalizedCentrality
+      || a.shokuId.localeCompare(b.shokuId),
+    );
+
+  const focusedRole = opts.focusRoleId
+    ? roleMetrics.find((r) => r.shokuId === opts.focusRoleId) ?? null
+    : null;
+
+  const serialBottleneckChains: SerialBottleneckChain[] = [
+    {
+      chainId: 'mla-outgoing-5hop',
+      title: '国際捜査共助（MLA）5ホップ直列中継鎖',
+      steps: [
+        '被害者（捜査端緒の提供・直接MLA請求不可）',
+        '警察署 / 警視庁（刑事部国際犯罪対策課）',
+        '警察庁（刑事局国際捜査管理官 / NCB）',
+        '法務省（中央当局）',
+        '外務省（外交ルート）',
+        '相手国当局',
+      ],
+      hopCount: 5,
+      feedbackDelayTier: 'months',
+      statutoryBasis: ['犯罪捜査規範225条', '国際捜査共助法3条', '国際捜査共助法4条', '国際捜査共助法5条', '国際捜査共助法14条', '国際捜査共助法18条'],
+      kengenLinkIds: keepLinks(['kengen-mla-mpd-npa', 'kengen-mla-npa-moj', 'kengen-mla-moj-mofa']),
+      privatePersonRequestsMlaDirectly: false,
+      note: '5ホップ直列のため単一機関の遅延が全体応答を規定する（令8公委規則8による統合で警視庁内部は短縮傾向だが、省庁間直列構造は存続）。',
+    },
+    {
+      chainId: 'mpd-superintendent-3actor-gate',
+      title: '警視総監任免（警察法49条）3者承認鎖',
+      steps: [
+        '国家公安委員会（任免権者）',
+        '東京都公安委員会（同意・hard-veto）',
+        '内閣総理大臣（承認・hard-veto）',
+        '警視総監',
+      ],
+      hopCount: 3,
+      feedbackDelayTier: 'days-weeks',
+      statutoryBasis: ['警察法49条1項', '警察法49条2項'],
+      kengenLinkIds: keepLinks(['kengen-npsc-appoint-sg', 'kengen-tpsc-consent-sg', 'kengen-pm-approve-sg']),
+      privatePersonRequestsMlaDirectly: false,
+      note: '都公安委員会と内閣総理大臣の双方が hard-veto を保有する二重チェック構造。',
+    },
+    {
+      chainId: 'prosecutorial-ministerial-buffer',
+      title: '法務大臣指揮権（検察庁法14条）緩衝鎖',
+      steps: [
+        '法務大臣（一般的指揮監督）',
+        '検事総長（個別事件の限定指揮対象・緩衝ノード）',
+        '東京高等検察庁検事長',
+        '東京地方検察庁検事正',
+      ],
+      hopCount: 3,
+      feedbackDelayTier: 'days-weeks',
+      statutoryBasis: ['検察庁法7条', '検察庁法8条', '検察庁法9条', '検察庁法14条'],
+      kengenLinkIds: keepLinks(['kengen-moj-buffer-pg', 'kengen-pg-cmd-high', 'kengen-high-cmd-district']),
+      privatePersonRequestsMlaDirectly: false,
+      note: '検察庁法14条但書により、法務大臣は個別事件の取調・処分につき検事総長のみを指揮できる制度的緩衝構造。',
+    },
+    {
+      chainId: 'non-prosecution-citizen-override',
+      title: '不起訴処分に対する強制起訴5ホップ鎖',
+      steps: [
+        '検察官による不起訴処分（刑訴247・248条）',
+        '処分通知・理由告知（刑訴260・261条）',
+        '検察審査会：起訴相当議決（8名以上・39条の5）',
+        '検察官による再審査・再度の不起訴処分（41条の2）',
+        '検察審査会：起訴議決（8名以上・41条の6）',
+        '裁判所による指定弁護士選任・強制起訴（41条の9・41条の10）',
+      ],
+      hopCount: 5,
+      feedbackDelayTier: 'months',
+      statutoryBasis: ['刑訴247条', '刑訴248条', '刑訴260条', '刑訴261条', '検察審査会法39条の5', '検察審査会法41条の2', '検察審査会法41条の6', '検察審査会法41条の9', '検察審査会法41条の10'],
+      kengenLinkIds: keepLinks(['kengen-chiken-monopoly-station', 'kengen-shinsakai-override-chiken', 'kengen-shinsakai-trigger-court']),
+      privatePersonRequestsMlaDirectly: false,
+      note: '市民審査員11名合議体による起訴独占の例外手続（不可逆終端遷移）。',
+    },
+  ];
+
+  return {
+    includeHypothesisEdges,
+    activeKengenLinkCount: activeLinks.length,
+    excludedHypothesisLinkCount,
+    roleMetrics,
+    topHardVetoRoles,
+    focusedRole,
+    serialBottleneckChains,
+    privatePersonRequestsMlaDirectly: false,
+    proposalOnly: true,
+    piiExcluded: true,
+  };
+}
+
+export interface ReorgSummaryItem {
+  readonly reorgId: string;
+  readonly meisho: string;
+  readonly legalInstrument: string;
+  readonly effectiveDate: string;
+  readonly beforeSummary: string;
+  readonly afterSummary: string;
+  readonly bureauCountDelta: number;
+  readonly unitCountDelta: number;
+  readonly hopDelta: number;
+  readonly concentrationShift: string;
+  readonly observedEffects: readonly string[];
+  readonly hypothesisEffects: readonly string[];
+  readonly affectedBushoIds: readonly string[];
+  readonly shuttenIds: readonly string[];
+  readonly jotai: string;
+}
+
+export interface ReorgSummary {
+  readonly count: number;
+  readonly totalBureauCountDelta: number;
+  readonly totalUnitCountDelta: number;
+  readonly totalHopDelta: number;
+  readonly items: readonly ReorgSummaryItem[];
+}
+
+export function computeReorgSummary(snapshots: readonly KeishichoReorgSnapshotRow[]): ReorgSummary {
+  const items: ReorgSummaryItem[] = [...snapshots]
+    .sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate) || a.reorgId.localeCompare(b.reorgId))
+    .map((s) => ({
+      reorgId: s.reorgId,
+      meisho: s.meisho,
+      legalInstrument: s.legalInstrument,
+      effectiveDate: s.effectiveDate,
+      beforeSummary: s.beforeSummary,
+      afterSummary: s.afterSummary,
+      bureauCountDelta: Number(s.bureauCountDelta) || 0,
+      unitCountDelta: Number(s.unitCountDelta) || 0,
+      hopDelta: Number(s.hopDelta) || 0,
+      concentrationShift: s.concentrationShift,
+      observedEffects: splitCsvList(s.observedEffects),
+      hypothesisEffects: splitCsvList(s.hypothesisEffects),
+      affectedBushoIds: splitCsvList(s.affectedBushoIds),
+      shuttenIds: splitCsvList(s.shuttenIds),
+      jotai: s.jotai,
+    }));
+  return {
+    count: items.length,
+    totalBureauCountDelta: items.reduce((sum, x) => sum + x.bureauCountDelta, 0),
+    totalUnitCountDelta: items.reduce((sum, x) => sum + x.unitCountDelta, 0),
+    totalHopDelta: items.reduce((sum, x) => sum + x.hopDelta, 0),
+    items,
+  };
+}
+
+export interface KengenNodeLayout {
+  readonly id: string;
+  readonly role: KeishichoYakuwariShokuRow;
+  readonly label: string;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly lane: string;
+}
+
+export interface KengenEdgeLayout {
+  readonly link: KeishichoKengenLinkRow;
+  readonly x1: number;
+  readonly y1: number;
+  readonly x2: number;
+  readonly y2: number;
+  readonly cx: number;
+  readonly cy: number;
+}
+
+export interface KengenGraphLayout {
+  readonly width: number;
+  readonly height: number;
+  readonly lanes: readonly { id: string; label: string; y: number }[];
+  readonly nodes: readonly KengenNodeLayout[];
+  readonly edges: readonly KengenEdgeLayout[];
+}
+
+export function computeKengenGraphLayout(
+  data: KeishichoTwinDataset,
+  includeHypothesisEdges = true,
+): KengenGraphLayout {
+  const laneOrder = [
+    { id: 'oversight', label: 'Oversight & Budget', y: 68 },
+    { id: 'mpd-exec', label: 'NPA / MPD Command', y: 178 },
+    { id: 'mpd-directors', label: 'MPD Bureaus & Stations', y: 288 },
+    { id: 'prosecution', label: 'Prosecution Chain', y: 398 },
+    { id: 'review', label: 'Court & Citizen Review', y: 508 },
+  ] as const;
+
+  const bucketOf = (r: KeishichoYakuwariShokuRow): string => {
+    if (r.powerCategory === 'executive-oversight' || r.powerCategory === 'budget-legislative') return 'oversight';
+    if (r.powerCategory === 'prosecutorial') return 'prosecution';
+    if (r.powerCategory === 'judicial-warrant' || r.powerCategory === 'citizen-review') return 'review';
+    if (r.shokuId === 'npa-commissioner-general' || r.shokuId === 'mpd-superintendent-general' || r.shokuId === 'mpd-deputy-superintendent-general') return 'mpd-exec';
+    return 'mpd-directors';
+  };
+
+  const buckets = new Map<string, KeishichoYakuwariShokuRow[]>();
+  for (const l of laneOrder) buckets.set(l.id, []);
+  for (const r of data.yakuwariShoku) buckets.get(bucketOf(r))!.push(r);
+
+  const width = 1120;
+  const height = 580;
+  const leftPad = 160;
+  const rightPad = 24;
+  const usableW = width - leftPad - rightPad;
+
+  const nodes: KengenNodeLayout[] = [];
+  const byId = new Map<string, KengenNodeLayout>();
+  for (const lane of laneOrder) {
+    const list = (buckets.get(lane.id) ?? []).sort((a, b) => a.shokuId.localeCompare(b.shokuId));
+    const count = list.length;
+    if (count === 0) continue;
+    const gap = Math.min(14, usableW / Math.max(1, count * 8));
+    const w = Math.min(160, Math.max(96, (usableW - gap * (count - 1)) / count));
+    const h = 42;
+    const totalW = count * w + (count - 1) * gap;
+    const startX = leftPad + (usableW - totalW) / 2;
+    list.forEach((role, idx) => {
+      const node: KengenNodeLayout = {
+        id: role.shokuId,
+        role,
+        label: role.meisho.replace(/（.*）$/, '').slice(0, 12),
+        x: Math.round(startX + idx * (w + gap)),
+        y: lane.y - h / 2,
+        w: Math.round(w),
+        h,
+        lane: lane.id,
+      };
+      nodes.push(node);
+      byId.set(node.id, node);
+    });
+  }
+
+  const activeLinks = includeHypothesisEdges
+    ? data.kengenLink
+    : data.kengenLink.filter((l) => l.jotai !== 'hypothesis');
+  const edges: KengenEdgeLayout[] = [];
+  activeLinks.forEach((link, idx) => {
+    const a = byId.get(link.fromId);
+    const b = byId.get(link.toId);
+    if (!a || !b) return;
+    const ax = a.x + a.w / 2;
+    const bx = b.x + b.w / 2;
+    const downward = b.y >= a.y;
+    const ay = downward ? a.y + a.h : a.y;
+    const by = downward ? b.y : b.y + b.h;
+    const sameRow = Math.abs(a.y - b.y) < 10;
+    const curveOffset = ((idx % 5) - 2) * 16;
+    const cx = sameRow ? (ax + bx) / 2 : (ax + bx) / 2 + curveOffset;
+    const cy = sameRow ? a.y - 34 - (idx % 3) * 14 : (ay + by) / 2;
+    edges.push({ link, x1: ax, y1: ay, x2: bx, y2: by, cx, cy });
+  });
+
+  return { width, height, lanes: laneOrder, nodes, edges };
+}
 
 export function findShuttenMap(shutten: readonly KeishichoShuttenRow[]): Map<string, KeishichoShuttenRow> {
   return new Map(shutten.map((s) => [s.shuttenId, s]));

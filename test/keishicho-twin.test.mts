@@ -1,5 +1,6 @@
-// codex:JUN-1879 — Read-only verification suite for Keishicho Sosa Twin B2 SQL readback parity,
-// 5-pattern digital-twin logic, SQL notebook cells, /ontology/keishicho Worker routes, and hygiene.
+// codex:JUN-1879 / JUN-1880 / JUN-1893 — Read-only verification suite for Keishicho Sosa Twin osdk.v2
+// B2 SQL readback parity (10 tables), power dynamics, reorg timeline, 5 SQL notebook cells,
+// /ontology/keishicho Worker routes, and hygiene.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,8 +17,13 @@ import {
   KEISHICHO_NOTEBOOK_CELLS,
   assertReadOnlySelectSql,
   computeKeishichoStats,
+  computeKengenGraphLayout,
+  computeReorgSummary,
   computeVertexGraphLayout,
+  evaluatePowerDynamics,
   filterBusho,
+  filterPhones,
+  filterRoles,
   filterStations,
   simulateMpdRouting,
 } from '../web/src/keishicho/twin-logic.mts';
@@ -35,6 +41,10 @@ function buildFallbackSnapshot() {
     { id: 'JikenBunya', pk: 'bunyaId', rows: KEISHICHO_TWIN_DATA.jikenBunya },
     { id: 'Shutten', pk: 'shuttenId', rows: KEISHICHO_TWIN_DATA.shutten },
     { id: 'Mikakunin', pk: 'mikakuninId', rows: KEISHICHO_TWIN_DATA.mikakunin },
+    { id: 'YakuwariShoku', pk: 'shokuId', rows: KEISHICHO_TWIN_DATA.yakuwariShoku },
+    { id: 'KengenLink', pk: 'kengenId', rows: KEISHICHO_TWIN_DATA.kengenLink },
+    { id: 'MadoguchiDenwa', pk: 'denwaId', rows: KEISHICHO_TWIN_DATA.madoguchiDenwa },
+    { id: 'ReorgSnapshot', pk: 'reorgId', rows: KEISHICHO_TWIN_DATA.reorgSnapshot },
   ] as const;
   const objectTypes = specs.map((sp) => {
     const cols = KEISHICHO_TWIN_PROVENANCE.tableChecksums[sp.id].columns;
@@ -64,13 +74,14 @@ function buildFallbackSnapshot() {
   }, { limits: WORKER_SNAPSHOT_LIMITS });
 }
 
-test('JUN-1879 fallback dataset matches live B2 readback counts and SHA-256 checksums for all 6 tables', () => {
+test('JUN-1893 fallback dataset matches live B2 readback counts and SHA-256 checksums for all 10 osdk.v2 tables', () => {
   const rb = JSON.parse(fs.readFileSync(READBACK_PATH, 'utf8'));
   assert.equal(rb.live, true);
   assert.equal(rb.allMatch, true);
   assert.equal(rb.guards.r2Used, false);
   assert.equal(rb.guards.storageBackend, 'backblaze-b2');
   assert.equal(rb.guards.piiExcluded, true);
+  assert.equal(KEISHICHO_TWIN_PROVENANCE.schemaVersion, 'awai.network.keishicho-sosa-twin.osdk.v2');
   assert.equal(KEISHICHO_TWIN_PROVENANCE.basisCid, rb.basisCid);
   assert.equal(KEISHICHO_TWIN_PROVENANCE.receiptCid, rb.receiptCid);
   assert.equal(KEISHICHO_TWIN_PROVENANCE.r2Used, false);
@@ -80,11 +91,15 @@ test('JUN-1879 fallback dataset matches live B2 readback counts and SHA-256 chec
 
   const tablePairs = [
     ['Keisatsusho', KEISHICHO_TWIN_DATA.keisatsusho, 102],
-    ['SoshikiBusho', KEISHICHO_TWIN_DATA.soshikiBusho, 72],
+    ['SoshikiBusho', KEISHICHO_TWIN_DATA.soshikiBusho, 78],
     ['TetsuzukiEdge', KEISHICHO_TWIN_DATA.tetsuzukiEdge, 43],
     ['JikenBunya', KEISHICHO_TWIN_DATA.jikenBunya, 9],
-    ['Shutten', KEISHICHO_TWIN_DATA.shutten, 33],
-    ['Mikakunin', KEISHICHO_TWIN_DATA.mikakunin, 7],
+    ['Shutten', KEISHICHO_TWIN_DATA.shutten, 46],
+    ['Mikakunin', KEISHICHO_TWIN_DATA.mikakunin, 11],
+    ['YakuwariShoku', KEISHICHO_TWIN_DATA.yakuwariShoku, 21],
+    ['KengenLink', KEISHICHO_TWIN_DATA.kengenLink, 44],
+    ['MadoguchiDenwa', KEISHICHO_TWIN_DATA.madoguchiDenwa, 22],
+    ['ReorgSnapshot', KEISHICHO_TWIN_DATA.reorgSnapshot, 4],
   ] as const;
 
   for (const [objectType, rows, expectedCount] of tablePairs) {
@@ -98,7 +113,7 @@ test('JUN-1879 fallback dataset matches live B2 readback counts and SHA-256 chec
   }
 });
 
-test('JUN-1879 stats: exact 10-Homen counts sum to 102, 33/33 observed Shutten, zero observed Mikakunin', () => {
+test('JUN-1893 stats: exact 10-Homen counts sum to 102, 46/46 observed Shutten, 21 roles, 44 KengenLink, 22 phones, 4 reorgs, 11 Mikakunin', () => {
   const stats = computeKeishichoStats(KEISHICHO_TWIN_DATA);
   assert.deepEqual(stats.stationsByHomen, {
     'homen-1': 19,
@@ -115,12 +130,18 @@ test('JUN-1879 stats: exact 10-Homen counts sum to 102, 33/33 observed Shutten, 
   const total = Object.values(stats.stationsByHomen).reduce((a, b) => a + b, 0);
   assert.equal(total, 102);
   assert.equal(stats.stations, 102);
-  assert.equal(stats.busho, 72);
+  assert.equal(stats.busho, 78);
   assert.equal(stats.edges, 43);
   assert.equal(stats.bunya, 9);
-  assert.equal(stats.shutten, 33);
-  assert.equal(stats.shuttenObservedCount, 33);
-  assert.equal(stats.mikakunin, 7);
+  assert.equal(stats.shutten, 46);
+  assert.equal(stats.shuttenObservedCount, 46);
+  assert.equal(stats.mikakunin, 11);
+  assert.equal(stats.roles, 21);
+  assert.equal(stats.kengenLinks, 44);
+  assert.equal(stats.observedKengenCount, 42);
+  assert.equal(stats.hypothesisKengenCount, 2);
+  assert.equal(stats.publicPhones, 22);
+  assert.equal(stats.reorgSnapshots, 4);
   assert.ok(KEISHICHO_TWIN_DATA.mikakunin.every((m) => m.jotai !== 'observed'));
 });
 
@@ -196,9 +217,9 @@ test('JUN-1879 Vertex layout & What-if routing honor cross-border MLA, Tachikawa
   assert.ok(shinsakai.legalBasis.includes('検察審査会法2条・30条'));
 });
 
-test('JUN-1879 Living Research Notebook SQL cells [01][02][03] execute cleanly and block writes', () => {
+test('JUN-1893 Living Research Notebook SQL cells [01]-[05] execute cleanly and block writes', () => {
   const snap = buildFallbackSnapshot();
-  assert.equal(KEISHICHO_NOTEBOOK_CELLS.length, 3);
+  assert.equal(KEISHICHO_NOTEBOOK_CELLS.length, 5);
 
   const r1 = executeSql(snap, assertReadOnlySelectSql(KEISHICHO_NOTEBOOK_CELLS[0]!.sql), { limits: SQL_LIMITS });
   assert.equal(r1.rows.length, 10, '[01] returns 10 aspect HQs');
@@ -210,12 +231,48 @@ test('JUN-1879 Living Research Notebook SQL cells [01][02][03] execute cleanly a
   assert.ok((r2.rows as { edgeKind: string; fromNode: string; toNode: string }[]).some((r) => r.edgeKind === 'mla-relay' && r.fromNode && r.toNode));
 
   const r3 = executeSql(snap, assertReadOnlySelectSql(KEISHICHO_NOTEBOOK_CELLS[2]!.sql), { limits: SQL_LIMITS });
-  assert.equal(r3.rows.length, 7, '[03] returns all 7 Mikakunin rows');
+  assert.equal(r3.rows.length, 11, '[03] returns all 11 Mikakunin rows');
   assert.ok((r3.rows as { mikakuninId: string }[]).some((r) => r.mikakuninId === 'mpd-sosakyojo-ka-abolition-mokuroku-lag'));
+
+  const r4 = executeSql(snap, assertReadOnlySelectSql(KEISHICHO_NOTEBOOK_CELLS[3]!.sql), { limits: SQL_LIMITS });
+  assert.equal(r4.rows.length, 44, '[04] returns all 44 KengenLink rows joined to YakuwariShoku');
+
+  const r5 = executeSql(snap, assertReadOnlySelectSql(KEISHICHO_NOTEBOOK_CELLS[4]!.sql), { limits: SQL_LIMITS });
+  assert.equal(r5.rows.length, 22, '[05] returns all 22 MadoguchiDenwa rows joined to SoshikiBusho');
 
   for (const bad of ['', 'DELETE FROM Keisatsusho', 'INSERT INTO Keisatsusho VALUES (1)', 'UPDATE Keisatsusho SET meisho = "x"', 'DROP TABLE Keisatsusho', 'SELECT 1; SELECT 2']) {
     assert.throws(() => assertReadOnlySelectSql(bad), undefined, bad);
   }
+});
+
+test('JUN-1893 v2 power dynamics, KengenLink graph layout, reorg timeline, and role/phone filters', () => {
+  const pdAll = evaluatePowerDynamics(KEISHICHO_TWIN_DATA, { includeHypothesisEdges: true });
+  assert.equal(pdAll.activeKengenLinkCount, 44);
+  assert.equal(pdAll.excludedHypothesisLinkCount, 0);
+  assert.equal(pdAll.roleMetrics.length, 21);
+  assert.ok(pdAll.topHardVetoRoles.length >= 1);
+  assert.equal(pdAll.serialBottleneckChains.length, 4);
+  assert.equal(pdAll.privatePersonRequestsMlaDirectly, false);
+
+  const pdObs = evaluatePowerDynamics(KEISHICHO_TWIN_DATA, { includeHypothesisEdges: false });
+  assert.equal(pdObs.activeKengenLinkCount, 42);
+  assert.equal(pdObs.excludedHypothesisLinkCount, 2);
+
+  const layoutAll = computeKengenGraphLayout(KEISHICHO_TWIN_DATA, true);
+  assert.equal(layoutAll.nodes.length, 21);
+  assert.equal(layoutAll.edges.length, 44);
+  const layoutObs = computeKengenGraphLayout(KEISHICHO_TWIN_DATA, false);
+  assert.equal(layoutObs.edges.length, 42);
+
+  const reorg = computeReorgSummary(KEISHICHO_TWIN_DATA.reorgSnapshot);
+  assert.equal(reorg.count, 4);
+  assert.equal(reorg.totalBureauCountDelta, -1);
+  assert.equal(reorg.totalUnitCountDelta, -1);
+  assert.equal(reorg.totalHopDelta, -2);
+  assert.ok(reorg.items.every((i) => i.observedEffects.length >= 1 && i.hypothesisEffects.length >= 1));
+
+  assert.ok(filterRoles(KEISHICHO_TWIN_DATA.yakuwariShoku, { powerCategory: 'citizen-review' }).length === 1);
+  assert.ok(filterPhones(KEISHICHO_TWIN_DATA.madoguchiDenwa, { query: '#9110' }).length >= 1);
 });
 
 test('JUN-1879 Worker routes: /ontology/keishicho HTML/JS/CSS/JSON/static fallback, strict CSP, fail-closed deny', async () => {
@@ -258,7 +315,14 @@ test('JUN-1879 Worker routes: /ontology/keishicho HTML/JS/CSS/JSON/static fallba
   assert.equal(jsonRes.status, 200);
   const jsonBody = await jsonRes.json();
   assert.equal(jsonBody.ok, true);
+  assert.equal(jsonBody.schema, 'yataverse.keishicho-sosa-twin.summary/v2');
   assert.equal(jsonBody.counts.stations, 102);
+  assert.equal(jsonBody.counts.busho, 78);
+  assert.equal(jsonBody.counts.roles, 21);
+  assert.equal(jsonBody.counts.kengenLinks, 44);
+  assert.equal(jsonBody.counts.publicPhones, 22);
+  assert.equal(jsonBody.counts.reorgSnapshots, 4);
+  assert.equal(jsonBody.counts.mikakunin, 11);
   assert.equal(jsonBody.guards.r2Used, false);
   assert.equal(jsonBody.guards.piiExcluded, true);
   assert.equal(jsonBody.guards.caseDataHeld, false);

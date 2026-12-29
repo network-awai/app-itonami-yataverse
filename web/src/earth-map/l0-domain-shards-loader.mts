@@ -12,14 +12,25 @@ import {
 } from '../../../ontology/geo-domains/l0-domain-shards-manifest.mts';
 import type { TemporalLayerId } from '../sql-worker/temporal-datasets.mts';
 
-export type L0DomainFilterId = 'all' | 'chikyu-kukan' | 'kinyu-kessai' | 'hojin-chishiki';
-export type L0DomainKey = 'chikyu-kukan' | 'kinyu-kessai' | 'hojin-chishiki';
+export type L0DomainFilterId =
+  | 'all'
+  | 'chikyu-kukan'
+  | 'kinyu-kessai'
+  | 'hojin-chishiki'
+  | 'kokusai-cyber-sousa'
+  | 'keishicho-sosa-twin';
+export type L0DomainKey =
+  | 'chikyu-kukan'
+  | 'kinyu-kessai'
+  | 'hojin-chishiki'
+  | 'kokusai-cyber-sousa'
+  | 'keishicho-sosa-twin';
 
 export interface L0DomainShardEntity {
   readonly id: string;
   readonly shardId: L0DomainShardId;
   readonly domainKey: L0DomainKey;
-  readonly domain: 'geospatial' | 'kinyu-kessai' | 'corporate';
+  readonly domain: L0DomainShardEntry['domain'];
   readonly name: string;
   readonly entityType: string;
   readonly code: string;
@@ -28,6 +39,7 @@ export interface L0DomainShardEntity {
   readonly currency: string;
   readonly lat: number;
   readonly lon: number;
+  readonly coordinatePrecision: string;
   readonly license: string;
   readonly sourceRef: string;
   readonly wikiHref: string;
@@ -53,7 +65,7 @@ export interface L0DomainShardLink {
 export interface VerifiedL0DomainShard {
   readonly id: L0DomainShardId;
   readonly domainKey: L0DomainKey;
-  readonly domain: 'geospatial' | 'kinyu-kessai' | 'corporate';
+  readonly domain: L0DomainShardEntry['domain'];
   readonly cid: string;
   readonly url: string;
   readonly compressedBytes: number;
@@ -172,12 +184,16 @@ export function clearL0DomainShardsLoaderCache(): void {
 function domainKeyForShard(domain: L0DomainShardEntry['domain']): L0DomainKey {
   if (domain === 'kinyu-kessai') return 'kinyu-kessai';
   if (domain === 'corporate') return 'hojin-chishiki';
+  if (domain === 'kokusai-cyber-sousa') return 'kokusai-cyber-sousa';
+  if (domain === 'keishicho-sosa-twin') return 'keishicho-sosa-twin';
   return 'chikyu-kukan';
 }
 
 function wikiDomainForShard(domain: L0DomainShardEntry['domain']): string {
   if (domain === 'kinyu-kessai') return 'kinyu-kessai';
   if (domain === 'corporate') return 'corporate';
+  if (domain === 'kokusai-cyber-sousa') return 'kokusai-cyber-sousa';
+  if (domain === 'keishicho-sosa-twin') return 'keishicho-sosa-twin';
   return 'geospatial';
 }
 
@@ -226,9 +242,14 @@ function normalizeShardPayload(
       currency: asStr(e.currency, ''),
       lat,
       lon,
+      coordinatePrecision: asStr(e.coordinatePrecision, asStr(e.coordPrecision, 'catalog-point')),
       license: asStr(e.license, entry.license),
       sourceRef: asStr(e.sourceRef, entry.sourceProvenance),
-      wikiHref: '/wiki?domain=' + encodeURIComponent(wikiDomain) + '&q=' + encodeURIComponent(name),
+      wikiHref: entry.domain === 'keishicho-sosa-twin'
+        ? '/ontology/keishicho'
+        : entry.domain === 'kokusai-cyber-sousa'
+          ? '/objects/kokusai-cyber-sousa/KuniCoverage/kunicoverage-root'
+          : '/wiki?domain=' + encodeURIComponent(wikiDomain) + '&q=' + encodeURIComponent(name),
     };
     entities.push(entity);
     byId.set(id, entity);
@@ -274,6 +295,8 @@ function matchFilter(entry: L0DomainShardEntry, filter: L0DomainFilterId): boole
   if (filter === 'chikyu-kukan') return entry.domain === 'geospatial';
   if (filter === 'kinyu-kessai') return entry.domain === 'kinyu-kessai';
   if (filter === 'hojin-chishiki') return entry.domain === 'corporate';
+  if (filter === 'kokusai-cyber-sousa') return entry.domain === 'kokusai-cyber-sousa';
+  if (filter === 'keishicho-sosa-twin') return entry.domain === 'keishicho-sosa-twin';
   return true;
 }
 
@@ -424,6 +447,8 @@ function normalizeDomainToken(raw: string | null | undefined): L0DomainFilterId 
   if (tok === 'chikyu-kukan' || tok === 'geospatial' || tok === 'geo') return 'chikyu-kukan';
   if (tok === 'kinyu-kessai' || tok === 'financial-corridors' || tok === 'kinyu') return 'kinyu-kessai';
   if (tok === 'hojin-chishiki' || tok === 'corporate' || tok === 'hojin') return 'hojin-chishiki';
+  if (tok === 'kokusai-cyber-sousa' || tok === 'cyber-mla' || tok === 'kokusai') return 'kokusai-cyber-sousa';
+  if (tok === 'keishicho-sosa-twin' || tok === 'keishicho' || tok === 'mpd-twin') return 'keishicho-sosa-twin';
   return null;
 }
 

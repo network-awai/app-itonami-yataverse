@@ -23,7 +23,7 @@ test('L0 domain shards manifest: valid, fail-closed tamper checks, and alias sel
   assert.equal(m.r2Used, false);
   assert.equal(m.b2BackedOnly, true);
   assert.equal(m.piiExcluded, true);
-  assert.equal(m.shards.length, 3);
+  assert.equal(m.shards.length, 5);
 
   const geo = m.shards[0]!;
   assert.equal(resolveSameOriginShardUrl(geo.url, ''), geo.url);
@@ -53,12 +53,16 @@ test('L0 domain shards manifest: valid, fail-closed tamper checks, and alias sel
   assert.equal(selectL0DomainShardsByDomain(m, 'financial-corridors')?.[0]?.id, 'l0-kinyu-kessai-corridors');
   assert.equal(selectL0DomainShardsByDomain(m, 'corporate')?.[0]?.id, 'l0-hojin-chishiki-entities');
   assert.equal(selectL0DomainShardsByDomain(m, 'hojin-chishiki')?.[0]?.id, 'l0-hojin-chishiki-entities');
+  assert.equal(selectL0DomainShardsByDomain(m, 'kokusai-cyber-sousa')?.[0]?.id, 'l0-kokusai-cyber-sousa-jurisdictions');
+  assert.equal(selectL0DomainShardsByDomain(m, 'cyber-mla')?.[0]?.id, 'l0-kokusai-cyber-sousa-jurisdictions');
+  assert.equal(selectL0DomainShardsByDomain(m, 'keishicho-sosa-twin')?.[0]?.id, 'l0-keishicho-sosa-twin-anchors');
+  assert.equal(selectL0DomainShardsByDomain(m, 'keishicho')?.[0]?.id, 'l0-keishicho-sosa-twin-anchors');
   assert.equal(selectL0DomainShardsByDomain(m, 'unknown-domain'), null);
 });
 
 test('deterministic L0 domain shard builder matches pinned manifest CIDs, <30 KiB gz, 2-pin SHA-256, and excludes Mir', () => {
   const built = computeDeterministicL0DomainShards();
-  assert.equal(built.length, 3);
+  assert.equal(built.length, 5);
   for (const shard of built) {
     const pinned = L0_DOMAIN_SHARDS_MANIFEST.shards.find((s) => s.id === shard.id);
     assert.ok(pinned, 'Missing manifest entry for ' + shard.id);
@@ -78,6 +82,18 @@ test('deterministic L0 domain shard builder matches pinned manifest CIDs, <30 Ki
     assert.ok(!/"sanctionedBlocked"\s*:\s*true/.test(json), shard.id + ' must exclude sanctioned entries');
     assert.ok(!/\bmir\b/i.test(json), shard.id + ' must exclude Mir');
     assert.ok(!/subscription-required/i.test(json), shard.id + ' must exclude blocked-license entries');
+    if (shard.id === 'l0-kokusai-cyber-sousa-jurisdictions') {
+      const ents = shard.payload.entities as Array<{ coordinatePrecision: string }>;
+      assert.equal(ents.length, 30);
+      assert.ok(ents.every((e) => e.coordinatePrecision === 'approximate-centroid'));
+    }
+    if (shard.id === 'l0-keishicho-sosa-twin-anchors') {
+      const ents = shard.payload.entities as Array<{ entityType: string; coordinatePrecision: string; stationCount: number | null }>;
+      assert.equal(ents.length, 13);
+      assert.equal(ents.filter((e) => e.coordinatePrecision === 'verified-public-hq').length, 1);
+      assert.equal(ents.filter((e) => e.coordinatePrecision === 'approximate-centroid').length, 12);
+      assert.equal(ents.filter((e) => e.entityType === 'homen-summary').reduce((s, e) => s + (e.stationCount ?? 0), 0), 102);
+    }
 
     assert.throws(
       () => verifyL0DomainShardTwoPin(
@@ -110,8 +126,8 @@ test('Worker route: GET /ontology/v1/geo/domain-shards-manifest filters by ?doma
   };
   assert.equal(all.ok, true);
   assert.deepEqual(all.externalHostsAllowed, []);
-  assert.equal(all.shards.length, 3);
-  assert.equal(all.selectedShards.length, 3);
+  assert.equal(all.shards.length, 5);
+  assert.equal(all.selectedShards.length, 5);
 
   const kkRes = await handle(
     new Request('https://yataverse.com/ontology/v1/geo/domain-shards-manifest?domain=kinyu-kessai'),
