@@ -33,5 +33,10 @@
     "did": "did:web:angoshisan.pds.yataverse.com",
     "handle": "angoshisan.pds.yataverse.com",
     "signingKey": "zDnaejZZRBjD4YLJBzHoTY8CxXeoVyHECQQCCLfrpvn7rHnN3"
+  },
+  {
+    "did": "did:web:mangaka.pds.yataverse.com",
+    "handle": "mangaka.pds.yataverse.com",
+    "signingKey": "zDnaeugjCP6rdvLtp2cBJj1D2k9qRKvgH6MozPnmx1E3DZBgd"
   }
 ]

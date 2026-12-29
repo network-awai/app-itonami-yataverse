@@ -571,8 +571,14 @@ function cleanGitEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
+/**
+ * Git starts `maintenance run --auto` in the background after a fetch. It may repack and delete packs
+ * while the next command (fsck) reads them, so every call here turns it off.
+ */
+const NO_BACKGROUND_MAINTENANCE = ['-c', 'maintenance.auto=false', '-c', 'gc.auto=0'] as const;
+
 function runGit(repoPath: string, args: readonly string[]): string {
-  return execFileSync('git', ['-C', repoPath, ...args], {
+  return execFileSync('git', [...NO_BACKGROUND_MAINTENANCE, '-C', repoPath, ...args], {
     env: cleanGitEnv(),
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
@@ -581,7 +587,7 @@ function runGit(repoPath: string, args: readonly string[]): string {
 }
 
 function runGitRaw(repoPath: string, args: readonly string[]): { status: number; stdout: string; stderr: string } {
-  const res = spawnSync('git', ['-C', repoPath, ...args], {
+  const res = spawnSync('git', [...NO_BACKGROUND_MAINTENANCE, '-C', repoPath, ...args], {
     env: cleanGitEnv(),
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,

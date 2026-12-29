@@ -36,7 +36,8 @@
     { "pattern": "dokushinjutsu.pds.yataverse.com", "custom_domain": true },
     { "pattern": "hyoka.pds.yataverse.com", "custom_domain": true },
     { "pattern": "chikyukukan.pds.yataverse.com", "custom_domain": true },
-    { "pattern": "angoshisan.pds.yataverse.com", "custom_domain": true }
+    { "pattern": "angoshisan.pds.yataverse.com", "custom_domain": true },
+    { "pattern": "mangaka.pds.yataverse.com", "custom_domain": true }
   ],
   // Blocks come from the bytes plane Worker (Backblaze B2, CID-checked again here).
   "services": [
@@ -49,10 +50,10 @@
     "PDS_ALLOWED_ORIGINS": "https://aozora.app, http://tauri.localhost, https://tauri.localhost, tauri://localhost",
     // Hosted repositories: synced with pds/live-repos.proposed.json and expectedLiveRepos() so
     // even the failsafe writes-off config keeps every hosted DID/handle resolvable.
-    "PDS_REPOS": "[{\"did\":\"did:web:pds.yataverse.com\",\"handle\":\"pds.yataverse.com\",\"signingKey\":\"zDnaeS45epmK2xjARWDXiCNzmv9L41qVmKbxtbH77BgVjVbtr\"},{\"did\":\"did:web:gishi.pds.yataverse.com\",\"handle\":\"gishi.pds.yataverse.com\",\"signingKey\":\"zDnaegNi5mhKAbe3RMSAoKwFTZzktz3bow26RXTSJBtgsSMTf\"},{\"did\":\"did:web:honne.pds.yataverse.com\",\"handle\":\"honne.pds.yataverse.com\",\"signingKey\":\"zDnaeWEdJMHAoMm6oxJUPGNYAMZAw2m77A4H126GvDtx2YXwC\"},{\"did\":\"did:web:dokushinjutsu.pds.yataverse.com\",\"handle\":\"dokushinjutsu.pds.yataverse.com\",\"signingKey\":\"zDnaeZ8mRkCpF7Wsw5opfCgAQxXzEkGMsZrQpxDrRrW7ud9k9\"},{\"did\":\"did:web:hyoka.pds.yataverse.com\",\"handle\":\"hyoka.pds.yataverse.com\",\"signingKey\":\"zDnaeeQTUMvdvFyWTiTMmQjPVCjUZ1Yz8KbzJRtvhgc3ujUFj\"},{\"did\":\"did:web:chikyukukan.pds.yataverse.com\",\"handle\":\"chikyukukan.pds.yataverse.com\",\"signingKey\":\"zDnaem7qz9K8WBYeYWa56EaXvjaVSTxre8TrW29hhsNonqz7Y\"},{\"did\":\"did:web:angoshisan.pds.yataverse.com\",\"handle\":\"angoshisan.pds.yataverse.com\",\"signingKey\":\"zDnaejZZRBjD4YLJBzHoTY8CxXeoVyHECQQCCLfrpvn7rHnN3\"}]",
+    "PDS_REPOS": "[{\"did\":\"did:web:pds.yataverse.com\",\"handle\":\"pds.yataverse.com\",\"signingKey\":\"zDnaeS45epmK2xjARWDXiCNzmv9L41qVmKbxtbH77BgVjVbtr\"},{\"did\":\"did:web:gishi.pds.yataverse.com\",\"handle\":\"gishi.pds.yataverse.com\",\"signingKey\":\"zDnaegNi5mhKAbe3RMSAoKwFTZzktz3bow26RXTSJBtgsSMTf\"},{\"did\":\"did:web:honne.pds.yataverse.com\",\"handle\":\"honne.pds.yataverse.com\",\"signingKey\":\"zDnaeWEdJMHAoMm6oxJUPGNYAMZAw2m77A4H126GvDtx2YXwC\"},{\"did\":\"did:web:dokushinjutsu.pds.yataverse.com\",\"handle\":\"dokushinjutsu.pds.yataverse.com\",\"signingKey\":\"zDnaeZ8mRkCpF7Wsw5opfCgAQxXzEkGMsZrQpxDrRrW7ud9k9\"},{\"did\":\"did:web:hyoka.pds.yataverse.com\",\"handle\":\"hyoka.pds.yataverse.com\",\"signingKey\":\"zDnaeeQTUMvdvFyWTiTMmQjPVCjUZ1Yz8KbzJRtvhgc3ujUFj\"},{\"did\":\"did:web:chikyukukan.pds.yataverse.com\",\"handle\":\"chikyukukan.pds.yataverse.com\",\"signingKey\":\"zDnaem7qz9K8WBYeYWa56EaXvjaVSTxre8TrW29hhsNonqz7Y\"},{\"did\":\"did:web:angoshisan.pds.yataverse.com\",\"handle\":\"angoshisan.pds.yataverse.com\",\"signingKey\":\"zDnaejZZRBjD4YLJBzHoTY8CxXeoVyHECQQCCLfrpvn7rHnN3\"},{\"did\":\"did:web:mangaka.pds.yataverse.com\",\"handle\":\"mangaka.pds.yataverse.com\",\"signingKey\":\"zDnaeugjCP6rdvLtp2cBJj1D2k9qRKvgH6MozPnmx1E3DZBgd\"}]",
     // Bot accounts that sign their own write requests with their account key (account-auth.mts,
     // PdsBotAccount). Only takes effect for accounts that are also in PDS_REPOS.
-    "PDS_ACCOUNT_KEY_AUTH_DIDS": "did:web:gishi.pds.yataverse.com,did:web:honne.pds.yataverse.com,did:web:dokushinjutsu.pds.yataverse.com,did:web:hyoka.pds.yataverse.com,did:web:chikyukukan.pds.yataverse.com,did:web:angoshisan.pds.yataverse.com",
+    "PDS_ACCOUNT_KEY_AUTH_DIDS": "did:web:gishi.pds.yataverse.com,did:web:honne.pds.yataverse.com,did:web:dokushinjutsu.pds.yataverse.com,did:web:hyoka.pds.yataverse.com,did:web:chikyukukan.pds.yataverse.com,did:web:angoshisan.pds.yataverse.com,did:web:mangaka.pds.yataverse.com",
     // Live writes (YataversePdsTarget.liveWritesEnabled). "off" by default; "on" also needs
     // PDS_LIVE_WRITES_OWNER_DECISION, and is an owner decision (requiresOwner: true).
     "PDS_LIVE_WRITES": "off",
