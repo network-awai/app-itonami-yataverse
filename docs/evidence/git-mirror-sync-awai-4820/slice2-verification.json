@@ -1,0 +1,250 @@
+{
+  "schema": "yataverse.git-mirror.slice2-verification/v1",
+  "issue": "AWAI-4820",
+  "parentIssue": "AWAI-3192",
+  "follows": {
+    "issue": "AWAI-4741",
+    "pr": 545,
+    "mergeCommit": "ffc3bc8a"
+  },
+  "botItem": 1716,
+  "scope": "codex:AWAI-4820",
+  "verifiedAt": "2026-12-29T14:02:23.841Z",
+  "sourceOfTruth": "github",
+  "b2BackedOnly": true,
+  "r2Used": false,
+  "piiExcluded": true,
+  "fullTextBytesHeld": 0,
+  "secretsLogged": false,
+  "binariesCommitted": false,
+  "zeroShellOrMjs": true,
+  "credentialMetadata": {
+    "available": true,
+    "source": "config:gateway-key.json",
+    "endpoint": "https://s3.us-west-004.backblazeb2.com",
+    "bucket": "yataverse-blocks",
+    "keyPrefix": "ipld/",
+    "targetPrefix": "ipld/git-mirror/",
+    "prefixCoversTarget": true,
+    "capabilities": [
+      "listBuckets",
+      "readFiles",
+      "writeFiles"
+    ],
+    "hasWriteFiles": true,
+    "hasDeleteFiles": false,
+    "dedicatedPrefixKey": false,
+    "requiresOwnerForDedicatedPrefixKey": true
+  },
+  "tests": {
+    "nodeVersion": "v26.0.0",
+    "gitMirrorSlice1": {
+      "file": "test/git-mirror.test.mts",
+      "passed": 7,
+      "failed": 0
+    },
+    "gitMirrorSlice2": {
+      "file": "test/git-mirror-slice2.test.mts",
+      "passed": 10,
+      "failed": 0
+    },
+    "total": 17,
+    "passed": 17,
+    "failed": 0,
+    "durationMs": 224462.805625,
+    "typecheck": "0 errors in 8 touched .mts files (strict tsc --noEmit with @types/node@26.6.11)"
+  },
+  "gadSystemdValidation": {
+    "schema": "yataverse.git-mirror.gad-install/v1",
+    "ok": true,
+    "mode": "validate-only",
+    "targetHost": "gad (100.82.98.110)",
+    "zeroShellOrMjs": true,
+    "zeroEmbeddedSecrets": true,
+    "systemdSectionsValid": true,
+    "templatesMatched": true,
+    "timerActivated": false,
+    "requiresOwnerForTimerActivation": true,
+    "nodePathRequirement": "On gad, /usr/bin/node is v18.19.1 while /root/.local/bin/node is v22.23.3; git-mirror-b2.env must place Node >= 22.18 first in PATH before enabling git-mirror-sync.timer.",
+    "inputsDigest": "cedeaece07064bfdc44530dcf29d8103beb34f6e75c89492ec22c2f0cb6f808f",
+    "receiptDigest": "b7b29021fb6baf745dcadf8eae0cfbcb8116930a158b32ba3870c15d0fee61c6"
+  },
+  "deltaPlanBeforeCanary": {
+    "indexSource": "empty",
+    "indexCid": null,
+    "observedAt": "2026-12-29T13:57:48.849Z",
+    "rateLimit": {
+      "limit": 5000,
+      "remaining": 4799,
+      "resetEpochSeconds": 1798554654
+    },
+    "stoppedByRateLimit": false,
+    "summary": {
+      "totalObserved": 2051,
+      "selectedForSync": 25,
+      "selectedFull": 25,
+      "selectedIncremental": 0,
+      "unchangedSkipped": 0,
+      "excludedSkipped": 0,
+      "allowlistSkipped": 0,
+      "deferredBatchLimit": 2026,
+      "deferredRateLimit": 0,
+      "selectedApproxSizeKiB": 799322
+    },
+    "inputsDigest": "761487f4e7245076d402e4d7d45e2f854c309eeaae8da13edf30a2ec234fdf87",
+    "receiptDigest": "483600b46b99a3a117b14d5cc9ae2f58658e2f6d464f3af846af0ed91e612a72"
+  },
+  "liveCanaryB2": {
+    "status": "executed-and-verified",
+    "repoFullName": "network-awai/app-reviewer",
+    "private": false,
+    "archived": false,
+    "disabled": false,
+    "defaultBranch": "main",
+    "approxSizeKiB": 92,
+    "pushedAt": "2026-12-18T17:10:39Z",
+    "bucket": "yataverse-blocks",
+    "prefix": "ipld/git-mirror/",
+    "validateOnly": {
+      "ok": true,
+      "mode": "validate-only",
+      "bytesUploaded": 0,
+      "inputsDigest": "babd121030763e05d1cb68417ed0a06b153d17f6ced332dc266f6b682ee4ac0d",
+      "receiptDigest": "03ff01c5113ba35d0a53cc7532ffa31911ab081d48a6be5abab0d52dc6202b09"
+    },
+    "upload": {
+      "ok": true,
+      "action": "full",
+      "carCid": "bafkreiheojnba6q6yopjl7hnyqzqu6q3ap7wpwqgmhodvgwi4c76dlba4q",
+      "manifestCid": "bafyreiftfq73jbkuz2txacaenvdhivztkw5ee5kfufk4bqff4rv7nnqyea",
+      "indexCid": "bafkreifizytxuzs3sa2krnxy3gdyx6an55slizbiildegmdpcie7rpkiai",
+      "prevIndexCid": null,
+      "headSha": "9663ebdbd7263e7ae96751984559d3b8c539bbae",
+      "refsDigest": "7a84b2735cc0594fd91bf4dace6b9c03a9cd24b9089e36e76391a4944e186203",
+      "bundleBytes": 91399,
+      "carBytes": 91922,
+      "manifestBytes": 648,
+      "bytesUploaded": 93709,
+      "casMode": "b2-501-check-then-write",
+      "readbackVerified": true,
+      "httpTraceSteps": 18,
+      "httpTraceSummary": [
+        "GET index/latest.json -> 404",
+        "HEAD car -> 404",
+        "PUT car -> 200",
+        "HEAD car -> 200",
+        "GET car -> 200",
+        "HEAD manifest -> 404",
+        "PUT manifest -> 200",
+        "HEAD manifest -> 200",
+        "GET manifest -> 200",
+        "GET index/latest.json -> 404",
+        "HEAD index -> 404",
+        "PUT index -> 200",
+        "HEAD index -> 200",
+        "GET index -> 200",
+        "PUT index/latest.json (conditional) -> 501",
+        "GET index/latest.json (501 recheck) -> 404",
+        "PUT index/latest.json (fallback) -> 200",
+        "GET index/latest.json (readback) -> 200"
+      ],
+      "inputsDigest": "b37f5ec3aa34cb456a6e892972057ea0c16c6b19eb2575dbbde86836d40473a4",
+      "receiptDigest": "e85fb67152fa7fa5f69221714c07b450f6437223d9d838bdaa09d3608378be7d"
+    },
+    "idempotentSkip": {
+      "ok": true,
+      "action": "skip",
+      "bytesUploaded": 0,
+      "readbackVerified": true,
+      "httpTraceSteps": 3,
+      "inputsDigest": "67f9bfd7897e721ff8d8d7ce1b0cc800d48d75c5d5599d911c9c301267be4355",
+      "receiptDigest": "a01ddbd56f0b29e787e31797a05e516202a40035f73581fdd1621e6caf62b1a2"
+    },
+    "restoreDrill": {
+      "ok": true,
+      "runId": "drill-1dee8724192e",
+      "seed": "awai-4820-canary-v1",
+      "sourceBackend": "b2",
+      "drilledAt": "2026-12-29T14:01:08.577Z",
+      "bundleSha256": "a97efa6ac4e823c0409cdf4c3bcc35343665be9c9b80332d4688c123245557c0",
+      "chainLength": 1,
+      "maxChainDepth": 10,
+      "carCidVerified": true,
+      "bundleSha256Verified": true,
+      "fsckVerified": true,
+      "headMatch": true,
+      "refsDigestMatch": true,
+      "ontologyBasisCid": "bafyreig4q3jm5xk4tofe4ba5b7jfsv3sp5baak2botmgpzkbdobmoel4ry",
+      "sqlSummary": {
+        "totalDrills": 1,
+        "passedDrills": 1,
+        "failedDrills": 0,
+        "passRate": 1,
+        "oldestVerifiedDrill": "2026-12-29T14:01:08.577Z",
+        "newestVerifiedDrill": "2026-12-29T14:01:08.577Z"
+      },
+      "inputsDigest": "6d3d11cdd076272019d9d0e923d4d7aa59ff7928657452164f1de475c52fb550",
+      "receiptDigest": "f59a1c37d0bae9b255acf02ebdf29321a7fe557b670081f2dd3100629ac3abb3"
+    },
+    "nekkoBindCheck": {
+      "ok": true,
+      "protocol": "kotoba-b2-metadata-contract/v1",
+      "nekkoRidDistinctFromRadicle": true,
+      "counts": {
+        "total": 1,
+        "mapped": 0,
+        "unmapped": 1
+      },
+      "inputsDigest": "86fae103e902e4893b227e111dafb1a9a241bac5bc9eab85debf39cb60aaa164",
+      "receiptDigest": "169e8e23719e9e8dfdbf37e3c70561485e0323ccf1db50600f5a0671011949d8"
+    }
+  },
+  "deltaPlanAfterCanary": {
+    "indexSource": "b2",
+    "indexCid": "bafkreifizytxuzs3sa2krnxy3gdyx6an55slizbiildegmdpcie7rpkiai",
+    "observedAt": "2026-12-29T14:02:23.841Z",
+    "rateLimit": {
+      "limit": 5000,
+      "remaining": 4743,
+      "resetEpochSeconds": 1798554654
+    },
+    "stoppedByRateLimit": false,
+    "summary": {
+      "totalObserved": 2051,
+      "selectedForSync": 25,
+      "selectedFull": 25,
+      "selectedIncremental": 0,
+      "unchangedSkipped": 1,
+      "excludedSkipped": 0,
+      "allowlistSkipped": 0,
+      "deferredBatchLimit": 2025,
+      "deferredRateLimit": 0,
+      "selectedApproxSizeKiB": 799322
+    },
+    "canaryDecision": {
+      "repoFullName": "network-awai/app-reviewer",
+      "action": "skip-unchanged",
+      "reason": "unchanged-pushed-at-and-refs",
+      "expectedBundleKind": null,
+      "pushedAt": "2026-12-18T17:10:39Z",
+      "indexedPushedAt": "2026-12-18T17:10:39Z",
+      "defaultBranch": "main",
+      "chainDepth": 1,
+      "approxSizeKiB": 92
+    },
+    "inputsDigest": "761487f4e7245076d402e4d7d45e2f854c309eeaae8da13edf30a2ec234fdf87",
+    "receiptDigest": "8ea7e351f2742a65ef1bb3dd927afce17ad84c61cead01c446d6de62d61cd029"
+  },
+  "ownerGatesRemaining": [
+    {
+      "id": "dedicated-b2-prefix-key",
+      "requiresOwner": true,
+      "detail": "Existing gateway-key.json is scoped to ipld/ (covers ipld/git-mirror/, writeFiles without deleteFiles). Provisioning a dedicated B2 key scoped solely to ipld/git-mirror/ remains requiresOwner: true."
+    },
+    {
+      "id": "gad-systemd-timer-activation",
+      "requiresOwner": true,
+      "detail": "Checked-in ops/git-mirror/git-mirror-sync.{service,timer} and scripts/git-mirror-gad-install.mts pass validate-only checks; installing credentials and enabling the systemd timer on gad remains requiresOwner: true."
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+[Unit]
+Description=Yataverse Backblaze B2 Git bundle/CARv2 delta sync (AWAI-4820)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/gad/.local/share/yataverse-git-mirror/app-itonami-yataverse
+EnvironmentFile=/home/gad/.config/yataverse/git-mirror-b2.env
+ExecStart=/usr/bin/env node --no-warnings scripts/git-mirror-sync.mts sync-b2 --execute --allowlist-file /home/gad/.config/yataverse/git-mirror-allowlist.txt --max-repos 25 --max-chain-depth 10 --rate-limit-floor 500 --scratch-dir /home/gad/.local/state/yataverse-git-mirror/scratch --format json
+TimeoutStartSec=15min
+Nice=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/home/gad/.local/state/yataverse-git-mirror
+StandardOutput=append:/home/gad/.local/state/yataverse-git-mirror/logs/git-mirror-sync.log
+StandardError=append:/home/gad/.local/state/yataverse-git-mirror/logs/git-mirror-sync.log

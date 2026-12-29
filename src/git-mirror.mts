@@ -69,7 +69,7 @@ function fail(code: string, detail?: string): never {
 
 // ── Deterministic JSON & Digest Helpers ──────────────────────────────────────
 
-function canonicalizeForJson(value: unknown): unknown {
+export function canonicalizeForJson(value: unknown): unknown {
   if (value === null || typeof value === 'boolean' || typeof value === 'string') return value;
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) fail('non-finite-number', String(value));
@@ -116,13 +116,13 @@ function fromDagCborValue(value: unknown): unknown {
   return value;
 }
 
-function isCanonicalCidV1(cid: unknown): cid is string {
+export function isCanonicalCidV1(cid: unknown): cid is string {
   if (typeof cid !== 'string') return false;
   const parsed = parseCid(cid);
   return parsed !== null && parsed.version === 1;
 }
 
-function isValidIsoTimestamp(value: unknown): value is string {
+export function isValidIsoTimestamp(value: unknown): value is string {
   if (typeof value !== 'string' || !value.trim()) return false;
   const ms = Date.parse(value);
   return Number.isFinite(ms) && ISO_UTC_RE.test(value);
@@ -577,7 +577,7 @@ function cleanGitEnv(): NodeJS.ProcessEnv {
  */
 const NO_BACKGROUND_MAINTENANCE = ['-c', 'maintenance.auto=false', '-c', 'gc.auto=0'] as const;
 
-function runGit(repoPath: string, args: readonly string[]): string {
+export function runGit(repoPath: string, args: readonly string[]): string {
   return execFileSync('git', [...NO_BACKGROUND_MAINTENANCE, '-C', repoPath, ...args], {
     env: cleanGitEnv(),
     encoding: 'utf8',
@@ -586,7 +586,7 @@ function runGit(repoPath: string, args: readonly string[]): string {
   });
 }
 
-function runGitRaw(repoPath: string, args: readonly string[]): { status: number; stdout: string; stderr: string } {
+export function runGitRaw(repoPath: string, args: readonly string[]): { status: number; stdout: string; stderr: string } {
   const res = spawnSync('git', [...NO_BACKGROUND_MAINTENANCE, '-C', repoPath, ...args], {
     env: cleanGitEnv(),
     encoding: 'utf8',
@@ -946,7 +946,7 @@ function resolveTipManifestCid(store: LocalGitMirrorStore, repoFullName?: string
   return entry.latestManifestCid;
 }
 
-function createBundle(repoPath: string, bundleFile: string, baseRefs: readonly string[]): { ok: true } | { ok: false; empty: boolean; error: string } {
+export function createBundle(repoPath: string, bundleFile: string, baseRefs: readonly string[]): { ok: true } | { ok: false; empty: boolean; error: string } {
   const args = ['bundle', 'create', bundleFile, 'HEAD', '--branches', '--tags'];
   for (const base of baseRefs) args.push(`^${base}`);
   const res = runGitRaw(repoPath, args);
@@ -955,7 +955,7 @@ function createBundle(repoPath: string, bundleFile: string, baseRefs: readonly s
   return { ok: false, empty: /empty bundle/i.test(msg), error: msg };
 }
 
-function applyBundleChainToBareRepo(
+export function applyBundleChainToBareRepo(
   bareDir: string,
   chain: readonly { cid: string; manifest: GitMirrorManifest; bundleBytes: Uint8Array }[],
 ): RepoGitState {

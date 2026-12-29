@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 /**
- * AWAI-4741 CLI: Yataverse Git bundle/CARv2 mirror sync (Slice 1).
+ * AWAI-4741 / AWAI-4820 CLI: Yataverse Git bundle/CARv2 mirror sync (Slice 1 + Slice 2).
  *
- * Defaults strictly to `validate-only`. Passing `--execute` writes ONLY to an
- * explicit local `--store-dir` (or `--target-dir` for `restore`). Live B2
- * uploads, Cloudflare deploys, DNS changes, and `gad` timers are fail-closed
- * disabled in Slice 1 (see docs/git-mirror-sync.md Slice 2).
+ * Defaults strictly to `validate-only`.
+ * - Slice 1 local commands (`plan`, `sync-local`, `verify`, `restore`, `sql`, `inventory`)
+ *   remain strictly offline/local (legacy `--b2-live` flags fail closed on `sync-local`).
+ * - Slice 2 commands (`sync-b2`, `delta-plan`, `restore-drill`, `nekko-bind`) implement
+ *   Backblaze B2 SigV4 transport (`yataverse-blocks`, `ipld/git-mirror/`, `r2Used: false`),
+ *   delta polling, deterministic restore drills, and Nekko binding validation.
  *
  * Usage:
  *   node scripts/git-mirror-sync.mts plan --repo-path <dir> --repo <org/name> [--store-dir <dir>] [--format json|text]
@@ -14,13 +16,19 @@
  *   node scripts/git-mirror-sync.mts restore --store-dir <dir> --target-dir <dir> [--repo <org/name>] [--manifest <cid>] [--execute] [--format json|text]
  *   node scripts/git-mirror-sync.mts sql --store-dir <dir> [--query "<SQL>" | --canned <name>] [--stale-before <iso>] [--format json|text]
  *   node scripts/git-mirror-sync.mts inventory [--orgs network-awai,cloud-itonami] [--opt-in-org <org>] [--format json|text]
+ *   node scripts/git-mirror-sync.mts sync-b2 [--repo <org/name> | --allowlist-file <file> | --all-eligible] [--repo-path <dir>] [--cred-handle <h>] [--bucket <b>] [--endpoint <url>] [--prefix <p>] [--max-repos <n>] [--max-chain-depth <n>] [--rate-limit-floor <n>] [--scratch-dir <dir>] [--execute] [--format json|text]
+ *   node scripts/git-mirror-sync.mts delta-plan [--orgs <list>] [--opt-in-org <org>] [--store-dir <dir> | --from-b2] [--cred-handle <h>] [--repo <org/name>] [--allowlist-file <file>] [--max-repos <n>] [--max-chain-depth <n>] [--rate-limit-floor <n>] [--format json|text]
+ *   node scripts/git-mirror-sync.mts restore-drill (--store-dir <dir> | --from-b2) [--index-cid <cid>] [--seed <s>] [--sample-size <n>] [--repo <org/name>] [--max-chain-depth <n>] [--scratch-dir <dir>] [--format json|text]
+ *   node scripts/git-mirror-sync.mts nekko-bind (--bindings-file <file> | --repo <org/name> --rid-status unmapped|mapped [--rid <cid>] [--sigref-cid <cid>]) [--opt-in-org <org>] [--format json|text]
  */
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_ALLOWED_ORGS,
   DEFAULT_MAX_CHAIN_DEPTH,
   GIT_MIRROR_CANNED_QUERIES,
+  GIT_MIRROR_NEKKO_PROTOCOL,
   GitMirrorError,
   buildGitMirrorOntologySnapshot,
   collectGitHubOrgInventory,
@@ -32,6 +40,34 @@ import {
   syncLocalRepo,
   verifyMirrorRepo,
 } from '../src/git-mirror.mts';
+import {
+  DEFAULT_B2_BUCKET,
+  DEFAULT_B2_PREFIX,
+  createSigV4B2Transport,
+  readB2Index,
+  resolveB2MirrorCredentials,
+  syncRepoToB2,
+  validateB2Bucket,
+  validateB2Endpoint,
+  validateB2Prefix,
+  type SyncRepoToB2Result,
+} from '../src/git-mirror-b2.mts';
+import {
+  DEFAULT_DELTA_MAX_REPOS,
+  DEFAULT_RATE_LIMIT_FLOOR,
+  indexFromB2SnapshotIndex,
+  indexFromLocalStore,
+  loadAllowlistFile,
+  planDeltaSync,
+  type DeltaIndexedRepoState,
+} from '../src/git-mirror-delta.mts';
+import {
+  GIT_MIRROR_DRILL_CANNED_QUERIES,
+  buildRestoreDrillOntologySnapshot,
+  executeRestoreDrillSql,
+  runRestoreDrill,
+  validateNekkoBindings,
+} from '../src/git-mirror-drill.mts';
 
 const LIVE_B2_FORBIDDEN_FLAGS = new Set([
   '--b2-live',
@@ -48,7 +84,14 @@ interface ParsedArgs {
   readonly bools: Set<string>;
 }
 
-const BOOL_FLAGS = new Set(['execute', 'no-restore-check', 'help', ...[...LIVE_B2_FORBIDDEN_FLAGS].map((f) => f.slice(2))]);
+const BOOL_FLAGS = new Set([
+  'execute',
+  'no-restore-check',
+  'all-eligible',
+  'from-b2',
+  'help',
+  ...[...LIVE_B2_FORBIDDEN_FLAGS].map((f) => f.slice(2)),
+]);
 
 function parseArgs(argv: readonly string[]): ParsedArgs {
   for (const token of argv) {
@@ -56,7 +99,7 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
     if (LIVE_B2_FORBIDDEN_FLAGS.has(bare)) {
       throw new GitMirrorError(
         'slice2-b2-live-write-disabled',
-        `Flag '${bare}' is disabled in Slice 1 (offline/local only). Live Backblaze B2 upload is isolated to Slice 2 — see docs/git-mirror-sync.md.`,
+        `Flag '${bare}' is disabled in Slice 1 (offline/local only). Use subcommand 'sync-b2' with explicit --bucket/--prefix/--cred-handle — see docs/git-mirror-sync.md.`,
       );
     }
   }
@@ -124,6 +167,16 @@ function assertExplicitLocalDir(dir: string, label: string): string {
   return resolved;
 }
 
+function parseIntFlag(parsed: ParsedArgs, key: string, defaultVal: number): number {
+  const raw = getOne(parsed, key);
+  if (raw === undefined) return defaultVal;
+  const n = Number(raw);
+  if (!Number.isSafeInteger(n)) {
+    throw new GitMirrorError('invalid-numeric-flag', `--${key} must be an integer, got ${raw}`);
+  }
+  return n;
+}
+
 export async function runCli(argv: readonly string[]): Promise<number> {
   let format = 'text';
   try {
@@ -144,8 +197,19 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         ok: true,
         command: 'help',
         mode: 'validate-only',
-        commands: ['plan', 'sync-local', 'verify', 'restore', 'sql', 'inventory'],
-        slice1Boundary: 'offline/local + read-only GitHub inventory; live B2 writes disabled until Slice 2',
+        commands: [
+          'plan',
+          'sync-local',
+          'verify',
+          'restore',
+          'sql',
+          'inventory',
+          'sync-b2',
+          'delta-plan',
+          'restore-drill',
+          'nekko-bind',
+        ],
+        boundary: 'Backblaze B2 only (yataverse-blocks, ipld/git-mirror/, r2Used=false); GitHub remains single source of truth',
         inputsDigest,
         receiptDigest: sha256Json({ ok: true, command: 'help', inputsDigest }),
       });
@@ -156,8 +220,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
 
     switch (parsed.command) {
       case 'plan': {
-        const maxChainRaw = getOne(parsed, 'max-chain-depth');
-        const maxChainDepth = maxChainRaw ? Number(maxChainRaw) : DEFAULT_MAX_CHAIN_DEPTH;
+        const maxChainDepth = parseIntFlag(parsed, 'max-chain-depth', DEFAULT_MAX_CHAIN_DEPTH);
         const result = planLocalRepo({
           repoPath: requireOne(parsed, 'repo-path'),
           repoFullName: requireOne(parsed, 'repo'),
@@ -172,8 +235,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       case 'sync-local': {
         const execute = parsed.bools.has('execute');
         const storeDir = assertExplicitLocalDir(requireOne(parsed, 'store-dir'), '--store-dir');
-        const maxChainRaw = getOne(parsed, 'max-chain-depth');
-        const maxChainDepth = maxChainRaw ? Number(maxChainRaw) : DEFAULT_MAX_CHAIN_DEPTH;
+        const maxChainDepth = parseIntFlag(parsed, 'max-chain-depth', DEFAULT_MAX_CHAIN_DEPTH);
         const result = syncLocalRepo({
           repoPath: requireOne(parsed, 'repo-path'),
           repoFullName: requireOne(parsed, 'repo'),
@@ -274,6 +336,275 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         emit(format, { command: 'inventory', ...result });
         return 0;
       }
+      case 'sync-b2': {
+        const execute = parsed.bools.has('execute');
+        const repos = getList(parsed, 'repo');
+        const allowlistFile = getOne(parsed, 'allowlist-file');
+        const allEligible = parsed.bools.has('all-eligible');
+        const bucket = getOne(parsed, 'bucket') ?? DEFAULT_B2_BUCKET;
+        const endpoint = getOne(parsed, 'endpoint');
+        const prefix = getOne(parsed, 'prefix') ?? DEFAULT_B2_PREFIX;
+        validateB2Bucket(bucket);
+        validateB2Prefix(prefix);
+        if (endpoint) validateB2Endpoint(endpoint);
+        const credHandle = getOne(parsed, 'cred-handle');
+        const scratchDir = getOne(parsed, 'scratch-dir');
+        const maxRepos = parseIntFlag(parsed, 'max-repos', DEFAULT_DELTA_MAX_REPOS);
+        const maxChainDepth = parseIntFlag(parsed, 'max-chain-depth', DEFAULT_MAX_CHAIN_DEPTH);
+        const rateLimitFloor = parseIntFlag(parsed, 'rate-limit-floor', DEFAULT_RATE_LIMIT_FLOOR);
+        const orgsList = getList(parsed, 'orgs');
+
+        if (repos.length === 0 && !allowlistFile && !allEligible) {
+          throw new GitMirrorError(
+            'sync-b2-target-required',
+            'Specify --repo <org/name>, --allowlist-file <file>, or --all-eligible for sync-b2',
+          );
+        }
+
+        // Single explicit repo mode.
+        if (repos.length === 1 && !allowlistFile && !allEligible) {
+          const result = await syncRepoToB2({
+            repoFullName: repos[0],
+            repoPath: getOne(parsed, 'repo-path'),
+            optInOrgs,
+            maxChainDepth,
+            execute,
+            scratchDir,
+            credHandle,
+            endpoint,
+            bucket,
+            prefix,
+          });
+          emit(format, { command: 'sync-b2', ...result });
+          return 0;
+        }
+
+        // Batch mode (multiple --repo, --allowlist-file, or --all-eligible).
+        const allowlistRepos: string[] = [];
+        if (allowlistFile) allowlistRepos.push(...loadAllowlistFile(allowlistFile, optInOrgs));
+        for (const r of repos) allowlistRepos.push(r);
+
+        let indexedRepos: Record<string, DeltaIndexedRepoState> = {};
+        let transport: ReturnType<typeof createSigV4B2Transport> | undefined;
+        if (execute) {
+          const creds = resolveB2MirrorCredentials({ credHandle, endpoint, bucket, prefix, requireWrite: true });
+          transport = createSigV4B2Transport(creds);
+          const idx = await readB2Index(transport);
+          indexedRepos = indexFromB2SnapshotIndex(idx.index);
+        }
+
+        const delta = planDeltaSync({
+          orgs: orgsList.length > 0 ? orgsList : DEFAULT_ALLOWED_ORGS,
+          optInOrgs,
+          indexedRepos,
+          allowlistRepos: allowlistRepos.length > 0 ? allowlistRepos : undefined,
+          maxRepos,
+          maxChainDepth,
+          rateLimitFloor,
+        });
+
+        if (!execute) {
+          emit(format, {
+            ok: true,
+            command: 'sync-b2',
+            mode: 'validate-only',
+            bucket,
+            prefix,
+            b2BackedOnly: true,
+            r2Used: false,
+            bytesUploaded: 0,
+            stoppedByRateLimit: delta.stoppedByRateLimit,
+            summary: delta.summary,
+            selected: delta.selected,
+            inputsDigest: delta.inputsDigest,
+            receiptDigest: delta.receiptDigest,
+          });
+          return 0;
+        }
+
+        const results: SyncRepoToB2Result[] = [];
+        let bytesUploaded = 0;
+        for (const item of delta.selected) {
+          const r = await syncRepoToB2({
+            repoFullName: item.repoFullName,
+            optInOrgs,
+            maxChainDepth,
+            execute: true,
+            scratchDir,
+            pushedAt: item.pushedAt,
+            transport,
+            bucket,
+            prefix,
+          });
+          results.push(r);
+          bytesUploaded += r.bytesUploaded;
+        }
+
+        const inputsDigest = sha256Json({ command: 'sync-b2', mode: 'execute', deltaInputs: delta.inputsDigest, bucket, prefix });
+        const receiptDigest = sha256Json({
+          command: 'sync-b2',
+          mode: 'execute',
+          syncedCount: results.length,
+          bytesUploaded,
+          stoppedByRateLimit: delta.stoppedByRateLimit,
+          inputsDigest,
+        });
+        emit(format, {
+          ok: true,
+          command: 'sync-b2',
+          mode: 'execute',
+          bucket,
+          prefix,
+          b2BackedOnly: true,
+          r2Used: false,
+          stoppedByRateLimit: delta.stoppedByRateLimit,
+          deltaSummary: delta.summary,
+          syncedCount: results.length,
+          bytesUploaded,
+          results: results.map((r) => ({
+            repoFullName: r.repoFullName,
+            action: r.action,
+            carCid: r.carCid,
+            manifestCid: r.manifestCid,
+            indexCid: r.indexCid,
+            casMode: r.casMode,
+            bytesUploaded: r.bytesUploaded,
+            readbackVerified: r.readbackVerified,
+          })),
+          inputsDigest,
+          receiptDigest,
+        });
+        return 0;
+      }
+      case 'delta-plan': {
+        const orgsList = getList(parsed, 'orgs');
+        const repos = getList(parsed, 'repo');
+        const allowlistFile = getOne(parsed, 'allowlist-file');
+        const storeDir = getOne(parsed, 'store-dir');
+        const fromB2 = parsed.bools.has('from-b2');
+        const maxRepos = parseIntFlag(parsed, 'max-repos', DEFAULT_DELTA_MAX_REPOS);
+        const maxChainDepth = parseIntFlag(parsed, 'max-chain-depth', DEFAULT_MAX_CHAIN_DEPTH);
+        const rateLimitFloor = parseIntFlag(parsed, 'rate-limit-floor', DEFAULT_RATE_LIMIT_FLOOR);
+
+        let indexedRepos: Record<string, DeltaIndexedRepoState> = {};
+        let indexSource = 'empty';
+        let indexCid: string | null = null;
+        if (storeDir && fromB2) {
+          throw new GitMirrorError('delta-plan-ambiguous-source', 'Specify at most one of --store-dir or --from-b2');
+        }
+        if (storeDir) {
+          indexedRepos = indexFromLocalStore(assertExplicitLocalDir(storeDir, '--store-dir'));
+          indexSource = 'local';
+        } else if (fromB2) {
+          const creds = resolveB2MirrorCredentials({
+            credHandle: getOne(parsed, 'cred-handle'),
+            endpoint: getOne(parsed, 'endpoint'),
+            bucket: getOne(parsed, 'bucket') ?? DEFAULT_B2_BUCKET,
+            prefix: getOne(parsed, 'prefix') ?? DEFAULT_B2_PREFIX,
+            requireWrite: false,
+          });
+          const transport = createSigV4B2Transport(creds);
+          const idxState = await readB2Index(transport);
+          indexCid = idxState.indexCid;
+          indexedRepos = indexFromB2SnapshotIndex(idxState.index);
+          indexSource = 'b2';
+        }
+
+        const allowlistRepos: string[] = [];
+        if (allowlistFile) allowlistRepos.push(...loadAllowlistFile(allowlistFile, optInOrgs));
+        for (const r of repos) allowlistRepos.push(r);
+
+        const plan = planDeltaSync({
+          orgs: orgsList.length > 0 ? orgsList : DEFAULT_ALLOWED_ORGS,
+          optInOrgs,
+          indexedRepos,
+          allowlistRepos: allowlistRepos.length > 0 ? allowlistRepos : undefined,
+          maxRepos,
+          maxChainDepth,
+          rateLimitFloor,
+        });
+
+        emit(format, {
+          command: 'delta-plan',
+          indexSource,
+          indexCid,
+          ...plan,
+        });
+        return 0;
+      }
+      case 'restore-drill': {
+        const storeDir = getOne(parsed, 'store-dir');
+        const fromB2 = parsed.bools.has('from-b2');
+        if ((storeDir && fromB2) || (!storeDir && !fromB2)) {
+          throw new GitMirrorError('restore-drill-source-required', 'Specify exactly one of --store-dir or --from-b2');
+        }
+        const seed = getOne(parsed, 'seed') ?? 'default-seed';
+        const sampleSizeRaw = getOne(parsed, 'sample-size');
+        const sampleSize = sampleSizeRaw !== undefined ? parseIntFlag(parsed, 'sample-size', 3) : undefined;
+        const repos = getList(parsed, 'repo');
+        const maxChainDepth = parseIntFlag(parsed, 'max-chain-depth', DEFAULT_MAX_CHAIN_DEPTH);
+        const scratchDir = getOne(parsed, 'scratch-dir');
+
+        const source = storeDir
+          ? { kind: 'local' as const, storeDir: assertExplicitLocalDir(storeDir, '--store-dir') }
+          : {
+              kind: 'b2' as const,
+              transport: createSigV4B2Transport(
+                resolveB2MirrorCredentials({
+                  credHandle: getOne(parsed, 'cred-handle'),
+                  endpoint: getOne(parsed, 'endpoint'),
+                  bucket: getOne(parsed, 'bucket') ?? DEFAULT_B2_BUCKET,
+                  prefix: getOne(parsed, 'prefix') ?? DEFAULT_B2_PREFIX,
+                  requireWrite: false,
+                }),
+              ),
+              indexCid: getOne(parsed, 'index-cid'),
+            };
+
+        const receipt = await runRestoreDrill({
+          source,
+          seed,
+          sampleSize,
+          repos: repos.length > 0 ? repos : undefined,
+          maxChainDepth,
+          scratchDir,
+        });
+        const snap = buildRestoreDrillOntologySnapshot(receipt.drills);
+        const sqlSummary = receipt.drills.length > 0
+          ? executeRestoreDrillSql(snap.snapshot, GIT_MIRROR_DRILL_CANNED_QUERIES.drillSummary).rows[0]
+          : null;
+
+        emit(format, {
+          command: 'restore-drill',
+          ontologyBasisCid: snap.basisCid,
+          sqlSummary,
+          ...receipt,
+        });
+        return receipt.ok ? 0 : 1;
+      }
+      case 'nekko-bind': {
+        const bindingsFile = getOne(parsed, 'bindings-file');
+        let rawInput: unknown;
+        if (bindingsFile) {
+          rawInput = JSON.parse(fs.readFileSync(path.resolve(bindingsFile), 'utf8'));
+        } else {
+          const repo = requireOne(parsed, 'repo');
+          const ridStatus = requireOne(parsed, 'rid-status');
+          const rid = getOne(parsed, 'rid') ?? null;
+          const sigrefCid = getOne(parsed, 'sigref-cid') ?? null;
+          rawInput = {
+            [repo]: {
+              protocol: GIT_MIRROR_NEKKO_PROTOCOL,
+              rid,
+              ridStatus,
+              sigrefCid,
+            },
+          };
+        }
+        const receipt = validateNekkoBindings(rawInput, { optInOrgs });
+        emit(format, { command: 'nekko-bind', mode: 'validate-only', ...receipt });
+        return 0;
+      }
       default:
         throw new GitMirrorError('unknown-command', `Unknown command '${parsed.command}'`);
     }
@@ -297,5 +628,5 @@ export async function runCli(argv: readonly string[]): Promise<number> {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const code = await runCli(process.argv.slice(2));
-  process.exit(code);
+  process.exitCode = code;
 }

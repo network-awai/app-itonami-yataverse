@@ -1,9 +1,9 @@
-# Git Mirror Sync: `network-awai` / `cloud-itonami` → Yataverse Backblaze B2 (AWAI-4741)
+# Git Mirror Sync: `network-awai` / `cloud-itonami` → Yataverse Backblaze B2 (AWAI-4741 / AWAI-4820)
 
-- **Linear:** `AWAI-4741` (parent: `AWAI-3192`, project: *Awai Network — Itonami dapps 実利用・配布・公開アプリ移行*)
-- **Bot Item:** `#1650`
-- **Scope:** `codex:AWAI-4741`
-- **Status:** Slice 1 implemented (offline/local bundle/CARv2 mirror + read-only GitHub inventory + Ontology SQL projection). **Slice 2 (live B2 write + `gad` scheduled timer) is isolated and NOT enabled in this PR.**
+- **Linear:** Slice 1 `AWAI-4741` (PR #545 merged `ffc3bc8a`), Slice 2 `AWAI-4820` (parent: `AWAI-3192`, project: *Awai Network — Itonami dapps 実利用・配布・公開アプリ移行*)
+- **Bot Items:** `#1650` (Slice 1), `#1716` (Slice 2)
+- **Scopes:** `codex:AWAI-4741` (Slice 1), `codex:AWAI-4820` (Slice 2)
+- **Status:** Slice 1 merged; **Slice 2A/2B/2C implemented and canary-verified** against Backblaze B2 `yataverse-blocks` (`ipld/git-mirror/`). Dedicated `ipld/git-mirror/` key provisioning and `gad` `systemd` timer activation remain `requiresOwner: true`.
 
 > [!IMPORTANT]
 > **GitHub remains the single source of truth.** This design and implementation do NOT migrate existing GitHub repositories, alter remote URLs, push to default branches, force-push, or open live external forge / Radicle seed connections.
@@ -109,7 +109,7 @@ Reference: `network-awai/network-awai-apex/docs/adr/0044-code-collaboration-bots
 
 ## 4. Design Decision Record
 
-Recorded in canonical policy format at [design-decision.json](file:///Users/junkawasaki/github/wt/dev/git-mirror-sync-awai-4741/docs/evidence/git-mirror-sync-awai-4741/design-decision.json), evaluated directly against `com-junkawasaki/west-manifest/docs/process-cycle/ontology/design-decision-policy.mts` using exact weights **`design-default@2026-12-18.2`**:
+Recorded in canonical policy format at [docs/evidence/git-mirror-sync-awai-4741/design-decision.json](evidence/git-mirror-sync-awai-4741/design-decision.json), evaluated directly against `com-junkawasaki/west-manifest/docs/process-cycle/ontology/design-decision-policy.mts` using exact weights **`design-default@2026-12-18.2`**:
 
 - `verified-goal-throughput`: 4
 - `reversibility`: 3
@@ -145,7 +145,9 @@ Recorded in canonical policy format at [design-decision.json](file:///Users/junk
 | Corrupt Git objects or ref mismatch | `git bundle verify`, `git fsck --full --strict`, post-restore `headSha` & `refsDigest` equality | Fail-closed error (`git-bundle-verify-failed`, `git-fsck-failed`, `restore-head-mismatch`, `restore-refs-digest-mismatch`). |
 | Stale repo / missed sync | Ontology SQL query `staleReposQuery(cutoffIso)` over `git_mirror_repos` | Flags repos with `lastRecordedAt < cutoffIso` for operator triage without altering stored snapshots. |
 | Secret-bearing or SSRF URL | `validateMirrorScope` rejects tokens (`ghp_`, `gho_`, `github_pat_`, etc.), `@` userinfo, non-HTTPS, custom ports (incl. `8788`), non-`github.com` hosts, `*.gftd.*` | Fail-closed error before spawning `git` or `gh`. |
-| Live B2 flag passed in Slice 1 | CLI rejects `--b2-live`, `--live-b2`, `--upload-b2`, `--target-b2`, `--b2-bucket`, `--write-b2` | Fail-closed exit code `1` with `slice2-b2-live-write-disabled`. |
+| Live B2 flag passed to `sync-local` | Legacy `sync-local` rejects `--b2-live`, `--live-b2`, `--upload-b2`, `--target-b2`, `--b2-bucket`, `--write-b2` | Fail-closed exit code `1` with `slice2-b2-live-write-disabled`; use `sync-b2` with explicit bucket/prefix/endpoint validation. |
+| B2 conditional `PutObject` returns HTTP 501 | Backblaze B2 S3 API answers `501 NotImplemented` to `If-None-Match` / `If-Match` | Re-GETs `index/latest.json` to verify `prevIndexCid` unchanged, writes with `writeId`, and readback-verifies (`casMode: "b2-501-check-then-write"`); HTTP `412`/`409` or mismatched `writeId` fails closed with `b2-cas-conflict`. |
+| Non-HTTPS, SSRF, R2, wrong bucket, or prefix escape in `sync-b2` | `validateB2Endpoint`, `validateB2Bucket`, `validateB2Prefix`, `validateB2ObjectKey` run before network calls (including `validate-only`) | Fail-closed rejection before any `git clone` or HTTPS call; zero `deleteObject` method exists on `B2ObjectTransport`. |
 
 ### Credential Custody (`ADR-0093`)
 
@@ -167,24 +169,45 @@ Recorded in canonical policy format at [design-decision.json](file:///Users/junk
 
 ## 7. Slice 1 (This PR) vs Slice 2 Rollout Plan
 
-### Slice 1 (Delivered)
+### Slice 1 (Merged — `AWAI-4741`, PR #545 `ffc3bc8a`)
 
 - Core module: `src/git-mirror.mts` (scope validator, DAG-CBOR manifest codec, CARv2 chunked packer/verifier, incremental planner, local store, `git bundle` create/verify/restore, Ontology SQL projection, read-only GitHub org inventory).
-- CLI: `scripts/git-mirror-sync.mts` (`validate-only` default, explicit `--execute` for local `--store-dir` / `--target-dir` only, fail-closed rejection of live B2 flags).
-- Tests: `test/git-mirror.test.mts` (scratch real-git E2E, corruption, scope guardrails, SQL queries, CLI subprocess).
-- Evidence: `docs/evidence/git-mirror-sync-awai-4741/design-decision.json` and `docs/evidence/git-mirror-sync-awai-4741/inventory-dryrun.json` (`< 100 KB`, zero binaries/secrets).
+- CLI: `scripts/git-mirror-sync.mts` (`validate-only` default, explicit `--execute` for local `--store-dir` / `--target-dir` only, fail-closed rejection of live B2 flags on `sync-local`).
+- Tests: `test/git-mirror.test.mts` (7/7 passing — scratch real-git E2E, corruption, scope guardrails, SQL queries, CLI subprocess).
+- Evidence: [docs/evidence/git-mirror-sync-awai-4741/design-decision.json](evidence/git-mirror-sync-awai-4741/design-decision.json) and [docs/evidence/git-mirror-sync-awai-4741/inventory-dryrun.json](evidence/git-mirror-sync-awai-4741/inventory-dryrun.json) (`< 100 KB`, zero binaries/secrets).
 
-### Slice 2 (Isolated — Prerequisites & Rollout)
+### Slice 2 (Implemented & Canary-Verified — `AWAI-4820`, Bot Item `#1716`)
 
-1. **Slice 2A — Live Backblaze B2 Write & Readback:**
-   - Reuse existing SigV4 helpers (`src/sigv4.mts` / `src/b2-decrypt-adapter.mts` conventions) targeting owned Backblaze B2 bucket `yataverse-blocks` under prefix `ipld/git-mirror/` (`b2BackedOnly: true`, `r2Used: false`).
-   - Provision a prefix-scoped B2 application key in the host keystore (never in Git, `ADR-0093`).
-   - Upload CARv2 archives first, HEAD/GET digest-verify readback, then upload DAG-CBOR manifest and update an immutable snapshot index.
-2. **Slice 2B — `gad` Bare-Metal KVM Scheduled Sync:**
-   - Execute on `gad` (`100.82.98.110`) with zero Mac-local worktree/APFS bloat (`AWAI-4571`).
-   - Delta-driven polling using GitHub `pushed_at` timestamps so only updated repos are fetched (respecting GitHub API rate-limit budgets across ~2,050 repos; `skip` when `refsDigest` matches).
-   - Install a typed `.mts` runner triggered by a `gad` `systemd` timer (out of scope for Slice 1).
-   - Keep `maxChainDepth = 10` so restore chains stay bounded and predictable.
-3. **Slice 2C — Automated Restore Drill & Post-`AWAI-3194` Nekko Projection:**
-   - Periodic automated restore drill pulling a random sample of repos from live B2 into scratch storage, running `git fsck --full --strict`, verifying `headSha` & `refsDigest`, and emitting a receipt into Ontology SQL.
-   - Once `AWAI-3194` stabilizes `nekko.cob` and JS/non-JVM signing, optionally populate `optionalNekkoProjection` (`rid`, `ridStatus: "mapped"`, `sigrefCid`) without changing the underlying CARv2 bundle store.
+Evidence receipt: [docs/evidence/git-mirror-sync-awai-4820/slice2-verification.json](evidence/git-mirror-sync-awai-4820/slice2-verification.json) (`< 100 KB`, zero secrets/tokens/binaries).
+
+1. **Slice 2A — Live Backblaze B2 SigV4 Transport (`src/git-mirror-b2.mts`):**
+   - Reuses `src/sigv4.mts` targeting owned bucket `yataverse-blocks`, prefix `ipld/git-mirror/` (`b2BackedOnly: true`, `r2Used: false`, zero `deleteObject` method).
+   - Fail-closed guards enforce HTTPS-only, non-SSRF, no custom port (incl. `8788`), no `gftd`, no R2 endpoints, bucket allowlist, and prefix containment even in `validate-only` mode.
+   - Strict write order verified live: `CARv2` → `HEAD`/`GET` → `DAG-CBOR manifest` → `HEAD`/`GET` → `immutable snapshot index` → `HEAD`/`GET` → `index/latest.json` CAS pointer (with Backblaze B2 HTTP `501` check-then-write + `writeId` readback fallback).
+   - Credential resolution supports `--cred-handle` (`env://`, `file://`, `kagitaba://`, `fd://`), env vars, and mode-`0600` config files (`ADR-0093` zero secret leakage).
+2. **Slice 2B — Delta Polling & `gad` Systemd Templates (`src/git-mirror-delta.mts`, `scripts/git-mirror-gad-install.mts`, `ops/git-mirror/git-mirror-sync.{service,timer}`):**
+   - Read-only `delta-plan` polls GitHub `pushed_at` metadata across `network-awai` / `cloud-itonami` (2,051 repos observed on `2026-12-29T13:57:48Z`), enforces `--max-repos` (default `25`), `--rate-limit-floor` (default `500`), `maxChainDepth = 10`, and canary `--repo` / `--allowlist-file`.
+   - `scripts/git-mirror-gad-install.mts` defaults to `validate-only` and matches checked-in `ops/git-mirror/git-mirror-sync.{service,timer}` with zero `.sh`/`.mjs` and zero embedded secrets.
+   - **Operational note for `gad` (`100.82.98.110`):** default `/usr/bin/node` is `v18.19.1`, whereas `/root/.local/bin/node` is `v22.23.3`. `git-mirror-b2.env` must place Node `>= 22.18` first in `PATH` before enabling `git-mirror-sync.timer`.
+3. **Slice 2C — Deterministic Restore Drill & Nekko Contract Validator (`src/git-mirror-drill.mts`):**
+   - `restore-drill` samples deterministically by SHA-256 seed from `--store-dir` or `--from-b2`, reassembles full + incremental chains, verifies CARv2 CIDs + `bundleSha256` + `git fsck --full --strict` + `headSha` + `refsDigest`, and projects results into Ontology SQL table `git_mirror_restore_drills`.
+   - `nekko-bind` strictly validates `kotoba-b2-metadata-contract/v1` (`optionalNekkoProjection`) canonical CIDv1 values, explicitly rejecting Radicle `rad:z...` identifiers and carrying zero JVM `ed25519`, `kbb`, or `rclone` dependency.
+4. **CLI Subcommands (`scripts/git-mirror-sync.mts`):**
+   - `sync-b2` (`validate-only` default; explicit `--execute` for upload; `--repo`, `--allowlist-file`, or `--all-eligible`)
+   - `delta-plan` (`--orgs`, `--store-dir` or `--from-b2`, `--max-repos`, `--max-chain-depth`, `--rate-limit-floor`)
+   - `restore-drill` (`--store-dir` or `--from-b2`, `--seed`, `--sample-size`, `--repo`)
+   - `nekko-bind` (`--bindings-file` or inline `--repo --rid-status unmapped|mapped [--rid] [--sigref-cid]`)
+   - Entrypoint uses `process.exitCode = code` (also in `scripts/git-mirror-gad-install.mts`) so large piped JSON outputs (> 64 KiB, e.g. 2,051-repo `delta-plan`) drain completely without truncation.
+5. **Live Canary Verification (`network-awai/app-reviewer`, public, 92 KiB):**
+   - Using existing host `config:gateway-key.json` (`ipld/` covering `ipld/git-mirror/`, `writeFiles` without `deleteFiles`; zero keys printed or minted):
+     - Upload (`action: "full"`): `bytesUploaded: 93709`, `casMode: "b2-501-check-then-write"`, `readbackVerified: true`, 18-step HTTP trace (`carCid: bafkreiheojnba6q6yopjl7hnyqzqu6q3ap7wpwqgmhodvgwi4c76dlba4q`, `manifestCid: bafyreiftfq73jbkuz2txacaenvdhivztkw5ee5kfufk4bqff4rv7nnqyea`, `indexCid: bafkreifizytxuzs3sa2krnxy3gdyx6an55slizbiildegmdpcie7rpkiai`).
+     - Idempotent re-run (`action: "skip"`): `bytesUploaded: 0`, `readbackVerified: true`, 3 GETs only.
+     - Live `restore-drill --from-b2 --seed awai-4820-canary-v1`: `ok: true`, `passed: 1/1`, `fsckVerified: true`, `headMatch: true`, `refsDigestMatch: true`, `ontologyBasisCid: bafyreig4q3jm5xk4tofe4ba5b7jfsv3sp5baak2botmgpzkbdobmoel4ry`.
+     - Post-canary `delta-plan --from-b2`: `indexSource: "b2"`, `unchangedSkipped: 1` (`network-awai/app-reviewer` → `skip-unchanged`).
+     - `nekko-bind`: `ok: true`, `nekkoRidDistinctFromRadicle: true`.
+6. **Tests & Typecheck:**
+   - `node --test test/git-mirror.test.mts test/git-mirror-slice2.test.mts`: **17/17 pass** (7 Slice 1 + 10 Slice 2).
+   - Strict `tsc --noEmit` across all 8 touched `.mts` files (with `@types/node@26.6.11`): **0 errors**.
+7. **Remaining Owner Gates (`requiresOwner: true`):**
+   - Provisioning a dedicated Backblaze B2 application key restricted solely to prefix `ipld/git-mirror/`.
+   - Installing credentials/allowlist on `gad` and enabling `git-mirror-sync.timer`.
