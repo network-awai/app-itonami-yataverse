@@ -1,15 +1,17 @@
-// AWAI-4717 + AWAI-4751: Worker-only wrapper that turns pure geo + temporal datasets
-// into an OntologySnapshot for executeSql() inside the browser SQL Web Worker (0 server SQL calls).
+// AWAI-4717 + AWAI-4751 + AWAI-4755: Worker-only wrapper that turns pure geo + temporal + phase 3
+// datasets into an OntologySnapshot for executeSql() inside the browser SQL Web Worker (0 server SQL calls).
 import { buildOntologySnapshot } from '../../../src/ontology.mts';
 import { materializeGeoDatasets } from './geo-datasets.mts';
 import { materializeTemporalDatasets } from './temporal-datasets.mts';
+import { materializePhase3SqlTables, type Phase3SqlInput } from './phase3-datasets.mts';
 
-export function buildGeoDatasetSnapshot() {
+export function buildGeoDatasetSnapshot(extra?: Phase3SqlInput) {
   const geo = materializeGeoDatasets();
   const temporal = materializeTemporalDatasets();
+  const phase3 = materializePhase3SqlTables(extra);
   return buildOntologySnapshot({
     id: 'yataverse-geo-datasets',
     includeDefaults: false,
-    datasets: { ...geo, ...temporal } as unknown as Record<string, Array<Record<string, unknown>>>,
+    datasets: { ...geo, ...temporal, ...phase3 } as unknown as Record<string, Array<Record<string, unknown>>>,
   });
 }

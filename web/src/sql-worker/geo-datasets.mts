@@ -138,6 +138,26 @@ export const EARTH_MAP_SQL_PRESETS: readonly EarthMapSqlPreset[] = Object.freeze
     label: 'GeoTime Tracks',
     sql: 'SELECT track_id, label, corridor_kind, distance_km, cycle_hours, provenance_kind FROM temporal_geotime_tracks ORDER BY distance_km DESC LIMIT 20',
   },
+  {
+    id: 'realtime-seismic',
+    label: 'Live Earthquakes',
+    sql: "SELECT id, title, magnitude, depth_km, nearest_hub_id, nearest_hub_distance_km, occurred_at FROM realtime_events WHERE event_kind = 'seismic' ORDER BY magnitude DESC LIMIT 25",
+  },
+  {
+    id: 'realtime-eonet',
+    label: 'NASA EONET Hazards',
+    sql: "SELECT id, title, category, lat, lon, nearest_hub_id, occurred_at FROM realtime_events WHERE event_kind = 'earth' ORDER BY occurred_at DESC LIMIT 25",
+  },
+  {
+    id: 'realtime-stations',
+    label: 'Orbital Stations',
+    sql: 'SELECT id, name, norad_cat_id, altitude_km, velocity_km_s, lat, lon, nearest_hub_id FROM realtime_stations ORDER BY norad_cat_id ASC LIMIT 20',
+  },
+  {
+    id: 'domain-corridors',
+    label: 'Domain Corridors',
+    sql: 'SELECT id, domain_key, from_label, to_label, link_type, currency_pair, distance_km FROM domain_shard_links ORDER BY distance_km DESC LIMIT 30',
+  },
 ]);
 
 type RawAirport = {

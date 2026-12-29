@@ -12,7 +12,7 @@ export const TEMPORAL_DATASET_TABLES = Object.freeze([
   'temporal_geotime_tracks',
 ] as const);
 
-export type TemporalLayerId = 'aviation' | 'lineage' | 'forecast' | 'geotime';
+export type TemporalLayerId = 'aviation' | 'lineage' | 'forecast' | 'geotime' | 'realtime' | 'domains';
 
 export const INTELLECTUAL_LINEAGE_BASIS_CID =
   'bafyreicxszjjc4vym3ngm2fwejjg3cu7vvr37fwamnmar6hjb3gtauuhaa' as const;
@@ -144,6 +144,8 @@ function normalizeLayerToken(raw: string | null | undefined): TemporalLayerId | 
   if (tok === 'lineage' || tok === 'history' || tok === 'intellectual-lineage') return 'lineage';
   if (tok === 'forecast' || tok === 'world-twin' || tok === 'world-twin-forecast') return 'forecast';
   if (tok === 'geotime' || tok === 'tracks' || tok === 'corridors') return 'geotime';
+  if (tok === 'realtime' || tok === 'live' || tok === 'telemetry' || tok === 'realtime-telemetry') return 'realtime';
+  if (tok === 'domains' || tok === 'domain' || tok === 'shards' || tok === 'domain-shards' || tok === 'l0-domains') return 'domains';
   return null;
 }
 

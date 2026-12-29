@@ -1,0 +1,277 @@
+// AWAI-4755: Hysteresis-guarded continuous zoom auto-scale transitions (L0 <-> L1 <-> L2 <-> L3 <-> L4).
+// Pure module: zero node:* imports, zero DOM globals, zero external hosts.
+// Node 22/24/26 strip-types compatible (no enum, no namespace, no parameter properties).
+import {
+  COSMIC_SCALES,
+  type CosmicScaleId,
+} from '../../../ontology/cosmic-frame/cosmic-ephemeris.mts';
+
+export const DEFAULT_HYSTERESIS_LOG10 = 0.18 as const;
+
+export interface ContinuousScaleThreshold {
+  readonly scale: CosmicScaleId;
+  readonly minLog10Km: number;
+  readonly maxLog10Km: number;
+  readonly nominalLog10Km: number;
+  readonly entryFromInnerLog10Km: number;
+  readonly entryFromOuterLog10Km: number;
+}
+
+export const DEFAULT_CONTINUOUS_SCALE_THRESHOLDS: readonly ContinuousScaleThreshold[] = Object.freeze([
+  Object.freeze({
+    scale: 'earth',
+    minLog10Km: -Infinity,
+    maxLog10Km: 4.6,
+    nominalLog10Km: 4.1,
+    entryFromInnerLog10Km: 4.1,
+    entryFromOuterLog10Km: 4.2,
+  }),
+  Object.freeze({
+    scale: 'earth-moon',
+    minLog10Km: 4.6,
+    maxLog10Km: 6.8,
+    nominalLog10Km: 5.85,
+    entryFromInnerLog10Km: 5.2,
+    entryFromOuterLog10Km: 6.2,
+  }),
+  Object.freeze({
+    scale: 'solar-system',
+    minLog10Km: 6.8,
+    maxLog10Km: 12.6,
+    nominalLog10Km: 9.8,
+    entryFromInnerLog10Km: 7.8,
+    entryFromOuterLog10Km: 11.4,
+  }),
+  Object.freeze({
+    scale: 'milky-way',
+    minLog10Km: 12.6,
+    maxLog10Km: 18.6,
+    nominalLog10Km: 17.8,
+    entryFromInnerLog10Km: 13.8,
+    entryFromOuterLog10Km: 17.9,
+  }),
+  Object.freeze({
+    scale: 'cosmos',
+    minLog10Km: 18.6,
+    maxLog10Km: Infinity,
+    nominalLog10Km: 21.8,
+    entryFromInnerLog10Km: 19.6,
+    entryFromOuterLog10Km: 21.8,
+  }),
+] as const);
+
+export type ContinuousZoomDirection = 'in' | 'out' | 'hold';
+
+export type ContinuousZoomReason =
+  | 'invalid-span-fail-closed'
+  | 'within-scale-range'
+  | 'hysteresis-deadband-hold'
+  | 'crossed-outward-threshold'
+  | 'crossed-inward-threshold';
+
+export interface ContinuousZoomResolution {
+  readonly nextScale: CosmicScaleId;
+  readonly changed: boolean;
+  readonly direction: ContinuousZoomDirection;
+  readonly reason: ContinuousZoomReason;
+  readonly viewSpanKm: number;
+  readonly log10Km: number | null;
+  readonly crossedBoundaryLog10: number | null;
+}
+
+export interface ResolveContinuousZoomInput {
+  readonly currentScale: CosmicScaleId;
+  readonly viewSpanKm: number;
+  readonly hysteresisLog10?: number;
+  readonly thresholds?: readonly ContinuousScaleThreshold[];
+}
+
+export function resolveContinuousZoomScale(input: ResolveContinuousZoomInput): ContinuousZoomResolution {
+  const {
+    currentScale,
+    viewSpanKm,
+    hysteresisLog10 = DEFAULT_HYSTERESIS_LOG10,
+    thresholds = DEFAULT_CONTINUOUS_SCALE_THRESHOLDS,
+  } = input;
+
+  if (
+    typeof viewSpanKm !== 'number'
+    || !Number.isFinite(viewSpanKm)
+    || viewSpanKm <= 0
+    || typeof hysteresisLog10 !== 'number'
+    || !Number.isFinite(hysteresisLog10)
+    || hysteresisLog10 < 0
+  ) {
+    return {
+      nextScale: currentScale,
+      changed: false,
+      direction: 'hold',
+      reason: 'invalid-span-fail-closed',
+      viewSpanKm,
+      log10Km: null,
+      crossedBoundaryLog10: null,
+    };
+  }
+
+  const log10Km = Math.log10(viewSpanKm);
+  if (!Number.isFinite(log10Km)) {
+    return {
+      nextScale: currentScale,
+      changed: false,
+      direction: 'hold',
+      reason: 'invalid-span-fail-closed',
+      viewSpanKm,
+      log10Km: null,
+      crossedBoundaryLog10: null,
+    };
+  }
+
+  let idx = thresholds.findIndex((t) => t.scale === currentScale);
+  if (idx < 0) {
+    idx = COSMIC_SCALES.indexOf(currentScale);
+    if (idx < 0 || idx >= thresholds.length) idx = 0;
+  }
+
+  const current = thresholds[idx]!;
+  const upperThreshold = Number.isFinite(current.maxLog10Km) ? current.maxLog10Km + hysteresisLog10 : Infinity;
+  const lowerThreshold = Number.isFinite(current.minLog10Km) ? current.minLog10Km - hysteresisLog10 : -Infinity;
+
+  // Outward jump (supports single-step and multi-scale leaps).
+  if (idx < thresholds.length - 1 && log10Km > upperThreshold) {
+    let targetIdx = idx;
+    let lastCrossed = current.maxLog10Km;
+    while (targetIdx < thresholds.length - 1) {
+      const bound = thresholds[targetIdx]!.maxLog10Km;
+      if (Number.isFinite(bound) && log10Km > bound + hysteresisLog10) {
+        lastCrossed = bound;
+        targetIdx += 1;
+      } else {
+        break;
+      }
+    }
+    return {
+      nextScale: thresholds[targetIdx]!.scale,
+      changed: targetIdx !== idx,
+      direction: 'out',
+      reason: 'crossed-outward-threshold',
+      viewSpanKm,
+      log10Km,
+      crossedBoundaryLog10: lastCrossed,
+    };
+  }
+
+  // Inward jump (supports single-step and multi-scale leaps).
+  if (idx > 0 && log10Km < lowerThreshold) {
+    let targetIdx = idx;
+    let lastCrossed = current.minLog10Km;
+    while (targetIdx > 0) {
+      const bound = thresholds[targetIdx]!.minLog10Km;
+      if (Number.isFinite(bound) && log10Km < bound - hysteresisLog10) {
+        lastCrossed = bound;
+        targetIdx -= 1;
+      } else {
+        break;
+      }
+    }
+    return {
+      nextScale: thresholds[targetIdx]!.scale,
+      changed: targetIdx !== idx,
+      direction: 'in',
+      reason: 'crossed-inward-threshold',
+      viewSpanKm,
+      log10Km,
+      crossedBoundaryLog10: lastCrossed,
+    };
+  }
+
+  const outsideNominal = log10Km > current.maxLog10Km || log10Km < current.minLog10Km;
+  return {
+    nextScale: current.scale,
+    changed: false,
+    direction: 'hold',
+    reason: outsideNominal ? 'hysteresis-deadband-hold' : 'within-scale-range',
+    viewSpanKm,
+    log10Km,
+    crossedBoundaryLog10: null,
+  };
+}
+
+export function estimateViewSpanKmFromGlobeZoom(zoom: number, viewportMinPx = 858): number {
+  if (typeof zoom !== 'number' || !Number.isFinite(zoom)) return NaN;
+  const safeEdge = typeof viewportMinPx === 'number' && Number.isFinite(viewportMinPx)
+    ? Math.max(200, viewportMinPx)
+    : 858;
+  return (52_000 * (858 / safeEdge)) / Math.pow(2, zoom);
+}
+
+export function estimateViewSpanKmFromOrbitZoom(
+  scale: Exclude<CosmicScaleId, 'earth'>,
+  zoom: number,
+  fitZoom: number,
+): number {
+  if (
+    typeof zoom !== 'number'
+    || !Number.isFinite(zoom)
+    || typeof fitZoom !== 'number'
+    || !Number.isFinite(fitZoom)
+  ) {
+    return NaN;
+  }
+  const threshold = DEFAULT_CONTINUOUS_SCALE_THRESHOLDS.find((t) => t.scale === scale);
+  if (!threshold) return NaN;
+  const slope = scale === 'earth-moon' ? 0.55 : 1.45;
+  const deltaZoom = zoom - fitZoom;
+  return Math.pow(10, threshold.nominalLog10Km - deltaZoom * slope);
+}
+
+export function computeEntryGlobeZoom(direction: 'in' | 'out'): number {
+  // Stepping inward into L0 lands safely below the L0->L1 upper threshold (4.6 + 0.18 = 4.78)
+  // and even below 4.6 - 0.18 = 4.42 so the camera never bounces back to L1.
+  return direction === 'in' ? 0.95 : 1.85;
+}
+
+export function computeEntryOrbitZoomOffset(
+  scale: Exclude<CosmicScaleId, 'earth'>,
+  direction: 'in' | 'out',
+): number {
+  void scale;
+  // Entering from an inner scale starts slightly zoomed in; entering from an outer scale starts slightly zoomed out.
+  return direction === 'out' ? 0.35 : -0.35;
+}
+
+function extractQueryString(input: string): string {
+  const trimmed = input.trim();
+  if (!trimmed) return '';
+  const qIdx = trimmed.indexOf('?');
+  if (qIdx >= 0) {
+    const afterQ = trimmed.slice(qIdx + 1);
+    const hIdx = afterQ.indexOf('#');
+    return hIdx >= 0 ? afterQ.slice(0, hIdx) : afterQ;
+  }
+  if (trimmed.includes('=')) {
+    const hIdx = trimmed.indexOf('#');
+    return hIdx >= 0 ? trimmed.slice(0, hIdx) : trimmed;
+  }
+  return '';
+}
+
+function parseAutoZoomToken(raw: string | null | undefined): boolean | null {
+  if (typeof raw !== 'string') return null;
+  const tok = raw.trim().toLowerCase();
+  if (tok === '0' || tok === 'false' || tok === 'off') return false;
+  if (tok === '1' || tok === 'true' || tok === 'on') return true;
+  return null;
+}
+
+export function parseAutoZoomParam(searchOrUrl = '', hash = ''): boolean {
+  const fromSearch = parseAutoZoomToken(new URLSearchParams(extractQueryString(searchOrUrl)).get('autoZoom'));
+  if (fromSearch !== null) return fromSearch;
+  if (hash) {
+    const qIdx = hash.indexOf('?');
+    if (qIdx >= 0) {
+      const fromHash = parseAutoZoomToken(new URLSearchParams(hash.slice(qIdx + 1)).get('autoZoom'));
+      if (fromHash !== null) return fromHash;
+    }
+  }
+  return true;
+}

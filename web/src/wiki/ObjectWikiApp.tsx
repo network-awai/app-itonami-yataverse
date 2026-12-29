@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DOMAIN_CATALOG, CROSS_DOMAIN_BRIDGES } from '../../../ontology/catalog/domain-catalog.mts';
 import type { DomainCatalogEntry } from '../../../ontology/catalog/domain-catalog.mts';
+import { REALTIME_WIKI_FEATURED_ANCHORS } from '../../../ontology/realtime/realtime-telemetry-ontology.mts';
 import type { WikiObjectCard, WikiLink, WikiSearchHit } from '../../../ontology/wiki/object-wiki.mts';
 import { jewelColorForSite, readStoredTheme, writeStoredTheme, type YataverseTheme } from '../atg/theme.mjs';
 
@@ -51,6 +52,7 @@ export function ObjectWikiApp() {
   const [hits, setHits] = useState<WikiSearchHit[]>([]);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [domainFilter, setDomainFilter] = useState<string | null>(null);
+  const [deepLinkNotice, setDeepLinkNotice] = useState<string | null>(null);
   const searchTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -58,11 +60,12 @@ export function ObjectWikiApp() {
   }, [theme]);
 
   const navigate = (href: string) => {
+    setDeepLinkNotice(null);
     window.history.pushState(null, '', href);
     void loadCardFromPath(href);
   };
 
-  const loadCardFromPath = async (path: string) => {
+  const loadCardFromPath = async (path: string, fallbackRootPath?: string, requestedId?: string) => {
     const parsed = parseWikiPath(path);
     if (!parsed) {
       setCard(null);
@@ -76,6 +79,25 @@ export function ObjectWikiApp() {
       if (!body.card) throw new Error('empty object card');
       setCard(body.card);
     } catch (e) {
+      if (fallbackRootPath) {
+        setDeepLinkNotice(
+          requestedId
+            ? 'Live telemetry ID "' + requestedId + '" is not in the pinned Wiki anchor set; showing schema page.'
+            : null,
+        );
+        try {
+          const fbParsed = parseWikiPath(fallbackRootPath);
+          if (fbParsed) {
+            const fbApi = '/ontology/v1/wiki/objects/' + encodeURIComponent(fbParsed.domain) + '/' + encodeURIComponent(fbParsed.objectType) + '/' + encodeURIComponent(fbParsed.pk);
+            const fbBody = await fetchJson<CardResponse>(fbApi);
+            if (fbBody.card) {
+              setCard(fbBody.card);
+              setCardError(null);
+              return;
+            }
+          }
+        } catch { /* fall through to error */ }
+      }
       setCard(null);
       setCardError(e instanceof Error ? e.message : String(e));
     }
@@ -106,15 +128,41 @@ export function ObjectWikiApp() {
       }
     })();
     const path = window.location.pathname;
-    const initialQ = new URLSearchParams(window.location.search).get('q')?.trim() ?? '';
+    const params = new URLSearchParams(window.location.search);
+    const initialQ = params.get('q')?.trim() ?? '';
+    const initialDomain = params.get('domain')?.trim().toLowerCase() ?? '';
+    const initialTypeRaw = params.get('type')?.trim() ?? '';
+    const initialId = params.get('id')?.trim() ?? '';
     const parsed = parseWikiPath(path);
     if (!parsed) {
-      if (initialQ) {
-        void executeSearch(initialQ, null);
+      if (initialDomain) {
+        const domainEntry = DOMAIN_CATALOG.find((d) => d.domainId === initialDomain);
+        setDomainFilter(initialDomain);
+        if (initialDomain === 'realtime-telemetry') {
+          const normalizedType = initialTypeRaw.replace(/^:realtime\//, '') || '';
+          if (normalizedType && initialId) {
+            const targetPath = '/objects/realtime-telemetry/' + encodeURIComponent(normalizedType) + '/' + encodeURIComponent(initialId);
+            const fallbackPath = '/objects/realtime-telemetry/' + encodeURIComponent(normalizedType) + '/' + encodeURIComponent(normalizedType.toLowerCase() + '-root');
+            void loadCardFromPath(targetPath, fallbackPath, initialId);
+          } else {
+            void loadCardFromPath('/objects/realtime-telemetry/OrbitalStation/iss-25544');
+          }
+        } else if (domainEntry) {
+          const first = domainEntry.objectTypes[0]!;
+          const targetPath = '/objects/' + encodeURIComponent(domainEntry.domainId) + '/' + encodeURIComponent(first.apiName) + '/' + encodeURIComponent(first.apiName.toLowerCase() + '-root');
+          void loadCardFromPath(targetPath);
+        } else {
+          void loadCardFromPath(defaultWikiPath());
+        }
+        if (initialQ) void executeSearch(initialQ, domainEntry ? domainEntry.domainId : null);
       } else {
-        window.history.replaceState(null, '', defaultWikiPath());
+        if (initialQ) {
+          void executeSearch(initialQ, null);
+        } else {
+          window.history.replaceState(null, '', defaultWikiPath());
+        }
+        void loadCardFromPath(defaultWikiPath());
       }
-      void loadCardFromPath(defaultWikiPath());
     } else {
       void loadCardFromPath(path);
       if (initialQ) void executeSearch(initialQ, null);
@@ -319,6 +367,29 @@ export function ObjectWikiApp() {
                 <div><span>rid</span> <code>{card.rid}</code></div>
                 <div><span>basisCid</span> <code>{card.provenance.basisCid ?? 'not pinned for this domain'}</code></div>
               </div>
+              {deepLinkNotice ? (
+                <p className="wiki-muted" data-testid="wiki-deeplink-notice" style={{ fontSize: '0.8rem', margin: '0.4rem 0 0.6rem' }}>
+                  {deepLinkNotice}
+                </p>
+              ) : null}
+              {card.domainId === 'realtime-telemetry' ? (
+                <div className="wiki-filter-row" data-testid="wiki-realtime-anchors" style={{ margin: '0.5rem 0 0.8rem', flexWrap: 'wrap' }}>
+                  {REALTIME_WIKI_FEATURED_ANCHORS.map((anchor) => {
+                    const href = '/objects/realtime-telemetry/' + encodeURIComponent(anchor.objectType) + '/' + encodeURIComponent(anchor.primaryKey);
+                    const active = card.objectType === anchor.objectType && card.primaryKey === anchor.primaryKey;
+                    return (
+                      <button
+                        key={anchor.objectType + ':' + anchor.primaryKey}
+                        type="button"
+                        className={active ? 'wiki-chip wiki-chip-active' : 'wiki-chip'}
+                        onClick={() => navigate(href)}
+                      >
+                        {anchor.objectType + ': ' + anchor.primaryKey}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
               <div className="wiki-article-grid">
                 <article>
                   <p className="wiki-lead">{card.summary}</p>
