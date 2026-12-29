@@ -1054,7 +1054,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           id: 'earth-night-terminator-patches',
           data: earthData.nightHemispherePatches,
           getPolygon: (d: { polygon: ReadonlyArray<[number, number]> }) =>
-            d.polygon.map(([lon, lat]) => [lon, lat, 22_000]),
+            d.polygon.map(([lon, lat]) => [lon, lat, 85_000]),
           getFillColor: isNight ? [4, 7, 16, 138] : [32, 42, 72, 62],
           parameters: { depthWriteEnabled: false },
           pickable: false,
@@ -1077,7 +1077,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           id: 'earth-terminator-line',
           data: [{
             path: projection === 'globe'
-              ? earthData.terminatorLine.map(([lon, lat]) => [lon, lat, 28_000])
+              ? earthData.terminatorLine.map(([lon, lat]) => [lon, lat, 92_000])
               : earthData.terminatorLine,
           }],
           getPath: (d: { path: ReadonlyArray<number[]> }) => d.path,
@@ -1402,16 +1402,24 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         const placed: Array<{ lon: number; lat: number }> = [];
         const labelRows = [];
         for (const t of sortedThinkers) {
-          if (placed.some((p) => Math.abs(p.lon - t.lon) < 3.2 && Math.abs(p.lat - t.lat) < 2.2) && selected?.id !== t.shisouka_id) {
+          const isForceHot = t.isContemporaneous || selected?.id === t.shisouka_id;
+          if (!isForceHot && placed.some((p) => Math.abs(p.lon - t.lon) < 12 && Math.abs(p.lat - t.lat) < 5)) {
             continue;
           }
           placed.push({ lon: t.lon, lat: t.lat });
+          let offset: [number, number] = [0, -15];
+          let textAnchor: 'start' | 'middle' | 'end' = 'middle';
+          if (t.shisouka_id === 'isaac-newton') { offset = [-12, -16]; textAnchor = 'end'; }
+          else if (t.shisouka_id === 'john-locke') { offset = [-12, 16]; textAnchor = 'end'; }
+          else if (t.shisouka_id === 'gottfried-wilhelm-leibniz') { offset = [14, 4]; textAnchor = 'start'; }
           labelRows.push({
             id: t.shisouka_id,
             lon: t.lon,
             lat: t.lat,
             text: t.name_en.replace('Classic of Poetry (Shijing)', 'Shijing').replace('Gottfried Wilhelm Leibniz', 'Leibniz'),
             hot: t.isContemporaneous,
+            offset,
+            textAnchor,
           });
         }
         built.push(new TextLayer({
@@ -1425,7 +1433,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             d.hot
               ? (isNight ? [253, 186, 116, 250] : [185, 56, 21, 250])
               : (isNight ? [226, 232, 240, 230] : [22, 22, 20, 225]),
-          getPixelOffset: [0, -15],
+          getPixelOffset: (d: { offset: [number, number] }) => d.offset,
+          getTextAnchor: (d: { textAnchor: 'start' | 'middle' | 'end' }) => d.textAnchor,
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
           fontWeight: 600,
           outlineWidth: 3.5,
@@ -1489,22 +1498,37 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         }
       }
       if (TextLayer) {
+        const orderedForecasts = [...forecastState.items].sort(
+          (a, b) =>
+            Number(b.forecast_id === selected?.id) - Number(a.forecast_id === selected?.id)
+            || Number(b.epistemic_state === 'forecast-hypothesis') - Number(a.epistemic_state === 'forecast-hypothesis'),
+        );
+        const placedF: Array<{ lon: number; lat: number }> = [];
+        const forecastLabels = [];
+        for (const f of orderedForecasts) {
+          if (selected?.id !== f.forecast_id && placedF.some((p) => Math.abs(p.lon - f.lon) < 18 && Math.abs(p.lat - f.lat) < 10)) {
+            continue;
+          }
+          placedF.push({ lon: f.lon, lat: f.lat });
+          forecastLabels.push(f);
+        }
         built.push(new TextLayer({
           id: 'earth-forecast-labels',
-          data: forecastState.items,
+          data: forecastLabels,
           characterSet: 'auto',
           getPosition: (f: EvaluatedForecastRow) => [f.lon, f.lat],
           getText: (f: EvaluatedForecastRow) => {
             const p = f.predicted_probability !== null ? `${Math.round(f.predicted_probability)}%` : '—';
             const tag = f.epistemic_state === 'observed-outcome' ? `● ${f.outcome_result ?? 'obs'}` : `◎ hyp ${p}`;
-            return `${f.region_label.split(' / ')[0]} · ${tag}`;
+            const region = f.region_label.split(' / ')[0]!.replace(' Hub', '');
+            return `${region} · ${tag}`;
           },
           getSize: 10.2,
           getColor: (f: EvaluatedForecastRow) =>
             f.epistemic_state === 'forecast-hypothesis'
               ? (isNight ? [253, 186, 116, 250] : [185, 56, 21, 250])
               : (isNight ? [226, 232, 240, 240] : [22, 22, 20, 240]),
-          getPixelOffset: [0, -18],
+          getPixelOffset: [0, -20],
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
           fontWeight: 600,
           outlineWidth: 3.5,
@@ -2779,7 +2803,13 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           <span className="atg-capsule-sep">|</span>
           {isEarthScale ? (
             <span>
-              {totalVisibleObjects + ' obj · ' + totalVisibleArcs + ' arcs · '}
+              {temporalLayer === 'lineage' && lineageState
+                ? `${lineageState.activeThinkers.length} / ${lineageState.totalThinkers} thinkers · `
+                : temporalLayer === 'forecast' && forecastState
+                  ? `${forecastState.observedCount} obs · ${forecastState.hypothesisCount} hyp · `
+                  : temporalLayer === 'geotime' && geotimeTracks
+                    ? `${geotimeTracks.length} tracks · `
+                    : `${totalVisibleObjects} obj · ${totalVisibleArcs} arcs · `}
               <span className={countriesState.status === 'ready' ? 'yv-earth-capsule-ok' : undefined}>
                 {countriesState.status === 'ready' ? 'Basemap SHA-256 ✓' : 'Basemap …'}
               </span>
