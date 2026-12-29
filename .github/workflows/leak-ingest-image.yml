@@ -14,6 +14,7 @@ on:
     branches: [com-junkawasaki/leak-epoch5-agent-custody]
     paths:
       - '.github/workflows/leak-ingest-image.yml'
+      - '.dockerignore'
       - 'ops/vke/Dockerfile'
       - 'ops/vke/*.mts'
   pull_request:
