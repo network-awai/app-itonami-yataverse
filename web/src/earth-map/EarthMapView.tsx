@@ -65,6 +65,39 @@ import {
   parseEarthMapProjection,
   type EarthMapProjectionMode,
 } from './projection-mode.mts';
+import {
+  REALTIME_GLOBAL_HUBS,
+  type EarthEventObject,
+  type OrbitalStationObject,
+  type SeismicEventObject,
+} from '../../../ontology/realtime/realtime-telemetry-ontology.mts';
+import {
+  computeEntryGlobeZoom,
+  computeEntryOrbitZoomOffset,
+  estimateViewSpanKmFromGlobeZoom,
+  estimateViewSpanKmFromOrbitZoom,
+  parseAutoZoomParam,
+  resolveContinuousZoomScale,
+} from './continuous-scale-zoom.mts';
+import {
+  computeOrbitalGroundTrack,
+  loadRealtimeTelemetryForScale,
+  type LoadedRealtimeTelemetry,
+} from './realtime-telemetry-loader.mts';
+import {
+  loadL0DomainShards,
+  parseDomainFilterParam,
+  type L0DomainFilterId,
+  type L0DomainShardEntity,
+  type L0DomainShardLink,
+  type LoadedL0DomainShardsResult,
+} from './l0-domain-shards-loader.mts';
+import {
+  buildDashedGreatCircleSegments,
+  evaluateCosmicVertexWhatIf,
+  parseVertexScenarioParam,
+  type CosmicVertexScenarioId,
+} from './cosmic-vertex-whatif.mts';
 import { TimelineBar } from './TimelineBar.js';
 import { evaluateVertexScenario, type VertexToggleId } from './vertex-scenario.mts';
 
@@ -85,6 +118,10 @@ type SelectedEarthObject =
   | { kind: 'lineage'; id: string; data: TemporalLineageThinkerRow & { readonly isContemporaneous: boolean } }
   | { kind: 'forecast'; id: string; data: EvaluatedForecastRow }
   | { kind: 'geotime'; id: string; data: InterpolatedGeotimeTrack }
+  | { kind: 'seismic'; id: string; data: SeismicEventObject }
+  | { kind: 'eonet'; id: string; data: EarthEventObject }
+  | { kind: 'station'; id: string; data: OrbitalStationObject }
+  | { kind: 'domain-entity'; id: string; data: L0DomainShardEntity }
   | {
       kind: 'country';
       id: string;
@@ -105,6 +142,26 @@ type CosmicCatalogState =
   | { status: 'loading'; catalog: null; error: null }
   | { status: 'ready'; catalog: LoadedCosmicCatalog; error: null }
   | { status: 'error'; catalog: null; error: string };
+
+type RealtimeLoadState =
+  | { status: 'idle'; data: null; error: null }
+  | { status: 'loading'; data: LoadedRealtimeTelemetry | null; error: null }
+  | { status: 'ready'; data: LoadedRealtimeTelemetry; error: null }
+  | { status: 'error'; data: LoadedRealtimeTelemetry | null; error: string };
+
+type DomainShardsLoadState =
+  | { status: 'idle'; data: null; error: null }
+  | { status: 'loading'; data: LoadedL0DomainShardsResult | null; error: null }
+  | { status: 'ready'; data: LoadedL0DomainShardsResult; error: null }
+  | { status: 'error'; data: LoadedL0DomainShardsResult | null; error: string };
+
+const REALTIME_HUB_BY_ID = new Map(REALTIME_GLOBAL_HUBS.map((h) => [h.id, h] as const));
+const PRIORITY_DOMAIN_LABEL_IDS = new Set([
+  'chk-suez', 'chk-malacca', 'chk-panama', 'chk-hormuz',
+  'port-singapore', 'port-rotterdam',
+  'payrail:fedwire', 'payrail:bojnet', 'payrail:pix',
+  'hc:gleif-lei', 'hc:sec-edgar', 'hc:nta-houjin-bangou',
+]);
 
 type DeckLayersMap = Record<string, new (props: Record<string, unknown>) => unknown>;
 type DeckCoreMap = Record<string, unknown>;
@@ -277,7 +334,37 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     error: null,
   });
   const fetchedCosmicUrlsRef = useRef<Set<string>>(new Set());
+  const fetchedRealtimeUrlsRef = useRef<Set<string>>(new Set());
+  const fetchedDomainShardUrlsRef = useRef<Set<string>>(new Set());
   const basemapFetchedRef = useRef<boolean>(false);
+  const lastScaleSwitchAtRef = useRef<number>(0);
+  const transitionTimerRef = useRef<number | null>(null);
+  const vertexCenteredKeyRef = useRef<string | null>(null);
+  const pendingSqlResolversRef = useRef<Map<number, (msg: Record<string, unknown>) => void>>(new Map());
+
+  const [autoZoom, setAutoZoom] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? parseAutoZoomParam(window.location.search, window.location.hash)
+      : true,
+  );
+  const [zoomTransitionLabel, setZoomTransitionLabel] = useState<string | null>(null);
+  const [cosmicEntryZoomOffset, setCosmicEntryZoomOffset] = useState<number>(0);
+  const [domainFilter, setDomainFilter] = useState<L0DomainFilterId>(() =>
+    typeof window !== 'undefined'
+      ? parseDomainFilterParam(window.location.search, window.location.hash)
+      : 'all',
+  );
+  const [realtimeRefreshNonce, setRealtimeRefreshNonce] = useState<number>(0);
+  const [realtimeState, setRealtimeState] = useState<RealtimeLoadState>({
+    status: 'idle',
+    data: null,
+    error: null,
+  });
+  const [domainShardsState, setDomainShardsState] = useState<DomainShardsLoadState>({
+    status: 'idle',
+    data: null,
+    error: null,
+  });
 
   const isEarthScale = activeScale === 'earth';
   const ledgerObservedAt = useMemo(() => new Date(anchorEpochMs).toISOString(), [anchorEpochMs]);
@@ -362,7 +449,24 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   const [showRoads, setShowRoads] = useState(false);
 
   const [selected, setSelected] = useState<SelectedEarthObject | null>(null);
-  const [vertexOpen, setVertexOpen] = useState(false);
+  const [cosmicVertexScenario, setCosmicVertexScenario] = useState<CosmicVertexScenarioId | null>(() =>
+    typeof window !== 'undefined'
+      ? parseVertexScenarioParam(window.location.search, window.location.hash)
+      : null,
+  );
+  const [seismicRadiusKm, setSeismicRadiusKm] = useState<number>(1500);
+  const [vertexOpen, setVertexOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? parseVertexScenarioParam(window.location.search, window.location.hash) !== null
+      : false,
+  );
+  const [vertexTab, setVertexTab] = useState<'aviation' | 'cosmic'>(() => {
+    if (typeof window === 'undefined') return 'aviation';
+    const v = parseVertexScenarioParam(window.location.search, window.location.hash);
+    const l = parseTemporalLayerParam(window.location.search, window.location.hash);
+    const s = parseCosmicScaleParam(window.location.search, window.location.hash);
+    return v !== null || l === 'realtime' || l === 'domains' || s !== 'earth' ? 'cosmic' : 'aviation';
+  });
   const [vertexToggles, setVertexToggles] = useState<VertexToggleId[]>([]);
   const [sqlOpen, setSqlOpen] = useState(false);
   const [sqlText, setSqlText] = useState<string>(EARTH_MAP_SQL_PRESETS[0]!.sql);
@@ -400,6 +504,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       const initLayer = parseTemporalLayerParam(window.location.search, window.location.hash);
       if (initLayer === 'lineage') return { longitude: 18, latitude: 42, zoom: 2.0 };
       if (initLayer === 'forecast') return { longitude: 105, latitude: 26, zoom: 1.5 };
+      if (initLayer === 'realtime') return { longitude: 148, latitude: 8, zoom: 1.45 };
+      if (initLayer === 'domains') return { longitude: 48, latitude: 24, zoom: 1.35 };
     }
     return { longitude: 132, latitude: 24, zoom: 1.85 };
   });
@@ -451,12 +557,35 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     return () => cancelAnimationFrame(rafId);
   }, [playing, playbackRateSecPerSec]);
 
-  const switchScale = useCallback((nextScale: CosmicScaleId) => {
+  const switchScale = useCallback((
+    nextScale: CosmicScaleId,
+    opts?: { viaZoom?: boolean; direction?: 'in' | 'out'; reason?: string },
+  ) => {
+    lastScaleSwitchAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (opts?.viaZoom && opts.direction) {
+      if (nextScale === 'earth') {
+        const entryZoom = computeEntryGlobeZoom(opts.direction);
+        setGlobeViewState((s) => ({ ...s, zoom: entryZoom }));
+        setCosmicEntryZoomOffset(0);
+      } else {
+        setCosmicEntryZoomOffset(computeEntryOrbitZoomOffset(nextScale, opts.direction));
+      }
+      const nextMeta = COSMIC_REFERENCE_FRAMES[nextScale];
+      setZoomTransitionLabel('Zoom → ' + nextMeta.label);
+      if (transitionTimerRef.current !== null) window.clearTimeout(transitionTimerRef.current);
+      transitionTimerRef.current = window.setTimeout(() => setZoomTransitionLabel(null), 2400);
+    } else {
+      setCosmicEntryZoomOffset(0);
+    }
     setActiveScale(nextScale);
     setPlaybackRateSecPerSec(COSMIC_REFERENCE_FRAMES[nextScale].defaultPlaybackRateSecPerSec);
     setSelected(null);
     setSelectedCosmic(null);
-    setVertexOpen(false);
+    if (nextScale === 'milky-way' || nextScale === 'cosmos') {
+      setVertexOpen(false);
+    } else if (nextScale !== 'earth') {
+      setVertexTab('cosmic');
+    }
     setLayersOpen(false);
     if (typeof window !== 'undefined') {
       try {
@@ -473,6 +602,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     setSelected(null);
     setSelectedCosmic(null);
     setVertexOpen(false);
+    if (nextLayer === 'realtime' || nextLayer === 'domains') {
+      setVertexTab('cosmic');
+    } else if (nextLayer === 'aviation') {
+      setVertexTab('aviation');
+    }
     if (nextLayer === 'lineage') {
       setEpochMs(Date.parse('1687-07-05T00:00:00Z'));
       setPlaybackRateSecPerSec(31_557_600);
@@ -486,6 +620,12 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       setEpochMs(nowMs);
       setPlaybackRateSecPerSec(3_600);
       setGlobeViewState((s) => ({ ...s, longitude: 120, latitude: 28, zoom: 1.65 }));
+    } else if (nextLayer === 'realtime') {
+      setGlobeViewState((s) => ({ ...s, longitude: 148, latitude: 8, zoom: 1.45 }));
+      setPlaybackRateSecPerSec(COSMIC_REFERENCE_FRAMES.earth.defaultPlaybackRateSecPerSec);
+    } else if (nextLayer === 'domains') {
+      setGlobeViewState((s) => ({ ...s, longitude: 48, latitude: 24, zoom: 1.35 }));
+      setPlaybackRateSecPerSec(COSMIC_REFERENCE_FRAMES.earth.defaultPlaybackRateSecPerSec);
     } else {
       setPlaybackRateSecPerSec(COSMIC_REFERENCE_FRAMES.earth.defaultPlaybackRateSecPerSec);
     }
@@ -634,48 +774,151 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     return () => window.removeEventListener('keydown', onKey);
   }, [layersOpen, sqlOpen, vertexOpen, selectedCosmic]);
 
-  // Spawn self-hosted client SQL Web Worker with mount-geo (0 network calls, 0 server SQL).
-  const runClientSql = useCallback((sql: string) => {
-    if (typeof Worker === 'undefined') {
-      setSqlState((s) => ({ ...s, error: 'Web Worker unavailable in this environment', busy: false }));
+  // STRICTLY lazy-load real-time telemetry ONLY when L0 layer==='realtime', OR L1/L2 space weather.
+  // L0 Aviation/Lineage/Forecast/GeoTime/Domains and L3/L4 perform ZERO realtime fetches.
+  useEffect(() => {
+    const wantsRealtime =
+      (activeScale === 'earth' && temporalLayer === 'realtime')
+      || activeScale === 'earth-moon'
+      || activeScale === 'solar-system';
+    if (!wantsRealtime) {
       return;
     }
-    const ensureWorker = (): Worker => {
-      if (workerRef.current) return workerRef.current;
-      const w = new Worker('/ontology/viewer/sql-worker.js', { type: 'module' });
-      workerRef.current = w;
-      w.addEventListener('message', (event: MessageEvent) => {
-        const msg = event.data as Record<string, unknown>;
-        if (msg.type === 'result') {
-          const t = (msg.telemetry ?? {}) as Record<string, unknown>;
-          setSqlState({
-            columns: Array.isArray(msg.columns) ? (msg.columns as string[]) : [],
-            rows: Array.isArray(msg.rows) ? (msg.rows as Array<Record<string, unknown>>) : [],
-            telemetry: {
-              elapsedMs: Number(t.elapsedMs ?? 0),
-              rowCount: Number(msg.rowCount ?? 0),
-              bytesFetched: Number(t.bytesFetched ?? 0),
-              serverSqlCalls: 0,
-            },
-            error: null,
-            busy: false,
-          });
-        } else if (msg.type === 'error') {
-          setSqlState((s) => ({
-            ...s,
-            error: String(msg.detail ?? msg.code ?? 'SQL error'),
-            busy: false,
+    let cancelled = false;
+    setRealtimeState((prev) => ({ status: 'loading', data: prev.data, error: null }));
+    void loadRealtimeTelemetryForScale({
+      scale: activeScale,
+      temporalLayer,
+      baseUrl: apiBaseUrl,
+      forceRefresh: realtimeRefreshNonce > 0,
+    })
+      .then((res) => {
+        if (res.url) fetchedRealtimeUrlsRef.current.add(res.url);
+        if (!cancelled) {
+          setRealtimeState({ status: 'ready', data: res, error: null });
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setRealtimeState((prev) => ({
+            status: 'error',
+            data: prev.data,
+            error: err instanceof Error ? err.message : String(err),
           }));
         }
       });
-      w.postMessage({ type: 'mount-geo' });
-      return w;
-    };
-    const w = ensureWorker();
+    return () => { cancelled = true; };
+  }, [activeScale, temporalLayer, apiBaseUrl, realtimeRefreshNonce]);
+
+  // STRICTLY lazy-load L0 multi-domain /ipfs shards ONLY when activeScale === 'earth' && temporalLayer === 'domains'.
+  useEffect(() => {
+    if (activeScale !== 'earth' || temporalLayer !== 'domains') {
+      return;
+    }
+    let cancelled = false;
+    setDomainShardsState((prev) => ({ status: 'loading', data: prev.data, error: null }));
+    void loadL0DomainShards({
+      scale: activeScale,
+      temporalLayer,
+      domainFilter,
+      baseUrl: apiBaseUrl,
+    })
+      .then((res) => {
+        for (const u of res.fetchedShardUrls) fetchedDomainShardUrlsRef.current.add(u);
+        if (!cancelled) {
+          setDomainShardsState({ status: 'ready', data: res, error: null });
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setDomainShardsState((prev) => ({
+            status: 'error',
+            data: prev.data,
+            error: err instanceof Error ? err.message : String(err),
+          }));
+        }
+      });
+    return () => { cancelled = true; };
+  }, [activeScale, temporalLayer, domainFilter, apiBaseUrl]);
+
+  // Spawn self-hosted client SQL Web Worker with mount-geo (0 network calls, 0 server SQL).
+  const ensureSqlWorker = useCallback((): Worker | null => {
+    if (typeof Worker === 'undefined') return null;
+    if (workerRef.current) return workerRef.current;
+    const w = new Worker('/ontology/viewer/sql-worker.js', { type: 'module' });
+    workerRef.current = w;
+    w.addEventListener('message', (event: MessageEvent) => {
+      const msg = event.data as Record<string, unknown>;
+      if (msg.type === 'result') {
+        const seq = Number(msg.seq ?? 0);
+        const resolver = pendingSqlResolversRef.current.get(seq);
+        if (resolver) {
+          pendingSqlResolversRef.current.delete(seq);
+          resolver(msg);
+        }
+        const t = (msg.telemetry ?? {}) as Record<string, unknown>;
+        setSqlState({
+          columns: Array.isArray(msg.columns) ? (msg.columns as string[]) : [],
+          rows: Array.isArray(msg.rows) ? (msg.rows as Array<Record<string, unknown>>) : [],
+          telemetry: {
+            elapsedMs: Number(t.elapsedMs ?? 0),
+            rowCount: Number(msg.rowCount ?? 0),
+            bytesFetched: Number(t.bytesFetched ?? 0),
+            serverSqlCalls: 0,
+          },
+          error: null,
+          busy: false,
+        });
+      } else if (msg.type === 'error') {
+        const seq = Number(msg.seq ?? 0);
+        const resolver = pendingSqlResolversRef.current.get(seq);
+        if (resolver) {
+          pendingSqlResolversRef.current.delete(seq);
+          resolver(msg);
+        }
+        setSqlState((s) => ({
+          ...s,
+          error: String(msg.detail ?? msg.code ?? 'SQL error'),
+          busy: false,
+        }));
+      }
+    });
+    w.postMessage({
+      type: 'mount-geo',
+      realtimeSnapshot: realtimeState.data?.snapshot ?? null,
+      domainEntities: domainShardsState.data?.entities ?? [],
+      domainLinks: domainShardsState.data?.links ?? [],
+    });
+    return w;
+  }, [realtimeState.data?.snapshot, domainShardsState.data?.entities, domainShardsState.data?.links]);
+
+  useEffect(() => {
+    if (!workerRef.current) return;
+    workerRef.current.postMessage({
+      type: 'update-phase3-datasets',
+      realtimeSnapshot: realtimeState.data?.snapshot ?? null,
+      domainEntities: domainShardsState.data?.entities ?? [],
+      domainLinks: domainShardsState.data?.links ?? [],
+    });
+  }, [realtimeState.data?.snapshot, domainShardsState.data?.entities, domainShardsState.data?.links]);
+
+  const runClientSqlAsync = useCallback((sql: string): Promise<Record<string, unknown>> => {
+    const w = ensureSqlWorker();
+    if (!w) {
+      setSqlState((s) => ({ ...s, error: 'Web Worker unavailable in this environment', busy: false }));
+      return Promise.resolve({ type: 'error', detail: 'Web Worker unavailable', serverSqlCalls: 0 });
+    }
     const seq = ++seqRef.current;
     setSqlState((s) => ({ ...s, busy: true, error: null }));
-    w.postMessage({ type: 'query', seq, sql });
-  }, []);
+    return new Promise((resolve) => {
+      pendingSqlResolversRef.current.set(seq, resolve);
+      w.postMessage({ type: 'query', seq, sql });
+    });
+  }, [ensureSqlWorker]);
+
+  const runClientSql = useCallback((sql: string) => {
+    void runClientSqlAsync(sql);
+  }, [runClientSqlAsync]);
 
   useEffect(() => {
     if (sqlOpen && sqlState.rows.length === 0 && !sqlState.busy && !sqlState.error) {
@@ -685,6 +928,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
 
   useEffect(() => {
     return () => {
+      if (transitionTimerRef.current !== null) window.clearTimeout(transitionTimerRef.current);
       try { workerRef.current?.terminate(); } catch { /* ignore */ }
       workerRef.current = null;
     };
@@ -758,6 +1002,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       const midLat = (r.origin_lat + r.dest_lat) / 2;
       setMapViewState((s) => ({ ...s, longitude: midLon, latitude: midLat }));
       setGlobeViewState((s) => ({ longitude: midLon, latitude: midLat, zoom: Math.max(s.zoom, 1.85), ...buildGlobeTransition() }));
+    } else if (kind === 'domain-entity') {
+      const ent = activeDomainShardsData?.entities.find((x) => x.id === id);
+      if (!ent) return;
+      setSelected({ kind: 'domain-entity', id: ent.id, data: ent });
+      setGlobeViewState((s) => ({ longitude: ent.lon, latitude: ent.lat, zoom: Math.max(s.zoom, 1.85), ...buildGlobeTransition() }));
     } else if (kind === 'country') {
       const countryAirports = airportsList
         .filter((a) => a.iso === id)
@@ -826,7 +1075,78 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     [isEarthScale, domainAnchorsList, passesSpatialFilter],
   );
 
-  // Expose live read-only telemetry probe for deterministic CDP verification (0 external hosts, 0 server SQL).
+  // Realtime telemetry & L0 domain shards active slices (strictly scale-gated).
+  const activeRealtimeData = (activeScale === 'earth' && temporalLayer === 'realtime')
+    || activeScale === 'earth-moon'
+    || activeScale === 'solar-system'
+    ? realtimeState.data
+    : null;
+  const activeDomainShardsData = activeScale === 'earth' && temporalLayer === 'domains'
+    ? domainShardsState.data
+    : null;
+
+  const activeSpaceWeatherLine = useMemo<string | null>(() => {
+    if (activeScale !== 'earth-moon' && activeScale !== 'solar-system') return null;
+    const sw = activeRealtimeData?.spaceWeather;
+    if (!sw) return realtimeState.status === 'loading' ? 'NOAA SWPC: loading…' : null;
+    const kpTxt = sw.kpIndex !== null ? 'Kp ' + sw.kpIndex.toFixed(1) : 'Kp —';
+    const windTxt = sw.solarWindSpeedKmS !== null ? Math.round(sw.solarWindSpeedKmS) + ' km/s' : '— km/s';
+    const xrayTxt = sw.xrayClass ?? '—';
+    const stnTxt = activeScale === 'earth-moon' && activeRealtimeData
+      ? ' · ' + activeRealtimeData.orbitalStations.length + ' stn'
+      : '';
+    return 'SWPC ' + kpTxt + ' (' + sw.gScale + ') · ' + windTxt + ' · ' + xrayTxt + stnTxt;
+  }, [activeScale, activeRealtimeData, realtimeState.status]);
+
+  const activeCosmicScenarioId: CosmicVertexScenarioId = cosmicVertexScenario
+    ?? (temporalLayer === 'domains'
+      ? 'corridor-reroute'
+      : activeScale === 'earth-moon' || activeScale === 'solar-system'
+        ? 'geomagnetic-storm-g4'
+        : 'seismic-hub-stress');
+
+  const cosmicVertexResult = useMemo(() => {
+    if (activeScale === 'milky-way' || activeScale === 'cosmos') return null;
+    return evaluateCosmicVertexWhatIf({
+      scenarioId: activeCosmicScenarioId,
+      seismicEvents: activeRealtimeData?.seismicEvents ?? [],
+      orbitalStations: activeRealtimeData?.orbitalStations ?? [],
+      spaceWeather: activeRealtimeData?.spaceWeather ?? null,
+      domainEntities: activeDomainShardsData?.entities ?? [],
+      domainLinks: activeDomainShardsData?.links ?? [],
+      radiusKm: seismicRadiusKm,
+      selectedEntityId: selected?.kind === 'domain-entity' ? selected.id : null,
+    });
+  }, [
+    activeScale,
+    activeCosmicScenarioId,
+    activeRealtimeData,
+    activeDomainShardsData,
+    seismicRadiusKm,
+    selected,
+  ]);
+
+  // Smoothly focus the 3D Globe once when a Vertex scenario activates so its cascade arcs are centered.
+  useEffect(() => {
+    if (!isEarthScale || !vertexOpen || vertexTab !== 'cosmic' || !cosmicVertexResult) return;
+    if (cosmicVertexResult.scenarioId === 'seismic-hub-stress' && temporalLayer === 'realtime' && !activeRealtimeData) {
+      return; // wait for live USGS epicenter before centering
+    }
+    const key = cosmicVertexResult.scenarioId + ':' + cosmicVertexResult.epicenter.id;
+    if (vertexCenteredKeyRef.current === key) return;
+    vertexCenteredKeyRef.current = key;
+    const targetLon = cosmicVertexResult.epicenter.lon;
+    const targetLat = cosmicVertexResult.epicenter.lat;
+    const targetZoom = cosmicVertexResult.scenarioId === 'geomagnetic-storm-g4' ? 1.45 : 1.75;
+    setGlobeViewState((s) => ({
+      ...s,
+      longitude: targetLon,
+      latitude: Math.max(-55, Math.min(62, targetLat)),
+      zoom: targetZoom,
+    }));
+  }, [isEarthScale, vertexOpen, vertexTab, cosmicVertexResult, temporalLayer, activeRealtimeData]);
+
+  // Expose live read-only telemetry probe + deterministic continuous-zoom proof hook for CDP verification.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const activeTemporalCount = isEarthScale
@@ -836,7 +1156,11 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           ? (forecastState?.items.length ?? 0)
           : temporalLayer === 'geotime'
             ? (geotimeTracks?.length ?? 0)
-            : (filteredAirports.length + filteredAnchors.length)
+            : temporalLayer === 'realtime'
+              ? (activeRealtimeData?.objectCount ?? 0)
+              : temporalLayer === 'domains'
+                ? (activeDomainShardsData?.entityCount ?? 0)
+                : (filteredAirports.length + filteredAnchors.length)
       : 0;
     const totalTemporalCount = isEarthScale
       ? temporalLayer === 'lineage'
@@ -845,12 +1169,18 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           ? (forecastState?.items.length ?? 0)
           : temporalLayer === 'geotime'
             ? (geotimeTracks?.length ?? 0)
-            : (airportsList.length + domainAnchorsList.length)
+            : temporalLayer === 'realtime'
+              ? (activeRealtimeData?.objectCount ?? 0)
+              : temporalLayer === 'domains'
+                ? (activeDomainShardsData?.entityCount ?? 0)
+                : (airportsList.length + domainAnchorsList.length)
       : 0;
-    (window as unknown as Record<string, unknown>).__YATAVERSE_COSMIC_PROBE__ = {
+    const probePayload = {
       activeScale,
       temporalLayer,
       epochMs: evalEpochMs,
+      autoZoom,
+      zoomTransitionLabel,
       basemapFetched: basemapFetchedRef.current,
       basemapStatus: countriesState.status,
       basemapSha256Verified: countriesState.status === 'ready',
@@ -862,6 +1192,24 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       fetchedCosmicCatalogUrls: [...fetchedCosmicUrlsRef.current],
       skippedCatalogCount:
         activeScale === 'solar-system' || activeScale === 'milky-way' || activeScale === 'cosmos' ? 2 : 3,
+      realtimeFetched: fetchedRealtimeUrlsRef.current.size > 0,
+      realtimeStatus: activeRealtimeData ? realtimeState.status : 'idle',
+      realtimeUrls: [...fetchedRealtimeUrlsRef.current],
+      realtimeFreshness: activeRealtimeData?.freshness ?? null,
+      realtimeObservedAt: activeRealtimeData?.observedAt ?? null,
+      realtimeObjectCount: activeRealtimeData?.objectCount ?? 0,
+      realtimeLinkCount: activeRealtimeData?.linkCount ?? 0,
+      realtimeSourceStatuses: activeRealtimeData?.sources ?? [],
+      domainShardsFetched: fetchedDomainShardUrlsRef.current.size,
+      domainShardsStatus: activeDomainShardsData ? domainShardsState.status : 'idle',
+      domainShardUrls: [...fetchedDomainShardUrlsRef.current],
+      verifiedDomainShardIds: activeDomainShardsData?.verifiedShardIds ?? [],
+      domainShardsSha256Verified: activeDomainShardsData?.allTwoPinVerified ?? false,
+      domainEntityCount: activeDomainShardsData?.entityCount ?? 0,
+      domainLinkCount: activeDomainShardsData?.linkCount ?? 0,
+      vertexOpen,
+      vertexScenarioId: vertexOpen && vertexTab === 'cosmic' ? activeCosmicScenarioId : null,
+      vertexProposalOnly: cosmicVertexResult?.proposalOnly ?? true,
       serverSqlCalls: 0,
       externalHosts: [],
       activeTemporalCount,
@@ -869,13 +1217,44 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       observedCount: forecastState?.observedCount ?? 0,
       hypothesisCount: forecastState?.hypothesisCount ?? 0,
     };
+    const w = window as unknown as Record<string, unknown>;
+    w.__YATAVERSE_COSMIC_PROBE__ = probePayload;
+    w.__yataverseCosmicProof = {
+      getState: () => probePayload,
+      simulateZoomSpanKm: (spanKm: number) => {
+        const res = resolveContinuousZoomScale({
+          currentScale: activeScale,
+          viewSpanKm: spanKm,
+        });
+        if (autoZoom && res.changed && res.direction !== 'hold') {
+          switchScale(res.nextScale, { viaZoom: true, direction: res.direction, reason: res.reason });
+        }
+        return res;
+      },
+      setAutoZoom: (enabled: boolean) => setAutoZoom(Boolean(enabled)),
+      setScale: (s: CosmicScaleId) => switchScale(s),
+      setTemporalLayer: (l: TemporalLayerId) => switchTemporalLayer(l),
+      setDomainFilter: (f: L0DomainFilterId) => setDomainFilter(f),
+      openVertexScenario: (scn: CosmicVertexScenarioId) => {
+        setCosmicVertexScenario(scn);
+        setVertexTab('cosmic');
+        setVertexOpen(true);
+      },
+      runSql: (sql: string) => runClientSqlAsync(sql),
+    };
   }, [
     activeScale,
     temporalLayer,
     evalEpochMs,
+    autoZoom,
+    zoomTransitionLabel,
     isEarthScale,
     countriesState.status,
     cosmicCatalogState,
+    realtimeState.status,
+    domainShardsState.status,
+    activeRealtimeData,
+    activeDomainShardsData,
     lineageState,
     forecastState,
     geotimeTracks,
@@ -883,6 +1262,13 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     filteredAnchors.length,
     airportsList.length,
     domainAnchorsList.length,
+    vertexOpen,
+    vertexTab,
+    activeCosmicScenarioId,
+    cosmicVertexResult,
+    switchScale,
+    switchTemporalLayer,
+    runClientSqlAsync,
   ]);
 
   const scenario = useMemo(() => {
@@ -927,12 +1313,22 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       items.push({ id, text, lon, lat, kind });
     };
 
-    if (showDayNight && cosmicFrame.data.kind === 'earth') {
+    if (showDayNight && temporalLayer !== 'realtime' && temporalLayer !== 'domains' && cosmicFrame.data.kind === 'earth') {
       tryPlace('cel:sun', '☉ Sun', cosmicFrame.data.subsolar.lon, cosmicFrame.data.subsolar.lat, 'celestial', true);
       tryPlace('cel:moon', '☾ ' + cosmicFrame.data.sublunar.phaseLabel, cosmicFrame.data.sublunar.lon, cosmicFrame.data.sublunar.lat, 'celestial', true);
     }
 
-    if (selected && selected.kind !== 'route' && selected.kind !== 'lineage' && selected.kind !== 'forecast' && selected.kind !== 'geotime') {
+    if (
+      selected
+      && selected.kind !== 'route'
+      && selected.kind !== 'lineage'
+      && selected.kind !== 'forecast'
+      && selected.kind !== 'geotime'
+      && selected.kind !== 'seismic'
+      && selected.kind !== 'eonet'
+      && selected.kind !== 'station'
+      && selected.kind !== 'domain-entity'
+    ) {
       const label = selected.kind === 'airport'
         ? (selected.data.iata ?? selected.data.ident)
         : selected.kind === 'domain'
@@ -1629,6 +2025,406 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       }
     }
 
+    // 8e. Live Real-Time Ontology Layer (USGS Seismic, NASA EONET, CelesTrak Stations, Hub Links)
+    if (temporalLayer === 'realtime' && activeRealtimeData) {
+      const quakes = activeRealtimeData.seismicEvents;
+      const eonets = activeRealtimeData.earthEvents;
+      const stations = activeRealtimeData.orbitalStations;
+      const featuredStations = stations.slice(0, 6);
+
+      if (ArcLayer) {
+        const hubArcs: Array<{
+          id: string;
+          fromLon: number;
+          fromLat: number;
+          toLon: number;
+          toLat: number;
+          kind: 'seismic' | 'eonet' | 'station';
+        }> = [];
+        for (const q of quakes.slice(0, 14)) {
+          const hub = REALTIME_HUB_BY_ID.get(q.nearestHubId);
+          if (hub) hubArcs.push({ id: q.id, fromLon: q.lon, fromLat: q.lat, toLon: hub.lon, toLat: hub.lat, kind: 'seismic' });
+        }
+        for (const ev of eonets.slice(0, 10)) {
+          const hub = REALTIME_HUB_BY_ID.get(ev.nearestHubId);
+          if (hub) hubArcs.push({ id: ev.id, fromLon: ev.lon, fromLat: ev.lat, toLon: hub.lon, toLat: hub.lat, kind: 'eonet' });
+        }
+        for (const st of featuredStations.slice(0, 2)) {
+          const hub = REALTIME_HUB_BY_ID.get(st.nearestHubId);
+          if (hub) hubArcs.push({ id: st.id, fromLon: st.lon, fromLat: st.lat, toLon: hub.lon, toLat: hub.lat, kind: 'station' });
+        }
+        if (hubArcs.length > 0) {
+          built.push(new ArcLayer({
+            id: 'earth-realtime-hub-links',
+            data: hubArcs,
+            greatCircle: true,
+            numSegments: 32,
+            getHeight: projection === 'globe' ? 0.14 : 0.22,
+            getSourcePosition: (a: { fromLon: number; fromLat: number }) => [a.fromLon, a.fromLat],
+            getTargetPosition: (a: { toLon: number; toLat: number }) => [a.toLon, a.toLat],
+            getSourceColor: (a: { kind: string }) =>
+              a.kind === 'seismic'
+                ? (isNight ? [249, 115, 22, 105] : [185, 56, 21, 90])
+                : a.kind === 'eonet'
+                  ? (isNight ? [251, 191, 36, 95] : [180, 83, 9, 85])
+                  : (isNight ? [96, 165, 250, 125] : [29, 78, 216, 110]),
+            getTargetColor: isNight ? [148, 163, 184, 55] : [87, 83, 78, 55],
+            getWidth: 1.0,
+            widthUnits: 'pixels',
+            pickable: false,
+          }));
+        }
+      }
+
+      if (PathLayer) {
+        const trackSegments: Array<{ id: string; path: Array<[number, number] | [number, number, number]> }> = [];
+        for (const st of stations.filter((s) => s.noradCatId === 25544 || s.noradCatId === 48274)) {
+          const segs = computeOrbitalGroundTrack(st, anchorEpochMs, 42, 3);
+          for (let i = 0; i < segs.length; i += 1) {
+            trackSegments.push({
+              id: st.id + '-seg-' + i,
+              path: projection === 'globe'
+                ? segs[i]!.map(([lon, lat]) => [lon, lat, 55_000] as [number, number, number])
+                : segs[i]!,
+            });
+          }
+        }
+        if (trackSegments.length > 0) {
+          built.push(new PathLayer({
+            id: 'earth-realtime-station-tracks',
+            data: trackSegments,
+            getPath: (d: { path: Array<[number, number] | [number, number, number]> }) => d.path,
+            getColor: isNight ? [96, 165, 250, 165] : [29, 78, 216, 150],
+            getWidth: 1.6,
+            widthUnits: 'pixels',
+            pickable: false,
+          }));
+        }
+      }
+
+      if (ScatterplotLayer) {
+        if (quakes.length > 0) {
+          built.push(new ScatterplotLayer({
+            id: 'earth-realtime-seismic-rings',
+            data: quakes,
+            getPosition: (q: SeismicEventObject) => [q.lon, q.lat],
+            radiusUnits: 'pixels',
+            getRadius: (q: SeismicEventObject) => Math.max(6, Math.min(20, (q.magnitude - 1.5) * 3.8)),
+            filled: true,
+            stroked: true,
+            lineWidthUnits: 'pixels',
+            getLineWidth: (q: SeismicEventObject) => (selected?.id === q.id ? 2.5 : 1.5),
+            getFillColor: isNight ? [249, 115, 22, 42] : [185, 56, 21, 32],
+            getLineColor: isNight ? [249, 115, 22, 235] : [185, 56, 21, 225],
+            pickable: true,
+            onClick: (info: { object?: SeismicEventObject }) => {
+              if (info.object) setSelected({ kind: 'seismic', id: info.object.id, data: info.object });
+            },
+          }));
+          built.push(new ScatterplotLayer({
+            id: 'earth-realtime-seismic-cores',
+            data: quakes,
+            getPosition: (q: SeismicEventObject) => [q.lon, q.lat],
+            radiusUnits: 'pixels',
+            getRadius: (q: SeismicEventObject) => Math.max(2.6, Math.min(6.2, q.magnitude * 0.95)),
+            getFillColor: isNight ? [249, 115, 22, 248] : [185, 56, 21, 245],
+            pickable: false,
+          }));
+        }
+
+        if (eonets.length > 0) {
+          built.push(new ScatterplotLayer({
+            id: 'earth-realtime-eonet',
+            data: eonets,
+            getPosition: (ev: EarthEventObject) => [ev.lon, ev.lat],
+            radiusUnits: 'pixels',
+            getRadius: (ev: EarthEventObject) => (selected?.id === ev.id ? 9.0 : 5.4),
+            getFillColor: isNight ? [251, 191, 36, 220] : [180, 83, 9, 220],
+            stroked: true,
+            lineWidthUnits: 'pixels',
+            getLineWidth: 1.3,
+            getLineColor: isNight ? [11, 14, 22, 230] : [247, 245, 240, 240],
+            pickable: true,
+            onClick: (info: { object?: EarthEventObject }) => {
+              if (info.object) setSelected({ kind: 'eonet', id: info.object.id, data: info.object });
+            },
+          }));
+        }
+
+        if (featuredStations.length > 0) {
+          built.push(new ScatterplotLayer({
+            id: 'earth-realtime-stations-halo',
+            data: featuredStations,
+            getPosition: (st: OrbitalStationObject) =>
+              projection === 'globe' ? [st.lon, st.lat, 55_000] : [st.lon, st.lat],
+            radiusUnits: 'pixels',
+            getRadius: (st: OrbitalStationObject) => (st.noradCatId === 25544 || st.noradCatId === 48274 ? 13 : 8),
+            getFillColor: isNight ? [96, 165, 250, 56] : [29, 78, 216, 40],
+            stroked: true,
+            lineWidthUnits: 'pixels',
+            getLineWidth: 1.3,
+            getLineColor: isNight ? [96, 165, 250, 230] : [29, 78, 216, 220],
+            pickable: false,
+          }));
+          built.push(new ScatterplotLayer({
+            id: 'earth-realtime-stations',
+            data: featuredStations,
+            getPosition: (st: OrbitalStationObject) =>
+              projection === 'globe' ? [st.lon, st.lat, 55_000] : [st.lon, st.lat],
+            radiusUnits: 'pixels',
+            getRadius: (st: OrbitalStationObject) =>
+              selected?.id === st.id ? 8.5 : (st.noradCatId === 25544 || st.noradCatId === 48274 ? 6.0 : 4.2),
+            getFillColor: isNight ? [129, 140, 248, 250] : [67, 56, 202, 245],
+            stroked: true,
+            lineWidthUnits: 'pixels',
+            getLineWidth: 1.4,
+            getLineColor: isNight ? [11, 14, 22, 240] : [247, 245, 240, 245],
+            pickable: true,
+            onClick: (info: { object?: OrbitalStationObject }) => {
+              if (info.object) setSelected({ kind: 'station', id: info.object.id, data: info.object });
+            },
+          }));
+        }
+      }
+
+      if (TextLayer) {
+        const placedRt: Array<{ lon: number; lat: number }> = [];
+        const rtLabels: Array<{
+          id: string;
+          lon: number;
+          lat: number;
+          alt: number;
+          text: string;
+          color: [number, number, number, number];
+        }> = [];
+        const tryRtLabel = (
+          id: string,
+          lon: number,
+          lat: number,
+          alt: number,
+          text: string,
+          color: [number, number, number, number],
+          minDeg = 14,
+        ) => {
+          if (placedRt.some((p) => Math.abs(p.lon - lon) < minDeg && Math.abs(p.lat - lat) < minDeg * 0.55)) {
+            return;
+          }
+          placedRt.push({ lon, lat });
+          rtLabels.push({ id, lon, lat, alt, text, color });
+        };
+
+        for (const st of stations.filter((s) => s.noradCatId === 25544 || s.noradCatId === 48274)) {
+          const shortName = st.noradCatId === 25544 ? 'ISS' : 'CSS';
+          tryRtLabel(
+            st.id,
+            st.lon,
+            st.lat,
+            60_000,
+            shortName + ' · ' + Math.round(st.altitudeKm) + 'km',
+            isNight ? [147, 197, 253, 250] : [30, 58, 138, 250],
+            12,
+          );
+        }
+        for (const q of quakes.slice(0, 6)) {
+          const placeShort = q.place.includes(' of ') ? q.place.split(' of ').pop()!.split(',')[0]! : q.place.slice(0, 16);
+          tryRtLabel(
+            q.id,
+            q.lon,
+            q.lat,
+            10_000,
+            'M' + q.magnitude.toFixed(1) + ' · ' + placeShort,
+            isNight ? [253, 186, 116, 250] : [185, 56, 21, 250],
+            16,
+          );
+        }
+        for (const ev of eonets.slice(0, 4)) {
+          const evShort = ev.title.length > 18 ? ev.title.slice(0, 17) + '…' : ev.title;
+          tryRtLabel(
+            ev.id,
+            ev.lon,
+            ev.lat,
+            10_000,
+            evShort,
+            isNight ? [253, 224, 71, 240] : [146, 64, 14, 245],
+            20,
+          );
+        }
+        if (rtLabels.length > 0) {
+          built.push(new TextLayer({
+            id: 'earth-realtime-labels',
+            data: rtLabels,
+            characterSet: 'auto',
+            getPosition: (d: { lon: number; lat: number; alt: number }) =>
+              projection === 'globe' ? [d.lon, d.lat, d.alt] : [d.lon, d.lat],
+            getText: (d: { text: string }) => d.text,
+            getSize: 9.8,
+            getColor: (d: { color: [number, number, number, number] }) => d.color,
+            getPixelOffset: [0, -16],
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            fontWeight: 700,
+            outlineWidth: 3.5,
+            outlineColor: isNight ? [11, 14, 22, 240] : [247, 245, 240, 245],
+            parameters: { depthCompare: 'always', depthWriteEnabled: false },
+            pickable: false,
+          }));
+        }
+      }
+    }
+
+    // 8f. Multi-Domain L0 /ipfs Shards Layer (Chikyu-Kukan, Kinyu-Kessai, Hojin-Chishiki)
+    if (temporalLayer === 'domains' && activeDomainShardsData) {
+      const dColor = (key: string, alpha: number): [number, number, number, number] => {
+        if (key === 'kinyu-kessai') return isNight ? [251, 146, 60, alpha] : [185, 56, 21, alpha];
+        if (key === 'hojin-chishiki') return isNight ? [129, 140, 248, alpha] : [67, 56, 202, alpha];
+        return isNight ? [148, 163, 184, alpha] : [51, 65, 85, alpha];
+      };
+      if (ArcLayer && activeDomainShardsData.links.length > 0) {
+        built.push(new ArcLayer({
+          id: 'earth-domain-shard-links',
+          data: activeDomainShardsData.links,
+          greatCircle: true,
+          numSegments: 36,
+          getHeight: projection === 'globe' ? 0.2 : 0.28,
+          getSourcePosition: (l: L0DomainShardLink) => [l.fromLon, l.fromLat],
+          getTargetPosition: (l: L0DomainShardLink) => [l.toLon, l.toLat],
+          getSourceColor: (l: L0DomainShardLink) => dColor(l.domainKey, 150),
+          getTargetColor: (l: L0DomainShardLink) => dColor(l.domainKey, 120),
+          getWidth: (l: L0DomainShardLink) => (l.domainKey === 'kinyu-kessai' ? 1.8 : 1.2),
+          widthUnits: 'pixels',
+          pickable: false,
+        }));
+      }
+      if (ScatterplotLayer && activeDomainShardsData.entities.length > 0) {
+        built.push(new ScatterplotLayer({
+          id: 'earth-domain-shard-entities',
+          data: activeDomainShardsData.entities,
+          getPosition: (e: L0DomainShardEntity) => [e.lon, e.lat],
+          radiusUnits: 'pixels',
+          getRadius: (e: L0DomainShardEntity) =>
+            selected?.id === e.id ? 8.5 : (PRIORITY_DOMAIN_LABEL_IDS.has(e.id) ? 5.6 : 3.8),
+          getFillColor: (e: L0DomainShardEntity) => dColor(e.domainKey, 235),
+          stroked: true,
+          lineWidthUnits: 'pixels',
+          getLineWidth: 1.2,
+          getLineColor: isNight ? [11, 14, 22, 235] : [247, 245, 240, 245],
+          pickable: true,
+          onClick: (info: { object?: L0DomainShardEntity }) => {
+            if (info.object) setSelected({ kind: 'domain-entity', id: info.object.id, data: info.object });
+          },
+        }));
+      }
+      if (TextLayer && activeDomainShardsData.entities.length > 0) {
+        const placedDom: Array<{ lon: number; lat: number }> = [];
+        const domLabels = [];
+        for (const e of activeDomainShardsData.entities) {
+          if (!PRIORITY_DOMAIN_LABEL_IDS.has(e.id) && selected?.id !== e.id) continue;
+          if (selected?.id !== e.id && placedDom.some((p) => Math.abs(p.lon - e.lon) < 15 && Math.abs(p.lat - e.lat) < 8)) {
+            continue;
+          }
+          placedDom.push({ lon: e.lon, lat: e.lat });
+          domLabels.push({
+            id: e.id,
+            lon: e.lon,
+            lat: e.lat,
+            text: e.name.replace('Port of ', '').replace('Strait of ', '').split(' (')[0]!,
+            color: dColor(e.domainKey, 250),
+          });
+        }
+        if (domLabels.length > 0) {
+          built.push(new TextLayer({
+            id: 'earth-domain-shard-labels',
+            data: domLabels,
+            characterSet: 'auto',
+            getPosition: (d: { lon: number; lat: number }) => [d.lon, d.lat],
+            getText: (d: { text: string }) => d.text,
+            getSize: 9.8,
+            getColor: (d: { color: [number, number, number, number] }) => d.color,
+            getPixelOffset: [0, -14],
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            fontWeight: 700,
+            outlineWidth: 3.5,
+            outlineColor: isNight ? [11, 14, 22, 240] : [247, 245, 240, 245],
+            parameters: { depthCompare: 'always', depthWriteEnabled: false },
+            pickable: false,
+          }));
+        }
+      }
+    }
+
+    // 8g. Cosmic & Realtime Vertex What-if Globe Overlay (dashed vermilion 1-hop cascade arcs)
+    if (vertexOpen && vertexTab === 'cosmic' && cosmicVertexResult) {
+      if (PolygonLayer && cosmicVertexResult.radiusKm !== null) {
+        const ring = buildGeodesicCirclePolygon(
+          { lat: cosmicVertexResult.epicenter.lat, lon: cosmicVertexResult.epicenter.lon },
+          cosmicVertexResult.radiusKm * 1000,
+          64,
+        );
+        if (ring.length > 0) {
+          built.push(new PolygonLayer({
+            id: 'earth-cosmic-vertex-radius',
+            data: [{ polygon: ring }],
+            getPolygon: (d: { polygon: [number, number][] }) =>
+              projection === 'globe' ? d.polygon.map(([lon, lat]) => [lon, lat, 30_000]) : d.polygon,
+            filled: true,
+            stroked: true,
+            getFillColor: isNight ? [249, 115, 22, 34] : [185, 56, 21, 24],
+            getLineColor: isNight ? [249, 115, 22, 235] : [185, 56, 21, 225],
+            lineWidthUnits: 'pixels',
+            getLineWidth: 2.0,
+            parameters: { depthWriteEnabled: false },
+            pickable: false,
+          }));
+        }
+      }
+      if (PathLayer && cosmicVertexResult.cascadeArcs.length > 0) {
+        const dashedPaths: Array<{ id: string; path: Array<[number, number, number]> }> = [];
+        for (const arc of cosmicVertexResult.cascadeArcs) {
+          const segs = buildDashedGreatCircleSegments(
+            arc.fromLon,
+            arc.fromLat,
+            arc.toLon,
+            arc.toLat,
+            projection === 'globe' ? 180_000 : 0,
+          );
+          for (let i = 0; i < segs.length; i += 1) {
+            dashedPaths.push({ id: arc.id + '-d-' + i, path: segs[i]! });
+          }
+        }
+        built.push(new PathLayer({
+          id: 'earth-cosmic-vertex-cascade-arcs',
+          data: dashedPaths,
+          getPath: (d: { path: Array<[number, number, number]> }) => d.path,
+          getColor: isNight ? [251, 146, 60, 245] : [185, 56, 21, 245],
+          getWidth: 2.4,
+          widthUnits: 'pixels',
+          parameters: { depthCompare: 'always', depthWriteEnabled: false },
+          pickable: false,
+        }));
+      }
+      if (ScatterplotLayer && cosmicVertexResult.stressedNodes.length > 0) {
+        built.push(new ScatterplotLayer({
+          id: 'earth-cosmic-vertex-stressed-nodes',
+          data: cosmicVertexResult.stressedNodes,
+          getPosition: (n: { lon: number; lat: number }) =>
+            projection === 'globe' ? [n.lon, n.lat, 45_000] : [n.lon, n.lat],
+          radiusUnits: 'pixels',
+          getRadius: (n: { hop: number; stressScore: number }) =>
+            n.hop === 0 ? 18 : Math.max(7, Math.min(15, 5 + n.stressScore / 10)),
+          filled: true,
+          stroked: true,
+          lineWidthUnits: 'pixels',
+          getLineWidth: 2.2,
+          getFillColor: (n: { hop: number }) =>
+            n.hop === 0
+              ? (isNight ? [249, 115, 22, 95] : [185, 56, 21, 70])
+              : (isNight ? [251, 191, 36, 48] : [185, 56, 21, 36]),
+          getLineColor: isNight ? [249, 115, 22, 250] : [185, 56, 21, 250],
+          parameters: { depthCompare: 'always', depthWriteEnabled: false },
+          pickable: false,
+        }));
+      }
+    }
+
     // 9. Selection halo ring
     const selPt = selectedCoords(selected);
     if (selPt && ScatterplotLayer) {
@@ -1696,6 +2492,12 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     lineageState,
     forecastState,
     geotimeTracks,
+    activeRealtimeData,
+    activeDomainShardsData,
+    anchorEpochMs,
+    vertexOpen,
+    vertexTab,
+    cosmicVertexResult,
     spatialFilter,
     radiusCenter,
     filteredRoutes,
@@ -1810,6 +2612,27 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         inbound: [{ label: 'aviation domain', key: 'domain:aviation' }],
       };
     }
+    if (selected.kind === 'seismic' || selected.kind === 'eonet' || selected.kind === 'station') {
+      const hub = REALTIME_HUB_BY_ID.get(selected.data.nearestHubId);
+      const outbound: Array<{ label: string; key: string }> = hub
+        ? [{ label: 'near-hub: ' + hub.icao + ' (' + Math.round(selected.data.nearestHubDistanceKm) + ' km)', key: 'airport:' + hub.icao }]
+        : [];
+      const inbound = selected.kind === 'station' && activeRealtimeData?.spaceWeather
+        ? [{ label: 'monitored-by: NOAA SWPC (' + activeRealtimeData.spaceWeather.gScale + ')', key: '' }]
+        : [];
+      return { outbound, inbound };
+    }
+    if (selected.kind === 'domain-entity') {
+      const shardLinks = activeDomainShardsData?.links ?? [];
+      const outbound = shardLinks
+        .filter((l) => l.fromId === selected.data.id || l.toId === selected.data.id)
+        .slice(0, 6)
+        .map((l) => ({
+          label: (l.fromId === selected.data.id ? l.toLabel : l.fromLabel) + (l.currencyPair ? ' · ' + l.currencyPair : ''),
+          key: 'domain-entity:' + (l.fromId === selected.data.id ? l.toId : l.fromId),
+        }));
+      return { outbound, inbound: [] as Array<{ label: string; key: string }> };
+    }
     if (selected.kind !== 'country') return { outbound: [], inbound: [] };
     const localAirports = airportsList
       .filter((a) => a.iso === selected.data.iso)
@@ -1819,7 +2642,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       .filter((d) => d.iso === selected.data.iso)
       .map((d) => ({ label: d.domain_id, key: 'domain:' + d.domain_id }));
     return { outbound: localAirports, inbound: localDomains };
-  }, [isEarthScale, selected, routesByAirport, airportsList, domainAnchorsList]);
+  }, [isEarthScale, selected, routesByAirport, airportsList, domainAnchorsList, activeRealtimeData, activeDomainShardsData]);
 
   const objectView = selectedCosmic ? (
     <aside className="yv-earth-object-drawer" data-testid="earth-object-view" aria-label="Object View">
@@ -1906,7 +2729,15 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                     ? (selected.data.epistemic_state === 'observed-outcome' ? 'ObservedOutcome' : 'ForecastHypothesis')
                     : selected.kind === 'geotime'
                       ? 'GeoTimeTrack'
-                      : 'Country'}
+                      : selected.kind === 'seismic'
+                        ? ':realtime/SeismicEvent'
+                        : selected.kind === 'eonet'
+                          ? ':realtime/EarthEvent'
+                          : selected.kind === 'station'
+                            ? ':realtime/OrbitalStation'
+                            : selected.kind === 'domain-entity'
+                              ? selected.data.domainKey + ' · ' + selected.data.entityType
+                              : 'Country'}
         </span>
         <button type="button" className="atg-icon-close" aria-label="Close Object View" onClick={() => setSelected(null)}>×</button>
       </div>
@@ -1923,7 +2754,15 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                   ? selected.data.region_label
                   : selected.kind === 'geotime'
                     ? selected.data.label
-                    : selected.data.name}
+                    : selected.kind === 'seismic'
+                      ? selected.data.title
+                      : selected.kind === 'eonet'
+                        ? selected.data.title
+                        : selected.kind === 'station'
+                          ? selected.data.name
+                          : selected.kind === 'domain-entity'
+                            ? selected.data.name
+                            : selected.data.name}
       </h2>
       <p className="yv-earth-rid">
         {'ri.ontology.yataverse.' + selected.kind + '.' + selected.id}
@@ -1985,6 +2824,45 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               <tr><th>Position @ t_phys</th><td>{`${selected.data.current_lat.toFixed(3)}, ${selected.data.current_lon.toFixed(3)}`}</td></tr>
               <tr><th>Phase</th><td>{`${Math.round(selected.data.phase * 100)}% (${selected.data.distance_km.toLocaleString('en-US')} km)`}</td></tr>
               <tr><th>Provenance</th><td>analytical-track (NOT live ADS-B)</td></tr>
+            </>
+          ) : selected.kind === 'seismic' ? (
+            <>
+              <tr><th>Magnitude</th><td>{'M ' + selected.data.magnitude.toFixed(2)}</td></tr>
+              <tr><th>Depth</th><td>{selected.data.depthKm !== null ? selected.data.depthKm.toFixed(1) + ' km' : 'unmeasured'}</td></tr>
+              <tr><th>WGS-84</th><td>{selected.data.lat.toFixed(4) + ', ' + selected.data.lon.toFixed(4)}</td></tr>
+              <tr><th>Nearest Hub</th><td>{selected.data.nearestHubId + ' (' + Math.round(selected.data.nearestHubDistanceKm) + ' km)'}</td></tr>
+              <tr><th>Occurred At</th><td>{selected.data.occurredAt.slice(0, 19) + 'Z'}</td></tr>
+              <tr><th>Freshness</th><td>{activeRealtimeData?.freshness ?? 'live-edge-collected'}</td></tr>
+              <tr><th>License</th><td>{selected.data.license}</td></tr>
+            </>
+          ) : selected.kind === 'eonet' ? (
+            <>
+              <tr><th>Category</th><td>{selected.data.categoryTitle}</td></tr>
+              <tr><th>WGS-84</th><td>{selected.data.lat.toFixed(4) + ', ' + selected.data.lon.toFixed(4)}</td></tr>
+              <tr><th>Magnitude</th><td>{selected.data.magnitudeValue !== null ? `${selected.data.magnitudeValue} ${selected.data.magnitudeUnit ?? ''}` : '—'}</td></tr>
+              <tr><th>Nearest Hub</th><td>{selected.data.nearestHubId + ' (' + Math.round(selected.data.nearestHubDistanceKm) + ' km)'}</td></tr>
+              <tr><th>Observed At</th><td>{selected.data.eventDate.slice(0, 19) + 'Z'}</td></tr>
+              <tr><th>Freshness</th><td>{activeRealtimeData?.freshness ?? 'live-edge-collected'}</td></tr>
+              <tr><th>License</th><td>{selected.data.license}</td></tr>
+            </>
+          ) : selected.kind === 'station' ? (
+            <>
+              <tr><th>NORAD ID</th><td>{selected.data.noradCatId + ' (' + selected.data.objectId + ')'}</td></tr>
+              <tr><th>Sub-satellite</th><td>{selected.data.lat.toFixed(3) + ', ' + selected.data.lon.toFixed(3)}</td></tr>
+              <tr><th>Altitude</th><td>{selected.data.altitudeKm.toFixed(1) + ' km'}</td></tr>
+              <tr><th>Velocity</th><td>{selected.data.velocityKmS.toFixed(3) + ' km/s · T=' + selected.data.periodMinutes.toFixed(1) + 'm'}</td></tr>
+              <tr><th>Nearest Hub</th><td>{selected.data.nearestHubId + ' (' + Math.round(selected.data.nearestHubDistanceKm) + ' km)'}</td></tr>
+              <tr><th>Propagated At</th><td>{selected.data.propagatedAt.slice(0, 19) + 'Z'}</td></tr>
+              <tr><th>License</th><td>{selected.data.license}</td></tr>
+            </>
+          ) : selected.kind === 'domain-entity' ? (
+            <>
+              <tr><th>Domain</th><td>{selected.data.domainKey + ' (' + selected.data.shardId + ')'}</td></tr>
+              <tr><th>Entity Type</th><td>{selected.data.entityType}</td></tr>
+              <tr><th>Region / Code</th><td>{selected.data.region + (selected.data.jurisdiction ? ' · ' + selected.data.jurisdiction : '') + (selected.data.currency ? ' · ' + selected.data.currency : '')}</td></tr>
+              <tr><th>WGS-84</th><td>{selected.data.lat.toFixed(4) + ', ' + selected.data.lon.toFixed(4)}</td></tr>
+              <tr><th>License</th><td>{selected.data.license}</td></tr>
+              <tr><th>Source Ref</th><td>{selected.data.sourceRef}</td></tr>
             </>
           ) : (
             <>
@@ -2064,160 +2942,272 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         </a>
         <a
           className="yv-earth-action-btn"
+          data-testid="object-open-wiki"
           href={selected.kind === 'airport'
             ? selected.data.wiki_href
             : selected.kind === 'domain'
               ? selected.data.wiki_href
-              : '/wiki'}
+              : selected.kind === 'seismic'
+                ? '/wiki?domain=realtime-telemetry&type=SeismicEvent&id=' + encodeURIComponent(selected.data.id)
+                : selected.kind === 'eonet'
+                  ? '/wiki?domain=realtime-telemetry&type=EarthEvent&id=' + encodeURIComponent(selected.data.id)
+                  : selected.kind === 'station'
+                    ? '/wiki?domain=realtime-telemetry&type=OrbitalStation&id=' + encodeURIComponent(selected.data.id)
+                    : selected.kind === 'domain-entity'
+                      ? selected.data.wikiHref
+                      : '/wiki'}
         >
-          Open in Wiki
+          {'Open in Object Wiki →'}
         </a>
       </div>
     </aside>
   ) : null;
 
-  const vertexPanel = isEarthScale && vertexOpen && scenario ? (
-    <aside className="yv-earth-vertex-panel" data-testid="earth-vertex-panel" aria-label="Vertex What-if Graph">
+  const vertexPanel = vertexOpen && (activeScale === 'earth' || activeScale === 'earth-moon' || activeScale === 'solar-system') ? (
+    <aside
+      className={isEarthScale ? 'yv-earth-vertex-panel' : 'yv-earth-vertex-panel yv-earth-vertex-panel-cosmic'}
+      data-testid="earth-vertex-panel"
+      aria-label="Vertex What-if Graph"
+    >
       <div className="yv-earth-drawer-head">
         <span className="yv-earth-type-badge">Vertex · What-if</span>
         <button type="button" className="atg-icon-close" aria-label="Close Vertex panel" onClick={() => setVertexOpen(false)}>×</button>
       </div>
-      <h3>{scenario.anchorLabel}</h3>
-      <svg className="yv-earth-vertex-svg" viewBox="0 0 368 196" role="img" aria-label="Directed Vertex impact graph">
-        <defs>
-          <marker id="yv-vtx-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-            <path d="M 0 0 L 8 4 L 0 8 z" fill={isNight ? '#94a3b8' : '#57534e'} />
-          </marker>
-          <marker id="yv-vtx-arrow-hot" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-            <path d="M 0 0 L 8 4 L 0 8 z" fill={isNight ? '#f97316' : '#b93815'} />
-          </marker>
-        </defs>
-        {scenario.graphEdges.map((edge) => {
-          const from = scenario.graphNodes.find((n) => n.id === edge.from);
-          const to = scenario.graphNodes.find((n) => n.id === edge.to);
-          if (!from || !to) return null;
-          const stroke = edge.impacted
-            ? (isNight ? '#f97316' : '#b93815')
-            : (isNight ? '#64748b' : '#8c8578');
-          return (
-            <line
-              key={edge.id}
-              x1={from.x}
-              y1={from.y}
-              x2={to.x}
-              y2={to.y}
-              stroke={stroke}
-              strokeWidth={edge.impacted ? 2 : 1.15}
-              strokeDasharray={edge.impacted ? '4 3' : undefined}
-              markerEnd={edge.impacted ? 'url(#yv-vtx-arrow-hot)' : 'url(#yv-vtx-arrow)'}
-            />
-          );
-        })}
-        {scenario.graphNodes.map((node) => {
-          const fill = node.impacted
-            ? (isNight ? '#f97316' : '#b93815')
-            : node.kind === 'hub'
-              ? (isNight ? '#60a5fa' : '#1d4ed8')
-              : node.kind === 'domain'
-                ? (isNight ? '#a78bfa' : '#6d28d9')
-                : node.kind === 'country'
-                  ? (isNight ? '#34d399' : '#15803d')
-                  : (isNight ? '#334155' : '#fbfaf7');
-          const textFill = node.impacted || node.kind === 'hub' || node.kind === 'domain' || node.kind === 'country'
-            ? '#f7f5f0'
-            : (isNight ? '#f3f4f6' : '#161614');
-          const w = Math.max(52, node.shortLabel.length * 6.5 + 14);
-          return (
-            <g
-              key={node.id}
-              style={{ cursor: node.focusKind && node.focusId ? 'pointer' : 'default' }}
-              onClick={() => {
-                if (node.focusKind && node.focusId) {
-                  focusObjectByKey(node.focusKind + ':' + node.focusId);
-                }
-              }}
-            >
-              <rect
-                x={node.x - w / 2}
-                y={node.y - 11}
-                width={w}
-                height={22}
-                rx={3}
-                fill={fill}
-                stroke={isNight ? '#cbd5e1' : '#161614'}
-                strokeWidth={node.kind === 'hub' ? 1.5 : 0.9}
-              />
-              <text
-                x={node.x}
-                y={node.y + 3.5}
-                textAnchor="middle"
-                fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                fontSize="8.5"
-                fontWeight="700"
-                fill={textFill}
+      <div className="yv-proposal-badge" data-testid="vertex-proposal-badge">
+        proposalOnly · deterministic simulation
+      </div>
+      {isEarthScale ? (
+        <div className="yv-vertex-tabs">
+          <button
+            type="button"
+            className={vertexTab === 'cosmic' ? 'yv-earth-whatif-btn yv-earth-whatif-btn-on' : 'yv-earth-whatif-btn'}
+            onClick={() => setVertexTab('cosmic')}
+          >
+            Cosmic / Realtime
+          </button>
+          <button
+            type="button"
+            className={vertexTab === 'aviation' ? 'yv-earth-whatif-btn yv-earth-whatif-btn-on' : 'yv-earth-whatif-btn'}
+            onClick={() => setVertexTab('aviation')}
+          >
+            Aviation Hubs
+          </button>
+        </div>
+      ) : null}
+
+      {vertexTab === 'cosmic' && cosmicVertexResult ? (
+        <>
+          <h3>{cosmicVertexResult.title}</h3>
+          <div className="yv-earth-whatif-row">
+            {([
+              ['seismic-hub-stress', 'Seismic Stress'],
+              ['geomagnetic-storm-g4', 'G4 Storm'],
+              ['corridor-reroute', 'Corridor Reroute'],
+            ] as const).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                data-testid={'vertex-cosmic-' + id}
+                className={activeCosmicScenarioId === id ? 'yv-earth-whatif-btn yv-earth-whatif-btn-on' : 'yv-earth-whatif-btn'}
+                aria-pressed={activeCosmicScenarioId === id}
+                onClick={() => {
+                  vertexCenteredKeyRef.current = null;
+                  setCosmicVertexScenario(id);
+                }}
               >
-                {node.shortLabel}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
+                {label}
+              </button>
+            ))}
+          </div>
+          {activeCosmicScenarioId === 'seismic-hub-stress' ? (
+            <div className="yv-earth-whatif-row" style={{ marginTop: '0.2rem' }}>
+              {[750, 1500, 3000].map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  className={seismicRadiusKm === r ? 'yv-temporal-epoch-chip yv-earth-btn-active' : 'yv-temporal-epoch-chip'}
+                  onClick={() => setSeismicRadiusKm(r)}
+                >
+                  {r + ' km'}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <p className="yv-earth-pop-note" style={{ marginBottom: '0.45rem' }}>
+            {cosmicVertexResult.epicenter.label + ' · ' + cosmicVertexResult.epicenter.magnitudeLabel}
+          </p>
+          <div className="yv-earth-delta-strip">
+            <div className="yv-earth-delta-cell yv-earth-delta-cell-hot">
+              <span>{cosmicVertexResult.metrics.primaryLabel}</span>
+              <b>{cosmicVertexResult.metrics.primaryCount}</b>
+            </div>
+            <div className="yv-earth-delta-cell yv-earth-delta-cell-hot">
+              <span>{cosmicVertexResult.metrics.cascadeLabel}</span>
+              <b>{cosmicVertexResult.metrics.cascadeCount}</b>
+            </div>
+            <div className="yv-earth-delta-cell yv-earth-delta-cell-hot">
+              <span>Max Stress</span>
+              <b>{Math.round(cosmicVertexResult.metrics.maxStressScore)}</b>
+            </div>
+            <div className="yv-earth-delta-cell">
+              <span>Radius km</span>
+              <b>{cosmicVertexResult.radiusKm ?? '—'}</b>
+            </div>
+          </div>
+          <ul className="yv-stressed-list">
+            {cosmicVertexResult.stressedNodes.slice(0, 5).map((n) => (
+              <li key={n.id}>
+                <span>{(n.hop === 0 ? '● ' : '↳ ') + n.label}</span>
+                <span className="yv-stressed-score">{n.stressScore.toFixed(0)}</span>
+              </li>
+            ))}
+          </ul>
+          <ul className="yv-earth-rules">
+            {cosmicVertexResult.explanationRules.map((rule) => (
+              <li key={rule}>{rule}</li>
+            ))}
+          </ul>
+        </>
+      ) : scenario ? (
+        <>
+          <h3>{scenario.anchorLabel}</h3>
+          <svg className="yv-earth-vertex-svg" viewBox="0 0 368 196" role="img" aria-label="Directed Vertex impact graph">
+            <defs>
+              <marker id="yv-vtx-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                <path d="M 0 0 L 8 4 L 0 8 z" fill={isNight ? '#94a3b8' : '#57534e'} />
+              </marker>
+              <marker id="yv-vtx-arrow-hot" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                <path d="M 0 0 L 8 4 L 0 8 z" fill={isNight ? '#f97316' : '#b93815'} />
+              </marker>
+            </defs>
+            {scenario.graphEdges.map((edge) => {
+              const from = scenario.graphNodes.find((n) => n.id === edge.from);
+              const to = scenario.graphNodes.find((n) => n.id === edge.to);
+              if (!from || !to) return null;
+              const stroke = edge.impacted
+                ? (isNight ? '#f97316' : '#b93815')
+                : (isNight ? '#64748b' : '#8c8578');
+              return (
+                <line
+                  key={edge.id}
+                  x1={from.x}
+                  y1={from.y}
+                  x2={to.x}
+                  y2={to.y}
+                  stroke={stroke}
+                  strokeWidth={edge.impacted ? 2 : 1.15}
+                  strokeDasharray={edge.impacted ? '4 3' : undefined}
+                  markerEnd={edge.impacted ? 'url(#yv-vtx-arrow-hot)' : 'url(#yv-vtx-arrow)'}
+                />
+              );
+            })}
+            {scenario.graphNodes.map((node) => {
+              const fill = node.impacted
+                ? (isNight ? '#f97316' : '#b93815')
+                : node.kind === 'hub'
+                  ? (isNight ? '#60a5fa' : '#1d4ed8')
+                  : node.kind === 'domain'
+                    ? (isNight ? '#a78bfa' : '#6d28d9')
+                    : node.kind === 'country'
+                      ? (isNight ? '#34d399' : '#15803d')
+                      : (isNight ? '#334155' : '#fbfaf7');
+              const textFill = node.impacted || node.kind === 'hub' || node.kind === 'domain' || node.kind === 'country'
+                ? '#f7f5f0'
+                : (isNight ? '#f3f4f6' : '#161614');
+              const w = Math.max(52, node.shortLabel.length * 6.5 + 14);
+              return (
+                <g
+                  key={node.id}
+                  style={{ cursor: node.focusKind && node.focusId ? 'pointer' : 'default' }}
+                  onClick={() => {
+                    if (node.focusKind && node.focusId) {
+                      focusObjectByKey(node.focusKind + ':' + node.focusId);
+                    }
+                  }}
+                >
+                  <rect
+                    x={node.x - w / 2}
+                    y={node.y - 11}
+                    width={w}
+                    height={22}
+                    rx={3}
+                    fill={fill}
+                    stroke={isNight ? '#cbd5e1' : '#161614'}
+                    strokeWidth={node.kind === 'hub' ? 1.5 : 0.9}
+                  />
+                  <text
+                    x={node.x}
+                    y={node.y + 3.5}
+                    textAnchor="middle"
+                    fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                    fontSize="8.5"
+                    fontWeight="700"
+                    fill={textFill}
+                  >
+                    {node.shortLabel}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
 
-      <div className="yv-earth-whatif-row">
-        <button
-          type="button"
-          data-testid="vertex-toggle-hub-disruption"
-          className={vertexToggles.includes('hub-disruption') ? 'yv-earth-whatif-btn yv-earth-whatif-btn-on' : 'yv-earth-whatif-btn'}
-          aria-pressed={vertexToggles.includes('hub-disruption')}
-          onClick={() => toggleVertexFlag('hub-disruption')}
-        >
-          Hub Disruption
-        </button>
-        <button
-          type="button"
-          data-testid="vertex-toggle-corridor-cap"
-          className={vertexToggles.includes('corridor-cap-50pct') ? 'yv-earth-whatif-btn yv-earth-whatif-btn-on' : 'yv-earth-whatif-btn'}
-          aria-pressed={vertexToggles.includes('corridor-cap-50pct')}
-          onClick={() => toggleVertexFlag('corridor-cap-50pct')}
-        >
-          Corridor Cap 50%
-        </button>
-        <button
-          type="button"
-          data-testid="vertex-toggle-cross-domain"
-          className={vertexToggles.includes('cross-domain-ripple') ? 'yv-earth-whatif-btn yv-earth-whatif-btn-on' : 'yv-earth-whatif-btn'}
-          aria-pressed={vertexToggles.includes('cross-domain-ripple')}
-          onClick={() => toggleVertexFlag('cross-domain-ripple')}
-        >
-          Cross-Domain Ripple
-        </button>
-      </div>
+          <div className="yv-earth-whatif-row">
+            <button
+              type="button"
+              data-testid="vertex-toggle-hub-disruption"
+              className={vertexToggles.includes('hub-disruption') ? 'yv-earth-whatif-btn yv-earth-whatif-btn-on' : 'yv-earth-whatif-btn'}
+              aria-pressed={vertexToggles.includes('hub-disruption')}
+              onClick={() => toggleVertexFlag('hub-disruption')}
+            >
+              Hub Disruption
+            </button>
+            <button
+              type="button"
+              data-testid="vertex-toggle-corridor-cap"
+              className={vertexToggles.includes('corridor-cap-50pct') ? 'yv-earth-whatif-btn yv-earth-whatif-btn-on' : 'yv-earth-whatif-btn'}
+              aria-pressed={vertexToggles.includes('corridor-cap-50pct')}
+              onClick={() => toggleVertexFlag('corridor-cap-50pct')}
+            >
+              Corridor Cap 50%
+            </button>
+            <button
+              type="button"
+              data-testid="vertex-toggle-cross-domain"
+              className={vertexToggles.includes('cross-domain-ripple') ? 'yv-earth-whatif-btn yv-earth-whatif-btn-on' : 'yv-earth-whatif-btn'}
+              aria-pressed={vertexToggles.includes('cross-domain-ripple')}
+              onClick={() => toggleVertexFlag('cross-domain-ripple')}
+            >
+              Cross-Domain Ripple
+            </button>
+          </div>
 
-      <div className="yv-earth-delta-strip">
-        <div className={'yv-earth-delta-cell' + (scenario.metrics.affectedRoutes > 0 ? ' yv-earth-delta-cell-hot' : '')}>
-          <span>Affected Routes</span>
-          <b>{scenario.metrics.affectedRoutes}</b>
-        </div>
-        <div className={'yv-earth-delta-cell' + (scenario.metrics.affectedAirports > 0 ? ' yv-earth-delta-cell-hot' : '')}>
-          <span>Airports</span>
-          <b>{scenario.metrics.affectedAirports}</b>
-        </div>
-        <div className="yv-earth-delta-cell">
-          <span>Dist. Δ km</span>
-          <b>{'+' + Math.round(scenario.metrics.totalDistanceDeltaKm)}</b>
-        </div>
-        <div className="yv-earth-delta-cell">
-          <span>Linked Domains</span>
-          <b>{scenario.metrics.linkedDomainsCount}</b>
-        </div>
-      </div>
+          <div className="yv-earth-delta-strip">
+            <div className={'yv-earth-delta-cell' + (scenario.metrics.affectedRoutes > 0 ? ' yv-earth-delta-cell-hot' : '')}>
+              <span>Affected Routes</span>
+              <b>{scenario.metrics.affectedRoutes}</b>
+            </div>
+            <div className={'yv-earth-delta-cell' + (scenario.metrics.affectedAirports > 0 ? ' yv-earth-delta-cell-hot' : '')}>
+              <span>Airports</span>
+              <b>{scenario.metrics.affectedAirports}</b>
+            </div>
+            <div className="yv-earth-delta-cell">
+              <span>Dist. Δ km</span>
+              <b>{'+' + Math.round(scenario.metrics.totalDistanceDeltaKm)}</b>
+            </div>
+            <div className="yv-earth-delta-cell">
+              <span>Linked Domains</span>
+              <b>{scenario.metrics.linkedDomainsCount}</b>
+            </div>
+          </div>
 
-      <ul className="yv-earth-rules">
-        {scenario.explanationRules.map((rule) => (
-          <li key={rule}>{rule}</li>
-        ))}
-      </ul>
-      <p className="yv-earth-pop-note">{'Scenario ID: ' + scenario.scenarioId + ' · diffs: ' + scenario.diffEntries.length}</p>
+          <ul className="yv-earth-rules">
+            {scenario.explanationRules.map((rule) => (
+              <li key={rule}>{rule}</li>
+            ))}
+          </ul>
+          <p className="yv-earth-pop-note">{'Scenario ID: ' + scenario.scenarioId + ' · diffs: ' + scenario.diffEntries.length}</p>
+        </>
+      ) : null}
     </aside>
   ) : null;
 
@@ -2324,24 +3314,41 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           </header>
         )}
 
-      <nav className="yv-cosmic-scale-bar" data-testid="cosmic-scale-bar" aria-label="Cosmic scale switcher">
-        {COSMIC_SCALES.map((scaleId) => {
-          const meta = COSMIC_REFERENCE_FRAMES[scaleId];
-          const isCurrent = activeScale === scaleId;
-          return (
-            <button
-              key={scaleId}
-              type="button"
-              data-testid={'scale-btn-' + scaleId}
-              className={isCurrent ? 'yv-cosmic-scale-btn yv-cosmic-scale-btn-active' : 'yv-cosmic-scale-btn'}
-              aria-pressed={isCurrent}
-              onClick={() => switchScale(scaleId)}
-            >
-              {meta.label}
-            </button>
-          );
-        })}
-      </nav>
+      <div className="yv-cosmic-top-row">
+        <nav className="yv-cosmic-scale-bar" data-testid="cosmic-scale-bar" aria-label="Cosmic scale switcher">
+          {COSMIC_SCALES.map((scaleId) => {
+            const meta = COSMIC_REFERENCE_FRAMES[scaleId];
+            const isCurrent = activeScale === scaleId;
+            return (
+              <button
+                key={scaleId}
+                type="button"
+                data-testid={'scale-btn-' + scaleId}
+                className={isCurrent ? 'yv-cosmic-scale-btn yv-cosmic-scale-btn-active' : 'yv-cosmic-scale-btn'}
+                aria-pressed={isCurrent}
+                onClick={() => switchScale(scaleId)}
+              >
+                {meta.label}
+              </button>
+            );
+          })}
+          <span className="yv-temporal-sep" aria-hidden="true" />
+          <button
+            type="button"
+            data-testid="auto-zoom-toggle"
+            className={autoZoom ? 'yv-autozoom-btn yv-autozoom-btn-on' : 'yv-autozoom-btn'}
+            aria-pressed={autoZoom}
+            onClick={() => setAutoZoom((v) => !v)}
+          >
+            {autoZoom ? 'Auto Zoom' : 'Auto Zoom Off'}
+          </button>
+        </nav>
+        {zoomTransitionLabel ? (
+          <span className="yv-zoom-transition-pill" data-testid="zoom-transition-pill">
+            {zoomTransitionLabel}
+          </span>
+        ) : null}
+      </div>
 
       {isEarthScale ? (
         <div className="yv-temporal-layer-bar" data-testid="temporal-layer-bar" role="toolbar" aria-label="Earth temporal domain layers">
@@ -2350,6 +3357,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             ['lineage', 'Lineage'],
             ['forecast', 'Forecast'],
             ['geotime', 'GeoTime'],
+            ['realtime', 'Realtime'],
+            ['domains', 'Domains'],
           ] as const).map(([id, label]) => (
             <button
               key={id}
@@ -2362,6 +3371,86 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               {label}
             </button>
           ))}
+          {temporalLayer === 'realtime' ? (
+            <>
+              <span className="yv-temporal-sep" aria-hidden="true" />
+              {activeRealtimeData ? (
+                <>
+                  <span
+                    className={
+                      activeRealtimeData.freshness === 'live-edge-collected'
+                        ? 'yv-realtime-live-badge'
+                        : 'yv-realtime-live-badge yv-realtime-live-badge-partial'
+                    }
+                    data-testid="realtime-freshness-badge"
+                  >
+                    {activeRealtimeData.freshness === 'live-edge-collected'
+                      ? 'LIVE'
+                      : activeRealtimeData.freshness === 'partial-live-with-ipfs-fallback'
+                        ? 'PARTIAL · IPFS'
+                        : 'PINNED · IPFS'}
+                  </span>
+                  <span className="yv-temporal-count" data-testid="realtime-telemetry-strip">
+                    {(activeRealtimeData.observedAt ? activeRealtimeData.observedAt.slice(11, 16) + 'Z · ' : '')
+                      + (activeRealtimeData.spaceWeather
+                        ? 'Kp ' + (activeRealtimeData.spaceWeather.kpIndex !== null ? activeRealtimeData.spaceWeather.kpIndex.toFixed(1) : '—')
+                          + ' ' + activeRealtimeData.spaceWeather.gScale
+                          + (activeRealtimeData.spaceWeather.solarWindSpeedKmS !== null
+                            ? ' · ' + Math.round(activeRealtimeData.spaceWeather.solarWindSpeedKmS) + ' km/s'
+                            : '')
+                          + ' · '
+                        : '')
+                      + 'USGS ' + activeRealtimeData.seismicEvents.length
+                      + ' · EONET ' + activeRealtimeData.earthEvents.length
+                      + ' · Stn ' + activeRealtimeData.orbitalStations.length}
+                  </span>
+                </>
+              ) : (
+                <span className="yv-temporal-count" data-testid="realtime-telemetry-strip">
+                  {realtimeState.status === 'error' ? 'Telemetry error' : 'Loading live snapshot…'}
+                </span>
+              )}
+              <button
+                type="button"
+                className="yv-temporal-epoch-chip"
+                data-testid="realtime-refresh-btn"
+                onClick={() => setRealtimeRefreshNonce((n) => n + 1)}
+              >
+                {'↻ Refresh'}
+              </button>
+            </>
+          ) : null}
+          {temporalLayer === 'domains' ? (
+            <>
+              <span className="yv-temporal-sep" aria-hidden="true" />
+              {([
+                ['all', 'All'],
+                ['chikyu-kukan', 'Chikyu-Kukan'],
+                ['kinyu-kessai', 'Kinyu-Kessai'],
+                ['hojin-chishiki', 'Hojin-Chishiki'],
+              ] as const).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  data-testid={'domain-filter-' + id}
+                  aria-pressed={domainFilter === id}
+                  className={domainFilter === id ? 'yv-temporal-epoch-chip yv-earth-btn-active' : 'yv-temporal-epoch-chip'}
+                  onClick={() => setDomainFilter(id)}
+                >
+                  {label}
+                </button>
+              ))}
+              {activeDomainShardsData ? (
+                <span className="yv-temporal-count" data-testid="domain-shards-count">
+                  {activeDomainShardsData.entityCount + ' obj · ' + activeDomainShardsData.linkCount + ' links'}
+                </span>
+              ) : (
+                <span className="yv-temporal-count" data-testid="domain-shards-count">
+                  {domainShardsState.status === 'error' ? 'Shard error' : 'Verifying shards…'}
+                </span>
+              )}
+            </>
+          ) : null}
           {temporalLayer === 'lineage' && lineageState ? (
             <>
               <span className="yv-temporal-sep" aria-hidden="true" />
@@ -2420,14 +3509,14 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         </div>
       ) : null}
 
-      {isEarthScale && temporalLayer === 'lineage' && lineageState ? (
+      {!vertexOpen && isEarthScale && temporalLayer === 'lineage' && lineageState ? (
         <div className="yv-temporal-legend-pill" data-testid="lineage-legend-pill">
           <span style={{ color: isNight ? '#fb923c' : '#b93815', fontWeight: 700 }}>{`● Living (${lineageState.livingCount})`}</span>
           <span>{`● Transmitted heritage (${lineageState.activeThinkers.length - lineageState.livingCount})`}</span>
           <span style={{ color: 'var(--yv-muted, #57534e)' }}>intellectual-lineage snapshot</span>
         </div>
       ) : null}
-      {isEarthScale && temporalLayer === 'forecast' && forecastState ? (
+      {!vertexOpen && isEarthScale && temporalLayer === 'forecast' && forecastState ? (
         <div className="yv-temporal-legend-pill" data-testid="forecast-legend-pill">
           <span style={{ fontWeight: 700 }}>{`● Observed Outcome (${forecastState.observedCount})`}</span>
           <span style={{ color: isNight ? '#fb923c' : '#b93815', fontWeight: 700 }}>{`◎ Forecast Hypothesis (${forecastState.hypothesisCount})`}</span>
@@ -2436,11 +3525,29 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
           </span>
         </div>
       ) : null}
-      {isEarthScale && temporalLayer === 'geotime' ? (
+      {!vertexOpen && isEarthScale && temporalLayer === 'geotime' ? (
         <div className="yv-temporal-legend-pill" data-testid="geotime-legend-pill">
           <span style={{ color: isNight ? '#fb923c' : '#b93815', fontWeight: 700 }}>● Aviation</span>
           <span style={{ color: isNight ? '#2dd4bf' : '#0f766e', fontWeight: 700 }}>● Maritime</span>
           <span style={{ color: 'var(--yv-muted, #57534e)' }}>analytical-track (not live ADS-B)</span>
+        </div>
+      ) : null}
+      {!vertexOpen && isEarthScale && temporalLayer === 'realtime' ? (
+        <div className="yv-temporal-legend-pill" data-testid="realtime-legend-pill">
+          <span style={{ color: isNight ? '#fb923c' : '#b93815', fontWeight: 700 }}>◎ USGS Seismic</span>
+          <span style={{ color: isNight ? '#fbbf24' : '#b45309', fontWeight: 700 }}>● NASA EONET</span>
+          <span style={{ color: isNight ? '#93c5fd' : '#4338ca', fontWeight: 700 }}>● Orbital Stations</span>
+          <span style={{ color: 'var(--yv-muted, #57534e)' }}>same-origin · 0 external hosts</span>
+        </div>
+      ) : null}
+      {!vertexOpen && isEarthScale && temporalLayer === 'domains' ? (
+        <div className="yv-temporal-legend-pill" data-testid="domains-legend-pill">
+          <span style={{ color: isNight ? '#cbd5e1' : '#334155', fontWeight: 700 }}>● Chikyu-Kukan</span>
+          <span style={{ color: isNight ? '#fb923c' : '#b93815', fontWeight: 700 }}>● Kinyu-Kessai</span>
+          <span style={{ color: isNight ? '#a5b4fc' : '#4338ca', fontWeight: 700 }}>● Hojin-Chishiki</span>
+          <span style={{ color: 'var(--yv-ok, #15803d)', fontWeight: 700 }}>
+            {activeDomainShardsData?.allTwoPinVerified ? '2-pin SHA-256 ✓' : 'verifying…'}
+          </span>
         </div>
       ) : null}
 
@@ -2454,23 +3561,32 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                 viewState={activeViewState}
                 onViewStateChange={(params: { viewState: Record<string, number> }) => {
                   const vs = params.viewState;
+                  const nextZoom = Number(vs.zoom ?? (projection === 'globe' ? 1.85 : 1.95));
                   if (projection === 'globe') {
                     setGlobeViewState({
                       longitude: Number(vs.longitude ?? 132),
                       latitude: Number(vs.latitude ?? 24),
-                      zoom: Number(vs.zoom ?? 1.85),
+                      zoom: nextZoom,
                     });
                   } else {
                     setMapViewState({
                       longitude: Number(vs.longitude ?? 118),
                       latitude: Number(vs.latitude ?? 24),
-                      zoom: Number(vs.zoom ?? 1.95),
+                      zoom: nextZoom,
                       pitch: Number(vs.pitch ?? 0),
                       bearing: Number(vs.bearing ?? 0),
                     });
                   }
+                  const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
+                  if (autoZoom && nowPerf - lastScaleSwitchAtRef.current > 450) {
+                    const spanKm = estimateViewSpanKmFromGlobeZoom(nextZoom, Math.min(canvasSize.w, canvasSize.h));
+                    const resolution = resolveContinuousZoomScale({ currentScale: 'earth', viewSpanKm: spanKm });
+                    if (resolution.changed && resolution.direction !== 'hold') {
+                      switchScale(resolution.nextScale, { viaZoom: true, direction: resolution.direction, reason: resolution.reason });
+                    }
+                  }
                 }}
-                controller={true}
+                controller={{ doubleClickZoom: true, minZoom: -1.5, maxZoom: 12 }}
                 layers={deckLayers}
                 getTooltip={(info: { object?: Record<string, unknown>; layer?: { id?: string } }) => {
                   const obj = info.object;
@@ -2509,6 +3625,22 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                     const g = obj as unknown as InterpolatedGeotimeTrack;
                     return { text: `${g.label} · analytical-track (${Math.round(g.phase * 100)}%)` };
                   }
+                  if (info.layer?.id === 'earth-realtime-seismic-rings') {
+                    const q = obj as unknown as SeismicEventObject;
+                    return { text: `${q.title} · depth ${q.depthKm ?? '—'} km (USGS)` };
+                  }
+                  if (info.layer?.id === 'earth-realtime-eonet') {
+                    const ev = obj as unknown as EarthEventObject;
+                    return { text: `${ev.title} · ${ev.categoryTitle} (NASA EONET)` };
+                  }
+                  if (info.layer?.id === 'earth-realtime-stations') {
+                    const st = obj as unknown as OrbitalStationObject;
+                    return { text: `${st.name} · ${Math.round(st.altitudeKm)} km · ${st.velocityKmS.toFixed(2)} km/s` };
+                  }
+                  if (info.layer?.id === 'earth-domain-shard-entities') {
+                    const e = obj as unknown as L0DomainShardEntity;
+                    return { text: `${e.name} · ${e.domainKey} (${e.entityType})` };
+                  }
                   return null;
                 }}
                 onError={() => setWebGlFailed(true)}
@@ -2537,6 +3669,17 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             coreModule={coreModule}
             selectedId={selectedCosmic?.id ?? null}
             resetNonce={cosmicResetNonce}
+            entryZoomOffset={cosmicEntryZoomOffset}
+            spaceWeatherLine={activeSpaceWeatherLine}
+            onOrbitZoomChange={(z, fitZ) => {
+              const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
+              if (!autoZoom || nowPerf - lastScaleSwitchAtRef.current <= 450) return;
+              const spanKm = estimateViewSpanKmFromOrbitZoom(activeScale, z, fitZ);
+              const resolution = resolveContinuousZoomScale({ currentScale: activeScale, viewSpanKm: spanKm });
+              if (resolution.changed && resolution.direction !== 'hold') {
+                switchScale(resolution.nextScale, { viaZoom: true, direction: resolution.direction, reason: resolution.reason });
+              }
+            }}
             catalog={cosmicCatalogState.catalog}
             catalogStatus={cosmicCatalogState.status}
             catalogError={cosmicCatalogState.error}
@@ -2778,6 +3921,24 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                 {'Zoom Out · ' + COSMIC_REFERENCE_FRAMES[activeFrameMeta.parentScale].shortLabel}
               </button>
             ) : null}
+            {(activeScale === 'earth-moon' || activeScale === 'solar-system') ? (
+              <>
+                <span className="yv-earth-dock-sep" aria-hidden="true" />
+                <button
+                  type="button"
+                  data-testid="vertex-toggle"
+                  aria-label="Toggle Vertex What-if graph"
+                  className={vertexOpen ? 'yv-earth-btn yv-earth-btn-vertex yv-earth-btn-active' : 'yv-earth-btn yv-earth-btn-vertex'}
+                  aria-pressed={vertexOpen}
+                  onClick={() => {
+                    setVertexTab('cosmic');
+                    setVertexOpen((prev) => !prev);
+                  }}
+                >
+                  Vertex
+                </button>
+              </>
+            ) : null}
             <span className="yv-earth-dock-sep" aria-hidden="true" />
             <button
               type="button"
@@ -2820,15 +3981,31 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                   ? `${forecastState.observedCount} obs · ${forecastState.hypothesisCount} hyp · `
                   : temporalLayer === 'geotime' && geotimeTracks
                     ? `${geotimeTracks.length} tracks · `
-                    : `${totalVisibleObjects} obj · ${totalVisibleArcs} arcs · `}
-              <span className={countriesState.status === 'ready' ? 'yv-earth-capsule-ok' : undefined}>
-                {countriesState.status === 'ready' ? 'Basemap SHA-256 ✓' : 'Basemap …'}
+                    : temporalLayer === 'realtime' && activeRealtimeData
+                      ? `${activeRealtimeData.objectCount} live · ${activeRealtimeData.linkCount} links · `
+                      : temporalLayer === 'domains' && activeDomainShardsData
+                        ? `${activeDomainShardsData.entityCount} obj · ${activeDomainShardsData.linkCount} links · `
+                        : `${totalVisibleObjects} obj · ${totalVisibleArcs} arcs · `}
+              <span
+                className={
+                  temporalLayer === 'domains'
+                    ? (activeDomainShardsData?.allTwoPinVerified ? 'yv-earth-capsule-ok' : undefined)
+                    : (countriesState.status === 'ready' ? 'yv-earth-capsule-ok' : undefined)
+                }
+              >
+                {temporalLayer === 'domains'
+                  ? (activeDomainShardsData?.allTwoPinVerified ? '2-pin SHA-256 ✓' : 'Shards …')
+                  : (countriesState.status === 'ready' ? 'Basemap SHA-256 ✓' : 'Basemap …')}
               </span>
             </span>
           ) : (
             <span>
               {activeFrameMeta.frameId + ' · '}
-              <span className="yv-earth-capsule-ok">0 external hosts</span>
+              <span className="yv-earth-capsule-ok">
+                {activeRealtimeData?.spaceWeather && (activeScale === 'earth-moon' || activeScale === 'solar-system')
+                  ? 'SWPC ' + activeRealtimeData.spaceWeather.gScale + ' · 0 external hosts'
+                  : '0 external hosts'}
+              </span>
             </span>
           )}
         </button>

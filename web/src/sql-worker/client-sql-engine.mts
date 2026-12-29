@@ -10,6 +10,7 @@ import { createHttpRangeReader, openSnapshotV2SqlTables } from '../../../src/sna
 import { executeSnapshotV2Query, openSnapshotV2 } from '../../../src/snapshot-v2/index.mts';
 import { materializeCatalogDatasets, type CatalogDatasetRows } from './catalog-datasets.mts';
 import { buildGeoDatasetSnapshot } from './geo-snapshot.mts';
+import type { Phase3SqlInput } from './phase3-datasets.mts';
 
 export const CLIENT_SQL_LIMITS = Object.freeze({
   maxQueryBytes: 8 * 1024,
@@ -198,14 +199,14 @@ export async function runClientPushdownQueryOnCarV2Range(
 }
 
 
-export function openGeoDatasetSnapshot(): {
+export function openGeoDatasetSnapshot(extra?: Phase3SqlInput): {
   kind: 'catalog-datasets';
   basisCid: string;
   bytesFetched: 0;
   snapshot: ReturnType<typeof buildGeoDatasetSnapshot>;
   tables: Map<string, unknown>;
 } {
-  const snapshot = buildGeoDatasetSnapshot() as ReturnType<typeof buildGeoDatasetSnapshot> & {
+  const snapshot = buildGeoDatasetSnapshot(extra) as ReturnType<typeof buildGeoDatasetSnapshot> & {
     tables: Map<string, unknown>;
     basisCid: string;
   };

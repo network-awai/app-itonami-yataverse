@@ -59,6 +59,9 @@ export interface CosmicScaleSceneProps {
   readonly coreModule: DeckCoreMap | null;
   readonly selectedId: string | null;
   readonly resetNonce: number;
+  readonly entryZoomOffset?: number;
+  readonly spaceWeatherLine?: string | null;
+  readonly onOrbitZoomChange?: (zoom: number, fitZoom: number) => void;
   readonly catalog?: LoadedCosmicCatalog | null;
   readonly catalogStatus?: 'idle' | 'loading' | 'ready' | 'error';
   readonly catalogError?: string | null;
@@ -595,6 +598,7 @@ export function CosmicScaleScene(props: CosmicScaleSceneProps): ReactElement {
   }, [frameResult.scale]);
 
   const fitZoom = computeOrbitFitZoom(size.w, size.h, initialRotation.fitRadius, initialRotation.fill);
+  const initialOrbitZoom = Math.max(-4, Math.min(6, fitZoom + (props.entryZoomOffset ?? 0)));
   const clearColor: [number, number, number, number] = isNight
     ? [0.043, 0.055, 0.086, 1]
     : [0.957, 0.945, 0.918, 1];
@@ -1476,12 +1480,20 @@ export function CosmicScaleScene(props: CosmicScaleSceneProps): ReactElement {
             views={orbitView}
             initialViewState={{
               target: [0, 0, 0],
-              zoom: fitZoom,
+              zoom: initialOrbitZoom,
               minZoom: -4,
               maxZoom: 6,
               rotationX: initialRotation.rotationX,
               rotationOrbit: initialRotation.rotationOrbit,
             }}
+            onViewStateChange={props.onOrbitZoomChange
+              ? (params: { viewState?: { zoom?: number } }) => {
+                  const z = params.viewState?.zoom;
+                  if (typeof z === 'number' && Number.isFinite(z)) {
+                    props.onOrbitZoomChange?.(z, fitZoom);
+                  }
+                }
+              : undefined}
             controller={true}
             layers={deckLayers}
             width="100%"
@@ -1514,6 +1526,14 @@ export function CosmicScaleScene(props: CosmicScaleSceneProps): ReactElement {
         {legend.catalogLine ? (
           <span style={{ color: catalog?.verified ? 'var(--yv-ok, #15803d)' : undefined, fontWeight: catalog?.verified ? 700 : 500 }}>
             {legend.catalogLine}
+          </span>
+        ) : null}
+        {props.spaceWeatherLine ? (
+          <span
+            data-testid="cosmic-space-weather-line"
+            style={{ color: isNight ? '#fdba74' : '#b93815', fontWeight: 700, marginTop: '0.1rem' }}
+          >
+            {props.spaceWeatherLine}
           </span>
         ) : null}
       </div>
