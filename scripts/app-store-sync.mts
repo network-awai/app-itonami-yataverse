@@ -37,7 +37,11 @@ import {
   type AppStoreSyncSnapshot,
   type UpstreamSourceStatus,
 } from '../ontology/app-store-sync/app-store-sync.mts';
-import { resolveVerifiedStoreSiteRoot } from './store-site-auto-update.mts';
+import {
+  buildStoreSiteCorrespondencePayload,
+  resolveVerifiedStoreSiteRoot,
+  writeVerifiedStoreSiteReceipt,
+} from './store-site-auto-update.mts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_TMP_OUT = '/Volumes/Extreme SSD/261201-development/.tmp/app-store-sync';
@@ -433,8 +437,12 @@ async function cmdSync(flags: Record<string, string | boolean>) {
   let correspondenceSnapshotPath: string | null = null;
   if (mode === 'validate-and-execute') {
     fs.mkdirSync(outDir, { recursive: true });
-    correspondenceSnapshotPath = path.join(outDir, 'app-store-sync-snapshot.json');
-    fs.writeFileSync(correspondenceSnapshotPath, `${JSON.stringify(snapshot, null, 2)}\n`);
+    fs.writeFileSync(path.join(outDir, 'app-store-sync-snapshot.json'), `${JSON.stringify(snapshot, null, 2)}\n`);
+    correspondenceSnapshotPath = path.join(outDir, 'store-site-correspondence.json');
+    fs.writeFileSync(
+      correspondenceSnapshotPath,
+      `${JSON.stringify(buildStoreSiteCorrespondencePayload(snapshot), null, 2)}\n`,
+    );
   }
 
   const allowAutoBuildUpload =
@@ -517,6 +525,19 @@ async function cmdSync(flags: Record<string, string | boolean>) {
     fs.writeFileSync(jsonPath, jsonBytes);
     fs.writeFileSync(carPath, carBytes);
     output.wrote = { jsonPath, carPath };
+
+    if (receiptPath && storeSiteRootResolution.siteRoot) {
+      writeVerifiedStoreSiteReceipt({
+        receiptPath,
+        siteRoot: storeSiteRootResolution.siteRoot,
+        action: storeSiteRootResolution.action,
+        reason: storeSiteRootResolution.reason,
+        syncStatus: snapshot.syncStatus,
+        storePointer: snapshot.storePointer,
+        nowIso,
+      });
+      output.storeSiteReceiptUpdated = receiptPath;
+    }
 
     if (flags['write-repo-seed']) {
       fs.mkdirSync(REPO_SEED_DIR, { recursive: true });

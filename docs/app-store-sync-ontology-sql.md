@@ -143,7 +143,8 @@ node scripts/app-store-sync.mts trigger-spec --format orca
 
 1. **`storeSiteRoot` inside `awai.app-store-sync.v1`**: Optional verified metadata validated by `validateStoreSiteRoot()` with exact keys `cid` (canonical CIDv1 `dag-pb` `sha2-256`), `pointerSequence`, `catalogRevision`, `sourceRevision`, `manifestSha256`, `appCount`, `verifiedAt`, and `source` (`live-verified | gad-built-verified | receipt-verified`).
 2. **Producer (`scripts/store-site-auto-update.mts` + `scripts/app-store-sync.mts`)**:
-   - Runs every 15 min on `gad` via `awai-app-store-sync.timer` with `--auto-build-store-site --refresh-awai-os --awai-os-dir /home/gad/workspaces/awai-os --store-site-receipt /home/gad/.local/state/awai-store-site/last-receipt.json`.
+   - Runs every 15 min on `gad` via `awai-app-store-sync.timer` with `--auto-build-store-site --refresh-awai-os --awai-os-dir /home/gad/workspaces/awai-os --store-site-receipt /home/gad/.local/state/awai-store-site/last-receipt.json` (supersedes the masked legacy `awai-store-site-sync.{service,timer}` unit).
+   - Emits `store-site-correspondence.json` (`{ schema, entries }` contract expected by `awai-os/store/site/build.mjs`), and atomically refreshes `--store-site-receipt` (`last-receipt.json`, `0600`) on verified `validate-and-execute` runs so receipts never drift stale.
    - When `repo` is ahead of live, checks explicit CID, live root, receipt CID, then builds `store/site/build.mjs`, verifies file SHA-256 digests, packs UnixFS CARs, uploads missing blocks to `POST /ipfs/` with `YATAVERSE_WRITE_TOKEN`, and independently verifies readback over `/ipfs/<cid>` before publishing `storeSiteRoot` into Backblaze B2 (`r2Used: false`).
 3. **Consumer (`worker/store-site/index.mts`)**:
    - Reads `SYNC_API_URL` (`https://yataverse.com/api/v1/app-store-sync?source=b2&face=bot-profiles&relationType=exact-match`, 5s timeout, 60s plain-object isolate cache, 15s fallback backoff).
