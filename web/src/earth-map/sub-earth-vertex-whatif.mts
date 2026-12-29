@@ -125,6 +125,13 @@ function fallbackTraversalStatutes(
     for (const s of pickNodes(graph, mustIncludeSlugs)) {
       byRid.set(s.rid, s);
     }
+    const priorityRank = (r: string) => {
+      const idx = mustIncludeSlugs.findIndex((slug) => r.endsWith('.' + slug));
+      return idx >= 0 ? idx : mustIncludeSlugs.length;
+    };
+    return [...byRid.values()].sort(
+      (a, b) => (priorityRank(a.rid) - priorityRank(b.rid)) || a.rid.localeCompare(b.rid),
+    );
   }
   return [...byRid.values()].sort((a, b) => a.rid.localeCompare(b.rid));
 }
