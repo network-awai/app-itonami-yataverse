@@ -60,6 +60,30 @@ this Secure Enclave that no other device or process can turn into a key. `KeyCus
 Each key is both the PDS's service key (it signs the bytes-plane tokens) and the repo signing key of
 the accounts that environment hosts.
 
+### Starting the broker after a reboot
+
+`scripts/pds-signing-broker-autostart.mts` starts the broker when the owner logs in to 21mbp
+(owner decision 2026-12-30, AWAI-4783). launchd opens a Terminal window titled "PDS signing broker",
+and the broker runs in it, so "Approve? [y/N]" is asked in a window the owner can see and answer.
+Nothing answers that question for the owner: Enter, a closed window or no terminal all mean no.
+
+```
+node scripts/pds-signing-broker-autostart.mts install    # pack merged main, start at every login
+node scripts/pds-signing-broker-autostart.mts status     # installed copy and running brokers
+node scripts/pds-signing-broker-autostart.mts start      # open the window now
+node scripts/pds-signing-broker-autostart.mts rehearse   # the same window with a made-up question
+node scripts/pds-signing-broker-autostart.mts off        # turn it off; a running broker goes on
+node scripts/pds-signing-broker-autostart.mts remove     # turn it off and delete the copies
+```
+
+- The server, key reference, eight accounts and `--approve prompt` are fixed in `APPROVED`. Changing
+  any of them needs a new owner decision.
+- One broker at a time: nothing starts while another runs, however that one was started, and the
+  window holds a lock while its broker lives. When the process list cannot be read, nothing starts.
+- FileVault is on, so nothing starts between a reboot and the owner's login.
+- It starts once per login. A broker that is stopped stays stopped until `start` or the next login.
+- `~/.local/state/yataverse-pds-broker/autostart.log` holds times and outcomes only.
+
 ## 4. How the Worker gets signatures: the signing broker
 
 A Worker cannot call into the 21mbp host, which has no inbound route, and the rules allow no
