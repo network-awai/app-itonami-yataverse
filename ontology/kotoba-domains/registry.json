@@ -174,21 +174,21 @@
     },
     "jinbutsu-chishiki": {
       "repo": "network-awai/network-awai-apex",
-      "commit": "3279204aa45ccff5ba672923d0c0f205a99c349b",
+      "commit": "3ee41f9cbd4bf44d6baf438c99296ed99b47529f",
       "path": "ontology/domains/jinbutsu-chishiki.kotoba",
-      "sha256": "0301b4c95d1f226370fea52f89da128ad6c127410762afc04388b1f6d9024564",
-      "basisCid": "bafyreihggblwxa7cbtq4mgvrogr5ov6xygrb4j6eqm6opcplwrodyucyl4",
-      "receiptCid": "bafyreiefjdu3zopp6r2qpkv46nvkfs4aecboilme5qzxt3wq2lxbfy5ojm",
+      "sha256": "ea848aab88112dfa2c51423e83a6f2c568cf87d346aab8285ec6bd4bba3cd516",
+      "basisCid": "bafyreiadih57zhs2c7ksd7o5mwphmtjkfq3lbd7aynjrbheujjt2hh3h3a",
+      "receiptCid": "bafyreicabfovknpgefnh2ekhco3evnmjonehc2jordlwlwd2o4akifsybi",
       "counts": {
-        "instances": 382,
-        "KotobaKurasu": 7,
-        "KotobaZokusei": 65,
-        "KotobaKankei": 7,
-        "tables": 7,
+        "instances": 3178,
+        "KotobaKurasu": 9,
+        "KotobaZokusei": 101,
+        "KotobaKankei": 10,
+        "tables": 9,
         "emptyTables": 0
       },
       "readback": "ontology/kotoba-domains/jinbutsu-chishiki.readback.json",
-      "readbackSha256": "b8906ba3abd4c14cf49daf326a7d8df1d1be03ac7dcfea2ef12324ee3b1028c2"
+      "readbackSha256": "c6d2b9d0fa79b961eade4a903a8d10af44891650392f4e1f13485437604e6b03"
     },
     "jyuyo-infra": {
       "repo": "network-awai/network-awai-apex",
