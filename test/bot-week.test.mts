@@ -23,18 +23,20 @@ const put = (body: object, week = WEEK) => new Request(url(week), { method: 'PUT
 
 function place() {
   const objects = new Map<string, Uint8Array>();
-  let waits: (() => void)[] = [];
+  let beforeWrite = async (): Promise<void> => {};
   const store = {
     getAyatoriObject: async (k: string) => (objects.has(k) ? new Response(Buffer.from(objects.get(k)!)) : new Response(null, { status: 404 })),
-    putAyatoriObject: async (k: string, b: Uint8Array) => { objects.set(k, b); return new Response(null, { status: 200 }); },
+    putAyatoriObject: async (k: string, b: Uint8Array) => { await beforeWrite(); objects.set(k, b); return new Response(null, { status: 200 }); },
   };
   const helpers = { readCapped: async (r: Request | Response, cap: number) => { const b = new Uint8Array(await r.arrayBuffer()); return b.length > cap ? null : b; }, admitWriteRequest: async () => null };
   const send = async (r: Request, deps: object = {}) => {
     const res = await handleBotWeek(r, {}, { now: NOW, wait: async () => {}, ...deps }, store, helpers, nodes);
     return { status: res.status, body: (await res.json()) as { error?: string; counts?: object } };
   };
-  /** Both writers have written before one of them reads again. */
-  const together = (n: number) => () => new Promise<void>((r) => { waits.push(r); if (waits.length === n) { waits.forEach((w) => w()); waits = []; } });
+  /** Nobody passes before n writers are there. */
+  const gate = (n: number) => { const waits: (() => void)[] = []; return () => new Promise<void>((r) => { waits.push(r); if (waits.length === n) waits.forEach((w) => w()); }); };
+  /** All n writers saw an empty place before one writes, and all have written before one reads again. */
+  const together = (n: number) => { beforeWrite = gate(n); return gate(n); };
   return { objects, send, together };
 }
 
@@ -57,7 +59,7 @@ test('two nodes that write at the same moment get the same answer', async () => 
 test('a write that took too long is not confirmed', async () => {
   let t = NOW().getTime();
   const p = place();
-  const r = await p.send(put(doc(one, 'a')), { now: () => new Date((t += 2500)) });
+  const r = await p.send(put(doc(one, 'a')), { now: () => new Date((t += 4500)) });
   assert.deepEqual([r.status, r.body.error], [503, 'write-took-too-long-ask-again']);
 });
 
