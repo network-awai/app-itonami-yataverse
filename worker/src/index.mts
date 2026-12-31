@@ -111,6 +111,7 @@ import { handleSnapshotV2, isSnapshotV2Route } from './snapshot-v2.mts';
 import { handleHyakkaLive, isHyakkaLiveRoute } from './hyakka-live.mts';
 import { handleAppStoreSync, isAppStoreSyncRoute } from './app-store-sync.mts';
 import { BOT_STATUS_LATEST_PATH, handleBotStatusLatest } from './bot-status-latest.mts';
+import { BOT_WEEK_ROUTE, handleBotWeek } from './bot-week.mts';
 import { handleKikenSaitoLatest, isKikenSaitoLatestRoute } from './kiken-saito-latest.mts';
 import { subscriptionUrl } from '../../src/osdk/branch-route.mts';
 import { developerRoute } from '../../src/osdk/developer-releases.mts';
@@ -1424,6 +1425,12 @@ async function handleCore(request, env, deps = {}) {
   if (url.pathname === BOT_STATUS_LATEST_PATH) {
     try {
       return await handleBotStatusLatest(request, env, deps, b2(env, deps), { readCapped, admitWriteRequest, writeAuthFailure });
+    } catch (e) { return storeFailure(e); }
+  }
+  // bot-week/v1 (AWAI-4966): the one record that counts for a week of a bot, written once and signed by its node.
+  if (BOT_WEEK_ROUTE.test(url.pathname)) {
+    try {
+      return await handleBotWeek(request, env, deps, b2(env, deps), { readCapped, admitWriteRequest });
     } catch (e) { return storeFailure(e); }
   }
   if (isHyakkaLiveRoute(url.pathname)) {
