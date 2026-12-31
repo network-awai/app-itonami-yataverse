@@ -14,6 +14,10 @@ import {
   TOKYO_STATION_WIKI_ANCHOR_LINKS,
   TOKYO_STATION_WIKI_FEATURED_ANCHORS,
 } from '../sub-earth/tokyo-station-ontology.mts';
+import {
+  SEAMLESS_MOBILITY_WIKI_ANCHOR_LINKS,
+  SEAMLESS_MOBILITY_WIKI_FEATURED_ANCHORS,
+} from '../sub-earth/seamless-mobility-ontology.mts';
 
 export const OBJECT_WIKI_SCHEMA = 'yataverse.ontology.object-wiki/v1' as const;
 export const WIKI_SEARCH_MAX_QUERY_CHARS = 120;
@@ -228,6 +232,15 @@ const SEEDED_OBJECTS: SeededObject[] = [
     status: a.status,
     properties: a.properties.map((p) => ({ name: p.name, value: p.value })),
   })),
+  ...SEAMLESS_MOBILITY_WIKI_FEATURED_ANCHORS.map((a): SeededObject => ({
+    domainId: 'tokyo-dynamic-mobility',
+    objectType: a.objectType,
+    primaryKey: a.primaryKey,
+    title: a.title,
+    summary: a.summary,
+    status: a.status,
+    properties: a.properties.map((p) => ({ name: p.name, value: p.value })),
+  })),
 ];
 
 function findSeeded(domain: string, objectType: string, pk: string): SeededObject | undefined {
@@ -305,6 +318,16 @@ function outboundFor(domain: string, objectType: string, pk: string): WikiLink[]
       }
     }
   }
+  if (domain === 'tokyo-dynamic-mobility') {
+    for (const al of SEAMLESS_MOBILITY_WIKI_ANCHOR_LINKS) {
+      if (al.fromType === objectType && al.fromPk === pk) {
+        links.push({
+          ...wikiLink(al.linkType, al.relationKind, al.toDomain, al.toType, al.toPk, al.toTitle, al.evidenceStatus),
+          crossDomain: al.crossDomain,
+        });
+      }
+    }
+  }
   const seen = new Set<string>();
   return links.filter((l) => {
     const key = l.linkType + '|' + l.targetHref;
@@ -348,11 +371,29 @@ function inboundFor(domain: string, objectType: string, pk: string): WikiLink[] 
     return [wikiLink('realtime-space-weather-affects-scale', 'affects-scale', 'realtime-telemetry', 'SpaceWeatherObservation', 'noaa-swpc-latest', 'NOAA SWPC Space Weather Observation (Latest)', 'observed')];
   }
   if (domain === 'tokyo-station-twin') {
-    return TOKYO_STATION_WIKI_ANCHOR_LINKS
+    const links = TOKYO_STATION_WIKI_ANCHOR_LINKS
       .filter((al) => al.toDomain === 'tokyo-station-twin' && al.toType === objectType && al.toPk === pk)
       .map((al) => {
         const src = TOKYO_STATION_WIKI_FEATURED_ANCHORS.find((a) => a.objectType === al.fromType && a.primaryKey === al.fromPk);
         return wikiLink(al.linkType, al.relationKind, 'tokyo-station-twin', al.fromType, al.fromPk, src ? src.title : al.fromPk, al.evidenceStatus);
+      });
+    for (const al of SEAMLESS_MOBILITY_WIKI_ANCHOR_LINKS) {
+      if (al.toDomain === 'tokyo-station-twin' && al.toType === objectType && al.toPk === pk) {
+        const src = SEAMLESS_MOBILITY_WIKI_FEATURED_ANCHORS.find((a) => a.objectType === al.fromType && a.primaryKey === al.fromPk);
+        links.push({
+          ...wikiLink(al.linkType, al.relationKind, 'tokyo-dynamic-mobility', al.fromType, al.fromPk, src ? src.title : al.fromPk, al.evidenceStatus),
+          crossDomain: true,
+        });
+      }
+    }
+    return links.sort((a, b) => a.targetHref.localeCompare(b.targetHref));
+  }
+  if (domain === 'tokyo-dynamic-mobility') {
+    return SEAMLESS_MOBILITY_WIKI_ANCHOR_LINKS
+      .filter((al) => al.toDomain === 'tokyo-dynamic-mobility' && al.toType === objectType && al.toPk === pk)
+      .map((al) => {
+        const src = SEAMLESS_MOBILITY_WIKI_FEATURED_ANCHORS.find((a) => a.objectType === al.fromType && a.primaryKey === al.fromPk);
+        return wikiLink(al.linkType, al.relationKind, 'tokyo-dynamic-mobility', al.fromType, al.fromPk, src ? src.title : al.fromPk, al.evidenceStatus);
       })
       .sort((a, b) => a.targetHref.localeCompare(b.targetHref));
   }
@@ -369,11 +410,16 @@ export function resolveWikiObject(domain: string, objectType: string, pk: string
   const subEarthTypeMatch = domain === 'tokyo-station-twin'
     ? /^:(?:geo|kensetsu|supply|unspsc|legal|gyosei)\/(Building|RoadSegment|TrafficSign|ConstructionSite|HeavyEquipment|CommodityUnspsc|StatuteArticle|Tender)$/.exec(objectType)
     : null;
+  const dynamicMobilityTypeMatch = domain === 'tokyo-dynamic-mobility'
+    ? /^:(?:weather|event|flow|geo|traffic|mobility|keshiki|vehicle|legal)\/(JmaObservation|PedestrianMeshDensity|UndergroundPassage|TransitVehicle|DetectedVehicleHypothesis|VehicleModel|RecallNotice|RoadLinkTelemetry|StatuteArticle)$/.exec(objectType)
+    : null;
   const normalizedObjectType = realtimeTypeMatch
     ? realtimeTypeMatch[1]!
     : subEarthTypeMatch
       ? subEarthTypeMatch[1]!
-      : objectType;
+      : dynamicMobilityTypeMatch
+        ? dynamicMobilityTypeMatch[1]!
+        : objectType;
   if (!SEGMENT_RE.test(normalizedObjectType) || !SEGMENT_RE.test(pk)) return { ok: false, status: 400, error: 'invalid-object-segment', detail: 'objectType and primary key segments are invalid' };
   const entry = getDomainEntry(domain);
   if (!entry) return { ok: false, status: 404, error: 'unknown-domain', detail: 'unknown domain: ' + domain };
