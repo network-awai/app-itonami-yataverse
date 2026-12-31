@@ -49,6 +49,21 @@ export const signingKeys: SigningKey[] = [
   { keyId: 'uefi-db-v1', label: 'UEFI Secure Boot の db（EFI の署名）', storeId: 'op-owner-vault', algorithm: 'rsa-2048',
     approval: 'owner-each-time', status: 'active', publicFingerprint: 'x509-sha256:f3cf86caba4898bd24346ab02a3646872da53b0c21f8d969b72214dc752284ab', issuedOn: '', tracker: 'AWAI-4316',
     note: 'この鍵の署名がある EFI は 29 種（secure-boot.mts の棚卸し）。台帳は無い。' },
+  { keyId: 'vm-arm64-ota-v1', label: 'OTA の署名鍵（arm64 の VM）', storeId: 'op-delegated-vault', algorithm: 'rsa-4096',
+    approval: 'delegated', status: 'active', publicFingerprint: 'x509-sha256:ec0166df82775bc5c53cca256dbe5b6b27d03955cc4a3258ba38bb01abbcf83b', issuedOn: '2026-12-31', tracker: 'AWAI-4885',
+    note: '原本はオーナーの保管庫。委任用の保管庫に写しがある。' },
+  { keyId: 'vm-arm64-avb-v1', label: 'AVB の署名鍵（arm64 の VM）', storeId: 'op-delegated-vault', algorithm: 'rsa-4096',
+    approval: 'delegated', status: 'active', publicFingerprint: 'avb-sha256:0748679ab9f161aa1618555f441aa4792873d70c380cd3d972c4f805dd32433e', issuedOn: '2026-12-31', tracker: 'AWAI-4885',
+    note: '原本はオーナーの保管庫。委任用の保管庫に写しがある。' },
+  { keyId: 'vm-arm64-uefi-pk-v1', label: 'UEFI Secure Boot の PK（arm64 の VM）', storeId: 'op-owner-vault', algorithm: 'rsa-2048',
+    approval: 'owner-each-time', status: 'active', publicFingerprint: 'x509-sha256:28298fdc7a6aa7ed0beec20fbb899889668e6df2b9e8b92decbe882b85d7637c', issuedOn: '2026-12-31', tracker: 'AWAI-4885',
+    note: 'まだ何も署名していない。委任しない。' },
+  { keyId: 'vm-arm64-uefi-kek-v1', label: 'UEFI Secure Boot の KEK（arm64 の VM）', storeId: 'op-owner-vault', algorithm: 'rsa-2048',
+    approval: 'owner-each-time', status: 'active', publicFingerprint: 'x509-sha256:e775a218833fea5ee96f5e2795e6ace59d3b73783461c6ce5bd08e58f7a237d2', issuedOn: '2026-12-31', tracker: 'AWAI-4885',
+    note: 'まだ何も署名していない。委任しない。' },
+  { keyId: 'vm-arm64-uefi-db-v1', label: 'UEFI Secure Boot の db（arm64 の VM）', storeId: 'op-owner-vault', algorithm: 'rsa-2048',
+    approval: 'owner-each-time', status: 'active', publicFingerprint: 'x509-sha256:12333ab26ce4ec453b9179d4d05f8e38d2055ef2d3110aa4f317f866d34f97d2', issuedOn: '2026-12-31', tracker: 'AWAI-4885',
+    note: 'まだ何も署名していない。委任しない。' },
 ];
 
 export type SigningUse = { useId: string; keyId: string; label: string; artifactKind: string; tool: string; verifiedBy: string; onDevice: string };
