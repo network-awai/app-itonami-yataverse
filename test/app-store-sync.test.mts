@@ -27,6 +27,7 @@ import {
   SEEDED_APP_STORE_SYNC_SNAPSHOT,
 } from '../ontology/app-store-sync/latest-snapshot.generated.mts';
 import { recomputeDesignDecisionFor } from '../ontology/position-map/position-map.mts';
+import { emitTriggerSpec } from '../scripts/app-store-sync.mts';
 import { rawCid } from '../src/cid.mts';
 import { handle } from '../worker/src/index.mts';
 import { ENV, NOW, TOKEN, fakeStore } from './worker-fixtures.mts';
@@ -606,4 +607,20 @@ test('AWAI-3758 Worker routes, CORS (store.itonami.app + itonami.cloud), B2 poin
   });
   assert.equal(recomputed.winner, appStoreSyncDesignDecision.chosenOptionId);
   assert.equal(recomputed.inputsDigest, appStoreSyncDesignDecision.inputsDigest);
+});
+
+test('AWAI-4412 trigger-spec systemd timer emits OnCalendar=*:0/15 with Persistent=true and omits OnBootSec/OnUnitActiveSec', () => {
+  const systemd = emitTriggerSpec('systemd');
+  assert.ok(systemd.includes('Unit=awai-app-store-sync.service'));
+  assert.ok(systemd.includes('OnCalendar=*:0/15'));
+  assert.ok(systemd.includes('RandomizedDelaySec=60'));
+  assert.ok(systemd.includes('Persistent=true'));
+  assert.ok(!systemd.includes('OnUnitActiveSec='));
+  assert.ok(!systemd.includes('OnBootSec='));
+
+  const orca = JSON.parse(emitTriggerSpec('orca'));
+  assert.equal(orca.schedule, '*/15 * * * *');
+  assert.equal(orca.zeroShellScripts, true);
+
+  assert.throws(() => emitTriggerSpec('unknown'), /unsupported trigger-spec format/);
 });
