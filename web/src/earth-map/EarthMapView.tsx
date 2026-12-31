@@ -126,6 +126,14 @@ import {
   type LoadedL0DomainShardsResult,
 } from './l0-domain-shards-loader.mts';
 import {
+  HOJIN_SHIJO_SOURCE_META,
+  buildHojinShijoGlobeOverlay,
+  parseHojinShijoOverlayParams,
+  type HojinOverlayPoint,
+  type ShijoOverlayCountry,
+  type ShijoOverlayVenue,
+} from './hojin-shijo-overlay.mts';
+import {
   buildDashedGreatCircleSegments,
   evaluateCosmicVertexWhatIf,
   parseVertexScenarioParam,
@@ -155,6 +163,9 @@ type SelectedEarthObject =
   | { kind: 'eonet'; id: string; data: EarthEventObject }
   | { kind: 'station'; id: string; data: OrbitalStationObject }
   | { kind: 'domain-entity'; id: string; data: L0DomainShardEntity }
+  | { kind: 'hojin-point'; id: string; data: HojinOverlayPoint }
+  | { kind: 'shijo-venue'; id: string; data: ShijoOverlayVenue }
+  | { kind: 'shijo-country'; id: string; data: ShijoOverlayCountry }
   | {
       kind: 'country';
       id: string;
@@ -421,6 +432,16 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     typeof window !== 'undefined'
       ? parseDomainFilterParam(window.location.search, window.location.hash)
       : 'all',
+  );
+  const [showHojinOverlay, setShowHojinOverlay] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? parseHojinShijoOverlayParams(window.location.search, window.location.hash).showHojin
+      : false,
+  );
+  const [showShijoOverlay, setShowShijoOverlay] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? parseHojinShijoOverlayParams(window.location.search, window.location.hash).showShijo
+      : false,
   );
   const [realtimeRefreshNonce, setRealtimeRefreshNonce] = useState<number>(0);
   const [realtimeState, setRealtimeState] = useState<RealtimeLoadState>({
@@ -1323,6 +1344,17 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
   const activeDomainShardsData = activeScale === 'earth' && temporalLayer === 'domains'
     ? domainShardsState.data
     : null;
+  const hojinShijoOverlay = useMemo(
+    () => buildHojinShijoGlobeOverlay({
+      activeScale: isEarthScale ? 'L0-earth-surface' : activeScale,
+      showHojin: showHojinOverlay,
+      showShijo: showShijoOverlay,
+      projectionMode: projection,
+      theme,
+      selectedId: selected?.id ?? null,
+    }),
+    [isEarthScale, activeScale, showHojinOverlay, showShijoOverlay, projection, theme, selected],
+  );
 
   const activeSpaceWeatherLine = useMemo<string | null>(() => {
     if (activeScale !== 'earth-moon' && activeScale !== 'solar-system') return null;
@@ -1640,6 +1672,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       && selected.kind !== 'eonet'
       && selected.kind !== 'station'
       && selected.kind !== 'domain-entity'
+      && selected.kind !== 'hojin-point'
+      && selected.kind !== 'shijo-venue'
+      && selected.kind !== 'shijo-country'
     ) {
       const label = selected.kind === 'airport'
         ? (selected.data.iata ?? selected.data.ident)
@@ -2748,6 +2783,39 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       }
     }
 
+    // 8f-bis. AWAI-5052 Toggleable L0 Overlays: hojin-chishiki (1,568 pts / 53 arcs) & shijo-chishiki (23 venues / 31 countries / 8 arcs)
+    if (hojinShijoOverlay.active) {
+      for (const desc of hojinShijoOverlay.layers) {
+        if (desc.layerType === 'ArcLayer' && ArcLayer) {
+          built.push(new ArcLayer({
+            id: desc.id,
+            data: desc.data,
+            ...desc.props,
+          }));
+        } else if (desc.layerType === 'ScatterplotLayer' && ScatterplotLayer) {
+          built.push(new ScatterplotLayer({
+            id: desc.id,
+            data: desc.data,
+            ...desc.props,
+            pickable: desc.pickable,
+            onClick: (info: { object?: unknown }) => {
+              if (!info.object) return;
+              if (desc.id === 'hojin-l0-entity-points') {
+                const pt = info.object as HojinOverlayPoint;
+                setSelected({ kind: 'hojin-point', id: pt.pointId, data: pt });
+              } else if (desc.id === 'shijo-l0-market-venues') {
+                const v = info.object as ShijoOverlayVenue;
+                setSelected({ kind: 'shijo-venue', id: v.venueId, data: v });
+              } else if (desc.id === 'shijo-l0-country-clusters') {
+                const c = info.object as ShijoOverlayCountry;
+                setSelected({ kind: 'shijo-country', id: c.iso2, data: c });
+              }
+            },
+          }));
+        }
+      }
+    }
+
     // 8g. Cosmic & Realtime Vertex What-if Globe Overlay (dashed vermilion 1-hop cascade arcs)
     if (vertexOpen && vertexTab === 'cosmic' && cosmicVertexResult) {
       if (PolygonLayer && cosmicVertexResult.radiusKm !== null) {
@@ -2891,6 +2959,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     geotimeTracks,
     activeRealtimeData,
     activeDomainShardsData,
+    hojinShijoOverlay,
     anchorEpochMs,
     vertexOpen,
     vertexTab,
@@ -3320,7 +3389,13 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                             ? ':realtime/OrbitalStation'
                             : selected.kind === 'domain-entity'
                               ? selected.data.domainKey + ' · ' + selected.data.entityType
-                              : 'Country'}
+                              : selected.kind === 'hojin-point'
+                                ? 'hojin-chishiki · ' + selected.data.entityKind
+                                : selected.kind === 'shijo-venue'
+                                  ? 'shijo-chishiki · ' + selected.data.kind
+                                  : selected.kind === 'shijo-country'
+                                    ? 'shijo-chishiki · country-issuer-cluster'
+                                    : 'Country'}
         </span>
         <button type="button" className="atg-icon-close" aria-label="Close Object View" onClick={() => setSelected(null)}>×</button>
       </div>
@@ -3345,7 +3420,13 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                           ? selected.data.name
                           : selected.kind === 'domain-entity'
                             ? selected.data.name
-                            : selected.data.name}
+                            : selected.kind === 'hojin-point'
+                              ? selected.data.name
+                              : selected.kind === 'shijo-venue'
+                                ? selected.data.name + ' (' + selected.data.mic + ')'
+                                : selected.kind === 'shijo-country'
+                                  ? selected.data.name + ' (' + selected.data.iso2 + ')'
+                                  : selected.data.name}
       </h2>
       <p className="yv-earth-rid">
         {'ri.ontology.yataverse.' + selected.kind + '.' + selected.id}
@@ -3448,6 +3529,39 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               <tr><th>License</th><td>{selected.data.license}</td></tr>
               <tr><th>Source Ref</th><td>{selected.data.sourceRef}</td></tr>
             </>
+          ) : selected.kind === 'hojin-point' ? (
+            <>
+              <tr><th>Domain</th><td>{'hojin-chishiki (' + selected.data.entityKind + ')'}</td></tr>
+              <tr><th>Entity ID</th><td>{selected.data.entityId}</td></tr>
+              <tr><th>Location</th><td>{(selected.data.city ? selected.data.city + ', ' : '') + selected.data.country}</td></tr>
+              <tr><th>WGS-84</th><td>{selected.data.lat.toFixed(4) + ', ' + selected.data.lon.toFixed(4) + ' (' + selected.data.coordPrecision + ')'}</td></tr>
+              <tr><th>Source</th><td>{selected.data.source}</td></tr>
+              <tr><th>Epistemic</th><td>{selected.data.epistemicStatus}</td></tr>
+              <tr><th>License</th><td>{selected.data.license + ' (' + selected.data.licenseDisposition + ')'}</td></tr>
+              <tr><th>Source SHA-256</th><td title={selected.data.sourceSha256}>{selected.data.sourceSha256.slice(0, 16) + '…'}</td></tr>
+              <tr><th>B2 / Head</th><td>{HOJIN_SHIJO_SOURCE_META.hojin.b2OntologyCid.slice(0, 14) + '… · seq 1 (seq 2 pending)'}</td></tr>
+            </>
+          ) : selected.kind === 'shijo-venue' ? (
+            <>
+              <tr><th>Domain</th><td>{'shijo-chishiki (' + selected.data.kind + ')'}</td></tr>
+              <tr><th>MIC / ID</th><td>{selected.data.mic + ' / ' + selected.data.venueId}</td></tr>
+              <tr><th>Location</th><td>{selected.data.city + ', ' + selected.data.countryIso2}</td></tr>
+              <tr><th>WGS-84</th><td>{selected.data.lat.toFixed(4) + ', ' + selected.data.lon.toFixed(4) + ' (' + selected.data.coordSource + ')'}</td></tr>
+              <tr><th>Entities / Events</th><td>{selected.data.entityCount.toLocaleString('en-US') + ' / ' + selected.data.eventCount.toLocaleString('en-US')}</td></tr>
+              <tr><th>Epistemic</th><td>{selected.data.epistemicStatus}</td></tr>
+              <tr><th>Source SHA-256</th><td title={selected.data.sourceSha256}>{selected.data.sourceSha256.slice(0, 16) + '…'}</td></tr>
+              <tr><th>B2 / Head</th><td>{HOJIN_SHIJO_SOURCE_META.shijo.b2OntologyCid.slice(0, 14) + '… · seq 1 (seq 2 pending)'}</td></tr>
+            </>
+          ) : selected.kind === 'shijo-country' ? (
+            <>
+              <tr><th>Domain</th><td>shijo-chishiki (country-issuer-cluster)</td></tr>
+              <tr><th>ISO</th><td>{selected.data.iso2 + ' / ' + selected.data.iso3}</td></tr>
+              <tr><th>Issuers</th><td>{selected.data.issuerCount.toLocaleString('en-US')}</td></tr>
+              <tr><th>WGS-84</th><td>{selected.data.lat.toFixed(4) + ', ' + selected.data.lon.toFixed(4) + ' (' + selected.data.coordSource + ')'}</td></tr>
+              <tr><th>Epistemic</th><td>{selected.data.epistemicStatus}</td></tr>
+              <tr><th>Source SHA-256</th><td title={selected.data.sourceSha256}>{selected.data.sourceSha256.slice(0, 16) + '…'}</td></tr>
+              <tr><th>B2 / Head</th><td>{HOJIN_SHIJO_SOURCE_META.shijo.b2OntologyCid.slice(0, 14) + '… · seq 1 (seq 2 pending)'}</td></tr>
+            </>
           ) : (
             <>
               <tr><th>ISO</th><td>{selected.data.iso}</td></tr>
@@ -3539,7 +3653,13 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                     ? '/wiki?domain=realtime-telemetry&type=OrbitalStation&id=' + encodeURIComponent(selected.data.id)
                     : selected.kind === 'domain-entity'
                       ? selected.data.wikiHref
-                      : '/wiki'}
+                      : selected.kind === 'hojin-point'
+                        ? '/wiki?domain=corporate&q=' + encodeURIComponent(selected.data.name)
+                        : selected.kind === 'shijo-venue'
+                          ? '/wiki?domain=kinyu-kessai&q=' + encodeURIComponent(selected.data.mic)
+                          : selected.kind === 'shijo-country'
+                            ? '/wiki?domain=sekai&q=' + encodeURIComponent(selected.data.iso2)
+                            : '/wiki'}
         >
           {'Open in Object Wiki →'}
         </a>
@@ -3980,6 +4100,8 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       data-lod-skipped-modules={cosmicFrame.computeBudgetReceipt.skippedModules.join(',')}
       data-epistemic-status={cosmicFrame.computeBudgetReceipt.epistemicStatus}
       data-selected-id={selectedCosmic?.id ?? selected?.id ?? ''}
+      data-hojin-overlay={String(showHojinOverlay)}
+      data-shijo-overlay={String(showShijoOverlay)}
       data-vertex-open={String(vertexOpen)}
       data-affected-routes={String(scenario?.metrics.affectedRoutes ?? 0)}
     >
@@ -4051,6 +4173,25 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
               {label}
             </button>
           ))}
+          <span className="yv-temporal-sep" aria-hidden="true" />
+          <button
+            type="button"
+            data-testid="overlay-chip-hojin"
+            aria-pressed={showHojinOverlay}
+            className={showHojinOverlay ? 'yv-temporal-epoch-chip yv-earth-btn-active' : 'yv-temporal-epoch-chip'}
+            onClick={() => setShowHojinOverlay((v) => !v)}
+          >
+            Hojin 1,568
+          </button>
+          <button
+            type="button"
+            data-testid="overlay-chip-shijo"
+            aria-pressed={showShijoOverlay}
+            className={showShijoOverlay ? 'yv-temporal-epoch-chip yv-earth-btn-active' : 'yv-temporal-epoch-chip'}
+            onClick={() => setShowShijoOverlay((v) => !v)}
+          >
+            Shijo 23
+          </button>
           {temporalLayer === 'realtime' ? (
             <>
               <span className="yv-temporal-sep" aria-hidden="true" />
@@ -4235,6 +4376,22 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
         </div>
       ) : null}
 
+      {!vertexOpen && isEarthScale && (showHojinOverlay || showShijoOverlay) ? (
+        <div className="yv-temporal-legend-pill" data-testid="hojin-shijo-legend-pill">
+          {showHojinOverlay ? (
+            <span style={{ color: isNight ? '#60a5fa' : '#1d4ed8', fontWeight: 700 }}>
+              {'● Hojin-Chishiki (1,568 pts · 53 arcs)'}
+            </span>
+          ) : null}
+          {showShijoOverlay ? (
+            <span style={{ color: isNight ? '#f97316' : '#b93815', fontWeight: 700 }}>
+              {'● Shijo-Chishiki (23 venues · 31 countries · 8 arcs)'}
+            </span>
+          ) : null}
+          <span style={{ color: 'var(--yv-muted, #57534e)' }}>observed · 0 external hosts</span>
+        </div>
+      ) : null}
+
       <div className="yv-earth-canvas" ref={hostRef}>
         {isEarthScale ? (
           webGlOk ? (
@@ -4324,6 +4481,18 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                   if (info.layer?.id === 'earth-domain-shard-entities') {
                     const e = obj as unknown as L0DomainShardEntity;
                     return { text: `${e.name} · ${e.domainKey} (${e.entityType}, ${e.coordinatePrecision})` };
+                  }
+                  if (info.layer?.id === 'hojin-l0-entity-points') {
+                    const p = obj as unknown as HojinOverlayPoint;
+                    return { text: `${p.name} · hojin-chishiki (${p.entityKind}, ${p.country}, ${p.coordPrecision})` };
+                  }
+                  if (info.layer?.id === 'shijo-l0-market-venues') {
+                    const v = obj as unknown as ShijoOverlayVenue;
+                    return { text: `${v.name} (${v.mic}) · ${v.entityCount.toLocaleString('en-US')} entities` };
+                  }
+                  if (info.layer?.id === 'shijo-l0-country-clusters') {
+                    const c = obj as unknown as ShijoOverlayCountry;
+                    return { text: `${c.name} (${c.iso2}) · ${c.issuerCount.toLocaleString('en-US')} issuers` };
                   }
                   return null;
                 }}
@@ -4549,6 +4718,18 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
                         <span className="yv-earth-pop-check-left">
                           <input type="checkbox" checked={showDomainAnchors} onChange={(e) => setShowDomainAnchors(e.target.checked)} />
                           {'Domain Anchors (' + filteredAnchors.length + ')'}
+                        </span>
+                      </label>
+                      <label className="yv-earth-pop-check">
+                        <span className="yv-earth-pop-check-left">
+                          <input type="checkbox" data-testid="overlay-toggle-hojin" checked={showHojinOverlay} onChange={(e) => setShowHojinOverlay(e.target.checked)} />
+                          Hojin-Chishiki (1,568 pts · 53 arcs)
+                        </span>
+                      </label>
+                      <label className="yv-earth-pop-check">
+                        <span className="yv-earth-pop-check-left">
+                          <input type="checkbox" data-testid="overlay-toggle-shijo" checked={showShijoOverlay} onChange={(e) => setShowShijoOverlay(e.target.checked)} />
+                          Shijo-Chishiki (23 venues · 8 arcs)
                         </span>
                       </label>
                     </div>
