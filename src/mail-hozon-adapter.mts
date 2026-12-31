@@ -69,6 +69,8 @@ export const OTEGAMI_BUNDLE_SCHEMA = 'itonami.otegami.envelope-bundle.v1' as con
 export const DEFAULT_R2_ACCOUNT_ID = '4da88288dc30d9ee257f319d3c33ecf0' as const;
 export const DEFAULT_R2_MAIL_BUCKET = 'itonami-mail-relay' as const;
 export const DEFAULT_R2_CRED_FILE = 'r2-mail-relay-ro.json' as const;
+export const DEFAULT_MAIL_PAGE_KEY_FILE = 'mail-snapshot-page-key.hex' as const;
+export const MAIL_PAGE_KEY_KAGITABA_TITLE = 'yataverse mail-snapshot-page-key-v1' as const;
 export const PROBE_ABSENT_CID = 'bafkreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' as const;
 
 const EMPTY_SHA256 = sha256Hex(new Uint8Array(0));
@@ -471,9 +473,47 @@ export function resolvePageKeyHandle(
   opts: { readonly env?: NodeJS.ProcessEnv; readonly kagitabaBin?: string } = {},
 ): Uint8Array {
   if (!handle) {
-    const key = loadSnapshotPageKey(opts.env ?? process.env);
-    registerRuntimeSecretMarker(Buffer.from(key).toString('hex'), 8);
-    return key;
+    const env = opts.env ?? process.env;
+    const cfgDir = defaultConfigDir(env);
+    const mailKeyPath = path.join(cfgDir, DEFAULT_MAIL_PAGE_KEY_FILE);
+    let mailKeyPresentOnDisk = false;
+    try {
+      fs.lstatSync(mailKeyPath);
+      mailKeyPresentOnDisk = true;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+        fail('mail-sync-credential-file-invalid', DEFAULT_MAIL_PAGE_KEY_FILE);
+      }
+    }
+    if (!mailKeyPresentOnDisk) {
+      const key = loadSnapshotPageKey(env);
+      registerRuntimeSecretMarker(Buffer.from(key).toString('hex'), 8);
+      return key;
+    }
+    const raw = readMode0600Text(mailKeyPath);
+    if (!SHA256_HEX_RE.test(raw)) {
+      fail('mail-sync-page-key-malformed', 'snapshot page key must be 64 lowercase hex chars');
+    }
+    const mailKeyBytes = new Uint8Array(Buffer.from(raw, 'hex'));
+    const leakKeyPath = path.join(cfgDir, 'snapshot-page-key.hex');
+    try {
+      const leakRaw = readMode0600Text(leakKeyPath);
+      if (SHA256_HEX_RE.test(leakRaw)) {
+        const leakBytes = Buffer.from(leakRaw, 'hex');
+        const collision = sha256Hex(mailKeyBytes) === sha256Hex(leakBytes);
+        leakBytes.fill(0);
+        if (collision) {
+          mailKeyBytes.fill(0);
+          fail('mail-sync-page-key-collision', `${DEFAULT_MAIL_PAGE_KEY_FILE} must not reuse AWAI-4533 snapshot-page-key.hex`);
+        }
+      }
+    } catch (err) {
+      if (err instanceof MailHozonAdapterError && err.code === 'mail-sync-page-key-collision') {
+        throw err;
+      }
+    }
+    registerRuntimeSecretMarker(raw, 8);
+    return mailKeyBytes;
   }
   const raw = readHandleMaterial(handle, opts);
   if (!SHA256_HEX_RE.test(raw)) {
@@ -617,8 +657,12 @@ export interface CredentialReadinessMatrix {
     readonly r2S3ReadOnlyPrefixListReady: boolean;
   };
   readonly keySeparation: {
+    readonly status: 'separated' | 'key-collision' | 'shared' | 'missing';
     readonly mailDedicatedPageKeyPresent: boolean;
+    readonly mailDedicatedPageKeyFingerprint: string | null;
+    readonly distinctFromLeakSnapshotPageKey: boolean;
     readonly sharedWithLeakSnapshotPageKey: boolean;
+    readonly kagitabaVaulted: boolean;
     readonly note: string;
   };
   readonly missingForAutomatedR2PrefixListing: {
@@ -638,6 +682,7 @@ const EXPECTED_KAGITABA_TITLES = [
   'yataverse B2 archive lock key',
   'yataverse B2 usage read-only key',
   'yataverse snapshot page key',
+  MAIL_PAGE_KEY_KAGITABA_TITLE,
   'awai-email-inbound inbound@email.awai.network x25519 private',
   'awai-email-inbound j@email.awai.network x25519 private',
 ] as const;
@@ -814,6 +859,7 @@ export async function probeCredentialReadiness(
     'archive-lock-key.json',
     'usage-ro-key.json',
     'snapshot-page-key.hex',
+    DEFAULT_MAIL_PAGE_KEY_FILE,
     DEFAULT_R2_CRED_FILE,
   ];
   const configFiles = fileNames.map((f) => inspectConfigFileMetadata(cfgDir, f));
@@ -891,13 +937,38 @@ export async function probeCredentialReadiness(
     (r2File?.exists && r2File.mode0600) || (accessKeyIdEnvPresent && secretAccessKeyEnvPresent),
   );
 
-  const mailDedicatedPageKeyPresent = inspectConfigFileMetadata(cfgDir, 'mail-snapshot-page-key.hex').mode0600;
-  const keySeparation = {
+  const mailKeyMeta = byName.get(DEFAULT_MAIL_PAGE_KEY_FILE)!;
+  const mailDedicatedPageKeyPresent = Boolean(
+    mailKeyMeta.exists && mailKeyMeta.mode0600 && mailKeyMeta.fingerprint !== null,
+  );
+  const mailDedicatedPageKeyFingerprint = mailKeyMeta.fingerprint;
+  const distinctFromLeakSnapshotPageKey = mailDedicatedPageKeyPresent && (
+    !snapStatus.snapshotPageKeyPresent || mailKeyMeta.fingerprint !== snapStatus.snapshotPageKeyFingerprint
+  );
+  const kagitabaVaulted = Boolean(kagitabaState.titlesPresent[MAIL_PAGE_KEY_KAGITABA_TITLE]);
+  const keySepStatus: CredentialReadinessMatrix['keySeparation']['status'] =
+    mailDedicatedPageKeyPresent && distinctFromLeakSnapshotPageKey
+      ? 'separated'
+      : mailDedicatedPageKeyPresent && !distinctFromLeakSnapshotPageKey
+        ? 'key-collision'
+        : snapStatus.snapshotPageKeyPresent
+          ? 'shared'
+          : 'missing';
+  const sharedWithLeakSnapshotPageKey = keySepStatus === 'shared' || keySepStatus === 'key-collision';
+  const keySeparation: CredentialReadinessMatrix['keySeparation'] = {
+    status: keySepStatus,
     mailDedicatedPageKeyPresent,
-    sharedWithLeakSnapshotPageKey: !mailDedicatedPageKeyPresent && snapStatus.snapshotPageKeyPresent,
-    note: mailDedicatedPageKeyPresent
-      ? 'Dedicated mail-snapshot-page-key.hex (mode 0600) present.'
-      : 'Using shared snapshot-page-key.hex (also used by AWAI-4533 Collection-1 packs); provision a dedicated mail-snapshot-page-key.hex for domain key separation.',
+    mailDedicatedPageKeyFingerprint,
+    distinctFromLeakSnapshotPageKey,
+    sharedWithLeakSnapshotPageKey,
+    kagitabaVaulted,
+    note: keySepStatus === 'separated'
+      ? `Dedicated ${DEFAULT_MAIL_PAGE_KEY_FILE} (mode 0600) present and distinct from AWAI-4533 snapshot-page-key.hex.`
+      : keySepStatus === 'key-collision'
+        ? `REFUSED: ${DEFAULT_MAIL_PAGE_KEY_FILE} matches AWAI-4533 snapshot-page-key.hex fingerprint; regenerate a distinct 32-byte key.`
+        : keySepStatus === 'shared'
+          ? `Using shared snapshot-page-key.hex (also used by AWAI-4533 Collection-1 packs); provision a dedicated ${DEFAULT_MAIL_PAGE_KEY_FILE} for domain key separation.`
+          : `No snapshot page key present; provision a dedicated ${DEFAULT_MAIL_PAGE_KEY_FILE} (mode 0600).`,
   };
 
   const matrix: CredentialReadinessMatrix = {
@@ -917,7 +988,7 @@ export async function probeCredentialReadiness(
       b2ReadVerifierReady: verifierProbe
         ? verifierProbe.authAndPrefixVerified
         : Boolean(verifierFile?.exists && verifierFile.mode0600 && kagitabaState.titlesPresent['yataverse B2 archive verifier key']),
-      snapshotPageKeyReady: snapStatus.snapshotPageKeyPresent,
+      snapshotPageKeyReady: Boolean((mailDedicatedPageKeyPresent && distinctFromLeakSnapshotPageKey) || snapStatus.snapshotPageKeyPresent),
       recipientX25519PresentInKagitaba: Boolean(
         kagitabaState.titlesPresent['awai-email-inbound inbound@email.awai.network x25519 private'] &&
         kagitabaState.titlesPresent['awai-email-inbound j@email.awai.network x25519 private'],

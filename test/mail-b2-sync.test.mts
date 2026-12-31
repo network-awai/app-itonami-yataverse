@@ -864,19 +864,61 @@ test('probeCredentialReadiness reports metadata matrix with zero secret leakage'
   assert.equal(matrix.readiness.r2WranglerExplicitGetReady, true);
   assert.equal(matrix.readiness.r2S3ReadOnlyPrefixListReady, false);
   assert.equal(matrix.missingForAutomatedR2PrefixListing.requiresOwner, true);
+  assert.equal(matrix.keySeparation.status, 'shared');
   assert.equal(matrix.keySeparation.mailDedicatedPageKeyPresent, false);
+  assert.equal(matrix.keySeparation.mailDedicatedPageKeyFingerprint, null);
+  assert.equal(matrix.keySeparation.distinctFromLeakSnapshotPageKey, false);
   assert.equal(matrix.keySeparation.sharedWithLeakSnapshotPageKey, true);
+  assert.equal(matrix.keySeparation.kagitabaVaulted, false);
 
-  fs.writeFileSync(path.join(cfgDir, 'mail-snapshot-page-key.hex'), `${crypto.randomBytes(32).toString('hex')}\n`, { mode: 0o600 });
-  const matrixSep = await probeCredentialReadiness({
-    configDir: cfgDir,
+  const collisionDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mail-b2-collision-'));
+  t.after(() => fs.rmSync(collisionDir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(collisionDir, 'snapshot-page-key.hex'), `${fakePageKeyHex}\n`, { mode: 0o600 });
+  fs.writeFileSync(path.join(collisionDir, 'mail-snapshot-page-key.hex'), `${fakePageKeyHex}\n`, { mode: 0o600 });
+  const matrixCollision = await probeCredentialReadiness({
+    configDir: collisionDir,
     kagitabaBin: 'kagitaba',
     execFn: mockExec,
     fetchFn: mockFetch,
     env: {},
   });
+  assert.equal(matrixCollision.keySeparation.status, 'key-collision');
+  assert.equal(matrixCollision.keySeparation.distinctFromLeakSnapshotPageKey, false);
+  assert.equal(matrixCollision.keySeparation.sharedWithLeakSnapshotPageKey, true);
+  assert.equal(JSON.stringify(matrixCollision).includes(fakePageKeyHex), false);
+
+  const mailDedicatedHex = crypto.randomBytes(32).toString('hex');
+  fs.writeFileSync(path.join(cfgDir, 'mail-snapshot-page-key.hex'), `${mailDedicatedHex}\n`, { mode: 0o600 });
+  const mockExecVaulted = ((cmd: string, args: readonly string[]) => {
+    if (cmd.includes('kagitaba') && args[0] === 'status') {
+      return JSON.stringify({
+        initialized: true,
+        unlocked_verified: true,
+        items: 3,
+        titles: [
+          'yataverse B2 gateway key',
+          'yataverse B2 archive verifier key',
+          'yataverse mail-snapshot-page-key-v1',
+        ],
+      });
+    }
+    return 'location: APAC\nobject_count: 0\nbucket_size: 0 B\n';
+  }) as unknown as typeof execFileSync;
+  const matrixSep = await probeCredentialReadiness({
+    configDir: cfgDir,
+    kagitabaBin: 'kagitaba',
+    execFn: mockExecVaulted,
+    fetchFn: mockFetch,
+    env: {},
+  });
+  assert.equal(matrixSep.keySeparation.status, 'separated');
   assert.equal(matrixSep.keySeparation.mailDedicatedPageKeyPresent, true);
+  assert.equal(matrixSep.keySeparation.distinctFromLeakSnapshotPageKey, true);
   assert.equal(matrixSep.keySeparation.sharedWithLeakSnapshotPageKey, false);
+  assert.equal(matrixSep.keySeparation.kagitabaVaulted, true);
+  assert.match(matrixSep.keySeparation.mailDedicatedPageKeyFingerprint ?? '', /^sha256:[0-9a-f]{16}$/);
+  assert.notEqual(matrixSep.keySeparation.mailDedicatedPageKeyFingerprint, matrixSep.snapshotKeys.snapshotPageKeyFingerprint);
+  assert.equal(JSON.stringify(matrixSep).includes(mailDedicatedHex), false);
 });
 
 test('hardening: default B2 0600/symlink check, handle parsing, encoding-aware leak guard, XML entity order, validationDigest binding, and live-b2 readback', async (t) => {
@@ -962,6 +1004,41 @@ test('hardening: default B2 0600/symlink check, handle parsing, encoding-aware l
   const pageKeyHex = crypto.randomBytes(32).toString('hex');
   const pageKeyFile = path.join(cfgDir, 'snapshot-page-key.hex');
   fs.writeFileSync(pageKeyFile, `${pageKeyHex}\n`, { mode: 0o600 });
+  // Default resolution falls back to snapshot-page-key.hex only when mail-snapshot-page-key.hex is absent.
+  const fallbackKey = resolvePageKeyHandle(undefined, { env: { YATAVERSE_CONFIG_DIR: cfgDir } });
+  assert.equal(Buffer.from(fallbackKey).toString('hex'), pageKeyHex);
+
+  // Present mail-snapshot-page-key.hex with bad mode or symlink fails closed (no silent fallback).
+  const mailKeyFile = path.join(cfgDir, 'mail-snapshot-page-key.hex');
+  const mailKeyHex = crypto.randomBytes(32).toString('hex');
+  const realMailKeyTarget = path.join(tmpDir, 'real-mail-key.hex');
+  fs.writeFileSync(realMailKeyTarget, `${mailKeyHex}\n`, { mode: 0o600 });
+  fs.writeFileSync(mailKeyFile, `${mailKeyHex}\n`, { mode: 0o644 });
+  assert.throws(
+    () => resolvePageKeyHandle(undefined, { env: { YATAVERSE_CONFIG_DIR: cfgDir } }),
+    (e: unknown) => e instanceof MailHozonAdapterError && e.code === 'mail-sync-credential-file-permissions',
+  );
+  fs.unlinkSync(mailKeyFile);
+  fs.symlinkSync(realMailKeyTarget, mailKeyFile);
+  assert.throws(
+    () => resolvePageKeyHandle(undefined, { env: { YATAVERSE_CONFIG_DIR: cfgDir } }),
+    (e: unknown) => e instanceof MailHozonAdapterError && e.code === 'mail-sync-credential-file-invalid',
+  );
+  fs.unlinkSync(mailKeyFile);
+
+  // Collision with AWAI-4533 snapshot-page-key.hex fails closed.
+  fs.writeFileSync(mailKeyFile, `${pageKeyHex}\n`, { mode: 0o600 });
+  assert.throws(
+    () => resolvePageKeyHandle(undefined, { env: { YATAVERSE_CONFIG_DIR: cfgDir } }),
+    (e: unknown) => e instanceof MailHozonAdapterError && e.code === 'mail-sync-page-key-collision',
+  );
+
+  // Distinct mode-0600 mail-snapshot-page-key.hex is preferred over snapshot-page-key.hex.
+  fs.writeFileSync(mailKeyFile, `${mailKeyHex}\n`, { mode: 0o600 });
+  const preferredKey = resolvePageKeyHandle(undefined, { env: { YATAVERSE_CONFIG_DIR: cfgDir } });
+  assert.equal(Buffer.from(preferredKey).toString('hex'), mailKeyHex);
+  fs.unlinkSync(mailKeyFile);
+
   resolvePageKeyHandle(`file://${pageKeyFile}`);
   assert.throws(
     () => assertNoSecretLeakage({ leaked: Buffer.from(pageKeyHex, 'hex').toString('base64url') }),
