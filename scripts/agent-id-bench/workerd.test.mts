@@ -12022,10 +12022,10 @@ for (const [count, shape] of [
   const reads = b2.calls.get;
   const publicRead = await mf.dispatchFetch(origin + '/ontology/v1/inspect/' + snapshot.basisCid);
   if (wide) {
-    // A cold public reader rejects the packed RDF format during verification.
+    // A cold public reader rejects the oversized packed snapshot during verification.
     assert.ok(b2.calls.get > reads);
-    assert.equal(publicRead.status, 400);
-    assert.partialDeepStrictEqual(await publicRead.json(), { error: 'invalid-quads-block' });
+    assert.equal(publicRead.status, 422);
+    assert.partialDeepStrictEqual(await publicRead.json(), { error: 'limit-exceeded' });
   } else {
     assert.equal(publicRead.status, 422);
     assert.partialDeepStrictEqual(await publicRead.json(), { error: 'limit-exceeded' });
