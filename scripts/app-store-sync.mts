@@ -363,7 +363,7 @@ async function publishToB2(
   return { snapshotCid, basisCid, pointerResponse: await ptrPut.json() };
 }
 
-function emitTriggerSpec(format: string): string {
+export function emitTriggerSpec(format: string): string {
   if (format === 'orca') {
     return JSON.stringify(
       {
@@ -407,8 +407,7 @@ function emitTriggerSpec(format: string): string {
       '',
       '[Timer]',
       'Unit=awai-app-store-sync.service',
-      'OnBootSec=2min',
-      'OnUnitActiveSec=15min',
+      'OnCalendar=*:0/15',
       'RandomizedDelaySec=60',
       'Persistent=true',
       '',

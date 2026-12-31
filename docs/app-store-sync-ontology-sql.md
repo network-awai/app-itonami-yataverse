@@ -132,7 +132,7 @@ node scripts/app-store-sync.mts sync --mode validate-and-execute --publish-b2 --
 # Offline validation + Ontology SQL query check
 node scripts/app-store-sync.mts check
 
-# Emit continuous sync trigger specs (gad systemd user timer at /home/gad/.config/systemd/user/awai-app-store-sync.{service,timer} using /home/gad/.config/yataverse-app-store-sync.env)
+# Emit continuous sync trigger specs (gad systemd user timer at /home/gad/.config/systemd/user/awai-app-store-sync.{service,timer} using /home/gad/.config/yataverse-app-store-sync.env; OnCalendar=*:0/15, RandomizedDelaySec=60, Persistent=true)
 node scripts/app-store-sync.mts trigger-spec --format systemd
 node scripts/app-store-sync.mts trigger-spec --format orca
 ```
@@ -143,7 +143,7 @@ node scripts/app-store-sync.mts trigger-spec --format orca
 
 1. **`storeSiteRoot` inside `awai.app-store-sync.v1`**: Optional verified metadata validated by `validateStoreSiteRoot()` with exact keys `cid` (canonical CIDv1 `dag-pb` `sha2-256`), `pointerSequence`, `catalogRevision`, `sourceRevision`, `manifestSha256`, `appCount`, `verifiedAt`, and `source` (`live-verified | gad-built-verified | receipt-verified`).
 2. **Producer (`scripts/store-site-auto-update.mts` + `scripts/app-store-sync.mts`)**:
-   - Runs every 15 min on `gad` via `awai-app-store-sync.timer` with `--auto-build-store-site --refresh-awai-os --awai-os-dir /home/gad/workspaces/awai-os --store-site-receipt /home/gad/.local/state/awai-store-site/last-receipt.json` (supersedes the masked legacy `awai-store-site-sync.{service,timer}` unit).
+   - Runs every 15 min on `gad` via `awai-app-store-sync.timer` (`OnCalendar=*:0/15`, `RandomizedDelaySec=60`, `Persistent=true` — avoiding monotonic `OnBootSec=`/`OnUnitActiveSec=` so `Persistent=true` works across re-enables instead of leaving `active (elapsed)` / `Trigger: n/a`) with `--auto-build-store-site --refresh-awai-os --awai-os-dir /home/gad/workspaces/awai-os --store-site-receipt /home/gad/.local/state/awai-store-site/last-receipt.json` (supersedes the masked legacy `awai-store-site-sync.{service,timer}` unit).
    - Emits `store-site-correspondence.json` (`{ schema, entries }` contract expected by `awai-os/store/site/build.mjs`), and atomically refreshes `--store-site-receipt` (`last-receipt.json`, `0600`) on verified `validate-and-execute` runs so receipts never drift stale.
    - When `repo` is ahead of live, checks explicit CID, live root, receipt CID, then builds `store/site/build.mjs`, verifies file SHA-256 digests, packs UnixFS CARs, uploads missing blocks to `POST /ipfs/` with `YATAVERSE_WRITE_TOKEN`, and independently verifies readback over `/ipfs/<cid>` before publishing `storeSiteRoot` into Backblaze B2 (`r2Used: false`).
 3. **Consumer (`worker/store-site/index.mts`)**:
