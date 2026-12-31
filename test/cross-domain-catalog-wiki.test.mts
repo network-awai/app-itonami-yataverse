@@ -457,6 +457,7 @@ test('AWAI-4650 sources: no dangerouslySetInnerHTML, no literal unicode escapes 
     'web/src/wiki/main.tsx',
     'ontology/catalog/domain-catalog.mts',
     'ontology/wiki/object-wiki.mts',
+    'ontology/wiki/kotoba-domain-wiki.mts',
     'worker/src/catalog-wiki.mts',
   ];
   for (const file of files) {

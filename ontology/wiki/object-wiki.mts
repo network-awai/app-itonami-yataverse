@@ -31,6 +31,28 @@ export type WikiLink = {
   evidenceStatus: 'observed' | 'hypothesis' | 'schema-bridge';
 };
 
+export type WikiCardGuards = {
+  proposalOnly: true;
+  grantsAuthority: false;
+  dataEqualsAuthority: false;
+  piiExcluded: true;
+  fullTextBytesHeld: 0;
+};
+
+export type WikiCardSectionItem = {
+  label: string;
+  detail: string;
+  meta?: string;
+  href?: string;
+  sourceUrl?: string;
+};
+
+export type WikiCardSection = {
+  id: string;
+  heading: string;
+  items: WikiCardSectionItem[];
+};
+
 export type WikiObjectCard = {
   schema: typeof OBJECT_WIKI_SCHEMA;
   rid: string;
@@ -49,6 +71,8 @@ export type WikiObjectCard = {
   orbitHref: string;
   queryability: DomainCatalogEntry['queryability'];
   queryabilityReason: string;
+  guards?: WikiCardGuards;
+  sections?: WikiCardSection[];
 };
 
 export type WikiSearchHit = {
@@ -63,11 +87,11 @@ export type WikiSearchHit = {
 export type WikiResolveError = { ok: false; status: 400 | 404; error: string; detail: string };
 export type WikiResolveResult = { ok: true; card: WikiObjectCard } | WikiResolveError;
 
-function wikiHref(domain: string, objectType: string, pk: string): string {
+export function wikiHref(domain: string, objectType: string, pk: string): string {
   return '/objects/' + encodeURIComponent(domain) + '/' + encodeURIComponent(objectType) + '/' + encodeURIComponent(pk);
 }
 
-function objectRid(domain: string, objectType: string, pk: string): string {
+export function objectRid(domain: string, objectType: string, pk: string): string {
   const slug = pk.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'root';
   return 'ri.ontology.yataverse.wiki-' + domain + '.' + objectType.toLowerCase() + '-' + slug;
 }
@@ -335,7 +359,7 @@ function inboundFor(domain: string, objectType: string, pk: string): WikiLink[] 
   return [];
 }
 
-const SEGMENT_RE = /^[A-Za-z0-9][A-Za-z0-9._:+-]{0,127}$/;
+export const SEGMENT_RE = /^[A-Za-z0-9][A-Za-z0-9._:+-]{0,127}$/;
 
 export function resolveWikiObject(domain: string, objectType: string, pk: string): WikiResolveResult {
   if (!isValidDomainSlug(domain)) return { ok: false, status: 400, error: 'invalid-domain', detail: 'domain segment must be a lowercase slug' };
