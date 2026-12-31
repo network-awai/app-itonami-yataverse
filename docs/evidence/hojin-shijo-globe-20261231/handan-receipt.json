@@ -1,0 +1,58 @@
+{
+  "schema": "itonami.hojin-shijo.l0-globe.handan/v1",
+  "issue": "AWAI-5052",
+  "parentIssue": "AWAI-5048",
+  "scope": "codex:AWAI-5052",
+  "host": "gad",
+  "nodeBinary": "/home/gad/.local/bin/node",
+  "recordedAt": "2026-12-31T14:31:50.783Z",
+  "runId": "awai5052-hojin-shijo-globe-20261231",
+  "crtVersion": 1,
+  "crtHead": "96bfc66eba7588286f23b9364acd2e3890cc4fbbc20d683526b0514b321a1159",
+  "treesVersion": 1,
+  "treesHead": "e580880a4d17fe0c345144c2e4c40ed8d21c74f90b671dca0eb6ae24fba68d17",
+  "treesBoundCrtHead": "96bfc66eba7588286f23b9364acd2e3890cc4fbbc20d683526b0514b321a1159",
+  "treesUpdated": [
+    "ec",
+    "frt",
+    "nbr",
+    "prt",
+    "tt"
+  ],
+  "crtChanged": false,
+  "fresh": true,
+  "replan": true,
+  "ontologyFresh": false,
+  "ontologyAgeMinutes": 1002,
+  "requiresOwner": true,
+  "ownerGates": [
+    "hojin-shijo-l0-dataset-verified"
+  ],
+  "ownerGateNote": "Auto-classified by routes from unresolved initial ude:l0-globe-overlays-integrated fact and stale global ontology snapshot (1002m); DesignDecision yataverse.hojin-shijo.l0-globe-overlay independently evaluates requiresOwner=false.",
+  "holdReasons": [
+    "freshness:stale",
+    "replan-required",
+    "owner-gate",
+    "ledger-hold",
+    "signal-unmeasured",
+    "stability:unverified"
+  ],
+  "feedbackDecision": "hold",
+  "feedbackDigest": "d8a6f5de47e06abb6f55f2b890d08a33049587d3c4a698f75d5785f059154d0d",
+  "routeOutcome": {
+    "taskId": "awai-5052-hojin-shijo-globe",
+    "predictedTier": "muse-ember-1.1",
+    "actualTier": "muse-ember-1.1",
+    "firstPassPassed": false,
+    "reworkCount": 1,
+    "ciPassed": true,
+    "incidentOrSafetyFlag": false,
+    "predictionStatus": "unmeasured",
+    "recordDigest": "5350fbd2634aa725ad643bd701ba23b9d44319fe56a2ea0897320e4ac8619d90"
+  },
+  "proposalOnly": true,
+  "grantsAuthority": false,
+  "dataEqualsAuthority": false,
+  "secretsLogged": false,
+  "piiExcluded": true
+}

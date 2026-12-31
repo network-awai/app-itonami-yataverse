@@ -1,0 +1,49 @@
+{
+  "schema": "awai.hojin-shijo.loopback-http-probe.v1",
+  "issue": "AWAI-5052",
+  "host": "gad",
+  "nodeVersion": "v22.23.3",
+  "bind": "127.0.0.1:ephemeral",
+  "port8788Touched": false,
+  "probedAt": "2026-12-31T14:30:29.715Z",
+  "allOk": true,
+  "runtimeErrors": 0,
+  "probes": [
+    {
+      "path": "/ontology/map",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "csp": "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; worker-src 'self'; connect-src 'self' https://yataverse.com;",
+      "bytes": 466,
+      "containsSpaRoot": true
+    },
+    {
+      "path": "/ontology/map?overlay=hojin,shijo",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "csp": "default-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; worker-src 'self'; connect-src 'self' https://yataverse.com;",
+      "bytes": 466,
+      "containsSpaRoot": true
+    },
+    {
+      "path": "/ontology/map/app.js",
+      "status": 200,
+      "contentType": "application/javascript; charset=utf-8",
+      "csp": null,
+      "bytes": 4280755,
+      "containsOverlayChipHojin": true,
+      "containsOverlayChipShijo": true,
+      "containsOverlayToggleHojin": true,
+      "containsOverlayToggleShijo": true,
+      "containsHojinSourceSha256": true,
+      "containsShijoSourceSha256": true
+    },
+    {
+      "path": "/ontology/map/app.css",
+      "status": 200,
+      "contentType": "text/css; charset=utf-8",
+      "csp": null,
+      "bytes": 314818
+    }
+  ]
+}
