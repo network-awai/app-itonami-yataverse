@@ -135,6 +135,9 @@ export const ONTOLOGY_BLOCK_CACHE_CONTROL = 'public, max-age=31536000, immutable
 const HEADER_ONTOLOGY_CACHE_CID = 'x-yataverse-cid';
 export const SNAPSHOT_CACHE_MAX_ENTRIES = 8;
 export const SNAPSHOT_CACHE_MAX_BYTES = 32 * 1024 * 1024;
+export const ONTOLOGY_FETCH_DEFAULT_CONCURRENCY = 6;
+export const ONTOLOGY_FETCH_MIN_CONCURRENCY = 1;
+export const ONTOLOGY_FETCH_MAX_CONCURRENCY = 6;
 const DAG_CBOR_CT = 'application/vnd.ipld.dag-cbor';
 
 /** Production default for bare ontology routes. Pinned CIDs still load explicitly. */
@@ -355,6 +358,124 @@ export function resolveOntologyEdgeCache(storeCtx, limits = WORKER_SNAPSHOT_LIMI
   }
 }
 
+/**
+ * Resolve bounded per-request fetch concurrency for immutable ontology block and
+ * composite-shard reads. Clamped to [1, 6] to match Cloudflare Workers' 6
+ * simultaneous outgoing connection limit and stay safely under subrequest caps.
+ */
+export function resolveOntologyFetchConcurrency(storeCtx): number {
+  const raw = storeCtx?.fetchConcurrency
+    ?? storeCtx?.deps?.fetchConcurrency
+    ?? storeCtx?.env?.ONTOLOGY_FETCH_CONCURRENCY;
+  if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) {
+    return ONTOLOGY_FETCH_DEFAULT_CONCURRENCY;
+  }
+  const n = typeof raw === 'number' ? raw : Number(String(raw).trim());
+  if (!Number.isFinite(n)) {
+    return ONTOLOGY_FETCH_DEFAULT_CONCURRENCY;
+  }
+  return Math.max(ONTOLOGY_FETCH_MIN_CONCURRENCY, Math.min(ONTOLOGY_FETCH_MAX_CONCURRENCY, Math.trunc(n)));
+}
+
+interface ConcurrencyLimiter {
+  readonly limit: number;
+  run<T>(fn: () => Promise<T>): Promise<T>;
+}
+
+function createConcurrencyLimiter(limit: number): ConcurrencyLimiter {
+  const max = Math.max(ONTOLOGY_FETCH_MIN_CONCURRENCY, Math.min(ONTOLOGY_FETCH_MAX_CONCURRENCY, Math.trunc(limit)));
+  let active = 0;
+  const waiters: Array<() => void> = [];
+  const acquire = (): Promise<void> => {
+    if (active < max) {
+      active += 1;
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      waiters.push(() => {
+        active += 1;
+        resolve();
+      });
+    });
+  };
+  const release = () => {
+    active -= 1;
+    const next = waiters.shift();
+    if (next) next();
+  };
+  return {
+    limit: max,
+    async run<T>(fn: () => Promise<T>): Promise<T> {
+      await acquire();
+      try {
+        return await fn();
+      } finally {
+        release();
+      }
+    },
+  };
+}
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const cap = Math.max(1, Math.min(concurrency, items.length));
+  const results = new Array<R>(items.length);
+  const errors = new Array<unknown>(items.length);
+  const failed = new Uint8Array(items.length);
+  let nextIndex = 0;
+  let stopDispatch = false;
+
+  const runWorker = async () => {
+    for (;;) {
+      if (stopDispatch) return;
+      const index = nextIndex;
+      if (index >= items.length) return;
+      nextIndex += 1;
+      try {
+        results[index] = await worker(items[index], index);
+      } catch (err) {
+        errors[index] = err;
+        failed[index] = 1;
+        stopDispatch = true;
+        return;
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: cap }, () => runWorker()));
+  for (let i = 0; i < items.length; i += 1) {
+    if (failed[i]) throw errors[i];
+  }
+  return results;
+}
+
+type RawBlockOutcome =
+  | { kind: 'ok'; bytes: Uint8Array; fromEdgeCache: boolean }
+  | { kind: 'absent' }
+  | { kind: 'denied'; status: number; code: string }
+  | { kind: 'error'; status: number; code: string };
+
+interface LoadSession {
+  readonly concurrency: number;
+  readonly limiter: ConcurrencyLimiter;
+  readonly blockFetches: Map<string, Promise<RawBlockOutcome>>;
+  readonly edgePutCids: Set<string>;
+}
+
+function createLoadSession(storeCtx): LoadSession {
+  const concurrency = resolveOntologyFetchConcurrency(storeCtx);
+  return {
+    concurrency,
+    limiter: createConcurrencyLimiter(concurrency),
+    blockFetches: new Map(),
+    edgePutCids: new Set(),
+  };
+}
+
 function createLoadMeta() {
   return {
     cache: null as 'hit' | 'miss' | null,
@@ -518,6 +639,19 @@ function assertCidsAllowed(cids, storeCtx) {
  * snapshots in a bounded LRU keyed by (storeScope, basisCid, limitsSignature).
  */
 export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPSHOT_LIMITS, metaOut = null) {
+  return loadSnapshotFromStoreWithSession(cid, storeCtx, limits, metaOut, null);
+}
+
+async function loadSnapshotFromStoreWithSession(
+  cid,
+  storeCtx,
+  limits = WORKER_SNAPSHOT_LIMITS,
+  metaOut = null,
+  sessionInput: LoadSession | null = null,
+) {
+  if (storeCtx.readDenyInvalid) {
+    throw new LoaderHttpError(503, DENY_INVALID_ERROR, storeCtx.denyHeaders);
+  }
   const parsed = parseCid(cid);
   if (!parsed || parsed.version !== 1 || parsed.codec !== CODEC_DAG_CBOR || parsed.hashCode !== SHA2_256) {
     throw new LoaderHttpError(400, 'invalid-basis-cid');
@@ -542,31 +676,59 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
   snapshotCacheMisses += 1;
   recordLruOutcome(metaOut, 'miss');
 
+  const session = sessionInput ?? createLoadSession(storeCtx);
   const edgeCache = resolveOntologyEdgeCache(storeCtx, limits);
   const pendingEdgePuts: Array<{ cid: string; bytes: Uint8Array }> = [];
 
-  const fetchOne = async (targetCid: string, isRoot: boolean, maximum: number, used = 0) => {
-    // Enforce READ_DENY_CIDS strictly BEFORE any edge cache lookup or B2 fetch.
+  const fetchOne = async (targetCid: string, isRoot: boolean, maxReadBytes: number): Promise<Uint8Array> => {
+    // Enforce READ_DENY_CIDS strictly BEFORE any session dedup lookup, edge cache lookup, or B2 fetch.
     assertCidsAllowed([targetCid], storeCtx);
-    const remaining = maximum - used;
-    if (remaining < 0) throw new OntologyError('limit-exceeded', `maxBytes (${maximum})`);
-    if (edgeCache) {
-      const cachedBytes = await readEdgeCachedBlock(edgeCache, targetCid, remaining);
-      if (cachedBytes !== null) {
+    if (maxReadBytes < 0) throw new OntologyError('limit-exceeded', `maxBytes (${maxReadBytes})`);
+
+    const fetchKey = `${targetCid}|${edgeCache ? '1' : '0'}|${maxReadBytes}`;
+    const existing = session.blockFetches.get(fetchKey);
+    let outcome: RawBlockOutcome;
+    if (existing) {
+      // Never hold a concurrency limiter slot while awaiting a deduplicated fetch.
+      outcome = await existing;
+      if (outcome.kind === 'ok' && edgeCache) {
         recordEdgeHit(metaOut);
-        return cachedBytes;
       }
-      recordEdgeMiss(metaOut);
+    } else {
+      const promise: Promise<RawBlockOutcome> = session.limiter.run(async (): Promise<RawBlockOutcome> => {
+        // Re-check READ_DENY_CIDS defensively before any I/O.
+        assertCidsAllowed([targetCid], storeCtx);
+        if (edgeCache) {
+          const cachedBytes = await readEdgeCachedBlock(edgeCache, targetCid, maxReadBytes);
+          if (cachedBytes !== null) {
+            return { kind: 'ok', bytes: cachedBytes, fromEdgeCache: true };
+          }
+        }
+        const r = await storeCtx.readPublicBlock(targetCid);
+        if (r.denied) return { kind: 'denied', status: r.error[0], code: r.error[1] };
+        if (r.error) return { kind: 'error', status: r.error[0], code: r.error[1] };
+        if (r.absent) return { kind: 'absent' };
+        return { kind: 'ok', bytes: r.bytes, fromEdgeCache: false };
+      });
+      session.blockFetches.set(fetchKey, promise);
+      outcome = await promise;
+      if (outcome.kind === 'ok' && outcome.fromEdgeCache) {
+        recordEdgeHit(metaOut);
+      } else if (edgeCache) {
+        recordEdgeMiss(metaOut);
+      }
     }
-    const r = await storeCtx.readPublicBlock(targetCid);
-    if (r.denied) throw new LoaderHttpError(r.error[0], r.error[1], storeCtx.denyHeaders);
-    if (r.error) throw new LoaderHttpError(r.error[0], r.error[1]);
-    if (r.absent) {
+
+    if (outcome.kind === 'denied') throw new LoaderHttpError(outcome.status, outcome.code, storeCtx.denyHeaders);
+    if (outcome.kind === 'error') throw new LoaderHttpError(outcome.status, outcome.code);
+    if (outcome.kind === 'absent') {
       throw new LoaderHttpError(isRoot ? 404 : 502, isRoot ? 'ontology-snapshot-not-found' : `closure-incomplete:${targetCid}`);
     }
-    if (used + r.bytes.length > maximum) throw new OntologyError('limit-exceeded', `maxBytes (${maximum})`);
-    if (edgeCache) pendingEdgePuts.push({ cid: targetCid, bytes: r.bytes });
-    return r.bytes;
+    if (outcome.bytes.length > maxReadBytes) throw new OntologyError('limit-exceeded', `maxBytes (${maxReadBytes})`);
+    if (edgeCache && !outcome.fromEdgeCache && !session.edgePutCids.has(targetCid)) {
+      pendingEdgePuts.push({ cid: targetCid, bytes: outcome.bytes });
+    }
+    return outcome.bytes;
   };
   const verify = (targetCid: string, bytes: Uint8Array) => {
     const verified = verifyWritableBlock(targetCid, bytes);
@@ -597,10 +759,17 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
   const budget = snapshotPayloadBudget(limits, children);
   let totalBytes = rootBytes.length;
   let projectionBytes = 0;
+  checkSnapshotStorage(budget, totalBytes, 0);
   const dedicated = Object.values(children).filter(child => child === children.quads).length === 1;
-  for (const childCid of childCids) {
-    if (blocks.has(childCid)) continue;
-    const b = await fetchOne(childCid, false, budget.maxBytes, totalBytes);
+  const childCidsToFetch = childCids.filter((childCid) => !blocks.has(childCid));
+  const fetchedChildren = await mapWithConcurrency(
+    childCidsToFetch,
+    session.concurrency,
+    (childCid) => fetchOne(childCid, false, budget.maxBytes),
+  );
+  for (let i = 0; i < childCidsToFetch.length; i += 1) {
+    const childCid = childCidsToFetch[i];
+    const b = fetchedChildren[i];
     totalBytes += b.length;
     if (dedicated && childCid === children.quads) projectionBytes = b.length;
     checkSnapshotStorage(budget, totalBytes, projectionBytes);
@@ -626,10 +795,21 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
     deniedCheckCids.push(packedRdf.contentCid);
   }
   if (edgeCache && pendingEdgePuts.length > 0) {
-    assertCidsAllowed(pendingEdgePuts.map((entry) => entry.cid), storeCtx);
-    await Promise.all(
-      pendingEdgePuts.map((entry) => putEdgeCachedBlock(edgeCache, entry.cid, entry.bytes)),
-    );
+    const seen = new Set<string>();
+    const toPut = pendingEdgePuts.filter((entry) => {
+      if (seen.has(entry.cid) || session.edgePutCids.has(entry.cid)) return false;
+      seen.add(entry.cid);
+      return true;
+    });
+    if (toPut.length > 0) {
+      assertCidsAllowed(toPut.map((entry) => entry.cid), storeCtx);
+      for (const entry of toPut) session.edgePutCids.add(entry.cid);
+      await mapWithConcurrency(
+        toPut,
+        session.concurrency,
+        (entry) => session.limiter.run(() => putEdgeCachedBlock(edgeCache, entry.cid, entry.bytes)),
+      );
+    }
   }
   cacheSet(cacheKey, {
     snapshot, packedRdf, packedFacts,
@@ -647,20 +827,43 @@ export async function loadSnapshotFromStore(cid, storeCtx, limits = WORKER_SNAPS
  * worker limits, so READ_DENY_CIDS and content verification remain fail-closed.
  */
 export async function materializeComposedSnapshot(snapshot, storeCtx, metaOut = null) {
+  return materializeComposedSnapshotWithSession(snapshot, storeCtx, metaOut, null);
+}
+
+async function materializeComposedSnapshotWithSession(
+  snapshot,
+  storeCtx,
+  metaOut = null,
+  sessionInput: LoadSession | null = null,
+) {
   const shardTable = snapshot.datasetTables?.[COMPOSITE_SHARD_TABLE];
   if (!shardTable || !Array.isArray(shardTable.rows) || shardTable.rows.length === 0) return snapshot;
-  const composedTables = new Map();
+  assertCidsAllowed([], storeCtx);
+  const shardRefs: Array<{ basisCid: string; tableName: string; tableKey: string }> = [];
   for (const ref of shardTable.rows) {
     const basisCid = String(ref?.basisCid ?? '');
     const tableName = String(ref?.tableName ?? '');
     if (!basisCid || !tableName) throw new LoaderHttpError(400, 'invalid-composite-shard');
     assertCidsAllowed([basisCid], storeCtx);
-    const shard = await loadSnapshotFromStore(basisCid, storeCtx, WORKER_SNAPSHOT_LIMITS, metaOut);
-    const table = shard.tables?.get(tableName.toLowerCase());
+    assertValidDagCborBasisCid(basisCid);
+    shardRefs.push({ basisCid, tableName, tableKey: tableName.toLowerCase() });
+  }
+  const session = sessionInput ?? createLoadSession(storeCtx);
+  const uniqueShardCids = [...new Set(shardRefs.map((ref) => ref.basisCid))];
+  const loadedShards = await mapWithConcurrency(
+    uniqueShardCids,
+    session.concurrency,
+    (basisCid) => loadSnapshotFromStoreWithSession(basisCid, storeCtx, WORKER_SNAPSHOT_LIMITS, metaOut, session),
+  );
+  const shardsByCid = new Map(uniqueShardCids.map((basisCid, idx) => [basisCid, loadedShards[idx]]));
+  const composedTables = new Map();
+  for (const ref of shardRefs) {
+    const shard = shardsByCid.get(ref.basisCid);
+    const table = shard.tables?.get(ref.tableKey);
     if (!table) throw new LoaderHttpError(400, 'composite-shard-table-missing');
-    const current = composedTables.get(tableName.toLowerCase());
+    const current = composedTables.get(ref.tableKey);
     if (!current) {
-      composedTables.set(tableName.toLowerCase(), {
+      composedTables.set(ref.tableKey, {
         name: table.name,
         rows: [...table.rows],
         columnMap: new Map(table.columnMap),
@@ -740,7 +943,7 @@ export async function materializeComposedSnapshot(snapshot, storeCtx, metaOut = 
   });
 }
 
-async function resolveSnapshotByQuery(cidParam, storeCtx, metaOut = null) {
+async function resolveSnapshotByQuery(cidParam, storeCtx, metaOut = null, session: LoadSession | null = null) {
   if (!cidParam) {
     const defaultBasisCid = storeCtx.defaultBasisCid ?? DEFAULT_ONTOLOGY_BASIS_CID;
     const seeded = createDefaultOntologySnapshot();
@@ -748,7 +951,7 @@ async function resolveSnapshotByQuery(cidParam, storeCtx, metaOut = null) {
       assertCidsAllowed([...seeded.blocks.keys()], storeCtx);
       return { snapshot: seeded, isSeededDefault: true, immutable: false };
     }
-    const snapshot = await loadSnapshotFromStore(defaultBasisCid, storeCtx, WORKER_SNAPSHOT_LIMITS, metaOut);
+    const snapshot = await loadSnapshotFromStoreWithSession(defaultBasisCid, storeCtx, WORKER_SNAPSHOT_LIMITS, metaOut, session);
     return { snapshot, isSeededDefault: false, immutable: false };
   }
   const seeded = createDefaultOntologySnapshot();
@@ -756,7 +959,7 @@ async function resolveSnapshotByQuery(cidParam, storeCtx, metaOut = null) {
     assertCidsAllowed([...seeded.blocks.keys()], storeCtx);
     return { snapshot: seeded, isSeededDefault: true, immutable: false };
   }
-  const snapshot = await loadSnapshotFromStore(cidParam, storeCtx, WORKER_SNAPSHOT_LIMITS, metaOut);
+  const snapshot = await loadSnapshotFromStoreWithSession(cidParam, storeCtx, WORKER_SNAPSHOT_LIMITS, metaOut, session);
   return { snapshot, isSeededDefault: false, immutable: true };
 }
 
@@ -805,13 +1008,13 @@ function viewerResponse(rendered, format, snapshot, head, immutable) {
   });
 }
 
-function workerOpContext(storeCtx, extra = {}, metaOut = null) {
+function workerOpContext(storeCtx, extra = {}, metaOut = null, session: LoadSession | null = null) {
   return {
     limits: WORKER_SNAPSHOT_LIMITS,
     sqlLimits: WORKER_SQL_LIMITS,
     sparqlLimits: WORKER_SPARQL_LIMITS,
     checkBlockCids: (cids) => assertCidsAllowed(cids, storeCtx),
-    loadSnapshot: (cid) => loadSnapshotFromStore(cid, storeCtx, WORKER_SNAPSHOT_LIMITS, metaOut),
+    loadSnapshot: (cid) => loadSnapshotFromStoreWithSession(cid, storeCtx, WORKER_SNAPSHOT_LIMITS, metaOut, session),
     ...extra,
   };
 }
@@ -919,28 +1122,30 @@ async function handleDirectQuery(request, operation, storeCtx) {
     const seeded = createDefaultOntologySnapshot();
     const useSeeded = !opInput.carBase64 && requestedCid === seeded.basisCid;
     const cacheMeta = createLoadMeta();
+    const loadSession = createLoadSession(storeCtx);
     let snapshot = null;
     if (!opInput.carBase64 && !requestedCid) {
-      snapshot = await materializeComposedSnapshot(
-        (await resolveSnapshotByQuery(null, storeCtx, cacheMeta)).snapshot,
+      snapshot = await materializeComposedSnapshotWithSession(
+        (await resolveSnapshotByQuery(null, storeCtx, cacheMeta, loadSession)).snapshot,
         storeCtx,
         cacheMeta,
+        loadSession,
       );
     } else if (useSeeded) {
       snapshot = seeded;
     }
     const context = snapshot
-      ? workerOpContext(storeCtx, { snapshot }, cacheMeta)
+      ? workerOpContext(storeCtx, { snapshot }, cacheMeta, loadSession)
       : workerOpContext(storeCtx, operation === 'ontology.query_sql' && !opInput.carBase64 && requestedCid
         ? {
             loadSnapshot: async (cid) => {
-              const loaded = await loadSnapshotFromStore(cid, storeCtx, WORKER_SNAPSHOT_LIMITS, cacheMeta);
+              const loaded = await loadSnapshotFromStoreWithSession(cid, storeCtx, WORKER_SNAPSHOT_LIMITS, cacheMeta, loadSession);
               return loaded.datasetTables?.[COMPOSITE_SHARD_TABLE]
-                ? materializeComposedSnapshot(loaded, storeCtx, cacheMeta)
+                ? materializeComposedSnapshotWithSession(loaded, storeCtx, cacheMeta, loadSession)
                 : loaded;
             },
           }
-        : {}, cacheMeta);
+        : {}, cacheMeta, loadSession);
     const res = await invokeOntologyOperation(operation, opInput, context);
     const extraHeaders = cacheTelemetryHeaders(cacheMeta, { includeEdgeCounts: true });
     return jsonRes(200, res, extraHeaders);
