@@ -1,0 +1,605 @@
+{
+  "exportSchema": "awai.hojin-shijo.l0-globe-export.v1",
+  "manifestSchema": "awai.hojin-shijo.l0-globe-carv2-manifest.v1",
+  "projectionSchema": "awai.hojin-shijo.l0-globe-projection.v1",
+  "overlaySchema": "awai.hojin-shijo.l0-globe-overlay.v1",
+  "scope": "codex:AWAI-5052",
+  "parentIssue": "AWAI-5048",
+  "taskIssue": "AWAI-5052",
+  "generatedAt": "2026-12-31T14:15:00.000Z",
+  "defaultProjection": "globe-3d",
+  "defaultDeckView": "_GlobeView",
+  "scaleLevel": "L0-earth-surface",
+  "frameId": "ITRF-WGS84",
+  "basemapMode": "yataverse-ipfs-self-hosted",
+  "projectionDigest": "sha256:6a38772fb8ecdb0921dd9eeba569a07105c3b8de18cae3cae761c3e97da5da1e",
+  "registry": [
+    {
+      "domain": "hojin-chishiki",
+      "catalogDomainId": "corporate",
+      "scaleLevel": "L0-earth-surface",
+      "defaultDeckView": "_GlobeView",
+      "sourceRepo": "cloud-itonami/itonami",
+      "sourceCommit": "14010ad15c3eea512be967c2bdf7ac006aba26d8",
+      "sourcePrCommit": "741d66081471e57430c3785d18c54e240cc19271",
+      "sourcePr": "#573",
+      "sourcePath": "docs/evidence/hojin-chishiki-wave4-20261229/globe-points.json",
+      "sourceSha256": "484b42b29a081f542692cd8656dc4dedb9df5cb87130eefc690926aaead2c3a4",
+      "sourceBytes": 1444248,
+      "exportDigestSha256": "14a79914298282cbd717f69a82fcb35046767f08a56b6d2bd86d48793b7a027d",
+      "epistemicStatus": "observed",
+      "b2OntologyCid": "bafyreiffbyvmdxfm2xmrlcmd5a3vfsf3d2pwm5q3zkt6ksl27eyxwqvaai",
+      "b2V1RootCid": null,
+      "b2ShardsCount": 18,
+      "catalogHeadSeq1": {
+        "schema": "yataverse.ontology.catalog-head/v1",
+        "sequence": 1,
+        "headCid": "bafyreiau4yxjgrhgwjjmhjtm7qx2vdl7dohi3qe5j3lxls7pynyj3zlu54",
+        "carPackCid": "bafkreiccpo3lydqoosk6ctbsapfbshb6ykzimkwgy62xx7yuksuz2wzf4e",
+        "archiveSha256": "sha256:427bb6bc0e0e7495e14c3203ca191c3ec2b2862ac6c7b57bff1454a99d5b25e1",
+        "prevHeadCid": null
+      },
+      "catalogHeadSeq2Status": "pending-track-1-awai-5048",
+      "counts": {
+        "totalPoints": 1568,
+        "issuers": 1000,
+        "nonprofits": 550,
+        "exchanges": 18,
+        "exchangesAdmitted": 5,
+        "exchangesRejected": 13,
+        "uniqueEntityIds": 1556,
+        "duplicateSourceRows": 12,
+        "arcsCount": 53,
+        "countriesRepresented": 43,
+        "geojsonFeatureCount": 1621
+      },
+      "license": "Public Official Registries (SEC PD / EU-Reuse-2011/833-EU / OGDL-Taiwan-1.0 / OGL-Canada-2.0 / CC-BY-3.0-AU)",
+      "commercialOk": true,
+      "licenseVerified": true,
+      "piiExcluded": true,
+      "fullTextBytesHeld": 0,
+      "b2BackedOnly": true,
+      "r2Used": false
+    },
+    {
+      "domain": "shijo-chishiki",
+      "catalogDomainId": "shijo-chishiki",
+      "scaleLevel": "L0-earth-surface",
+      "defaultDeckView": "_GlobeView",
+      "sourceRepo": "cloud-itonami/itonami",
+      "sourceCommit": "14010ad15c3eea512be967c2bdf7ac006aba26d8",
+      "sourcePrCommit": "6aeeeecc7139378d974d8591d6acd9b2e268b7b5",
+      "sourcePr": "#570",
+      "sourcePath": "docs/evidence/shijo-chishiki-wave2-20261229/globe-points.json",
+      "sourceSha256": "a393cfc1db1c080624b775524f9b62f98494e20e477554c7e686ae598dfe73cb",
+      "sourceBytes": 48253,
+      "exportDigestSha256": "caa9f1e4074e54722162f1cda4ea55faaeefa14d512fa622b302dfd2f4a39834",
+      "epistemicStatus": "observed",
+      "b2OntologyCid": "bafyreibrzo46652jud4wxhdl7dpzvwdsppbpklfomxqj23yzrqq5n56ghq",
+      "b2V1RootCid": "bafyreibstdvyfheskpdvb3lnvmbvkd4i4xdb2vmtoycx2zeajksk4lmtsu",
+      "b2ShardsCount": 11,
+      "catalogHeadSeq1": {
+        "schema": "yataverse.ontology.catalog-head/v1",
+        "sequence": 1,
+        "headCid": "bafyreidbd465bi32f7wzvwiqvzcdzu5u2d2i463ymrsf7k6qdbj45343hu",
+        "carPackCid": "bafkreiepqrwoibvnaspyhg2edv4vwkq6l52ypvkewgxqyqxog3cjminuau",
+        "archiveSha256": "sha256:8f846ce406ad049f839b441d795b2a1e5f7587d544b1af0c42ee36c49621b405",
+        "prevHeadCid": null
+      },
+      "catalogHeadSeq2Status": "pending-track-1-awai-5048",
+      "counts": {
+        "venuesCount": 23,
+        "countriesMapped": 31,
+        "countriesUnmeasured": 1,
+        "arcsCount": 8,
+        "geojsonFeatureCount": 62,
+        "totalVenueEntities": 26911
+      },
+      "license": "Public Official Market Metadata (ISO 10383 MIC / SEC PD / ESMA EU-Reuse / OGDL-Taiwan-1.0 / Wikidata CC0-1.0)",
+      "commercialOk": true,
+      "licenseVerified": true,
+      "piiExcluded": true,
+      "fullTextBytesHeld": 0,
+      "b2BackedOnly": true,
+      "r2Used": false
+    }
+  ],
+  "counts": {
+    "hojin": {
+      "totalPoints": 1568,
+      "issuers": 1000,
+      "nonprofits": 550,
+      "exchanges": 18,
+      "exchangesAdmitted": 5,
+      "exchangesRejected": 13,
+      "uniqueEntityIds": 1556,
+      "duplicateSourceRows": 12,
+      "arcsCount": 53,
+      "countriesRepresented": 43,
+      "geojsonFeatureCount": 1621
+    },
+    "shijo": {
+      "venuesCount": 23,
+      "countriesMapped": 31,
+      "countriesUnmeasured": 1,
+      "arcsCount": 8,
+      "geojsonFeatureCount": 62,
+      "totalVenueEntities": 26911
+    }
+  },
+  "shards": {
+    "hojin": {
+      "domain": "hojin-chishiki",
+      "sourceSha256": "484b42b29a081f542692cd8656dc4dedb9df5cb87130eefc690926aaead2c3a4",
+      "exportDigestSha256": "14a79914298282cbd717f69a82fcb35046767f08a56b6d2bd86d48793b7a027d",
+      "inputsDigest": "sha256:1927cee5abe51aeb8dca4533fca4b41db196341dd7c9b171b971fce097365126",
+      "projectionDigest": "sha256:88c3b8f2b54f0c1c8d1bb4e950a5e97cb3d24c0980856321eaa704a721f55911",
+      "rawBytes": 877177,
+      "rawSha256": "sha256:551eb1e9e2a586e478149725494419b885843578ec3b4798a42ba06a26e132b9",
+      "gzipBytes": 79507,
+      "gzipSha256": "sha256:775ab43305af28b74b74c07dfcc8a994695d56e6c0b3467b4742e686864adb99",
+      "overlayCid": "bafkreidxlk2dgbnpfc3uw5gapx6mrkmunfovnzwawndhwr2c42dimsw3te",
+      "manifestCborBytes": 1347,
+      "manifestCborSha256": "sha256:c21ed11cac154961cb296ba43b3f438e730a1a4fa2c1fe3f95fd022e936101fd",
+      "manifestCid": "bafyreigcd3irzlavjfq4wklluq5t6q4oomfbut5cyh7d7fp5aixjgyib7u",
+      "carv2Bytes": 81151,
+      "carv2Sha256": "sha256:1c995743be8408b367679b39fec435f8ff464b0cbf82589e9caa9c1147d8c9a9",
+      "carv2DataOffset": 51,
+      "carv2DataSize": 80990,
+      "carv2IndexOffset": 81041,
+      "carv2IndexSize": 110,
+      "carv2IndexedBlockCount": 2,
+      "roundtripVerified": true
+    },
+    "shijo": {
+      "domain": "shijo-chishiki",
+      "sourceSha256": "a393cfc1db1c080624b775524f9b62f98494e20e477554c7e686ae598dfe73cb",
+      "exportDigestSha256": "caa9f1e4074e54722162f1cda4ea55faaeefa14d512fa622b302dfd2f4a39834",
+      "inputsDigest": "sha256:3f1d04c82f1954e221a294d4b51133c50c2c346e0816923d00c61a8940448cea",
+      "projectionDigest": "sha256:9c59f0f85f32f34df83e1a72a9116a329142bd43ce59a1e05f947788e2d79e00",
+      "rawBytes": 47358,
+      "rawSha256": "sha256:4e8a1140409468998ec363f5d7527086858bf730bdf204c9636072908efd0aba",
+      "gzipBytes": 5619,
+      "gzipSha256": "sha256:21502d6b47487aa28fc239764990a04a6300787cb8476b30ef5f29243928702b",
+      "overlayCid": "bafkreibbkawwwr2ipkri7qrzozezbickmmahq7fyi5vtb327fesdskdqfm",
+      "manifestCborBytes": 1340,
+      "manifestCborSha256": "sha256:b46d9f07531841ad34db9e3b07806496cbf7681975561bd3c7a250faa2c71bdd",
+      "manifestCid": "bafyreifunwpqouyyigwtjw46hmdyazewzp3wqglvkyn5hr5ckd5kfry33u",
+      "carv2Bytes": 7255,
+      "carv2Sha256": "sha256:46eede1a43a045772df46739e0a3491239facb7b366ba4db6993876381b93cb0",
+      "carv2DataOffset": 51,
+      "carv2DataSize": 7094,
+      "carv2IndexOffset": 7145,
+      "carv2IndexSize": 110,
+      "carv2IndexedBlockCount": 2,
+      "roundtripVerified": true
+    }
+  },
+  "lazyLodScaleMatrix": [
+    {
+      "activeScale": "L0-earth-surface",
+      "active": true,
+      "getDatasetsCalls": 1,
+      "layerCount": 5,
+      "hojinPoints": 1568,
+      "shijoVenues": 23
+    },
+    {
+      "activeScale": "L-1",
+      "active": false,
+      "getDatasetsCalls": 0,
+      "layerCount": 0,
+      "hojinPoints": 0,
+      "shijoVenues": 0
+    },
+    {
+      "activeScale": "L-2",
+      "active": false,
+      "getDatasetsCalls": 0,
+      "layerCount": 0,
+      "hojinPoints": 0,
+      "shijoVenues": 0
+    },
+    {
+      "activeScale": "L-3",
+      "active": false,
+      "getDatasetsCalls": 0,
+      "layerCount": 0,
+      "hojinPoints": 0,
+      "shijoVenues": 0
+    },
+    {
+      "activeScale": "L-4",
+      "active": false,
+      "getDatasetsCalls": 0,
+      "layerCount": 0,
+      "hojinPoints": 0,
+      "shijoVenues": 0
+    },
+    {
+      "activeScale": "tokyo-city",
+      "active": false,
+      "getDatasetsCalls": 0,
+      "layerCount": 0,
+      "hojinPoints": 0,
+      "shijoVenues": 0
+    },
+    {
+      "activeScale": "tokyo-district",
+      "active": false,
+      "getDatasetsCalls": 0,
+      "layerCount": 0,
+      "hojinPoints": 0,
+      "shijoVenues": 0
+    },
+    {
+      "activeScale": "tokyo-street",
+      "active": false,
+      "getDatasetsCalls": 0,
+      "layerCount": 0,
+      "hojinPoints": 0,
+      "shijoVenues": 0
+    },
+    {
+      "activeScale": "L1-earth-moon",
+      "active": false,
+      "getDatasetsCalls": 0,
+      "layerCount": 0,
+      "hojinPoints": 0,
+      "shijoVenues": 0
+    },
+    {
+      "activeScale": "L2-solar-system",
+      "active": false,
+      "getDatasetsCalls": 0,
+      "layerCount": 0,
+      "hojinPoints": 0,
+      "shijoVenues": 0
+    },
+    {
+      "activeScale": "L3-milky-way",
+      "active": false,
+      "getDatasetsCalls": 0,
+      "layerCount": 0,
+      "hojinPoints": 0,
+      "shijoVenues": 0
+    },
+    {
+      "activeScale": "L4-cosmos",
+      "active": false,
+      "getDatasetsCalls": 0,
+      "layerCount": 0,
+      "hojinPoints": 0,
+      "shijoVenues": 0
+    },
+    {
+      "activeScale": "L1",
+      "active": false,
+      "getDatasetsCalls": 0,
+      "layerCount": 0,
+      "hojinPoints": 0,
+      "shijoVenues": 0
+    },
+    {
+      "activeScale": "L2",
+      "active": false,
+      "getDatasetsCalls": 0,
+      "layerCount": 0,
+      "hojinPoints": 0,
+      "shijoVenues": 0
+    },
+    {
+      "activeScale": "L3",
+      "active": false,
+      "getDatasetsCalls": 0,
+      "layerCount": 0,
+      "hojinPoints": 0,
+      "shijoVenues": 0
+    },
+    {
+      "activeScale": "L4",
+      "active": false,
+      "getDatasetsCalls": 0,
+      "layerCount": 0,
+      "hojinPoints": 0,
+      "shijoVenues": 0
+    }
+  ],
+  "checks": {
+    "projectionValid": true,
+    "carv2RoundtripVerified": true,
+    "doubleRunByteIdentical": true,
+    "nonL0ZeroCompute": true,
+    "toggleOffZeroCompute": true,
+    "shijoGzipUnder30KiB": true,
+    "hojinGzipUnder256KiB": true
+  },
+  "guardrails": {
+    "scaleLevel": "L0-earth-surface",
+    "loadedScaleLevels": [
+      "L0-earth-surface"
+    ],
+    "eagerLoadSubEarth": false,
+    "defaultProjection": "globe-3d",
+    "defaultDeckView": "_GlobeView",
+    "frameId": "ITRF-WGS84",
+    "basemapMode": "yataverse-ipfs-self-hosted",
+    "b2Compatible": true,
+    "b2BackedOnly": true,
+    "r2Used": false,
+    "durableObjectsUsed": false,
+    "fullTextBytesHeld": 0,
+    "piiExcluded": true,
+    "externalApisUsed": false,
+    "externalHosts": [],
+    "proposalOnly": true,
+    "grantsAuthority": false,
+    "dataEqualsAuthority": false
+  },
+  "designDecision": {
+    "decisionId": "yataverse.hojin-shijo.l0-globe-overlay",
+    "question": "How should Track 4 integrate hojin-chishiki (1,568 pts / 53 arcs) and shijo-chishiki (23 venues / 31 countries / 8 arcs) into Yataverse L0 3D GlobeView?",
+    "scope": "codex:AWAI-5052",
+    "criteriaSetId": "design-default@2026-12-18.2",
+    "criteriaSetVersion": "2026-12-18.2",
+    "criteria": [
+      {
+        "id": "verified-goal-throughput",
+        "weight": 4,
+        "meaning": "more independently verified Goal units per week",
+        "source": "JUN-1841 Handan TOC Throughput"
+      },
+      {
+        "id": "reversibility",
+        "weight": 3,
+        "meaning": "easier and verified rollback",
+        "source": "handan-deploy-policy.mts rollback / owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+      },
+      {
+        "id": "canonical-source-alignment",
+        "weight": 3,
+        "meaning": "keeps one canonical .mts / Ontology SDK source and generated projections",
+        "source": "JUN-1823 / JUN-1841 canonical .mts governance"
+      },
+      {
+        "id": "impact-containment",
+        "weight": 2,
+        "meaning": "smaller impact scope (owned repo before owned org before public)",
+        "source": "owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+      },
+      {
+        "id": "operational-simplicity",
+        "weight": 1,
+        "meaning": "fewer moving parts and dependencies to operate",
+        "source": "owner-gates-policy.mts evaluateRuntimeDependency (KOTOBA-262)"
+      },
+      {
+        "id": "cost-performance",
+        "weight": 3,
+        "meaning": "lower monthly cost for the same verified work; scored by cost-performance-policy.mts costPerformanceScores from measured / public-listed intervals, and missing (owner decides) while the cost interval is indeterminate",
+        "source": "owner directive 2026-12-18 (Bot item 1314 follow-up); docs/research/cost-performance-1314-addendum-2026-12-18.md"
+      }
+    ],
+    "options": [
+      {
+        "id": "a-bundled-compact-l0-overlays-and-carv2-shards",
+        "title": "Two toggleable L0-gated GlobeView overlays backed by compact verified tuples, deterministic CARv2 shards, and additive EarthMapView chips",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "b-edit-existing-5-shard-manifest-and-catalog",
+        "title": "Modify pinned 5-shard L0 manifest and 23-domain catalog (breaking existing strict count tests and risking Phase 5 overlap)",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "c-external-cdn-map-tiles-and-r2-runtime",
+        "title": "Fetch external CDN basemaps or third-party exchange APIs at runtime using R2/DO",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      }
+    ],
+    "scores": [
+      {
+        "optionId": "a-bundled-compact-l0-overlays-and-carv2-shards",
+        "criterionId": "verified-goal-throughput",
+        "score": 10,
+        "evidence": [
+          "Matches PR #576 (senzai) and PR #580 (keshiki) L0 overlay pattern with real Wave 4/Wave 2 counts (1,568 pts / 53 arcs and 23 venues / 31 countries / 8 arcs)"
+        ]
+      },
+      {
+        "optionId": "a-bundled-compact-l0-overlays-and-carv2-shards",
+        "criterionId": "reversibility",
+        "score": 10,
+        "evidence": [
+          "Strictly additive files plus minimal toggle wiring in EarthMapView.tsx; zero edits to Phase 4A/4B, Phase 5A/5B, or PR #585"
+        ]
+      },
+      {
+        "optionId": "a-bundled-compact-l0-overlays-and-carv2-shards",
+        "criterionId": "canonical-source-alignment",
+        "score": 10,
+        "evidence": [
+          "Preserves exact upstream SHA-256 digests, B2 ontology CIDs, seq 1 catalog-head refs, Sumi & Washi palette, and /ipfs self-hosted basemap"
+        ]
+      },
+      {
+        "optionId": "a-bundled-compact-l0-overlays-and-carv2-shards",
+        "criterionId": "impact-containment",
+        "score": 10,
+        "evidence": [
+          "Strict L0 scale gate and toggle-off zero-compute short-circuit; zero external hosts, zero PII, b2BackedOnly=true, r2Used=false"
+        ]
+      },
+      {
+        "optionId": "a-bundled-compact-l0-overlays-and-carv2-shards",
+        "criterionId": "operational-simplicity",
+        "score": 9,
+        "evidence": [
+          "Browser-safe compact tuple dataset with zero new dependencies and erasable Node 22/24/26 .mts modules"
+        ]
+      },
+      {
+        "optionId": "a-bundled-compact-l0-overlays-and-carv2-shards",
+        "criterionId": "cost-performance",
+        "score": 9,
+        "evidence": [
+          "Zero runtime external egress and zero Worker/DO overhead; offline-capable fallback with deterministic CARv2 archives"
+        ]
+      },
+      {
+        "optionId": "b-edit-existing-5-shard-manifest-and-catalog",
+        "criterionId": "verified-goal-throughput",
+        "score": 5,
+        "evidence": [
+          "Delivers integrated domain chips quickly but requires updating multiple unrelated test suites"
+        ]
+      },
+      {
+        "optionId": "b-edit-existing-5-shard-manifest-and-catalog",
+        "criterionId": "reversibility",
+        "score": 5,
+        "evidence": [
+          "Couples hojin/shijo release to existing 5-shard <30 KiB budget and 23-domain catalog assertions"
+        ]
+      },
+      {
+        "optionId": "b-edit-existing-5-shard-manifest-and-catalog",
+        "criterionId": "canonical-source-alignment",
+        "score": 5,
+        "evidence": [
+          "hojin 1,568-point GeoJSON exceeds the 30 KiB gzipped summary shard cap enforced by l0-domain-shards-manifest.mts"
+        ]
+      },
+      {
+        "optionId": "b-edit-existing-5-shard-manifest-and-catalog",
+        "criterionId": "impact-containment",
+        "score": 4,
+        "evidence": [
+          "Creates merge conflict surface with concurrent PRs editing catalog or manifest files"
+        ]
+      },
+      {
+        "optionId": "b-edit-existing-5-shard-manifest-and-catalog",
+        "criterionId": "operational-simplicity",
+        "score": 5,
+        "evidence": [
+          "Requires rewriting pinned CIDs in existing tests and worker fixtures"
+        ]
+      },
+      {
+        "optionId": "b-edit-existing-5-shard-manifest-and-catalog",
+        "criterionId": "cost-performance",
+        "score": 6,
+        "evidence": [
+          "Comparable runtime cost but higher regression risk"
+        ]
+      },
+      {
+        "optionId": "c-external-cdn-map-tiles-and-r2-runtime",
+        "criterionId": "verified-goal-throughput",
+        "score": 3,
+        "evidence": [
+          "Blocked on external network reachability, API keys, and licensing"
+        ]
+      },
+      {
+        "optionId": "c-external-cdn-map-tiles-and-r2-runtime",
+        "criterionId": "reversibility",
+        "score": 3,
+        "evidence": [
+          "Introduces external runtime lock-in and non-reproducible renders"
+        ]
+      },
+      {
+        "optionId": "c-external-cdn-map-tiles-and-r2-runtime",
+        "criterionId": "canonical-source-alignment",
+        "score": 1,
+        "evidence": [
+          "Violates standing rules: zero external CDN/basemap hosts, r2Used=false, B2-only"
+        ]
+      },
+      {
+        "optionId": "c-external-cdn-map-tiles-and-r2-runtime",
+        "criterionId": "impact-containment",
+        "score": 2,
+        "evidence": [
+          "Expands egress and privacy surface unnecessarily"
+        ]
+      },
+      {
+        "optionId": "c-external-cdn-map-tiles-and-r2-runtime",
+        "criterionId": "operational-simplicity",
+        "score": 3,
+        "evidence": [
+          "Adds API availability, rate-limit, and key-rotation complexity"
+        ]
+      },
+      {
+        "optionId": "c-external-cdn-map-tiles-and-r2-runtime",
+        "criterionId": "cost-performance",
+        "score": 2,
+        "evidence": [
+          "Incurs recurring external tile/API and R2 egress billing"
+        ]
+      }
+    ],
+    "totals": [
+      {
+        "optionId": "a-bundled-compact-l0-overlays-and-carv2-shards",
+        "total": 156
+      },
+      {
+        "optionId": "b-edit-existing-5-shard-manifest-and-catalog",
+        "total": 81
+      },
+      {
+        "optionId": "c-external-cdn-map-tiles-and-r2-runtime",
+        "total": 37
+      }
+    ],
+    "ranking": [
+      "a-bundled-compact-l0-overlays-and-carv2-shards",
+      "b-edit-existing-5-shard-manifest-and-catalog",
+      "c-external-cdn-map-tiles-and-r2-runtime"
+    ],
+    "chosenOptionId": "a-bundled-compact-l0-overlays-and-carv2-shards",
+    "gateClass": "a",
+    "gateRoute": "inside-existing-authority",
+    "requiresOwner": false,
+    "outcome": "agent-executes",
+    "hold": false,
+    "secretsLogged": false,
+    "mutatesPort8788": false,
+    "observedAt": "2026-12-31T14:15:00.000Z",
+    "inputsDigest": "cab1a498030e17560f9168c7a74de8fbc8a00787a3d6c7414d0d327f76f34d15",
+    "policyRef": {
+      "repository": "com-junkawasaki/west-manifest",
+      "path": "docs/process-cycle/ontology/design-decision-policy.mts",
+      "revision": "origin/main",
+      "blobSha": "c601d0f481657cb0a22f1ea9d09aaf7aac0a0346",
+      "sha256": "0d00ed08d569be9bf879fbac414775a026a7881a03403312a1668d7d64a13612"
+    }
+  },
+  "receiptSha256": "sha256:49e091402e4f785438a4d196417fea21a86bc7bba470c4a4df426c5c2b7e6349"
+}
