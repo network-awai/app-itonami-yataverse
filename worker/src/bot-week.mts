@@ -27,8 +27,6 @@ export const botWeekKey = (bot: string, week: string): string => `bot-week/v1/${
 /** Ed25519 public keys (raw, base64url) of the nodes that may write a week. The private halves never leave their node. */
 export const BOT_WEEK_NODES: Readonly<Record<string, readonly string[]>> = {
   'weekly-1': ['vUEE2KvdVC5mF5gHRTclX5vONahGszZbFbAfSpViolU'],
-  // To show once that a second place goes on from the first; made-up numbers, two throwaway keys. To be removed by 2027-01-08.
-  'weekly-trial': ['HJvBVCZ75AjuC0cgps4T7s1N4NjdWQPqO2fyYNwBgXc', 'RIqH1VR1WjsqzeyQQVAQQBZ1-4cZd0nvgNWEmhseWCs'],
 };
 
 const MAX_BYTES = 2048;
