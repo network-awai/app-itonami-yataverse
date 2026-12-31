@@ -221,14 +221,19 @@ test('AWAI-4671 wikipedia-hyakka registration: Track 2 entry, metadata-only fail
   assert.equal(entry.sourceRef, 'docs/evidence/hyakka-chishiki-coverage-20261221/baseline-coverage.json');
   assert.equal(entry.observedAt, '2026-12-21T14:14:05.597Z');
   assert.equal(entry.entityCount, 3448);
+  assert.equal(entry.shardCount, 525);
+  assert.equal(entry.bytesStored, 1197462769);
   assert.equal(entry.basisCid, 'bafkreihpuqsvi5gnj76tlgdo5hlo5dntujdufg3mdtqhdcnikbphtyk6yi');
   assert.equal(entry.license, 'Wikidata CC0-1.0; Wikipedia CC BY-SA 4.0 (metadata-only default, fullTextBytesHeld=0)');
   assert.equal(entry.commercialOk, true);
   assert.equal(entry.storagePlane, 'b2-public-sharded');
-  // AWAI-4676 promotes the domain to live-snapshot with worker row routes.
+  // AWAI-4676 promotes the domain to live-snapshot with worker row routes; AWAI-5024 connects the 525 jawiki shards.
   assert.equal(entry.queryability, 'live-snapshot');
   assert.match(entry.queryabilityReason, /fullTextBytesHeld=0/);
   assert.match(entry.queryabilityReason, /54 entities, 82 edges/);
+  assert.match(entry.queryabilityReason, /525-shard jawiki-20261201/);
+  assert.match(entry.queryabilityReason, /160,582,846 resolved pagelinks/);
+  assert.equal(domainCatalogSummary().knownShardCount, 1485);
   assert.ok(!/collection-1|private-pack|encrypted-pack/i.test(entry.domainId + ' ' + entry.description + ' ' + entry.sourceRef));
   assert.deepEqual(entry.objectTypes.map((t) => t.apiName), ['WikipediaArticle', 'WikidataEntity', 'HyakkaClaim']);
   for (const t of entry.objectTypes) {
