@@ -1012,7 +1012,14 @@ async function handleOntologyInner(request, url, storeCtx) {
   if (isCatalogWikiRoute(pathname)) {
     if (isHyakkaLiveRoute(pathname)) { try { const hyakkaRes = await handleHyakkaLive(request, url, storeCtx.env ?? {}, storeCtx.deps ?? {}, storeCtx.snapshotV2Store ?? null); if (hyakkaRes) return hyakkaRes; } catch { /* fall through to catalog handling */ } }
     if (isAppStoreSyncRoute(pathname)) { try { const syncRes = await handleAppStoreSync(request, url, storeCtx.env ?? {}, storeCtx.deps ?? {}, storeCtx.snapshotV2Store ?? null, { readCapped: storeCtx.readCapped, readStoredBlock: storeCtx.readPublicBlock }); if (syncRes) return syncRes; } catch { /* fall through to catalog handling */ } }
-    const wikiRes = await handleCatalogWiki(request, url, { env: storeCtx.env ?? {}, deps: storeCtx.deps ?? {}, store: storeCtx.snapshotV2Store ?? null });
+    const wikiRes = await handleCatalogWiki(request, url, {
+      env: storeCtx.env ?? {},
+      deps: storeCtx.deps ?? {},
+      store: storeCtx.snapshotV2Store ?? null,
+      loadOntologySnapshot: storeCtx.hasStore
+        ? (cid: string) => loadSnapshotFromStore(cid, storeCtx, WORKER_SNAPSHOT_LIMITS)
+        : undefined,
+    });
     if (wikiRes) return wikiRes;
   }
 
