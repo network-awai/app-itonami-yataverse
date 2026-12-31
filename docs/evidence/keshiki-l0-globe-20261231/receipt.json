@@ -1,0 +1,542 @@
+{
+  "exportSchema": "awai.keshiki.l0-globe-export.v1",
+  "manifestSchema": "awai.keshiki.l0-globe-carv2-manifest.v1",
+  "projectionSchema": "awai.keshiki.l0-globe-projection.v1",
+  "overlaySchema": "awai.keshiki.l0-globe-overlay.v1",
+  "scope": "codex:AWAI-5027",
+  "parentIssue": "AWAI-5022",
+  "taskIssue": "AWAI-5027",
+  "botItem": 1754,
+  "generatedAt": "2026-12-31T00:00:00.000Z",
+  "fixtureRecordedAt": "2026-12-29T00:00:00.000Z",
+  "defaultProjection": "globe-3d",
+  "defaultDeckView": "_GlobeView",
+  "scaleLevel": "L0-earth-surface",
+  "loadedScaleLevels": [
+    "L0-earth-surface"
+  ],
+  "eagerLoadSubEarth": false,
+  "frameId": "ITRF-WGS84",
+  "basemapMode": "yataverse-ipfs-self-hosted",
+  "fixture": {
+    "label": "synthetic-tokyo-bay-haneda-l0-contract-fixture",
+    "dataOrigin": "synthetic-contract-check",
+    "isFixture": true,
+    "liveTelemetry": false
+  },
+  "additiveOnlyFence": {
+    "existingFilesModified": 0,
+    "additiveOnly": true
+  },
+  "schemaDdlSha256": "sha256:ff4f37b070af1f46a50b2b7fe828a933a9bbc7daf537f1e889035e801a35b487",
+  "inputsDigest": "sha256:b19520d1e098f15b30f483c00fe3f6a28de7cdb321340549662ca6bbd1e44357",
+  "projectionDigest": "sha256:6e95bffc402a6fcfc4f99351428deb5b9269149a7cb5732b4f3684227cdcb25e",
+  "overlayBundleSha256": "sha256:fd46cc3b7b4de052a928b08c7521e2b1a9a16b78967d352091cdee2cb33fe1e4",
+  "overlayRawBytes": 54850,
+  "overlayGzipBytes": 7865,
+  "overlayGzipSha256": "sha256:f51a7067621b6f68811813e8449be8203dcf65c5af13d7735880a7be617e0c0f",
+  "overlayCid": "bafkreihvdjygoyq3n5uicgat5bcjx2bahxhwlrnpcplxgweau67gc7qmb4",
+  "manifestCborBytes": 1391,
+  "manifestCborSha256": "sha256:ef16861c9b2e8004765b7211ac72b4fa7af1a6d6687d68fa3726ed2767195a27",
+  "manifestCid": "bafyreihpc2dbzgzoqachmw3scgwhfnh2ply2nvtipvupunzg5utwogk2e4",
+  "carv2Bytes": 9552,
+  "carv2Sha256": "sha256:0f21250c8c1ed9990ffa1a44a534d4f1a61c5ea17fba154a64a3f6a85aef5ea8",
+  "carv2DataOffset": 51,
+  "carv2DataSize": 9391,
+  "carv2IndexOffset": 9442,
+  "carv2IndexSize": 110,
+  "carv2IndexedBlockCount": 2,
+  "plateauRefs": [
+    {
+      "targetTileId": "tokyo-l1-city-corridors",
+      "scaleId": "L-1",
+      "targetTileCid": "bafkreihi4w3i56l23hk3vr2zp3fueuwexyycl6p5x4haws3qn2jlqnr4l4",
+      "targetTileIpfsPath": "/ipfs/bafkreihi4w3i56l23hk3vr2zp3fueuwexyycl6p5x4haws3qn2jlqnr4l4",
+      "linkCount": 3
+    },
+    {
+      "targetTileId": "tokyo-l2-plateau-buildings",
+      "scaleId": "L-2",
+      "targetTileCid": "bafkreie46ubryzf7fn43ke7fo77m3evqlvh6zwn6lfwhilpsee7ojlec7u",
+      "targetTileIpfsPath": "/ipfs/bafkreie46ubryzf7fn43ke7fo77m3evqlvh6zwn6lfwhilpsee7ojlec7u",
+      "linkCount": 4
+    },
+    {
+      "targetTileId": "tokyo-l3-street-objects",
+      "scaleId": "L-3",
+      "targetTileCid": "bafkreigfrbyb4h2622guve2725kpb2hupi6kn2cvumofwqpvg3zihdyuam",
+      "targetTileIpfsPath": "/ipfs/bafkreigfrbyb4h2622guve2725kpb2hupi6kn2cvumofwqpvg3zihdyuam",
+      "linkCount": 1
+    }
+  ],
+  "counts": {
+    "scenes": 4,
+    "objects": 7,
+    "changeDeltas": 2,
+    "reconstructions": 1,
+    "entityLinks": 5,
+    "plateauLinks": 8,
+    "plateauLinksByScale": {
+      "L-1": 3,
+      "L-2": 4,
+      "L-3": 1
+    },
+    "directPlateauIntersections": 0,
+    "corridorProximityLinks": 8,
+    "unmeasuredCloudCoverScenes": 2,
+    "unmeasuredGsdScenes": 1,
+    "unmeasuredConfidenceObjects": 1,
+    "unmeasuredSpectralDeltaCount": 1,
+    "unmeasuredSplatReconstructions": 0,
+    "globeLayers": 5,
+    "fallback2dLayers": 5,
+    "geojsonFeatures": 22
+  },
+  "lazyLodScaleMatrix": [
+    {
+      "activeScale": "L0-earth-surface",
+      "active": true,
+      "getBundleCalls": 1,
+      "layerCount": 5,
+      "computedScenes": 4,
+      "computedObjects": 7,
+      "computedPlateauLinks": 8
+    },
+    {
+      "activeScale": "L-1",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedScenes": 0,
+      "computedObjects": 0,
+      "computedPlateauLinks": 0
+    },
+    {
+      "activeScale": "L-2",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedScenes": 0,
+      "computedObjects": 0,
+      "computedPlateauLinks": 0
+    },
+    {
+      "activeScale": "L-3",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedScenes": 0,
+      "computedObjects": 0,
+      "computedPlateauLinks": 0
+    },
+    {
+      "activeScale": "L-4",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedScenes": 0,
+      "computedObjects": 0,
+      "computedPlateauLinks": 0
+    },
+    {
+      "activeScale": "tokyo-city",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedScenes": 0,
+      "computedObjects": 0,
+      "computedPlateauLinks": 0
+    },
+    {
+      "activeScale": "tokyo-district",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedScenes": 0,
+      "computedObjects": 0,
+      "computedPlateauLinks": 0
+    },
+    {
+      "activeScale": "tokyo-street",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedScenes": 0,
+      "computedObjects": 0,
+      "computedPlateauLinks": 0
+    },
+    {
+      "activeScale": "L1-earth-moon",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedScenes": 0,
+      "computedObjects": 0,
+      "computedPlateauLinks": 0
+    },
+    {
+      "activeScale": "L2-solar-system",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedScenes": 0,
+      "computedObjects": 0,
+      "computedPlateauLinks": 0
+    },
+    {
+      "activeScale": "L3-milky-way",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedScenes": 0,
+      "computedObjects": 0,
+      "computedPlateauLinks": 0
+    },
+    {
+      "activeScale": "L4-cosmos",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedScenes": 0,
+      "computedObjects": 0,
+      "computedPlateauLinks": 0
+    },
+    {
+      "activeScale": "L1",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedScenes": 0,
+      "computedObjects": 0,
+      "computedPlateauLinks": 0
+    },
+    {
+      "activeScale": "L2",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedScenes": 0,
+      "computedObjects": 0,
+      "computedPlateauLinks": 0
+    },
+    {
+      "activeScale": "L3",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedScenes": 0,
+      "computedObjects": 0,
+      "computedPlateauLinks": 0
+    },
+    {
+      "activeScale": "L4",
+      "active": false,
+      "getBundleCalls": 0,
+      "layerCount": 0,
+      "computedScenes": 0,
+      "computedObjects": 0,
+      "computedPlateauLinks": 0
+    }
+  ],
+  "checks": {
+    "projectionValid": true,
+    "carv2RoundtripVerified": true,
+    "doubleRunByteIdentical": true,
+    "sourceBundleImmutable": true,
+    "nonL0ZeroCompute": true,
+    "eagerLoadSubEarthFalse": true,
+    "gzipUnder30KiB": true
+  },
+  "guardrails": {
+    "schemaVersion": "awai.keshiki.imagery.v1",
+    "scaleLevel": "L0-earth-surface",
+    "proposalOnly": true,
+    "grantsAuthority": false,
+    "dataEqualsAuthority": false,
+    "executionEnabled": false,
+    "epistemicStatus": "hypothesis",
+    "observedPromotion": "forbidden",
+    "verdictProhibited": true,
+    "piiExcluded": true,
+    "fullTextBytesHeld": 0,
+    "b2Compatible": true,
+    "b2BackedOnly": true,
+    "durableObjectsUsed": false,
+    "r2Used": false,
+    "defaultProjection": "globe-3d",
+    "defaultDeckView": "_GlobeView",
+    "basemapMode": "yataverse-ipfs-self-hosted",
+    "loadedScaleLevels": [
+      "L0-earth-surface"
+    ],
+    "eagerLoadSubEarth": false,
+    "externalApisUsed": false,
+    "externalHosts": []
+  },
+  "designDecision": {
+    "decisionId": "yataverse.keshiki.l0-globe-plateau",
+    "question": "How should Keshiki Wave 2C deliver the L0 3D GlobeView overlay, CARv2 shard export, and PLATEAU L-1..L-3 spatial join?",
+    "scope": "codex:AWAI-5027",
+    "criteriaSetId": "design-default@2026-12-18.2",
+    "criteriaSetVersion": "2026-12-18.2",
+    "criteria": [
+      {
+        "id": "verified-goal-throughput",
+        "weight": 4,
+        "meaning": "more independently verified Goal units per week",
+        "source": "JUN-1841 Handan TOC Throughput"
+      },
+      {
+        "id": "reversibility",
+        "weight": 3,
+        "meaning": "easier and verified rollback",
+        "source": "handan-deploy-policy.mts rollback / owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+      },
+      {
+        "id": "canonical-source-alignment",
+        "weight": 3,
+        "meaning": "keeps one canonical .mts / Ontology SDK source and generated projections",
+        "source": "JUN-1823 / JUN-1841 canonical .mts governance"
+      },
+      {
+        "id": "impact-containment",
+        "weight": 2,
+        "meaning": "smaller impact scope (owned repo before owned org before public)",
+        "source": "owner-gates-policy.mts computeConsentScope (KOTOBA-164)"
+      },
+      {
+        "id": "operational-simplicity",
+        "weight": 1,
+        "meaning": "fewer moving parts and dependencies to operate",
+        "source": "owner-gates-policy.mts evaluateRuntimeDependency (KOTOBA-262)"
+      },
+      {
+        "id": "cost-performance",
+        "weight": 3,
+        "meaning": "lower monthly cost for the same verified work; scored by cost-performance-policy.mts costPerformanceScores from measured / public-listed intervals, and missing (owner decides) while the cost interval is indeterminate",
+        "source": "owner directive 2026-12-18 (Bot item 1314 follow-up); docs/research/cost-performance-1314-addendum-2026-12-18.md"
+      }
+    ],
+    "options": [
+      {
+        "id": "a-additive-l0-globe-carv2-and-lazy-plateau-descriptors",
+        "title": "Additive L0-gated GlobeView overlay, deterministic CARv2/DAG-CBOR shard export, and lazy PLATEAU L-1..L-3 reference descriptors (new files only)",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "b-eager-load-plateau-l1-l3-into-l0-shard",
+        "title": "Eagerly bundle PLATEAU L-1..L-3 geometry and L-4 graph payloads into the L0 Keshiki shard",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      },
+      {
+        "id": "c-external-tile-apis-and-server-do-r2",
+        "title": "Fetch external tile/imagery APIs at runtime backed by Durable Objects and R2",
+        "gate": {
+          "features": {
+            "physicalPresence": false,
+            "legalOrContract": false,
+            "realMoney": false,
+            "thirdPartyImpact": false
+          }
+        }
+      }
+    ],
+    "scores": [
+      {
+        "optionId": "a-additive-l0-globe-carv2-and-lazy-plateau-descriptors",
+        "criterionId": "verified-goal-throughput",
+        "score": 9,
+        "evidence": [
+          "Mirrors PR #576 cleanly delivering projection, browser-safe deck.gl _GlobeView overlay, CARv2 export, tests, and evidence in one PR"
+        ]
+      },
+      {
+        "optionId": "a-additive-l0-globe-carv2-and-lazy-plateau-descriptors",
+        "criterionId": "reversibility",
+        "score": 10,
+        "evidence": [
+          "New files only with zero existing tracked file modifications; single revert removes Wave 2C cleanly"
+        ]
+      },
+      {
+        "optionId": "a-additive-l0-globe-carv2-and-lazy-plateau-descriptors",
+        "criterionId": "canonical-source-alignment",
+        "score": 10,
+        "evidence": [
+          "Reuses keshiki-schema.mts, AWAI-4700 Ink & Washi palette, /ipfs basemap manifest, and pinned PLATEAU L-1..L-3 tile manifests"
+        ]
+      },
+      {
+        "optionId": "a-additive-l0-globe-carv2-and-lazy-plateau-descriptors",
+        "criterionId": "impact-containment",
+        "score": 10,
+        "evidence": [
+          "Enforces strict L0 lazy LOD, eagerLoadSubEarth=false, fail-closed street-view PII gate, and zero external hosts"
+        ]
+      },
+      {
+        "optionId": "a-additive-l0-globe-carv2-and-lazy-plateau-descriptors",
+        "criterionId": "operational-simplicity",
+        "score": 9,
+        "evidence": [
+          "Pure erasable .mts running directly on Node 22/24/26 with zero new dependencies"
+        ]
+      },
+      {
+        "optionId": "a-additive-l0-globe-carv2-and-lazy-plateau-descriptors",
+        "criterionId": "cost-performance",
+        "score": 10,
+        "evidence": [
+          "B2-compatible compact CARv2 shard (<30 KiB gzipped) with durableObjectsUsed=false, r2Used=false, and $0 marginal runtime"
+        ]
+      },
+      {
+        "optionId": "b-eager-load-plateau-l1-l3-into-l0-shard",
+        "criterionId": "verified-goal-throughput",
+        "score": 5,
+        "evidence": [
+          "Ships links quickly but couples L0 and sub-earth release cadences"
+        ]
+      },
+      {
+        "optionId": "b-eager-load-plateau-l1-l3-into-l0-shard",
+        "criterionId": "reversibility",
+        "score": 6,
+        "evidence": [
+          "Requires re-exporting L0 shards whenever any PLATEAU tile changes"
+        ]
+      },
+      {
+        "optionId": "b-eager-load-plateau-l1-l3-into-l0-shard",
+        "criterionId": "canonical-source-alignment",
+        "score": 4,
+        "evidence": [
+          "Violates Cosmic-Scale Lazy LOD directive prohibiting eager cross-scale loading"
+        ]
+      },
+      {
+        "optionId": "b-eager-load-plateau-l1-l3-into-l0-shard",
+        "criterionId": "impact-containment",
+        "score": 4,
+        "evidence": [
+          "Loads L-1..L-3 (or L-4) payloads before a user requests a scale transition"
+        ]
+      },
+      {
+        "optionId": "b-eager-load-plateau-l1-l3-into-l0-shard",
+        "criterionId": "operational-simplicity",
+        "score": 5,
+        "evidence": [
+          "Duplicates pinned PLATEAU manifests across L0 domain shards"
+        ]
+      },
+      {
+        "optionId": "b-eager-load-plateau-l1-l3-into-l0-shard",
+        "criterionId": "cost-performance",
+        "score": 5,
+        "evidence": [
+          "Inflates shard payload size and client memory for unviewed zoomed-in regions"
+        ]
+      },
+      {
+        "optionId": "c-external-tile-apis-and-server-do-r2",
+        "criterionId": "verified-goal-throughput",
+        "score": 3,
+        "evidence": [
+          "Blocked on external API keys, credentials, and network availability"
+        ]
+      },
+      {
+        "optionId": "c-external-tile-apis-and-server-do-r2",
+        "criterionId": "reversibility",
+        "score": 4,
+        "evidence": [
+          "Creates runtime lock-in to stateful Durable Objects and third-party tile APIs"
+        ]
+      },
+      {
+        "optionId": "c-external-tile-apis-and-server-do-r2",
+        "criterionId": "canonical-source-alignment",
+        "score": 1,
+        "evidence": [
+          "Violates zero-DO B2 storage, r2Used=false, and self-hosted /ipfs basemap standing rules"
+        ]
+      },
+      {
+        "optionId": "c-external-tile-apis-and-server-do-r2",
+        "criterionId": "impact-containment",
+        "score": 2,
+        "evidence": [
+          "Expands egress and PII exposure surface unnecessarily"
+        ]
+      },
+      {
+        "optionId": "c-external-tile-apis-and-server-do-r2",
+        "criterionId": "operational-simplicity",
+        "score": 3,
+        "evidence": [
+          "Adds server deployment, key rotation, and third-party availability overhead"
+        ]
+      },
+      {
+        "optionId": "c-external-tile-apis-and-server-do-r2",
+        "criterionId": "cost-performance",
+        "score": 2,
+        "evidence": [
+          "Incurs recurring tile API, DO, and R2 egress billing"
+        ]
+      }
+    ],
+    "totals": [
+      {
+        "optionId": "a-additive-l0-globe-carv2-and-lazy-plateau-descriptors",
+        "total": 155
+      },
+      {
+        "optionId": "b-eager-load-plateau-l1-l3-into-l0-shard",
+        "total": 78
+      },
+      {
+        "optionId": "c-external-tile-apis-and-server-do-r2",
+        "total": 40
+      }
+    ],
+    "ranking": [
+      "a-additive-l0-globe-carv2-and-lazy-plateau-descriptors",
+      "b-eager-load-plateau-l1-l3-into-l0-shard",
+      "c-external-tile-apis-and-server-do-r2"
+    ],
+    "chosenOptionId": "a-additive-l0-globe-carv2-and-lazy-plateau-descriptors",
+    "gateClass": "a",
+    "gateRoute": "inside-existing-authority",
+    "requiresOwner": false,
+    "outcome": "agent-executes",
+    "hold": false,
+    "secretsLogged": false,
+    "mutatesPort8788": false,
+    "observedAt": "2026-12-31T00:00:00.000Z",
+    "inputsDigest": "570dd7c97db84d662d72c407f8b85dfc937784bd3bd5a7d608c9811570eb2ac3",
+    "policyRef": {
+      "repository": "com-junkawasaki/west-manifest",
+      "path": "docs/process-cycle/ontology/design-decision-policy.mts",
+      "revision": "origin/main",
+      "blobSha": "c601d0f481657cb0a22f1ea9d09aaf7aac0a0346",
+      "sha256": "0d00ed08d569be9bf879fbac414775a026a7881a03403312a1668d7d64a13612"
+    }
+  },
+  "receiptSha256": "sha256:0429289a31487e8be70ac17f35546bc2d16ae67276e45f984af51da6f2c86084"
+}
