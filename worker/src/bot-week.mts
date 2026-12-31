@@ -8,9 +8,13 @@
 //
 // Backblaze B2 has no conditional PUT (501). So a write is: read, write, wait, read. A second writer that saw an empty
 // place wrote within WRITE_MS of its read, so after WAIT_MS both writers read the same document. A write that took longer
-// than WRITE_MS is not confirmed: the node gets 503 and asks again.
+// than WRITE_MS is not confirmed: the node gets 503 and asks again. A PUT that finds a record waits and reads again too,
+// because the slower of two writers may still be on its way.
 // What is left: a write that lands more than WAIT_MS after another node was confirmed. The nodes notice it in the next week,
 // because their records then name different pasts, and stop for a person.
+//
+// A key that is taken off the list writes no more. The lines it signed stay, and the nodes refuse them, so a person removes
+// or replaces such a line before the bot goes on.
 //
 // Storage: one small JSON object per bot and week on Backblaze B2. No R2, no Durable Object, no write token on the node.
 
@@ -22,15 +26,20 @@ export const botWeekKey = (bot: string, week: string): string => `bot-week/v1/${
 
 /** Ed25519 public keys (raw, base64url) of the nodes that may write a week. The private halves never leave their node. */
 export const BOT_WEEK_NODES: Readonly<Record<string, readonly string[]>> = {
-  senden: ['vUEE2KvdVC5mF5gHRTclX5vONahGszZbFbAfSpViolU'],
-  // To show once that a second place goes on from the first; made-up numbers, two throwaway keys. To be removed after that.
-  'senden-trial': ['HJvBVCZ75AjuC0cgps4T7s1N4NjdWQPqO2fyYNwBgXc', 'RIqH1VR1WjsqzeyQQVAQQBZ1-4cZd0nvgNWEmhseWCs'],
+  'weekly-1': ['vUEE2KvdVC5mF5gHRTclX5vONahGszZbFbAfSpViolU'],
+  // To show once that a second place goes on from the first; made-up numbers, two throwaway keys. To be removed by 2027-01-08.
+  'weekly-trial': ['HJvBVCZ75AjuC0cgps4T7s1N4NjdWQPqO2fyYNwBgXc', 'RIqH1VR1WjsqzeyQQVAQQBZ1-4cZd0nvgNWEmhseWCs'],
 };
 
 const MAX_BYTES = 2048;
 const MAX_SKEW_MS = 10 * 60_000;
 const WRITE_MS = 4000;
 const WAIT_MS = 6000;
+const DAY_MS = 86_400_000;
+/** A node looks back this far for the newest record, so nobody needs to write an older week. */
+const OLDEST_WEEKS = 12;
+/** Weeks go from Monday 0:00 to Monday 0:00 in Tokyo. */
+const TOKYO_MS = 9 * 3_600_000;
 const HEX_64 = /^[0-9a-f]{64}$/;
 const SIGNATURE = /^[A-Za-z0-9_-]{86}$/;
 const FIELDS = ['schemaVersion', 'bot', 'week', 'pack', 'at', 'node', 'signature'] as const;
@@ -125,22 +134,25 @@ export async function handleBotWeek(
   if (!(await signedByNode(doc, nodes))) return fail(403, 'not-signed-by-a-node-of-this-bot');
   if (Math.abs(Date.parse(doc.at) - clock()) > MAX_SKEW_MS) return fail(400, 'at-is-not-now');
   // The week must be over, so nobody can take a coming one.
-  if (Date.parse(`${week}T00:00:00Z`) + 7 * 86_400_000 > clock() + 14 * 3_600_000) return fail(400, 'week-is-not-over');
+  const over = Date.parse(`${week}T00:00:00Z`) + 7 * DAY_MS - TOKYO_MS;
+  if (clock() < over) return fail(400, 'week-is-not-over');
+  if (clock() - over > OLDEST_WEEKS * 7 * DAY_MS) return fail(400, 'week-is-too-old');
 
   const text = JSON.stringify(doc);
   const answer = (counts: BotWeek): Response => (JSON.stringify(counts) === text ? reply(200, { ok: true, counts }) : reply(409, { ok: false, error: 'another-record-counts', counts }));
+  const settled = async (): Promise<Response> => {
+    await wait(WAIT_MS);
+    const after = await stored();
+    return after.error || !after.doc ? fail(502, after.error ?? 'readback-is-empty') : answer(after.doc);
+  };
   const started = clock();
   // Read again: the checks above took time, and the wait below only covers what follows this line.
   const now = await stored();
   if (now.error) return fail(502, now.error);
-  if (now.doc) return answer(now.doc);
+  if (now.doc) return settled();
   const put = await store.putAyatoriObject(botWeekKey(bot, week), new TextEncoder().encode(text), { contentType: 'application/json' });
   await put.body?.cancel().catch(() => {});
   if (put.status < 200 || put.status >= 300) return fail(502, `store-write-failed-${put.status}`);
-  const slow = clock() - started > WRITE_MS;
-  await wait(WAIT_MS);
-  if (slow) return fail(503, 'write-took-too-long-ask-again', { 'retry-after': '10' });
-  const after = await stored();
-  if (after.error || !after.doc) return fail(502, after.error ?? 'readback-is-empty');
-  return answer(after.doc);
+  if (clock() - started > WRITE_MS) return fail(503, 'write-took-too-long-ask-again', { 'retry-after': '10' });
+  return settled();
 }
