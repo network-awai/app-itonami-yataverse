@@ -60,7 +60,7 @@ Options:
   --out-receipt PATH                 Optional output JSON receipt path
   --b2-cred-handle HANDLE            file:// | kagitaba:// | env:// | fd:// for B2 target writer
   --b2-verifier-handle HANDLE        file:// | kagitaba:// | env:// | fd:// for B2 verifier
-  --page-key-handle HANDLE           file:// | kagitaba:// | env:// | fd:// for 32-byte snapshot page key
+  --page-key-handle HANDLE           file:// | kagitaba:// | env:// | fd:// for 32-byte snapshot page key (default prefers ~/.config/yataverse/mail-snapshot-page-key.hex mode 0600 before snapshot-page-key.hex)
   --synthetic-ephemeral-key          Use fresh in-memory random page key (memory/local-car ONLY)
   --allow-egress                     Required alongside --target-mode live-b2
   --snapshot-epoch N                 Positive integer snapshot epoch (default: 1)
