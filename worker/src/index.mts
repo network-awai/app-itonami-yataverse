@@ -112,6 +112,7 @@ import { handleHyakkaLive, isHyakkaLiveRoute } from './hyakka-live.mts';
 import { handleAppStoreSync, isAppStoreSyncRoute } from './app-store-sync.mts';
 import { BOT_STATUS_LATEST_PATH, handleBotStatusLatest } from './bot-status-latest.mts';
 import { BOT_WEEK_ROUTE, handleBotWeek } from './bot-week.mts';
+import { SITE_WATCH_ROUTE, handleSiteWatch } from './site-watch.mts';
 import { handleKikenSaitoLatest, isKikenSaitoLatestRoute } from './kiken-saito-latest.mts';
 import { subscriptionUrl } from '../../src/osdk/branch-route.mts';
 import { developerRoute } from '../../src/osdk/developer-releases.mts';
@@ -1431,6 +1432,12 @@ async function handleCore(request, env, deps = {}) {
   if (BOT_WEEK_ROUTE.test(url.pathname)) {
     try {
       return await handleBotWeek(request, env, deps, b2(env, deps), { readCapped, admitWriteRequest });
+    } catch (e) { return storeFailure(e); }
+  }
+  // site-watch/v1 (AWAI-5059): what an outside place measured at our own sites, signed by it.
+  if (SITE_WATCH_ROUTE.test(url.pathname)) {
+    try {
+      return await handleSiteWatch(request, env, deps, b2(env, deps), { readCapped, admitWriteRequest });
     } catch (e) { return storeFailure(e); }
   }
   if (isHyakkaLiveRoute(url.pathname)) {
