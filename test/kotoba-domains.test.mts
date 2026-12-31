@@ -3,10 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { executeSql } from '../src/ontology-sql.mts';
-import { verifyOntologySnapshot } from '../src/ontology.mts';
+import { buildOntologySnapshot, verifyOntologySnapshot } from '../src/ontology.mts';
 import { WORKER_SNAPSHOT_LIMITS } from '../src/osdk/snapshot-limits.mts';
 import { buildDomainSnapshot, parseModule, tupleChecksum } from '../src/kotoba-domain-sql.mts';
 import { check, moduleQueries, REGISTRY, observedRelation, type Registry } from '../scripts/kotoba-domains.mts';
+import { clearSnapshotCache, loadSnapshotFromStore } from '../worker/src/ontology.mts';
 
 const MOD = `(ontology test-domain
   (meta (:version "1") (:meaning "test"))
@@ -194,4 +195,58 @@ test('the drift check fails on a changed module, a broken readback and a registr
   assert.match(check(undefined, { registry: r4 }).join('\n'), /x-domain: pending without a reason/);
   const canonical = JSON.parse(fs.readFileSync(path.join(ROOT, 'ontology/sekai/canonical.json'), 'utf8'));
   assert.match(check(undefined, { canonical: { ...canonical, history: [] } }).join('\n'), /sekai epoch .* is not in ontology\/sekai\/canonical.json/);
+});
+
+test('WORKER_SNAPSHOT_LIMITS keeps small snapshots raw and packs oversized RDF quads under 8 MiB fail-closed', async () => {
+  const mod = parseModule(MOD);
+  const small = buildDomainSnapshot(mod, PROV);
+  assert.equal(small.packedRdf, undefined, 'small snapshots stay raw with identical CIDs');
+  const { packed: _p, maxStoredAndExpandedBytes: _c, ...rawLimits } = WORKER_SNAPSHOT_LIMITS;
+  assert.equal(buildOntologySnapshot({
+    id: `kotoba-domain.${mod.name}`,
+    includeDefaults: false,
+    baseIri: 'urn:kd:',
+    objectTypes: small.objectTypes,
+    connectors: small.objectTypes.map((o) => ({ id: `kotoba-domain.${o.id}`, name: `kotoba ${o.id}`, objectType: o.id, status: 'implemented' })),
+    facts: small.facts,
+  }, { limits: rawLimits }).basisCid, small.basisCid);
+
+  const bigLabel = 'q'.repeat(9000);
+  const large = buildOntologySnapshot({
+    id: 'packed-worker-rdf-test',
+    includeDefaults: false,
+    objectTypes: [{ id: 'Item', name: 'Item', key: ['id'], titleProperty: 'title', attributes: { title: 'string' } }],
+    connectors: [{ id: 'packed.item', name: 'packed item', objectType: 'Item', status: 'implemented' }],
+    facts: [{ id: 'item:1', connectorId: 'packed.item', title: 'alpha' }],
+    quads: Array.from({ length: 1000 }, (_, i) => ({
+      s: `urn:packed:${i}`,
+      p: 'urn:packed:note',
+      o: { '@value': bigLabel },
+    })),
+  }, { limits: WORKER_SNAPSHOT_LIMITS });
+  assert.ok(large.packedRdf, 'raw quads over 8 MiB must pack into yataverse.ontology.quads.deflate/v1');
+  assert.ok(large.packedRdf.size > WORKER_SNAPSHOT_LIMITS.maxBytes, 'unpacked quads exceed 8 MiB');
+  assert.ok(large.carBytes.length < WORKER_SNAPSHOT_LIMITS.maxBytes, 'packed CAR fits well under 8 MiB');
+
+  const verified = verifyOntologySnapshot(large.carBytes, { limits: WORKER_SNAPSHOT_LIMITS, expectedBasisCid: large.basisCid });
+  const sqlRes = executeSql(verified, 'SELECT id, title FROM Item', { limits: { maxScanRows: 1000, maxResultRows: 100, maxOutputBytes: 65536 } });
+  assert.deepEqual(sqlRes.rows, [{ id: 'item:1', title: 'alpha' }]);
+
+  clearSnapshotCache();
+  let denied = false;
+  const storeCtx = {
+    hasStore: true,
+    storeScope: 'kotoba-domains-packed-rdf-test',
+    readDenied: (cid: string) => (denied && cid === large.packedRdf!.contentCid ? [451, 'unavailable-for-legal-reasons'] : undefined),
+    async readPublicBlock(cid: string) {
+      const b = large.blocks.get(cid);
+      return b ? { bytes: b } : { absent: true };
+    },
+  };
+  const loaded = await loadSnapshotFromStore(large.basisCid, storeCtx, WORKER_SNAPSHOT_LIMITS);
+  assert.equal(loaded.basisCid, large.basisCid);
+  assert.deepEqual(executeSql(loaded, 'SELECT id, title FROM Item', { limits: { maxScanRows: 1000, maxResultRows: 100, maxOutputBytes: 65536 } }).rows, [{ id: 'item:1', title: 'alpha' }]);
+  denied = true;
+  await assert.rejects(loadSnapshotFromStore(large.basisCid, storeCtx, WORKER_SNAPSHOT_LIMITS), (e: any) => e.status === 451);
+  clearSnapshotCache();
 });

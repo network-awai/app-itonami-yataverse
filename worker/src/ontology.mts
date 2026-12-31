@@ -176,6 +176,9 @@ function limitsSignature(limits) {
     limits.maxBranchEdits ?? '',
     limits.maxBlocks ?? '',
     limits.maxBytes ?? '',
+    limits.maxStoredAndExpandedBytes ?? '',
+    limits.packed?.maxBytes ?? '',
+    limits.packed?.maxLegacyQuads ?? '',
   ].join(':');
 }
 

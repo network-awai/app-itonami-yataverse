@@ -25,13 +25,24 @@ export const WORKER_SNAPSHOT_LIMITS = Object.freeze({
   maxBranchEdits: 512,
   maxBlocks: 64,
   maxBytes: 8 * 1024 * 1024,
+  maxStoredAndExpandedBytes: 24 * 1024 * 1024,
+  packed: Object.freeze({
+    maxBytes: 16 * 1024 * 1024,
+    maxLegacyQuads: 50_000,
+  }),
 });
+
+const {
+  packed: _workerPacked,
+  maxStoredAndExpandedBytes: _workerCombined,
+  ...WORKER_BASE_LIMITS
+} = WORKER_SNAPSHOT_LIMITS;
 
 // Foundry reads resolve deployment-pinned CIDs and enforce their source's access boundary.
 // Permit multiple 10,000-object pages within the ontology format limits.
 // Keep public reads, Dataset rows and file changes at their existing limits.
 export const FOUNDRY_SNAPSHOT_LIMITS = Object.freeze({
-  ...WORKER_SNAPSHOT_LIMITS,
+  ...WORKER_BASE_LIMITS,
   maxOntologyFacts: ONTOLOGY_LIMITS.maxFacts,
   // Deployment-pinned object snapshots may carry a large RDF projection.
   // The block budget excludes bounded CAR framing for encrypted reads.
