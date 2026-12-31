@@ -1,16 +1,16 @@
 {
   "schema": "yataverse.kotoba-domains.readback/v1",
-  "at": "2026-12-29T06:46:36.300Z",
+  "at": "2026-12-31T14:46:45.589Z",
   "live": true,
   "url": "https://yataverse.com/ontology/sql",
   "module": "network-awai.apex.domain.jinbutsu-chishiki",
-  "basisCid": "bafyreihggblwxa7cbtq4mgvrogr5ov6xygrb4j6eqm6opcplwrodyucyl4",
-  "receiptCid": "bafyreiefjdu3zopp6r2qpkv46nvkfs4aecboilme5qzxt3wq2lxbfy5ojm",
+  "basisCid": "bafyreiadih57zhs2c7ksd7o5mwphmtjkfq3lbd7aynjrbheujjt2hh3h3a",
+  "receiptCid": "bafyreicabfovknpgefnh2ekhco3evnmjonehc2jordlwlwd2o4akifsybi",
   "source": {
     "repo": "network-awai/network-awai-apex",
-    "commit": "3279204aa45ccff5ba672923d0c0f205a99c349b",
+    "commit": "3ee41f9cbd4bf44d6baf438c99296ed99b47529f",
     "path": "ontology/domains/jinbutsu-chishiki.kotoba",
-    "sha256": "0301b4c95d1f226370fea52f89da128ad6c127410762afc04388b1f6d9024564"
+    "sha256": "ea848aab88112dfa2c51423e83a6f2c568cf87d346aab8285ec6bd4bba3cd516"
   },
   "classes": [
     {
@@ -25,55 +25,73 @@
     {
       "objectType": "Jinbutsu",
       "columns": 14,
-      "moduleCount": 67,
-      "sqlCount": 67,
-      "moduleSha256": "ce474351a3631c6b3eaa387849ad366cb63689663c1c6806a13471006b568a8c",
-      "sqlSha256": "ce474351a3631c6b3eaa387849ad366cb63689663c1c6806a13471006b568a8c",
+      "moduleCount": 563,
+      "sqlCount": 563,
+      "moduleSha256": "968367f73864a35d80f9b36377f88c1d38d07bcfd69e6ba1abb5aa650368b18b",
+      "sqlSha256": "968367f73864a35d80f9b36377f88c1d38d07bcfd69e6ba1abb5aa650368b18b",
       "match": true
     },
     {
       "objectType": "Soshiki",
       "columns": 9,
-      "moduleCount": 58,
-      "sqlCount": 58,
-      "moduleSha256": "9286013d0df229a5d7c47c32779408892d3f2104b53cc178b09c601ac8c51be1",
-      "sqlSha256": "9286013d0df229a5d7c47c32779408892d3f2104b53cc178b09c601ac8c51be1",
+      "moduleCount": 142,
+      "sqlCount": 142,
+      "moduleSha256": "7e53f0cccad34d827735e2fd8afe5db92ab09c5d3ebd5030f10b00e1d8c16b85",
+      "sqlSha256": "7e53f0cccad34d827735e2fd8afe5db92ab09c5d3ebd5030f10b00e1d8c16b85",
       "match": true
     },
     {
       "objectType": "ShozokuKankei",
-      "columns": 9,
-      "moduleCount": 82,
-      "sqlCount": 82,
-      "moduleSha256": "ca683f6bd36fcf30398e3b72bcb168966b611c887fac599e80ca1f87cf241eef",
-      "sqlSha256": "ca683f6bd36fcf30398e3b72bcb168966b611c887fac599e80ca1f87cf241eef",
+      "columns": 13,
+      "moduleCount": 170,
+      "sqlCount": 170,
+      "moduleSha256": "0cc41f41f1a8179c605c29e380fc3436dfcbb1a634f69a58ae2247e5892c156a",
+      "sqlSha256": "0cc41f41f1a8179c605c29e380fc3436dfcbb1a634f69a58ae2247e5892c156a",
       "match": true
     },
     {
       "objectType": "EikyoFactoid",
-      "columns": 12,
-      "moduleCount": 89,
-      "sqlCount": 89,
-      "moduleSha256": "1c6174397caac1c420882563ad61ac50e540914a83b41bc09dc47054138dc5f4",
-      "sqlSha256": "1c6174397caac1c420882563ad61ac50e540914a83b41bc09dc47054138dc5f4",
+      "columns": 15,
+      "moduleCount": 274,
+      "sqlCount": 274,
+      "moduleSha256": "27c854c744b89b38a22d758252b97001736bcc69ef02a695756d3bed0ada903a",
+      "sqlSha256": "27c854c744b89b38a22d758252b97001736bcc69ef02a695756d3bed0ada903a",
       "match": true
     },
     {
       "objectType": "JinbutsuShutten",
-      "columns": 7,
-      "moduleCount": 68,
-      "sqlCount": 68,
-      "moduleSha256": "3c78a4d6f5f56fee84457a2cac11acd3ab3a93680054877331f4aa4ba2649660",
-      "sqlSha256": "3c78a4d6f5f56fee84457a2cac11acd3ab3a93680054877331f4aa4ba2649660",
+      "columns": 9,
+      "moduleCount": 564,
+      "sqlCount": 564,
+      "moduleSha256": "70b93bad79394528819a6eecbc937bc25ec129711e2ba0c1b75af17e9845fe2a",
+      "sqlSha256": "70b93bad79394528819a6eecbc937bc25ec129711e2ba0c1b75af17e9845fe2a",
       "match": true
     },
     {
       "objectType": "KenkyuKonkyo",
       "columns": 9,
-      "moduleCount": 10,
-      "sqlCount": 10,
-      "moduleSha256": "ff4f907869215a6076df8cdcd601bd740099fc77cf33d7e325ec65c9c052aee9",
-      "sqlSha256": "ff4f907869215a6076df8cdcd601bd740099fc77cf33d7e325ec65c9c052aee9",
+      "moduleCount": 15,
+      "sqlCount": 15,
+      "moduleSha256": "ff621033f288614b2802b88df2c7e4678c80d9581cbb0066eeb6ea2b0da4ad15",
+      "sqlSha256": "ff621033f288614b2802b88df2c7e4678c80d9581cbb0066eeb6ea2b0da4ad15",
+      "match": true
+    },
+    {
+      "objectType": "KouhyouShisanFactoid",
+      "columns": 15,
+      "moduleCount": 637,
+      "sqlCount": 637,
+      "moduleSha256": "be3507e2894b838d061e43541ad7004b1fd6e09a52e632ebbbb8bd89856cc132",
+      "sqlSha256": "be3507e2894b838d061e43541ad7004b1fd6e09a52e632ebbbb8bd89856cc132",
+      "match": true
+    },
+    {
+      "objectType": "JinbutsuJireki",
+      "columns": 12,
+      "moduleCount": 805,
+      "sqlCount": 805,
+      "moduleSha256": "7ef0f839beaec8da28c51dc047a3c77b0f250a62909c795ec5b2903f7a228f28",
+      "sqlSha256": "7ef0f839beaec8da28c51dc047a3c77b0f250a62909c795ec5b2903f7a228f28",
       "match": true
     },
     {
@@ -81,35 +99,35 @@
       "columns": 13,
       "moduleCount": 1,
       "sqlCount": 1,
-      "moduleSha256": "0577931a0ffe0749ceaecc9c4539ba547d42d579137b0b57ab3e15122249acc9",
-      "sqlSha256": "0577931a0ffe0749ceaecc9c4539ba547d42d579137b0b57ab3e15122249acc9",
+      "moduleSha256": "15ba03b0fe6d774f968e0861cda02cb42fc232c288cc90ef59bce19fb4c018f6",
+      "sqlSha256": "15ba03b0fe6d774f968e0861cda02cb42fc232c288cc90ef59bce19fb4c018f6",
       "match": true
     },
     {
       "objectType": "KotobaKurasu",
       "columns": 6,
-      "moduleCount": 7,
-      "sqlCount": 7,
-      "moduleSha256": "9753045c7d4b43e09f8d1e3917bfa8b93982ce4ba252c4a6d02c438db90fd298",
-      "sqlSha256": "9753045c7d4b43e09f8d1e3917bfa8b93982ce4ba252c4a6d02c438db90fd298",
+      "moduleCount": 9,
+      "sqlCount": 9,
+      "moduleSha256": "bc267defa890a93ced9d4df5d0e45afdd879f2a3d223814da8e5ec6ec8a93425",
+      "sqlSha256": "bc267defa890a93ced9d4df5d0e45afdd879f2a3d223814da8e5ec6ec8a93425",
       "match": true
     },
     {
       "objectType": "KotobaZokusei",
       "columns": 8,
-      "moduleCount": 65,
-      "sqlCount": 65,
-      "moduleSha256": "75bd48ae18508ace3a39381c50e3ec5f878e966d77a2e19e84658aa96e78635c",
-      "sqlSha256": "75bd48ae18508ace3a39381c50e3ec5f878e966d77a2e19e84658aa96e78635c",
+      "moduleCount": 101,
+      "sqlCount": 101,
+      "moduleSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
+      "sqlSha256": "d24d0f108055f732704b51c718a1c4ff30d7910f2dce620a8a0fc217698397d8",
       "match": true
     },
     {
       "objectType": "KotobaKankei",
       "columns": 6,
-      "moduleCount": 7,
-      "sqlCount": 7,
-      "moduleSha256": "96d1fae939f616d5914c21997219cc07ae32f7793d3a39df681ca85e9f633093",
-      "sqlSha256": "96d1fae939f616d5914c21997219cc07ae32f7793d3a39df681ca85e9f633093",
+      "moduleCount": 10,
+      "sqlCount": 10,
+      "moduleSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
+      "sqlSha256": "30492be723a53a8e6332e629c056477d46cca33b59ce4f9f58fd9f59db8fd712",
       "match": true
     }
   ],
@@ -117,41 +135,41 @@
     {
       "name": "classes-with-instance-counts",
       "sql": "SELECT apiName, instances FROM KotobaKurasu ORDER BY apiName",
-      "rowCount": 7,
-      "expectedRows": 7,
+      "rowCount": 9,
+      "expectedRows": 9,
       "match": true,
       "sample": [
         {
           "apiName": "EikyoFactoid",
-          "instances": 89
+          "instances": 274
         },
         {
           "apiName": "Jinbutsu",
-          "instances": 67
+          "instances": 563
         },
         {
           "apiName": "JinbutsuBunya",
           "instances": 8
         },
         {
+          "apiName": "JinbutsuJireki",
+          "instances": 805
+        },
+        {
           "apiName": "JinbutsuShutten",
-          "instances": 68
+          "instances": 564
         },
         {
           "apiName": "KenkyuKonkyo",
-          "instances": 10
-        },
-        {
-          "apiName": "ShozokuKankei",
-          "instances": 82
+          "instances": 15
         }
       ]
     },
     {
       "name": "relations",
       "sql": "SELECT relationId, fromClass, toClass, foreignKeyColumn FROM KotobaKankei ORDER BY relationId",
-      "rowCount": 7,
-      "expectedRows": 7,
+      "rowCount": 10,
+      "expectedRows": 10,
       "match": true,
       "sample": [
         {
@@ -179,14 +197,14 @@
           "foreignKeyColumn": "primaryBunyaId"
         },
         {
-          "relationId": ":jc/shozoku-jinbutsu",
-          "fromClass": ":jc/ShozokuKankei",
+          "relationId": ":jc/jireki-jinbutsu",
+          "fromClass": ":jc/JinbutsuJireki",
           "toClass": ":jc/Jinbutsu",
           "foreignKeyColumn": "jinbutsuId"
         },
         {
-          "relationId": ":jc/shozoku-soshiki",
-          "fromClass": ":jc/ShozokuKankei",
+          "relationId": ":jc/jireki-soshiki",
+          "fromClass": ":jc/JinbutsuJireki",
           "toClass": ":jc/Soshiki",
           "foreignKeyColumn": "soshikiId"
         }
@@ -209,12 +227,12 @@
       "name": "join:jinbutsu-bunya",
       "sql": "SELECT COUNT(*) AS n FROM Jinbutsu f JOIN JinbutsuBunya t ON t.bunyaId = f.primaryBunyaId",
       "rowCount": 1,
-      "n": 67,
-      "expectedN": 67,
+      "n": 563,
+      "expectedN": 563,
       "match": true,
       "sample": [
         {
-          "n": 67
+          "n": 563
         }
       ]
     },
@@ -222,12 +240,12 @@
       "name": "join:shozoku-jinbutsu",
       "sql": "SELECT COUNT(*) AS n FROM ShozokuKankei f JOIN Jinbutsu t ON t.jinbutsuId = f.jinbutsuId",
       "rowCount": 1,
-      "n": 82,
-      "expectedN": 82,
+      "n": 170,
+      "expectedN": 170,
       "match": true,
       "sample": [
         {
-          "n": 82
+          "n": 170
         }
       ]
     },
@@ -235,12 +253,12 @@
       "name": "join:shozoku-soshiki",
       "sql": "SELECT COUNT(*) AS n FROM ShozokuKankei f JOIN Soshiki t ON t.soshikiId = f.soshikiId",
       "rowCount": 1,
-      "n": 82,
-      "expectedN": 82,
+      "n": 170,
+      "expectedN": 170,
       "match": true,
       "sample": [
         {
-          "n": 82
+          "n": 170
         }
       ]
     },
@@ -248,12 +266,12 @@
       "name": "join:factoid-from-jinbutsu",
       "sql": "SELECT COUNT(*) AS n FROM EikyoFactoid f JOIN Jinbutsu t ON t.jinbutsuId = f.fromJinbutsuId",
       "rowCount": 1,
-      "n": 89,
-      "expectedN": 89,
+      "n": 274,
+      "expectedN": 274,
       "match": true,
       "sample": [
         {
-          "n": 89
+          "n": 274
         }
       ]
     },
@@ -261,12 +279,12 @@
       "name": "join:factoid-to-jinbutsu",
       "sql": "SELECT COUNT(*) AS n FROM EikyoFactoid f JOIN Jinbutsu t ON t.jinbutsuId = f.toJinbutsuId",
       "rowCount": 1,
-      "n": 41,
-      "expectedN": 41,
+      "n": 48,
+      "expectedN": 48,
       "match": true,
       "sample": [
         {
-          "n": 41
+          "n": 48
         }
       ]
     },
@@ -274,12 +292,51 @@
       "name": "join:shutten-jinbutsu",
       "sql": "SELECT COUNT(*) AS n FROM JinbutsuShutten f JOIN Jinbutsu t ON t.jinbutsuId = f.jinbutsuId",
       "rowCount": 1,
-      "n": 68,
-      "expectedN": 68,
+      "n": 564,
+      "expectedN": 564,
       "match": true,
       "sample": [
         {
-          "n": 68
+          "n": 564
+        }
+      ]
+    },
+    {
+      "name": "join:shisan-jinbutsu",
+      "sql": "SELECT COUNT(*) AS n FROM KouhyouShisanFactoid f JOIN Jinbutsu t ON t.jinbutsuId = f.jinbutsuId",
+      "rowCount": 1,
+      "n": 637,
+      "expectedN": 637,
+      "match": true,
+      "sample": [
+        {
+          "n": 637
+        }
+      ]
+    },
+    {
+      "name": "join:jireki-jinbutsu",
+      "sql": "SELECT COUNT(*) AS n FROM JinbutsuJireki f JOIN Jinbutsu t ON t.jinbutsuId = f.jinbutsuId",
+      "rowCount": 1,
+      "n": 805,
+      "expectedN": 805,
+      "match": true,
+      "sample": [
+        {
+          "n": 805
+        }
+      ]
+    },
+    {
+      "name": "join:jireki-soshiki",
+      "sql": "SELECT COUNT(*) AS n FROM JinbutsuJireki f JOIN Soshiki t ON t.soshikiId = f.soshikiId",
+      "rowCount": 1,
+      "n": 112,
+      "expectedN": 112,
+      "match": true,
+      "sample": [
+        {
+          "n": 112
         }
       ]
     }

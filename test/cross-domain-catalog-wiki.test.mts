@@ -353,23 +353,24 @@ test('AWAI-4704 intellectual-lineage registration: live-snapshot domain, 7 class
   assert.ok(objHtml.includes(entry.basisCid!));
 });
 
-test('AWAI-4760 jinbutsu-chishiki registration: live-snapshot domain, 7 classes, 7 intra-domain + 2 crosswalk links, Worker routes', async () => {
+test('AWAI-4760/AWAI-5028 jinbutsu-chishiki registration: live-snapshot domain, 9 classes, 10 intra-domain + 2 crosswalk links, Worker routes', async () => {
   const reg = JSON.parse(await readFile(new URL('../ontology/kotoba-domains/registry.json', import.meta.url), 'utf8'));
   const entry = getDomainEntry('jinbutsu-chishiki');
   assert.ok(entry, 'jinbutsu-chishiki must be registered');
   assert.equal(entry.rid, 'ri.ontology.yataverse.domain.jinbutsu-chishiki');
   assert.equal(entry.basisCid, reg.modules['jinbutsu-chishiki'].basisCid);
-  assert.equal(entry.entityCount, 382);
+  assert.equal(entry.entityCount, 3178);
+  assert.equal(entry.bytesStored, 2560700);
   assert.equal(entry.queryability, 'live-snapshot');
   assert.equal(entry.storagePlane, 'b2-public-sharded');
   assert.equal(entry.commercialOk, true);
   assert.deepEqual(
     entry.objectTypes.map((t) => t.apiName),
-    ['JinbutsuBunya', 'Jinbutsu', 'Soshiki', 'ShozokuKankei', 'EikyoFactoid', 'JinbutsuShutten', 'KenkyuKonkyo'],
+    ['JinbutsuBunya', 'Jinbutsu', 'Soshiki', 'ShozokuKankei', 'EikyoFactoid', 'JinbutsuShutten', 'KenkyuKonkyo', 'KouhyouShisanFactoid', 'JinbutsuJireki'],
   );
   assert.deepEqual(
     entry.linkTypes.map((l) => l.apiName),
-    ['bunya-parent', 'jinbutsu-bunya', 'shozoku-jinbutsu', 'shozoku-soshiki', 'factoid-from-jinbutsu', 'factoid-to-jinbutsu', 'shutten-jinbutsu', 'jinbutsu-crosswalks-shisouka', 'factoid-crosswalks-shisouka'],
+    ['bunya-parent', 'jinbutsu-bunya', 'shozoku-jinbutsu', 'shozoku-soshiki', 'factoid-from-jinbutsu', 'factoid-to-jinbutsu', 'shutten-jinbutsu', 'shisan-jinbutsu', 'jireki-jinbutsu', 'jireki-soshiki', 'jinbutsu-crosswalks-shisouka', 'factoid-crosswalks-shisouka'],
   );
   const bridges = CROSS_DOMAIN_BRIDGES.filter((b) => b.fromDomain === 'jinbutsu-chishiki');
   assert.deepEqual(bridges.map((b) => b.apiName), ['jinbutsu-crosswalks-shisouka', 'factoid-crosswalks-shisouka']);
