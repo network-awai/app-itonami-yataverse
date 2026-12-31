@@ -24,6 +24,7 @@ import {
 import { TOKKYO_SOURCE } from '../tokkyo/latest-manifest.generated.mts';
 import { REALTIME_SNAPSHOT_MANIFEST } from '../realtime/realtime-telemetry-ontology.mts';
 import { TOKYO_STATION_SUB_EARTH_MANIFEST } from '../sub-earth/tokyo-station-manifest.mts';
+import { SEAMLESS_MOBILITY_MANIFEST } from '../sub-earth/seamless-mobility-manifest.mts';
 
 export const DOMAIN_CATALOG_SCHEMA = 'yataverse.ontology.domain-catalog/v1' as const;
 export const DOMAIN_CATALOG_OBSERVED_AT = '2026-12-21T12:00:00.000Z' as const;
@@ -859,6 +860,44 @@ export const DOMAIN_CATALOG: readonly DomainCatalogEntry[] = Object.freeze([
     basisCid: 'bafyreig64rkizsiweo3pvkvdnkchb5sjkrtkt24igxtle7fkft5oq3mb4e',
     defaultSqlPreset: 'SELECT ospId, objectType, requireOwnerOrDango, requiredMarkings FROM OspRule ORDER BY ospId LIMIT 20',
   },
+  {
+    domainId: 'tokyo-dynamic-mobility',
+    rid: 'ri.ontology.yataverse.domain.tokyo-dynamic-mobility',
+    displayName: 'Tokyo Dynamic Urban & Mobility Twin',
+    displayNameJa: '東京駅 動的都市・気象・人流・交通・車種ツイン',
+    description: '14-band seamless Sub-Earth bridge tiles (L0.5 orbital/atmosphere, L-0.5 Japan archipelago, L-1.5 central Tokyo wards & k>=15 flow meshes, L-2.5 underground passages & intersections) plus dynamic urban & mobility ontology: live JMA Tokyo weather (AMeDAS 44132 via www.jma.go.jp with 2-pin /ipfs fallback), events, k>=15 anonymized human flow, traffic volume links, transit vehicles, PII-redacted CV vehicle hypotheses, vehicle models, MLIT recall refs, UNSPSC v26 parts, 10 NTA-verified corporates, and 9 e-Gov LawIds incl. Road Transport Vehicle Act Art. 63-2 and Vehicle Restriction Order Art. 3 (AWAI-5044).',
+    sourceRepo: 'network-awai/app-itonami-yataverse',
+    sourceRef: 'ontology/sub-earth/seamless-mobility-manifest.mts',
+    observedAt: SEAMLESS_MOBILITY_MANIFEST.observedAt,
+    entityCount: SEAMLESS_MOBILITY_MANIFEST.dynamicSnapshot.entityCount + SEAMLESS_MOBILITY_MANIFEST.bridgeTiles.reduce((acc, t) => acc + t.featureCount, 0),
+    shardCount: SEAMLESS_MOBILITY_MANIFEST.bridgeTiles.length + 1,
+    bytesStored: SEAMLESS_MOBILITY_MANIFEST.dynamicSnapshot.compressedBytes + SEAMLESS_MOBILITY_MANIFEST.bridgeTiles.reduce((acc, t) => acc + t.compressedBytes, 0),
+    license: 'Public Official Metadata / JMA / MLIT / e-Gov Law / NTA Corporate Number / UNSPSC v26 Ref (commercialOk, piiExcluded=true)',
+    commercialOk: true,
+    objectTypes: [
+      { ...ot('tokyo-dynamic-mobility', 'JmaObservation', 'stationId', 'stationNameJa', 'Live Japan Meteorological Agency Tokyo weather observation (:weather/JmaObservation, AMeDAS 44132).'), kotobaType: ':weather/JmaObservation' },
+      { ...ot('tokyo-dynamic-mobility', 'PedestrianMeshDensity', 'rid', 'districtJa', '250m anonymized pedestrian flow mesh (:flow/PedestrianMeshDensity, kAnonymityMin=15, individualTrackingForbidden=true).'), kotobaType: ':flow/PedestrianMeshDensity' },
+      { ...ot('tokyo-dynamic-mobility', 'UndergroundPassage', 'rid', 'labelJa', 'Weather-adaptive underground pedestrian passage (:geo/UndergroundPassage) such as Yaechika and Marunouchi Central.'), kotobaType: ':geo/UndergroundPassage' },
+      { ...ot('tokyo-dynamic-mobility', 'TransitVehicle', 'rid', 'labelJa', 'Public transit vehicle (:mobility/TransitVehicle) with piiPlateRedacted=true and containsPrivatePlatePii=false.'), kotobaType: ':mobility/TransitVehicle' },
+      { ...ot('tokyo-dynamic-mobility', 'DetectedVehicleHypothesis', 'rid', 'labelJa', 'PII-redacted CV-detected vehicle hypothesis (:keshiki/DetectedVehicleHypothesis); observedPromotionForbidden=true.'), kotobaType: ':keshiki/DetectedVehicleHypothesis' },
+      { ...ot('tokyo-dynamic-mobility', 'VehicleModel', 'modelCode', 'labelJa', 'Japanese transit/commercial vehicle model specification (:vehicle/VehicleModel).'), kotobaType: ':vehicle/VehicleModel' },
+      { ...ot('tokyo-dynamic-mobility', 'RecallNotice', 'recallRef', 'labelJa', 'Public MLIT recall system reference (:vehicle/RecallNotice) grounded in Road Transport Vehicle Act Art. 63-2.'), kotobaType: ':vehicle/RecallNotice' },
+      { ...ot('tokyo-dynamic-mobility', 'RoadLinkTelemetry', 'rid', 'labelJa', 'Road link traffic volume, speed, heavy-vehicle ratio, and weight limit (:traffic/RoadLinkTelemetry).'), kotobaType: ':traffic/RoadLinkTelemetry' },
+      { ...ot('tokyo-dynamic-mobility', 'StatuteArticle', 'lawId', 'labelJa', 'Verified e-Gov statute article (:legal/StatuteArticle) incl. Road Transport Vehicle Act Art. 63-2, Vehicle Restriction Order Art. 3, Fire Service Act Art. 17, Air Pollution Control Act.'), kotobaType: ':legal/StatuteArticle' },
+    ],
+    linkTypes: [
+      { ...lt('mobility-underground-to-station', 'tokyo-dynamic-mobility', 'UndergroundPassage', 'tokyo-station-twin', 'Building', 'subsurface-link', 'observed'), kotobaLinkType: ':geo/subsurface-link' },
+      { ...lt('mobility-vehicle-oem-in-corporate', 'tokyo-dynamic-mobility', 'TransitVehicle', 'corporate', 'CorporateEntity', 'manufactured-by', 'schema-bridge'), kotobaLinkType: ':corp/manufactured-by' },
+      { ...lt('mobility-statute-in-legal', 'tokyo-dynamic-mobility', 'StatuteArticle', 'legal', 'Statute', 'article-of', 'schema-bridge'), kotobaLinkType: ':legal/article-of' },
+      { ...lt('mobility-recall-in-legal', 'tokyo-dynamic-mobility', 'RecallNotice', 'legal', 'Statute', 'statutory-basis', 'schema-bridge'), kotobaLinkType: ':legal/statutory-basis' },
+      { ...lt('mobility-weather-in-geospatial', 'tokyo-dynamic-mobility', 'JmaObservation', 'geospatial', 'GeoFeature', 'observes-location', 'observed'), kotobaLinkType: ':weather/observes-location' },
+    ],
+    storagePlane: 'b2-public-sharded',
+    queryability: 'live-indexed',
+    queryabilityReason: '4 bridge /ipfs tiles (<25 KiB gz each) served via GET /ontology/v1/sub-earth/tiles-manifest (L0.5, L-0.5, L-1.5, L-2.5; strict L0..L4 -> 0 tiles) plus live JMA edge weather merged via GET /ontology/v1/sub-earth/dynamic-snapshot (300s stateless caches.default TTL, 2-pin /ipfs fallback, externalBrowserHostsRequired=[]) and unified 7-hop traversal via GET /ontology/v1/sub-earth/object/:rid.',
+    basisCid: SEAMLESS_MOBILITY_MANIFEST.dynamicSnapshot.cid,
+    defaultSqlPreset: 'SELECT rid, labelJa, epistemicStatus, vehicleClass FROM TransitVehicle ORDER BY rid LIMIT 20',
+  },
 ] as const);
 
 export const CROSS_DOMAIN_BRIDGES: readonly CrossDomainBridge[] = Object.freeze([
@@ -892,6 +931,11 @@ export const CROSS_DOMAIN_BRIDGES: readonly CrossDomainBridge[] = Object.freeze(
   { apiName: 'shiteki-local-join-keishicho', fromDomain: 'shiteki-jinmyaku-e2ee', fromType: 'PrivateAffiliationLink', toDomain: 'keishicho-sosa-twin', toType: 'Keisatsusho', relationKind: 'local-join-anchor', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/kotoba-domains/shiteki-jinmyaku-e2ee.readback.json' },
   { apiName: 'shiteki-local-join-kokusai', fromDomain: 'shiteki-jinmyaku-e2ee', fromType: 'PrivateAffiliationLink', toDomain: 'kokusai-cyber-sousa', toType: 'SousaKikan', relationKind: 'local-join-anchor', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/kotoba-domains/shiteki-jinmyaku-e2ee.readback.json' },
   { apiName: 'shiteki-local-join-keiji', fromDomain: 'shiteki-jinmyaku-e2ee', fromType: 'PrivateAffiliationLink', toDomain: 'keiji-tetsuzuki', toType: 'Kikan', relationKind: 'local-join-anchor', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/kotoba-domains/shiteki-jinmyaku-e2ee.readback.json' },
+  { apiName: 'mobility-underground-to-station', fromDomain: 'tokyo-dynamic-mobility', fromType: 'UndergroundPassage', toDomain: 'tokyo-station-twin', toType: 'Building', relationKind: 'subsurface-link', evidenceStatus: 'observed', sourceRef: 'ontology/sub-earth/seamless-mobility-ontology.mts' },
+  { apiName: 'mobility-vehicle-oem-in-corporate', fromDomain: 'tokyo-dynamic-mobility', fromType: 'TransitVehicle', toDomain: 'corporate', toType: 'CorporateEntity', relationKind: 'manufactured-by', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/seamless-mobility-ontology.mts' },
+  { apiName: 'mobility-statute-in-legal', fromDomain: 'tokyo-dynamic-mobility', fromType: 'StatuteArticle', toDomain: 'legal', toType: 'Statute', relationKind: 'article-of', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/seamless-mobility-ontology.mts' },
+  { apiName: 'mobility-recall-in-legal', fromDomain: 'tokyo-dynamic-mobility', fromType: 'RecallNotice', toDomain: 'legal', toType: 'Statute', relationKind: 'statutory-basis', evidenceStatus: 'schema-bridge', sourceRef: 'ontology/sub-earth/seamless-mobility-ontology.mts' },
+  { apiName: 'mobility-weather-in-geospatial', fromDomain: 'tokyo-dynamic-mobility', fromType: 'JmaObservation', toDomain: 'geospatial', toType: 'GeoFeature', relationKind: 'observes-location', evidenceStatus: 'observed', sourceRef: 'ontology/sub-earth/seamless-mobility-ontology.mts' },
 ] as const);
 
 const DOMAIN_SLUG_RE = /^[a-z][a-z0-9-]{0,63}$/;

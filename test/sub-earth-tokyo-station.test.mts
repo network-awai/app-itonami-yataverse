@@ -213,7 +213,7 @@ test('7-hop traversal reaches all 6 domains including Road Traffic Act Art. 77, 
   assert.equal(traverseTokyoStationOntology(graph, 'ri.ontology.yataverse.sub-earth.nonexistent', 7), null);
 });
 
-test('Worker routes: tiles-manifest, object/:rid 7-hop traversal, catalog 23, wiki search & fail-closed errors', async () => {
+test('Worker routes: tiles-manifest, object/:rid 7-hop traversal, catalog 24, wiki search & fail-closed errors', async () => {
   clearSubEarthGraphCache();
   const { handle } = await import('../worker/src/index.mts');
   const { fakeStore, ENV, NOW } = await import('./worker-fixtures.mts');
@@ -317,9 +317,9 @@ test('Worker routes: tiles-manifest, object/:rid 7-hop traversal, catalog 23, wi
     451,
   );
 
-  // Catalog 23 + Wiki
-  assert.equal(DOMAIN_CATALOG.length, 23);
-  assert.equal(domainCatalogSummary().domainCount, 23);
+  // Catalog 24 + Wiki
+  assert.equal(DOMAIN_CATALOG.length, 24);
+  assert.equal(domainCatalogSummary().domainCount, 24);
   const entry = getDomainEntry('tokyo-station-twin');
   assert.ok(entry);
   assert.equal(entry.queryability, 'live-indexed');
@@ -330,7 +330,7 @@ test('Worker routes: tiles-manifest, object/:rid 7-hop traversal, catalog 23, wi
     summary: { domainCount: number };
     domains: Array<{ domainId: string }>;
   };
-  assert.equal(catBody.summary.domainCount, 23);
+  assert.equal(catBody.summary.domainCount, 24);
   assert.ok(catBody.domains.some((d) => d.domainId === 'tokyo-station-twin'));
 
   const ws = searchWikiObjects({ query: 'tokyo-station' });

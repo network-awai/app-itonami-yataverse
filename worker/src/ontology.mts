@@ -102,6 +102,7 @@ import {
   isRealtimeTelemetryRoute,
 } from './realtime-telemetry.mts';
 import {
+  SUB_EARTH_DYNAMIC_SNAPSHOT_PATH,
   SUB_EARTH_OBJECT_PATH,
   SUB_EARTH_OBJECT_PREFIX,
   SUB_EARTH_TILES_MANIFEST_PATH,
@@ -966,6 +967,7 @@ function ontologyReadOnlyCorsMethods(pathname) {
     || pathname === REALTIME_MANIFEST_PATH
     || pathname === REALTIME_SNAPSHOT_PATH
     || pathname === SUB_EARTH_TILES_MANIFEST_PATH
+    || pathname === SUB_EARTH_DYNAMIC_SNAPSHOT_PATH
     || pathname === SUB_EARTH_OBJECT_PATH
     || pathname.startsWith(SUB_EARTH_OBJECT_PREFIX)
     || pathname === COSMIC_FRAME_PATH
@@ -1097,6 +1099,7 @@ async function handleOntologyInner(request, url, storeCtx) {
             realtimeManifest: '/ontology/v1/realtime/manifest',
             realtimeSnapshot: '/ontology/v1/realtime/snapshot',
             subEarthTilesManifest: SUB_EARTH_TILES_MANIFEST_PATH,
+            subEarthDynamicSnapshot: SUB_EARTH_DYNAMIC_SNAPSHOT_PATH,
             subEarthObject: SUB_EARTH_OBJECT_PATH,
             cosmicFrame: '/ontology/v1/cosmic/frame',
             cosmicCatalogManifest: '/ontology/v1/cosmic/catalog-manifest',
