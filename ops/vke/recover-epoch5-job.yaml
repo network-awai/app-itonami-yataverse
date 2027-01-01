@@ -7,12 +7,12 @@ metadata:
     app: leak-recover
     work: epoch5-missing-analyses-recovery
 spec:
-  backoffLimit: 1
+  backoffLimit: 5
   completions: 1
   parallelism: 1
   # Recovery re-analyzes the members whose analyses were lost when the first
   # analyze pod core-dumped before its end-of-run write (epoch5: 12297
-  # members). Bounded concurrency 4 over the public Murakumo rail; analyses
+  # members). Bounded concurrency 8 over the public Murakumo rail; analyses
   # and email texts persist incrementally to JSONL sidecars under
   # /work/processed/, so a crash loses at most the in-flight window and a
   # rerun of this job resumes exactly where persistence left off.
@@ -44,18 +44,22 @@ spec:
         # Same vke6 + pinned-fetch pattern as analyze-epoch5-job.yaml.
         image: ghcr.io/network-awai/yataverse-leak-ingest:vke6
         imagePullPolicy: Always
-        command: ["sh", "-c", "set -eu; REF=4b524f9840cc0d566e0d3349f3cbd477322abafe; BASE=https://raw.githubusercontent.com/network-awai/app-itonami-yataverse/$REF; curl -fsSL $BASE/src/leak-resume.mts -o /app/src/leak-resume.mts; curl -fsSL $BASE/src/leak-email-lookup.mts -o /app/src/leak-email-lookup.mts; curl -fsSL $BASE/scripts/leak-resume-run.mts -o /app/scripts/leak-resume-run.mts; node /app/scripts/leak-resume-run.mts --dir '/work/Collection 1' --progress /work/processed/epoch5-progress.json --out /work/processed/epoch5-analyses.json --email-index-out /work/processed/epoch5-email-index.json --max-attempts 3 --recover-missing --concurrency 4"]
+        command: ["sh", "-c", "set -eu; REF=a8450ec3c1dd53f44bed148381f1c3e2e1518cf2; BASE=https://raw.githubusercontent.com/network-awai/app-itonami-yataverse/$REF; curl -fsSL $BASE/src/leak-resume.mts -o /app/src/leak-resume.mts; curl -fsSL $BASE/src/leak-email-lookup.mts -o /app/src/leak-email-lookup.mts; curl -fsSL $BASE/scripts/leak-resume-run.mts -o /app/scripts/leak-resume-run.mts; node /app/scripts/leak-resume-run.mts --dir '/work/Collection 1' --progress /work/processed/epoch5-progress.json --out /work/processed/epoch5-analyses.json --email-index-out /work/processed/epoch5-email-index.json --max-attempts 3 --recover-missing --concurrency 8"]
         env:
         - name: MURAKUMO_URL
           value: "https://api.murakumo.cloud/v1/chat/completions"
         - name: MURAKUMO_MODEL
           value: "qwen4-35b-a3b"
+        - name: NODE_OPTIONS
+          # The PVC node has only ~4GiB RAM; cap the old-space heap so GC
+          # reclaims transient per-archive index builds promptly.
+          value: "--max-old-space-size=2048"
         volumeMounts:
         - name: work
           mountPath: /work
         resources:
           requests: {cpu: "500m", memory: "1Gi", ephemeral-storage: "2Gi"}
-          limits: {cpu: "2", memory: "6Gi", ephemeral-storage: "8Gi"}
+          limits: {cpu: "2", memory: "3Gi", ephemeral-storage: "8Gi"}
       volumes:
       - name: work
         persistentVolumeClaim:
