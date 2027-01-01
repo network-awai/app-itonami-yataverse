@@ -17,6 +17,7 @@ import {
   POSITION_MAP_CRITERIA_SET_ID,
 } from '../position-map/position-map.mts';
 import type { PositionMapDesignDecision } from '../position-map/position-map.mts';
+import { isPrivateOrLoopbackHost } from '../../src/private-host.mts';
 
 export const APP_STORE_SYNC_SCHEMA = 'awai.app-store-sync.v1' as const;
 export const APP_STORE_SYNC_DOMAIN_ID = 'app-store-sync' as const;
@@ -420,21 +421,6 @@ function sha256Hex(text: string | Uint8Array): string {
   return crypto.createHash('sha256').update(text).digest('hex');
 }
 
-function isPrivateOrDisallowedHost(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  if (!host) return true;
-  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
-    return true;
-  }
-  if (host.includes('.gftd.') || host === 'gftd.jp' || host.endsWith('.gftd.jp')) {
-    return true;
-  }
-  // Reject IPv6 literals and raw IPv4 literals.
-  if (host.startsWith('[') || host.includes(':')) return true;
-  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return true;
-  return false;
-}
-
 /**
  * Fail-closed HTTPS-only SSRF guard for upstream public metadata fetches.
  * Allows only exact owned/pinned hosts in ALLOWED_UPSTREAM_HOSTS.
@@ -455,7 +441,7 @@ export function assertSafeUpstreamUrl(rawUrl: string): URL {
   if (parsed.username || parsed.password) {
     throw new Error('upstream-url-credentials-refused');
   }
-  if (isPrivateOrDisallowedHost(parsed.hostname)) {
+  if (isPrivateOrLoopbackHost(parsed.hostname) || /(?:^|\.)gftd\./i.test(parsed.hostname)) {
     throw new Error(`upstream-url-host-blocked:${parsed.hostname}`);
   }
   if (!ALLOWED_UPSTREAM_HOSTS.has(parsed.hostname.toLowerCase())) {

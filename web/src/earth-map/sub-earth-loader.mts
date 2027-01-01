@@ -22,6 +22,7 @@ import {
   subEarthViewScaleToToken,
   type UnifiedScaleId,
 } from './continuous-scale-zoom.mts';
+import { isPrivateOrLoopbackHost } from '../../../src/private-host.mts';
 
 export type { SubEarthGraphEdge, SubEarthGraphNode, SubEarthSemanticGraphPayload };
 
@@ -200,25 +201,6 @@ export function clearSubEarthLoaderCache(): void {
   tileCache.clear();
   manifestCache.clear();
   semanticGraphCache = null;
-}
-
-function isPrivateOrLoopbackHost(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  if (
-    host === 'localhost'
-    || host.endsWith('.local')
-    || host.endsWith('.internal')
-    || host === '0.0.0.0'
-    || host === '::1'
-    || host === '[::1]'
-    || host === '169.254.169.254'
-  ) {
-    return true;
-  }
-  return /^127\./.test(host)
-    || /^10\./.test(host)
-    || /^192\.168\./.test(host)
-    || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
 }
 
 export function resolveSameOriginSubEarthManifestUrl(

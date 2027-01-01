@@ -16,7 +16,7 @@ import {
 } from '../src/sekai.mts';
 import { verifyOntologySnapshot } from '../src/ontology.mts';
 import { canonicalPointer, decodeEpoch, encodeEpoch, keikaNissu, mouraKesson, packBySize, quadEstimate, readShard, shardPointer, travelFact } from '../src/sekai-canon.mts';
-import { HOKAN_TARGETS, guardedFetch, isPrivateAddress, robotsAllows } from '../src/sekai-hokan.mts';
+import { HOKAN_TARGETS, guardedFetch, robotsAllows } from '../src/sekai-hokan.mts';
 import { WORKER_SNAPSHOT_LIMITS } from '../src/osdk/snapshot-limits.mts';
 
 const nd = (rows: object[]) => new TextEncoder().encode(rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -292,10 +292,6 @@ test('gap-closure probes: robots.txt, HTTPS only, declared hosts, SSRF guard, re
   assert.equal(robotsAllows('User-agent: *\nDisallow: /\n', '/x'), false);
   assert.equal(robotsAllows('User-agent: *\nDisallow: /\n\nUser-agent: awai-network-sekai-hokan\nAllow: /\n', '/x'), true);
   assert.equal(robotsAllows('User-agent: *\nDisallow: /*?print=\n', '/a?print=1'), false);
-  assert.equal(isPrivateAddress('169.254.169.254'), true);
-  assert.equal(isPrivateAddress('10.0.0.5'), true);
-  assert.equal(isPrivateAddress('::1'), true);
-  assert.equal(isPrivateAddress('93.184.216.34'), false);
   const pub = async () => ['93.184.216.34'];
   assert.equal((await guardedFetch('http://www.bceao.int/', { lookup: pub })).outcome, 'http-only-refused');
   assert.equal((await guardedFetch('https://example.com/', { lookup: pub })).outcome, 'guard-refused:undeclared-host');

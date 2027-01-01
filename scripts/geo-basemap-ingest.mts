@@ -13,6 +13,8 @@ import {
   validateBasemapManifest,
 } from '../ontology/geo-basemap/basemap-manifest.mts';
 import { rawCid } from '../src/cid.mts';
+import { fetchChecked } from '../src/fetch-checked.mts';
+import { isPrivateOrLoopbackHost } from '../src/private-host.mts';
 
 const DEFAULT_BASE_URL = 'https://yataverse.com';
 
@@ -30,18 +32,7 @@ function assertSafeHttpsBaseUrl(rawUrl: string): URL {
   if (parsed.protocol !== 'https:') throw new Error('base-url-https-required: ' + parsed.protocol);
   if (parsed.username || parsed.password) throw new Error('base-url-credentials-forbidden');
   const host = parsed.hostname.toLowerCase();
-  const isPrivate = host === 'localhost'
-    || host.endsWith('.local')
-    || host.endsWith('.internal')
-    || host === '0.0.0.0'
-    || host === '::1'
-    || host === '[::1]'
-    || host === '169.254.169.254'
-    || /^127\./.test(host)
-    || /^10\./.test(host)
-    || /^192\.168\./.test(host)
-    || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
-  if (isPrivate) throw new Error('base-url-private-blocked: ' + host);
+  if (isPrivateOrLoopbackHost(host)) throw new Error('base-url-private-blocked: ' + host);
   return parsed;
 }
 
@@ -122,11 +113,11 @@ export async function runVerifyLive(baseUrlRaw: string, fetchImpl: typeof fetch 
   const results = [];
   for (const layer of validated.layers) {
     const targetUrl = new URL(layer.yataversePath, baseUrl.origin).toString();
-    const res = await fetchImpl(targetUrl, {
+    const res = await fetchChecked(targetUrl, {
       method: 'HEAD',
       credentials: 'omit',
       signal: AbortSignal.timeout(30_000),
-    });
+    }, undefined, fetchImpl);
     const contentLengthHeader = res.headers.get('content-length');
     const contentLength = contentLengthHeader !== null ? Number(contentLengthHeader) : null;
     if (res.status !== 200) {
@@ -207,7 +198,7 @@ export async function runIngest(opts: {
   const baseUrl = assertSafeHttpsBaseUrl(opts.baseUrlRaw ?? DEFAULT_BASE_URL);
   const fetchImpl = opts.fetchImpl ?? fetch;
   const targetUrl = new URL(computed.yataversePath, baseUrl.origin).toString();
-  const putRes = await fetchImpl(targetUrl, {
+  const putRes = await fetchChecked(targetUrl, {
     method: 'PUT',
     headers: {
       authorization: 'Bearer ' + token,
@@ -215,15 +206,15 @@ export async function runIngest(opts: {
     },
     body: computed.gzipBytes,
     signal: AbortSignal.timeout(60_000),
-  });
+  }, undefined, fetchImpl);
   if (putRes.status !== 200 && putRes.status !== 201) {
     throw new Error('ingest-upload-failed: status=' + putRes.status);
   }
-  const headRes = await fetchImpl(targetUrl, {
+  const headRes = await fetchChecked(targetUrl, {
     method: 'HEAD',
     credentials: 'omit',
     signal: AbortSignal.timeout(30_000),
-  });
+  }, undefined, fetchImpl);
   const headLength = headRes.headers.get('content-length');
   if (headRes.status !== 200 || Number(headLength) !== computed.gzipLength) {
     throw new Error('ingest-readback-failed: status=' + headRes.status + ' content-length=' + String(headLength));

@@ -69,9 +69,11 @@ const rule = (condition: unknown, failureMessage: string) =>
 
 // Reusable fail-closed URL patterns (every pattern strictly <= 200 chars, no lookaheads).
 const URL_SHAPED_RE = ".*://.*";
-const HTTPS_PUBLIC_SYNTAX_RE = "https://[^/\\s@]+(:[0-9]+)?(/[^\\s]*)?";
+// A name whose last label is no number, or a dotted IPv4 address. An ontology rule sees the text and can call nothing, so
+// these patterns stand beside src/private-host.mts; test/private-host.test.mts asks both about the same hosts.
+const HTTPS_PUBLIC_SYNTAX_RE = "https://(([A-Za-z0-9_-]+\\.)+[A-Za-z][A-Za-z0-9-]*|(0|[1-9][0-9]{0,2})(\\.(0|[1-9][0-9]{0,2})){3})(:[0-9]+)?([/?#][^\\s]*)?";
 const SSRF_HOST_RE = "https://([Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt]|\\[|[^/:]*\\.([Ll][Oo][Cc][Aa][Ll]|[Ii][Nn][Tt][Ee][Rr][Nn][Aa][Ll]|[Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt]))(:|/|\\?|$).*";
-const SSRF_IPV4_RE = "https://(0\\.|10\\.|127\\.|169\\.254\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\.).*";
+const SSRF_IPV4_RE = "https://((0|10|127|22[4-9]|2[3-9][0-9])\\.[0-9]+|169\\.254|192\\.168|172\\.(1[6-9]|2[0-9]|3[01])|100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7]))(\\.[0-9]+)+([:/?#].*)?";
 const GFTD_HOST_RE = "https://([^/]*\\.)?[Gg][Ff][Tt][Dd]\\..*";
 const NON_WHITESPACE_RE = ".*\\S.*";
 const NON_EMPTY_ARRAY_RE = "\\s*\\[\\s*[^\\]\\s][\\s\\S]*\\]\\s*";

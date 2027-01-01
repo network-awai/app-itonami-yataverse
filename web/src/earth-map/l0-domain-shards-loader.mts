@@ -11,6 +11,7 @@ import {
   type L0DomainShardsManifest,
 } from '../../../ontology/geo-domains/l0-domain-shards-manifest.mts';
 import type { TemporalLayerId } from '../sql-worker/temporal-datasets.mts';
+import { isPrivateOrLoopbackHost } from '../../../src/private-host.mts';
 
 export type L0DomainFilterId =
   | 'all'
@@ -103,25 +104,6 @@ export interface LoadL0DomainShardsOptions {
 
 const shardCache = new Map<string, VerifiedL0DomainShard>();
 let manifestCache: { key: string; manifest: L0DomainShardsManifest } | null = null;
-
-function isPrivateOrLoopbackHost(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  if (
-    host === 'localhost'
-    || host.endsWith('.local')
-    || host.endsWith('.internal')
-    || host === '0.0.0.0'
-    || host === '::1'
-    || host === '[::1]'
-    || host === '169.254.169.254'
-  ) {
-    return true;
-  }
-  return /^127\./.test(host)
-    || /^10\./.test(host)
-    || /^192\.168\./.test(host)
-    || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
-}
 
 function resolveSameOriginManifestUrl(baseUrl = ''): string {
   const path = '/ontology/v1/geo/domain-shards-manifest';

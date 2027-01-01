@@ -30,6 +30,7 @@ import {
 import { JEWEL_PALETTE_NIGHT, JEWEL_PALETTE_PAPER, type YataverseTheme } from '../atg/theme.mts';
 import { DEFAULT_EARTH_MAP_PROJECTION, type EarthMapProjectionMode } from './projection-mode.mts';
 import type { UnifiedScaleId } from './continuous-scale-zoom.mts';
+import { isPrivateOrLoopbackHost } from '../../../src/private-host.mts';
 
 export const HOJIN_SHIJO_OVERLAY_SCHEMA_VERSION = 'awai.hojin-shijo.l0-globe-overlay.v1' as const;
 export const HOJIN_SHIJO_OVERLAY_ACTIVE_SCALE = 'L0-earth-surface' as const;
@@ -261,25 +262,6 @@ const BASEMAP_IPFS_PATHS = Object.freeze(YATAVERSE_BASEMAP_MANIFEST.layers.map((
 
 let cachedHojin: NonNullable<HojinShijoMaterializedDatasets['hojin']> | null = null;
 let cachedShijo: NonNullable<HojinShijoMaterializedDatasets['shijo']> | null = null;
-
-function isPrivateOrLoopbackHost(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  if (
-    host === 'localhost'
-    || host.endsWith('.local')
-    || host.endsWith('.internal')
-    || host === '0.0.0.0'
-    || host === '::1'
-    || host === '[::1]'
-    || host === '169.254.169.254'
-  ) {
-    return true;
-  }
-  return /^127\./.test(host)
-    || /^10\./.test(host)
-    || /^192\.168\./.test(host)
-    || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
-}
 
 export function unifiedScaleToHojinShijoScaleLevel(
   scale: UnifiedScaleId | CosmicScaleId,

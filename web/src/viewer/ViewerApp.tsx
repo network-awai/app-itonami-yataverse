@@ -12,22 +12,11 @@ import { AtgSvgFallback } from '../atg/svg.js';
 import { computeGeometricDelta, type GeometricSnapshotMetrics } from '../atg/theme.mjs';
 import type { AtgLayout } from '../atg/types.mjs';
 import { useSpaShell } from '../spa/shell-context.js';
+import { isPublicHttpsRangeUrl } from '../sql-worker/range-url.mts';
 import { projectSqlRowsToAtgGraph, SQL_PRESET_QUERIES, defaultSqlPreset, CATALOG_ORBIT_PRESET_QUERIES, catalogOrbitPresetById } from '../../../ontology/atg-layout/sql-projection.mts';
 
 type GraphResponse = { ok?: boolean; basisCid?: string; result?: AtgGraphInput & { graphCid?: string } };
 type SqlTelemetry = { executionPlane?: string; serverSqlCalls?: number; elapsedMs?: number; rowCount?: number; bytesFetched?: number; rangeRequests?: number; cacheHits?: number; sourceKind?: string; basisCid?: string | null };
-
-function isPublicHttpsUrl(raw: string): boolean {
-  try {
-    const u = new URL(raw);
-    if (u.protocol !== 'https:' || u.username || u.password) return false;
-    const h = u.hostname.toLowerCase();
-    if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) return false;
-    if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)) return false;
-    if (h === '::1' || h === '[::1]' || h === '0.0.0.0' || h === '169.254.169.254') return false;
-    return true;
-  } catch { return false; }
-}
 
 function metricsOf(layout: AtgLayout | null): GeometricSnapshotMetrics | null {
   if (!layout) return null;
@@ -183,7 +172,7 @@ export function ViewerApp() {
     setSqlBusy(true);
     setError(null);
     if (sourceKind === 'carv2-range-url') {
-      if (!isPublicHttpsUrl(rangeUrl)) {
+      if (!isPublicHttpsRangeUrl(rangeUrl)) {
         setError('Range URL must be a public HTTPS URL (no private/loopback/credential hosts).');
         setSqlBusy(false);
         return;

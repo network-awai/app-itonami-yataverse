@@ -25,6 +25,7 @@ import {
   evaluateToukeiSqlQueries,
   type ToukeiSqlQuerySummary,
 } from '../src/kensho/toukei-sql.mts';
+import { fetchChecked } from '../src/fetch-checked.mts';
 
 // Avoid Node's 250ms Happy Eyeballs timeout causing false failures on IPv6->IPv4 TLS fallback.
 net.setDefaultAutoSelectFamilyAttemptTimeout(5_000);
@@ -165,7 +166,7 @@ export async function checkMurakumoReadiness(
     };
   }
   try {
-    const res = await fetchImpl(readyUrl, { signal: AbortSignal.timeout(15_000) });
+    const res = await fetchChecked(readyUrl, { signal: AbortSignal.timeout(15_000) }, undefined, fetchImpl);
     if (!res.ok) {
       return {
         admitted: false,
@@ -495,7 +496,7 @@ export async function runBoundedMurakumoPilot(
       if (inFlight > maxObservedConcurrency) maxObservedConcurrency = inFlight;
       const t0 = performance.now();
       try {
-        const res = await fetchImpl(endpoint, {
+        const res = await fetchChecked(endpoint, {
           method: 'POST',
           headers,
           body: JSON.stringify({
@@ -510,7 +511,7 @@ export async function runBoundedMurakumoPilot(
             stream: false,
           }),
           signal: AbortSignal.timeout(timeoutMs),
-        });
+        }, undefined, fetchImpl);
         const latencyMs = Math.round(performance.now() - t0);
         const servedNode = res.headers.get('x-murakumo-served-head') ?? res.headers.get('x-murakumo-node') ?? null;
         if (!res.ok) {
@@ -634,7 +635,7 @@ export async function probePublicMetadataSummary(
     };
   }
   try {
-    const res = await fetchImpl(url, { signal: AbortSignal.timeout(10_000) });
+    const res = await fetchChecked(url, { signal: AbortSignal.timeout(10_000) }, undefined, fetchImpl);
     if (!res.ok) {
       return {
         ok: false,

@@ -5,6 +5,7 @@
 import { executeSql } from '../../../src/ontology-sql.mts';
 import { verifyOntologySnapshot } from '../../../src/ontology.mts';
 import { parseCar } from '../../../src/car.mts';
+import { isPrivateOrLoopbackHost } from '../../../src/private-host.mts';
 import { WORKER_SNAPSHOT_LIMITS } from '../../../src/osdk/snapshot-limits.mts';
 import { createHttpRangeReader, openSnapshotV2SqlTables } from '../../../src/snapshot-v2/sql-table-adapter.mts';
 import { executeSnapshotV2Query, openSnapshotV2 } from '../../../src/snapshot-v2/index.mts';
@@ -84,11 +85,7 @@ export function assertPublicRangeUrl(rawUrl: string): URL {
   if (u.protocol !== 'https:') throw new Error('range-url-https-required: ' + u.protocol);
   if (u.username || u.password) throw new Error('range-url-credentials-forbidden');
   const host = u.hostname.toLowerCase();
-  const isPrivate = host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')
-    || /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host)
-    || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host === '::1' || host === '[::1]'
-    || host === '0.0.0.0' || host.endsWith('.workers.dev') === false && host === '169.254.169.254';
-  if (isPrivate) throw new Error('range-url-private-blocked: ' + host);
+  if (isPrivateOrLoopbackHost(host)) throw new Error('range-url-private-blocked: ' + host);
   return u;
 }
 

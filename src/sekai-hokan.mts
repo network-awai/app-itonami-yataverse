@@ -7,7 +7,7 @@
 // with that outcome and is not routed around. No credentials, no personal data beyond a public office record.
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
-import net from 'node:net';
+import { isPrivateOrLoopbackHost } from './private-host.mts';
 
 export const USER_AGENT = 'awai-network-sekai-hokan/1.0 (+https://awai.network)';
 export const ROBOTS_TOKEN = 'awai-network-sekai-hokan';
@@ -39,17 +39,6 @@ export const HOKAN_TARGETS: HokanTarget[] = [
 ];
 
 export const DECLARED_HOSTS = new Set(HOKAN_TARGETS.map((t) => new URL(t.url).hostname));
-
-/** True for an address the collector must never reach (private, loopback, link-local, CGNAT, metadata, ULA). */
-export function isPrivateAddress(ip: string): boolean {
-  if (net.isIPv4(ip)) {
-    const [a, b] = ip.split('.').map(Number);
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
-  }
-  const x = ip.toLowerCase();
-  if (x.startsWith('::ffff:')) return isPrivateAddress(x.slice(7));
-  return x === '::1' || x === '::' || x.startsWith('fc') || x.startsWith('fd') || x.startsWith('fe8') || x.startsWith('fe9') || x.startsWith('fea') || x.startsWith('feb');
-}
 
 /** robots.txt for our token, falling back to `*`: longest matching Allow / Disallow prefix wins. */
 export function robotsAllows(robots: string, pathAndQuery: string, token = ROBOTS_TOKEN): boolean {
@@ -105,7 +94,7 @@ export async function guardedFetch(url: string, deps: FetchDeps = {}): Promise<P
   if (!DECLARED_HOSTS.has(u.hostname)) return { ...base, robots: 'unreachable', outcome: 'guard-refused:undeclared-host' };
   try {
     const addrs = deps.lookup ? await deps.lookup(u.hostname) : (await dns.lookup(u.hostname, { all: true })).map((a) => a.address);
-    if (!addrs.length || addrs.some(isPrivateAddress)) return { ...base, robots: 'unreachable', outcome: 'guard-refused:private-address' };
+    if (!addrs.length || addrs.some(isPrivateOrLoopbackHost)) return { ...base, robots: 'unreachable', outcome: 'guard-refused:private-address' };
   } catch { return { ...base, robots: 'unreachable', outcome: 'unreachable:dns' }; }
   const get = (target: string) => f(target, { redirect: 'manual', headers: { 'user-agent': USER_AGENT, accept: '*/*' }, signal: AbortSignal.timeout(30_000) });
   let robots: ProbeResult['robots'];

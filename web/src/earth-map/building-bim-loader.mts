@@ -22,6 +22,7 @@ import { resolveSameOriginSubEarthTileUrl } from '../../../ontology/sub-earth/to
 import { parseSubEarthFocusParam } from './continuous-scale-zoom.mts';
 import type { SeamlessScaleBandId } from './seamless-scale-controller.mts';
 import type { SubEarthLoaderIoOptions } from './sub-earth-loader.mts';
+import { isPrivateOrLoopbackHost } from '../../../src/private-host.mts';
 
 // Murakumo Qwen4-35B-A3B bilingual BIM tooltip offload (zebulun node, 4.9s, $0 marginal)
 export const PHASE6B_MURAKUMO_UI_PROMPT_SHA256 =
@@ -138,25 +139,6 @@ const cachedBuildingPacks = new Map<string, { readonly entry: BuildingBimManifes
 export function clearBuildingBimLoaderCache(): void {
   cachedBuildingsIndex = null;
   cachedBuildingPacks.clear();
-}
-
-function isPrivateOrLoopbackHost(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  if (
-    host === 'localhost'
-    || host.endsWith('.local')
-    || host.endsWith('.internal')
-    || host === '0.0.0.0'
-    || host === '::1'
-    || host === '[::1]'
-    || host === '169.254.169.254'
-  ) {
-    return true;
-  }
-  return /^127\./.test(host)
-    || /^10\./.test(host)
-    || /^192\.168\./.test(host)
-    || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
 }
 
 function resolveSameOriginBimEndpoint(relativePath: string, baseUrl = ''): string {

@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { datasetSqlTable, type DatasetTable } from '../foundry-dataset-tables.mts';
 import { buildOntologySnapshot, verifyOntologySnapshot } from '../ontology.mts';
 import type { SqlTable } from '../osdk/sql-object-set-tables.mts';
+import { isPrivateOrLoopbackHost } from '../private-host.mts';
 
 // ── Constants & Fail-Closed Guardrails ───────────────────────────────────────
 
@@ -415,42 +416,6 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-function isBlockedIpv4(host: string): boolean {
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (!m) return false;
-  const a = Number(m[1]);
-  const b = Number(m[2]);
-  if (a > 255 || b > 255 || Number(m[3]) > 255 || Number(m[4]) > 255) return true;
-  if (a === 0 || a === 10 || a === 127) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 100 && b >= 64 && b <= 127) return true;
-  return false;
-}
-
-function isBlockedIpv6(rawHost: string): boolean {
-  const host = rawHost.startsWith('[') && rawHost.endsWith(']')
-    ? rawHost.slice(1, -1).toLowerCase()
-    : rawHost.toLowerCase();
-  if (!host.includes(':')) return false;
-  if (host === '::' || host === '::1') return true;
-  if (host.startsWith('fc') || host.startsWith('fd')) return true;
-  if (/^fe[89ab]/.test(host)) return true;
-  if (host.startsWith('::ffff:')) {
-    const mapped = host.slice('::ffff:'.length);
-    if (isBlockedIpv4(mapped)) return true;
-    const hexMatch = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(mapped);
-    if (hexMatch) {
-      const hi = Number.parseInt(hexMatch[1], 16);
-      const lo = Number.parseInt(hexMatch[2], 16);
-      const dotted = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
-      if (isBlockedIpv4(dotted)) return true;
-    }
-  }
-  return false;
-}
-
 /** Rejects non-HTTPS, credentials, SSRF/private/loopback/metadata IPs, and *.gftd.* hosts. */
 export function validatePublicHttpsUrl(rawUrl: string): ValidationIssue | null {
   if (!isNonEmptyString(rawUrl)) {
@@ -472,19 +437,11 @@ export function validatePublicHttpsUrl(rawUrl: string): ValidationIssue | null {
   if (!host) {
     return { code: 'invalid-url-host', path: 'httpsUrl', message: 'URL hostname is empty' };
   }
-  if (
-    host === 'localhost'
-    || host.endsWith('.localhost')
-    || host.endsWith('.local')
-    || host.endsWith('.internal')
-  ) {
-    return { code: 'ssrf-blocked-host', path: 'httpsUrl', message: `blocked internal hostname: ${host}` };
-  }
   if (/(^|\.)gftd\./.test(host)) {
     return { code: 'scope-excluded-host', path: 'httpsUrl', message: `blocked *.gftd.* host: ${host}` };
   }
-  if (isBlockedIpv4(host) || isBlockedIpv6(host)) {
-    return { code: 'ssrf-blocked-ip', path: 'httpsUrl', message: `blocked private/loopback/metadata IP: ${host}` };
+  if (isPrivateOrLoopbackHost(parsed.hostname)) {
+    return { code: 'ssrf-blocked-host', path: 'httpsUrl', message: `blocked private, loopback or metadata host: ${host}` };
   }
   return null;
 }

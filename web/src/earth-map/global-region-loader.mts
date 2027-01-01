@@ -57,6 +57,7 @@ import {
 } from './building-bim-loader.mts';
 import type { SeamlessScaleBandId } from './seamless-scale-controller.mts';
 import type { SubEarthLoaderIoOptions } from './sub-earth-loader.mts';
+import { isPrivateOrLoopbackHost } from '../../../src/private-host.mts';
 
 // Murakumo Qwen4-35B-A3B multilingual city & carbon-mandate caption offload (dan node, 9.8s, $0 marginal)
 export const PHASE7B_MURAKUMO_UI_PROMPT_SHA256 =
@@ -686,25 +687,6 @@ export function shouldFetchGlobalRegionForBand(band: SeamlessScaleBandId): boole
 
 export function shouldFetchGlobalBimForBand(band: SeamlessScaleBandId): boolean {
   return band === 'L-2.5' || band === 'L-3' || band === 'L-4';
-}
-
-function isPrivateOrLoopbackHost(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  if (
-    host === 'localhost'
-    || host.endsWith('.local')
-    || host.endsWith('.internal')
-    || host === '0.0.0.0'
-    || host === '::1'
-    || host === '[::1]'
-    || host === '169.254.169.254'
-  ) {
-    return true;
-  }
-  return /^127\./.test(host)
-    || /^10\./.test(host)
-    || /^192\.168\./.test(host)
-    || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
 }
 
 function resolveSameOriginGlobalEndpoint(relativePath: string, baseUrl = ''): string {

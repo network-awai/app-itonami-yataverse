@@ -15,6 +15,7 @@ import { planEdits, validateAction } from './osdk/actions.mts';
 import type { OntologyModel } from './osdk/model.mts';
 import type { SqlTable } from './osdk/sql-object-set-tables.mts';
 import type { OntologyStore } from './osdk/store.mts';
+import { isPrivateOrLoopbackHost } from './private-host.mts';
 import {
   WORLD_TWIN_ANCHOR_ISSUES,
   WORLD_TWIN_CALIBRATION_BANDS,
@@ -546,39 +547,6 @@ ORDER BY f.createdAt ASC, f.forecastId ASC`;
 
 // ── Defense-in-depth Validators & Guardrail Checks ───────────────────────────
 
-function isPrivateOrReservedIpv4(host: string): boolean {
-  const clean = host.trim().toLowerCase();
-  if (/^\d+$/.test(clean) || /^0x[0-9a-f]+$/i.test(clean)) return true;
-  const parts = clean.split('.');
-  if (parts.length !== 4 || !parts.every((p) => /^\d+$/.test(p) || /^0x[0-9a-f]+$/i.test(p))) return false;
-  if (parts.some((p) => p.length > 1 && p.startsWith('0'))) return true; // reject octal / ambiguous leading zeros
-  const nums = parts.map((p) => p.startsWith('0x') ? Number.parseInt(p, 16) : Number(p));
-  if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
-  const [a, b] = nums;
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 100 && b >= 64 && b <= 127)
-  );
-}
-
-function isPrivateOrReservedIpv6(host: string): boolean {
-  const h = host.replace(/^\[|\]$/g, '').toLowerCase();
-  if (!h.includes(':')) return false;
-  return (
-    h === '::1' ||
-    h === '::' ||
-    h.startsWith('fe80:') ||
-    h.startsWith('fc') ||
-    h.startsWith('fd') ||
-    h.startsWith('::ffff:')
-  );
-}
-
 /** Strict public HTTPS URL check rejecting userinfo, SSRF targets, and *.gftd.* hosts. */
 export function validatePublicHttpsUrl(rawUrl: string): { ok: boolean; reason?: string } {
   let parsed: URL;
@@ -591,12 +559,7 @@ export function validatePublicHttpsUrl(rawUrl: string): { ok: boolean; reason?: 
   if (parsed.username || parsed.password) return { ok: false, reason: 'URL userinfo is prohibited' };
   const host = parsed.hostname.toLowerCase().replace(/\.$/, '');
   if (!host) return { ok: false, reason: 'missing URL hostname' };
-  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
-    return { ok: false, reason: 'loopback or local hostname is prohibited' };
-  }
-  if (isPrivateOrReservedIpv4(host) || isPrivateOrReservedIpv6(host)) {
-    return { ok: false, reason: 'private, loopback, metadata, or CGNAT IP target is prohibited' };
-  }
+  if (isPrivateOrLoopbackHost(parsed.hostname)) return { ok: false, reason: 'private, loopback, metadata or local host is prohibited' };
   if (host === 'gftd' || host.startsWith('gftd.') || host.includes('.gftd.')) {
     return { ok: false, reason: 'gftd host target is prohibited' };
   }

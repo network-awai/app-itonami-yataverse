@@ -46,6 +46,7 @@ import {
   worldTwinConnectorId,
   worldTwinForecastModel,
 } from '../src/world-twin-forecast-ontology.mts';
+import { fetchChecked } from '../src/fetch-checked.mts';
 import { materializeArbitrageWorldTwinCar } from './ingest-arbitrage-world-twin-forecast.mts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -688,34 +689,19 @@ async function safePublicFetch(params: {
   }
   const t0 = Date.now();
   try {
-    const res = await fetch(params.sourceUrl, {
+    const res = await fetchChecked(params.sourceUrl, {
       method: params.method,
       headers: params.body
         ? { 'content-type': 'application/json', 'user-agent': 'awai-yataverse-reprobe/1.0' }
         : { 'user-agent': 'awai-yataverse-reprobe/1.0' },
       body: params.body,
-      redirect: 'follow',
       signal: AbortSignal.timeout(params.timeoutMs ?? 15_000),
+    }, (address) => {
+      const at = validatePublicHttpsUrl(address);
+      if (!at.ok) throw new Error(`blocked by validatePublicHttpsUrl: ${at.reason ?? 'invalid'}`);
     });
     const elapsedMs = Date.now() - t0;
     const finalUrl = res.url || params.sourceUrl;
-    const finalCheck = validatePublicHttpsUrl(finalUrl);
-    if (!finalCheck.ok) {
-      await res.body?.cancel();
-      return {
-        id: params.id,
-        strategyIds: params.strategyIds,
-        method: params.method,
-        sourceUrl: params.sourceUrl,
-        finalUrl,
-        httpStatus: res.status,
-        fetchedAt,
-        elapsedMs,
-        statusKind: 'error',
-        parsed: null,
-        note: `redirect target blocked by validatePublicHttpsUrl: ${finalCheck.reason ?? 'invalid'}`,
-      };
-    }
     const text = await res.text();
     const out = params.parse(text, res.status, elapsedMs);
     return {

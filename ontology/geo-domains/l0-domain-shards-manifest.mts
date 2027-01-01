@@ -3,6 +3,8 @@
 // Zero node:* imports, zero external hosts allowed, fail-closed 2-pin verification.
 // Node 22/24/26 strip-types compatible (no enum, no namespace, no parameter properties).
 
+import { isPrivateOrLoopbackHost } from '../../src/private-host.mts';
+
 export const L0_DOMAIN_SHARDS_MANIFEST_SCHEMA = 'yataverse.l0-domain-shards-manifest.v1' as const;
 
 export type L0DomainShardId =
@@ -198,25 +200,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isPositiveSafeInt(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0;
-}
-
-function isPrivateOrLoopbackHost(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  if (
-    host === 'localhost'
-    || host.endsWith('.local')
-    || host.endsWith('.internal')
-    || host === '0.0.0.0'
-    || host === '::1'
-    || host === '[::1]'
-    || host === '169.254.169.254'
-  ) {
-    return true;
-  }
-  return /^127\./.test(host)
-    || /^10\./.test(host)
-    || /^192\.168\./.test(host)
-    || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
 }
 
 export function validateL0DomainShardsManifest(manifest: unknown): L0DomainShardsManifest {

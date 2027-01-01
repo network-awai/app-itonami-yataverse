@@ -2,6 +2,7 @@
 // (zero node:* imports, zero external catalog hosts allowed, fail-closed two-pin verification).
 // Node 22/24/26 strip-types compatible (no enum, no namespace, no parameter properties).
 import type { CosmicScaleId } from './cosmic-ephemeris.mts';
+import { isPrivateOrLoopbackHost } from '../../src/private-host.mts';
 
 export const COSMIC_CATALOG_MANIFEST_SCHEMA = 'yataverse.cosmic-catalog-manifest.v1' as const;
 
@@ -125,25 +126,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isPositiveSafeInt(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0;
-}
-
-function isPrivateOrLoopbackHost(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  if (
-    host === 'localhost'
-    || host.endsWith('.local')
-    || host.endsWith('.internal')
-    || host === '0.0.0.0'
-    || host === '::1'
-    || host === '[::1]'
-    || host === '169.254.169.254'
-  ) {
-    return true;
-  }
-  return /^127\./.test(host)
-    || /^10\./.test(host)
-    || /^192\.168\./.test(host)
-    || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
 }
 
 export function validateCosmicCatalogManifest(manifest: unknown): CosmicCatalogManifest {

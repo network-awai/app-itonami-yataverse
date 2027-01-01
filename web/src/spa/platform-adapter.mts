@@ -2,6 +2,8 @@
 // shared @osdk/react SPA. Pure and deterministic so node --test can exercise
 // web, tauri-android and tauri-desktop detection without a DOM.
 
+import { isPrivateOrLoopbackHost } from '../../../src/private-host.mts';
+
 export type YataversePlatformKind = 'web' | 'tauri-android' | 'tauri-desktop';
 export type YataverseRoutingMode = 'history' | 'hash';
 
@@ -43,25 +45,6 @@ export interface PlatformDetectionEnv {
 }
 
 export const DEFAULT_TAURI_API_BASE_URL = 'https://yataverse.com' as const;
-
-function isPrivateOrLoopbackHost(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return true;
-  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (ipv4) {
-    const a = Number(ipv4[1]); const b = Number(ipv4[2]);
-    if (a === 10 || a === 127 || a === 0) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 169 && b === 254) return true;
-    return false;
-  }
-  if (host.includes(':')) {
-    const lower = host.toLowerCase();
-    if (lower === '::1' || lower.startsWith('fe80:') || lower.startsWith('fc') || lower.startsWith('fd')) return true;
-  }
-  return false;
-}
 
 /** SSRF fail-closed validation of an apiBaseUrl. Same-origin empty string is allowed. */
 export function validateApiBaseUrl(apiBaseUrl: string): string {
