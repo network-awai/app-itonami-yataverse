@@ -147,6 +147,7 @@ export interface SubEarthTokyoSceneProps {
   readonly activeGlobalBuilding?: GlobalBuildingRecord | null;
   readonly fallbackCountryIso2?: string;
   readonly fallbackNearestHubId?: GlobalFlagshipRegionId;
+  readonly loadedFlagshipRegionCount?: number;
   readonly bimStoreyFilter?: BimStoreyFilterId;
   readonly bimShowMep?: boolean;
   readonly onSelectRegion?: (regionId: GlobalRegionOrFallbackId) => void;
@@ -534,6 +535,7 @@ export function GlobalSubEarthScene(props: GlobalSubEarthSceneProps): ReactEleme
     activeGlobalBuilding = null,
     fallbackCountryIso2 = 'DE',
     fallbackNearestHubId = 'fr-paris-ladefense',
+    loadedFlagshipRegionCount = 0,
     bimStoreyFilter = 'all',
     bimShowMep = true,
     onSelectRegion,
@@ -1001,7 +1003,7 @@ export function GlobalSubEarthScene(props: GlobalSubEarthSceneProps): ReactEleme
         ? 272
         : (activeBand === 'L-3' ? 236 : 196);
     const avoidRightX = selectedRid || bimControlBarVisible || isFallback195 ? size.w - 432 : size.w - 18;
-    const avoidBottomY = sqlOpen ? size.h - 380 : size.h - 110;
+    const avoidBottomY = sqlOpen ? size.h - 442 : size.h - 110;
     const result: Array<{ id: string; text: string; position: [number, number, number]; kind: string }> = [];
 
     for (const c of raw) {
@@ -1155,17 +1157,8 @@ export function GlobalSubEarthScene(props: GlobalSubEarthSceneProps): ReactEleme
       }
     } else {
       // International Flagship City or 195-Country Universal Bridge Backdrop (Natural Earth 1:50m + Architectural Urban Grid)
-      if (SolidPolygonLayer) {
-        built.push(new SolidPolygonLayer({
-          id: 'global-sea-plate',
-          data: [{ polygon: GLOBAL_SEA_PLATE_POLY }],
-          getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
-          getFillColor: isNight ? [9, 14, 24, 255] : [218, 227, 232, 255],
-          pickable: false,
-        }));
-      }
-
-      if (hasNaturalEarthWorld && GeoJsonLayer && worldGeoFeatures) {
+      // Sea color is provided by the container CSS background (zero 360° coplanar quad z-fighting in WebGL!).
+      if ((isFallback195 || activeBand === 'L-0.5') && hasNaturalEarthWorld && GeoJsonLayer && worldGeoFeatures) {
         const highlightIso = isFallback195 ? fallbackCountryIso2 : activeRegionUi.countryIso2;
         built.push(new GeoJsonLayer({
           id: 'global-natural-earth-countries',
@@ -1202,17 +1195,20 @@ export function GlobalSubEarthScene(props: GlobalSubEarthSceneProps): ReactEleme
         if (SolidPolygonLayer && activeBand !== 'L-0.5') {
           built.push(new SolidPolygonLayer({
             id: 'global-city-ground-plate',
-            data: [{ polygon: intlCityGroundPlate }],
-            getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
-            getFillColor: isNight ? [15, 20, 31, 248] : [243, 239, 230, 248],
+            data: [{ polygon: intlCityGroundPlate.map(([lon, lat]) => [lon, lat, 0] as [number, number, number]) }],
+            getPolygon: (d: { polygon: [number, number, number][] }) => d.polygon,
+            getFillColor: isNight ? [15, 20, 31, 255] : [244, 240, 231, 255],
             pickable: false,
           }));
           if (cityWater.waterPolygons.length > 0) {
             built.push(new SolidPolygonLayer({
               id: 'global-city-water-polygons',
-              data: cityWater.waterPolygons,
-              getPolygon: (d: { polygon: ReadonlyArray<readonly [number, number]> }) => d.polygon,
-              getFillColor: isNight ? [17, 34, 56, 242] : [196, 216, 224, 240],
+              data: cityWater.waterPolygons.map((w) => ({
+                ...w,
+                polygon3d: w.polygon.map(([lon, lat]) => [lon, lat, 0.2] as [number, number, number]),
+              })),
+              getPolygon: (d: { polygon3d: [number, number, number][] }) => d.polygon3d,
+              getFillColor: isNight ? [17, 34, 56, 245] : [196, 216, 224, 245],
               pickable: false,
             }));
           }
@@ -1221,9 +1217,12 @@ export function GlobalSubEarthScene(props: GlobalSubEarthSceneProps): ReactEleme
           if (cityWater.waterways.length > 0) {
             built.push(new PathLayer({
               id: 'global-city-waterways',
-              data: cityWater.waterways,
-              getPath: (d: { path: ReadonlyArray<readonly [number, number]> }) => d.path,
-              getColor: isNight ? [30, 58, 92, 210] : [162, 196, 210, 225],
+              data: cityWater.waterways.map((w) => ({
+                ...w,
+                path3d: w.path.map(([lon, lat]) => [lon, lat, 0.35] as [number, number, number]),
+              })),
+              getPath: (d: { path3d: [number, number, number][] }) => d.path3d,
+              getColor: isNight ? [30, 58, 92, 215] : [162, 196, 210, 230],
               getWidth: (d: { widthPx: number }) => d.widthPx,
               widthUnits: 'pixels',
               capRounded: true,
@@ -1232,9 +1231,11 @@ export function GlobalSubEarthScene(props: GlobalSubEarthSceneProps): ReactEleme
           }
           built.push(new PathLayer({
             id: 'global-city-drafting-grid',
-            data: intlCityGridPaths,
-            getPath: (d: { path: [number, number][] }) => d.path,
-            getColor: isNight ? [42, 52, 72, 100] : [210, 204, 190, 140],
+            data: intlCityGridPaths.map((g) => ({
+              path3d: g.path.map(([lon, lat]) => [lon, lat, 0.5] as [number, number, number]),
+            })),
+            getPath: (d: { path3d: [number, number, number][] }) => d.path3d,
+            getColor: isNight ? [42, 52, 72, 105] : [206, 200, 186, 152],
             getWidth: 1,
             widthUnits: 'pixels',
             pickable: false,
@@ -2395,7 +2396,12 @@ export function GlobalSubEarthScene(props: GlobalSubEarthSceneProps): ReactEleme
   }, [coreModule]);
 
   return (
-    <div className="yv-sub-earth-scene" ref={containerRef} data-testid="sub-earth-tokyo-scene">
+    <div
+      className="yv-sub-earth-scene"
+      ref={containerRef}
+      data-testid="sub-earth-tokyo-scene"
+      style={!isTokyoRegion ? { background: isNight ? '#090e18' : '#dae3e8' } : undefined}
+    >
       {webGlOk && DeckGLComponent && deckViews ? (
         <DeckGLComponent
           views={deckViews}
@@ -2622,7 +2628,9 @@ export function GlobalSubEarthScene(props: GlobalSubEarthSceneProps): ReactEleme
             </span>
             <span className="yv-sub-earth-ok" data-testid="sub-earth-pii-badge">
               {isFallback195
-                ? '0 flagship packs loaded · 195 UN states'
+                ? (loadedFlagshipRegionCount === 0
+                  ? '0 flagship packs loaded · 195 UN states'
+                  : `${loadedFlagshipRegionCount}/6 flagship cached · 0 extra loaded · 195 UN states`)
                 : isIntlCity
                   ? 'Single-region lazy · 5 cities 0 B · 0 external hosts'
                   : activeBand === 'L-1.5' || activeBand === 'L-2.5'

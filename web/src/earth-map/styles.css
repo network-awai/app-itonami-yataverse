@@ -282,14 +282,15 @@
 
 .yv-earth-sql-drawer textarea {
   width: 100%;
-  min-height: 54px;
+  min-height: 46px;
+  height: 50px;
   background: var(--yv-plate, #efece4);
   color: var(--yv-ink, #161614);
   border: 1px solid var(--yv-rule, #d9d4c7);
   border-radius: 2px;
-  padding: 0.45rem 0.6rem;
+  padding: 0.38rem 0.55rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.76rem;
+  font-size: 0.72rem;
   resize: vertical;
 }
 
@@ -1551,6 +1552,20 @@
   top: 190px;
   width: min(416px, calc(100vw - 448px));
   max-height: calc(100% - 294px);
+  padding: 0.65rem 0.8rem;
+}
+
+.yv-sub-earth-vertex-panel-bim h3 {
+  font-size: 0.94rem;
+  margin: 0.14rem 0 0.28rem;
+}
+
+.yv-sub-earth-vertex-panel-bim .yv-earth-whatif-row {
+  margin: 0.36rem 0;
+}
+
+.yv-sub-earth-vertex-panel-bim .yv-bim-card-item {
+  padding: 0.16rem 0.3rem;
 }
 
 .yv-bim-drawer {

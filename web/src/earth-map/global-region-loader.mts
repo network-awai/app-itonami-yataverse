@@ -317,19 +317,19 @@ export const INTERNATIONAL_CITY_WATER_BACKDROPS: Readonly<Record<
         id: 'nyc-hudson-river',
         label: 'Hudson River',
         polygon: Object.freeze([
-          [-74.035, 40.680], [-74.0175, 40.701], [-74.0145, 40.715], [-74.0110, 40.735],
-          [-74.0065, 40.755], [-73.9960, 40.778], [-74.0150, 40.782], [-74.0280, 40.755],
-          [-74.0340, 40.720], [-74.0450, 40.685], [-74.035, 40.680],
+          [-74.036, 40.680], [-74.0195, 40.701], [-74.0172, 40.715], [-74.0130, 40.735],
+          [-74.0085, 40.755], [-73.9980, 40.778], [-74.0180, 40.782], [-74.0300, 40.755],
+          [-74.0360, 40.720], [-74.0460, 40.685], [-74.036, 40.680],
         ] as const),
       }),
       Object.freeze({
         id: 'nyc-east-river',
         label: 'East River & Upper Bay',
         polygon: Object.freeze([
-          [-74.015, 40.700], [-74.003, 40.703], [-73.990, 40.709], [-73.974, 40.722],
+          [-74.014, 40.698], [-74.002, 40.703], [-73.989, 40.709], [-73.974, 40.722],
           [-73.972, 40.742], [-73.963, 40.762], [-73.949, 40.776], [-73.941, 40.766],
           [-73.956, 40.746], [-73.962, 40.722], [-73.979, 40.704], [-73.998, 40.694],
-          [-74.020, 40.680], [-74.015, 40.700],
+          [-74.020, 40.680], [-74.014, 40.698],
         ] as const),
       }),
     ] as const),
@@ -1357,9 +1357,20 @@ export function computeUnifiedBimMepPlacements(
     }
 
     const [lon, lat] = localOffsetToLngLat(pack.lon, pack.lat, dx, dy, bearingDeg);
+    const intlShortByCategory: Record<BuildingEquipmentAsset['category'], string> = {
+      elevator: 'Express Lift Bank',
+      'hvac-chiller': 'HVAC Chiller Plant',
+      'cubicle-power': 'HV Substation',
+      'backup-generator': 'Emergency Gen',
+      'fire-suppression': 'Fire Sprinkler',
+      'water-pump': 'Flood Sump Pump',
+      'dhc-heat': 'District Thermal',
+      'telecom-mdf': 'Telecom / BEMS',
+    };
+    const intlLabel = intlShortByCategory[asset.category] ?? asset.labelSecondary;
     const shortLabel = isTokyo
       ? (asset.inspectionOverdue ? `${meta.shortJa} [要12条点検]` : meta.shortJa)
-      : (asset.inspectionOverdue ? `${asset.labelSecondary.slice(0, 18)} [OVERDUE]` : asset.labelSecondary.slice(0, 18));
+      : (asset.inspectionOverdue ? `${intlLabel} [OVERDUE]` : intlLabel);
     out.push({
       asset,
       lon,
