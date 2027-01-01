@@ -66,6 +66,7 @@ export interface SubEarthCameraTelemetry {
   readonly buildingElevationScale: number;
   readonly primaryBand: SeamlessScaleBandId;
   readonly log10Km: number;
+  readonly isUserZoom?: boolean;
 }
 
 export interface SubEarthTokyoSceneProps {
@@ -75,6 +76,7 @@ export interface SubEarthTokyoSceneProps {
   readonly DeckGLComponent: ComponentType<Record<string, unknown>> | null;
   readonly layersModule: DeckLayersMap | null;
   readonly coreModule: DeckCoreMap | null;
+  readonly japanGeoFeatures?: ReadonlyArray<Record<string, unknown>> | null;
   readonly lMinus05Data: BridgeLMinus05JapanPayload | null;
   readonly l1Data: SubEarthL1CityPayload | null;
   readonly lMinus15Data: BridgeLMinus15WardPayload | null;
@@ -441,6 +443,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     DeckGLComponent,
     layersModule,
     coreModule,
+    japanGeoFeatures,
     lMinus05Data,
     l1Data,
     lMinus15Data,
@@ -470,6 +473,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
   const [activePoseRid, setActivePoseRid] = useState<string | null>(null);
   const manualPitchOverrideRef = useRef<boolean>(false);
   const mountedReportedRef = useRef<boolean>(false);
+  const lastUserZoomRef = useRef<boolean>(false);
 
   const [viewState, setViewState] = useState<SubEarthViewState>(() => {
     const spec = SEAMLESS_BAND_SPEC_MAP[activeBand];
@@ -498,6 +502,8 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
   }, [viewState.zoom]);
 
   useEffect(() => {
+    const isUser = lastUserZoomRef.current;
+    lastUserZoomRef.current = false;
     onCameraTelemetryChange?.({
       zoom: viewState.zoom,
       pitch: viewState.pitch,
@@ -507,6 +513,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
       buildingElevationScale: liveBlend.buildingElevationScale,
       primaryBand: liveBlend.primaryBand,
       log10Km: liveBlend.log10Km,
+      isUserZoom: isUser,
     });
   }, [viewState, liveBlend, onCameraTelemetryChange]);
 
@@ -523,7 +530,9 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
       animate: true,
     };
     manualPitchOverrideRef.current = false;
+    lastUserZoomRef.current = false;
     setActivePoseRid(null);
+    const shouldAnimate = Boolean(target.animate) && Math.abs(target.zoom - viewState.zoom) <= 3.0;
     const LinearInterpolator = coreModule?.LinearInterpolator as
       | (new (opts?: string[] | Record<string, unknown>) => unknown)
       | undefined;
@@ -533,9 +542,9 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
       zoom: target.zoom,
       pitch: target.pitch,
       bearing: target.bearing,
-      ...(target.animate && LinearInterpolator
+      ...(shouldAnimate && LinearInterpolator
         ? {
-            transitionDuration: 460,
+            transitionDuration: 420,
             transitionInterpolator: new LinearInterpolator(['longitude', 'latitude', 'zoom', 'pitch', 'bearing']),
           }
         : {}),
@@ -790,7 +799,9 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     const TextLayer = L.TextLayer;
     const built: unknown[] = [];
 
-    // 1. Continuous Geographic Sea + Archipelago + Kanto Drafting Ground Plate (0 external tiles!)
+    // 1. Continuous Geographic Sea + Verified Natural Earth Japan / fallback + Kanto Drafting Plate (0 external tiles!)
+    const GeoJsonLayer = L.GeoJsonLayer;
+    const hasNaturalEarthJp = Boolean(GeoJsonLayer && japanGeoFeatures && japanGeoFeatures.length > 0);
     if (SolidPolygonLayer) {
       built.push(new SolidPolygonLayer({
         id: 'seamless-sea-plate',
@@ -800,13 +811,15 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         pickable: false,
       }));
 
-      built.push(new SolidPolygonLayer({
-        id: 'seamless-japan-land',
-        data: JAPAN_ARCHIPELAGO_COASTLINE_POLYGONS,
-        getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
-        getFillColor: isNight ? [20, 26, 38, 255] : [244, 240, 231, 255],
-        pickable: false,
-      }));
+      if (!hasNaturalEarthJp) {
+        built.push(new SolidPolygonLayer({
+          id: 'seamless-japan-land',
+          data: JAPAN_ARCHIPELAGO_COASTLINE_POLYGONS,
+          getPolygon: (d: { polygon: [number, number][] }) => d.polygon,
+          getFillColor: isNight ? [20, 26, 38, 255] : [244, 240, 231, 255],
+          pickable: false,
+        }));
+      }
 
       if (activeBand !== 'L-0.5') {
         built.push(new SolidPolygonLayer({
@@ -833,6 +846,31 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
       }
     }
 
+    if (hasNaturalEarthJp && GeoJsonLayer && japanGeoFeatures) {
+      built.push(new GeoJsonLayer({
+        id: 'seamless-japan-natural-earth',
+        data: { type: 'FeatureCollection', features: japanGeoFeatures },
+        filled: true,
+        stroked: true,
+        getFillColor: (f: { properties?: Record<string, unknown> }) => {
+          const iso = String(f.properties?.ISO_A2 ?? f.properties?.ISO_A2_EH ?? '');
+          if (iso === 'JP') return isNight ? [24, 32, 46, 255] : [246, 242, 233, 255];
+          return isNight ? [16, 21, 32, 200] : [233, 229, 219, 210];
+        },
+        getLineColor: (f: { properties?: Record<string, unknown> }) => {
+          const iso = String(f.properties?.ISO_A2 ?? f.properties?.ISO_A2_EH ?? '');
+          if (iso === 'JP') return isNight ? [148, 163, 184, 220] : [105, 98, 86, 220];
+          return isNight ? [71, 85, 105, 140] : [168, 162, 152, 150];
+        },
+        lineWidthUnits: 'pixels',
+        getLineWidth: (f: { properties?: Record<string, unknown> }) => {
+          const iso = String(f.properties?.ISO_A2 ?? f.properties?.ISO_A2_EH ?? '');
+          return iso === 'JP' ? 1.4 : 0.8;
+        },
+        pickable: false,
+      }));
+    }
+
     if (PathLayer) {
       built.push(new PathLayer({
         id: 'seamless-regional-grid',
@@ -843,7 +881,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         widthUnits: 'pixels',
         pickable: false,
       }));
-      if (activeBand === 'L-0.5' || liveBlend.log10Km > 1.8) {
+      if (!hasNaturalEarthJp && (activeBand === 'L-0.5' || liveBlend.log10Km > 1.8)) {
         built.push(new PathLayer({
           id: 'seamless-japan-coastline-stroke',
           data: JAPAN_ARCHIPELAGO_COASTLINE_POLYGONS,
@@ -1437,6 +1475,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
   }, [
     DeckGLComponent,
     layersModule,
+    japanGeoFeatures,
     activeBand,
     lMinus05Data,
     l1Data,
@@ -1485,13 +1524,15 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         <DeckGLComponent
           views={deckViews}
           viewState={viewState}
-          onViewStateChange={(params: { viewState: SubEarthViewState; interactionState?: { isRotating?: boolean; isZooming?: boolean } }) => {
+          onViewStateChange={(params: { viewState: SubEarthViewState; interactionState?: { isRotating?: boolean; isZooming?: boolean; isDragging?: boolean; isPanning?: boolean } }) => {
             const vs = params.viewState;
             const interaction = params.interactionState;
             if (interaction?.isRotating) {
               manualPitchOverrideRef.current = true;
             }
             const nextZoom = Number(vs.zoom ?? 15.85);
+            const zoomMoved = Math.abs(nextZoom - viewState.zoom) > 0.01;
+            lastUserZoomRef.current = Boolean(interaction?.isZooming && zoomMoved);
             const spanKm = viewSpanKmFromMapZoom(nextZoom);
             const autoBlend = computeSeamlessScaleBlend(spanKm);
             const nextPitch = manualPitchOverrideRef.current

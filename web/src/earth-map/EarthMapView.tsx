@@ -1600,6 +1600,15 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     return 'SWPC ' + kpTxt + ' (' + sw.gScale + ') · ' + windTxt + ' · ' + xrayTxt + stnTxt;
   }, [activeScale, activeRealtimeData, realtimeState.status]);
 
+  const eastAsiaGeoFeatures = useMemo(() => {
+    if (countriesState.status !== 'ready') return null;
+    const wanted = new Set(['JP', 'KR', 'KP', 'CN', 'TW', 'RU']);
+    return countriesState.layer.geojson.features.filter((f) => {
+      const iso = countryIsoFromProps((f.properties ?? {}) as Record<string, unknown>);
+      return wanted.has(iso);
+    }) as unknown as ReadonlyArray<Record<string, unknown>>;
+  }, [countriesState]);
+
   const subEarthActiveBuildings = isSubEarthScale ? (seamlessTiles.lMinus2?.buildings ?? EMPTY_SUB_EARTH_BUILDINGS) : EMPTY_SUB_EARTH_BUILDINGS;
   const subEarthActiveStreetObjects = isSubEarthScale ? (seamlessTiles.lMinus3?.objects ?? EMPTY_SUB_EARTH_STREETS) : EMPTY_SUB_EARTH_STREETS;
 
@@ -4909,6 +4918,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             DeckGLComponent={DeckGLComponent}
             layersModule={layersModule}
             coreModule={coreModule}
+            japanGeoFeatures={eastAsiaGeoFeatures}
             lMinus05Data={seamlessTiles.lMinus05}
             l1Data={seamlessTiles.lMinus1}
             lMinus15Data={seamlessTiles.lMinus15}
@@ -4931,8 +4941,9 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
             }}
             onCameraTelemetryChange={(t) => {
               setSubEarthCamTelemetry(t);
+              if (!t.isUserZoom) return;
               const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
-              if (!autoZoom || nowPerf - lastScaleSwitchAtRef.current <= 550) return;
+              if (!autoZoom || nowPerf - lastScaleSwitchAtRef.current <= 800) return;
               const resolution = resolveSeamlessZoomScale({
                 currentBand: activeScaleBand,
                 viewSpanKm: Math.pow(10, t.log10Km),
