@@ -19,6 +19,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { CODEC_DAG_CBOR, cidFor } from '../src/cid.mts';
 import { encodeDagCbor } from '../src/dag-cbor.mts';
+import { fetchChecked } from '../src/fetch-checked.mts';
 import { parseEgovLaw, excerpt, type EgovNode } from '../src/kinyu-horei.mts';
 import { FSA_SOURCES, METI_SOURCES, parseFsaXlsx, parseMetiText } from '../src/kinyu-registry.mts';
 import { CONTRACT_TEMPLATE, KinyuStore, MANIFEST_SCHEMA, MENSEKI, SCOPE, buildShard, checkContract, datasetSql, kotobaModule, openDataset, shardFacts, typeOf, type Manifest, type ShardRef } from '../src/kinyu-horitsu.mts';
@@ -32,8 +33,7 @@ const LIVE = process.env.YATAVERSE_URL ?? 'https://yataverse.com';
 const out = (x: unknown) => process.stdout.write(JSON.stringify(x, null, 2) + '\n');
 
 async function get(url: string, file: string) {
-  if (!/^https:\/\//.test(url)) throw new Error(`refusing non-https ${url}`);
-  const res = await fetch(url, { headers: { 'user-agent': UA, 'accept-language': 'ja' }, redirect: 'follow' });
+  const res = await fetchChecked(url, { headers: { 'user-agent': UA, 'accept-language': 'ja' } });
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   const bytes = new Uint8Array(await res.arrayBuffer());
   fs.mkdirSync(path.dirname(file), { recursive: true });

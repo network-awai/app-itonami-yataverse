@@ -1,7 +1,7 @@
 // The one check for private hosts, src/private-host.mts: every place that asks it is asked here about the same hosts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fetchChecked } from '../src/fetch-checked.mts';
 import { isPrivateOrLoopbackHost } from '../src/private-host.mts';
 import { assertSafeUpstreamUrl } from '../ontology/app-store-sync/app-store-sync.mts';
@@ -21,6 +21,7 @@ import { validatePublicHttpsUrl as kensho } from '../src/ontology/kensho-schema.
 import { validatePublicHttpsUrl as keshiki } from '../src/ontology/keshiki-schema.mts';
 import { validatePublicHttpsUrl as latentEntity } from '../src/ontology/latent-entity-schema.mts';
 import { guardedFetch } from '../src/sekai-hokan.mts';
+import { fetchWebSeedRange } from '../src/torrent-peer-sync.mts';
 import { validatePublicHttpsUrl as worldTwin, worldTwinForecastModel } from '../src/world-twin-forecast-ontology.mts';
 import { resolveSameOriginBuildingsIndexUrl } from '../web/src/earth-map/building-bim-loader.mts';
 import { resolveSameOriginDynamicSnapshotUrl } from '../web/src/earth-map/dynamic-mobility-loader.mts';
@@ -137,6 +138,31 @@ test('each address of a redirect is asked about before it is requested', async (
   asked.length = 0;
   await fetchChecked('https://example.com/', { headers: { authorization: 'x', accept: 'y' } }, undefined, async (address, init) => { sent = init; return to('https://example.org/')(address); });
   assert.deepEqual([...new Headers(sent.headers)], [['accept', 'y']]);
+});
+
+test('redirects are checked with the shared definition: web seeds of a torrent', async () => {
+  const bytes = new Uint8Array([1, 2, 3, 4]);
+  const file = { path: 'a.bin', length: 4, offset: 0 } as never;
+  const fetchFrom = async (seed: string, location?: string) => {
+    const asked: string[] = [];
+    const fetchFn = (async (address: string) => { asked.push(address); return location && asked.length === 1 ? new Response(null, { status: 302, headers: { location } }) : new Response(bytes); }) as unknown as typeof fetch;
+    const got = await fetchWebSeedRange({} as never, [seed], file, 0, 0, 4, { fetchFn }).then((b) => [...b], (e) => (e as Error).message);
+    return { asked: asked.length, got };
+  };
+  for (const scheme of ['http', 'https']) {
+    for (const h of never) {
+      assert.deepEqual(await fetchFrom('https://seed.example/', `${scheme}://${h}/a.bin`), { asked: 1, got: `address refused: ${scheme}://${new URL(`https://${h}/`).hostname}` }, h);
+      assert.equal((await fetchFrom(`${scheme}://${h}/`)).asked, 0, h);
+    }
+    for (const h of hosts.public) assert.deepEqual(await fetchFrom('https://seed.example/', `${scheme}://${h}/a.bin`), { asked: 2, got: [1, 2, 3, 4] }, h);
+  }
+});
+
+test('no program leaves the following of redirects to fetch', () => {
+  const follow = new RegExp("redirect: ?['\"]" + 'follow');
+  const files = ['src', 'scripts', 'worker/src'].flatMap((d) => (readdirSync(new URL(`../${d}/`, import.meta.url), { recursive: true }) as string[]).filter((f) => /\.m?[jt]s$/.test(f) && !f.includes('node_modules')).map((f) => `${d}/${f}`));
+  assert.ok(files.length > 50);
+  assert.deepEqual(files.filter((f) => follow.test(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/^ \*.*$/gm, ''))), []);
 });
 
 test('no file has a check of its own: ask isPrivateOrLoopbackHost of src/private-host.mts', () => {

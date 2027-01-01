@@ -38,6 +38,7 @@ import { makeClient } from './client.mts';
 import { loadConfig } from './config.mts';
 import { makeAuthorizer } from './auth.mts';
 import { loadKey } from './admin.mts';
+import { fetchChecked, onlyPublicWeb } from './fetch-checked.mts';
 import { signV4, regionFromEndpoint, sha256Hex } from './sigv4.mts';
 import {
   NodeKeyCache,
@@ -674,11 +675,10 @@ export async function fetchWebSeedRange(
   for (const seed of seeds) {
     try {
       const url = webSeedUrl(seed, meta, file);
-      const res = await fetchFn(url, {
+      const res = await fetchChecked(url, {
         headers: { Range: `bytes=${rangeStart}-${rangeStart + rangeLength - 1}` },
         signal: AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
-        redirect: 'follow',
-      });
+      }, onlyPublicWeb, fetchFn);
       if (res.status !== 206 && res.status !== 200) throw new TorrentPeerError('webseed-http', `HTTP ${res.status}`);
       const body = new Uint8Array(await res.arrayBuffer());
       if (res.status === 200) {
