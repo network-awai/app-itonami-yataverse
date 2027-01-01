@@ -12,6 +12,7 @@ import { materializeCatalogDatasets, type CatalogDatasetRows } from './catalog-d
 import { buildGeoDatasetSnapshot } from './geo-snapshot.mts';
 import type { Phase3SqlInput } from './phase3-datasets.mts';
 import type { SubEarthSqlInput } from './sub-earth-datasets.mts';
+import type { DynamicMobilitySqlInput } from './dynamic-mobility-datasets.mts';
 
 export const CLIENT_SQL_LIMITS = Object.freeze({
   maxQueryBytes: 8 * 1024,
@@ -200,7 +201,7 @@ export async function runClientPushdownQueryOnCarV2Range(
 }
 
 
-export function openGeoDatasetSnapshot(extra?: Phase3SqlInput & SubEarthSqlInput): {
+export function openGeoDatasetSnapshot(extra?: Phase3SqlInput & SubEarthSqlInput & DynamicMobilitySqlInput): {
   kind: 'catalog-datasets';
   basisCid: string;
   bytesFetched: 0;

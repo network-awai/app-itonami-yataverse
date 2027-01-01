@@ -11,6 +11,11 @@ import {
   isSubEarthViewScale,
   type UnifiedScaleId,
 } from './continuous-scale-zoom.mts';
+import {
+  SEAMLESS_BAND_SPEC_MAP,
+  isPersistentMapBand,
+  type SeamlessScaleBandId,
+} from './seamless-scale-controller.mts';
 
 export interface TimelineSpeedOption {
   readonly label: string;
@@ -29,6 +34,7 @@ export const TIMELINE_SPEED_OPTIONS: readonly TimelineSpeedOption[] = Object.fre
 
 export interface TimelineBarProps {
   readonly activeScale: UnifiedScaleId;
+  readonly activeScaleBand?: SeamlessScaleBandId;
   readonly epochMs: number;
   readonly anchorEpochMs: number;
   readonly formattedTime: string;
@@ -65,12 +71,14 @@ export function TimelineBar(props: TimelineBarProps): ReactElement {
   const sliderValue = Math.max(-1000, Math.min(1000, Number.isFinite(rawSlider) ? rawSlider : 0));
   const ledgerDate = props.ledgerObservedAt.slice(0, 10);
 
-  const lodTitle = subEarthMeta
-    ? 'Active: ' + subEarthMeta.label + ' (' + subEarthMeta.frameId + ') · 7 scales skipped'
-    : 'Computed: '
-      + props.computeBudgetReceipt.computedModules.join(', ')
-      + ' | Skipped: '
-      + props.computeBudgetReceipt.skippedModules.join(', ');
+  const lodTitle = props.activeScaleBand && isPersistentMapBand(props.activeScaleBand)
+    ? 'Active: ' + SEAMLESS_BAND_SPEC_MAP[props.activeScaleBand].label + ' (persistent MapView · 0 teardown)'
+    : subEarthMeta
+      ? 'Active: ' + subEarthMeta.label + ' (' + subEarthMeta.frameId + ') · 7 scales skipped'
+      : 'Computed: '
+        + props.computeBudgetReceipt.computedModules.join(', ')
+        + ' | Skipped: '
+        + props.computeBudgetReceipt.skippedModules.join(', ');
 
   return (
     <section
@@ -147,9 +155,13 @@ export function TimelineBar(props: TimelineBarProps): ReactElement {
       </span>
 
       <span className="yv-tl-lod-pill" data-testid="lod-budget-pill" title={lodTitle}>
-        {subEarthMeta
-          ? 'LOD: ' + subEarthMeta.token + ' only · 7 scales skipped'
-          : 'LOD: L' + frame.level + ' only · ' + props.computeBudgetReceipt.skippedScalesCount + ' scales skipped'}
+        {props.activeScaleBand && isPersistentMapBand(props.activeScaleBand)
+          ? 'LOD: ' + props.activeScaleBand + ' · persistent MapView'
+          : props.activeScaleBand === 'L0.5'
+            ? 'LOD: L0.5 · orbital shell only'
+            : subEarthMeta
+              ? 'LOD: ' + subEarthMeta.token + ' only · 7 scales skipped'
+              : 'LOD: L' + frame.level + ' only · ' + props.computeBudgetReceipt.skippedScalesCount + ' scales skipped'}
       </span>
     </section>
   );
