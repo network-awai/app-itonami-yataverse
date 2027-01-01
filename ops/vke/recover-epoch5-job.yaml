@@ -44,7 +44,7 @@ spec:
         # Same vke6 + pinned-fetch pattern as analyze-epoch5-job.yaml.
         image: ghcr.io/network-awai/yataverse-leak-ingest:vke6
         imagePullPolicy: Always
-        command: ["sh", "-c", "set -eu; REF=0000000000000000000000000000000000000000; BASE=https://raw.githubusercontent.com/network-awai/app-itonami-yataverse/$REF; curl -fsSL $BASE/src/leak-resume.mts -o /app/src/leak-resume.mts; curl -fsSL $BASE/src/leak-email-lookup.mts -o /app/src/leak-email-lookup.mts; curl -fsSL $BASE/scripts/leak-resume-run.mts -o /app/scripts/leak-resume-run.mts; node /app/scripts/leak-resume-run.mts --dir '/work/Collection 1' --progress /work/processed/epoch5-progress.json --out /work/processed/epoch5-analyses.json --email-index-out /work/processed/epoch5-email-index.json --max-attempts 3 --recover-missing --concurrency 4"]
+        command: ["sh", "-c", "set -eu; REF=4b524f9840cc0d566e0d3349f3cbd477322abafe; BASE=https://raw.githubusercontent.com/network-awai/app-itonami-yataverse/$REF; curl -fsSL $BASE/src/leak-resume.mts -o /app/src/leak-resume.mts; curl -fsSL $BASE/src/leak-email-lookup.mts -o /app/src/leak-email-lookup.mts; curl -fsSL $BASE/scripts/leak-resume-run.mts -o /app/scripts/leak-resume-run.mts; node /app/scripts/leak-resume-run.mts --dir '/work/Collection 1' --progress /work/processed/epoch5-progress.json --out /work/processed/epoch5-analyses.json --email-index-out /work/processed/epoch5-email-index.json --max-attempts 3 --recover-missing --concurrency 4"]
         env:
         - name: MURAKUMO_URL
           value: "https://api.murakumo.cloud/v1/chat/completions"
