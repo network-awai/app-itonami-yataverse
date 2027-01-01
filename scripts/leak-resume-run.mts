@@ -232,8 +232,10 @@ async function main(): Promise<void> {
     }
     if (memberTexts.size > 0) {
       const entries = buildEmailLookupIndex([...memberTexts.values()]);
-      if (entries.length) {
-        fs.appendFileSync(emailEntriesSidecar, entries.map((e) => JSON.stringify(e)).join('\n') + '\n', { mode: 0o600 });
+      // Batched appends: a single join of a large archive's entries can
+      // exceed V8's maximum string length (recovery restart backlog).
+      for (let i = 0; i < entries.length; i += 5000) {
+        fs.appendFileSync(emailEntriesSidecar, entries.slice(i, i + 5000).map((e) => JSON.stringify(e)).join('\n') + '\n', { mode: 0o600 });
       }
       for (const p of memberTexts.keys()) entriesDone.add(p);
       memberTexts.clear();
