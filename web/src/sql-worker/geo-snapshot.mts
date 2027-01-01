@@ -6,13 +6,15 @@ import { materializeTemporalDatasets } from './temporal-datasets.mts';
 import { materializePhase3SqlTables, type Phase3SqlInput } from './phase3-datasets.mts';
 import { materializeSubEarthSqlTables, type SubEarthSqlInput } from './sub-earth-datasets.mts';
 import { materializeDynamicMobilitySqlTables, type DynamicMobilitySqlInput } from './dynamic-mobility-datasets.mts';
+import { materializeBuildingBimSqlTables, type BuildingBimSqlInput } from './building-bim-datasets.mts';
 
-export function buildGeoDatasetSnapshot(extra?: Phase3SqlInput & SubEarthSqlInput & DynamicMobilitySqlInput) {
+export function buildGeoDatasetSnapshot(extra?: Phase3SqlInput & SubEarthSqlInput & DynamicMobilitySqlInput & BuildingBimSqlInput) {
   const geo = materializeGeoDatasets();
   const temporal = materializeTemporalDatasets();
   const phase3 = materializePhase3SqlTables(extra);
   const subEarth = materializeSubEarthSqlTables(extra);
   const dynamicMobility = materializeDynamicMobilitySqlTables(extra);
+  const buildingBim = materializeBuildingBimSqlTables(extra);
 
   // Merge dynamic graph nodes/edges into sub_earth_objects/sub_earth_links when loaded,
   // keeping Phase 4B 54/65 counts verbatim when dynamicSnapshot is omitted.
@@ -64,6 +66,6 @@ export function buildGeoDatasetSnapshot(extra?: Phase3SqlInput & SubEarthSqlInpu
   return buildOntologySnapshot({
     id: 'yataverse-geo-datasets',
     includeDefaults: false,
-    datasets: { ...geo, ...temporal, ...phase3, ...subEarth, ...dynamicMobility } as unknown as Record<string, Array<Record<string, unknown>>>,
+    datasets: { ...geo, ...temporal, ...phase3, ...subEarth, ...dynamicMobility, ...buildingBim } as unknown as Record<string, Array<Record<string, unknown>>>,
   });
 }

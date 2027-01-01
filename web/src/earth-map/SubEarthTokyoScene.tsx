@@ -43,6 +43,24 @@ import type {
   SubEarthL2BuildingsPayload,
   SubEarthL3StreetPayload,
 } from './sub-earth-loader.mts';
+import type {
+  BuildingEquipmentAsset,
+  BuildingStoreySlice,
+  BuildingsIndexPayload,
+  PilotBuildingId,
+  SingleBuildingBimPackPayload,
+} from '../../../ontology/sub-earth/building-bim-lifecycle-ontology.mts';
+import {
+  BIM_STOREY_FILTER_IDS,
+  BIM_STOREY_FILTER_LABELS,
+  BIM_TIER_BILINGUAL_TOOLTIPS,
+  PILOT_BUILDING_SHORT_LABELS,
+  computeBimMepPlacements,
+  filterBimStoreysBySlice,
+  scaleFootprintAroundCenter,
+  type BimMepPlacement,
+  type BimStoreyFilterId,
+} from './building-bim-loader.mts';
 import type { SubEarthVertexWhatIfResult } from './sub-earth-vertex-whatif.mts';
 
 type DeckLayersMap = Record<string, new (props: Record<string, unknown>) => unknown>;
@@ -101,6 +119,15 @@ export interface SubEarthTokyoSceneProps {
     readonly bearing: number;
     readonly animate?: boolean;
   } | null;
+  readonly buildingsIndex?: BuildingsIndexPayload | null;
+  readonly selectedBimBuildingId?: PilotBuildingId | null;
+  readonly activeBimPack?: SingleBuildingBimPackPayload | null;
+  readonly bimStoreyFilter?: BimStoreyFilterId;
+  readonly bimShowMep?: boolean;
+  readonly onSelectBimBuilding?: (id: PilotBuildingId | null) => void;
+  readonly onChangeBimStoreyFilter?: (filter: BimStoreyFilterId) => void;
+  readonly onToggleBimShowMep?: () => void;
+  readonly onSelectBimMepAsset?: (asset: BuildingEquipmentAsset) => void;
   readonly onPersistentMapViewMount?: () => void;
   readonly onCameraTelemetryChange?: (t: SubEarthCameraTelemetry) => void;
   readonly onSelectObject: (rid: string, meta?: { label: string; kind: string; building?: L2PlateauBuilding; streetObj?: L3StreetObject }) => void;
@@ -461,6 +488,15 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     vertexHighlight,
     cameraCommandNonce,
     cameraCommandTarget,
+    buildingsIndex = null,
+    selectedBimBuildingId = null,
+    activeBimPack = null,
+    bimStoreyFilter = 'all',
+    bimShowMep = true,
+    onSelectBimBuilding,
+    onChangeBimStoreyFilter,
+    onToggleBimShowMep,
+    onSelectBimMepAsset,
     onPersistentMapViewMount,
     onCameraTelemetryChange,
     onSelectObject,
@@ -673,11 +709,50 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
   const wStreet = activeBand === 'L-3' ? 1 : liveBlend.bandWeights['L-3'];
   const isShowDynamic = activeBand === 'L-1.5' || activeBand === 'L-2' || activeBand === 'L-2.5' || activeBand === 'L-3' || liveBlend.log10Km <= 0.72;
 
+  const bimControlBarVisible = (activeBand === 'L-2.5' || activeBand === 'L-3') && selectedBimBuildingId !== null;
+  const bimMepPlacements = useMemo<readonly BimMepPlacement[]>(() => {
+    if (!activeBimPack || !bimShowMep || !bimControlBarVisible) return [];
+    return computeBimMepPlacements(activeBimPack, bimStoreyFilter);
+  }, [activeBimPack, bimShowMep, bimControlBarVisible, bimStoreyFilter]);
+
+  const highlightedBimTiers = useMemo(
+    () => new Set(vertexOpen ? (vertexHighlight?.buildingWhatIf?.highlightedStoreyTiers ?? []) : []),
+    [vertexOpen, vertexHighlight],
+  );
+  const highlightedBimCategories = useMemo(
+    () => new Set(vertexOpen ? (vertexHighlight?.buildingWhatIf?.highlightedEquipmentCategories ?? []) : []),
+    [vertexOpen, vertexHighlight],
+  );
+
   // Collision-guarded floating pill labels respecting all UI overlays at 1440×900.
   const labels = useMemo(() => {
     const raw: Array<{ id: string; text: string; lon: number; lat: number; alt: number; priority: number; kind: string }> = [];
 
-    if (activeBand === 'L-0.5' && lMinus05Data) {
+    if (bimControlBarVisible && activeBimPack) {
+      raw.push({
+        id: 'bim-hero-label',
+        text: `${PILOT_BUILDING_SHORT_LABELS[activeBimPack.buildingId]} · ◎ HYPOTHESIS BIM`,
+        lon: activeBimPack.lon,
+        lat: activeBimPack.lat,
+        alt: activeBimPack.heightMeters + 16,
+        priority: 12,
+        kind: 'hypothesis',
+      });
+      if (bimShowMep) {
+        for (const p of bimMepPlacements) {
+          const isHot = p.asset.inspectionOverdue || highlightedBimCategories.has(p.asset.category);
+          raw.push({
+            id: 'bim-mep-lbl-' + p.asset.assetId,
+            text: p.shortLabelJa,
+            lon: p.lon,
+            lat: p.lat,
+            alt: p.isUnderground ? p.zBaseM + p.heightM + 4 : p.zBaseM + p.heightM + 6,
+            priority: isHot ? 11 : p.asset.category === 'cubicle-power' || p.asset.category === 'backup-generator' ? 9 : 7,
+            kind: isHot ? 'site' : p.isUnderground ? 'underground' : 'vehicle',
+          });
+        }
+      }
+    } else if (activeBand === 'L-0.5' && lMinus05Data) {
       for (const a of lMinus05Data.regionalAnchors) {
         raw.push({
           id: a.rid,
@@ -746,14 +821,18 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
       for (const b of l2Data.buildings) {
         const slug = ridSlug(b.rid);
         if (!PRIORITY_L2_BUILDING_SLUGS.has(slug) && b.rid !== selectedRid) continue;
+        const bimIdxMatch = buildingsIndex?.buildings.find((e) => e.phase4BuildingRid === b.rid);
+        const labelText = bimIdxMatch
+          ? `${SHORT_BUILDING_LABELS[slug] ?? b.nameJa} · BIM`
+          : (SHORT_BUILDING_LABELS[slug] ?? `${b.nameJa} ${Math.round(b.heightMeters)}m`);
         raw.push({
           id: b.rid,
-          text: SHORT_BUILDING_LABELS[slug] ?? `${b.nameJa} ${Math.round(b.heightMeters)}m`,
+          text: labelText,
           lon: b.lon,
           lat: b.lat,
           alt: b.heightMeters * Math.max(0.25, liveBlend.buildingElevationScale) + 18,
-          priority: b.rid === selectedRid ? 10 : highlightedBuildings.has(b.rid) ? 8 : b.usageClass === 'station-heritage' ? 7 : 4,
-          kind: 'landmark',
+          priority: b.rid === selectedRid ? 10 : bimIdxMatch ? 9 : highlightedBuildings.has(b.rid) ? 8 : b.usageClass === 'station-heritage' ? 7 : 4,
+          kind: bimIdxMatch ? 'bim' : 'landmark',
         });
       }
     } else if (activeBand === 'L-3') {
@@ -793,9 +872,13 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
 
     raw.sort((a, b) => b.priority - a.priority);
     const placed: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
-    const avoidLeftX = vertexOpen ? 434 : 340;
-    const avoidTopLeftY = vertexOpen ? size.h - 110 : (activeBand === 'L-3' ? 198 : activeBand === 'L-1.5' || activeBand === 'L-2' || activeBand === 'L-2.5' ? 174 : 132);
-    const avoidRightX = selectedRid ? size.w - 416 : size.w - 18;
+    const avoidLeftX = vertexOpen ? 434 : bimControlBarVisible ? 548 : 340;
+    const avoidTopLeftY = vertexOpen
+      ? size.h - 110
+      : bimControlBarVisible
+        ? 238
+        : (activeBand === 'L-3' ? 198 : activeBand === 'L-1.5' || activeBand === 'L-2' || activeBand === 'L-2.5' ? 174 : 132);
+    const avoidRightX = selectedRid || bimControlBarVisible ? size.w - 424 : size.w - 18;
     const result: Array<{ id: string; text: string; position: [number, number, number]; kind: string }> = [];
 
     for (const c of raw) {
@@ -807,7 +890,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
       const box = { x1: sx - estW / 2, y1: sy - estH / 2, x2: sx + estW / 2, y2: sy + estH / 2 };
       if (box.x1 < 18 || box.x2 > size.w - 18 || box.y1 < 98 || box.y2 > size.h - 108) continue;
       if (box.x1 < avoidLeftX && box.y1 < avoidTopLeftY) continue;
-      if (selectedRid && box.x2 > avoidRightX) continue;
+      if ((selectedRid || bimControlBarVisible) && box.x2 > avoidRightX) continue;
       const collides = placed.some(
         (b) => !(box.x2 + 6 < b.x1 || box.x1 - 6 > b.x2 || box.y2 + 4 < b.y1 || box.y1 - 4 > b.y2),
       );
@@ -816,7 +899,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
       result.push({ id: c.id, text: c.text, position: [c.lon, c.lat, c.alt], kind: c.kind });
     }
     return result;
-  }, [activeBand, lMinus05Data, l1Data, l2Data, l3Data, flowMeshes, undergroundPassages, urbanEvents, vehicles, overlays, selectedRid, highlightedBuildings, viewState, size, vertexOpen, liveBlend.buildingElevationScale]);
+  }, [activeBand, lMinus05Data, l1Data, l2Data, l3Data, flowMeshes, undergroundPassages, urbanEvents, vehicles, overlays, selectedRid, highlightedBuildings, viewState, size, vertexOpen, liveBlend.buildingElevationScale, bimControlBarVisible, activeBimPack, bimShowMep, bimMepPlacements, highlightedBimCategories, buildingsIndex]);
 
   const deckLayers = useMemo(() => {
     if (!DeckGLComponent || !layersModule) return [];
@@ -1165,17 +1248,22 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     }
 
     // 7. Smooth Rising L-2 / L-3 Extruded 3D PLATEAU Buildings (elevationScale: 0 -> 1!)
+    // When a BIM building is selected at L-2.5..L-3, exclude its opaque box so stacked 3D storey slices shine cleanly.
     if (l2Data && PolygonLayer && wBuildings > 0.02 && activeBand !== 'L-0.5') {
-      const isTranslucent = activeBand === 'L-3';
+      const hasActiveBimSlice = bimControlBarVisible && Boolean(activeBimPack);
+      const filteredBuildings = hasActiveBimSlice
+        ? l2Data.buildings.filter((b) => b.rid !== activeBimPack!.phase4BuildingRid)
+        : l2Data.buildings;
+      const isTranslucent = activeBand === 'L-3' || hasActiveBimSlice;
       built.push(new PolygonLayer({
         id: 'sub-earth-plateau-buildings',
-        data: l2Data.buildings,
+        data: filteredBuildings,
         getPolygon: (d: L2PlateauBuilding) => d.footprint,
         extruded: true,
         wireframe: false,
         filled: true,
         stroked: true,
-        opacity: isTranslucent ? 0.36 : Math.max(0.55, wBuildings),
+        opacity: hasActiveBimSlice ? 0.30 : (isTranslucent ? 0.36 : Math.max(0.55, wBuildings)),
         material: {
           ambient: 0.56,
           diffuse: 0.65,
@@ -1206,6 +1294,358 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           elevationScale: [Math.round(liveBlend.buildingElevationScale * 20)],
         },
       }));
+    }
+
+    // 7b. L-2 / Unselected BIM-Ready Landmark Rings (Sumi & Washi land-price / PML indicators; 0 pack fetch at L-2!)
+    if (
+      buildingsIndex
+      && (activeBand === 'L-2' || ((activeBand === 'L-2.5' || activeBand === 'L-3') && !selectedBimBuildingId))
+    ) {
+      const idxEntries = buildingsIndex.buildings;
+      if (PathLayer) {
+        const ringPaths = idxEntries.flatMap((b) => {
+          const elev = b.heightMeters * Math.max(0.25, liveBlend.buildingElevationScale) + 3;
+          const collarPoly = scaleFootprintAroundCenter(b.footprint, b.lon, b.lat, 1.16);
+          return [
+            { entry: b, path: b.footprint.map(([lon, lat]) => [lon, lat, elev]), roof: true },
+            { entry: b, path: collarPoly.map(([lon, lat]) => [lon, lat, 3.5]), roof: false },
+          ];
+        });
+        built.push(new PathLayer({
+          id: 'bim-index-landmark-rings',
+          data: ringPaths,
+          getPath: (d: { path: Array<[number, number, number]> }) => d.path,
+          getWidth: (d: { roof: boolean }) => (d.roof ? 3.5 : 2.6),
+          widthUnits: 'pixels',
+          getColor: (d: { roof: boolean }) => (d.roof ? [180, 83, 9, 245] : [14, 116, 144, 225]),
+          parameters: { depthCompare: 'always', depthWriteEnabled: false },
+          pickable: true,
+          onClick: (info: { object?: { entry: BuildingsIndexPayload['buildings'][number] } }) => {
+            if (!info.object) return;
+            if (activeBand === 'L-2') {
+              onSelectObject(info.object.entry.phase4BuildingRid, { label: info.object.entry.nameJa, kind: ':geo/Building' });
+            } else {
+              onSelectBimBuilding?.(info.object.entry.buildingId);
+            }
+          },
+        }));
+      }
+      if (ScatterplotLayer) {
+        built.push(new ScatterplotLayer({
+          id: 'bim-index-landmark-beacons',
+          data: idxEntries,
+          getPosition: (b: BuildingsIndexPayload['buildings'][number]) => [
+            b.lon,
+            b.lat,
+            b.heightMeters * Math.max(0.25, liveBlend.buildingElevationScale) + 8,
+          ],
+          radiusUnits: 'pixels',
+          getRadius: 9,
+          getFillColor: [180, 83, 9, 245],
+          stroked: true,
+          getLineColor: [247, 245, 240, 255],
+          lineWidthUnits: 'pixels',
+          getLineWidth: 2,
+          parameters: { depthCompare: 'always', depthWriteEnabled: false },
+          pickable: true,
+          onClick: (info: { object?: BuildingsIndexPayload['buildings'][number] }) => {
+            if (!info.object) return;
+            if (activeBand === 'L-2') {
+              onSelectObject(info.object.phase4BuildingRid, { label: info.object.nameJa, kind: ':geo/Building' });
+            } else {
+              onSelectBimBuilding?.(info.object.buildingId);
+            }
+          },
+        }));
+      }
+    }
+
+    // 7c. Selected Single-Building 3D Storey BIM Slice & Underground B4-B1 Cutaway + MEP Equipment (L-2.5..L-3)
+    if (bimControlBarVisible && activeBimPack) {
+      const visibleStoreys = filterBimStoreysBySlice(activeBimPack.bimStoreys, bimStoreyFilter);
+      const underStorey = visibleStoreys.find((s) => s.tierKind === 'underground');
+      const aboveStoreys = visibleStoreys.filter((s) => s.tierKind !== 'underground');
+
+      const tierScale = (kind: BuildingStoreySlice['tierKind']): number => {
+        if (kind === 'underground') return 1.07;
+        if (kind === 'podium-retail') return 1.0;
+        if (kind === 'mechanical-transfer') return 0.96;
+        if (kind === 'office-tower') return 0.93;
+        return 0.84;
+      };
+
+      const tierColor = (kind: BuildingStoreySlice['tierKind'], highlighted: boolean): [number, number, number, number] => {
+        if (highlighted) return [220, 38, 38, kind === 'underground' ? 215 : 196];
+        if (kind === 'underground') return isNight ? [14, 116, 144, 188] : [14, 116, 144, 168];
+        if (kind === 'podium-retail') return isNight ? [180, 130, 82, 200] : [214, 163, 112, 198];
+        if (kind === 'mechanical-transfer') return isNight ? [71, 85, 105, 228] : [98, 114, 132, 226];
+        if (kind === 'office-tower') return isNight ? [71, 85, 105, 128] : [245, 241, 232, 136];
+        return isNight ? [51, 65, 85, 235] : [68, 76, 86, 226];
+      };
+
+      const tierLineColor = (kind: BuildingStoreySlice['tierKind'], highlighted: boolean): [number, number, number, number] => {
+        if (highlighted) return [153, 27, 27, 255];
+        if (kind === 'underground') return [8, 145, 178, 245];
+        if (kind === 'podium-retail') return [146, 64, 14, 235];
+        if (kind === 'mechanical-transfer') return [30, 41, 59, 245];
+        if (kind === 'office-tower') return isNight ? [203, 213, 225, 200] : [68, 64, 60, 210];
+        return [15, 23, 42, 255];
+      };
+
+      // Subsurface B4-B1 stepped slabs (drawn with depthCompare:'always' so cutaway reads clearly below ground!)
+      if (underStorey && PolygonLayer) {
+        const isHotUnder = highlightedBimTiers.has('underground');
+        const fpUnder = scaleFootprintAroundCenter(activeBimPack.footprint, activeBimPack.lon, activeBimPack.lat, tierScale('underground'));
+        const levels = 4;
+        const totalDepth = Math.abs(underStorey.elevationMaxM - underStorey.elevationMinM);
+        const stepH = totalDepth / levels;
+        const basementSlabs = Array.from({ length: levels }, (_, idx) => {
+          const zBase = underStorey.elevationMinM + idx * stepH;
+          return {
+            slice: underStorey,
+            floorName: `B${levels - idx}F`,
+            polygon: fpUnder.map(([lon, lat]) => [lon, lat, zBase] as [number, number, number]),
+            elevation: Math.max(1.5, stepH - 0.65),
+            highlighted: isHotUnder,
+          };
+        });
+        built.push(new PolygonLayer({
+          id: 'bim-underground-slabs',
+          data: basementSlabs,
+          getPolygon: (d: { polygon: [number, number, number][] }) => d.polygon,
+          extruded: true,
+          filled: true,
+          stroked: true,
+          wireframe: false,
+          getElevation: (d: { elevation: number }) => d.elevation,
+          getFillColor: (d: { highlighted: boolean }) => tierColor('underground', d.highlighted),
+          getLineColor: (d: { highlighted: boolean }) => tierLineColor('underground', d.highlighted),
+          lineWidthUnits: 'pixels',
+          getLineWidth: 1.8,
+          parameters: { depthCompare: 'always', depthWriteEnabled: false },
+          pickable: true,
+          onClick: () => onSelectBimBuilding?.(activeBimPack.buildingId),
+          updateTriggers: { getFillColor: [isHotUnder, isNight], getLineColor: [isHotUnder] },
+        }));
+
+        if (PathLayer) {
+          built.push(new PathLayer({
+            id: 'bim-basement-pit-collar',
+            data: [{ path: fpUnder.map(([lon, lat]) => [lon, lat, 1.2]) }],
+            getPath: (d: { path: number[][] }) => d.path,
+            getWidth: 3.2,
+            widthUnits: 'pixels',
+            getColor: isHotUnder ? [220, 38, 38, 255] : [8, 145, 178, 240],
+            parameters: { depthCompare: 'always', depthWriteEnabled: false },
+            pickable: false,
+          }));
+        }
+      }
+
+      // Above-ground extruded 3D storey slabs (sub-sliced office tower for crystal-clear BIM reading)
+      if (aboveStoreys.length > 0 && PolygonLayer) {
+        type AboveSlabItem = {
+          slice: BuildingStoreySlice;
+          polygon: [number, number, number][];
+          elevation: number;
+          highlighted: boolean;
+        };
+        const aboveItems: AboveSlabItem[] = [];
+        const ribPaths: Array<{ path: [number, number, number][]; highlighted: boolean }> = [];
+        for (const sl of aboveStoreys) {
+          const isHot = highlightedBimTiers.has(sl.tierKind);
+          const fp = scaleFootprintAroundCenter(activeBimPack.footprint, activeBimPack.lon, activeBimPack.lat, tierScale(sl.tierKind));
+          const span = Math.max(2, sl.elevationMaxM - sl.elevationMinM);
+          if (sl.tierKind === 'office-tower' && span > 36) {
+            const subBands = Math.max(3, Math.round(span / 24));
+            const bandH = span / subBands;
+            for (let i = 0; i < subBands; i += 1) {
+              const zb = sl.elevationMinM + i * bandH;
+              aboveItems.push({
+                slice: sl,
+                polygon: fp.map(([lon, lat]) => [lon, lat, zb]),
+                elevation: Math.max(3, bandH - 1.4),
+                highlighted: isHot,
+              });
+              ribPaths.push({
+                path: fp.map(([lon, lat]) => [lon, lat, zb + bandH - 1.4]),
+                highlighted: isHot,
+              });
+            }
+          } else {
+            aboveItems.push({
+              slice: sl,
+              polygon: fp.map(([lon, lat]) => [lon, lat, sl.elevationMinM]),
+              elevation: Math.max(2, span - 0.8),
+              highlighted: isHot,
+            });
+            ribPaths.push({
+              path: fp.map(([lon, lat]) => [lon, lat, sl.elevationMaxM - 0.8]),
+              highlighted: isHot,
+            });
+          }
+        }
+        built.push(new PolygonLayer({
+          id: 'bim-above-ground-slabs',
+          data: aboveItems,
+          getPolygon: (d: AboveSlabItem) => d.polygon,
+          extruded: true,
+          filled: true,
+          stroked: true,
+          wireframe: false,
+          material: { ambient: 0.62, diffuse: 0.58, shininess: 14, specularColor: [255, 252, 245] },
+          getElevation: (d: AboveSlabItem) => d.elevation,
+          getFillColor: (d: AboveSlabItem) => tierColor(d.slice.tierKind, d.highlighted),
+          getLineColor: (d: AboveSlabItem) => tierLineColor(d.slice.tierKind, d.highlighted),
+          lineWidthUnits: 'pixels',
+          getLineWidth: 1.5,
+          pickable: true,
+          onClick: () => onSelectBimBuilding?.(activeBimPack.buildingId),
+          updateTriggers: {
+            getFillColor: [isNight, vertexHighlight?.scenarioId, bimStoreyFilter, activeBimPack.buildingId],
+            getLineColor: [isNight, vertexHighlight?.scenarioId, bimStoreyFilter, activeBimPack.buildingId],
+          },
+        }));
+
+        if (PathLayer && ribPaths.length > 0) {
+          built.push(new PathLayer({
+            id: 'bim-storey-ribs',
+            data: ribPaths,
+            getPath: (d: { path: [number, number, number][] }) => d.path,
+            getWidth: 1.8,
+            widthUnits: 'pixels',
+            getColor: (d: { highlighted: boolean }) => (d.highlighted ? [185, 28, 28, 255] : isNight ? [203, 213, 225, 210] : [28, 25, 23, 195]),
+            pickable: false,
+          }));
+        }
+      }
+
+      // Observed PLATEAU outer envelope solid Sumi wireframe (distinguishes observed shell vs hypothesis BIM!)
+      if (PathLayer) {
+        const fpObs = activeBimPack.footprint;
+        const hObs = activeBimPack.plateauHeightMeters;
+        const envPaths: Array<{ path: [number, number, number][] }> = [
+          { path: fpObs.map(([lon, lat]) => [lon, lat, 0.5]) },
+          { path: fpObs.map(([lon, lat]) => [lon, lat, hObs]) },
+        ];
+        for (let i = 0; i < Math.min(4, fpObs.length); i += 1) {
+          const [lon, lat] = fpObs[i]!;
+          envPaths.push({ path: [[lon, lat, 0.5], [lon, lat, hObs]] });
+        }
+        built.push(new PathLayer({
+          id: 'bim-observed-envelope',
+          data: envPaths,
+          getPath: (d: { path: [number, number, number][] }) => d.path,
+          getWidth: 2.2,
+          widthUnits: 'pixels',
+          getColor: isNight ? [247, 245, 240, 200] : [22, 22, 20, 210],
+          pickable: false,
+        }));
+      }
+
+      // MEP Equipment 3D Columns, Underground X-Ray Columns, Alert Rings & Beacons
+      if (bimShowMep && bimMepPlacements.length > 0) {
+        const underMep = bimMepPlacements.filter((p) => p.isUnderground);
+        const aboveMep = bimMepPlacements.filter((p) => !p.isUnderground);
+        const alertMep = bimMepPlacements.filter(
+          (p) => p.asset.inspectionOverdue || highlightedBimCategories.has(p.asset.category),
+        );
+
+        if (ColumnLayer && underMep.length > 0) {
+          built.push(new ColumnLayer({
+            id: 'bim-mep-underground-columns',
+            data: underMep,
+            diskResolution: 8,
+            radius: 4.5,
+            extruded: true,
+            getPosition: (d: BimMepPlacement) => [d.lon, d.lat, d.zBaseM],
+            getElevation: (d: BimMepPlacement) => d.heightM,
+            getFillColor: (d: BimMepPlacement) => {
+              const hot = d.asset.inspectionOverdue || highlightedBimCategories.has(d.asset.category);
+              return hot ? [220, 38, 38, 250] : [d.color[0], d.color[1], d.color[2], 240];
+            },
+            stroked: true,
+            getLineColor: [247, 245, 240, 240],
+            lineWidthUnits: 'pixels',
+            getLineWidth: 1.5,
+            parameters: { depthCompare: 'always', depthWriteEnabled: false },
+            pickable: true,
+            onClick: (info: { object?: BimMepPlacement }) => {
+              if (info.object) onSelectBimMepAsset?.(info.object.asset);
+            },
+          }));
+        }
+
+        if (ColumnLayer && aboveMep.length > 0) {
+          built.push(new ColumnLayer({
+            id: 'bim-mep-columns',
+            data: aboveMep,
+            diskResolution: 8,
+            radius: 4.6,
+            extruded: true,
+            getPosition: (d: BimMepPlacement) => [d.lon, d.lat, d.zBaseM],
+            getElevation: (d: BimMepPlacement) => d.heightM,
+            getFillColor: (d: BimMepPlacement) => {
+              const hot = d.asset.inspectionOverdue || highlightedBimCategories.has(d.asset.category);
+              return hot ? [220, 38, 38, 248] : [d.color[0], d.color[1], d.color[2], 235];
+            },
+            stroked: true,
+            getLineColor: [247, 245, 240, 235],
+            lineWidthUnits: 'pixels',
+            getLineWidth: 1.4,
+            parameters: { depthCompare: 'always', depthWriteEnabled: false },
+            pickable: true,
+            onClick: (info: { object?: BimMepPlacement }) => {
+              if (info.object) onSelectBimMepAsset?.(info.object.asset);
+            },
+          }));
+        }
+
+        if (PathLayer && alertMep.length > 0) {
+          const alertRings = alertMep.flatMap((d) =>
+            buildDashedCircleSegments(
+              d.lon,
+              d.lat,
+              Math.max(12, d.radiusM * 2.8),
+              d.isUnderground ? d.zBaseM + d.heightM : d.zBaseM + d.heightM * 0.55,
+              12,
+            ).map((s) => ({ ...s, assetId: d.asset.assetId })),
+          );
+          built.push(new PathLayer({
+            id: 'bim-mep-alert-rings',
+            data: alertRings,
+            getPath: (d: { path: [number, number, number][] }) => d.path,
+            getWidth: 3.4,
+            widthUnits: 'pixels',
+            getColor: [220, 38, 38, 255],
+            parameters: { depthCompare: 'always', depthWriteEnabled: false },
+            pickable: false,
+          }));
+        }
+
+        if (ScatterplotLayer) {
+          built.push(new ScatterplotLayer({
+            id: 'bim-mep-beacons',
+            data: bimMepPlacements,
+            getPosition: (d: BimMepPlacement) => [d.lon, d.lat, d.zBaseM + d.heightM + 2],
+            radiusUnits: 'pixels',
+            getRadius: (d: BimMepPlacement) => (d.asset.inspectionOverdue || highlightedBimCategories.has(d.asset.category) ? 9.5 : 6.5),
+            getFillColor: (d: BimMepPlacement) => {
+              const hot = d.asset.inspectionOverdue || highlightedBimCategories.has(d.asset.category);
+              return hot ? [220, 38, 38, 255] : [d.color[0], d.color[1], d.color[2], 255];
+            },
+            stroked: true,
+            getLineColor: [247, 245, 240, 255],
+            lineWidthUnits: 'pixels',
+            getLineWidth: 2,
+            parameters: { depthCompare: 'always', depthWriteEnabled: false },
+            pickable: true,
+            onClick: (info: { object?: BimMepPlacement }) => {
+              if (info.object) onSelectBimMepAsset?.(info.object.asset);
+            },
+          }));
+        }
+      }
     }
 
     // 8. Underground Passages (Yaechika / Marunouchi / Gyoko / Otemachi / Gransta) dashed subsurface links
@@ -1467,6 +1907,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         getSize: (d: { kind: string }) => (d.kind === 'landmark' || d.kind === 'hypothesis' || d.kind === 'hub' ? 11.5 : 10.2),
         getColor: (d: { kind: string }) => {
           if (d.kind === 'hypothesis') return [146, 64, 14, 255];
+          if (d.kind === 'bim') return [120, 53, 15, 255];
           if (d.kind === 'site' || d.kind === 'hub') return [185, 56, 21, 255];
           if (d.kind === 'underground') return [8, 145, 178, 255];
           if (d.kind === 'event') return [109, 40, 217, 255];
@@ -1478,6 +1919,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         background: true,
         getBackgroundColor: (d: { kind: string }) => {
           if (d.kind === 'hypothesis') return [254, 243, 199, 246];
+          if (d.kind === 'bim') return [255, 251, 235, 248];
           if (d.kind === 'underground') return [236, 254, 255, 244];
           if (d.kind === 'event') return [245, 243, 255, 244];
           if (d.kind === 'vehicle') return [240, 253, 250, 244];
@@ -1485,7 +1927,7 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           return isNight ? [15, 23, 42, 230] : [247, 245, 240, 240];
         },
         getBorderColor: (d: { kind: string }) => {
-          if (d.kind === 'hypothesis') return [217, 119, 6, 245];
+          if (d.kind === 'hypothesis' || d.kind === 'bim') return [180, 83, 9, 245];
           if (d.kind === 'underground') return [8, 145, 178, 240];
           if (d.kind === 'event') return [124, 58, 237, 235];
           if (d.kind === 'vehicle') return [15, 118, 110, 235];
@@ -1540,6 +1982,17 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
     liveBlend.log10Km,
     isShowDynamic,
     onSelectObject,
+    buildingsIndex,
+    selectedBimBuildingId,
+    activeBimPack,
+    bimControlBarVisible,
+    bimStoreyFilter,
+    bimShowMep,
+    bimMepPlacements,
+    highlightedBimTiers,
+    highlightedBimCategories,
+    onSelectBimBuilding,
+    onSelectBimMepAsset,
   ]);
 
   const deckViews = useMemo(() => {
@@ -1588,6 +2041,25 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
             if (lid === 'sub-earth-plateau-buildings') {
               return { text: `${String(obj.nameJa ?? '')} · ${String(obj.heightMeters ?? '')}m (${String(obj.zoningCode ?? '')})` };
             }
+            if (lid === 'bim-index-landmark-beacons' || lid === 'bim-index-landmark-rings') {
+              const entry = (obj.entry ?? obj) as BuildingsIndexPayload['buildings'][number];
+              const priceMan = Math.round(entry.landPriceYenPerSqm / 10_000).toLocaleString();
+              return {
+                text: `${entry.nameJa} · 公示地価参考 ${priceMan}万円/m² · PML ${entry.pmlPercent}%`
+                  + (activeBand === 'L-2' ? '（L-2.5 で 3D BIM 読込）' : '（クリックで 3D BIM 読込）'),
+              };
+            }
+            if (lid === 'bim-above-ground-slabs' || lid === 'bim-underground-slabs') {
+              const sl = obj.slice as BuildingStoreySlice | undefined;
+              const tip = sl ? BIM_TIER_BILINGUAL_TOOLTIPS[sl.tierKind]?.ja : '';
+              return sl ? { text: `${sl.labelJa} (${sl.elevationMinM}m〜${sl.elevationMaxM}m) · ${tip} · ◎ HYPOTHESIS` } : null;
+            }
+            if (lid === 'bim-mep-columns' || lid === 'bim-mep-underground-columns' || lid === 'bim-mep-beacons') {
+              const p = obj as unknown as BimMepPlacement;
+              return p?.asset
+                ? { text: `${p.asset.labelJa} · UNSPSC ${p.asset.unspscCode} · ${p.asset.floorLocation}${p.asset.inspectionOverdue ? ' [12条点検超過!]' : ''}` }
+                : null;
+            }
             if (lid === 'dynamic-human-flow-mesh' || lid === 'dynamic-human-flow-columns') {
               return { text: `${String(obj.districtJa ?? '')} 250m: ${String(obj.aggregateCount ?? '')}人 (k≥${String(obj.kAnonymityMin ?? 15)} 匿名集計・地下割合 ${String(obj.undergroundSharePct ?? 0)}%)` };
             }
@@ -1625,8 +2097,69 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         <div className="yv-earth-status-pill">Initializing persistent Sub-Earth 3D MapView…</div>
       )}
 
-      {/* L-3 Street Pose Selector bar */}
-      {activeBand === 'L-3' && streetViewScenes.length > 0 ? (
+      {/* Compact Sumi & Washi BIM Storey & Layer Control Bar (ONLY shown when a BIM building is selected at L-2.5..L-3!) */}
+      {bimControlBarVisible && selectedBimBuildingId ? (
+        <div className="yv-bim-control-bar" data-testid="bim-control-bar" role="toolbar" aria-label="Single-building BIM storey and MEP controls">
+          <div className="yv-bim-control-row">
+            {(['marunouchi-building', 'jp-tower-kitte', 'grantokyo-north-tower'] as const).map((bId) => {
+              const active = selectedBimBuildingId === bId;
+              return (
+                <button
+                  key={bId}
+                  type="button"
+                  data-testid={'bim-switch-' + bId}
+                  aria-pressed={active}
+                  className={active ? 'yv-bim-pill-btn yv-bim-pill-btn-active' : 'yv-bim-pill-btn'}
+                  onClick={() => onSelectBimBuilding?.(bId)}
+                >
+                  {PILOT_BUILDING_SHORT_LABELS[bId]}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              data-testid="bim-close-btn"
+              className="yv-bim-pill-btn"
+              onClick={() => onSelectBimBuilding?.(null)}
+            >
+              閉じる
+            </button>
+            <span className="yv-temporal-sep" aria-hidden="true" />
+            <button
+              type="button"
+              data-testid="bim-mep-toggle"
+              aria-pressed={bimShowMep}
+              className={bimShowMep ? 'yv-bim-pill-btn yv-bim-pill-btn-mep' : 'yv-bim-pill-btn'}
+              onClick={() => onToggleBimShowMep?.()}
+            >
+              設備 MEP
+            </button>
+            <span className="yv-bim-epistemic-pill" title="Observed PLATEAU outer envelope vs photo-reconstructed hypothesis interior BIM">
+              ◎ HYPOTHESIS (写真再構成)
+            </span>
+          </div>
+          <div className="yv-bim-control-row">
+            {BIM_STOREY_FILTER_IDS.map((fid) => {
+              const active = bimStoreyFilter === fid;
+              return (
+                <button
+                  key={fid}
+                  type="button"
+                  data-testid={'bim-storey-' + fid}
+                  aria-pressed={active}
+                  className={active ? 'yv-bim-slice-btn yv-bim-slice-btn-active' : 'yv-bim-slice-btn'}
+                  onClick={() => onChangeBimStoreyFilter?.(fid)}
+                >
+                  {BIM_STOREY_FILTER_LABELS[fid]}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+
+      {/* L-3 Street Pose Selector bar (hidden while a BIM building is selected to keep top-left clean) */}
+      {activeBand === 'L-3' && streetViewScenes.length > 0 && !bimControlBarVisible ? (
         <div className="yv-street-pose-bar yv-street-pose-bar-dynamic" data-testid="street-pose-selector" role="toolbar" aria-label="Street camera poses">
           {streetViewScenes.map((scene) => {
             const slug = ridSlug(scene.rid);
@@ -1650,11 +2183,13 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
       {!vertexOpen ? (
         <div
           className={
-            activeBand === 'L-3'
-              ? 'yv-sub-earth-legend yv-sub-earth-legend-street'
-              : activeBand === 'L-1.5' || activeBand === 'L-2' || activeBand === 'L-2.5'
-                ? 'yv-sub-earth-legend yv-sub-earth-legend-dynamic'
-                : 'yv-sub-earth-legend'
+            bimControlBarVisible
+              ? 'yv-sub-earth-legend yv-sub-earth-legend-bim'
+              : activeBand === 'L-3'
+                ? 'yv-sub-earth-legend yv-sub-earth-legend-street'
+                : activeBand === 'L-1.5' || activeBand === 'L-2' || activeBand === 'L-2.5'
+                  ? 'yv-sub-earth-legend yv-sub-earth-legend-dynamic'
+                  : 'yv-sub-earth-legend'
           }
           data-testid="sub-earth-legend"
         >
