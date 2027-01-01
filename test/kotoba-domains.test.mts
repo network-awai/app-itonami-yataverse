@@ -7,6 +7,7 @@ import { buildOntologySnapshot, verifyOntologySnapshot } from '../src/ontology.m
 import { WORKER_SNAPSHOT_LIMITS } from '../src/osdk/snapshot-limits.mts';
 import { buildDomainSnapshot, parseModule, tupleChecksum } from '../src/kotoba-domain-sql.mts';
 import { check, moduleQueries, REGISTRY, observedRelation, type Registry } from '../scripts/kotoba-domains.mts';
+import { checkWave3Shards, SHARDS_MANIFEST_PATH, type ShardedWave3Manifest } from '../scripts/jinbutsu-wave3-shards.mts';
 import { clearSnapshotCache, loadSnapshotFromStore } from '../worker/src/ontology.mts';
 
 const MOD = `(ontology test-domain
@@ -78,7 +79,7 @@ test('every apex domain module is persisted or pending with a reason', () => {
   const reg = JSON.parse(fs.readFileSync(REGISTRY, 'utf8')) as Registry;
   const names = Object.keys(reg.modules);
   assert.equal(names.length, 26, '26 apex domain modules are persisted');
-  // JUN-1870: keiji-tetsuzuki v3; JUN-1872: kokusai-cyber-sousa Wave 2 (osdk.v2); AWAI-4704: intellectual-lineage v1; JUN-1880/JUN-1893: keishicho-sosa-twin (osdk.v2); JUN-1882: shiteki-jinmyaku-e2ee v1; AWAI-4760/AWAI-5028: jinbutsu-chishiki Wave 2
+  // JUN-1870: keiji-tetsuzuki v3; JUN-1872: kokusai-cyber-sousa Wave 2 (osdk.v2); AWAI-4704: intellectual-lineage v1; JUN-1880/JUN-1893: keishicho-sosa-twin (osdk.v2); JUN-1882: shiteki-jinmyaku-e2ee v1; AWAI-4760/AWAI-5028/AWAI-5112: jinbutsu-chishiki Wave 3
   assert.equal(reg.modules['keiji-tetsuzuki'].counts.instances, 256);
   assert.equal(reg.modules['kokusai-cyber-sousa'].counts.instances, 462);
   assert.equal(reg.modules['kokusai-cyber-sousa'].counts.KotobaZokusei, 66);
@@ -143,9 +144,9 @@ test('every apex domain module is persisted or pending with a reason', () => {
   assert.equal(reg.modules['shiteki-jinmyaku-e2ee'].counts.KotobaZokusei, 90);
   assert.equal(reg.modules['shiteki-jinmyaku-e2ee'].counts.KotobaKankei, 5);
   assert.equal(reg.modules['shiteki-jinmyaku-e2ee'].counts.emptyTables, 0);
-  assert.equal(reg.modules['jinbutsu-chishiki'].commit, '3ee41f9cbd4bf44d6baf438c99296ed99b47529f');
-  assert.equal(reg.modules['jinbutsu-chishiki'].sha256, 'ea848aab88112dfa2c51423e83a6f2c568cf87d346aab8285ec6bd4bba3cd516');
-  assert.equal(reg.modules['jinbutsu-chishiki'].counts.instances, 3178);
+  assert.equal(reg.modules['jinbutsu-chishiki'].commit, '2fafc7a36c7678ec00d03411e22cae0c61ee5825');
+  assert.equal(reg.modules['jinbutsu-chishiki'].sha256, '1af656ab35fd3bee0cfd9f35492e75e4fb8e32552af3783e3947b5d792176174');
+  assert.equal(reg.modules['jinbutsu-chishiki'].counts.instances, 3165);
   assert.equal(reg.modules['jinbutsu-chishiki'].counts.KotobaKurasu, 9);
   assert.equal(reg.modules['jinbutsu-chishiki'].counts.KotobaZokusei, 101);
   assert.equal(reg.modules['jinbutsu-chishiki'].counts.KotobaKankei, 10);
@@ -171,28 +172,28 @@ test('every apex domain module is persisted or pending with a reason', () => {
     },
     {
       JinbutsuBunya: 8,
-      Jinbutsu: 563,
-      Soshiki: 142,
-      ShozokuKankei: 170,
-      EikyoFactoid: 274,
-      JinbutsuShutten: 564,
+      Jinbutsu: 392,
+      Soshiki: 316,
+      ShozokuKankei: 370,
+      EikyoFactoid: 448,
+      JinbutsuShutten: 393,
       KenkyuKonkyo: 15,
-      KouhyouShisanFactoid: 637,
-      JinbutsuJireki: 805,
+      KouhyouShisanFactoid: 516,
+      JinbutsuJireki: 707,
     },
   );
   const jjoins = Object.fromEntries((jrb.queries as { name: string; n?: number }[]).filter((q) => q.name.startsWith('join:')).map((q) => [q.name, q.n]));
   assert.deepEqual(jjoins, {
     'join:bunya-parent': 3,
-    'join:jinbutsu-bunya': 563,
-    'join:shozoku-jinbutsu': 170,
-    'join:shozoku-soshiki': 170,
-    'join:factoid-from-jinbutsu': 274,
-    'join:factoid-to-jinbutsu': 48,
-    'join:shutten-jinbutsu': 564,
-    'join:shisan-jinbutsu': 637,
-    'join:jireki-jinbutsu': 805,
-    'join:jireki-soshiki': 112,
+    'join:jinbutsu-bunya': 392,
+    'join:shozoku-jinbutsu': 370,
+    'join:shozoku-soshiki': 370,
+    'join:factoid-from-jinbutsu': 448,
+    'join:factoid-to-jinbutsu': 52,
+    'join:shutten-jinbutsu': 393,
+    'join:shisan-jinbutsu': 516,
+    'join:jireki-jinbutsu': 707,
+    'join:jireki-soshiki': 135,
   });
   assert.deepEqual(reg.pending, {});
   assert.match(check([...names, 'brand-new-domain']).join('\n'), /brand-new-domain is neither in Yataverse Ontology SQL nor listed as pending/);
@@ -272,4 +273,41 @@ test('WORKER_SNAPSHOT_LIMITS keeps small snapshots raw and packs oversized RDF q
   denied = true;
   await assert.rejects(loadSnapshotFromStore(large.basisCid, storeCtx, WORKER_SNAPSHOT_LIMITS), (e: any) => e.status === 451);
   clearSnapshotCache();
+});
+
+test('AWAI-5112 jinbutsu-chishiki Wave 3 sharded manifest passes integrity and guardrail checks', () => {
+  assert.deepEqual(checkWave3Shards(), []);
+  const m = JSON.parse(fs.readFileSync(SHARDS_MANIFEST_PATH, 'utf8')) as ShardedWave3Manifest;
+  assert.equal(m.source.commit, '2fafc7a36c7678ec00d03411e22cae0c61ee5825');
+  assert.equal(m.shards.length, 12);
+  assert.equal(m.aggregate.shardCount, 13);
+  assert.equal(m.aggregate.totalInstances, 11854);
+  assert.deepEqual(m.aggregate.classTotals, {
+    JinbutsuBunya: 8,
+    Jinbutsu: 2174,
+    Soshiki: 1055,
+    ShozokuKankei: 1265,
+    EikyoFactoid: 451,
+    JinbutsuShutten: 2175,
+    KenkyuKonkyo: 15,
+    KouhyouShisanFactoid: 2311,
+    JinbutsuJireki: 2400,
+  });
+  assert.deepEqual(m.aggregate.wealthBands, {
+    '100m-615m-usd': 286,
+    '30m-100m-usd': 56,
+    '615m-1b-usd': 53,
+    'other-disclosed': 877,
+    'over-1b-usd': 1039,
+  });
+  assert.equal(m.aggregate.distinctWealthPeopleCount, 2115);
+  assert.equal(m.aggregate.multiPointWealthHoldersCount, 118);
+  assert.equal(m.aggregate.anomalous0018Or0024Count, 0);
+  assert.equal(m.aggregate.anomalousSub1000ShisanCount, 0);
+  assert.equal(m.aggregate.anomalousSub1000JirekiCount, 0);
+  assert.equal(m.aggregate.forbiddenPropertyCount, 0);
+  assert.equal(m.guards.r2Used, false);
+  assert.equal(m.guards.storageBackend, 'backblaze-b2');
+  assert.equal(m.guards.piiExcluded, true);
+  assert.equal(m.guards.fullTextBytesHeld, 0);
 });
