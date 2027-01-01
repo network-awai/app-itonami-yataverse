@@ -275,3 +275,124 @@ test('runResumableAnalysis resumes without duplicating analyses', async () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('recoverMissingAnalyses revisits done-but-missing members only', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'leak-recover-'));
+  try {
+    const progressFile = path.join(dir, 'progress.json');
+    const progress = createProgress([{ archivePath: 'a.tar.gz', archiveId: 'a.tar.gz', fileSizeBytes: 100 }]);
+    const archive = progress.archives[0]!;
+    const mk = (memberPath: string, over: Partial<archive['members'][number]>): archive['members'][number] => ({
+      memberPath, byteSize: 10, bytesAnalyzed: 10, status: 'done', attempts: 1, lastError: null, promptSha256: null, ...over,
+    });
+    // m1: done and its analysis persisted. m2: done but analysis lost (the
+    // epoch5 crash shape). m3: legitimately empty-sample-skipped.
+    archive.members.push(
+      mk('m1.txt', { promptSha256: 'a'.repeat(64) }),
+      mk('m2.txt', { promptSha256: 'b'.repeat(64), byteSize: 20, bytesAnalyzed: 20 }),
+      mk('m3.txt', { lastError: 'empty-sample-skipped', promptSha256: null, bytesAnalyzed: 0 }),
+    );
+    archive.membersDone = 3;
+    archive.bytesAnalyzed = 30;
+    archive.membersTotal = 3;
+    archive.bytesTotal = 60;
+    archive.status = 'complete';
+    saveProgress(progressFile, progress);
+    const analyses: MurakumoAnalysis[] = [{
+      path: 'a.tar.gz::m1.txt', kind: 'combo-list', summary: 's', actorHints: [], domains: [],
+      hasEmails: true, hasPasswords: false, severity: 'low', promptSha256: 'a'.repeat(64), model: 'qwen4-35b-a3b',
+    }];
+    const streamed: StreamedMember[] = [
+      { index: 0, memberPath: 'm1.txt', sizeBytes: 10, bytes: new TextEncoder().encode('a@example.com'), truncated: false },
+      { index: 1, memberPath: 'm2.txt', sizeBytes: 20, bytes: new TextEncoder().encode('b@example.com1234567'), truncated: false },
+      { index: 2, memberPath: 'm3.txt', sizeBytes: 10, bytes: new TextEncoder().encode(''), truncated: false },
+    ];
+    const called: string[] = [];
+    let changed = 0;
+    const cov = await runResumableAnalysis({
+      progress: loadProgress(progressFile)!,
+      progressFile,
+      analysesOut: analyses,
+      listMembers: async (_a, isDone, onMember) => {
+        for (const m of streamed) if (!isDone(m.index, m.memberPath)) await onMember(m);
+        return { membersSeen: 3, bytesTotal: 60, truncated: false };
+      },
+      analyze: async (input) => {
+        called.push(input.memberPath);
+        return {
+          analysis: {
+            path: input.memberPath, kind: 'combo-list', summary: 's', actorHints: [], domains: [],
+            hasEmails: true, hasPasswords: false, severity: 'low', promptSha256: 'b'.repeat(64), model: 'qwen4-35b-a3b',
+          },
+          attempts: 1,
+          error: null,
+        };
+      },
+      maxMembers: null,
+      recoverMissingAnalyses: true,
+      existingPromptSha256s: new Set(['a'.repeat(64)]),
+      onAnalysesChanged: () => { changed++; },
+    });
+    assert.deepEqual(called, ['a.tar.gz::m2.txt']);
+    assert.equal(changed, 1);
+    assert.equal(analyses.length, 2);
+    assert.equal(cov.membersDone, 3); // reset did not double-count
+    assert.equal(cov.membersFailed, 0);
+    assert.equal(cov.bytesAnalyzed, 30);
+    assert.equal(cov.archivesComplete, 1);
+    assert.equal(cov.analyses, 2);
+    const after = loadProgress(progressFile)!;
+    assert.equal(after.archives[0]!.members.find((m) => m.memberPath === 'm3.txt')!.lastError, 'empty-sample-skipped');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('concurrency bounds simultaneous analyses and completes all members', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'leak-conc-'));
+  try {
+    const progressFile = path.join(dir, 'progress.json');
+    const progress = createProgress([{ archivePath: 'a.tar.gz', archiveId: 'a.tar.gz', fileSizeBytes: 100 }]);
+    const members: StreamedMember[] = Array.from({ length: 9 }, (_, i) => ({
+      index: i, memberPath: `m${i}.txt`, sizeBytes: 10,
+      bytes: new TextEncoder().encode(`u${i}@example.com`), truncated: false,
+    }));
+    let activeNow = 0;
+    let maxActive = 0;
+    const analyses: MurakumoAnalysis[] = [];
+    const cov = await runResumableAnalysis({
+      progress,
+      progressFile,
+      analysesOut: analyses,
+      listMembers: async (_a, isDone, onMember) => {
+        for (const m of members) if (!isDone(m.index, m.memberPath)) await onMember(m);
+        return { membersSeen: members.length, bytesTotal: 90, truncated: false };
+      },
+      analyze: async (input) => {
+        activeNow++;
+        maxActive = Math.max(maxActive, activeNow);
+        await new Promise((r) => setTimeout(r, 15));
+        activeNow--;
+        return {
+          analysis: {
+            path: input.memberPath, kind: 'other', summary: 's', actorHints: [], domains: [],
+            hasEmails: true, hasPasswords: false, severity: 'low',
+            promptSha256: input.memberPath.padEnd(64, 'x').slice(0, 64), model: 'qwen4-35b-a3b',
+          },
+          attempts: 1,
+          error: null,
+        };
+      },
+      maxMembers: null,
+      concurrency: 3,
+    });
+    assert.ok(maxActive > 1, `expected overlap, maxActive=${maxActive}`);
+    assert.ok(maxActive <= 3, `concurrency bound exceeded: ${maxActive}`);
+    assert.equal(cov.membersDone, 9);
+    assert.equal(cov.archivesComplete, 1);
+    assert.equal(analyses.length, 9);
+    assert.equal(new Set(analyses.map((a) => a.path)).size, 9);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
