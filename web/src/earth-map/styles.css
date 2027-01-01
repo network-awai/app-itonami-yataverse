@@ -1536,15 +1536,15 @@
   border: 1px solid var(--yv-rule, #d9d4c7);
   background: var(--yv-surface, #fbfaf7);
   border-radius: 2px;
-  padding: 0.28rem 0.42rem;
+  padding: 0.22rem 0.36rem;
 }
 
 .yv-bim-card-top {
   display: flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.28rem;
   flex-wrap: wrap;
-  font-size: 0.65rem;
+  font-size: 0.62rem;
   color: var(--yv-ink, #161614);
 }
 
@@ -1560,9 +1560,9 @@
 }
 
 .yv-bim-mini-note {
-  margin: 0.14rem 0 0;
-  font-size: 0.6rem;
-  line-height: 1.34;
+  margin: 0.1rem 0 0;
+  font-size: 0.57rem;
+  line-height: 1.28;
   color: var(--yv-muted, #57534e);
   overflow-wrap: anywhere;
 }
@@ -1581,10 +1581,16 @@
 
 .yv-bim-mep-table th,
 .yv-bim-mep-table td {
-  padding: 0.22rem 0.28rem;
+  padding: 0.2rem 0.22rem;
   border-bottom: 1px solid var(--yv-rule, #d9d4c7);
   text-align: left;
   vertical-align: top;
+}
+
+.yv-bim-mep-table th:nth-child(3),
+.yv-bim-mep-table td:nth-child(3) {
+  min-width: 112px;
+  word-break: break-word;
 }
 
 .yv-bim-mep-table th {

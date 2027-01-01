@@ -1374,28 +1374,31 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         return 0.84;
       };
 
-      const tierColor = (kind: BuildingStoreySlice['tierKind'], highlighted: boolean): [number, number, number, number] => {
-        if (highlighted) return [220, 38, 38, kind === 'underground' ? 215 : 196];
-        if (kind === 'underground') return isNight ? [14, 116, 144, 188] : [14, 116, 144, 168];
-        if (kind === 'podium-retail') return isNight ? [180, 130, 82, 200] : [214, 163, 112, 198];
-        if (kind === 'mechanical-transfer') return isNight ? [71, 85, 105, 228] : [98, 114, 132, 226];
-        if (kind === 'office-tower') return isNight ? [71, 85, 105, 128] : [245, 241, 232, 136];
-        return isNight ? [51, 65, 85, 235] : [68, 76, 86, 226];
+      const tierColor = (kind: BuildingStoreySlice['tierKind'], highlighted: boolean, subIdx = 0): [number, number, number, number] => {
+        if (highlighted) return [220, 38, 38, kind === 'underground' ? 215 : (subIdx % 2 === 0 ? 185 : 210)];
+        if (kind === 'underground') return isNight ? [14, 116, 144, 195] : [12, 102, 130, 192];
+        if (kind === 'podium-retail') return isNight ? [184, 108, 48, 228] : [176, 98, 42, 228];
+        if (kind === 'mechanical-transfer') return isNight ? [56, 70, 90, 244] : [42, 54, 72, 242];
+        if (kind === 'office-tower') {
+          if (isNight) return subIdx % 2 === 0 ? [96, 114, 138, 168] : [68, 84, 108, 184];
+          return subIdx % 2 === 0 ? [126, 146, 170, 182] : [92, 112, 138, 194];
+        }
+        return isNight ? [42, 52, 68, 244] : [28, 34, 44, 244];
       };
 
       const tierLineColor = (kind: BuildingStoreySlice['tierKind'], highlighted: boolean): [number, number, number, number] => {
-        if (highlighted) return [153, 27, 27, 255];
-        if (kind === 'underground') return [8, 145, 178, 245];
-        if (kind === 'podium-retail') return [146, 64, 14, 235];
-        if (kind === 'mechanical-transfer') return [30, 41, 59, 245];
-        if (kind === 'office-tower') return isNight ? [203, 213, 225, 200] : [68, 64, 60, 210];
+        if (highlighted) return [127, 29, 29, 255];
+        if (kind === 'underground') return [6, 182, 212, 255];
+        if (kind === 'podium-retail') return [120, 53, 15, 250];
+        if (kind === 'mechanical-transfer') return [15, 23, 42, 255];
+        if (kind === 'office-tower') return isNight ? [226, 232, 240, 225] : [30, 41, 59, 235];
         return [15, 23, 42, 255];
       };
 
-      // Subsurface B4-B1 stepped slabs (drawn with depthCompare:'always' so cutaway reads clearly below ground!)
+      // Subsurface B4-B1 stepped slabs (drawn cleanly beneath ground plane with cyan floor outlines!)
       if (underStorey && PolygonLayer) {
         const isHotUnder = highlightedBimTiers.has('underground');
-        const fpUnder = scaleFootprintAroundCenter(activeBimPack.footprint, activeBimPack.lon, activeBimPack.lat, tierScale('underground'));
+        const fpUnder = scaleFootprintAroundCenter(activeBimPack.footprint, activeBimPack.lon, activeBimPack.lat, 1.1);
         const levels = 4;
         const totalDepth = Math.abs(underStorey.elevationMaxM - underStorey.elevationMinM);
         const stepH = totalDepth / levels;
@@ -1405,8 +1408,9 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
             slice: underStorey,
             floorName: `B${levels - idx}F`,
             polygon: fpUnder.map(([lon, lat]) => [lon, lat, zBase] as [number, number, number]),
-            elevation: Math.max(1.5, stepH - 0.65),
+            elevation: Math.max(1.8, stepH - 0.8),
             highlighted: isHotUnder,
+            idx,
           };
         });
         built.push(new PolygonLayer({
@@ -1418,10 +1422,10 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           stroked: true,
           wireframe: false,
           getElevation: (d: { elevation: number }) => d.elevation,
-          getFillColor: (d: { highlighted: boolean }) => tierColor('underground', d.highlighted),
+          getFillColor: (d: { highlighted: boolean; idx: number }) => tierColor('underground', d.highlighted, d.idx),
           getLineColor: (d: { highlighted: boolean }) => tierLineColor('underground', d.highlighted),
           lineWidthUnits: 'pixels',
-          getLineWidth: 1.8,
+          getLineWidth: 2,
           parameters: { depthCompare: 'always', depthWriteEnabled: false },
           pickable: true,
           onClick: () => onSelectBimBuilding?.(activeBimPack.buildingId),
@@ -1431,24 +1435,25 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
         if (PathLayer) {
           built.push(new PathLayer({
             id: 'bim-basement-pit-collar',
-            data: [{ path: fpUnder.map(([lon, lat]) => [lon, lat, 1.2]) }],
+            data: [{ path: fpUnder.map(([lon, lat]) => [lon, lat, 1.0]) }],
             getPath: (d: { path: number[][] }) => d.path,
-            getWidth: 3.2,
+            getWidth: 3.4,
             widthUnits: 'pixels',
-            getColor: isHotUnder ? [220, 38, 38, 255] : [8, 145, 178, 240],
+            getColor: isHotUnder ? [220, 38, 38, 255] : [6, 182, 212, 250],
             parameters: { depthCompare: 'always', depthWriteEnabled: false },
             pickable: false,
           }));
         }
       }
 
-      // Above-ground extruded 3D storey slabs (sub-sliced office tower for crystal-clear BIM reading)
+      // Above-ground extruded 3D storey slabs (alternating architectural sub-bands for crisp monograph contrast)
       if (aboveStoreys.length > 0 && PolygonLayer) {
         type AboveSlabItem = {
           slice: BuildingStoreySlice;
           polygon: [number, number, number][];
           elevation: number;
           highlighted: boolean;
+          subIdx: number;
         };
         const aboveItems: AboveSlabItem[] = [];
         const ribPaths: Array<{ path: [number, number, number][]; highlighted: boolean }> = [];
@@ -1457,18 +1462,19 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           const fp = scaleFootprintAroundCenter(activeBimPack.footprint, activeBimPack.lon, activeBimPack.lat, tierScale(sl.tierKind));
           const span = Math.max(2, sl.elevationMaxM - sl.elevationMinM);
           if (sl.tierKind === 'office-tower' && span > 36) {
-            const subBands = Math.max(3, Math.round(span / 24));
+            const subBands = Math.max(4, Math.round(span / 22));
             const bandH = span / subBands;
             for (let i = 0; i < subBands; i += 1) {
               const zb = sl.elevationMinM + i * bandH;
               aboveItems.push({
                 slice: sl,
                 polygon: fp.map(([lon, lat]) => [lon, lat, zb]),
-                elevation: Math.max(3, bandH - 1.4),
+                elevation: Math.max(3, bandH - 2.0),
                 highlighted: isHot,
+                subIdx: i,
               });
               ribPaths.push({
-                path: fp.map(([lon, lat]) => [lon, lat, zb + bandH - 1.4]),
+                path: fp.map(([lon, lat]) => [lon, lat, zb + bandH - 2.0]),
                 highlighted: isHot,
               });
             }
@@ -1476,11 +1482,12 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
             aboveItems.push({
               slice: sl,
               polygon: fp.map(([lon, lat]) => [lon, lat, sl.elevationMinM]),
-              elevation: Math.max(2, span - 0.8),
+              elevation: Math.max(2, span - 1.2),
               highlighted: isHot,
+              subIdx: 0,
             });
             ribPaths.push({
-              path: fp.map(([lon, lat]) => [lon, lat, sl.elevationMaxM - 0.8]),
+              path: fp.map(([lon, lat]) => [lon, lat, sl.elevationMaxM - 1.2]),
               highlighted: isHot,
             });
           }
@@ -1493,12 +1500,12 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
           filled: true,
           stroked: true,
           wireframe: false,
-          material: { ambient: 0.62, diffuse: 0.58, shininess: 14, specularColor: [255, 252, 245] },
+          material: { ambient: 0.44, diffuse: 0.42, shininess: 8, specularColor: [215, 215, 210] },
           getElevation: (d: AboveSlabItem) => d.elevation,
-          getFillColor: (d: AboveSlabItem) => tierColor(d.slice.tierKind, d.highlighted),
+          getFillColor: (d: AboveSlabItem) => tierColor(d.slice.tierKind, d.highlighted, d.subIdx),
           getLineColor: (d: AboveSlabItem) => tierLineColor(d.slice.tierKind, d.highlighted),
           lineWidthUnits: 'pixels',
-          getLineWidth: 1.5,
+          getLineWidth: 1.7,
           pickable: true,
           onClick: () => onSelectBimBuilding?.(activeBimPack.buildingId),
           updateTriggers: {
@@ -1512,9 +1519,9 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
             id: 'bim-storey-ribs',
             data: ribPaths,
             getPath: (d: { path: [number, number, number][] }) => d.path,
-            getWidth: 1.8,
+            getWidth: 2.0,
             widthUnits: 'pixels',
-            getColor: (d: { highlighted: boolean }) => (d.highlighted ? [185, 28, 28, 255] : isNight ? [203, 213, 225, 210] : [28, 25, 23, 195]),
+            getColor: (d: { highlighted: boolean }) => (d.highlighted ? [153, 27, 27, 255] : isNight ? [226, 232, 240, 220] : [22, 22, 20, 215]),
             pickable: false,
           }));
         }
@@ -1556,18 +1563,18 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
             id: 'bim-mep-underground-columns',
             data: underMep,
             diskResolution: 8,
-            radius: 4.5,
+            radius: 3.4,
             extruded: true,
             getPosition: (d: BimMepPlacement) => [d.lon, d.lat, d.zBaseM],
             getElevation: (d: BimMepPlacement) => d.heightM,
             getFillColor: (d: BimMepPlacement) => {
               const hot = d.asset.inspectionOverdue || highlightedBimCategories.has(d.asset.category);
-              return hot ? [220, 38, 38, 250] : [d.color[0], d.color[1], d.color[2], 240];
+              return hot ? [220, 38, 38, 250] : [d.color[0], d.color[1], d.color[2], 242];
             },
             stroked: true,
-            getLineColor: [247, 245, 240, 240],
+            getLineColor: [247, 245, 240, 245],
             lineWidthUnits: 'pixels',
-            getLineWidth: 1.5,
+            getLineWidth: 1.2,
             parameters: { depthCompare: 'always', depthWriteEnabled: false },
             pickable: true,
             onClick: (info: { object?: BimMepPlacement }) => {
@@ -1581,19 +1588,18 @@ export function SubEarthTokyoScene(props: SubEarthTokyoSceneProps): ReactElement
             id: 'bim-mep-columns',
             data: aboveMep,
             diskResolution: 8,
-            radius: 4.6,
+            radius: 3.2,
             extruded: true,
             getPosition: (d: BimMepPlacement) => [d.lon, d.lat, d.zBaseM],
             getElevation: (d: BimMepPlacement) => d.heightM,
             getFillColor: (d: BimMepPlacement) => {
               const hot = d.asset.inspectionOverdue || highlightedBimCategories.has(d.asset.category);
-              return hot ? [220, 38, 38, 248] : [d.color[0], d.color[1], d.color[2], 235];
+              return hot ? [220, 38, 38, 232] : [d.color[0], d.color[1], d.color[2], 222];
             },
             stroked: true,
             getLineColor: [247, 245, 240, 235],
             lineWidthUnits: 'pixels',
-            getLineWidth: 1.4,
-            parameters: { depthCompare: 'always', depthWriteEnabled: false },
+            getLineWidth: 1.2,
             pickable: true,
             onClick: (info: { object?: BimMepPlacement }) => {
               if (info.object) onSelectBimMepAsset?.(info.object.asset);
