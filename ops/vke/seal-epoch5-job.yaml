@@ -99,7 +99,7 @@ spec:
         # Same vke6 + pinned-fetch pattern as reseal-v3-job.yaml.
         image: ghcr.io/network-awai/yataverse-leak-ingest:vke6
         imagePullPolicy: Always
-        command: ["sh", "-c", "set -eu; REF=4b524f9840cc0d566e0d3349f3cbd477322abafe; BASE=https://raw.githubusercontent.com/network-awai/app-itonami-yataverse/$REF; curl -fsSL $BASE/src/leak-resume.mts -o /app/src/leak-resume.mts; curl -fsSL $BASE/src/leak-email-lookup.mts -o /app/src/leak-email-lookup.mts; curl -fsSL $BASE/scripts/leak-epoch5-seal.mts -o /app/scripts/leak-epoch5-seal.mts; LEAK_STAGING_DIR=/work YATAVERSE_CONFIG_DIR=/work/config/yataverse SEAL_MANIFEST_DIR=sealed-v3 SNAPSHOT_EPOCH=5 node /app/scripts/leak-epoch5-seal.mts"]
+        command: ["sh", "-c", "set -eu; REF=89738573fa6634298447f5346e4094645b7fce1d; BASE=https://raw.githubusercontent.com/network-awai/app-itonami-yataverse/$REF; curl -fsSL $BASE/src/leak-resume.mts -o /app/src/leak-resume.mts; curl -fsSL $BASE/src/leak-email-lookup.mts -o /app/src/leak-email-lookup.mts; curl -fsSL $BASE/scripts/leak-epoch5-seal.mts -o /app/scripts/leak-epoch5-seal.mts; LEAK_STAGING_DIR=/work YATAVERSE_CONFIG_DIR=/work/config/yataverse SEAL_MANIFEST_DIR=sealed-v3 SNAPSHOT_EPOCH=5 node /app/scripts/leak-epoch5-seal.mts"]
         volumeMounts:
         - name: work
           mountPath: /work
