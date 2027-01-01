@@ -1377,9 +1377,10 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
     return p;
   }, [apiBaseUrl, subEarthGraphState.graph, ensureSqlWorker]);
 
-  // Run Client SQL neighborhood query whenever L-4 graph is ready and a Sub-Earth object is focused.
+  // Run Client SQL neighborhood query whenever L-4 graph is ready and a Sub-Earth object is focused
+  // (skip while manual SQL Drawer is open so background count never overwrites active query results).
   useEffect(() => {
-    if (!isSubEarthScale) return;
+    if (!isSubEarthScale || sqlOpen) return;
     if (!focusedSubEarthRid && !(vertexOpen && subEarthVertexScenario)) return;
     let cancelled = false;
     void ensureTokyoSemanticGraph().then((graph) => {
@@ -1397,7 +1398,7 @@ export function EarthMapView(props: EarthMapViewProps): ReactElement {
       });
     });
     return () => { cancelled = true; };
-  }, [isSubEarthScale, focusedSubEarthRid, vertexOpen, subEarthVertexScenario, ensureTokyoSemanticGraph, ensureSqlWorker, runClientSqlAsync]);
+  }, [isSubEarthScale, sqlOpen, focusedSubEarthRid, vertexOpen, subEarthVertexScenario, ensureTokyoSemanticGraph, ensureSqlWorker, runClientSqlAsync]);
 
   const handleSelectSubEarthObject = useCallback((
     rid: string,
