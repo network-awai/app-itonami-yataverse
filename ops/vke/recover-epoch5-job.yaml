@@ -12,7 +12,7 @@ spec:
   parallelism: 1
   # Recovery re-analyzes the members whose analyses were lost when the first
   # analyze pod core-dumped before its end-of-run write (epoch5: 12297
-  # members). Bounded concurrency 4 over the public Murakumo rail; analyses
+  # members). Bounded concurrency 8 over the public Murakumo rail; analyses
   # and email texts persist incrementally to JSONL sidecars under
   # /work/processed/, so a crash loses at most the in-flight window and a
   # rerun of this job resumes exactly where persistence left off.
