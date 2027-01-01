@@ -532,9 +532,9 @@ test('19. Worker route /ontology/v1/sub-earth/building-lifecycle/:buildingId: 8-
 });
 
 test('20. 25th catalog domain (tatemono-bim-fudosan) & 6 Object Wiki anchors with cross-domain bridges', async () => {
-  assert.equal(DOMAIN_CATALOG.length, 25);
-  assert.equal(domainCatalogSummary().domainCount, 25);
-  assert.equal(domainCatalogSummary().knownShardCount, 1494);
+  assert.equal(DOMAIN_CATALOG.length, 26);
+  assert.equal(domainCatalogSummary().domainCount, 26);
+  assert.equal(domainCatalogSummary().knownShardCount, 1501);
   const entry = getDomainEntry('tatemono-bim-fudosan');
   assert.ok(entry);
   assert.equal(entry.shardCount, 4);

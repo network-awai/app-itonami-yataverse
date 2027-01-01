@@ -22,6 +22,10 @@ import {
   BUILDING_BIM_WIKI_ANCHOR_LINKS,
   BUILDING_BIM_WIKI_FEATURED_ANCHORS,
 } from '../sub-earth/building-bim-lifecycle-ontology.mts';
+import {
+  GLOBAL_BUILDING_WIKI_ANCHOR_LINKS,
+  GLOBAL_BUILDING_WIKI_FEATURED_ANCHORS,
+} from '../sub-earth/global-building-twin-ontology.mts';
 
 export const OBJECT_WIKI_SCHEMA = 'yataverse.ontology.object-wiki/v1' as const;
 export const WIKI_SEARCH_MAX_QUERY_CHARS = 120;
@@ -254,6 +258,15 @@ const SEEDED_OBJECTS: SeededObject[] = [
     status: a.status,
     properties: a.properties.map((p) => ({ name: p.name, value: p.value })),
   })),
+  ...GLOBAL_BUILDING_WIKI_FEATURED_ANCHORS.map((a): SeededObject => ({
+    domainId: 'sekai-tatemono-bim',
+    objectType: a.objectType,
+    primaryKey: a.primaryKey,
+    title: a.title,
+    summary: a.summary,
+    status: a.status,
+    properties: a.properties.map((p) => ({ name: p.name, value: p.value })),
+  })),
 ];
 
 function findSeeded(domain: string, objectType: string, pk: string): SeededObject | undefined {
@@ -351,6 +364,16 @@ function outboundFor(domain: string, objectType: string, pk: string): WikiLink[]
       }
     }
   }
+  if (domain === 'sekai-tatemono-bim') {
+    for (const al of GLOBAL_BUILDING_WIKI_ANCHOR_LINKS) {
+      if (al.fromType === objectType && al.fromPk === pk) {
+        links.push({
+          ...wikiLink(al.linkType, al.relationKind, al.toDomain, al.toType, al.toPk, al.toTitle, al.evidenceStatus),
+          crossDomain: al.crossDomain,
+        });
+      }
+    }
+  }
   const seen = new Set<string>();
   return links.filter((l) => {
     const key = l.linkType + '|' + l.targetHref;
@@ -439,11 +462,29 @@ function inboundFor(domain: string, objectType: string, pk: string): WikiLink[] 
     return links.sort((a, b) => a.targetHref.localeCompare(b.targetHref));
   }
   if (domain === 'tatemono-bim-fudosan') {
-    return BUILDING_BIM_WIKI_ANCHOR_LINKS
+    const links = BUILDING_BIM_WIKI_ANCHOR_LINKS
       .filter((al) => al.toDomain === 'tatemono-bim-fudosan' && al.toType === objectType && al.toPk === pk)
       .map((al) => {
         const src = BUILDING_BIM_WIKI_FEATURED_ANCHORS.find((a) => a.objectType === al.fromType && a.primaryKey === al.fromPk);
         return wikiLink(al.linkType, al.relationKind, 'tatemono-bim-fudosan', al.fromType, al.fromPk, src ? src.title : al.fromPk, al.evidenceStatus);
+      });
+    for (const al of GLOBAL_BUILDING_WIKI_ANCHOR_LINKS) {
+      if (al.toDomain === 'tatemono-bim-fudosan' && al.toType === objectType && al.toPk === pk) {
+        const src = GLOBAL_BUILDING_WIKI_FEATURED_ANCHORS.find((a) => a.objectType === al.fromType && a.primaryKey === al.fromPk);
+        links.push({
+          ...wikiLink(al.linkType, al.relationKind, 'sekai-tatemono-bim', al.fromType, al.fromPk, src ? src.title : al.fromPk, al.evidenceStatus),
+          crossDomain: true,
+        });
+      }
+    }
+    return links.sort((a, b) => a.targetHref.localeCompare(b.targetHref));
+  }
+  if (domain === 'sekai-tatemono-bim') {
+    return GLOBAL_BUILDING_WIKI_ANCHOR_LINKS
+      .filter((al) => al.toDomain === 'sekai-tatemono-bim' && al.toType === objectType && al.toPk === pk)
+      .map((al) => {
+        const src = GLOBAL_BUILDING_WIKI_FEATURED_ANCHORS.find((a) => a.objectType === al.fromType && a.primaryKey === al.fromPk);
+        return wikiLink(al.linkType, al.relationKind, 'sekai-tatemono-bim', al.fromType, al.fromPk, src ? src.title : al.fromPk, al.evidenceStatus);
       })
       .sort((a, b) => a.targetHref.localeCompare(b.targetHref));
   }
@@ -473,6 +514,22 @@ export function resolveWikiObject(domain: string, objectType: string, pk: string
         ? 'BuildingInsurance'
         : buildingBimTypeMatch[1]!)
     : null;
+  const globalBimTypeMatch = domain === 'sekai-tatemono-bim'
+    ? /^:(?:sekai-bim|weather)\/(GlobalBuilding|GlobalBuildingBim|RegionHub|GlobalRegionHub|Iso19650GleifCrosswalk|GlobalCrosswalk|CountryBridge|StatuteCrosswalk|JurisdictionStatuteCrosswalk|GlobalCityObservation|GlobalCityWeather)$/.exec(objectType)
+    : null;
+  const normalizedGlobalBimType = globalBimTypeMatch
+    ? (globalBimTypeMatch[1] === 'GlobalBuilding'
+      ? 'GlobalBuildingBim'
+      : globalBimTypeMatch[1] === 'RegionHub'
+        ? 'GlobalRegionHub'
+        : globalBimTypeMatch[1] === 'Iso19650GleifCrosswalk'
+          ? 'GlobalCrosswalk'
+          : globalBimTypeMatch[1] === 'StatuteCrosswalk'
+            ? 'JurisdictionStatuteCrosswalk'
+            : globalBimTypeMatch[1] === 'GlobalCityObservation'
+              ? 'GlobalCityWeather'
+              : globalBimTypeMatch[1]!)
+    : null;
   const normalizedObjectType = realtimeTypeMatch
     ? realtimeTypeMatch[1]!
     : subEarthTypeMatch
@@ -481,7 +538,9 @@ export function resolveWikiObject(domain: string, objectType: string, pk: string
         ? dynamicMobilityTypeMatch[1]!
         : normalizedBuildingBimType
           ? normalizedBuildingBimType
-          : objectType;
+          : normalizedGlobalBimType
+            ? normalizedGlobalBimType
+            : objectType;
   if (!SEGMENT_RE.test(normalizedObjectType) || !SEGMENT_RE.test(pk)) return { ok: false, status: 400, error: 'invalid-object-segment', detail: 'objectType and primary key segments are invalid' };
   const entry = getDomainEntry(domain);
   if (!entry) return { ok: false, status: 404, error: 'unknown-domain', detail: 'unknown domain: ' + domain };
