@@ -348,6 +348,67 @@ test('recoverMissingAnalyses revisits done-but-missing members only', async () =
   }
 });
 
+test('complete archive with pending members from a dead recovery reset is revisited', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'leak-pend-'));
+  try {
+    const progressFile = path.join(dir, 'progress.json');
+    const progress = createProgress([{ archivePath: 'a.tar.gz', archiveId: 'a.tar.gz', fileSizeBytes: 100 }]);
+    const archive = progress.archives[0]!;
+    archive.members.push(
+      // m1: done and persisted. m2: reset to pending by a recovery run that
+      // then died; archive status stayed 'complete' (stale). The next run
+      // must revisit m2 despite no done-but-missing members existing.
+      { memberPath: 'm1.txt', byteSize: 10, bytesAnalyzed: 10, status: 'done', attempts: 2, lastError: null, promptSha256: 'a'.repeat(64) },
+      { memberPath: 'm2.txt', byteSize: 10, bytesAnalyzed: 0, status: 'pending', attempts: 0, lastError: null, promptSha256: null },
+    );
+    archive.membersDone = 1;
+    archive.membersTotal = 2;
+    archive.bytesTotal = 20;
+    archive.bytesAnalyzed = 10;
+    archive.status = 'complete';
+    saveProgress(progressFile, progress);
+    const analyses: MurakumoAnalysis[] = [{
+      path: 'a.tar.gz::m1.txt', kind: 'combo-list', summary: 's', actorHints: [], domains: [],
+      hasEmails: true, hasPasswords: false, severity: 'low', promptSha256: 'a'.repeat(64), model: 'qwen4-35b-a3b',
+    }];
+    const members: StreamedMember[] = [
+      { index: 0, memberPath: 'm1.txt', sizeBytes: 10, bytes: new TextEncoder().encode('a@example.com'), truncated: false },
+      { index: 1, memberPath: 'm2.txt', sizeBytes: 10, bytes: new TextEncoder().encode('b@example.com'), truncated: false },
+    ];
+    const called: string[] = [];
+    const cov = await runResumableAnalysis({
+      progress: loadProgress(progressFile)!,
+      progressFile,
+      analysesOut: analyses,
+      listMembers: async (_a, isDone, onMember) => {
+        for (const m of members) if (!isDone(m.index, m.memberPath)) await onMember(m);
+        return { membersSeen: 2, bytesTotal: 20, truncated: false };
+      },
+      analyze: async (input) => {
+        called.push(input.memberPath);
+        return {
+          analysis: {
+            path: input.memberPath, kind: 'combo-list', summary: 's', actorHints: [], domains: [],
+            hasEmails: true, hasPasswords: false, severity: 'low', promptSha256: 'b'.repeat(64), model: 'qwen4-35b-a3b',
+          },
+          attempts: 1,
+          error: null,
+        };
+      },
+      maxMembers: null,
+      recoverMissingAnalyses: true,
+      existingPromptSha256s: new Set(['a'.repeat(64)]),
+    });
+    assert.deepEqual(called, ['a.tar.gz::m2.txt']);
+    assert.equal(cov.membersDone, 2);
+    assert.equal(cov.membersPending, 0);
+    assert.equal(cov.archivesComplete, 1);
+    assert.equal(analyses.length, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('concurrency bounds simultaneous analyses and completes all members', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'leak-conc-'));
   try {
